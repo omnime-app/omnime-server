@@ -49,6 +49,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherEvents;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -113,6 +114,7 @@ class ScheduleCourseStopsControllerTest {
             new ListScheduleOccurrences(schedules, overrides),
             new GetUserProfile(InMemoryUsers.with(USER)),
             new ScheduleNotes(ownerId -> 1500),
+            TeamScheduleBadges.none(),
             CLOCK);
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)

@@ -53,6 +53,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherEvents;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -139,6 +140,7 @@ class ScheduleSharingControllerTest {
             new ListScheduleOccurrences(visible, overrides),
             new GetUserProfile(InMemoryUsers.with(OWNER, EDITOR, VIEWER)),
             new ScheduleNotes(ownerId -> 1500),
+            TeamScheduleBadges.none(),
             CLOCK);
 
     private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);

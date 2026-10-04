@@ -251,7 +251,7 @@ final class JdbcShareLinks implements ShareLinks {
 
         /**
          * 소유자 단위 잠금을 먼저 건다 — 일정 행 잠금은 일정마다라, 두 일정에서 동시에 첫 링크를 만들면 둘 다 한도 아래를 본다.
-         * 링크 쪽은 만든 사람(= 소유자) 색인으로, 멤버 쪽은 소유자의 일정과 이어 센다.
+         * 링크 쪽은 만든 사람(= 소유자) 색인으로, 멤버 쪽은 소유자의 일정과 이어 센다. 모임 일정의 참여자는 공유가 아니라 세지 않는다.
          */
         @Override
         public int sharedScheduleCountOfOwner(Instant now) {
@@ -269,7 +269,7 @@ final class JdbcShareLinks implements ShareLinks {
                         UNION
                         SELECT m.schedule_id FROM schedule_members m
                           JOIN schedules s ON s.id = m.schedule_id
-                         WHERE s.user_id = :ownerId
+                         WHERE s.user_id = :ownerId AND s.team_id IS NULL
                     ) shared
                     """,
                     params,

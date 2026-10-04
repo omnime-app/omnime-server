@@ -10,6 +10,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleNotShareableException;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -47,10 +48,14 @@ public class CreateShareLink {
      *
      * @throws ShareLinkDurationNotAllowedException 고를 수 없는 기간(400)
      * @throws InvalidShareLinkException 인원이 1명보다 적거나 남은 자리보다 많다, 이름이 너무 길다, 무기한에 기간을 함께 줬다(400)
+     * @throws TeamScheduleNotShareableException 모임 일정이다(409) — 사람은 모임의 요청·신청으로 들어온다
      * @throws PlanLimitExceededException 켜 둘 수 있는 링크 수나 공유 중인 일정 수를 넘는다, 요금제가 허락하지 않는 옵션이다(402)
      */
     public IssuedShareLink create(UUID userId, UUID scheduleId, ShareLinkOptions options) {
         ScheduleAccess granted = access.of(userId, scheduleId).requireOwner();
+        if (granted.teamPlace().isPresent()) {
+            throw new TeamScheduleNotShareableException(scheduleId);
+        }
         SharingAllowance allowance = allowances.of(granted.ownerId());
         ScheduleRole handedOut = options.role() == null ? ScheduleRole.VIEWER : options.role();
         if (handedOut == ScheduleRole.OWNER) {

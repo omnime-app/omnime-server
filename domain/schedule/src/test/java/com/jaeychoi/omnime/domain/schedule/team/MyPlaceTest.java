@@ -77,6 +77,31 @@ class MyPlaceTest {
                 row("다시 묻기만 남음", false, false, MEMBER, CLOSED, List.of(req(RECONFIRM, PENDING)), null));
     }
 
+    /** 팀원 모두의 일정(기념일) — 요청·신청이 없고, 참여자가 아닌 팀원은 스스로 뺀 사람이다. */
+    static Stream<Arguments> wholeTeamTable() {
+        return Stream.of(
+                row("기념일 주인", true, false, MEMBER, OPEN, List.of(), MyPlace.CREATOR),
+                row("기념일 참여자", false, true, MEMBER, OPEN, List.of(), MyPlace.PARTICIPANT),
+                row("기념일을 뺀 팀원", false, false, MEMBER, OPEN, List.of(req(INVITE, CANCELED)), MyPlace.REMOVED),
+                row("기념일을 뺀 팀장", false, false, LEADER, OPEN, List.of(req(INVITE, CANCELED)), MyPlace.REMOVED),
+                row("기념일, 기록 없는 팀원", false, false, MEMBER, OPEN, List.of(), MyPlace.REMOVED),
+                row("기념일, 모임 밖", false, false, OUTSIDER, OPEN, List.of(req(INVITE, CANCELED)), null));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("wholeTeamTable")
+    void decidesTheWholeTeamPlaceFromItsTable(
+            String who,
+            boolean owner,
+            boolean member,
+            Optional<TeamMemberRole> teamRole,
+            boolean applyOpen,
+            List<TeamScheduleRequest> requests,
+            MyPlace expected) {
+        assertThat(MyPlace.decide(owner, member, teamRole, applyOpen, requests, true))
+                .isEqualTo(Optional.ofNullable(expected));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("table")
     void decidesThePlaceFromTheTable(
@@ -94,8 +119,10 @@ class MyPlaceTest {
     /** 표가 모든 자리를 한 번 이상 지난다 — 자리를 더하고 표를 잊으면 여기서 깨진다. */
     @Test
     void theTableCoversEveryPlace() {
-        List<Object> covered =
-                table().map(arguments -> arguments.get()[6]).distinct().toList();
+        List<Object> covered = Stream.concat(table(), wholeTeamTable())
+                .map(arguments -> arguments.get()[6])
+                .distinct()
+                .toList();
 
         assertThat(covered).containsAll(Arrays.asList(MyPlace.values())).contains((Object) null);
     }

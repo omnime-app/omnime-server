@@ -196,8 +196,9 @@ public final class ScheduleCalendarViewLookup implements CalendarViewLookup {
                     .filter(schedule -> schedule.categoryId() != null && byCategory.containsKey(schedule.categoryId()))
                     .forEach(schedule -> kinds.put(schedule.id(), byCategory.get(schedule.categoryId())));
         }
+        // 남의 일정과 종류가 없는 내 일정(모임 일정은 성격이 일정에 적혀 있다)은 일정의 성격으로 본다.
         List<UUID> shared = found.stream()
-                .filter(schedule -> !schedule.userId().equals(userId))
+                .filter(schedule -> !schedule.userId().equals(userId) || schedule.categoryId() == null)
                 .map(Schedule::id)
                 .toList();
         if (!shared.isEmpty()) {

@@ -1,0 +1,348 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
+import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
+
+/**
+ * 모임 일정 묶음 ②의 두 번째 PR이 더한 조회를 실제 Postgres에서 본다 — 모임 일정 칸 고르기(보이는 것만·예정/지난·커서), 내가 답할
+ * 것, 모임 칸 적기와 성격, 성격이 곧 일정의 성격인지, 할 일 성격의 내 모임 일정, 그리고 공유 관리·공유 한도가 모임 일정을 세지 않는지.
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class TeamScheduleListPersistenceTest {
+
+    private static final OffsetDateTime MONDAY = OffsetDateTime.parse("2026-10-05T10:00:00+09:00");
+    private static final OffsetDateTime ANCHOR = OffsetDateTime.parse("2026-10-04T00:00:00+09:00");
+    private static final Instant NOW = Instant.parse("2026-10-04T03:00:00Z");
+
+    @Container
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        POSTGRES.describeTo(registry);
+    }
+
+    @Autowired
+    private ScheduleJpaRepository scheduleJpaRepository;
+
+    @Autowired
+    private ScheduleReminderJpaRepository reminderJpaRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataCipher cipher;
+
+    private JpaScheduleRepository schedules;
+    private JdbcTeamScheduleRecords records;
+    private JdbcTeamScheduleQueries queries;
+    private JdbcScheduleMembers members;
+    private JdbcMySharing sharing;
+    private JdbcShareLinks links;
+    private UUID creator;
+    private UUID amy;
+    private UUID ben;
+    private UUID team;
+
+    @BeforeEach
+    void setUp() {
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+        schedules = new JpaScheduleRepository(scheduleJpaRepository, reminderJpaRepository, transactions);
+        records = new JdbcTeamScheduleRecords(named);
+        queries = new JdbcTeamScheduleQueries(named);
+        members = new JdbcScheduleMembers(named, transactions);
+        sharing = new JdbcMySharing(named, transactions);
+        links = new JdbcShareLinks(named, transactions, cipher);
+        creator = user("민지");
+        amy = user("현우");
+        ben = user("서연");
+        team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
+                team,
+                new byte[] {1});
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        jdbc.update("DELETE FROM schedules WHERE user_id IN (?, ?, ?)", creator, amy, ben);
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?)", creator, amy, ben);
+    }
+
+    @Test
+    void picksOnlyTheTeamSchedulesEachPersonCanSee() {
+        Schedule open = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule closed = teamSchedule(at(1), TeamAudience.SELECTED, false, TeamCategoryType.PLAIN);
+        Schedule invited = teamSchedule(at(2), TeamAudience.SELECTED, false, TeamCategoryType.PLAIN);
+        Schedule joined = teamSchedule(at(3), TeamAudience.SELECTED, false, TeamCategoryType.PLAIN);
+        Schedule anniversary = teamSchedule(at(4), TeamAudience.ALL, true, TeamCategoryType.ANNIVERSARY);
+        Schedule declinedApply = teamSchedule(at(5), TeamAudience.SELECTED, false, TeamCategoryType.PLAIN);
+        Schedule hidden = teamSchedule(at(6), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        records.save(TeamScheduleRequest.pending(invited.id(), amy, TeamRequestKind.INVITE, null, NOW));
+        records.save(TeamScheduleRequest.pending(declinedApply.id(), amy, TeamRequestKind.APPLY, null, NOW)
+                .decided(TeamRequestStatus.DECLINED, creator, NOW));
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', now())",
+                joined.id(),
+                amy);
+        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+
+        assertThat(queries.visibleIn(team, amy, false, TeamScheduleScope.UPCOMING, ANCHOR, null, 20))
+                .containsExactly(open.id(), invited.id(), joined.id(), anniversary.id(), declinedApply.id());
+        assertThat(queries.visibleIn(team, ben, false, TeamScheduleScope.UPCOMING, ANCHOR, null, 20))
+                .containsExactly(open.id(), anniversary.id());
+        assertThat(queries.visibleIn(team, ben, true, TeamScheduleScope.UPCOMING, ANCHOR, null, 20))
+                .containsExactly(
+                        open.id(), closed.id(), invited.id(), joined.id(), anniversary.id(), declinedApply.id());
+        assertThat(queries.visibleIn(team, creator, false, TeamScheduleScope.UPCOMING, ANCHOR, null, 20))
+                .hasSize(6);
+    }
+
+    @Test
+    void splitsUpcomingFromPastAndContinuesAfterTheCursor() {
+        Schedule past = teamSchedule(at(-3), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule older = teamSchedule(at(-5), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule first = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule second = teamSchedule(at(1), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule weekly = teamSchedule(
+                new NewSchedule(
+                        "주간 회의",
+                        null,
+                        MONDAY.minusDays(30),
+                        MONDAY.minusDays(30).plusHours(1),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.WEEKLY,
+                        null),
+                TeamAudience.ALL,
+                true,
+                TeamCategoryType.PLAIN);
+
+        assertThat(queries.visibleIn(team, amy, false, TeamScheduleScope.UPCOMING, ANCHOR, null, 20))
+                .containsExactly(weekly.id(), first.id(), second.id());
+        assertThat(queries.visibleIn(
+                        team,
+                        amy,
+                        false,
+                        TeamScheduleScope.UPCOMING,
+                        ANCHOR,
+                        new ScheduleCursor(ANCHOR, first.startAt(), first.id()),
+                        20))
+                .containsExactly(second.id());
+        assertThat(queries.visibleIn(team, amy, false, TeamScheduleScope.PAST, ANCHOR, null, 20))
+                .containsExactly(past.id(), older.id());
+        assertThat(queries.visibleIn(
+                        team,
+                        amy,
+                        false,
+                        TeamScheduleScope.PAST,
+                        ANCHOR,
+                        new ScheduleCursor(ANCHOR, past.startAt(), past.id()),
+                        20))
+                .containsExactly(older.id());
+    }
+
+    @Test
+    void collectsPendingInvitesAndReconfirmationsButNotApplicationsOrHiddenOnes() {
+        Schedule invited = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule asked = teamSchedule(at(1), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule applied = teamSchedule(at(2), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule hidden = teamSchedule(at(3), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        records.save(TeamScheduleRequest.pending(invited.id(), amy, TeamRequestKind.INVITE, null, NOW));
+        records.save(TeamScheduleRequest.pending(asked.id(), amy, TeamRequestKind.RECONFIRM, null, NOW));
+        records.save(TeamScheduleRequest.pending(applied.id(), amy, TeamRequestKind.APPLY, null, NOW));
+        records.save(TeamScheduleRequest.pending(hidden.id(), amy, TeamRequestKind.INVITE, null, NOW));
+        records.save(TeamScheduleRequest.pending(asked.id(), ben, TeamRequestKind.INVITE, null, NOW)
+                .decided(TeamRequestStatus.DECLINED, ben, NOW));
+        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+
+        assertThat(queries.pendingAnswersOf(amy))
+                .extracting(TeamScheduleRequest::scheduleId)
+                .containsExactlyInAnyOrder(invited.id(), asked.id());
+        assertThat(queries.pendingAnswersOf(ben)).isEmpty();
+    }
+
+    @Test
+    void attachesTheTeamFieldsWithTheTypeAndReadsThemBack() {
+        Schedule saved = schedules.save(Schedule.create(creator, at(0)));
+
+        records.attach(new ScheduleTeam(
+                saved.id(), creator, team, TeamAudience.SELECTED, false, null, TeamCategoryType.ITINERARY));
+
+        ScheduleTeam read = records.teamOf(saved.id()).orElseThrow();
+        assertThat(read.categoryType()).isEqualTo(TeamCategoryType.ITINERARY);
+        assertThat(read.audience()).isEqualTo(TeamAudience.SELECTED);
+        assertThat(records.ofTeam(team, TeamCategoryType.ITINERARY))
+                .extracting(ScheduleTeam::scheduleId)
+                .containsExactly(saved.id());
+        assertThat(records.ofTeam(team, TeamCategoryType.PLAIN)).isEmpty();
+    }
+
+    @Test
+    void theTeamTypeIsTheScheduleTypeAndTodosAreFoundByType() {
+        Schedule todo = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.TODO);
+        Schedule plain = teamSchedule(at(1), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule personal = schedules.save(Schedule.create(creator, at(2)));
+
+        assertThat(members.ownerCategoryTypesOf(List.of(todo.id(), plain.id(), personal.id())))
+                .containsEntry(todo.id(), "TODO")
+                .containsEntry(plain.id(), "PLAIN")
+                .doesNotContainKey(personal.id());
+        assertThat(records.ownedOfTypes(creator, Set.of(TeamCategoryType.TODO))).containsExactly(todo.id());
+        assertThat(records.ownedOfTypes(amy, Set.of(TeamCategoryType.TODO))).isEmpty();
+    }
+
+    @Test
+    void countsWaitingApplicationsAndReadsRequestsInBatches() {
+        Schedule review = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        records.save(TeamScheduleRequest.pending(review.id(), amy, TeamRequestKind.APPLY, null, NOW));
+        records.save(TeamScheduleRequest.pending(review.id(), ben, TeamRequestKind.APPLY, null, NOW)
+                .decided(TeamRequestStatus.CANCELED, ben, NOW));
+
+        assertThat(records.pendingApplicationCountsOf(List.of(review.id()))).containsEntry(review.id(), 1);
+        assertThat(records.requestsOf(List.of(review.id()), amy).get(review.id()))
+                .hasSize(1);
+        assertThat(records.requestsFor(review.id())).hasSize(2);
+    }
+
+    @Test
+    void reopensAnApplicationOnTheSameRow() {
+        Schedule review = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        TeamScheduleRequest canceled = TeamScheduleRequest.pending(review.id(), amy, TeamRequestKind.APPLY, null, NOW)
+                .decided(TeamRequestStatus.CANCELED, amy, NOW);
+        records.save(canceled);
+
+        records.save(canceled.reopened(NOW.plusSeconds(60)));
+
+        assertThat(records.requestsOf(review.id(), amy)).singleElement().satisfies(row -> {
+            assertThat(row.status()).isEqualTo(TeamRequestStatus.PENDING);
+            assertThat(row.decidedAt()).isNull();
+        });
+    }
+
+    @Test
+    void deletesOneRequestRow() {
+        Schedule review = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.ANNIVERSARY);
+        TeamScheduleRequest marker = TeamScheduleRequest.pending(review.id(), amy, TeamRequestKind.INVITE, null, NOW)
+                .decided(TeamRequestStatus.CANCELED, amy, NOW);
+        records.save(marker);
+        records.save(TeamScheduleRequest.pending(review.id(), ben, TeamRequestKind.INVITE, null, NOW));
+
+        records.delete(marker);
+        records.delete(marker);
+
+        assertThat(records.requestsOf(review.id(), amy)).isEmpty();
+        assertThat(records.requestsOf(review.id(), ben)).hasSize(1);
+    }
+
+    @Test
+    void teamSchedulesAreNotSharingInTheManagementListNorTheSharedScheduleCount() {
+        Schedule teamOne = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule shared = schedules.save(Schedule.create(creator, at(1)));
+        for (UUID scheduleId : List.of(teamOne.id(), shared.id())) {
+            jdbc.update(
+                    "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', now())",
+                    scheduleId,
+                    amy);
+        }
+
+        assertThat(sharing.owned(creator, NOW, null, 20))
+                .extracting(entry -> entry.scheduleId())
+                .containsExactly(shared.id());
+        assertThat(sharing.received(amy, null, 20))
+                .extracting(entry -> entry.scheduleId())
+                .containsExactly(shared.id());
+        assertThat(sharing.summaryOf(creator, NOW).ownedSchedules()).isEqualTo(1);
+        assertThat(sharing.summaryOf(amy, NOW).receivedSchedules()).isEqualTo(1);
+        assertThat(links.locked(shared.id(), locked -> locked.sharedScheduleCountOfOwner(NOW)))
+                .contains(1);
+    }
+
+    @Test
+    void aTeamScheduleMustHaveATypeAndAPersonalOneMustNot() {
+        Schedule saved = schedules.save(Schedule.create(creator, at(0)));
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE schedules SET team_id = ?, team_audience = 'ALL', team_apply_open = TRUE WHERE id = ?",
+                        team,
+                        saved.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(
+                        () -> jdbc.update("UPDATE schedules SET team_category_type = 'TODO' WHERE id = ?", saved.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE schedules SET team_id = ?, team_audience = 'ALL', team_apply_open = TRUE,"
+                                + " team_category_type = 'MEETING' WHERE id = ?",
+                        team,
+                        saved.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private Schedule teamSchedule(NewSchedule input, TeamAudience audience, boolean applyOpen, TeamCategoryType type) {
+        Schedule saved = schedules.save(Schedule.create(creator, input));
+        records.attach(new ScheduleTeam(saved.id(), creator, team, audience, applyOpen, null, type));
+        return saved;
+    }
+
+    private static NewSchedule at(int days) {
+        OffsetDateTime startAt = MONDAY.plusDays(days);
+        return new NewSchedule("회의", null, startAt, startAt.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+    }
+
+    private UUID user(String name) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, name + "-" + id);
+        return id;
+    }
+}

@@ -1418,7 +1418,7 @@ OPERATOR 이상만 답할 수 있다. 감사 로그(ANSWER_INQUIRY)를 남긴다
 요청 본문:
 ```json
 {
-  "answer": "string"
+  "answer": "JOIN | DECLINE"
 }
 ```
 
@@ -6258,6 +6258,37 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 }
 ```
 
+## GET /v1/me/team-requests
+내가 답할 것
+인증: 필요 (Bearer)
+
+기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 팀원인 모임만). 일정이 이른 차례. count가 함께 탭·예정 탭 띠의 수다.
+
+응답 200 (조회 성공):
+```json
+{
+  "count": "integer(int32)",
+  "items": [
+    {
+      "allDay": "...",
+      "categoryType": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "endAt": "...",
+      "kind": "...",
+      "occurrenceDate": "...",
+      "recurrence": "...",
+      "requestedAt": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+
 ## PATCH /v1/me/timezone
 시간대 변경
 인증: 필요 (Bearer)
@@ -6952,6 +6983,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7002,6 +7034,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7052,6 +7085,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7102,6 +7136,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7201,6 +7236,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7251,6 +7287,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7301,6 +7338,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7351,6 +7389,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7401,6 +7440,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -8346,6 +8386,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -8390,6 +8431,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -8434,6 +8476,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -8481,6 +8524,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "status": "...",
       "stepDone": "...",
       "stepTotal": "...",
+      "team": "...",
       "title": "..."
     }
   ],
@@ -8634,6 +8678,15 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -8728,6 +8781,15 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -8798,6 +8860,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "status": "string",
     "stepDone": "integer(int32)",
     "stepTotal": "integer(int32)",
+    "team": {
+      "categoryType": "...",
+      "color": "...",
+      "id": "...",
+      "myPlace": "...",
+      "name": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "..."
+    },
     "title": "string"
   }
 ]
@@ -8856,6 +8927,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "status": "string",
     "stepDone": "integer(int32)",
     "stepTotal": "integer(int32)",
+    "team": {
+      "categoryType": "...",
+      "color": "...",
+      "id": "...",
+      "myPlace": "...",
+      "name": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "..."
+    },
     "title": "string"
   }
 ]
@@ -8902,6 +8982,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "status": "...",
       "stepDone": "...",
       "stepTotal": "...",
+      "team": "...",
       "title": "..."
     }
   ],
@@ -8965,6 +9046,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "status": "string",
     "stepDone": "integer(int32)",
     "stepTotal": "integer(int32)",
+    "team": {
+      "categoryType": "...",
+      "color": "...",
+      "id": "...",
+      "myPlace": "...",
+      "name": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "..."
+    },
     "title": "string"
   }
 ]
@@ -9015,6 +9105,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "status": "string",
     "stepDone": "integer(int32)",
     "stepTotal": "integer(int32)",
+    "team": {
+      "categoryType": "...",
+      "color": "...",
+      "id": "...",
+      "myPlace": "...",
+      "name": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "..."
+    },
     "title": "string"
   }
 ]
@@ -9062,6 +9161,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "status": "...",
       "stepDone": "...",
       "stepTotal": "...",
+      "team": "...",
       "title": "..."
     }
   ],
@@ -9098,6 +9198,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "status": "...",
       "stepDone": "...",
       "stepTotal": "...",
+      "team": "...",
       "title": "..."
     }
   ],
@@ -9206,6 +9307,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9300,6 +9410,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9438,6 +9557,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9532,6 +9660,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9626,6 +9763,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9720,6 +9866,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9814,6 +9969,15 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -10460,6 +10624,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10513,6 +10678,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10571,6 +10737,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10624,6 +10791,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10682,6 +10850,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10735,6 +10904,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10793,6 +10963,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10846,6 +11017,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10904,6 +11076,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10957,6 +11130,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -11015,6 +11189,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -11068,6 +11243,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -11292,7 +11468,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "url": "string"
 }
 ```
-응답 409 (외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY)):
+응답 409 (외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY) · 모임 일정 (code TEAM_SCHEDULE_NOT_SHAREABLE)):
 ```json
 {
   "createdAt": "string(date-time)",
@@ -11551,6 +11727,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 응답 204: 멈췄다
 응답 403: 소유자가 아님 (code SCHEDULE_OWNER_ONLY)
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
+응답 409: 모임 일정 — 참여자가 모두 빠진다 (code TEAM_SCHEDULE_NOT_SHAREABLE)
 
 ## PUT /v1/schedules/{id}/steps
 단계 목록 바꾸기
@@ -11644,6 +11821,357 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 
 응답 204: 바꿨다
 응답 404: 그 일정에 그런 단계가 없음, 또는 occurrenceDate가 회차가 아님 (code OCCURRENCE_NOT_FOUND)
+
+## PUT /v1/schedules/{id}/team/answer
+참여 요청에 답하기
+인증: 필요 (Bearer)
+
+answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DECLINE(못 가요). 못 간다고 했거나 답 없이 닫힌 요청에도 JOIN할 수 있다(참여로 바꾸기). 같은 답을 다시 보내도 성공. 답한 뒤의 myPlace를 돌려준다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "answer": "JOIN | DECLINE"
+}
+```
+
+응답 200 (답했다):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 403 (끝난 모임의 일정 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (요청을 받은 자리가 아님 (code TEAM_SCHEDULE_ANSWER_NOT_ALLOWED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+
+## GET /v1/schedules/{id}/team/applications
+기다리는 참여 신청
+인증: 필요 (Bearer)
+
+일정 주인만. 신청한 차례로 [{userId, name, at(신청한 때)}].
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "at": "string(date-time)",
+    "name": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 403 (주인이 아님 (code SCHEDULE_OWNER_ONLY)):
+```json
+[
+  {
+    "at": "string(date-time)",
+    "name": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+[
+  {
+    "at": "string(date-time)",
+    "name": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+
+## POST /v1/schedules/{id}/team/applications/{userId}/accept
+참여 신청 받기
+인증: 필요 (Bearer)
+
+일정 주인만. 신청자가 편집 자리로 캘린더에 들어간다. 이미 받았으면 그대로 성공.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `userId` (path, 필수): string(uuid)
+
+응답 204: 받았다
+응답 403: 주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)
+응답 404: 모임 일정이 아니거나 보이지 않음 · 그 사람의 기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLICATION_NOT_FOUND)
+
+## POST /v1/schedules/{id}/team/applications/{userId}/decline
+참여 신청 거절
+인증: 필요 (Bearer)
+
+일정 주인만. 거절된 사람은 다시 신청하지 못한다. 이미 거절했으면 그대로 성공.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `userId` (path, 필수): string(uuid)
+
+응답 204: 거절했다
+응답 403: 주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)
+응답 404: 모임 일정이 아니거나 보이지 않음 · 그 사람의 기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLICATION_NOT_FOUND)
+
+## POST /v1/schedules/{id}/team/apply
+참여 신청
+인증: 필요 (Bearer)
+
+myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취소했거나 나갔거나 닫힌 신청은 다시 낸다. 지난 일정에는 신청하지 못한다. 이미 신청했으면 그대로 성공.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (신청했다(myPlace=APPLIED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 403 (끝난 모임의 일정 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (신청할 수 없음 — 거절된 적 있음·신청 안 받음·요청 받음·이미 참여·기념일·지난 일정 (code TEAM_SCHEDULE_APPLY_NOT_ALLOWED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+
+## DELETE /v1/schedules/{id}/team/apply
+참여 신청 취소
+인증: 필요 (Bearer)
+
+기다리는 신청을 취소한다. 이미 취소했으면 그대로 성공. 취소한 뒤의 myPlace를 돌려준다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (취소했다):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLY_NOT_ALLOWED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+
+## PUT /v1/schedules/{id}/team/category-type
+모임 일정의 성격 바꾸기
+인증: 필요 (Bearer)
+
+일정 주인만. 정리 규칙은 개인 종류의 성격 바꾸기와 같다 — 할 일에서 나가면 하위 작업을 메모로 옮기고, 반복을 새 성격에 맞추고(할 일·여정은 반복 없음, recurrence를 주면 챌린지는 그 반복), 여정이면 하루 종일로 접는다. 완료·체크 기록은 지우지 않는다(챌린지로 오가면 체크 방식만 바뀐다). 기념일과 다른 성격 사이는 409.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "categoryType": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY"
+}
+```
+
+응답 204: 바꿨다
+응답 403: 주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)
+응답 404: 모임 일정이 아니거나 보이지 않음
+응답 409: 기념일과 다른 성격 사이 (code TEAM_SCHEDULE_TYPE_CHANGE_NOT_ALLOWED)
+
+## POST /v1/schedules/{id}/team/rejoin
+기념일을 내 캘린더에 다시 넣기
+인증: 필요 (Bearer)
+
+팀원 모두의 일정(ANNIVERSARY)을 스스로 뺀 팀원(myPlace=REMOVED)만. 편집 자리로 다시 들어간다. 이미 참여자면 그대로 성공. 뺀 사람은 모임에 다시 들어와도 저절로 넣지 않는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (넣었다(myPlace=PARTICIPANT)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 403 (끝난 모임의 일정 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (기념일이 아니거나 뺀 자리가 아님 (code TEAM_SCHEDULE_REJOIN_NOT_ALLOWED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+
+## GET /v1/schedules/{id}/team/responses
+답 현황
+인증: 필요 (Bearer)
+
+일정 주인만(끝난 모임도). participants(함께하는 사람, 주인 제외)·pending(요청에 답 기다림)·declined(못 가요)·noResponse(일정이 시작할 때까지 답이 없어 닫힘).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "declined": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "noResponse": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "participants": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "pending": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+응답 403 (주인이 아님 (code SCHEDULE_OWNER_ONLY)):
+```json
+{
+  "declined": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "noResponse": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "participants": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "pending": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "declined": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "noResponse": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "participants": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "pending": [
+    {
+      "at": "...",
+      "name": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
 
 ## POST /v1/share-links/accept
 초대 링크로 참여
@@ -12971,6 +13499,348 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "version": "integer(int64)",
     "visibility": "PRIVATE | PUBLIC"
   }
+}
+```
+
+## GET /v1/teams/{teamId}/schedules
+모임 일정 목록
+인증: 필요 (Bearer)
+
+모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `scope` (query, 선택): UPCOMING | PAST
+- `cursor` (query, 선택): string
+- `limit` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryType": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "endAt": "...",
+      "id": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "myPlace": "...",
+      "participantCount": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
+```
+응답 400 (limit·cursor가 틀림):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryType": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "endAt": "...",
+      "id": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "myPlace": "...",
+      "participantCount": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryType": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "endAt": "...",
+      "id": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "myPlace": "...",
+      "participantCount": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
+```
+
+## POST /v1/teams/{teamId}/schedules
+모임 일정 만들기
+인증: 필요 (Bearer)
+
+팀원만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝·코스 없음 — 색은 모임 색) categoryType(성격)이 필수다. audience=ALL(기본)이면 지금 팀원 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면 targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 팀원 모두를 참여자로 넣고, 뒤에 들어오는 팀원도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접는다. 모임이 끝나는 때보다 뒤에 시작하면 409. 만든 일정의 모임 칸 한 줄을 돌려준다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "ALL | SELECTED",
+  "categoryType": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "targetUserIds": [
+    "string(uuid)"
+  ],
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+응답 201 (만들었다):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 400 (칸이 틀림 · 성격 없음 (code TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED) · 고른 팀원 없음 (TEAM_SCHEDULE_TARGETS_EMPTY) · 팀원이 아닌 사람 (TEAM_SCHEDULE_TARGET_NOT_MEMBER) · 나 자신 (TEAM_SCHEDULE_TARGET_IS_CREATOR)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 402 (메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 409 (모임이 끝나는 때 뒤에 시작 (code TEAM_SCHEDULE_AFTER_END, details[{teamEndsAt}])):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 410 (끝났거나 삭제 대기인 모임 (code TEAM_ENDED)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
 }
 ```
 

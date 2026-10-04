@@ -144,9 +144,9 @@ final class JdbcScheduleMembers implements ScheduleMembers {
         }
         jdbc.query(
                 """
-                SELECT s.id, c.type FROM schedules s
-                  JOIN schedule_categories c ON c.id = s.category_id
-                 WHERE s.id IN (:ids)
+                SELECT s.id, COALESCE(s.team_category_type, c.type) AS type FROM schedules s
+                  LEFT JOIN schedule_categories c ON c.id = s.category_id
+                 WHERE s.id IN (:ids) AND COALESCE(s.team_category_type, c.type) IS NOT NULL
                 """,
                 new MapSqlParameterSource("ids", scheduleIds),
                 rs -> {

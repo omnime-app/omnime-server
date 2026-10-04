@@ -267,6 +267,9 @@ class TeamLifecycleTest {
             record("purge", teamId);
         }
 
+        @Override
+        public void memberJoined(UUID teamId, UUID userId) {}
+
         private void record(String what, UUID teamId) {
             calls.add(what + ":" + teamId + ":" + (teams.team(teamId) == null ? "gone" : "present"));
         }

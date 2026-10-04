@@ -79,6 +79,9 @@
     "description" : "앱이 켜질 때 묻는 버전 정책",
     "name" : "AppVersion"
   }, {
+    "description" : "모임 일정 — 만들기·목록·내가 답할 것·답하기·신청·받기·답 현황·성격 바꾸기·기념일 다시 넣기",
+    "name" : "Team schedules"
+  }, {
     "description" : "텍스트·이미지에서 일정 초안을 추출하는 AI 해석",
     "name" : "Interpretation"
   }, {
@@ -171,7 +174,7 @@
     "/admin/v1/app-versions" : {
       "get" : {
         "description" : "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.",
-        "operationId" : "list_14",
+        "operationId" : "list_15",
         "responses" : {
           "200" : {
             "content" : {
@@ -1078,7 +1081,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_13",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -1181,7 +1184,7 @@
     "/admin/v1/inquiries/{id}/answer" : {
       "post" : {
         "description" : "**한 번만 답할 수 있다.** 이미 답한 문의는 409다 — 답변은 사용자에게 이미 나간 글이라,\n고치면 사용자가 받은 것과 기록에 남은 것이 갈린다.\nOPERATOR 이상만 답할 수 있다. 감사 로그(ANSWER_INQUIRY)를 남긴다.\n응답은 답변까지 반영된 문의 상세다.\n",
-        "operationId" : "answer",
+        "operationId" : "answer_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1297,7 +1300,7 @@
     "/admin/v1/marketing-pushes" : {
       "get" : {
         "description" : "새것부터 커서로 넘긴다. 한 페이지 최대 50건, 기본 20건. totalElements를 늘 채운다.\ntitle·body는 입력한 그대로, finalTitle·finalBody는 실제로 나간 문구다.\nstatus는 SENDING(아직 보내는 중) · DONE · FAILED(모두 시도했는데 한 사람에게도 닿지 않음).\ndelivered는 APNs가 받은 사람 수(사용자가 봤는지는 아님), failed는 어느 기기도 받지 않은 사람,\nskipped는 접수 뒤 동의를 끄거나 자기 시간대가 야간이 되어 보내지 않은 사람이다.\nrequestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는다.\n",
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "cursor",
@@ -1441,7 +1444,7 @@
     "/admin/v1/notices" : {
       "get" : {
         "description" : "**발행 여부를 가리지 않는다.** 사용자용 목록과 갈리는 지점이 이것이다 — 예약해 둔 글도\n나와야 고칠 수 있고, publishedAt이 앞으로면 아직 사용자에게 보이지 않는다는 뜻이다.\n고정 우선, 그다음 발행일 최신순. 본문은 실리지 않는다.\n한 페이지는 최대 100건이고 기본은 20건이다. VIEWER 이상이면 볼 수 있다.\n감사 로그를 남기지 않는다 — 공지는 원래 모두에게 공개되는 글이라 지킬 것이 없다.\n",
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -1889,7 +1892,7 @@
     "/admin/v1/themes" : {
       "get" : {
         "description" : "내린 것까지 모두 보여 줄 순서대로. 줄마다 글자 대비가 모자란 곳(contrastProblems)을 함께 준다. VIEWER 이상.",
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "responses" : {
           "200" : {
             "content" : {
@@ -1923,7 +1926,7 @@
       },
       "post" : {
         "description" : "OPERATOR 이상. 글자 대비가 모자라면 저장하지 않는다. CREATE_COLOR_THEME이 감사 로그에 남는다.",
-        "operationId" : "create_4",
+        "operationId" : "create_5",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2181,7 +2184,7 @@
     "/admin/v1/users" : {
       "get" : {
         "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
-        "operationId" : "list_12",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -3624,7 +3627,7 @@
     "/v1/categories" : {
       "get" : {
         "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 5개(성격마다 하나)를 포함하며, 그것은 builtIn=true로 표시된다.\nscheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라\n0이면 지워도 잃을 것이 없다는 뜻이다.\n",
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "responses" : {
           "200" : {
             "content" : {
@@ -3645,7 +3648,7 @@
       },
       "post" : {
         "description" : "카테고리를 만든다. 색은 #RRGGBB 헥스다.\ntype은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다\n(PLAIN/TODO/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**\n개수 상한은 요금제가 정하고, 가입 시 만들어진 5개도 센다.\n",
-        "operationId" : "create_3",
+        "operationId" : "create_4",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -3992,7 +3995,7 @@
     "/v1/holidays" : {
       "get" : {
         "description" : "그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.\n\n`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.\n- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.\n- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.\n- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.\n",
-        "operationId" : "list_11",
+        "operationId" : "list_12",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -5205,6 +5208,26 @@
         "tags" : [ "Schedule sharing" ]
       }
     },
+    "/v1/me/team-requests" : {
+      "get" : {
+        "description" : "기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 팀원인 모임만). 일정이 이른 차례. count가 함께 탭·예정 탭 띠의 수다.",
+        "operationId" : "myRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyTeamRequestsResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "내가 답할 것",
+        "tags" : [ "Team schedules" ]
+      }
+    },
     "/v1/me/timezone" : {
       "patch" : {
         "description" : "내 시간대를 바꾼다. **AI가 \"내일 3시\" 같은 말을 푸는 기준 달력이다.** 가입할 때 기기에서 한 번 받지만 사람은 옮겨 다니므로 앱이 앞으로 나올 때마다 기기 시간대를 보낸다. 같은 값이면 아무것도 쓰지 않는다. 값은 IANA 식별자(예: Asia/Seoul)다.",
@@ -5268,7 +5291,7 @@
     "/v1/memos" : {
       "get" : {
         "description" : "쓴 시각(writtenAt)이 늦은 것부터. 고친 메모는 고친 시각으로 바뀌어 맨 위로 온다.\n다음 페이지는 받은 nextCursor를 그대로 돌려준다. 커서는 마지막 줄의 쓴 시각과 id를 들고 있어, 넘기는 사이에\n메모를 고쳐도 뒤 페이지가 겹치거나 빠지지 않는다(고친 메모는 처음부터 다시 읽을 때 맨 위에 보인다).\ntotalElements는 첫 페이지에만 있고 뒷 페이지에서는 null이다.\n",
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "description" : "이전 응답의 nextCursor. 없으면 처음부터",
           "in" : "query",
@@ -5518,7 +5541,7 @@
     "/v1/notices" : {
       "get" : {
         "description" : "발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.",
-        "operationId" : "list_10",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -5815,7 +5838,7 @@
     "/v1/schedule-proposals" : {
       "get" : {
         "description" : "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다. 대기 중인 변경(UPDATE) 제안은 targetAfter에 대상·고를 후보·비슷한 일정마다 반영한 뒤의 시작·끝·종일을 싣는다 — 서버가 반영과 같은 계산(일정 자신의 시간대, 종일 건너기, 여정 접기, 회차 예외)으로 센 값이라 카드는 이것을 그대로 그린다. 반복 계열은 occurrenceScope ALL(모든 회차에 반영했을 때 가리킨 회차의 모습)과 THIS(이번 회차만) 두 원소이고 occurrenceDate(바뀌기 전 원래 날짜)가 그 회차의 키다. 반영할 수 없으면 시각 대신 issue(ALL_DAY_TIME_SHIFT·END_BEFORE_START·OCCURRENCE_GONE·NOT_APPLICABLE)가 찬다. reviewReason CHANGE_UNCLEAR는 변경이 대상의 모양 때문에 애매해 물은 제안이고 까닭은 changeUnclearReason(END_BEFORE_START·SERIES_DATE_FIXED·OCCURRENCE_COLLIDES·ANNIVERSARY_TIME·MULTI_DAY_ALL_DAY_TIME·NO_TIME_GIVEN)이다 — 옛 앱은 일반 확인으로 그린다.",
-        "operationId" : "list_9",
+        "operationId" : "list_10",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -6170,7 +6193,7 @@
     "/v1/schedules" : {
       "get" : {
         "description" : "정렬은 startAt ASC, id ASC로 고정이다. cursor가 있으면 from은 무시한다.",
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -6213,7 +6236,7 @@
       },
       "post" : {
         "description" : "확정 일정을 만든다.\nrecurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).\n**비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.\n외부 캘린더 짝(externalCalendarProvider·externalCalendarEventId 둘 다)을 실어 **새로 만들어지면**\n그 일정은 외부 캘린더에서 가져온 사본으로 적힌다(GET /v1/calendar-sync/{providerKey}/pairs의 imported=true).\n같은 짝으로 이미 있는 일정이 있으면 새로 만들지 않고 그것을 돌려주며, 그때는 가져온 사본인지를 바꾸지 않는다.\n수정(PATCH)으로 붙는 짝은 가져온 사본으로 적히지 않고, clearExternalCalendar=true로 짝을 비우면 함께 풀린다.\n\n**메모(description) 글자 수는 소유자의 요금제로 막는다**(`/me/plan`의 `limits.maxNotesLength` — 무료 500·Plus 1,500,\nJava 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`다. 기기 캘린더 동기화가 보내는 요청은\n`fromCalendarSync: true`를 싣는다 — 그때는 한도와 상관없이 받고, 20,000자를 넘는 부분만 잘라 저장한다.\n",
-        "operationId" : "create_1",
+        "operationId" : "create_2",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -7416,7 +7439,7 @@
     "/v1/schedules/{id}/share-links" : {
       "post" : {
         "description" : "소유자만. 비운 칸은 기본값 — 보기만 가능 · limits.shareDurations 첫 값 · 인원 없음(일정 한도까지) · 이름 없음 · 전부 보여 줌 — 이다. role은 limits.shareRoles 중 하나(비우면 VIEWER). duration은 limits.shareDurations 중 하나(비우면 첫 값), untilRevoked=true면 끄기 전까지(limits.untilRevoked일 때만, duration과 함께 보내면 400). seats는 1부터 남은 자리(limits.membersPerSchedule − 함께하는 사람 수)까지. label은 보낸 곳의 이름(앞뒤 공백을 떼고 30자까지). hiddenFields는 MEMO·LOCATION·STEPS 중에서(limits.hideFields일 때만). 한도는 소유자 기준이다.",
-        "operationId" : "create_2",
+        "operationId" : "create_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -7495,7 +7518,7 @@
                 }
               }
             },
-            "description" : "외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY)"
+            "description" : "외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY) · 모임 일정 (code TEAM_SCHEDULE_NOT_SHAREABLE)"
           }
         },
         "summary" : "초대 링크 만들기",
@@ -7655,6 +7678,9 @@
           },
           "404" : {
             "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          },
+          "409" : {
+            "description" : "모임 일정 — 참여자가 모두 빠진다 (code TEAM_SCHEDULE_NOT_SHAREABLE)"
           }
         },
         "summary" : "공유 멈추기",
@@ -7820,6 +7846,460 @@
         },
         "summary" : "단계 체크",
         "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/{id}/team/answer" : {
+      "put" : {
+        "description" : "answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DECLINE(못 가요). 못 간다고 했거나 답 없이 닫힌 요청에도 JOIN할 수 있다(참여로 바꾸기). 같은 답을 다시 보내도 성공. 답한 뒤의 myPlace를 돌려준다.",
+        "operationId" : "answer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AnswerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "답했다"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "끝난 모임의 일정 (code SCHEDULE_READ_ONLY)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "모임 일정이 아니거나 보이지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "요청을 받은 자리가 아님 (code TEAM_SCHEDULE_ANSWER_NOT_ALLOWED)"
+          }
+        },
+        "summary" : "참여 요청에 답하기",
+        "tags" : [ "Team schedules" ]
+      }
+    },
+    "/v1/schedules/{id}/team/applications" : {
+      "get" : {
+        "description" : "일정 주인만. 신청한 차례로 [{userId, name, at(신청한 때)}].",
+        "operationId" : "applications",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/TeamPersonResponse"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/TeamPersonResponse"
+                  }
+                }
+              }
+            },
+            "description" : "주인이 아님 (code SCHEDULE_OWNER_ONLY)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/TeamPersonResponse"
+                  }
+                }
+              }
+            },
+            "description" : "모임 일정이 아니거나 보이지 않음"
+          }
+        },
+        "summary" : "기다리는 참여 신청",
+        "tags" : [ "Team schedules" ]
+      }
+    },
+    "/v1/schedules/{id}/team/applications/{userId}/accept" : {
+      "post" : {
+        "description" : "일정 주인만. 신청자가 편집 자리로 캘린더에 들어간다. 이미 받았으면 그대로 성공.",
+        "operationId" : "acceptApplication",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "받았다"
+          },
+          "403" : {
+            "description" : "주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)"
+          },
+          "404" : {
+            "description" : "모임 일정이 아니거나 보이지 않음 · 그 사람의 기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLICATION_NOT_FOUND)"
+          }
+        },
+        "summary" : "참여 신청 받기",
+        "tags" : [ "Team schedules" ]
+      }
+    },
+    "/v1/schedules/{id}/team/applications/{userId}/decline" : {
+      "post" : {
+        "description" : "일정 주인만. 거절된 사람은 다시 신청하지 못한다. 이미 거절했으면 그대로 성공.",
+        "operationId" : "declineApplication",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "거절했다"
+          },
+          "403" : {
+            "description" : "주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)"
+          },
+          "404" : {
+            "description" : "모임 일정이 아니거나 보이지 않음 · 그 사람의 기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLICATION_NOT_FOUND)"
+          }
+        },
+        "summary" : "참여 신청 거절",
+        "tags" : [ "Team schedules" ]
+      }
+    },
+    "/v1/schedules/{id}/team/apply" : {
+      "delete" : {
+        "description" : "기다리는 신청을 취소한다. 이미 취소했으면 그대로 성공. 취소한 뒤의 myPlace를 돌려준다.",
+        "operationId" : "cancelApply",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "취소했다"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "모임 일정이 아니거나 보이지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLY_NOT_ALLOWED)"
+          }
+        },
+        "summary" : "참여 신청 취소",
+        "tags" : [ "Team schedules" ]
+      },
+      "post" : {
+        "description" : "myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취소했거나 나갔거나 닫힌 신청은 다시 낸다. 지난 일정에는 신청하지 못한다. 이미 신청했으면 그대로 성공.",
+        "operationId" : "apply",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "신청했다(myPlace=APPLIED)"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "끝난 모임의 일정 (code SCHEDULE_READ_ONLY)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "모임 일정이 아니거나 보이지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "신청할 수 없음 — 거절된 적 있음·신청 안 받음·요청 받음·이미 참여·기념일·지난 일정 (code TEAM_SCHEDULE_APPLY_NOT_ALLOWED)"
+          }
+        },
+        "summary" : "참여 신청",
+        "tags" : [ "Team schedules" ]
+      }
+    },
+    "/v1/schedules/{id}/team/category-type" : {
+      "put" : {
+        "description" : "일정 주인만. 정리 규칙은 개인 종류의 성격 바꾸기와 같다 — 할 일에서 나가면 하위 작업을 메모로 옮기고, 반복을 새 성격에 맞추고(할 일·여정은 반복 없음, recurrence를 주면 챌린지는 그 반복), 여정이면 하루 종일로 접는다. 완료·체크 기록은 지우지 않는다(챌린지로 오가면 체크 방식만 바뀐다). 기념일과 다른 성격 사이는 409.",
+        "operationId" : "changeCategoryType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeCategoryTypeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "바꿨다"
+          },
+          "403" : {
+            "description" : "주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)"
+          },
+          "404" : {
+            "description" : "모임 일정이 아니거나 보이지 않음"
+          },
+          "409" : {
+            "description" : "기념일과 다른 성격 사이 (code TEAM_SCHEDULE_TYPE_CHANGE_NOT_ALLOWED)"
+          }
+        },
+        "summary" : "모임 일정의 성격 바꾸기",
+        "tags" : [ "Team schedules" ]
+      }
+    },
+    "/v1/schedules/{id}/team/rejoin" : {
+      "post" : {
+        "description" : "팀원 모두의 일정(ANNIVERSARY)을 스스로 뺀 팀원(myPlace=REMOVED)만. 편집 자리로 다시 들어간다. 이미 참여자면 그대로 성공. 뺀 사람은 모임에 다시 들어와도 저절로 넣지 않는다.",
+        "operationId" : "rejoin",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "넣었다(myPlace=PARTICIPANT)"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "끝난 모임의 일정 (code SCHEDULE_READ_ONLY)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "모임 일정이 아니거나 보이지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamPlaceResponse"
+                }
+              }
+            },
+            "description" : "기념일이 아니거나 뺀 자리가 아님 (code TEAM_SCHEDULE_REJOIN_NOT_ALLOWED)"
+          }
+        },
+        "summary" : "기념일을 내 캘린더에 다시 넣기",
+        "tags" : [ "Team schedules" ]
+      }
+    },
+    "/v1/schedules/{id}/team/responses" : {
+      "get" : {
+        "description" : "일정 주인만(끝난 모임도). participants(함께하는 사람, 주인 제외)·pending(요청에 답 기다림)·declined(못 가요)·noResponse(일정이 시작할 때까지 답이 없어 닫힘).",
+        "operationId" : "responses",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamResponsesResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamResponsesResponse"
+                }
+              }
+            },
+            "description" : "주인이 아님 (code SCHEDULE_OWNER_ONLY)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamResponsesResponse"
+                }
+              }
+            },
+            "description" : "모임 일정이 아니거나 보이지 않음"
+          }
+        },
+        "summary" : "답 현황",
+        "tags" : [ "Team schedules" ]
       }
     },
     "/v1/share-links/accept" : {
@@ -8526,7 +9006,7 @@
     "/v1/teams/{id}/join-requests" : {
       "get" : {
         "description" : "팀장만. 기다리는 신청, 신청한 차례.",
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -8930,10 +9410,171 @@
         "tags" : [ "Teams" ]
       }
     },
+    "/v1/teams/{teamId}/schedules" : {
+      "get" : {
+        "description" : "모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다.",
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "scope",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "UPCOMING",
+            "enum" : [ "UPCOMING", "PAST" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamSchedulePageResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamSchedulePageResponse"
+                }
+              }
+            },
+            "description" : "limit·cursor가 틀림"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamSchedulePageResponse"
+                }
+              }
+            },
+            "description" : "팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)"
+          }
+        },
+        "summary" : "모임 일정 목록",
+        "tags" : [ "Team schedules" ]
+      },
+      "post" : {
+        "description" : "팀원만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝·코스 없음 — 색은 모임 색) categoryType(성격)이 필수다. audience=ALL(기본)이면 지금 팀원 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면 targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 팀원 모두를 참여자로 넣고, 뒤에 들어오는 팀원도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접는다. 모임이 끝나는 때보다 뒤에 시작하면 409. 만든 일정의 모임 칸 한 줄을 돌려준다.",
+        "operationId" : "create_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateTeamScheduleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "만들었다"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "칸이 틀림 · 성격 없음 (code TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED) · 고른 팀원 없음 (TEAM_SCHEDULE_TARGETS_EMPTY) · 팀원이 아닌 사람 (TEAM_SCHEDULE_TARGET_NOT_MEMBER) · 나 자신 (TEAM_SCHEDULE_TARGET_IS_CREATOR)"
+          },
+          "402" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "모임이 끝나는 때 뒤에 시작 (code TEAM_SCHEDULE_AFTER_END, details[{teamEndsAt}])"
+          },
+          "410" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "끝났거나 삭제 대기인 모임 (code TEAM_ENDED)"
+          }
+        },
+        "summary" : "모임 일정 만들기",
+        "tags" : [ "Team schedules" ]
+      }
+    },
     "/v1/themes" : {
       "get" : {
         "description" : "앱의 기본 테마를 뺀 테마들을 보여 줄 순서대로 돌려준다. 글자 대비 기준을 넘지 못한 테마는 빠진다. 색은 모두 #RRGGBB. formatVersion이 앱이 아는 것보다 높으면 앱은 이 목록을 쓰지 않는다.",
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "description" : "가진 목록의 ETag(따옴표 포함)",
           "in" : "header",
@@ -9914,8 +10555,7 @@
         "properties" : {
           "answer" : {
             "type" : "string",
-            "maxLength" : 5000,
-            "minLength" : 0
+            "enum" : [ "JOIN", "DECLINE" ]
           }
         },
         "required" : [ "answer" ]
@@ -10357,6 +10997,20 @@
             "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         }
+      },
+      "ChangeCategoryTypeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "categoryType" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+          },
+          "recurrence" : {
+            "type" : "string",
+            "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
+          }
+        },
+        "required" : [ "categoryType" ]
       },
       "ChangeMemberRoleRequest" : {
         "type" : "object",
@@ -10992,6 +11646,93 @@
             "$ref" : "#/components/schemas/TeamResponse"
           }
         }
+      },
+      "CreateTeamScheduleRequest" : {
+        "type" : "object",
+        "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
+          "anniversarySinceYear" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "applyOpen" : {
+            "type" : "boolean"
+          },
+          "audience" : {
+            "type" : "string",
+            "enum" : [ "ALL", "SELECTED" ]
+          },
+          "categoryType" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "endAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "location" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "milestoneDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "recurrence" : {
+            "type" : "string",
+            "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
+          },
+          "recurrenceEndAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "recurrenceWeekdays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "reminderMinutesBeforeList" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "targetUserIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 100,
+            "minItems" : 0
+          },
+          "timezone" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "title" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "categoryType", "startAt", "timezone", "title" ]
       },
       "CurrentSettings" : {
         "type" : "object",
@@ -12760,6 +13501,75 @@
           }
         }
       },
+      "MyTeamRequestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
+          "categoryType" : {
+            "type" : "string"
+          },
+          "creatorId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "creatorName" : {
+            "type" : "string"
+          },
+          "endAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "occurrenceDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "recurrence" : {
+            "type" : "string",
+            "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
+          },
+          "requestedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "team" : {
+            "$ref" : "#/components/schemas/TeamRefResponse"
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MyTeamRequestsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MyTeamRequestResponse"
+            }
+          }
+        }
+      },
       "MyTeamsResponse" : {
         "type" : "object",
         "properties" : {
@@ -13478,6 +14288,21 @@
           }
         }
       },
+      "ReconfirmResponse" : {
+        "type" : "object",
+        "properties" : {
+          "occurrenceDates" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "date"
+            }
+          },
+          "series" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "RecordConsentsRequest" : {
         "type" : "object",
         "properties" : {
@@ -13935,6 +14760,9 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "team" : {
+            "$ref" : "#/components/schemas/ScheduleTeamResponse"
+          },
           "title" : {
             "type" : "string"
           }
@@ -14267,6 +15095,9 @@
               "$ref" : "#/components/schemas/ScheduleStepResponse"
             }
           },
+          "team" : {
+            "$ref" : "#/components/schemas/ScheduleTeamResponse"
+          },
           "timezone" : {
             "type" : "string"
           },
@@ -14424,8 +15255,39 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "team" : {
+            "$ref" : "#/components/schemas/ScheduleTeamResponse"
+          },
           "title" : {
             "type" : "string"
+          }
+        }
+      },
+      "ScheduleTeamResponse" : {
+        "type" : "object",
+        "properties" : {
+          "categoryType" : {
+            "type" : "string"
+          },
+          "color" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "myPlace" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pendingApplicationCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reconfirm" : {
+            "$ref" : "#/components/schemas/ReconfirmResponse"
           }
         }
       },
@@ -15244,6 +16106,49 @@
           }
         }
       },
+      "TeamPersonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "TeamPlaceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "myPlace" : {
+            "type" : "string"
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "TeamRefResponse" : {
+        "type" : "object",
+        "properties" : {
+          "color" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
       "TeamResponse" : {
         "type" : "object",
         "properties" : {
@@ -15312,6 +16217,131 @@
           "visibility" : {
             "type" : "string",
             "enum" : [ "PRIVATE", "PUBLIC" ]
+          }
+        }
+      },
+      "TeamResponsesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "declined" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TeamPersonResponse"
+            }
+          },
+          "noResponse" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TeamPersonResponse"
+            }
+          },
+          "participants" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TeamPersonResponse"
+            }
+          },
+          "pending" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TeamPersonResponse"
+            }
+          }
+        }
+      },
+      "TeamSchedulePageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TeamScheduleRowResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
+          "anniversarySinceYear" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "categoryType" : {
+            "type" : "string"
+          },
+          "creatorId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "creatorName" : {
+            "type" : "string"
+          },
+          "endAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "milestoneDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "myPlace" : {
+            "type" : "string"
+          },
+          "participantCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pendingApplicationCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reconfirm" : {
+            "$ref" : "#/components/schemas/ReconfirmResponse"
+          },
+          "recurrence" : {
+            "type" : "string",
+            "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
+          },
+          "recurrenceEndAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "recurrenceWeekdays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
           }
         }
       },

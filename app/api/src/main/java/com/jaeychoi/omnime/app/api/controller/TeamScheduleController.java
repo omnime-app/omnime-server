@@ -1,0 +1,397 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.jaeychoi.omnime.app.api.config.ChangeTeamScheduleType;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReconfirmResponse;
+import com.jaeychoi.omnime.app.api.controller.spec.TeamScheduleApiSpec;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
+import com.jaeychoi.omnime.domain.schedule.team.MyPlace;
+import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
+import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.create.NewTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
+import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.list.MyTeamRequest;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleRow;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
+import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
+import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
+import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamResponder;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleResponses;
+import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
+import com.jaeychoi.omnime.support.common.CursorPage;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 모임 일정 — 만들기·모임 화면 일정 칸·내가 답할 것, 참여 요청에 답하기·참여 신청·신청 받기·답 현황·성격 바꾸기·기념일 다시 넣기.
+ * 일정 자체(상세·고치기·지우기·나가기)는 {@code /v1/schedules}가 그대로 한다. 규칙은 {@code domain:schedule}의 {@code team}
+ * 유스케이스가 정하고 여기서는 받고 그린다.
+ */
+@RequiredArgsConstructor
+@RestController
+public class TeamScheduleController implements TeamScheduleApiSpec {
+
+    private final CreateTeamSchedule createTeamSchedule;
+    private final ListTeamSchedules listTeamSchedules;
+    private final ListMyTeamRequests listMyTeamRequests;
+    private final AnswerTeamInvite answerTeamInvite;
+    private final ApplyToTeamSchedule applyToTeamSchedule;
+    private final DecideTeamApplication decideTeamApplication;
+    private final RejoinTeamAnniversary rejoinTeamAnniversary;
+    private final ViewTeamScheduleResponses viewTeamScheduleResponses;
+    private final ChangeTeamScheduleType changeTeamScheduleType;
+    private final ScheduleNotes scheduleNotes;
+
+    @Override
+    @PostMapping("/v1/teams/{teamId}/schedules")
+    public ResponseEntity<TeamScheduleRowResponse> create(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID teamId,
+            @Valid @RequestBody CreateTeamScheduleRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        Schedule created = createTeamSchedule.create(
+                userId,
+                teamId,
+                request.toNewTeamSchedule(scheduleNotes.accepted(userId, request.description(), false)));
+        TeamScheduleRow row = listTeamSchedules.rowsOf(userId, List.of(created)).getFirst();
+        return ResponseEntity.status(HttpStatus.CREATED).body(TeamScheduleRowResponse.from(row));
+    }
+
+    @Override
+    @GetMapping("/v1/teams/{teamId}/schedules")
+    public TeamSchedulePageResponse list(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID teamId,
+            @RequestParam(defaultValue = "UPCOMING") TeamScheduleScope scope,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") int limit) {
+        CursorPage<TeamScheduleRow> page =
+                listTeamSchedules.list(AuthenticatedUserId.of(accessToken), teamId, scope, cursor, limit);
+        return new TeamSchedulePageResponse(
+                page.content().stream().map(TeamScheduleRowResponse::from).toList(), page.nextCursor(), page.hasNext());
+    }
+
+    @Override
+    @GetMapping("/v1/me/team-requests")
+    public MyTeamRequestsResponse myRequests(@AuthenticationPrincipal Jwt accessToken) {
+        List<MyTeamRequestResponse> items = listMyTeamRequests.list(AuthenticatedUserId.of(accessToken)).stream()
+                .map(MyTeamRequestResponse::from)
+                .toList();
+        return new MyTeamRequestsResponse(items.size(), items);
+    }
+
+    @Override
+    @PutMapping("/v1/schedules/{id}/team/answer")
+    public TeamPlaceResponse answer(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody AnswerRequest request) {
+        return new TeamPlaceResponse(
+                id, answerTeamInvite.answer(AuthenticatedUserId.of(accessToken), id, request.answer()));
+    }
+
+    @Override
+    @PostMapping("/v1/schedules/{id}/team/apply")
+    public TeamPlaceResponse apply(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return new TeamPlaceResponse(id, applyToTeamSchedule.apply(AuthenticatedUserId.of(accessToken), id));
+    }
+
+    @Override
+    @DeleteMapping("/v1/schedules/{id}/team/apply")
+    public TeamPlaceResponse cancelApply(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return new TeamPlaceResponse(id, applyToTeamSchedule.cancel(AuthenticatedUserId.of(accessToken), id));
+    }
+
+    @Override
+    @GetMapping("/v1/schedules/{id}/team/applications")
+    public List<TeamPersonResponse> applications(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return TeamPersonResponse.listOf(
+                viewTeamScheduleResponses.applications(AuthenticatedUserId.of(accessToken), id));
+    }
+
+    @Override
+    @PostMapping("/v1/schedules/{id}/team/applications/{userId}/accept")
+    public ResponseEntity<Void> acceptApplication(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id, @PathVariable UUID userId) {
+        decideTeamApplication.accept(AuthenticatedUserId.of(accessToken), id, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    @PostMapping("/v1/schedules/{id}/team/applications/{userId}/decline")
+    public ResponseEntity<Void> declineApplication(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id, @PathVariable UUID userId) {
+        decideTeamApplication.decline(AuthenticatedUserId.of(accessToken), id, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    @GetMapping("/v1/schedules/{id}/team/responses")
+    public TeamResponsesResponse responses(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return TeamResponsesResponse.from(viewTeamScheduleResponses.responses(AuthenticatedUserId.of(accessToken), id));
+    }
+
+    @Override
+    @PostMapping("/v1/schedules/{id}/team/rejoin")
+    public TeamPlaceResponse rejoin(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return new TeamPlaceResponse(id, rejoinTeamAnniversary.rejoin(AuthenticatedUserId.of(accessToken), id));
+    }
+
+    @Override
+    @PutMapping("/v1/schedules/{id}/team/category-type")
+    public ResponseEntity<Void> changeCategoryType(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ChangeCategoryTypeRequest request) {
+        changeTeamScheduleType.change(
+                AuthenticatedUserId.of(accessToken),
+                id,
+                request.categoryType(),
+                request.recurrence() == null ? null : request.recurrence().name());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 모임 일정 만들기. 일정 칸은 {@code POST /v1/schedules}와 같고(종류·색·외부 캘린더 짝·코스는 없다) 모임 칸이 더 붙는다.
+     *
+     * @param categoryType 성격. 필수
+     * @param audience 누구에게({@code ALL}·{@code SELECTED}). 비우면 팀원 모두. 기념일은 무엇을 보내도 팀원 모두다
+     * @param targetUserIds 고른 팀원. {@code SELECTED}일 때만 본다
+     * @param applyOpen 신청 받기. 비우면 받는다. {@code ALL}과 기념일은 늘 받는다(기념일은 신청을 쓰지 않는다)
+     */
+    public record CreateTeamScheduleRequest(
+            @NotBlank @Size(max = 255) String title,
+            /// 메모. 글자 수는 내 요금제로 막는다(402 SCHEDULE_NOTES_LIMIT).
+            String description,
+            @NotNull OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            @NotBlank String timezone,
+            @Size(max = 255) String location,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
+            @NotNull TeamCategoryType categoryType,
+            TeamAudience audience,
+            @Size(max = 100) List<@NotNull UUID> targetUserIds,
+            Boolean applyOpen) {
+
+        NewTeamSchedule toNewTeamSchedule(String acceptedDescription) {
+            return new NewTeamSchedule(
+                    new NewSchedule(
+                            title,
+                            acceptedDescription,
+                            startAt,
+                            endAt,
+                            allDay,
+                            timezone,
+                            location,
+                            null,
+                            null,
+                            reminderMinutesBeforeList,
+                            recurrence,
+                            recurrenceEndAt,
+                            null,
+                            recurrenceWeekdays == null ? List.of() : recurrenceWeekdays,
+                            anniversarySinceYear,
+                            milestoneDays == null ? List.of() : milestoneDays),
+                    categoryType,
+                    audience,
+                    targetUserIds,
+                    applyOpen);
+        }
+    }
+
+    /**
+     * 모임 화면 일정 칸의 한 줄.
+     *
+     * @param myPlace 내 자리 — 화면 버튼이 이것으로 정해진다({@code ScheduleTeamResponse#myPlace})
+     * @param participantCount 함께하는 사람 수(만든 사람 포함)
+     * @param pendingApplicationCount 기다리는 참여 신청 수. 일정 주인에게만 있다
+     * @param creatorName 일정 주인의 닉네임. 익명화된 사람이면 없다
+     */
+    public record TeamScheduleRowResponse(
+            UUID id,
+            String title,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String timezone,
+            String location,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
+            String categoryType,
+            UUID creatorId,
+            String creatorName,
+            String myPlace,
+            int participantCount,
+            Integer pendingApplicationCount,
+            ReconfirmResponse reconfirm) {
+
+        static TeamScheduleRowResponse from(TeamScheduleRow row) {
+            Schedule schedule = row.schedule();
+            return new TeamScheduleRowResponse(
+                    schedule.id(),
+                    schedule.title(),
+                    schedule.startAt(),
+                    schedule.endAt(),
+                    schedule.allDay(),
+                    schedule.timezone().getId(),
+                    schedule.location(),
+                    schedule.recurrence(),
+                    schedule.recurrenceEndAt(),
+                    schedule.recurrenceWeekdays(),
+                    schedule.anniversarySinceYear(),
+                    schedule.milestoneDays(),
+                    row.categoryType().name(),
+                    schedule.userId(),
+                    row.creatorName(),
+                    row.myPlace().name(),
+                    row.participantCount(),
+                    row.pendingApplications(),
+                    ReconfirmResponse.of(row.reconfirm()));
+        }
+    }
+
+    public record TeamSchedulePageResponse(List<TeamScheduleRowResponse> content, String nextCursor, boolean hasNext) {}
+
+    /** 내가 답할 것. {@code count}가 함께 탭·예정 탭 띠의 수다. */
+    public record MyTeamRequestsResponse(int count, List<MyTeamRequestResponse> items) {}
+
+    /**
+     * 내가 답할 것 하나.
+     *
+     * @param kind {@code INVITE}(참여 요청) · {@code RECONFIRM}(다시 묻기)
+     * @param occurrenceDate 다시 묻기가 반복 일정의 한 회차에 대한 것이면 그 회차의 원래 날짜
+     */
+    public record MyTeamRequestResponse(
+            UUID scheduleId,
+            String kind,
+            LocalDate occurrenceDate,
+            OffsetDateTime requestedAt,
+            String title,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String timezone,
+            ScheduleRecurrence recurrence,
+            String categoryType,
+            TeamRefResponse team,
+            UUID creatorId,
+            String creatorName) {
+
+        static MyTeamRequestResponse from(MyTeamRequest item) {
+            Schedule schedule = item.schedule();
+            return new MyTeamRequestResponse(
+                    schedule.id(),
+                    item.request().kind().name(),
+                    item.request().occurrenceDate(),
+                    at(item.request().createdAt()),
+                    schedule.title(),
+                    schedule.startAt(),
+                    schedule.endAt(),
+                    schedule.allDay(),
+                    schedule.timezone().getId(),
+                    schedule.recurrence(),
+                    item.categoryType().name(),
+                    new TeamRefResponse(
+                            item.team().teamId(),
+                            item.team().name(),
+                            item.team().color()),
+                    schedule.userId(),
+                    item.creatorName());
+        }
+    }
+
+    public record TeamRefResponse(UUID id, String name, String color) {}
+
+    public record AnswerRequest(@NotNull TeamScheduleAnswer answer) {}
+
+    /**
+     * @param categoryType 새 성격. 기념일과 다른 성격 사이는 409
+     * @param recurrence 챌린지로 바꿀 때 쓸 반복(개인 종류의 성격 바꾸기와 같다). 비우면 지금 반복 그대로
+     */
+    public record ChangeCategoryTypeRequest(@NotNull TeamCategoryType categoryType, ScheduleRecurrence recurrence) {}
+
+    /** 답·신청·다시 넣기 뒤의 내 자리. */
+    public record TeamPlaceResponse(UUID scheduleId, String myPlace) {
+
+        TeamPlaceResponse(UUID scheduleId, MyPlace place) {
+            this(scheduleId, place.name());
+        }
+    }
+
+    /**
+     * 답 현황·기다리는 신청의 한 사람.
+     *
+     * @param name 닉네임. 익명화된 사람이면 없다
+     * @param at 함께하는 사람은 들어온 때, 기다리는 사람은 요청·신청한 때, 못 간다고 한 사람은 답한 때
+     */
+    public record TeamPersonResponse(UUID userId, String name, OffsetDateTime at) {
+
+        static List<TeamPersonResponse> listOf(List<TeamResponder> people) {
+            return people.stream()
+                    .map(person -> new TeamPersonResponse(
+                            person.userId(), person.name(), TeamScheduleController.at(person.at())))
+                    .toList();
+        }
+    }
+
+    /** 답 현황 — 함께하는 사람(주인 제외)·답 기다림·못 가요·응답하지 않음(일정이 시작할 때까지 답이 없어 닫힘, at = 닫힌 때). */
+    public record TeamResponsesResponse(
+            List<TeamPersonResponse> participants,
+            List<TeamPersonResponse> pending,
+            List<TeamPersonResponse> declined,
+            List<TeamPersonResponse> noResponse) {
+
+        static TeamResponsesResponse from(TeamScheduleResponses responses) {
+            return new TeamResponsesResponse(
+                    TeamPersonResponse.listOf(responses.participants()),
+                    TeamPersonResponse.listOf(responses.pending()),
+                    TeamPersonResponse.listOf(responses.declined()),
+                    TeamPersonResponse.listOf(responses.noResponse()));
+        }
+    }
+
+    private static OffsetDateTime at(Instant instant) {
+        return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
+    }
+}

@@ -42,6 +42,7 @@ public interface SharingManagementApiSpec {
     @ApiResponse(responseCode = "204", description = "멈췄다")
     @ApiResponse(responseCode = "403", description = "소유자가 아님 (code SCHEDULE_OWNER_ONLY)")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    @ApiResponse(responseCode = "409", description = "모임 일정 — 참여자가 모두 빠진다 (code TEAM_SCHEDULE_NOT_SHAREABLE)")
     ResponseEntity<Void> stopSharing(Jwt accessToken, UUID id);
 
     @Operation(

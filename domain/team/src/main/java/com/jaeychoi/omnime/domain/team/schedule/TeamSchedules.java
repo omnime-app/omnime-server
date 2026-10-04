@@ -42,6 +42,9 @@ public interface TeamSchedules {
 
         @Override
         public void purge(UUID teamId) {}
+
+        @Override
+        public void memberJoined(UUID teamId, UUID userId) {}
     };
 
     /** 앞으로 일정. 있으면 모임을 삭제할 수 없다. */
@@ -67,4 +70,10 @@ public interface TeamSchedules {
 
     /** 완전 삭제 — 모임 일정을 모두 지운다. */
     void purge(UUID teamId);
+
+    /**
+     * 팀원이 들어왔다 — 팀원 모두의 일정(기념일)에 이 사람을 참여자로 넣는다. 들어오기·가입 신청 받기·자동 받기가 팀원 줄을 넣은 같은
+     * 트랜잭션에서 부른다.
+     */
+    void memberJoined(UUID teamId, UUID userId);
 }

@@ -65,8 +65,9 @@ public class ResolveScheduleAccess {
                 owner,
                 member,
                 owner || member ? Optional.empty() : teams.roleOf(team.teamId(), userId),
-                team.applyOpen(),
-                requests);
+                team.acceptsApplications(),
+                requests,
+                team.categoryType().includesWholeTeam());
         if (place.isEmpty()) {
             return Optional.empty();
         }

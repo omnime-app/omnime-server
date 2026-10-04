@@ -4,9 +4,11 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.LockedSharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleNotShareableException;
 
 /**
  * 공유를 멈춘다 — 이 일정의 링크를 전부 지우고 함께하는 사람을 전부 뺀다. 소유자의 일정은 그대로 남는다. 멈춘 일정은 공유 중인
@@ -32,8 +34,13 @@ public class StopSharing {
         this(access, links, AfterSomeoneLeft.nothing());
     }
 
+    /** @throws TeamScheduleNotShareableException 모임 일정이다(409) — 멈추면 모임의 참여자가 모두 빠진다 */
     public void stop(UUID userId, UUID scheduleId) {
-        UUID ownerId = access.of(userId, scheduleId).requireOwner().ownerId();
+        ScheduleAccess granted = access.of(userId, scheduleId).requireOwner();
+        if (granted.teamPlace().isPresent()) {
+            throw new TeamScheduleNotShareableException(scheduleId);
+        }
+        UUID ownerId = granted.ownerId();
         links.locked(scheduleId, LockedSharing::stopSharing)
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
         afterLeaving.settle(ownerId, scheduleId);

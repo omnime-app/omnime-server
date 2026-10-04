@@ -84,16 +84,15 @@ final class ProposalAnalyzedSchedules implements AnalyzedScheduleLookup {
     }
 
     private String kindOf(ViewedSchedule viewed, UUID ownerId) {
-        if (!viewed.access().isOwner()) {
+        UUID categoryId = viewed.schedule().categoryId();
+        if (!viewed.access().isOwner() || categoryId == null) {
+            // 모임 일정은 주인에게도 종류가 없고 성격이 일정에 적혀 있다(ViewSchedule이 채운다).
             return viewed.ownerCategoryType();
         }
-        UUID categoryId = viewed.schedule().categoryId();
-        return categoryId == null
-                ? null
-                : categories
-                        .findByIdAndUserId(categoryId, ownerId)
-                        .map(ScheduleCategory::type)
-                        .map(Enum::name)
-                        .orElse(null);
+        return categories
+                .findByIdAndUserId(categoryId, ownerId)
+                .map(ScheduleCategory::type)
+                .map(Enum::name)
+                .orElse(null);
     }
 }

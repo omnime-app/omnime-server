@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.team;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,11 @@ public interface TeamDirectory {
         }
 
         @Override
+        public Optional<Instant> endsAtOf(UUID teamId) {
+            return Optional.empty();
+        }
+
+        @Override
         public List<TeamMembership> membersOf(UUID teamId) {
             return List.of();
         }
@@ -40,6 +46,9 @@ public interface TeamDirectory {
 
     /** 모임의 상태. 모임이 없으면(완전 삭제됨) 비어 있다. */
     Optional<TeamLifecycle> statusOf(UUID teamId);
+
+    /** 모임이 끝나는 때. 끝나는 날이 없거나 모임이 없으면 비어 있다. 모임 일정은 이보다 뒤에 시작할 수 없다. */
+    Optional<Instant> endsAtOf(UUID teamId);
 
     /** 팀원 전부(팀장 포함), 팀장 먼저 그다음 들어온 차례. 모임이 없으면 비어 있다. */
     List<TeamMembership> membersOf(UUID teamId);

@@ -380,11 +380,13 @@ class TeamSchedulePersistenceTest {
 
     private void setTeam(UUID scheduleId, UUID teamId, String audience, Boolean applyOpen, Instant hiddenAt) {
         jdbc.update(
-                "UPDATE schedules SET team_id = ?, team_audience = ?, team_apply_open = ?, team_hidden_at = ? WHERE id = ?",
+                "UPDATE schedules SET team_id = ?, team_audience = ?, team_apply_open = ?, team_hidden_at = ?,"
+                        + " team_category_type = CASE WHEN CAST(? AS uuid) IS NULL THEN NULL ELSE 'PLAIN' END WHERE id = ?",
                 teamId,
                 audience,
                 applyOpen,
                 hiddenAt == null ? null : java.sql.Timestamp.from(hiddenAt),
+                teamId,
                 scheduleId);
     }
 

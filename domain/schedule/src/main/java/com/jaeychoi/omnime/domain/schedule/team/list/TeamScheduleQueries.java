@@ -1,0 +1,32 @@
+package com.jaeychoi.omnime.domain.schedule.team.list;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
+
+/** 모임 일정 목록 조회. 일정 내용(제목 등은 잠가 둔 글)은 여기서 읽지 않고 id만 고른다 — 내용은 일정 저장소가 푼다. */
+public interface TeamScheduleQueries {
+
+    /**
+     * 이 모임의 일정 중 이 사람에게 보이는 것(숨긴 것 제외)의 id, 갈래의 차례로 {@code limit}개까지. "보인다"는
+     * {@link com.jaeychoi.omnime.domain.schedule.team.MyPlace}와 같은 뜻이다 — 주인·멤버·기다리거나 거절·만료된 요청·기다리거나
+     * 거절된 신청·신청 받는 일정(기념일 제외)·팀장.
+     *
+     * @param teamOwner 이 사람이 팀장인가 — 팀장에게는 모두 보인다
+     * @param after 이 줄 뒤부터. 비어 있으면 처음부터. 차례의 기준 시각({@code anchor})은 첫 페이지의 것 그대로다
+     */
+    List<UUID> visibleIn(
+            UUID teamId,
+            UUID viewer,
+            boolean teamOwner,
+            TeamScheduleScope scope,
+            OffsetDateTime anchor,
+            ScheduleCursor after,
+            int limit);
+
+    /** 이 사람이 답할 것 — 기다리는 참여 요청·다시 묻기(숨긴 일정 제외), 만든 차례. */
+    List<TeamScheduleRequest> pendingAnswersOf(UUID userId);
+}

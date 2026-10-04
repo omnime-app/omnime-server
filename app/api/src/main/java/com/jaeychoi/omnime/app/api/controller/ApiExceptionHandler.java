@@ -149,6 +149,15 @@ import com.jaeychoi.omnime.domain.schedule.step.InvalidScheduleStepTitleExceptio
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
 import com.jaeychoi.omnime.domain.schedule.step.TooManyScheduleStepsException;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleNotShareableException;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleTypeChangeNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
+import com.jaeychoi.omnime.domain.schedule.team.create.InvalidTeamScheduleException;
+import com.jaeychoi.omnime.domain.schedule.team.create.TeamScheduleAfterEndException;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamApplicationNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswerNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleApplyNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleRejoinNotAllowedException;
 import com.jaeychoi.omnime.domain.team.InvalidTeamException;
 import com.jaeychoi.omnime.domain.team.TeamChangedException;
 import com.jaeychoi.omnime.domain.team.TeamDraft;
@@ -1029,6 +1038,83 @@ public class ApiExceptionHandler {
     @ExceptionHandler(TeamEndedException.class)
     ResponseEntity<ErrorResponse> handleTeamEnded(TeamEndedException e, HttpServletRequest request) {
         return respond(HttpStatus.GONE, e, "끝난 모임이에요.", request, "TEAM_ENDED");
+    }
+
+    // ---- 모임 일정 ----
+
+    /** 모임 일정을 만들거나 목록을 볼 수 없는 모임. 모임 쪽과 같은 코드다 — 팀원이 아니면 404, 끝났으면 410. */
+    @ExceptionHandler(TeamUnavailableException.class)
+    ResponseEntity<ErrorResponse> handleTeamUnavailable(TeamUnavailableException e, HttpServletRequest request) {
+        return e.reason() == TeamUnavailableException.Reason.ENDED
+                ? respond(HttpStatus.GONE, e, "끝난 모임이에요.", request, "TEAM_ENDED")
+                : respond(HttpStatus.NOT_FOUND, e, "모임을 찾지 못했어요.", request, "TEAM_NOT_FOUND");
+    }
+
+    @ExceptionHandler(TeamScheduleNotShareableException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleNotShareable(
+            TeamScheduleNotShareableException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "모임 일정은 공유할 수 없어요.", request, "TEAM_SCHEDULE_NOT_SHAREABLE");
+    }
+
+    /** 모임이 끝나는 때보다 뒤에 시작한다. 끝나는 때를 {@code details}에 싣는다. */
+    @ExceptionHandler(TeamScheduleAfterEndException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleAfterEnd(
+            TeamScheduleAfterEndException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "모임이 끝나는 날 뒤로는 일정을 만들 수 없어요.", request, "TEAM_SCHEDULE_AFTER_END");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(List.of(new TeamEndDetail(e.teamEndsAt().atOffset(java.time.ZoneOffset.UTC)))));
+    }
+
+    /** 모임이 끝나는 때. */
+    public record TeamEndDetail(OffsetDateTime teamEndsAt) {}
+
+    @ExceptionHandler(InvalidTeamScheduleException.class)
+    ResponseEntity<ErrorResponse> handleInvalidTeamSchedule(
+            InvalidTeamScheduleException e, HttpServletRequest request) {
+        return switch (e.reason()) {
+            case CATEGORY_TYPE_MISSING -> respond(
+                    HttpStatus.BAD_REQUEST, e, "일정 성격을 골라 주세요.", request, "TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED");
+            case TARGETS_EMPTY -> respond(
+                    HttpStatus.BAD_REQUEST, e, "함께할 팀원을 골라 주세요.", request, "TEAM_SCHEDULE_TARGETS_EMPTY");
+            case TARGET_NOT_A_MEMBER -> respond(
+                    HttpStatus.BAD_REQUEST, e, "모임 팀원만 고를 수 있어요.", request, "TEAM_SCHEDULE_TARGET_NOT_MEMBER");
+            case TARGET_IS_CREATOR -> respond(
+                    HttpStatus.BAD_REQUEST, e, "나 자신은 고를 수 없어요.", request, "TEAM_SCHEDULE_TARGET_IS_CREATOR");
+        };
+    }
+
+    @ExceptionHandler(TeamScheduleAnswerNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleAnswerNotAllowed(
+            TeamScheduleAnswerNotAllowedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이 일정에는 답할 수 없어요.", request, "TEAM_SCHEDULE_ANSWER_NOT_ALLOWED");
+    }
+
+    @ExceptionHandler(TeamScheduleApplyNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleApplyNotAllowed(
+            TeamScheduleApplyNotAllowedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이 일정에는 참여를 신청할 수 없어요.", request, "TEAM_SCHEDULE_APPLY_NOT_ALLOWED");
+    }
+
+    @ExceptionHandler(TeamApplicationNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleTeamApplicationNotFound(
+            TeamApplicationNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "기다리는 참여 신청을 찾지 못했어요.", request, "TEAM_SCHEDULE_APPLICATION_NOT_FOUND");
+    }
+
+    @ExceptionHandler(TeamScheduleRejoinNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleRejoinNotAllowed(
+            TeamScheduleRejoinNotAllowedException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.CONFLICT, e, "이 일정은 내 캘린더에 다시 넣을 수 없어요.", request, "TEAM_SCHEDULE_REJOIN_NOT_ALLOWED");
+    }
+
+    @ExceptionHandler(TeamScheduleTypeChangeNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleTypeChangeNotAllowed(
+            TeamScheduleTypeChangeNotAllowedException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.CONFLICT, e, "기념일과 다른 성격은 서로 바꿀 수 없어요.", request, "TEAM_SCHEDULE_TYPE_CHANGE_NOT_ALLOWED");
     }
 
     /** 그런 토큰·코드가 없다. 새 초대로 바뀐 옛 토큰·코드도 여기다 — 있었는지 알려 주지 않는다. */

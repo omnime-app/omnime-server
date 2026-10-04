@@ -7,8 +7,13 @@ dependencies {
     implementation project(':support:common')
     testFixturesApi project(':support:common')
     compileOnly 'org.springframework:spring-context'
+    // 모임 일정 만들기가 @Transactional을 단다. 일정 저장·모임 칸·참여 요청(또는 기념일의 참여자)이 한 몸이어야 하는데 그 경계는
+    // 어느 포트 하나가 아니라 유스케이스만 안다(domain:integration과 같은 까닭). 어노테이션만 참조한다.
+    compileOnly 'org.springframework:spring-tx'
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.assertj:assertj-core'
+    // 만들기가 한 트랜잭션이라는 표시(@Transactional)를 시험이 읽는다.
+    testImplementation 'org.springframework:spring-tx'
     // 앱과 함께 쓰는 회차 예외 사례표(api/fixtures/*.json)를 읽는다. 시험에서만 쓴다.
     testImplementation 'com.fasterxml.jackson.core:jackson-databind'
 }
