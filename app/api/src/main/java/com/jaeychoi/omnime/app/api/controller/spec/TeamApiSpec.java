@@ -43,14 +43,18 @@ public interface TeamApiSpec {
     @Operation(
             summary = "내 모임 목록",
             description = "내가 팀장·팀원인 모임(들어온 차례) + 내가 남긴 기다리는 가입 신청 + {maxTeams, used}. 삭제 대기 중인 모임은 팀장에게만"
-                    + " 보이고 그 줄에 purgeAt(완전 삭제 시각)이 있다. used는 진행·끝난 모임과 진행 중인 모임에 남긴 신청을 센다.")
+                    + " 보이고 그 줄에 purgeAt(완전 삭제 시각)이 있다. used는 진행·끝난 모임과 진행 중인 모임에 남긴 신청을 센다."
+                    + " 줄마다 nextSchedule은 내 캘린더(내가 만들었거나 멤버인 일정, 기념일 포함)에 든 그 모임 일정 중 아직 끝나지 않은 가장"
+                    + " 이른 회차다 — 진행 중인 회차도 들고, 반복은 회차 예외(옮김·지움)와 내가 빠진 회차를 따르며, 숨긴·취소한 일정은 빠진다."
+                    + " 지금부터 92일 안에 없으면 null. pendingApplicationCount는 내가 관리하는 그 모임 일정에 기다리는 참여 신청 수다(없으면 0)."
+                    + " 둘 다 읽을 때 센다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     MyTeamsResponse list(Jwt accessToken);
 
     @Operation(
             summary = "모임 상세",
             description = "팀원이면 누구나. 삭제 대기 중인 모임은 팀장만. pendingRequestCount는 팀장에게만 있다. imageUrl은 서버가 만든 만료"
-                    + " 주소다(imageUrlExpiresAt까지).")
+                    + " 주소다(imageUrlExpiresAt까지). nextSchedule·pendingApplicationCount는 목록 줄과 같은 규칙으로 센다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
     TeamResponse get(Jwt accessToken, UUID id);

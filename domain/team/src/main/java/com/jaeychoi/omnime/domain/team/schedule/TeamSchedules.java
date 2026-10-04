@@ -2,7 +2,9 @@ package com.jaeychoi.omnime.domain.team.schedule;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -37,6 +39,11 @@ public interface TeamSchedules {
         @Override
         public LeaveOutlook leaveOutlookOf(UUID teamId, UUID userId) {
             return LeaveOutlook.none();
+        }
+
+        @Override
+        public Map<UUID, TeamScheduleGlance> summariesFor(UUID userId, Set<UUID> teamIds) {
+            return Map.of();
         }
 
         @Override
@@ -75,6 +82,12 @@ public interface TeamSchedules {
      * ({@link #handoverNeededBy})가 안전망으로 남는다.
      */
     LeaveOutlook leaveOutlookOf(UUID teamId, UUID userId);
+
+    /**
+     * 모임마다 이 사람이 보는 일정 요약 — 내 캘린더의 다음 일정과 내가 관리하는 일정에 기다리는 참여 신청 수. 모임 수와 상관없이 한 번에
+     * 센다. 다음 일정도 기다리는 신청도 없는 모임은 결과에 없을 수 있다({@link TeamScheduleGlance#none()}로 읽는다).
+     */
+    Map<UUID, TeamScheduleGlance> summariesFor(UUID userId, Set<UUID> teamIds);
 
     /**
      * 이 사람을 모임 일정에서 떼어 낸다 — 만든 일정은 관리자에게 넘기고, 참여자 없는 앞으로 일정은 지우고, 이 모임 일정의 이

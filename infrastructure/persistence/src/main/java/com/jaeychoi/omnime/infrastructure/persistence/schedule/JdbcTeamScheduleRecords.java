@@ -124,6 +124,23 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
     }
 
     @Override
+    public List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds) {
+        if (teamIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                TEAM_COLUMNS
+                        + """
+                         s WHERE s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL
+                           AND (s.user_id = :userId
+                                OR EXISTS (SELECT 1 FROM schedule_members m
+                                            WHERE m.schedule_id = s.id AND m.user_id = :userId))
+                        """,
+                new MapSqlParameterSource("teamIds", teamIds).addValue("userId", userId),
+                (rs, rowNum) -> team(rs));
+    }
+
+    @Override
     public void hideTeam(UUID teamId, Instant at) {
         jdbc.update(
                 "UPDATE schedules SET team_hidden_at = :at WHERE team_id = :teamId AND team_hidden_at IS NULL",

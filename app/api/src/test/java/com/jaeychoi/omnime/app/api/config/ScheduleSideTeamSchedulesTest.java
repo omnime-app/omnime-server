@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -32,8 +33,11 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules
 import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
+import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
+import com.jaeychoi.omnime.domain.team.schedule.TeamScheduleGlance;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 
 /**
@@ -66,7 +70,9 @@ class ScheduleSideTeamSchedulesTest {
                     TeamScheduleEvents.NONE,
                     CLOCK),
             new HideTeamSchedules(records, CLOCK),
-            anniversaries);
+            anniversaries,
+            new GlanceMyTeamSchedules(
+                    records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, CLOCK));
     private final UUID team = UUID.randomUUID();
     private final UUID creator = UUID.randomUUID();
     private final UUID amy = UUID.randomUUID();
@@ -128,6 +134,27 @@ class ScheduleSideTeamSchedulesTest {
         side.detach(team, amy, ScheduleManagers.automatic());
 
         assertThat(records.requestsOf(birthday, amy)).isEmpty();
+    }
+
+    @Test
+    void glancesCrossOverAsTheNextOccurrenceAndTheApplicationCount() {
+        Schedule meeting = teamSchedule(ScheduleRecurrence.NONE);
+        records.save(TeamScheduleRequest.pending(meeting.id(), amy, TeamRequestKind.APPLY, null, NOW));
+        UUID quiet = UUID.randomUUID();
+
+        Map<UUID, TeamScheduleGlance> glances = side.summariesFor(creator, Set.of(team, quiet));
+
+        assertThat(glances).containsOnlyKeys(team);
+        assertThat(glances.get(team).pendingApplications()).isEqualTo(1);
+        assertThat(glances.get(team).next()).hasValueSatisfying(next -> {
+            assertThat(next.scheduleId()).isEqualTo(meeting.id());
+            assertThat(next.title()).isEqualTo("디자인 리뷰");
+            assertThat(next.startAt()).isEqualTo(TOMORROW.toInstant());
+            assertThat(next.endAt()).isEqualTo(TOMORROW.plusHours(1).toInstant());
+            assertThat(next.allDay()).isFalse();
+            assertThat(next.categoryType()).isEqualTo("PLAIN");
+        });
+        assertThat(TeamSchedules.NONE.summariesFor(creator, Set.of(team))).isEmpty();
     }
 
     private Schedule teamSchedule(ScheduleRecurrence recurrence) {

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
 import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleHandover;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
+import com.jaeychoi.omnime.domain.team.schedule.TeamScheduleGlance;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.domain.team.schedule.UpcomingTeamSchedule;
 
@@ -250,6 +252,11 @@ class TeamLifecycleTest {
         @Override
         public LeaveOutlook leaveOutlookOf(UUID teamId, UUID userId) {
             return LeaveOutlook.none();
+        }
+
+        @Override
+        public Map<UUID, TeamScheduleGlance> summariesFor(UUID userId, Set<UUID> teamIds) {
+            return Map.of();
         }
 
         @Override

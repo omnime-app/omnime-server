@@ -86,11 +86,11 @@ class TeamBoundaryTest {
             people,
             new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null),
             NoPeoplePhotos.create());
-    private final GetTeam getTeam = new GetTeam(teams, allowances);
+    private final GetTeam getTeam = new GetTeam(teams, allowances, TeamSchedules.NONE);
     private final GetTeamInvite getTeamInvite = new GetTeamInvite(teams, allowances, CLOCK);
     private final TeamController teamController = new TeamController(
             new CreateTeam(teams, allowances, TeamFixtures.DIGEST, CLOCK),
-            new ListMyTeams(teams, allowances),
+            new ListMyTeams(teams, allowances, TeamSchedules.NONE),
             getTeam,
             new EditTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new DeleteTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),

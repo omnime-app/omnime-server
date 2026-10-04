@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -21,6 +22,8 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     private final Map<UUID, Instant> latestEnd = new HashMap<>();
     private final Map<UUID, List<ScheduleHandover>> handovers = new HashMap<>();
     private final Map<UUID, LeaveOutlook> outlooks = new HashMap<>();
+    private final Map<UUID, TeamScheduleGlance> glances = new HashMap<>();
+    private final List<Set<UUID>> summaryCalls = new ArrayList<>();
     private final List<Detached> detached = new ArrayList<>();
     private final List<String> calls = new ArrayList<>();
     private final List<String> joined = new ArrayList<>();
@@ -43,6 +46,16 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     public RecordingTeamSchedules outlook(UUID userId, LeaveOutlook outlook) {
         outlooks.put(userId, outlook);
         return this;
+    }
+
+    public RecordingTeamSchedules glance(UUID teamId, TeamScheduleGlance glance) {
+        glances.put(teamId, glance);
+        return this;
+    }
+
+    /** 요약을 물은 모임 묶음 — 부를 때마다 한 줄. */
+    public List<Set<UUID>> summaryCalls() {
+        return List.copyOf(summaryCalls);
     }
 
     public List<Detached> detached() {
@@ -77,6 +90,19 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     @Override
     public LeaveOutlook leaveOutlookOf(UUID teamId, UUID userId) {
         return outlooks.getOrDefault(userId, LeaveOutlook.none());
+    }
+
+    @Override
+    public Map<UUID, TeamScheduleGlance> summariesFor(UUID userId, Set<UUID> teamIds) {
+        summaryCalls.add(Set.copyOf(teamIds));
+        Map<UUID, TeamScheduleGlance> found = new HashMap<>();
+        teamIds.forEach(teamId -> {
+            TeamScheduleGlance glance = glances.get(teamId);
+            if (glance != null) {
+                found.put(teamId, glance);
+            }
+        });
+        return found;
     }
 
     @Override

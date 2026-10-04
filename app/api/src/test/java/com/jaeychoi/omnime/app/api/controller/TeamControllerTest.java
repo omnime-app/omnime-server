@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasLength;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -17,6 +19,8 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -63,8 +67,10 @@ import com.jaeychoi.omnime.domain.team.manage.PreviewLeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
 import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
 import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
+import com.jaeychoi.omnime.domain.team.schedule.NextTeamSchedule;
 import com.jaeychoi.omnime.domain.team.schedule.RecordingTeamSchedules;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleHandover;
+import com.jaeychoi.omnime.domain.team.schedule.TeamScheduleGlance;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.domain.team.schedule.UpcomingTeamSchedule;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
@@ -105,11 +111,11 @@ class TeamControllerTest {
             new PeoplePhotos(users, readUrls));
 
     private final RecordingTeamSchedules schedules = new RecordingTeamSchedules();
-    private final GetTeam getTeam = new GetTeam(teams, allowances);
+    private final GetTeam getTeam = new GetTeam(teams, allowances, schedules);
     private final GetTeamInvite getTeamInvite = new GetTeamInvite(teams, allowances, CLOCK);
     private final TeamController teamController = new TeamController(
             new CreateTeam(teams, allowances, TeamFixtures.DIGEST, CLOCK),
-            new ListMyTeams(teams, allowances),
+            new ListMyTeams(teams, allowances, schedules),
             getTeam,
             new EditTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new DeleteTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
@@ -189,6 +195,50 @@ class TeamControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.joinedCount").value(1))
                 .andExpect(jsonPath("$.seatsLeft").value(8));
+    }
+
+    @Test
+    void showsEachTeamsNextScheduleAndPendingApplicationsInTheListAndTheDetail() throws Exception {
+        String withSchedule = createTeam(OWNER, "AUTO").at("/team/id").asText();
+        String empty = createTeam(OWNER, "AUTO").at("/team/id").asText();
+        UUID scheduleId = UUID.randomUUID();
+        schedules.glance(
+                UUID.fromString(withSchedule),
+                new TeamScheduleGlance(
+                        Optional.of(new NextTeamSchedule(
+                                scheduleId,
+                                "디자인 리뷰",
+                                Instant.parse("2026-10-05T05:00:00Z"),
+                                Instant.parse("2026-10-05T06:00:00Z"),
+                                false,
+                                "PLAIN")),
+                        3));
+        int asked = schedules.summaryCalls().size();
+
+        as(OWNER)
+                .perform(get("/v1/teams"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.teams[0].id").value(withSchedule))
+                .andExpect(jsonPath("$.teams[0].nextSchedule.scheduleId").value(scheduleId.toString()))
+                .andExpect(jsonPath("$.teams[0].nextSchedule.title").value("디자인 리뷰"))
+                .andExpect(jsonPath("$.teams[0].nextSchedule.startAt").value("2026-10-05T05:00:00Z"))
+                .andExpect(jsonPath("$.teams[0].nextSchedule.endAt").value("2026-10-05T06:00:00Z"))
+                .andExpect(jsonPath("$.teams[0].nextSchedule.allDay").value(false))
+                .andExpect(jsonPath("$.teams[0].nextSchedule.categoryType").value("PLAIN"))
+                .andExpect(jsonPath("$.teams[0].pendingApplicationCount").value(3))
+                .andExpect(jsonPath("$.teams[1].id").value(empty))
+                .andExpect(jsonPath("$.teams[1].nextSchedule").value(nullValue()))
+                .andExpect(jsonPath("$.teams[1].pendingApplicationCount").value(0));
+        assertThat(schedules
+                        .summaryCalls()
+                        .subList(asked, schedules.summaryCalls().size()))
+                .as("모임 수와 상관없이 한 번에 묻는다")
+                .containsExactly(Set.of(UUID.fromString(withSchedule), UUID.fromString(empty)));
+        as(OWNER)
+                .perform(get("/v1/teams/{id}", withSchedule))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextSchedule.scheduleId").value(scheduleId.toString()))
+                .andExpect(jsonPath("$.pendingApplicationCount").value(3));
     }
 
     @Test

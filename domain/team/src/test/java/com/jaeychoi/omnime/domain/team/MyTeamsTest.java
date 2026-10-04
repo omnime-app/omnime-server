@@ -3,10 +3,15 @@ package com.jaeychoi.omnime.domain.team;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.team.schedule.NextTeamSchedule;
+import com.jaeychoi.omnime.domain.team.schedule.TeamScheduleGlance;
 import com.jaeychoi.omnime.domain.team.view.MyTeams;
 import com.jaeychoi.omnime.domain.team.view.TeamDetail;
 
@@ -54,5 +59,37 @@ class MyTeamsTest {
         assertThat(seen.team().purgeAt()).isNotNull();
         assertThat(world.mine.list(owner).teams()).hasSize(1);
         assertThat(world.mine.list(owner).used()).as("삭제 대기는 내 모임 수에 들지 않는다").isZero();
+    }
+
+    @Test
+    void asksScheduleGlancesOnceForAllMyTeamsAndFillsTheRestWithNone() {
+        UUID hiking = world.team(owner, JoinPolicy.AUTO).team().id();
+        UUID study = world.team(owner, JoinPolicy.AUTO).team().id();
+        UUID book = world.team(me, JoinPolicy.AUTO).team().id();
+        world.joinWithToken(me, hiking);
+        world.joinWithToken(me, study);
+        NextTeamSchedule review = new NextTeamSchedule(
+                UUID.randomUUID(),
+                "디자인 리뷰",
+                Instant.parse("2026-10-05T05:00:00Z"),
+                Instant.parse("2026-10-05T06:00:00Z"),
+                false,
+                "PLAIN");
+        world.schedules.glance(hiking, new TeamScheduleGlance(Optional.of(review), 2));
+
+        MyTeams mine = world.mine.list(me);
+
+        assertThat(world.schedules.summaryCalls()).containsExactly(Set.of(hiking, study, book));
+        assertThat(mine.teams())
+                .filteredOn(detail -> detail.team().id().equals(hiking))
+                .singleElement()
+                .satisfies(detail -> {
+                    assertThat(detail.schedules().next()).contains(review);
+                    assertThat(detail.schedules().pendingApplications()).isEqualTo(2);
+                });
+        assertThat(mine.teams())
+                .filteredOn(detail -> !detail.team().id().equals(hiking))
+                .allSatisfy(detail -> assertThat(detail.schedules()).isEqualTo(TeamScheduleGlance.none()));
+        assertThat(world.get.get(me, hiking).schedules().next()).contains(review);
     }
 }

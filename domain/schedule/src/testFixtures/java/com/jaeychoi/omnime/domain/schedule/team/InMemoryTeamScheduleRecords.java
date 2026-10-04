@@ -23,7 +23,7 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
     private final Map<UUID, TeamScheduleRequest> requests = new LinkedHashMap<>();
     private final Map<UUID, Set<Skip>> skips = new HashMap<>();
 
-    /** 이 사람이 이 일정의 멤버인가 — 대역은 멤버 줄을 모르므로 시험이 멤버 대역을 잇는다({@link #involving}이 쓴다). */
+    /** 이 사람이 이 일정의 멤버인가 — 대역은 멤버 줄을 모르므로 시험이 멤버 대역을 잇는다({@link #involving}·{@link #inCalendarOf}가 쓴다). */
     public BiPredicate<UUID, UUID> memberships = (scheduleId, userId) -> false;
 
     /** 완전 삭제가 일정 행을 지울 때 — 시험이 일정 대역을 잇는다. */
@@ -129,6 +129,14 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
                         || memberships.test(team.scheduleId(), userId)
                         || !requestsOf(team.scheduleId(), userId).isEmpty()
                         || !skipsOf(team.scheduleId(), userId).isEmpty())
+                .toList();
+    }
+
+    @Override
+    public List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds) {
+        return teams.values().stream()
+                .filter(team -> teamIds.contains(team.teamId()) && !team.isHidden())
+                .filter(team -> team.ownerId().equals(userId) || memberships.test(team.scheduleId(), userId))
                 .toList();
     }
 
