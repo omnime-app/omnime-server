@@ -8,7 +8,7 @@ import com.jaeychoi.omnime.domain.team.TeamState;
 /** 초대를 연 사람과 그 모임의 사이. */
 public enum MyTeamState {
     NONE,
-    /** 이미 팀원(또는 팀장)이다. 삭제 대기 중인 모임의 팀원은 팀장이 아니면 {@link #NONE}이다 — 그 모임은 보이지 않는다. */
+    /** 이미 멤버(또는 모임장)이다. 삭제 대기 중인 모임의 멤버은 모임장이 아니면 {@link #NONE}이다 — 그 모임은 보이지 않는다. */
     MEMBER,
     /** 가입 신청을 기다리는 중이다. */
     PENDING;

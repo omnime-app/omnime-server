@@ -15,7 +15,7 @@ import com.jaeychoi.omnime.domain.team.Teams;
 
 import lombok.RequiredArgsConstructor;
 
-/** 팀장을 넘긴다 — 두 줄의 자리를 한 트랜잭션에서 바꾼다. 팀장은 늘 한 명이라 먼저 내리고 나중에 올린다. */
+/** 모임장을 넘긴다 — 두 줄의 자리를 한 트랜잭션에서 바꾼다. 모임장은 늘 한 명이라 먼저 내리고 나중에 올린다. */
 @RequiredArgsConstructor
 public class TransferTeamOwnership {
 
@@ -25,9 +25,9 @@ public class TransferTeamOwnership {
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
-     * @throws TeamOwnerOnlyException 팀장이 아니다(403)
+     * @throws TeamOwnerOnlyException 모임장이 아니다(403)
      * @throws TeamEndedException 삭제 대기다(410)
-     * @throws TeamMemberNotFoundException 넘겨받을 사람이 팀원이 아니다(404)
+     * @throws TeamMemberNotFoundException 넘겨받을 사람이 멤버이 아니다(404)
      * @throws InvalidTeamException 자기 자신에게 넘기려 했다(400)
      */
     public void transfer(UUID userId, UUID teamId, UUID newOwnerId) {

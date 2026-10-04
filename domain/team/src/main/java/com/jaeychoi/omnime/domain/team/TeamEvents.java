@@ -18,36 +18,36 @@ import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
  */
 public interface TeamEvents {
 
-    /** 팀장이 받으면 모임에 가입 신청이 들어왔다. 팀장에게. */
+    /** 모임장이 받으면 모임에 가입 신청이 들어왔다. 모임장에게. */
     void joinRequested(Team team, UUID ownerId, TeamJoinRequest request);
 
-    /** 가입 신청이 받아들여졌다 — 팀장이 받았거나, 들어오는 방식을 "바로"로 바꾸며 함께 받았다. 신청자에게. */
+    /** 가입 신청이 받아들여졌다 — 모임장이 받았거나, 들어오는 방식을 "바로"로 바꾸며 함께 받았다. 신청자에게. */
     void joinApproved(Team team, TeamJoinRequest request);
 
-    /** 가입 신청이 거절됐다 — 팀장이 거절했거나, 모임이 삭제 대기가 되며 함께 닫혔다. 신청자에게. */
+    /** 가입 신청이 거절됐다 — 모임장이 거절했거나, 모임이 삭제 대기가 되며 함께 닫혔다. 신청자에게. */
     void joinDeclined(Team team, TeamJoinRequest request);
 
-    /** 바로 들어오기 모임에 누가 들어왔다. 팀장에게. */
+    /** 바로 들어오기 모임에 누가 들어왔다. 모임장에게. */
     void memberJoined(Team team, UUID ownerId, TeamMember member);
 
-    /** 팀장이 이 사람을 내보냈다. 내보내진 사람에게. */
+    /** 모임장이 이 사람을 내보냈다. 내보내진 사람에게. */
     void memberRemoved(Team team, UUID memberId, Instant removedAt);
 
-    /** 팀장을 넘겨받았다. 새 팀장에게. */
+    /** 모임장을 넘겨받았다. 새 모임장에게. */
     void ownerChanged(Team team, UUID newOwnerId, Instant changedAt);
 
     /**
-     * 팀장이 모임을 삭제했다(삭제 대기). 팀원에게. 혼자 남은 팀장이 나간 것과 끝나는 날 저절로 삭제된 것은 여기로 오지 않는다.
+     * 모임장이 모임을 삭제했다(삭제 대기). 멤버에게. 혼자 남은 모임장이 나간 것과 끝나는 날 저절로 삭제된 것은 여기로 오지 않는다.
      *
      * @param team 삭제 대기가 된 모임({@link Team#deleteRequestedAt()}이 있다)
-     * @param members 팀장을 포함한 팀원 전부
+     * @param members 모임장을 포함한 멤버 전부
      */
     void deleted(Team team, UUID actor, List<UUID> members);
 
     /**
-     * 팀장이 모임을 되살렸다. 돌아온 팀원에게.
+     * 모임장이 모임을 되살렸다. 돌아온 멤버에게.
      *
-     * @param members 돌아온 팀원(팀장 포함). 한도로 빠진 사람은 없다
+     * @param members 돌아온 멤버(모임장 포함). 한도로 빠진 사람은 없다
      */
     void restored(Team team, UUID actor, List<UUID> members);
 
@@ -55,7 +55,7 @@ public interface TeamEvents {
     void restoreExcluded(Team team, List<UUID> excluded);
 
     /**
-     * 모임이 곧 끝난다({@link Team#endsAt()}, {@link Team#endPolicy()}). 팀원 모두에게. 끝나는 날 작업이 부른다 — 끝나는 날을
+     * 모임이 곧 끝난다({@link Team#endsAt()}, {@link Team#endPolicy()}). 멤버 모두에게. 끝나는 날 작업이 부른다 — 끝나는 날을
      * 바꾸면 다시 간다.
      */
     void ending(Team team, List<UUID> members);

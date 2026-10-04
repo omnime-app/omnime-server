@@ -29,9 +29,9 @@ import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 팀장이 모임을 고친다. 고치기 충돌은 {@code version}으로 가른다.
+ * 모임장이 모임을 고친다. 고치기 충돌은 {@code version}으로 가른다.
  *
- * <p>들어오는 방식을 "팀장이 받으면"에서 "바로"로 바꾸며 {@code acceptPending}이면 기다리던 신청을 신청한 차례로 자리가 되는
+ * <p>들어오는 방식을 "모임장이 받으면"에서 "바로"로 바꾸며 {@code acceptPending}이면 기다리던 신청을 신청한 차례로 자리가 되는
  * 만큼 받는다. 받는 신청자를 잠가야 하므로(사용자 → 모임) 신청자 목록을 먼저 읽고 잠근다 — 그 사이 새로 들어온 신청은 이번에
  * 받지 않고 남긴다. 받은 신청자마다 {@link TeamEvents#joinApproved}를 알린다.
  */
@@ -47,7 +47,7 @@ public class EditTeam {
     /**
      * @param version 앱이 읽은 모임의 {@code version}
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
-     * @throws TeamOwnerOnlyException 팀장이 아니다(403)
+     * @throws TeamOwnerOnlyException 모임장이 아니다(403)
      * @throws TeamEndedException 진행 중인 모임이 아니다(410)
      * @throws TeamChangedException 그 사이 모임이 바뀌었다(409)
      * @throws InvalidTeamException 끝나는 날이 지났다(400)

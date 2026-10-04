@@ -112,7 +112,7 @@ class TeamLifecycleTest {
         assertThat(world.events.events())
                 .as("3일 전 알림으로 충분하다 — 저절로 삭제될 때는 삭제 알림을 보내지 않는다")
                 .containsExactly("joinDeclined:" + applicant);
-        assertThat(world.teams.members(team)).as("되살릴 수 있게 팀원 줄은 남는다").hasSize(2);
+        assertThat(world.teams.members(team)).as("되살릴 수 있게 멤버 줄은 남는다").hasSize(2);
     }
 
     @Test

@@ -52,7 +52,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcTeams implements Teams {
 
-    /** 내 모임 수 — 진행·끝난 모임의 팀원 줄 + 진행 중인 모임에 남긴 기다리는 신청. 삭제 대기는 세지 않는다. */
+    /** 내 모임 수 — 진행·끝난 모임의 멤버 줄 + 진행 중인 모임에 남긴 기다리는 신청. 삭제 대기는 세지 않는다. */
     private static final String TEAM_COUNT =
             """
             SELECT (SELECT COUNT(*) FROM team_members m JOIN teams t ON t.id = m.team_id
@@ -603,7 +603,7 @@ final class JdbcTeams implements Teams {
                     > 0;
         }
 
-        /** 팀원·초대·가입 신청·못 들어오는 사람은 외래 키 CASCADE로 함께 지워진다. */
+        /** 멤버·초대·가입 신청·못 들어오는 사람은 외래 키 CASCADE로 함께 지워진다. */
         @Override
         public void delete() {
             jdbc.update("DELETE FROM teams WHERE id = :teamId", params());

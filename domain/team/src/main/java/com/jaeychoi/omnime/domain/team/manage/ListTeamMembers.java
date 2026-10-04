@@ -10,7 +10,7 @@ import com.jaeychoi.omnime.domain.team.Teams;
 
 import lombok.RequiredArgsConstructor;
 
-/** 팀원 목록 — 팀장 먼저, 그다음 들어온 차례. 팀원이면 누구나 본다. */
+/** 멤버 목록 — 모임장 먼저, 그다음 들어온 차례. 멤버이면 누구나 본다. */
 @RequiredArgsConstructor
 public class ListTeamMembers {
 

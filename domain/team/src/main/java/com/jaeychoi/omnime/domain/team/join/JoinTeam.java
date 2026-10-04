@@ -23,9 +23,9 @@ import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 /**
- * 초대(토큰·코드)로 모임에 들어간다. 바로 들어오기면 팀원이 되고, 팀장이 받으면이면 가입 신청을 남긴다.
+ * 초대(토큰·코드)로 모임에 들어간다. 바로 들어오기면 멤버이 되고, 모임장이 받으면이면 가입 신청을 남긴다.
  *
- * <p><b>동시에 들어올 때.</b> 들어오는 사람을 먼저 잠그고(내 모임 수) 모임을 잠근 뒤(팀원 수) 초대·상태·자리를 다시 읽고 센다.
+ * <p><b>동시에 들어올 때.</b> 들어오는 사람을 먼저 잠그고(내 모임 수) 모임을 잠근 뒤(멤버 수) 초대·상태·자리를 다시 읽고 센다.
  * 마지막 자리에 두 사람이 오면 먼저 잠근 사람만 들어가고, 뒤 사람은 새로 세어 {@link TeamFullException}을 받는다. 한 사람이 두
  * 모임에 동시에 들어가도 사용자 잠금이 줄 세워 내 모임 수를 넘지 않는다.
  */
@@ -71,7 +71,7 @@ public class JoinTeam {
      * @throws TeamInviteGoneException 초대가 꺼졌거나 기간이 지났다(410)
      * @throws TeamEndedException 끝났거나 삭제 대기인 모임이다(410)
      * @throws TeamInviteDeniedException 이 회차로는 들어올 수 없다(403)
-     * @throws TeamFullException 팀원 자리가 다 찼다(409)
+     * @throws TeamFullException 멤버 자리가 다 찼다(409)
      * @throws PlanLimitExceededException 내 모임 수가 한도다(402 {@code TEAM_LIMIT})
      */
     public JoinedTeam join(UUID userId, InviteKey key) {

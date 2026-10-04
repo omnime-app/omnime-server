@@ -237,8 +237,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      * 모임 일정 만들기. 일정 칸은 {@code POST /v1/schedules}와 같고(종류·색·외부 캘린더 짝·코스는 없다) 모임 칸이 더 붙는다.
      *
      * @param categoryType 성격. 필수
-     * @param audience 누구에게({@code ALL}·{@code SELECTED}). 비우면 팀원 모두. 기념일은 무엇을 보내도 팀원 모두다
-     * @param targetUserIds 고른 팀원. {@code SELECTED}일 때만 본다
+     * @param audience 누구에게({@code ALL}·{@code SELECTED}). 비우면 멤버 모두. 기념일은 무엇을 보내도 멤버 모두다
+     * @param targetUserIds 고른 멤버. {@code SELECTED}일 때만 본다
      * @param applyOpen 신청 받기. 비우면 받는다. {@code ALL}과 기념일은 늘 받는다(기념일은 신청을 쓰지 않는다)
      */
     public record CreateTeamScheduleRequest(

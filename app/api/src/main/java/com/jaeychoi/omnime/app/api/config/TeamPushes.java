@@ -119,7 +119,7 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> send(
                 newOwnerId,
                 NotificationKey.team(team.id(), "owner_changed", changedAt),
-                notice(team, new QuotedTitle(team.name()).bracketed() + "의 새 팀장이 됐어요", "team_owner_changed", true)));
+                notice(team, new QuotedTitle(team.name()).bracketed() + "의 새 모임장이 됐어요", "team_owner_changed", true)));
     }
 
     @Override

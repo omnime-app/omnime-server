@@ -10,7 +10,7 @@ import com.jaeychoi.omnime.domain.user.account.WithdrawalBlocker;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 진행·끝난 모임에 팀장·팀원으로 있으면 탈퇴를 막는다(2026-10-03 상세 설계 9절). 삭제 대기 중인 모임은 막지 않는다.
+ * 진행·끝난 모임에 모임장·멤버으로 있으면 탈퇴를 막는다(2026-10-03 상세 설계 9절). 삭제 대기 중인 모임은 막지 않는다.
  * {@code domain:user}는 모임을 모르므로 모임을 {@link WithdrawalBlock}으로 옮겨 담는 일을 {@code app:api}가 한다.
  */
 @RequiredArgsConstructor

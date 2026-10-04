@@ -4,7 +4,7 @@ import java.util.function.Predicate;
 
 /**
  * 새로 뽑은 초대 토큰·코드와 그것을 찾는 열쇠. 저장소는 열쇠({@link #tokenHash()}·{@link #codeDigest()})로 찾고, 원문은 잠가서
- * 팀장에게 다시 보여 줄 때만 푼다.
+ * 모임장에게 다시 보여 줄 때만 푼다.
  */
 public record InviteSecrets(InviteToken token, byte[] tokenHash, InviteCode code, byte[] codeDigest) {
 

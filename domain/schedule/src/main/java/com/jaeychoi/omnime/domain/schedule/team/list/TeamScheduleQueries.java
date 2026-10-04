@@ -13,9 +13,9 @@ public interface TeamScheduleQueries {
     /**
      * 이 모임의 일정 중 이 사람에게 보이는 것(숨긴 것 제외)의 id, 갈래의 차례로 {@code limit}개까지. "보인다"는
      * {@link com.jaeychoi.omnime.domain.schedule.team.MyPlace}와 같은 뜻이다 — 주인·멤버·기다리거나 거절·만료된 요청·기다리거나
-     * 거절된 신청·신청 받는 일정(기념일 제외)·팀장.
+     * 거절된 신청·신청 받는 일정(기념일 제외)·모임장.
      *
-     * @param teamOwner 이 사람이 팀장인가 — 팀장에게는 모두 보인다
+     * @param teamOwner 이 사람이 모임장인가 — 모임장에게는 모두 보인다
      * @param after 이 줄 뒤부터. 비어 있으면 처음부터. 차례의 기준 시각({@code anchor})은 첫 페이지의 것 그대로다
      */
     List<UUID> visibleIn(

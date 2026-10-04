@@ -28,7 +28,7 @@ public final class InMemoryTeamDirectory implements TeamDirectory {
         }
     }
 
-    /** 진행 중인 모임과 그 팀장. */
+    /** 진행 중인 모임과 그 모임장. */
     public UUID team(String name, UUID ownerId) {
         UUID teamId = UUID.randomUUID();
         teams.put(teamId, new Entry(name, "#6366F2"));

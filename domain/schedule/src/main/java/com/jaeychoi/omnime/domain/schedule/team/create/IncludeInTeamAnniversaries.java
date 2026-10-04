@@ -16,8 +16,8 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임에 들어온 사람을 그 모임의 기념일 전부에 참여자(편집)로 넣는다 — 기념일은 팀원 모두의 캘린더에 드는 일정이다(2026-10-04
- * 결정). 모임 쪽이 팀원 줄을 넣은 같은 트랜잭션에서 부른다(잠금 차례: 사용자 → 모임 → 일정). 이미 주인이거나 참여자면 그대로고,
+ * 모임에 들어온 사람을 그 모임의 기념일 전부에 참여자(편집)로 넣는다 — 기념일은 멤버 모두의 캘린더에 드는 일정이다(2026-10-04
+ * 결정). 모임 쪽이 멤버 줄을 넣은 같은 트랜잭션에서 부른다(잠금 차례: 사용자 → 모임 → 일정). 이미 주인이거나 참여자면 그대로고,
  * 그 기념일을 스스로 뺀 적이 있으면 넣지 않는다(본인이 다시 넣는다).
  */
 @RequiredArgsConstructor
@@ -43,8 +43,8 @@ public class IncludeInTeamAnniversaries {
     }
 
     /**
-     * 모임을 떠났다(나가기·내보내기·되살리기에서 빠짐) — 그 모임 기념일의 "뺐다" 표식을 지운다. 다시 들어오면 새 팀원처럼 기념일에
-     * 저절로 들어간다(2026-10-04 결정). 모임 쪽이 팀원 줄을 지운 같은 트랜잭션에서 부른다.
+     * 모임을 떠났다(나가기·내보내기·되살리기에서 빠짐) — 그 모임 기념일의 "뺐다" 표식을 지운다. 다시 들어오면 새 멤버처럼 기념일에
+     * 저절로 들어간다(2026-10-04 결정). 모임 쪽이 멤버 줄을 지운 같은 트랜잭션에서 부른다.
      */
     public void memberLeft(UUID teamId, UUID userId) {
         for (ScheduleTeam anniversary : records.ofTeam(teamId, TeamCategoryType.ANNIVERSARY)) {

@@ -61,7 +61,7 @@ public interface MeApiSpec {
             summary = "프로필 사진 넣기·바꾸기",
             description = "POST /v1/assets/upload-url(type IMAGE)로 올린 사진의 objectKey를 내 프로필 사진으로 둔다."
                     + " 앱은 정사각형 512×512 JPEG로 줄여 올린다. 바꾸면 옛 사진은 서버에서 지운다(사진은 하나만 둔다)."
-                    + " 지금 쓰는 사진을 다시 보내면 아무것도 바뀌지 않는다. 사진은 로그인한 누구나 본다 — 팀원·참여자·함께하는 사람 줄의"
+                    + " 지금 쓰는 사진을 다시 보내면 아무것도 바뀌지 않는다. 사진은 로그인한 누구나 본다 — 멤버·참여자·함께하는 사람 줄의"
                     + " photoUrl. 응답은 GET /v1/me와 같고 profilePhotoUrl은 profilePhotoUrlExpiresAt까지만 쓴다.")
     @ApiResponse(responseCode = "200", description = "바꿈")
     @ApiResponse(responseCode = "404", description = "내가 올린 사진(IMAGE)이 아니거나 없는 objectKey")
@@ -80,7 +80,7 @@ public interface MeApiSpec {
                     탈퇴하는 순간 다른 사람에게 내 프로필 사진이 보이지 않고, 복구하면 다시 보인다.
                     30일이 지나면 계정 정보(소셜 신원·이메일·닉네임·프로필 사진)와 연동 정보, 알림·자동화 설정이 지워진다.
                     일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.
-                    진행·끝난 모임에 팀장·팀원으로 있으면 탈퇴할 수 없다(409) — 나가거나, 팀장은 넘기거나 모임을 삭제한 뒤에
+                    진행·끝난 모임에 모임장·멤버으로 있으면 탈퇴할 수 없다(409) — 나가거나, 모임장은 넘기거나 모임을 삭제한 뒤에
                     탈퇴한다. 삭제 대기 중인 모임은 막지 않는다. 기다리던 가입 신청은 탈퇴하면 취소된다.
                     """)
     @ApiResponse(responseCode = "204", description = "탈퇴 성공")

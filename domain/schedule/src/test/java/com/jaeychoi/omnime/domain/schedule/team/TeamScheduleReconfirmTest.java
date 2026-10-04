@@ -547,7 +547,7 @@ class TeamScheduleReconfirmTest {
         return found;
     }
 
-    /** 매주 월 10시, 팀원 모두에게. AMY·BEN이 참여한다. */
+    /** 매주 월 10시, 멤버 모두에게. AMY·BEN이 참여한다. */
     private Schedule joinedWeekly(TeamCategoryType type) {
         Schedule weekly = world.create.create(
                 CREATOR, world.team, new NewTeamSchedule(weeklyMeeting(), type, TeamAudience.ALL, List.of(), null));

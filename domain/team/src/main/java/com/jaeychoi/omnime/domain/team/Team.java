@@ -7,11 +7,11 @@ import java.util.UUID;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
- * 모임 하나. 팀장은 여기 적지 않는다 — 팀원 줄의 자리({@link TeamMember#role()})가 하나뿐인 출처다.
+ * 모임 하나. 모임장은 여기 적지 않는다 — 멤버 줄의 자리({@link TeamMember#role()})가 하나뿐인 출처다.
  *
  * <p>이름·설명은 사용자가 쓴 글이라 저장소가 잠가 둔다. 여기서는 평문이다.
  *
- * <p>상태를 바꾸는 일(고치기·삭제·되살리기)은 모두 {@code version}을 올린다 — 팀장이 고치는 사이 모임이 삭제되었으면 고치기가
+ * <p>상태를 바꾸는 일(고치기·삭제·되살리기)은 모두 {@code version}을 올린다 — 모임장이 고치는 사이 모임이 삭제되었으면 고치기가
  * 충돌로 끝난다.
  *
  * @param archivedAt 끝남이 된 시각. 삭제 대기에서 되살릴 때 돌아갈 상태가 이것으로 갈린다

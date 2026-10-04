@@ -21,13 +21,13 @@ import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 팀장이 삭제 대기 중인 모임을 7일 안에 직전 상태(진행 또는 끝남)로 되살린다.
+ * 모임장이 삭제 대기 중인 모임을 7일 안에 직전 상태(진행 또는 끝남)로 되살린다.
  *
- * <p>삭제 대기 동안 다른 모임에 들어가 지금 모임 수가 한도인 팀원은 돌아오지 않는다 — 나가기처럼 정리되고(일정은 가장 먼저 참여한
- * 사람에게) 못 들어오는 사람으로 적지 않는다. 팀장 본인이 한도면 뺄 수 없으니 되살리기를 막는다.
+ * <p>삭제 대기 동안 다른 모임에 들어가 지금 모임 수가 한도인 멤버은 돌아오지 않는다 — 나가기처럼 정리되고(일정은 가장 먼저 참여한
+ * 사람에게) 못 들어오는 사람으로 적지 않는다. 모임장 본인이 한도면 뺄 수 없으니 되살리기를 막는다.
  *
- * <p>잠금은 사용자 → 모임 차례를 지키려고 팀원 목록을 먼저 읽고 팀장과 팀원 모두를 id 차례로 잠근 뒤 모임을 잠근다. 삭제 대기
- * 중인 모임에는 아무도 들어올 수 없으므로 잠근 뒤의 팀원은 먼저 읽은 목록 안에 있다.
+ * <p>잠금은 사용자 → 모임 차례를 지키려고 멤버 목록을 먼저 읽고 모임장과 멤버 모두를 id 차례로 잠근 뒤 모임을 잠근다. 삭제 대기
+ * 중인 모임에는 아무도 들어올 수 없으므로 잠근 뒤의 멤버은 먼저 읽은 목록 안에 있다.
  */
 @RequiredArgsConstructor
 public class RestoreTeam {
@@ -40,9 +40,9 @@ public class RestoreTeam {
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
-     * @throws TeamOwnerOnlyException 팀장이 아니다(403)
+     * @throws TeamOwnerOnlyException 모임장이 아니다(403)
      * @throws TeamNotRestorableException 삭제 대기가 아니거나 7일이 지났다(409)
-     * @throws PlanLimitExceededException 팀장의 모임 수가 한도다(402 {@code TEAM_LIMIT})
+     * @throws PlanLimitExceededException 모임장의 모임 수가 한도다(402 {@code TEAM_LIMIT})
      */
     public RestoredTeam restore(UUID userId, UUID teamId) {
         Instant now = clock.instant();

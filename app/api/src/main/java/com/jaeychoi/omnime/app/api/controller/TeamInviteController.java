@@ -37,7 +37,7 @@ import com.jaeychoi.omnime.domain.team.join.TeamInvitePreview;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 초대 — 팀장이 보는 초대(주소·코드), 새로 만들기·끄기, 그리고 초대를 받은 사람의 미리보기·들어가기.
+ * 모임 초대 — 모임장이 보는 초대(주소·코드), 새로 만들기·끄기, 그리고 초대를 받은 사람의 미리보기·들어가기.
  *
  * <p><b>토큰·코드는 주소가 아니라 본문으로 받는다.</b> GET 경로에 두면 nginx 접근 로그에 남는다(일정 공유 링크와 같다). 초대를
  * 여는 것도 로그인한 사람만이다.
@@ -113,14 +113,14 @@ public class TeamInviteController implements TeamInviteApiSpec {
     }
 
     /**
-     * 팀장이 보는 초대. 모임마다 하나뿐이고 기간은 7일 고정이다.
+     * 모임장이 보는 초대. 모임마다 하나뿐이고 기간은 7일 고정이다.
      *
      * @param url 보낼 주소(QR도 이것). 앱이 있으면 앱이, 없으면 설치 안내 페이지가 열린다. {@code live}가 거짓이면 비어 있다
      * @param code 6자리 코드. {@code live}가 거짓이면 비어 있다
      * @param expiresAt 끝나는 때(만든 때 + 7일). 꺼진 초대도 그때의 기간을 싣는다
      * @param live 지금 쓸 수 있는가 — 꺼졌거나 기간이 지났거나 진행 중인 모임이 아니면 거짓
-     * @param joinedCount 지금 팀원 중 이 초대(회차)로 들어온 수
-     * @param seatsLeft 남은 자리(팀장의 요금제로 잰다)
+     * @param joinedCount 지금 멤버 중 이 초대(회차)로 들어온 수
+     * @param seatsLeft 남은 자리(모임장의 요금제로 잰다)
      */
     public record TeamInviteResponse(
             String url,
@@ -149,11 +149,11 @@ public class TeamInviteController implements TeamInviteApiSpec {
      * 초대를 연 사람이 들어가기 전에 보는 모임. 막힌 경우도 200이다 — 화면이 모임 정보를 그대로 보여 주고 {@code blockedReason}으로
      * 까닭을 알린다.
      *
-     * @param ownerName 팀장의 닉네임. 익명화된 사람이면 비어 있다
-     * @param ownerPhotoUrl 팀장의 프로필 사진 만료 주소({@code ownerPhotoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
-     * @param myState {@code NONE}·{@code MEMBER}(이미 팀원 — 앱은 곧바로 모임을 연다)·{@code PENDING}(가입 신청 중)
+     * @param ownerName 모임장의 닉네임. 익명화된 사람이면 비어 있다
+     * @param ownerPhotoUrl 모임장의 프로필 사진 만료 주소({@code ownerPhotoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param myState {@code NONE}·{@code MEMBER}(이미 멤버 — 앱은 곧바로 모임을 연다)·{@code PENDING}(가입 신청 중)
      * @param blockedReason 들어갈 수 없는 까닭 — {@code INVITE_GONE}·{@code TEAM_ENDED}·{@code DENIED}·{@code TEAM_FULL}·
-     *     {@code TEAM_LIMIT}. 들어갈 수 있거나 이미 팀원·신청 중이면 비어 있다
+     *     {@code TEAM_LIMIT}. 들어갈 수 있거나 이미 멤버·신청 중이면 비어 있다
      */
     public record TeamInvitePreviewResponse(
             UUID teamId,

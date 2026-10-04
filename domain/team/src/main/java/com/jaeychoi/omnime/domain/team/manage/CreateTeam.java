@@ -19,7 +19,7 @@ import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임을 만든다. 만든 사람이 팀장이 되고 초대 하나를 바로 만든다. 내 모임 수는 만든 사람을 잠근 뒤에 센다 — 두 기기에서 동시에
+ * 모임을 만든다. 만든 사람이 모임장이 되고 초대 하나를 바로 만든다. 내 모임 수는 만든 사람을 잠근 뒤에 센다 — 두 기기에서 동시에
  * 만들거나 만들면서 다른 모임에 들어가도 한도를 넘지 않는다.
  */
 @RequiredArgsConstructor

@@ -160,7 +160,7 @@ class TeamBoundaryTest {
         assertThat(teams.teamCountOf(me)).isEqualTo(4);
     }
 
-    // ---- 팀원 수 9 / 10 ----
+    // ---- 멤버 수 9 / 10 ----
 
     @Test
     void letsTheTenthMemberInAtNineAndRefusesTheEleventh() {
@@ -384,7 +384,7 @@ class TeamBoundaryTest {
 
     // ---- 도우미 ----
 
-    /** 팀장을 포함해 {@code members}명인 바로 들어오기 모임. */
+    /** 모임장을 포함해 {@code members}명인 바로 들어오기 모임. */
     private CreatedTeam teamWithMembers(int members) {
         CreatedTeam team = create.create(user(), TeamFixtures.draft(JoinPolicy.AUTO));
         for (int i = 1; i < members; i++) {

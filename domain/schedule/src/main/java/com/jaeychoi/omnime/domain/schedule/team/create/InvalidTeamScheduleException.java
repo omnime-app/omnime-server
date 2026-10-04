@@ -12,9 +12,9 @@ public class InvalidTeamScheduleException extends DomainException {
     public enum Reason {
         /** 성격을 고르지 않았다. */
         CATEGORY_TYPE_MISSING,
-        /** 고른 팀원으로 보내면서 아무도 고르지 않았다. */
+        /** 고른 멤버으로 보내면서 아무도 고르지 않았다. */
         TARGETS_EMPTY,
-        /** 고른 사람 중 지금 팀원이 아닌 사람이 있다. */
+        /** 고른 사람 중 지금 멤버이 아닌 사람이 있다. */
         TARGET_NOT_A_MEMBER,
         /** 만든 사람 자신을 골랐다. */
         TARGET_IS_CREATOR

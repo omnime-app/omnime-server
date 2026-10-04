@@ -10,7 +10,7 @@ import com.jaeychoi.omnime.domain.team.Teams;
 
 import lombok.RequiredArgsConstructor;
 
-/** 모임 하나를 본다. 팀원이면 누구나, 삭제 대기 중인 모임은 팀장만. */
+/** 모임 하나를 본다. 멤버이면 누구나, 삭제 대기 중인 모임은 모임장만. */
 @RequiredArgsConstructor
 public class GetTeam {
 

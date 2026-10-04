@@ -16,7 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * <b>모임에 남아 있으면 탈퇴할 수 없다.</b> 실제 HTTP · 실제 Postgres · 실제 Redis로 모임을 만들고 들어간 뒤 탈퇴를 두드린다 —
- * 막히면 아무것도 바뀌지 않고, 나간 뒤에는 탈퇴된다. 혼자 남은 팀장이 나가 삭제 대기가 된 모임은 막지 않고, 기다리던 가입 신청은
+ * 막히면 아무것도 바뀌지 않고, 나간 뒤에는 탈퇴된다. 혼자 남은 모임장이 나가 삭제 대기가 된 모임은 막지 않고, 기다리던 가입 신청은
  * 탈퇴하면 취소된다.
  */
 class TeamWithdrawalE2ETest extends WithdrawE2ESupport {
@@ -72,7 +72,7 @@ class TeamWithdrawalE2ETest extends WithdrawE2ESupport {
                                 .getBody())
                         .get("teamDeleted")
                         .asBoolean())
-                .as("혼자 남은 팀장이 나가면 삭제 대기다")
+                .as("혼자 남은 모임장이 나가면 삭제 대기다")
                 .isTrue();
         assertThat(delete("/v1/me", bearer(accessTokenFor(owner))).getStatusCode())
                 .as("삭제 대기 중인 모임은 탈퇴를 막지 않는다")

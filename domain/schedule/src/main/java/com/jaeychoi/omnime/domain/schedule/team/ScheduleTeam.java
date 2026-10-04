@@ -23,7 +23,7 @@ public record ScheduleTeam(
 
     public ScheduleTeam {
         categoryType = categoryType == null ? TeamCategoryType.PLAIN : categoryType;
-        // 팀원 모두에게 보낸 일정은 늘 신청을 받는다 — DB의 CHECK와 같은 규칙이다.
+        // 멤버 모두에게 보낸 일정은 늘 신청을 받는다 — DB의 CHECK와 같은 규칙이다.
         if (audience == TeamAudience.ALL && !applyOpen) {
             throw new IllegalArgumentException("a schedule for the whole team always accepts applications");
         }
@@ -35,7 +35,7 @@ public record ScheduleTeam(
         this(scheduleId, ownerId, teamId, audience, applyOpen, hiddenAt, TeamCategoryType.PLAIN);
     }
 
-    /** 참여 신청을 받는가. 기념일은 팀원 모두가 이미 참여자라 신청을 쓰지 않는다. */
+    /** 참여 신청을 받는가. 기념일은 멤버 모두가 이미 참여자라 신청을 쓰지 않는다. */
     public boolean acceptsApplications() {
         return applyOpen && !categoryType.includesWholeTeam();
     }

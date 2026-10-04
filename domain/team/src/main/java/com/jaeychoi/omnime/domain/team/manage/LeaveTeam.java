@@ -24,11 +24,11 @@ import lombok.RequiredArgsConstructor;
  * 모임에서 나간다. 세 갈래다.
  *
  * <ul>
- *   <li><b>팀원</b> — 내가 만든 앞으로 일정마다 관리자를 골라야 한다. 빠졌거나 후보가 아닌 사람을 골랐으면 그 일정과 후보를 실어
- *       막는다. 고른 대로 일정을 넘기고 팀원 줄을 지운다.
- *   <li><b>팀원이 남은 팀장</b> — 나갈 수 없다. 팀장을 넘기거나 모임을 삭제한다.
- *   <li><b>혼자 남은 팀장</b> — 모임 삭제와 같다. 다만 앞으로 일정을 보지 않는다(혼자인 모임의 일정은 함께할 사람이 없다).
- *       닫힌 가입 신청의 신청자에게만 알린다 — 삭제를 알릴 팀원이 없다.
+ *   <li><b>멤버</b> — 내가 만든 앞으로 일정마다 관리자를 골라야 한다. 빠졌거나 후보가 아닌 사람을 골랐으면 그 일정과 후보를 실어
+ *       막는다. 고른 대로 일정을 넘기고 멤버 줄을 지운다.
+ *   <li><b>멤버이 남은 모임장</b> — 나갈 수 없다. 모임장을 넘기거나 모임을 삭제한다.
+ *   <li><b>혼자 남은 모임장</b> — 모임 삭제와 같다. 다만 앞으로 일정을 보지 않는다(혼자인 모임의 일정은 함께할 사람이 없다).
+ *       닫힌 가입 신청의 신청자에게만 알린다 — 삭제를 알릴 멤버이 없다.
  * </ul>
  */
 @RequiredArgsConstructor
@@ -43,8 +43,8 @@ public class LeaveTeam {
      * @param managers 일정 id → 고른 관리자. 고를 일정이 없으면 비어 있어도 된다
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
      * @throws TeamManagerRequiredException 관리자를 골라야 하는 일정이 있다(409)
-     * @throws OwnerCannotLeaveTeamException 팀원이 남은 팀장이다(409)
-     * @throws TeamEndedException 이미 삭제 대기인 모임의 팀장이다(410)
+     * @throws OwnerCannotLeaveTeamException 멤버이 남은 모임장이다(409)
+     * @throws TeamEndedException 이미 삭제 대기인 모임의 모임장이다(410)
      */
     public LeftTeam leave(UUID userId, UUID teamId, Map<UUID, UUID> managers) {
         Instant now = clock.instant();

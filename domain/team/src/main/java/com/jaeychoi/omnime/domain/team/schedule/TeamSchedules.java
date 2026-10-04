@@ -9,7 +9,7 @@ import java.util.UUID;
  * 모임 일정 쪽에 묻고 시키는 창구. 모임 일정은 {@code domain:schedule}의 것이라 이 모듈이 직접 볼 수 없다 — 일정 쪽 유스케이스로
  * 채운 구현을 {@code app:api}가 꽂는다. 그전까지는 {@link #NONE}을 꽂는다.
  *
- * <p>바꾸는 창구({@link #detach}·{@link #hide}·{@link #unhide}·{@link #purge})는 모임을 잠근 트랜잭션 안에서 부른다 — 팀원 줄을
+ * <p>바꾸는 창구({@link #detach}·{@link #hide}·{@link #unhide}·{@link #purge})는 모임을 잠근 트랜잭션 안에서 부른다 — 멤버 줄을
  * 지우는 일과 일정 정리가 함께 커밋되거나 함께 되돌아가야 한다.
  */
 public interface TeamSchedules {
@@ -92,7 +92,7 @@ public interface TeamSchedules {
     void purge(UUID teamId);
 
     /**
-     * 팀원이 들어왔다 — 팀원 모두의 일정(기념일)에 이 사람을 참여자로 넣는다. 들어오기·가입 신청 받기·자동 받기가 팀원 줄을 넣은 같은
+     * 멤버이 들어왔다 — 멤버 모두의 일정(기념일)에 이 사람을 참여자로 넣는다. 들어오기·가입 신청 받기·자동 받기가 멤버 줄을 넣은 같은
      * 트랜잭션에서 부른다.
      */
     void memberJoined(UUID teamId, UUID userId);

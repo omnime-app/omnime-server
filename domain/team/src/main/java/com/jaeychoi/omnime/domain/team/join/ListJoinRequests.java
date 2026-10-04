@@ -10,7 +10,7 @@ import com.jaeychoi.omnime.domain.team.Teams;
 
 import lombok.RequiredArgsConstructor;
 
-/** 팀장이 기다리는 가입 신청을 신청한 차례로 본다. */
+/** 모임장이 기다리는 가입 신청을 신청한 차례로 본다. */
 @RequiredArgsConstructor
 public class ListJoinRequests {
 
@@ -18,7 +18,7 @@ public class ListJoinRequests {
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
-     * @throws TeamOwnerOnlyException 팀장이 아니다(403)
+     * @throws TeamOwnerOnlyException 모임장이 아니다(403)
      */
     public List<TeamJoinRequest> list(UUID userId, UUID teamId) {
         TeamState state = teams.read(teamId).orElseThrow(() -> new TeamNotFoundException(teamId));

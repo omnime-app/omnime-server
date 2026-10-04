@@ -34,11 +34,11 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
  * 모임 일정을 만든다(설계 5절 {@code POST /v1/teams/{teamId}/schedules}). 주인은 만든 사람이고, 일정은 개인 일정과 같은 길로
  * 저장한 뒤 모임 칸을 적는다. 종류·색은 비운다 — 모임 일정의 색은 모임 색이고 성격은 일정에 바로 적는다.
  *
- * <p><b>누구에게.</b> 팀원 모두면 <b>지금</b> 팀원 중 만든 사람을 뺀 모두에게 참여 요청을 남기고(뒤에 들어온 팀원은 신청으로 온다)
- * 신청은 늘 받는다. 고른 팀원이면 그 사람들에게만 남기고 신청 받기는 고른 대로다(기본 받음).
+ * <p><b>누구에게.</b> 멤버 모두면 <b>지금</b> 멤버 중 만든 사람을 뺀 모두에게 참여 요청을 남기고(뒤에 들어온 멤버은 신청으로 온다)
+ * 신청은 늘 받는다. 고른 멤버이면 그 사람들에게만 남기고 신청 받기는 고른 대로다(기본 받음).
  *
- * <p><b>기념일은 다르다</b>(2026-10-04 결정). 요청·신청·답 없이 지금 팀원 모두를 참여자(편집)로 넣고, 뒤에 들어오는 팀원도
- * 들어올 때 넣는다({@link IncludeInTeamAnniversaries}). 누구에게·신청 받기는 무엇을 보내도 팀원 모두·받음으로 적는다(DB 규칙).
+ * <p><b>기념일은 다르다</b>(2026-10-04 결정). 요청·신청·답 없이 지금 멤버 모두를 참여자(편집)로 넣고, 뒤에 들어오는 멤버도
+ * 들어올 때 넣는다({@link IncludeInTeamAnniversaries}). 누구에게·신청 받기는 무엇을 보내도 멤버 모두·받음으로 적는다(DB 규칙).
  *
  * <p><b>여정은</b> 개인 일정의 여정처럼 하루 종일이고 반복하지 않는 모양으로 접는다.
  *
@@ -70,9 +70,9 @@ public class CreateTeamSchedule {
     }
 
     /**
-     * @throws TeamUnavailableException 팀원이 아니다(404) · 진행 중인 모임이 아니다(410)
+     * @throws TeamUnavailableException 멤버이 아니다(404) · 진행 중인 모임이 아니다(410)
      * @throws TeamScheduleAfterEndException 모임이 끝나는 때보다 뒤에 시작한다(409)
-     * @throws InvalidTeamScheduleException 성격이 없다 · 고른 팀원이 비었거나 팀원이 아니거나 나 자신이다(400)
+     * @throws InvalidTeamScheduleException 성격이 없다 · 고른 멤버이 비었거나 멤버이 아니거나 나 자신이다(400)
      */
     @Transactional
     public Schedule create(UUID userId, UUID teamId, NewTeamSchedule input) {

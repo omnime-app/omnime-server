@@ -12,7 +12,7 @@ import com.jaeychoi.omnime.domain.team.join.TeamFullException;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
-/** 세는 규칙 — 내 모임 수는 진행·끝난 모임과 기다리는 신청, 팀원 수는 팀원 줄만. 삭제 대기는 어디에도 세지 않는다. */
+/** 세는 규칙 — 내 모임 수는 진행·끝난 모임과 기다리는 신청, 멤버 수는 멤버 줄만. 삭제 대기는 어디에도 세지 않는다. */
 class TeamCountingTest {
 
     private final TeamWorld world = new TeamWorld();

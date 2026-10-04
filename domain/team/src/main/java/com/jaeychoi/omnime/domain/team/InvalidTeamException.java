@@ -16,7 +16,7 @@ public class InvalidTeamException extends DomainException {
         END_INCOMPLETE,
         /** 끝나는 날이 지금이거나 이미 지났다. */
         ENDS_IN_PAST,
-        /** 팀장 자신을 내보내거나 팀장을 넘겨받을 사람으로 골랐다. */
+        /** 모임장 자신을 내보내거나 모임장을 넘겨받을 사람으로 골랐다. */
         TARGET_IS_OWNER
     }
 
