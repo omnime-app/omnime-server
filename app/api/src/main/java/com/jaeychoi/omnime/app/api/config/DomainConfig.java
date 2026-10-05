@@ -362,6 +362,7 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules
 import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
+import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
@@ -2233,13 +2234,21 @@ public class DomainConfig {
             DetachFromTeamSchedules detachFromTeamSchedules,
             HideTeamSchedules hideTeamSchedules,
             IncludeInTeamAnniversaries includeInTeamAnniversaries,
-            GlanceMyTeamSchedules glanceMyTeamSchedules) {
+            GlanceMyTeamSchedules glanceMyTeamSchedules,
+            CountOpenUpcomingTeamSchedules countOpenUpcomingTeamSchedules) {
         return new ScheduleSideTeamSchedules(
                 findUpcomingTeamSchedules,
                 detachFromTeamSchedules,
                 hideTeamSchedules,
                 includeInTeamAnniversaries,
-                glanceMyTeamSchedules);
+                glanceMyTeamSchedules,
+                countOpenUpcomingTeamSchedules);
+    }
+
+    /** 가입 신청 중·초대 미리보기에 싣는 모임의 앞으로 일정 수(멤버 모두에게 보낸 것만). 수만 준다. */
+    @Bean
+    CountOpenUpcomingTeamSchedules countOpenUpcomingTeamSchedules(TeamScheduleQueries teamScheduleQueries) {
+        return new CountOpenUpcomingTeamSchedules(teamScheduleQueries, Clock.systemUTC());
     }
 
     /** 내 모임 목록의 다음 일정·기다리는 신청. 내다보는 날 수는 회차 조회의 상한 설정 그대로다 — 새 숫자를 두지 않는다. */
@@ -2574,8 +2583,10 @@ public class DomainConfig {
             Teams teams,
             TeamAllowances teamAllowances,
             InviteCodeDigest inviteCodeDigest,
-            InviteCodeAttempts inviteCodeAttempts) {
-        return new ResolveTeamInvite(teams, teamAllowances, inviteCodeDigest, inviteCodeAttempts, Clock.systemUTC());
+            InviteCodeAttempts inviteCodeAttempts,
+            TeamSchedules teamSchedules) {
+        return new ResolveTeamInvite(
+                teams, teamAllowances, inviteCodeDigest, inviteCodeAttempts, teamSchedules, Clock.systemUTC());
     }
 
     @Bean

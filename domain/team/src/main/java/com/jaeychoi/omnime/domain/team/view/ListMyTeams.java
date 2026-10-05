@@ -22,7 +22,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 내 모임 목록과 내가 남긴 가입 신청, 그리고 내 모임 수와 한도. 삭제 대기 중인 모임은 모임장에게만 보인다. 모임마다의 다음 일정·기다리는 참여
  * 신청은 모임 수와 상관없이 한 번에 묻는다({@link TeamSchedules#summariesFor}). 내가 남긴 가입 신청의 모임 정보도
- * 한 번에 읽는다({@link Teams#overviewsOf}).
+ * 한 번에 읽는다({@link Teams#overviewsOf}). 그 모임들의 앞으로 일정 수도 한 번에 센다({@link TeamSchedules#openUpcomingCountsOf}).
  */
 @RequiredArgsConstructor
 public class ListMyTeams {
@@ -52,9 +52,12 @@ public class ListMyTeams {
                                 pending.stream().map(TeamJoinRequest::teamId).collect(Collectors.toSet()))
                         .stream()
                         .collect(Collectors.toMap(overview -> overview.team().id(), Function.identity()));
+        Map<UUID, Integer> upcoming =
+                overviews.isEmpty() ? Map.of() : schedules.openUpcomingCountsOf(overviews.keySet());
         List<PendingTeamJoin> requests = pending.stream()
                 .filter(request -> overviews.containsKey(request.teamId()))
-                .map(request -> new PendingTeamJoin(request, overviews.get(request.teamId())))
+                .map(request -> new PendingTeamJoin(
+                        request, overviews.get(request.teamId()), upcoming.getOrDefault(request.teamId(), 0)))
                 .toList();
         return new MyTeams(
                 mine, requests, teams.teamCountOf(userId), allowances.of(userId).maxTeams());

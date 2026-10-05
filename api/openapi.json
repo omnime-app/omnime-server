@@ -13881,6 +13881,10 @@
           "teamId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "upcomingCount" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -16655,6 +16659,10 @@
           "teamId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "upcomingCount" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

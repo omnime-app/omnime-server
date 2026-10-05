@@ -27,6 +27,7 @@ class MyTeamsTest {
         UUID study = world.team(owner, JoinPolicy.APPROVAL).team().id();
         world.joinWithToken(me, hiking);
         UUID request = world.joinWithToken(me, study).requestId();
+        world.schedules.openUpcoming(study, 4);
 
         MyTeams mine = world.mine.list(me);
 
@@ -41,10 +42,29 @@ class MyTeamsTest {
             assertThat(pending.team().team().id()).isEqualTo(study);
             assertThat(pending.team().ownerId()).isEqualTo(owner);
             assertThat(pending.team().memberCount()).as("가입 신청은 멤버 수에 들지 않는다").isEqualTo(1);
+            assertThat(pending.upcomingCount()).isEqualTo(4);
         });
+        assertThat(world.schedules.openUpcomingCalls()).containsExactly(Set.of(study));
         assertThat(mine.used()).isEqualTo(2);
         assertThat(mine.maxTeams()).isEqualTo(5);
         assertThat(world.get.get(owner, study).pendingRequestCount()).isEqualTo(1);
+    }
+
+    /** 가입 신청이 없으면 앞으로 일정 수를 묻지 않고, 신청한 모임에 일정이 없으면 0이다. */
+    @Test
+    void countsUpcomingSchedulesOnlyForRequestedTeams() {
+        UUID hiking = world.team(owner, JoinPolicy.AUTO).team().id();
+        world.joinWithToken(me, hiking);
+
+        world.mine.list(me);
+        assertThat(world.schedules.openUpcomingCalls()).isEmpty();
+
+        UUID study = world.team(owner, JoinPolicy.APPROVAL).team().id();
+        world.joinWithToken(me, study);
+
+        assertThat(world.mine.list(me).requests())
+                .singleElement()
+                .satisfies(pending -> assertThat(pending.upcomingCount()).isZero());
     }
 
     @Test

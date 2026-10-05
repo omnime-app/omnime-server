@@ -491,6 +491,8 @@ public class TeamController implements TeamApiSpec {
      * @param ownerPhotoUrl 모임장의 프로필 사진 만료 주소({@code ownerPhotoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param memberCount 멤버 수(모임장 포함). 가입 신청은 세지 않는다
      * @param endsAt 모임이 끝나는 때. 정하지 않았으면 비어 있다
+     * @param upcomingCount 멤버 모두에게 보낸 앞으로 일정 수(고른 멤버에게만 보낸 일정·숨긴 일정 제외, "앞으로"는 모임 일정 목록과 같은
+     *     뜻). 수만 싣는다 — 제목·장소·시각은 멤버가 되어야 본다
      * @param createdAt 신청한 때
      */
     public record MyJoinRequestResponse(
@@ -506,6 +508,7 @@ public class TeamController implements TeamApiSpec {
             OffsetDateTime ownerPhotoUrlExpiresAt,
             int memberCount,
             OffsetDateTime endsAt,
+            int upcomingCount,
             OffsetDateTime createdAt) {
 
         /** 모임장 이름·사진은 신청 수와 상관없이 한 번에 묻는다. */
@@ -543,6 +546,7 @@ public class TeamController implements TeamApiSpec {
                     ownerPhoto.expiresAt(),
                     pending.team().memberCount(),
                     utc(team.endsAt()),
+                    pending.upcomingCount(),
                     utc(pending.request().createdAt()));
         }
     }

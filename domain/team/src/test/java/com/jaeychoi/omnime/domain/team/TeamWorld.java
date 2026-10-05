@@ -62,7 +62,7 @@ final class TeamWorld {
     final RevokeTeamInvite revoke = new RevokeTeamInvite(teams, clock);
     final InMemoryInviteCodeAttempts codeAttempts = new InMemoryInviteCodeAttempts(10);
     final ResolveTeamInvite resolve =
-            new ResolveTeamInvite(teams, allowances, TeamFixtures.DIGEST, codeAttempts, clock);
+            new ResolveTeamInvite(teams, allowances, TeamFixtures.DIGEST, codeAttempts, schedules, clock);
     final JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, codeAttempts, events, schedules, clock);
     final AcceptJoinRequest accept = new AcceptJoinRequest(teams, allowances, events, schedules, clock);
     final DeclineJoinRequest decline = new DeclineJoinRequest(teams, events, clock);

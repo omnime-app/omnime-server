@@ -106,7 +106,7 @@ class TeamBoundaryTest {
             getTeamInvite,
             new RenewTeamInvite(teams, allowances, TeamFixtures.DIGEST, CLOCK),
             new RevokeTeamInvite(teams, CLOCK),
-            new ResolveTeamInvite(teams, allowances, TeamFixtures.DIGEST, codeAttempts, CLOCK),
+            new ResolveTeamInvite(teams, allowances, TeamFixtures.DIGEST, codeAttempts, TeamSchedules.NONE, CLOCK),
             new JoinTeam(teams, allowances, TeamFixtures.DIGEST, codeAttempts, TeamEvents.NONE, CLOCK),
             lookups);
     private final TeamJoinRequestController joinRequestController = new TeamJoinRequestController(

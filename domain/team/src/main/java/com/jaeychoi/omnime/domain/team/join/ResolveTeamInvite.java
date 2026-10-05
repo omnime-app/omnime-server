@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.team.join;
 
 import java.time.Clock;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.team.Team;
@@ -12,20 +13,29 @@ import com.jaeychoi.omnime.domain.team.invite.InviteCodeDigest;
 import com.jaeychoi.omnime.domain.team.invite.TeamInvite;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteCodeAttemptsException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteNotFoundException;
+import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 
-/** 초대를 열어 모임을 미리 본다. 잠그지 않는다 — 들어가기({@link JoinTeam})가 잠근 뒤 같은 규칙으로 다시 본다. */
+/**
+ * 초대를 열어 모임을 미리 본다. 앞으로 일정은 수만 싣는다({@link TeamSchedules#openUpcomingCountsOf}). 잠그지 않는다 — 들어가기({@link JoinTeam})가 잠근 뒤 같은 규칙으로 다시 본다. */
 public class ResolveTeamInvite {
 
     private final Teams teams;
     private final InviteLookup lookup;
     private final JoinGate gate;
+    private final TeamSchedules schedules;
     private final Clock clock;
 
     public ResolveTeamInvite(
-            Teams teams, TeamAllowances allowances, InviteCodeDigest digest, InviteCodeAttempts attempts, Clock clock) {
+            Teams teams,
+            TeamAllowances allowances,
+            InviteCodeDigest digest,
+            InviteCodeAttempts attempts,
+            TeamSchedules schedules,
+            Clock clock) {
         this.teams = teams;
         this.lookup = new InviteLookup(teams, digest, attempts);
         this.gate = new JoinGate(allowances);
+        this.schedules = schedules;
         this.clock = clock;
     }
 
@@ -50,6 +60,7 @@ public class ResolveTeamInvite {
                 state.ownerId(),
                 state.memberCount(),
                 team.endsAt(),
+                schedules.openUpcomingCountsOf(Set.of(team.id())).getOrDefault(team.id(), 0),
                 team.joinPolicy(),
                 mine,
                 blocked);

@@ -5,7 +5,11 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -104,6 +108,27 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                         .addValue("viewer", viewer)
                         .addValue("anchor", utc(anchor)),
                 UUID.class);
+    }
+
+    @Override
+    public Map<UUID, Integer> openUpcomingCountsIn(Collection<UUID> teamIds, OffsetDateTime anchor) {
+        if (teamIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Integer> counts = new HashMap<>();
+        jdbc.query(
+                """
+                SELECT s.team_id, COUNT(*) AS upcoming FROM schedules s
+                 WHERE s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL
+                   AND s.team_audience = 'ALL' AND s.status <> 'CANCELLED'
+                """
+                        + UPCOMING
+                        + " GROUP BY s.team_id",
+                new MapSqlParameterSource("teamIds", Set.copyOf(teamIds)).addValue("anchor", utc(anchor)),
+                rs -> {
+                    counts.put(rs.getObject("team_id", UUID.class), rs.getInt("upcoming"));
+                });
+        return counts;
     }
 
     @Override

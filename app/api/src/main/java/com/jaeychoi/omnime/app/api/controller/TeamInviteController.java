@@ -151,6 +151,8 @@ public class TeamInviteController implements TeamInviteApiSpec {
      *
      * @param ownerName 모임장의 닉네임. 익명화된 사람이면 비어 있다
      * @param ownerPhotoUrl 모임장의 프로필 사진 만료 주소({@code ownerPhotoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param upcomingCount 멤버 모두에게 보낸 앞으로 일정 수(고른 멤버에게만 보낸 일정·숨긴 일정 제외, "앞으로"는 모임 일정 목록과 같은
+     *     뜻). 수만 싣는다 — 제목·장소·시각은 멤버가 되어야 본다
      * @param myState {@code NONE}·{@code MEMBER}(이미 멤버 — 앱은 곧바로 모임을 연다)·{@code PENDING}(가입 신청 중)
      * @param blockedReason 들어갈 수 없는 까닭 — {@code INVITE_GONE}·{@code TEAM_ENDED}·{@code DENIED}·{@code TEAM_FULL}·
      *     {@code TEAM_LIMIT}. 들어갈 수 있거나 이미 멤버·신청 중이면 비어 있다
@@ -166,6 +168,7 @@ public class TeamInviteController implements TeamInviteApiSpec {
             OffsetDateTime ownerPhotoUrlExpiresAt,
             int memberCount,
             OffsetDateTime endsAt,
+            int upcomingCount,
             JoinPolicy joinPolicy,
             String myState,
             String blockedReason) {
@@ -185,6 +188,7 @@ public class TeamInviteController implements TeamInviteApiSpec {
                     ownerPhoto.expiresAt(),
                     preview.memberCount(),
                     TeamController.utc(preview.endsAt()),
+                    preview.upcomingCount(),
                     preview.joinPolicy(),
                     preview.myState().name(),
                     preview.blockedReason() == null

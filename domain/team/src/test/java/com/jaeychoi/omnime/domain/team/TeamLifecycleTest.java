@@ -260,6 +260,11 @@ class TeamLifecycleTest {
         }
 
         @Override
+        public Map<UUID, Integer> openUpcomingCountsOf(Set<UUID> teamIds) {
+            return Map.of();
+        }
+
+        @Override
         public void detach(UUID teamId, UUID userId, ScheduleManagers managers) {}
 
         @Override

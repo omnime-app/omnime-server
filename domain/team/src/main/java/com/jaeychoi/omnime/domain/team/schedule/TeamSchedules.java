@@ -47,6 +47,11 @@ public interface TeamSchedules {
         }
 
         @Override
+        public Map<UUID, Integer> openUpcomingCountsOf(Set<UUID> teamIds) {
+            return Map.of();
+        }
+
+        @Override
         public void detach(UUID teamId, UUID userId, ScheduleManagers managers) {}
 
         @Override
@@ -88,6 +93,12 @@ public interface TeamSchedules {
      * 센다. 다음 일정도 기다리는 신청도 없는 모임은 결과에 없을 수 있다({@link TeamScheduleGlance#none()}로 읽는다).
      */
     Map<UUID, TeamScheduleGlance> summariesFor(UUID userId, Set<UUID> teamIds);
+
+    /**
+     * 모임마다 멤버 모두에게 보낸 앞으로 일정의 수 — 아직 멤버가 아닌 사람(가입 신청 중·초대 미리보기)에게 수만 알린다. 고른 멤버에게만
+     * 보낸 일정과 숨긴 일정은 세지 않는다. 모임 수와 상관없이 한 번에 세고, 하나도 없는 모임은 결과에 없을 수 있다(0으로 읽는다).
+     */
+    Map<UUID, Integer> openUpcomingCountsOf(Set<UUID> teamIds);
 
     /**
      * 이 사람을 모임 일정에서 떼어 낸다 — 만든 일정은 관리자에게 넘기고, 참여자 없는 앞으로 일정은 지우고, 이 모임 일정의 이
