@@ -18,6 +18,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
@@ -168,12 +169,13 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.GetCalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.ImportedEventWriter;
 import com.jaeychoi.omnime.domain.integration.calendarimport.SyncCalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.SyncDueCalendarAccounts;
+import com.jaeychoi.omnime.domain.integration.connection.ChangeTeamIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
-import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
+import com.jaeychoi.omnime.domain.integration.connection.ListTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.TouchIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
@@ -206,6 +208,8 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
+import com.jaeychoi.omnime.domain.integration.team.DetachTeamIntegrations;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.BlockedTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
@@ -222,6 +226,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationServic
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
+import com.jaeychoi.omnime.domain.interpretation.ai.TeamDuplicateLookup;
+import com.jaeychoi.omnime.domain.interpretation.ai.TeamProposalPorts;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
@@ -264,6 +270,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecke
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TeamProposalApplier;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
@@ -392,6 +399,7 @@ import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
 import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeDigest;
@@ -582,7 +590,9 @@ public class DomainConfig {
             ResolveScheduleAccess resolveScheduleAccess,
             GetSchedule getSchedule,
             ScheduleOccurrenceOverrides occurrenceOverrides,
-            ProposalChangePreview proposalChangePreview) {
+            ProposalChangePreview proposalChangePreview,
+            TeamProposalApplier teamProposalApplier,
+            TeamDuplicateLookup teamDuplicateLookup) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
@@ -617,7 +627,28 @@ public class DomainConfig {
                         getSchedule,
                         occurrenceOverrides,
                         interpretationTimezones,
-                        proposalChangePreview));
+                        proposalChangePreview),
+                // 모임 연동에서 온 요청 — 자동이면 모임 일정을 만들고, 중복은 그 모임의 모임 일정과 견준다.
+                new TeamProposalPorts(teamProposalApplier, teamDuplicateLookup));
+    }
+
+    /** 확인 없이 지나가는 모임 제안을 모임 일정으로 만든다. 만든 사람은 연동한 모임장, 함께할 멤버는 모든 멤버다. */
+    @Bean
+    TeamProposalApplier teamProposalApplier(
+            CreateTeamSchedule createTeamSchedule,
+            GetUserProfile getUserProfile,
+            ProposalOriginLookup proposalOriginLookup,
+            ResolveUserPlan plans) {
+        return new TeamProposalScheduleCreator(
+                createTeamSchedule, getUserProfile, proposalOriginLookup, new PlanScheduleNotesLimit(plans));
+    }
+
+    /** 모임 연동의 재공지 — 개인 중복 보기와 같은 창으로 그 모임의 모임 일정에서 찾는다. */
+    @Bean
+    TeamDuplicateLookup teamDuplicateLookup(
+            TeamScheduleQueries teamScheduleQueries,
+            @Value("${interpretation.duplicate-detection.window}") Duration window) {
+        return new TeamScheduleDuplicates(teamScheduleQueries, window);
     }
 
     /** 수락한 새 일정 제안이 만든 일정. 링크는 일정 쪽에만 있다. */
@@ -895,7 +926,8 @@ public class DomainConfig {
             BuildEarlierConversation buildEarlierConversation,
             EarlierConversationRepository earlierConversations,
             RejectScheduleProposal rejectScheduleProposal,
-            ClaimRoomBundles claimRoomBundles) {
+            ClaimRoomBundles claimRoomBundles,
+            IntegrationRoomRepository integrationRooms) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -911,7 +943,8 @@ public class DomainConfig {
                 buildEarlierConversation,
                 earlierConversations,
                 rejectScheduleProposal,
-                new RoomBundleContextLookup(claimRoomBundles));
+                new RoomBundleContextLookup(claimRoomBundles),
+                new IntegrationRoomNames(integrationRooms));
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
@@ -1168,8 +1201,9 @@ public class DomainConfig {
 
     /** {@code domain:interpretation}과 {@code domain:user}를 엮는 유일한 지점. */
     @Bean
-    ProposalReviewPolicy proposalReviewPolicy(GetAutomationSettings getAutomationSettings) {
-        return new AutomationProposalReviewPolicy(getAutomationSettings);
+    ProposalReviewPolicy proposalReviewPolicy(
+            GetAutomationSettings getAutomationSettings, IntegrationConnectionRepository connections) {
+        return new AutomationProposalReviewPolicy(getAutomationSettings, connections);
     }
 
     /**
@@ -1450,16 +1484,6 @@ public class DomainConfig {
     @Bean
     OwnedScheduleCategoryChecker ownedScheduleCategoryChecker(ScheduleCategoryRepository categories) {
         return new OwnedScheduleCategoryChecker(categories);
-    }
-
-    /**
-     * 자동화 재정의가 가리키는 연동이 이 사용자의 것인지 본다. {@code domain:user}는 연동 카탈로그를
-     * 알지 못하므로 그 확인은 두 도메인을 함께 아는 여기서 조립한다 —
-     * {@link KnownInputSourceKeys}가 출처 키에 대해 하는 일과 같다.
-     */
-    @Bean
-    OwnedConnectionChecker ownedConnectionChecker(IntegrationConnectionRepository connections) {
-        return new OwnedConnectionChecker(connections);
     }
 
     /** {@code domain:integration}이 링크가 가리키는 일정을 그 사람이 볼 수 있는지(소유·함께) 확인하는 자리. */
@@ -2330,6 +2354,24 @@ public class DomainConfig {
         return new CreateTeamItinerary(createTeamSchedule, addCourseStops, new TransactionTemplate(transactionManager));
     }
 
+    /** 모임의 "AI가 찾은 일정" — 보기·모임 일정으로·무시. 제안 줄을 잠가 한 번만 처리한다. */
+    @Bean
+    TeamProposalDecisions teamProposalDecisions(
+            ScheduleProposalRepository proposals,
+            CreateTeamSchedule createTeamSchedule,
+            TeamDirectory teamDirectory,
+            ProposalOriginLookup proposalOriginLookup,
+            PlatformTransactionManager transactionManager,
+            Teams teams) {
+        return new TeamProposalDecisions(
+                proposals,
+                createTeamSchedule,
+                teamDirectory,
+                proposalOriginLookup,
+                new TransactionTemplate(transactionManager),
+                teams);
+    }
+
     @Bean
     ListTeamSchedules listTeamSchedules(
             TeamScheduleQueries teamScheduleQueries,
@@ -2532,8 +2574,12 @@ public class DomainConfig {
 
     @Bean
     RestoreTeam restoreTeam(
-            Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules, TeamEvents teamEvents) {
-        return new RestoreTeam(teams, teamAllowances, teamSchedules, teamEvents, Clock.systemUTC());
+            Teams teams,
+            TeamAllowances teamAllowances,
+            TeamSchedules teamSchedules,
+            TeamEvents teamEvents,
+            TeamIntegrations teamIntegrations) {
+        return new RestoreTeam(teams, teamAllowances, teamSchedules, teamEvents, teamIntegrations, Clock.systemUTC());
     }
 
     @Bean
@@ -2558,8 +2604,8 @@ public class DomainConfig {
     }
 
     @Bean
-    TransferTeamOwnership transferTeamOwnership(Teams teams, TeamEvents teamEvents) {
-        return new TransferTeamOwnership(teams, teamEvents, Clock.systemUTC());
+    TransferTeamOwnership transferTeamOwnership(Teams teams, TeamEvents teamEvents, TeamIntegrations teamIntegrations) {
+        return new TransferTeamOwnership(teams, teamEvents, teamIntegrations, Clock.systemUTC());
     }
 
     @Bean
@@ -2636,9 +2682,18 @@ public class DomainConfig {
     /** 곧 끝남 알림·끝나는 날·완전 삭제. {@code TeamLifecycleWorker}가 회차마다 부른다. */
     @Bean
     AdvanceTeamLifecycle advanceTeamLifecycle(
-            Teams teams, TeamSchedules teamSchedules, TeamEvents teamEvents, TeamProperties team) {
+            Teams teams,
+            TeamSchedules teamSchedules,
+            TeamEvents teamEvents,
+            TeamIntegrations teamIntegrations,
+            TeamProperties team) {
         return new AdvanceTeamLifecycle(
-                teams, teamSchedules, teamEvents, team.lifecycle().endingNoticeLead(), Clock.systemUTC());
+                teams,
+                teamSchedules,
+                teamEvents,
+                teamIntegrations,
+                team.lifecycle().endingNoticeLead(),
+                Clock.systemUTC());
     }
 
     @Bean
@@ -2977,6 +3032,7 @@ public class DomainConfig {
             IntegrationOAuthGateway oauth,
             IntegrationConnectionRepository connections,
             IntegrationQuota integrationQuota,
+            IntegrationTeams integrationTeams,
             @Value("${integration.state-ttl}") Duration stateTtl) {
         return new StartIntegrationAuthorization(
                 providers,
@@ -2985,6 +3041,7 @@ public class DomainConfig {
                 oauth,
                 connections,
                 integrationQuota,
+                integrationTeams,
                 stateTtl,
                 Clock.systemUTC());
     }
@@ -3010,14 +3067,64 @@ public class DomainConfig {
             IntegrationOAuthGateway oauth,
             IntegrationAccountLookup accounts,
             IntegrationConnectionRepository connections,
-            IntegrationQuota integrationQuota) {
+            IntegrationQuota integrationQuota,
+            IntegrationTeams integrationTeams) {
         return new CompleteIntegrationAuthorization(
-                providers, authorizationRequests, oauth, accounts, connections, integrationQuota, Clock.systemUTC());
+                providers,
+                authorizationRequests,
+                oauth,
+                accounts,
+                connections,
+                integrationQuota,
+                integrationTeams,
+                Clock.systemUTC());
+    }
+
+    /** 연동 쪽이 모임에 묻는 창구 — 모임장 확인과 붙이기의 잠금(사용자 → 모임). */
+    @Bean
+    IntegrationTeams integrationTeams(Teams teams) {
+        return new TeamSideIntegrationTeams(teams);
     }
 
     @Bean
-    ListIntegrationConnections listIntegrationConnections(IntegrationConnectionRepository connections) {
-        return new ListIntegrationConnections(connections, Clock.systemUTC());
+    ListTeamIntegrations listTeamIntegrations(
+            IntegrationTeams integrationTeams,
+            IntegrationConnectionRepository connections,
+            IntegrationRoomRepository rooms,
+            IntegrationQuota integrationQuota,
+            IntegrationRoomQuota integrationRoomQuota) {
+        return new ListTeamIntegrations(
+                integrationTeams, connections, rooms, integrationQuota, integrationRoomQuota, Clock.systemUTC());
+    }
+
+    @Bean
+    ChangeTeamIntegration changeTeamIntegration(
+            IntegrationTeams integrationTeams,
+            IntegrationConnectionRepository connections,
+            RefreshIntegrationConnection refreshIntegrationConnection) {
+        return new ChangeTeamIntegration(integrationTeams, connections, refreshIntegrationConnection);
+    }
+
+    /** 모임 수명(넘기기·종료·되살리기·완전 삭제)이 연동에 미치는 일. 모임 쪽 창구로 꽂는다. */
+    @Bean
+    DetachTeamIntegrations detachTeamIntegrations(
+            IntegrationConnectionRepository connections,
+            PolledRoomRepository polledRooms,
+            DisconnectIntegration disconnectIntegration,
+            AfterCommit afterCommit,
+            PlatformTransactionManager transactionManager) {
+        // 커밋 뒤 콜백 안의 쓰기는 이미 커밋된 트랜잭션에 "참여"해 저장되지 않는다(Spring 문서). 줄 지우기가 남도록 새 트랜잭션에서 한다.
+        TransactionTemplate separate = new TransactionTemplate(transactionManager);
+        separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        AfterCommit inItsOwnTransaction =
+                action -> afterCommit.run(() -> separate.executeWithoutResult(status -> action.run()));
+        return new DetachTeamIntegrations(
+                connections, polledRooms, disconnectIntegration, inItsOwnTransaction, Clock.systemUTC());
+    }
+
+    @Bean
+    TeamIntegrations teamIntegrations(DetachTeamIntegrations detachTeamIntegrations) {
+        return new IntegrationSideTeamIntegrations(detachTeamIntegrations);
     }
 
     @Bean
@@ -3053,8 +3160,19 @@ public class DomainConfig {
 
     @Bean
     DisconnectIntegration disconnectIntegration(
-            IntegrationConnectionRepository connections, IntegrationOAuthGateway oauth) {
-        return new DisconnectIntegration(connections, oauth);
+            IntegrationConnectionRepository connections,
+            IntegrationOAuthGateway oauth,
+            IntegrationTeams integrationTeams,
+            RefreshIntegrationConnection refreshIntegrationConnection,
+            MessageSubscriptionRepository subscriptions,
+            ObjectProvider<MessageSubscriptionGateway> subscriptionGateways) {
+        return new DisconnectIntegration(
+                connections,
+                oauth,
+                integrationTeams,
+                refreshIntegrationConnection,
+                subscriptions,
+                subscriptionGateways.stream().toList());
     }
 
     @Bean
@@ -3062,14 +3180,17 @@ public class DomainConfig {
             IntegrationConnectionRepository connections,
             IntegrationRoomRepository rooms,
             IntegrationRoomLookup roomLookup,
-            RefreshIntegrationConnection refresh) {
-        return new ListIntegrationRooms(connections, rooms, roomLookup, refresh);
+            RefreshIntegrationConnection refresh,
+            IntegrationTeams integrationTeams) {
+        return new ListIntegrationRooms(connections, rooms, roomLookup, refresh, integrationTeams);
     }
 
     @Bean
     ListSelectedIntegrationRooms listSelectedIntegrationRooms(
-            IntegrationConnectionRepository connections, IntegrationRoomRepository rooms) {
-        return new ListSelectedIntegrationRooms(connections, rooms);
+            IntegrationConnectionRepository connections,
+            IntegrationRoomRepository rooms,
+            IntegrationTeams integrationTeams) {
+        return new ListSelectedIntegrationRooms(connections, rooms, integrationTeams);
     }
 
     /**
@@ -3088,7 +3209,8 @@ public class DomainConfig {
             RefreshIntegrationConnection refreshIntegrationConnection,
             MessageSubscriptionRepository subscriptions,
             ObjectProvider<MessageSubscriptionGateway> subscriptionGateways,
-            PolledRoomRepository polledRooms) {
+            PolledRoomRepository polledRooms,
+            IntegrationTeams integrationTeams) {
         return new ReplaceIntegrationRooms(
                 listIntegrationRooms,
                 integrationRoomQuota,
@@ -3097,7 +3219,8 @@ public class DomainConfig {
                 refreshIntegrationConnection,
                 subscriptions,
                 subscriptionGateways.stream().toList(),
-                polledRooms);
+                polledRooms,
+                integrationTeams);
     }
 
     /** 방을 다시 읽는 간격은 요금제가 정한다. 무료 2시간, 구독 30분. */

@@ -55,8 +55,8 @@ class PollDueRoomsTest {
 
     @BeforeEach
     void connectAndChooseABand() {
-        IntegrationConnection connection =
-                IntegrationConnection.connect(USER_ID, BAND, identity(), tokens("access-1", "refresh-1"), START);
+        IntegrationConnection connection = IntegrationConnection.connect(
+                USER_ID, IntegrationFixture.TEAM_ID, BAND, identity(), tokens("access-1", "refresh-1"), START);
         connectionId = connections.save(connection).id();
         rooms.track(connectionId, USER_ID, BAND, ROOM);
     }

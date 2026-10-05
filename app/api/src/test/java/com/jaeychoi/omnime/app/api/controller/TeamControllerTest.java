@@ -48,6 +48,7 @@ import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamFixtures;
+import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
 import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
 import com.jaeychoi.omnime.domain.team.invite.InMemoryInviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.invite.RenewTeamInvite;
@@ -120,12 +121,12 @@ class TeamControllerTest {
             getTeam,
             new EditTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new DeleteTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
-            new RestoreTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+            new RestoreTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, TeamIntegrations.NONE, CLOCK),
             new LeaveTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new PreviewLeaveTeam(teams, schedules),
             new ListTeamMembers(teams),
             new KickTeamMember(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
-            new TransferTeamOwnership(teams, TeamEvents.NONE, CLOCK),
+            new TransferTeamOwnership(teams, TeamEvents.NONE, TeamIntegrations.NONE, CLOCK),
             getTeamInvite,
             lookups);
     private final TeamInviteController inviteController = new TeamInviteController(

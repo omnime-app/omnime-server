@@ -7,12 +7,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
@@ -76,6 +78,25 @@ public class CreateTeamSchedule {
      */
     @Transactional
     public Schedule create(UUID userId, UUID teamId, NewTeamSchedule input) {
+        return create(userId, teamId, input, drafted -> Schedule.create(userId, drafted));
+    }
+
+    /**
+     * 모임 연동에서 찾은 제안으로 만든다(2026-10-05 연동 모임 서버 설계 8·9절). 규칙은 {@link #create}와 같고, 일정에 출처를 남긴다 —
+     * {@code source='AI'}, 원본 제안 id, 어느 메신저의 어느 방인지. 개인 제안의 수락이 {@code ScheduleOrigin}으로 남기는 것과 같다.
+     * 멤버가 "모임 일정으로"를 눌렀을 때와 자동 반영(만든 사람 = 연동한 모임장)이 함께 쓴다.
+     */
+    @Transactional
+    public Schedule createFromProposal(
+            UUID userId, UUID teamId, NewTeamSchedule input, UUID proposalId, ScheduleOrigin origin) {
+        return create(
+                userId,
+                teamId,
+                input,
+                drafted -> Schedule.createFromInterpretation(userId, drafted, proposalId, origin));
+    }
+
+    private Schedule create(UUID userId, UUID teamId, NewTeamSchedule input, Function<NewSchedule, Schedule> draft) {
         Optional<TeamMemberRole> role = teams.roleOf(teamId, userId);
         if (role.isEmpty()) {
             throw new TeamUnavailableException(teamId, TeamUnavailableException.Reason.NOT_FOUND);
@@ -105,7 +126,7 @@ public class CreateTeamSchedule {
         List<UUID> targets = audience == TeamAudience.ALL ? others : selected(teamId, userId, others, input);
         boolean applyOpen = audience == TeamAudience.ALL || input.applyOpen() == null || input.applyOpen();
 
-        Schedule drafted = Schedule.create(userId, withoutPersonalFields(input.schedule()));
+        Schedule drafted = draft.apply(withoutPersonalFields(input.schedule()));
         Schedule created = schedules.save(type == TeamCategoryType.ITINERARY ? drafted.asItinerary() : drafted);
         ScheduleTeam team = new ScheduleTeam(created.id(), userId, teamId, audience, applyOpen, null, type, null);
         records.attach(team);

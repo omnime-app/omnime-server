@@ -162,6 +162,7 @@ class IntegrationEventControllerTest {
     private void connectWithRoom(String externalRoomId) {
         IntegrationConnection connection = connections.save(IntegrationConnection.connect(
                 USER_ID,
+                IntegrationFixture.TEAM_ID,
                 "slack",
                 new IntegrationIdentity(ACCOUNT, null, "회사"),
                 new IntegrationTokens("xoxp-1", null, null, null),

@@ -121,6 +121,7 @@ class DiscordRoomMembershipGatewayTest {
         return new IntegrationConnection(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 "discord",
                 "guild-1",
                 null,
@@ -130,6 +131,9 @@ class DiscordRoomMembershipGatewayTest {
                 "refresh-1",
                 null,
                 null,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                null,
+                null,
+                null);
     }
 }

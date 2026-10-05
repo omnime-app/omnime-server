@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
 
 import lombok.RequiredArgsConstructor;
 
@@ -25,6 +26,10 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>{@code state}는 한 번만 쓰인다. 꺼내는 순간 지워지므로 같은 콜백을 두 번 보내도 두 번째는
  * 통과하지 못한다. 예측 불가능한 값이므로 남이 만든 {@code state}로 남의 계정에 연동을 붙일 수 없다.
+ *
+ * <p><b>붙일 모임도 {@code state}가 든다.</b> 저장은 사용자 → 모임 잠금 안에서 한다({@link IntegrationTeams#asActiveOwner}) —
+ * 로그인하는 사이 모임장을 넘겼거나 모임이 끝났으면 거기서 막히고(모임 쪽 예외), 같은 사람이 콜백 둘을 동시에 보내도 한도를 세고
+ * 넣는 일이 줄을 선다. 제공자 호출(토큰 교환·내 정보)은 잠금 밖에서 먼저 끝낸다.
  */
 @RequiredArgsConstructor
 public class CompleteIntegrationAuthorization {
@@ -36,6 +41,8 @@ public class CompleteIntegrationAuthorization {
     private final IntegrationConnectionRepository connections;
 
     private final IntegrationQuota quota;
+
+    private final IntegrationTeams teams;
 
     private final Clock clock;
 
@@ -67,6 +74,7 @@ public class CompleteIntegrationAuthorization {
             throw new InvalidAuthorizationStateException();
         }
         UUID userId = request.userId();
+        UUID teamId = request.teamId();
 
         IntegrationTokens tokens = oauth.exchangeCode(provider.key(), code);
         // 신원은 제공자의 "내 정보" API에서, 이 인가가 걸린 공간은 토큰 응답에서 온다. 출처가 다르므로
@@ -74,17 +82,20 @@ public class CompleteIntegrationAuthorization {
         IntegrationIdentity identity =
                 accounts.lookup(provider.key(), tokens.accessToken()).installedInto(tokens.installation());
 
-        // 같은 것을 다시 연동했으면 그 행을 갈아 끼우고, 다른 것이면 새 연동이 된다. 제공자만 보면
-        // Slack에서 두 번째 워크스페이스가, Discord에서 두 번째 서버가 첫 번째를 덮어쓴다 — 토큰과 봇이
-        // 그 공간 하나에만 걸려 있어서, 덮어쓰는 순간 앞의 공간은 읽을 방법이 사라진다.
-        return connections.save(connections
-                .findByUserIdAndProviderKeyAndExternalAccountId(userId, provider.key(), identity.subject())
-                .map(existing -> existing.reconnectedWith(identity, tokens, now))
-                .orElseGet(() -> {
-                    // **다시 연결하는 것은 세지 않는다.** 위 분기를 탄 경우는 이미 있던 행을 갈아
-                    // 끼우는 것이라 개수가 늘지 않는다. 여기서만 새로 하나가 생긴다.
-                    requireRoomForAnotherConnection(userId);
-                    return IntegrationConnection.connect(userId, provider.key(), identity, tokens, now);
-                }));
+        // 같은 것을 이 모임에 다시 연동했으면 그 행을 갈아 끼우고, 다른 것이면 새 연동이 된다. 제공자만 보면 Slack에서 두 번째
+        // 워크스페이스가, Discord에서 두 번째 서버가 첫 번째를 덮어쓴다 — 토큰과 봇이 그 공간 하나에만 걸려 있어서, 덮어쓰는 순간
+        // 앞의 공간은 읽을 방법이 사라진다.
+        return teams.asActiveOwner(
+                userId,
+                teamId,
+                () -> connections.save(connections
+                        .findLiveByTeamIdAndProviderKeyAndExternalAccountId(teamId, provider.key(), identity.subject())
+                        .map(existing -> existing.reconnectedWith(identity, tokens, now))
+                        .orElseGet(() -> {
+                            // **다시 연결하는 것은 세지 않는다.** 위 분기를 탄 경우는 이미 있던 행을 갈아 끼우는 것이라 개수가 늘지
+                            // 않는다. 여기서만 새로 하나가 생긴다.
+                            requireRoomForAnotherConnection(userId);
+                            return IntegrationConnection.connect(userId, teamId, provider.key(), identity, tokens, now);
+                        })));
     }
 }

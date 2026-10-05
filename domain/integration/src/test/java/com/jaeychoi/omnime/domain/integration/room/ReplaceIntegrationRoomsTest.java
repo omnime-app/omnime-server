@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscr
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.poll.InMemoryPolledRooms;
 import com.jaeychoi.omnime.domain.integration.poll.PolledMessage;
+import com.jaeychoi.omnime.domain.integration.team.InMemoryIntegrationTeams;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
@@ -38,6 +39,7 @@ class ReplaceIntegrationRoomsTest {
 
     private static final Instant NOW = Instant.parse("2026-08-29T00:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
+    private final InMemoryIntegrationTeams teams = IntegrationFixture.teamOwnedBy(USER_ID);
 
     private final IntegrationFixture.InMemoryConnections connections = new IntegrationFixture.InMemoryConnections();
     private final IntegrationFixture.InMemoryRooms rooms = new IntegrationFixture.InMemoryRooms();
@@ -67,7 +69,7 @@ class ReplaceIntegrationRoomsTest {
         polledRooms.outbox.put(
                 UUID.randomUUID(), new PolledMessage(UUID.randomUUID(), connectionId, "room-2", "p1#0", "글", NOW, NOW));
 
-        replace.replace(USER_ID, connectionId, List.of("room-1"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1"));
 
         assertThat(polledRooms.states.keySet())
                 .extracting(InMemoryPolledRooms.Key::externalRoomId)
@@ -83,10 +85,10 @@ class ReplaceIntegrationRoomsTest {
     void registersOneSubscriptionForTheWholeConnectionNoMatterWhichRoomsAreChosen() {
         UUID connectionId = connect();
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"), new IntegrationRoom("room-2", "잡담"));
-        replace.replace(USER_ID, connectionId, List.of("room-1"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1"));
 
-        replace.replace(USER_ID, connectionId, List.of("room-2"));
-        replace.replace(USER_ID, connectionId, List.of("room-1", "room-2"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-2"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1", "room-2"));
 
         assertThat(gateway.subscribed).containsExactly("hook-1");
         assertThat(gateway.unsubscribed).isEmpty();
@@ -101,9 +103,9 @@ class ReplaceIntegrationRoomsTest {
     void removesTheSubscriptionWhenTheUserDropsEveryRoom() {
         UUID connectionId = connect();
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
-        replace.replace(USER_ID, connectionId, List.of("room-1"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1"));
 
-        replace.replace(USER_ID, connectionId, List.of());
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of());
 
         assertThat(gateway.unsubscribed).containsExactly("hook-1");
         assertThat(subscriptions.findAllByConnectionId(connectionId)).isEmpty();
@@ -114,10 +116,10 @@ class ReplaceIntegrationRoomsTest {
     void registersAgainWhenTheUserChoosesRoomsAfterDroppingThemAll() {
         UUID connectionId = connect();
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
-        replace.replace(USER_ID, connectionId, List.of("room-1"));
-        replace.replace(USER_ID, connectionId, List.of());
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of());
 
-        replace.replace(USER_ID, connectionId, List.of("room-1"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1"));
 
         assertThat(gateway.subscribed).containsExactly("hook-1", "hook-2");
         assertThat(subscriptions.findAllByConnectionId(connectionId))
@@ -131,7 +133,7 @@ class ReplaceIntegrationRoomsTest {
         UUID connectionId = connect();
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
 
-        replace.replace(USER_ID, connectionId, List.of());
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of());
 
         assertThat(gateway.subscribed).isEmpty();
         assertThat(gateway.unsubscribed).isEmpty();
@@ -147,7 +149,7 @@ class ReplaceIntegrationRoomsTest {
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
         gateway.failure = new MessageSubscriptionFailedException("webhook registration answered 503");
 
-        assertThat(replace.replace(USER_ID, connectionId, List.of("room-1")))
+        assertThat(replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1")))
                 .containsExactly(new IntegrationRoomSelection("room-1", "Sprint 0", true));
         assertThat(rooms.byConnection.get(connectionId)).containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
         assertThat(subscriptions.findAllByConnectionId(connectionId))
@@ -160,10 +162,10 @@ class ReplaceIntegrationRoomsTest {
     void stillDropsTheSelectionWhenTheProviderRefusesToUnsubscribe() {
         UUID connectionId = connect();
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
-        replace.replace(USER_ID, connectionId, List.of("room-1"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1"));
         gateway.failure = new MessageSubscriptionFailedException("webhook removal answered 503");
 
-        replace.replace(USER_ID, connectionId, List.of());
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of());
 
         assertThat(rooms.byConnection.get(connectionId)).isEmpty();
         assertThat(subscriptions.findAllByConnectionId(connectionId)).isEmpty();
@@ -179,7 +181,7 @@ class ReplaceIntegrationRoomsTest {
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
         ReplaceIntegrationRooms withoutAdapter = replaceWith();
 
-        withoutAdapter.replace(USER_ID, connectionId, List.of("room-1"));
+        withoutAdapter.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1"));
 
         assertThat(rooms.byConnection.get(connectionId)).containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
         assertThat(subscriptions.findAllByConnectionId(connectionId)).isEmpty();
@@ -195,7 +197,7 @@ class ReplaceIntegrationRoomsTest {
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
         gateway.providerKey = IntegrationFixture.DISCORD;
 
-        replaceWith(gateway).replace(USER_ID, connectionId, List.of("room-1"));
+        replaceWith(gateway).replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1"));
 
         assertThat(gateway.subscribed).isEmpty();
         assertThat(rooms.byConnection.get(connectionId)).containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
@@ -210,7 +212,7 @@ class ReplaceIntegrationRoomsTest {
                 new IntegrationRoom("room-2", "잡담"),
                 new IntegrationRoom("room-3", "공지"));
 
-        replace.replace(USER_ID, connectionId, List.of("room-1", "room-2", "room-3"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1", "room-2", "room-3"));
 
         assertThat(rooms.byConnection.get(connectionId)).hasSize(3);
     }
@@ -225,8 +227,11 @@ class ReplaceIntegrationRoomsTest {
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
         rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-1", "Sprint 0")));
 
-        assertThatThrownBy(
-                        () -> replace.replace(USER_ID, connectionId, List.of("room-1", "room-2", "room-3", "room-4")))
+        assertThatThrownBy(() -> replace.replace(
+                        USER_ID,
+                        IntegrationFixture.TEAM_ID,
+                        connectionId,
+                        List.of("room-1", "room-2", "room-3", "room-4")))
                 .isInstanceOf(PlanLimitExceededException.class)
                 .hasMessage("연동마다 대화방을 최대 3개까지 선택할 수 있어요.")
                 .extracting(thrown -> ((PlanLimitExceededException) thrown).limit())
@@ -247,26 +252,29 @@ class ReplaceIntegrationRoomsTest {
                 new IntegrationRoom("room-2", "잡담"),
                 new IntegrationRoom("room-3", "공지"));
 
-        replace.replace(USER_ID, connectionId, List.of("room-1", "room-2", "room-3", "room-1"));
+        replace.replace(
+                USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1", "room-2", "room-3", "room-1"));
 
         assertThat(rooms.byConnection.get(connectionId)).hasSize(3);
     }
 
     private ReplaceIntegrationRooms replaceWith(MessageSubscriptionGateway... gateways) {
         return new ReplaceIntegrationRooms(
-                new ListIntegrationRooms(connections, rooms, roomLookup, refresh),
+                new ListIntegrationRooms(connections, rooms, roomLookup, refresh, teams),
                 new IntegrationRoomQuota(3),
                 rooms,
                 connections,
                 refresh,
                 subscriptions,
                 List.of(gateways),
-                polledRooms);
+                polledRooms,
+                teams);
     }
 
     private UUID connect() {
         return connections
-                .save(IntegrationConnection.connect(USER_ID, WEBEX, identity(), tokens("access-1", "refresh-1"), NOW))
+                .save(IntegrationConnection.connect(
+                        USER_ID, IntegrationFixture.TEAM_ID, WEBEX, identity(), tokens("access-1", "refresh-1"), NOW))
                 .id();
     }
 }

@@ -58,7 +58,6 @@ class NotificationSettingsConcurrencyTest {
     /** 따로 끌 수 있는 스위치 전부. 하나씩 다른 스레드가 맡는다. */
     private static final List<NotificationSettingsField> SWITCHES = List.of(
             NotificationSettingsField.PUSH_ENABLED,
-            NotificationSettingsField.CONNECTED_SOURCE_ENABLED,
             NotificationSettingsField.REQUESTED_ANALYSIS_ENABLED,
             NotificationSettingsField.EVENT_REMINDER_ENABLED,
             NotificationSettingsField.HELD_REQUEST_ENABLED,
@@ -96,7 +95,7 @@ class NotificationSettingsConcurrencyTest {
         userId = insertUser();
     }
 
-    /** 여섯 갈래를 여섯 요청이 동시에 끈다. 하나라도 켜진 채 남으면 그 요청의 변경이 되돌려진 것이다. */
+    /** 다섯 갈래를 다섯 요청이 동시에 끈다. 하나라도 켜진 채 남으면 그 요청의 변경이 되돌려진 것이다. */
     @Test
     void keepsEverySwitchThatWasTurnedOffAtTheSameTime() throws Exception {
         settings.apply(NotificationSettingsPatch.replacing(allOn()));
@@ -108,7 +107,6 @@ class NotificationSettingsConcurrencyTest {
         NotificationSettings found = settings.findByUserId(userId).orElseThrow();
         assertThat(List.of(
                         found.pushEnabled(),
-                        found.connectedSourceEnabled(),
                         found.requestedAnalysisEnabled(),
                         found.eventReminderEnabled(),
                         found.heldRequestEnabled(),
@@ -132,8 +130,7 @@ class NotificationSettingsConcurrencyTest {
     }
 
     private NotificationSettings allOn() {
-        return new NotificationSettings(
-                userId, true, true, true, true, true, true, Instant.parse("2026-09-01T00:00:00Z"));
+        return new NotificationSettings(userId, true, true, true, true, true, Instant.parse("2026-09-01T00:00:00Z"));
     }
 
     /** 이 한 칸만 쓴다. 나머지 칸의 값은 넘기되 {@code changed}에 없으므로 저장에 닿지 않는다. */
@@ -142,7 +139,6 @@ class NotificationSettingsConcurrencyTest {
                 new NotificationSettings(
                         userId,
                         field != NotificationSettingsField.PUSH_ENABLED,
-                        field != NotificationSettingsField.CONNECTED_SOURCE_ENABLED,
                         field != NotificationSettingsField.REQUESTED_ANALYSIS_ENABLED,
                         field != NotificationSettingsField.EVENT_REMINDER_ENABLED,
                         field != NotificationSettingsField.HELD_REQUEST_ENABLED,

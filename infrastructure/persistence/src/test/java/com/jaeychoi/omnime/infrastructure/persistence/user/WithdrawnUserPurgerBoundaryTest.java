@@ -129,9 +129,9 @@ class WithdrawnUserPurgerBoundaryTest {
         jdbc.update(
                 """
                 INSERT INTO integration_connections
-                    (id, user_id, provider_key, external_account_id, email, status,
+                    (id, user_id, team_id, provider_key, external_account_id, email, status,
                      access_token_enc, connected_at)
-                VALUES (?, ?, 'webex', 'webex-account-1', 'someone@example.com', 'CONNECTED',
+                VALUES (?, ?, gen_random_uuid(), 'webex', 'webex-account-1', 'someone@example.com', 'CONNECTED',
                         '\\x01'::bytea, NOW())
                 """,
                 connectionId,

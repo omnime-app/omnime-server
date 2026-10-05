@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
  *   <li>{@code current.themes} — 기간 안 사람마다 마지막 {@code app_foregrounded.theme}.
  *   <li>{@code current.automationModes} — 지금의 {@code automation_settings.default_mode}(기간과 무관). 설정 화면을 열기만 해도
  *       기본값이 저장되므로 고른 값과 깔린 값이 섞여 있다. 행이 없는 사람은 들지 않는다.
- *   <li>{@code current.notifications} — 지금의 알림 설정(기간과 무관). 키는 {@code push}·{@code connected_source}·
+ *   <li>{@code current.notifications} — 지금의 알림 설정(기간과 무관). 키는 {@code push}·
  *       {@code requested_analysis}·{@code event_reminder}·{@code held_request}·{@code marketing_push}·
  *       {@code shared_challenge}이고 이 순서다.
  *   <li>{@code inquiries} — 기간 안에 들어온 문의의 종류별 수.

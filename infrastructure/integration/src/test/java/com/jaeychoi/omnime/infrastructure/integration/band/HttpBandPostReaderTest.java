@@ -164,6 +164,7 @@ class HttpBandPostReaderTest {
         return new IntegrationConnection(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 "naver-band",
                 "band-user-1",
                 null,
@@ -173,6 +174,9 @@ class HttpBandPostReaderTest {
                 "band-refresh-1",
                 Instant.now().plus(Duration.ofDays(3650)),
                 null,
-                Instant.now());
+                Instant.now(),
+                null,
+                null,
+                null);
     }
 }

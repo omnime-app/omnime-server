@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamFixtures;
 import com.jaeychoi.omnime.domain.team.TeamStatus;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
 import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
 import com.jaeychoi.omnime.domain.team.lifecycle.TeamLifecycleLock;
 import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
@@ -92,7 +93,8 @@ class TeamLifecycleWorkerTest {
 
     private TeamLifecycleWorker worker(Teams source) {
         return new TeamLifecycleWorker(
-                new AdvanceTeamLifecycle(source, TeamSchedules.NONE, TeamEvents.NONE, Duration.ofDays(3), LATER),
+                new AdvanceTeamLifecycle(
+                        source, TeamSchedules.NONE, TeamEvents.NONE, TeamIntegrations.NONE, Duration.ofDays(3), LATER),
                 lock,
                 PROPERTIES);
     }

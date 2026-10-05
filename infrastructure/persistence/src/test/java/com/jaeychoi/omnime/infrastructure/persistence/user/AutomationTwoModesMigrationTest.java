@@ -31,6 +31,9 @@ class AutomationTwoModesMigrationTest {
     /** 이 마이그레이션 바로 앞. 여기까지 올린 스키마에 옛 값을 넣고 나머지를 올린다. */
     private static final MigrationVersion BEFORE = MigrationVersion.fromVersion("20260928.2024");
 
+    /** 연동별 재정의 표를 지우기(V20261005_1844 — 연동이 모임에 붙음) 직전. 이 마이그레이션이 그 표까지 옮겼는지 거기서 본다. */
+    private static final MigrationVersion BEFORE_TEAM_INTEGRATIONS = MigrationVersion.fromVersion("20261005.1609");
+
     @Container
     private static final BlankPostgres POSTGRES = new BlankPostgres();
 
@@ -59,7 +62,7 @@ class AutomationTwoModesMigrationTest {
             insertConnectionOverride(connection, userId, connectionId, "SEMI_AUTOMATIC");
         }
 
-        migrate(schema, MigrationVersion.LATEST);
+        migrate(schema, BEFORE_TEAM_INTEGRATIONS);
 
         try (Connection connection = connect(schema)) {
             assertThat(defaultModeOf(connection, userId)).isEqualTo("AUTOMATIC");
@@ -81,7 +84,7 @@ class AutomationTwoModesMigrationTest {
             untouched = insertSettings(connection, "MANUAL");
         }
 
-        migrate(schema, MigrationVersion.LATEST);
+        migrate(schema, BEFORE_TEAM_INTEGRATIONS);
 
         try (Connection connection = connect(schema)) {
             assertThat(defaultModeOf(connection, untouched))
@@ -108,7 +111,7 @@ class AutomationTwoModesMigrationTest {
             insertConnectionOverride(connection, withConnectionOverride, connectionId, "MANUAL");
         }
 
-        migrate(schema, MigrationVersion.LATEST);
+        migrate(schema, BEFORE_TEAM_INTEGRATIONS);
 
         try (Connection connection = connect(schema)) {
             assertThat(defaultModeOf(connection, withSourceOverride)).isEqualTo("MANUAL");

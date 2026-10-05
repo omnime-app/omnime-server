@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
@@ -36,6 +37,7 @@ public class RestoreTeam {
     private final TeamAllowances allowances;
     private final TeamSchedules schedules;
     private final TeamEvents events;
+    private final TeamIntegrations integrations;
     private final Clock clock;
 
     /**
@@ -71,6 +73,7 @@ public class RestoreTeam {
                     Team restored = team.restored(now);
                     locked.save(restored);
                     schedules.unhide(teamId);
+                    integrations.restored(teamId);
                     events.restored(
                             restored,
                             userId,

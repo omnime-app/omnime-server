@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.app.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -31,6 +32,7 @@ import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.authorization.CompleteIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuthorization;
+import com.jaeychoi.omnime.domain.integration.connection.ChangeTeamIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccessTokenRejectedException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
@@ -38,7 +40,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationRefreshRejectedException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
-import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
+import com.jaeychoi.omnime.domain.integration.connection.ListTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.poll.InMemoryPolledRooms;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
@@ -52,6 +54,16 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableEx
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
+import com.jaeychoi.omnime.domain.integration.team.InMemoryIntegrationTeams;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeam;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeamStatus;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.team.TeamEndedException;
+import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
+import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
+import com.jaeychoi.omnime.domain.team.TeamStatus;
 
 /**
  * 연동 API의 HTTP 계약. 특히 <b>토큰이 응답에 실리지 않는지</b>와, 실패가 어떤 상태 코드로 나뉘는지를
@@ -79,33 +91,47 @@ class IntegrationControllerTest {
     private final RefreshIntegrationConnection refreshIntegrationConnection =
             new RefreshIntegrationConnection(connections, oauth, Duration.ofMinutes(5), CLOCK);
 
+    private final InMemoryIntegrationTeams teamStore = IntegrationFixture.teamOwnedBy(USER_ID);
+    private final IntegrationTeams teams = new TeamExceptions(teamStore);
+    private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(new InMemoryScheduleRepository());
+
     private final ListIntegrationRooms listIntegrationRooms =
-            new ListIntegrationRooms(connections, rooms, roomLookup, refreshIntegrationConnection);
+            new ListIntegrationRooms(connections, rooms, roomLookup, refreshIntegrationConnection, teams);
+
+    private final IntegrationQuota quota = new IntegrationQuota(connections, 2);
+
+    private final ListTeamIntegrations listTeamIntegrations =
+            new ListTeamIntegrations(teams, connections, rooms, quota, new IntegrationRoomQuota(3), CLOCK);
 
     private final IntegrationController controller = new IntegrationController(
             new ListIntegrationProviders(providers),
+            new CompleteIntegrationAuthorization(
+                    providers, requests, oauth, (providerKey, idToken) -> identity, connections, quota, teams, CLOCK),
+            listTeamIntegrations,
+            members);
+
+    private final TeamIntegrationController teamController = new TeamIntegrationController(
+            listTeamIntegrations,
             new StartIntegrationAuthorization(
                     providers,
                     requests,
                     () -> "state-1",
                     oauth,
                     connections,
-                    new IntegrationQuota(connections, 2),
+                    quota,
+                    teams,
                     Duration.ofMinutes(10),
                     CLOCK),
-            new CompleteIntegrationAuthorization(
-                    providers,
-                    requests,
-                    oauth,
-                    (providerKey, idToken) -> identity,
+            new ChangeTeamIntegration(teams, connections, refreshIntegrationConnection),
+            new DisconnectIntegration(
                     connections,
-                    new IntegrationQuota(connections, 2),
-                    CLOCK),
-            new ListIntegrationConnections(connections, CLOCK),
-            refreshIntegrationConnection,
-            new DisconnectIntegration(connections, oauth),
+                    oauth,
+                    teams,
+                    refreshIntegrationConnection,
+                    new IntegrationFixture.InMemoryMessageSubscriptions(),
+                    List.of()),
             listIntegrationRooms,
-            new ListSelectedIntegrationRooms(connections, rooms),
+            new ListSelectedIntegrationRooms(connections, rooms, teams),
             new ReplaceIntegrationRooms(
                     listIntegrationRooms,
                     new IntegrationRoomQuota(3),
@@ -116,9 +142,12 @@ class IntegrationControllerTest {
                     // 구독 어댑터를 끼우지 않는다. 이 테스트가 지키는 것은 HTTP 경계이고, 등록을
                     // 걸고 푸는 규칙은 ReplaceIntegrationRoomsTest가 따로 고정한다.
                     List.of(),
-                    new InMemoryPolledRooms()));
+                    new InMemoryPolledRooms(),
+                    teams),
+            teams,
+            members);
 
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller, teamController)
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
@@ -180,7 +209,7 @@ class IntegrationControllerTest {
 
     @Test
     void startingAuthorizationReturnsTheUrlAndStateOnly() throws Exception {
-        mockMvc.perform(post("/v1/integrations/webex/authorization"))
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/webex/authorization"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("state-1"))
                 .andExpect(jsonPath("$.authorizeUrl").value(Matchers.containsString("state=state-1")));
@@ -188,7 +217,7 @@ class IntegrationControllerTest {
 
     @Test
     void startingAuthorizationForAProviderThatIsNotReadyIsAConflict() throws Exception {
-        mockMvc.perform(post("/v1/integrations/slack/authorization"))
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/slack/authorization"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("not available yet")));
@@ -204,7 +233,7 @@ class IntegrationControllerTest {
         identity = new IntegrationIdentity("T2:U1", null, "사이드");
         authorize();
 
-        mockMvc.perform(post("/v1/integrations/webex/authorization"))
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/webex/authorization"))
                 .andExpect(status().isPaymentRequired())
                 .andExpect(jsonPath("$.code").value("INTEGRATION_LIMIT"));
         assertThat(requests.saved).as("인가 창을 열 state를 만들지 않는다").isEmpty();
@@ -212,7 +241,8 @@ class IntegrationControllerTest {
 
     @Test
     void startingAuthorizationForAnUnknownProviderIsNotFound() throws Exception {
-        mockMvc.perform(post("/v1/integrations/telegram/authorization")).andExpect(status().isNotFound());
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/telegram/authorization"))
+                .andExpect(status().isNotFound());
     }
 
     /** 실패해도 앱으로 돌려보낸다. 브라우저에 에러를 남기면 사용자가 빠져나올 방법이 없다. */
@@ -233,13 +263,16 @@ class IntegrationControllerTest {
     /** 인증 코드는 서버에만 머문다. 앱으로 돌아가는 것은 결과와 방금 만든 연동의 id뿐이다. */
     @Test
     void aSuccessfulCallbackCarriesTheStatusAndTheConnectionIdOnly() throws Exception {
-        mockMvc.perform(post("/v1/integrations/webex/authorization")).andExpect(status().isOk());
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/webex/authorization"))
+                .andExpect(status().isOk());
 
         String location = locationOf(callback("code-1", "state-1"));
 
         assertThat(connections.saved).hasSize(1);
         UUID connectionId = connections.saved.values().iterator().next().id();
-        assertThat(location).isEqualTo(APP_RETURN_URI + "?status=connected&connectionId=" + connectionId);
+        assertThat(location)
+                .isEqualTo(APP_RETURN_URI + "?status=connected&connectionId=" + connectionId + "&teamId="
+                        + IntegrationFixture.TEAM_ID);
     }
 
     /**
@@ -251,7 +284,8 @@ class IntegrationControllerTest {
         identity = new IntegrationIdentity("T1:U1", null, "개인");
         authorize();
         identity = new IntegrationIdentity("T2:U1", null, "회사");
-        mockMvc.perform(post("/v1/integrations/webex/authorization")).andExpect(status().isOk());
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/webex/authorization"))
+                .andExpect(status().isOk());
 
         String location = locationOf(callback("code-1", "state-1"));
 
@@ -260,7 +294,7 @@ class IntegrationControllerTest {
         assertThat(location)
                 .as("앞서 붙인 개인 계정이 아니라 방금 붙인 회사 계정을 가리켜야 한다")
                 .isEqualTo(APP_RETURN_URI + "?status=connected&connectionId="
-                        + all.get(1).id())
+                        + all.get(1).id() + "&teamId=" + IntegrationFixture.TEAM_ID)
                 .doesNotContain(all.get(0).id().toString());
     }
 
@@ -282,10 +316,12 @@ class IntegrationControllerTest {
     void aCallbackThatHitsTheIntegrationLimitCarriesTheReason() throws Exception {
         identity = new IntegrationIdentity("T1:U1", null, "회사");
         authorize();
-        mockMvc.perform(post("/v1/integrations/webex/authorization")).andExpect(status().isOk());
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/webex/authorization"))
+                .andExpect(status().isOk());
         // 시작과 완료 사이에 다른 경로로 연동이 하나 더 붙었다.
         connections.save(IntegrationConnection.connect(
                 USER_ID,
+                IntegrationFixture.TEAM_ID,
                 "webex",
                 new IntegrationIdentity("T2:U1", null, "사이드"),
                 new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
@@ -302,6 +338,7 @@ class IntegrationControllerTest {
         UUID connectionId = connections
                 .save(IntegrationConnection.connect(
                         USER_ID,
+                        IntegrationFixture.TEAM_ID,
                         "webex",
                         new IntegrationIdentity("webex-user-1", "a@example.com", null),
                         new IntegrationTokens("access-1", "refresh-1", Duration.ZERO, Duration.ofDays(90)),
@@ -309,22 +346,25 @@ class IntegrationControllerTest {
                 .id();
         oauth.refreshFailure = new IntegrationRefreshRejectedException("invalid_grant");
 
-        mockMvc.perform(post("/v1/integrations/" + connectionId + "/refresh"))
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId + "/refresh"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("needs to be reconnected")));
 
         mockMvc.perform(get("/v1/integrations"))
-                .andExpect(jsonPath("$[0].status").value("NEEDS_RECONSENT"));
+                .andExpect(jsonPath("$.teams[0].connections[0].status").value("NEEDS_RECONSENT"));
     }
 
     @Test
     void disconnectingRemovesTheConnection() throws Exception {
         UUID connectionId = connect().id();
 
-        mockMvc.perform(delete("/v1/integrations/" + connectionId)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId))
+                .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/v1/integrations")).andExpect(jsonPath("$").isEmpty());
-        mockMvc.perform(delete("/v1/integrations/" + connectionId)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/v1/integrations"))
+                .andExpect(jsonPath("$.teams[0].connections").isEmpty());
+        mockMvc.perform(delete("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId))
+                .andExpect(status().isNotFound());
     }
 
     /**
@@ -351,9 +391,9 @@ class IntegrationControllerTest {
         authorize();
 
         mockMvc.perform(get("/v1/integrations"))
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].accountLabel").value("회사"))
-                .andExpect(jsonPath("$[1].accountLabel").value("사이드"));
+                .andExpect(jsonPath("$.teams[0].connections.length()").value(2))
+                .andExpect(jsonPath("$.teams[0].connections[0].accountLabel").value("회사"))
+                .andExpect(jsonPath("$.teams[0].connections[1].accountLabel").value("사이드"));
     }
 
     /** 같은 워크스페이스를 다시 연동하면 행이 늘지 않고 토큰만 갈린다. */
@@ -366,8 +406,8 @@ class IntegrationControllerTest {
         authorize();
 
         mockMvc.perform(get("/v1/integrations"))
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(first.toString()));
+                .andExpect(jsonPath("$.teams[0].connections.length()").value(1))
+                .andExpect(jsonPath("$.teams[0].connections[0].id").value(first.toString()));
     }
 
     /** 하나를 끊어도 다른 워크스페이스는 남아야 한다. */
@@ -379,11 +419,12 @@ class IntegrationControllerTest {
         identity = new IntegrationIdentity("T2:U1", null, "사이드");
         authorize();
 
-        mockMvc.perform(delete("/v1/integrations/" + first)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + first))
+                .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/v1/integrations"))
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].accountLabel").value("사이드"));
+                .andExpect(jsonPath("$.teams[0].connections.length()").value(1))
+                .andExpect(jsonPath("$.teams[0].connections[0].accountLabel").value("사이드"));
     }
 
     /** 목록과 선택 상태를 함께 준다. 나누면 클라이언트가 두 번 조회하고 그 사이에 어긋난다. */
@@ -393,7 +434,8 @@ class IntegrationControllerTest {
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"), new IntegrationRoom("room-2", "잡담"));
         rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-2", "잡담")));
 
-        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms/available"))
+        mockMvc.perform(get("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId
+                        + "/rooms/available"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].externalRoomId").value("room-1"))
                 .andExpect(jsonPath("$[0].name").value("Sprint 0"))
@@ -409,7 +451,7 @@ class IntegrationControllerTest {
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
         rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-1", "Sprint 0")));
 
-        mockMvc.perform(put("/v1/integrations/" + connectionId + "/rooms")
+        mockMvc.perform(put("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId + "/rooms")
                         .contentType("application/json")
                         .content("{\"externalRoomIds\":[]}"))
                 .andExpect(status().isOk())
@@ -424,7 +466,7 @@ class IntegrationControllerTest {
         UUID connectionId = connect().id();
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
 
-        mockMvc.perform(put("/v1/integrations/" + connectionId + "/rooms")
+        mockMvc.perform(put("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId + "/rooms")
                         .contentType("application/json")
                         .content("{\"externalRoomIds\":[\"room-1\",\"never-heard-of-it\"]}"))
                 .andExpect(status().isOk())
@@ -445,7 +487,7 @@ class IntegrationControllerTest {
         UUID connectionId = connect().id();
         roomLookup.failure = new IntegrationRoomsUnavailableException("must not be asked");
 
-        mockMvc.perform(put("/v1/integrations/" + connectionId + "/rooms")
+        mockMvc.perform(put("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId + "/rooms")
                         .contentType("application/json")
                         .content("{\"externalRoomIds\":[\"room-1\",\"room-2\",\"room-3\",\"room-4\"]}"))
                 .andExpect(status().isPaymentRequired())
@@ -459,7 +501,7 @@ class IntegrationControllerTest {
     void refusesARoomSelectionWithAnEmptyId() throws Exception {
         UUID connectionId = connect().id();
 
-        mockMvc.perform(put("/v1/integrations/" + connectionId + "/rooms")
+        mockMvc.perform(put("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId + "/rooms")
                         .contentType("application/json")
                         .content("{\"externalRoomIds\":[\"\"]}"))
                 .andExpect(status().isBadRequest());
@@ -471,11 +513,12 @@ class IntegrationControllerTest {
         UUID connectionId = connect().id();
         roomLookup.failure = new IntegrationAccessTokenRejectedException("webex rejected the access token with 401");
 
-        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms/available"))
+        mockMvc.perform(get("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId
+                        + "/rooms/available"))
                 .andExpect(status().isConflict());
 
         mockMvc.perform(get("/v1/integrations"))
-                .andExpect(jsonPath("$[0].status").value("NEEDS_RECONSENT"));
+                .andExpect(jsonPath("$.teams[0].connections[0].status").value("NEEDS_RECONSENT"));
     }
 
     /** 제공자가 잠깐 흔들린 것뿐이다. 502로 알리고 연동 상태는 건드리지 않는다. */
@@ -484,11 +527,12 @@ class IntegrationControllerTest {
         UUID connectionId = connect().id();
         roomLookup.failure = new IntegrationRoomsUnavailableException("webex room endpoint answered 503");
 
-        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms/available"))
+        mockMvc.perform(get("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId
+                        + "/rooms/available"))
                 .andExpect(status().isBadGateway());
 
         mockMvc.perform(get("/v1/integrations"))
-                .andExpect(jsonPath("$[0].status").value("CONNECTED"));
+                .andExpect(jsonPath("$.teams[0].connections[0].status").value("CONNECTED"));
     }
 
     private String locationOf(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request)
@@ -501,13 +545,15 @@ class IntegrationControllerTest {
     }
 
     private void authorize() throws Exception {
-        mockMvc.perform(post("/v1/integrations/webex/authorization")).andExpect(status().isOk());
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/webex/authorization"))
+                .andExpect(status().isOk());
         mockMvc.perform(callback("code-1", "state-1")).andExpect(status().isFound());
     }
 
     private IntegrationConnection connect() {
         return connections.save(IntegrationConnection.connect(
                 USER_ID,
+                IntegrationFixture.TEAM_ID,
                 "webex",
                 new IntegrationIdentity("webex-user-1", "a@example.com", null),
                 new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
@@ -517,6 +563,149 @@ class IntegrationControllerTest {
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder callback(
             String code, String state) {
         return get("/v1/integrations/webex/callback").param("code", code).param("state", state);
+    }
+
+    // ---- 모임 연동 ----
+
+    /** 멤버는 보기만 한다 — 붙이기·방 고르기·반영 방식·해제는 403 TEAM_OWNER_ONLY. 보는 것은 된다. */
+    @Test
+    void membersCanLookButNotManage() throws Exception {
+        UUID member = UUID.randomUUID();
+        teamStore.join(IntegrationFixture.TEAM_ID, member);
+        UUID connectionId = connect().id();
+        rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-1", "general")));
+        MockMvc asMember = asUser(member);
+
+        asMember.perform(get("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.connections[0].rooms[0].name").value("general"))
+                .andExpect(jsonPath("$.connections[0].automationMode").doesNotExist())
+                .andExpect(jsonPath("$.connections[0].email").doesNotExist())
+                .andExpect(jsonPath("$.connections[0].connectedBy.userId").value(USER_ID.toString()));
+        asMember.perform(get("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId + "/rooms"))
+                .andExpect(status().isOk());
+        asMember.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/webex/authorization"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
+        asMember.perform(delete("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId))
+                .andExpect(status().isForbidden());
+        asMember.perform(patch("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId)
+                        .contentType("application/json")
+                        .content("{\"automationMode\":\"AUTOMATIC\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(connections.saved).hasSize(1);
+    }
+
+    @Test
+    void outsidersAreNotFound() throws Exception {
+        asUser(UUID.randomUUID())
+                .perform(get("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
+    }
+
+    @Test
+    void anEndedTeamCannotConnect() throws Exception {
+        teamStore.status(IntegrationFixture.TEAM_ID, IntegrationTeamStatus.ARCHIVED);
+
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/webex/authorization"))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("TEAM_ENDED"));
+    }
+
+    /** 로그인하는 사이 모임장을 넘겼으면 콜백은 이유를 실어 앱으로 돌려보낸다. */
+    @Test
+    void aCallbackAfterTheOwnerChangedCarriesTheReason() throws Exception {
+        mockMvc.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/webex/authorization"))
+                .andExpect(status().isOk());
+        teamStore.transfer(IntegrationFixture.TEAM_ID, UUID.randomUUID());
+
+        assertThat(locationOf(callback("code-1", "state-1")))
+                .isEqualTo(APP_RETURN_URI + "?status=failed&reason=TEAM_OWNER_ONLY");
+        assertThat(connections.saved).isEmpty();
+    }
+
+    @Test
+    void theOwnerSwitchesTheModeAndSeesIt() throws Exception {
+        UUID connectionId = connect().id();
+
+        mockMvc.perform(patch("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId)
+                        .contentType("application/json")
+                        .content("{\"automationMode\":\"AUTOMATIC\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.automationMode").value("AUTOMATIC"));
+        mockMvc.perform(get("/v1/integrations"))
+                .andExpect(jsonPath("$.usage.used").value(1))
+                .andExpect(jsonPath("$.usage.limit").value(2))
+                .andExpect(jsonPath("$.usage.roomsPerIntegration").value(3))
+                .andExpect(jsonPath("$.teams[0].teamId").value(IntegrationFixture.TEAM_ID.toString()))
+                .andExpect(jsonPath("$.teams[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$.teams[0].connections[0].automationMode").value("AUTOMATIC"));
+    }
+
+    /** 경로의 모임과 연동의 모임이 다르면 없는 연동이다. */
+    @Test
+    void aConnectionOfAnotherTeamIsNotFoundUnderThisTeam() throws Exception {
+        UUID otherTeam = UUID.randomUUID();
+        teamStore.add(otherTeam, USER_ID, IntegrationTeamStatus.ACTIVE);
+        UUID connectionId = connect().id();
+
+        mockMvc.perform(delete("/v1/teams/" + otherTeam + "/integrations/" + connectionId))
+                .andExpect(status().isNotFound());
+    }
+
+    private MockMvc asUser(UUID userId) {
+        return MockMvcBuilders.standaloneSetup(controller, teamController)
+                .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+    }
+
+    /** 실제 구현처럼 모임 쪽 예외로 옮긴다 — 응답 코드가 모임 화면과 같아야 한다. */
+    private static final class TeamExceptions implements IntegrationTeams {
+
+        private final InMemoryIntegrationTeams delegate;
+
+        private TeamExceptions(InMemoryIntegrationTeams delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public <T> T asActiveOwner(UUID userId, UUID teamId, java.util.function.Supplier<T> work) {
+            return translate(teamId, () -> delegate.asActiveOwner(userId, teamId, work));
+        }
+
+        @Override
+        public IntegrationTeam requireActiveOwner(UUID userId, UUID teamId) {
+            return translate(teamId, () -> delegate.requireActiveOwner(userId, teamId));
+        }
+
+        @Override
+        public IntegrationTeam requireOwner(UUID userId, UUID teamId) {
+            return translate(teamId, () -> delegate.requireOwner(userId, teamId));
+        }
+
+        @Override
+        public IntegrationTeam requireMember(UUID userId, UUID teamId) {
+            return translate(teamId, () -> delegate.requireMember(userId, teamId));
+        }
+
+        @Override
+        public List<IntegrationTeam> ownedBy(UUID userId) {
+            return delegate.ownedBy(userId);
+        }
+
+        private static <T> T translate(UUID teamId, java.util.function.Supplier<T> work) {
+            try {
+                return work.get();
+            } catch (InMemoryIntegrationTeams.NotVisible notVisible) {
+                throw new TeamNotFoundException(teamId);
+            } catch (InMemoryIntegrationTeams.NotOwner notOwner) {
+                throw new TeamOwnerOnlyException(teamId);
+            } catch (InMemoryIntegrationTeams.NotActive notActive) {
+                throw new TeamEndedException(teamId, TeamStatus.ARCHIVED);
+            }
+        }
     }
 
     private static final class FakeProviders implements IntegrationProviderRepository {

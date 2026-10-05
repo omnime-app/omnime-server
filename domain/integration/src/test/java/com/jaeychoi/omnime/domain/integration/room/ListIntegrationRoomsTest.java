@@ -17,12 +17,12 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccessTokenRejectedException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionNotFoundException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationNeedsReconsentException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.poll.InMemoryPolledRooms;
+import com.jaeychoi.omnime.domain.integration.team.InMemoryIntegrationTeams;
 
 /**
  * 방 목록은 제공자가 소유하고 우리는 선택만 들고 있다. 그 경계에서 무엇을 저장하고 무엇을 저장하지
@@ -32,6 +32,7 @@ class ListIntegrationRoomsTest {
 
     private static final Instant NOW = Instant.parse("2026-08-29T00:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
+    private final InMemoryIntegrationTeams teams = IntegrationFixture.teamOwnedBy(USER_ID);
 
     private final IntegrationFixture.InMemoryConnections connections = new IntegrationFixture.InMemoryConnections();
     private final IntegrationFixture.InMemoryRooms rooms = new IntegrationFixture.InMemoryRooms();
@@ -41,7 +42,7 @@ class ListIntegrationRoomsTest {
     private final RefreshIntegrationConnection refresh = new RefreshIntegrationConnection(
             connections, oauth, Duration.ofMinutes(5), Clock.fixed(NOW, ZoneOffset.UTC));
 
-    private final ListIntegrationRooms list = new ListIntegrationRooms(connections, rooms, roomLookup, refresh);
+    private final ListIntegrationRooms list = new ListIntegrationRooms(connections, rooms, roomLookup, refresh, teams);
 
     private final ReplaceIntegrationRooms replace = new ReplaceIntegrationRooms(
             list,
@@ -51,7 +52,8 @@ class ListIntegrationRoomsTest {
             refresh,
             new IntegrationFixture.InMemoryMessageSubscriptions(),
             List.of(new IntegrationFixture.RecordingSubscriptionGateway()),
-            new InMemoryPolledRooms());
+            new InMemoryPolledRooms(),
+            teams);
 
     @Test
     void marksTheRoomsTheUserHasChosen() {
@@ -59,7 +61,7 @@ class ListIntegrationRoomsTest {
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"), new IntegrationRoom("room-2", "잡담"));
         rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-2", "잡담")));
 
-        assertThat(list.list(USER_ID, connectionId))
+        assertThat(list.list(USER_ID, IntegrationFixture.TEAM_ID, connectionId))
                 .containsExactly(
                         new IntegrationRoomSelection("room-1", "Sprint 0", false),
                         new IntegrationRoomSelection("room-2", "잡담", true));
@@ -72,7 +74,7 @@ class ListIntegrationRoomsTest {
         rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-1", "옛 이름")));
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "새 이름"));
 
-        list.list(USER_ID, connectionId);
+        list.list(USER_ID, IntegrationFixture.TEAM_ID, connectionId);
 
         assertThat(rooms.byConnection.get(connectionId)).containsExactly(new IntegrationRoom("room-1", "새 이름"));
     }
@@ -86,7 +88,7 @@ class ListIntegrationRoomsTest {
         rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-1", "Sprint 0")));
         roomLookup.rooms = List.of();
 
-        assertThat(list.list(USER_ID, connectionId)).isEmpty();
+        assertThat(list.list(USER_ID, IntegrationFixture.TEAM_ID, connectionId)).isEmpty();
         assertThat(rooms.byConnection.get(connectionId)).containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
     }
 
@@ -109,7 +111,7 @@ class ListIntegrationRoomsTest {
                 new IntegrationRoom("room-3", "공지"),
                 new IntegrationRoom("room-4", "스터디"));
 
-        assertThat(list.list(USER_ID, connectionId))
+        assertThat(list.list(USER_ID, IntegrationFixture.TEAM_ID, connectionId))
                 .extracting(IntegrationRoomSelection::selected)
                 .containsExactly(true, true, true, true);
         assertThat(rooms.byConnection.get(connectionId))
@@ -124,7 +126,7 @@ class ListIntegrationRoomsTest {
         UUID connectionId = connect();
         roomLookup.failure = new IntegrationAccessTokenRejectedException("401");
 
-        assertThatThrownBy(() -> list.list(USER_ID, connectionId))
+        assertThatThrownBy(() -> list.list(USER_ID, IntegrationFixture.TEAM_ID, connectionId))
                 .isInstanceOf(IntegrationNeedsReconsentException.class);
         assertThat(connections.saved.get(connectionId).status()).isEqualTo(IntegrationConnectionStatus.NEEDS_RECONSENT);
     }
@@ -135,7 +137,7 @@ class ListIntegrationRoomsTest {
         UUID connectionId = connect();
         roomLookup.failure = new IntegrationRoomsUnavailableException("503");
 
-        assertThatThrownBy(() -> list.list(USER_ID, connectionId))
+        assertThatThrownBy(() -> list.list(USER_ID, IntegrationFixture.TEAM_ID, connectionId))
                 .isInstanceOf(IntegrationRoomsUnavailableException.class);
         assertThat(connections.saved.get(connectionId).status()).isEqualTo(IntegrationConnectionStatus.CONNECTED);
     }
@@ -148,7 +150,7 @@ class ListIntegrationRoomsTest {
     void handsTheProviderTheConnectionWhoseRoomsWereAskedFor() {
         UUID connectionId = connect();
 
-        list.list(USER_ID, connectionId);
+        list.list(USER_ID, IntegrationFixture.TEAM_ID, connectionId);
 
         assertThat(roomLookup.asked.id()).isEqualTo(connectionId);
         assertThat(roomLookup.asked.externalAccountId()).isEqualTo(identity().subject());
@@ -159,8 +161,8 @@ class ListIntegrationRoomsTest {
     void refusesAnotherUsersConnection() {
         UUID connectionId = connect();
 
-        assertThatThrownBy(() -> list.list(UUID.randomUUID(), connectionId))
-                .isInstanceOf(IntegrationConnectionNotFoundException.class);
+        assertThatThrownBy(() -> list.list(UUID.randomUUID(), IntegrationFixture.TEAM_ID, connectionId))
+                .isInstanceOf(InMemoryIntegrationTeams.NotVisible.class);
     }
 
     /** 전체 교체다. 빈 목록은 아무것도 고르지 않았다는 뜻이고 그대로 반영된다. */
@@ -170,7 +172,7 @@ class ListIntegrationRoomsTest {
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
         rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-1", "Sprint 0")));
 
-        assertThat(replace.replace(USER_ID, connectionId, List.of()))
+        assertThat(replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of()))
                 .containsExactly(new IntegrationRoomSelection("room-1", "Sprint 0", false));
         assertThat(rooms.byConnection.get(connectionId)).isEmpty();
     }
@@ -181,7 +183,7 @@ class ListIntegrationRoomsTest {
         UUID connectionId = connect();
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
 
-        replace.replace(USER_ID, connectionId, List.of("room-1", "someone-elses-room"));
+        replace.replace(USER_ID, IntegrationFixture.TEAM_ID, connectionId, List.of("room-1", "someone-elses-room"));
 
         assertThat(rooms.byConnection.get(connectionId)).containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
     }
@@ -190,6 +192,7 @@ class ListIntegrationRoomsTest {
         return connections
                 .save(IntegrationConnection.connect(
                         USER_ID,
+                        IntegrationFixture.TEAM_ID,
                         WEBEX,
                         identity(),
                         new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),

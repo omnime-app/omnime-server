@@ -132,6 +132,25 @@ class TeamScheduleListPersistenceTest {
         jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?, ?)", creator, amy, ben, gone);
     }
 
+    /** 모임 연동의 재공지 판정 — 같은 방에서 온 모임 일정이 창 안에 시작하면 있다고 답한다. 방 id로만 맞댄다. */
+    @Test
+    void findsATeamScheduleFromTheSameRoomWithinTheWindow() {
+        Schedule fromRoom = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        jdbc.update(
+                "UPDATE schedules SET source_platform = 'slack', source_room_id = 'C123' WHERE id = ?", fromRoom.id());
+        OffsetDateTime startAt = fromRoom.startAt();
+
+        assertThat(queries.hasFromRoom(team, "Slack", "c123", startAt.minusMinutes(10), startAt.plusMinutes(10)))
+                .isTrue();
+        assertThat(queries.hasFromRoom(team, "slack", "C999", startAt.minusMinutes(10), startAt.plusMinutes(10)))
+                .isFalse();
+        assertThat(queries.hasFromRoom(team, "slack", "C123", startAt.plusHours(1), startAt.plusHours(2)))
+                .isFalse();
+        assertThat(queries.hasFromRoom(
+                        UUID.randomUUID(), "slack", "C123", startAt.minusMinutes(10), startAt.plusMinutes(10)))
+                .isFalse();
+    }
+
     @Test
     void picksOnlyTheTeamSchedulesEachPersonCanSee() {
         Schedule open = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);

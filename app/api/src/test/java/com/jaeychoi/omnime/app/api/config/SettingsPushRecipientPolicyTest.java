@@ -41,7 +41,7 @@ class SettingsPushRecipientPolicyTest {
 
     @Test
     void refusesEveryCategoryWhileTheMasterSwitchIsOff() {
-        settings.save(new NotificationSettings(userId, false, true, true, true, true, true, null));
+        settings.save(new NotificationSettings(userId, false, true, true, true, true, null));
 
         for (NotificationCategory category : NotificationCategory.values()) {
             assertThat(policy.acceptsPush(userId, category)).isFalse();
@@ -51,10 +51,8 @@ class SettingsPushRecipientPolicyTest {
     /** 마스터 하나로는 답할 수 없는 상태. 일정 시작 알림은 받고 제안은 그만 받겠다는 것이다. */
     @Test
     void answersPerCategoryWhileTheMasterSwitchIsOn() {
-        settings.save(new NotificationSettings(userId, true, false, false, true, false, true, null));
+        settings.save(new NotificationSettings(userId, true, false, true, false, true, null));
 
-        assertThat(policy.acceptsPush(userId, NotificationCategory.CONNECTED_SOURCE))
-                .isFalse();
         assertThat(policy.acceptsPush(userId, NotificationCategory.REQUESTED_ANALYSIS))
                 .isFalse();
         assertThat(policy.acceptsPush(userId, NotificationCategory.EVENT_REMINDER))
@@ -66,13 +64,13 @@ class SettingsPushRecipientPolicyTest {
     /** 모임 갈래를 끄면 모임 알림만 멈춘다. 마스터가 꺼져 있으면 켜 둔 모임 갈래도 소용없다. */
     @Test
     void answersTheTeamCategoryFromItsOwnSwitchUnderTheMaster() {
-        settings.save(new NotificationSettings(userId, true, true, true, true, true, true, null, true, false));
+        settings.save(new NotificationSettings(userId, true, true, true, true, true, null, true, false));
 
         assertThat(policy.acceptsPush(userId, NotificationCategory.TEAM)).isFalse();
         assertThat(policy.acceptsPush(userId, NotificationCategory.SHARED_CHALLENGE))
                 .isTrue();
 
-        settings.save(new NotificationSettings(userId, false, true, true, true, true, true, null, true, true));
+        settings.save(new NotificationSettings(userId, false, true, true, true, true, null, true, true));
 
         assertThat(policy.acceptsPush(userId, NotificationCategory.TEAM)).isFalse();
     }
@@ -83,21 +81,21 @@ class SettingsPushRecipientPolicyTest {
      */
     @Test
     void refusesMarketingPushWithoutTheConsentEvenIfTheSwitchIsOn() {
-        settings.save(new NotificationSettings(userId, true, true, true, true, true, true, null));
+        settings.save(new NotificationSettings(userId, true, true, true, true, true, null));
 
         assertThat(policy.acceptsPush(userId, NotificationCategory.MARKETING)).isFalse();
     }
 
     @Test
     void refusesMarketingPushWhenTheChannelIsOffEvenWithTheConsent() {
-        settings.save(new NotificationSettings(userId, true, true, true, true, true, false, AGREED_AT));
+        settings.save(new NotificationSettings(userId, true, true, true, true, false, AGREED_AT));
 
         assertThat(policy.acceptsPush(userId, NotificationCategory.MARKETING)).isFalse();
     }
 
     @Test
     void sendsMarketingPushOnlyWhenTheConsentAndTheChannelAgree() {
-        settings.save(new NotificationSettings(userId, true, true, true, true, true, true, AGREED_AT));
+        settings.save(new NotificationSettings(userId, true, true, true, true, true, AGREED_AT));
 
         assertThat(policy.acceptsPush(userId, NotificationCategory.MARKETING)).isTrue();
     }

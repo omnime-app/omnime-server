@@ -33,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
@@ -96,6 +97,7 @@ class JdbcPolledRoomsTest {
         rooms = new JpaIntegrationRoomRepository(roomJpaRepository, transactions);
         userId = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", userId, "밴드-" + userId);
+        TeamRows.active(jdbc, IntegrationFixture.TEAM_ID);
     }
 
     /** 연동 행이 지워지면 차례·지문·상자가 따라 지워진다(외래 키). 사용자를 지우면 연동이 따라간다. */
@@ -124,6 +126,25 @@ class JdbcPolledRoomsTest {
         assertThat(polled.claimDue(POLLED, NOW.plus(Duration.ofMinutes(6)), NOW.plus(Duration.ofMinutes(11)), 10))
                 .as("the claim of a server that died runs out")
                 .hasSize(2);
+    }
+
+    /** 삭제 대기 모임의 밴드는 읽지 않는다. 되살리면 다시 읽는다. 해제를 기다리는 연동도 읽지 않는다. */
+    @Test
+    void skipsBandsOfPausedTeamsAndConnectionsAwaitingDisconnect() {
+        connect(BAND, "band-user", "b1");
+        TeamRows.put(jdbc, IntegrationFixture.TEAM_ID, "PENDING_DELETE");
+
+        assertThat(polled.claimDue(POLLED, NOW, NOW.plus(Duration.ofMinutes(5)), 10))
+                .isEmpty();
+
+        TeamRows.active(jdbc, IntegrationFixture.TEAM_ID);
+        connections.requestDisconnectByTeamId(
+                IntegrationFixture.TEAM_ID,
+                com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectReason.OWNER_CHANGED,
+                NOW);
+
+        assertThat(polled.claimDue(POLLED, NOW, NOW.plus(Duration.ofMinutes(5)), 10))
+                .isEmpty();
     }
 
     /** 여러 서버가 동시에 집어도 한 방은 한 곳에만 간다. 잠긴 행은 기다리지 않고 건너뛴다. */
@@ -252,6 +273,7 @@ class JdbcPolledRoomsTest {
     private UUID connect(String providerKey, String externalAccountId, String... roomIds) {
         IntegrationConnection connection = connections.save(IntegrationConnection.connect(
                 userId,
+                IntegrationFixture.TEAM_ID,
                 providerKey,
                 new IntegrationIdentity(externalAccountId + "-" + userId, null, null),
                 new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(3650), null),

@@ -108,13 +108,12 @@ class NotificationSettingsBoundaryTest {
     @Test
     void keepsEachCategoryInItsOwnColumn() {
         notificationSettings.apply(NotificationSettingsPatch.replacing(
-                new NotificationSettings(userId, true, false, true, false, true, true, null)));
+                new NotificationSettings(userId, true, false, true, false, true, null)));
 
         assertThat(notificationSettings.findByUserId(userId)).hasValueSatisfying(found -> {
-            assertThat(found.connectedSourceEnabled()).isFalse();
-            assertThat(found.requestedAnalysisEnabled()).isTrue();
-            assertThat(found.eventReminderEnabled()).isFalse();
-            assertThat(found.heldRequestEnabled()).isTrue();
+            assertThat(found.requestedAnalysisEnabled()).isFalse();
+            assertThat(found.eventReminderEnabled()).isTrue();
+            assertThat(found.heldRequestEnabled()).isFalse();
         });
     }
 
@@ -127,7 +126,7 @@ class NotificationSettingsBoundaryTest {
         notificationSettings.apply(NotificationSettingsPatch.replacing(NotificationSettings.of(userId, true, null)));
 
         NotificationSettings off = notificationSettings.apply(new NotificationSettingsPatch(
-                new NotificationSettings(userId, true, true, true, true, true, true, null, true, false),
+                new NotificationSettings(userId, true, true, true, true, true, null, true, false),
                 Set.of(NotificationSettingsField.TEAM_ENABLED)));
 
         assertThat(off.teamEnabled()).isFalse();
@@ -136,7 +135,7 @@ class NotificationSettingsBoundaryTest {
                 .hasValueSatisfying(found -> assertThat(found.teamEnabled()).isFalse());
 
         notificationSettings.apply(new NotificationSettingsPatch(
-                new NotificationSettings(userId, true, true, true, true, true, true, null, false, true),
+                new NotificationSettings(userId, true, true, true, true, true, null, false, true),
                 Set.of(NotificationSettingsField.TEAM_ENABLED)));
 
         assertThat(notificationSettings.findByUserId(userId)).hasValueSatisfying(found -> {

@@ -49,6 +49,7 @@ import com.jaeychoi.omnime.domain.team.TeamOverview;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.TeamState;
 import com.jaeychoi.omnime.domain.team.TeamStatus;
+import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
 import com.jaeychoi.omnime.domain.team.invite.InMemoryInviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.invite.InviteCode;
 import com.jaeychoi.omnime.domain.team.invite.IssuedTeamInvite;
@@ -213,7 +214,7 @@ class JdbcTeamsTest {
         new JoinTeam(teams, free(), TeamFixtures.DIGEST, new InMemoryInviteCodeAttempts(10), TeamEvents.NONE, clock)
                 .join(member, InviteKey.token(created.invite().token()));
 
-        new TransferTeamOwnership(teams, TeamEvents.NONE, clock)
+        new TransferTeamOwnership(teams, TeamEvents.NONE, TeamIntegrations.NONE, clock)
                 .transfer(owner, created.team().id(), member);
 
         TeamState state = teams.read(created.team().id()).orElseThrow();
@@ -307,8 +308,9 @@ class JdbcTeamsTest {
         join.join(member, InviteKey.token(elsewhere.invite().token()));
         assertThat(teams.read(team).orElseThrow().teamCountOf(member)).isEqualTo(1);
 
-        RestoredTeam restored =
-                new RestoreTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, clock).restore(owner, team);
+        RestoredTeam restored = new RestoreTeam(
+                        teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, TeamIntegrations.NONE, clock)
+                .restore(owner, team);
 
         assertThat(restored.team().status()).isEqualTo(TeamStatus.ACTIVE);
         assertThat(restored.excludedMemberIds()).containsExactly(member);
@@ -452,7 +454,8 @@ class JdbcTeamsTest {
     }
 
     private AdvanceTeamLifecycle lifecycle(TeamEvents events, Instant now) {
-        return new AdvanceTeamLifecycle(teams, TeamSchedules.NONE, events, LEAD, Clock.fixed(now, ZoneOffset.UTC));
+        return new AdvanceTeamLifecycle(
+                teams, TeamSchedules.NONE, events, TeamIntegrations.NONE, LEAD, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private CreateTeam create(TeamAllowances allowances) {

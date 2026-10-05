@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -19,6 +20,9 @@ import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
@@ -30,10 +34,12 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalTeam;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -49,6 +55,11 @@ import com.jaeychoi.omnime.domain.notification.PushGateway;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.PushRecipientPolicy;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
+import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMembership;
 
 /**
  * 이 자리가 하는 판단은 둘이다 — <b>알릴 것인가</b>와 <b>어느 갈래인가</b>. 앞을 틀리면 연동에서
@@ -68,19 +79,172 @@ class InterpretationResultPushNotifierTest {
     private final InMemoryCalendarViews views = new InMemoryCalendarViews();
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
 
+    private static final UUID TEAM_ID = UUID.fromString("3c4d5e6f-7081-4c9d-8e1f-3a4b5c6d7e8f");
+    private static final UUID MEMBER_ID = UUID.fromString("4d5e6f70-8192-4dae-9f20-4b5c6d7e8f90");
+    private static final UUID CONNECTION_ID = UUID.fromString("5e6f7081-92a3-4ebf-8031-5c6d7e8f9001");
+
+    private final List<UUID> recipients = new ArrayList<>();
+    private TeamLifecycle teamStatus = TeamLifecycle.ACTIVE;
+
     InterpretationResultPushNotifierTest() {
         new InterpretationResultPushNotifier(
-                        subscriber, jobs, sender(), views, new ListRequestProposals(jobs, proposals))
+                        subscriber,
+                        jobs,
+                        sender(),
+                        views,
+                        new ListRequestProposals(jobs, proposals),
+                        proposals,
+                        teamDirectory(),
+                        new SlackOnly())
                 .start();
     }
 
+    /** 메신저 연동은 모두 모임에 붙는다. 모임에 붙지 않은 메신저 잡(지난 잡)은 알릴 사람이 없다 — 옛 "연동 일정" 갈래는 없다. */
     @Test
-    void tellsTheUserWhenAConnectedConversationYieldedASchedule() {
+    void staysQuietForAMessengerJobOutsideATeam() {
         completed(job("slack", InterpretationJobStatus.DONE, PROPOSAL_ID));
 
-        assertThat(asked).containsExactly(NotificationCategory.CONNECTED_SOURCE);
-        assertThat(sent).singleElement().satisfies(push -> assertThat(push.title())
-                .isEqualTo("새로운 일정을 찾았어요"));
+        assertThat(sent).isEmpty();
+    }
+
+    /**
+     * 모임 연동에서 확인을 기다리는 일정을 찾으면 그 모임 멤버 모두(모임장 포함)에게 "모임" 갈래로 알린다. 제목은 모임 이름, 본문은
+     * "{메신저}의 ‘{방}’에서 ‘{제목}’ 일정을 찾았어요"(2026-10-05 사용자 확정).
+     */
+    @Test
+    void tellsEveryTeammateWhenATeamConnectionFoundASchedule() {
+        teamRequest(teamPending("프로젝트 회의"));
+
+        assertThat(asked).containsOnly(NotificationCategory.TEAM);
+        assertThat(recipients).containsExactlyInAnyOrder(USER_ID, MEMBER_ID);
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsOnly(tuple("Omnime 프로젝트팀", "Slack의 ‘general’에서 ‘프로젝트 회의’ 일정을 찾았어요"));
+        assertThat(sent.getFirst().data())
+                .containsEntry("type", "team_proposal_found")
+                .containsEntry("teamId", TEAM_ID.toString());
+    }
+
+    @Test
+    void namesTheRestWhenSeveralWereFound() {
+        teamRequest(teamPending("회의"), teamPending("회식"));
+
+        assertThat(sent).extracting(PushNotification::body).containsOnly("Slack의 ‘general’에서 ‘회의’ 외 1개 일정을 찾았어요");
+    }
+
+    /** 자동으로 모임 일정을 만들었으면 찾음 알림은 없다 — 모임 일정의 참여 요청 알림이 간다. */
+    @Test
+    void staysQuietWhenTheTeamScheduleWasCreatedAutomatically() {
+        teamRequest(teamPending("회의").accepted());
+
+        assertThat(sent).isEmpty();
+    }
+
+    /** 삭제 대기 모임에는 보내지 않는다 — 목록에서도 숨는다. */
+    @Test
+    void staysQuietForAPausedTeam() {
+        teamStatus = TeamLifecycle.PENDING_DELETE;
+
+        teamRequest(teamPending("회의"));
+
+        assertThat(sent).isEmpty();
+    }
+
+    private void teamRequest(ScheduleProposal... members) {
+        UUID groupId = members.length > 1 ? UUID.randomUUID() : null;
+        List<ScheduleProposal> saved = java.util.Arrays.stream(members)
+                .map(member -> {
+                    ScheduleProposal grouped = proposal(
+                                    ProposalType.CREATE,
+                                    member.proposedSchedule().title(),
+                                    groupId)
+                            .forTeam(member.team());
+                    return proposals.save(member.status() == ProposalStatus.ACCEPTED ? grouped.accepted() : grouped);
+                })
+                .toList();
+        InterpretationJob plain = job(
+                UUID.randomUUID(),
+                "slack",
+                InterpretationJobStatus.DONE,
+                saved.getFirst().id());
+        jobs.stored = new InterpretationJob(
+                plain.id(),
+                plain.userId(),
+                plain.inputSource(),
+                plain.messages(),
+                new RoomOrigin(CONNECTION_ID, "C123", UUID.randomUUID(), TEAM_ID),
+                null,
+                0,
+                plain.status(),
+                1,
+                null,
+                null,
+                plain.interpretationId(),
+                NOW,
+                NOW,
+                NOW,
+                NOW,
+                NOW,
+                InterpretationPurpose.INTERPRET,
+                null,
+                false,
+                false);
+        subscriber.emit(new InterpretationEvent(
+                InterpretationEventType.INTERPRETATION_COMPLETED,
+                USER_ID,
+                jobs.stored.id(),
+                jobs.stored.interpretationId()));
+    }
+
+    private static ScheduleProposal teamPending(String title) {
+        return proposal(ProposalType.CREATE, title, null).forTeam(ProposalTeam.of(TEAM_ID, "slack", "C123", "general"));
+    }
+
+    private TeamDirectory teamDirectory() {
+        return new TeamDirectory() {
+            @Override
+            public Optional<TeamMemberRole> roleOf(UUID teamId, UUID userId) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<TeamLifecycle> statusOf(UUID teamId) {
+                return Optional.of(teamStatus);
+            }
+
+            @Override
+            public Optional<Instant> endsAtOf(UUID teamId) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<TeamMembership> membersOf(UUID teamId) {
+                return List.of(
+                        new TeamMembership(USER_ID, TeamMemberRole.OWNER, NOW),
+                        new TeamMembership(MEMBER_ID, TeamMemberRole.MEMBER, NOW));
+            }
+
+            @Override
+            public Map<UUID, TeamCard> cardsOf(Collection<UUID> teamIds) {
+                return Map.of(TEAM_ID, new TeamCard(TEAM_ID, "Omnime 프로젝트팀", "#FF8A00"));
+            }
+        };
+    }
+
+    private static final class SlackOnly implements IntegrationProviderRepository {
+
+        @Override
+        public List<IntegrationProvider> findAllByKind(IntegrationProviderKind kind) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<IntegrationProvider> findByKey(String key) {
+            return "slack".equals(key)
+                    ? Optional.of(new IntegrationProvider(
+                            "slack", IntegrationProviderKind.MESSENGER, "Slack", null, true, null, null, 1))
+                    : Optional.empty();
+        }
     }
 
     /**
@@ -206,21 +370,6 @@ class InterpretationResultPushNotifierTest {
                 .containsExactly(tuple("일정을 반영했어요", "3개를 반영했어요."), tuple("일정을 반영했어요", "2개를 반영했고, 1개는 확인이 필요해요."));
     }
 
-    /** 연동한 대화에서 자동으로 넣은 것도 넣었다고 말한다. 확인을 기다리는 것은 따로 말하지 않는다. */
-    @Test
-    void saysItAddedWhatAConnectedConversationYielded() {
-        requestFrom("slack", applied(ProposalType.CREATE, "회식"), pending(ProposalType.CREATE, "치과"));
-        requestFrom("slack", applied(ProposalType.CREATE, "회식"), applied(ProposalType.CREATE, "치과"));
-        requestFrom("slack", pending(ProposalType.CREATE, "회식"));
-
-        assertThat(sent)
-                .extracting(PushNotification::title, PushNotification::body)
-                .containsExactly(
-                        tuple("새로운 일정을 넣었어요", "연동한 대화에서 찾은 ‘회식’을 넣었어요."),
-                        tuple("새로운 일정을 넣었어요", "연동한 대화에서 일정 2개를 넣었어요."),
-                        tuple("새로운 일정을 찾았어요", "연동한 대화에서 일정을 찾았어요."));
-    }
-
     /** 요청 하나의 제안을 저장하고 그 잡이 끝났다고 흘린다. 첫 제안이 잡이 가리키는 결과이고 나머지는 같은 묶음이다. */
     private void requestWith(ScheduleProposal... members) {
         requestFrom("text", members);
@@ -338,7 +487,7 @@ class InterpretationResultPushNotifierTest {
     /** 잡이 단위다. 같은 잡의 사건이 다시 와도 사용자에게는 한 번만 간다. */
     @Test
     void sendsOnlyOnceForTheSameJob() {
-        jobs.stored = job("slack", InterpretationJobStatus.DONE, PROPOSAL_ID);
+        jobs.stored = job("text", InterpretationJobStatus.DONE, PROPOSAL_ID);
 
         subscriber.emit(event(InterpretationEventType.INTERPRETATION_COMPLETED, PROPOSAL_ID));
         subscriber.emit(event(InterpretationEventType.INTERPRETATION_COMPLETED, PROPOSAL_ID));
@@ -389,13 +538,16 @@ class InterpretationResultPushNotifierTest {
     }
 
     private SendPushNotification sender() {
-        PushRecipientPolicy recordingPolicy = (userId, category) -> asked.add(category);
+        PushRecipientPolicy recordingPolicy = (userId, category) -> {
+            recipients.add(userId);
+            return asked.add(category);
+        };
         PushGateway gateway = (userId, notification) -> {
             sent.add(notification);
             return PushDelivery.NONE;
         };
         return new SendPushNotification(
-                new InMemoryActiveUsers().with(USER_ID),
+                new InMemoryActiveUsers().with(USER_ID).with(MEMBER_ID),
                 recordingPolicy,
                 new InMemoryLedger(),
                 gateway,

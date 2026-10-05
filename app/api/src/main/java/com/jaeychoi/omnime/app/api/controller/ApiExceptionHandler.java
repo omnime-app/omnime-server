@@ -83,6 +83,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeSh
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.CourseEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ProposalAlreadyHandledException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyRevertedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotContinuableException;
@@ -629,6 +630,13 @@ public class ApiExceptionHandler {
     }
 
     /** 제안은 멀쩡한데 그것이 가리키는 일정을 아직 정하지 못했다. 이미 처리된 제안과 같은 상태 충돌이다. */
+    /** 모임 제안을 다른 멤버가 먼저 처리했다. 앱은 "이미 처리된 일정이에요"를 띄우고 칸을 다시 불러 카드를 뺀다. */
+    @ExceptionHandler(ProposalAlreadyHandledException.class)
+    ResponseEntity<ErrorResponse> handleProposalAlreadyHandled(
+            ProposalAlreadyHandledException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이미 처리된 일정이에요.", request, "PROPOSAL_ALREADY_HANDLED");
+    }
+
     @ExceptionHandler(ScheduleProposalTargetUnknownException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalTargetUnknown(
             ScheduleProposalTargetUnknownException e, HttpServletRequest request) {

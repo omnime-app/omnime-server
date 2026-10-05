@@ -42,7 +42,6 @@ final class JpaNotificationSettingsRepository implements NotificationSettingsRep
         notificationSettings.upsert(
                 values.userId(),
                 values.pushEnabled(),
-                values.connectedSourceEnabled(),
                 values.requestedAnalysisEnabled(),
                 values.eventReminderEnabled(),
                 values.heldRequestEnabled(),
@@ -56,7 +55,6 @@ final class JpaNotificationSettingsRepository implements NotificationSettingsRep
                 values.sharedChallengeEnabled(),
                 values.teamEnabled(),
                 patch.writes(NotificationSettingsField.PUSH_ENABLED),
-                patch.writes(NotificationSettingsField.CONNECTED_SOURCE_ENABLED),
                 patch.writes(NotificationSettingsField.REQUESTED_ANALYSIS_ENABLED),
                 patch.writes(NotificationSettingsField.EVENT_REMINDER_ENABLED),
                 patch.writes(NotificationSettingsField.HELD_REQUEST_ENABLED),

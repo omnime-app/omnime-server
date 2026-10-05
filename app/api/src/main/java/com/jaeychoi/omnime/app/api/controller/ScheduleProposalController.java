@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,7 +28,9 @@ import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
+import com.jaeychoi.omnime.app.api.config.TeamProposalDecisions;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleProposalResponse.TeamTagResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
@@ -44,6 +48,7 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 
@@ -70,6 +75,8 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final AcceptEditedProposal acceptEditedProposal;
     /** 고쳐서 추가할 때의 메모 길이 — 일정 만들기와 같은 요금제 한도다. */
     private final ScheduleNotes scheduleNotes;
+    /** 확인을 기다리는 목록에는 내가 멤버인 진행 중 모임의 제안도 함께 싣는다(2026-10-05). */
+    private final TeamProposalDecisions teamProposals;
 
     @Override
     @GetMapping
@@ -88,7 +95,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         // 추천도 목록 전체분을 한 번에 고른다. 종류 목록과 개수를 제안마다 다시 읽으면 화면 한 번에
         // 질의가 마흔 번 난다 — 근거 자산·후보·요청 상태와 같은 이유다.
         Map<UUID, UUID> recommended = categoryRecommender.byProposal(userId, found);
-        return found.stream()
+        List<ScheduleProposalResponse> personal = found.stream()
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
                         sourceAssets.getOrDefault(proposal.id(), List.of()),
@@ -97,6 +104,35 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                         null,
                         recommended.get(proposal.id())))
                 .toList();
+        if (status != ProposalStatus.PENDING) {
+            return personal;
+        }
+        return withTeamProposals(userId, personal);
+    }
+
+    /**
+     * 확인을 기다리는 목록에 내가 멤버인 진행 중 모임의 제안을 섞는다. 모임 제안은 메신저 방에서 온 새 일정이라 근거 사진·대상·다시
+     * 보내기·추천 종류가 없다. 차례는 만든 차례(id가 UUIDv7)로 새것부터다.
+     */
+    private List<ScheduleProposalResponse> withTeamProposals(UUID userId, List<ScheduleProposalResponse> personal) {
+        Map<UUID, TeamCard> teams = teamProposals.activeTeamsOf(userId);
+        if (teams.isEmpty()) {
+            return personal;
+        }
+        List<ScheduleProposalResponse> merged = new ArrayList<>(personal);
+        teamProposals.pendingOf(teams.keySet()).forEach(proposal -> {
+            TeamCard card = teams.get(proposal.team().teamId());
+            merged.add(ScheduleProposalResponse.from(
+                    proposal,
+                    List.of(),
+                    Targets.NONE,
+                    null,
+                    null,
+                    null,
+                    new TeamTagResponse(card.teamId(), card.name(), card.color())));
+        });
+        merged.sort(Comparator.comparing(ScheduleProposalResponse::id).reversed());
+        return merged;
     }
 
     /**

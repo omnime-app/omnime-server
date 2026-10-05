@@ -13,7 +13,7 @@ public final class RoomJobs {
 
     /** 어느 연동의 어느 방 묶음. */
     public static RoomOrigin bundleOrigin() {
-        return new RoomOrigin(UUID.randomUUID(), "room-1", UUID.randomUUID());
+        return new RoomOrigin(UUID.randomUUID(), "room-1", UUID.randomUUID(), null);
     }
 
     /** 방에 올라온 글 하나. 말한 사람은 A다. */

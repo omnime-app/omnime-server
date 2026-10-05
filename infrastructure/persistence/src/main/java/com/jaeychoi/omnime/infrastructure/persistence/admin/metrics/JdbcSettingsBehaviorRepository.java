@@ -26,7 +26,6 @@ final class JdbcSettingsBehaviorRepository implements SettingsBehaviorRepository
     /** 알림 종류의 키와 열. 순서가 응답 순서다. */
     private static final List<Toggle> NOTIFICATIONS = List.of(
             new Toggle("push", "push_enabled"),
-            new Toggle("connected_source", "connected_source_enabled"),
             new Toggle("requested_analysis", "requested_analysis_enabled"),
             new Toggle("event_reminder", "event_reminder_enabled"),
             new Toggle("held_request", "held_request_enabled"),

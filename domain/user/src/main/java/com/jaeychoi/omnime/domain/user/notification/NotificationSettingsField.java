@@ -13,7 +13,6 @@ package com.jaeychoi.omnime.domain.user.notification;
  */
 public enum NotificationSettingsField {
     PUSH_ENABLED,
-    CONNECTED_SOURCE_ENABLED,
     REQUESTED_ANALYSIS_ENABLED,
     EVENT_REMINDER_ENABLED,
     HELD_REQUEST_ENABLED,

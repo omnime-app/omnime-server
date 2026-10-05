@@ -57,7 +57,6 @@ class RestoreWithdrawnUserTest {
         NotificationSettings settings =
                 notificationSettings.findByUserId(user.id()).orElseThrow();
         assertThat(settings.pushEnabled()).isTrue();
-        assertThat(settings.connectedSourceEnabled()).isTrue();
         assertThat(settings.requestedAnalysisEnabled()).isTrue();
         assertThat(settings.eventReminderEnabled()).isTrue();
         assertThat(settings.heldRequestEnabled()).isTrue();

@@ -27,7 +27,8 @@ class RoomPostHandOff {
         enqueueInterpretation.enqueueRoomPosts(
                 delivery.userId(),
                 delivery.providerKey(),
-                new RoomOrigin(delivery.connectionId(), delivery.externalRoomId(), delivery.bundleId()),
+                new RoomOrigin(
+                        delivery.connectionId(), delivery.externalRoomId(), delivery.bundleId(), delivery.teamId()),
                 delivery.messages().stream()
                         .map(message -> InterpretationMessage.posted(
                                 message.text(),

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.IntegrationFixture.InMemoryConnections;
 import com.jaeychoi.omnime.domain.integration.IntegrationFixture.InMemoryMessageSubscriptions;
 import com.jaeychoi.omnime.domain.integration.IntegrationFixture.InMemoryRooms;
@@ -68,8 +69,8 @@ class IntegrationWithdrawalTeardownTest {
         subscriptions = new InMemoryMessageSubscriptions();
         oauth = new StubOAuth();
         webexGateway = new RecordingSubscriptionGateway();
-        connection = connections.save(
-                IntegrationConnection.connect(USER_ID, WEBEX, identity(), tokens("access-1", "refresh-1"), NOW));
+        connection = connections.save(IntegrationConnection.connect(
+                USER_ID, IntegrationFixture.TEAM_ID, WEBEX, identity(), tokens("access-1", "refresh-1"), NOW));
         rooms.replaceAll(connection.id(), List.of(new IntegrationRoom("room-1", "팀 공지")));
         subscriptions.saveAll(List.of(MessageSubscription.create(connection.id(), "hook-1", "secret-1")));
     }
@@ -262,8 +263,8 @@ class IntegrationWithdrawalTeardownTest {
     @Test
     @DisplayName("웹훅으로 받지 않는 제공자는 지울 등록이 없다")
     void skipsProvidersThatHaveNoSubscriptionGateway() {
-        IntegrationConnection discord = connections.save(
-                IntegrationConnection.connect(USER_ID, DISCORD, identity(), tokens("access-2", "refresh-2"), NOW));
+        IntegrationConnection discord = connections.save(IntegrationConnection.connect(
+                USER_ID, IntegrationFixture.TEAM_ID, DISCORD, identity(), tokens("access-2", "refresh-2"), NOW));
         subscriptions.saveAll(List.of(MessageSubscription.create(discord.id(), "hook-2", "secret-2")));
 
         teardown(rooms).tearDown(USER_ID);

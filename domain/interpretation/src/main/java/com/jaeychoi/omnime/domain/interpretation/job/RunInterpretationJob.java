@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
+import com.jaeychoi.omnime.domain.interpretation.ai.TeamRoute;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
@@ -64,6 +65,8 @@ public class RunInterpretationJob {
     private final RejectScheduleProposal rejectProposals;
     /** 방 묶음 앞의 말(PREVIOUS). */
     private final RoomContextLookup roomContext;
+    /** 모임 제안에 남길 방 이름 사본. */
+    private final RoomNameLookup roomNames;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -154,7 +157,27 @@ public class RunInterpretationJob {
                 job.acceptsStepEdits(),
                 job.acceptsRenames(),
                 earlier,
-                previousOf(room));
+                previousOf(room),
+                teamOf(job, room));
+    }
+
+    /**
+     * 모임 연동에서 온 요청이면 그 모임과 제안에 남길 출처(메신저·방 이름). 방 이름을 못 읽어도 해석은 그대로 간다 — 출처 칸이 빌
+     * 뿐이다.
+     */
+    private TeamRoute teamOf(InterpretationJob job, RoomOrigin room) {
+        if (room == null || !room.fromTeam()) {
+            return null;
+        }
+        String roomName;
+        try {
+            roomName =
+                    roomNames.nameOf(room.connectionId(), room.externalRoomId()).orElse(null);
+        } catch (RuntimeException unavailable) {
+            log.warn("room name for job {} skipped: {}", job.id(), unavailable.toString());
+            roomName = null;
+        }
+        return new TeamRoute(room.teamId(), job.inputSource(), room.externalRoomId(), roomName);
     }
 
     /**

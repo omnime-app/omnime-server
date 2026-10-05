@@ -16,24 +16,48 @@ interface IntegrationConnectionJpaRepository extends JpaRepository<IntegrationCo
 
     List<IntegrationConnectionEntity> findByUserIdOrderByConnectedAtAsc(UUID userId);
 
-    Optional<IntegrationConnectionEntity> findByIdAndUserId(UUID id, UUID userId);
+    int countByUserIdAndDisconnectRequestedAtIsNull(UUID userId);
 
-    Optional<IntegrationConnectionEntity> findByUserIdAndProviderKeyAndExternalAccountId(
-            UUID userId, String providerKey, String externalAccountId);
+    List<IntegrationConnectionEntity> findByTeamIdAndDisconnectRequestedAtIsNullOrderByConnectedAtAsc(UUID teamId);
+
+    Optional<IntegrationConnectionEntity> findByIdAndTeamIdAndDisconnectRequestedAtIsNull(UUID id, UUID teamId);
+
+    Optional<IntegrationConnectionEntity> findByTeamIdAndProviderKeyAndExternalAccountIdAndDisconnectRequestedAtIsNull(
+            UUID teamId, String providerKey, String externalAccountId);
+
+    /** 해제 요청을 적고 적은 줄의 id를 돌려준다. 모임 잠금 안에서 부른다. */
+    @Query(
+            value =
+                    """
+                    UPDATE integration_connections
+                       SET disconnect_requested_at = :at, disconnect_reason = :reason, updated_at = :at
+                     WHERE team_id = :teamId AND disconnect_requested_at IS NULL
+                    RETURNING id
+                    """,
+            nativeQuery = true)
+    List<UUID> requestDisconnectByTeamId(
+            @Param("teamId") UUID teamId, @Param("reason") String reason, @Param("at") OffsetDateTime at);
+
+    List<IntegrationConnectionEntity> findByDisconnectRequestedAtIsNotNullOrderByDisconnectRequestedAtAsc(Limit limit);
 
     /**
-     * 방을 고른 연동. {@code integration_rooms}의 유니크는 {@code connection_id}가 앞이라 방 id로 찾는 데
-     * 쓰이지 못한다 — {@code external_room_id} 인덱스가 따로 있다. 메시지가 들어올 때마다 도는 질의다.
+     * 방을 고른 <b>받는</b> 연동 — 해제를 기다리지 않고 붙은 모임이 진행 중인 것. {@code integration_rooms}의 유니크는
+     * {@code connection_id}가 앞이라 방 id로 찾는 데 쓰이지 못한다 — {@code external_room_id} 인덱스가 따로 있다. 메시지가 들어올
+     * 때마다 도는 질의다. 모임 상태는 teams와 조인해 본다(멈춤을 따로 적지 않는다).
      */
     @Query(
-            """
-            SELECT c FROM IntegrationConnectionEntity c
-            WHERE c.providerKey = :providerKey
-              AND EXISTS (
-                SELECT r.id FROM IntegrationRoomEntity r
-                WHERE r.connectionId = c.id AND r.externalRoomId = :externalRoomId)
-            ORDER BY c.connectedAt ASC
-            """)
+            value =
+                    """
+                    SELECT c.* FROM integration_connections c
+                      JOIN teams t ON t.id = c.team_id AND t.status = 'ACTIVE'
+                     WHERE c.provider_key = :providerKey
+                       AND c.disconnect_requested_at IS NULL
+                       AND EXISTS (
+                         SELECT 1 FROM integration_rooms r
+                          WHERE r.connection_id = c.id AND r.external_room_id = :externalRoomId)
+                     ORDER BY c.connected_at ASC
+                    """,
+            nativeQuery = true)
     List<IntegrationConnectionEntity> findAllSelectingRoom(
             @Param("providerKey") String providerKey, @Param("externalRoomId") String externalRoomId);
 

@@ -29,7 +29,6 @@ class NotificationSettingsWithdrawalTeardownTest {
 
         NotificationSettings stored = settings.findByUserId(userId).orElseThrow();
         assertThat(stored.pushEnabled()).isFalse();
-        assertThat(stored.connectedSourceEnabled()).isFalse();
         assertThat(stored.requestedAnalysisEnabled()).isFalse();
         assertThat(stored.eventReminderEnabled()).isFalse();
         assertThat(stored.heldRequestEnabled()).isFalse();

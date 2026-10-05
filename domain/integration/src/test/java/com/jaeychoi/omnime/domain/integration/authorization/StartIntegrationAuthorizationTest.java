@@ -19,6 +19,8 @@ import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotAvailableException;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
+import com.jaeychoi.omnime.domain.integration.team.InMemoryIntegrationTeams;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeamStatus;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
@@ -26,6 +28,7 @@ class StartIntegrationAuthorizationTest {
 
     private static final Instant NOW = Instant.parse("2026-08-29T00:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
+    private final InMemoryIntegrationTeams teams = IntegrationFixture.teamOwnedBy(USER_ID);
 
     private final IntegrationFixture.InMemoryProviders providers = new IntegrationFixture.InMemoryProviders();
     private final IntegrationFixture.InMemoryAuthorizationRequests requests =
@@ -41,6 +44,7 @@ class StartIntegrationAuthorizationTest {
             oauth,
             connections,
             new IntegrationQuota(connections, 1),
+            teams,
             Duration.ofMinutes(10),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -50,7 +54,7 @@ class StartIntegrationAuthorizationTest {
      */
     @Test
     void storesTheStateAgainstTheUserAndProvider() {
-        StartedAuthorization started = start.start(USER_ID, WEBEX);
+        StartedAuthorization started = start.start(USER_ID, IntegrationFixture.TEAM_ID, WEBEX);
 
         assertThat(started.state()).isEqualTo("state-1");
 
@@ -66,9 +70,10 @@ class StartIntegrationAuthorizationTest {
      */
     @Test
     void refusesToStartWhenTheUserAlreadyHasAsManyConnectionsAsThePlanAllows() {
-        connections.save(IntegrationConnection.connect(USER_ID, DISCORD, identity(), tokens("a", "r"), NOW));
+        connections.save(IntegrationConnection.connect(
+                USER_ID, IntegrationFixture.TEAM_ID, DISCORD, identity(), tokens("a", "r"), NOW));
 
-        assertThatThrownBy(() -> start.start(USER_ID, WEBEX))
+        assertThatThrownBy(() -> start.start(USER_ID, IntegrationFixture.TEAM_ID, WEBEX))
                 .isInstanceOf(PlanLimitExceededException.class)
                 .extracting(thrown -> ((PlanLimitExceededException) thrown).limit())
                 .isEqualTo(PlanLimit.INTEGRATION_LIMIT);
@@ -81,23 +86,47 @@ class StartIntegrationAuthorizationTest {
      */
     @Test
     void letsTheUserReconnectAConnectionThatNeedsReconsentEvenAtTheLimit() {
-        connections.save(IntegrationConnection.connect(USER_ID, WEBEX, identity(), tokens("a", "r"), NOW)
+        connections.save(IntegrationConnection.connect(
+                        USER_ID, IntegrationFixture.TEAM_ID, WEBEX, identity(), tokens("a", "r"), NOW)
                 .needingReconsent());
 
-        assertThat(start.start(USER_ID, WEBEX).state()).isEqualTo("state-1");
+        assertThat(start.start(USER_ID, IntegrationFixture.TEAM_ID, WEBEX).state())
+                .isEqualTo("state-1");
     }
 
     @Test
     void refusesAProviderThatIsNotInTheCatalog() {
-        assertThatThrownBy(() -> start.start(USER_ID, "telegram"))
+        assertThatThrownBy(() -> start.start(USER_ID, IntegrationFixture.TEAM_ID, "telegram"))
                 .isInstanceOf(IntegrationProviderNotFoundException.class);
         assertThat(requests.saved).isEmpty();
     }
 
     @Test
     void refusesAProviderThatIsNotAvailableYet() {
-        assertThatThrownBy(() -> start.start(USER_ID, "slack"))
+        assertThatThrownBy(() -> start.start(USER_ID, IntegrationFixture.TEAM_ID, "slack"))
                 .isInstanceOf(IntegrationProviderNotAvailableException.class);
         assertThat(requests.saved).isEmpty();
+    }
+
+    /** 모임장만 붙인다(10/05 정함 Q1). 제공자 화면에 들어가기 전에 멈춘다. */
+    @Test
+    void onlyTheOwnerOfAnActiveTeamStarts() {
+        UUID memberId = UUID.randomUUID();
+        teams.join(IntegrationFixture.TEAM_ID, memberId);
+
+        assertThatThrownBy(() -> start.start(memberId, IntegrationFixture.TEAM_ID, WEBEX))
+                .isInstanceOf(InMemoryIntegrationTeams.NotOwner.class);
+        teams.status(IntegrationFixture.TEAM_ID, IntegrationTeamStatus.PENDING_DELETE);
+        assertThatThrownBy(() -> start.start(USER_ID, IntegrationFixture.TEAM_ID, WEBEX))
+                .isInstanceOf(InMemoryIntegrationTeams.NotActive.class);
+        assertThat(requests.saved).isEmpty();
+    }
+
+    /** 콜백이 붙일 모임을 알도록 state와 함께 적는다. */
+    @Test
+    void remembersTheTeamWithTheState() {
+        start.start(USER_ID, IntegrationFixture.TEAM_ID, WEBEX);
+
+        assertThat(requests.saved.get("state-1").teamId()).isEqualTo(IntegrationFixture.TEAM_ID);
     }
 }
