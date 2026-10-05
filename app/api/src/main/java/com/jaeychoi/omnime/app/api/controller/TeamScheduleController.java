@@ -34,7 +34,6 @@ import com.jaeychoi.omnime.app.api.controller.ScheduleConflictController.Conflic
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CourseStopRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReconfirmResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.TeamScheduleApiSpec;
-import com.jaeychoi.omnime.domain.asset.AssetReadUrl;
 import com.jaeychoi.omnime.domain.schedule.conflict.ConflictSummary;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopDraft;
@@ -133,7 +132,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
         TeamSchedulePage page = listTeamSchedules.list(userId, teamId, scope, cursor, limit);
         Map<UUID, ConflictSummary> conflicts = findScheduleConflicts.ofTeamRows(userId, zoneOf(userId), page.content());
         // 한 페이지의 미리보기 사진을 한 번에 — 사용자 질의 하나, 자산 질의 하나.
-        Map<UUID, AssetReadUrl> previewPhotos = photos.of(TeamScheduleRowResponse.previewUserIdsOf(page.content()));
+        Map<UUID, String> previewPhotos = photos.of(TeamScheduleRowResponse.previewUserIdsOf(page.content()));
         return new TeamSchedulePageResponse(
                 page.content().stream()
                         .map(row -> TeamScheduleRowResponse.from(
@@ -370,8 +369,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             boolean dismissed,
             List<ParticipantPreviewResponse> participantPreview) {
 
-        static TeamScheduleRowResponse from(
-                TeamScheduleRow row, ConflictSummary conflicts, Map<UUID, AssetReadUrl> photos) {
+        static TeamScheduleRowResponse from(TeamScheduleRow row, ConflictSummary conflicts, Map<UUID, String> photos) {
             Schedule schedule = row.schedule();
             return new TeamScheduleRowResponse(
                     schedule.id(),
@@ -415,14 +413,13 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      * 일정 줄의 함께하는 사람 미리보기 한 사람.
      *
      * @param name 닉네임. 익명화된 사람이면 없다
-     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 없다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 없다
      */
-    public record ParticipantPreviewResponse(
-            UUID userId, String name, String photoUrl, OffsetDateTime photoUrlExpiresAt) {
+    public record ParticipantPreviewResponse(UUID userId, String name, String photoUrl) {
 
-        static ParticipantPreviewResponse of(TeamSchedulePerson person, Map<UUID, AssetReadUrl> photos) {
-            PersonPhoto photo = PersonPhoto.of(photos, person.userId());
-            return new ParticipantPreviewResponse(person.userId(), person.name(), photo.url(), photo.expiresAt());
+        static ParticipantPreviewResponse of(TeamSchedulePerson person, Map<UUID, String> photos) {
+            String photoUrl = PeoplePhotos.urlOf(photos, person.userId());
+            return new ParticipantPreviewResponse(person.userId(), person.name(), photoUrl);
         }
     }
 
@@ -538,22 +535,17 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      * 답 현황·기다리는 신청의 한 사람.
      *
      * @param name 닉네임. 익명화된 사람이면 없다
-     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 없다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 없다
      * @param at 함께하는 사람은 들어온 때, 기다리는 사람은 요청·신청한 때, 못 간다고 한 사람은 답한 때
      */
-    public record TeamPersonResponse(
-            UUID userId, String name, String photoUrl, OffsetDateTime photoUrlExpiresAt, OffsetDateTime at) {
+    public record TeamPersonResponse(UUID userId, String name, String photoUrl, OffsetDateTime at) {
 
-        static List<TeamPersonResponse> listOf(List<TeamResponder> people, Map<UUID, AssetReadUrl> photos) {
+        static List<TeamPersonResponse> listOf(List<TeamResponder> people, Map<UUID, String> photos) {
             return people.stream()
                     .map(person -> {
-                        PersonPhoto photo = PersonPhoto.of(photos, person.userId());
+                        String photoUrl = PeoplePhotos.urlOf(photos, person.userId());
                         return new TeamPersonResponse(
-                                person.userId(),
-                                person.name(),
-                                photo.url(),
-                                photo.expiresAt(),
-                                TeamScheduleController.at(person.at()));
+                                person.userId(), person.name(), photoUrl, TeamScheduleController.at(person.at()));
                     })
                     .toList();
         }
@@ -570,7 +562,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             List<TeamPersonResponse> declined,
             List<TeamPersonResponse> noResponse) {
 
-        static TeamResponsesResponse from(TeamScheduleResponses responses, Map<UUID, AssetReadUrl> photos) {
+        static TeamResponsesResponse from(TeamScheduleResponses responses, Map<UUID, String> photos) {
             return new TeamResponsesResponse(
                     TeamPersonResponse.listOf(responses.participants(), photos),
                     TeamPersonResponse.listOf(responses.pending(), photos),

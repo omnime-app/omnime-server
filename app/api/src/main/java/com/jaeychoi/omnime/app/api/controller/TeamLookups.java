@@ -58,7 +58,7 @@ class TeamLookups {
     }
 
     /** 프로필 사진. 사진이 없거나 탈퇴한 사람은 빠진다. 한 번에 묻는다. */
-    Map<UUID, AssetReadUrl> photosOf(Collection<UUID> userIds) {
+    Map<UUID, String> photosOf(Collection<UUID> userIds) {
         return photos.of(userIds);
     }
 

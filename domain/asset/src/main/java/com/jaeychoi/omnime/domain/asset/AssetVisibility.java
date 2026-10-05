@@ -12,6 +12,6 @@ package com.jaeychoi.omnime.domain.asset;
 public enum AssetVisibility {
     /** 사용자가 올린 것. 읽기는 만료되는 서명 주소로만 내준다. */
     PRIVATE,
-    /** 플랫폼 아이콘처럼 원래 공개인 것. 영구 주소를 준다. */
+    /** 프로필 사진처럼 보이려고 올린 것. 영구 주소를 준다. 객체 키는 {@code public/}으로 시작한다. */
     PUBLIC
 }

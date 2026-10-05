@@ -191,7 +191,7 @@ class ScheduleSharingControllerTest {
                 .andExpect(jsonPath("$.sharing.ownerName").value("재용"))
                 .andExpect(jsonPath("$.lastEdit.name").value("민수"))
                 .andExpect(jsonPath("$.lastEdit.photoUrl", startsWith("https://")))
-                .andExpect(jsonPath("$.lastEdit.photoUrlExpiresAt").exists())
+                .andExpect(jsonPath("$.lastEdit.photoUrlExpiresAt").doesNotExist())
                 .andExpect(jsonPath("$.lastEdit.byMe").value(false))
                 .andExpect(jsonPath("$.lastEdit.at").value("2026-09-26T04:42:00Z"));
     }
@@ -359,7 +359,13 @@ class ScheduleSharingControllerTest {
 
     private static UUID photoOf(InMemoryAssetRepository assets, UUID ownerId) {
         UUID id = UUID.randomUUID();
-        assets.save(Asset.pending(id, ownerId, AssetType.IMAGE, ownerId + "/" + id + ".jpg", "image/jpeg", 2048)
+        assets.save(Asset.pending(
+                        id,
+                        ownerId,
+                        AssetType.PROFILE_PHOTO,
+                        "public/" + ownerId + "/" + id + ".jpg",
+                        "image/jpeg",
+                        2048)
                 .markUploaded());
         return id;
     }

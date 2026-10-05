@@ -1,8 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.MeApiSpec;
-import com.jaeychoi.omnime.domain.asset.AssetReadUrl;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
 import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
@@ -159,32 +156,23 @@ public class MeController implements MeApiSpec {
     /**
      * {@code email}은 제공자가 주지 않았으면 비어 있다.
      *
-     * @param profilePhotoUrl 프로필 사진의 만료 주소. 사진이 없으면 비어 있다. {@code profilePhotoUrlExpiresAt}까지만 쓴다
+     * @param profilePhotoUrl 프로필 사진의 공개 주소. 만료가 없다. 사진이 없으면 비어 있다
      */
     public record MeResponse(
-            UUID id,
-            String nickname,
-            String timezone,
-            String email,
-            SocialProvider provider,
-            String profilePhotoUrl,
-            OffsetDateTime profilePhotoUrlExpiresAt) {
+            UUID id, String nickname, String timezone, String email, SocialProvider provider, String profilePhotoUrl) {
 
-        static MeResponse from(UserProfile profile, Optional<AssetReadUrl> photo) {
+        static MeResponse from(UserProfile profile, Optional<String> photoUrl) {
             return new MeResponse(
                     profile.user().id(),
                     profile.user().nickname().value(),
                     profile.user().timezone().getId(),
                     profile.email(),
                     profile.provider(),
-                    photo.map(url -> url.url().toString()).orElse(null),
-                    photo.map(AssetReadUrl::expiresAt)
-                            .map(at -> at.atOffset(ZoneOffset.UTC))
-                            .orElse(null));
+                    photoUrl.orElse(null));
         }
     }
 
-    /** @param objectKey {@code POST /v1/assets/upload-url}(IMAGE)이 준 객체 키 */
+    /** @param objectKey {@code POST /v1/assets/upload-url}(PROFILE_PHOTO)이 준 객체 키 */
     public record ChangeProfilePhotoRequest(@NotBlank @Size(max = 512) String objectKey) {}
 
     public record ChangeNicknameRequest(@NotBlank @Size(max = 50) String nickname) {}

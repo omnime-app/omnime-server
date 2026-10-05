@@ -150,7 +150,7 @@ public class TeamInviteController implements TeamInviteApiSpec {
      * 까닭을 알린다.
      *
      * @param ownerName 모임장의 닉네임. 익명화된 사람이면 비어 있다
-     * @param ownerPhotoUrl 모임장의 프로필 사진 만료 주소({@code ownerPhotoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param ownerPhotoUrl 모임장의 프로필 사진 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param upcomingCount 멤버 모두에게 보낸 앞으로 일정 수(고른 멤버에게만 보낸 일정·숨긴 일정 제외, "앞으로"는 모임 일정 목록과 같은
      *     뜻). 수만 싣는다 — 제목·장소·시각은 멤버가 되어야 본다
      * @param myState {@code NONE}·{@code MEMBER}(이미 멤버 — 앱은 곧바로 모임을 연다)·{@code PENDING}(가입 신청 중)
@@ -165,7 +165,6 @@ public class TeamInviteController implements TeamInviteApiSpec {
             OffsetDateTime imageUrlExpiresAt,
             String ownerName,
             String ownerPhotoUrl,
-            OffsetDateTime ownerPhotoUrlExpiresAt,
             int memberCount,
             OffsetDateTime endsAt,
             int upcomingCount,
@@ -176,7 +175,7 @@ public class TeamInviteController implements TeamInviteApiSpec {
         static TeamInvitePreviewResponse from(TeamInvitePreview preview, TeamLookups lookups) {
             Optional<AssetReadUrl> image = lookups.imageOf(preview.imageAssetId());
             Map<UUID, String> names = lookups.namesOf(List.of(preview.ownerId()));
-            PersonPhoto ownerPhoto = PersonPhoto.of(lookups.photosOf(List.of(preview.ownerId())), preview.ownerId());
+            String ownerPhotoUrl = PeoplePhotos.urlOf(lookups.photosOf(List.of(preview.ownerId())), preview.ownerId());
             return new TeamInvitePreviewResponse(
                     preview.teamId(),
                     preview.name(),
@@ -184,8 +183,7 @@ public class TeamInviteController implements TeamInviteApiSpec {
                     image.map(url -> url.url().toString()).orElse(null),
                     image.map(url -> TeamController.utc(url.expiresAt())).orElse(null),
                     names.get(preview.ownerId()),
-                    ownerPhoto.url(),
-                    ownerPhoto.expiresAt(),
+                    ownerPhotoUrl,
                     preview.memberCount(),
                     TeamController.utc(preview.endsAt()),
                     preview.upcomingCount(),

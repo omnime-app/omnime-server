@@ -184,7 +184,7 @@ class ShareLinkControllerTest {
         as(OWNER)
                 .perform(get("/v1/schedules/{id}/sharing", meeting.id()))
                 .andExpect(jsonPath("$.people[0].photoUrl", startsWith("https://")))
-                .andExpect(jsonPath("$.people[0].photoUrlExpiresAt").exists())
+                .andExpect(jsonPath("$.people[0].photoUrlExpiresAt").doesNotExist())
                 .andExpect(jsonPath("$.people[1].name").value("민수"))
                 .andExpect(jsonPath("$.people[1].photoUrl").doesNotExist());
         as(LATE).perform(post("/v1/share-links/resolve")
@@ -196,7 +196,13 @@ class ShareLinkControllerTest {
 
     private UUID photo(UUID ownerId) {
         UUID id = UUID.randomUUID();
-        assets.save(Asset.pending(id, ownerId, AssetType.IMAGE, ownerId + "/" + id + ".jpg", "image/jpeg", 2048)
+        assets.save(Asset.pending(
+                        id,
+                        ownerId,
+                        AssetType.PROFILE_PHOTO,
+                        "public/" + ownerId + "/" + id + ".jpg",
+                        "image/jpeg",
+                        2048)
                 .markUploaded());
         return id;
     }

@@ -151,7 +151,7 @@ public class TeamController implements TeamApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         RestoredTeam restored = restoreTeam.restore(userId, id);
         Map<UUID, String> names = lookups.namesOf(restored.excludedMemberIds());
-        Map<UUID, AssetReadUrl> photos = lookups.photosOf(restored.excludedMemberIds());
+        Map<UUID, String> photos = lookups.photosOf(restored.excludedMemberIds());
         return new RestoreTeamResponse(
                 TeamResponse.from(getTeam.get(userId, id), lookups),
                 restored.excludedMemberIds().stream()
@@ -180,7 +180,7 @@ public class TeamController implements TeamApiSpec {
                 .distinct()
                 .toList();
         Map<UUID, String> names = lookups.namesOf(candidates);
-        Map<UUID, AssetReadUrl> photos = lookups.photosOf(candidates);
+        Map<UUID, String> photos = lookups.photosOf(candidates);
         return new LeavePreviewResponse(
                 preview.loneOwner(),
                 outlook.schedulesLeavingCalendar(),
@@ -207,7 +207,7 @@ public class TeamController implements TeamApiSpec {
         List<TeamMember> members = listTeamMembers.list(userId, id);
         List<UUID> people = members.stream().map(TeamMember::userId).toList();
         Map<UUID, String> names = lookups.namesOf(people);
-        Map<UUID, AssetReadUrl> photos = lookups.photosOf(people);
+        Map<UUID, String> photos = lookups.photosOf(people);
         return members.stream()
                 .map(member -> TeamMemberResponse.from(member, names, photos, userId))
                 .toList();
@@ -488,7 +488,7 @@ public class TeamController implements TeamApiSpec {
      *
      * @param description 모임 소개. 없으면 비어 있다
      * @param ownerName 모임장의 닉네임. 익명화된 사람이면 비어 있다
-     * @param ownerPhotoUrl 모임장의 프로필 사진 만료 주소({@code ownerPhotoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param ownerPhotoUrl 모임장의 프로필 사진 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param memberCount 멤버 수(모임장 포함). 가입 신청은 세지 않는다
      * @param endsAt 모임이 끝나는 때. 정하지 않았으면 비어 있다
      * @param upcomingCount 멤버 모두에게 보낸 앞으로 일정 수(고른 멤버에게만 보낸 일정·숨긴 일정 제외, "앞으로"는 모임 일정 목록과 같은
@@ -505,7 +505,6 @@ public class TeamController implements TeamApiSpec {
             String color,
             String ownerName,
             String ownerPhotoUrl,
-            OffsetDateTime ownerPhotoUrlExpiresAt,
             int memberCount,
             OffsetDateTime endsAt,
             int upcomingCount,
@@ -521,18 +520,18 @@ public class TeamController implements TeamApiSpec {
                     .distinct()
                     .toList();
             Map<UUID, String> names = lookups.namesOf(owners);
-            Map<UUID, AssetReadUrl> photos = lookups.photosOf(owners);
+            Map<UUID, String> photos = lookups.photosOf(owners);
             return pending.stream()
                     .map(join -> from(join, lookups, names, photos))
                     .toList();
         }
 
         private static MyJoinRequestResponse from(
-                PendingTeamJoin pending, TeamLookups lookups, Map<UUID, String> names, Map<UUID, AssetReadUrl> photos) {
+                PendingTeamJoin pending, TeamLookups lookups, Map<UUID, String> names, Map<UUID, String> photos) {
             Team team = pending.team().team();
             UUID ownerId = pending.team().ownerId();
             Optional<AssetReadUrl> image = lookups.imageOf(team.imageAssetId());
-            PersonPhoto ownerPhoto = PersonPhoto.of(photos, ownerId);
+            String ownerPhotoUrl = PeoplePhotos.urlOf(photos, ownerId);
             return new MyJoinRequestResponse(
                     pending.request().id(),
                     team.id(),
@@ -542,8 +541,7 @@ public class TeamController implements TeamApiSpec {
                     image.map(url -> utc(url.expiresAt())).orElse(null),
                     team.color(),
                     names.get(ownerId),
-                    ownerPhoto.url(),
-                    ownerPhoto.expiresAt(),
+                    ownerPhotoUrl,
                     pending.team().memberCount(),
                     utc(team.endsAt()),
                     pending.upcomingCount(),
@@ -559,27 +557,19 @@ public class TeamController implements TeamApiSpec {
 
     /**
      * @param name 닉네임. 탈퇴·익명화된 사람이면 비어 있다
-     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param role {@code OWNER} 또는 {@code MEMBER}
      * @param isMe 나인가
      */
     public record TeamMemberResponse(
-            UUID userId,
-            String name,
-            String photoUrl,
-            OffsetDateTime photoUrlExpiresAt,
-            String role,
-            OffsetDateTime joinedAt,
-            boolean isMe) {
+            UUID userId, String name, String photoUrl, String role, OffsetDateTime joinedAt, boolean isMe) {
 
-        static TeamMemberResponse from(
-                TeamMember member, Map<UUID, String> names, Map<UUID, AssetReadUrl> photos, UUID me) {
-            PersonPhoto photo = PersonPhoto.of(photos, member.userId());
+        static TeamMemberResponse from(TeamMember member, Map<UUID, String> names, Map<UUID, String> photos, UUID me) {
+            String photoUrl = PeoplePhotos.urlOf(photos, member.userId());
             return new TeamMemberResponse(
                     member.userId(),
                     names.get(member.userId()),
-                    photo.url(),
-                    photo.expiresAt(),
+                    photoUrl,
                     member.role().name(),
                     utc(member.joinedAt()),
                     member.userId().equals(me));
@@ -588,13 +578,13 @@ public class TeamController implements TeamApiSpec {
 
     /**
      * @param name 닉네임. 익명화된 사람이면 비어 있다
-     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      */
-    public record ExcludedMemberResponse(UUID userId, String name, String photoUrl, OffsetDateTime photoUrlExpiresAt) {
+    public record ExcludedMemberResponse(UUID userId, String name, String photoUrl) {
 
-        static ExcludedMemberResponse of(UUID userId, Map<UUID, String> names, Map<UUID, AssetReadUrl> photos) {
-            PersonPhoto photo = PersonPhoto.of(photos, userId);
-            return new ExcludedMemberResponse(userId, names.get(userId), photo.url(), photo.expiresAt());
+        static ExcludedMemberResponse of(UUID userId, Map<UUID, String> names, Map<UUID, String> photos) {
+            String photoUrl = PeoplePhotos.urlOf(photos, userId);
+            return new ExcludedMemberResponse(userId, names.get(userId), photoUrl);
         }
     }
 
@@ -628,13 +618,13 @@ public class TeamController implements TeamApiSpec {
 
     /**
      * @param name 닉네임. 탈퇴·익명화된 사람은 비어 있다
-     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      */
-    public record CandidateResponse(UUID userId, String name, String photoUrl, OffsetDateTime photoUrlExpiresAt) {
+    public record CandidateResponse(UUID userId, String name, String photoUrl) {
 
-        static CandidateResponse of(UUID userId, Map<UUID, String> names, Map<UUID, AssetReadUrl> photos) {
-            PersonPhoto photo = PersonPhoto.of(photos, userId);
-            return new CandidateResponse(userId, names.get(userId), photo.url(), photo.expiresAt());
+        static CandidateResponse of(UUID userId, Map<UUID, String> names, Map<UUID, String> photos) {
+            String photoUrl = PeoplePhotos.urlOf(photos, userId);
+            return new CandidateResponse(userId, names.get(userId), photoUrl);
         }
     }
 

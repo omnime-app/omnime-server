@@ -62,6 +62,19 @@ class RequestAssetUploadTest {
         assertThat(result.objectKey()).isEqualTo(userId + "/" + result.assetId() + ".jpg");
     }
 
+    /** 프로필 사진은 공개 버킷에 놓이고 키가 {@code public/}으로 시작한다. 대화 스크린샷은 그대로 비공개다. */
+    @Test
+    void putsProfilePhotosUnderThePublicPrefixAndNothingElse() {
+        UUID userId = UUID.randomUUID();
+
+        RequestedAssetUpload photo =
+                requestAssetUpload.requestUpload(userId, AssetType.PROFILE_PHOTO, "image/jpeg", 1024);
+
+        assertThat(photo.objectKey()).isEqualTo("public/" + userId + "/" + photo.assetId() + ".jpg");
+        assertThat(AssetType.PROFILE_PHOTO.visibility()).isEqualTo(AssetVisibility.PUBLIC);
+        assertThat(AssetType.IMAGE.visibility()).isEqualTo(AssetVisibility.PRIVATE);
+    }
+
     @Test
     void persistsThePendingAssetBeforeReturningTheUploadUrl() {
         UUID userId = UUID.randomUUID();
