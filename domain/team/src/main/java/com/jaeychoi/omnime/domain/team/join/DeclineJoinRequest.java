@@ -14,7 +14,7 @@ import com.jaeychoi.omnime.domain.team.invite.InviteDenialReason;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 팀장이 가입 신청을 거절한다. 신청자는 신청에 쓴 회차와 지금 회차로는 다시 들어올 수 없다 — 팀장이 새 초대를 만들면 그것으로는
+ * 모임장이 가입 신청을 거절한다. 신청자는 신청에 쓴 회차와 지금 회차로는 다시 들어올 수 없다 — 모임장이 새 초대를 만들면 그것으로는
  * 들어올 수 있다.
  */
 @RequiredArgsConstructor
@@ -26,7 +26,7 @@ public class DeclineJoinRequest {
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
-     * @throws TeamOwnerOnlyException 팀장이 아니다(403)
+     * @throws TeamOwnerOnlyException 모임장이 아니다(403)
      * @throws TeamJoinRequestNotFoundException 이 모임에 그 신청이 없다(404)
      * @throws TeamJoinRequestDecidedException 그 신청이 이미 정해졌다(409)
      */

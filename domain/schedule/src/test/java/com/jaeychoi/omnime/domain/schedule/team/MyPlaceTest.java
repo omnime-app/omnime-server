@@ -39,7 +39,7 @@ class MyPlaceTest {
         return Stream.of(
                 // 일정 주인·멤버는 기록·모임 자리와 상관없이 정해진다.
                 row("주인", true, false, OUTSIDER, CLOSED, List.of(), MyPlace.CREATOR),
-                row("주인(팀장)", true, false, LEADER, OPEN, List.of(), MyPlace.CREATOR),
+                row("주인(모임장)", true, false, LEADER, OPEN, List.of(), MyPlace.CREATOR),
                 row("멤버", false, true, MEMBER, CLOSED, List.of(), MyPlace.PARTICIPANT),
                 row("멤버 + 다시 묻기", false, true, MEMBER, OPEN, List.of(req(RECONFIRM, PENDING)), MyPlace.PARTICIPANT),
                 // 모임 밖 사람은 기록이 남아 있어도 보이지 않는다.
@@ -47,7 +47,7 @@ class MyPlaceTest {
                 row("모임 밖 + 요청 기다림", false, false, OUTSIDER, OPEN, List.of(req(INVITE, PENDING)), null),
                 // 참여 요청.
                 row("요청 기다림", false, false, MEMBER, CLOSED, List.of(req(INVITE, PENDING)), MyPlace.INVITED),
-                row("요청 기다림(팀장)", false, false, LEADER, CLOSED, List.of(req(INVITE, PENDING)), MyPlace.INVITED),
+                row("요청 기다림(모임장)", false, false, LEADER, CLOSED, List.of(req(INVITE, PENDING)), MyPlace.INVITED),
                 row("요청 거절", false, false, MEMBER, CLOSED, List.of(req(INVITE, DECLINED)), MyPlace.DECLINED),
                 row("요청 만료", false, false, MEMBER, OPEN, List.of(req(INVITE, EXPIRED)), MyPlace.DECLINED),
                 row("요청 받고 나감, 신청 받음", false, false, MEMBER, OPEN, List.of(req(INVITE, ACCEPTED)), MyPlace.CAN_APPLY),
@@ -56,7 +56,7 @@ class MyPlaceTest {
                 // 참여 신청.
                 row("신청 기다림", false, false, MEMBER, OPEN, List.of(req(APPLY, PENDING)), MyPlace.APPLIED),
                 row("신청 거절", false, false, MEMBER, OPEN, List.of(req(APPLY, DECLINED)), MyPlace.APPLY_DECLINED),
-                row("신청 거절(팀장)", false, false, LEADER, OPEN, List.of(req(APPLY, DECLINED)), MyPlace.APPLY_DECLINED),
+                row("신청 거절(모임장)", false, false, LEADER, OPEN, List.of(req(APPLY, DECLINED)), MyPlace.APPLY_DECLINED),
                 row("신청 취소", false, false, MEMBER, OPEN, List.of(req(APPLY, CANCELED)), MyPlace.CAN_APPLY),
                 row("신청 만료", false, false, MEMBER, OPEN, List.of(req(APPLY, EXPIRED)), MyPlace.CAN_APPLY),
                 row("신청 받고 나감", false, false, MEMBER, OPEN, List.of(req(APPLY, ACCEPTED)), MyPlace.CAN_APPLY),
@@ -70,21 +70,21 @@ class MyPlaceTest {
                         MyPlace.APPLIED),
                 // 기록 없음.
                 row("기록 없음, 신청 받음", false, false, MEMBER, OPEN, List.of(), MyPlace.CAN_APPLY),
-                row("기록 없음, 신청 받음(팀장)", false, false, LEADER, OPEN, List.of(), MyPlace.CAN_APPLY),
-                row("기록 없음, 신청 안 받음(팀장)", false, false, LEADER, CLOSED, List.of(), MyPlace.VIEW_ONLY),
+                row("기록 없음, 신청 받음(모임장)", false, false, LEADER, OPEN, List.of(), MyPlace.CAN_APPLY),
+                row("기록 없음, 신청 안 받음(모임장)", false, false, LEADER, CLOSED, List.of(), MyPlace.VIEW_ONLY),
                 row("기록 없음, 신청 안 받음", false, false, MEMBER, CLOSED, List.of(), null),
                 // 다시 묻기는 자리를 정하지 않는다.
                 row("다시 묻기만 남음", false, false, MEMBER, CLOSED, List.of(req(RECONFIRM, PENDING)), null));
     }
 
-    /** 팀원 모두의 일정(기념일) — 요청·신청이 없고, 참여자가 아닌 팀원은 스스로 뺀 사람이다. */
+    /** 멤버 모두의 일정(기념일) — 요청·신청이 없고, 참여자가 아닌 멤버은 스스로 뺀 사람이다. */
     static Stream<Arguments> wholeTeamTable() {
         return Stream.of(
                 row("기념일 주인", true, false, MEMBER, OPEN, List.of(), MyPlace.CREATOR),
                 row("기념일 참여자", false, true, MEMBER, OPEN, List.of(), MyPlace.PARTICIPANT),
-                row("기념일을 뺀 팀원", false, false, MEMBER, OPEN, List.of(req(INVITE, CANCELED)), MyPlace.REMOVED),
-                row("기념일을 뺀 팀장", false, false, LEADER, OPEN, List.of(req(INVITE, CANCELED)), MyPlace.REMOVED),
-                row("기념일, 기록 없는 팀원", false, false, MEMBER, OPEN, List.of(), MyPlace.REMOVED),
+                row("기념일을 뺀 멤버", false, false, MEMBER, OPEN, List.of(req(INVITE, CANCELED)), MyPlace.REMOVED),
+                row("기념일을 뺀 모임장", false, false, LEADER, OPEN, List.of(req(INVITE, CANCELED)), MyPlace.REMOVED),
+                row("기념일, 기록 없는 멤버", false, false, MEMBER, OPEN, List.of(), MyPlace.REMOVED),
                 row("기념일, 모임 밖", false, false, OUTSIDER, OPEN, List.of(req(INVITE, CANCELED)), null));
     }
 

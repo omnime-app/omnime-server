@@ -10,7 +10,7 @@ import com.jaeychoi.omnime.domain.team.join.JoinRequestStatus;
 import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
 
 /**
- * 잠근 모임 하나. {@link Teams#locked} 안에서만 쓴다 — 여기서 읽고 센 것은 트랜잭션이 끝날 때까지 다른 들어가기·신청·팀장
+ * 잠근 모임 하나. {@link Teams#locked} 안에서만 쓴다 — 여기서 읽고 센 것은 트랜잭션이 끝날 때까지 다른 들어가기·신청·모임장
  * 바꾸기에 흔들리지 않는다.
  */
 public interface LockedTeam extends TeamState {
@@ -23,7 +23,7 @@ public interface LockedTeam extends TeamState {
     /** 이미 없으면 거짓이다. */
     boolean removeMember(UUID userId);
 
-    /** 팀장을 넘길 때 쓴다. 팀장은 늘 한 명이라 <b>먼저 내리고 나중에 올린다</b>. */
+    /** 모임장을 넘길 때 쓴다. 모임장은 늘 한 명이라 <b>먼저 내리고 나중에 올린다</b>. */
     void changeRole(UUID userId, TeamRole role);
 
     /** 이 회차 초대로는 들어올 수 없게 적는다. 이미 적혀 있으면 그대로 둔다. */
@@ -51,6 +51,6 @@ public interface LockedTeam extends TeamState {
      */
     boolean markEndingNoticed(Instant endsAt);
 
-    /** 모임 행을 지운다. 팀원·초대·가입 신청·못 들어오는 사람이 함께 지워진다. 완전 삭제에서만 부른다. */
+    /** 모임 행을 지운다. 멤버·초대·가입 신청·못 들어오는 사람이 함께 지워진다. 완전 삭제에서만 부른다. */
     void delete();
 }

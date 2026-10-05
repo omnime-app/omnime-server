@@ -17,7 +17,7 @@ import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 내 모임 목록과 내가 남긴 가입 신청, 그리고 내 모임 수와 한도. 삭제 대기 중인 모임은 팀장에게만 보인다. 모임마다의 다음 일정·기다리는 참여
+ * 내 모임 목록과 내가 남긴 가입 신청, 그리고 내 모임 수와 한도. 삭제 대기 중인 모임은 모임장에게만 보인다. 모임마다의 다음 일정·기다리는 참여
  * 신청은 모임 수와 상관없이 한 번에 묻는다({@link TeamSchedules#summariesFor}).
  */
 @RequiredArgsConstructor

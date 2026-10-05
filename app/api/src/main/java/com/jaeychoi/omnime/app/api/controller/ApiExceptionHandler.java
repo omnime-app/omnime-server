@@ -989,7 +989,7 @@ public class ApiExceptionHandler {
 
     // ---- 모임 ----
 
-    /** 팀원이 아니거나 삭제 대기 중인 모임의 팀원이다. 있는지도 알려 주지 않는다(일정과 같다). */
+    /** 멤버이 아니거나 삭제 대기 중인 모임의 멤버이다. 있는지도 알려 주지 않는다(일정과 같다). */
     @ExceptionHandler(TeamNotFoundException.class)
     ResponseEntity<ErrorResponse> handleTeamNotFound(TeamNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, "모임을 찾지 못했어요.", request, "TEAM_NOT_FOUND");
@@ -997,12 +997,12 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(TeamOwnerOnlyException.class)
     ResponseEntity<ErrorResponse> handleTeamOwnerOnly(TeamOwnerOnlyException e, HttpServletRequest request) {
-        return respond(HttpStatus.FORBIDDEN, e, "팀장만 할 수 있어요.", request, "TEAM_OWNER_ONLY");
+        return respond(HttpStatus.FORBIDDEN, e, "모임장만 할 수 있어요.", request, "TEAM_OWNER_ONLY");
     }
 
     @ExceptionHandler(TeamMemberNotFoundException.class)
     ResponseEntity<ErrorResponse> handleTeamMemberNotFound(TeamMemberNotFoundException e, HttpServletRequest request) {
-        return respond(HttpStatus.NOT_FOUND, e, "이 모임의 팀원이 아니에요.", request, "TEAM_MEMBER_NOT_FOUND");
+        return respond(HttpStatus.NOT_FOUND, e, "이 모임의 멤버이 아니에요.", request, "TEAM_MEMBER_NOT_FOUND");
     }
 
     /** 모임 칸이나 요청이 규칙에 맞지 않는다. 화면이 칸마다 다르게 알리도록 까닭을 코드로 가른다. */
@@ -1028,7 +1028,7 @@ public class ApiExceptionHandler {
             case ENDS_IN_PAST -> respond(
                     HttpStatus.BAD_REQUEST, e, "끝나는 날은 오늘 이후로 골라 주세요.", request, "TEAM_ENDS_IN_PAST");
             case TARGET_IS_OWNER -> respond(
-                    HttpStatus.BAD_REQUEST, e, "팀장 자신은 고를 수 없어요.", request, "TEAM_TARGET_IS_OWNER");
+                    HttpStatus.BAD_REQUEST, e, "모임장 자신은 고를 수 없어요.", request, "TEAM_TARGET_IS_OWNER");
         };
     }
 
@@ -1046,7 +1046,7 @@ public class ApiExceptionHandler {
 
     // ---- 모임 일정 ----
 
-    /** 모임 일정을 만들거나 목록을 볼 수 없는 모임. 모임 쪽과 같은 코드다 — 팀원이 아니면 404, 끝났으면 410. */
+    /** 모임 일정을 만들거나 목록을 볼 수 없는 모임. 모임 쪽과 같은 코드다 — 멤버이 아니면 404, 끝났으면 410. */
     @ExceptionHandler(TeamUnavailableException.class)
     ResponseEntity<ErrorResponse> handleTeamUnavailable(TeamUnavailableException e, HttpServletRequest request) {
         return e.reason() == TeamUnavailableException.Reason.ENDED
@@ -1081,9 +1081,9 @@ public class ApiExceptionHandler {
             case CATEGORY_TYPE_MISSING -> respond(
                     HttpStatus.BAD_REQUEST, e, "일정 성격을 골라 주세요.", request, "TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED");
             case TARGETS_EMPTY -> respond(
-                    HttpStatus.BAD_REQUEST, e, "함께할 팀원을 골라 주세요.", request, "TEAM_SCHEDULE_TARGETS_EMPTY");
+                    HttpStatus.BAD_REQUEST, e, "함께할 멤버을 골라 주세요.", request, "TEAM_SCHEDULE_TARGETS_EMPTY");
             case TARGET_NOT_A_MEMBER -> respond(
-                    HttpStatus.BAD_REQUEST, e, "모임 팀원만 고를 수 있어요.", request, "TEAM_SCHEDULE_TARGET_NOT_MEMBER");
+                    HttpStatus.BAD_REQUEST, e, "모임 멤버만 고를 수 있어요.", request, "TEAM_SCHEDULE_TARGET_NOT_MEMBER");
             case TARGET_IS_CREATOR -> respond(
                     HttpStatus.BAD_REQUEST, e, "나 자신은 고를 수 없어요.", request, "TEAM_SCHEDULE_TARGET_IS_CREATOR");
         };
@@ -1133,10 +1133,10 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, "코드를 찾지 못했어요. 다시 확인해 주세요.", request, "TEAM_INVITE_NOT_FOUND");
     }
 
-    /** 초대가 있었지만 꺼졌거나 기간이 지났다. 앱은 같은 문구를 보인다 — 할 일(팀장에게 새 초대 받기)이 같다. */
+    /** 초대가 있었지만 꺼졌거나 기간이 지났다. 앱은 같은 문구를 보인다 — 할 일(모임장에게 새 초대 받기)이 같다. */
     @ExceptionHandler(TeamInviteGoneException.class)
     ResponseEntity<ErrorResponse> handleTeamInviteGone(TeamInviteGoneException e, HttpServletRequest request) {
-        return respond(HttpStatus.GONE, e, "초대가 끝났어요. 팀장에게 새 초대를 받아 주세요.", request, "TEAM_INVITE_GONE");
+        return respond(HttpStatus.GONE, e, "초대가 끝났어요. 모임장에게 새 초대를 받아 주세요.", request, "TEAM_INVITE_GONE");
     }
 
     @ExceptionHandler(TeamInviteDeniedException.class)
@@ -1144,7 +1144,7 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.FORBIDDEN, e, "이 초대로는 들어갈 수 없어요.", request, "TEAM_INVITE_DENIED");
     }
 
-    /** 팀원 자리가 다 찼다. 요금제 한도(402)가 아니다 — 막힌 사람은 들어오려는 사람이고 그 사람이 할 수 있는 일은 없다. */
+    /** 멤버 자리가 다 찼다. 요금제 한도(402)가 아니다 — 막힌 사람은 들어오려는 사람이고 그 사람이 할 수 있는 일은 없다. */
     @ExceptionHandler(TeamFullException.class)
     ResponseEntity<ErrorResponse> handleTeamFull(TeamFullException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, "모임이 꽉 찼어요.", request, "TEAM_FULL");
@@ -1175,11 +1175,11 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.CONFLICT, e, "되살릴 수 있는 기간이 지났어요.", request, "TEAM_NOT_RESTORABLE");
     }
 
-    /** 팀원이 남은 팀장. 팀장을 넘기거나 모임을 삭제해야 한다. */
+    /** 멤버이 남은 모임장. 모임장을 넘기거나 모임을 삭제해야 한다. */
     @ExceptionHandler(OwnerCannotLeaveTeamException.class)
     ResponseEntity<ErrorResponse> handleOwnerCannotLeaveTeam(
             OwnerCannotLeaveTeamException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, "팀장은 팀장을 넘기거나 모임을 삭제해야 나갈 수 있어요.", request, "TEAM_OWNER_CANNOT_LEAVE");
+        return respond(HttpStatus.CONFLICT, e, "모임장은 모임장을 넘기거나 모임을 삭제해야 나갈 수 있어요.", request, "TEAM_OWNER_CANNOT_LEAVE");
     }
 
     /** 끝나는 날이 앞으로 일정보다 앞이다. 가장 늦게 끝나는 일정의 끝을 {@code details}에 싣는다. */
@@ -1229,7 +1229,7 @@ public class ApiExceptionHandler {
     }
 
     /**
-     * 모임에 남아 있어 탈퇴할 수 없다. 막는 모임들을 {@code details}에 싣는다 — 화면이 모임마다 "나가기"나 "팀장 넘기기·삭제"로
+     * 모임에 남아 있어 탈퇴할 수 없다. 막는 모임들을 {@code details}에 싣는다 — 화면이 모임마다 "나가기"나 "모임장 넘기기·삭제"로
      * 안내한다.
      */
     @ExceptionHandler(WithdrawalBlockedException.class)
@@ -1251,7 +1251,7 @@ public class ApiExceptionHandler {
     /**
      * @param role {@code OWNER}·{@code MEMBER}
      * @param status {@code ACTIVE}·{@code ARCHIVED}
-     * @param memberCount 팀장을 포함한 팀원 수
+     * @param memberCount 모임장을 포함한 멤버 수
      */
     public record WithdrawalBlockingTeamDetail(UUID teamId, String name, String role, String status, int memberCount) {}
 

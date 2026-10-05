@@ -105,10 +105,10 @@ class TeamPushesTest {
                                 "Omnime 프로젝트팀",
                                 "「Omnime 프로젝트팀」에서 내보내졌어요. 모임 일정도 캘린더에서 삭제됐어요",
                                 Map.of("type", "team_member_removed")),
-                        new Sent(minsu, "Omnime 프로젝트팀", "「Omnime 프로젝트팀」의 새 팀장이 됐어요", withTeam("team_owner_changed")));
+                        new Sent(minsu, "Omnime 프로젝트팀", "「Omnime 프로젝트팀」의 새 모임장이 됐어요", withTeam("team_owner_changed")));
     }
 
-    /** 삭제한 팀장 자신은 받지 않는다. 이름 뒤의 이/가는 받침에 맞춘다. */
+    /** 삭제한 모임장 자신은 받지 않는다. 이름 뒤의 이/가는 받침에 맞춘다. */
     @Test
     void tellsEveryMemberButTheOwnerWhenDeletedAndMatchesTheParticle() {
         Team trip = team("제주 여행 모임", null, null);

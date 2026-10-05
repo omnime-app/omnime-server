@@ -41,7 +41,7 @@ public interface TeamDirectory {
         }
     };
 
-    /** 이 사람의 모임 자리. 팀원이 아니거나 모임이 없으면 비어 있다. */
+    /** 이 사람의 모임 자리. 멤버이 아니거나 모임이 없으면 비어 있다. */
     Optional<TeamMemberRole> roleOf(UUID teamId, UUID userId);
 
     /** 모임의 상태. 모임이 없으면(완전 삭제됨) 비어 있다. */
@@ -50,7 +50,7 @@ public interface TeamDirectory {
     /** 모임이 끝나는 때. 끝나는 날이 없거나 모임이 없으면 비어 있다. 모임 일정은 이보다 뒤에 시작할 수 없다. */
     Optional<Instant> endsAtOf(UUID teamId);
 
-    /** 팀원 전부(팀장 포함), 팀장 먼저 그다음 들어온 차례. 모임이 없으면 비어 있다. */
+    /** 멤버 전부(모임장 포함), 모임장 먼저 그다음 들어온 차례. 모임이 없으면 비어 있다. */
     List<TeamMembership> membersOf(UUID teamId);
 
     /** 모임마다 이름(풀어 둔 글)·색. 없는 모임은 결과에 없다. */

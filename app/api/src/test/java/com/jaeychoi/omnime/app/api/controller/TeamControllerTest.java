@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasLength;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -81,7 +82,7 @@ import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 
 /**
  * 모임 API의 HTTP 계약 — 만들기 → 초대 → 들어가기(바로·신청 받기), 꽉 찬 모임의 409, 모임 수 한도의 402, 미리보기의
- * {@code blockedReason}, 틀린 코드의 429, 팀장만의 403, 팀원이 아닌 사람의 404, 팀장 나가기의 409, 삭제·되살리기. 규칙 자체는
+ * {@code blockedReason}, 틀린 코드의 429, 모임장만의 403, 멤버이 아닌 사람의 404, 모임장 나가기의 409, 삭제·되살리기. 규칙 자체는
  * {@code domain:team}의 시험이 본다.
  */
 class TeamControllerTest {
@@ -218,17 +219,25 @@ class TeamControllerTest {
         as(OWNER)
                 .perform(get("/v1/teams"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.teams[0].id").value(withSchedule))
-                .andExpect(jsonPath("$.teams[0].nextSchedule.scheduleId").value(scheduleId.toString()))
-                .andExpect(jsonPath("$.teams[0].nextSchedule.title").value("디자인 리뷰"))
-                .andExpect(jsonPath("$.teams[0].nextSchedule.startAt").value("2026-10-05T05:00:00Z"))
-                .andExpect(jsonPath("$.teams[0].nextSchedule.endAt").value("2026-10-05T06:00:00Z"))
-                .andExpect(jsonPath("$.teams[0].nextSchedule.allDay").value(false))
-                .andExpect(jsonPath("$.teams[0].nextSchedule.categoryType").value("PLAIN"))
-                .andExpect(jsonPath("$.teams[0].pendingApplicationCount").value(3))
-                .andExpect(jsonPath("$.teams[1].id").value(empty))
-                .andExpect(jsonPath("$.teams[1].nextSchedule").value(nullValue()))
-                .andExpect(jsonPath("$.teams[1].pendingApplicationCount").value(0));
+                // 두 모임을 같은 시각에 만들어 목록 차례가 정해지지 않는다 — id로 골라 본다.
+                .andExpect(jsonPath("$.teams[?(@.id == '%s')].nextSchedule.scheduleId", withSchedule)
+                        .value(hasItem(scheduleId.toString())))
+                .andExpect(jsonPath("$.teams[?(@.id == '%s')].nextSchedule.title", withSchedule)
+                        .value(hasItem("디자인 리뷰")))
+                .andExpect(jsonPath("$.teams[?(@.id == '%s')].nextSchedule.startAt", withSchedule)
+                        .value(hasItem("2026-10-05T05:00:00Z")))
+                .andExpect(jsonPath("$.teams[?(@.id == '%s')].nextSchedule.endAt", withSchedule)
+                        .value(hasItem("2026-10-05T06:00:00Z")))
+                .andExpect(jsonPath("$.teams[?(@.id == '%s')].nextSchedule.allDay", withSchedule)
+                        .value(hasItem(false)))
+                .andExpect(jsonPath("$.teams[?(@.id == '%s')].nextSchedule.categoryType", withSchedule)
+                        .value(hasItem("PLAIN")))
+                .andExpect(jsonPath("$.teams[?(@.id == '%s')].pendingApplicationCount", withSchedule)
+                        .value(hasItem(3)))
+                .andExpect(
+                        jsonPath("$.teams[?(@.id == '%s')].nextSchedule", empty).value(hasItem(nullValue())))
+                .andExpect(jsonPath("$.teams[?(@.id == '%s')].pendingApplicationCount", empty)
+                        .value(hasItem(0)));
         assertThat(schedules
                         .summaryCalls()
                         .subList(asked, schedules.summaryCalls().size()))
@@ -288,7 +297,7 @@ class TeamControllerTest {
                 .andExpect(jsonPath("$.pendingRequestCount").doesNotExist());
     }
 
-    /** 팀원 자리는 팀장의 요금제로 잰다. 다 차면 들어오려는 사람이 409를 받고, 미리보기는 200으로 까닭을 싣는다. */
+    /** 멤버 자리는 모임장의 요금제로 잰다. 다 차면 들어오려는 사람이 409를 받고, 미리보기는 200으로 까닭을 싣는다. */
     @Test
     void refusesTheLastComerOfAFullTeamButStillPreviewsIt() throws Exception {
         limits.put(OWNER, new TeamAllowance(5, 2));
@@ -378,7 +387,7 @@ class TeamControllerTest {
         join(FRIEND, "{}").andExpect(status().isBadRequest());
     }
 
-    /** 팀원이 팀장의 일을 하면 403, 팀원이 아닌 사람에게는 모임이 없는 것(404)이다. */
+    /** 멤버이 모임장의 일을 하면 403, 멤버이 아닌 사람에게는 모임이 없는 것(404)이다. */
     @Test
     void answersAMemberDoingTheOwnersWorkWithForbiddenAndAStrangerWithNotFound() throws Exception {
         JsonNode created = createTeam(OWNER, "AUTO");
@@ -434,7 +443,7 @@ class TeamControllerTest {
         editTeam(teamId, "{\"name\": \"버전 없음\"}").andExpect(status().isBadRequest());
     }
 
-    /** 사진은 내가 올린 것만 받고, 팀원은 팀장의 사진을 서버가 만든 만료 주소로 본다. */
+    /** 사진은 내가 올린 것만 받고, 멤버은 모임장의 사진을 서버가 만든 만료 주소로 본다. */
     @Test
     void takesOnlyMyOwnPhotoAndShowsItToMembersThroughASignedUrl() throws Exception {
         Asset photo = assets.save(image(OWNER));
@@ -467,7 +476,7 @@ class TeamControllerTest {
     }
 
     /**
-     * 사람 줄마다 프로필 사진이 만료 주소로 실린다 — 팀원·가입 신청·초대 미리보기의 팀장(나가기 후보는 아래 시험). 탈퇴한
+     * 사람 줄마다 프로필 사진이 만료 주소로 실린다 — 멤버·가입 신청·초대 미리보기의 모임장(나가기 후보는 아래 시험). 탈퇴한
      * 사람(유예 중이어도)은 비어 있다.
      */
     @Test
@@ -592,7 +601,7 @@ class TeamControllerTest {
                 .andExpect(jsonPath("$.teamDeleted").value(false));
     }
 
-    /** 삭제는 삭제 대기다 — 팀장에게만 보이고 purgeAt까지 되살릴 수 있다. */
+    /** 삭제는 삭제 대기다 — 모임장에게만 보이고 purgeAt까지 되살릴 수 있다. */
     @Test
     void deletesIntoAWaitingStateOnlyTheOwnerSeesAndRestoresItOnce() throws Exception {
         JsonNode created = createTeam(OWNER, "AUTO");

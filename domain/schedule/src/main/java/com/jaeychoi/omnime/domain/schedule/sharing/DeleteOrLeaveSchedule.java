@@ -23,7 +23,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
  * 있는데, 막으면 "지웠는데 안 지워진다"가 되고, 나가기로 받으면 그 사람 달력에서 사라진다 — 사람이 바란 결과와 같다.
  *
  * <p>모임 일정이면 주인의 삭제는 참여자에게, 참여자의 나가기는 주인에게 알린다({@link TeamScheduleEvents}). 기념일에서 빼기는 알리지
- * 않는다 — 팀원 모두에게 저절로 붙는 일정이라 빼는 것은 각자의 캘린더 정리다.
+ * 않는다 — 멤버 모두에게 저절로 붙는 일정이라 빼는 것은 각자의 캘린더 정리다.
  */
 public class DeleteOrLeaveSchedule {
 
@@ -149,7 +149,7 @@ public class DeleteOrLeaveSchedule {
      * 모임 일정에서 빠지면 그 사람의 요청·신청·기다리는 다시 묻기를 취소로 닫는다(설계 5절) — 다시 함께하려면 참여를 신청한다(신청
      * 받는 일정이면 내 자리가 신청 가능이 된다). 거절된 신청은 그대로 둔다(빠졌다고 거절이 풀리지 않는다).
      *
-     * <p>팀원 모두의 일정(기념일)에서 빠지면 "스스로 뺐다"는 표식으로 취소된 참여 요청 줄을 남긴다 — 그 사람은
+     * <p>멤버 모두의 일정(기념일)에서 빠지면 "스스로 뺐다"는 표식으로 취소된 참여 요청 줄을 남긴다 — 그 사람은
      * {@link com.jaeychoi.omnime.domain.schedule.team.MyPlace#REMOVED}가 되고, 모임에 다시 들어와도 저절로 넣지 않는다. 다시 넣는
      * 것은 본인이다({@code POST .../team/rejoin}).
      */

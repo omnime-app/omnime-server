@@ -7,7 +7,7 @@ import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
  * 한 사람에게 허락된 모임 한도. 요금제가 정하지만 이 도메인은 요금제를 모른다 — {@code app:api}가 꺼내 넘긴다.
  *
  * @param maxTeams 함께할 수 있는 모임 수. 내 요금제로 잰다
- * @param maxMembersPerTeam 내가 팀장인 모임 하나의 팀원 수(팀장 포함). 팀원 수는 <b>팀장의</b> 요금제로 잰다
+ * @param maxMembersPerTeam 내가 모임장인 모임 하나의 멤버 수(모임장 포함). 멤버 수는 <b>모임장의</b> 요금제로 잰다
  */
 public record TeamAllowance(int maxTeams, int maxMembersPerTeam) {
 

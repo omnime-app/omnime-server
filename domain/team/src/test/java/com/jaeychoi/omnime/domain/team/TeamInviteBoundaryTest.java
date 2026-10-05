@@ -65,7 +65,7 @@ class TeamInviteBoundaryTest {
                 .as("미리보기도 같은 순간에 끝났다고 본다")
                 .isEqualTo(JoinBlockedReason.INVITE_GONE);
         assertThat(world.getInvite.get(owner, created.teamId()).live())
-                .as("팀장 화면도 같은 순간에 꺼진다")
+                .as("모임장 화면도 같은 순간에 꺼진다")
                 .isFalse();
     }
 

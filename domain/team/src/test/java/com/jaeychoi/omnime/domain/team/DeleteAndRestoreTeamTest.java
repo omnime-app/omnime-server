@@ -96,7 +96,7 @@ class DeleteAndRestoreTeamTest {
         assertThat(world.restore.restore(owner, team).team().status()).isEqualTo(TeamStatus.ARCHIVED);
     }
 
-    /** 삭제 대기 동안 다른 모임에 들어가 한도가 찬 팀원은 돌아오지 않는다 — 나간 것처럼 정리되고 못 들어오는 사람으로 적지 않는다. */
+    /** 삭제 대기 동안 다른 모임에 들어가 한도가 찬 멤버은 돌아오지 않는다 — 나간 것처럼 정리되고 못 들어오는 사람으로 적지 않는다. */
     @Test
     void leavesOutMembersWhoWouldExceedTheirOwnLimitWithoutDenyingThem() {
         UUID team = world.team(owner, JoinPolicy.AUTO).team().id();

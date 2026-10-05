@@ -69,7 +69,7 @@ import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
- * 모임을 실제 Postgres에 건다. 목으로는 볼 수 없는 것 — 부분 고유 색인(팀장 하나·기다리는 신청 하나·코드 하나), 모임을 지우면
+ * 모임을 실제 Postgres에 건다. 목으로는 볼 수 없는 것 — 부분 고유 색인(모임장 하나·기다리는 신청 하나·코드 하나), 모임을 지우면
  * 따라 지워지는 표, 그리고 <b>마지막 자리에 여럿이 동시에 와도 한 명만 들어가는지</b>(모임 행 잠금)와 한 사람이 두 모임에 동시에
  * 들어가도 내 모임 수를 넘지 않는지(사용자 잠금).
  */
@@ -117,7 +117,7 @@ class JdbcTeamsTest {
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
 
-    /** 자리 3개(팀장 포함)에 한 명이 이미 있고 여섯 사람이 한꺼번에 들어오면 한 명만 들어가고 다섯은 "꽉 찼어요"를 받는다. */
+    /** 자리 3개(모임장 포함)에 한 명이 이미 있고 여섯 사람이 한꺼번에 들어오면 한 명만 들어가고 다섯은 "꽉 찼어요"를 받는다. */
     @Test
     void letsOnlyOneOfManyConcurrentJoinersTakeTheLastSeat() throws Exception {
         TeamAllowances allowances = userId -> userId.equals(owner) ? new TeamAllowance(5, 3) : new TeamAllowance(5, 10);
@@ -241,7 +241,7 @@ class JdbcTeamsTest {
         }
     }
 
-    /** 이름·토큰·코드는 원문으로 남지 않고, 팀장에게는 풀어서 다시 보여 준다. 새 초대는 같은 행에서 회차를 올린다. */
+    /** 이름·토큰·코드는 원문으로 남지 않고, 모임장에게는 풀어서 다시 보여 준다. 새 초대는 같은 행에서 회차를 올린다. */
     @Test
     void keepsNoPlainTextButShowsTheInviteBackAndRenewsItInPlace() {
         CreatedTeam created = create(free()).create(owner, TeamFixtures.draft("비밀 모임", JoinPolicy.AUTO));
@@ -284,7 +284,7 @@ class JdbcTeamsTest {
     }
 
     /**
-     * 내 모임 수는 삭제 대기와 끝난 모임에 남긴 신청을 세지 않는다. 되살릴 때는 팀장과 팀원을 모두 잠그고, 그 사이 한도가 찬 팀원은
+     * 내 모임 수는 삭제 대기와 끝난 모임에 남긴 신청을 세지 않는다. 되살릴 때는 모임장과 멤버을 모두 잠그고, 그 사이 한도가 찬 멤버은
      * 빼고 되살린다.
      */
     @Test
@@ -321,7 +321,7 @@ class JdbcTeamsTest {
         assertThat(teams.read(team).orElseThrow().teamCountOf(member)).isZero();
     }
 
-    /** 내 모임 목록은 팀원 줄이 있는 모임 전부(상태 무관)이고, 내 신청 목록은 기다리는 것만이다. */
+    /** 내 모임 목록은 멤버 줄이 있는 모임 전부(상태 무관)이고, 내 신청 목록은 기다리는 것만이다. */
     @Test
     void listsTheTeamsIAmInAndTheRequestsIAmWaitingOn() {
         UUID member = user();

@@ -204,7 +204,7 @@ class TeamScheduleRespondTest {
         TeamScheduleResponses seen = world.responses.responses(CREATOR, review.id());
 
         assertThat(seen.participants()).extracting(TeamResponder::name).containsExactly("현우");
-        assertThat(seen.pending()).extracting(TeamResponder::name).containsExactly("팀장");
+        assertThat(seen.pending()).extracting(TeamResponder::name).containsExactly("모임장");
         assertThat(seen.declined()).extracting(TeamResponder::name).containsExactly("서연");
         assertThatThrownBy(() -> world.responses.responses(AMY, review.id()))
                 .isInstanceOfSatisfying(SchedulePermissionDeniedException.class, e -> assertThat(e.reason())
@@ -222,7 +222,7 @@ class TeamScheduleRespondTest {
 
         assertThat(seen.noResponse()).extracting(TeamResponder::name).containsExactly("서연");
         assertThat(seen.declined()).extracting(TeamResponder::name).containsExactly("현우");
-        assertThat(seen.pending()).extracting(TeamResponder::name).containsExactly("팀장");
+        assertThat(seen.pending()).extracting(TeamResponder::name).containsExactly("모임장");
     }
 
     @Test

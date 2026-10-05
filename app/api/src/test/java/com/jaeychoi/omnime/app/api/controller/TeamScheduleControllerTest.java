@@ -109,7 +109,7 @@ class TeamScheduleControllerTest {
     private static final Instant NOW = Instant.parse("2026-10-04T03:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private static final User LEADER = User.create("팀장", SEOUL);
+    private static final User LEADER = User.create("모임장", SEOUL);
     private static final User CREATOR = User.create("민지", SEOUL);
     private static final User AMY = User.create("현우", SEOUL);
     private static final User BEN = User.create("서연", SEOUL);

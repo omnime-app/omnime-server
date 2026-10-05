@@ -45,7 +45,7 @@ import lombok.RequiredArgsConstructor;
  * </ul>
  *
  * <p><b>이 사람이 걸린 다른 일정</b> — 지난 것까지 멤버 줄을 지우고, 기다리던 요청·신청·다시 묻기와 받아들인 요청·신청을 취소로 닫고,
- * 회차별 빠짐을 지운다. 끝으로 기념일의 "뺐다" 표식을 지운다 — 다시 들어오면 새 팀원이다.
+ * 회차별 빠짐을 지운다. 끝으로 기념일의 "뺐다" 표식을 지운다 — 다시 들어오면 새 멤버이다.
  */
 @RequiredArgsConstructor
 public class DetachFromTeamSchedules {

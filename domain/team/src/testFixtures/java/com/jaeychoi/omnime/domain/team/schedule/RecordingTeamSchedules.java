@@ -62,7 +62,7 @@ public final class RecordingTeamSchedules implements TeamSchedules {
         return List.copyOf(detached);
     }
 
-    /** 들어온 팀원 알림 — {@code <teamId>:<userId>} 차례대로. */
+    /** 들어온 멤버 알림 — {@code <teamId>:<userId>} 차례대로. */
     public List<String> joined() {
         return List.copyOf(joined);
     }

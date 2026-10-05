@@ -21,7 +21,7 @@ import com.jaeychoi.omnime.domain.team.schedule.ScheduleHandover;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
 import com.jaeychoi.omnime.domain.team.schedule.UpcomingTeamSchedule;
 
-/** 나가기 세 갈래 — 팀원, 팀원이 남은 팀장, 혼자 남은 팀장. */
+/** 나가기 세 갈래 — 멤버, 멤버이 남은 모임장, 혼자 남은 모임장. */
 class LeaveTeamTest {
 
     private final TeamWorld world = new TeamWorld();

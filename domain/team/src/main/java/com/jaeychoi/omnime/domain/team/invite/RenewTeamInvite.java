@@ -27,7 +27,7 @@ public class RenewTeamInvite {
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
-     * @throws TeamOwnerOnlyException 팀장이 아니다(403)
+     * @throws TeamOwnerOnlyException 모임장이 아니다(403)
      * @throws TeamEndedException 진행 중인 모임이 아니다(410)
      */
     public OwnedTeamInvite renew(UUID userId, UUID teamId) {

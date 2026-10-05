@@ -2211,8 +2211,8 @@ public class DomainConfig {
     // ---- 모임 ----
 
     /**
-     * 모임 한도. 이 도메인은 요금제를 모르고 숫자만 받는다 — 모임 수는 그 사람의 요금제로, 팀원 수는 팀장의 요금제로 잰다(유스케이스가
-     * 팀장 id로 묻는다).
+     * 모임 한도. 이 도메인은 요금제를 모르고 숫자만 받는다 — 모임 수는 그 사람의 요금제로, 멤버 수는 모임장의 요금제로 잰다(유스케이스가
+     * 모임장 id로 묻는다).
      */
     @Bean
     TeamAllowances teamAllowances(ResolveUserPlan plans) {
@@ -2292,7 +2292,7 @@ public class DomainConfig {
         return new HideTeamSchedules(teamScheduleRecords, Clock.systemUTC());
     }
 
-    /** 모임에 들어온 사람을 그 모임의 기념일에 넣는다 — 기념일은 팀원 모두의 캘린더에 든다. */
+    /** 모임에 들어온 사람을 그 모임의 기념일에 넣는다 — 기념일은 멤버 모두의 캘린더에 든다. */
     @Bean
     IncludeInTeamAnniversaries includeInTeamAnniversaries(
             TeamScheduleRecords teamScheduleRecords, ShareLinks shareLinks) {
@@ -2452,7 +2452,7 @@ public class DomainConfig {
                 teamScheduleChanges);
     }
 
-    /** 일정 쪽이 모임에 묻는 창구 — 팀원·팀장·모임 상태·이름. 일정 도메인은 모임 도메인을 모른다. */
+    /** 일정 쪽이 모임에 묻는 창구 — 멤버·모임장·모임 상태·이름. 일정 도메인은 모임 도메인을 모른다. */
     @Bean
     TeamDirectory teamDirectory(Teams teams) {
         return new StoredTeamDirectory(teams);

@@ -11,7 +11,7 @@ public interface AssetRepository {
 
     /**
      * 소유자를 보지 않고 찾는다. <b>읽는 사람이 볼 자격이 있는지를 부르는 쪽이 이미 확인한 자리에서만 쓴다</b> — 모임 사진처럼
-     * 팀원이 남(팀장)이 올린 자산을 보는 경우다.
+     * 멤버이 남(모임장)이 올린 자산을 보는 경우다.
      */
     Optional<Asset> findById(UUID id);
 

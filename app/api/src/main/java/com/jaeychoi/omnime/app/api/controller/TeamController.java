@@ -61,9 +61,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 — 만들기·목록·상세·고치기·삭제·되살리기·나가기, 팀원 목록·내보내기·팀장 넘기기.
+ * 모임 — 만들기·목록·상세·고치기·삭제·되살리기·나가기, 멤버 목록·내보내기·모임장 넘기기.
  *
- * <p>팀원이 아니면 모임 자원은 404다(있는지도 알려 주지 않는다). 팀장만 하는 일을 팀원이 하면 403 {@code TEAM_OWNER_ONLY}.
+ * <p>멤버이 아니면 모임 자원은 404다(있는지도 알려 주지 않는다). 모임장만 하는 일을 멤버이 하면 403 {@code TEAM_OWNER_ONLY}.
  */
 @RequiredArgsConstructor
 @RestController
@@ -238,7 +238,7 @@ public class TeamController implements TeamApiSpec {
      * @param imageObjectKey 대표 사진 — {@code POST /v1/assets/upload-url}이 준 {@code objectKey}. 내 사진이 아니면 404
      * @param color 모임 색 {@code #RRGGBB}(일정 분류의 색과 같은 규칙, 대문자로 저장). 캘린더의 모임 칩과 모임 일정 색이 된다
      * @param visibility 비우면 {@code PRIVATE}. 지금은 저장만 하고 어디에도 쓰지 않는다
-     * @param joinPolicy 비우면 {@code APPROVAL}(팀장이 받으면)
+     * @param joinPolicy 비우면 {@code APPROVAL}(모임장이 받으면)
      * @param endsAt 끝나는 날. {@code endPolicy}와 함께 보내거나 함께 비운다. 지금보다 뒤여야 한다
      * @param endPolicy 끝나면 {@code ARCHIVE}(보기만) 또는 {@code DELETE}(삭제 대기)
      */
@@ -268,7 +268,7 @@ public class TeamController implements TeamApiSpec {
     }
 
     /**
-     * 모임 고치기(팀장만). 부분 수정이라 비운 칸({@code null})은 그대로 둔다. 비우는 수정은 {@code null}로 나타낼 수 없어 따로 받는다
+     * 모임 고치기(모임장만). 부분 수정이라 비운 칸({@code null})은 그대로 둔다. 비우는 수정은 {@code null}로 나타낼 수 없어 따로 받는다
      * — 설명은 빈 글({@code ""})을, 사진과 끝나는 날은 {@code clearImage}·{@code clearEnd}를 보낸다.
      *
      * @param version 앱이 읽은 모임의 {@code version}(상세 응답). 그 사이 바뀌었으면 409 {@code TEAM_CHANGED}
@@ -324,19 +324,19 @@ public class TeamController implements TeamApiSpec {
 
     public record ManagerChoice(@NotNull UUID scheduleId, @NotNull UUID userId) {}
 
-    /** @param userId 새 팀장. 이 모임의 팀원이어야 한다 */
+    /** @param userId 새 모임장. 이 모임의 멤버이어야 한다 */
     public record TransferOwnershipRequest(@NotNull UUID userId) {}
 
     /**
      * 모임 상세.
      *
      * @param imageUrl 대표 사진의 만료 주소. 사진이 없으면 비어 있다. {@code imageUrlExpiresAt}까지만 쓴다
-     * @param status {@code ACTIVE}(진행)·{@code ARCHIVED}(끝남, 보기만)·{@code PENDING_DELETE}(삭제 대기, 팀장에게만 보인다)
+     * @param status {@code ACTIVE}(진행)·{@code ARCHIVED}(끝남, 보기만)·{@code PENDING_DELETE}(삭제 대기, 모임장에게만 보인다)
      * @param purgeAt 삭제 대기면 완전히 지워지는 때(이때까지 되살릴 수 있다). 아니면 비어 있다
      * @param myRole {@code OWNER} 또는 {@code MEMBER}
-     * @param memberCount 팀원 수(팀장 포함)
-     * @param maxMembers 팀원 자리(팀장 포함). 팀장의 요금제로 잰다
-     * @param pendingRequestCount 기다리는 가입 신청 수. 팀장에게만 있고 팀원에게는 비어 있다
+     * @param memberCount 멤버 수(모임장 포함)
+     * @param maxMembers 멤버 자리(모임장 포함). 모임장의 요금제로 잰다
+     * @param pendingRequestCount 기다리는 가입 신청 수. 모임장에게만 있고 멤버에게는 비어 있다
      * @param nextSchedule 내 캘린더에 든 이 모임 일정의 다음 회차. 92일 안에 없으면 비어 있다({@link TeamSummaryResponse}와 같다)
      * @param pendingApplicationCount 내가 관리하는 이 모임 일정에 기다리는 참여 신청 수
      * @param version 고칠 때 그대로 돌려보낸다
@@ -396,7 +396,7 @@ public class TeamController implements TeamApiSpec {
     /**
      * 모임 화면.
      *
-     * @param teams 내 모임. 삭제 대기 중인 모임은 내가 팀장일 때만 있고 그 줄에 {@code purgeAt}이 있다
+     * @param teams 내 모임. 삭제 대기 중인 모임은 내가 모임장일 때만 있고 그 줄에 {@code purgeAt}이 있다
      * @param requests 내가 남긴 기다리는 가입 신청
      * @param limits 내 모임 수와 한도 — 신청 중인 것도 센다
      */
@@ -556,17 +556,17 @@ public class TeamController implements TeamApiSpec {
     }
 
     /**
-     * @param excludedMembers 되살리면 모임 수 한도를 넘게 되어 돌아오지 못한 팀원. 초대로 다시 들어올 수 있다
+     * @param excludedMembers 되살리면 모임 수 한도를 넘게 되어 돌아오지 못한 멤버. 초대로 다시 들어올 수 있다
      */
     public record RestoreTeamResponse(TeamResponse team, List<ExcludedMemberResponse> excludedMembers) {}
 
-    /** @param teamDeleted 혼자 남은 팀장이 나가 모임이 삭제 대기가 되었다(7일 안에 되살릴 수 있다) */
+    /** @param teamDeleted 혼자 남은 모임장이 나가 모임이 삭제 대기가 되었다(7일 안에 되살릴 수 있다) */
     public record LeaveTeamResponse(boolean teamDeleted) {}
 
     /**
      * 나가기 전에 보여 줄 것(D7·D7c).
      *
-     * @param loneOwner 혼자 남은 팀장 — 나가면 모임 삭제와 같다(7일 안에 되살릴 수 있다). 이때 나머지 칸은 비어 있다
+     * @param loneOwner 혼자 남은 모임장 — 나가면 모임 삭제와 같다(7일 안에 되살릴 수 있다). 이때 나머지 칸은 비어 있다
      * @param schedulesLeavingCalendar 내 캘린더에서 사라지는 이 모임 일정 수(내가 만든 것·함께하는 것, 지난 것 포함)
      * @param needsManager 내가 만든 앞으로 일정 중 관리자를 골라야 하는 것. 나가기의 managers로 보낸다
      * @param deletedOnLeave 내가 만든 앞으로 일정 중 함께하는 사람이 없어 나가면 지워지는 것
