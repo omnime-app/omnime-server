@@ -34,8 +34,8 @@ import lombok.extern.slf4j.Slf4j;
  * <p><b>커밋된 뒤에만 보낸다.</b> 유스케이스는 모임을 잠근 트랜잭션 안에서 부르므로, 되돌아간 거절·내보내기가 알림으로 새지 않게 모든
  * 발송을 {@link AfterCommit}에 건다. 닉네임과 시간대도 그때 읽는다.
  *
- * <p>제목은 모임 이름이다 — 함께하는 챌린지 알림이 일정 이름을 제목으로 쓰는 것과 같다. 본문의 모임 이름 뒤 이/가는 받침에 맞춘다
- * ({@link QuotedTitle}). 모임 이름은 사용자가 쓴 글이라 로그에 남기지 않는다.
+ * <p>제목은 모임 이름이다 — 함께하는 챌린지 알림이 일정 이름을 제목으로 쓰는 것과 같다. 그래서 본문에는 모임 이름을 다시 쓰지 않고
+ * "모임"이라고만 한다. 사람 이름은 따옴표 없이 "민지 님이"다. 모임 이름은 사용자가 쓴 글이라 로그에 남기지 않는다.
  *
  * <p>누르면 갈 곳은 {@code data.type}이 정한다. 모임에 더는 들어갈 수 없는 사람(내보내짐·삭제·되살릴 때 빠짐)에게는
  * {@code teamId}를 싣지 않는다.
@@ -63,8 +63,7 @@ final class TeamPushes implements TeamEvents {
     @Override
     public void joinRequested(Team team, UUID ownerId, TeamJoinRequest request) {
         afterCommit.run(() -> {
-            QuotedTitle name = new QuotedTitle(team.name());
-            String body = nameOf(request.userId()) + " 님이 " + name.bracketed() + " 가입을 신청했어요";
+            String body = nameOf(request.userId()) + " 님이 가입을 신청했어요";
             send(
                     ownerId,
                     NotificationKey.teamJoinRequest(request.id(), "requested"),
@@ -77,7 +76,7 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> send(
                 request.userId(),
                 NotificationKey.teamJoinRequest(request.id(), "approved"),
-                notice(team, new QuotedTitle(team.name()).bracketed() + " 가입이 승인됐어요", "team_join_approved", true)));
+                notice(team, "가입이 승인됐어요", "team_join_approved", true)));
     }
 
     @Override
@@ -85,7 +84,7 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> send(
                 request.userId(),
                 NotificationKey.teamJoinRequest(request.id(), "declined"),
-                notice(team, new QuotedTitle(team.name()).bracketed() + " 가입 신청이 거절됐어요", "team_join_declined", true)));
+                notice(team, "가입 신청이 거절됐어요", "team_join_declined", true)));
     }
 
     @Override
@@ -94,7 +93,7 @@ final class TeamPushes implements TeamEvents {
             return;
         }
         afterCommit.run(() -> {
-            String body = nameOf(member.userId()) + " 님이 " + new QuotedTitle(team.name()).bracketed() + "에 참여했어요";
+            String body = nameOf(member.userId()) + " 님이 모임에 참여했어요";
             send(
                     ownerId,
                     NotificationKey.team(team.id(), "member_joined:" + member.userId(), member.joinedAt()),
@@ -107,11 +106,7 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> send(
                 memberId,
                 NotificationKey.team(team.id(), "member_removed", removedAt),
-                notice(
-                        team,
-                        new QuotedTitle(team.name()).bracketed() + "에서 내보내졌어요. 모임 일정도 캘린더에서 삭제됐어요",
-                        "team_member_removed",
-                        false)));
+                notice(team, "모임에서 내보내졌어요. 내 캘린더에서도 모임 일정이 삭제됐어요", "team_member_removed", false)));
     }
 
     @Override
@@ -119,18 +114,14 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> send(
                 newOwnerId,
                 NotificationKey.team(team.id(), "owner_changed", changedAt),
-                notice(team, new QuotedTitle(team.name()).bracketed() + "의 새 모임장이 됐어요", "team_owner_changed", true)));
+                notice(team, "새 모임장이 됐어요", "team_owner_changed", true)));
     }
 
     @Override
     public void deleted(Team team, UUID actor, List<UUID> members) {
         List<UUID> recipients = withoutActor(members, actor);
         afterCommit.run(() -> {
-            PushNotification notice = notice(
-                    team,
-                    new QuotedTitle(team.name()).bracketedWithSubjectParticle() + " 삭제됐어요. 모임 일정도 캘린더에서 삭제됐어요",
-                    "team_deleted",
-                    false);
+            PushNotification notice = notice(team, "모임이 삭제됐어요. 내 캘린더에서도 모임 일정이 삭제됐어요", "team_deleted", false);
             NotificationKey key = NotificationKey.team(team.id(), "deleted", team.deleteRequestedAt());
             recipients.forEach(user -> send(user, key, notice));
         });
@@ -140,11 +131,7 @@ final class TeamPushes implements TeamEvents {
     public void restored(Team team, UUID actor, List<UUID> members) {
         List<UUID> recipients = withoutActor(members, actor);
         afterCommit.run(() -> {
-            PushNotification notice = notice(
-                    team,
-                    new QuotedTitle(team.name()).bracketedWithSubjectParticle() + " 다시 활성화됐어요",
-                    "team_restored",
-                    true);
+            PushNotification notice = notice(team, "모임이 복원됐어요", "team_restored", true);
             NotificationKey key = NotificationKey.team(team.id(), "restored", team.updatedAt());
             recipients.forEach(user -> send(user, key, notice));
         });
@@ -154,15 +141,13 @@ final class TeamPushes implements TeamEvents {
     public void restoreExcluded(Team team, List<UUID> excluded) {
         List<UUID> recipients = List.copyOf(excluded);
         afterCommit.run(() -> {
-            String subject = new QuotedTitle(team.name()).bracketedWithSubjectParticle();
             NotificationKey key = NotificationKey.team(team.id(), "restore_excluded", team.updatedAt());
             recipients.forEach(user -> send(
                     user,
                     key,
                     notice(
                             team,
-                            subject + " 다시 활성화됐지만, 참여 중인 모임이 "
-                                    + allowances.of(user).maxTeams() + "개라 다시 참여하지 못했어요",
+                            "모임이 복원됐지만, 참여 한도인 " + allowances.of(user).maxTeams() + "개를 채워 다시 참여하지 못했어요",
                             "team_restore_excluded",
                             false)));
         });
@@ -172,11 +157,12 @@ final class TeamPushes implements TeamEvents {
     public void ending(Team team, List<UUID> members) {
         List<UUID> recipients = List.copyOf(members);
         afterCommit.run(() -> {
-            String subject = new QuotedTitle(team.name()).bracketedWithSubjectParticle();
-            String after = team.endPolicy() == EndPolicy.DELETE ? "이후 모임과 일정이 삭제돼요" : "이후에는 보기만 할 수 있어요";
+            String after = team.endPolicy() == EndPolicy.DELETE
+                    ? "에 모임이 종료되고, 모임과 일정이 삭제돼요"
+                    : "에 모임이 종료돼요. 종료 후에는 모임과 일정을 보기만 할 수 있어요";
             NotificationKey key = NotificationKey.team(team.id(), "ending", team.endsAt());
             recipients.forEach(user -> zoneOf(user)
-                    .map(zone -> subject + " " + MONTH_DAY.format(team.endsAt().atZone(zone)) + "에 종료돼요. " + after)
+                    .map(zone -> MONTH_DAY.format(team.endsAt().atZone(zone)) + after)
                     .ifPresent(body -> send(user, key, notice(team, body, "team_ending", true))));
         });
     }

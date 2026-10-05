@@ -191,7 +191,7 @@ class TeamScheduleHandoverFlowTest {
         assertThat(inCalendarOf(seoyeon.id())).containsExactly(review.id());
         assertThat(inCalendarOf(hyunwoo.id())).containsExactly(review.id());
         assertThat(inCalendarOf(minji.id())).isEmpty();
-        assertThat(pushed).containsExactly(seoyeon.id() + " 「디자인 리뷰」의 관리자가 됐어요");
+        assertThat(pushed).containsExactly(seoyeon.id() + " ‘디자인 리뷰’의 관리자가 됐어요");
     }
 
     @Test

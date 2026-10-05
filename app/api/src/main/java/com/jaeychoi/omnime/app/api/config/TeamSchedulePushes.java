@@ -51,16 +51,18 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 모임 일정 알림 — 문구는 화면 문서의 알림 표 그대로다(모임 일정 상세 설계 9절). 갈래는 {@link NotificationCategory#TEAM}이라 받는
- * 사람이 "모임" 알림을 끄면 아무것도 가지 않는다. 제목은 모임 이름이고({@link TeamPushes}와 같다) 본문의 일정 이름은 홑낫표로 감싼다.
+ * 사람이 "모임" 알림을 끄면 아무것도 가지 않는다. 제목은 모임 이름이고({@link TeamPushes}와 같다) 본문의 일정·장소 이름은 따옴표(‘’)로
+ * 감싼다. 사람 이름은 따옴표 없이 "민지 님이"다.
  *
  * <p><b>커밋된 뒤에만 보낸다.</b> 일정 이름·모임 이름·받는 사람은 부른 트랜잭션 안에서 읽어 두고(지운 일정은 그 뒤에 읽을 곳이 없다),
  * 닉네임·시간대는 보낼 때 읽는다. 한 일을 한 사람에게는 보내지 않는다.
  *
- * <p>날짜·시간이 바뀐 알림은 받는 사람의 시간대로 쓴다(하루 종일이면 일정의 날짜 그대로). 같은 일정을 짧게 여러 번 고쳐도 같은 값으로는
+ * <p>날짜·시간이 바뀐 알림은 받는 사람의 시간대로 쓴다(하루 종일이면 일정의 날짜 그대로). 시각은 12시간제로 읽는 말이다 — "오후 3시~5시"
+ * ({@link KoreanClock}). 같은 일정을 짧게 여러 번 고쳐도 같은 값으로는
  * 다시 보내지 않는다 — 장부 키가 바뀐 뒤 시각이다({@link NotificationKey#teamScheduleTime}).
  *
- * <p>알림 표에 없는 "알리기만" 변경(성격 규칙상 다시 묻지 않는 날짜·시간 변경)의 문구는 같은 꼴로 짓는다 — 할 일 "「보고서」 마감이 10월
- * 20일로 변경됐어요", 기념일 "「팀 창립일」 날짜가 10월 20일로 변경됐어요", 챌린지 "「러닝」 시간이 07:00~08:00으로 변경됐어요".
+ * <p>"알리기만" 변경(성격 규칙상 다시 묻지 않는 날짜·시간 변경)의 문구도 같은 꼴이다 — 할 일 "‘보고서’ 마감이 10월 20일 오후 6시로
+ * 바뀌었어요", 기념일 "‘팀 창립일’ 날짜가 10월 20일로 바뀌었어요", 챌린지 "‘러닝’ 시간이 오전 7시~8시로 바뀌었어요".
  *
  * <p>누르면 갈 곳은 {@code data.type}이 정하고 {@code scheduleId}·{@code teamId}를 함께 싣는다. 보내다 실패해도 바뀐 상태는 그대로다 —
  * 사람마다 삼키고 남긴다. 일정·모임 이름은 사용자가 쓴 글이라 로그에 남기지 않는다.
@@ -71,7 +73,6 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
 
     private static final DateTimeFormatter MONTH_DAY = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d일", Locale.KOREAN);
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREAN);
     private static final String ASK_AGAIN = ". 참여 여부를 다시 알려 주세요";
 
     private final SendPushNotification push;
@@ -92,6 +93,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
             return;
         }
         Story story = storyOf(team);
+        // 요청을 보낸 사람은 일정을 만든 사람이다 — 만들 때만 요청하므로 이때의 일정 주인이 그 사람이다(모임장이 아니다).
         afterCommit.run(() -> {
             String body = nameOf(team.ownerId()) + " 님이 " + story.quoted() + " 참여를 요청했어요";
             recipients.forEach(invite -> send(
@@ -108,7 +110,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
 
     @Override
     public void rejoined(ScheduleTeam team, TeamScheduleRequest invite) {
-        toOwner(team, invite.userId(), "에 참여로 바꿨어요", "team_schedule_rejoined", "rejoined:" + invite.id());
+        toOwner(team, invite.userId(), "에 참여하기로 바꿨어요", "team_schedule_rejoined", "rejoined:" + invite.id());
     }
 
     @Override
@@ -147,7 +149,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         }
         boolean approved = application.status() == TeamRequestStatus.ACCEPTED;
         Story story = storyOf(team);
-        String body = approved ? story.quoted() + " 참여가 확정됐어요. 캘린더에 추가했어요" : story.quoted() + " 참여 신청이 거절됐어요";
+        String body = approved ? story.quoted() + " 참여가 승인돼 내 캘린더에 추가됐어요" : story.quoted() + " 참여 신청이 거절됐어요";
         String type = approved ? "team_schedule_apply_approved" : "team_schedule_apply_declined";
         NotificationKey key =
                 NotificationKey.teamSchedule(team.scheduleId(), type + ":" + application.id(), application.decidedAt());
@@ -164,7 +166,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
             return;
         }
         Story story = new Story(team, title, teamNameOf(team));
-        PushNotification notice = story.notice(story.quoted() + " 일정이 삭제됐어요", "team_schedule_deleted");
+        PushNotification notice = story.notice(story.subject() + " 삭제됐어요", "team_schedule_deleted");
         NotificationKey key = NotificationKey.teamSchedule(team.scheduleId(), "deleted");
         afterCommit.run(() -> recipients.forEach(user -> send(user, key, notice)));
     }
@@ -258,7 +260,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
                 () -> send(team.ownerId(), key, story.notice(nameOf(actor) + " 님이 " + story.quoted() + tail, type)));
     }
 
-    /** 일정 이름과 모임 이름 — 부른 트랜잭션 안에서 읽는다. 일정이 없으면 이름을 비운다(빈 홑낫표가 되지 않게 "일정"). */
+    /** 일정 이름과 모임 이름 — 부른 트랜잭션 안에서 읽는다. 일정이 없으면 이름을 비운다(빈 따옴표가 되지 않게 "일정"). */
     private Story storyOf(ScheduleTeam team) {
         String title = schedules
                 .findByIdAndUserId(team.scheduleId(), team.ownerId())
@@ -292,9 +294,19 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
     /** 알림 한 통의 바탕 — 어느 모임의 어느 일정인가. */
     private record Story(ScheduleTeam team, String title, String teamName) {
 
+        /** "‘프로젝트 회의’". */
         String quoted() {
+            return name().quoted();
+        }
+
+        /** 이/가를 붙인다 — "‘프로젝트 회의’가", "‘팀 창립일’이". */
+        String subject() {
+            return name().quotedWithSubjectParticle();
+        }
+
+        private QuotedTitle name() {
             QuotedTitle name = new QuotedTitle(title);
-            return name.isBlank() ? new QuotedTitle("일정").bracketed() : name.bracketed();
+            return name.isBlank() ? new QuotedTitle("일정") : name;
         }
 
         PushNotification notice(String body, String type) {
@@ -341,26 +353,22 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         }
 
         /**
-         * 시각 — 날이 그대로면 "15:00~17:00", 날을 붙여야 하면 "10월 16일 15:00~17:00", 여러 날이면 "10월 16일 15:00~10월 17일 11:00".
-         * 반복 계열이면 날을 붙이지 않는다.
+         * 시각 — 날이 그대로면 "오후 3시~5시", 날을 붙여야 하면 "10월 16일 오후 3시~5시", 여러 날이면 "10월 16일 오후 3시~10월 17일 오전
+         * 11시". 반복 계열이면 날을 붙이지 않는다.
          */
         String times(ZoneId viewer, boolean withDate) {
-            ZonedDateTime start = startAt.atZoneSameInstant(viewer);
-            String from = (withDate && !series ? MONTH_DAY.format(start) + " " : "") + TIME.format(start);
-            if (endAt == null || !endAt.isAfter(startAt)) {
-                return from;
-            }
-            ZonedDateTime end = endAt.atZoneSameInstant(viewer);
-            boolean sameDay = end.toLocalDate().equals(start.toLocalDate());
-            return from + "~" + (sameDay || series ? "" : MONTH_DAY.format(end) + " ") + TIME.format(end);
+            return KoreanClock.range(
+                    startAt.atZoneSameInstant(viewer),
+                    endAt == null ? null : endAt.atZoneSameInstant(viewer),
+                    withDate && !series,
+                    !series);
         }
 
-        /** 날과 시각 — 할 일의 마감. "10월 20일", "10월 20일 18:00". */
+        /** 날과 시각 — 할 일의 마감. "10월 20일", "10월 20일 오후 6시". */
         String deadline(ZoneId viewer) {
             return allDay
                     ? MONTH_DAY.format(startAt.atZoneSameInstant(zone))
-                    : MONTH_DAY.format(startAt.atZoneSameInstant(viewer)) + " "
-                            + TIME.format(startAt.atZoneSameInstant(viewer));
+                    : KoreanClock.dateTime(startAt.atZoneSameInstant(viewer));
         }
 
         boolean spansDays(ZoneId viewer) {
@@ -395,33 +403,33 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
                         "team_schedule_place_changed",
                         place.isBlank()
                                 ? quoted + " 장소가 삭제됐어요"
-                                : quoted + " 장소가 " + place.withDirectionParticle() + " 변경됐어요");
+                                : quoted + " 장소가 " + place.quotedWithDirectionParticle() + " 바뀌었어요");
             }
             if (effect == TeamChangeEffect.RECONFIRM) {
                 return new Phrase("team_schedule_time_changed", moved(viewer, quoted) + ASK_AGAIN);
             }
             String body =
                     switch (type) {
-                        case TODO -> quoted + " 마감이 " + particle(when.deadline(viewer)) + " 변경됐어요";
-                        case ANNIVERSARY -> quoted + " 날짜가 " + particle(when.dates()) + " 변경됐어요";
+                        case TODO -> quoted + " 마감이 " + particle(when.deadline(viewer)) + " 바뀌었어요";
+                        case ANNIVERSARY -> quoted + " 날짜가 " + particle(when.dates()) + " 바뀌었어요";
                         case CHALLENGE -> when.allDay()
-                                ? quoted + " 하루 종일로 변경됐어요"
-                                : quoted + " 시간이 " + particle(when.times(viewer, false)) + " 변경됐어요";
+                                ? quoted + " 하루 종일로 바뀌었어요"
+                                : quoted + " 시간이 " + particle(when.times(viewer, false)) + " 바뀌었어요";
                         case PLAIN, ITINERARY -> moved(viewer, quoted);
                     };
             return new Phrase("team_schedule_changed", body);
         }
 
-        /** 날짜·시간 바뀜의 앞부분 — "「프로젝트 회의」 시간이 15:00~17:00으로 변경됐어요". 반복 규칙이 바뀌었으면 무엇이 바뀌었는지만. */
+        /** 날짜·시간 바뀜의 앞부분 — "‘프로젝트 회의’ 시간이 오후 3시~5시로 바뀌었어요". 반복 규칙이 바뀌었으면 무엇이 바뀌었는지만. */
         private String moved(ZoneId viewer, String quoted) {
             if (when.series() && (change.daysChanged() || (when.allDay() && change.startDayChanged()))) {
-                return quoted + " 반복 일정이 변경됐어요";
+                return quoted + " 반복 일정이 바뀌었어요";
             }
             if (when.allDay()) {
-                return quoted + " 날짜가 " + particle(when.dates()) + " 변경됐어요";
+                return quoted + " 날짜가 " + particle(when.dates()) + " 바뀌었어요";
             }
             boolean withDate = change.startDayChanged() || change.endDayChanged() || when.spansDays(viewer);
-            return quoted + " 시간이 " + particle(when.times(viewer, withDate)) + " 변경됐어요";
+            return quoted + " 시간이 " + particle(when.times(viewer, withDate)) + " 바뀌었어요";
         }
 
         NotificationKey keyFor(UUID scheduleId, LocalDate occurrenceDate, String phraseType) {
