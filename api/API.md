@@ -3880,14 +3880,14 @@ minimumVersion보다 낮은 앱은 업데이트 화면으로 막고, latestVersi
 업로드용 presigned URL 발급
 인증: 필요 (Bearer)
 
-타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다.
+타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다. IMAGE는 비공개 버킷({userId}/…)에, PROFILE_PHOTO는 공개 버킷(public/{userId}/…)에 놓인다 — 프로필 사진은 PROFILE_PHOTO로 올린다(PUT /v1/me/profile-photo는 그 objectKey만 받는다).
 
 요청 본문:
 ```json
 {
   "mimeType": "string",
   "sizeBytes": "integer(int64)",
-  "type": "IMAGE | DOCUMENT"
+  "type": "IMAGE | PROFILE_PHOTO | DOCUMENT"
 }
 ```
 
@@ -5649,7 +5649,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 내 프로필 조회
 인증: 필요 (Bearer)
 
-액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다. profilePhotoUrl은 프로필 사진의 만료 주소다(profilePhotoUrlExpiresAt까지). 사진이 없으면 둘 다 비어 있다.
+액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다. profilePhotoUrl은 프로필 사진의 공개 주소로 만료가 없다. 사진이 없으면 비어 있다.
 
 응답 200 (조회 성공):
 ```json
@@ -5658,7 +5658,6 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "id": "string(uuid)",
   "nickname": "string",
   "profilePhotoUrl": "string",
-  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -5841,7 +5840,6 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
   "id": "string(uuid)",
   "nickname": "string",
   "profilePhotoUrl": "string",
-  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -5853,7 +5851,6 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
   "id": "string(uuid)",
   "nickname": "string",
   "profilePhotoUrl": "string",
-  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -5949,7 +5946,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
 프로필 사진 넣기·바꾸기
 인증: 필요 (Bearer)
 
-POST /v1/assets/upload-url(type IMAGE)로 올린 사진의 objectKey를 내 프로필 사진으로 둔다. 앱은 정사각형 512×512 JPEG로 줄여 올린다. 바꾸면 옛 사진은 서버에서 지운다(사진은 하나만 둔다). 지금 쓰는 사진을 다시 보내면 아무것도 바뀌지 않는다. 사진은 로그인한 누구나 본다 — 멤버·참여자·함께하는 사람 줄의 photoUrl. 응답은 GET /v1/me와 같고 profilePhotoUrl은 profilePhotoUrlExpiresAt까지만 쓴다.
+POST /v1/assets/upload-url(type PROFILE_PHOTO)로 올린 사진의 objectKey를 내 프로필 사진으로 둔다. PROFILE_PHOTO는 공개 버킷(public/<userId>/…)에 올라가고 주소는 만료가 없다. 앱은 정사각형 512×512 JPEG로 줄여 올린다. 바꾸면 옛 사진은 서버에서 지운다(사진은 하나만 둔다). 지금 쓰는 사진을 다시 보내면 아무것도 바뀌지 않는다. 사진은 로그인한 누구나 본다 — 멤버·참여자·함께하는 사람 줄의 photoUrl. 응답은 GET /v1/me와 같다.
 
 요청 본문:
 ```json
@@ -5965,19 +5962,17 @@ POST /v1/assets/upload-url(type IMAGE)로 올린 사진의 objectKey를 내 프�
   "id": "string(uuid)",
   "nickname": "string",
   "profilePhotoUrl": "string",
-  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
 ```
-응답 404 (내가 올린 사진(IMAGE)이 아니거나 없는 objectKey):
+응답 404 (내가 올린 프로필 사진(PROFILE_PHOTO)이 아니거나 없는 objectKey):
 ```json
 {
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
   "profilePhotoUrl": "string",
-  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -6195,7 +6190,6 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
   "id": "string(uuid)",
   "nickname": "string",
   "profilePhotoUrl": "string",
-  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -6207,7 +6201,6 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
   "id": "string(uuid)",
   "nickname": "string",
   "profilePhotoUrl": "string",
-  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -8573,8 +8566,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "at": "string(date-time)",
     "byMe": "boolean",
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -8679,8 +8671,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "at": "string(date-time)",
     "byMe": "boolean",
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9212,8 +9203,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "at": "string(date-time)",
     "byMe": "boolean",
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9318,8 +9308,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "at": "string(date-time)",
     "byMe": "boolean",
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9468,8 +9457,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "at": "string(date-time)",
     "byMe": "boolean",
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9574,8 +9562,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "at": "string(date-time)",
     "byMe": "boolean",
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9680,8 +9667,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "at": "string(date-time)",
     "byMe": "boolean",
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9786,8 +9772,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "at": "string(date-time)",
     "byMe": "boolean",
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9892,8 +9877,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "at": "string(date-time)",
     "byMe": "boolean",
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -11651,7 +11635,6 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
       "me": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "role": "...",
       "userId": "..."
     }
@@ -11695,7 +11678,6 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
       "me": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "role": "...",
       "userId": "..."
     }
@@ -11871,7 +11853,6 @@ answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DEC
     "at": "string(date-time)",
     "name": "string",
     "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)",
     "userId": "string(uuid)"
   }
 ]
@@ -11883,7 +11864,6 @@ answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DEC
     "at": "string(date-time)",
     "name": "string",
     "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)",
     "userId": "string(uuid)"
   }
 ]
@@ -11895,7 +11875,6 @@ answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DEC
     "at": "string(date-time)",
     "name": "string",
     "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)",
     "userId": "string(uuid)"
   }
 ]
@@ -12169,7 +12148,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12178,7 +12156,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12187,7 +12164,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12196,7 +12172,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ]
@@ -12210,7 +12185,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12219,7 +12193,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12228,7 +12201,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12237,7 +12209,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ]
@@ -12251,7 +12222,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12260,7 +12230,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12269,7 +12238,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12278,7 +12246,6 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
       "at": "...",
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ]
@@ -12364,8 +12331,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   },
   "sharedBy": {
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "startAt": "string(date-time)",
   "timezone": "string",
@@ -12392,8 +12358,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   },
   "sharedBy": {
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "startAt": "string(date-time)",
   "timezone": "string",
@@ -12420,8 +12385,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   },
   "sharedBy": {
     "name": "string",
-    "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)"
+    "photoUrl": "string"
   },
   "startAt": "string(date-time)",
   "timezone": "string",
@@ -12536,7 +12500,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "name": "string",
   "ownerName": "string",
   "ownerPhotoUrl": "string",
-  "ownerPhotoUrlExpiresAt": "string(date-time)",
   "teamId": "string(uuid)",
   "upcomingCount": "integer(int32)"
 }
@@ -12555,7 +12518,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "name": "string",
   "ownerName": "string",
   "ownerPhotoUrl": "string",
-  "ownerPhotoUrlExpiresAt": "string(date-time)",
   "teamId": "string(uuid)",
   "upcomingCount": "integer(int32)"
 }
@@ -12574,7 +12536,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "name": "string",
   "ownerName": "string",
   "ownerPhotoUrl": "string",
-  "ownerPhotoUrlExpiresAt": "string(date-time)",
   "teamId": "string(uuid)",
   "upcomingCount": "integer(int32)"
 }
@@ -12593,7 +12554,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "name": "string",
   "ownerName": "string",
   "ownerPhotoUrl": "string",
-  "ownerPhotoUrlExpiresAt": "string(date-time)",
   "teamId": "string(uuid)",
   "upcomingCount": "integer(int32)"
 }
@@ -12637,7 +12597,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "name": "...",
       "ownerName": "...",
       "ownerPhotoUrl": "...",
-      "ownerPhotoUrlExpiresAt": "...",
       "requestId": "...",
       "teamId": "...",
       "upcomingCount": "..."
@@ -13425,7 +13384,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "createdAt": "string(date-time)",
     "name": "string",
     "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)",
     "requestId": "string(uuid)",
     "userId": "string(uuid)"
   }
@@ -13438,7 +13396,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "createdAt": "string(date-time)",
     "name": "string",
     "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)",
     "requestId": "string(uuid)",
     "userId": "string(uuid)"
   }
@@ -13451,7 +13408,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "createdAt": "string(date-time)",
     "name": "string",
     "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)",
     "requestId": "string(uuid)",
     "userId": "string(uuid)"
   }
@@ -13654,7 +13610,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "joinedAt": "string(date-time)",
     "name": "string",
     "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)",
     "role": "string",
     "userId": "string(uuid)"
   }
@@ -13668,7 +13623,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "joinedAt": "string(date-time)",
     "name": "string",
     "photoUrl": "string",
-    "photoUrlExpiresAt": "string(date-time)",
     "role": "string",
     "userId": "string(uuid)"
   }
@@ -13729,7 +13683,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -13764,7 +13717,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -13799,7 +13751,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -13834,7 +13785,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -13869,7 +13819,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -14918,7 +14867,7 @@ AI가 찾은 일정
 모임 일정 목록
 인증: 필요 (Bearer)
 
-모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다. 내가 답하는 줄(myPlace INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 PARTICIPANT)에는 conflicts{count, first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙 — 다시 묻기는 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다. dismissed는 내가 관심 없음으로 둔 줄이면 참이다(myPlace는 그대로 CAN_APPLY) — 앱이 "참여할 수 있는 일정"과 "관심 없는 일정"을 가른다. participantPreview는 함께하는 사람 앞의 3명까지(일정 주인이 먼저, 그다음 들어온 차례) {userId, name, photoUrl, photoUrlExpiresAt} — 전체 수는 participantCount다. 페이지의 dismissedCount는 내가 관심 없음으로 둔 예정 일정(아직 끝나지 않았고 myPlace CAN_APPLY인 것) 수로, 페이지·scope와 상관없이 같다 — 지난 일정은 세지 않는다.
+모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다. 내가 답하는 줄(myPlace INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 PARTICIPANT)에는 conflicts{count, first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙 — 다시 묻기는 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다. dismissed는 내가 관심 없음으로 둔 줄이면 참이다(myPlace는 그대로 CAN_APPLY) — 앱이 "참여할 수 있는 일정"과 "관심 없는 일정"을 가른다. participantPreview는 함께하는 사람 앞의 3명까지(일정 주인이 먼저, 그다음 들어온 차례) {userId, name, photoUrl} — 전체 수는 participantCount다. 페이지의 dismissedCount는 내가 관심 없음으로 둔 예정 일정(아직 끝나지 않았고 myPlace CAN_APPLY인 것) 수로, 페이지·scope와 상관없이 같다 — 지난 일정은 세지 않는다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -15107,7 +15056,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -15154,7 +15102,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -15201,7 +15148,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -15248,7 +15194,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -15295,7 +15240,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -15342,7 +15286,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -15389,7 +15332,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],

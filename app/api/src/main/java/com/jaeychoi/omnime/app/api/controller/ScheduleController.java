@@ -683,11 +683,10 @@ public class ScheduleController implements ScheduleApiSpec {
     }
 
     private LastEditResponse lastEditOf(UUID userId, LastEdit lastEdit, Map<UUID, String> names) {
-        PersonPhoto photo = PersonPhoto.of(photos.of(List.of(lastEdit.userId())), lastEdit.userId());
+        String photoUrl = PeoplePhotos.urlOf(photos.of(List.of(lastEdit.userId())), lastEdit.userId());
         return new LastEditResponse(
                 names.get(lastEdit.userId()),
-                photo.url(),
-                photo.expiresAt(),
+                photoUrl,
                 lastEdit.userId().equals(userId),
                 lastEdit.at().atOffset(ZoneOffset.UTC));
     }
@@ -1214,11 +1213,10 @@ public class ScheduleController implements ScheduleApiSpec {
      * 함께 보는 값을 마지막으로 바꾼 사람. 카테고리·알림(각자의 것)과 사람·링크 관리는 수정이 아니다.
      *
      * @param name 닉네임. 익명화된 사람이면 비어 있다
-     * @param photoUrl 그 사람의 프로필 사진 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param photoUrl 그 사람의 프로필 사진 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param byMe 내가 바꿨는가 — 앱이 "나"로 그린다
      */
-    public record LastEditResponse(
-            String name, String photoUrl, OffsetDateTime photoUrlExpiresAt, boolean byMe, OffsetDateTime at) {}
+    public record LastEditResponse(String name, String photoUrl, boolean byMe, OffsetDateTime at) {}
 
     /**
      * 회차 예외 하나. {@code date}는 원래 날짜(사용자 시간대)이고 완료 기록·편집의 키다.

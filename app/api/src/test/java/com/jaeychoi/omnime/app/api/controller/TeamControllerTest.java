@@ -306,7 +306,7 @@ class TeamControllerTest {
     /** 가입 신청 중인 모임에도 초대 미리보기와 같은 모임 정보 — 소개·모임장(이름·사진)·멤버 수·끝나는 날 — 가 실린다. */
     @Test
     void showsMyPendingRequestWithTheTeamDetailsTheInvitePreviewShows() throws Exception {
-        Asset ownerPhoto = assets.save(image(OWNER));
+        Asset ownerPhoto = assets.save(profilePhoto(OWNER));
         users.save(new User(OWNER, Nickname.of("재용"), ZoneId.of("Asia/Seoul"), ownerPhoto.id()));
         JsonNode created = create(
                         OWNER,
@@ -333,7 +333,7 @@ class TeamControllerTest {
                 .andExpect(jsonPath("$.requests[0].description").value("토요일 아침마다 한강에서 같이 뛰어요"))
                 .andExpect(jsonPath("$.requests[0].ownerName").value("재용"))
                 .andExpect(jsonPath("$.requests[0].ownerPhotoUrl", startsWith("https://")))
-                .andExpect(jsonPath("$.requests[0].ownerPhotoUrlExpiresAt").exists())
+                .andExpect(jsonPath("$.requests[0].ownerPhotoUrlExpiresAt").doesNotExist())
                 .andExpect(jsonPath("$.requests[0].memberCount").value(1))
                 .andExpect(jsonPath("$.requests[0].endsAt").value("2026-12-31T14:59:00Z"))
                 .andExpect(jsonPath("$.requests[0].upcomingCount").value(4))
@@ -543,13 +543,13 @@ class TeamControllerTest {
     }
 
     /**
-     * 사람 줄마다 프로필 사진이 만료 주소로 실린다 — 멤버·가입 신청·초대 미리보기의 모임장(나가기 후보는 아래 시험). 탈퇴한
+     * 사람 줄마다 프로필 사진이 만료 없는 공개 주소로 실린다 — 멤버·가입 신청·초대 미리보기의 모임장(나가기 후보는 아래 시험). 탈퇴한
      * 사람(유예 중이어도)은 비어 있다.
      */
     @Test
     void showsEachPersonsProfilePhotoAndNoneForTheWithdrawn() throws Exception {
-        Asset ownerPhoto = assets.save(image(OWNER));
-        Asset latePhoto = assets.save(image(LATE));
+        Asset ownerPhoto = assets.save(profilePhoto(OWNER));
+        Asset latePhoto = assets.save(profilePhoto(LATE));
         users.save(new User(OWNER, Nickname.of("재용"), ZoneId.of("Asia/Seoul"), ownerPhoto.id()));
         users.save(new User(LATE, Nickname.of("늦은이"), ZoneId.of("Asia/Seoul"), latePhoto.id()));
         JsonNode created = createTeam(OWNER, "APPROVAL");
@@ -561,11 +561,11 @@ class TeamControllerTest {
                 .perform(get("/v1/teams/{id}/join-requests", teamId))
                 .andExpect(jsonPath("$[0].userId").value(LATE.toString()))
                 .andExpect(jsonPath("$[0].photoUrl", startsWith("https://")))
-                .andExpect(jsonPath("$[0].photoUrlExpiresAt").exists());
+                .andExpect(jsonPath("$[0].photoUrlExpiresAt").doesNotExist());
         resolve(STRANGER, code)
                 .andExpect(jsonPath("$.ownerName").value("재용"))
                 .andExpect(jsonPath("$.ownerPhotoUrl", startsWith("https://")))
-                .andExpect(jsonPath("$.ownerPhotoUrlExpiresAt").exists());
+                .andExpect(jsonPath("$.ownerPhotoUrlExpiresAt").doesNotExist());
         as(OWNER)
                 .perform(get("/v1/teams/{id}/members", teamId))
                 .andExpect(jsonPath("$[0].userId").value(OWNER.toString()))
@@ -608,7 +608,7 @@ class TeamControllerTest {
                 OWNER,
                 Nickname.of("재용"),
                 ZoneId.of("Asia/Seoul"),
-                assets.save(image(OWNER)).id()));
+                assets.save(profilePhoto(OWNER)).id()));
         JsonNode created = createTeam(OWNER, "AUTO");
         String teamId = created.at("/team/id").asText();
         join(FRIEND, token(created));
@@ -741,6 +741,18 @@ class TeamControllerTest {
     private static String token(JsonNode created) {
         String url = created.at("/invite/url").asText();
         return "{\"token\": \"" + url.substring(url.lastIndexOf('/') + 1) + "\"}";
+    }
+
+    private static Asset profilePhoto(UUID ownerId) {
+        UUID id = UUID.randomUUID();
+        return Asset.pending(
+                        id,
+                        ownerId,
+                        AssetType.PROFILE_PHOTO,
+                        "public/" + ownerId + "/" + id + ".jpg",
+                        "image/jpeg",
+                        2048)
+                .markUploaded();
     }
 
     private static Asset image(UUID ownerId) {

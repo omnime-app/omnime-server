@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.TeamJoinRequestApiSpec;
-import com.jaeychoi.omnime.domain.asset.AssetReadUrl;
 import com.jaeychoi.omnime.domain.team.join.AcceptJoinRequest;
 import com.jaeychoi.omnime.domain.team.join.CancelJoinRequest;
 import com.jaeychoi.omnime.domain.team.join.DeclineJoinRequest;
@@ -41,16 +40,15 @@ public class TeamJoinRequestController implements TeamJoinRequestApiSpec {
         List<TeamJoinRequest> requests = listJoinRequests.list(AuthenticatedUserId.of(accessToken), id);
         List<UUID> people = requests.stream().map(TeamJoinRequest::userId).toList();
         Map<UUID, String> names = lookups.namesOf(people);
-        Map<UUID, AssetReadUrl> photos = lookups.photosOf(people);
+        Map<UUID, String> photos = lookups.photosOf(people);
         return requests.stream()
                 .map(request -> {
-                    PersonPhoto photo = PersonPhoto.of(photos, request.userId());
+                    String photoUrl = PeoplePhotos.urlOf(photos, request.userId());
                     return new TeamJoinRequestResponse(
                             request.id(),
                             request.userId(),
                             names.get(request.userId()),
-                            photo.url(),
-                            photo.expiresAt(),
+                            photoUrl,
                             TeamController.utc(request.createdAt()));
                 })
                 .toList();
@@ -83,13 +81,8 @@ public class TeamJoinRequestController implements TeamJoinRequestApiSpec {
      * 기다리는 가입 신청 하나, 신청한 차례.
      *
      * @param name 신청한 사람의 닉네임. 익명화된 사람이면 비어 있다
-     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      */
     public record TeamJoinRequestResponse(
-            UUID requestId,
-            UUID userId,
-            String name,
-            String photoUrl,
-            OffsetDateTime photoUrlExpiresAt,
-            OffsetDateTime createdAt) {}
+            UUID requestId, UUID userId, String name, String photoUrl, OffsetDateTime createdAt) {}
 }

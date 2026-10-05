@@ -19,8 +19,8 @@ public interface MeApiSpec {
 
     @Operation(
             summary = "내 프로필 조회",
-            description = "액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다."
-                    + " profilePhotoUrl은 프로필 사진의 만료 주소다(profilePhotoUrlExpiresAt까지). 사진이 없으면 둘 다 비어 있다.")
+            description =
+                    "액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다." + " profilePhotoUrl은 프로필 사진의 공개 주소로 만료가 없다. 사진이 없으면 비어 있다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     MeResponse me(Jwt accessToken);
 
@@ -59,12 +59,13 @@ public interface MeApiSpec {
 
     @Operation(
             summary = "프로필 사진 넣기·바꾸기",
-            description = "POST /v1/assets/upload-url(type IMAGE)로 올린 사진의 objectKey를 내 프로필 사진으로 둔다."
+            description = "POST /v1/assets/upload-url(type PROFILE_PHOTO)로 올린 사진의 objectKey를 내 프로필 사진으로 둔다."
+                    + " PROFILE_PHOTO는 공개 버킷(public/<userId>/…)에 올라가고 주소는 만료가 없다."
                     + " 앱은 정사각형 512×512 JPEG로 줄여 올린다. 바꾸면 옛 사진은 서버에서 지운다(사진은 하나만 둔다)."
                     + " 지금 쓰는 사진을 다시 보내면 아무것도 바뀌지 않는다. 사진은 로그인한 누구나 본다 — 멤버·참여자·함께하는 사람 줄의"
-                    + " photoUrl. 응답은 GET /v1/me와 같고 profilePhotoUrl은 profilePhotoUrlExpiresAt까지만 쓴다.")
+                    + " photoUrl. 응답은 GET /v1/me와 같다.")
     @ApiResponse(responseCode = "200", description = "바꿈")
-    @ApiResponse(responseCode = "404", description = "내가 올린 사진(IMAGE)이 아니거나 없는 objectKey")
+    @ApiResponse(responseCode = "404", description = "내가 올린 프로필 사진(PROFILE_PHOTO)이 아니거나 없는 objectKey")
     MeResponse changeProfilePhoto(Jwt accessToken, ChangeProfilePhotoRequest request);
 
     @Operation(summary = "프로필 사진 지우기", description = "내 프로필 사진을 빼고 그 사진을 서버에서 지운다. 사진이 없어도 204다.")

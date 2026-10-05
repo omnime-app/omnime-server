@@ -423,7 +423,7 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$[0].userId").value(BEN.id().toString()))
                 .andExpect(jsonPath("$[0].name").value("서연"))
                 .andExpect(jsonPath("$[0].photoUrl", startsWith("https://")))
-                .andExpect(jsonPath("$[0].photoUrlExpiresAt").exists());
+                .andExpect(jsonPath("$[0].photoUrlExpiresAt").doesNotExist());
         as(AMY).perform(get("/v1/schedules/{id}/team/applications", id))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("SCHEDULE_OWNER_ONLY"));
@@ -550,9 +550,7 @@ class TeamScheduleControllerTest {
                         .value(CREATOR.id().toString()))
                 .andExpect(jsonPath("$.content[0].participantPreview[0].name").value("민지"))
                 .andExpect(
-                        jsonPath("$.content[0].participantPreview[0].photoUrl").doesNotExist())
-                .andExpect(jsonPath("$.content[0].participantPreview[0].photoUrlExpiresAt")
-                        .doesNotExist());
+                        jsonPath("$.content[0].participantPreview[0].photoUrl").doesNotExist());
         String body = as(AMY).perform(get("/v1/teams/{teamId}/schedules", team))
                 .andReturn()
                 .getResponse()
@@ -563,7 +561,7 @@ class TeamScheduleControllerTest {
                     || userId.equals(LEADER.id().toString());
             if (hasPhoto) {
                 assertThat(person.get("photoUrl").asText()).startsWith("https://");
-                assertThat(person.hasNonNull("photoUrlExpiresAt")).isTrue();
+                assertThat(person.has("photoUrlExpiresAt")).isFalse();
             } else {
                 assertThat(person.hasNonNull("photoUrl")).isFalse();
             }
@@ -817,7 +815,13 @@ class TeamScheduleControllerTest {
 
     private static UUID photoOf(InMemoryAssetRepository assets, UUID ownerId) {
         UUID id = UUID.randomUUID();
-        assets.save(Asset.pending(id, ownerId, AssetType.IMAGE, ownerId + "/" + id + ".jpg", "image/jpeg", 2048)
+        assets.save(Asset.pending(
+                        id,
+                        ownerId,
+                        AssetType.PROFILE_PHOTO,
+                        "public/" + ownerId + "/" + id + ".jpg",
+                        "image/jpeg",
+                        2048)
                 .markUploaded());
         return id;
     }

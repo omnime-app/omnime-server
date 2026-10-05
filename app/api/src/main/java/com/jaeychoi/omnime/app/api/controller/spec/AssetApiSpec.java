@@ -19,7 +19,9 @@ public interface AssetApiSpec {
 
     @Operation(
             summary = "업로드용 presigned URL 발급",
-            description = "타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다.")
+            description = "타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다."
+                    + " IMAGE는 비공개 버킷({userId}/…)에, PROFILE_PHOTO는 공개 버킷(public/{userId}/…)에 놓인다 —"
+                    + " 프로필 사진은 PROFILE_PHOTO로 올린다(PUT /v1/me/profile-photo는 그 objectKey만 받는다).")
     @ApiResponse(responseCode = "201", description = "발급 성공")
     @ApiResponse(responseCode = "400", description = "지원하지 않는 MIME 타입이거나 크기가 허용 범위를 벗어남")
     ResponseEntity<UploadUrlResponse> requestUploadUrl(Jwt accessToken, UploadUrlRequest request);

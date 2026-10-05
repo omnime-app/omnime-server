@@ -7,8 +7,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,20 +59,6 @@ class RedisAssetReadUrlCacheTest {
         if (REDIS.isRunning()) {
             REDIS.stop();
         }
-    }
-
-    /** 사람 목록의 사진 여럿을 한 번에 묻는다. 없는 키와 형식이 깨진 값은 빠질 뿐이다. */
-    @Test
-    void findsManyAtOnceLeavingOutMissingAndBrokenEntries() {
-        PresignedRead first = signed("?sig=1");
-        PresignedRead second = signed("?sig=2");
-        cache.putIfAbsent("user-1/a.jpg", first);
-        cache.putIfAbsent("user-2/b.jpg", second);
-        redis.opsForValue().set("asset-read-url:user-3/broken.jpg", "not-a-value");
-
-        assertThat(cache.findAll(List.of("user-1/a.jpg", "user-2/b.jpg", "user-3/broken.jpg", "user-4/none.jpg")))
-                .containsExactly(Map.entry("user-1/a.jpg", first), Map.entry("user-2/b.jpg", second));
-        assertThat(cache.findAll(List.of())).isEmpty();
     }
 
     @Test
