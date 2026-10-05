@@ -134,7 +134,8 @@ public class ListTeamSchedules {
                                     1 + counts.getOrDefault(schedule.id(), 0),
                                     owner ? pending.getOrDefault(schedule.id(), 0) : null,
                                     Reconfirm.of(requests),
-                                    names.get(schedule.userId())))
+                                    names.get(schedule.userId()),
+                                    team.handedOver()))
                             .stream();
                 })
                 .toList();

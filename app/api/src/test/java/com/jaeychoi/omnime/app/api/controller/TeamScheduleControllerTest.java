@@ -74,6 +74,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChangeNotices;
@@ -248,6 +249,7 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$.participantCount").value(1))
                 .andExpect(jsonPath("$.pendingApplicationCount").value(0))
                 .andExpect(jsonPath("$.creatorName").value("민지"))
+                .andExpect(jsonPath("$.handedOver").value(false))
                 .andExpect(jsonPath("$.reconfirm.series").value(false))
                 .andReturn()
                 .getResponse()
@@ -271,7 +273,33 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$.items[0].scheduleId").value(id))
                 .andExpect(jsonPath("$.items[0].kind").value("INVITE"))
                 .andExpect(jsonPath("$.items[0].team.name").value("디자인팀"))
-                .andExpect(jsonPath("$.items[0].creatorName").value("민지"));
+                .andExpect(jsonPath("$.items[0].creatorName").value("민지"))
+                .andExpect(jsonPath("$.items[0].handedOver").value(false));
+    }
+
+    @Test
+    void marksAScheduleHandedOverWhenItsCreatorLeftTheTeam() throws Exception {
+        String id = idOf(create(CREATOR, body("ALL", "\"PLAIN\"", null, null)));
+        answer(AMY, id, "JOIN");
+        answer(BEN, id, "JOIN");
+
+        new InMemoryTeamScheduleOwners(schedules, members, records)
+                .handOver(UUID.fromString(id), CREATOR.id(), AMY.id(), NOW);
+
+        as(BEN).perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].creatorName").value("현우"))
+                .andExpect(jsonPath("$.content[0].handedOver").value(true));
+        as(BEN).perform(get("/v1/schedules/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.team.handedOver").value(true));
+        as(BEN).perform(get("/v1/schedules"))
+                .andExpect(jsonPath("$.content[0].team.handedOver").value(true));
+        as(LEADER)
+                .perform(get("/v1/me/team-requests"))
+                .andExpect(jsonPath("$.items[0].scheduleId").value(id))
+                .andExpect(jsonPath("$.items[0].creatorName").value("현우"))
+                .andExpect(jsonPath("$.items[0].handedOver").value(true));
     }
 
     @Test
@@ -409,6 +437,7 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$.content[0].team.myPlace").value("PARTICIPANT"))
                 .andExpect(jsonPath("$.content[0].team.categoryType").value("TODO"))
                 .andExpect(jsonPath("$.content[0].team.reconfirm.series").value(false))
+                .andExpect(jsonPath("$.content[0].team.handedOver").value(false))
                 .andExpect(jsonPath("$.content[0].sharing.role").value("EDITOR"))
                 .andExpect(jsonPath("$.content[0].sharing.categoryType").value("TODO"));
         as(CREATOR)
@@ -426,7 +455,8 @@ class TeamScheduleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.team.myPlace").value("CREATOR"))
                 .andExpect(jsonPath("$.team.categoryType").value("TODO"))
-                .andExpect(jsonPath("$.team.pendingApplicationCount").value(0));
+                .andExpect(jsonPath("$.team.pendingApplicationCount").value(0))
+                .andExpect(jsonPath("$.team.handedOver").value(false));
         as(BEN).perform(get("/v1/schedules/{id}", id))
                 .andExpect(jsonPath("$.team.myPlace").value("INVITED"))
                 .andExpect(jsonPath("$.team.pendingApplicationCount").value(nullValue()));

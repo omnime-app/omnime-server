@@ -13885,6 +13885,9 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "handedOver" : {
+            "type" : "boolean"
+          },
           "kind" : {
             "type" : "string"
           },
@@ -15783,6 +15786,9 @@
           "color" : {
             "type" : "string"
           },
+          "handedOver" : {
+            "type" : "boolean"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -16871,6 +16877,9 @@
           "endAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "handedOver" : {
+            "type" : "boolean"
           },
           "id" : {
             "type" : "string",

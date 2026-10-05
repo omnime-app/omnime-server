@@ -294,6 +294,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      * @param participantCount 함께하는 사람 수(만든 사람 포함)
      * @param pendingApplicationCount 기다리는 참여 신청 수. 일정 주인에게만 있다
      * @param creatorName 일정 주인의 닉네임. 익명화된 사람이면 없다
+     * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 그때 {@code creatorName}은 넘겨받은 관리자다. 앱의 "만든 사람이
+     *     모임을 나가서 ‘…’ 님이 관리해요"
      * @param conflicts 겹치는 내 일정(수·가장 이른 것). 내가 답하는 줄(INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 참여 줄)에만
      *     있고 다른 줄은 null이다. 다시 묻기는 바뀐 지금 시간으로 센다
      */
@@ -313,6 +315,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             String categoryType,
             UUID creatorId,
             String creatorName,
+            boolean handedOver,
             String myPlace,
             int participantCount,
             Integer pendingApplicationCount,
@@ -337,6 +340,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     row.categoryType().name(),
                     schedule.userId(),
                     row.creatorName(),
+                    row.handedOver(),
                     row.myPlace().name(),
                     row.participantCount(),
                     row.pendingApplications(),
@@ -355,6 +359,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      *
      * @param kind {@code INVITE}(참여 요청) · {@code RECONFIRM}(다시 묻기)
      * @param occurrenceDate 다시 묻기가 반복 일정의 한 회차에 대한 것이면 그 회차의 원래 날짜
+     * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 그때 {@code creatorName}은 넘겨받은 관리자다
      * @param conflicts 겹치는 내 일정(수·가장 이른 것). 참여 요청은 그 일정 전부(반복이면 앞으로 92일까지의 회차), 다시 묻기는 바뀐
      *     지금 시간(회차 하나에 대한 것이면 그 회차)으로 센다
      */
@@ -373,6 +378,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             TeamRefResponse team,
             UUID creatorId,
             String creatorName,
+            boolean handedOver,
             ConflictSummaryResponse conflicts) {
 
         static MyTeamRequestResponse from(MyTeamRequest item, ConflictSummary conflicts) {
@@ -395,6 +401,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                             item.team().color()),
                     schedule.userId(),
                     item.creatorName(),
+                    item.handedOver(),
                     ConflictSummaryResponse.from(conflicts));
         }
     }

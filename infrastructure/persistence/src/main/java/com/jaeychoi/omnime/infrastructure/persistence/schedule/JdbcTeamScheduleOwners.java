@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,10 +27,11 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
     private final NamedParameterJdbcTemplate jdbc;
 
     @Override
-    public void handOver(UUID scheduleId, UUID from, UUID to) {
+    public void handOver(UUID scheduleId, UUID from, UUID to, Instant at) {
         MapSqlParameterSource params = new MapSqlParameterSource("scheduleId", scheduleId)
                 .addValue("from", from)
-                .addValue("to", to);
+                .addValue("to", to)
+                .addValue("at", at.atOffset(ZoneOffset.UTC));
         List<Integer> reminders = jdbc.queryForList(
                 """
                 SELECT minutes_before FROM schedule_member_reminders
@@ -41,7 +44,7 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
                 """
                 UPDATE schedules
                    SET user_id = :to, external_calendar_provider = NULL, external_calendar_event_id = NULL,
-                       external_calendar_imported = FALSE
+                       external_calendar_imported = FALSE, team_handed_over_at = :at
                  WHERE id = :scheduleId AND user_id = :from
                 """,
                 params);

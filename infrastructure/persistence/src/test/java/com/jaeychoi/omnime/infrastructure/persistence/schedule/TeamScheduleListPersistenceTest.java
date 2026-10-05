@@ -247,10 +247,11 @@ class TeamScheduleListPersistenceTest {
         Schedule saved = schedules.save(Schedule.create(creator, at(0)));
 
         records.attach(new ScheduleTeam(
-                saved.id(), creator, team, TeamAudience.SELECTED, false, null, TeamCategoryType.ITINERARY));
+                saved.id(), creator, team, TeamAudience.SELECTED, false, null, TeamCategoryType.ITINERARY, null));
 
         ScheduleTeam read = records.teamOf(saved.id()).orElseThrow();
         assertThat(read.categoryType()).isEqualTo(TeamCategoryType.ITINERARY);
+        assertThat(read.handedOver()).isFalse();
         assertThat(read.audience()).isEqualTo(TeamAudience.SELECTED);
         assertThat(records.ofTeam(team, TeamCategoryType.ITINERARY))
                 .extracting(ScheduleTeam::scheduleId)
@@ -360,7 +361,7 @@ class TeamScheduleListPersistenceTest {
 
     private Schedule teamSchedule(NewSchedule input, TeamAudience audience, boolean applyOpen, TeamCategoryType type) {
         Schedule saved = schedules.save(Schedule.create(creator, input));
-        records.attach(new ScheduleTeam(saved.id(), creator, team, audience, applyOpen, null, type));
+        records.attach(new ScheduleTeam(saved.id(), creator, team, audience, applyOpen, null, type, null));
         return saved;
     }
 

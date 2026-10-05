@@ -9,6 +9,7 @@ import static com.jaeychoi.omnime.domain.schedule.team.TeamScheduleWorld.STRANGE
 import static com.jaeychoi.omnime.domain.schedule.team.TeamScheduleWorld.TOMORROW;
 import static com.jaeychoi.omnime.domain.schedule.team.TeamScheduleWorld.meeting;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -29,6 +30,8 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.DetachedSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.HandoverCandidates;
 import com.jaeychoi.omnime.domain.schedule.team.handover.LeaveForecast;
 import com.jaeychoi.omnime.domain.schedule.team.handover.UpcomingSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.list.MyTeamRequest;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleRow;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
 
 /**
@@ -165,6 +168,8 @@ class TeamScheduleHandoverTest {
         world.records.save(TeamScheduleRequest.pending(review.id(), BEN, TeamRequestKind.RECONFIRM, null, NOW));
         world.records.skip(review.id(), BEN, LocalDate.parse("2026-10-05"));
 
+        assertThat(world.records.teamOf(review.id()).orElseThrow().handedOver()).isFalse();
+
         world.events.seen.clear();
         DetachedSchedules detached = world.detach.detach(world.team, CREATOR, Map.of(review.id(), BEN));
         world.teams.leave(world.team, CREATOR);
@@ -179,6 +184,8 @@ class TeamScheduleHandoverTest {
         assertThat(world.placeOf(BEN, review)).isEqualTo(MyPlace.CREATOR);
         assertThat(world.access.of(BEN, review.id()).isOwner()).isTrue();
         assertThat(world.records.teamOf(review.id()).orElseThrow().ownerId()).isEqualTo(BEN);
+        assertThat(world.records.teamOf(review.id()).orElseThrow().handedOverAt())
+                .isEqualTo(NOW);
         assertThat(world.requestsOf(BEN, review))
                 .filteredOn(request -> request.kind() == TeamRequestKind.RECONFIRM)
                 .extracting(TeamScheduleRequest::status)
@@ -223,6 +230,8 @@ class TeamScheduleHandoverTest {
         assertThat(detached.handedOver()).containsExactly(Map.entry(shared.id(), BEN));
         assertThat(detached.deleted()).containsExactly(alone.id());
         assertThat(world.schedules.findById(shared.id()).orElseThrow().userId()).isEqualTo(BEN);
+        assertThat(world.records.teamOf(shared.id()).orElseThrow().handedOverAt())
+                .isEqualTo(NOW);
     }
 
     @Test
@@ -238,8 +247,37 @@ class TeamScheduleHandoverTest {
 
         assertThat(world.schedules.findById(first.id()).orElseThrow().userId()).isEqualTo(BEN);
         assertThat(world.schedules.findById(second.id()).orElseThrow().userId()).isEqualTo(AMY);
+        assertThat(List.of(first, second)).allSatisfy(schedule -> assertThat(
+                        world.records.teamOf(schedule.id()).orElseThrow().handedOverAt())
+                .isEqualTo(NOW));
         assertThat(world.events.seen)
                 .containsExactlyInAnyOrder("manager " + first.id() + " " + BEN, "manager " + second.id() + " " + AMY);
+    }
+
+    @Test
+    void theHandedOverMarkReachesRowsBadgesAndRequestsOnlyForHandedOverSchedules() {
+        Schedule review = created(CREATOR, meeting(TOMORROW));
+        join(AMY, review);
+        join(BEN, review);
+        Schedule other = created(LEADER, meeting(TOMORROW));
+        join(AMY, other);
+        world.records.save(TeamScheduleRequest.pending(review.id(), AMY, TeamRequestKind.RECONFIRM, null, NOW));
+        world.records.save(TeamScheduleRequest.pending(other.id(), AMY, TeamRequestKind.RECONFIRM, null, NOW));
+
+        world.detach.detach(world.team, CREATOR, Map.of(review.id(), BEN));
+
+        List<Schedule> both = List.of(
+                world.schedules.findById(review.id()).orElseThrow(),
+                world.schedules.findById(other.id()).orElseThrow());
+        assertThat(world.list.rowsOf(AMY, both))
+                .extracting(row -> row.schedule().id(), TeamScheduleRow::creatorName, TeamScheduleRow::handedOver)
+                .containsExactly(tuple(review.id(), "서연", true), tuple(other.id(), "모임장", false));
+        Map<UUID, TeamBadge> badges = new TeamScheduleBadges(world.records, world.teams).badgesOf(AMY, both);
+        assertThat(badges.get(review.id()).handedOver()).isTrue();
+        assertThat(badges.get(other.id()).handedOver()).isFalse();
+        assertThat(world.requests.list(AMY))
+                .extracting(item -> item.schedule().id(), MyTeamRequest::creatorName, MyTeamRequest::handedOver)
+                .containsExactlyInAnyOrder(tuple(review.id(), "서연", true), tuple(other.id(), "모임장", false));
     }
 
     @Test
@@ -280,6 +318,9 @@ class TeamScheduleHandoverTest {
                 .as("the opt-out marker is forgotten")
                 .isEmpty();
         assertThat(world.events.seen).isEmpty();
+        assertThat(world.records.teamOf(upcoming.id()).orElseThrow().handedOver())
+                .as("leaving someone else's schedule hands nothing over")
+                .isFalse();
     }
 
     @Test

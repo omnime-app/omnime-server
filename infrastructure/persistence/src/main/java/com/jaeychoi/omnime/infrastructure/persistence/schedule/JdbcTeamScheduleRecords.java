@@ -40,7 +40,8 @@ import lombok.RequiredArgsConstructor;
 final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
 
     private static final String TEAM_COLUMNS =
-            "SELECT id, user_id, team_id, team_audience, team_apply_open, team_hidden_at, team_category_type FROM schedules";
+            "SELECT id, user_id, team_id, team_audience, team_apply_open, team_hidden_at, team_category_type,"
+                    + " team_handed_over_at FROM schedules";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -348,7 +349,8 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                     UPDATE schedules AS tail
                        SET team_id = source.team_id, team_audience = source.team_audience,
                            team_apply_open = source.team_apply_open, team_hidden_at = source.team_hidden_at,
-                           team_category_type = source.team_category_type
+                           team_category_type = source.team_category_type,
+                           team_handed_over_at = source.team_handed_over_at
                       FROM schedules AS source
                      WHERE tail.id = :to AND source.id = :from AND source.team_id IS NOT NULL
                     """,
@@ -428,6 +430,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
 
     private static ScheduleTeam team(ResultSet rs) throws SQLException {
         OffsetDateTime hiddenAt = rs.getObject("team_hidden_at", OffsetDateTime.class);
+        OffsetDateTime handedOverAt = rs.getObject("team_handed_over_at", OffsetDateTime.class);
         return new ScheduleTeam(
                 rs.getObject("id", UUID.class),
                 rs.getObject("user_id", UUID.class),
@@ -435,7 +438,8 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 TeamAudience.valueOf(rs.getString("team_audience")),
                 rs.getBoolean("team_apply_open"),
                 hiddenAt == null ? null : hiddenAt.toInstant(),
-                TeamCategoryType.valueOf(rs.getString("team_category_type")));
+                TeamCategoryType.valueOf(rs.getString("team_category_type")),
+                handedOverAt == null ? null : handedOverAt.toInstant());
     }
 
     private static TeamScheduleRequest request(ResultSet rs) throws SQLException {

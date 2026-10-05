@@ -68,7 +68,12 @@ public class ListMyTeamRequests {
                     ScheduleTeam team = found.get(request.scheduleId());
                     TeamCard card = cards.getOrDefault(team.teamId(), new TeamCard(team.teamId(), null, null));
                     return new MyTeamRequest(
-                            request, schedule, card, team.categoryType(), names.get(schedule.userId()));
+                            request,
+                            schedule,
+                            card,
+                            team.categoryType(),
+                            names.get(schedule.userId()),
+                            team.handedOver());
                 })
                 .sorted(Comparator.comparing((MyTeamRequest item) ->
                                 item.schedule().startAt().toInstant())

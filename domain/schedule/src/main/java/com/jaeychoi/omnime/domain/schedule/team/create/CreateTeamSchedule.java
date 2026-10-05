@@ -107,7 +107,7 @@ public class CreateTeamSchedule {
 
         Schedule drafted = Schedule.create(userId, withoutPersonalFields(input.schedule()));
         Schedule created = schedules.save(type == TeamCategoryType.ITINERARY ? drafted.asItinerary() : drafted);
-        ScheduleTeam team = new ScheduleTeam(created.id(), userId, teamId, audience, applyOpen, null, type);
+        ScheduleTeam team = new ScheduleTeam(created.id(), userId, teamId, audience, applyOpen, null, type, null);
         records.attach(team);
         Instant now = clock.instant();
         if (wholeTeam) {
