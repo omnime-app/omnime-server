@@ -408,9 +408,7 @@ public class TeamController implements TeamApiSpec {
                     mine.teams().stream()
                             .map(detail -> TeamSummaryResponse.from(detail, lookups))
                             .toList(),
-                    mine.requests().stream()
-                            .map(pending -> MyJoinRequestResponse.from(pending, lookups))
-                            .toList(),
+                    MyJoinRequestResponse.of(mine.requests(), lookups),
                     new TeamLimitsResponse(mine.maxTeams(), mine.used()));
         }
     }
@@ -484,26 +482,71 @@ public class TeamController implements TeamApiSpec {
         }
     }
 
-    /** 내가 남긴 가입 신청 하나. 취소는 {@code DELETE /v1/team-join-requests/{requestId}}. */
+    /**
+     * 내가 남긴 가입 신청 하나. 모임 정보는 초대 미리보기({@code POST /v1/team-invites/resolve})와 같은 뜻이다. 취소는
+     * {@code DELETE /v1/team-join-requests/{requestId}}.
+     *
+     * @param description 모임 소개. 없으면 비어 있다
+     * @param ownerName 모임장의 닉네임. 익명화된 사람이면 비어 있다
+     * @param ownerPhotoUrl 모임장의 프로필 사진 만료 주소({@code ownerPhotoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param memberCount 멤버 수(모임장 포함). 가입 신청은 세지 않는다
+     * @param endsAt 모임이 끝나는 때. 정하지 않았으면 비어 있다
+     * @param upcomingCount 멤버 모두에게 보낸 앞으로 일정 수(고른 멤버에게만 보낸 일정·숨긴 일정 제외, "앞으로"는 모임 일정 목록과 같은
+     *     뜻). 수만 싣는다 — 제목·장소·시각은 멤버가 되어야 본다
+     * @param createdAt 신청한 때
+     */
     public record MyJoinRequestResponse(
             UUID requestId,
             UUID teamId,
             String name,
+            String description,
             String imageUrl,
             OffsetDateTime imageUrlExpiresAt,
             String color,
+            String ownerName,
+            String ownerPhotoUrl,
+            OffsetDateTime ownerPhotoUrlExpiresAt,
+            int memberCount,
+            OffsetDateTime endsAt,
+            int upcomingCount,
             OffsetDateTime createdAt) {
 
-        static MyJoinRequestResponse from(PendingTeamJoin pending, TeamLookups lookups) {
-            Team team = pending.team();
+        /** 모임장 이름·사진은 신청 수와 상관없이 한 번에 묻는다. */
+        static List<MyJoinRequestResponse> of(List<PendingTeamJoin> pending, TeamLookups lookups) {
+            if (pending.isEmpty()) {
+                return List.of();
+            }
+            List<UUID> owners = pending.stream()
+                    .map(join -> join.team().ownerId())
+                    .distinct()
+                    .toList();
+            Map<UUID, String> names = lookups.namesOf(owners);
+            Map<UUID, AssetReadUrl> photos = lookups.photosOf(owners);
+            return pending.stream()
+                    .map(join -> from(join, lookups, names, photos))
+                    .toList();
+        }
+
+        private static MyJoinRequestResponse from(
+                PendingTeamJoin pending, TeamLookups lookups, Map<UUID, String> names, Map<UUID, AssetReadUrl> photos) {
+            Team team = pending.team().team();
+            UUID ownerId = pending.team().ownerId();
             Optional<AssetReadUrl> image = lookups.imageOf(team.imageAssetId());
+            PersonPhoto ownerPhoto = PersonPhoto.of(photos, ownerId);
             return new MyJoinRequestResponse(
                     pending.request().id(),
                     team.id(),
                     team.name(),
+                    team.description(),
                     image.map(url -> url.url().toString()).orElse(null),
                     image.map(url -> utc(url.expiresAt())).orElse(null),
                     team.color(),
+                    names.get(ownerId),
+                    ownerPhoto.url(),
+                    ownerPhoto.expiresAt(),
+                    pending.team().memberCount(),
+                    utc(team.endsAt()),
+                    pending.upcomingCount(),
                     utc(pending.request().createdAt()));
         }
     }

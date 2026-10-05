@@ -12537,7 +12537,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "ownerName": "string",
   "ownerPhotoUrl": "string",
   "ownerPhotoUrlExpiresAt": "string(date-time)",
-  "teamId": "string(uuid)"
+  "teamId": "string(uuid)",
+  "upcomingCount": "integer(int32)"
 }
 ```
 응답 400 (token과 code를 둘 다 보냈거나 둘 다 비움):
@@ -12555,7 +12556,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "ownerName": "string",
   "ownerPhotoUrl": "string",
   "ownerPhotoUrlExpiresAt": "string(date-time)",
-  "teamId": "string(uuid)"
+  "teamId": "string(uuid)",
+  "upcomingCount": "integer(int32)"
 }
 ```
 응답 404 (그런 토큰·코드가 없음 — 새 초대로 바뀐 옛 토큰·코드도 (code TEAM_INVITE_NOT_FOUND)):
@@ -12573,7 +12575,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "ownerName": "string",
   "ownerPhotoUrl": "string",
   "ownerPhotoUrlExpiresAt": "string(date-time)",
-  "teamId": "string(uuid)"
+  "teamId": "string(uuid)",
+  "upcomingCount": "integer(int32)"
 }
 ```
 응답 429 (코드를 너무 많이 틀림 (code TEAM_INVITE_CODE_ATTEMPTS)):
@@ -12591,7 +12594,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "ownerName": "string",
   "ownerPhotoUrl": "string",
   "ownerPhotoUrlExpiresAt": "string(date-time)",
-  "teamId": "string(uuid)"
+  "teamId": "string(uuid)",
+  "upcomingCount": "integer(int32)"
 }
 ```
 
@@ -12625,11 +12629,18 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     {
       "color": "...",
       "createdAt": "...",
+      "description": "...",
+      "endsAt": "...",
       "imageUrl": "...",
       "imageUrlExpiresAt": "...",
+      "memberCount": "...",
       "name": "...",
+      "ownerName": "...",
+      "ownerPhotoUrl": "...",
+      "ownerPhotoUrlExpiresAt": "...",
       "requestId": "...",
-      "teamId": "..."
+      "teamId": "...",
+      "upcomingCount": "..."
     }
   ],
   "teams": [

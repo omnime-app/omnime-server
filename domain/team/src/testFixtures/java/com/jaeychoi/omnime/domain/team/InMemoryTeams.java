@@ -86,6 +86,16 @@ public final class InMemoryTeams implements Teams {
     }
 
     @Override
+    public synchronized List<TeamOverview> overviewsOf(Collection<UUID> teamIds) {
+        return teamIds.stream()
+                .distinct()
+                .filter(teams::containsKey)
+                .map(View::new)
+                .map(view -> new TeamOverview(view.team(), view.ownerId(), view.memberCount()))
+                .toList();
+    }
+
+    @Override
     public synchronized <T> T lockedUser(UUID userId, Function<LockedUser, T> work) {
         return transaction(() -> work.apply(new LockedUser() {
             @Override

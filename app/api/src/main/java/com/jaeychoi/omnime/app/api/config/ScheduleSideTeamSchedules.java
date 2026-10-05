@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules
 import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.LeaveForecast;
+import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.MyTeamGlance;
 import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
@@ -29,7 +30,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 모임 쪽 창구 {@link TeamSchedules}를 일정 쪽 유스케이스로 채운다 — 두 도메인은 서로를 모르므로 값만 옮겨 적는다. 규칙은 일정 쪽에
  * 있다: 앞으로 일정의 뜻({@link FindUpcomingTeamSchedules}), 떠나는 사람의 일정 정리({@link DetachFromTeamSchedules}), 숨김·완전
- * 삭제({@link HideTeamSchedules}), 기념일에 넣기({@link IncludeInTeamAnniversaries}), 모임 목록의 일정 요약({@link GlanceMyTeamSchedules}).
+ * 삭제({@link HideTeamSchedules}), 기념일에 넣기({@link IncludeInTeamAnniversaries}), 모임 목록의 일정 요약({@link GlanceMyTeamSchedules}), 멤버가 아닌 사람에게 알리는 앞으로 일정 수
+ * ({@link CountOpenUpcomingTeamSchedules}).
  */
 @RequiredArgsConstructor
 final class ScheduleSideTeamSchedules implements TeamSchedules {
@@ -39,6 +41,7 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
     private final HideTeamSchedules hiding;
     private final IncludeInTeamAnniversaries anniversaries;
     private final GlanceMyTeamSchedules glances;
+    private final CountOpenUpcomingTeamSchedules openUpcoming;
 
     @Override
     public List<UpcomingTeamSchedule> upcomingOf(UUID teamId) {
@@ -82,6 +85,11 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
         Map<UUID, TeamScheduleGlance> found = new HashMap<>();
         glances.of(userId, teamIds).forEach((teamId, glance) -> found.put(teamId, glanceOf(glance)));
         return found;
+    }
+
+    @Override
+    public Map<UUID, Integer> openUpcomingCountsOf(Set<UUID> teamIds) {
+        return openUpcoming.of(teamIds);
     }
 
     private static TeamScheduleGlance glanceOf(MyTeamGlance glance) {

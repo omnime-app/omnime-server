@@ -1,14 +1,18 @@
 package com.jaeychoi.omnime.domain.schedule.team;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
@@ -68,6 +72,21 @@ public final class InMemoryTeamScheduleQueries implements TeamScheduleQueries {
                 .filter(schedule -> notOver(schedule, anchor))
                 .map(Schedule::id)
                 .toList();
+    }
+
+    @Override
+    public Map<UUID, Integer> openUpcomingCountsIn(Collection<UUID> teamIds, OffsetDateTime anchor) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        records.allTeams().stream()
+                .filter(team -> teamIds.contains(team.teamId()) && !team.isHidden())
+                .filter(team -> team.audience() == TeamAudience.ALL)
+                .filter(team -> schedules
+                        .findById(team.scheduleId())
+                        .filter(schedule -> schedule.status() != ScheduleStatus.CANCELLED)
+                        .filter(schedule -> notOver(schedule, anchor))
+                        .isPresent())
+                .forEach(team -> counts.merge(team.teamId(), 1, Integer::sum));
+        return counts;
     }
 
     @Override

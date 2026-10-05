@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
+import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.MyPlace;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
@@ -42,6 +43,7 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules
 import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
+import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
@@ -133,7 +135,8 @@ class TeamScheduleHandoverFlowTest {
             new HideTeamSchedules(records, clock),
             anniversaries,
             new GlanceMyTeamSchedules(
-                    records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, clock));
+                    records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, clock),
+            new CountOpenUpcomingTeamSchedules(new InMemoryTeamScheduleQueries(schedules, members, records), clock));
 
     private final TeamAllowances allowances = userId -> new TeamAllowance(5, 10);
     private final RecordingTeamEvents teamEvents = new RecordingTeamEvents();

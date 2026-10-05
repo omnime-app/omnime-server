@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.team;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -44,6 +45,7 @@ import com.jaeychoi.omnime.domain.team.TeamDraft;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamFixtures;
 import com.jaeychoi.omnime.domain.team.TeamMember;
+import com.jaeychoi.omnime.domain.team.TeamOverview;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.TeamState;
 import com.jaeychoi.omnime.domain.team.TeamStatus;
@@ -345,6 +347,28 @@ class JdbcTeamsTest {
         assertThat(teams.pendingRequestsBy(member)).singleElement().satisfies(request -> assertThat(request.id())
                 .isEqualTo(requested.requestId()));
         assertThat(teams.teamCountOf(member)).isEqualTo(2);
+    }
+
+    /** 여러 모임의 모습(모임·모임장·멤버 수)을 한 번에 읽고, 없는 모임은 빠진다. */
+    @Test
+    void readsOverviewsOfSeveralTeamsAtOnceAndSkipsMissingOnes() {
+        UUID member = user();
+        CreatedTeam open = create(free()).create(owner, TeamFixtures.draft(JoinPolicy.AUTO));
+        UUID otherOwner = user();
+        CreatedTeam quiet = create(free()).create(otherOwner, TeamFixtures.draft(JoinPolicy.APPROVAL));
+        new JoinTeam(teams, free(), TeamFixtures.DIGEST, new InMemoryInviteCodeAttempts(10), TeamEvents.NONE, clock)
+                .join(member, InviteKey.token(open.invite().token()));
+
+        assertThat(teams.overviewsOf(List.of(open.team().id(), quiet.team().id(), UUID.randomUUID())))
+                .extracting(
+                        overview -> overview.team().id(),
+                        overview -> overview.team().name(),
+                        TeamOverview::ownerId,
+                        TeamOverview::memberCount)
+                .containsExactlyInAnyOrder(
+                        tuple(open.team().id(), open.team().name(), owner, 2),
+                        tuple(quiet.team().id(), quiet.team().name(), otherOwner, 1));
+        assertThat(teams.overviewsOf(List.of())).isEmpty();
     }
 
     /**
