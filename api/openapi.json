@@ -4502,7 +4502,7 @@
     },
     "/v1/me/automation-settings" : {
       "get" : {
-        "description" : "입력 소스별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode MANUAL, 재정의 없음)으로 만들어 돌려준다.\n메신저 연동의 반영 방식은 여기 없다 — 연동이 모임에 붙으며 연동마다 automationMode를 든다(GET /v1/integrations, PATCH /v1/teams/{teamId}/integrations/{id}). 최소 신뢰도는 연동한 사람의 이 값을 쓴다.\nAUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). 새 일정은 AI가 읽은 성격의 종류가 꼭 하나일 때만 그 종류로 넣고, 없거나 여럿이면 묻는다(reviewReason CATEGORY_UNCLEAR). 변경이 대상의 모양 때문에 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복 계열에 날짜 못 박기, 회차 겹침, 기념일에 시각) 묻는다(reviewReason CHANGE_UNCLEAR). MANUAL은 전부 확인이다.",
+        "description" : "입력 소스별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode MANUAL, 재정의 없음)으로 만들어 돌려준다.\n메신저 연동은 여기 설정을 따르지 않는다 — 연동은 모임에 붙고, 모임 연동에서 찾은 일정은 언제나 모임의 AI가 찾은 일정으로 올라와 멤버가 확인해 만든다.\nAUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). 새 일정은 AI가 읽은 성격의 종류가 꼭 하나일 때만 그 종류로 넣고, 없거나 여럿이면 묻는다(reviewReason CATEGORY_UNCLEAR). 변경이 대상의 모양 때문에 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복 계열에 날짜 못 박기, 회차 겹침, 기념일에 시각) 묻는다(reviewReason CHANGE_UNCLEAR). MANUAL은 전부 확인이다.",
         "operationId" : "get_6",
         "responses" : {
           "200" : {
@@ -9347,7 +9347,7 @@
     },
     "/v1/teams/{teamId}/integrations" : {
       "get" : {
-        "description" : "멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 멤버에게는 automationMode가 비어 있다. 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).",
+        "description" : "멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).",
         "operationId" : "list_10",
         "parameters" : [ {
           "in" : "path",
@@ -9417,71 +9417,6 @@
           }
         },
         "summary" : "연동 해제",
-        "tags" : [ "TeamIntegration" ]
-      },
-      "patch" : {
-        "description" : "모임장만. AUTOMATIC이면 연동한 사람의 최소 신뢰도를 넘은 새 일정을 모임 일정으로 바로 만들고(만든 사람 = 연동한 모임장, 함께할 멤버 = 모든 멤버) 참여를 요청한다. 애매한 일정은 AI가 찾은 일정에 남는다. MANUAL은 전부 AI가 찾은 일정에 올린다.",
-        "operationId" : "change",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "teamId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/ChangeIntegrationRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
-                }
-              }
-            },
-            "description" : "변경 성공"
-          },
-          "403" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
-                }
-              }
-            },
-            "description" : "모임장이 아니다. code=TEAM_OWNER_ONLY"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
-                }
-              }
-            },
-            "description" : "보이지 않는 모임이거나 이 모임의 연동이 아니다"
-          }
-        },
-        "summary" : "반영 방식 바꾸기",
         "tags" : [ "TeamIntegration" ]
       }
     },
@@ -11699,16 +11634,6 @@
           }
         },
         "required" : [ "categoryType" ]
-      },
-      "ChangeIntegrationRequest" : {
-        "type" : "object",
-        "properties" : {
-          "automationMode" : {
-            "type" : "string",
-            "enum" : [ "AUTOMATIC", "MANUAL" ]
-          }
-        },
-        "required" : [ "automationMode" ]
       },
       "ChangeMemberRoleRequest" : {
         "type" : "object",
@@ -17012,10 +16937,6 @@
         "properties" : {
           "accountLabel" : {
             "type" : "string"
-          },
-          "automationMode" : {
-            "type" : "string",
-            "enum" : [ "AUTOMATIC", "MANUAL" ]
           },
           "connectedAt" : {
             "type" : "string",

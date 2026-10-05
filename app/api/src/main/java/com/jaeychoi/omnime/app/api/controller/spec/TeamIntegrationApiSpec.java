@@ -7,7 +7,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.IntegrationController.AuthorizationResponse;
-import com.jaeychoi.omnime.app.api.controller.TeamIntegrationController.ChangeIntegrationRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamIntegrationController.IntegrationRoomResponse;
 import com.jaeychoi.omnime.app.api.controller.TeamIntegrationController.RoomSelectionRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamIntegrationController.TeamIntegrationsResponse;
@@ -22,8 +21,8 @@ public interface TeamIntegrationApiSpec {
 
     @Operation(
             summary = "이 모임의 연동",
-            description = "멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 멤버에게는 automationMode가 비어 있다."
-                    + " 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).")
+            description = "멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 끝난 모임은 연동이 해제돼 빈 목록이다."
+                    + " 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "보이지 않는 모임. code=TEAM_NOT_FOUND")
     TeamIntegrationsResponse list(Jwt accessToken, UUID teamId);
@@ -42,15 +41,6 @@ public interface TeamIntegrationApiSpec {
     @ApiResponse(responseCode = "409", description = "아직 연결할 수 없는 provider")
     @ApiResponse(responseCode = "410", description = "진행 중이 아닌 모임. code=TEAM_ENDED")
     AuthorizationResponse startAuthorization(Jwt accessToken, UUID teamId, String providerKey);
-
-    @Operation(
-            summary = "반영 방식 바꾸기",
-            description = "모임장만. AUTOMATIC이면 연동한 사람의 최소 신뢰도를 넘은 새 일정을 모임 일정으로 바로 만들고(만든 사람 = 연동한 모임장,"
-                    + " 함께할 멤버 = 모든 멤버) 참여를 요청한다. 애매한 일정은 AI가 찾은 일정에 남는다. MANUAL은 전부 AI가 찾은 일정에 올린다.")
-    @ApiResponse(responseCode = "200", description = "변경 성공")
-    @ApiResponse(responseCode = "403", description = "모임장이 아니다. code=TEAM_OWNER_ONLY")
-    @ApiResponse(responseCode = "404", description = "보이지 않는 모임이거나 이 모임의 연동이 아니다")
-    TeamIntegrationResponse change(Jwt accessToken, UUID teamId, UUID id, ChangeIntegrationRequest request);
 
     @Operation(summary = "액세스 토큰 갱신", description = "모임장만. 리프레시 토큰이 거절되면 NEEDS_RECONSENT로 남기고 409를 준다.")
     @ApiResponse(responseCode = "200", description = "갱신 성공 또는 이미 신선함")

@@ -50,7 +50,7 @@ public class ProposalOriginLookup implements ProposalRequestLookup {
     }
 
     /**
-     * 잡을 찾지 못한 모임 제안(자동 반영은 잡이 제안을 가리키기 전이다 · 연동이 해제돼 잡이 지워졌다)은 제안에 남긴 사본으로 출처를
+     * 잡을 찾지 못한 모임 제안(연동이 해제돼 잡이 지워졌다)은 제안에 남긴 사본으로 출처를
      * 적는다 — 메신저·방 id·방 이름. 메시지 id는 잡에만 있어 비운다.
      */
     private static Optional<ScheduleOrigin> teamCopyOf(ScheduleProposal proposal) {

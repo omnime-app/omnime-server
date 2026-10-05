@@ -23,7 +23,7 @@ public interface IntegrationTeams {
     /** 잠그지 않고, 이 사람이 진행 중인 모임의 모임장인지 본다. 인가를 시작할 때 제공자 화면에 들어가기 전에 멈추게 한다. */
     IntegrationTeam requireActiveOwner(UUID userId, UUID teamId);
 
-    /** 잠그지 않고, 이 사람에게 보이는 모임의 모임장인지 본다(삭제 대기 포함). 방·반영 방식·해제가 쓴다. */
+    /** 잠그지 않고, 이 사람에게 보이는 모임의 모임장인지 본다(삭제 대기 포함). 방·새로고침·해제가 쓴다. */
     IntegrationTeam requireOwner(UUID userId, UUID teamId);
 
     /** 잠그지 않고, 이 사람에게 보이는 모임인지 본다. 멤버도 연동을 볼 수 있다. */

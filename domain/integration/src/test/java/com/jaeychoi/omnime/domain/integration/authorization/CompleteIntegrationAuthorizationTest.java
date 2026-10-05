@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationAutomationMode;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
@@ -312,7 +311,6 @@ class CompleteIntegrationAuthorizationTest {
         IntegrationConnection connection = complete.complete(WEBEX, "code-1", "state-1");
 
         assertThat(connection.teamId()).isEqualTo(IntegrationFixture.TEAM_ID);
-        assertThat(connection.automationMode()).isEqualTo(IntegrationAutomationMode.MANUAL);
         assertThat(teams.lockedWork).isEqualTo(1);
     }
 

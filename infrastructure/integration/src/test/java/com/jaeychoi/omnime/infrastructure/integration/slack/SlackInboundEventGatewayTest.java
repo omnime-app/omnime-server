@@ -440,7 +440,6 @@ class SlackInboundEventGatewayTest {
                 null,
                 NOW,
                 null,
-                null,
                 null);
     }
 

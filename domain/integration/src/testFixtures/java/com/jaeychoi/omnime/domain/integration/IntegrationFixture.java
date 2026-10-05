@@ -94,7 +94,6 @@ public final class IntegrationFixture {
                 connection.accessTokenExpiresAt(),
                 connection.refreshTokenExpiresAt(),
                 connection.connectedAt(),
-                connection.automationMode(),
                 at,
                 reason);
     }

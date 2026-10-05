@@ -5683,7 +5683,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 인증: 필요 (Bearer)
 
 입력 소스별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode MANUAL, 재정의 없음)으로 만들어 돌려준다.
-메신저 연동의 반영 방식은 여기 없다 — 연동이 모임에 붙으며 연동마다 automationMode를 든다(GET /v1/integrations, PATCH /v1/teams/{teamId}/integrations/{id}). 최소 신뢰도는 연동한 사람의 이 값을 쓴다.
+메신저 연동은 여기 설정을 따르지 않는다 — 연동은 모임에 붙고, 모임 연동에서 찾은 일정은 언제나 모임의 AI가 찾은 일정으로 올라와 멤버가 확인해 만든다.
 AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). 새 일정은 AI가 읽은 성격의 종류가 꼭 하나일 때만 그 종류로 넣고, 없거나 여럿이면 묻는다(reviewReason CATEGORY_UNCLEAR). 변경이 대상의 모양 때문에 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복 계열에 날짜 못 박기, 회차 겹침, 기념일에 시각) 묻는다(reviewReason CHANGE_UNCLEAR). MANUAL은 전부 확인이다.
 
 응답 200 (조회 성공):
@@ -13851,7 +13851,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 이 모임의 연동
 인증: 필요 (Bearer)
 
-멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 멤버에게는 automationMode가 비어 있다. 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).
+멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -13862,7 +13862,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "connections": [
     {
       "accountLabel": "...",
-      "automationMode": "...",
       "connectedAt": "...",
       "connectedBy": "...",
       "id": "...",
@@ -13882,7 +13881,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "connections": [
     {
       "accountLabel": "...",
-      "automationMode": "...",
       "connectedAt": "...",
       "connectedBy": "...",
       "id": "...",
@@ -13894,90 +13892,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   ],
   "ownerName": "string",
   "paused": "boolean"
-}
-```
-
-## PATCH /v1/teams/{teamId}/integrations/{id}
-반영 방식 바꾸기
-인증: 필요 (Bearer)
-
-모임장만. AUTOMATIC이면 연동한 사람의 최소 신뢰도를 넘은 새 일정을 모임 일정으로 바로 만들고(만든 사람 = 연동한 모임장, 함께할 멤버 = 모든 멤버) 참여를 요청한다. 애매한 일정은 AI가 찾은 일정에 남는다. MANUAL은 전부 AI가 찾은 일정에 올린다.
-
-파라미터:
-- `teamId` (path, 필수): string(uuid)
-- `id` (path, 필수): string(uuid)
-
-요청 본문:
-```json
-{
-  "automationMode": "AUTOMATIC | MANUAL"
-}
-```
-
-응답 200 (변경 성공):
-```json
-{
-  "accountLabel": "string",
-  "automationMode": "AUTOMATIC | MANUAL",
-  "connectedAt": "string(date-time)",
-  "connectedBy": {
-    "name": "string",
-    "userId": "string(uuid)"
-  },
-  "id": "string(uuid)",
-  "paused": "boolean",
-  "providerKey": "string",
-  "rooms": [
-    {
-      "externalRoomId": "...",
-      "name": "..."
-    }
-  ],
-  "status": "CONNECTED | NEEDS_RECONSENT"
-}
-```
-응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
-```json
-{
-  "accountLabel": "string",
-  "automationMode": "AUTOMATIC | MANUAL",
-  "connectedAt": "string(date-time)",
-  "connectedBy": {
-    "name": "string",
-    "userId": "string(uuid)"
-  },
-  "id": "string(uuid)",
-  "paused": "boolean",
-  "providerKey": "string",
-  "rooms": [
-    {
-      "externalRoomId": "...",
-      "name": "..."
-    }
-  ],
-  "status": "CONNECTED | NEEDS_RECONSENT"
-}
-```
-응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
-```json
-{
-  "accountLabel": "string",
-  "automationMode": "AUTOMATIC | MANUAL",
-  "connectedAt": "string(date-time)",
-  "connectedBy": {
-    "name": "string",
-    "userId": "string(uuid)"
-  },
-  "id": "string(uuid)",
-  "paused": "boolean",
-  "providerKey": "string",
-  "rooms": [
-    {
-      "externalRoomId": "...",
-      "name": "..."
-    }
-  ],
-  "status": "CONNECTED | NEEDS_RECONSENT"
 }
 ```
 
@@ -14009,7 +13923,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 ```json
 {
   "accountLabel": "string",
-  "automationMode": "AUTOMATIC | MANUAL",
   "connectedAt": "string(date-time)",
   "connectedBy": {
     "name": "string",
@@ -14031,7 +13944,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 ```json
 {
   "accountLabel": "string",
-  "automationMode": "AUTOMATIC | MANUAL",
   "connectedAt": "string(date-time)",
   "connectedBy": {
     "name": "string",
@@ -14053,7 +13965,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 ```json
 {
   "accountLabel": "string",
-  "automationMode": "AUTOMATIC | MANUAL",
   "connectedAt": "string(date-time)",
   "connectedBy": {
     "name": "string",
@@ -14075,7 +13986,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 ```json
 {
   "accountLabel": "string",
-  "automationMode": "AUTOMATIC | MANUAL",
   "connectedAt": "string(date-time)",
   "connectedBy": {
     "name": "string",
@@ -14097,7 +14007,6 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 ```json
 {
   "accountLabel": "string",
-  "automationMode": "AUTOMATIC | MANUAL",
   "connectedAt": "string(date-time)",
   "connectedBy": {
     "name": "string",
@@ -14638,7 +14547,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -14685,7 +14593,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -14732,7 +14639,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -14779,7 +14685,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -14826,7 +14731,6 @@ AI가 찾은 일정
     {
       "name": "...",
       "photoUrl": "...",
-      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],

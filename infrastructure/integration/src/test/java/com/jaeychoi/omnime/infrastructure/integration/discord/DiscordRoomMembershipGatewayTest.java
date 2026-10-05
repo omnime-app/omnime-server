@@ -133,7 +133,6 @@ class DiscordRoomMembershipGatewayTest {
                 null,
                 Instant.EPOCH,
                 null,
-                null,
                 null);
     }
 }

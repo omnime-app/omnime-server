@@ -6,7 +6,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -59,7 +58,7 @@ import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
  * <ul>
  *   <li>모임 연동의 방 메시지 → 받는 연동 저장 → 해석 잡(모임) → <b>모임 제안 한 줄</b> → 멤버 모두에게 "모임" 알림
  *   <li>멤버 둘이 동시에 "모임 일정으로" → 모임 일정 하나·한 명은 409
- *   <li>자동 모드 → 모임 일정이 바로 만들어진다(만든 사람 = 연동한 모임장)
+ *   <li>모임장의 개인 자동화가 "모두 자동"이고 확신이 높아도 모임 일정을 저절로 만들지 않는다 — 대기 제안과 알림뿐이다
  *   <li>모임장 넘기기 → 해제 요청 → 커밋 뒤 제공자 해제·줄 지움
  * </ul>
  *
@@ -200,39 +199,51 @@ class TeamIntegrationE2ETest {
         assertThat(json.readTree(late.getBody()).get("code").asText()).isEqualTo("PROPOSAL_ALREADY_HANDLED");
     }
 
+    /**
+     * 모임 연동은 모임 일정을 저절로 만들지 않는다(2026-10-05 사용자 결정). 연동한 모임장의 개인 자동화가 "모두 자동"이고 AI 확신이
+     * 0.95여도 찾은 일정은 대기 제안으로 올라오고 멤버에게 알림이 간다. 반영 방식을 바꾸던 길은 없다.
+     */
     @Test
-    void automaticModeCreatesTheTeamScheduleRightAwayAsTheConnector() throws Exception {
+    void aConfidentFindingStaysPendingEvenWhenTheConnectorAutomatesEverything() throws Exception {
         IntegrationConnection connection = connect("T1:U1");
+        assertThat(patch(
+                                owner,
+                                "/v1/me/automation-settings",
+                                "{\"defaultMode\":\"AUTOMATIC\",\"sourceOverrides\":{\"SLACK\":\"AUTOMATIC\"}}")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
         assertThat(patch(
                                 owner,
                                 "/v1/teams/" + team + "/integrations/" + connection.id(),
                                 "{\"automationMode\":\"AUTOMATIC\"}")
                         .getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(patch(
-                                member,
-                                "/v1/teams/" + team + "/integrations/" + connection.id(),
-                                "{\"automationMode\":\"MANUAL\"}")
-                        .getStatusCode())
-                .as("멤버는 보기만 한다")
-                .isEqualTo(HttpStatus.FORBIDDEN);
+                .as("반영 방식을 바꾸는 길은 없다")
+                .isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
 
         UUID proposalId = interpretMessage(connection, "m-2", "목요일 3시에 회의해요");
 
-        Map<String, Object> schedule = jdbc.queryForMap(
-                "SELECT user_id, team_id, source, source_platform, source_room_id, source_channel_name FROM schedules"
-                        + " WHERE interpretation_id = ?",
-                proposalId);
-        assertThat(schedule)
-                .containsEntry("user_id", owner)
-                .containsEntry("team_id", UUID.fromString(team))
-                .containsEntry("source", "AI")
-                .containsEntry("source_platform", "slack")
-                .containsEntry("source_room_id", ROOM)
-                .containsEntry("source_channel_name", "general");
-        assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, proposalId))
-                .isEqualTo("ACCEPTED");
-        assertThat(get(member, "/v1/teams/" + team + "/proposals").getBody()).isEqualTo("[]");
+        assertThat(jdbc.queryForMap("SELECT status, review_reason FROM interpretations WHERE id = ?", proposalId))
+                .containsEntry("status", "PENDING")
+                .containsEntry("review_reason", "AUTOMATION_MODE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM schedules WHERE interpretation_id = ?", Integer.class, proposalId))
+                .as("모임 일정도 개인 일정도 만들지 않는다")
+                .isZero();
+        JsonNode teamProposals =
+                json.readTree(get(member, "/v1/teams/" + team + "/proposals").getBody());
+        assertThat(teamProposals).hasSize(1);
+        assertThat(teamProposals.at("/0/id").asText()).isEqualTo(proposalId.toString());
+        assertThat(json.readTree(get(member, "/v1/teams/" + team + "/integrations")
+                                .getBody())
+                        .at("/connections/0")
+                        .has("automationMode"))
+                .isFalse();
+        awaitUntil(
+                Duration.ofSeconds(5),
+                () -> !push.deliveriesTo(member).isEmpty()
+                        && !push.deliveriesTo(owner).isEmpty());
+        assertThat(push.deliveriesTo(member).getFirst().notification().body())
+                .isEqualTo("Slack의 ‘general’에서 ‘프로젝트 회의’ 일정을 찾았어요");
     }
 
     @Test

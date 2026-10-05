@@ -291,7 +291,6 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 Instant.now().plusSeconds(86400),
                 Instant.now(),
                 null,
-                null,
                 null));
         return saved.id();
     }

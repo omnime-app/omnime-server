@@ -108,7 +108,6 @@ class WebexRoomMembershipGatewayTest {
                 null,
                 Instant.EPOCH,
                 null,
-                null,
                 null);
     }
 }

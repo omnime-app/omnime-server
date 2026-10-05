@@ -13,7 +13,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -24,11 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.controller.IntegrationController.AuthorizationResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.TeamIntegrationApiSpec;
 import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuthorization;
-import com.jaeychoi.omnime.domain.integration.connection.ChangeTeamIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationAutomationMode;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.ListTeamIntegrations;
+import com.jaeychoi.omnime.domain.integration.connection.RefreshTeamIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.TeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomSelection;
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
@@ -40,7 +38,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임에 붙은 메신저 연동(2026-10-05 연동 모임 서버 설계 6절). 연동 관리 — 붙이기·방 고르기·반영 방식·해제 — 는 모임장만 하고(아니면
+ * 모임에 붙은 메신저 연동(2026-10-05 연동 모임 서버 설계 6절). 연동 관리 — 붙이기·방 고르기·새로고침·해제 — 는 모임장만 하고(아니면
  * 403 {@code TEAM_OWNER_ONLY}), 멤버는 보기만 한다. 멤버가 아니면 404다. 경로의 모임과 연동의 모임이 다르면 404다.
  */
 @RequiredArgsConstructor
@@ -50,7 +48,7 @@ public class TeamIntegrationController implements TeamIntegrationApiSpec {
 
     private final ListTeamIntegrations listTeamIntegrations;
     private final StartIntegrationAuthorization startIntegrationAuthorization;
-    private final ChangeTeamIntegration changeTeamIntegration;
+    private final RefreshTeamIntegration refreshTeamIntegration;
     private final DisconnectIntegration disconnectIntegration;
     private final ListIntegrationRooms listIntegrationRooms;
     private final ListSelectedIntegrationRooms listSelectedIntegrationRooms;
@@ -68,7 +66,7 @@ public class TeamIntegrationController implements TeamIntegrationApiSpec {
                 names.get(found.team().ownerId()),
                 found.team().paused(),
                 found.connections().stream()
-                        .map(integration -> TeamIntegrationResponse.of(found.team(), integration, userId, names))
+                        .map(integration -> TeamIntegrationResponse.of(found.team(), integration, names))
                         .toList());
     }
 
@@ -81,23 +79,11 @@ public class TeamIntegrationController implements TeamIntegrationApiSpec {
     }
 
     @Override
-    @PatchMapping("/{id}")
-    public TeamIntegrationResponse change(
-            @AuthenticationPrincipal Jwt accessToken,
-            @PathVariable UUID teamId,
-            @PathVariable UUID id,
-            @Valid @RequestBody ChangeIntegrationRequest request) {
-        UUID userId = AuthenticatedUserId.of(accessToken);
-        return responseOf(
-                userId, teamId, changeTeamIntegration.changeAutomation(userId, teamId, id, request.automationMode()));
-    }
-
-    @Override
     @PostMapping("/{id}/refresh")
     public TeamIntegrationResponse refresh(
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID teamId, @PathVariable UUID id) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        return responseOf(userId, teamId, changeTeamIntegration.refresh(userId, teamId, id));
+        return responseOf(userId, teamId, refreshTeamIntegration.refresh(userId, teamId, id));
     }
 
     @Override
@@ -146,7 +132,6 @@ public class TeamIntegrationController implements TeamIntegrationApiSpec {
         return TeamIntegrationResponse.of(
                 integrationTeams.requireOwner(userId, teamId),
                 listTeamIntegrations.one(connection),
-                userId,
                 members.nicknamesOf(List.of(connection.userId())));
     }
 
@@ -159,9 +144,6 @@ public class TeamIntegrationController implements TeamIntegrationApiSpec {
      */
     public record TeamIntegrationsResponse(
             String ownerName, boolean paused, List<TeamIntegrationResponse> connections) {}
-
-    /** 모임장이 바꾸는 반영 방식. 자동이면 확실한 일정은 모임 일정으로 바로 만들고 모든 멤버에게 참여를 요청한다. */
-    public record ChangeIntegrationRequest(@NotNull IntegrationAutomationMode automationMode) {}
 
     /**
      * 고른 방 전체를 담는다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때 서버 상태가 화면과 어긋난다. 빈 배열은 "아무것도

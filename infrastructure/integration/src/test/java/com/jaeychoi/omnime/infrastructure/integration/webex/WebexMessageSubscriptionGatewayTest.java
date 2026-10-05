@@ -224,7 +224,6 @@ class WebexMessageSubscriptionGatewayTest {
                 null,
                 Instant.parse("2026-08-30T00:00:00Z"),
                 null,
-                null,
                 null);
     }
 }

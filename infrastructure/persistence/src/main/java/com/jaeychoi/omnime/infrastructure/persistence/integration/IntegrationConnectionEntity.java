@@ -13,7 +13,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationAutomationMode;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectReason;
@@ -80,10 +79,6 @@ class IntegrationConnectionEntity {
     @Column(name = "connected_at", nullable = false)
     private OffsetDateTime connectedAt;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "automation_mode", nullable = false)
-    private IntegrationAutomationMode automationMode;
-
     @Column(name = "disconnect_requested_at")
     private OffsetDateTime disconnectRequestedAt;
 
@@ -107,7 +102,6 @@ class IntegrationConnectionEntity {
         this.accessTokenExpiresAt = atUtc(connection.accessTokenExpiresAt());
         this.refreshTokenExpiresAt = atUtc(connection.refreshTokenExpiresAt());
         this.connectedAt = atUtc(connection.connectedAt());
-        this.automationMode = connection.automationMode();
         this.disconnectRequestedAt = atUtc(connection.disconnectRequestedAt());
         this.disconnectReason = connection.disconnectReason();
     }
@@ -131,7 +125,6 @@ class IntegrationConnectionEntity {
                 accessTokenExpiresAt == null ? null : accessTokenExpiresAt.toInstant(),
                 refreshTokenExpiresAt == null ? null : refreshTokenExpiresAt.toInstant(),
                 connectedAt.toInstant(),
-                automationMode,
                 disconnectRequestedAt == null ? null : disconnectRequestedAt.toInstant(),
                 disconnectReason);
     }

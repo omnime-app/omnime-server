@@ -17,11 +17,10 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 public interface ProposalReviewPolicy {
 
     /**
-     * {@code connectionId}는 <b>어느 연동에서 왔는지</b>다. 사용자가 워크스페이스마다 다른 반영
-     * 방식을 걸 수 있어서, 같은 제공자라도 어느 연동이냐에 따라 판정이 갈린다.
+     * {@code connectionId}는 <b>어느 연동에서 왔는지</b>다. 있으면 언제나 확인이다 — 연동은 모임에 붙고, 모임
+     * 연동에서 찾은 일정은 멤버가 확인해 만든다(2026-10-05 사용자 결정).
      *
-     * <p>{@code null}이면 연동에서 온 입력이 아니거나 어느 연동인지 못 푼 것이다. 그때는 제공자 단위
-     * 설정으로 떨어진다 — 판정을 막을 이유가 아니다.
+     * <p>{@code null}이면 연동에서 온 입력이 아니다. 그때는 입력 출처 단위 설정을 쓴다.
      */
     ProposalReview review(
             UUID userId, InterpretationSource source, ProposalType type, double confidence, UUID connectionId);

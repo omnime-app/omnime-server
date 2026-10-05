@@ -34,7 +34,7 @@ public class RefreshIntegrationConnection {
     private final Duration refreshLeeway;
     private final Clock clock;
 
-    /** 모임장이 연동을 새로고침한다. 모임장 확인은 부르는 쪽({@link ChangeTeamIntegration})이 한다. */
+    /** 모임장이 연동을 새로고침한다. 모임장 확인은 부르는 쪽({@link RefreshTeamIntegration})이 한다. */
     public IntegrationConnection refresh(IntegrationConnection connection) {
         return ensureFreshAccessToken(connection);
     }

@@ -518,38 +518,6 @@ public record ScheduleProposal(
                 team);
     }
 
-    /**
-     * 확인을 기다리는 제안으로 되돌린다. 모임 연동의 자동 반영이 모임 일정을 만들지 못했을 때(모임이 끝나는 날 뒤라서) 쓴다 —
-     * 멤버가 날짜를 고쳐 만들 수 있게 "AI가 찾은 일정"에 남긴다.
-     */
-    public ScheduleProposal awaitingReview(ProposalReviewReason reason) {
-        return new ScheduleProposal(
-                id,
-                userId,
-                groupId,
-                type,
-                targetScheduleIds,
-                targetCandidateIds,
-                ProposalStatus.PENDING,
-                reason,
-                confidence,
-                truncated,
-                originalMessage,
-                sourceAssetIds,
-                proposedSchedule,
-                proposedSteps,
-                trace,
-                stepEdits,
-                stepRoom,
-                stepsMovedToNote,
-                stepsBefore,
-                targetSearch,
-                undo,
-                correctedById,
-                courseEdits,
-                team);
-    }
-
     /** 모임 제안인지. 개인 경로(수락·거절·되돌리기)는 모임 제안을 찾지 못한다. */
     public boolean ofTeam() {
         return team.present();
