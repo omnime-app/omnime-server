@@ -1,7 +1,9 @@
 package com.jaeychoi.omnime.domain.schedule.team.list;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
@@ -33,6 +35,13 @@ public interface TeamScheduleQueries {
      * {@link com.jaeychoi.omnime.domain.schedule.team.MyPlace}로 가린다.
      */
     List<UUID> dismissedUpcomingIn(UUID teamId, UUID viewer, OffsetDateTime anchor);
+
+    /**
+     * 모임마다 멤버 모두에게 보낸({@code ALL}) 일정(숨긴 것·취소한 것 제외) 중 아직 끝나지 않은 것의 수. 예정·지난 판정은
+     * {@link #visibleIn}의 예정 갈래와 같다. 고른 멤버에게만 보낸 일정은 세지 않는다. 모임 수와 상관없이 한 번에 세고, 하나도 없는
+     * 모임은 결과에 없다.
+     */
+    Map<UUID, Integer> openUpcomingCountsIn(Collection<UUID> teamIds, OffsetDateTime anchor);
 
     /** 이 사람이 답할 것 — 기다리는 참여 요청·다시 묻기(숨긴 일정 제외), 만든 차례. */
     List<TeamScheduleRequest> pendingAnswersOf(UUID userId);

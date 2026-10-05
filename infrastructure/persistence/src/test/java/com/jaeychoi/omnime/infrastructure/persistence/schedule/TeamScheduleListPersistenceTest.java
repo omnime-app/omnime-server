@@ -238,6 +238,59 @@ class TeamScheduleListPersistenceTest {
                 .containsExactly(older.id());
     }
 
+    /**
+     * 멤버가 아닌 사람에게 알리는 앞으로 일정 수 — 멤버 모두에게 보낸 것만, 예정 갈래와 같은 뜻(앞으로 회차가 남은 반복 포함)으로,
+     * 숨긴 것·취소한 것은 빼고, 여러 모임을 한 번에 센다. 하나도 없는 모임은 결과에 없다.
+     */
+    @Test
+    void countsOpenUpcomingSchedulesOfSeveralTeamsAtOnce() {
+        teamSchedule(at(-3), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        teamSchedule(at(1), TeamAudience.ALL, true, TeamCategoryType.ANNIVERSARY);
+        teamSchedule(
+                new NewSchedule(
+                        "주간 회의",
+                        null,
+                        MONDAY.minusDays(30),
+                        MONDAY.minusDays(30).plusHours(1),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.WEEKLY,
+                        null),
+                TeamAudience.ALL,
+                true,
+                TeamCategoryType.PLAIN);
+        teamSchedule(at(2), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
+        teamSchedule(at(3), TeamAudience.SELECTED, false, TeamCategoryType.PLAIN);
+        Schedule hidden = teamSchedule(at(4), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+        Schedule cancelled = teamSchedule(at(5), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        jdbc.update("UPDATE schedules SET status = 'CANCELLED' WHERE id = ?", cancelled.id());
+        UUID other = UUID.randomUUID();
+        UUID quiet = UUID.randomUUID();
+        for (UUID id : List.of(other, quiet)) {
+            jdbc.update(
+                    "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
+                    id,
+                    new byte[] {1});
+        }
+        try {
+            Schedule elsewhere = schedules.save(Schedule.create(creator, at(0)));
+            records.attach(new ScheduleTeam(
+                    elsewhere.id(), creator, other, TeamAudience.ALL, true, null, TeamCategoryType.PLAIN, null));
+
+            assertThat(queries.openUpcomingCountsIn(List.of(team, other, quiet), ANCHOR))
+                    .containsOnly(Map.entry(team, 3), Map.entry(other, 1));
+            assertThat(queries.openUpcomingCountsIn(List.of(), ANCHOR)).isEmpty();
+        } finally {
+            jdbc.update("DELETE FROM teams WHERE id IN (?, ?)", other, quiet);
+        }
+    }
+
     @Test
     void collectsPendingInvitesAndReconfirmationsButNotApplicationsOrHiddenOnes() {
         Schedule invited = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);

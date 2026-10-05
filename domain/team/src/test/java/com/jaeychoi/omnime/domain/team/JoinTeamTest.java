@@ -71,6 +71,23 @@ class JoinTeamTest {
         assertThat(world.teams.requests(created.team().id())).hasSize(1);
     }
 
+    /** 미리보기는 그 모임의 앞으로 일정 수만 싣는다. 일정이 없으면 0이다. */
+    @Test
+    void previewsTheUpcomingScheduleCountOfTheTeam() {
+        var busy = world.team(owner, JoinPolicy.APPROVAL);
+        var quiet = world.team(owner, JoinPolicy.APPROVAL);
+        world.schedules.openUpcoming(busy.team().id(), 3);
+
+        assertThat(world.resolve
+                        .resolve(me, InviteKey.token(busy.invite().token()))
+                        .upcomingCount())
+                .isEqualTo(3);
+        assertThat(world.resolve
+                        .resolve(me, InviteKey.token(quiet.invite().token()))
+                        .upcomingCount())
+                .isZero();
+    }
+
     @Test
     void doesNotFindAnUnknownOrMalformedCode() {
         world.team(owner, JoinPolicy.AUTO);

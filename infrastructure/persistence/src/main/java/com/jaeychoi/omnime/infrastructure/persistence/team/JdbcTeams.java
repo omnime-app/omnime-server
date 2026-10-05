@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.domain.team.LockedTeam;
 import com.jaeychoi.omnime.domain.team.LockedUser;
 import com.jaeychoi.omnime.domain.team.Team;
 import com.jaeychoi.omnime.domain.team.TeamMember;
+import com.jaeychoi.omnime.domain.team.TeamOverview;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.TeamState;
 import com.jaeychoi.omnime.domain.team.TeamStatus;
@@ -128,6 +129,24 @@ final class JdbcTeams implements Teams {
                 """,
                 new MapSqlParameterSource("userId", userId),
                 (rs, rowNum) -> requestRow(rs));
+    }
+
+    @Override
+    public List<TeamOverview> overviewsOf(Collection<UUID> teamIds) {
+        if (teamIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                """
+                SELECT t.*,
+                       (SELECT m.user_id FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER') AS owner_id,
+                       (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) AS member_count
+                  FROM teams t
+                 WHERE t.id IN (:ids)
+                """,
+                new MapSqlParameterSource("ids", Set.copyOf(teamIds)),
+                (rs, rowNum) ->
+                        new TeamOverview(teamRow(rs), rs.getObject("owner_id", UUID.class), rs.getInt("member_count")));
     }
 
     @Override

@@ -13843,6 +13843,13 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "description" : {
+            "type" : "string"
+          },
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
           "imageUrl" : {
             "type" : "string"
           },
@@ -13850,8 +13857,22 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "memberCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "name" : {
             "type" : "string"
+          },
+          "ownerName" : {
+            "type" : "string"
+          },
+          "ownerPhotoUrl" : {
+            "type" : "string"
+          },
+          "ownerPhotoUrlExpiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
           },
           "requestId" : {
             "type" : "string",
@@ -13860,6 +13881,10 @@
           "teamId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "upcomingCount" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -16634,6 +16659,10 @@
           "teamId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "upcomingCount" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

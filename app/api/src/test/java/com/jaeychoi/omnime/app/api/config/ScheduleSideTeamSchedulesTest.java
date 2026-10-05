@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
+import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
@@ -33,6 +34,7 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules
 import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
+import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -72,7 +74,8 @@ class ScheduleSideTeamSchedulesTest {
             new HideTeamSchedules(records, CLOCK),
             anniversaries,
             new GlanceMyTeamSchedules(
-                    records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, CLOCK));
+                    records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, CLOCK),
+            new CountOpenUpcomingTeamSchedules(new InMemoryTeamScheduleQueries(schedules, members, records), CLOCK));
     private final UUID team = UUID.randomUUID();
     private final UUID creator = UUID.randomUUID();
     private final UUID amy = UUID.randomUUID();
@@ -155,6 +158,21 @@ class ScheduleSideTeamSchedulesTest {
             assertThat(next.categoryType()).isEqualTo("PLAIN");
         });
         assertThat(TeamSchedules.NONE.summariesFor(creator, Set.of(team))).isEmpty();
+    }
+
+    /** 멤버가 아닌 사람에게 알리는 앞으로 일정 수 — 멤버 모두에게 보낸 것만 세고, 고른 멤버 일정·숨긴 일정은 빼며, 없는 모임은 결과에 없다. */
+    @Test
+    void openUpcomingCountsCrossOverForEveryoneSchedulesOnly() {
+        teamSchedule(ScheduleRecurrence.NONE);
+        teamSchedule(ScheduleRecurrence.WEEKLY);
+        Schedule selected = teamSchedule(ScheduleRecurrence.NONE);
+        records.attach(selected.id(), creator, team, TeamAudience.SELECTED, true);
+        Schedule hidden = teamSchedule(ScheduleRecurrence.NONE);
+        records.hide(hidden.id(), NOW);
+        UUID quiet = UUID.randomUUID();
+
+        assertThat(side.openUpcomingCountsOf(Set.of(team, quiet))).containsOnly(Map.entry(team, 2));
+        assertThat(TeamSchedules.NONE.openUpcomingCountsOf(Set.of(team))).isEmpty();
     }
 
     private Schedule teamSchedule(ScheduleRecurrence recurrence) {

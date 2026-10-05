@@ -24,6 +24,8 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     private final Map<UUID, LeaveOutlook> outlooks = new HashMap<>();
     private final Map<UUID, TeamScheduleGlance> glances = new HashMap<>();
     private final List<Set<UUID>> summaryCalls = new ArrayList<>();
+    private final Map<UUID, Integer> openUpcoming = new HashMap<>();
+    private final List<Set<UUID>> openUpcomingCalls = new ArrayList<>();
     private final List<Detached> detached = new ArrayList<>();
     private final List<String> calls = new ArrayList<>();
     private final List<String> joined = new ArrayList<>();
@@ -51,6 +53,17 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     public RecordingTeamSchedules glance(UUID teamId, TeamScheduleGlance glance) {
         glances.put(teamId, glance);
         return this;
+    }
+
+    /** 멤버 모두에게 보낸 앞으로 일정 수. */
+    public RecordingTeamSchedules openUpcoming(UUID teamId, int count) {
+        openUpcoming.put(teamId, count);
+        return this;
+    }
+
+    /** 앞으로 일정 수를 물은 모임 묶음 — 부를 때마다 한 줄. */
+    public List<Set<UUID>> openUpcomingCalls() {
+        return List.copyOf(openUpcomingCalls);
     }
 
     /** 요약을 물은 모임 묶음 — 부를 때마다 한 줄. */
@@ -100,6 +113,19 @@ public final class RecordingTeamSchedules implements TeamSchedules {
             TeamScheduleGlance glance = glances.get(teamId);
             if (glance != null) {
                 found.put(teamId, glance);
+            }
+        });
+        return found;
+    }
+
+    @Override
+    public Map<UUID, Integer> openUpcomingCountsOf(Set<UUID> teamIds) {
+        openUpcomingCalls.add(Set.copyOf(teamIds));
+        Map<UUID, Integer> found = new HashMap<>();
+        teamIds.forEach(teamId -> {
+            Integer count = openUpcoming.get(teamId);
+            if (count != null) {
+                found.put(teamId, count);
             }
         });
         return found;
