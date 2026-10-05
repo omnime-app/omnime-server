@@ -140,7 +140,7 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
 
     @Override
     public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
-        return proposals.findByIdAndUserId(id, userId).map(entity -> {
+        return proposals.findByIdAndUserIdAndTeamIdIsNull(id, userId).map(entity -> {
             List<InterpretationTargetCandidateEntity> links =
                     targetCandidates.findByInterpretationIdOrderByPosition(id);
             return entity.toDomain(
@@ -172,7 +172,7 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         if (ids.isEmpty()) {
             return List.of();
         }
-        List<ScheduleProposalEntity> seeds = proposals.findByUserIdAndIdIn(userId, ids);
+        List<ScheduleProposalEntity> seeds = proposals.findByUserIdAndTeamIdIsNullAndIdIn(userId, ids);
         List<UUID> groupIds = seeds.stream()
                 .map(ScheduleProposalEntity::groupId)
                 .filter(java.util.Objects::nonNull)
@@ -181,7 +181,9 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         Map<UUID, ScheduleProposalEntity> unique = new LinkedHashMap<>();
         seeds.forEach(entity -> unique.put(entity.id(), entity));
         if (!groupIds.isEmpty()) {
-            proposals.findByUserIdAndGroupIdIn(userId, groupIds).forEach(entity -> unique.put(entity.id(), entity));
+            proposals
+                    .findByUserIdAndTeamIdIsNullAndGroupIdIn(userId, groupIds)
+                    .forEach(entity -> unique.put(entity.id(), entity));
         }
         List<UUID> memberIds = List.copyOf(unique.keySet());
         Map<UUID, List<UUID>> assetIds = assetIdsOf(memberIds);
@@ -202,7 +204,7 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         if (ids.isEmpty()) {
             return Map.of();
         }
-        List<ScheduleProposalEntity> seeds = proposals.findByUserIdAndIdIn(userId, ids);
+        List<ScheduleProposalEntity> seeds = proposals.findByUserIdAndTeamIdIsNullAndIdIn(userId, ids);
         List<UUID> groupIds = seeds.stream()
                 .map(ScheduleProposalEntity::groupId)
                 .filter(java.util.Objects::nonNull)
@@ -216,6 +218,46 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
                 .collect(Collectors.toMap(
                         ScheduleProposalEntity::id,
                         entity -> entity.groupId() == null ? 1L : sizeByGroup.getOrDefault(entity.groupId(), 1L)));
+    }
+
+    @Override
+    public List<ScheduleProposal> findPendingByTeamIds(Collection<UUID> teamIds) {
+        if (teamIds.isEmpty()) {
+            return List.of();
+        }
+        return withLinks(proposals.findPendingByTeamIds(teamIds));
+    }
+
+    @Override
+    public List<ScheduleProposal> findTeamGroupMembers(UUID teamId, UUID proposalId) {
+        return proposals
+                .findByIdAndTeamId(proposalId, teamId)
+                .map(seed -> seed.groupId() == null
+                        ? List.of(seed)
+                        : proposals.findByTeamIdAndGroupId(teamId, seed.groupId()))
+                .map(this::withLinks)
+                .orElse(List.of());
+    }
+
+    @Override
+    public Optional<ScheduleProposal> lockTeamProposal(UUID id, UUID teamId) {
+        return proposals.lockByIdAndTeamId(id, teamId).map(entity -> withLinks(List.of(entity))
+                .getFirst());
+    }
+
+    @Override
+    public boolean resolveTeamProposal(UUID id, UUID teamId, ProposalStatus next, UUID resolvedBy) {
+        return proposals.resolveTeamProposal(id, teamId, next.name(), resolvedBy) == 1;
+    }
+
+    private List<ScheduleProposal> withLinks(List<ScheduleProposalEntity> found) {
+        List<UUID> ids = found.stream().map(ScheduleProposalEntity::id).toList();
+        Map<UUID, List<UUID>> assetIds = assetIdsOf(ids);
+        Map<UUID, List<UUID>> targetIds = targetIdsOf(ids);
+        Map<UUID, List<InterpretationTargetCandidateEntity>> candidates = candidateLinksOf(ids);
+        return found.stream()
+                .map(entity -> toDomain(entity, assetIds, targetIds, candidates))
+                .toList();
     }
 
     private List<UUID> assetIdsOf(UUID interpretationId) {

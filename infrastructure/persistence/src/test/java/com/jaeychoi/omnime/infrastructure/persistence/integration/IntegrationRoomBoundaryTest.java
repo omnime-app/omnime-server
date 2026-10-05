@@ -31,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
@@ -299,6 +300,7 @@ class IntegrationRoomBoundaryTest {
     private IntegrationConnection connection(UUID owner) {
         return IntegrationConnection.connect(
                 owner,
+                IntegrationFixture.TEAM_ID,
                 "webex",
                 new IntegrationIdentity("webex-user-" + UUID.randomUUID(), null, null),
                 new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),

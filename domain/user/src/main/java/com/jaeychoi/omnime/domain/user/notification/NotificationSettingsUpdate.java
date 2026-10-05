@@ -3,7 +3,6 @@ package com.jaeychoi.omnime.domain.user.notification;
 /** 부분 변경 요청. {@code null} 필드는 값을 그대로 둔다는 뜻이다. */
 public record NotificationSettingsUpdate(
         Boolean pushEnabled,
-        Boolean connectedSourceEnabled,
         Boolean requestedAnalysisEnabled,
         Boolean eventReminderEnabled,
         Boolean heldRequestEnabled,
@@ -15,7 +14,6 @@ public record NotificationSettingsUpdate(
     /** 함께하는 챌린지·모임 갈래가 생기기 전의 모양 — 그 갈래들은 그대로 둔다. */
     public NotificationSettingsUpdate(
             Boolean pushEnabled,
-            Boolean connectedSourceEnabled,
             Boolean requestedAnalysisEnabled,
             Boolean eventReminderEnabled,
             Boolean heldRequestEnabled,
@@ -23,7 +21,6 @@ public record NotificationSettingsUpdate(
             Boolean marketingEnabled) {
         this(
                 pushEnabled,
-                connectedSourceEnabled,
                 requestedAnalysisEnabled,
                 eventReminderEnabled,
                 heldRequestEnabled,
@@ -38,11 +35,11 @@ public record NotificationSettingsUpdate(
      * 늘 때마다 이 줄이 함께 길어지고, 그중 하나를 잘못 적으면 사용자가 켜 둔 알림이 조용히 꺼진다.
      */
     public static NotificationSettingsUpdate marketingOnly(boolean agreed) {
-        return new NotificationSettingsUpdate(null, null, null, null, null, null, agreed);
+        return new NotificationSettingsUpdate(null, null, null, null, null, agreed);
     }
 
     /** 마스터 스위치만 바꾼다. 갈래별 선택은 그대로 남아, 다시 켜면 끄기 전 상태로 돌아온다. */
     public static NotificationSettingsUpdate pushOnly(boolean enabled) {
-        return new NotificationSettingsUpdate(enabled, null, null, null, null, null, null);
+        return new NotificationSettingsUpdate(enabled, null, null, null, null, null);
     }
 }

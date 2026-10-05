@@ -88,6 +88,13 @@ public class RedisConfiguration {
         return new RedisTeamLifecycleLock(redisTemplate);
     }
 
+    /** 연동 해제 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectLock integrationDisconnectLock(
+            StringRedisTemplate redisTemplate) {
+        return new RedisIntegrationDisconnectLock(redisTemplate);
+    }
+
     /** 모임 일정 응답을 닫는 정기 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
     @Bean
     TeamScheduleRequestLock teamScheduleRequestLock(StringRedisTemplate redisTemplate) {

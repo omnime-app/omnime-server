@@ -57,6 +57,7 @@ import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamDraft;
 import com.jaeychoi.omnime.domain.team.TeamFixtures;
 import com.jaeychoi.omnime.domain.team.TeamMember;
+import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
 import com.jaeychoi.omnime.domain.team.invite.InMemoryInviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.join.InviteKey;
 import com.jaeychoi.omnime.domain.team.join.JoinTeam;
@@ -142,9 +143,10 @@ class TeamScheduleHandoverFlowTest {
     private final KickTeamMember kick = new KickTeamMember(teamStore, side, teamEvents, clock);
     private final DeleteTeam deleteTeam = new DeleteTeam(teamStore, side, teamEvents, clock);
     private final EditTeam editTeam = new EditTeam(teamStore, allowances, side, teamEvents, clock);
-    private final RestoreTeam restoreTeam = new RestoreTeam(teamStore, allowances, side, teamEvents, clock);
+    private final RestoreTeam restoreTeam =
+            new RestoreTeam(teamStore, allowances, side, teamEvents, TeamIntegrations.NONE, clock);
     private final AdvanceTeamLifecycle lifecycle =
-            new AdvanceTeamLifecycle(teamStore, side, teamEvents, Duration.ofDays(3), clock);
+            new AdvanceTeamLifecycle(teamStore, side, teamEvents, TeamIntegrations.NONE, Duration.ofDays(3), clock);
 
     private final CreateTeamSchedule createSchedule =
             new CreateTeamSchedule(schedules, directory, records, links, pushes, clock);

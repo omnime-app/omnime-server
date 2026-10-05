@@ -27,7 +27,7 @@ final class RedisAuthorizationRequestStore implements AuthorizationRequestStore 
 
     private static final String PREFIX = "integration-auth:";
     private static final String SEPARATOR = ":";
-    private static final int FIELD_COUNT = 3;
+    private static final int FIELD_COUNT = 4;
 
     private final StringRedisTemplate redis;
     private final Duration ttl;
@@ -43,7 +43,8 @@ final class RedisAuthorizationRequestStore implements AuthorizationRequestStore 
                 SEPARATOR,
                 request.userId().toString(),
                 request.providerKey(),
-                Long.toString(request.expiresAt().getEpochSecond()));
+                Long.toString(request.expiresAt().getEpochSecond()),
+                request.teamId().toString());
         redis.opsForValue().set(key(request.state()), value, ttl);
     }
 
@@ -63,8 +64,13 @@ final class RedisAuthorizationRequestStore implements AuthorizationRequestStore 
             return Optional.empty();
         }
         try {
+            // 모임에 붙이기 전(필드 셋)의 값은 붙일 모임을 몰라 쓰지 않는다 — 10분이면 사라진다.
             return Optional.of(new AuthorizationRequest(
-                    state, UUID.fromString(fields[0]), fields[1], Instant.ofEpochSecond(Long.parseLong(fields[2]))));
+                    state,
+                    UUID.fromString(fields[0]),
+                    UUID.fromString(fields[3]),
+                    fields[1],
+                    Instant.ofEpochSecond(Long.parseLong(fields[2]))));
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }

@@ -10,12 +10,13 @@ plans:
     # "다 썼다"를 만난다. 재시도는 센다. 그것은 사용자가 앱을 열어 누른 것이다.
     # 달이 바뀌면 스스로 풀린다.
     monthly-interpretations: ${PLAN_FREE_MONTHLY_INTERPRETATIONS:20}
-    # 한 사람이 붙일 수 있는 연동 수. 지금 이 순간의 상태라 기다린다고 풀리지 않는다.
-    max-integrations: ${PLAN_FREE_MAX_INTEGRATIONS:1}
+    # 한 사람이 붙일 수 있는 연동 수 — 메신저 연동은 모임에 붙고 모임장만 붙이므로, 내가 모임장인 모임들에 붙인 연동을 합쳐 센다
+    # (한 모임에 둘이든 두 모임에 하나씩이든, 2026-10-05 결정). 지금 이 순간의 상태라 기다린다고 풀리지 않는다.
+    max-integrations: ${PLAN_FREE_MAX_INTEGRATIONS:2}
     # 연동 하나(Slack 워크스페이스×사람, Webex 사람, Discord 서버)가 고를 수 있는 대화방 수. 연동 수와
     # 같은 종류라 기다린다고 풀리지 않는다 — 방을 하나 빼야 한다. 이미 이보다 많이 고른 연동은 그대로
-    # 두고, 새로 저장할 때만 막는다.
-    max-rooms-per-integration: ${PLAN_FREE_MAX_ROOMS_PER_INTEGRATION:3}
+    # 두고, 새로 저장할 때만 막는다. 연동한 사람(모임장)의 요금제로 잰다(2026-10-05 3 → 2).
+    max-rooms-per-integration: ${PLAN_FREE_MAX_ROOMS_PER_INTEGRATION:2}
     # 음성 입력 한 번. **앱이 막는다** — 녹음은 기기 밖으로 나오지 않아 서버는 볼 수 없다. 앱이
     # 이 값을 읽어 듣는 시간과 받아쓰는 글자를 자른다.
     voice-seconds: ${PLAN_FREE_VOICE_SECONDS:15}

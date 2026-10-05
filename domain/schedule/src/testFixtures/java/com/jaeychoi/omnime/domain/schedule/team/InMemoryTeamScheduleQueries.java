@@ -108,4 +108,13 @@ public final class InMemoryTeamScheduleQueries implements TeamScheduleQueries {
         int compared = byStart != 0 ? byStart : schedule.id().compareTo(cursor.id());
         return upcoming ? compared > 0 : compared < 0;
     }
+
+    /** 같은 방에서 온 모임 일정 — 시험이 {@code fromRoom}에 "팀|플랫폼|방" 키로 심는다. */
+    public final java.util.Set<String> fromRoom = new java.util.HashSet<>();
+
+    @Override
+    public boolean hasFromRoom(
+            UUID teamId, String platform, String roomId, java.time.OffsetDateTime from, java.time.OffsetDateTime to) {
+        return fromRoom.contains(teamId + "|" + platform + "|" + roomId);
+    }
 }

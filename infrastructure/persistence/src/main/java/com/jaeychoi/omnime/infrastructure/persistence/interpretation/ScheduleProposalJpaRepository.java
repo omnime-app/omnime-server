@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEntity, UUID> {
 
-    Optional<ScheduleProposalEntity> findByIdAndUserId(UUID id, UUID userId);
+    /** 개인 제안만. 모임 제안의 user_id는 연동한 모임장이라 개인 경로로 닿으면 안 된다. */
+    Optional<ScheduleProposalEntity> findByIdAndUserIdAndTeamIdIsNull(UUID id, UUID userId);
 
     /**
      * 결정을 뒤집는 조건부 UPDATE. 기대한 상태일 때만 고치므로 <b>고친 행 수가 곧 이겼는지</b>다.
@@ -33,7 +37,7 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             """
             UPDATE ScheduleProposalEntity p
                SET p.status = :next
-             WHERE p.id = :id AND p.userId = :userId AND p.status = :expected
+             WHERE p.id = :id AND p.userId = :userId AND p.teamId IS NULL AND p.status = :expected
             """)
     int compareAndSetStatus(
             @Param("id") UUID id,
@@ -52,7 +56,7 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
                     """
                     UPDATE interpretations
                        SET status = 'ACCEPTED', accepted_edited = TRUE
-                     WHERE id = :id AND user_id = :userId AND status = 'PENDING'
+                     WHERE id = :id AND user_id = :userId AND team_id IS NULL AND status = 'PENDING'
                     """,
             nativeQuery = true)
     int acceptEdited(@Param("id") UUID id, @Param("userId") UUID userId);
@@ -64,7 +68,7 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             """
             UPDATE ScheduleProposalEntity p
                SET p.status = 'CORRECTED', p.correctedById = :correctedById
-             WHERE p.id = :id AND p.userId = :userId AND p.status = 'PENDING'
+             WHERE p.id = :id AND p.userId = :userId AND p.teamId IS NULL AND p.status = 'PENDING'
             """)
     int markCorrected(@Param("id") UUID id, @Param("userId") UUID userId, @Param("correctedById") UUID correctedById);
 
@@ -78,7 +82,7 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             """
             UPDATE ScheduleProposalEntity p
                SET p.status = 'REJECTED', p.dismissedByRequestId = :requestId
-             WHERE p.id = :id AND p.userId = :userId AND p.status = 'PENDING'
+             WHERE p.id = :id AND p.userId = :userId AND p.teamId IS NULL AND p.status = 'PENDING'
             """)
     int markDismissed(@Param("id") UUID id, @Param("userId") UUID userId, @Param("requestId") UUID requestId);
 
@@ -88,7 +92,7 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
     @Query(
             """
             SELECT p.dismissedByRequestId, p.id, p.proposedTitleEnc FROM ScheduleProposalEntity p
-             WHERE p.userId = :userId AND p.dismissedByRequestId IN :requestIds
+             WHERE p.userId = :userId AND p.teamId IS NULL AND p.dismissedByRequestId IN :requestIds
              ORDER BY p.id
             """)
     List<Object[]> findDismissedBy(@Param("userId") UUID userId, @Param("requestIds") Collection<UUID> requestIds);
@@ -100,7 +104,7 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             """
             UPDATE ScheduleProposalEntity p
                SET p.groupId = :groupId
-             WHERE p.id = :id AND p.userId = :userId AND p.groupId IS NULL
+             WHERE p.id = :id AND p.userId = :userId AND p.teamId IS NULL AND p.groupId IS NULL
             """)
     int assignGroupIfAbsent(@Param("id") UUID id, @Param("userId") UUID userId, @Param("groupId") UUID groupId);
 
@@ -109,20 +113,51 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
      * 그것은 트랜잭션 시작 시각이라, 한 입력에서 나온 제안들을 한 트랜잭션에 저장하면 전부 같은 값이
      * 된다. id는 UUIDv7이라 그 자체가 생성 순서다.
      */
-    @Query("SELECT p FROM ScheduleProposalEntity p WHERE p.userId = :userId AND p.status = :status "
-            + "ORDER BY p.createdAt DESC, p.id DESC")
+    @Query(
+            "SELECT p FROM ScheduleProposalEntity p WHERE p.userId = :userId AND p.teamId IS NULL AND p.status = :status "
+                    + "ORDER BY p.createdAt DESC, p.id DESC")
     List<ScheduleProposalEntity> findByUserIdAndStatusOrderByCreatedAtDesc(
             @Param("userId") UUID userId, @Param("status") String status);
 
-    List<ScheduleProposalEntity> findByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
+    List<ScheduleProposalEntity> findByUserIdAndTeamIdIsNullAndIdIn(UUID userId, Collection<UUID> ids);
 
-    List<ScheduleProposalEntity> findByUserIdAndGroupIdIn(UUID userId, Collection<UUID> groupIds);
+    List<ScheduleProposalEntity> findByUserIdAndTeamIdIsNullAndGroupIdIn(UUID userId, Collection<UUID> groupIds);
 
     @Query(
             """
             SELECT p.groupId, COUNT(p) FROM ScheduleProposalEntity p
-             WHERE p.userId = :userId AND p.groupId IN :groupIds
+             WHERE p.userId = :userId AND p.teamId IS NULL AND p.groupId IN :groupIds
              GROUP BY p.groupId
             """)
     List<Object[]> countByGroupId(@Param("userId") UUID userId, @Param("groupIds") Collection<UUID> groupIds);
+
+    // ---- 모임 제안 ----
+
+    @Query("SELECT p FROM ScheduleProposalEntity p WHERE p.teamId IN :teamIds AND p.status = 'PENDING' "
+            + "ORDER BY p.createdAt DESC, p.id DESC")
+    List<ScheduleProposalEntity> findPendingByTeamIds(@Param("teamIds") Collection<UUID> teamIds);
+
+    Optional<ScheduleProposalEntity> findByIdAndTeamId(UUID id, UUID teamId);
+
+    List<ScheduleProposalEntity> findByTeamIdAndGroupId(UUID teamId, UUID groupId);
+
+    /** 모임 제안 하나를 잠근다. 두 멤버가 동시에 처리하면 뒤의 사람이 여기서 기다린다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM ScheduleProposalEntity p WHERE p.id = :id AND p.teamId = :teamId")
+    Optional<ScheduleProposalEntity> lockByIdAndTeamId(@Param("id") UUID id, @Param("teamId") UUID teamId);
+
+    /** 기다리는 모임 제안만 처리한 상태로 옮긴다. 0행이면 그사이 다른 멤버가 처리했다. 정해진 시각은 트리거가 찍는다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE ScheduleProposalEntity p
+               SET p.status = :next, p.resolvedBy = :resolvedBy
+             WHERE p.id = :id AND p.teamId = :teamId AND p.status = 'PENDING'
+            """)
+    int resolveTeamProposal(
+            @Param("id") UUID id,
+            @Param("teamId") UUID teamId,
+            @Param("next") String next,
+            @Param("resolvedBy") UUID resolvedBy);
 }

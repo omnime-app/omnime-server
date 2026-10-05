@@ -35,9 +35,9 @@ final class MessengerRows {
                 .createNativeQuery(
                         """
                         INSERT INTO integration_connections
-                            (id, user_id, provider_key, external_account_id, status,
+                            (id, user_id, team_id, provider_key, external_account_id, status,
                              access_token_enc, connected_at)
-                        VALUES (:id, :userId, 'slack', :account, 'CONNECTED',
+                        VALUES (:id, :userId, gen_random_uuid(), 'slack', :account, 'CONNECTED',
                              decode('00', 'hex'), NOW())
                         """)
                 .setParameter("id", connectionId)
@@ -74,7 +74,7 @@ final class MessengerRows {
         return InterpretationJob.fromRoom(
                 userId,
                 "slack",
-                new RoomOrigin(received.connectionId(), "room-1", bundleId),
+                new RoomOrigin(received.connectionId(), "room-1", bundleId, null),
                 List.of(InterpretationMessage.posted(text, at, new RoomPost(received.messageId(), "A"))),
                 at);
     }

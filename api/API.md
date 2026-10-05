@@ -5105,26 +5105,29 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
 ```
 
 ## GET /v1/integrations
-내 연동 목록
+설정 › 연동
 인증: 필요 (Bearer)
 
-상태는 조회 시점으로 계산한다. NEEDS_RECONSENT면 다시 연결해야 한다.
+내가 연동한 것만 — 내가 모임장인 진행 중·삭제 대기 모임별로 묶는다. 연동이 없는 모임도 칸이 온다. 멤버로만 있는 모임의 연동은 오지 않는다(그 모임 화면 GET /v1/teams/{teamId}/integrations에서 본다). usage.used/limit은 내가 모임장인 모임들에 붙인 연동의 합계(무료 2개), roomsPerIntegration은 연동 하나가 고를 수 있는 방 수다. 상태는 조회 시점으로 계산한다. NEEDS_RECONSENT면 다시 연결해야 한다. 삭제 대기 모임의 연동은 paused=true다.
 
 응답 200 (조회 성공):
 ```json
-[
-  {
-    "accessTokenExpiresAt": "string(date-time)",
-    "accountLabel": "string",
-    "connectedAt": "string(date-time)",
-    "email": "string",
-    "externalAccountId": "string",
-    "id": "string(uuid)",
-    "providerKey": "string",
-    "refreshTokenExpiresAt": "string(date-time)",
-    "status": "CONNECTED | NEEDS_RECONSENT"
+{
+  "teams": [
+    {
+      "color": "...",
+      "connections": "...",
+      "name": "...",
+      "status": "...",
+      "teamId": "..."
+    }
+  ],
+  "usage": {
+    "integrationRooms": "...",
+    "integrations": "...",
+    "monthlyInterpretations": "..."
   }
-]
+}
 ```
 
 ## GET /v1/integrations/providers
@@ -5167,262 +5170,11 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
 ]
 ```
 
-## DELETE /v1/integrations/{id}
-연동 해제
-인증: 필요 (Bearer)
-
-제공자 쪽 토큰을 폐기하고 저장된 연동을 지운다. 폐기가 실패해도 삭제는 진행한다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 204: 해제 성공
-응답 404: 없는 연동
-
-## POST /v1/integrations/{id}/refresh
-액세스 토큰 갱신
-인증: 필요 (Bearer)
-
-만료가 가까우면 갱신하고 리프레시 토큰도 응답에 온 값으로 바꿔 끼운다. 리프레시 토큰이 거절되면 연동을 NEEDS_RECONSENT로 남기고 409를 준다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 200 (갱신 성공 또는 이미 신선함):
-```json
-{
-  "accessTokenExpiresAt": "string(date-time)",
-  "accountLabel": "string",
-  "connectedAt": "string(date-time)",
-  "email": "string",
-  "externalAccountId": "string",
-  "id": "string(uuid)",
-  "providerKey": "string",
-  "refreshTokenExpiresAt": "string(date-time)",
-  "status": "CONNECTED | NEEDS_RECONSENT"
-}
-```
-응답 409 (다시 연결해야 한다):
-```json
-{
-  "accessTokenExpiresAt": "string(date-time)",
-  "accountLabel": "string",
-  "connectedAt": "string(date-time)",
-  "email": "string",
-  "externalAccountId": "string",
-  "id": "string(uuid)",
-  "providerKey": "string",
-  "refreshTokenExpiresAt": "string(date-time)",
-  "status": "CONNECTED | NEEDS_RECONSENT"
-}
-```
-응답 502 (제공자와 통신하지 못했다):
-```json
-{
-  "accessTokenExpiresAt": "string(date-time)",
-  "accountLabel": "string",
-  "connectedAt": "string(date-time)",
-  "email": "string",
-  "externalAccountId": "string",
-  "id": "string(uuid)",
-  "providerKey": "string",
-  "refreshTokenExpiresAt": "string(date-time)",
-  "status": "CONNECTED | NEEDS_RECONSENT"
-}
-```
-
-## GET /v1/integrations/{id}/rooms
-고른 대화방
-인증: 필요 (Bearer)
-
-우리 저장소만 읽는다. 외부를 부르지 않으므로 빠르다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 200 (조회 성공):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 404 (없는 연동):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-
-## PUT /v1/integrations/{id}/rooms
-대화방 선택 저장
-인증: 필요 (Bearer)
-
-고른 방 전체를 받아 통째로 갈아 끼운다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때 서버 상태가 화면과 어긋난다. 빈 배열은 아무것도 고르지 않았다는 뜻이다. 이름은 요청이 아니라 제공자 목록에서 가져오고, 제공자가 주지 않은 id는 무시한다. 응답은 저장 결과가 반영된 전체 목록이다. 연동 하나가 고를 수 있는 방 수에 상한이 있고, 중복을 뺀 id 수가 넘으면 제공자에게 묻기 전에 402로 막는다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-요청 본문:
-```json
-{
-  "externalRoomIds": [
-    "string"
-  ]
-}
-```
-
-응답 200 (저장 성공):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 402 (고를 수 있는 방 수를 넘었다. code=INTEGRATION_ROOM_LIMIT):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 404 (없는 연동):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 502 (제공자가 목록을 주지 못했다. 연동 상태는 그대로다):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-
-## GET /v1/integrations/{id}/rooms/available
-연동 계정이 참여 중인 대화방 전체
-인증: 필요 (Bearer)
-
-제공자에게 물어 온다. 외부 호출이라 느릴 수 있다. 이미 고른 방은 selected로 표시된다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 200 (조회 성공):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 404 (없는 연동):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 502 (제공자와 통신하지 못했다):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-
-## POST /v1/integrations/{providerKey}/authorization
-OAuth 인증 시작
-인증: 필요 (Bearer)
-
-서버가 state를 만들어 저장하고 authorize URL을 조립해 준다. 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다. 붙일 수 있는 연동 수를 이미 채웠으면 인가 창을 열기 전에 402로 막는다. 이 제공자에 재동의가 필요한 연동이 있으면 재연결일 수 있어 통과시키고 판정을 콜백에 맡긴다.
-
-파라미터:
-- `providerKey` (path, 필수): string
-
-응답 200 (시작 성공):
-```json
-{
-  "authorizeUrl": "string",
-  "state": "string"
-}
-```
-응답 402 (붙일 수 있는 연동 수를 채웠다. code=INTEGRATION_LIMIT):
-```json
-{
-  "authorizeUrl": "string",
-  "state": "string"
-}
-```
-응답 404 (카탈로그에 없는 provider):
-```json
-{
-  "authorizeUrl": "string",
-  "state": "string"
-}
-```
-응답 409 (아직 연결할 수 없는 provider):
-```json
-{
-  "authorizeUrl": "string",
-  "state": "string"
-}
-```
-
 ## GET /v1/integrations/{providerKey}/callback
 OAuth 콜백 처리
 인증: 필요 (Bearer)
 
-제공자가 브라우저를 이 주소로 되돌린다. 로그인 토큰이 없는 요청이므로 주인은 state로 되찾는다. state를 한 번만 쓰고 code를 client secret과 함께 토큰으로 교환한 뒤, 제공자의 계정 API로 연동 계정을 확인하고 토큰을 암호화해 저장한다. 결과와 무관하게 앱 스킴으로 302를 보낸다 — 사용자를 브라우저에 남겨두지 않는다.
+제공자가 브라우저를 이 주소로 되돌린다. 로그인 토큰이 없는 요청이므로 주인은 state로 되찾는다. state를 한 번만 쓰고 code를 client secret과 함께 토큰으로 교환한 뒤, 제공자의 계정 API로 연동 계정을 확인하고 토큰을 암호화해 저장한다. 시작할 때 적어 둔 모임에, 모임장·진행 중인지 잠금 안에서 다시 확인하고 붙인다(같은 모임에 같은 계정이면 토큰만 새로). 결과와 무관하게 앱 스킴으로 302를 보낸다 — 사용자를 브라우저에 남겨두지 않는다.
 
 파라미터:
 - `providerKey` (path, 필수): string
@@ -5430,7 +5182,7 @@ OAuth 콜백 처리
 - `state` (query, 선택): string
 - `error` (query, 선택): string
 
-응답 302: 앱으로 복귀. status=connected|denied|failed. connected에는 방금 만들어진 연동의 connectionId가 함께 실린다 — 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다. failed에는 원인을 좁힐 수 있으면 reason이 실린다. 붙일 수 있는 연동 수를 넘었으면 reason=INTEGRATION_LIMIT.
+응답 302: 앱으로 복귀. status=connected|denied|failed. connected에는 방금 만들어진 연동의 connectionId와 붙은 모임의 teamId가 함께 실린다 — 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다. failed에는 원인을 좁힐 수 있으면 reason이 실린다. 붙일 수 있는 연동 수를 넘었으면 reason=INTEGRATION_LIMIT, 로그인하는 사이 모임장이 아니게 됐으면 TEAM_OWNER_ONLY, 모임이 끝났으면 TEAM_ENDED.
 
 ## POST /v1/integrations/{providerKey}/events
 메신저 이벤트 수신
@@ -5701,6 +5453,10 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
     "sourceAssets": [
       "..."
     ],
@@ -5725,6 +5481,11 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "targetScheduleIds": [
       "string(uuid)"
     ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
@@ -5794,6 +5555,10 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
     "sourceAssets": [
       "..."
     ],
@@ -5818,6 +5583,11 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "targetScheduleIds": [
       "string(uuid)"
     ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
@@ -5913,14 +5683,13 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 자동화 설정 조회
 인증: 필요 (Bearer)
 
-입력 소스별·연동별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode AUTOMATIC, 재정의 없음)으로 만들어 돌려준다.
-connectionOverrides의 키는 연동 id다 — 앱은 연동 목록과 이 값을 맞대어 줄마다 지금 설정을 그린다.
+입력 소스별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode MANUAL, 재정의 없음)으로 만들어 돌려준다.
+메신저 연동의 반영 방식은 여기 없다 — 연동이 모임에 붙으며 연동마다 automationMode를 든다(GET /v1/integrations, PATCH /v1/teams/{teamId}/integrations/{id}). 최소 신뢰도는 연동한 사람의 이 값을 쓴다.
 AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). 새 일정은 AI가 읽은 성격의 종류가 꼭 하나일 때만 그 종류로 넣고, 없거나 여럿이면 묻는다(reviewReason CATEGORY_UNCLEAR). 변경이 대상의 모양 때문에 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복 계열에 날짜 못 박기, 회차 겹침, 기념일에 시각) 묻는다(reviewReason CHANGE_UNCLEAR). MANUAL은 전부 확인이다.
 
 응답 200 (조회 성공):
 ```json
 {
-  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -5931,15 +5700,12 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
 자동화 설정 변경
 인증: 필요 (Bearer)
 
-준 필드만 바꾼다. sourceOverrides와 connectionOverrides는 준 키만 갱신하고, 값이 null이면 그 재정의를 제거해 한 단계 위 설정을 따르게 한다.
-모드는 연동 → 소스 → 기본 순으로 좁은 것이 이긴다. 같은 제공자를 여러 계정 연동할 수 있어(Slack 워크스페이스, Discord 서버) 소스 키 하나로는 그 둘을 가를 수 없다.
-connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값이 null인 항목은 재정의 제거라 그 검사를 건너뛴다 — 이미 끊긴 연동의 설정도 지울 수 있어야 한다.
+준 필드만 바꾼다. sourceOverrides는 준 키만 갱신하고, 값이 null이면 그 재정의를 제거해 기본 모드를 따르게 한다.
 모드는 AUTOMATIC·MANUAL 둘뿐이다. 그 밖의 값(옛 SEMI_AUTOMATIC 포함)은 400이다.
 
 요청 본문:
 ```json
 {
-  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -5949,7 +5715,6 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 응답 200 (변경 성공):
 ```json
 {
-  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -5958,16 +5723,6 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 응답 400 (모드가 AUTOMATIC·MANUAL이 아니거나, 모르는 출처 키다):
 ```json
 {
-  "connectionOverrides": {},
-  "defaultMode": "AUTOMATIC | MANUAL",
-  "minimumConfidence": "number(double)",
-  "sourceOverrides": {}
-}
-```
-응답 404 (connectionOverrides가 이 사용자의 연동이 아닌 id를 가리킨다):
-```json
-{
-  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -6108,12 +5863,11 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 알림 설정 조회
 인증: 필요 (Bearer)
 
-푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 일곱이다 — connectedSource(연동 서비스에서 찾은 일정), requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지), team(모임 — 가입 신청·승인·거절, 참여·내보냄, 모임장 넘김, 삭제·되살림, 곧 종료), marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.
+푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 여섯이다 — requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지), team(모임 — 가입 신청·승인·거절, 참여·내보냄, 모임장 넘김, 삭제·되살림, 곧 종료, 모임에 연동한 메신저에서 찾은 일정), 옛 connectedSource(연동 일정)는 없앴다, marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.
 
 응답 200 (조회 성공):
 ```json
 {
-  "connectedSourceEnabled": "boolean",
   "eventReminderEnabled": "boolean",
   "heldRequestEnabled": "boolean",
   "marketingAgreedAt": "string(date-time)",
@@ -6134,7 +5888,6 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 요청 본문:
 ```json
 {
-  "connectedSourceEnabled": "boolean",
   "eventReminderEnabled": "boolean",
   "heldRequestEnabled": "boolean",
   "marketingEnabled": "boolean",
@@ -6149,7 +5902,6 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 응답 200 (변경 성공):
 ```json
 {
-  "connectedSourceEnabled": "boolean",
   "eventReminderEnabled": "boolean",
   "heldRequestEnabled": "boolean",
   "marketingAgreedAt": "string(date-time)",
@@ -7014,6 +6766,10 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
     "sourceAssets": [
       "..."
     ],
@@ -7038,6 +6794,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "targetScheduleIds": [
       "string(uuid)"
     ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
@@ -7666,6 +7427,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -7721,6 +7486,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -7809,6 +7579,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -7864,6 +7638,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -7952,6 +7731,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -8007,6 +7790,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -8118,6 +7906,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -8173,6 +7965,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -8261,6 +8058,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -8316,6 +8117,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -8404,6 +8210,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -8459,6 +8269,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -14071,6 +13886,1022 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   }
 }
 ```
+
+## GET /v1/teams/{teamId}/integrations
+이 모임의 연동
+인증: 필요 (Bearer)
+
+멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 멤버에게는 automationMode가 비어 있다. 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "connections": [
+    {
+      "accountLabel": "...",
+      "automationMode": "...",
+      "connectedAt": "...",
+      "connectedBy": "...",
+      "id": "...",
+      "paused": "...",
+      "providerKey": "...",
+      "rooms": "...",
+      "status": "..."
+    }
+  ],
+  "ownerName": "string",
+  "paused": "boolean"
+}
+```
+응답 404 (보이지 않는 모임. code=TEAM_NOT_FOUND):
+```json
+{
+  "connections": [
+    {
+      "accountLabel": "...",
+      "automationMode": "...",
+      "connectedAt": "...",
+      "connectedBy": "...",
+      "id": "...",
+      "paused": "...",
+      "providerKey": "...",
+      "rooms": "...",
+      "status": "..."
+    }
+  ],
+  "ownerName": "string",
+  "paused": "boolean"
+}
+```
+
+## PATCH /v1/teams/{teamId}/integrations/{id}
+반영 방식 바꾸기
+인증: 필요 (Bearer)
+
+모임장만. AUTOMATIC이면 연동한 사람의 최소 신뢰도를 넘은 새 일정을 모임 일정으로 바로 만들고(만든 사람 = 연동한 모임장, 함께할 멤버 = 모든 멤버) 참여를 요청한다. 애매한 일정은 AI가 찾은 일정에 남는다. MANUAL은 전부 AI가 찾은 일정에 올린다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "automationMode": "AUTOMATIC | MANUAL"
+}
+```
+
+응답 200 (변경 성공):
+```json
+{
+  "accountLabel": "string",
+  "automationMode": "AUTOMATIC | MANUAL",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
+```json
+{
+  "accountLabel": "string",
+  "automationMode": "AUTOMATIC | MANUAL",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
+```json
+{
+  "accountLabel": "string",
+  "automationMode": "AUTOMATIC | MANUAL",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+
+## DELETE /v1/teams/{teamId}/integrations/{id}
+연동 해제
+인증: 필요 (Bearer)
+
+모임장만. 제공자 쪽 구독을 풀고 토큰을 폐기한 뒤 연동을 지운다(고른 방·받은 메시지 포함). 폐기가 실패해도 삭제는 진행한다. 이미 만들어진 모임 일정과 올라온 AI가 찾은 일정은 남는다. 해제하면 연동 수에서 빠진다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 204: 해제 성공
+응답 403: 모임장이 아니다. code=TEAM_OWNER_ONLY
+응답 404: 보이지 않는 모임이거나 이 모임의 연동이 아니다
+
+## POST /v1/teams/{teamId}/integrations/{id}/refresh
+액세스 토큰 갱신
+인증: 필요 (Bearer)
+
+모임장만. 리프레시 토큰이 거절되면 NEEDS_RECONSENT로 남기고 409를 준다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 200 (갱신 성공 또는 이미 신선함):
+```json
+{
+  "accountLabel": "string",
+  "automationMode": "AUTOMATIC | MANUAL",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
+```json
+{
+  "accountLabel": "string",
+  "automationMode": "AUTOMATIC | MANUAL",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
+```json
+{
+  "accountLabel": "string",
+  "automationMode": "AUTOMATIC | MANUAL",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 409 (다시 연결해야 한다):
+```json
+{
+  "accountLabel": "string",
+  "automationMode": "AUTOMATIC | MANUAL",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 502 (제공자와 통신하지 못했다):
+```json
+{
+  "accountLabel": "string",
+  "automationMode": "AUTOMATIC | MANUAL",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+
+## GET /v1/teams/{teamId}/integrations/{id}/rooms
+고른 대화방
+인증: 필요 (Bearer)
+
+멤버 누구나. 우리 저장소만 읽는다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+
+## PUT /v1/teams/{teamId}/integrations/{id}/rooms
+대화방 선택 저장
+인증: 필요 (Bearer)
+
+모임장만. 고른 방 전체를 받아 통째로 갈아 끼운다. 빈 배열은 아무것도 고르지 않았다는 뜻이다(구독도 지운다). 이름은 제공자 목록에서 가져오고 제공자가 주지 않은 id는 무시한다. 연동 하나가 고를 수 있는 방 수는 연동한 사람의 요금제다(무료 2개). 넘으면 제공자에게 묻기 전에 402로 막는다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "externalRoomIds": [
+    "string"
+  ]
+}
+```
+
+응답 200 (저장 성공):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 402 (고를 수 있는 방 수를 넘었다. code=INTEGRATION_ROOM_LIMIT):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 502 (제공자가 목록을 주지 못했다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+
+## GET /v1/teams/{teamId}/integrations/{id}/rooms/available
+연동 계정이 참여 중인 대화방 전체
+인증: 필요 (Bearer)
+
+모임장만. 제공자에게 물어 온다. 이미 고른 방은 selected로 표시된다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 502 (제공자와 통신하지 못했다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+
+## POST /v1/teams/{teamId}/integrations/{providerKey}/authorization
+모임에 붙일 연동의 OAuth 인증 시작
+인증: 필요 (Bearer)
+
+모임장만, 진행 중인 모임에만. 서버가 state를 만들어 사용자·모임과 함께 저장하고 authorize URL을 준다. 콜백은 GET /v1/integrations/{providerKey}/callback 그대로이고 성공하면 앱 복귀 주소에 connectionId·teamId가 실린다. 연동 수는 내가 모임장인 모임들을 합쳐 센다(무료 2개). 넘으면 인가 창을 열기 전에 402로 막는다. 이 모임에 이 제공자의 재동의가 필요한 연동이 있으면 재연결일 수 있어 통과시키고 판정을 콜백에 맡긴다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `providerKey` (path, 필수): string
+
+응답 200 (시작 성공):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 400 (메신저가 아닌 provider):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 402 (연동 수를 채웠다. code=INTEGRATION_LIMIT):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 404 (보이지 않는 모임(TEAM_NOT_FOUND) 또는 카탈로그에 없는 provider):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 409 (아직 연결할 수 없는 provider):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 410 (진행 중이 아닌 모임. code=TEAM_ENDED):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+
+## GET /v1/teams/{teamId}/proposals
+AI가 찾은 일정
+인증: 필요 (Bearer)
+
+멤버 누구나 본다. 진행 중인 모임의 확인을 기다리는 모임 제안, 새것부터. 끝난 모임·삭제 대기 모임은 빈 목록이다. 줄은 AI 탭 제안과 같은 모양이고 team(모임 꼬리표)·source(메신저·방 이름)가 차 있다. 모임 제안은 새 일정(CREATE)만 있다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "blockedMatch": {
+      "kind": "...",
+      "provider": "...",
+      "title": "..."
+    },
+    "categoryNotFound": "string",
+    "changeUnclearReason": "END_BEFORE_START | SERIES_DATE_FIXED | OCCURRENCE_COLLIDES | ANNIVERSARY_TIME | MULTI_DAY_ALL_DAY_TIME | NO_TIME_GIVEN",
+    "confidence": "number(double)",
+    "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
+    "groupId": "string(uuid)",
+    "hint": "string",
+    "id": "string(uuid)",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
+    "originalMessage": "string",
+    "proposedSchedule": {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "courseStops": "...",
+      "courseTruncated": "...",
+      "date": "...",
+      "dateShiftDays": "...",
+      "description": "...",
+      "endAt": "...",
+      "kind": "...",
+      "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timeOfDay": "...",
+      "timeShiftMinutes": "...",
+      "title": "..."
+    },
+    "proposedSteps": [
+      "string"
+    ],
+    "recommendedCategoryId": "string(uuid)",
+    "remainingCount": "integer(int32)",
+    "requestId": "string(uuid)",
+    "retryable": "boolean",
+    "revertedAt": "string(date-time)",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
+    "scheduleId": "string(uuid)",
+    "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
+    "sourceAssets": [
+      "..."
+    ],
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
+    "stepEdits": {
+      "checks": "...",
+      "removals": "...",
+      "renames": "...",
+      "unchecks": "..."
+    },
+    "stepRoom": "integer(int32)",
+    "stepsMovedToNote": "integer(int32)",
+    "targetAfter": [
+      "..."
+    ],
+    "targetCandidates": [
+      "..."
+    ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+    "targetRecurring": "boolean",
+    "targetScheduleId": "string(uuid)",
+    "targetScheduleIds": [
+      "string(uuid)"
+    ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
+    "truncated": "boolean",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "undoableUntil": "string(date-time)",
+    "userCorrection": "string",
+    "weakCandidates": [
+      "..."
+    ]
+  }
+]
+```
+응답 404 (보이지 않는 모임. code=TEAM_NOT_FOUND):
+```json
+[
+  {
+    "blockedMatch": {
+      "kind": "...",
+      "provider": "...",
+      "title": "..."
+    },
+    "categoryNotFound": "string",
+    "changeUnclearReason": "END_BEFORE_START | SERIES_DATE_FIXED | OCCURRENCE_COLLIDES | ANNIVERSARY_TIME | MULTI_DAY_ALL_DAY_TIME | NO_TIME_GIVEN",
+    "confidence": "number(double)",
+    "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
+    "groupId": "string(uuid)",
+    "hint": "string",
+    "id": "string(uuid)",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
+    "originalMessage": "string",
+    "proposedSchedule": {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "courseStops": "...",
+      "courseTruncated": "...",
+      "date": "...",
+      "dateShiftDays": "...",
+      "description": "...",
+      "endAt": "...",
+      "kind": "...",
+      "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timeOfDay": "...",
+      "timeShiftMinutes": "...",
+      "title": "..."
+    },
+    "proposedSteps": [
+      "string"
+    ],
+    "recommendedCategoryId": "string(uuid)",
+    "remainingCount": "integer(int32)",
+    "requestId": "string(uuid)",
+    "retryable": "boolean",
+    "revertedAt": "string(date-time)",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
+    "scheduleId": "string(uuid)",
+    "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
+    "sourceAssets": [
+      "..."
+    ],
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
+    "stepEdits": {
+      "checks": "...",
+      "removals": "...",
+      "renames": "...",
+      "unchecks": "..."
+    },
+    "stepRoom": "integer(int32)",
+    "stepsMovedToNote": "integer(int32)",
+    "targetAfter": [
+      "..."
+    ],
+    "targetCandidates": [
+      "..."
+    ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+    "targetRecurring": "boolean",
+    "targetScheduleId": "string(uuid)",
+    "targetScheduleIds": [
+      "string(uuid)"
+    ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
+    "truncated": "boolean",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "undoableUntil": "string(date-time)",
+    "userCorrection": "string",
+    "weakCandidates": [
+      "..."
+    ]
+  }
+]
+```
+
+## POST /v1/teams/{teamId}/proposals/{id}/accept
+모임 일정으로
+인증: 필요 (Bearer)
+
+멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다. 만든 사람은 누른 멤버이고 일정에 출처(메신저·방)와 원본 제안이 남는다. 제안은 수락으로 바뀌어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "ALL | SELECTED",
+  "categoryType": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
+  "courseStops": [
+    {
+      "day": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "targetUserIds": [
+    "string(uuid)"
+  ],
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+응답 201 (만든 모임 일정):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 400 (모임 일정 칸이 규칙에 맞지 않는다):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 404 (보이지 않는 모임이거나(TEAM_NOT_FOUND) 이 모임의 제안이 아니다):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 409 (이미 처리됐다(PROPOSAL_ALREADY_HANDLED) 또는 끝나는 날 뒤다(TEAM_SCHEDULE_AFTER_END)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 410 (진행 중이 아닌 모임. code=TEAM_ENDED):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+## POST /v1/teams/{teamId}/proposals/{id}/dismiss
+무시
+인증: 필요 (Bearer)
+
+멤버 누구나. 제안을 거절로 적어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 204: 무시함
+응답 404: 보이지 않는 모임이거나(TEAM_NOT_FOUND) 이 모임의 제안이 아니다
+응답 409: 이미 처리됐다. code=PROPOSAL_ALREADY_HANDLED
+응답 410: 진행 중이 아닌 모임. code=TEAM_ENDED
 
 ## GET /v1/teams/{teamId}/schedules
 모임 일정 목록

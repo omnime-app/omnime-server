@@ -12,8 +12,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
-import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectReason;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
@@ -101,7 +101,7 @@ class IntegrationQuotaBoundaryTest {
         IntegrationQuota quota = new IntegrationQuota(connections, 2);
         assertThatThrownBy(() -> quota.requireRoomForAnother(USER_ID)).isInstanceOf(PlanLimitExceededException.class);
 
-        new DisconnectIntegration(connections, new IntegrationFixture.StubOAuth()).disconnect(USER_ID, first.id());
+        connections.deleteById(first.id());
 
         assertThat(quota.used(USER_ID)).isEqualTo(1);
         assertThatCode(() -> quota.requireRoomForAnother(USER_ID))
@@ -132,9 +132,41 @@ class IntegrationQuotaBoundaryTest {
     private IntegrationConnection connect(UUID userId, String externalAccountId) {
         return connections.save(IntegrationConnection.connect(
                 userId,
+                IntegrationFixture.TEAM_ID,
                 WEBEX,
                 new IntegrationIdentity(externalAccountId, "a@example.com", null),
                 tokens("access-1", "refresh-1"),
                 NOW));
+    }
+
+    /** 모임 수명으로 해제를 기다리는 연동은 세지 않는다 — 넘기거나 끝난 그 순간 자리가 빈다. */
+    @Test
+    void doesNotCountConnectionsAwaitingDisconnect() {
+        connect("webex-user-1");
+        connect("webex-user-2");
+        IntegrationQuota quota = new IntegrationQuota(connections, 2);
+
+        connections.requestDisconnectByTeamId(
+                IntegrationFixture.TEAM_ID, IntegrationDisconnectReason.OWNER_CHANGED, Instant.now());
+
+        assertThat(quota.used(USER_ID)).isZero();
+    }
+
+    /** 무료 2개는 모든 모임을 합친 수다. 문구도 그렇게 말한다. */
+    @Test
+    void countsAcrossAllTeamsIOwn() {
+        connect("webex-user-1");
+        connections.save(IntegrationConnection.connect(
+                USER_ID,
+                UUID.randomUUID(),
+                IntegrationFixture.WEBEX,
+                new IntegrationIdentity("webex-user-9", null, null),
+                IntegrationFixture.tokens("a", "r"),
+                Instant.now()));
+        IntegrationQuota quota = new IntegrationQuota(connections, 2);
+
+        assertThatThrownBy(() -> quota.requireRoomForAnother(USER_ID))
+                .isInstanceOf(PlanLimitExceededException.class)
+                .hasMessage("연동은 모든 모임을 합쳐 2개까지 할 수 있어요");
     }
 }

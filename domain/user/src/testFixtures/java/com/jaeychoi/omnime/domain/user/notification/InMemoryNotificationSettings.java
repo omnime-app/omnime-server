@@ -36,11 +36,6 @@ public final class InMemoryNotificationSettings implements NotificationSettingsR
                 pick(patch, NotificationSettingsField.PUSH_ENABLED, values.pushEnabled(), current.pushEnabled()),
                 pick(
                         patch,
-                        NotificationSettingsField.CONNECTED_SOURCE_ENABLED,
-                        values.connectedSourceEnabled(),
-                        current.connectedSourceEnabled()),
-                pick(
-                        patch,
                         NotificationSettingsField.REQUESTED_ANALYSIS_ENABLED,
                         values.requestedAnalysisEnabled(),
                         current.requestedAnalysisEnabled()),

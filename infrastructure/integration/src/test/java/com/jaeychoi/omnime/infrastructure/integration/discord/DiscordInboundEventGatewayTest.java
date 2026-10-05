@@ -290,6 +290,7 @@ class DiscordInboundEventGatewayTest {
         return new IntegrationConnection(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 "discord",
                 guildId,
                 null,
@@ -299,7 +300,10 @@ class DiscordInboundEventGatewayTest {
                 "refresh-1",
                 null,
                 null,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                null,
+                null,
+                null);
     }
 
     private static String messageCreate(String content) {

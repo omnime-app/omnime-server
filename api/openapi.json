@@ -46,6 +46,9 @@
     "description" : "메모장 — 아직 일정이 되지 못한 흐릿한 계획",
     "name" : "Memo"
   }, {
+    "description" : "모임의 AI가 찾은 일정 — 모임에 연동한 메신저에서 찾은 새 일정 제안",
+    "name" : "TeamProposal"
+  }, {
     "description" : "공휴일 조회",
     "name" : "Holiday"
   }, {
@@ -57,6 +60,9 @@
   }, {
     "description" : "내 계정 프로필 조회·수정·탈퇴",
     "name" : "Me"
+  }, {
+    "description" : "모임에 붙은 메신저 연동 — 모임장이 관리하고 멤버는 본다",
+    "name" : "TeamIntegration"
   }, {
     "description" : "외부 서비스 연동 카탈로그·인증·연결 관리",
     "name" : "Integration"
@@ -177,7 +183,7 @@
     "/admin/v1/app-versions" : {
       "get" : {
         "description" : "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.",
-        "operationId" : "list_15",
+        "operationId" : "list_17",
         "responses" : {
           "200" : {
             "content" : {
@@ -1084,7 +1090,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_14",
+        "operationId" : "list_16",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -2187,7 +2193,7 @@
     "/admin/v1/users" : {
       "get" : {
         "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.\n페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
-        "operationId" : "list_13",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -2375,7 +2381,7 @@
     "/admin/v1/users/{id}/billing" : {
       "get" : {
         "description" : "지금 요금제(plan/source/expiresAt/adFree)와 거래(최근 것부터), 구독 상태(해지 예정·결제 실패 유예),\n관리자가 준 권한, Apple 서버 알림 최근 50건. 결제 문의에 답하는 데 쓴다.\n환불은 여기서 하지 않는다 — Apple이 받고 Apple이 정하며, 결과는 알림으로 와서 반영된다.\n",
-        "operationId" : "overview",
+        "operationId" : "overview_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4010,7 +4016,7 @@
     "/v1/holidays" : {
       "get" : {
         "description" : "그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.\n\n`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.\n- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.\n- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.\n- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.\n",
-        "operationId" : "list_12",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -4078,24 +4084,21 @@
     },
     "/v1/integrations" : {
       "get" : {
-        "description" : "상태는 조회 시점으로 계산한다. NEEDS_RECONSENT면 다시 연결해야 한다.",
-        "operationId" : "connections",
+        "description" : "내가 연동한 것만 — 내가 모임장인 진행 중·삭제 대기 모임별로 묶는다. 연동이 없는 모임도 칸이 온다. 멤버로만 있는 모임의 연동은 오지 않는다(그 모임 화면 GET /v1/teams/{teamId}/integrations에서 본다). usage.used/limit은 내가 모임장인 모임들에 붙인 연동의 합계(무료 2개), roomsPerIntegration은 연동 하나가 고를 수 있는 방 수다. 상태는 조회 시점으로 계산한다. NEEDS_RECONSENT면 다시 연결해야 한다. 삭제 대기 모임의 연동은 paused=true다.",
+        "operationId" : "overview",
         "responses" : {
           "200" : {
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationConnectionResponse"
-                  }
+                  "$ref" : "#/components/schemas/IntegrationOverviewResponse"
                 }
               }
             },
             "description" : "조회 성공"
           }
         },
-        "summary" : "내 연동 목록",
+        "summary" : "설정 › 연동",
         "tags" : [ "Integration" ]
       }
     },
@@ -4144,349 +4147,9 @@
         "tags" : [ "Integration" ]
       }
     },
-    "/v1/integrations/{id}" : {
-      "delete" : {
-        "description" : "제공자 쪽 토큰을 폐기하고 저장된 연동을 지운다. 폐기가 실패해도 삭제는 진행한다.",
-        "operationId" : "disconnect_1",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "204" : {
-            "description" : "해제 성공"
-          },
-          "404" : {
-            "description" : "없는 연동"
-          }
-        },
-        "summary" : "연동 해제",
-        "tags" : [ "Integration" ]
-      }
-    },
-    "/v1/integrations/{id}/refresh" : {
-      "post" : {
-        "description" : "만료가 가까우면 갱신하고 리프레시 토큰도 응답에 온 값으로 바꿔 끼운다. 리프레시 토큰이 거절되면 연동을 NEEDS_RECONSENT로 남기고 409를 준다.",
-        "operationId" : "refresh",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/IntegrationConnectionResponse"
-                }
-              }
-            },
-            "description" : "갱신 성공 또는 이미 신선함"
-          },
-          "409" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/IntegrationConnectionResponse"
-                }
-              }
-            },
-            "description" : "다시 연결해야 한다"
-          },
-          "502" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/IntegrationConnectionResponse"
-                }
-              }
-            },
-            "description" : "제공자와 통신하지 못했다"
-          }
-        },
-        "summary" : "액세스 토큰 갱신",
-        "tags" : [ "Integration" ]
-      }
-    },
-    "/v1/integrations/{id}/rooms" : {
-      "get" : {
-        "description" : "우리 저장소만 읽는다. 외부를 부르지 않으므로 빠르다.",
-        "operationId" : "rooms",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "조회 성공"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "없는 연동"
-          }
-        },
-        "summary" : "고른 대화방",
-        "tags" : [ "Integration" ]
-      },
-      "put" : {
-        "description" : "고른 방 전체를 받아 통째로 갈아 끼운다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때 서버 상태가 화면과 어긋난다. 빈 배열은 아무것도 고르지 않았다는 뜻이다. 이름은 요청이 아니라 제공자 목록에서 가져오고, 제공자가 주지 않은 id는 무시한다. 응답은 저장 결과가 반영된 전체 목록이다. 연동 하나가 고를 수 있는 방 수에 상한이 있고, 중복을 뺀 id 수가 넘으면 제공자에게 묻기 전에 402로 막는다.",
-        "operationId" : "replaceRooms",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/RoomSelectionRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "저장 성공"
-          },
-          "402" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "고를 수 있는 방 수를 넘었다. code=INTEGRATION_ROOM_LIMIT"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "없는 연동"
-          },
-          "409" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "제공자가 토큰을 거절했다. 다시 연결해야 한다"
-          },
-          "502" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "제공자가 목록을 주지 못했다. 연동 상태는 그대로다"
-          }
-        },
-        "summary" : "대화방 선택 저장",
-        "tags" : [ "Integration" ]
-      }
-    },
-    "/v1/integrations/{id}/rooms/available" : {
-      "get" : {
-        "description" : "제공자에게 물어 온다. 외부 호출이라 느릴 수 있다. 이미 고른 방은 selected로 표시된다.",
-        "operationId" : "availableRooms",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "조회 성공"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "없는 연동"
-          },
-          "409" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "제공자가 토큰을 거절했다. 다시 연결해야 한다"
-          },
-          "502" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
-                  }
-                }
-              }
-            },
-            "description" : "제공자와 통신하지 못했다"
-          }
-        },
-        "summary" : "연동 계정이 참여 중인 대화방 전체",
-        "tags" : [ "Integration" ]
-      }
-    },
-    "/v1/integrations/{providerKey}/authorization" : {
-      "post" : {
-        "description" : "서버가 state를 만들어 저장하고 authorize URL을 조립해 준다. 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다. 붙일 수 있는 연동 수를 이미 채웠으면 인가 창을 열기 전에 402로 막는다. 이 제공자에 재동의가 필요한 연동이 있으면 재연결일 수 있어 통과시키고 판정을 콜백에 맡긴다.",
-        "operationId" : "startAuthorization",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "providerKey",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/AuthorizationResponse"
-                }
-              }
-            },
-            "description" : "시작 성공"
-          },
-          "402" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/AuthorizationResponse"
-                }
-              }
-            },
-            "description" : "붙일 수 있는 연동 수를 채웠다. code=INTEGRATION_LIMIT"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/AuthorizationResponse"
-                }
-              }
-            },
-            "description" : "카탈로그에 없는 provider"
-          },
-          "409" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/AuthorizationResponse"
-                }
-              }
-            },
-            "description" : "아직 연결할 수 없는 provider"
-          }
-        },
-        "summary" : "OAuth 인증 시작",
-        "tags" : [ "Integration" ]
-      }
-    },
     "/v1/integrations/{providerKey}/callback" : {
       "get" : {
-        "description" : "제공자가 브라우저를 이 주소로 되돌린다. 로그인 토큰이 없는 요청이므로 주인은 state로 되찾는다. state를 한 번만 쓰고 code를 client secret과 함께 토큰으로 교환한 뒤, 제공자의 계정 API로 연동 계정을 확인하고 토큰을 암호화해 저장한다. 결과와 무관하게 앱 스킴으로 302를 보낸다 — 사용자를 브라우저에 남겨두지 않는다.",
+        "description" : "제공자가 브라우저를 이 주소로 되돌린다. 로그인 토큰이 없는 요청이므로 주인은 state로 되찾는다. state를 한 번만 쓰고 code를 client secret과 함께 토큰으로 교환한 뒤, 제공자의 계정 API로 연동 계정을 확인하고 토큰을 암호화해 저장한다. 시작할 때 적어 둔 모임에, 모임장·진행 중인지 잠금 안에서 다시 확인하고 붙인다(같은 모임에 같은 계정이면 토큰만 새로). 결과와 무관하게 앱 스킴으로 302를 보낸다 — 사용자를 브라우저에 남겨두지 않는다.",
         "operationId" : "completeAuthorization",
         "parameters" : [ {
           "in" : "path",
@@ -4519,7 +4182,7 @@
         } ],
         "responses" : {
           "302" : {
-            "description" : "앱으로 복귀. status=connected|denied|failed. connected에는 방금 만들어진 연동의 connectionId가 함께 실린다 — 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다. failed에는 원인을 좁힐 수 있으면 reason이 실린다. 붙일 수 있는 연동 수를 넘었으면 reason=INTEGRATION_LIMIT."
+            "description" : "앱으로 복귀. status=connected|denied|failed. connected에는 방금 만들어진 연동의 connectionId와 붙은 모임의 teamId가 함께 실린다 — 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다. failed에는 원인을 좁힐 수 있으면 reason이 실린다. 붙일 수 있는 연동 수를 넘었으면 reason=INTEGRATION_LIMIT, 로그인하는 사이 모임장이 아니게 됐으면 TEAM_OWNER_ONLY, 모임이 끝났으면 TEAM_ENDED."
           }
         },
         "summary" : "OAuth 콜백 처리",
@@ -4839,7 +4502,7 @@
     },
     "/v1/me/automation-settings" : {
       "get" : {
-        "description" : "입력 소스별·연동별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode AUTOMATIC, 재정의 없음)으로 만들어 돌려준다.\nconnectionOverrides의 키는 연동 id다 — 앱은 연동 목록과 이 값을 맞대어 줄마다 지금 설정을 그린다.\nAUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). 새 일정은 AI가 읽은 성격의 종류가 꼭 하나일 때만 그 종류로 넣고, 없거나 여럿이면 묻는다(reviewReason CATEGORY_UNCLEAR). 변경이 대상의 모양 때문에 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복 계열에 날짜 못 박기, 회차 겹침, 기념일에 시각) 묻는다(reviewReason CHANGE_UNCLEAR). MANUAL은 전부 확인이다.",
+        "description" : "입력 소스별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode MANUAL, 재정의 없음)으로 만들어 돌려준다.\n메신저 연동의 반영 방식은 여기 없다 — 연동이 모임에 붙으며 연동마다 automationMode를 든다(GET /v1/integrations, PATCH /v1/teams/{teamId}/integrations/{id}). 최소 신뢰도는 연동한 사람의 이 값을 쓴다.\nAUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). 새 일정은 AI가 읽은 성격의 종류가 꼭 하나일 때만 그 종류로 넣고, 없거나 여럿이면 묻는다(reviewReason CATEGORY_UNCLEAR). 변경이 대상의 모양 때문에 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복 계열에 날짜 못 박기, 회차 겹침, 기념일에 시각) 묻는다(reviewReason CHANGE_UNCLEAR). MANUAL은 전부 확인이다.",
         "operationId" : "get_6",
         "responses" : {
           "200" : {
@@ -4857,7 +4520,7 @@
         "tags" : [ "AutomationSettings" ]
       },
       "patch" : {
-        "description" : "준 필드만 바꾼다. sourceOverrides와 connectionOverrides는 준 키만 갱신하고, 값이 null이면 그 재정의를 제거해 한 단계 위 설정을 따르게 한다.\n모드는 연동 → 소스 → 기본 순으로 좁은 것이 이긴다. 같은 제공자를 여러 계정 연동할 수 있어(Slack 워크스페이스, Discord 서버) 소스 키 하나로는 그 둘을 가를 수 없다.\nconnectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값이 null인 항목은 재정의 제거라 그 검사를 건너뛴다 — 이미 끊긴 연동의 설정도 지울 수 있어야 한다.\n모드는 AUTOMATIC·MANUAL 둘뿐이다. 그 밖의 값(옛 SEMI_AUTOMATIC 포함)은 400이다.",
+        "description" : "준 필드만 바꾼다. sourceOverrides는 준 키만 갱신하고, 값이 null이면 그 재정의를 제거해 기본 모드를 따르게 한다.\n모드는 AUTOMATIC·MANUAL 둘뿐이다. 그 밖의 값(옛 SEMI_AUTOMATIC 포함)은 400이다.",
         "operationId" : "update_2",
         "requestBody" : {
           "content" : {
@@ -4889,16 +4552,6 @@
               }
             },
             "description" : "모드가 AUTOMATIC·MANUAL이 아니거나, 모르는 출처 키다"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/AutomationSettingsResponse"
-                }
-              }
-            },
-            "description" : "connectionOverrides가 이 사용자의 연동이 아닌 id를 가리킨다"
           }
         },
         "summary" : "자동화 설정 변경",
@@ -5061,7 +4714,7 @@
     },
     "/v1/me/notification-settings" : {
       "get" : {
-        "description" : "푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 일곱이다 — connectedSource(연동 서비스에서 찾은 일정), requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지), team(모임 — 가입 신청·승인·거절, 참여·내보냄, 모임장 넘김, 삭제·되살림, 곧 종료), marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.",
+        "description" : "푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 여섯이다 — requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지), team(모임 — 가입 신청·승인·거절, 참여·내보냄, 모임장 넘김, 삭제·되살림, 곧 종료, 모임에 연동한 메신저에서 찾은 일정), 옛 connectedSource(연동 일정)는 없앴다, marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.",
         "operationId" : "get_5",
         "responses" : {
           "200" : {
@@ -5647,7 +5300,7 @@
     "/v1/notices" : {
       "get" : {
         "description" : "발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.",
-        "operationId" : "list_11",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -5944,7 +5597,7 @@
     "/v1/schedule-proposals" : {
       "get" : {
         "description" : "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다. 대기 중인 변경(UPDATE) 제안은 targetAfter에 대상·고를 후보·비슷한 일정마다 반영한 뒤의 시작·끝·종일을 싣는다 — 서버가 반영과 같은 계산(일정 자신의 시간대, 종일 건너기, 여정 접기, 회차 예외)으로 센 값이라 카드는 이것을 그대로 그린다. 반복 계열은 occurrenceScope ALL(모든 회차에 반영했을 때 가리킨 회차의 모습)과 THIS(이번 회차만) 두 원소이고 occurrenceDate(바뀌기 전 원래 날짜)가 그 회차의 키다. 반영할 수 없으면 시각 대신 issue(ALL_DAY_TIME_SHIFT·END_BEFORE_START·OCCURRENCE_GONE·NOT_APPLICABLE)가 찬다. reviewReason CHANGE_UNCLEAR는 변경이 대상의 모양 때문에 애매해 물은 제안이고 까닭은 changeUnclearReason(END_BEFORE_START·SERIES_DATE_FIXED·OCCURRENCE_COLLIDES·ANNIVERSARY_TIME·MULTI_DAY_ALL_DAY_TIME·NO_TIME_GIVEN)이다 — 옛 앱은 일반 확인으로 그린다.",
-        "operationId" : "list_10",
+        "operationId" : "list_12",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -5977,7 +5630,7 @@
     "/v1/schedule-proposals/{id}/accept" : {
       "post" : {
         "description" : "제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates·weakCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409(code TARGET_ALREADY_CHOSEN)다. 단 targetPickedBy가 있는 제안(\"그거·방금 만든 일정\"으로 가리켜 서버가 최근 기록에서 짚은 대상)은 예외로, 보낸 선택이 짚은 대상을 대신한다 — 고를 수 있는 일정은 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)이고 그 밖의 id는 409, 하위 작업 제안이면 할 일 종류여야 한다(422 TARGET_NOT_A_TODO). 하위 작업 제안에 할 일(TODO) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TODO)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 할 일로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다. checkStale을 true로 보내면(새 앱) 대상의 지금 시각이 찾을 때와 다를 때 반영하지 않고 409(code TARGET_CHANGED, details에 [{scheduleId, before{startAt,endAt,allDay}, now{…}}])로 알린다 — 제안은 PENDING으로 남고, 확인 뒤 checkStale 없이(또는 false로) 다시 보낸다. 보내지 않으면 지금처럼 반영된다. 반복 대상의 변경·취소는 occurrenceScope로 범위를 고른다(새 앱 1.8.0~): THIS면 그 회차 하나에만 반영한다 — 취소는 그 회차만 지우고(이미 지운 회차면 성공), 변경은 그 회차만 옮기거나(기준은 그 회차의 지금 시각) 이 회차만의 이름·장소를 둔다. 종류는 회차마다 둘 수 없어 다른 칸과 함께 오면 빼고 반영하고 종류만 온 변경이면 그 대상은 실패다. 회차는 서버가 찾을 때 고정한 날짜(응답의 occurrenceDate)이고, 고정하지 못한 대상(후보·검색에서 고른 일정)은 occurrenceDates{대상 id: 원래 날짜}로 보낸다 — 고정한 날짜와 다르면 409 OCCURRENCE_MISMATCH. 날짜를 보내지 않으면 서버가 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음 회차(회차 예외 반영)로 정한다. 보낸 날짜가 언제나 이긴다. occurrenceScope가 없으면(옛 앱) ALL, 즉 계열 전체다 — 단 reviewReason CHANGE_UNCLEAR·changeUnclearReason SERIES_DATE_FIXED(반복 계열에 날짜를 못 박은 변경)는 없으면 THIS다(계열 전체로 옮기면 앞 회차가 사라진다). 계열 전체로 옮기려면 ALL을 보낸다 — 매주 계열을 날짜째 옮기면 요일과 따로 바꾼 회차도 같은 날 수만큼 옮겨 간다. 이번 회차부터 뒤로만(\"여기부터\") 바꾸는 범위는 없다. 반복이 아닌 대상에는 THIS가 와도 그 일정에 반영한다. THIS에 checkStale을 보내면 회차 단위로 견준다(details에 occurrenceDate, 그 회차가 지워졌으면 now 없이 occurrenceCancelled=true, 취소 제안이면 묻지 않고 성공). THIS로 지운 회차는 7일 되돌리기로 지우기 전 모습(없음·옮김·이름)으로 돌아간다.",
-        "operationId" : "accept_2",
+        "operationId" : "accept_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -8528,7 +8181,7 @@
     "/v1/share-links/accept" : {
       "post" : {
         "description" : "동시에 들어와도 자리를 넘지 않는다(일정 행 잠금). 일정 한도와 링크 인원(seats) 둘 다 맞아야 들어온다. 이미 함께하던 사람과 소유자는 200 joined=false — 자리는 그대로다(링크가 권한을 올려 주지 않는다). 새 사람의 카테고리는 비어 있다(카테고리 없음). 링크의 가릴 칸은 이때 그 사람에게 옮겨 적는다.",
-        "operationId" : "accept_1",
+        "operationId" : "accept_2",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -9229,7 +8882,7 @@
     "/v1/teams/{id}/join-requests" : {
       "get" : {
         "description" : "모임장만. 기다리는 신청, 신청한 차례.",
-        "operationId" : "list_9",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -9287,7 +8940,7 @@
     "/v1/teams/{id}/join-requests/{requestId}/accept" : {
       "post" : {
         "description" : "모임장만. 신청한 사람이 멤버이 된다. 자리가 다 찼으면 409이고 신청은 기다리는 채로 남는다.",
-        "operationId" : "accept",
+        "operationId" : "accept_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -9690,6 +9343,748 @@
         },
         "summary" : "모임 되살리기",
         "tags" : [ "Teams" ]
+      }
+    },
+    "/v1/teams/{teamId}/integrations" : {
+      "get" : {
+        "description" : "멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 멤버에게는 automationMode가 비어 있다. 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).",
+        "operationId" : "list_10",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationsResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationsResponse"
+                }
+              }
+            },
+            "description" : "보이지 않는 모임. code=TEAM_NOT_FOUND"
+          }
+        },
+        "summary" : "이 모임의 연동",
+        "tags" : [ "TeamIntegration" ]
+      }
+    },
+    "/v1/teams/{teamId}/integrations/{id}" : {
+      "delete" : {
+        "description" : "모임장만. 제공자 쪽 구독을 풀고 토큰을 폐기한 뒤 연동을 지운다(고른 방·받은 메시지 포함). 폐기가 실패해도 삭제는 진행한다. 이미 만들어진 모임 일정과 올라온 AI가 찾은 일정은 남는다. 해제하면 연동 수에서 빠진다.",
+        "operationId" : "disconnect_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "해제 성공"
+          },
+          "403" : {
+            "description" : "모임장이 아니다. code=TEAM_OWNER_ONLY"
+          },
+          "404" : {
+            "description" : "보이지 않는 모임이거나 이 모임의 연동이 아니다"
+          }
+        },
+        "summary" : "연동 해제",
+        "tags" : [ "TeamIntegration" ]
+      },
+      "patch" : {
+        "description" : "모임장만. AUTOMATIC이면 연동한 사람의 최소 신뢰도를 넘은 새 일정을 모임 일정으로 바로 만들고(만든 사람 = 연동한 모임장, 함께할 멤버 = 모든 멤버) 참여를 요청한다. 애매한 일정은 AI가 찾은 일정에 남는다. MANUAL은 전부 AI가 찾은 일정에 올린다.",
+        "operationId" : "change",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeIntegrationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
+                }
+              }
+            },
+            "description" : "변경 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
+                }
+              }
+            },
+            "description" : "모임장이 아니다. code=TEAM_OWNER_ONLY"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
+                }
+              }
+            },
+            "description" : "보이지 않는 모임이거나 이 모임의 연동이 아니다"
+          }
+        },
+        "summary" : "반영 방식 바꾸기",
+        "tags" : [ "TeamIntegration" ]
+      }
+    },
+    "/v1/teams/{teamId}/integrations/{id}/refresh" : {
+      "post" : {
+        "description" : "모임장만. 리프레시 토큰이 거절되면 NEEDS_RECONSENT로 남기고 409를 준다.",
+        "operationId" : "refresh",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
+                }
+              }
+            },
+            "description" : "갱신 성공 또는 이미 신선함"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
+                }
+              }
+            },
+            "description" : "모임장이 아니다. code=TEAM_OWNER_ONLY"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
+                }
+              }
+            },
+            "description" : "보이지 않는 모임이거나 이 모임의 연동이 아니다"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
+                }
+              }
+            },
+            "description" : "다시 연결해야 한다"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamIntegrationResponse"
+                }
+              }
+            },
+            "description" : "제공자와 통신하지 못했다"
+          }
+        },
+        "summary" : "액세스 토큰 갱신",
+        "tags" : [ "TeamIntegration" ]
+      }
+    },
+    "/v1/teams/{teamId}/integrations/{id}/rooms" : {
+      "get" : {
+        "description" : "멤버 누구나. 우리 저장소만 읽는다.",
+        "operationId" : "rooms",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "보이지 않는 모임이거나 이 모임의 연동이 아니다"
+          }
+        },
+        "summary" : "고른 대화방",
+        "tags" : [ "TeamIntegration" ]
+      },
+      "put" : {
+        "description" : "모임장만. 고른 방 전체를 받아 통째로 갈아 끼운다. 빈 배열은 아무것도 고르지 않았다는 뜻이다(구독도 지운다). 이름은 제공자 목록에서 가져오고 제공자가 주지 않은 id는 무시한다. 연동 하나가 고를 수 있는 방 수는 연동한 사람의 요금제다(무료 2개). 넘으면 제공자에게 묻기 전에 402로 막는다.",
+        "operationId" : "replaceRooms",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RoomSelectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "저장 성공"
+          },
+          "402" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "고를 수 있는 방 수를 넘었다. code=INTEGRATION_ROOM_LIMIT"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "모임장이 아니다. code=TEAM_OWNER_ONLY"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "보이지 않는 모임이거나 이 모임의 연동이 아니다"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "제공자가 토큰을 거절했다. 다시 연결해야 한다"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "제공자가 목록을 주지 못했다"
+          }
+        },
+        "summary" : "대화방 선택 저장",
+        "tags" : [ "TeamIntegration" ]
+      }
+    },
+    "/v1/teams/{teamId}/integrations/{id}/rooms/available" : {
+      "get" : {
+        "description" : "모임장만. 제공자에게 물어 온다. 이미 고른 방은 selected로 표시된다.",
+        "operationId" : "availableRooms",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "모임장이 아니다. code=TEAM_OWNER_ONLY"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "보이지 않는 모임이거나 이 모임의 연동이 아니다"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "제공자가 토큰을 거절했다. 다시 연결해야 한다"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationRoomResponse"
+                  }
+                }
+              }
+            },
+            "description" : "제공자와 통신하지 못했다"
+          }
+        },
+        "summary" : "연동 계정이 참여 중인 대화방 전체",
+        "tags" : [ "TeamIntegration" ]
+      }
+    },
+    "/v1/teams/{teamId}/integrations/{providerKey}/authorization" : {
+      "post" : {
+        "description" : "모임장만, 진행 중인 모임에만. 서버가 state를 만들어 사용자·모임과 함께 저장하고 authorize URL을 준다. 콜백은 GET /v1/integrations/{providerKey}/callback 그대로이고 성공하면 앱 복귀 주소에 connectionId·teamId가 실린다. 연동 수는 내가 모임장인 모임들을 합쳐 센다(무료 2개). 넘으면 인가 창을 열기 전에 402로 막는다. 이 모임에 이 제공자의 재동의가 필요한 연동이 있으면 재연결일 수 있어 통과시키고 판정을 콜백에 맡긴다.",
+        "operationId" : "startAuthorization",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "providerKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthorizationResponse"
+                }
+              }
+            },
+            "description" : "시작 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthorizationResponse"
+                }
+              }
+            },
+            "description" : "메신저가 아닌 provider"
+          },
+          "402" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthorizationResponse"
+                }
+              }
+            },
+            "description" : "연동 수를 채웠다. code=INTEGRATION_LIMIT"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthorizationResponse"
+                }
+              }
+            },
+            "description" : "모임장이 아니다. code=TEAM_OWNER_ONLY"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthorizationResponse"
+                }
+              }
+            },
+            "description" : "보이지 않는 모임(TEAM_NOT_FOUND) 또는 카탈로그에 없는 provider"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthorizationResponse"
+                }
+              }
+            },
+            "description" : "아직 연결할 수 없는 provider"
+          },
+          "410" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthorizationResponse"
+                }
+              }
+            },
+            "description" : "진행 중이 아닌 모임. code=TEAM_ENDED"
+          }
+        },
+        "summary" : "모임에 붙일 연동의 OAuth 인증 시작",
+        "tags" : [ "TeamIntegration" ]
+      }
+    },
+    "/v1/teams/{teamId}/proposals" : {
+      "get" : {
+        "description" : "멤버 누구나 본다. 진행 중인 모임의 확인을 기다리는 모임 제안, 새것부터. 끝난 모임·삭제 대기 모임은 빈 목록이다. 줄은 AI 탭 제안과 같은 모양이고 team(모임 꼬리표)·source(메신저·방 이름)가 차 있다. 모임 제안은 새 일정(CREATE)만 있다.",
+        "operationId" : "list_9",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScheduleProposalResponse"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScheduleProposalResponse"
+                  }
+                }
+              }
+            },
+            "description" : "보이지 않는 모임. code=TEAM_NOT_FOUND"
+          }
+        },
+        "summary" : "AI가 찾은 일정",
+        "tags" : [ "TeamProposal" ]
+      }
+    },
+    "/v1/teams/{teamId}/proposals/{id}/accept" : {
+      "post" : {
+        "description" : "멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다. 만든 사람은 누른 멤버이고 일정에 출처(메신저·방)와 원본 제안이 남는다. 제안은 수락으로 바뀌어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다.",
+        "operationId" : "accept",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateTeamScheduleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "만든 모임 일정"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "모임 일정 칸이 규칙에 맞지 않는다"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "보이지 않는 모임이거나(TEAM_NOT_FOUND) 이 모임의 제안이 아니다"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "이미 처리됐다(PROPOSAL_ALREADY_HANDLED) 또는 끝나는 날 뒤다(TEAM_SCHEDULE_AFTER_END)"
+          },
+          "410" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamScheduleRowResponse"
+                }
+              }
+            },
+            "description" : "진행 중이 아닌 모임. code=TEAM_ENDED"
+          }
+        },
+        "summary" : "모임 일정으로",
+        "tags" : [ "TeamProposal" ]
+      }
+    },
+    "/v1/teams/{teamId}/proposals/{id}/dismiss" : {
+      "post" : {
+        "description" : "멤버 누구나. 제안을 거절로 적어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED.",
+        "operationId" : "dismiss_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "무시함"
+          },
+          "404" : {
+            "description" : "보이지 않는 모임이거나(TEAM_NOT_FOUND) 이 모임의 제안이 아니다"
+          },
+          "409" : {
+            "description" : "이미 처리됐다. code=PROPOSAL_ALREADY_HANDLED"
+          },
+          "410" : {
+            "description" : "진행 중이 아닌 모임. code=TEAM_ENDED"
+          }
+        },
+        "summary" : "무시",
+        "tags" : [ "TeamProposal" ]
       }
     },
     "/v1/teams/{teamId}/schedules" : {
@@ -10911,13 +11306,6 @@
       "AutomationSettingsPatchRequest" : {
         "type" : "object",
         "properties" : {
-          "connectionOverrides" : {
-            "type" : "object",
-            "additionalProperties" : {
-              "type" : "string",
-              "enum" : [ "AUTOMATIC", "MANUAL" ]
-            }
-          },
           "defaultMode" : {
             "type" : "string",
             "enum" : [ "AUTOMATIC", "MANUAL" ]
@@ -10938,13 +11326,6 @@
       "AutomationSettingsResponse" : {
         "type" : "object",
         "properties" : {
-          "connectionOverrides" : {
-            "type" : "object",
-            "additionalProperties" : {
-              "type" : "string",
-              "enum" : [ "AUTOMATIC", "MANUAL" ]
-            }
-          },
           "defaultMode" : {
             "type" : "string",
             "enum" : [ "AUTOMATIC", "MANUAL" ]
@@ -11323,6 +11704,16 @@
         },
         "required" : [ "categoryType" ]
       },
+      "ChangeIntegrationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "automationMode" : {
+            "type" : "string",
+            "enum" : [ "AUTOMATIC", "MANUAL" ]
+          }
+        },
+        "required" : [ "automationMode" ]
+      },
       "ChangeMemberRoleRequest" : {
         "type" : "object",
         "properties" : {
@@ -11584,6 +11975,18 @@
           }
         },
         "required" : [ "password", "username" ]
+      },
+      "ConnectedByResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
       },
       "ConsentResponse" : {
         "type" : "object",
@@ -12919,40 +13322,17 @@
           }
         }
       },
-      "IntegrationConnectionResponse" : {
+      "IntegrationOverviewResponse" : {
         "type" : "object",
         "properties" : {
-          "accessTokenExpiresAt" : {
-            "type" : "string",
-            "format" : "date-time"
+          "teams" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OwnedTeamResponse"
+            }
           },
-          "accountLabel" : {
-            "type" : "string"
-          },
-          "connectedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "email" : {
-            "type" : "string"
-          },
-          "externalAccountId" : {
-            "type" : "string"
-          },
-          "id" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "providerKey" : {
-            "type" : "string"
-          },
-          "refreshTokenExpiresAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "status" : {
-            "type" : "string",
-            "enum" : [ "CONNECTED", "NEEDS_RECONSENT" ]
+          "usage" : {
+            "$ref" : "#/components/schemas/UsageResponse"
           }
         }
       },
@@ -14159,9 +14539,6 @@
       "NotificationSettingsPatchRequest" : {
         "type" : "object",
         "properties" : {
-          "connectedSourceEnabled" : {
-            "type" : "boolean"
-          },
           "eventReminderEnabled" : {
             "type" : "boolean"
           },
@@ -14191,9 +14568,6 @@
       "NotificationSettingsResponse" : {
         "type" : "object",
         "properties" : {
-          "connectedSourceEnabled" : {
-            "type" : "boolean"
-          },
           "eventReminderEnabled" : {
             "type" : "boolean"
           },
@@ -14334,6 +14708,31 @@
           "total" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "OwnedTeamResponse" : {
+        "type" : "object",
+        "properties" : {
+          "color" : {
+            "type" : "string"
+          },
+          "connections" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TeamIntegrationResponse"
+            }
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "ARCHIVED", "PENDING_DELETE" ]
+          },
+          "teamId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
@@ -14597,6 +14996,17 @@
           "total" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "ProposalSourceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "providerKey" : {
+            "type" : "string"
+          },
+          "roomName" : {
+            "type" : "string"
           }
         }
       },
@@ -15473,6 +15883,9 @@
           "searchWidened" : {
             "type" : "boolean"
           },
+          "source" : {
+            "$ref" : "#/components/schemas/ProposalSourceResponse"
+          },
           "sourceAssets" : {
             "type" : "array",
             "items" : {
@@ -15523,6 +15936,9 @@
               "type" : "string",
               "format" : "uuid"
             }
+          },
+          "team" : {
+            "$ref" : "#/components/schemas/TeamTagResponse"
           },
           "truncated" : {
             "type" : "boolean"
@@ -16021,6 +16437,17 @@
           "used" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "SelectedRoomResponse" : {
+        "type" : "object",
+        "properties" : {
+          "externalRoomId" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
           }
         }
       },
@@ -16587,6 +17014,62 @@
         },
         "required" : [ "id", "startAt", "title" ]
       },
+      "TeamIntegrationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "accountLabel" : {
+            "type" : "string"
+          },
+          "automationMode" : {
+            "type" : "string",
+            "enum" : [ "AUTOMATIC", "MANUAL" ]
+          },
+          "connectedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "connectedBy" : {
+            "$ref" : "#/components/schemas/ConnectedByResponse"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "paused" : {
+            "type" : "boolean"
+          },
+          "providerKey" : {
+            "type" : "string"
+          },
+          "rooms" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SelectedRoomResponse"
+            }
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "CONNECTED", "NEEDS_RECONSENT" ]
+          }
+        }
+      },
+      "TeamIntegrationsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connections" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TeamIntegrationResponse"
+            }
+          },
+          "ownerName" : {
+            "type" : "string"
+          },
+          "paused" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "TeamInvitePreviewResponse" : {
         "type" : "object",
         "properties" : {
@@ -17081,6 +17564,21 @@
             "format" : "date-time"
           },
           "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TeamTagResponse" : {
+        "type" : "object",
+        "properties" : {
+          "color" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
             "type" : "string"
           }
         }

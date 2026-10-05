@@ -41,7 +41,6 @@ final class SettingsPushRecipientPolicy implements PushRecipientPolicy {
             return false;
         }
         return switch (category) {
-            case CONNECTED_SOURCE -> stored.connectedSourceEnabled();
             case REQUESTED_ANALYSIS -> stored.requestedAnalysisEnabled();
             case EVENT_REMINDER -> stored.eventReminderEnabled();
             case HELD_REQUEST -> stored.heldRequestEnabled();

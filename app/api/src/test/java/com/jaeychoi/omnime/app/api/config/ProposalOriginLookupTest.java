@@ -52,7 +52,7 @@ class ProposalOriginLookupTest {
         InterpretationJob job = jobs.save(InterpretationJob.fromRoom(
                 USER_ID,
                 "slack",
-                new RoomOrigin(CONNECTION_ID, "C1", UUID.randomUUID()),
+                new RoomOrigin(CONNECTION_ID, "C1", UUID.randomUUID(), null),
                 List.of(
                         InterpretationMessage.posted("금요일?", NOW, new RoomPost(first, "A")),
                         InterpretationMessage.posted("ㅇㅋ 금요일 7시", NOW.plusSeconds(60), new RoomPost(last, "B"))),

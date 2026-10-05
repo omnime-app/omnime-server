@@ -17,6 +17,7 @@ import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscr
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.poll.PolledRoomRepository;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
 
 /**
  * 사용자가 고른 방을 저장하고, 그 방들의 메시지가 우리에게 오도록 구독을 맞춘다. 받은 목록으로 통째로
@@ -41,6 +42,9 @@ import com.jaeychoi.omnime.domain.integration.poll.PolledRoomRepository;
  * <p>주기적으로 읽는 제공자(네이버 밴드)는 뺀 방의 읽기 상태(차례·지문·보내지 않은 글)를 함께 지운다. 뺀
  * 방의 글은 더 받지 않고, 다시 고르면 처음 보는 방이 되어 그 사이의 글을 가져오지 않는다. 다른 제공자에게는
  * 지울 것이 없다.
+ *
+ * <p>모임장만 고른다. 방 수 상한은 <b>연동한 사람(모임장)</b>의 요금제로 잰다(무료 2개). 이미 더 많이 고른 연동은 그대로 두고 다음
+ * 저장 때 막는다.
  */
 public class ReplaceIntegrationRooms {
 
@@ -52,6 +56,7 @@ public class ReplaceIntegrationRooms {
     private final MessageSubscriptionRepository subscriptions;
     private final Map<String, MessageSubscriptionGateway> subscriptionGateways;
     private final PolledRoomRepository polledRooms;
+    private final IntegrationTeams teams;
 
     public ReplaceIntegrationRooms(
             ListIntegrationRooms rooms,
@@ -61,7 +66,8 @@ public class ReplaceIntegrationRooms {
             RefreshIntegrationConnection refresh,
             MessageSubscriptionRepository subscriptions,
             List<MessageSubscriptionGateway> subscriptionGateways,
-            PolledRoomRepository polledRooms) {
+            PolledRoomRepository polledRooms,
+            IntegrationTeams teams) {
         Map<String, MessageSubscriptionGateway> byProviderKey = new LinkedHashMap<>();
         subscriptionGateways.forEach(gateway -> byProviderKey.put(gateway.providerKey(), gateway));
         this.rooms = rooms;
@@ -72,6 +78,7 @@ public class ReplaceIntegrationRooms {
         this.subscriptions = subscriptions;
         this.subscriptionGateways = Map.copyOf(byProviderKey);
         this.polledRooms = polledRooms;
+        this.teams = teams;
     }
 
     /**
@@ -81,9 +88,14 @@ public class ReplaceIntegrationRooms {
      * <p>상한은 제공자에게 묻기 <b>전에</b> 본다. 넘은 요청은 어차피 저장되지 않으므로 외부 호출을
      * 일으킬 이유가 없다.
      */
-    public List<IntegrationRoomSelection> replace(UUID userId, UUID connectionId, Collection<String> externalRoomIds) {
-        quota.requireWithin(userId, externalRoomIds);
-        List<IntegrationRoomSelection> available = rooms.list(userId, connectionId);
+    public List<IntegrationRoomSelection> replace(
+            UUID userId, UUID teamId, UUID connectionId, Collection<String> externalRoomIds) {
+        teams.requireOwner(userId, teamId);
+        IntegrationConnection connection = connections
+                .findLiveByIdAndTeamId(connectionId, teamId)
+                .orElseThrow(() -> new IntegrationConnectionNotFoundException(connectionId));
+        quota.requireWithin(connection.userId(), externalRoomIds);
+        List<IntegrationRoomSelection> available = rooms.listFor(connection);
         Set<String> requested = Set.copyOf(externalRoomIds);
 
         List<IntegrationRoom> selected = available.stream()
@@ -93,7 +105,8 @@ public class ReplaceIntegrationRooms {
         repository.replaceAll(connectionId, selected);
         Set<String> stored = selected.stream().map(IntegrationRoom::externalId).collect(Collectors.toSet());
         polledRooms.retainOnly(connectionId, stored);
-        reconcileSubscriptions(userId, connectionId, selected);
+        // 목록을 부르며 토큰이 갈렸을 수 있다. 낡은 토큰으로 제공자를 부르지 않게 다시 읽는다.
+        reconcileSubscriptions(connections.findById(connectionId).orElse(connection), selected);
 
         return available.stream()
                 .map(room -> new IntegrationRoomSelection(
@@ -112,10 +125,8 @@ public class ReplaceIntegrationRooms {
      * <p><b>방을 전부 빼면 등록을 지운다.</b> 이것이 사용자가 수집을 멈추는 유일한 경로다. 지우지 않고
      * 두면 고른 방이 없어 저장은 안 되지만 제공자는 계속 보내고 우리는 계속 본문을 부른다.
      */
-    private void reconcileSubscriptions(UUID userId, UUID connectionId, List<IntegrationRoom> selected) {
-        IntegrationConnection connection = connections
-                .findByIdAndUserId(connectionId, userId)
-                .orElseThrow(() -> new IntegrationConnectionNotFoundException(connectionId));
+    private void reconcileSubscriptions(IntegrationConnection connection, List<IntegrationRoom> selected) {
+        UUID connectionId = connection.id();
         MessageSubscriptionGateway gateway = subscriptionGateways.get(connection.providerKey());
         if (gateway == null) {
             // 이 제공자는 우리가 걸 것이 없다. 선택은 이미 저장됐고 메시지는 설치 단위 구독으로 온다.

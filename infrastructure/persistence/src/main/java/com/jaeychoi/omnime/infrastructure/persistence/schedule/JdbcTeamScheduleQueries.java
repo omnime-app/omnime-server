@@ -136,4 +136,25 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
     private static OffsetDateTime utc(OffsetDateTime at) {
         return at.withOffsetSameInstant(ZoneOffset.UTC);
     }
+
+    @Override
+    public boolean hasFromRoom(UUID teamId, String platform, String roomId, OffsetDateTime from, OffsetDateTime to) {
+        Boolean found = jdbc.queryForObject(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM schedules s
+                     WHERE s.team_id = :teamId
+                       AND LOWER(s.source_platform) = LOWER(:platform)
+                       AND LOWER(s.source_room_id) = LOWER(:roomId)
+                       AND s.start_at BETWEEN :from AND :to)
+                """,
+                new MapSqlParameterSource()
+                        .addValue("teamId", teamId)
+                        .addValue("platform", platform)
+                        .addValue("roomId", roomId)
+                        .addValue("from", from)
+                        .addValue("to", to),
+                Boolean.class);
+        return Boolean.TRUE.equals(found);
+    }
 }

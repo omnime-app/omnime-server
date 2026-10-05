@@ -284,6 +284,7 @@ class RoomBundleWorkerTest {
         UUID id = connections
                 .save(IntegrationConnection.connect(
                         userId,
+                        IntegrationFixture.TEAM_ID,
                         SLACK,
                         new IntegrationIdentity("slack-" + userId, "a@example.com", null),
                         new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),

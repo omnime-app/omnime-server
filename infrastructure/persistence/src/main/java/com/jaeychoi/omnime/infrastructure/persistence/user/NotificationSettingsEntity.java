@@ -26,9 +26,6 @@ class NotificationSettingsEntity {
     @Column(name = "push_enabled", nullable = false)
     private boolean pushEnabled;
 
-    @Column(name = "connected_source_enabled", nullable = false)
-    private boolean connectedSourceEnabled;
-
     @Column(name = "requested_analysis_enabled", nullable = false)
     private boolean requestedAnalysisEnabled;
 
@@ -64,7 +61,6 @@ class NotificationSettingsEntity {
         return new NotificationSettings(
                 userId,
                 pushEnabled,
-                connectedSourceEnabled,
                 requestedAnalysisEnabled,
                 eventReminderEnabled,
                 heldRequestEnabled,

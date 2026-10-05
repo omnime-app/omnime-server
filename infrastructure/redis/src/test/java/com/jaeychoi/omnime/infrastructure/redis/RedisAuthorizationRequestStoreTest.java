@@ -59,13 +59,15 @@ class RedisAuthorizationRequestStoreTest {
     @Test
     void keepsTheUserAndProviderBoundToTheState() {
         UUID userId = UUID.randomUUID();
+        UUID teamId = UUID.randomUUID();
         Instant expiresAt = Instant.now().plusSeconds(600);
-        store.save(new AuthorizationRequest("state-1", userId, "webex", expiresAt));
+        store.save(new AuthorizationRequest("state-1", userId, teamId, "webex", expiresAt));
 
         AuthorizationRequest found = store.consume("state-1").orElseThrow();
 
         assertThat(found.state()).isEqualTo("state-1");
         assertThat(found.userId()).isEqualTo(userId);
+        assertThat(found.teamId()).as("콜백이 붙일 모임").isEqualTo(teamId);
         assertThat(found.providerKey()).isEqualTo("webex");
         assertThat(found.expiresAt().getEpochSecond()).isEqualTo(expiresAt.getEpochSecond());
     }
@@ -73,7 +75,11 @@ class RedisAuthorizationRequestStoreTest {
     @Test
     void consumesTheStateOnlyOnce() {
         store.save(new AuthorizationRequest(
-                "state-1", UUID.randomUUID(), "webex", Instant.now().plusSeconds(600)));
+                "state-1",
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "webex",
+                Instant.now().plusSeconds(600)));
 
         assertThat(store.consume("state-1")).isPresent();
         assertThat(store.consume("state-1")).isEmpty();
@@ -83,7 +89,11 @@ class RedisAuthorizationRequestStoreTest {
     @Test
     void lettingOnlyOneOfTwoConcurrentCallbacksThrough() throws Exception {
         store.save(new AuthorizationRequest(
-                "race", UUID.randomUUID(), "webex", Instant.now().plusSeconds(600)));
+                "race",
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "webex",
+                Instant.now().plusSeconds(600)));
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -114,11 +124,27 @@ class RedisAuthorizationRequestStoreTest {
         assertThat(store.consume("broken")).isEmpty();
     }
 
+    /** 모임에 붙이기 전의 값(필드 셋)은 붙일 모임을 몰라 쓰지 않는다. */
+    @Test
+    void treatsAValueWithoutATeamAsAMiss() {
+        redis.opsForValue()
+                .set(
+                        "integration-auth:old",
+                        UUID.randomUUID() + ":webex:"
+                                + Instant.now().plusSeconds(600).getEpochSecond());
+
+        assertThat(store.consume("old")).isEmpty();
+    }
+
     /** TTL이 곧 만료 정책이다. 만료분을 훑어 지우는 청소 코드를 두지 않는다. */
     @Test
     void expiresTheStateWithTheConfiguredTtl() {
         store.save(new AuthorizationRequest(
-                "state-1", UUID.randomUUID(), "webex", Instant.now().plusSeconds(600)));
+                "state-1",
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "webex",
+                Instant.now().plusSeconds(600)));
 
         Long ttl = redis.getExpire("integration-auth:state-1");
 

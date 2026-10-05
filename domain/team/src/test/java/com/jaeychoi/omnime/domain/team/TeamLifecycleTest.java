@@ -200,7 +200,8 @@ class TeamLifecycleTest {
     }
 
     private AdvanceTeamLifecycle lifecycleWith(TeamSchedules schedules) {
-        return new AdvanceTeamLifecycle(world.teams, schedules, world.events, Duration.ofDays(3), world.clock);
+        return new AdvanceTeamLifecycle(
+                world.teams, schedules, world.events, world.integrations, Duration.ofDays(3), world.clock);
     }
 
     private static Team withEndsAt(Team team, Instant endsAt) {

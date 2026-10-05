@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.team.integration.RecordingTeamIntegrations;
 import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
 import com.jaeychoi.omnime.domain.team.invite.InMemoryInviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.invite.RenewTeamInvite;
@@ -44,6 +45,7 @@ final class TeamWorld {
     final InMemoryTeams teams = new InMemoryTeams();
     final RecordingTeamSchedules schedules = new RecordingTeamSchedules();
     final RecordingTeamEvents events = new RecordingTeamEvents();
+    final RecordingTeamIntegrations integrations = new RecordingTeamIntegrations();
     final MovingClock clock = new MovingClock(START);
     final Map<UUID, TeamAllowance> limits = new HashMap<>();
     final TeamAllowances allowances = userId -> limits.getOrDefault(userId, FREE);
@@ -51,11 +53,11 @@ final class TeamWorld {
     final CreateTeam create = new CreateTeam(teams, allowances, TeamFixtures.DIGEST, clock);
     final EditTeam edit = new EditTeam(teams, allowances, schedules, events, clock);
     final DeleteTeam delete = new DeleteTeam(teams, schedules, events, clock);
-    final RestoreTeam restore = new RestoreTeam(teams, allowances, schedules, events, clock);
+    final RestoreTeam restore = new RestoreTeam(teams, allowances, schedules, events, integrations, clock);
     final LeaveTeam leave = new LeaveTeam(teams, schedules, events, clock);
     final PreviewLeaveTeam previewLeave = new PreviewLeaveTeam(teams, schedules);
     final KickTeamMember kick = new KickTeamMember(teams, schedules, events, clock);
-    final TransferTeamOwnership transfer = new TransferTeamOwnership(teams, events, clock);
+    final TransferTeamOwnership transfer = new TransferTeamOwnership(teams, events, integrations, clock);
     final ListTeamMembers members = new ListTeamMembers(teams);
     final GetTeamInvite getInvite = new GetTeamInvite(teams, allowances, clock);
     final RenewTeamInvite renew = new RenewTeamInvite(teams, allowances, TeamFixtures.DIGEST, clock);
@@ -70,7 +72,7 @@ final class TeamWorld {
     final GetTeam get = new GetTeam(teams, allowances, schedules);
     final ListMyTeams mine = new ListMyTeams(teams, allowances, schedules);
     final AdvanceTeamLifecycle lifecycle =
-            new AdvanceTeamLifecycle(teams, schedules, events, Duration.ofDays(3), clock);
+            new AdvanceTeamLifecycle(teams, schedules, events, integrations, Duration.ofDays(3), clock);
 
     CreatedTeam team(UUID owner, JoinPolicy joinPolicy) {
         return create.create(owner, TeamFixtures.draft(joinPolicy));

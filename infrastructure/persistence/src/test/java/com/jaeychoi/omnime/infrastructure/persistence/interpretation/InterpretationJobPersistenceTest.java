@@ -387,7 +387,7 @@ class InterpretationJobPersistenceTest {
         UUID connectionId = rows.insertConnection(userId);
         UUID first = rows.insertMessage(connectionId);
         UUID second = rows.insertMessage(connectionId);
-        RoomOrigin origin = new RoomOrigin(connectionId, "room-1", UUID.randomUUID());
+        RoomOrigin origin = new RoomOrigin(connectionId, "room-1", UUID.randomUUID(), null);
         InterpretationJob saved = jobs.save(InterpretationJob.fromRoom(
                 userId,
                 "slack",

@@ -96,6 +96,7 @@ class WebexRoomMembershipGatewayTest {
         return new IntegrationConnection(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 "webex",
                 PERSON,
                 null,
@@ -105,6 +106,9 @@ class WebexRoomMembershipGatewayTest {
                 "refresh-1",
                 null,
                 null,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                null,
+                null,
+                null);
     }
 }

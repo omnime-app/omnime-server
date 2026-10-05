@@ -36,4 +36,10 @@ public interface TeamScheduleQueries {
 
     /** 이 사람이 답할 것 — 기다리는 참여 요청·다시 묻기(숨긴 일정 제외), 만든 차례. */
     List<TeamScheduleRequest> pendingAnswersOf(UUID userId);
+
+    /**
+     * 이 모임에 같은 메신저 방에서 온 모임 일정이 {@code from}~{@code to} 사이에 시작하는 것이 있는지. 모임 연동의 해석이 같은 방의
+     * 재공지를 자동으로 또 만들지 않게 묻는다. 방은 제공자 안에서 변하지 않는 id로 맞댄다(이름은 바뀐다).
+     */
+    boolean hasFromRoom(UUID teamId, String platform, String roomId, OffsetDateTime from, OffsetDateTime to);
 }

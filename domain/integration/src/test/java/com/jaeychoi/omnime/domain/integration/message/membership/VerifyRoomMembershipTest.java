@@ -93,7 +93,12 @@ class VerifyRoomMembershipTest {
     @Test
     void leavesTheRecipientOutWhenThereIsNoCheckForTheProvider() {
         IntegrationConnection slack = connections.save(IntegrationConnection.connect(
-                UUID.randomUUID(), "slack", identity(), tokens("xoxp-1", "refresh-1"), NOW));
+                UUID.randomUUID(),
+                IntegrationFixture.TEAM_ID,
+                "slack",
+                identity(),
+                tokens("xoxp-1", "refresh-1"),
+                NOW));
 
         assertThat(verify.isMember(slack, "C1")).isFalse();
     }
@@ -131,6 +136,11 @@ class VerifyRoomMembershipTest {
 
     private IntegrationConnection connect() {
         return connections.save(IntegrationConnection.connect(
-                UUID.randomUUID(), WEBEX, identity(), tokens("access-1", "refresh-1"), NOW));
+                UUID.randomUUID(),
+                IntegrationFixture.TEAM_ID,
+                WEBEX,
+                identity(),
+                tokens("access-1", "refresh-1"),
+                NOW));
     }
 }

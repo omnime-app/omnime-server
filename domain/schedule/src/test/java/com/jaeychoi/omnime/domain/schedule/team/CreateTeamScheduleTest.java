@@ -18,7 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.create.InvalidTeamScheduleException;
@@ -214,5 +216,27 @@ class CreateTeamScheduleTest {
 
         assertThat(world.records.teamOf(created.id()).orElseThrow().categoryType())
                 .isEqualTo(TeamCategoryType.TODO);
+    }
+
+    /**
+     * 모임 연동에서 찾은 제안으로 만든 모임 일정은 출처를 남긴다 — AI가 찾았고, 어느 제안·어느 메신저 방인지. 나머지 규칙(요청 대상,
+     * 성격)은 손으로 만든 것과 같다.
+     */
+    @Test
+    void aTeamScheduleFromAProposalKeepsItsOrigin() {
+        UUID proposalId = UUID.randomUUID();
+        ScheduleOrigin origin = new ScheduleOrigin("slack", "C123", "general", "1700000000.0001");
+
+        Schedule created = world.create.createFromProposal(
+                CREATOR, world.team, TeamScheduleWorld.toAll(TeamCategoryType.TODO), proposalId, origin);
+
+        assertThat(created.source()).isEqualTo(ScheduleSource.AI);
+        assertThat(created.interpretationId()).isEqualTo(proposalId);
+        assertThat(created.origin()).isEqualTo(origin);
+        assertThat(world.records.teamOf(created.id()).orElseThrow().categoryType())
+                .isEqualTo(TeamCategoryType.TODO);
+        assertThat(world.records.all(created.id()))
+                .extracting(TeamScheduleRequest::userId)
+                .containsExactlyInAnyOrder(LEADER, AMY, BEN);
     }
 }

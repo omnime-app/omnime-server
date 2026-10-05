@@ -18,6 +18,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
@@ -181,7 +182,7 @@ class IntegrationConnectionBoundaryTest {
     }
 
     /**
-     * 유니크는 {@code (user_id, provider_key, external_account_id)}이고 마지막 칸은 대소문자를
+     * 유니크는 {@code (team_id, provider_key, external_account_id)}(해제 요청이 없는 줄)이고 마지막 칸은 대소문자를
      * 구분한다. 제공자가 계정 id의 표기를 바꿔 보내면 갈아 끼워져야 할 연동이 새 행으로 늘어나고,
      * 사용자 목록에 같은 계정이 두 줄로 뜬다.
      */
@@ -193,7 +194,8 @@ class IntegrationConnectionBoundaryTest {
         assertThat(connections.findAllByUserId(userId))
                 .extracting(IntegrationConnection::id)
                 .containsExactlyInAnyOrder(upper.id(), lower.id());
-        assertThat(connections.findByUserIdAndProviderKeyAndExternalAccountId(userId, "webex", "t1:u1"))
+        assertThat(connections.findLiveByTeamIdAndProviderKeyAndExternalAccountId(
+                        IntegrationFixture.TEAM_ID, "webex", "t1:u1"))
                 .get()
                 .extracting(IntegrationConnection::id)
                 .isEqualTo(lower.id());
@@ -209,11 +211,13 @@ class IntegrationConnectionBoundaryTest {
         IntegrationConnection plain = connections.save(webexAccount("T1:U1"));
         IntegrationConnection padded = connections.save(webexAccount("T1:U1 "));
 
-        assertThat(connections.findByUserIdAndProviderKeyAndExternalAccountId(userId, "webex", "T1:U1 "))
+        assertThat(connections.findLiveByTeamIdAndProviderKeyAndExternalAccountId(
+                        IntegrationFixture.TEAM_ID, "webex", "T1:U1 "))
                 .get()
                 .extracting(IntegrationConnection::id)
                 .isEqualTo(padded.id());
-        assertThat(connections.findByUserIdAndProviderKeyAndExternalAccountId(userId, "webex", "T1:U1"))
+        assertThat(connections.findLiveByTeamIdAndProviderKeyAndExternalAccountId(
+                        IntegrationFixture.TEAM_ID, "webex", "T1:U1"))
                 .as("공백이 붙은 행은 붙지 않은 조회에 걸리지 않는다")
                 .get()
                 .extracting(IntegrationConnection::id)
@@ -231,6 +235,7 @@ class IntegrationConnectionBoundaryTest {
     private IntegrationConnection webexConnectionAt(String name, Instant connectedAt, Duration accessTokenLife) {
         return IntegrationConnection.connect(
                 userId,
+                IntegrationFixture.TEAM_ID,
                 "webex",
                 new IntegrationIdentity(name, null, null),
                 new IntegrationTokens("access-" + name, "refresh-" + name, accessTokenLife, Duration.ofDays(90)),
@@ -240,6 +245,7 @@ class IntegrationConnectionBoundaryTest {
     private IntegrationConnection webexAccount(String externalAccountId) {
         return IntegrationConnection.connect(
                 userId,
+                IntegrationFixture.TEAM_ID,
                 "webex",
                 new IntegrationIdentity(externalAccountId, null, null),
                 new IntegrationTokens("access-1", "refresh-1", ONE_HOUR, Duration.ofDays(90)),

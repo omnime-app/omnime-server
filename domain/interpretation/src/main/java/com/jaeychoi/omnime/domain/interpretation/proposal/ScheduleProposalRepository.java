@@ -93,4 +93,26 @@ public interface ScheduleProposalRepository {
      * 새 제안을 한 요청의 결과로 묶는 데 쓴다.
      */
     void assignGroup(UUID id, UUID userId, UUID groupId);
+
+    /*
+     * ---- 모임 제안 ----
+     *
+     * 위의 user_id 조회는 전부 개인 제안(team_id IS NULL)만 본다. 모임 제안의 user_id는 연동한 모임장이라, 빠뜨리면 모임장이
+     * 개인 경로로 모임 제안을 수락·거절할 수 있다. 모임 제안은 아래 모임 조회로만 닿는다.
+     */
+
+    /** 이 모임들의 확인을 기다리는 제안, 새것부터. 끝났거나 삭제 대기인 모임을 거르는 것은 부르는 쪽이다. */
+    List<ScheduleProposal> findPendingByTeamIds(Collection<UUID> teamIds);
+
+    /** 이 모임의 제안 하나와 같은 묶음의 제안(잡이 가리키는 첫 제안에서 묶음 전체로). 알림이 쓴다. */
+    List<ScheduleProposal> findTeamGroupMembers(UUID teamId, UUID proposalId);
+
+    /**
+     * 이 모임의 제안 하나를 <b>잠그고</b> 읽는다({@code SELECT … FOR UPDATE}). 부르는 쪽 트랜잭션 안에서만 쓴다 — 두 멤버가 동시에
+     * 처리하면 뒤의 사람이 여기서 기다렸다가 앞사람이 커밋한 상태를 읽는다.
+     */
+    Optional<ScheduleProposal> lockTeamProposal(UUID id, UUID teamId);
+
+    /** 잠근 모임 제안을 처리한 상태로 적는다. 아직 기다리는 중이었을 때만 바꾸고 바꿨는지를 돌려준다. */
+    boolean resolveTeamProposal(UUID id, UUID teamId, ProposalStatus next, UUID resolvedBy);
 }

@@ -11,9 +11,6 @@ package com.jaeychoi.omnime.domain.notification;
  */
 public enum NotificationCategory {
 
-    /** 연동한 서비스의 대화에서 AI가 찾아낸 일정. */
-    CONNECTED_SOURCE,
-
     /** 사용자가 글·사진·공유로 직접 요청한 분석의 결과. */
     REQUESTED_ANALYSIS,
 
@@ -26,7 +23,10 @@ public enum NotificationCategory {
     /** 함께하는 챌린지 — 누가 했는지, 모두 해냈는지, 저녁에 아직 남았는지. */
     SHARED_CHALLENGE,
 
-    /** 모임 — 가입 신청과 그 결과, 들어옴·내보냄·모임장 넘김, 삭제·되살림, 곧 끝남. */
+    /**
+     * 모임 — 가입 신청과 그 결과, 들어옴·내보냄·모임장 넘김, 삭제·되살림, 곧 끝남, 그리고 모임에 연동한 메신저에서 찾은 일정. 메신저
+     * 연동이 모임에 붙으며(2026-10-05) 옛 "연동 일정" 갈래는 지웠다.
+     */
     TEAM,
 
     /**

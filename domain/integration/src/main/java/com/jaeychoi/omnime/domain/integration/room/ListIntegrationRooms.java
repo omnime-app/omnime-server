@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionNotFoundException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,6 +23,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>제공자가 토큰을 거절하면({@link IntegrationAccessTokenRejectedException}) 갱신 실패와 같은 결말이므로
  * 연동을 재동의 상태로 내린다. 그 밖의 실패는 제공자 사정이고, 상태를 건드리지 않은 채 그대로 올린다.
+ *
+ * <p>방을 고르는 것은 모임장만이다. 경로의 모임과 연동의 모임이 다르면 404다.
  */
 @RequiredArgsConstructor
 public class ListIntegrationRooms {
@@ -30,11 +33,17 @@ public class ListIntegrationRooms {
     private final IntegrationRoomRepository rooms;
     private final IntegrationRoomLookup roomLookup;
     private final RefreshIntegrationConnection refresh;
+    private final IntegrationTeams teams;
 
-    public List<IntegrationRoomSelection> list(UUID userId, UUID connectionId) {
-        IntegrationConnection connection = connections
-                .findByIdAndUserId(connectionId, userId)
-                .orElseThrow(() -> new IntegrationConnectionNotFoundException(connectionId));
+    public List<IntegrationRoomSelection> list(UUID userId, UUID teamId, UUID connectionId) {
+        teams.requireOwner(userId, teamId);
+        return listFor(connections
+                .findLiveByIdAndTeamId(connectionId, teamId)
+                .orElseThrow(() -> new IntegrationConnectionNotFoundException(connectionId)));
+    }
+
+    /** 모임장 확인을 이미 마친 연동의 방 목록. 선택 저장({@link ReplaceIntegrationRooms})이 이 위에 선다. */
+    List<IntegrationRoomSelection> listFor(IntegrationConnection connection) {
 
         // 만료 직전 토큰으로 물으면 도착할 때쯤 죽어 있다. 갱신은 갱신을 아는 쪽에 맡긴다.
         IntegrationConnection fresh = refresh.ensureFreshAccessToken(connection);

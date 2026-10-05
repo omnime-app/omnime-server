@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectReason;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationInstallation;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
@@ -41,12 +42,17 @@ import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderReposi
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
+import com.jaeychoi.omnime.domain.integration.team.InMemoryIntegrationTeams;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeamStatus;
 
 /** 연동 유스케이스가 쓰는 포트들의 인메모리 대역. 목 프레임워크 대신 작은 구현으로 둔다. */
 public final class IntegrationFixture {
 
     public static final String WEBEX = "webex";
     public static final String DISCORD = "discord";
+
+    /** 연동이 붙는 모임. 모임을 따지지 않는 시험은 모두 이 모임에 붙인다. */
+    public static final UUID TEAM_ID = UUID.fromString("0193c000-0000-7000-8000-00000000a7e0");
 
     private IntegrationFixture() {}
 
@@ -62,6 +68,35 @@ public final class IntegrationFixture {
                 Duration.ofDays(14),
                 Duration.ofDays(90),
                 new IntegrationInstallation(installationId, installationName));
+    }
+
+    /** {@link #TEAM_ID}의 모임장이 {@code ownerId}인 진행 중인 모임 하나. */
+    public static InMemoryIntegrationTeams teamOwnedBy(UUID ownerId) {
+        InMemoryIntegrationTeams teams = new InMemoryIntegrationTeams();
+        teams.add(TEAM_ID, ownerId, IntegrationTeamStatus.ACTIVE);
+        return teams;
+    }
+
+    /** 해제 요청이 적힌 사본. */
+    public static IntegrationConnection disconnectRequested(
+            IntegrationConnection connection, IntegrationDisconnectReason reason, Instant at) {
+        return new IntegrationConnection(
+                connection.id(),
+                connection.userId(),
+                connection.teamId(),
+                connection.providerKey(),
+                connection.externalAccountId(),
+                connection.email(),
+                connection.accountLabel(),
+                connection.status(),
+                connection.accessToken(),
+                connection.refreshToken(),
+                connection.accessTokenExpiresAt(),
+                connection.refreshTokenExpiresAt(),
+                connection.connectedAt(),
+                connection.automationMode(),
+                at,
+                reason);
     }
 
     public static IntegrationIdentity identity() {
@@ -137,6 +172,9 @@ public final class IntegrationFixture {
             this.rooms = rooms;
         }
 
+        /** 진행 중이 아닌 모임(삭제 대기·끝남·없어짐). 받는 연동 조건이 teams와 조인하는 것을 흉내 낸다. */
+        public final Set<UUID> inactiveTeams = new HashSet<>();
+
         @Override
         public List<IntegrationConnection> findAllByUserId(UUID userId) {
             return saved.values().stream()
@@ -145,9 +183,24 @@ public final class IntegrationFixture {
         }
 
         @Override
-        public Optional<IntegrationConnection> findByIdAndUserId(UUID id, UUID userId) {
+        public int countLiveByUserId(UUID userId) {
+            return (int) saved.values().stream()
+                    .filter(connection -> connection.userId().equals(userId) && !connection.disconnectRequested())
+                    .count();
+        }
+
+        @Override
+        public List<IntegrationConnection> findLiveByTeamId(UUID teamId) {
+            return saved.values().stream()
+                    .filter(connection -> teamId.equals(connection.teamId()) && !connection.disconnectRequested())
+                    .sorted(Comparator.comparing(IntegrationConnection::connectedAt))
+                    .toList();
+        }
+
+        @Override
+        public Optional<IntegrationConnection> findLiveByIdAndTeamId(UUID id, UUID teamId) {
             return Optional.ofNullable(saved.get(id))
-                    .filter(connection -> connection.userId().equals(userId));
+                    .filter(connection -> teamId.equals(connection.teamId()) && !connection.disconnectRequested());
         }
 
         @Override
@@ -156,20 +209,44 @@ public final class IntegrationFixture {
         }
 
         @Override
-        public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
-                UUID userId, String providerKey, String externalAccountId) {
+        public Optional<IntegrationConnection> findLiveByTeamIdAndProviderKeyAndExternalAccountId(
+                UUID teamId, String providerKey, String externalAccountId) {
             return saved.values().stream()
-                    .filter(connection -> connection.userId().equals(userId)
+                    .filter(connection -> teamId.equals(connection.teamId())
+                            && !connection.disconnectRequested()
                             && connection.providerKey().equals(providerKey)
                             && connection.externalAccountId().equals(externalAccountId))
                     .findFirst();
         }
 
-        /** JPA 어댑터와 같이 상태는 거르지 않고 연결한 순서대로 준다. */
+        @Override
+        public List<UUID> requestDisconnectByTeamId(UUID teamId, IntegrationDisconnectReason reason, Instant at) {
+            List<UUID> requested = new ArrayList<>();
+            for (IntegrationConnection connection : List.copyOf(saved.values())) {
+                if (teamId.equals(connection.teamId()) && !connection.disconnectRequested()) {
+                    saved.put(connection.id(), disconnectRequested(connection, reason, at));
+                    requested.add(connection.id());
+                }
+            }
+            return requested;
+        }
+
+        @Override
+        public List<IntegrationConnection> findDisconnectRequested(int limit) {
+            return saved.values().stream()
+                    .filter(IntegrationConnection::disconnectRequested)
+                    .sorted(Comparator.comparing(IntegrationConnection::disconnectRequestedAt))
+                    .limit(limit)
+                    .toList();
+        }
+
+        /** JPA 어댑터와 같이 받는 연동만 — 해제 요청이 없고 모임이 진행 중인 것. */
         @Override
         public List<IntegrationConnection> findAllSelectingRoom(String providerKey, String externalRoomId) {
             return saved.values().stream()
                     .filter(connection -> connection.providerKey().equals(providerKey))
+                    .filter(connection -> !connection.disconnectRequested())
+                    .filter(connection -> !inactiveTeams.contains(connection.teamId()))
                     .filter(connection -> rooms.findAllByConnectionId(connection.id()).stream()
                             .anyMatch(room -> room.externalId().equals(externalRoomId)))
                     .sorted(Comparator.comparing(IntegrationConnection::connectedAt))

@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.team.Team;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
 import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 
@@ -41,6 +42,7 @@ public class AdvanceTeamLifecycle {
     private final Teams teams;
     private final TeamSchedules schedules;
     private final TeamEvents events;
+    private final TeamIntegrations integrations;
     private final Duration endingNoticeLead;
     private final Clock clock;
 
@@ -77,6 +79,8 @@ public class AdvanceTeamLifecycle {
                     if (ended.isPendingDelete()) {
                         schedules.hide(teamId);
                     }
+                    // 끝나면 보관이든 삭제 대기든 연동은 해제한다 — 되살려도 연동은 없다(10/05 정함).
+                    integrations.ended(teamId);
                     declined.forEach(request -> events.joinDeclined(ended, request));
                     return true;
                 }));
@@ -93,6 +97,7 @@ public class AdvanceTeamLifecycle {
                         return false;
                     }
                     schedules.purge(teamId);
+                    integrations.purged(teamId);
                     locked.delete();
                     return true;
                 }));

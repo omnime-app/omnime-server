@@ -377,6 +377,7 @@ class ReceiveIntegrationMessageTest {
         UUID connectionId = connections
                 .save(IntegrationConnection.connect(
                         UUID.randomUUID(),
+                        IntegrationFixture.TEAM_ID,
                         WEBEX,
                         new IntegrationIdentity(externalAccountId, "a@example.com", null),
                         tokens("access-" + externalAccountId, "refresh-" + externalAccountId),

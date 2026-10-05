@@ -34,6 +34,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalTeam;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -322,6 +323,26 @@ class ScheduleProposalEntity {
     @Column(name = "course_before_enc")
     private SealedText courseBefore;
 
+    /** 모임 연동에서 나온 제안의 모임. 개인 제안은 비어 있다. 개인 조회는 전부 이 칸이 빈 줄만 본다. */
+    @Column(name = "team_id")
+    private UUID teamId;
+
+    /** 모임 제안의 출처 사본 — 메신저. 연동이 해제돼도 남는다. */
+    @Column(name = "source_provider_key")
+    private String sourceProviderKey;
+
+    /** 모임 제안의 출처 사본 — 제공자 안의 방 id. */
+    @Column(name = "source_room_id")
+    private String sourceRoomId;
+
+    /** 모임 제안의 출처 사본 — 고른 방의 이름. {@code integration_rooms.name}처럼 평문이다. */
+    @Column(name = "source_room_name")
+    private String sourceRoomName;
+
+    /** 모임 제안을 처리한 멤버. 자동이면 비어 있다. */
+    @Column(name = "resolved_by")
+    private UUID resolvedBy;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -396,6 +417,11 @@ class ScheduleProposalEntity {
         this.courseEdits = edits == null ? null : SealedText.of(edits);
         String before = StoredCourseEdits.before(proposal.courseEdits());
         this.courseBefore = before == null ? null : SealedText.of(before);
+        this.teamId = proposal.team().teamId();
+        this.sourceProviderKey = proposal.team().providerKey();
+        this.sourceRoomId = proposal.team().roomId();
+        this.sourceRoomName = proposal.team().roomName();
+        this.resolvedBy = proposal.team().resolvedBy();
     }
 
     static ScheduleProposalEntity from(ScheduleProposal proposal) {
@@ -491,7 +517,8 @@ class ScheduleProposalEntity {
                 readTargetSearch(weakCandidateIds),
                 readUndo(),
                 correctedById,
-                StoredCourseEdits.read(SealedText.textOf(courseEdits), SealedText.textOf(courseBefore)));
+                StoredCourseEdits.read(SealedText.textOf(courseEdits), SealedText.textOf(courseBefore)),
+                new ProposalTeam(teamId, sourceProviderKey, sourceRoomId, sourceRoomName, resolvedBy));
     }
 
     /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */

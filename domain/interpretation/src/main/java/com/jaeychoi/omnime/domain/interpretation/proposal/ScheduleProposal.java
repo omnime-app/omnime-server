@@ -114,7 +114,12 @@ public record ScheduleProposal(
          * 여정의 코스를 어떻게 고칠지({@link ProposalType#EDIT_COURSE}) — 반영할 줄, 찾지 못해 건너뛴 줄, 반영하기 직전의 코스. 그 밖에는
          * {@link CourseEdits#none()}이다. 대기 중인 새 여정 제안을 대화에서 고친 생성 제안이면 건너뛴 줄만 든다.
          */
-        CourseEdits courseEdits) {
+        CourseEdits courseEdits,
+        /**
+         * 모임 연동에서 나온 제안이면 그 모임과 출처 사본, 처리한 멤버. 개인 제안은 {@link ProposalTeam#none()}이다. 모임 제안은
+         * 새 일정만 있다(제안 P1).
+         */
+        ProposalTeam team) {
 
     /**
      * 한 번에 채울 하위 작업 수의 안전 상한. 사용자마다의 한도(요금제)는 해석이 먼저 자르고, 여기는 모델이
@@ -132,6 +137,7 @@ public record ScheduleProposal(
                             : InterpretationFailureReason.TIME_UNRESOLVED);
         }
         trace = trace == null ? InterpretationTrace.unknown() : trace;
+        team = team == null ? ProposalTeam.none() : team;
         targetScheduleIds = targetScheduleIds == null ? List.of() : List.copyOf(targetScheduleIds);
         targetCandidateIds = targetCandidateIds == null ? List.of() : List.copyOf(targetCandidateIds);
         sourceAssetIds = sourceAssetIds == null ? List.of() : List.copyOf(sourceAssetIds);
@@ -153,6 +159,58 @@ public record ScheduleProposal(
         if (type == ProposalType.EDIT_COURSE && courseEdits.isEmpty()) {
             throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
         }
+    }
+
+    /** 모임 칸이 생기기 전의 모양 — 개인 제안. */
+    public ScheduleProposal(
+            UUID id,
+            UUID userId,
+            UUID groupId,
+            ProposalType type,
+            List<UUID> targetScheduleIds,
+            List<UUID> targetCandidateIds,
+            ProposalStatus status,
+            ProposalReviewReason reviewReason,
+            double confidence,
+            boolean truncated,
+            String originalMessage,
+            List<UUID> sourceAssetIds,
+            ScheduleDraft proposedSchedule,
+            List<String> proposedSteps,
+            InterpretationTrace trace,
+            StepEdits stepEdits,
+            Integer stepRoom,
+            int stepsMovedToNote,
+            List<StepLine> stepsBefore,
+            TargetSearch targetSearch,
+            UndoRecord undo,
+            UUID correctedById,
+            CourseEdits courseEdits) {
+        this(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo,
+                correctedById,
+                courseEdits,
+                ProposalTeam.none());
     }
 
     /** 코스 칸이 생기기 전의 모양. 코스를 건드리지 않는 제안은 이것으로 만들어도 같다. */
@@ -423,11 +481,78 @@ public record ScheduleProposal(
                 TargetSearch.none(),
                 UndoRecord.none(),
                 null,
-                courseEdits);
+                courseEdits,
+                ProposalTeam.none());
     }
 
     public ScheduleProposal accepted() {
         return resolvedAs(ProposalStatus.ACCEPTED);
+    }
+
+    /** 모임 연동에서 나온 제안으로 적는다. 해석이 저장하기 전에 부른다. */
+    public ScheduleProposal forTeam(ProposalTeam team) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo,
+                correctedById,
+                courseEdits,
+                team);
+    }
+
+    /**
+     * 확인을 기다리는 제안으로 되돌린다. 모임 연동의 자동 반영이 모임 일정을 만들지 못했을 때(모임이 끝나는 날 뒤라서) 쓴다 —
+     * 멤버가 날짜를 고쳐 만들 수 있게 "AI가 찾은 일정"에 남긴다.
+     */
+    public ScheduleProposal awaitingReview(ProposalReviewReason reason) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                ProposalStatus.PENDING,
+                reason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo,
+                correctedById,
+                courseEdits,
+                team);
+    }
+
+    /** 모임 제안인지. 개인 경로(수락·거절·되돌리기)는 모임 제안을 찾지 못한다. */
+    public boolean ofTeam() {
+        return team.present();
     }
 
     /**
@@ -495,7 +620,8 @@ public record ScheduleProposal(
                 targetSearch.withoutWeakCandidates(),
                 undo,
                 correctedById,
-                courseEdits);
+                courseEdits,
+                team);
     }
 
     /**
@@ -540,7 +666,8 @@ public record ScheduleProposal(
                 search,
                 undo,
                 correctedById,
-                courseEdits);
+                courseEdits,
+                team);
     }
 
     /**
@@ -577,7 +704,8 @@ public record ScheduleProposal(
                 search,
                 undo,
                 correctedById,
-                courseEdits);
+                courseEdits,
+                team);
     }
 
     /**
@@ -625,7 +753,8 @@ public record ScheduleProposal(
                 targetSearch,
                 undo,
                 correctedById,
-                courseEdits);
+                courseEdits,
+                team);
     }
 
     /** 반영하기 직전의 하위 작업 목록을 남긴 사본. 되돌리기의 재료다. */
@@ -653,7 +782,8 @@ public record ScheduleProposal(
                 targetSearch,
                 undo,
                 correctedById,
-                courseEdits);
+                courseEdits,
+                team);
     }
 
     /**
@@ -683,7 +813,8 @@ public record ScheduleProposal(
                 targetSearch,
                 record,
                 correctedById,
-                courseEdits);
+                courseEdits,
+                team);
     }
 
     /**
@@ -714,7 +845,8 @@ public record ScheduleProposal(
                 targetSearch,
                 undo.reverted(at),
                 correctedById,
-                courseEdits);
+                courseEdits,
+                team);
     }
 
     /** 묶음에 넣은 사본. 혼자였던 제안에 이어서 불러온 제안이 붙을 때 쓴다. */
@@ -742,7 +874,8 @@ public record ScheduleProposal(
                 targetSearch,
                 undo,
                 correctedById,
-                courseEdits);
+                courseEdits,
+                team);
     }
 
     /** 코스 고치기를 채운 사본. 해석이 제안을 만든 직후와, 반영하기 직전의 코스를 남길 때 쓴다. */
@@ -770,7 +903,8 @@ public record ScheduleProposal(
                 targetSearch,
                 undo,
                 correctedById,
-                edits);
+                edits,
+                team);
     }
 
     public ScheduleProposal rejected() {
@@ -806,6 +940,7 @@ public record ScheduleProposal(
                 targetSearch,
                 undo,
                 correctedById,
-                courseEdits);
+                courseEdits,
+                team);
     }
 }

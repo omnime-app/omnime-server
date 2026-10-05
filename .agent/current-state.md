@@ -14,3 +14,8 @@
   생기기 전에 미리 추가하지 않는다.
 - 국소적 변경을 넘어서는 작업은 먼저 접근 방식을 제안한다. 어떤 모듈을 건드리는지, 의존 규칙이
   유지되는지 밝힌다.
+- **메신저 연동은 모임에 붙는다**(2026-10-05). `integration_connections.team_id`(NOT NULL), 관리는 모임장만,
+  찾은 일정은 `interpretations.team_id`의 모임 제안 한 줄을 멤버 모두가 함께 본다. 개인 제안 조회는 전부
+  `team_id IS NULL`이다 — 새 user_id 조회를 더하면 같은 조건을 붙인다. 캘린더 동기화는 개인 그대로다.
+- **커밋 뒤 콜백(`AfterCommit`) 안의 DB 쓰기는 저장되지 않는다** — 이미 커밋된 트랜잭션에 참여한다. 쓰려면
+  `PROPAGATION_REQUIRES_NEW`로 감싼다(`DomainConfig.detachTeamIntegrations` 참고).

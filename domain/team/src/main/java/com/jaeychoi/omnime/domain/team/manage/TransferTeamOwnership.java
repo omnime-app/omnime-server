@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
 
 import lombok.RequiredArgsConstructor;
 
@@ -21,6 +22,7 @@ public class TransferTeamOwnership {
 
     private final Teams teams;
     private final TeamEvents events;
+    private final TeamIntegrations integrations;
     private final Clock clock;
 
     /**
@@ -43,6 +45,8 @@ public class TransferTeamOwnership {
                     }
                     locked.changeRole(userId, TeamRole.MEMBER);
                     locked.changeRole(newOwnerId, TeamRole.OWNER);
+                    // 남의 메신저 계정으로 계속 읽을 수 없다. 같은 모임 잠금 안이라 넘기기 직전에 붙은 연동까지 해제된다.
+                    integrations.ownerChanged(teamId);
                     events.ownerChanged(locked.team(), newOwnerId, now);
                     return newOwnerId;
                 })

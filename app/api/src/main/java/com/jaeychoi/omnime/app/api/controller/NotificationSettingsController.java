@@ -41,7 +41,6 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
                 AuthenticatedUserId.of(accessToken),
                 new NotificationSettingsUpdate(
                         request.pushEnabled(),
-                        request.connectedSourceEnabled(),
                         request.requestedAnalysisEnabled(),
                         request.eventReminderEnabled(),
                         request.heldRequestEnabled(),
@@ -58,7 +57,6 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
      */
     public record NotificationSettingsPatchRequest(
             Boolean pushEnabled,
-            Boolean connectedSourceEnabled,
             Boolean requestedAnalysisEnabled,
             Boolean eventReminderEnabled,
             Boolean heldRequestEnabled,
@@ -70,7 +68,6 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
     /** 마케팅 수신 여부는 {@code marketingAgreedAt}이 있는지로 정해진다. 같은 사실을 두 번 내려보내지 않는다. */
     public record NotificationSettingsResponse(
             boolean pushEnabled,
-            boolean connectedSourceEnabled,
             boolean requestedAnalysisEnabled,
             boolean eventReminderEnabled,
             boolean heldRequestEnabled,
@@ -82,7 +79,6 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
         static NotificationSettingsResponse from(NotificationSettings settings) {
             return new NotificationSettingsResponse(
                     settings.pushEnabled(),
-                    settings.connectedSourceEnabled(),
                     settings.requestedAnalysisEnabled(),
                     settings.eventReminderEnabled(),
                     settings.heldRequestEnabled(),
