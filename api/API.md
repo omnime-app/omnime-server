@@ -14076,7 +14076,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 모임 일정 목록
 인증: 필요 (Bearer)
 
-모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다. 내가 답하는 줄(myPlace INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 PARTICIPANT)에는 conflicts{count, first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙 — 다시 묻기는 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다. dismissed는 내가 관심 없음으로 둔 줄이면 참이다(myPlace는 그대로 CAN_APPLY) — 앱이 "참여할 수 있는 일정"과 "관심 없는 일정"을 가른다.
+모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다. 내가 답하는 줄(myPlace INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 PARTICIPANT)에는 conflicts{count, first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙 — 다시 묻기는 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다. dismissed는 내가 관심 없음으로 둔 줄이면 참이다(myPlace는 그대로 CAN_APPLY) — 앱이 "참여할 수 있는 일정"과 "관심 없는 일정"을 가른다. participantPreview는 함께하는 사람 앞의 3명까지(일정 주인이 먼저, 그다음 들어온 차례) {userId, name, photoUrl, photoUrlExpiresAt} — 전체 수는 participantCount다. 페이지의 dismissedCount는 내가 관심 없음으로 둔 예정 일정(아직 끝나지 않았고 myPlace CAN_APPLY인 것) 수로, 페이지·scope와 상관없이 같다 — 지난 일정은 세지 않는다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -14103,6 +14103,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "milestoneDays": "...",
       "myPlace": "...",
       "participantCount": "...",
+      "participantPreview": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "...",
       "recurrence": "...",
@@ -14113,6 +14114,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "title": "..."
     }
   ],
+  "dismissedCount": "integer(int32)",
   "hasNext": "boolean",
   "nextCursor": "string"
 }
@@ -14136,6 +14138,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "milestoneDays": "...",
       "myPlace": "...",
       "participantCount": "...",
+      "participantPreview": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "...",
       "recurrence": "...",
@@ -14146,6 +14149,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "title": "..."
     }
   ],
+  "dismissedCount": "integer(int32)",
   "hasNext": "boolean",
   "nextCursor": "string"
 }
@@ -14169,6 +14173,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "milestoneDays": "...",
       "myPlace": "...",
       "participantCount": "...",
+      "participantPreview": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "...",
       "recurrence": "...",
@@ -14179,6 +14184,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "title": "..."
     }
   ],
+  "dismissedCount": "integer(int32)",
   "hasNext": "boolean",
   "nextCursor": "string"
 }
@@ -14255,6 +14261,14 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   ],
   "myPlace": "string",
   "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -14294,6 +14308,14 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   ],
   "myPlace": "string",
   "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -14333,6 +14355,14 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   ],
   "myPlace": "string",
   "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -14372,6 +14402,14 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   ],
   "myPlace": "string",
   "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -14411,6 +14449,14 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   ],
   "myPlace": "string",
   "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -14450,6 +14496,14 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   ],
   "myPlace": "string",
   "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -14489,6 +14543,14 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   ],
   "myPlace": "string",
   "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
+      "userId": "..."
+    }
+  ],
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [

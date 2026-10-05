@@ -61,7 +61,10 @@ public interface TeamScheduleApiSpec {
                     + " first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙 — 다시 묻기는"
                     + " 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다."
                     + " dismissed는 내가 관심 없음으로 둔 줄이면 참이다(myPlace는 그대로 CAN_APPLY) — 앱이 \"참여할 수 있는 일정\"과"
-                    + " \"관심 없는 일정\"을 가른다.")
+                    + " \"관심 없는 일정\"을 가른다. participantPreview는 함께하는 사람 앞의 3명까지(일정 주인이 먼저, 그다음 들어온"
+                    + " 차례) {userId, name, photoUrl, photoUrlExpiresAt} — 전체 수는 participantCount다. 페이지의 dismissedCount는"
+                    + " 내가 관심 없음으로 둔 예정 일정(아직 끝나지 않았고 myPlace CAN_APPLY인 것) 수로, 페이지·scope와 상관없이 같다"
+                    + " — 지난 일정은 세지 않는다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "limit·cursor가 틀림")
     @ApiResponse(responseCode = "404", description = "멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,6 +91,21 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
                 .filter(member -> scheduleIds.contains(member.scheduleId()))
                 .forEach(member -> counts.merge(member.scheduleId(), 1, Integer::sum));
         return counts;
+    }
+
+    @Override
+    public Map<UUID, List<UUID>> firstMemberIdsOf(Collection<UUID> scheduleIds, int limit) {
+        Map<UUID, List<UUID>> first = new HashMap<>();
+        members.values().stream()
+                .filter(member -> scheduleIds.contains(member.scheduleId()))
+                .sorted(Comparator.comparing(ScheduleMember::joinedAt).thenComparing(ScheduleMember::userId))
+                .forEach(member -> {
+                    List<UUID> ids = first.computeIfAbsent(member.scheduleId(), ignored -> new ArrayList<>());
+                    if (ids.size() < limit) {
+                        ids.add(member.userId());
+                    }
+                });
+        return first;
     }
 
     @Override

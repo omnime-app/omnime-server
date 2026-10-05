@@ -9,24 +9,29 @@ import static com.jaeychoi.omnime.domain.schedule.team.TeamScheduleWorld.TOMORRO
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.team.create.NewTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.list.MyTeamRequest;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePage;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePerson;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleRow;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
-import com.jaeychoi.omnime.support.common.CursorPage;
 
 /** 모임 화면 일정 칸과 내가 답할 것 — 보이는 것만, 줄마다 자리·인원·신청 수, 페이지 넘기기. */
 class TeamScheduleListsTest {
 
     private final TeamScheduleWorld world = new TeamScheduleWorld();
 
-    private Schedule at(int daysFromTomorrow, TeamAudience audience, Boolean applyOpen, java.util.UUID... targets) {
+    private Schedule at(int daysFromTomorrow, TeamAudience audience, Boolean applyOpen, UUID... targets) {
         return world.create.create(
                 CREATOR,
                 world.team,
@@ -77,9 +82,8 @@ class TeamScheduleListsTest {
         Schedule second = at(1, TeamAudience.ALL, null);
         Schedule third = at(2, TeamAudience.ALL, null);
 
-        CursorPage<TeamScheduleRow> page = world.list.list(AMY, world.team, TeamScheduleScope.UPCOMING, null, 2);
-        CursorPage<TeamScheduleRow> next =
-                world.list.list(AMY, world.team, TeamScheduleScope.UPCOMING, page.nextCursor(), 2);
+        TeamSchedulePage page = world.list.list(AMY, world.team, TeamScheduleScope.UPCOMING, null, 2);
+        TeamSchedulePage next = world.list.list(AMY, world.team, TeamScheduleScope.UPCOMING, page.nextCursor(), 2);
 
         assertThat(page.content()).extracting(row -> row.schedule().id()).containsExactly(first.id(), second.id());
         assertThat(page.hasNext()).isTrue();
@@ -90,6 +94,62 @@ class TeamScheduleListsTest {
                         .content())
                 .extracting(row -> row.schedule().id())
                 .containsExactly(past.id());
+    }
+
+    @Test
+    void previewsTheOwnerFirstThenTheEarliestMembersUpToThree() {
+        Schedule open = at(0, TeamAudience.ALL, null);
+        Schedule alone = at(1, TeamAudience.ALL, null);
+        UUID withdrawn = UUID.randomUUID();
+        Stream.of(AMY, BEN, withdrawn).forEach(id -> world.members.join(open.id(), id, ScheduleRole.EDITOR));
+        // 대역은 들어온 때가 모두 같아 id 차례가 들어온 차례다.
+        List<UUID> earliest = Stream.of(AMY, BEN, withdrawn)
+                .sorted(Comparator.naturalOrder())
+                .limit(2)
+                .toList();
+
+        List<TeamScheduleRow> rows = world.list
+                .list(LEADER, world.team, TeamScheduleScope.UPCOMING, null, 20)
+                .content();
+
+        TeamScheduleRow crowded = rows.getFirst();
+        assertThat(crowded.participantCount()).isEqualTo(4);
+        assertThat(crowded.participantPreview())
+                .extracting(TeamSchedulePerson::userId)
+                .containsExactly(CREATOR, earliest.get(0), earliest.get(1));
+        assertThat(crowded.participantPreview().getFirst().name()).isEqualTo("민지");
+        crowded.participantPreview().stream()
+                .filter(person -> person.userId().equals(withdrawn))
+                .forEach(person -> assertThat(person.name()).isNull());
+        assertThat(rows.get(1).participantPreview()).containsExactly(new TeamSchedulePerson(CREATOR, "민지"));
+        assertThat(alone.id()).isEqualTo(rows.get(1).schedule().id());
+    }
+
+    @Test
+    void countsUpcomingDismissalsStillOpenToApplyRegardlessOfPaging() {
+        Schedule first = world.selected(true, AMY);
+        Schedule second = at(1, TeamAudience.SELECTED, true, AMY);
+        Schedule third = at(2, TeamAudience.SELECTED, true, AMY);
+        Schedule invited = at(3, TeamAudience.SELECTED, true, BEN);
+        Schedule past = at(-5, TeamAudience.SELECTED, true, AMY);
+        world.dismiss.dismiss(BEN, first.id());
+        world.dismiss.dismiss(BEN, third.id());
+        // 지난 일정과 신청 가능이 아닌 자리의 관심 없음 줄은 세지 않는다.
+        world.records.dismiss(past.id(), BEN, TeamScheduleWorld.NOW);
+        world.records.dismiss(invited.id(), BEN, TeamScheduleWorld.NOW);
+
+        TeamSchedulePage page = world.list.list(BEN, world.team, TeamScheduleScope.UPCOMING, null, 1);
+        TeamSchedulePage next = world.list.list(BEN, world.team, TeamScheduleScope.UPCOMING, page.nextCursor(), 1);
+        TeamSchedulePage pastPage = world.list.list(BEN, world.team, TeamScheduleScope.PAST, null, 20);
+
+        assertThat(page.dismissedCount()).isEqualTo(2);
+        assertThat(next.dismissedCount()).isEqualTo(2);
+        assertThat(pastPage.dismissedCount()).isEqualTo(2);
+        assertThat(world.list
+                        .list(AMY, world.team, TeamScheduleScope.UPCOMING, null, 20)
+                        .dismissedCount())
+                .isZero();
+        assertThat(second).isNotNull();
     }
 
     @Test

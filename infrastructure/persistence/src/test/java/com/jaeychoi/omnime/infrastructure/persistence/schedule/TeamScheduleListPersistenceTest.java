@@ -3,9 +3,14 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,10 +38,19 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
+import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMembership;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
+import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePage;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePerson;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleRow;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
@@ -87,6 +101,7 @@ class TeamScheduleListPersistenceTest {
     private UUID creator;
     private UUID amy;
     private UUID ben;
+    private UUID gone;
     private UUID team;
 
     @BeforeEach
@@ -102,6 +117,7 @@ class TeamScheduleListPersistenceTest {
         creator = user("민지");
         amy = user("현우");
         ben = user("서연");
+        gone = user("탈퇴");
         team = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
@@ -112,8 +128,8 @@ class TeamScheduleListPersistenceTest {
     @AfterEach
     void cleanUp() {
         jdbc.update("DELETE FROM teams WHERE id = ?", team);
-        jdbc.update("DELETE FROM schedules WHERE user_id IN (?, ?, ?)", creator, amy, ben);
-        jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?)", creator, amy, ben);
+        jdbc.update("DELETE FROM schedules WHERE user_id IN (?, ?, ?, ?)", creator, amy, ben, gone);
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?, ?)", creator, amy, ben, gone);
     }
 
     @Test
@@ -357,6 +373,111 @@ class TeamScheduleListPersistenceTest {
                         team,
                         saved.id()))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void readsTheEarliestMembersOfEverySchedulePerLimitInOneQuery() {
+        Schedule crowded = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule small = teamSchedule(at(1), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule empty = teamSchedule(at(2), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        join(crowded, ben, 2);
+        join(crowded, amy, 1);
+        join(crowded, gone, 3);
+        join(small, gone, 1);
+
+        assertThat(members.firstMemberIdsOf(List.of(crowded.id(), small.id(), empty.id()), 2))
+                .containsOnlyKeys(crowded.id(), small.id())
+                .containsEntry(crowded.id(), List.of(amy, ben))
+                .containsEntry(small.id(), List.of(gone));
+        assertThat(members.firstMemberIdsOf(List.of(), 2)).isEmpty();
+    }
+
+    @Test
+    void listsRowsWithAPreviewAndCountsUpcomingDismissalsOnEveryPage() {
+        ListTeamSchedules list = new ListTeamSchedules(
+                queries,
+                new JpaJoinedScheduleQueries(schedules),
+                records,
+                members,
+                everyoneIsAMember(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        Schedule review = teamSchedule(at(0), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
+        join(review, ben, 3);
+        join(review, gone, 2);
+        join(review, amy, 1);
+        jdbc.update("UPDATE users SET anonymized_at = now() WHERE id = ?", gone);
+        Schedule first = teamSchedule(at(1), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
+        Schedule second = teamSchedule(at(2), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
+        Schedule invited = teamSchedule(at(3), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
+        Schedule past = teamSchedule(at(-3), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
+        Schedule hidden = teamSchedule(at(4), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
+        records.save(TeamScheduleRequest.pending(invited.id(), amy, TeamRequestKind.INVITE, null, NOW));
+        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+        // 신청 가능인 예정 둘만 센다 — 지난 것·숨긴 것·참여 요청을 받은 것은 관심 없음 줄이 있어도 세지 않는다.
+        for (Schedule dismissed : List.of(first, second, invited, past, hidden)) {
+            records.dismiss(dismissed.id(), amy, NOW);
+        }
+
+        TeamSchedulePage page = list.list(amy, team, TeamScheduleScope.UPCOMING, null, 1);
+        TeamSchedulePage next = list.list(amy, team, TeamScheduleScope.UPCOMING, page.nextCursor(), 3);
+
+        TeamScheduleRow row = page.content().getFirst();
+        assertThat(row.schedule().id()).isEqualTo(review.id());
+        assertThat(row.participantCount()).isEqualTo(4);
+        assertThat(row.participantPreview())
+                .containsExactly(
+                        new TeamSchedulePerson(creator, "민지-" + creator),
+                        new TeamSchedulePerson(amy, "현우-" + amy),
+                        new TeamSchedulePerson(gone, null));
+        assertThat(page.dismissedCount()).isEqualTo(2);
+        assertThat(next.content())
+                .extracting(found -> found.schedule().id())
+                .containsExactly(first.id(), second.id(), invited.id());
+        assertThat(next.content().getFirst().participantPreview())
+                .containsExactly(new TeamSchedulePerson(creator, "민지-" + creator));
+        assertThat(next.dismissedCount()).isEqualTo(2);
+        assertThat(list.list(amy, team, TeamScheduleScope.PAST, null, 20).dismissedCount())
+                .isEqualTo(2);
+        assertThat(list.list(ben, team, TeamScheduleScope.UPCOMING, null, 20).dismissedCount())
+                .isZero();
+    }
+
+    private void join(Schedule schedule, UUID userId, int secondsAfterNow) {
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', ?)",
+                schedule.id(),
+                userId,
+                NOW.plusSeconds(secondsAfterNow).atOffset(ZoneOffset.UTC));
+    }
+
+    /** 모임 자리는 모임 모듈의 것이다 — 이 시험은 모두 진행 중인 모임의 멤버로 둔다. */
+    private static TeamDirectory everyoneIsAMember() {
+        return new TeamDirectory() {
+            @Override
+            public Optional<TeamMemberRole> roleOf(UUID teamId, UUID userId) {
+                return Optional.of(TeamMemberRole.MEMBER);
+            }
+
+            @Override
+            public Optional<TeamLifecycle> statusOf(UUID teamId) {
+                return Optional.of(TeamLifecycle.ACTIVE);
+            }
+
+            @Override
+            public Optional<Instant> endsAtOf(UUID teamId) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<TeamMembership> membersOf(UUID teamId) {
+                return List.of();
+            }
+
+            @Override
+            public Map<UUID, TeamCard> cardsOf(Collection<UUID> teamIds) {
+                return Map.of();
+            }
+        };
     }
 
     private Schedule teamSchedule(NewSchedule input, TeamAudience audience, boolean applyOpen, TeamCategoryType type) {

@@ -136,6 +136,31 @@ final class JdbcScheduleMembers implements ScheduleMembers {
         return counts;
     }
 
+    /** 일정마다 차례를 매겨 앞의 몇 명만 — 멤버 표의 {@code (schedule_id, user_id)} 기본 키로 고른다. */
+    @Override
+    public Map<UUID, List<UUID>> firstMemberIdsOf(Collection<UUID> scheduleIds, int limit) {
+        Map<UUID, List<UUID>> first = new HashMap<>();
+        if (scheduleIds.isEmpty() || limit < 1) {
+            return first;
+        }
+        jdbc.query(
+                """
+                SELECT schedule_id, user_id FROM (
+                    SELECT schedule_id, user_id, joined_at,
+                           ROW_NUMBER() OVER (PARTITION BY schedule_id ORDER BY joined_at, user_id) AS position
+                      FROM schedule_members WHERE schedule_id IN (:ids)
+                ) ranked
+                 WHERE position <= :limit
+                 ORDER BY schedule_id, position
+                """,
+                new MapSqlParameterSource("ids", scheduleIds).addValue("limit", limit),
+                rs -> {
+                    first.computeIfAbsent(rs.getObject("schedule_id", UUID.class), ignored -> new ArrayList<>())
+                            .add(rs.getObject("user_id", UUID.class));
+                });
+        return first;
+    }
+
     @Override
     public Map<UUID, String> ownerCategoryTypesOf(Collection<UUID> scheduleIds) {
         Map<UUID, String> types = new HashMap<>();

@@ -27,6 +27,12 @@ public interface ScheduleMembers {
     Map<UUID, Integer> countsOf(Collection<UUID> scheduleIds);
 
     /**
+     * 일정마다 먼저 들어온 사람 {@code limit}명의 id(소유자 제외), 들어온 차례(같으면 id 차례). 일정 수와 상관없이 조회 하나다.
+     * 함께하는 사람이 없는 일정은 결과에 없다. 탈퇴·익명화된 사람도 멤버 줄이 남아 있으면 들어간다 — 사람 수와 맞춘다.
+     */
+    Map<UUID, List<UUID>> firstMemberIdsOf(Collection<UUID> scheduleIds, int limit);
+
+    /**
      * 일정마다 <b>소유자 종류의 성격</b>({@code PLAIN}·{@code TODO}·{@code CHALLENGE}·{@code ANNIVERSARY}). 종류가 없는 일정은
      * 결과에 없다. 함께하는 사람에게는 소유자 종류의 이름·색·id가 아니라 이것만 간다 — 일정의 동작(체크·연속·D-day)은 성격이
      * 정하고, 종류 이름은 소유자의 것이다.

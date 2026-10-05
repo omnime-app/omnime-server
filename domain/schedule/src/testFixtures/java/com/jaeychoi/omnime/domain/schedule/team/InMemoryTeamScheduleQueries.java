@@ -59,6 +59,18 @@ public final class InMemoryTeamScheduleQueries implements TeamScheduleQueries {
     }
 
     @Override
+    public List<UUID> dismissedUpcomingIn(UUID teamId, UUID viewer, OffsetDateTime anchor) {
+        return records.allTeams().stream()
+                .filter(team -> team.teamId().equals(teamId) && !team.isHidden())
+                .filter(team ->
+                        !records.dismissedOf(List.of(team.scheduleId()), viewer).isEmpty())
+                .flatMap(team -> schedules.findById(team.scheduleId()).stream())
+                .filter(schedule -> notOver(schedule, anchor))
+                .map(Schedule::id)
+                .toList();
+    }
+
+    @Override
     public List<TeamScheduleRequest> pendingAnswersOf(UUID userId) {
         return records.allTeams().stream()
                 .filter(team -> !team.isHidden())
