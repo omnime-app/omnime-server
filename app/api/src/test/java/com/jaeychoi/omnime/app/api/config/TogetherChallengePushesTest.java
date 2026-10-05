@@ -53,9 +53,9 @@ class TogetherChallengePushesTest {
         assertThat(sent)
                 .as("the fourth to check does not trigger another notice")
                 .containsExactly(
-                        PEOPLE.get(2) + " 러닝 2/5 ‘민수’님이 오늘 했어요. 나도 체크해 볼까요?",
-                        PEOPLE.get(3) + " 러닝 2/5 ‘민수’님이 오늘 했어요. 나도 체크해 볼까요?",
-                        PEOPLE.get(4) + " 러닝 2/5 ‘민수’님이 오늘 했어요. 나도 체크해 볼까요?");
+                        PEOPLE.get(2) + " 러닝 2/5 민수 님이 오늘 해냈어요. 나도 도전해 볼까요?",
+                        PEOPLE.get(3) + " 러닝 2/5 민수 님이 오늘 해냈어요. 나도 도전해 볼까요?",
+                        PEOPLE.get(4) + " 러닝 2/5 민수 님이 오늘 해냈어요. 나도 도전해 볼까요?");
     }
 
     @Test
@@ -63,7 +63,7 @@ class TogetherChallengePushesTest {
         pushes.completed(running, DAY, PEOPLE.subList(0, 2));
         pushes.completed(running, DAY, PEOPLE.subList(0, 2));
 
-        assertThat(sent).containsExactly(PEOPLE.get(0) + " 러닝 2/2 오늘 모두 해냈어요.", PEOPLE.get(1) + " 러닝 2/2 오늘 모두 해냈어요.");
+        assertThat(sent).containsExactly(PEOPLE.get(0) + " 러닝 2/2 오늘 모두 해냈어요", PEOPLE.get(1) + " 러닝 2/2 오늘 모두 해냈어요");
     }
 
     private SendPushNotification sender() {

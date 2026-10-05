@@ -67,15 +67,11 @@ class TeamPushesTest {
 
         assertThat(sent)
                 .containsExactly(
+                        new Sent(owner, "Omnime 프로젝트팀", "하늘 님이 가입을 신청했어요", withTeam("team_join_requested")),
                         new Sent(
                                 owner,
                                 "Omnime 프로젝트팀",
-                                "하늘 님이 「Omnime 프로젝트팀」 가입을 신청했어요",
-                                withTeam("team_join_requested")),
-                        new Sent(
-                                owner,
-                                "Omnime 프로젝트팀",
-                                TeamPushes.UNKNOWN_NAME + " 님이 「Omnime 프로젝트팀」에 참여했어요",
+                                TeamPushes.UNKNOWN_NAME + " 님이 모임에 참여했어요",
                                 withTeam("team_member_joined")));
     }
 
@@ -87,8 +83,8 @@ class TeamPushesTest {
 
         assertThat(sent)
                 .containsExactly(
-                        new Sent(haneul, "Omnime 프로젝트팀", "「Omnime 프로젝트팀」 가입이 승인됐어요", withTeam("team_join_approved")),
-                        new Sent(minsu, "Omnime 프로젝트팀", "「Omnime 프로젝트팀」 가입 신청이 거절됐어요", withTeam("team_join_declined")));
+                        new Sent(haneul, "Omnime 프로젝트팀", "가입이 승인됐어요", withTeam("team_join_approved")),
+                        new Sent(minsu, "Omnime 프로젝트팀", "가입 신청이 거절됐어요", withTeam("team_join_declined")));
     }
 
     /** 내보내진 사람은 그 모임에 더는 들어갈 수 없다 — 누르면 갈 모임 id를 싣지 않는다. */
@@ -103,14 +99,14 @@ class TeamPushesTest {
                         new Sent(
                                 haneul,
                                 "Omnime 프로젝트팀",
-                                "「Omnime 프로젝트팀」에서 내보내졌어요. 모임 일정도 캘린더에서 삭제됐어요",
+                                "모임에서 내보내졌어요. 내 캘린더에서도 모임 일정이 삭제됐어요",
                                 Map.of("type", "team_member_removed")),
-                        new Sent(minsu, "Omnime 프로젝트팀", "「Omnime 프로젝트팀」의 새 모임장이 됐어요", withTeam("team_owner_changed")));
+                        new Sent(minsu, "Omnime 프로젝트팀", "새 모임장이 됐어요", withTeam("team_owner_changed")));
     }
 
-    /** 삭제한 모임장 자신은 받지 않는다. 이름 뒤의 이/가는 받침에 맞춘다. */
+    /** 삭제한 모임장 자신은 받지 않는다. 모임 이름은 제목에만 있다 — 본문은 "모임"이라고만 한다. */
     @Test
-    void tellsEveryMemberButTheOwnerWhenDeletedAndMatchesTheParticle() {
+    void tellsEveryMemberButTheOwnerWhenDeletedWithTheTeamNameAsTheTitle() {
         Team trip = team("제주 여행 모임", null, null);
         Team study = team("스터디", null, null);
 
@@ -121,19 +117,12 @@ class TeamPushesTest {
         assertThat(sent)
                 .containsExactly(
                         new Sent(
-                                haneul,
-                                "제주 여행 모임",
-                                "「제주 여행 모임」이 삭제됐어요. 모임 일정도 캘린더에서 삭제됐어요",
-                                Map.of("type", "team_deleted")),
-                        new Sent(
-                                minsu,
-                                "제주 여행 모임",
-                                "「제주 여행 모임」이 삭제됐어요. 모임 일정도 캘린더에서 삭제됐어요",
-                                Map.of("type", "team_deleted")),
+                                haneul, "제주 여행 모임", "모임이 삭제됐어요. 내 캘린더에서도 모임 일정이 삭제됐어요", Map.of("type", "team_deleted")),
+                        new Sent(minsu, "제주 여행 모임", "모임이 삭제됐어요. 내 캘린더에서도 모임 일정이 삭제됐어요", Map.of("type", "team_deleted")),
                         new Sent(
                                 haneul,
                                 "스터디",
-                                "「스터디」가 다시 활성화됐어요",
+                                "모임이 복원됐어요",
                                 Map.of(
                                         "type",
                                         "team_restored",
@@ -151,9 +140,7 @@ class TeamPushesTest {
 
         assertThat(sent)
                 .extracting(Sent::body)
-                .containsExactly(
-                        "「Omnime 프로젝트팀」이 다시 활성화됐지만, 참여 중인 모임이 5개라 다시 참여하지 못했어요",
-                        "「Omnime 프로젝트팀」이 다시 활성화됐지만, 참여 중인 모임이 3개라 다시 참여하지 못했어요");
+                .containsExactly("모임이 복원됐지만, 참여 한도인 5개를 채워 다시 참여하지 못했어요", "모임이 복원됐지만, 참여 한도인 3개를 채워 다시 참여하지 못했어요");
         assertThat(sent).extracting(Sent::data).containsOnly(Map.of("type", "team_restore_excluded"));
     }
 
@@ -171,9 +158,9 @@ class TeamPushesTest {
         assertThat(sent)
                 .extracting(Sent::body)
                 .containsExactly(
-                        "「제주 여행 모임」이 11월 30일에 종료돼요. 이후에는 보기만 할 수 있어요",
-                        "「제주 여행 모임」이 11월 29일에 종료돼요. 이후에는 보기만 할 수 있어요",
-                        "「스터디」가 11월 30일에 종료돼요. 이후 모임과 일정이 삭제돼요");
+                        "11월 30일에 모임이 종료돼요. 종료 후에는 모임과 일정을 보기만 할 수 있어요",
+                        "11월 29일에 모임이 종료돼요. 종료 후에는 모임과 일정을 보기만 할 수 있어요",
+                        "11월 30일에 모임이 종료되고, 모임과 일정이 삭제돼요");
         assertThat(sent.getFirst().data()).containsEntry("type", "team_ending");
     }
 

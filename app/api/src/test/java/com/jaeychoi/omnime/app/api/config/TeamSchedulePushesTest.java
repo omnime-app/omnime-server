@@ -148,8 +148,8 @@ class TeamSchedulePushesTest {
 
         assertThat(sent)
                 .containsExactlyInAnyOrder(
-                        new Sent(amy, TEAM_NAME, "민지 님이 「디자인 리뷰」 참여를 요청했어요", data("team_schedule_requested", review)),
-                        new Sent(ben, TEAM_NAME, "민지 님이 「디자인 리뷰」 참여를 요청했어요", data("team_schedule_requested", review)));
+                        new Sent(amy, TEAM_NAME, "민지 님이 ‘디자인 리뷰’ 참여를 요청했어요", data("team_schedule_requested", review)),
+                        new Sent(ben, TEAM_NAME, "민지 님이 ‘디자인 리뷰’ 참여를 요청했어요", data("team_schedule_requested", review)));
     }
 
     @Test
@@ -176,9 +176,9 @@ class TeamSchedulePushesTest {
         assertThat(sent)
                 .extracting(Sent::user, Sent::body, sentType())
                 .containsExactly(
-                        tuple(creator, "현우 님이 「프로젝트 회의」 참여를 거절했어요", "team_schedule_declined"),
-                        tuple(creator, "현우 님이 「프로젝트 회의」에 참여로 바꿨어요", "team_schedule_rejoined"),
-                        tuple(creator, "현우 님이 「프로젝트 회의」에서 나갔어요", "team_schedule_left"));
+                        tuple(creator, "현우 님이 ‘프로젝트 회의’ 참여를 거절했어요", "team_schedule_declined"),
+                        tuple(creator, "현우 님이 ‘프로젝트 회의’에 참여하기로 바꿨어요", "team_schedule_rejoined"),
+                        tuple(creator, "현우 님이 ‘프로젝트 회의’에서 나갔어요", "team_schedule_left"));
     }
 
     @Test
@@ -193,7 +193,7 @@ class TeamSchedulePushesTest {
 
         assertThat(sent)
                 .extracting(Sent::user, Sent::body, sentType())
-                .containsExactly(tuple(creator, "현우 님이 「프로젝트 회의」 참여를 거절했어요", "team_schedule_declined"));
+                .containsExactly(tuple(creator, "현우 님이 ‘프로젝트 회의’ 참여를 거절했어요", "team_schedule_declined"));
     }
 
     @Test
@@ -212,10 +212,10 @@ class TeamSchedulePushesTest {
         assertThat(sent)
                 .extracting(Sent::user, Sent::body, sentType())
                 .containsExactly(
-                        tuple(creator, "서연 님이 「스프린트 회고」 참여를 신청했어요", "team_schedule_applied"),
-                        tuple(ben, "「스프린트 회고」 참여가 확정됐어요. 캘린더에 추가했어요", "team_schedule_apply_approved"),
-                        tuple(creator, "서연 님이 「디자인 워크숍」 참여를 신청했어요", "team_schedule_applied"),
-                        tuple(ben, "「디자인 워크숍」 참여 신청이 거절됐어요", "team_schedule_apply_declined"));
+                        tuple(creator, "서연 님이 ‘스프린트 회고’ 참여를 신청했어요", "team_schedule_applied"),
+                        tuple(ben, "‘스프린트 회고’ 참여가 승인돼 내 캘린더에 추가됐어요", "team_schedule_apply_approved"),
+                        tuple(creator, "서연 님이 ‘디자인 워크숍’ 참여를 신청했어요", "team_schedule_applied"),
+                        tuple(ben, "‘디자인 워크숍’ 참여 신청이 거절됐어요", "team_schedule_apply_declined"));
     }
 
     @Test
@@ -228,8 +228,8 @@ class TeamSchedulePushesTest {
         assertThat(sent)
                 .extracting(Sent::user, Sent::body, sentType())
                 .containsExactlyInAnyOrder(
-                        tuple(amy, "「프로젝트 회의」 일정이 삭제됐어요", "team_schedule_deleted"),
-                        tuple(ben, "「프로젝트 회의」 일정이 삭제됐어요", "team_schedule_deleted"));
+                        tuple(amy, "‘프로젝트 회의’가 삭제됐어요", "team_schedule_deleted"),
+                        tuple(ben, "‘프로젝트 회의’가 삭제됐어요", "team_schedule_deleted"));
     }
 
     @Test
@@ -241,7 +241,7 @@ class TeamSchedulePushesTest {
 
         assertThat(sent)
                 .containsExactly(
-                        new Sent(ben, TEAM_NAME, "「스프린트 회고」의 관리자가 됐어요", data("schedule_manager_assigned", retro)));
+                        new Sent(ben, TEAM_NAME, "‘스프린트 회고’의 관리자가 됐어요", data("schedule_manager_assigned", retro)));
     }
 
     @Test
@@ -255,7 +255,7 @@ class TeamSchedulePushesTest {
                 .containsExactly(new Sent(
                         ben,
                         TEAM_NAME,
-                        "「프로젝트 회의」 시간이 06:00~08:00으로 변경됐어요. 참여 여부를 다시 알려 주세요",
+                        "‘프로젝트 회의’ 시간이 오전 6시~8시로 바뀌었어요. 참여 여부를 다시 알려 주세요",
                         data("team_schedule_time_changed", meeting)));
 
         sent.clear();
@@ -266,9 +266,9 @@ class TeamSchedulePushesTest {
         assertThat(sent)
                 .extracting(Sent::user, Sent::body)
                 .containsExactly(
-                        tuple(amy, "「프로젝트 회의」 시간이 16:00~18:00으로 변경됐어요. 참여 여부를 다시 알려 주세요"),
-                        tuple(ben, "「프로젝트 회의」 시간이 07:00~09:00으로 변경됐어요. 참여 여부를 다시 알려 주세요"),
-                        tuple(amy, "「프로젝트 회의」 시간이 15:00~17:00으로 변경됐어요. 참여 여부를 다시 알려 주세요"));
+                        tuple(amy, "‘프로젝트 회의’ 시간이 오후 4시~6시로 바뀌었어요. 참여 여부를 다시 알려 주세요"),
+                        tuple(ben, "‘프로젝트 회의’ 시간이 오전 7시~9시로 바뀌었어요. 참여 여부를 다시 알려 주세요"),
+                        tuple(amy, "‘프로젝트 회의’ 시간이 오후 3시~5시로 바뀌었어요. 참여 여부를 다시 알려 주세요"));
     }
 
     @Test
@@ -284,8 +284,8 @@ class TeamSchedulePushesTest {
                 .filteredOn(push -> push.user().equals(amy))
                 .extracting(Sent::body)
                 .containsExactly(
-                        "「프로젝트 회의」 시간이 10월 7일 15:00~17:00으로 변경됐어요. 참여 여부를 다시 알려 주세요",
-                        "「프로젝트 회의」 날짜가 10월 16일~18일로 변경됐어요. 참여 여부를 다시 알려 주세요");
+                        "‘프로젝트 회의’ 시간이 10월 7일 오후 3시~5시로 바뀌었어요. 참여 여부를 다시 알려 주세요",
+                        "‘프로젝트 회의’ 날짜가 10월 16일~18일로 바뀌었어요. 참여 여부를 다시 알려 주세요");
         assertThat(trip.allDay()).isTrue();
     }
 
@@ -301,12 +301,12 @@ class TeamSchedulePushesTest {
         assertThat(sent)
                 .extracting(Sent::user, Sent::body, sentType())
                 .containsExactly(
-                        tuple(creator, "「프로젝트 회의」 장소가 회의실 B로 변경됐어요", "team_schedule_place_changed"),
-                        tuple(ben, "「프로젝트 회의」 장소가 회의실 B로 변경됐어요", "team_schedule_place_changed"),
-                        tuple(creator, "「프로젝트 회의」 장소가 강당으로 변경됐어요", "team_schedule_place_changed"),
-                        tuple(ben, "「프로젝트 회의」 장소가 강당으로 변경됐어요", "team_schedule_place_changed"),
-                        tuple(creator, "「프로젝트 회의」 장소가 삭제됐어요", "team_schedule_place_changed"),
-                        tuple(ben, "「프로젝트 회의」 장소가 삭제됐어요", "team_schedule_place_changed"));
+                        tuple(creator, "‘프로젝트 회의’ 장소가 ‘회의실 B’로 바뀌었어요", "team_schedule_place_changed"),
+                        tuple(ben, "‘프로젝트 회의’ 장소가 ‘회의실 B’로 바뀌었어요", "team_schedule_place_changed"),
+                        tuple(creator, "‘프로젝트 회의’ 장소가 ‘강당’으로 바뀌었어요", "team_schedule_place_changed"),
+                        tuple(ben, "‘프로젝트 회의’ 장소가 ‘강당’으로 바뀌었어요", "team_schedule_place_changed"),
+                        tuple(creator, "‘프로젝트 회의’ 장소가 삭제됐어요", "team_schedule_place_changed"),
+                        tuple(ben, "‘프로젝트 회의’ 장소가 삭제됐어요", "team_schedule_place_changed"));
     }
 
     @Test
@@ -332,12 +332,12 @@ class TeamSchedulePushesTest {
                 .filteredOn(push -> push.user().equals(creator))
                 .extracting(Sent::body, sentType())
                 .containsExactly(
-                        tuple("「보고서」 마감이 10월 20일로 변경됐어요", "team_schedule_changed"),
-                        tuple("「팀 창립일」 날짜가 10월 20일로 변경됐어요", "team_schedule_changed"));
+                        tuple("‘보고서’ 마감이 10월 20일로 바뀌었어요", "team_schedule_changed"),
+                        tuple("‘팀 창립일’ 날짜가 10월 20일로 바뀌었어요", "team_schedule_changed"));
         assertThat(sent)
                 .filteredOn(push -> push.user().equals(amy))
                 .extracting(Sent::body)
-                .containsExactly("「팀 창립일」 날짜가 10월 20일로 변경됐어요", "「러닝」 시간이 07:00~08:00으로 변경됐어요");
+                .containsExactly("‘팀 창립일’ 날짜가 10월 20일로 바뀌었어요", "‘러닝’ 시간이 오전 7시~8시로 바뀌었어요");
     }
 
     @Test
@@ -359,8 +359,8 @@ class TeamSchedulePushesTest {
         assertThat(sent)
                 .extracting(Sent::user, Sent::body)
                 .containsExactlyInAnyOrder(
-                        tuple(amy, "「스탠드업」 시간이 11:00~12:00으로 변경됐어요. 참여 여부를 다시 알려 주세요"),
-                        tuple(ben, "「스탠드업」 시간이 02:00~03:00으로 변경됐어요. 참여 여부를 다시 알려 주세요"));
+                        tuple(amy, "‘스탠드업’ 시간이 오전 11시~오후 12시로 바뀌었어요. 참여 여부를 다시 알려 주세요"),
+                        tuple(ben, "‘스탠드업’ 시간이 오전 2시~3시로 바뀌었어요. 참여 여부를 다시 알려 주세요"));
     }
 
     @Test
