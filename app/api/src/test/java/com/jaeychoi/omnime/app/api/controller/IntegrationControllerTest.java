@@ -32,7 +32,6 @@ import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.authorization.CompleteIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuthorization;
-import com.jaeychoi.omnime.domain.integration.connection.ChangeTeamIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccessTokenRejectedException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
@@ -42,6 +41,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationRefreshRejec
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.connection.ListTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.RefreshTeamIntegration;
 import com.jaeychoi.omnime.domain.integration.poll.InMemoryPolledRooms;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
@@ -122,7 +122,7 @@ class IntegrationControllerTest {
                     teams,
                     Duration.ofMinutes(10),
                     CLOCK),
-            new ChangeTeamIntegration(teams, connections, refreshIntegrationConnection),
+            new RefreshTeamIntegration(teams, connections, refreshIntegrationConnection),
             new DisconnectIntegration(
                     connections,
                     oauth,
@@ -567,7 +567,7 @@ class IntegrationControllerTest {
 
     // ---- 모임 연동 ----
 
-    /** 멤버는 보기만 한다 — 붙이기·방 고르기·반영 방식·해제는 403 TEAM_OWNER_ONLY. 보는 것은 된다. */
+    /** 멤버는 보기만 한다 — 붙이기·방 고르기·새로고침·해제는 403 TEAM_OWNER_ONLY. 보는 것은 된다. */
     @Test
     void membersCanLookButNotManage() throws Exception {
         UUID member = UUID.randomUUID();
@@ -589,9 +589,7 @@ class IntegrationControllerTest {
                 .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
         asMember.perform(delete("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId))
                 .andExpect(status().isForbidden());
-        asMember.perform(patch("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId)
-                        .contentType("application/json")
-                        .content("{\"automationMode\":\"AUTOMATIC\"}"))
+        asMember.perform(post("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId + "/refresh"))
                 .andExpect(status().isForbidden());
         assertThat(connections.saved).hasSize(1);
     }
@@ -625,22 +623,23 @@ class IntegrationControllerTest {
         assertThat(connections.saved).isEmpty();
     }
 
+    /** 연동에는 반영 방식이 없다 — 바꾸는 길도, 응답의 칸도 없다(2026-10-05 사용자 결정). */
     @Test
-    void theOwnerSwitchesTheModeAndSeesIt() throws Exception {
+    void theOwnerSeesTheConnectionWithoutAMode() throws Exception {
         UUID connectionId = connect().id();
 
         mockMvc.perform(patch("/v1/teams/" + IntegrationFixture.TEAM_ID + "/integrations/" + connectionId)
                         .contentType("application/json")
                         .content("{\"automationMode\":\"AUTOMATIC\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.automationMode").value("AUTOMATIC"));
+                .andExpect(status().isMethodNotAllowed());
         mockMvc.perform(get("/v1/integrations"))
                 .andExpect(jsonPath("$.usage.used").value(1))
                 .andExpect(jsonPath("$.usage.limit").value(2))
                 .andExpect(jsonPath("$.usage.roomsPerIntegration").value(3))
                 .andExpect(jsonPath("$.teams[0].teamId").value(IntegrationFixture.TEAM_ID.toString()))
                 .andExpect(jsonPath("$.teams[0].status").value("ACTIVE"))
-                .andExpect(jsonPath("$.teams[0].connections[0].automationMode").value("AUTOMATIC"));
+                .andExpect(jsonPath("$.teams[0].connections[0].id").value(connectionId.toString()))
+                .andExpect(jsonPath("$.teams[0].connections[0].automationMode").doesNotExist());
     }
 
     /** 경로의 모임과 연동의 모임이 다르면 없는 연동이다. */

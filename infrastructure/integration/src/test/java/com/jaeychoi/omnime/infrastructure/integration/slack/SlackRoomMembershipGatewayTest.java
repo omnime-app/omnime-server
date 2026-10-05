@@ -108,7 +108,6 @@ class SlackRoomMembershipGatewayTest {
                 null,
                 Instant.EPOCH,
                 null,
-                null,
                 null);
     }
 }

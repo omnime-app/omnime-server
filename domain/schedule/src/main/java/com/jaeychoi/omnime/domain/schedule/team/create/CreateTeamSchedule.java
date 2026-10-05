@@ -84,7 +84,7 @@ public class CreateTeamSchedule {
     /**
      * 모임 연동에서 찾은 제안으로 만든다(2026-10-05 연동 모임 서버 설계 8·9절). 규칙은 {@link #create}와 같고, 일정에 출처를 남긴다 —
      * {@code source='AI'}, 원본 제안 id, 어느 메신저의 어느 방인지. 개인 제안의 수락이 {@code ScheduleOrigin}으로 남기는 것과 같다.
-     * 멤버가 "모임 일정으로"를 눌렀을 때와 자동 반영(만든 사람 = 연동한 모임장)이 함께 쓴다.
+     * 멤버가 "모임 일정으로"를 눌렀을 때 쓴다 — 모임 연동은 모임 일정을 저절로 만들지 않는다.
      */
     @Transactional
     public Schedule createFromProposal(

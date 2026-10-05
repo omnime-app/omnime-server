@@ -90,8 +90,7 @@ public class IntegrationController implements IntegrationApiSpec {
                                 team.team().color(),
                                 team.team().status(),
                                 team.connections().stream()
-                                        .map(integration ->
-                                                TeamIntegrationResponse.of(team.team(), integration, userId, names))
+                                        .map(integration -> TeamIntegrationResponse.of(team.team(), integration, names))
                                         .toList()))
                         .toList());
     }

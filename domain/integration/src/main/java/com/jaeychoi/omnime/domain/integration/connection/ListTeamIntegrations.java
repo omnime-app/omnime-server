@@ -48,7 +48,7 @@ public class ListTeamIntegrations {
         return new TeamIntegrations(team, team.ended() ? List.of() : connectionsOf(team, clock.instant()));
     }
 
-    /** 모임장이 연동 하나를 다시 읽는다(반영 방식을 바꾼 뒤·새로고침 뒤의 응답). */
+    /** 모임장이 연동 하나를 다시 읽는다(새로고침 뒤의 응답). */
     public TeamIntegration one(IntegrationConnection connection) {
         return new TeamIntegration(
                 connection.withEffectiveStatusAt(clock.instant()), rooms.findAllByConnectionId(connection.id()));

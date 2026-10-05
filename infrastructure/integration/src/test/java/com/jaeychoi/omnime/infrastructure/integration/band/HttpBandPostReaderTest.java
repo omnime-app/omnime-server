@@ -176,7 +176,6 @@ class HttpBandPostReaderTest {
                 null,
                 Instant.now(),
                 null,
-                null,
                 null);
     }
 }

@@ -8,10 +8,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationAutomationMode;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -138,51 +134,29 @@ class AutomationProposalReviewPolicyTest {
                 .isFalse();
     }
 
-    private static final IntegrationFixture.InMemoryConnections connections =
-            new IntegrationFixture.InMemoryConnections();
-
     private static AutomationProposalReviewPolicy policyFor(AutomationSettings settings) {
         InMemoryAutomationSettings stored = new InMemoryAutomationSettings();
         stored.save(settings);
         // 사용자 존재 확인만 통과시키면 되는 자리다. 나머지는 이 판정과 무관하다.
         InMemoryUsers users = InMemoryUsers.with(new User(USER_ID, Nickname.of("재영"), ZoneId.of("Asia/Seoul")));
-        return new AutomationProposalReviewPolicy(new GetAutomationSettings(users, stored), connections);
+        return new AutomationProposalReviewPolicy(new GetAutomationSettings(users, stored));
     }
 
     /**
-     * 연동에서 온 입력은 <b>연동 줄의 반영 방식</b>을 쓴다 — 모임장이 연동마다 고른다(기본 확인). 신뢰도 문턱은 연동한 사람의 설정이다.
-     * 내 기본 반영 방식이 자동이어도 연동이 확인이면 묻고, 연동이 사라졌으면 확인으로 남는다.
+     * 연동에서 온 입력은 <b>언제나 확인</b>이다 — 모임 연동은 모임 일정을 저절로 만들지 않는다(2026-10-05 사용자 결정). 내 기본
+     * 반영 방식이 자동이고 확신이 높아도 묻는다. 신뢰도 미달이면 그 까닭이 먼저다.
      */
     @Test
-    void usesTheConnectionModeForMessengerInput() {
+    void messengerInputAlwaysAsks() {
         AutomationProposalReviewPolicy policy = policyFor(settings(AutomationMode.AUTOMATIC, 0.85));
-        IntegrationConnection manual = connections.save(teamConnection("T1:U1"));
-        IntegrationConnection automatic =
-                connections.save(teamConnection("T2:U1").withAutomationMode(IntegrationAutomationMode.AUTOMATIC));
+        UUID connectionId = UUID.randomUUID();
 
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.95, manual.id())
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.99, connectionId)
                         .reason())
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.95, automatic.id())
-                        .requiresConfirmation())
-                .isFalse();
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.5, automatic.id())
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.5, connectionId)
                         .reason())
                 .isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.95, UUID.randomUUID())
-                        .reason())
-                .as("지워진 연동")
-                .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-    }
-
-    private static IntegrationConnection teamConnection(String account) {
-        return IntegrationConnection.connect(
-                USER_ID,
-                IntegrationFixture.TEAM_ID,
-                "slack",
-                new IntegrationIdentity(account, null, null),
-                IntegrationFixture.tokens("a", "r"),
-                java.time.Instant.parse("2026-10-05T00:00:00Z"));
     }
 
     private static AutomationSettings settings(AutomationMode mode, double minimumConfidence) {

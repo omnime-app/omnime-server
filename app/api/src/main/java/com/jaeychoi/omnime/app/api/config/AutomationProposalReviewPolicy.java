@@ -2,8 +2,6 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationAutomationMode;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
@@ -35,13 +33,10 @@ import lombok.RequiredArgsConstructor;
 final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
 
     private final GetAutomationSettings getAutomationSettings;
-    /** 메신저 연동의 반영 방식은 연동 줄이 든다(2026-10-05). */
-    private final IntegrationConnectionRepository connections;
 
     /**
-     * 연동에서 온 입력이면 <b>연동 줄의 반영 방식</b>을 쓴다 — 연동은 모임에 붙고 모임장이 연동마다 고른다(기본 확인). 신뢰도 문턱은
-     * 연동한 사람({@code userId})의 설정이다. 연동이 그사이 지워졌으면 확인으로 남긴다 — 자동으로 모임 일정을 만들 근거가 없다.
-     * 연동이 없는 입력(공유·사진·말)은 내 기본 반영 방식과 출처별 재정의를 그대로 쓴다.
+     * 연동에서 온 입력은 <b>언제나 확인</b>이다 — 연동은 모임에 붙고, 모임 연동에서 찾은 일정은 모임의 "AI가 찾은 일정"으로 올라와
+     * 멤버가 확인해 만든다(2026-10-05 사용자 결정). 연동이 없는 입력(공유·사진·말)은 내 기본 반영 방식과 출처별 재정의를 그대로 쓴다.
      */
     @Override
     public ProposalReview review(
@@ -51,24 +46,12 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
         if (!settings.meetsMinimumConfidence(actionType, confidence)) {
             return ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE);
         }
-        boolean requiresConfirmation = connectionId == null
-                ? AutomationPolicy.requiresConfirmation(
-                        settings, actionType, confidence, InputSourceKey.of(source.value()))
-                : connectionRequiresConfirmation(connectionId, actionType);
+        boolean requiresConfirmation = connectionId != null
+                || AutomationPolicy.requiresConfirmation(
+                        settings, actionType, confidence, InputSourceKey.of(source.value()));
         return requiresConfirmation
                 ? ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE)
                 : ProposalReview.automatic();
-    }
-
-    private boolean connectionRequiresConfirmation(UUID connectionId, ScheduleActionType actionType) {
-        // 취소는 "모두 자동"에서도 묻는다 — 개인 판정과 같다. 모임 연동은 새 일정만 만들어 여기 올 일이 없지만 규칙은 지킨다.
-        if (!actionType.appliesAutomatically()) {
-            return true;
-        }
-        return connections
-                .findById(connectionId)
-                .map(connection -> connection.automationMode() != IntegrationAutomationMode.AUTOMATIC)
-                .orElse(true);
     }
 
     /**

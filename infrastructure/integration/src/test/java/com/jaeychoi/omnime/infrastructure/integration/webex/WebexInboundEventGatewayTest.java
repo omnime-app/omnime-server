@@ -302,7 +302,6 @@ class WebexInboundEventGatewayTest {
                 null,
                 NOW,
                 null,
-                null,
                 null);
 
         assertThat(gateway.reaches(ref(), someoneElse)).isTrue();
@@ -343,7 +342,6 @@ class WebexInboundEventGatewayTest {
                 null,
                 null,
                 NOW,
-                null,
                 null,
                 null);
     }

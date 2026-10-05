@@ -136,8 +136,8 @@ public class RunInterpretationJob {
             return InterpretationAnswer.proposing(
                     analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), notes, job.createdAt()));
         }
-        // 메신저에서 온 요청은 어느 연동의 어느 방인지를 잡이 직접 든다. 방은 대상 판정을 좁히는 가산점이고, 연동은 자동화 설정을
-        // 고르는 키다. 사용자가 보낸 요청에는 없다 — 방을 모르는 채로 찾고, 자동화는 입력 출처 단위 설정을 쓴다.
+        // 메신저에서 온 요청은 어느 연동의 어느 방인지를 잡이 직접 든다. 방은 대상 판정을 좁히는 가산점이고, 연동에서 온 것은
+        // 언제나 확인으로 올린다. 사용자가 보낸 요청에는 없다 — 방을 모르는 채로 찾고, 자동화는 입력 출처 단위 설정을 쓴다.
         RoomOrigin room = job.roomOrigin();
         EarlierConversation earlier = earlierOf(job);
         return interpretation.interpret(

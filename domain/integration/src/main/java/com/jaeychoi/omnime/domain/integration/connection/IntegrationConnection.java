@@ -16,9 +16,8 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * 주지 않는 제공자도 있으므로 비어 있을 수 있다.
  *
  * <p><b>연동은 모임에 붙는다.</b> {@code userId}는 연동한 사람(모임장)이고 {@code teamId}가 붙은 모임이다. 모임장만 붙이고
- * 모임장이 바뀌면 해제되므로 살아 있는 줄의 {@code userId}는 늘 그 모임의 모임장이다. {@code automationMode}는 연동마다 고른
- * 반영 방식이다. {@code disconnectRequestedAt}이 있으면 모임 수명 때문에 해제를 기다리는 줄이다 — 메시지를 받지 않고, 한도와
- * 목록에서 빠진다.
+ * 모임장이 바뀌면 해제되므로 살아 있는 줄의 {@code userId}는 늘 그 모임의 모임장이다.
+ * {@code disconnectRequestedAt}이 있으면 모임 수명 때문에 해제를 기다리는 줄이다 — 메시지를 받지 않고, 한도와 목록에서 빠진다.
  *
  * <p>{@code accessTokenExpiresAt}은 비어 있을 수 있고, 그것은 <b>만료가 없는 토큰</b>이라는 뜻이다.
  * 만료가 없으면 갱신할 것도 없으므로 {@link #needsRefreshAt}이 언제나 거짓이고 상태는 CONNECTED로
@@ -38,18 +37,16 @@ public record IntegrationConnection(
         Instant accessTokenExpiresAt,
         Instant refreshTokenExpiresAt,
         Instant connectedAt,
-        IntegrationAutomationMode automationMode,
         Instant disconnectRequestedAt,
         IntegrationDisconnectReason disconnectReason) {
 
     public IntegrationConnection {
-        automationMode = automationMode == null ? IntegrationAutomationMode.MANUAL : automationMode;
         if ((disconnectRequestedAt == null) != (disconnectReason == null)) {
             throw new IllegalArgumentException("a disconnect request carries both its time and its reason");
         }
     }
 
-    /** 모임장이 모임에 새로 붙인 연동. 반영 방식은 확인(MANUAL)으로 시작한다. */
+    /** 모임장이 모임에 새로 붙인 연동. */
     public static IntegrationConnection connect(
             UUID userId,
             UUID teamId,
@@ -71,7 +68,6 @@ public record IntegrationConnection(
                 tokens.accessTokenExpiresAt(now),
                 tokens.refreshTokenExpiresAt(now),
                 now,
-                IntegrationAutomationMode.MANUAL,
                 null,
                 null);
     }
@@ -96,7 +92,6 @@ public record IntegrationConnection(
                 tokens.accessTokenExpiresAt(now),
                 tokens.hasRefreshToken() ? tokens.refreshTokenExpiresAt(now) : refreshTokenExpiresAt,
                 connectedAt,
-                automationMode,
                 disconnectRequestedAt,
                 disconnectReason);
     }
@@ -120,7 +115,6 @@ public record IntegrationConnection(
                 tokens.accessTokenExpiresAt(now),
                 tokens.refreshTokenExpiresAt(now),
                 now,
-                automationMode,
                 disconnectRequestedAt,
                 disconnectReason);
     }
@@ -141,28 +135,6 @@ public record IntegrationConnection(
                 accessTokenExpiresAt,
                 refreshTokenExpiresAt,
                 connectedAt,
-                automationMode,
-                disconnectRequestedAt,
-                disconnectReason);
-    }
-
-    /** 모임장이 반영 방식을 바꿨다. */
-    public IntegrationConnection withAutomationMode(IntegrationAutomationMode mode) {
-        return new IntegrationConnection(
-                id,
-                userId,
-                teamId,
-                providerKey,
-                externalAccountId,
-                email,
-                accountLabel,
-                status,
-                accessToken,
-                refreshToken,
-                accessTokenExpiresAt,
-                refreshTokenExpiresAt,
-                connectedAt,
-                mode,
                 disconnectRequestedAt,
                 disconnectReason);
     }

@@ -28,7 +28,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChangeCheck;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TeamProposalApplier;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
@@ -37,7 +36,7 @@ import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
 
 /**
  * 모임 연동에서 온 요청의 해석(2026-10-05 연동 모임 서버 설계 7·8절) — 새 일정만, 종류 없이, 멤버 모두가 함께 보는 모임 제안으로.
- * 자동이면 모임 일정을 바로 만들고, 만들 수 없으면 "AI가 찾은 일정"에 남긴다.
+ * 확신이 높고 정책이 자동이어도 모임 일정을 저절로 만들지 않고 언제나 "AI가 찾은 일정"으로 올린다(2026-10-05 사용자 결정).
  */
 class ScheduleInterpretationTeamTest {
 
@@ -49,8 +48,6 @@ class ScheduleInterpretationTeamTest {
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ScheduleProposal> personalCreated = new ArrayList<>();
-    private final List<ScheduleProposal> teamApplied = new ArrayList<>();
-    private boolean teamScheduleCreatable = true;
     private boolean duplicateInTeam;
     private final List<String> askedCategories = new ArrayList<>();
 
@@ -81,24 +78,9 @@ class ScheduleInterpretationTeamTest {
                 .isInstanceOf(NoScheduleFoundException.class);
     }
 
-    /** 자동이고 확실하면 모임 일정을 바로 만든다 — 개인 일정을 만들지 않고, 종류를 묻지 않는다. */
+    /** 정책이 자동이고 확실해도 모임 일정을 만들지 않는다 — 대기 제안으로 올리고, 개인 일정도 만들지 않고, 종류를 묻지 않는다. */
     @Test
-    void automaticCreatesTheTeamScheduleDirectly() {
-        ScheduleProposal proposal = interpret(service(automatic(), event("CREATE", 0.95)), TEAM)
-                .proposals()
-                .getFirst();
-
-        assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
-        assertThat(teamApplied).extracting(ScheduleProposal::id).containsExactly(proposal.id());
-        assertThat(personalCreated).isEmpty();
-        assertThat(askedCategories).as("모임 일정에는 종류가 없다").isEmpty();
-    }
-
-    /** 모임이 끝나는 날 뒤라 만들 수 없으면 멤버가 날짜를 고쳐 만들 수 있게 남긴다. */
-    @Test
-    void keepsTheProposalPendingWhenTheTeamScheduleCannotBeCreated() {
-        teamScheduleCreatable = false;
-
+    void evenAConfidentAutomaticTeamProposalStaysPending() {
         ScheduleProposal proposal = interpret(service(automatic(), event("CREATE", 0.95)), TEAM)
                 .proposals()
                 .getFirst();
@@ -108,6 +90,8 @@ class ScheduleInterpretationTeamTest {
         assertThat(proposals.findPendingByTeamIds(List.of(TEAM_ID)))
                 .extracting(ScheduleProposal::id)
                 .containsExactly(proposal.id());
+        assertThat(personalCreated).isEmpty();
+        assertThat(askedCategories).as("모임 일정에는 종류가 없다").isEmpty();
     }
 
     /** 같은 방의 재공지는 그 모임의 모임 일정과 견준다. */
@@ -120,10 +104,10 @@ class ScheduleInterpretationTeamTest {
                 .getFirst();
 
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.DUPLICATE_SUSPECTED);
-        assertThat(teamApplied).isEmpty();
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
     }
 
-    /** 신뢰도가 낮으면 자동이어도 확인으로 남는다(판정은 정책이 한다). */
+    /** 신뢰도가 낮으면 그 까닭을 그대로 둔다 — 카드가 왜 물었는지를 잃지 않는다. */
     @Test
     void lowConfidenceStaysForReview() {
         ScheduleProposal proposal = interpret(service(automatic(), event("CREATE", 0.5)), TEAM)
@@ -131,7 +115,7 @@ class ScheduleInterpretationTeamTest {
                 .getFirst();
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
-        assertThat(teamApplied).isEmpty();
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
     }
 
     /** 모임이 아닌 요청은 전처럼 개인 제안이고 종류를 고른다. */
@@ -142,8 +126,8 @@ class ScheduleInterpretationTeamTest {
                 .getFirst();
 
         assertThat(proposal.ofTeam()).isFalse();
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
         assertThat(personalCreated).hasSize(1);
-        assertThat(teamApplied).isEmpty();
     }
 
     private InterpretationAnswer interpret(ScheduleInterpretationService service, TeamRoute team) {
@@ -166,13 +150,6 @@ class ScheduleInterpretationTeamTest {
         ConfirmedScheduleCreator personal = (proposal, choices) -> {
             personalCreated.add(proposal);
             return UUID.randomUUID();
-        };
-        TeamProposalApplier applier = accepted -> {
-            if (!teamScheduleCreatable) {
-                return false;
-            }
-            teamApplied.add(accepted);
-            return true;
         };
         TeamDuplicateLookup duplicates = (teamId, origin, startAt) -> duplicateInTeam;
         return new ScheduleInterpretationService(
@@ -207,7 +184,7 @@ class ScheduleInterpretationTeamTest {
                 },
                 ItineraryCourses.NONE,
                 TargetChangeCheck.NONE,
-                new TeamProposalPorts(applier, duplicates));
+                duplicates);
     }
 
     private static ProposalReviewPolicy confirm() {

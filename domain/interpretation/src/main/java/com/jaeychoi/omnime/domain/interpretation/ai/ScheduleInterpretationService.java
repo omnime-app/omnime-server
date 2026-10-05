@@ -150,10 +150,10 @@ public class ScheduleInterpretationService {
     /** 정해진 대상에서 변경이 애매한지(2026-09-29 결정) — 대상의 모양은 일정 도메인이 안다. */
     private final TargetChangeCheck changeCheck;
 
-    /** 모임 연동에서 온 요청 — 자동이면 모임 일정을 만들고, 중복은 그 모임의 모임 일정과 견준다(2026-10-05). */
-    private final TeamProposalPorts teamProposals;
+    /** 모임 연동에서 온 요청의 중복은 그 모임의 모임 일정과 견준다(2026-10-05). */
+    private final TeamDuplicateLookup teamDuplicates;
 
-    /** 모임 일정을 모르는 조립(시험). 모임 제안은 언제나 확인으로 남는다. */
+    /** 모임 일정을 모르는 조립(시험). 모임 제안의 중복은 없다. */
     public ScheduleInterpretationService(
             ScheduleReader reader,
             ScheduleProposalRepository proposals,
@@ -194,7 +194,7 @@ public class ScheduleInterpretationService {
                 soleCategories,
                 courses,
                 changeCheck,
-                TeamProposalPorts.NONE);
+                TeamDuplicateLookup.NONE);
     }
 
     /** 변경의 애매함을 보지 않는 조립(시험). */
@@ -299,7 +299,7 @@ public class ScheduleInterpretationService {
      *   <li>{@code source} — 어디서 왔는지. 메신저에서 온 메시지는 같은 텍스트라도 자동화 설정이 다르므로, 무엇을 넣었는지
      *       (모달리티)와 어디서 왔는지를 갈라서 받는다. 비어 있으면 직접 입력으로 보고 모달리티(이미지 유무)에서 유도한다.
      *   <li>{@code room}·{@code connectionId} — 어느 <b>연동의 어느 방</b>에서 왔는지. 연동 메시지에서만 채워진다. 방은 대상
-     *       판정을 좁히고, 연동은 자동화 설정을 고른다 — 사용자가 워크스페이스마다 다른 반영 방식을 걸 수 있다. 출처와 갈라
+     *       판정을 좁히고, 연동에서 온 것은 언제나 확인으로 올린다. 출처와 갈라
      *       받는 이유는 잡에 적혀 있는 출처와 달리 둘은 받아 둔 메시지를 되짚어야 나오고, 그 조회는 이 모듈이 할 수 없어서다.
      *   <li>{@code acceptsStepEdits} — 하위 작업을 고치는 제안까지 받는지. <b>그 제안을 그릴 줄 아는 앱이 직접 보낸
      *       입력</b>에서만 참이다 — 옛 앱은 모르는 제안 종류를 빈 새 일정으로 읽고 목록에서 조용히 빼서, 제안이 영원히 대기로
@@ -344,7 +344,8 @@ public class ScheduleInterpretationService {
 
     /**
      * 모임 연동에서 온 요청까지 받는 해석. {@code team}이 있으면 제안은 그 모임의 것이 된다({@link TeamRoute}) — 새 일정만 남기고,
-     * 종류를 고르지 않고, 자동이면 모임 일정을 바로 만든다(만들 수 없으면 "AI가 찾은 일정"에 남긴다).
+     * 종류를 고르지 않고, <b>언제나 "AI가 찾은 일정"으로 올린다</b>. 모임 일정을 저절로 만들지 않는다 — 멤버가 확인 시트에서 종류와
+     * 함께할 멤버를 골라 만든다(2026-10-05 사용자 결정).
      *
      * @param team 모임 연동에서 왔으면 그 모임과 출처. 개인 요청이면 비어 있다
      */
@@ -721,14 +722,12 @@ public class ScheduleInterpretationService {
             // 쓴 것으로 짐작하지 않는다(2026-09-29 결정). 새 여정은 코스가 애매해도(날을 말하지 않음·기간 밖·잘림) 묻고, 둘 다면 코스
             // 쪽 사유다. 이미 물을 까닭이 있으면 그대로 둔다 — 덮으면 카드가 왜 물었는지를 잃는다.
             UUID soleCategory = null;
+            // 모임 제안은 여기 오지 않는다 — 언제나 확인이다(reviewOf).
             if (!review.requiresConfirmation() && type == ProposalType.CREATE) {
-                soleCategory = team == null
-                        ? soleCategories.soleFor(userId, draft.kind()).orElse(null)
-                        : null;
+                soleCategory = soleCategories.soleFor(userId, draft.kind()).orElse(null);
                 if (draft.kind() == DraftCategoryKind.ITINERARY && courseUnclear) {
                     review = ProposalReview.requiring(ProposalReviewReason.COURSE_UNCLEAR);
-                } else if (team == null && soleCategory == null) {
-                    // 모임 일정에는 개인 종류가 없다 — 성격은 AI가 읽은 것으로 모임 일정에 바로 적는다. 종류를 묻지 않는다.
+                } else if (soleCategory == null) {
                     review = ProposalReview.requiring(ProposalReviewReason.CATEGORY_UNCLEAR);
                 }
             }
@@ -774,16 +773,6 @@ public class ScheduleInterpretationService {
             }
             if (review.requiresConfirmation()) {
                 created.add(proposals.save(proposal));
-                continue;
-            }
-            if (team != null) {
-                // 자동이면 저장과 동시에 수락으로 적고 모임 일정을 만든다(PENDING을 거치지 않는다). 모임 일정이 이 제안을 가리키므로
-                // 제안을 먼저 저장한다. 만들 수 없으면(모임이 끝나는 날 뒤) 확인을 기다리는 제안으로 되돌려 멤버가 날짜를 고치게 한다.
-                ScheduleProposal accepted = proposals.save(proposal.accepted());
-                created.add(
-                        teamProposals.applier().apply(accepted)
-                                ? accepted
-                                : proposals.save(proposal.awaitingReview(ProposalReviewReason.AUTOMATION_MODE)));
                 continue;
             }
             ScheduleProposal accepted = proposal.accepted();
@@ -1223,12 +1212,8 @@ public class ScheduleInterpretationService {
                 && (team == null
                         ? duplicates.alreadyOnTheCalendar(
                                 userId, requestOrigin, event.toDraft().startAt())
-                        : teamProposals
-                                .duplicates()
-                                .alreadyInTeam(
-                                        team.teamId(),
-                                        requestOrigin,
-                                        event.toDraft().startAt()))) {
+                        : teamDuplicates.alreadyInTeam(
+                                team.teamId(), requestOrigin, event.toDraft().startAt()))) {
             return ProposalReview.requiring(ProposalReviewReason.DUPLICATE_SUSPECTED);
         }
         if (type != ProposalType.CREATE && !target.isResolved()) {
@@ -1243,6 +1228,11 @@ public class ScheduleInterpretationService {
         // 사용자에게 계열 전체로 적용하면 안 된다. 이미 물을 까닭이 있으면(신뢰도 미달 등) 그 까닭을 그대로 둔다 — 덮으면
         // 카드가 왜 물었는지를 잃는다.
         if (target.recurring() && !review.requiresConfirmation()) {
+            return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+        }
+        // **모임 연동은 모임 일정을 저절로 만들지 않는다**(2026-10-05 사용자 결정). 확신이 높아도 "AI가 찾은 일정"으로 올리고, 멤버가
+        // 확인 시트에서 종류와 함께할 멤버를 골라 만든다. 이미 물을 까닭이 있으면(신뢰도 미달 등) 그 까닭을 그대로 둔다.
+        if (team != null && !review.requiresConfirmation()) {
             return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
         }
         return review;

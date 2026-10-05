@@ -169,7 +169,6 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.GetCalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.ImportedEventWriter;
 import com.jaeychoi.omnime.domain.integration.calendarimport.SyncCalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.SyncDueCalendarAccounts;
-import com.jaeychoi.omnime.domain.integration.connection.ChangeTeamIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
@@ -177,6 +176,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
 import com.jaeychoi.omnime.domain.integration.connection.ListTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.RefreshTeamIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.TouchIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningGateway;
@@ -227,7 +227,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.TeamDuplicateLookup;
-import com.jaeychoi.omnime.domain.interpretation.ai.TeamProposalPorts;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
@@ -270,7 +269,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecke
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TeamProposalApplier;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
@@ -591,7 +589,6 @@ public class DomainConfig {
             GetSchedule getSchedule,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ProposalChangePreview proposalChangePreview,
-            TeamProposalApplier teamProposalApplier,
             TeamDuplicateLookup teamDuplicateLookup) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
@@ -628,19 +625,8 @@ public class DomainConfig {
                         occurrenceOverrides,
                         interpretationTimezones,
                         proposalChangePreview),
-                // 모임 연동에서 온 요청 — 자동이면 모임 일정을 만들고, 중복은 그 모임의 모임 일정과 견준다.
-                new TeamProposalPorts(teamProposalApplier, teamDuplicateLookup));
-    }
-
-    /** 확인 없이 지나가는 모임 제안을 모임 일정으로 만든다. 만든 사람은 연동한 모임장, 함께할 멤버는 모든 멤버다. */
-    @Bean
-    TeamProposalApplier teamProposalApplier(
-            CreateTeamSchedule createTeamSchedule,
-            GetUserProfile getUserProfile,
-            ProposalOriginLookup proposalOriginLookup,
-            ResolveUserPlan plans) {
-        return new TeamProposalScheduleCreator(
-                createTeamSchedule, getUserProfile, proposalOriginLookup, new PlanScheduleNotesLimit(plans));
+                // 모임 연동에서 온 요청 — 중복은 그 모임의 모임 일정과 견준다. 모임 일정은 멤버가 확인해 만든다.
+                teamDuplicateLookup);
     }
 
     /** 모임 연동의 재공지 — 개인 중복 보기와 같은 창으로 그 모임의 모임 일정에서 찾는다. */
@@ -1201,9 +1187,8 @@ public class DomainConfig {
 
     /** {@code domain:interpretation}과 {@code domain:user}를 엮는 유일한 지점. */
     @Bean
-    ProposalReviewPolicy proposalReviewPolicy(
-            GetAutomationSettings getAutomationSettings, IntegrationConnectionRepository connections) {
-        return new AutomationProposalReviewPolicy(getAutomationSettings, connections);
+    ProposalReviewPolicy proposalReviewPolicy(GetAutomationSettings getAutomationSettings) {
+        return new AutomationProposalReviewPolicy(getAutomationSettings);
     }
 
     /**
@@ -3098,11 +3083,11 @@ public class DomainConfig {
     }
 
     @Bean
-    ChangeTeamIntegration changeTeamIntegration(
+    RefreshTeamIntegration refreshTeamIntegration(
             IntegrationTeams integrationTeams,
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refreshIntegrationConnection) {
-        return new ChangeTeamIntegration(integrationTeams, connections, refreshIntegrationConnection);
+        return new RefreshTeamIntegration(integrationTeams, connections, refreshIntegrationConnection);
     }
 
     /** 모임 수명(넘기기·종료·되살리기·완전 삭제)이 연동에 미치는 일. 모임 쪽 창구로 꽂는다. */

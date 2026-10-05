@@ -28,7 +28,7 @@ public interface IntegrationConnectionRepository {
     Optional<IntegrationConnection> findLiveByIdAndTeamId(UUID id, UUID teamId);
 
     /**
-     * 사용자를 모르는 채 연결 하나를 찾는다. 로그인 토큰이 없는 경로 — 수신과 선별 워커, 해석의 반영 방식 판정 — 만 쓴다.
+     * 사용자를 모르는 채 연결 하나를 찾는다. 로그인 토큰이 없는 경로 — 수신과 선별 워커 — 만 쓴다.
      * 사용자가 부르는 경로는 반드시 {@link #findLiveByIdAndTeamId}를 써서 남의 모임 연동에 닿지 못하게 한다.
      */
     Optional<IntegrationConnection> findById(UUID id);

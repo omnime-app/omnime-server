@@ -79,8 +79,8 @@ public class AutomationSettingsController implements AutomationSettingsApiSpec {
             AutomationMode defaultMode, Map<String, AutomationMode> sourceOverrides, Double minimumConfidence) {}
 
     /**
-     * {@code sourceOverrides}의 키는 언제나 소문자이고 키 오름차순이다. 메신저 연동의 반영 방식은 여기 없다 — 연동이 모임에 붙으며
-     * 연동 줄이 든다({@code PATCH /v1/teams/{teamId}/integrations/{id}}).
+     * {@code sourceOverrides}의 키는 언제나 소문자이고 키 오름차순이다. 메신저 연동은 이 설정을 따르지 않는다 — 연동은 모임에
+     * 붙고, 모임 연동에서 찾은 일정은 언제나 확인으로 올라온다.
      */
     public record AutomationSettingsResponse(
             AutomationMode defaultMode, Map<String, AutomationMode> sourceOverrides, double minimumConfidence) {
