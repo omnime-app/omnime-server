@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserSumma
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserUsageResponse;
 import com.jaeychoi.omnime.domain.admin.activity.UserActivity;
 import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.PageResult;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -26,11 +27,12 @@ public interface AdminUserApiSpec {
                     닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.
                     이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.
                     lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.
-                    한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.
+                    페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "page가 음수이거나 size가 1보다 작음")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    CursorPage<AdminUserSummaryResponse> list(Jwt admin, String q, String cursor, Integer size);
+    PageResult<AdminUserSummaryResponse> list(Jwt admin, String q, int page, Integer size);
 
     @Operation(
             summary = "회원 상세",

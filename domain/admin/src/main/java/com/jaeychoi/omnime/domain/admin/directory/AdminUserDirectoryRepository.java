@@ -3,7 +3,8 @@ package com.jaeychoi.omnime.domain.admin.directory;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.PageRequest;
+import com.jaeychoi.omnime.support.common.PageResult;
 
 /**
  * 관리 콘솔이 회원을 훑는 조회. <b>{@code domain:user}의 애그리거트를 읽지 않는다</b> — 여기서 필요한
@@ -19,9 +20,9 @@ public interface AdminUserDirectoryRepository {
      * {@code query}가 비면 전체를, 있으면 닉네임으로 좁힌다. 이메일로는 찾지 않는다 — 원문을 들고
      * 있지 않은 화면에서 이메일 검색을 열면 <b>검색어 자체가 원문 유출 경로</b>가 된다.
      *
-     * <p>{@code limit}은 호출자가 이미 상한을 씌운 값이다. 여기서 다시 자르지 않는다.
+     * <p>{@code pageRequest}의 크기는 호출자가 이미 상한을 씌운 값이다. 여기서 다시 자르지 않는다.
      */
-    CursorPage<AdminUserSummary> findPage(String query, String cursor, int limit);
+    PageResult<AdminUserSummary> findPage(String query, PageRequest pageRequest);
 
     Optional<AdminUserDetail> findDetail(UUID userId);
 }
