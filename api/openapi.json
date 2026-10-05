@@ -2186,7 +2186,7 @@
     },
     "/admin/v1/users" : {
       "get" : {
-        "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
+        "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.\n페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
         "operationId" : "list_13",
         "parameters" : [ {
           "in" : "query",
@@ -2197,10 +2197,12 @@
           }
         }, {
           "in" : "query",
-          "name" : "cursor",
+          "name" : "page",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
           }
         }, {
           "in" : "query",
@@ -2216,17 +2218,27 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CursorPageAdminUserSummaryResponse"
+                  "$ref" : "#/components/schemas/PageResultAdminUserSummaryResponse"
                 }
               }
             },
             "description" : "조회 성공"
           },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResultAdminUserSummaryResponse"
+                }
+              }
+            },
+            "description" : "page가 음수이거나 size가 1보다 작음"
+          },
           "403" : {
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CursorPageAdminUserSummaryResponse"
+                  "$ref" : "#/components/schemas/PageResultAdminUserSummaryResponse"
                 }
               }
             },
@@ -12061,27 +12073,6 @@
           }
         }
       },
-      "CursorPageAdminUserSummaryResponse" : {
-        "type" : "object",
-        "properties" : {
-          "content" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/AdminUserSummaryResponse"
-            }
-          },
-          "hasNext" : {
-            "type" : "boolean"
-          },
-          "nextCursor" : {
-            "type" : "string"
-          },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        }
-      },
       "CursorPageAiConversationTurnResponse" : {
         "type" : "object",
         "properties" : {
@@ -14284,6 +14275,29 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/AdminNoticeSummaryResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PageResultAdminUserSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdminUserSummaryResponse"
             }
           },
           "page" : {

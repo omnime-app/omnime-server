@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationUsage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationUsage;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
 import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.PageResult;
 
 import lombok.RequiredArgsConstructor;
 
@@ -63,19 +64,19 @@ public class AdminUserController implements AdminUserApiSpec {
 
     @Override
     @GetMapping
-    public CursorPage<AdminUserSummaryResponse> list(
+    public PageResult<AdminUserSummaryResponse> list(
             @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) String q,
-            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer size) {
         authorize.require(adminId(admin), AdminRole.VIEWER);
 
-        CursorPage<AdminUserSummary> page = listAdminUsers.list(q, cursor, size);
-        return new CursorPage<>(
-                page.content().stream().map(AdminUserSummaryResponse::from).toList(),
-                page.nextCursor(),
-                page.hasNext(),
-                page.totalElements());
+        PageResult<AdminUserSummary> result = listAdminUsers.list(q, page, size);
+        return new PageResult<>(
+                result.content().stream().map(AdminUserSummaryResponse::from).toList(),
+                result.page(),
+                result.size(),
+                result.totalElements());
     }
 
     /** 이 조회는 감사 로그를 남긴다. 남기는 자리는 유스케이스 안이다 — 컨트롤러를 하나 더 만들어도 함께 남는다. */
