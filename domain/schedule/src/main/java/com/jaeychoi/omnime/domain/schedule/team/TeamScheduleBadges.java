@@ -97,6 +97,7 @@ public class TeamScheduleBadges {
                 place,
                 Reconfirm.of(mine),
                 team.categoryType(),
-                pending);
+                pending,
+                team.handedOver());
     }
 }

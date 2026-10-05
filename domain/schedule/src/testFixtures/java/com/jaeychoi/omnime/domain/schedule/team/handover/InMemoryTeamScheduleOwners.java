@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.team.handover;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
@@ -26,7 +27,7 @@ public final class InMemoryTeamScheduleOwners implements TeamScheduleOwners {
     }
 
     @Override
-    public void handOver(UUID scheduleId, UUID from, UUID to) {
+    public void handOver(UUID scheduleId, UUID from, UUID to, Instant at) {
         Schedule schedule = schedules
                 .findByIdAndUserId(scheduleId, from)
                 .orElseThrow(() -> new IllegalStateException("not owned by " + from));
@@ -56,6 +57,6 @@ public final class InMemoryTeamScheduleOwners implements TeamScheduleOwners {
                 schedule.recurrenceWeekdays(),
                 schedule.anniversarySinceYear(),
                 schedule.milestoneDays()));
-        records.owner(scheduleId, to);
+        records.owner(scheduleId, to, at);
     }
 }

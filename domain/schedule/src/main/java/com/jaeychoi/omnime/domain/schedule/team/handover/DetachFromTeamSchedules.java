@@ -40,7 +40,7 @@ import lombok.RequiredArgsConstructor;
  *   <li>앞으로 일정 — 고른 관리자에게 넘긴다. 고르지 않았거나(내보내기·되살릴 때 빠짐) 그사이 고른 사람이 참여자가 아니게 됐으면 가장
  *       먼저 참여한 사람에게 넘긴다. 참여자가 없으면 지운다.
  *   <li>지난 일정 — 고르지 않는다. 가장 먼저 참여한 사람에게 넘기고, 참여자가 없으면 지운다.
- *   <li>넘기기는 새 관리자의 멤버 줄을 지우고 주인으로 만든다({@link TeamScheduleOwners}). 새 관리자에게 기다리던 다시 묻기는 닫고(주인은
+ *   <li>넘기기는 새 관리자의 멤버 줄을 지우고 주인으로 만들며 넘어간 때를 적는다({@link TeamScheduleOwners}). 새 관리자에게 기다리던 다시 묻기는 닫고(주인은
  *       다시 묻지 않는다) 회차별 빠짐은 지운다. 커밋 뒤 "관리자가 됐어요"가 간다.
  * </ul>
  *
@@ -106,21 +106,12 @@ public class DetachFromTeamSchedules {
             return Optional.empty();
         }
         UUID next = manager.get();
-        owners.handOver(scheduleId, userId, next);
+        owners.handOver(scheduleId, userId, next, now);
         records.requestsOf(scheduleId, next).stream()
                 .filter(request -> request.is(TeamRequestKind.RECONFIRM, TeamRequestStatus.PENDING))
                 .forEach(request -> records.save(request.decided(TeamRequestStatus.CANCELED, null, now)));
         records.clearSkips(scheduleId, next);
-        events.managerAssigned(
-                new ScheduleTeam(
-                        scheduleId,
-                        next,
-                        team.teamId(),
-                        team.audience(),
-                        team.applyOpen(),
-                        team.hiddenAt(),
-                        team.categoryType()),
-                now);
+        events.managerAssigned(team.handedOverTo(next, now), now);
         return manager;
     }
 

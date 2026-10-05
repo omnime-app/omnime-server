@@ -1503,6 +1503,7 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param categoryType {@code PLAIN}·{@code TODO}·{@code CHALLENGE}·{@code ANNIVERSARY}·{@code ITINERARY}
      * @param reconfirm 나에게 기다리는 다시 묻기 — 앱의 "다시 답해 주세요"
      * @param pendingApplicationCount 기다리는 참여 신청 수. 일정 주인의 상세에만 있다
+     * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 앱의 "만든 사람이 모임을 나가서 ‘…’ 님이 관리해요"
      */
     public record ScheduleTeamResponse(
             UUID id,
@@ -1511,7 +1512,8 @@ public class ScheduleController implements ScheduleApiSpec {
             String myPlace,
             String categoryType,
             ReconfirmResponse reconfirm,
-            Integer pendingApplicationCount) {
+            Integer pendingApplicationCount,
+            boolean handedOver) {
 
         static ScheduleTeamResponse of(TeamBadge badge) {
             return badge == null
@@ -1523,7 +1525,8 @@ public class ScheduleController implements ScheduleApiSpec {
                             badge.myPlace().name(),
                             badge.categoryType().name(),
                             ReconfirmResponse.of(badge.reconfirm()),
-                            badge.pendingApplications());
+                            badge.pendingApplications(),
+                            badge.handedOver());
         }
     }
 

@@ -76,7 +76,8 @@ public final class ChangeTeamScheduleType {
                     team.audience(),
                     team.applyOpen(),
                     team.hiddenAt(),
-                    to));
+                    to,
+                    team.handedOverAt()));
             return schedule;
         });
         // 새 성격의 규칙으로 견준다 — 챌린지로 가며 반복이 붙었거나 여정으로 가며 날짜로만 잡혔으면 다시 묻는다.

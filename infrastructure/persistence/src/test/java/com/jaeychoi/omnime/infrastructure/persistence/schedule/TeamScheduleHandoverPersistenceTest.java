@@ -112,7 +112,9 @@ class TeamScheduleHandoverPersistenceTest {
                 "UPDATE schedules SET external_calendar_provider = 'APPLE', external_calendar_event_id = 'e-1' WHERE id = ?",
                 meeting.id());
 
-        owners.handOver(meeting.id(), owner, member);
+        assertThat(records.teamOf(meeting.id()).orElseThrow().handedOver()).isFalse();
+
+        owners.handOver(meeting.id(), owner, member, NOW);
 
         Schedule moved = schedules.findByIdAndUserId(meeting.id(), member).orElseThrow();
         assertThat(moved.reminderMinutesBeforeList()).containsExactlyInAnyOrder(5, 15);
@@ -136,8 +138,31 @@ class TeamScheduleHandoverPersistenceTest {
                         meeting.id()))
                 .isZero();
         assertThat(records.teamOf(meeting.id()).map(ScheduleTeam::ownerId)).contains(member);
-        assertThatThrownBy(() -> owners.handOver(meeting.id(), owner, member))
+        assertThat(records.teamOf(meeting.id()).map(ScheduleTeam::handedOverAt)).contains(NOW);
+        assertThatThrownBy(() -> owners.handOver(meeting.id(), owner, member, NOW))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void handingOverAgainMovesTheHandedOverTime() {
+        Schedule meeting = teamSchedule(owner, "회의", List.of());
+        joinWithReminders(meeting.id(), member);
+        owners.handOver(meeting.id(), owner, member, NOW);
+        joinWithReminders(meeting.id(), owner);
+        Instant later = NOW.plusSeconds(3600);
+
+        owners.handOver(meeting.id(), member, owner, later);
+
+        assertThat(records.teamOf(meeting.id()).map(ScheduleTeam::handedOverAt)).contains(later);
+    }
+
+    @Test
+    void onlyATeamScheduleCanBeHandedOver() {
+        Schedule personal = schedules.save(Schedule.create(owner, single("개인 일정")));
+
+        assertThatThrownBy(() ->
+                        jdbc.update("UPDATE schedules SET team_handed_over_at = now() WHERE id = ?", personal.id()))
+                .hasMessageContaining("ck_schedules_team_handed_over");
     }
 
     @Test

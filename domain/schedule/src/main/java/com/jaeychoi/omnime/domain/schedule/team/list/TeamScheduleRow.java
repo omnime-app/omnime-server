@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
  * @param participantCount 함께하는 사람 수 — 주인 포함
  * @param pendingApplications 기다리는 참여 신청 수. 주인에게만 있다
  * @param creatorName 주인의 닉네임. 익명화된 사람이면 비어 있다
+ * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 그때 {@code creatorName}은 넘겨받은 관리자다
  */
 public record TeamScheduleRow(
         Schedule schedule,
@@ -20,4 +21,5 @@ public record TeamScheduleRow(
         int participantCount,
         Integer pendingApplications,
         Reconfirm reconfirm,
-        String creatorName) {}
+        String creatorName,
+        boolean handedOver) {}

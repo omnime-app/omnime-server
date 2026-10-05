@@ -382,7 +382,7 @@ class TeamSchedulePersistenceTest {
     }
 
     /**
-     * 계열을 나누면 뒷부분에 모임 칸이 옮겨 적히고, 요청·신청은 같은 상태로 복사되고, 뒷부분 회차의 기다리는 다시 묻기와 빠짐은 옮겨 간다.
+     * 계열을 나누면 뒷부분에 모임 칸(주인이 넘어간 때까지)이 옮겨 적히고, 요청·신청은 같은 상태로 복사되고, 뒷부분 회차의 기다리는 다시 묻기와 빠짐은 옮겨 간다.
      * 계열 전체의 다시 묻기와 앞선 회차의 것은 남는다.
      */
     @Test
@@ -402,6 +402,8 @@ class TeamSchedulePersistenceTest {
         List.of(invite, seriesQuestion, early, late).forEach(records::save);
         records.skip(series.id(), member, before);
         records.skip(series.id(), member, after);
+        jdbc.update(
+                "UPDATE schedules SET team_handed_over_at = ? WHERE id = ?", java.sql.Timestamp.from(NOW), series.id());
 
         records.splitOff(series.id(), tail.id(), LocalDate.parse("2026-10-12"));
 
@@ -409,6 +411,7 @@ class TeamSchedulePersistenceTest {
             assertThat(team.teamId()).isEqualTo(this.team);
             assertThat(team.audience()).isEqualTo(TeamAudience.SELECTED);
             assertThat(team.applyOpen()).isTrue();
+            assertThat(team.handedOverAt()).isEqualTo(NOW);
         });
         assertThat(records.requestsOf(tail.id(), member))
                 .extracting(TeamScheduleRequest::kind, TeamScheduleRequest::occurrenceDate, TeamScheduleRequest::status)
