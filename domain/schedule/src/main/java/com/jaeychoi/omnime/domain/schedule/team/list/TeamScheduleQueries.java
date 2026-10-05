@@ -27,6 +27,13 @@ public interface TeamScheduleQueries {
             ScheduleCursor after,
             int limit);
 
+    /**
+     * 이 모임에서 이 사람이 관심 없음으로 둔 일정(숨긴 것 제외) 중 아직 끝나지 않은 것의 id. 예정·지난 판정은
+     * {@link #visibleIn}의 예정 갈래와 같다. 자리(신청 가능인가)는 여기서 가리지 않는다 — 유스케이스가
+     * {@link com.jaeychoi.omnime.domain.schedule.team.MyPlace}로 가린다.
+     */
+    List<UUID> dismissedUpcomingIn(UUID teamId, UUID viewer, OffsetDateTime anchor);
+
     /** 이 사람이 답할 것 — 기다리는 참여 요청·다시 묻기(숨긴 일정 제외), 만든 차례. */
     List<TeamScheduleRequest> pendingAnswersOf(UUID userId);
 }

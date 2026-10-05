@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -286,6 +287,9 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$.creatorName").value("민지"))
                 .andExpect(jsonPath("$.handedOver").value(false))
                 .andExpect(jsonPath("$.reconfirm.series").value(false))
+                .andExpect(jsonPath("$.participantPreview", hasSize(1)))
+                .andExpect(jsonPath("$.participantPreview[0].userId")
+                        .value(CREATOR.id().toString()))
                 .andReturn()
                 .getResponse()
                 .getContentAsString()
@@ -300,7 +304,8 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$.content[0].myPlace").value("INVITED"))
                 .andExpect(jsonPath("$.content[0].pendingApplicationCount").value(nullValue()))
                 .andExpect(jsonPath("$.content[0].dismissed").value(false))
-                .andExpect(jsonPath("$.hasNext").value(false));
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.dismissedCount").value(0));
         as(AMY).perform(get("/v1/teams/{teamId}/schedules", team).param("scope", "PAST"))
                 .andExpect(jsonPath("$.content", hasSize(0)));
         as(AMY).perform(get("/v1/me/team-requests"))
@@ -504,11 +509,16 @@ class TeamScheduleControllerTest {
 
         as(BEN).perform(get("/v1/teams/{teamId}/schedules", team))
                 .andExpect(jsonPath("$.content[0].myPlace").value("CAN_APPLY"))
-                .andExpect(jsonPath("$.content[0].dismissed").value(true));
+                .andExpect(jsonPath("$.content[0].dismissed").value(true))
+                .andExpect(jsonPath("$.dismissedCount").value(1));
+        as(BEN).perform(get("/v1/teams/{teamId}/schedules", team).param("scope", "PAST"))
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.dismissedCount").value(1));
         as(LEADER)
                 .perform(get("/v1/teams/{teamId}/schedules", team))
                 .andExpect(jsonPath("$.content[0].myPlace").value("CAN_APPLY"))
-                .andExpect(jsonPath("$.content[0].dismissed").value(false));
+                .andExpect(jsonPath("$.content[0].dismissed").value(false))
+                .andExpect(jsonPath("$.dismissedCount").value(0));
         as(AMY).perform(put("/v1/schedules/{id}/team/dismissal", id))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_DISMISS_NOT_ALLOWED"));
@@ -521,7 +531,43 @@ class TeamScheduleControllerTest {
         as(BEN).perform(delete("/v1/schedules/{id}/team/dismissal", id)).andExpect(status().isNoContent());
         as(BEN).perform(delete("/v1/schedules/{id}/team/dismissal", id)).andExpect(status().isNoContent());
         as(BEN).perform(get("/v1/teams/{teamId}/schedules", team))
-                .andExpect(jsonPath("$.content[0].dismissed").value(false));
+                .andExpect(jsonPath("$.content[0].dismissed").value(false))
+                .andExpect(jsonPath("$.dismissedCount").value(0));
+    }
+
+    @Test
+    void previewsUpToThreeParticipantsWithTheirPhotosOwnerFirst() throws Exception {
+        String id = idOf(create(CREATOR, body("ALL", "\"PLAIN\"", null, null)));
+        answer(AMY, id, "JOIN");
+        answer(BEN, id, "JOIN");
+        answer(LEADER, id, "JOIN");
+
+        as(AMY).perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].participantCount").value(4))
+                .andExpect(jsonPath("$.content[0].participantPreview", hasSize(3)))
+                .andExpect(jsonPath("$.content[0].participantPreview[0].userId")
+                        .value(CREATOR.id().toString()))
+                .andExpect(jsonPath("$.content[0].participantPreview[0].name").value("민지"))
+                .andExpect(
+                        jsonPath("$.content[0].participantPreview[0].photoUrl").doesNotExist())
+                .andExpect(jsonPath("$.content[0].participantPreview[0].photoUrlExpiresAt")
+                        .doesNotExist());
+        String body = as(AMY).perform(get("/v1/teams/{teamId}/schedules", team))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        for (JsonNode person : read(body).get("content").get(0).get("participantPreview")) {
+            String userId = person.get("userId").asText();
+            boolean hasPhoto = userId.equals(BEN.id().toString())
+                    || userId.equals(LEADER.id().toString());
+            if (hasPhoto) {
+                assertThat(person.get("photoUrl").asText()).startsWith("https://");
+                assertThat(person.hasNonNull("photoUrlExpiresAt")).isTrue();
+            } else {
+                assertThat(person.hasNonNull("photoUrl")).isFalse();
+            }
+        }
     }
 
     @Test

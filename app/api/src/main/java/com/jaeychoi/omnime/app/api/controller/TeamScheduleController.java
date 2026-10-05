@@ -50,6 +50,8 @@ import com.jaeychoi.omnime.domain.schedule.team.create.NewTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.MyTeamRequest;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePage;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePerson;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleRow;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
@@ -64,7 +66,6 @@ import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleResponses;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
-import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
 
@@ -115,7 +116,9 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                 ? createTeamSchedule.create(userId, teamId, input)
                 : createTeamItinerary.create(userId, teamId, input, courseDrafts);
         TeamScheduleRow row = listTeamSchedules.rowsOf(userId, List.of(created)).getFirst();
-        return ResponseEntity.status(HttpStatus.CREATED).body(TeamScheduleRowResponse.from(row, null));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(TeamScheduleRowResponse.from(
+                        row, null, photos.of(TeamScheduleRowResponse.previewUserIdsOf(List.of(row)))));
     }
 
     @Override
@@ -127,15 +130,18 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        CursorPage<TeamScheduleRow> page = listTeamSchedules.list(userId, teamId, scope, cursor, limit);
+        TeamSchedulePage page = listTeamSchedules.list(userId, teamId, scope, cursor, limit);
         Map<UUID, ConflictSummary> conflicts = findScheduleConflicts.ofTeamRows(userId, zoneOf(userId), page.content());
+        // 한 페이지의 미리보기 사진을 한 번에 — 사용자 질의 하나, 자산 질의 하나.
+        Map<UUID, AssetReadUrl> previewPhotos = photos.of(TeamScheduleRowResponse.previewUserIdsOf(page.content()));
         return new TeamSchedulePageResponse(
                 page.content().stream()
                         .map(row -> TeamScheduleRowResponse.from(
-                                row, conflicts.get(row.schedule().id())))
+                                row, conflicts.get(row.schedule().id()), previewPhotos))
                         .toList(),
                 page.nextCursor(),
-                page.hasNext());
+                page.hasNext(),
+                page.dismissedCount());
     }
 
     @Override
@@ -336,6 +342,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      *     있고 다른 줄은 null이다. 다시 묻기는 바뀐 지금 시간으로 센다
      * @param dismissed 내가 관심 없음으로 두었다 — 앱이 "참여할 수 있는 일정"과 "관심 없는 일정"을 가른다. myPlace가 CAN_APPLY일 때만
      *     참일 수 있다(자리는 그대로 CAN_APPLY)
+     * @param participantPreview 함께하는 사람 중 앞의 3명까지 — 일정 주인이 먼저, 그다음 멤버가 들어온 차례. 늘 있고 주인이 늘 첫
+     *     사람이다. 전체 수는 {@code participantCount}다
      */
     public record TeamScheduleRowResponse(
             UUID id,
@@ -359,9 +367,11 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             Integer pendingApplicationCount,
             ReconfirmResponse reconfirm,
             ConflictSummaryResponse conflicts,
-            boolean dismissed) {
+            boolean dismissed,
+            List<ParticipantPreviewResponse> participantPreview) {
 
-        static TeamScheduleRowResponse from(TeamScheduleRow row, ConflictSummary conflicts) {
+        static TeamScheduleRowResponse from(
+                TeamScheduleRow row, ConflictSummary conflicts, Map<UUID, AssetReadUrl> photos) {
             Schedule schedule = row.schedule();
             return new TeamScheduleRowResponse(
                     schedule.id(),
@@ -385,11 +395,46 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     row.pendingApplications(),
                     ReconfirmResponse.of(row.reconfirm()),
                     ConflictSummaryResponse.from(conflicts),
-                    row.dismissed());
+                    row.dismissed(),
+                    row.participantPreview().stream()
+                            .map(person -> ParticipantPreviewResponse.of(person, photos))
+                            .toList());
+        }
+
+        /** 줄들의 미리보기에 든 사람 전부 — 사진을 한 번에 묻는다. */
+        static List<UUID> previewUserIdsOf(List<TeamScheduleRow> rows) {
+            return rows.stream()
+                    .flatMap(row -> row.participantPreview().stream())
+                    .map(TeamSchedulePerson::userId)
+                    .distinct()
+                    .toList();
         }
     }
 
-    public record TeamSchedulePageResponse(List<TeamScheduleRowResponse> content, String nextCursor, boolean hasNext) {}
+    /**
+     * 일정 줄의 함께하는 사람 미리보기 한 사람.
+     *
+     * @param name 닉네임. 익명화된 사람이면 없다
+     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 없다
+     */
+    public record ParticipantPreviewResponse(
+            UUID userId, String name, String photoUrl, OffsetDateTime photoUrlExpiresAt) {
+
+        static ParticipantPreviewResponse of(TeamSchedulePerson person, Map<UUID, AssetReadUrl> photos) {
+            PersonPhoto photo = PersonPhoto.of(photos, person.userId());
+            return new ParticipantPreviewResponse(person.userId(), person.name(), photo.url(), photo.expiresAt());
+        }
+    }
+
+    /**
+     * 모임 화면 일정 칸의 한 페이지.
+     *
+     * @param dismissedCount 내가 이 모임에서 관심 없음으로 둔 <b>예정</b> 일정 수 — 아직 끝나지 않았고(예정 갈래와 같은 판정) 지금 자리가
+     *     CAN_APPLY인 것만 센다. 지난 일정은 세지 않는다. 페이지·갈래({@code scope})와 상관없이 같은 값이다 — 앱의 "관심 없는 일정
+     *     N개". 끝나지 않았는지의 기준 시각은 첫 페이지를 읽은 때다(커서가 그 시각을 실어 나른다)
+     */
+    public record TeamSchedulePageResponse(
+            List<TeamScheduleRowResponse> content, String nextCursor, boolean hasNext, int dismissedCount) {}
 
     /** 내가 답할 것. {@code count}가 함께 탭·예정 탭 띠의 수다. */
     public record MyTeamRequestsResponse(int count, List<MyTeamRequestResponse> items) {}

@@ -92,6 +92,21 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
     }
 
     @Override
+    public List<UUID> dismissedUpcomingIn(UUID teamId, UUID viewer, OffsetDateTime anchor) {
+        return jdbc.queryForList(
+                """
+                SELECT s.id FROM team_schedule_dismissals d
+                  JOIN schedules s ON s.id = d.schedule_id
+                 WHERE d.user_id = :viewer AND s.team_id = :teamId AND s.team_hidden_at IS NULL
+                """
+                        + UPCOMING,
+                new MapSqlParameterSource("teamId", teamId)
+                        .addValue("viewer", viewer)
+                        .addValue("anchor", utc(anchor)),
+                UUID.class);
+    }
+
+    @Override
     public List<TeamScheduleRequest> pendingAnswersOf(UUID userId) {
         return jdbc.query(
                 """
