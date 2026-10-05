@@ -371,6 +371,7 @@ import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
+import com.jaeychoi.omnime.domain.schedule.team.respond.DismissTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
@@ -2311,6 +2312,15 @@ public class DomainConfig {
                 schedules, teamDirectory, teamScheduleRecords, shareLinks, teamSchedulePushes, Clock.systemUTC());
     }
 
+    /** 코스를 함께 적은 모임 일정 만들기 — 일정·모임 칸·요청·코스가 한 트랜잭션이다. */
+    @Bean
+    CreateTeamItinerary createTeamItinerary(
+            CreateTeamSchedule createTeamSchedule,
+            AddCourseStops addCourseStops,
+            PlatformTransactionManager transactionManager) {
+        return new CreateTeamItinerary(createTeamSchedule, addCourseStops, new TransactionTemplate(transactionManager));
+    }
+
     @Bean
     ListTeamSchedules listTeamSchedules(
             TeamScheduleQueries teamScheduleQueries,
@@ -2364,6 +2374,17 @@ public class DomainConfig {
                 teamDirectory,
                 teamSchedulePushes,
                 Clock.systemUTC());
+    }
+
+    /** 관심 없음·다시 보기 — 내 줄만 쓰고 알리지 않는다. */
+    @Bean
+    DismissTeamSchedule dismissTeamSchedule(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ShareLinks shareLinks,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory) {
+        return new DismissTeamSchedule(
+                resolveScheduleAccess, shareLinks, teamScheduleRecords, teamDirectory, Clock.systemUTC());
     }
 
     @Bean

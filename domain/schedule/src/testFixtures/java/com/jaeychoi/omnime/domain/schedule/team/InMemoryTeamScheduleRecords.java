@@ -22,6 +22,7 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
     private final Map<UUID, ScheduleTeam> teams = new HashMap<>();
     private final Map<UUID, TeamScheduleRequest> requests = new LinkedHashMap<>();
     private final Map<UUID, Set<Skip>> skips = new HashMap<>();
+    private final Map<UUID, Map<UUID, Instant>> dismissals = new HashMap<>();
 
     /** 이 사람이 이 일정의 멤버인가 — 대역은 멤버 줄을 모르므로 시험이 멤버 대역을 잇는다({@link #involving}·{@link #inCalendarOf}가 쓴다). */
     public BiPredicate<UUID, UUID> memberships = (scheduleId, userId) -> false;
@@ -76,6 +77,7 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
         teams.remove(scheduleId);
         requests.values().removeIf(request -> request.scheduleId().equals(scheduleId));
         skips.remove(scheduleId);
+        dismissals.remove(scheduleId);
     }
 
     /** 모임 일정 전부 — 다른 대역이 훑을 때. */
@@ -317,6 +319,10 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
                                 request.decidedBy()));
             }
         }
+        Map<UUID, Instant> dismissed = dismissals.getOrDefault(fromScheduleId, Map.of());
+        if (!dismissed.isEmpty()) {
+            dismissals.computeIfAbsent(toScheduleId, ignored -> new HashMap<>()).putAll(dismissed);
+        }
         Set<Skip> original = skips.getOrDefault(fromScheduleId, new HashSet<>());
         Set<Skip> moved = new HashSet<>();
         original.removeIf(skip -> {
@@ -329,6 +335,35 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
         if (!moved.isEmpty()) {
             skips.computeIfAbsent(toScheduleId, ignored -> new HashSet<>()).addAll(moved);
         }
+    }
+
+    @Override
+    public Set<UUID> dismissedOf(Collection<UUID> scheduleIds, UUID userId) {
+        Set<UUID> found = new HashSet<>();
+        scheduleIds.stream()
+                .filter(id -> dismissals.getOrDefault(id, Map.of()).containsKey(userId))
+                .forEach(found::add);
+        return found;
+    }
+
+    @Override
+    public void dismiss(UUID scheduleId, UUID userId, Instant at) {
+        dismissals.computeIfAbsent(scheduleId, ignored -> new HashMap<>()).putIfAbsent(userId, at);
+    }
+
+    @Override
+    public void undismiss(UUID scheduleId, UUID userId) {
+        dismissals.getOrDefault(scheduleId, new HashMap<>()).remove(userId);
+    }
+
+    @Override
+    public void clearDismissals(UUID teamId, UUID userId) {
+        ofTeam(teamId).forEach(team -> undismiss(team.scheduleId(), userId));
+    }
+
+    /** 이 사람이 이 일정을 관심 없음으로 둔 때 — 시험이 결과를 볼 때. */
+    public Optional<Instant> dismissedAt(UUID scheduleId, UUID userId) {
+        return Optional.ofNullable(dismissals.getOrDefault(scheduleId, Map.of()).get(userId));
     }
 
     /** 대역은 일정 시작을 모른다 — 기다리는 줄 전부를 id 차례로 준다. 닫을지는 유스케이스가 정한다. */

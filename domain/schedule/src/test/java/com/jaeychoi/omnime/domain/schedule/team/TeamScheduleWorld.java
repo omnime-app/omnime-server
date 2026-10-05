@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
+import com.jaeychoi.omnime.domain.schedule.team.respond.DismissTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -63,6 +64,7 @@ final class TeamScheduleWorld {
     final IncludeInTeamAnniversaries anniversaries = new IncludeInTeamAnniversaries(records, links, clock);
     final AnswerTeamInvite answer = new AnswerTeamInvite(access, links, records, teams, events, clock);
     final ApplyToTeamSchedule apply = new ApplyToTeamSchedule(access, schedules, links, records, teams, events, clock);
+    final DismissTeamSchedule dismiss = new DismissTeamSchedule(access, links, records, teams, clock);
     final DecideTeamApplication decide = new DecideTeamApplication(access, links, records, teams, events, clock);
     final RejoinTeamAnniversary rejoin = new RejoinTeamAnniversary(access, links, records, teams, clock);
     final ViewTeamScheduleResponses responses = new ViewTeamScheduleResponses(access, members, records);

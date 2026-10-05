@@ -158,6 +158,7 @@ import com.jaeychoi.omnime.domain.schedule.team.create.TeamScheduleAfterEndExcep
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamApplicationNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswerNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleApplyNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleDismissNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleReconfirmNotPendingException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleRejoinNotAllowedException;
 import com.jaeychoi.omnime.domain.team.InvalidTeamException;
@@ -1099,6 +1100,17 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleTeamScheduleApplyNotAllowed(
             TeamScheduleApplyNotAllowedException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, "이 일정에는 참여를 신청할 수 없어요.", request, "TEAM_SCHEDULE_APPLY_NOT_ALLOWED");
+    }
+
+    @ExceptionHandler(TeamScheduleDismissNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleDismissNotAllowed(
+            TeamScheduleDismissNotAllowedException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.CONFLICT,
+                e,
+                "참여를 신청할 수 있는 일정만 관심 없음으로 둘 수 있어요.",
+                request,
+                "TEAM_SCHEDULE_DISMISS_NOT_ALLOWED");
     }
 
     @ExceptionHandler(TeamApplicationNotFoundException.class)

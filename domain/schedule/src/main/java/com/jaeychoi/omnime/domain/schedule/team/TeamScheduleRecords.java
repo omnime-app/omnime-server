@@ -10,7 +10,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 모임 일정의 기록 — 일정의 모임 칸, 응답 줄({@code team_schedule_requests}), 회차별 빠짐({@code schedule_member_skips}).
+ * 모임 일정의 기록 — 일정의 모임 칸, 응답 줄({@code team_schedule_requests}), 회차별 빠짐({@code schedule_member_skips}),
+ * 관심 없음({@code team_schedule_dismissals}).
  *
  * <p>응답 줄은 일정 행의 {@code @Version}을 건드리지 않는다 — 누가 답했다고 고치는 중인 사람이 충돌하면 안 된다(멤버 줄과 같다).
  */
@@ -128,6 +129,22 @@ public interface TeamScheduleRecords {
         }
 
         @Override
+        public Set<UUID> dismissedOf(Collection<UUID> scheduleIds, UUID userId) {
+            return Set.of();
+        }
+
+        @Override
+        public void dismiss(UUID scheduleId, UUID userId, Instant at) {
+            throw new UnsupportedOperationException("team schedules are not wired");
+        }
+
+        @Override
+        public void undismiss(UUID scheduleId, UUID userId) {}
+
+        @Override
+        public void clearDismissals(UUID teamId, UUID userId) {}
+
+        @Override
         public List<TeamScheduleRequest> pendingStartedBy(TeamRequestKind kind, Instant at, UUID after, int limit) {
             return List.of();
         }
@@ -217,9 +234,21 @@ public interface TeamScheduleRecords {
      * 계열을 {@code from}에서 나눴다 — 뒷부분(새 일정)에 모임 칸(모임·누구에게·신청 받기·성격·숨김)을 옮겨 적고, 참여 요청·참여 신청
      * 줄을 같은 상태로 복사하고, 기다리는 계열 전체의 다시 묻기도 복사하고(두 부분 모두에 답할 것이 남는다 — 원래 일정에도 그대로),
      * 원래 날짜가 {@code from}이거나 뒤인 기다리는 회차 다시 묻기와 회차별 빠짐은 새 일정으로 옮긴다. 앞선 회차의 것은 원래 일정에
-     * 남는다. 한 트랜잭션이다.
+     * 남는다. 관심 없음은 두 부분 모두에 남긴다(시간이 바뀌어도 다시 띄우지 않는다). 한 트랜잭션이다.
      */
     void splitOff(UUID fromScheduleId, UUID toScheduleId, LocalDate from);
+
+    /** 이 일정들 중 이 사람이 "관심 없음"으로 둔 것. 조회 하나로 읽는다. */
+    Set<UUID> dismissedOf(Collection<UUID> scheduleIds, UUID userId);
+
+    /** "관심 없음"으로 둔다. 이미 두었으면 아무 일도 없다 — 처음 둔 때 그대로다. */
+    void dismiss(UUID scheduleId, UUID userId, Instant at);
+
+    /** "관심 없음"을 푼다. 두지 않았으면 아무 일도 없다. */
+    void undismiss(UUID scheduleId, UUID userId);
+
+    /** 이 모임의 일정 전부(숨긴 것 포함)에서 이 사람의 "관심 없음"을 지운다 — 모임을 떠났다. */
+    void clearDismissals(UUID teamId, UUID userId);
 
     /**
      * 그 갈래의 기다리는 줄 중 일정이 {@code at}까지 시작한 것({@code schedules.start_at <= at}), id 차례로 {@code after} 뒤부터

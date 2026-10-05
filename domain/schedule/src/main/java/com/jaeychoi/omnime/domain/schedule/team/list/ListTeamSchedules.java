@@ -36,7 +36,8 @@ import lombok.RequiredArgsConstructor;
  * 모임 화면의 일정 칸({@code GET /v1/teams/{teamId}/schedules}). 이 사람에게 보이는 것만, 줄마다 내 자리·인원·(주인에게) 기다리는
  * 신청 수를 싣는다. 끝난 모임도 볼 수 있고, 삭제 대기 모임은 모임장에게 빈 칸이고 멤버에게는 404다(모임이 그렇게 보인다).
  *
- * <p>한 페이지에 조회가 고정이다 — id 고르기, 일정 내용, 모임 칸, 내 응답 줄, 사람 수, 내 멤버 줄, (주인 줄이 있으면) 신청 수, 닉네임.
+ * <p>한 페이지에 조회가 고정이다 — id 고르기, 일정 내용, 모임 칸, 내 응답 줄, 사람 수, 내 멤버 줄, (주인 줄이 있으면) 신청 수,
+ * (주인도 멤버도 아닌 줄이 있으면) 관심 없음, 닉네임.
  */
 @RequiredArgsConstructor
 public class ListTeamSchedules {
@@ -110,6 +111,10 @@ public class ListTeamSchedules {
                 .map(Schedule::id)
                 .collect(Collectors.toSet());
         Map<UUID, Integer> pending = owned.isEmpty() ? Map.of() : records.pendingApplicationCountsOf(owned);
+        Set<UUID> others = found.keySet().stream()
+                .filter(id -> !owned.contains(id) && !joined.contains(id))
+                .collect(Collectors.toSet());
+        Set<UUID> dismissed = others.isEmpty() ? Set.of() : records.dismissedOf(others, userId);
         Map<UUID, Optional<TeamMemberRole>> roles = rolesOf(userId, found.values());
         Map<UUID, String> names = members.nicknamesOf(
                 ordered.stream().map(Schedule::userId).distinct().toList());
@@ -135,7 +140,8 @@ public class ListTeamSchedules {
                                     owner ? pending.getOrDefault(schedule.id(), 0) : null,
                                     Reconfirm.of(requests),
                                     names.get(schedule.userId()),
-                                    team.handedOver()))
+                                    team.handedOver(),
+                                    place == MyPlace.CAN_APPLY && dismissed.contains(schedule.id())))
                             .stream();
                 })
                 .toList();

@@ -25,7 +25,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 참여 신청과 신청 취소({@code POST|DELETE /v1/schedules/{id}/team/apply}). 신청은 신청 가능 자리({@link MyPlace#CAN_APPLY})에서만
  * 된다 — 거절된 신청은 다시 낼 수 없고, 스스로 취소했거나 나갔거나 닫힌 신청은 다시 낼 수 있다. 신청은 사람마다 한 줄이라 다시 내면
- * 같은 줄이 기다림으로 돌아간다. 신청은 일정 주인에게 알린다(취소는 알리지 않는다).
+ * 같은 줄이 기다림으로 돌아간다. 신청은 일정 주인에게 알린다(취소는 알리지 않는다). 신청하면 관심 없음은 풀린다
+ * ({@link DismissTeamSchedule}) — 신청을 취소해도 다시 두지 않는다.
  *
  * <p><b>지난 일정에는 신청하지 못한다.</b> 닫힌(만료된) 신청도 일정이 끝나지 않았을 때만 다시 낸다. 반복 일정은 반복이 끝나지 않았으면
  * 지나지 않은 것이다.
@@ -69,6 +70,7 @@ public class ApplyToTeamSchedule {
                             .orElseGet(() ->
                                     TeamScheduleRequest.pending(scheduleId, userId, TeamRequestKind.APPLY, null, now));
                     records.save(application);
+                    records.undismiss(scheduleId, userId);
                     events.applied(current.team(), application);
                     return MyPlace.APPLIED;
                 })

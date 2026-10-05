@@ -29,12 +29,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.ChangeTeamScheduleType;
+import com.jaeychoi.omnime.app.api.config.CreateTeamItinerary;
 import com.jaeychoi.omnime.app.api.controller.ScheduleConflictController.ConflictSummaryResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.CourseStopRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReconfirmResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.TeamScheduleApiSpec;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrl;
 import com.jaeychoi.omnime.domain.schedule.conflict.ConflictSummary;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopDraft;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -53,6 +56,7 @@ import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
+import com.jaeychoi.omnime.domain.schedule.team.respond.DismissTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ReconfirmAnswered;
 import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamResponder;
@@ -65,7 +69,8 @@ import com.jaeychoi.omnime.support.common.CursorPage;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 일정 — 만들기·모임 화면 일정 칸·내가 답할 것, 참여 요청에 답하기·참여 신청·신청 받기·답 현황·성격 바꾸기·기념일 다시 넣기.
+ * 모임 일정 — 만들기·모임 화면 일정 칸·내가 답할 것, 참여 요청에 답하기·참여 신청·관심 없음·신청 받기·답 현황·성격 바꾸기·기념일
+ * 다시 넣기.
  * 일정 자체(상세·고치기·지우기·나가기)는 {@code /v1/schedules}가 그대로 한다. 규칙은 {@code domain:schedule}의 {@code team}
  * 유스케이스가 정하고 여기서는 받고 그린다.
  */
@@ -74,10 +79,15 @@ import lombok.RequiredArgsConstructor;
 public class TeamScheduleController implements TeamScheduleApiSpec {
 
     private final CreateTeamSchedule createTeamSchedule;
+
+    /** 코스를 함께 적었을 때 — 일정과 코스가 한 트랜잭션이다. */
+    private final CreateTeamItinerary createTeamItinerary;
+
     private final ListTeamSchedules listTeamSchedules;
     private final ListMyTeamRequests listMyTeamRequests;
     private final AnswerTeamInvite answerTeamInvite;
     private final ApplyToTeamSchedule applyToTeamSchedule;
+    private final DismissTeamSchedule dismissTeamSchedule;
     private final DecideTeamApplication decideTeamApplication;
     private final RejoinTeamAnniversary rejoinTeamAnniversary;
     private final AnswerTeamReconfirm answerTeamReconfirm;
@@ -98,10 +108,12 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             @PathVariable UUID teamId,
             @Valid @RequestBody CreateTeamScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        Schedule created = createTeamSchedule.create(
-                userId,
-                teamId,
-                request.toNewTeamSchedule(scheduleNotes.accepted(userId, request.description(), false)));
+        List<CourseStopDraft> courseDrafts = request.courseStopDrafts();
+        NewTeamSchedule input = request.toNewTeamSchedule(scheduleNotes.accepted(userId, request.description(), false));
+        // 코스를 함께 적었으면 일정과 한 트랜잭션이다 — 코스가 기간 밖이거나 여정이 아니면 일정도 만들지 않는다.
+        Schedule created = courseDrafts.isEmpty()
+                ? createTeamSchedule.create(userId, teamId, input)
+                : createTeamItinerary.create(userId, teamId, input, courseDrafts);
         TeamScheduleRow row = listTeamSchedules.rowsOf(userId, List.of(created)).getFirst();
         return ResponseEntity.status(HttpStatus.CREATED).body(TeamScheduleRowResponse.from(row, null));
     }
@@ -178,6 +190,20 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     }
 
     @Override
+    @PutMapping("/v1/schedules/{id}/team/dismissal")
+    public ResponseEntity<Void> dismiss(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        dismissTeamSchedule.dismiss(AuthenticatedUserId.of(accessToken), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    @DeleteMapping("/v1/schedules/{id}/team/dismissal")
+    public ResponseEntity<Void> undismiss(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        dismissTeamSchedule.undismiss(AuthenticatedUserId.of(accessToken), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
     @GetMapping("/v1/schedules/{id}/team/applications")
     public List<TeamPersonResponse> applications(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         List<TeamResponder> applicants =
@@ -234,12 +260,13 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     }
 
     /**
-     * 모임 일정 만들기. 일정 칸은 {@code POST /v1/schedules}와 같고(종류·색·외부 캘린더 짝·코스는 없다) 모임 칸이 더 붙는다.
+     * 모임 일정 만들기. 일정 칸은 {@code POST /v1/schedules}와 같고(종류·색·외부 캘린더 짝은 없다) 모임 칸이 더 붙는다.
      *
      * @param categoryType 성격. 필수
      * @param audience 누구에게({@code ALL}·{@code SELECTED}). 비우면 멤버 모두. 기념일은 무엇을 보내도 멤버 모두다
      * @param targetUserIds 고른 멤버. {@code SELECTED}일 때만 본다
      * @param applyOpen 신청 받기. 비우면 받는다. {@code ALL}과 기념일은 늘 받는다(기념일은 신청을 쓰지 않는다)
+     * @param courseStops 여정의 코스. {@code POST /v1/schedules}의 {@code courseStops}와 같은 모양·규칙이다
      */
     public record CreateTeamScheduleRequest(
             @NotBlank @Size(max = 255) String title,
@@ -259,7 +286,16 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             @NotNull TeamCategoryType categoryType,
             TeamAudience audience,
             @Size(max = 100) List<@NotNull UUID> targetUserIds,
-            Boolean applyOpen) {
+            Boolean applyOpen,
+            /// 여정(ITINERARY) 일정의 코스. 일정과 한 트랜잭션으로 저장한다. 여정이 아닌 성격에 실으면 422 NOT_ITINERARY, 기간 밖이면
+            /// 422 COURSE_STOP_OUT_OF_RANGE다 — 개인 일정 만들기와 같다.
+            @Valid @Size(max = 100) List<@NotNull CourseStopRequest> courseStops) {
+
+        List<CourseStopDraft> courseStopDrafts() {
+            return courseStops == null
+                    ? List.of()
+                    : courseStops.stream().map(CourseStopRequest::toDraft).toList();
+        }
 
         NewTeamSchedule toNewTeamSchedule(String acceptedDescription) {
             return new NewTeamSchedule(
@@ -298,6 +334,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      *     모임을 나가서 ‘…’ 님이 관리해요"
      * @param conflicts 겹치는 내 일정(수·가장 이른 것). 내가 답하는 줄(INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 참여 줄)에만
      *     있고 다른 줄은 null이다. 다시 묻기는 바뀐 지금 시간으로 센다
+     * @param dismissed 내가 관심 없음으로 두었다 — 앱이 "참여할 수 있는 일정"과 "관심 없는 일정"을 가른다. myPlace가 CAN_APPLY일 때만
+     *     참일 수 있다(자리는 그대로 CAN_APPLY)
      */
     public record TeamScheduleRowResponse(
             UUID id,
@@ -320,7 +358,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             int participantCount,
             Integer pendingApplicationCount,
             ReconfirmResponse reconfirm,
-            ConflictSummaryResponse conflicts) {
+            ConflictSummaryResponse conflicts,
+            boolean dismissed) {
 
         static TeamScheduleRowResponse from(TeamScheduleRow row, ConflictSummary conflicts) {
             Schedule schedule = row.schedule();
@@ -345,7 +384,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     row.participantCount(),
                     row.pendingApplications(),
                     ReconfirmResponse.of(row.reconfirm()),
-                    ConflictSummaryResponse.from(conflicts));
+                    ConflictSummaryResponse.from(conflicts),
+                    row.dismissed());
         }
     }
 

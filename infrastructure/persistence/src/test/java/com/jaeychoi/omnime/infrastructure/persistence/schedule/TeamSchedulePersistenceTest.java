@@ -402,6 +402,7 @@ class TeamSchedulePersistenceTest {
         List.of(invite, seriesQuestion, early, late).forEach(records::save);
         records.skip(series.id(), member, before);
         records.skip(series.id(), member, after);
+        records.dismiss(series.id(), owner, NOW);
         jdbc.update(
                 "UPDATE schedules SET team_handed_over_at = ? WHERE id = ?", java.sql.Timestamp.from(NOW), series.id());
 
@@ -424,6 +425,63 @@ class TeamSchedulePersistenceTest {
                 .containsExactlyInAnyOrder(invite.id(), seriesQuestion.id(), early.id());
         assertThat(records.skipsOf(tail.id(), member)).containsExactly(after);
         assertThat(records.skipsOf(series.id(), member)).containsExactly(before);
+        assertThat(records.dismissedOf(List.of(series.id(), tail.id()), owner))
+                .containsExactlyInAnyOrder(series.id(), tail.id());
+    }
+
+    /**
+     * 관심 없음은 (일정, 사람)마다 한 줄이고 다시 두어도 처음 둔 때 그대로다. 풀기는 없어도 된다. 모임을 떠나면 그 모임 일정의 것만 지우고,
+     * 일정이 지워지면 함께 지워진다.
+     */
+    @Test
+    void keepsOneDismissalPerPersonAndClearsItPerScheduleTeamAndDeletion() {
+        Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
+        Schedule party = teamSchedule(single("회식", MONDAY.plusDays(1)));
+        Schedule mine = save(single("내 일정", MONDAY.plusHours(9)));
+        UUID otherTeam = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
+                otherTeam,
+                new byte[] {1});
+        try {
+            Schedule elsewhere = save(single("다른 모임 회의", MONDAY.plusHours(11)));
+            setTeam(elsewhere.id(), otherTeam, "SELECTED", true, null);
+
+            records.dismiss(meeting.id(), member, NOW);
+            records.dismiss(meeting.id(), member, NOW.plusSeconds(60));
+            records.dismiss(party.id(), member, NOW);
+            records.dismiss(elsewhere.id(), member, NOW);
+            records.dismiss(meeting.id(), owner, NOW);
+
+            assertThat(jdbc.queryForObject(
+                                    "SELECT dismissed_at FROM team_schedule_dismissals WHERE schedule_id = ? AND user_id = ?",
+                                    OffsetDateTime.class,
+                                    meeting.id(),
+                                    member)
+                            .toInstant())
+                    .isEqualTo(NOW);
+            assertThat(records.dismissedOf(List.of(meeting.id(), party.id(), mine.id()), member))
+                    .containsExactlyInAnyOrder(meeting.id(), party.id());
+            assertThat(records.dismissedOf(List.of(), member)).isEmpty();
+
+            records.undismiss(party.id(), member);
+            records.undismiss(party.id(), member);
+            assertThat(records.dismissedOf(List.of(party.id()), member)).isEmpty();
+
+            records.clearDismissals(team, member);
+            assertThat(records.dismissedOf(List.of(meeting.id(), elsewhere.id()), member))
+                    .containsExactly(elsewhere.id());
+            assertThat(records.dismissedOf(List.of(meeting.id()), owner)).containsExactly(meeting.id());
+
+            schedules.deleteById(meeting.id());
+            assertThat(jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM team_schedule_dismissals WHERE schedule_id = ?",
+                            Long.class,
+                            meeting.id()))
+                    .isZero();
+        } finally {
+            jdbc.update("DELETE FROM teams WHERE id = ?", otherTeam);
+        }
     }
 
     /** 정기 작업의 후보는 일정이 시작한 기다리는 줄만, id 차례로 쪽을 나눠. 닫기는 아직 기다리는 줄에만 먹는다. */

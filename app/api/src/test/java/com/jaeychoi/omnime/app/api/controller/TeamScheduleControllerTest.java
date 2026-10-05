@@ -27,10 +27,15 @@ import org.springframework.http.converter.json.MappingJackson2HttpMessageConvert
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.app.api.config.CreateTeamItinerary;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.asset.AssetType;
@@ -39,6 +44,8 @@ import com.jaeychoi.omnime.domain.asset.InMemoryAssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.asset.StubAssetStorage;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
+import com.jaeychoi.omnime.domain.schedule.course.AddCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
 import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -69,6 +76,7 @@ import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
@@ -83,6 +91,7 @@ import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
+import com.jaeychoi.omnime.domain.schedule.team.respond.DismissTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
@@ -156,12 +165,38 @@ class TeamScheduleControllerTest {
             TeamScheduleEvents.NONE,
             CLOCK);
 
+    private final InMemoryCourseStops courseStops = new InMemoryCourseStops();
+
+    /** 모임 일정은 종류가 없어 일정에 적힌 성격으로 여정을 가른다 — 앱 조립의 {@code ItineraryCategoryIds}와 같다. */
+    private final ItineraryCategories teamItineraries = new ItineraryCategories() {
+        @Override
+        public Set<UUID> idsFor(UUID userId) {
+            return Set.of();
+        }
+
+        @Override
+        public boolean isTeamItinerary(UUID scheduleId) {
+            return records.teamOf(scheduleId)
+                    .map(found -> found.categoryType() == TeamCategoryType.ITINERARY)
+                    .orElse(false);
+        }
+    };
+
+    private final CreateTeamSchedule createTeamSchedule =
+            new CreateTeamSchedule(schedules, teams, records, links, TeamScheduleEvents.NONE, CLOCK);
+
     private final TeamScheduleController teamController = new TeamScheduleController(
-            new CreateTeamSchedule(schedules, teams, records, links, TeamScheduleEvents.NONE, CLOCK),
+            createTeamSchedule,
+            new CreateTeamItinerary(
+                    createTeamSchedule,
+                    new AddCourseStops(
+                            schedules, teamItineraries, courseStops, new CourseStopLimits(100, 40, 100, 200), CLOCK),
+                    new TransactionTemplate(new NoTransactions())),
             listTeamSchedules,
             new ListMyTeamRequests(queries, schedules, records, members, teams),
             new AnswerTeamInvite(access, links, records, teams, TeamScheduleEvents.NONE, CLOCK),
             new ApplyToTeamSchedule(access, schedules, links, records, teams, TeamScheduleEvents.NONE, CLOCK),
+            new DismissTeamSchedule(access, links, records, teams, CLOCK),
             new DecideTeamApplication(access, links, records, teams, TeamScheduleEvents.NONE, CLOCK),
             new RejoinTeamAnniversary(access, links, records, teams, CLOCK),
             new AnswerTeamReconfirm(access, links, records, teams, deleteOrLeave, together::settleOpen, CLOCK),
@@ -207,7 +242,7 @@ class TeamScheduleControllerTest {
             null,
             new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
             new ListOverdueSchedules(visible, userId -> Set.of()),
-            new ListCourseStops(new InMemoryCourseStops()),
+            new ListCourseStops(courseStops),
             null,
             null,
             null,
@@ -264,6 +299,7 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$.content[0].id").value(id))
                 .andExpect(jsonPath("$.content[0].myPlace").value("INVITED"))
                 .andExpect(jsonPath("$.content[0].pendingApplicationCount").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].dismissed").value(false))
                 .andExpect(jsonPath("$.hasNext").value(false));
         as(AMY).perform(get("/v1/teams/{teamId}/schedules", team).param("scope", "PAST"))
                 .andExpect(jsonPath("$.content", hasSize(0)));
@@ -422,6 +458,84 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$.pending[0].photoUrl").doesNotExist())
                 .andExpect(jsonPath("$.declined", hasSize(0)))
                 .andExpect(jsonPath("$.noResponse", hasSize(0)));
+    }
+
+    @Test
+    void createsATeamItineraryWithItsCourseInOneGo() throws Exception {
+        String id = idOf(create(
+                        CREATOR,
+                        itinerary(
+                                "ITINERARY",
+                                """
+                                [{"day": "2026-11-01", "time": "10:00", "title": "성산일출봉"},
+                                 {"day": "2026-11-02", "title": "섭지코지", "location": "서귀포"}]
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.categoryType").value("ITINERARY"))
+                .andExpect(jsonPath("$.allDay").value(true)));
+
+        as(CREATOR)
+                .perform(get("/v1/schedules/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courseStops", hasSize(2)))
+                .andExpect(jsonPath("$.courseStops[0].title").value("성산일출봉"))
+                .andExpect(jsonPath("$.courseStops[0].time").value("10:00"))
+                .andExpect(jsonPath("$.courseStops[1].location").value("서귀포"));
+    }
+
+    @Test
+    void refusesACourseOnANonItineraryOrOutsideTheTrip() throws Exception {
+        create(CREATOR, itinerary("PLAIN", "[{\"day\": \"2026-11-01\", \"title\": \"성산일출봉\"}]"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("NOT_ITINERARY"));
+        create(CREATOR, itinerary("ITINERARY", "[{\"day\": \"2026-11-09\", \"title\": \"성산일출봉\"}]"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("COURSE_STOP_OUT_OF_RANGE"));
+        create(CREATOR, itinerary("ITINERARY", "[{\"day\": \"2026-11-01\", \"title\": \"\"}]"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void dismissesAnApplicableScheduleAndShowsItOnTheRow() throws Exception {
+        String id = idOf(create(CREATOR, body("SELECTED", "\"PLAIN\"", "[\"" + AMY.id() + "\"]", "true")));
+
+        as(BEN).perform(put("/v1/schedules/{id}/team/dismissal", id)).andExpect(status().isNoContent());
+        as(BEN).perform(put("/v1/schedules/{id}/team/dismissal", id)).andExpect(status().isNoContent());
+
+        as(BEN).perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(jsonPath("$.content[0].myPlace").value("CAN_APPLY"))
+                .andExpect(jsonPath("$.content[0].dismissed").value(true));
+        as(LEADER)
+                .perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(jsonPath("$.content[0].myPlace").value("CAN_APPLY"))
+                .andExpect(jsonPath("$.content[0].dismissed").value(false));
+        as(AMY).perform(put("/v1/schedules/{id}/team/dismissal", id))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_DISMISS_NOT_ALLOWED"));
+        as(CREATOR)
+                .perform(put("/v1/schedules/{id}/team/dismissal", id))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_DISMISS_NOT_ALLOWED"));
+        as(STRANGER).perform(put("/v1/schedules/{id}/team/dismissal", id)).andExpect(status().isNotFound());
+
+        as(BEN).perform(delete("/v1/schedules/{id}/team/dismissal", id)).andExpect(status().isNoContent());
+        as(BEN).perform(delete("/v1/schedules/{id}/team/dismissal", id)).andExpect(status().isNoContent());
+        as(BEN).perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(jsonPath("$.content[0].dismissed").value(false));
+    }
+
+    @Test
+    void applyingClearsTheDismissal() throws Exception {
+        String id = idOf(create(CREATOR, body("SELECTED", "\"PLAIN\"", "[\"" + AMY.id() + "\"]", "true")));
+        as(BEN).perform(put("/v1/schedules/{id}/team/dismissal", id));
+
+        as(BEN).perform(post("/v1/schedules/{id}/team/apply", id))
+                .andExpect(jsonPath("$.myPlace").value("APPLIED"));
+        as(BEN).perform(delete("/v1/schedules/{id}/team/apply", id));
+
+        as(BEN).perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(jsonPath("$.content[0].myPlace").value("CAN_APPLY"))
+                .andExpect(jsonPath("$.content[0].dismissed").value(false));
     }
 
     @Test
@@ -585,6 +699,14 @@ class TeamScheduleControllerTest {
                 """;
     }
 
+    private static String itinerary(String categoryType, String courseStops) {
+        return """
+                {"title": "제주 여행", "startAt": "2026-11-01T00:00:00+09:00", "endAt": "2026-11-03T00:00:00+09:00",
+                 "allDay": true, "timezone": "Asia/Seoul", "audience": "ALL", "categoryType": "%s", "courseStops": %s}
+                """
+                .formatted(categoryType, courseStops);
+    }
+
     private static String body(String audience, String categoryType, String targets, String applyOpen) {
         return """
                 {"title": "디자인 리뷰", "startAt": "2026-10-05T10:00:00+09:00", "endAt": "2026-10-05T11:00:00+09:00",
@@ -627,6 +749,24 @@ class TeamScheduleControllerTest {
                         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
+    }
+
+    /** 트랜잭션 경계만 지난다. 되돌리기는 하지 않는다(메모리 저장소다). */
+    private static final class NoTransactions extends AbstractPlatformTransactionManager {
+
+        @Override
+        protected Object doGetTransaction() {
+            return new Object();
+        }
+
+        @Override
+        protected void doBegin(Object transaction, TransactionDefinition definition) {}
+
+        @Override
+        protected void doCommit(DefaultTransactionStatus status) {}
+
+        @Override
+        protected void doRollback(DefaultTransactionStatus status) {}
     }
 
     private static UUID photoOf(InMemoryAssetRepository assets, UUID ownerId) {
