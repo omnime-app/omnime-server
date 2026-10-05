@@ -67,8 +67,8 @@ final class TeamWorld {
     final AcceptJoinRequest accept = new AcceptJoinRequest(teams, allowances, events, schedules, clock);
     final DeclineJoinRequest decline = new DeclineJoinRequest(teams, events, clock);
     final CancelJoinRequest cancel = new CancelJoinRequest(teams, clock);
-    final GetTeam get = new GetTeam(teams, allowances);
-    final ListMyTeams mine = new ListMyTeams(teams, allowances);
+    final GetTeam get = new GetTeam(teams, allowances, schedules);
+    final ListMyTeams mine = new ListMyTeams(teams, allowances, schedules);
     final AdvanceTeamLifecycle lifecycle =
             new AdvanceTeamLifecycle(teams, schedules, events, Duration.ofDays(3), clock);
 

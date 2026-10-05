@@ -42,10 +42,12 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules
 import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
+import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.team.EndPolicy;
 import com.jaeychoi.omnime.domain.team.InMemoryTeams;
 import com.jaeychoi.omnime.domain.team.JoinPolicy;
@@ -128,7 +130,9 @@ class TeamScheduleHandoverFlowTest {
                     pushes,
                     clock),
             new HideTeamSchedules(records, clock),
-            anniversaries);
+            anniversaries,
+            new GlanceMyTeamSchedules(
+                    records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, clock));
 
     private final TeamAllowances allowances = userId -> new TeamAllowance(5, 10);
     private final RecordingTeamEvents teamEvents = new RecordingTeamEvents();

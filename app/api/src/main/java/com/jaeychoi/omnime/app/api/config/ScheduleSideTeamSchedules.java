@@ -1,19 +1,26 @@
 package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.team.create.IncludeInTeamAnniversaries;
 import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.LeaveForecast;
+import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.list.MyTeamGlance;
 import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
+import com.jaeychoi.omnime.domain.team.schedule.NextTeamSchedule;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleHandover;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
+import com.jaeychoi.omnime.domain.team.schedule.TeamScheduleGlance;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.domain.team.schedule.UpcomingTeamSchedule;
 
@@ -22,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 모임 쪽 창구 {@link TeamSchedules}를 일정 쪽 유스케이스로 채운다 — 두 도메인은 서로를 모르므로 값만 옮겨 적는다. 규칙은 일정 쪽에
  * 있다: 앞으로 일정의 뜻({@link FindUpcomingTeamSchedules}), 떠나는 사람의 일정 정리({@link DetachFromTeamSchedules}), 숨김·완전
- * 삭제({@link HideTeamSchedules}), 기념일에 넣기({@link IncludeInTeamAnniversaries}).
+ * 삭제({@link HideTeamSchedules}), 기념일에 넣기({@link IncludeInTeamAnniversaries}), 모임 목록의 일정 요약({@link GlanceMyTeamSchedules}).
  */
 @RequiredArgsConstructor
 final class ScheduleSideTeamSchedules implements TeamSchedules {
@@ -31,6 +38,7 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
     private final DetachFromTeamSchedules detaching;
     private final HideTeamSchedules hiding;
     private final IncludeInTeamAnniversaries anniversaries;
+    private final GlanceMyTeamSchedules glances;
 
     @Override
     public List<UpcomingTeamSchedule> upcomingOf(UUID teamId) {
@@ -67,6 +75,28 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
                                 schedule.scheduleId(), schedule.title(), schedule.startAt(), schedule.ownerId()))
                         .toList(),
                 forecast.autoHandedOver());
+    }
+
+    @Override
+    public Map<UUID, TeamScheduleGlance> summariesFor(UUID userId, Set<UUID> teamIds) {
+        Map<UUID, TeamScheduleGlance> found = new HashMap<>();
+        glances.of(userId, teamIds).forEach((teamId, glance) -> found.put(teamId, glanceOf(glance)));
+        return found;
+    }
+
+    private static TeamScheduleGlance glanceOf(MyTeamGlance glance) {
+        return new TeamScheduleGlance(
+                glance.next().map(next -> {
+                    ScheduleOccurrence occurrence = next.occurrence();
+                    return new NextTeamSchedule(
+                            occurrence.schedule().id(),
+                            occurrence.title(),
+                            occurrence.startAt().toInstant(),
+                            occurrence.endAt().toInstant(),
+                            occurrence.allDay(),
+                            next.categoryType().name());
+                }),
+                glance.pendingApplications());
     }
 
     /** 고른 관리자는 앞으로 일정에만 쓰인다. 자동이면 일정마다 가장 먼저 참여한 사람이다. */

@@ -12739,7 +12739,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 내 모임 목록
 인증: 필요 (Bearer)
 
-내가 모임장·멤버인 모임(들어온 차례) + 내가 남긴 기다리는 가입 신청 + {maxTeams, used}. 삭제 대기 중인 모임은 모임장에게만 보이고 그 줄에 purgeAt(완전 삭제 시각)이 있다. used는 진행·끝난 모임과 진행 중인 모임에 남긴 신청을 센다.
+내가 모임장·멤버인 모임(들어온 차례) + 내가 남긴 기다리는 가입 신청 + {maxTeams, used}. 삭제 대기 중인 모임은 모임장에게만 보이고 그 줄에 purgeAt(완전 삭제 시각)이 있다. used는 진행·끝난 모임과 진행 중인 모임에 남긴 신청을 센다. 줄마다 nextSchedule은 내 캘린더(내가 만들었거나 멤버인 일정, 기념일 포함)에 든 그 모임 일정 중 아직 끝나지 않은 가장 이른 회차다 — 진행 중인 회차도 들고, 반복은 회차 예외(옮김·지움)와 내가 빠진 회차를 따르며, 숨긴·취소한 일정은 빠진다. 지금부터 92일 안에 없으면 null. pendingApplicationCount는 내가 관리하는 그 모임 일정에 기다리는 참여 신청 수다(없으면 0). 둘 다 읽을 때 센다.
 
 응답 200 (조회 성공):
 ```json
@@ -12769,6 +12769,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "memberCount": "...",
       "myRole": "...",
       "name": "...",
+      "nextSchedule": "...",
+      "pendingApplicationCount": "...",
       "pendingRequestCount": "...",
       "purgeAt": "...",
       "status": "..."
@@ -12823,6 +12825,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "memberCount": "integer(int32)",
     "myRole": "string",
     "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
     "pendingRequestCount": "integer(int32)",
     "purgeAt": "string(date-time)",
     "status": "string",
@@ -12857,6 +12861,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "memberCount": "integer(int32)",
     "myRole": "string",
     "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
     "pendingRequestCount": "integer(int32)",
     "purgeAt": "string(date-time)",
     "status": "string",
@@ -12891,6 +12897,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "memberCount": "integer(int32)",
     "myRole": "string",
     "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
     "pendingRequestCount": "integer(int32)",
     "purgeAt": "string(date-time)",
     "status": "string",
@@ -12925,6 +12933,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "memberCount": "integer(int32)",
     "myRole": "string",
     "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
     "pendingRequestCount": "integer(int32)",
     "purgeAt": "string(date-time)",
     "status": "string",
@@ -12938,7 +12948,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 모임 상세
 인증: 필요 (Bearer)
 
-멤버이면 누구나. 삭제 대기 중인 모임은 모임장만. pendingRequestCount는 모임장에게만 있다. imageUrl은 서버가 만든 만료 주소다(imageUrlExpiresAt까지).
+멤버이면 누구나. 삭제 대기 중인 모임은 모임장만. pendingRequestCount는 모임장에게만 있다. imageUrl은 서버가 만든 만료 주소다(imageUrlExpiresAt까지). nextSchedule·pendingApplicationCount는 목록 줄과 같은 규칙으로 센다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -12959,6 +12969,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -12982,6 +13001,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13033,6 +13061,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13056,6 +13093,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13079,6 +13125,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13102,6 +13157,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13125,6 +13189,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13148,6 +13221,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13181,6 +13263,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13204,6 +13295,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13227,6 +13327,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13250,6 +13359,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13273,6 +13391,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "memberCount": "integer(int32)",
   "myRole": "string",
   "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
   "pendingRequestCount": "integer(int32)",
   "purgeAt": "string(date-time)",
   "status": "string",
@@ -13736,6 +13863,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "memberCount": "integer(int32)",
     "myRole": "string",
     "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
     "pendingRequestCount": "integer(int32)",
     "purgeAt": "string(date-time)",
     "status": "string",
@@ -13769,6 +13898,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "memberCount": "integer(int32)",
     "myRole": "string",
     "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
     "pendingRequestCount": "integer(int32)",
     "purgeAt": "string(date-time)",
     "status": "string",
@@ -13802,6 +13933,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "memberCount": "integer(int32)",
     "myRole": "string",
     "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
     "pendingRequestCount": "integer(int32)",
     "purgeAt": "string(date-time)",
     "status": "string",
@@ -13835,6 +13968,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "memberCount": "integer(int32)",
     "myRole": "string",
     "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
     "pendingRequestCount": "integer(int32)",
     "purgeAt": "string(date-time)",
     "status": "string",
@@ -13868,6 +14003,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "memberCount": "integer(int32)",
     "myRole": "string",
     "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
     "pendingRequestCount": "integer(int32)",
     "purgeAt": "string(date-time)",
     "status": "string",

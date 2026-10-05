@@ -362,6 +362,7 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules
 import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
+import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
@@ -2230,9 +2231,25 @@ public class DomainConfig {
             FindUpcomingTeamSchedules findUpcomingTeamSchedules,
             DetachFromTeamSchedules detachFromTeamSchedules,
             HideTeamSchedules hideTeamSchedules,
-            IncludeInTeamAnniversaries includeInTeamAnniversaries) {
+            IncludeInTeamAnniversaries includeInTeamAnniversaries,
+            GlanceMyTeamSchedules glanceMyTeamSchedules) {
         return new ScheduleSideTeamSchedules(
-                findUpcomingTeamSchedules, detachFromTeamSchedules, hideTeamSchedules, includeInTeamAnniversaries);
+                findUpcomingTeamSchedules,
+                detachFromTeamSchedules,
+                hideTeamSchedules,
+                includeInTeamAnniversaries,
+                glanceMyTeamSchedules);
+    }
+
+    /** 내 모임 목록의 다음 일정·기다리는 신청. 내다보는 날 수는 회차 조회의 상한 설정 그대로다 — 새 숫자를 두지 않는다. */
+    @Bean
+    GlanceMyTeamSchedules glanceMyTeamSchedules(
+            TeamScheduleRecords teamScheduleRecords,
+            JoinedScheduleQueries joined,
+            ListScheduleOccurrences listScheduleOccurrences,
+            @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
+        return new GlanceMyTeamSchedules(
+                teamScheduleRecords, joined, listScheduleOccurrences, maxRangeDays, Clock.systemUTC());
     }
 
     @Bean
@@ -2464,13 +2481,13 @@ public class DomainConfig {
     }
 
     @Bean
-    GetTeam getTeam(Teams teams, TeamAllowances teamAllowances) {
-        return new GetTeam(teams, teamAllowances);
+    GetTeam getTeam(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules) {
+        return new GetTeam(teams, teamAllowances, teamSchedules);
     }
 
     @Bean
-    ListMyTeams listMyTeams(Teams teams, TeamAllowances teamAllowances) {
-        return new ListMyTeams(teams, teamAllowances);
+    ListMyTeams listMyTeams(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules) {
+        return new ListMyTeams(teams, teamAllowances, teamSchedules);
     }
 
     @Bean

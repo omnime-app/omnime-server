@@ -50,6 +50,7 @@ import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
 import com.jaeychoi.omnime.domain.team.manage.RestoredTeam;
 import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
 import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
+import com.jaeychoi.omnime.domain.team.schedule.TeamScheduleGlance;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
 import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
 import com.jaeychoi.omnime.domain.team.view.MyTeams;
@@ -336,6 +337,8 @@ public class TeamController implements TeamApiSpec {
      * @param memberCount 멤버 수(모임장 포함)
      * @param maxMembers 멤버 자리(모임장 포함). 모임장의 요금제로 잰다
      * @param pendingRequestCount 기다리는 가입 신청 수. 모임장에게만 있고 멤버에게는 비어 있다
+     * @param nextSchedule 내 캘린더에 든 이 모임 일정의 다음 회차. 92일 안에 없으면 비어 있다({@link TeamSummaryResponse}와 같다)
+     * @param pendingApplicationCount 내가 관리하는 이 모임 일정에 기다리는 참여 신청 수
      * @param version 고칠 때 그대로 돌려보낸다
      */
     public record TeamResponse(
@@ -355,6 +358,8 @@ public class TeamController implements TeamApiSpec {
             int memberCount,
             int maxMembers,
             Integer pendingRequestCount,
+            TeamNextScheduleResponse nextSchedule,
+            int pendingApplicationCount,
             OffsetDateTime createdAt,
             long version) {
 
@@ -378,6 +383,8 @@ public class TeamController implements TeamApiSpec {
                     detail.memberCount(),
                     detail.maxMembers(),
                     detail.isOwner() ? detail.pendingRequestCount() : null,
+                    TeamNextScheduleResponse.from(detail.schedules()),
+                    detail.schedules().pendingApplications(),
                     utc(team.createdAt()),
                     team.version());
         }
@@ -408,7 +415,13 @@ public class TeamController implements TeamApiSpec {
         }
     }
 
-    /** 목록의 한 줄. 설명·공개 여부·끝나면은 상세에만 있다. */
+    /**
+     * 목록의 한 줄. 설명·공개 여부·끝나면은 상세에만 있다.
+     *
+     * @param nextSchedule 내 캘린더(내가 만들었거나 멤버인 일정, 기념일 포함)에 든 이 모임 일정 중 아직 끝나지 않은 가장 이른 회차 —
+     *     진행 중인 회차도 든다. 반복은 회차 예외와 내가 빠진 회차를 따르고, 숨긴·취소한 일정은 빠진다. 92일 안에 없으면 비어 있다
+     * @param pendingApplicationCount 내가 관리하는(만들었거나 넘겨받은) 이 모임 일정에 기다리는 참여 신청 수. 없으면 0
+     */
     public record TeamSummaryResponse(
             UUID id,
             String name,
@@ -420,7 +433,9 @@ public class TeamController implements TeamApiSpec {
             OffsetDateTime purgeAt,
             String myRole,
             int memberCount,
-            Integer pendingRequestCount) {
+            Integer pendingRequestCount,
+            TeamNextScheduleResponse nextSchedule,
+            int pendingApplicationCount) {
 
         static TeamSummaryResponse from(TeamDetail detail, TeamLookups lookups) {
             Team team = detail.team();
@@ -436,7 +451,36 @@ public class TeamController implements TeamApiSpec {
                     utc(team.purgeAt()),
                     detail.myRole().name(),
                     detail.memberCount(),
-                    detail.isOwner() ? detail.pendingRequestCount() : null);
+                    detail.isOwner() ? detail.pendingRequestCount() : null,
+                    TeamNextScheduleResponse.from(detail.schedules()),
+                    detail.schedules().pendingApplications());
+        }
+    }
+
+    /**
+     * 모임의 다음 일정 한 회차. 반복 일정이면 그 회차의 모습(옮긴 시각·바꾼 이름)이다. 상세는 {@code GET /v1/schedules/{scheduleId}}.
+     *
+     * @param endAt 이 회차의 끝. 끝이 없는 일정이면 시작과 같다
+     * @param categoryType 일정의 성격({@code PLAIN}·{@code ANNIVERSARY} 등, 모임 일정의 categoryType과 같다)
+     */
+    public record TeamNextScheduleResponse(
+            UUID scheduleId,
+            String title,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String categoryType) {
+
+        static TeamNextScheduleResponse from(TeamScheduleGlance glance) {
+            return glance.next()
+                    .map(next -> new TeamNextScheduleResponse(
+                            next.scheduleId(),
+                            next.title(),
+                            utc(next.startAt()),
+                            utc(next.endAt()),
+                            next.allDay(),
+                            next.categoryType()))
+                    .orElse(null);
         }
     }
 

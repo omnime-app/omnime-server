@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.team.view;
 
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
@@ -7,6 +8,8 @@ import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.TeamState;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.schedule.TeamScheduleGlance;
+import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 
 import lombok.RequiredArgsConstructor;
 
@@ -16,15 +19,19 @@ public class GetTeam {
 
     private final Teams teams;
     private final TeamAllowances allowances;
+    private final TeamSchedules schedules;
 
     /** @throws TeamNotFoundException 보이지 않는 모임이다(404) */
     public TeamDetail get(UUID userId, UUID teamId) {
         TeamState state = teams.read(teamId).orElseThrow(() -> new TeamNotFoundException(teamId));
         TeamRole role = state.requireVisibleTo(userId);
-        return detailOf(state, role, allowances);
+        TeamScheduleGlance glance =
+                schedules.summariesFor(userId, Set.of(teamId)).getOrDefault(teamId, TeamScheduleGlance.none());
+        return detailOf(state, role, allowances, glance);
     }
 
-    static TeamDetail detailOf(TeamState state, TeamRole role, TeamAllowances allowances) {
+    static TeamDetail detailOf(
+            TeamState state, TeamRole role, TeamAllowances allowances, TeamScheduleGlance schedules) {
         UUID ownerId = state.ownerId();
         return new TeamDetail(
                 state.team(),
@@ -32,6 +39,7 @@ public class GetTeam {
                 role,
                 state.memberCount(),
                 allowances.of(ownerId).maxMembersPerTeam(),
-                role == TeamRole.OWNER ? state.pendingRequests().size() : 0);
+                role == TeamRole.OWNER ? state.pendingRequests().size() : 0,
+                schedules);
     }
 }

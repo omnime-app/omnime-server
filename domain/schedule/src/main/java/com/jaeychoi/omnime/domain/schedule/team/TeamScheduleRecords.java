@@ -49,6 +49,11 @@ public interface TeamScheduleRecords {
         }
 
         @Override
+        public List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds) {
+            return List.of();
+        }
+
+        @Override
         public void hideTeam(UUID teamId, Instant at) {}
 
         @Override
@@ -156,6 +161,12 @@ public interface TeamScheduleRecords {
      * 일정이다.
      */
     List<ScheduleTeam> involving(UUID teamId, UUID userId);
+
+    /**
+     * 이 모임들의 일정 중 이 사람의 캘린더에 든 것 — 주인이거나 멤버다(기념일 참여자 포함, {@link MyPlace#inCalendar}). 숨긴 것은
+     * 빠진다. 조회 하나로 읽는다. 내 모임 목록이 모임마다 다음 일정과 기다리는 신청을 셀 때 쓴다.
+     */
+    List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds);
 
     /** 모임이 삭제 대기에 들어갔다 — 그 모임 일정을 모두에게서 숨긴다(이미 숨긴 것은 그대로). 일정 행의 {@code @Version}은 건드리지 않는다. */
     void hideTeam(UUID teamId, Instant at);

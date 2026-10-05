@@ -146,6 +146,35 @@ class TeamScheduleListPersistenceTest {
     }
 
     @Test
+    void readsTheTeamSchedulesInMyCalendarAcrossTeamsInOneQuery() {
+        Schedule owned = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule joined = teamSchedule(at(1), TeamAudience.SELECTED, false, TeamCategoryType.PLAIN);
+        Schedule invited = teamSchedule(at(2), TeamAudience.SELECTED, false, TeamCategoryType.PLAIN);
+        Schedule hidden = teamSchedule(at(3), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        records.save(TeamScheduleRequest.pending(invited.id(), amy, TeamRequestKind.INVITE, null, NOW));
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', now())",
+                joined.id(),
+                amy);
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', now())",
+                hidden.id(),
+                amy);
+        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+        UUID otherTeam = UUID.randomUUID();
+
+        assertThat(records.inCalendarOf(amy, Set.of(team, otherTeam)))
+                .extracting(ScheduleTeam::scheduleId)
+                .containsExactlyInAnyOrder(joined.id());
+        assertThat(records.inCalendarOf(creator, Set.of(team)))
+                .extracting(ScheduleTeam::scheduleId)
+                .containsExactlyInAnyOrder(owned.id(), joined.id(), invited.id());
+        assertThat(records.inCalendarOf(ben, Set.of(team))).isEmpty();
+        assertThat(records.inCalendarOf(creator, Set.of(otherTeam))).isEmpty();
+        assertThat(records.inCalendarOf(creator, Set.of())).isEmpty();
+    }
+
+    @Test
     void splitsUpcomingFromPastAndContinuesAfterTheCursor() {
         Schedule past = teamSchedule(at(-3), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
         Schedule older = teamSchedule(at(-5), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
