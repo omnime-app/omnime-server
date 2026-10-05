@@ -38,7 +38,9 @@ class MyTeamsTest {
                 .isZero();
         assertThat(mine.requests()).singleElement().satisfies(pending -> {
             assertThat(pending.request().id()).isEqualTo(request);
-            assertThat(pending.team().id()).isEqualTo(study);
+            assertThat(pending.team().team().id()).isEqualTo(study);
+            assertThat(pending.team().ownerId()).isEqualTo(owner);
+            assertThat(pending.team().memberCount()).as("가입 신청은 멤버 수에 들지 않는다").isEqualTo(1);
         });
         assertThat(mine.used()).isEqualTo(2);
         assertThat(mine.maxTeams()).isEqualTo(5);

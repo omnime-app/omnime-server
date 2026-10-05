@@ -271,6 +271,11 @@ class TeamControllerTest {
                 .andExpect(jsonPath("$.teams").isEmpty())
                 .andExpect(jsonPath("$.requests[0].requestId").value(requestId))
                 .andExpect(jsonPath("$.requests[0].name").value("주말 등산"))
+                .andExpect(jsonPath("$.requests[0].ownerName").value("재용"))
+                .andExpect(jsonPath("$.requests[0].memberCount").value(1))
+                .andExpect(jsonPath("$.requests[0].description").doesNotExist())
+                .andExpect(jsonPath("$.requests[0].endsAt").doesNotExist())
+                .andExpect(jsonPath("$.requests[0].ownerPhotoUrl").doesNotExist())
                 .andExpect(jsonPath("$.limits.used").value(1));
         as(OWNER)
                 .perform(get("/v1/teams/{id}/join-requests", teamId))
@@ -295,6 +300,45 @@ class TeamControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.memberCount").value(2))
                 .andExpect(jsonPath("$.pendingRequestCount").doesNotExist());
+    }
+
+    /** 가입 신청 중인 모임에도 초대 미리보기와 같은 모임 정보 — 소개·모임장(이름·사진)·멤버 수·끝나는 날 — 가 실린다. */
+    @Test
+    void showsMyPendingRequestWithTheTeamDetailsTheInvitePreviewShows() throws Exception {
+        Asset ownerPhoto = assets.save(image(OWNER));
+        users.save(new User(OWNER, Nickname.of("재용"), ZoneId.of("Asia/Seoul"), ownerPhoto.id()));
+        JsonNode created = create(
+                        OWNER,
+                        """
+                        {"name": "주말 러닝 크루", "description": "토요일 아침마다 한강에서 같이 뛰어요",
+                         "color": "#FF8A00", "joinPolicy": "APPROVAL",
+                         "endsAt": "2026-12-31T14:59:00Z", "endPolicy": "ARCHIVE"}
+                        """)
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString()
+                .transform(TeamControllerTest::read);
+        join(FRIEND, token(created)).andExpect(status().isOk());
+        String pending = createTeam(OWNER, "APPROVAL").at("/invite/code").asText();
+        join(FRIEND, "{\"code\": \"" + pending + "\"}").andExpect(status().isOk());
+
+        as(FRIEND)
+                .perform(get("/v1/teams"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requests.length()").value(2))
+                .andExpect(jsonPath("$.requests[0].name").value("주말 러닝 크루"))
+                .andExpect(jsonPath("$.requests[0].description").value("토요일 아침마다 한강에서 같이 뛰어요"))
+                .andExpect(jsonPath("$.requests[0].ownerName").value("재용"))
+                .andExpect(jsonPath("$.requests[0].ownerPhotoUrl", startsWith("https://")))
+                .andExpect(jsonPath("$.requests[0].ownerPhotoUrlExpiresAt").exists())
+                .andExpect(jsonPath("$.requests[0].memberCount").value(1))
+                .andExpect(jsonPath("$.requests[0].endsAt").value("2026-12-31T14:59:00Z"))
+                .andExpect(jsonPath("$.requests[0].createdAt").value("2026-10-04T03:00:00Z"))
+                .andExpect(jsonPath("$.requests[1].name").value("주말 등산"))
+                .andExpect(jsonPath("$.requests[1].ownerName").value("재용"))
+                .andExpect(jsonPath("$.requests[1].description").doesNotExist())
+                .andExpect(jsonPath("$.requests[1].endsAt").doesNotExist());
     }
 
     /** 멤버 자리는 모임장의 요금제로 잰다. 다 차면 들어오려는 사람이 409를 받고, 미리보기는 200으로 까닭을 싣는다. */

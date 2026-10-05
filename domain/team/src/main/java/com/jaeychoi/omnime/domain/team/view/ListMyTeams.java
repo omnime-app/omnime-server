@@ -5,12 +5,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
+import com.jaeychoi.omnime.domain.team.TeamOverview;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.TeamState;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
 import com.jaeychoi.omnime.domain.team.schedule.TeamScheduleGlance;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 
@@ -18,7 +21,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 내 모임 목록과 내가 남긴 가입 신청, 그리고 내 모임 수와 한도. 삭제 대기 중인 모임은 모임장에게만 보인다. 모임마다의 다음 일정·기다리는 참여
- * 신청은 모임 수와 상관없이 한 번에 묻는다({@link TeamSchedules#summariesFor}).
+ * 신청은 모임 수와 상관없이 한 번에 묻는다({@link TeamSchedules#summariesFor}). 내가 남긴 가입 신청의 모임 정보도
+ * 한 번에 읽는다({@link Teams#overviewsOf}).
  */
 @RequiredArgsConstructor
 public class ListMyTeams {
@@ -40,9 +44,17 @@ public class ListMyTeams {
                         allowances,
                         glances.getOrDefault(state.team().id(), TeamScheduleGlance.none())))
                 .toList();
-        List<PendingTeamJoin> requests = teams.pendingRequestsBy(userId).stream()
-                .flatMap(request ->
-                        teams.read(request.teamId()).map(state -> new PendingTeamJoin(request, state.team())).stream())
+        List<TeamJoinRequest> pending = teams.pendingRequestsBy(userId);
+        Map<UUID, TeamOverview> overviews = pending.isEmpty()
+                ? Map.of()
+                : teams
+                        .overviewsOf(
+                                pending.stream().map(TeamJoinRequest::teamId).collect(Collectors.toSet()))
+                        .stream()
+                        .collect(Collectors.toMap(overview -> overview.team().id(), Function.identity()));
+        List<PendingTeamJoin> requests = pending.stream()
+                .filter(request -> overviews.containsKey(request.teamId()))
+                .map(request -> new PendingTeamJoin(request, overviews.get(request.teamId())))
                 .toList();
         return new MyTeams(
                 mine, requests, teams.teamCountOf(userId), allowances.of(userId).maxTeams());

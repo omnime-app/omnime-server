@@ -12810,9 +12810,15 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     {
       "color": "...",
       "createdAt": "...",
+      "description": "...",
+      "endsAt": "...",
       "imageUrl": "...",
       "imageUrlExpiresAt": "...",
+      "memberCount": "...",
       "name": "...",
+      "ownerName": "...",
+      "ownerPhotoUrl": "...",
+      "ownerPhotoUrlExpiresAt": "...",
       "requestId": "...",
       "teamId": "..."
     }

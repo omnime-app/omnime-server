@@ -36,6 +36,9 @@ public interface Teams {
     /** 이 사람이 남긴 기다리는 가입 신청, 신청한 차례. */
     List<TeamJoinRequest> pendingRequestsBy(UUID userId);
 
+    /** 이 모임들의 모습(모임·모임장·멤버 수). 모임 수와 상관없이 한 번에 읽고, 없는 모임은 빠진다. 잠그지 않는다. */
+    List<TeamOverview> overviewsOf(Collection<UUID> teamIds);
+
     /** 이 사람의 모임 수({@link TeamState#teamCountOf}). 잠그지 않고 센다 — 보여 주기만 하고 막는 데 쓰지 않는다. */
     int teamCountOf(UUID userId);
 
