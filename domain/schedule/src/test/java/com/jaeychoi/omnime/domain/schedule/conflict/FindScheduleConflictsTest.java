@@ -381,7 +381,7 @@ class FindScheduleConflictsTest {
 
     private static TeamScheduleRow row(Schedule schedule, MyPlace place) {
         return new TeamScheduleRow(
-                schedule, place, TeamCategoryType.PLAIN, 1, null, new Reconfirm(false, List.of()), "민지", false);
+                schedule, place, TeamCategoryType.PLAIN, 1, null, new Reconfirm(false, List.of()), "민지", false, false);
     }
 
     private static MyTeamRequest request(TeamScheduleRequest request, Schedule schedule) {

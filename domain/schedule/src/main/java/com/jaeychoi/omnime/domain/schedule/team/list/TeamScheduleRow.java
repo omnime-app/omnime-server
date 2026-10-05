@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
  * @param pendingApplications 기다리는 참여 신청 수. 주인에게만 있다
  * @param creatorName 주인의 닉네임. 익명화된 사람이면 비어 있다
  * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 그때 {@code creatorName}은 넘겨받은 관리자다
+ * @param dismissed 이 사람이 관심 없음으로 두었다. 자리가 {@link MyPlace#CAN_APPLY}일 때만 참일 수 있다
  */
 public record TeamScheduleRow(
         Schedule schedule,
@@ -22,4 +23,5 @@ public record TeamScheduleRow(
         Integer pendingApplications,
         Reconfirm reconfirm,
         String creatorName,
-        boolean handedOver) {}
+        boolean handedOver,
+        boolean dismissed) {}

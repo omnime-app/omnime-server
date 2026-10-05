@@ -332,10 +332,54 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
         return found;
     }
 
+    @Override
+    public Set<UUID> dismissedOf(Collection<UUID> scheduleIds, UUID userId) {
+        if (scheduleIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.queryForList(
+                """
+                SELECT schedule_id FROM team_schedule_dismissals
+                 WHERE schedule_id IN (:ids) AND user_id = :userId
+                """,
+                new MapSqlParameterSource("ids", scheduleIds).addValue("userId", userId),
+                UUID.class));
+    }
+
+    @Override
+    public void dismiss(UUID scheduleId, UUID userId, Instant at) {
+        jdbc.update(
+                """
+                INSERT INTO team_schedule_dismissals (schedule_id, user_id, dismissed_at)
+                VALUES (:scheduleId, :userId, :at)
+                ON CONFLICT DO NOTHING
+                """,
+                member(scheduleId, userId).addValue("at", utc(at)));
+    }
+
+    @Override
+    public void undismiss(UUID scheduleId, UUID userId) {
+        jdbc.update(
+                "DELETE FROM team_schedule_dismissals WHERE schedule_id = :scheduleId AND user_id = :userId",
+                member(scheduleId, userId));
+    }
+
+    @Override
+    public void clearDismissals(UUID teamId, UUID userId) {
+        jdbc.update(
+                """
+                DELETE FROM team_schedule_dismissals d
+                 USING schedules s
+                 WHERE d.schedule_id = s.id AND s.team_id = :teamId AND d.user_id = :userId
+                """,
+                new MapSqlParameterSource("teamId", teamId).addValue("userId", userId));
+    }
+
     /**
      * 모임 칸은 원래 일정에서 그대로 옮겨 적고, 요청·신청 줄과 기다리는 계열 다시 묻기는 새 id로 복사한다(사람마다 한 줄 고유라 새
      * 일정에도 한 줄). 기다리는 회차
-     * 다시 묻기와 회차별 빠짐은 일정 칸만 바꿔 옮긴다 — 같은 사람·같은 회차라 부분 고유 색인에 걸리지 않는다.
+     * 다시 묻기와 회차별 빠짐은 일정 칸만 바꿔 옮긴다 — 같은 사람·같은 회차라 부분 고유 색인에 걸리지 않는다. 관심 없음은 두
+     * 부분 모두에 남도록 복사한다.
      */
     @Override
     public void splitOff(UUID fromScheduleId, UUID toScheduleId, LocalDate from) {
@@ -382,6 +426,13 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                     UPDATE team_schedule_requests SET schedule_id = :to
                      WHERE schedule_id = :from AND kind = 'RECONFIRM' AND status = 'PENDING'
                        AND occurrence_date >= :day
+                    """,
+                    params);
+            jdbc.update(
+                    """
+                    INSERT INTO team_schedule_dismissals (schedule_id, user_id, dismissed_at)
+                    SELECT :to, user_id, dismissed_at FROM team_schedule_dismissals WHERE schedule_id = :from
+                    ON CONFLICT DO NOTHING
                     """,
                     params);
             jdbc.update(

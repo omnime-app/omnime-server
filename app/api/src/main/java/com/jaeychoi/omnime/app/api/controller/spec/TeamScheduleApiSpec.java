@@ -23,15 +23,16 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-@Tag(name = "Team schedules", description = "모임 일정 — 만들기·목록·내가 답할 것·답하기·신청·받기·답 현황·성격 바꾸기·기념일 다시 넣기")
+@Tag(name = "Team schedules", description = "모임 일정 — 만들기·목록·내가 답할 것·답하기·신청·관심 없음·받기·답 현황·성격 바꾸기·기념일 다시 넣기")
 public interface TeamScheduleApiSpec {
 
     @Operation(
             summary = "모임 일정 만들기",
-            description = "멤버만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝·코스 없음 — 색은 모임 색) categoryType(성격)이"
+            description = "멤버만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝 없음 — 색은 모임 색) categoryType(성격)이"
                     + " 필수다. audience=ALL(기본)이면 지금 멤버 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면"
                     + " targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 멤버"
-                    + " 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접는다. 모임이 끝나는"
+                    + " 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접고, courseStops(POST"
+                    + " /v1/schedules와 같은 모양·규칙)를 실으면 일정과 한 트랜잭션으로 코스를 저장한다. 모임이 끝나는"
                     + " 때보다 뒤에 시작하면 409. 만든 일정의 모임 칸 한 줄을 돌려준다.")
     @ApiResponse(responseCode = "201", description = "만들었다")
     @ApiResponse(
@@ -45,6 +46,10 @@ public interface TeamScheduleApiSpec {
             responseCode = "409",
             description = "모임이 끝나는 때 뒤에 시작 (code TEAM_SCHEDULE_AFTER_END, details[{teamEndsAt}])")
     @ApiResponse(responseCode = "410", description = "끝났거나 삭제 대기인 모임 (code TEAM_ENDED)")
+    @ApiResponse(
+            responseCode = "422",
+            description = "여정이 아닌 성격에 코스를 실음 (code NOT_ITINERARY) · 코스가 기간 밖 (COURSE_STOP_OUT_OF_RANGE) · 코스가"
+                    + " 너무 많음 (TOO_MANY_COURSE_STOPS) — 일정도 만들지 않는다")
     ResponseEntity<TeamScheduleRowResponse> create(Jwt accessToken, UUID teamId, CreateTeamScheduleRequest request);
 
     @Operation(
@@ -54,7 +59,9 @@ public interface TeamScheduleApiSpec {
                     + " 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다."
                     + " 내가 답하는 줄(myPlace INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 PARTICIPANT)에는 conflicts{count,"
                     + " first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙 — 다시 묻기는"
-                    + " 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다.")
+                    + " 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다."
+                    + " dismissed는 내가 관심 없음으로 둔 줄이면 참이다(myPlace는 그대로 CAN_APPLY) — 앱이 \"참여할 수 있는 일정\"과"
+                    + " \"관심 없는 일정\"을 가른다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "limit·cursor가 틀림")
     @ApiResponse(responseCode = "404", description = "멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
@@ -97,6 +104,23 @@ public interface TeamScheduleApiSpec {
     @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
     @ApiResponse(responseCode = "409", description = "기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLY_NOT_ALLOWED)")
     TeamPlaceResponse cancelApply(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "관심 없음",
+            description = "myPlace가 CAN_APPLY인 일정을 내 \"참여할 수 있는 일정\" 칸에서 빼 \"관심 없는 일정\"으로 모은다(목록의"
+                    + " dismissed=true). 자리는 그대로 CAN_APPLY라 그대로 신청할 수 있고, 신청하면 풀린다. 모임을 떠나면 지워지고 일정"
+                    + " 시간이 바뀌어도 그대로다. 만든 사람에게 알리지 않고 배지도 바뀌지 않는다. 이미 두었으면 그대로 성공.")
+    @ApiResponse(responseCode = "204", description = "두었다")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "신청할 수 있는 자리가 아님 — 요청 받음·신청함·참여 중·거절됨·만든 사람·기념일 (code" + " TEAM_SCHEDULE_DISMISS_NOT_ALLOWED)")
+    ResponseEntity<Void> dismiss(Jwt accessToken, UUID id);
+
+    @Operation(summary = "관심 없음 풀기", description = "다시 보기·되돌리기. 내 관심 없음을 지운다. 두지 않았어도 204.")
+    @ApiResponse(responseCode = "204", description = "풀었다")
+    ResponseEntity<Void> undismiss(Jwt accessToken, UUID id);
 
     @Operation(summary = "기다리는 참여 신청", description = "일정 주인만. 신청한 차례로 [{userId, name, at(신청한 때)}].")
     @ApiResponse(responseCode = "200", description = "조회 성공")
