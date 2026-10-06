@@ -13,9 +13,17 @@ import com.jaeychoi.omnime.domain.team.invite.InviteCodeDigest;
  * @param invite 초대 링크·코드
  * @param lifecycle 끝나는 날·완전 삭제 정기 작업
  * @param scheduleRequests 답 없이 지난 모임 일정 응답을 닫는 정기 작업
+ * @param timePolls 시간 투표 정기 작업(마감·닫기·확정해 주세요)
  */
 @ConfigurationProperties(prefix = "team")
-public record TeamProperties(Invite invite, Lifecycle lifecycle, ScheduleRequests scheduleRequests) {
+public record TeamProperties(
+        Invite invite, Lifecycle lifecycle, ScheduleRequests scheduleRequests, TimePolls timePolls) {
+
+    /**
+     * @param interval 정기 작업 회차 사이의 쉼
+     * @param batchSize 한 번에 읽어 볼 투표 수. 한 회차는 단계마다 남은 것을 이만큼씩 끝까지 훑는다
+     */
+    public record TimePolls(Duration interval, int batchSize) {}
 
     /**
      * @param interval 정기 작업 회차 사이의 쉼

@@ -381,7 +381,11 @@ import com.jaeychoi.omnime.domain.schedule.team.respond.DismissTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdjustTimePollsToTeam;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdvanceTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdvanceTimePolls;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AnswerTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ApplyTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CancelTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ChangeTimePollDeadline;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CloseTimePoll;
@@ -2246,7 +2250,7 @@ public class DomainConfig {
 
     /**
      * 모임 쪽이 모임 일정에 묻고 시키는 창구 — 앞으로 일정(삭제·끝나는 날 막기), 나가기 전 관리자 후보, 떠나는 사람의 일정 정리, 숨김·
-     * 완전 삭제, 들어온 사람을 기념일에 넣기. 규칙은 일정 쪽 유스케이스에 있고 이것은 값만 옮긴다.
+     * 완전 삭제, 들어온 사람을 기념일에 넣기, 사람·수명이 바뀔 때 일정 조율 맞추기. 규칙은 일정 쪽 유스케이스에 있고 이것은 값만 옮긴다.
      */
     @Bean
     TeamSchedules teamSchedules(
@@ -2255,14 +2259,16 @@ public class DomainConfig {
             HideTeamSchedules hideTeamSchedules,
             IncludeInTeamAnniversaries includeInTeamAnniversaries,
             GlanceMyTeamSchedules glanceMyTeamSchedules,
-            CountOpenUpcomingTeamSchedules countOpenUpcomingTeamSchedules) {
+            CountOpenUpcomingTeamSchedules countOpenUpcomingTeamSchedules,
+            AdjustTimePollsToTeam adjustTimePollsToTeam) {
         return new ScheduleSideTeamSchedules(
                 findUpcomingTeamSchedules,
                 detachFromTeamSchedules,
                 hideTeamSchedules,
                 includeInTeamAnniversaries,
                 glanceMyTeamSchedules,
-                countOpenUpcomingTeamSchedules);
+                countOpenUpcomingTeamSchedules,
+                adjustTimePollsToTeam);
     }
 
     /** 가입 신청 중·초대 미리보기에 싣는 모임의 앞으로 일정 수(멤버 모두에게 보낸 것만). 수만 준다. */
@@ -2457,6 +2463,30 @@ public class DomainConfig {
     ListTeamTimePolls listTeamTimePolls(
             TimePolls timePolls, ScheduleMembers scheduleMembers, TeamDirectory teamDirectory) {
         return new ListTeamTimePolls(timePolls, scheduleMembers, teamDirectory, Clock.systemUTC());
+    }
+
+    /** 고른 멤버 투표에 참여 신청 — 승인 없이 바로 물어본 사람이 된다(정함 Q-S1). */
+    @Bean
+    ApplyTimePoll applyTimePoll(TimePolls timePolls, TeamDirectory teamDirectory) {
+        return new ApplyTimePoll(timePolls, teamDirectory);
+    }
+
+    /** 모임의 사람·수명이 바뀔 때 시간 투표를 맞춘다 — 모임 쪽 창구({@link ScheduleSideTeamSchedules})가 부른다. */
+    @Bean
+    AdjustTimePollsToTeam adjustTimePollsToTeam(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new AdjustTimePollsToTeam(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 시간 투표 정기 작업의 한 줄 — 줄마다 트랜잭션 하나다(유스케이스의 {@code @Transactional}). */
+    @Bean
+    AdvanceTimePoll advanceTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new AdvanceTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 시간 투표 정기 작업 — 마감·닫기·확정해 주세요. 줄은 {@link AdvanceTimePoll}이 따로 트랜잭션에서 처리한다. */
+    @Bean
+    AdvanceTimePolls advanceTimePolls(TimePolls timePolls, AdvanceTimePoll advanceTimePoll) {
+        return new AdvanceTimePolls(timePolls, advanceTimePoll, Clock.systemUTC());
     }
 
     @Bean

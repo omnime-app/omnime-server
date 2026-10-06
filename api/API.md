@@ -15277,7 +15277,7 @@ AI가 찾은 일정
 모임의 시간 투표 목록
 인증: 필요 (Bearer)
 
-모임 화면 "시간 모으는 중" 칸. 이 모임에서 내가 물어본 사람인 투표 중 모으는 중(OPEN)·마감(CLOSED)인 것과, 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 마감이 이른 차례. 줄마다 myAnswer(PENDING·AVAILABLE·NONE)·answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.
+모임 화면 "시간 모으는 중" 칸. 이 모임에서 내가 물어본 사람인 투표 중 모으는 중(OPEN)·마감(CLOSED)인 것과, 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 그리고 내가 물어본 사람이 아니어도 참여를 신청할 수 있는 투표(audience SELECTED·applyOpen·OPEN) — 그 줄은 myAnswer가 null이고 canApply가 true다(POST apply로 들어온다). 마감이 이른 차례. 줄마다 myAnswer(PENDING·AVAILABLE·NONE, 물어본 사람이 아니면 null)·canApply·answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -15288,6 +15288,7 @@ AI가 찾은 일정
   "items": [
     {
       "answeredCount": "...",
+      "canApply": "...",
       "categoryType": "...",
       "closeReason": "...",
       "creatorId": "...",
@@ -15317,6 +15318,7 @@ AI가 찾은 일정
   "items": [
     {
       "answeredCount": "...",
+      "canApply": "...",
       "categoryType": "...",
       "closeReason": "...",
       "creatorId": "...",
@@ -16921,6 +16923,283 @@ AI가 찾은 일정
 }
 ```
 응답 409 (모으는 중이 아님 (code TIME_POLL_CLOSED)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+
+## POST /v1/time-polls/{pollId}/apply
+참여 신청
+인증: 필요 (Bearer)
+
+모임 멤버만. 고른 멤버(audience SELECTED)에게 묻고 신청을 받는(applyOpen) 모으는 중(OPEN) 투표에 승인 없이 바로 물어본 사람으로 들어간다(아직 고르지 않음). 목록 줄의 canApply가 true인 투표다. 이미 물어본 사람이면 아무것도 바꾸지 않고 상세를 그대로 돌려준다. 알림은 없다. 들어간 뒤의 상세를 돌려준다 — 이어서 PUT answer로 고른다.
+
+파라미터:
+- `pollId` (path, 필수): string(uuid)
+
+응답 200 (들어갔다(이미 물어본 사람이었어도 200)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 404 (없거나 그 모임 멤버가 아님 (code TIME_POLL_NOT_FOUND)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 409 (모으는 중이 아님 (code TIME_POLL_CLOSED) · 멤버 모두에게 묻거나 신청을 받지 않는 투표 (TIME_POLL_APPLY_NOT_ALLOWED)):
 ```json
 {
   "answeredCount": "integer(int32)",

@@ -109,7 +109,7 @@ class TeamControllerTest {
             assets,
             readUrls,
             people,
-            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null),
+            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null, null),
             new PeoplePhotos(users, readUrls));
 
     private final RecordingTeamSchedules schedules = new RecordingTeamSchedules();

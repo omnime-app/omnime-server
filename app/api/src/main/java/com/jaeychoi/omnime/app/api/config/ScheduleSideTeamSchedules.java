@@ -17,6 +17,7 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.LeaveForecast;
 import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.MyTeamGlance;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdjustTimePollsToTeam;
 import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
 import com.jaeychoi.omnime.domain.team.schedule.NextTeamSchedule;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleHandover;
@@ -31,7 +32,9 @@ import lombok.RequiredArgsConstructor;
  * 모임 쪽 창구 {@link TeamSchedules}를 일정 쪽 유스케이스로 채운다 — 두 도메인은 서로를 모르므로 값만 옮겨 적는다. 규칙은 일정 쪽에
  * 있다: 앞으로 일정의 뜻({@link FindUpcomingTeamSchedules}), 떠나는 사람의 일정 정리({@link DetachFromTeamSchedules}), 숨김·완전
  * 삭제({@link HideTeamSchedules}), 기념일에 넣기({@link IncludeInTeamAnniversaries}), 모임 목록의 일정 요약({@link GlanceMyTeamSchedules}), 멤버가 아닌 사람에게 알리는 앞으로 일정 수
- * ({@link CountOpenUpcomingTeamSchedules}).
+ * ({@link CountOpenUpcomingTeamSchedules}), 사람·수명이 바뀔 때 일정 조율(시간 투표) 맞추기({@link AdjustTimePollsToTeam}). 투표는
+ * 모임 쪽이 멤버 줄을 바꾸는 같은 트랜잭션에서 일정 정리 뒤에 맞춘다 — 잠금 순서가 사용자 → 모임 → 투표 → 일정이 되도록 투표를 먼저
+ * 잡는다.
  */
 @RequiredArgsConstructor
 final class ScheduleSideTeamSchedules implements TeamSchedules {
@@ -42,6 +45,7 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
     private final IncludeInTeamAnniversaries anniversaries;
     private final GlanceMyTeamSchedules glances;
     private final CountOpenUpcomingTeamSchedules openUpcoming;
+    private final AdjustTimePollsToTeam timePolls;
 
     @Override
     public List<UpcomingTeamSchedule> upcomingOf(UUID teamId) {
@@ -115,11 +119,13 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
                     case ScheduleManagers.Chosen picked -> picked.managerBySchedule();
                     case ScheduleManagers.Automatic automatic -> Map.of();
                 };
+        timePolls.memberLeft(teamId, userId);
         detaching.detach(teamId, userId, chosen);
     }
 
     @Override
     public void hide(UUID teamId) {
+        timePolls.teamEnded(teamId);
         hiding.hide(teamId);
     }
 
@@ -135,6 +141,13 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
 
     @Override
     public void memberJoined(UUID teamId, UUID userId) {
+        timePolls.memberJoined(teamId, userId);
         anniversaries.memberJoined(teamId, userId);
+    }
+
+    /** 일정은 그대로 두고 끝나지 않은 일정 조율만 그만둔다. */
+    @Override
+    public void archived(UUID teamId) {
+        timePolls.teamEnded(teamId);
     }
 }

@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,8 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p><b>커밋된 뒤에만 보낸다.</b> 모임 이름은 부른 트랜잭션 안에서 읽어 두고, 닉네임·시간대는 보낼 때 읽는다. 만든 사람에게는 만든
  * 사람에게 가는 알림(모두 답함)만 간다. 같은 사람에게 같은 투표의 같은 일은 한 번만 간다({@link NotificationKey#teamTimePoll}) —
- * 하루 한 번 되풀이되는 다시 알리기는 알린 때를 키에 붙인다.
+ * 하루 한 번 되풀이되는 다시 알리기는 알린 때를, 마감 뒤 "확정해 주세요"는 알린 날(투표 시간대)을 키에 붙인다. 보내다 실패해도
+ * 다시 보내지 않는다 — 로그만 남긴다(재시도·재전송 장치를 두지 않는다).
  *
  * <p>시각은 받는 사람의 시간대로 쓴다("오후 7시~9시", 마감 "10월 14일 오후 9시", {@link KoreanClock}). 하루 종일로 정한 날짜는 투표
  * 시간대의 날짜 그대로다. 받는 사람의 시간대를 모르면 투표 시간대로 쓴다.
@@ -44,6 +46,12 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @RequiredArgsConstructor
 final class TeamTimePollPushes implements TeamTimePollEvents {
+
+    /** 마감 뒤 아직 확정하지 않은 투표의 만든 사람에게 하루 한 번. {@code %s}는 ‘일정 이름’이다(사용자 확정 2026-10-06). */
+    static final String NUDGE_BODY = "%s 일정을 확정해 주세요. 추천 시간이 준비되어 있어요.";
+
+    /** 첫 후보 날짜가 지나 닫힌 투표의 만든 사람에게. 조사 "의"는 받침과 상관없다(사용자 확정 2026-10-06). */
+    static final String EXPIRED_BODY = "%s의 첫 제안 날짜가 지나 일정 조율이 종료됐어요.";
 
     private final SendPushNotification push;
     private final ScheduleMembers members;
@@ -141,6 +149,36 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
             PushNotification notice = notice(poll, teamName, body, "team_time_poll_canceled");
             recipients.forEach(user -> send(user, key, notice));
         });
+    }
+
+    /** 만든 사람에게 — "‘회식’ 응답이 마감됐어요. 추천 시간을 보고 일정을 확정해 주세요." */
+    @Override
+    public void deadlinePassed(TimePoll poll) {
+        String teamName = teamNameOf(poll);
+        NotificationKey key = NotificationKey.teamTimePoll(poll.id(), "deadline_owner");
+        String body = quoted(poll.title()) + " 응답이 마감됐어요. 추천 시간을 보고 일정을 확정해 주세요.";
+        afterCommit.run(() -> send(poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_closed")));
+    }
+
+    /**
+     * 만든 사람에게 하루 한 번 — {@value #NUDGE_BODY}. 알린 날(투표 시간대의 그날)을 키에 붙인다 — 같은 날 두 번 불려도 한 통이다.
+     */
+    @Override
+    public void nudged(TimePoll poll, Instant at) {
+        String teamName = teamNameOf(poll);
+        NotificationKey key =
+                NotificationKey.teamTimePoll(poll.id(), "nudged_" + LocalDate.ofInstant(at, poll.timezone()));
+        String body = NUDGE_BODY.formatted(quoted(poll.title()));
+        afterCommit.run(() -> send(poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_closed")));
+    }
+
+    /** 만든 사람에게 — {@value #EXPIRED_BODY}. */
+    @Override
+    public void expired(TimePoll poll) {
+        String teamName = teamNameOf(poll);
+        NotificationKey key = NotificationKey.teamTimePoll(poll.id(), "expired");
+        String body = EXPIRED_BODY.formatted(quoted(poll.title()));
+        afterCommit.run(() -> send(poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_expired")));
     }
 
     /** 정한 때 — 시간대 투표는 "10월 15일 오후 7시~9시"(받는 사람 시간대), 하루 종일은 "10월 16일~18일"(투표 시간대의 날짜). */

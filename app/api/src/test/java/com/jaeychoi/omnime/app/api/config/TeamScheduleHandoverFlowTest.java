@@ -47,6 +47,9 @@ import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedu
 import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.InMemoryTimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollEvents;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdjustTimePollsToTeam;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -118,6 +121,7 @@ class TeamScheduleHandoverFlowTest {
             InMemoryUsers.with(leader, minji, hyunwoo, seoyeon),
             afterCommit);
 
+    private final InMemoryTimePolls timePolls = new InMemoryTimePolls();
     private final IncludeInTeamAnniversaries anniversaries = new IncludeInTeamAnniversaries(records, links, clock);
     private final TeamSchedules side = new ScheduleSideTeamSchedules(
             new FindUpcomingTeamSchedules(records, schedules, overrides, members, clock),
@@ -136,7 +140,8 @@ class TeamScheduleHandoverFlowTest {
             anniversaries,
             new GlanceMyTeamSchedules(
                     records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, clock),
-            new CountOpenUpcomingTeamSchedules(new InMemoryTeamScheduleQueries(schedules, members, records), clock));
+            new CountOpenUpcomingTeamSchedules(new InMemoryTeamScheduleQueries(schedules, members, records), clock),
+            new AdjustTimePollsToTeam(timePolls, TeamTimePollEvents.NONE, clock));
 
     private final TeamAllowances allowances = userId -> new TeamAllowance(5, 10);
     private final RecordingTeamEvents teamEvents = new RecordingTeamEvents();

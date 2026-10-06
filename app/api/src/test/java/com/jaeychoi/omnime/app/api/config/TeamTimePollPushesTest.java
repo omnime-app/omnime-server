@@ -43,6 +43,9 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollDateMode;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollReply;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.InMemoryTimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdjustTimePollsToTeam;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdvanceTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdvanceTimePolls;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AnswerTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CancelTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CloseTimePoll;
@@ -231,6 +234,91 @@ class TeamTimePollPushesTest {
         commit();
 
         assertThat(sent).extracting(Sent::user).containsExactly(leader);
+    }
+
+    @Test
+    void theDeadlineTellsTheCreatorAndTheMissedOnceEvenWhenTheWorkerRunsTwice() {
+        TimePoll poll = create.create(creator, team, poll());
+        answer.answer(leader, poll.id(), TimePollReply.nothingWorks());
+        commit();
+        sent.clear();
+        AdvanceTimePolls worker = workerAt(Instant.parse("2026-10-14T12:00:00Z"));
+
+        worker.closeDue(100);
+        commit();
+        worker.closeDue(100);
+        commit();
+        pushes.deadlinePassed(poll);
+        pushes.missed(poll, List.of(amy));
+        commit();
+
+        assertThat(sent)
+                .extracting(Sent::user, Sent::body, sent -> sent.data().get("type"))
+                .containsExactlyInAnyOrder(
+                        tuple(creator, "‘회식’ 응답이 마감됐어요. 추천 시간을 보고 일정을 확정해 주세요.", "team_time_poll_closed"),
+                        tuple(amy, "‘회식’ 응답이 마감됐어요. 답변이 없어 불참으로 처리됐어요.", "team_time_poll_missed"));
+    }
+
+    @Test
+    void asksTheCreatorToDecideAtMostOnceADayInThePollsTimezone() {
+        TimePoll poll = create.create(creator, team, poll());
+        close.close(creator, poll.id());
+        commit();
+        sent.clear();
+
+        pushes.nudged(poll, Instant.parse("2026-10-07T03:00:00Z"));
+        pushes.nudged(poll, Instant.parse("2026-10-07T14:00:00Z"));
+        commit();
+        assertThat(sent).as("같은 날(서울)").hasSize(1);
+        pushes.nudged(poll, Instant.parse("2026-10-07T15:00:00Z"));
+        commit();
+
+        assertThat(sent)
+                .extracting(Sent::user, Sent::body, sent -> sent.data().get("type"))
+                .containsExactly(
+                        tuple(creator, "‘회식’ 일정을 확정해 주세요. 추천 시간이 준비되어 있어요.", "team_time_poll_closed"),
+                        tuple(creator, "‘회식’ 일정을 확정해 주세요. 추천 시간이 준비되어 있어요.", "team_time_poll_closed"));
+    }
+
+    @Test
+    void tellsTheCreatorOnceWhenThePollExpires() {
+        TimePoll poll = create.create(creator, team, poll());
+        close.close(creator, poll.id());
+        commit();
+        sent.clear();
+        AdvanceTimePolls worker = workerAt(Instant.parse("2026-10-15T09:00:00Z"));
+
+        worker.expireDue(100);
+        worker.expireDue(100);
+        commit();
+        pushes.expired(poll);
+        commit();
+
+        assertThat(sent)
+                .extracting(Sent::user, Sent::body, sent -> sent.data().get("type"))
+                .containsExactly(tuple(creator, "‘회식’의 첫 제안 날짜가 지나 일정 조율이 종료됐어요.", "team_time_poll_expired"));
+    }
+
+    @Test
+    void tellsTheCreatorOnceWhenALeaverCompletesThePoll() {
+        TimePoll poll = create.create(creator, team, poll());
+        answer.answer(leader, poll.id(), TimePollReply.nothingWorks());
+        commit();
+        sent.clear();
+        AdjustTimePollsToTeam adjust = new AdjustTimePollsToTeam(polls, pushes, CLOCK);
+
+        adjust.memberLeft(team, amy);
+        adjust.memberLeft(team, amy);
+        commit();
+
+        assertThat(sent)
+                .extracting(Sent::user, Sent::body)
+                .containsExactly(tuple(creator, "‘회식’에 모두 답했어요. 추천 시간을 보고 일정을 확정해 주세요."));
+    }
+
+    private AdvanceTimePolls workerAt(Instant at) {
+        Clock clock = Clock.fixed(at, ZoneOffset.UTC);
+        return new AdvanceTimePolls(polls, new AdvanceTimePoll(polls, pushes, clock), clock);
     }
 
     @Test

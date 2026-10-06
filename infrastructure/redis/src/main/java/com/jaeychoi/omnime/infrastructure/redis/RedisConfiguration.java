@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublishe
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.TeamScheduleRequestLock;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollLock;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.lifecycle.TeamLifecycleLock;
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
@@ -99,6 +100,12 @@ public class RedisConfiguration {
     @Bean
     TeamScheduleRequestLock teamScheduleRequestLock(StringRedisTemplate redisTemplate) {
         return new RedisTeamScheduleRequestLock(redisTemplate);
+    }
+
+    /** 시간 투표 정기 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    TeamTimePollLock teamTimePollLock(StringRedisTemplate redisTemplate) {
+        return new RedisTeamTimePollLock(redisTemplate);
     }
 
     /**

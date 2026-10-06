@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -36,6 +37,17 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.NewTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollDateMode;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollJoinedVia;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollMember;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollReply;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.InMemoryTimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollEvents;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdjustTimePollsToTeam;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
@@ -57,6 +69,7 @@ class ScheduleSideTeamSchedulesTest {
     private final InMemoryTeamScheduleRecords records = new InMemoryTeamScheduleRecords();
     private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final InMemoryTimePolls timePolls = new InMemoryTimePolls();
     private final IncludeInTeamAnniversaries anniversaries = new IncludeInTeamAnniversaries(records, links, CLOCK);
     private final ScheduleSideTeamSchedules side = new ScheduleSideTeamSchedules(
             new FindUpcomingTeamSchedules(records, schedules, overrides, members, CLOCK),
@@ -75,7 +88,8 @@ class ScheduleSideTeamSchedulesTest {
             anniversaries,
             new GlanceMyTeamSchedules(
                     records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, CLOCK),
-            new CountOpenUpcomingTeamSchedules(new InMemoryTeamScheduleQueries(schedules, members, records), CLOCK));
+            new CountOpenUpcomingTeamSchedules(new InMemoryTeamScheduleQueries(schedules, members, records), CLOCK),
+            new AdjustTimePollsToTeam(timePolls, TeamTimePollEvents.NONE, CLOCK));
     private final UUID team = UUID.randomUUID();
     private final UUID creator = UUID.randomUUID();
     private final UUID amy = UUID.randomUUID();
@@ -84,6 +98,55 @@ class ScheduleSideTeamSchedulesTest {
     ScheduleSideTeamSchedulesTest() {
         records.memberships =
                 (scheduleId, userId) -> members.find(scheduleId, userId).isPresent();
+    }
+
+    @Test
+    void keepsTimePollsInStepWithTheTeam() {
+        TimePoll poll = TimePoll.create(
+                creator,
+                team,
+                new NewTimePoll(
+                        "회식",
+                        TeamCategoryType.PLAIN,
+                        TeamAudience.ALL,
+                        List.of(),
+                        null,
+                        TimePollUnit.DAY,
+                        TimePollDateMode.DATES,
+                        List.of(LocalDate.of(2026, 10, 15)),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        1,
+                        null,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        List.of(),
+                        TimePollReply.nothingWorks()),
+                TeamAudience.ALL,
+                true,
+                NOW);
+        timePolls.create(
+                poll,
+                List.of(
+                        TimePollMember.asked(creator, TimePollJoinedVia.CREATED),
+                        TimePollMember.asked(amy, TimePollJoinedVia.ASKED)));
+
+        side.memberJoined(team, ben);
+        assertThat(timePolls.membersOf(poll.id()))
+                .extracting(TimePollMember::userId)
+                .contains(ben);
+        side.detach(team, ben, ScheduleManagers.automatic());
+        assertThat(timePolls.membersOf(poll.id()))
+                .extracting(TimePollMember::userId)
+                .doesNotContain(ben);
+
+        side.archived(team);
+
+        assertThat(timePolls.find(poll.id()).orElseThrow().status()).isEqualTo(TimePollStatus.CANCELED);
     }
 
     @Test

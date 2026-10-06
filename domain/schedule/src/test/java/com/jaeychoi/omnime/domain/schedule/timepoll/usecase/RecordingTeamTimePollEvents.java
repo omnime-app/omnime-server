@@ -43,4 +43,19 @@ final class RecordingTeamTimePollEvents implements TeamTimePollEvents {
     public void canceled(TimePoll poll, List<UUID> askedUserIds) {
         askedUserIds.forEach(user -> seen.add("canceled " + user));
     }
+
+    @Override
+    public void deadlinePassed(TimePoll poll) {
+        seen.add("deadlinePassed " + poll.id());
+    }
+
+    @Override
+    public void nudged(TimePoll poll, Instant at) {
+        seen.add("nudged " + poll.id());
+    }
+
+    @Override
+    public void expired(TimePoll poll) {
+        seen.add("expired " + poll.id());
+    }
 }

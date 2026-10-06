@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollAnswer;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
@@ -30,6 +31,8 @@ public final class InMemoryTimePolls implements TimePolls {
     private final Map<UUID, TimePoll> polls = new LinkedHashMap<>();
     private final Map<UUID, List<TimePollMember>> members = new HashMap<>();
     private final Map<UUID, Map<UUID, Set<TimePollCell>>> cells = new HashMap<>();
+
+    private final Set<UUID> busy = new java.util.HashSet<>();
 
     /** 잠근 투표 id, 잠근 차례. */
     public final List<UUID> locks = new ArrayList<>();
@@ -116,9 +119,11 @@ public final class InMemoryTimePolls implements TimePolls {
     public List<TimePoll> ofTeam(UUID teamId, UUID userId, Instant endedSince) {
         return polls.values().stream()
                 .filter(poll -> poll.teamId().equals(teamId))
-                .filter(poll -> indexOf(members.get(poll.id()), userId) >= 0)
-                .filter(poll -> LIVE.contains(poll.status())
-                        || (ENDED.contains(poll.status()) && !poll.updatedAt().isBefore(endedSince)))
+                .filter(poll -> indexOf(members.get(poll.id()), userId) >= 0
+                        ? LIVE.contains(poll.status())
+                                || (ENDED.contains(poll.status())
+                                        && !poll.updatedAt().isBefore(endedSince))
+                        : poll.isOpen() && poll.audience() == TeamAudience.SELECTED && poll.applyOpen())
                 .sorted(Comparator.comparing(TimePoll::deadlineAt).thenComparing(TimePoll::id))
                 .toList();
     }
@@ -130,6 +135,92 @@ public final class InMemoryTimePolls implements TimePolls {
                 .filter(poll -> members.get(poll.id()).stream()
                         .anyMatch(member -> member.userId().equals(userId) && member.pending()))
                 .sorted(Comparator.comparing(TimePoll::deadlineAt).thenComparing(TimePoll::id))
+                .toList();
+    }
+
+    @Override
+    public boolean addMember(UUID pollId, TimePollMember member) {
+        List<TimePollMember> asked = members.get(pollId);
+        if (indexOf(asked, member.userId()) >= 0) {
+            return false;
+        }
+        asked.add(member);
+        return true;
+    }
+
+    @Override
+    public void removeMember(UUID pollId, UUID userId) {
+        List<TimePollMember> asked = members.get(pollId);
+        int index = indexOf(asked, userId);
+        if (index >= 0) {
+            asked.remove(index);
+        }
+        cells.getOrDefault(pollId, new HashMap<>()).remove(userId);
+    }
+
+    @Override
+    public List<TimePoll> lockLiveOfTeam(UUID teamId) {
+        List<TimePoll> found = polls.values().stream()
+                .filter(poll -> poll.teamId().equals(teamId) && LIVE.contains(poll.status()))
+                .sorted(Comparator.comparing(TimePoll::id))
+                .toList();
+        found.forEach(poll -> locks.add(poll.id()));
+        return found;
+    }
+
+    @Override
+    public Optional<TimePoll> lockIfFree(UUID pollId) {
+        if (busy.contains(pollId)) {
+            return Optional.empty();
+        }
+        return lock(pollId);
+    }
+
+    @Override
+    public List<UUID> deadlinePassed(Instant now, UUID after, int limit) {
+        return page(poll -> poll.isOpen() && !poll.deadlineAt().isAfter(now), after, limit);
+    }
+
+    @Override
+    public List<UUID> nudgeDue(Instant before, UUID after, int limit) {
+        return page(
+                poll -> poll.status() == TimePollStatus.CLOSED
+                        && !(poll.nudgedAt() == null ? poll.closedAt() : poll.nudgedAt()).isAfter(before),
+                after,
+                limit);
+    }
+
+    @Override
+    public List<UUID> firstStartPassed(Instant now, UUID after, int limit) {
+        return page(
+                poll -> poll.status() == TimePollStatus.CLOSED
+                        && !poll.firstStart().isAfter(now),
+                after,
+                limit);
+    }
+
+    @Override
+    public void nudge(UUID pollId, Instant at) {
+        polls.computeIfPresent(pollId, (id, poll) -> poll.status() == TimePollStatus.CLOSED ? poll.nudged(at) : poll);
+    }
+
+    @Override
+    public void expire(UUID pollId, Instant at) {
+        polls.computeIfPresent(pollId, (id, poll) -> poll.status() == TimePollStatus.CLOSED ? poll.expired(at) : poll);
+    }
+
+    /** 남이 잠그고 있는 것처럼 둔다 — {@link #lockIfFree}가 비어 있다. */
+    public void holdLock(UUID pollId) {
+        busy.add(pollId);
+    }
+
+    private List<UUID> page(java.util.function.Predicate<TimePoll> due, UUID after, int limit) {
+        return polls.values().stream()
+                .filter(due)
+                .map(TimePoll::id)
+                .filter(id -> after == null || id.compareTo(after) > 0)
+                .sorted()
+                .limit(limit)
                 .toList();
     }
 

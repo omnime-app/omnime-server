@@ -16,9 +16,6 @@
     "description" : "겹치는 내 일정 — 어떤 시간에 이미 있는 내 일정",
     "name" : "Schedule conflicts"
   }, {
-    "description" : "모임 일정 조율(시간 정하기) — 멤버의 가능한 시간 모으기: 만들기·모임별 목록·상세·답하기·지금 마감·마감 시각 바꾸기·다시 알리기·정하기·취소",
-    "name" : "Team time polls"
-  }, {
     "description" : "앱에서 고르는 컬러 테마 목록",
     "name" : "Theme"
   }, {
@@ -90,6 +87,9 @@
   }, {
     "description" : "AI Inbox. AI가 찾아낸 일정 제안 조회·수락·거절",
     "name" : "ScheduleProposal"
+  }, {
+    "description" : "모임 일정 조율(시간 정하기) — 멤버의 가능한 시간 모으기: 만들기·모임별 목록·상세·답하기·참여 신청·지금 마감·마감 시각 바꾸기·다시 알리기·정하기·취소",
+    "name" : "Team time polls"
   }, {
     "description" : "앱이 켜질 때 묻는 버전 정책",
     "name" : "AppVersion"
@@ -7859,7 +7859,7 @@
       },
       "post" : {
         "description" : "myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취소했거나 나갔거나 닫힌 신청은 다시 낸다. 지난 일정에는 신청하지 못한다. 이미 신청했으면 그대로 성공.",
-        "operationId" : "apply",
+        "operationId" : "apply_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -10198,7 +10198,7 @@
     },
     "/v1/teams/{teamId}/time-polls" : {
       "get" : {
-        "description" : "모임 화면 \"시간 모으는 중\" 칸. 이 모임에서 내가 물어본 사람인 투표 중 모으는 중(OPEN)·마감(CLOSED)인 것과, 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 마감이 이른 차례. 줄마다 myAnswer(PENDING·AVAILABLE·NONE)·answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.",
+        "description" : "모임 화면 \"시간 모으는 중\" 칸. 이 모임에서 내가 물어본 사람인 투표 중 모으는 중(OPEN)·마감(CLOSED)인 것과, 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 그리고 내가 물어본 사람이 아니어도 참여를 신청할 수 있는 투표(audience SELECTED·applyOpen·OPEN) — 그 줄은 myAnswer가 null이고 canApply가 true다(POST apply로 들어온다). 마감이 이른 차례. 줄마다 myAnswer(PENDING·AVAILABLE·NONE, 물어본 사람이 아니면 null)·canApply·answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.",
         "operationId" : "list_1",
         "parameters" : [ {
           "in" : "path",
@@ -10573,6 +10573,55 @@
           }
         },
         "summary" : "되는 시간 고르기",
+        "tags" : [ "Team time polls" ]
+      }
+    },
+    "/v1/time-polls/{pollId}/apply" : {
+      "post" : {
+        "description" : "모임 멤버만. 고른 멤버(audience SELECTED)에게 묻고 신청을 받는(applyOpen) 모으는 중(OPEN) 투표에 승인 없이 바로 물어본 사람으로 들어간다(아직 고르지 않음). 목록 줄의 canApply가 true인 투표다. 이미 물어본 사람이면 아무것도 바꾸지 않고 상세를 그대로 돌려준다. 알림은 없다. 들어간 뒤의 상세를 돌려준다 — 이어서 PUT answer로 고른다.",
+        "operationId" : "apply",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "pollId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TimePollResponse"
+                }
+              }
+            },
+            "description" : "들어갔다(이미 물어본 사람이었어도 200)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TimePollResponse"
+                }
+              }
+            },
+            "description" : "없거나 그 모임 멤버가 아님 (code TIME_POLL_NOT_FOUND)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TimePollResponse"
+                }
+              }
+            },
+            "description" : "모으는 중이 아님 (code TIME_POLL_CLOSED) · 멤버 모두에게 묻거나 신청을 받지 않는 투표 (TIME_POLL_APPLY_NOT_ALLOWED)"
+          }
+        },
+        "summary" : "참여 신청",
         "tags" : [ "Team time polls" ]
       }
     },
@@ -18600,6 +18649,9 @@
           "answeredCount" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "canApply" : {
+            "type" : "boolean"
           },
           "categoryType" : {
             "type" : "string"

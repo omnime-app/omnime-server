@@ -19,7 +19,9 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
 
 /**
  * 모임 화면 "시간 모으는 중" 칸({@code GET /v1/teams/{teamId}/time-polls}) — 이 모임에서 내가 물어본 사람인 투표 중 모으는 중·마감(정하기
- * 전)인 것과, 그만두었거나 닫힌 지 하루가 안 된 것(정함 Q-S3). 마감이 이른 차례. 끝난 모임도 볼 수 있다(모임 일정 목록과 같다).
+ * 전)인 것과, 그만두었거나 닫힌 지 하루가 안 된 것(정함 Q-S3). 그리고 내가 물어본 사람이 아니어도 참여를 신청할 수 있는 투표(고른 멤버·
+ * 신청 받기·모으는 중) — 그 줄은 내 답이 없고 {@link TimePollRow#canApply()}가 참이다. 마감이 이른 차례. 끝난 모임도 볼 수 있다(모임 일정
+ * 목록과 같다).
  */
 public class ListTeamTimePolls {
 
@@ -65,10 +67,11 @@ public class ListTeamTimePolls {
                             .filter(member -> member.userId().equals(userId))
                             .map(TimePollMember::answer)
                             .findFirst()
-                            .orElse(TimePollAnswer.PENDING);
+                            .orElse(null);
                     int answered = (int)
                             asked.stream().filter(member -> !member.pending()).count();
-                    return new TimePollRow(poll, names.get(poll.createdBy()), mine, answered, asked.size());
+                    return new TimePollRow(
+                            poll, names.get(poll.createdBy()), mine, mine == null, answered, asked.size());
                 })
                 .toList();
     }
