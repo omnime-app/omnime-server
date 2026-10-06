@@ -143,7 +143,7 @@ public class InterpretationResultPushNotifier {
             return;
         }
         PushNotification notification =
-                new PushNotification(teamTitleOf(team), teamBodyOf(job, pending), teamPayload(teamId));
+                new PushNotification(teamTitleOf(team), teamBodyOf(job, pending) + ".", teamPayload(teamId));
         NotificationKey key = NotificationKey.team(teamId, "proposal:" + job.id(), job.createdAt());
         for (TeamMembership member : teams.membersOf(teamId)) {
             try {

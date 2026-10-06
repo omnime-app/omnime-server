@@ -63,7 +63,7 @@ class TogetherChallengePushesTest {
         pushes.completed(running, DAY, PEOPLE.subList(0, 2));
         pushes.completed(running, DAY, PEOPLE.subList(0, 2));
 
-        assertThat(sent).containsExactly(PEOPLE.get(0) + " 러닝 2/2 오늘 모두 해냈어요", PEOPLE.get(1) + " 러닝 2/2 오늘 모두 해냈어요");
+        assertThat(sent).containsExactly(PEOPLE.get(0) + " 러닝 2/2 오늘 모두 해냈어요.", PEOPLE.get(1) + " 러닝 2/2 오늘 모두 해냈어요.");
     }
 
     private SendPushNotification sender() {
