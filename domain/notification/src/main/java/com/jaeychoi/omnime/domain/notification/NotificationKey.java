@@ -129,6 +129,11 @@ public record NotificationKey(String value) {
         return new NotificationKey(join(NotificationCategory.TEAM, "time_poll", pollId.toString(), what));
     }
 
+    /** {@link #teamTimePoll(UUID, String)}에 그 일이 일어난 시각을 붙인다 — 다시 알리기처럼 하루 한 번 되풀이되는 일. */
+    public static NotificationKey teamTimePoll(UUID pollId, String what, Instant at) {
+        return teamTimePoll(pollId, what + SEPARATOR + utcSeconds(at));
+    }
+
     /** {@link #teamSchedule(UUID, String)}에 그 일이 일어난 시각을 붙인다 — 같은 사람이 나갔다 다시 들어와 또 나가면 다시 나간다. */
     public static NotificationKey teamSchedule(UUID scheduleId, String what, Instant at) {
         return teamSchedule(scheduleId, what + SEPARATOR + utcSeconds(at));

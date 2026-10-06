@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -16,6 +17,7 @@ import java.util.Locale;
 final class KoreanClock {
 
     private static final DateTimeFormatter MONTH_DAY = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d일", Locale.KOREAN);
 
     private KoreanClock() {}
 
@@ -46,6 +48,16 @@ final class KoreanClock {
         }
         boolean sameMeridiem = (start.getHour() < 12) == (end.getHour() < 12);
         return from + "~" + (sameDay && sameMeridiem ? clock(end.toLocalTime()) : time(end.toLocalTime()));
+    }
+
+    /** 날짜 범위 — "10월 16일", "10월 16일~18일", "10월 30일~11월 2일". {@code last}가 {@code first}보다 앞서지 않으면 첫날만 쓴다. */
+    static String days(LocalDate first, LocalDate last) {
+        if (!last.isAfter(first)) {
+            return MONTH_DAY.format(first);
+        }
+        DateTimeFormatter tail =
+                last.getMonth() == first.getMonth() && last.getYear() == first.getYear() ? DAY : MONTH_DAY;
+        return MONTH_DAY.format(first) + "~" + tail.format(last);
     }
 
     /** 오전/오후 없이 — "3시", "3시 30분", "12시". */

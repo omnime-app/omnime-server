@@ -54,7 +54,6 @@ import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePage;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePerson;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleRow;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
-import com.jaeychoi.omnime.domain.schedule.team.poll.ListMyTimePollRequests;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
@@ -66,6 +65,7 @@ import com.jaeychoi.omnime.domain.schedule.team.respond.TeamResponder;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleResponses;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ListMyTimePollRequests;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 
 import lombok.RequiredArgsConstructor;

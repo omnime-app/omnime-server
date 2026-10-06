@@ -32,17 +32,17 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
-import com.jaeychoi.omnime.domain.schedule.team.poll.NewTimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollAnswer;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCell;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCloseReason;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollDateMode;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollJoinedVia;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollMember;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollReply;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollStatus;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollUnit;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.NewTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollAnswer;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCloseReason;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollDateMode;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollJoinedVia;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollMember;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollReply;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -178,6 +178,67 @@ class TimePollPersistenceTest {
     }
 
     @Test
+    void movesTheDeadlineAndRemembersTheReminderOnlyWhileOpen() {
+        TimePoll poll = stored(TimePollDateMode.DATES);
+        Instant later = NOW.plusSeconds(3600);
+
+        polls.changeDeadline(poll.id(), later, NOW.plusSeconds(60));
+        polls.remind(poll.id(), NOW.plusSeconds(120));
+
+        TimePoll found = polls.find(poll.id()).orElseThrow();
+        assertThat(found.deadlineAt()).isEqualTo(later);
+        assertThat(found.remindedAt()).isEqualTo(NOW.plusSeconds(120));
+        assertThat(found.updatedAt()).isEqualTo(NOW.plusSeconds(120));
+
+        polls.close(poll.id(), TimePollCloseReason.EARLY, NOW.plusSeconds(180));
+        polls.remind(poll.id(), NOW.plusSeconds(240));
+        polls.changeDeadline(poll.id(), NOW.plusSeconds(7200), NOW.plusSeconds(240));
+
+        TimePoll closed = polls.find(poll.id()).orElseThrow();
+        assertThat(closed.remindedAt()).isEqualTo(NOW.plusSeconds(120));
+        assertThat(closed.deadlineAt()).isEqualTo(later);
+    }
+
+    @Test
+    void cancelsAnOpenPollWithAClosedTimeAndKeepsAClosedPollsReason() {
+        TimePoll open = stored(TimePollDateMode.DATES);
+        TimePoll closed = stored(TimePollDateMode.DATES);
+        polls.close(closed.id(), TimePollCloseReason.EARLY, NOW);
+
+        polls.cancel(open.id(), NOW.plusSeconds(60));
+        polls.cancel(closed.id(), NOW.plusSeconds(60));
+
+        TimePoll canceledOpen = polls.find(open.id()).orElseThrow();
+        assertThat(canceledOpen.status()).isEqualTo(TimePollStatus.CANCELED);
+        assertThat(canceledOpen.closedAt()).isEqualTo(NOW.plusSeconds(60));
+        assertThat(canceledOpen.closeReason()).isNull();
+        TimePoll canceledClosed = polls.find(closed.id()).orElseThrow();
+        assertThat(canceledClosed.closedAt()).isEqualTo(NOW);
+        assertThat(canceledClosed.closeReason()).isEqualTo(TimePollCloseReason.EARLY);
+        assertThat(polls.ofTeam(team, member, NOW)).hasSize(2);
+        assertThat(polls.ofTeam(team, member, NOW.plusSeconds(61))).isEmpty();
+    }
+
+    @Test
+    void decidesOnlyAClosedPollAndHidesItFromTheList() {
+        TimePoll poll = stored(TimePollDateMode.DATES);
+        UUID schedule = schedule(creator);
+        polls.decide(poll.id(), schedule, NOW);
+        assertThat(polls.find(poll.id()).orElseThrow().status()).isEqualTo(TimePollStatus.OPEN);
+
+        polls.close(poll.id(), TimePollCloseReason.ALL_ANSWERED, NOW);
+        polls.decide(poll.id(), schedule, NOW.plusSeconds(60));
+
+        TimePoll decided = polls.find(poll.id()).orElseThrow();
+        assertThat(decided.status()).isEqualTo(TimePollStatus.DECIDED);
+        assertThat(decided.scheduleId()).isEqualTo(schedule);
+        assertThat(decided.decidedAt()).isEqualTo(NOW.plusSeconds(60));
+        assertThat(polls.ofTeam(team, member, NOW)).isEmpty();
+        polls.cancel(poll.id(), NOW.plusSeconds(120));
+        assertThat(polls.find(poll.id()).orElseThrow().status()).isEqualTo(TimePollStatus.DECIDED);
+    }
+
+    @Test
     void refusesRowsThatBreakTheChecks() {
         TimePoll poll = stored(TimePollDateMode.DATES);
 
@@ -291,6 +352,19 @@ class TimePollPersistenceTest {
 
     private static TimePollCell slot(LocalDate day, int hour, int minute) {
         return TimePollCell.slot(day.atTime(hour, minute).atZone(SEOUL).toInstant());
+    }
+
+    private UUID schedule(UUID owner) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status)
+                VALUES (?, ?, ?, now(), 'Asia/Seoul', 'ACTIVE')
+                """,
+                id,
+                owner,
+                new byte[] {1});
+        return id;
     }
 
     private UUID user(String nickname) {

@@ -26,16 +26,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollAnswer;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCell;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCloseReason;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollDateMode;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollJoinedVia;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollMember;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollStatus;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollUnit;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollAnswer;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCloseReason;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollDateMode;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollJoinedVia;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollMember;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 import lombok.AccessLevel;
@@ -230,6 +230,52 @@ final class JdbcTimePolls implements TimePolls {
     }
 
     @Override
+    public void decide(UUID pollId, UUID scheduleId, Instant at) {
+        jdbc.update(
+                """
+                UPDATE team_time_polls
+                   SET status = 'DECIDED', schedule_id = :scheduleId, decided_at = :at, updated_at = :at
+                 WHERE id = :id AND status = 'CLOSED'
+                """,
+                new MapSqlParameterSource("id", pollId)
+                        .addValue("scheduleId", scheduleId)
+                        .addValue("at", at(at)));
+    }
+
+    @Override
+    public void cancel(UUID pollId, Instant at) {
+        jdbc.update(
+                """
+                UPDATE team_time_polls
+                   SET status = 'CANCELED', closed_at = COALESCE(closed_at, :at), updated_at = :at
+                 WHERE id = :id AND status IN ('OPEN', 'CLOSED')
+                """,
+                new MapSqlParameterSource("id", pollId).addValue("at", at(at)));
+    }
+
+    @Override
+    public void changeDeadline(UUID pollId, Instant deadlineAt, Instant at) {
+        jdbc.update(
+                """
+                UPDATE team_time_polls SET deadline_at = :deadline, updated_at = :at
+                 WHERE id = :id AND status = 'OPEN'
+                """,
+                new MapSqlParameterSource("id", pollId)
+                        .addValue("deadline", at(deadlineAt))
+                        .addValue("at", at(at)));
+    }
+
+    @Override
+    public void remind(UUID pollId, Instant at) {
+        jdbc.update(
+                """
+                UPDATE team_time_polls SET reminded_at = :at, updated_at = :at
+                 WHERE id = :id AND status = 'OPEN'
+                """,
+                new MapSqlParameterSource("id", pollId).addValue("at", at(at)));
+    }
+
+    @Override
     public List<TimePoll> ofTeam(UUID teamId, UUID userId, Instant endedSince) {
         return many(
                 """
@@ -324,6 +370,7 @@ final class JdbcTimePolls implements TimePolls {
                 instant(rs, "closed_at"),
                 rs.getObject("schedule_id", UUID.class),
                 instant(rs, "decided_at"),
+                instant(rs, "reminded_at"),
                 instant(rs, "created_at"),
                 instant(rs, "updated_at"));
     }
@@ -354,6 +401,7 @@ final class JdbcTimePolls implements TimePolls {
             Instant closedAt,
             UUID scheduleId,
             Instant decidedAt,
+            Instant remindedAt,
             Instant createdAt,
             Instant updatedAt) {
 
@@ -385,6 +433,7 @@ final class JdbcTimePolls implements TimePolls {
                     closedAt,
                     scheduleId,
                     decidedAt,
+                    remindedAt,
                     createdAt,
                     updatedAt);
         }

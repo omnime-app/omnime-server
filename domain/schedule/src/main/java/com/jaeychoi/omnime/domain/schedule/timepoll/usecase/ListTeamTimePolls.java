@@ -1,0 +1,75 @@
+package com.jaeychoi.omnime.domain.schedule.timepoll.usecase;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
+import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollAnswer;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollMember;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollRow;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
+
+/**
+ * 모임 화면 "시간 모으는 중" 칸({@code GET /v1/teams/{teamId}/time-polls}) — 이 모임에서 내가 물어본 사람인 투표 중 모으는 중·마감(정하기
+ * 전)인 것과, 그만두었거나 닫힌 지 하루가 안 된 것(정함 Q-S3). 마감이 이른 차례. 끝난 모임도 볼 수 있다(모임 일정 목록과 같다).
+ */
+public class ListTeamTimePolls {
+
+    /** 그만두었거나 닫힌 투표를 남겨 두는 동안. */
+    public static final Duration ENDED_VISIBLE_FOR = Duration.ofDays(1);
+
+    private final TimePolls polls;
+    private final ScheduleMembers people;
+    private final TeamDirectory teams;
+    private final Clock clock;
+
+    public ListTeamTimePolls(TimePolls polls, ScheduleMembers people, TeamDirectory teams, Clock clock) {
+        this.polls = polls;
+        this.people = people;
+        this.teams = teams;
+        this.clock = clock;
+    }
+
+    /** @throws TeamUnavailableException 멤버가 아니거나 보이지 않는 모임이다(404) */
+    public List<TimePollRow> list(UUID userId, UUID teamId) {
+        TeamMemberRole role = teams.roleOf(teamId, userId)
+                .orElseThrow(() -> new TeamUnavailableException(teamId, TeamUnavailableException.Reason.NOT_FOUND));
+        TeamLifecycle status = teams.statusOf(teamId)
+                .orElseThrow(() -> new TeamUnavailableException(teamId, TeamUnavailableException.Reason.NOT_FOUND));
+        if (status == TeamLifecycle.PENDING_DELETE) {
+            if (role != TeamMemberRole.OWNER) {
+                throw new TeamUnavailableException(teamId, TeamUnavailableException.Reason.NOT_FOUND);
+            }
+            return List.of();
+        }
+        List<TimePoll> found = polls.ofTeam(teamId, userId, clock.instant().minus(ENDED_VISIBLE_FOR));
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<TimePollMember>> members =
+                polls.membersOf(found.stream().map(TimePoll::id).toList());
+        Map<UUID, String> names = people.nicknamesOf(
+                found.stream().map(TimePoll::createdBy).distinct().toList());
+        return found.stream()
+                .map(poll -> {
+                    List<TimePollMember> asked = members.getOrDefault(poll.id(), List.of());
+                    TimePollAnswer mine = asked.stream()
+                            .filter(member -> member.userId().equals(userId))
+                            .map(TimePollMember::answer)
+                            .findFirst()
+                            .orElse(TimePollAnswer.PENDING);
+                    int answered = (int)
+                            asked.stream().filter(member -> !member.pending()).count();
+                    return new TimePollRow(poll, names.get(poll.createdBy()), mine, answered, asked.size());
+                })
+                .toList();
+    }
+}

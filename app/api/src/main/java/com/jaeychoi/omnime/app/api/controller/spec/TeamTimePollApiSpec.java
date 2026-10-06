@@ -5,7 +5,9 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import com.jaeychoi.omnime.app.api.controller.TeamTimePollController.ChangeTimePollDeadlineRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamTimePollController.CreateTimePollRequest;
+import com.jaeychoi.omnime.app.api.controller.TeamTimePollController.DecideTimePollRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamTimePollController.TimePollAnswerRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamTimePollController.TimePollListResponse;
 import com.jaeychoi.omnime.app.api.controller.TeamTimePollController.TimePollResponse;
@@ -14,7 +16,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-@Tag(name = "Team time polls", description = "모임 일정 시간 정하기 — 멤버의 되는 시간 모으기: 만들기·모임별 목록·상세·답하기")
+@Tag(
+        name = "Team time polls",
+        description = "모임 일정 조율(시간 정하기) — 멤버의 가능한 시간 모으기: 만들기·모임별 목록·상세·답하기·지금 마감·마감 시각 바꾸기·" + "다시 알리기·정하기·취소")
 public interface TeamTimePollApiSpec {
 
     @Operation(
@@ -58,8 +62,12 @@ public interface TeamTimePollApiSpec {
             summary = "시간 투표 상세",
             description = "물어본 사람만. 설정(days는 후보 날짜 전부), 내 답(myAnswer·mySlotStarts·myDays), 고른 수, myBusy(후보 기간 안"
                     + " 내 일정 구간 — 할 일·취소 제외, 겹침과 같은 규칙. 하루 종일은 그날 0시~다음 날 0시). 만든 사람에게만 pending"
-                    + "(아직 안 고른 사람)과 cellCounts(칸별 가능한 사람, 1명 이상인 칸만)가 있고 다른 사람에게는 null이다. 시각은"
-                    + " 투표 시간대의 오프셋으로 낸다.")
+                    + "(아직 안 고른 사람)과 cellCounts(칸별 가능한 사람, 1명 이상인 칸만)·remindedAt·remindableAt(다시 알릴 수 있게"
+                    + " 되는 때, 지금 되면 null)이 있고 다른 사람에게는 null이다. 마감한(CLOSED) 투표의 만든 사람에게는"
+                    + " recommendations(추천 시간 많아야 3개: 걸리는 시간 내내 가능한 사람이 많은 차례, 같으면 이른 시작. 가능한 사람이"
+                    + " 없는 묶음은 빠진다. 줄마다 TIME은 startAt·endAt, DAY는 firstDay·lastDay, availableCount·available·partial(일부만"
+                    + " 가능한 사람). 마감 뒤 안 고른 사람은 안 됨으로 센다)가 있다. 정했으면 scheduleId·decidedAt. 시각은 투표 시간대의"
+                    + " 오프셋으로 낸다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)")
     TimePollResponse get(Jwt accessToken, UUID pollId);
@@ -76,4 +84,81 @@ public interface TeamTimePollApiSpec {
     @ApiResponse(responseCode = "404", description = "없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)")
     @ApiResponse(responseCode = "409", description = "모으는 중이 아님 (code TIME_POLL_CLOSED)")
     TimePollResponse answer(Jwt accessToken, UUID pollId, TimePollAnswerRequest request);
+
+    @Operation(
+            summary = "지금 마감하기",
+            description = "만든 사람만, 모으는 중(OPEN)일 때만. status CLOSED, closeReason EARLY가 된다. 아직 고르지 않은 사람은 불참으로"
+                    + " 세고 그 사람들에게 \"‘회식’ 응답이 마감됐어요. 답변이 없어 불참으로 처리됐어요.\" 알림이 간다. 마감한 뒤의 상세(추천"
+                    + " 포함)를 돌려준다.")
+    @ApiResponse(responseCode = "200", description = "마감했다")
+    @ApiResponse(responseCode = "403", description = "만든 사람이 아님 (code TIME_POLL_NOT_OWNER)")
+    @ApiResponse(responseCode = "404", description = "없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "모으는 중이 아님 (code TIME_POLL_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED)")
+    TimePollResponse close(Jwt accessToken, UUID pollId);
+
+    @Operation(
+            summary = "마감 시각 바꾸기",
+            description = "만든 사람만, 모으는 중(OPEN)일 때만. deadlineAt은 지금보다 뒤, 첫 후보 시작보다 앞이어야 한다. 날짜·시간은"
+                    + " 바꾸지 않는다(바꾸려면 취소하고 새로 묻는다). 알림은 없다. 바꾼 뒤의 상세를 돌려준다.")
+    @ApiResponse(responseCode = "200", description = "바꿨다")
+    @ApiResponse(responseCode = "400", description = "마감이 틀림 (code TIME_POLL_DEADLINE_INVALID)")
+    @ApiResponse(responseCode = "403", description = "만든 사람이 아님 (code TIME_POLL_NOT_OWNER)")
+    @ApiResponse(responseCode = "404", description = "없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "모으는 중이 아님 (code TIME_POLL_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED)")
+    TimePollResponse changeDeadline(Jwt accessToken, UUID pollId, ChangeTimePollDeadlineRequest request);
+
+    @Operation(
+            summary = "다시 알리기",
+            description = "만든 사람만, 모으는 중(OPEN)일 때만, 하루(24시간)에 한 번. 아직 고르지 않은 사람(상세의 pending)에게"
+                    + " \"‘회식’에 가능한 시간을 골라 주세요. 10월 14일 오후 9시에 마감해요.\" 알림이 간다(시각은 받는 사람 시간대)."
+                    + " 알린 뒤의 상세(remindedAt·remindableAt)를 돌려준다.")
+    @ApiResponse(responseCode = "200", description = "알렸다")
+    @ApiResponse(responseCode = "403", description = "만든 사람이 아님 (code TIME_POLL_NOT_OWNER)")
+    @ApiResponse(responseCode = "404", description = "없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "하루가 안 지남 (code TIME_POLL_REMIND_TOO_SOON, details[{nextRemindAt}]) · 모으는 중이 아님"
+                    + " (TIME_POLL_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED)")
+    TimePollResponse remind(Jwt accessToken, UUID pollId);
+
+    @Operation(
+            summary = "정하기",
+            description = "만든 사람만, 마감한(CLOSED) 투표만. TIME 투표는 startAt(30분 칸 시작, 그 날 가능한 시간 안에 소요 시간이"
+                    + " 들어가야 한다), DAY 투표는 startDay(후보 안에서 소요 일수만큼 이어진 날의 첫날) 하나만 보낸다 — 추천 밖도 된다."
+                    + " 모임 일정을 만든다: 이름·장소·메모(description)·미리 알림·성격·누구에게·신청 받기는 투표에서 옮기고, TIME은"
+                    + " startAt부터 소요 시간만큼, DAY는 첫날부터 소요 일수만큼 하루 종일이다(투표 시간대). 그 묶음의 칸을 전부 칠한"
+                    + " 사람은 바로 참여(myPlace PARTICIPANT), 나머지 물어본 사람은 불참(myPlace DECLINED — \"참여로 바꾸기\"가 열려"
+                    + " 있다)이다. 참여 요청 알림은 없고, 만든 사람을 뺀 물어본 사람 모두(불참 포함)에게 \"‘회식’이 10월 15일 오후"
+                    + " 7시~9시로 확정됐어요.\" 알림이 간다(data.type team_schedule_changed, scheduleId). 정한 뒤의 상세(status"
+                    + " DECIDED, scheduleId)를 돌려준다.")
+    @ApiResponse(responseCode = "200", description = "정했다")
+    @ApiResponse(
+            responseCode = "400",
+            description = "후보 밖이거나 startAt·startDay가 투표 단위와 맞지 않음 (code TIME_POLL_DECISION_OUTSIDE)")
+    @ApiResponse(responseCode = "403", description = "만든 사람이 아님 (code TIME_POLL_NOT_OWNER)")
+    @ApiResponse(
+            responseCode = "404",
+            description = "없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND) · 모임을 나감 (TEAM_NOT_FOUND)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "아직 모으는 중 (code TIME_POLL_NOT_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED) · 취소했거나 닫힘"
+                    + " (TIME_POLL_CLOSED) · 모임이 끝나는 때보다 뒤 (TEAM_SCHEDULE_AFTER_END)")
+    @ApiResponse(responseCode = "410", description = "끝났거나 삭제 대기인 모임 (code TEAM_ENDED)")
+    TimePollResponse decide(Jwt accessToken, UUID pollId, DecideTimePollRequest request);
+
+    @Operation(
+            summary = "일정 조율 취소",
+            description = "만든 사람만, 모으는 중(OPEN)·마감(CLOSED)일 때만. status CANCELED가 되고 기록은 남는다 — 모임 목록에 하루 동안"
+                    + " 보인다. 만든 사람을 뺀 물어본 사람에게 \"민지 님이 ‘회식’ 일정 조율을 취소했어요.\" 알림이 간다.")
+    @ApiResponse(responseCode = "204", description = "취소했다")
+    @ApiResponse(responseCode = "403", description = "만든 사람이 아님 (code TIME_POLL_NOT_OWNER)")
+    @ApiResponse(responseCode = "404", description = "없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "이미 취소했거나 닫힘 (code TIME_POLL_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED)")
+    ResponseEntity<Void> cancel(Jwt accessToken, UUID pollId);
 }
