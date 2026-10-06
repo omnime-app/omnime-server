@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.schedule.conflict;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -166,6 +167,38 @@ class FindScheduleConflictsTest {
                 .as("지우지 않은 다음 회차는 겹친다")
                 .extracting(ScheduleConflict::scheduleId)
                 .containsExactly(weekly.id());
+    }
+
+    @Test
+    void busyIntervalsCarryEachOccurrenceTitleOneLinePerOccurrenceWithoutTodosOrCancelledOccurrences() {
+        UUID todoCategory = UUID.randomUUID();
+        members.categoryTypes.put(todoCategory, "TODO");
+        save(Schedule.create(
+                ME,
+                input(
+                        "보고서 마감",
+                        at(14, 18, 0),
+                        at(14, 19, 0),
+                        false,
+                        todoCategory,
+                        ScheduleRecurrence.NONE,
+                        List.of())));
+        Schedule dentist = mine("치과", at(14, 18, 0), at(14, 19, 0));
+        Schedule overlapping = mine("저녁 약속", at(14, 18, 30), at(14, 20, 0));
+        Schedule daily = save(Schedule.create(
+                ME, input("운동", at(13, 7, 0), at(13, 8, 0), false, null, ScheduleRecurrence.DAILY, List.of())));
+        overrides.given(daily.id(), OccurrenceOverride.cancelled(LocalDate.of(2026, 10, 14)));
+        overrides.given(daily.id(), OccurrenceOverride.of(LocalDate.of(2026, 10, 15), null, null, null, "수영", null));
+
+        List<BusyInterval> busy = conflicts.busyIntervals(ME, at(14, 0, 0), at(16, 0, 0), SEOUL);
+
+        assertThat(busy)
+                .as("겹치는 두 일정도 합치지 않고 회차마다 한 줄, 이름은 그 회차의 것, 지운 회차와 할 일은 없다")
+                .extracting(BusyInterval::scheduleId, BusyInterval::title, BusyInterval::startAt)
+                .containsExactly(
+                        tuple(dentist.id(), "치과", at(14, 18, 0)),
+                        tuple(overlapping.id(), "저녁 약속", at(14, 18, 30)),
+                        tuple(daily.id(), "수영", at(15, 7, 0)));
     }
 
     @Test

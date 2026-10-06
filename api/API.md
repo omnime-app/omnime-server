@@ -15432,7 +15432,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -15521,7 +15522,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -15610,7 +15612,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -15699,7 +15702,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -15788,7 +15792,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -15877,7 +15882,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -15973,7 +15979,7 @@ AI가 찾은 일정
 시간 투표 상세
 인증: 필요 (Bearer)
 
-물어본 사람만. 설정(days는 후보 날짜 전부), 내 답(myAnswer·mySlotStarts·myDays), 고른 수, myBusy(후보 기간 안 내 일정 구간 — 할 일·취소 제외, 겹침과 같은 규칙. 하루 종일은 그날 0시~다음 날 0시). 만든 사람에게만 pending(아직 안 고른 사람)과 cellCounts(칸별 가능한 사람, 1명 이상인 칸만)·remindedAt·remindableAt(다시 알릴 수 있게 되는 때, 지금 되면 null)이 있고 다른 사람에게는 null이다. 마감한(CLOSED) 투표의 만든 사람에게는 recommendations(추천 시간 많아야 3개: 걸리는 시간 내내 가능한 사람이 많은 차례, 같으면 이른 시작. 가능한 사람이 없는 묶음은 빠진다. 줄마다 TIME은 startAt·endAt, DAY는 firstDay·lastDay, availableCount·available·partial(일부만 가능한 사람). 마감 뒤 안 고른 사람은 안 됨으로 센다)가 있다. 정했으면 scheduleId·decidedAt. 시각은 투표 시간대의 오프셋으로 낸다.
+물어본 사람만. 설정(days는 후보 날짜 전부), 내 답(myAnswer·mySlotStarts·myDays), 고른 수, myBusy(후보 기간 안 내 일정 구간 — 회차마다 한 줄과 그 이름 title, 할 일·취소 제외, 겹침과 같은 규칙. 하루 종일은 그날 0시~다음 날 0시). 만든 사람에게만 pending(아직 안 고른 사람)과 cellCounts(칸별 가능한 사람, 1명 이상인 칸만)·remindedAt·remindableAt(다시 알릴 수 있게 되는 때, 지금 되면 null)이 있고 다른 사람에게는 null이다. 마감한(CLOSED) 투표의 만든 사람에게는 recommendations(추천 시간 많아야 3개: 걸리는 시간 내내 가능한 사람이 많은 차례, 같으면 이른 시작. 가능한 사람이 없는 묶음은 빠진다. 줄마다 TIME은 startAt·endAt, DAY는 firstDay·lastDay, availableCount·available·partial(일부만 가능한 사람). 마감 뒤 안 고른 사람은 안 됨으로 센다)가 있다. 정했으면 scheduleId·decidedAt. 시각은 투표 시간대의 오프셋으로 낸다.
 
 파라미터:
 - `pollId` (path, 필수): string(uuid)
@@ -16018,7 +16024,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16107,7 +16114,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16213,7 +16221,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16302,7 +16311,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16391,7 +16401,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16480,7 +16491,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16569,7 +16581,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16695,7 +16708,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16784,7 +16798,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16873,7 +16888,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -16962,7 +16978,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17061,7 +17078,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17150,7 +17168,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17239,7 +17258,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17338,7 +17358,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17427,7 +17448,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17516,7 +17538,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17605,7 +17628,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17712,7 +17736,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17801,7 +17826,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17890,7 +17916,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -17979,7 +18006,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -18068,7 +18096,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -18157,7 +18186,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -18256,7 +18286,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -18345,7 +18376,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -18434,7 +18466,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [
@@ -18523,7 +18556,8 @@ AI가 찾은 일정
     {
       "allDay": "...",
       "endAt": "...",
-      "startAt": "..."
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "myDays": [

@@ -305,7 +305,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      * @param memberCount 물어본 사람 수(만든 사람 포함)
      * @param pending 아직 고르지 않은 사람. 만든 사람에게만 있고 다른 사람에게는 null
      * @param cellCounts 칸별 가능한 사람(1명 이상인 칸만, 후보 차례). 만든 사람에게만 있고 다른 사람에게는 null
-     * @param myBusy 후보 기간 안 내 일정 구간(빗금). 하루 종일은 그 날 0시~다음 날 0시다
+     * @param myBusy 후보 기간 안 내 일정 구간(빗금), 회차마다 한 줄과 그 이름. 하루 종일은 그 날 0시~다음 날 0시다
      * @param scheduleId 정했으면 만든 모임 일정
      * @param decidedAt 정한 때
      * @param remindedAt 마지막으로 다시 알린 때. 만든 사람에게만 있다
@@ -520,11 +520,15 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
         }
     }
 
-    /** 내 일정이 차지한 구간 하나 {@code [startAt, endAt)}. 길이 없는 일정은 시작 = 끝이다. */
-    public record BusyIntervalResponse(OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {
+    /**
+     * 내 일정의 회차 하나가 차지한 구간 {@code [startAt, endAt)}. 길이 없는 일정은 시작 = 끝이다. 회차마다 한 줄이다.
+     *
+     * @param title 그 회차의 이름(이 회차만 바꾼 이름이 있으면 그것) — 겹침 응답의 title과 같다
+     */
+    public record BusyIntervalResponse(String title, OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {
 
         static BusyIntervalResponse of(BusyInterval interval) {
-            return new BusyIntervalResponse(interval.startAt(), interval.endAt(), interval.allDay());
+            return new BusyIntervalResponse(interval.title(), interval.startAt(), interval.endAt(), interval.allDay());
         }
     }
 
