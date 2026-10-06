@@ -15,6 +15,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -26,6 +27,12 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.SharingProperties;
+import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.asset.AssetType;
+import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetReadUrlCache;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
+import com.jaeychoi.omnime.domain.asset.StubAssetStorage;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
@@ -42,6 +49,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowances;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.user.account.User;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 
 /**
  * 초대 링크의 HTTP 계약 — 만든 링크의 주소, 한도의 402 코드, 미리보기에 메모가 없는 것, 끝나거나 꺼진 링크의 410 코드, 다 찬 자리의
@@ -62,6 +70,11 @@ class ShareLinkControllerTest {
     private SharingAllowance allowance = new SharingAllowance(10, 1, List.of(Duration.ofHours(1)), 1);
     private final SharingAllowances allowances = ownerId -> allowance;
 
+    private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
+    private final InMemoryUsers users = new InMemoryUsers();
+    private final PeoplePhotos photos = new PeoplePhotos(
+            users, new GetAssetReadUrl(assets, new StubAssetStorage(), new InMemoryAssetReadUrlCache()));
+
     private final ShareLinkController controller = new ShareLinkController(
             new CreateShareLink(access, links, allowances, CLOCK),
             new EditShareLink(access, links, allowances, CLOCK),
@@ -69,7 +82,8 @@ class ShareLinkControllerTest {
             new GetScheduleSharing(access, members, links, allowances, CLOCK),
             new PreviewShareLink(links, schedules, members, allowances, CLOCK),
             new AcceptShareLink(links, allowances, CLOCK),
-            new SharingProperties("https://omnime.p-e.kr/s/", Duration.ofDays(7)));
+            new SharingProperties("https://omnime.p-e.kr/s/", Duration.ofDays(7)),
+            photos);
 
     private final Schedule meeting = schedules.save(Schedule.create(OWNER.id(), meeting()));
 
@@ -155,6 +169,42 @@ class ShareLinkControllerTest {
                         .content(body("모르는토큰")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("SHARE_LINK_NOT_FOUND"));
+    }
+
+    /** 함께하는 사람 줄과 미리보기의 공유한 사람에 프로필 사진이 실린다. 탈퇴한 사람은 유예 중이어도 비어 있다. */
+    @Test
+    void showsProfilePhotosOfThePeopleAndNoneForTheWithdrawn() throws Exception {
+        users.save(OWNER.withProfilePhoto(photo(OWNER.id())));
+        users.save(FRIEND.withProfilePhoto(photo(FRIEND.id())));
+        users.save(LATE);
+        members.join(meeting.id(), FRIEND.id(), ScheduleRole.VIEWER);
+        String token = token();
+        users.softDeleteById(FRIEND.id(), NOW);
+
+        as(OWNER)
+                .perform(get("/v1/schedules/{id}/sharing", meeting.id()))
+                .andExpect(jsonPath("$.people[0].photoUrl", startsWith("https://")))
+                .andExpect(jsonPath("$.people[0].photoUrlExpiresAt").doesNotExist())
+                .andExpect(jsonPath("$.people[1].name").value("민수"))
+                .andExpect(jsonPath("$.people[1].photoUrl").doesNotExist());
+        as(LATE).perform(post("/v1/share-links/resolve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(token)))
+                .andExpect(jsonPath("$.sharedBy.name").value("재용"))
+                .andExpect(jsonPath("$.sharedBy.photoUrl", startsWith("https://")));
+    }
+
+    private UUID photo(UUID ownerId) {
+        UUID id = UUID.randomUUID();
+        assets.save(Asset.pending(
+                        id,
+                        ownerId,
+                        AssetType.PROFILE_PHOTO,
+                        "public/" + ownerId + "/" + id + ".jpg",
+                        "image/jpeg",
+                        2048)
+                .markUploaded());
+        return id;
     }
 
     /** 소유자는 링크와 한도까지, 함께하는 사람은 사람만 본다. */

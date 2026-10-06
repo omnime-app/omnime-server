@@ -260,7 +260,20 @@ public record ScheduleProposalResponse(
          * 빈 배열이다.
          */
         @NotNull CourseEditsResponse courseEdits,
-        ProposedScheduleResponse proposedSchedule) {
+        ProposedScheduleResponse proposedSchedule,
+        /**
+         * 모임 연동에서 온 제안이면 그 모임(카드 맨 위 꼬리표 — 이름·색). 개인 제안은 비어 있다. 모임 제안은 새 일정만 있고 "모임 일정으로"를
+         * 누르면 {@code POST /v1/teams/{teamId}/proposals/{id}/accept}로 저장한다(개인 수락 경로는 404).
+         */
+        TeamTagResponse team,
+        /** 모임 제안의 출처 — 메신저와 방 이름(카드의 "Slack · general"). 개인 제안은 비어 있다. */
+        ProposalSourceResponse source) {
+
+    /** 모임 꼬리표. */
+    public record TeamTagResponse(UUID id, String name, String color) {}
+
+    /** 모임 제안이 어느 메신저의 어느 방에서 왔는지. 방 이름은 못 찾았으면 비어 있다. */
+    public record ProposalSourceResponse(String providerKey, String roomName) {}
 
     /** 이름 바꾸기·지우기·체크·체크 풀기. 비었으면 네 목록 모두 빈 배열이다. */
     public record StepEditsResponse(
@@ -437,6 +450,18 @@ public record ScheduleProposalResponse(
             ProposalRequestState request,
             UUID scheduleId,
             UUID recommendedCategoryId) {
+        return from(proposal, sourceAssets, targets, request, scheduleId, recommendedCategoryId, null);
+    }
+
+    /** 모임 제안이면 {@code team}에 모임 꼬리표를 싣는다. 개인 제안에는 비어 있다. */
+    static ScheduleProposalResponse from(
+            ScheduleProposal proposal,
+            List<Asset> sourceAssets,
+            Targets targets,
+            ProposalRequestState request,
+            UUID scheduleId,
+            UUID recommendedCategoryId,
+            TeamTagResponse team) {
         Targets found = targets == null ? Targets.NONE : targets;
         UserCorrection.Split said = UserCorrection.split(proposal.originalMessage());
         // 해석이 옛 앱 요청에서 새 칸을 이미 뺀다. 여기서 한 번 더 가리는 것은 그 약속이 어디서 새더라도 옛 앱에
@@ -493,7 +518,12 @@ public record ScheduleProposalResponse(
                 proposal.stepRoom(),
                 proposal.stepsMovedToNote(),
                 CourseEditsResponse.from(proposal.courseEdits()),
-                ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule(), newFields));
+                ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule(), newFields),
+                proposal.ofTeam() ? team : null,
+                proposal.ofTeam()
+                        ? new ProposalSourceResponse(
+                                proposal.team().providerKey(), proposal.team().roomName())
+                        : null);
     }
 
     /**

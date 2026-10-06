@@ -5,12 +5,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.annotation.PostConstruct;
 
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.config.QuotedTitle;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
@@ -23,11 +26,16 @@ import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
+import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMembership;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +51,10 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>사건에는 본문이 없어서 잡을 다시 읽는다. 무엇이라고 알릴지는 <b>끝난 상태</b>가 정하고, 제안을 냈으면
  * <b>그 제안이 자동으로 들어갔는지</b>도 본다. 둘 다 발행 직전에 이미 저장돼 있다.
+ *
+ * <p><b>모임 연동에서 일정을 찾으면 그 모임 멤버 모두에게 알린다</b>(2026-10-05 연동 모임 서버 설계 10절) — 확인을 기다리는 모임
+ * 제안이 생겼을 때만. 갈래는 "모임"({@link NotificationCategory#TEAM})이고 제목은 모임 이름, 본문은 "{메신저}의 ‘{방}’에서
+ * ‘{제목}’ 일정을 찾았어요"다. 자동으로 모임 일정을 만들었으면 찾음 알림은 없다 — 모임 일정의 참여 요청 알림이 간다.
  *
  * <p><b>연동에서 흘러들어온 잡담은 알리지 않는다.</b> 메신저를 물리면 빈손으로 끝나는 잡이 대다수라,
  * 그것까지 보내면 사용자는 하루 종일 "일정을 찾지 못했어요"를 받는다. 사용자가 스스로 보낸 요청은
@@ -64,6 +76,12 @@ public class InterpretationResultPushNotifier {
     private final CalendarViewRepository views;
     /** 제안을 낸 요청이 무엇을 자동으로 반영했고 무엇이 확인을 기다리는지. 대화·기록과 같은 묶음으로 읽는다. */
     private final ListRequestProposals requestProposals;
+    /** 모임 제안 — 잡이 가리키는 첫 제안에서 묶음 전체로. */
+    private final ScheduleProposalRepository proposals;
+    /** 모임 이름·상태·멤버. */
+    private final TeamDirectory teams;
+    /** 메신저 이름(카드와 같은 "Slack"). */
+    private final IntegrationProviderRepository providers;
 
     @PostConstruct
     void start() {
@@ -88,7 +106,15 @@ public class InterpretationResultPushNotifier {
     }
 
     private void send(InterpretationJob job, InterpretationEvent event) {
-        NotificationCategory category = categoryOf(job);
+        if (job.roomOrigin() != null && job.roomOrigin().fromTeam()) {
+            sendToTeam(job, job.roomOrigin().teamId());
+            return;
+        }
+        if (!InterpretationSource.userSubmittedValues().contains(job.inputSource())) {
+            // 메신저 연동은 모두 모임에 붙는다. 모임에 붙지 않은 메신저 잡(지난 잡)은 알릴 사람이 없다.
+            return;
+        }
+        NotificationCategory category = NotificationCategory.REQUESTED_ANALYSIS;
         copyFor(job, category)
                 .ifPresent(copy -> sendPush.send(
                         job.userId(),
@@ -98,15 +124,70 @@ public class InterpretationResultPushNotifier {
     }
 
     /**
-     * 연동에서 흘러들어온 것인가, 사용자가 스스로 보낸 것인가.
-     *
-     * <p>열거할 수 있는 쪽이 후자뿐이라 물음이 그쪽으로 향한다 — 제공자는 서버가 들고 있는 데이터라
-     * 목록이 늘어나고, 여기 적어 두면 새 제공자가 붙는 날 이 파일도 함께 고쳐야 한다.
+     * 모임 연동의 잡이 확인을 기다리는 모임 제안을 남겼으면 그 모임 멤버 모두(모임장 포함)에게 알린다. 받는 사람이 "모임" 알림을
+     * 껐으면 발송 쪽이 거른다. 진행 중이 아닌 모임(삭제 대기·끝남)에는 보내지 않는다 — 목록에서도 숨는다. 누르면 모임 화면으로 간다
+     * ({@code type=team_proposal_found}, {@code teamId}).
      */
-    private static NotificationCategory categoryOf(InterpretationJob job) {
-        return InterpretationSource.userSubmittedValues().contains(job.inputSource())
-                ? NotificationCategory.REQUESTED_ANALYSIS
-                : NotificationCategory.CONNECTED_SOURCE;
+    private void sendToTeam(InterpretationJob job, UUID teamId) {
+        if (job.status() != InterpretationJobStatus.DONE || job.interpretationId() == null) {
+            return;
+        }
+        List<ScheduleProposal> pending = proposals.findTeamGroupMembers(teamId, job.interpretationId()).stream()
+                .filter(proposal -> proposal.status() == ProposalStatus.PENDING)
+                .toList();
+        if (pending.isEmpty() || teams.statusOf(teamId).orElse(null) != TeamLifecycle.ACTIVE) {
+            return;
+        }
+        TeamCard team = teams.cardsOf(List.of(teamId)).get(teamId);
+        if (team == null) {
+            return;
+        }
+        PushNotification notification =
+                new PushNotification(teamTitleOf(team), teamBodyOf(job, pending) + ".", teamPayload(teamId));
+        NotificationKey key = NotificationKey.team(teamId, "proposal:" + job.id(), job.createdAt());
+        for (TeamMembership member : teams.membersOf(teamId)) {
+            try {
+                sendPush.send(member.userId(), NotificationCategory.TEAM, key, notification);
+            } catch (RuntimeException failed) {
+                // 한 사람의 실패가 다른 멤버의 알림을 막지 않는다.
+                log.warn("team proposal push to a member skipped: {}", failed.toString());
+            }
+        }
+    }
+
+    /** 제목은 모임 이름이다 — 다른 모임 알림과 같다. */
+    private static String teamTitleOf(TeamCard team) {
+        return team.name() == null || team.name().isBlank() ? "모임" : team.name();
+    }
+
+    /**
+     * "{메신저}의 ‘{방}’에서 ‘{제목}’ 일정을 찾았어요"(2026-10-05 사용자 확정). 방 이름은 저장된 그대로 따옴표 안에 넣는다. 방
+     * 이름을 모르면 "{메신저}에서", 제목이 없으면 개수로 말한다. 여럿이면 첫 제목 뒤에 "외 N개"를 붙인다.
+     */
+    private String teamBodyOf(InterpretationJob job, List<ScheduleProposal> pending) {
+        ScheduleProposal first = pending.getFirst();
+        String providerKey = first.team().providerKey() != null ? first.team().providerKey() : job.inputSource();
+        String messenger = providers
+                .findByKey(providerKey)
+                .map(provider -> provider.displayName())
+                .orElse(providerKey);
+        String roomName = first.team().roomName();
+        String where = roomName == null || roomName.isBlank()
+                ? messenger + "에서"
+                : messenger + "의 " + new QuotedTitle(roomName).quoted() + "에서";
+        QuotedTitle title = new QuotedTitle(first.proposedSchedule().title());
+        if (title.isBlank()) {
+            return where + " 일정 " + pending.size() + "개를 찾았어요";
+        }
+        String what = pending.size() == 1 ? title.quoted() : title.quoted() + " 외 " + (pending.size() - 1) + "개";
+        return where + " " + what + " 일정을 찾았어요";
+    }
+
+    private static Map<String, String> teamPayload(UUID teamId) {
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("type", "team_proposal_found");
+        data.put("teamId", teamId.toString());
+        return data;
     }
 
     /**
@@ -120,13 +201,11 @@ public class InterpretationResultPushNotifier {
         if (job.purpose() == InterpretationPurpose.ANALYZE) {
             return analysisCopyFor(job);
         }
-        boolean connected = category == NotificationCategory.CONNECTED_SOURCE;
         // 제안도 보기의 답도 없는 DONE은 대화에서 대기 카드를 닫기만 한 턴이다("그거 넣지 마"). 사용자가 대화 안에서 직접 한 일이라
         // 알릴 것이 없다 — 보기의 답 문구("물어보신 일정을 찾아봤어요")를 보내면 묻지도 않은 것을 찾았다고 말한다. 끝난 상태만으로는 셋을
         // 가를 수 없어 보기의 답이 남았는지를 읽는다. 답은 잡을 끝내기 전에 남으므로 완료 사건이 나갈 때 이미 있다.
         if (job.status() == InterpretationJobStatus.DONE
                 && job.interpretationId() == null
-                && !connected
                 && !views.answered(job.id())) {
             return Optional.empty();
         }
@@ -134,13 +213,9 @@ public class InterpretationResultPushNotifier {
                 // 제안 없이 끝난 DONE은 달력에 물은 말의 답뿐이다(맞은 일정이 없어도 답이다). "일정을 찾았어요"라고 하면 0개일 때 틀린
                 // 말이 된다 — 한 일을 그대로 말하고, 결과는 AI 화면에서 본다(2026-09-28 결정).
             case DONE -> Optional.of(
-                    job.interpretationId() == null && !connected
-                            ? new Copy("분석이 끝났어요", "물어보신 일정을 찾아봤어요.")
-                            : proposedCopyFor(job, connected));
-            case NO_SCHEDULE -> connected
-                    ? Optional.empty()
-                    : Optional.of(new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾지 못했어요."));
-            case FAILED -> connected ? Optional.empty() : Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
+                    job.interpretationId() == null ? new Copy("분석이 끝났어요", "물어보신 일정을 찾아봤어요.") : proposedCopyFor(job));
+            case NO_SCHEDULE -> Optional.of(new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾지 못했어요."));
+            case FAILED -> Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
             case PENDING, RUNNING, HELD, WAITING -> Optional.empty();
         };
     }
@@ -148,10 +223,8 @@ public class InterpretationResultPushNotifier {
     /**
      * 제안을 낸 요청의 알림. 자동으로 반영한 것({@code ACCEPTED})과 확인을 기다리는 것({@code PENDING})을 세고, 반영한 것의 조치로
      * 말을 고른다. 이름은 대화의 접힌 줄과 같이 제안 초안의 제목이다(변경·취소면 가리키던 이름). 이름이 없으면 개수로 말한다.
-     *
-     * <p>연동한 대화는 확인을 기다리는 것을 따로 말하지 않는다 — 사용자가 보낸 것이 아니라 기다리는 사람이 없다.
      */
-    private Copy proposedCopyFor(InterpretationJob job, boolean connected) {
+    private Copy proposedCopyFor(InterpretationJob job) {
         List<ScheduleProposal> proposals =
                 requestProposals.byRequest(job.userId(), List.of(job)).getOrDefault(job.id(), List.of());
         List<ScheduleProposal> applied = proposals.stream()
@@ -161,23 +234,13 @@ public class InterpretationResultPushNotifier {
                 .filter(proposal -> proposal.status() == ProposalStatus.PENDING)
                 .count();
         if (applied.isEmpty()) {
-            return connected
-                    ? new Copy("새로운 일정을 찾았어요", "연동한 대화에서 일정을 찾았어요.")
-                    : new Copy("일정을 찾았어요", "확인하고 넣을 것을 골라 주세요.");
+            return new Copy("일정을 찾았어요", "확인하고 넣을 것을 골라 주세요.");
         }
         Applied done = Applied.of(applied);
         QuotedTitle title = applied.size() == 1
                 ? new QuotedTitle(applied.getFirst().proposedSchedule().title())
                 : new QuotedTitle(null);
         String what = title.isBlank() ? "일정 " + applied.size() + "개를" : title.withObjectParticle();
-        if (connected) {
-            if (done == Applied.PUT) {
-                return new Copy(
-                        "새로운 일정을 넣었어요",
-                        title.isBlank() ? "연동한 대화에서 " + what + " 넣었어요." : "연동한 대화에서 찾은 " + what + " 넣었어요.");
-            }
-            return new Copy(done.title, "연동한 대화에서 " + what + " " + done.past + "어요.");
-        }
         if (pending > 0) {
             return new Copy(done.title, applied.size() + "개를 " + done.past + "고, " + pending + "개는 확인이 필요해요.");
         }

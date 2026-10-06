@@ -8,6 +8,8 @@ import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 
 import lombok.RequiredArgsConstructor;
 
@@ -19,6 +21,21 @@ import lombok.RequiredArgsConstructor;
 final class ItineraryCategoryIds implements ItineraryCategories {
 
     private final ScheduleCategoryRepository categories;
+    /** 모임 일정의 성격. 모임 일정에는 종류가 없어 성격이 일정에 적혀 있다. */
+    private final TeamScheduleRecords teamRecords;
+
+    /** 모임 일정을 모르는 조립(시험). */
+    ItineraryCategoryIds(ScheduleCategoryRepository categories) {
+        this(categories, TeamScheduleRecords.NONE);
+    }
+
+    @Override
+    public boolean isTeamItinerary(UUID scheduleId) {
+        return teamRecords
+                .teamOf(scheduleId)
+                .map(team -> team.categoryType() == TeamCategoryType.ITINERARY)
+                .orElse(false);
+    }
 
     @Override
     public Set<UUID> idsFor(UUID userId) {

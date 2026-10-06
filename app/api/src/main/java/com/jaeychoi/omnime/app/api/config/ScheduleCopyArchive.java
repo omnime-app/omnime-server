@@ -38,6 +38,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
@@ -80,6 +81,34 @@ final class ScheduleCopyArchive implements CancelledScheduleArchive {
     private final UserTimezoneResolver timezones;
     /** 여정의 코스. 되살릴 때 새 일정에 다시 적는다(적은 때도 그대로라 차례가 같다). */
     private final CourseStops courseStops;
+    /** 되살린 회차가 모임 일정의 것이면 손으로 원래대로 돌린 것처럼 다시 묻는다. */
+    private final TeamScheduleChanges teamChanges;
+
+    /** 모임 일정을 모르는 조립. */
+    ScheduleCopyArchive(
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            ScheduleCompletions completions,
+            ScheduleCategoryRepository categories,
+            Clock clock,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleStepChecks stepChecks,
+            RestoreOccurrence restoreOccurrence,
+            UserTimezoneResolver timezones,
+            CourseStops courseStops) {
+        this(
+                schedules,
+                steps,
+                completions,
+                categories,
+                clock,
+                occurrenceOverrides,
+                stepChecks,
+                restoreOccurrence,
+                timezones,
+                courseStops,
+                TeamScheduleChanges.none());
+    }
 
     @Override
     public CancelledSchedule copyOf(UUID userId, UUID scheduleId) {
@@ -189,12 +218,12 @@ final class ScheduleCopyArchive implements CancelledScheduleArchive {
      * 규칙이 바뀌어 날짜가 회차가 아니면 되살리지 못한다(실패).
      */
     private UUID restoreOccurrence(UUID userId, UUID scheduleId, OccurrenceCopy copy) {
-        restoreOccurrence.restoreTo(
-                userId,
-                scheduleId,
-                LocalDate.parse(copy.date()),
-                Optional.ofNullable(copy.previous()).map(OverrideCopy::toOverride),
-                timezones.timezoneOf(userId));
+        LocalDate date = LocalDate.parse(copy.date());
+        ZoneId zone = timezones.timezoneOf(userId);
+        ScheduleOccurrenceOverrides.Written written = restoreOccurrence.restoreTo(
+                userId, scheduleId, date, Optional.ofNullable(copy.previous()).map(OverrideCopy::toOverride), zone);
+        // 모임 일정이면 앱의 "원래대로"와 같이 그 회차를 다시 묻는다(되돌리는 사람은 일정 주인이다).
+        teamChanges.occurrenceChanged(userId, written, date, zone);
         return scheduleId;
     }
 

@@ -52,7 +52,8 @@ public class SplitScheduleSeries {
         if (!series.isReadOnly()
                 && series.recurrence() != ScheduleRecurrence.NONE
                 && (series.anniversarySinceYear() != null
-                        || (series.categoryId() != null && unsplittable.contains(userId, series.categoryId())))) {
+                        || (series.categoryId() != null && unsplittable.contains(userId, series.categoryId()))
+                        || (series.categoryId() == null && unsplittable.containsTeamSchedule(series.id())))) {
             throw new SplitNotSupportedException(scheduleId);
         }
         occurrences.requireEditable(date);
@@ -61,12 +62,14 @@ public class SplitScheduleSeries {
             Schedule updated = schedules
                     .update(scheduleId, userId, current -> current.applying(update))
                     .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
-            return new ScheduleSeriesSplits.Split(Optional.empty(), updated);
+            return new ScheduleSeriesSplits.Split(Optional.empty(), updated).describing(series, date);
         }
         ScheduleOccurrence first = occurrences.original(date).orElseThrow();
-        Schedule next = continuing(series, first).applying(update);
+        Schedule continued = continuing(series, first);
+        Schedule next = continued.applying(update);
         Schedule ended = series.applying(endingBefore(date, zone));
-        return splits.apply(new ScheduleSeriesSplits.SeriesSplit(series, ended, next, date));
+        return splits.apply(new ScheduleSeriesSplits.SeriesSplit(series, ended, next, date))
+                .describing(continued, date);
     }
 
     /** 옛 계열의 칸을 복사한 새 계열. 첫 회차는 그날의 원래 회차 시각이고 길이는 같다. */

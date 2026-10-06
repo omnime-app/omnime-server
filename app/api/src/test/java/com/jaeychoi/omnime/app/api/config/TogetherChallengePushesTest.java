@@ -53,9 +53,9 @@ class TogetherChallengePushesTest {
         assertThat(sent)
                 .as("the fourth to check does not trigger another notice")
                 .containsExactly(
-                        PEOPLE.get(2) + " 러닝 2/5 ‘민수’님이 오늘 했어요. 나도 체크해 볼까요?",
-                        PEOPLE.get(3) + " 러닝 2/5 ‘민수’님이 오늘 했어요. 나도 체크해 볼까요?",
-                        PEOPLE.get(4) + " 러닝 2/5 ‘민수’님이 오늘 했어요. 나도 체크해 볼까요?");
+                        PEOPLE.get(2) + " 러닝 2/5 민수 님이 오늘 해냈어요. 나도 도전해 볼까요?",
+                        PEOPLE.get(3) + " 러닝 2/5 민수 님이 오늘 해냈어요. 나도 도전해 볼까요?",
+                        PEOPLE.get(4) + " 러닝 2/5 민수 님이 오늘 해냈어요. 나도 도전해 볼까요?");
     }
 
     @Test

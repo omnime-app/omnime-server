@@ -41,13 +41,13 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
                 AuthenticatedUserId.of(accessToken),
                 new NotificationSettingsUpdate(
                         request.pushEnabled(),
-                        request.connectedSourceEnabled(),
                         request.requestedAnalysisEnabled(),
                         request.eventReminderEnabled(),
                         request.heldRequestEnabled(),
                         request.marketingPushEnabled(),
                         request.marketingEnabled(),
-                        request.sharedChallengeEnabled()));
+                        request.sharedChallengeEnabled(),
+                        request.teamEnabled()));
         return NotificationSettingsResponse.from(updated);
     }
 
@@ -57,35 +57,35 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
      */
     public record NotificationSettingsPatchRequest(
             Boolean pushEnabled,
-            Boolean connectedSourceEnabled,
             Boolean requestedAnalysisEnabled,
             Boolean eventReminderEnabled,
             Boolean heldRequestEnabled,
             Boolean marketingPushEnabled,
             Boolean marketingEnabled,
-            Boolean sharedChallengeEnabled) {}
+            Boolean sharedChallengeEnabled,
+            Boolean teamEnabled) {}
 
     /** 마케팅 수신 여부는 {@code marketingAgreedAt}이 있는지로 정해진다. 같은 사실을 두 번 내려보내지 않는다. */
     public record NotificationSettingsResponse(
             boolean pushEnabled,
-            boolean connectedSourceEnabled,
             boolean requestedAnalysisEnabled,
             boolean eventReminderEnabled,
             boolean heldRequestEnabled,
             boolean marketingPushEnabled,
             Instant marketingAgreedAt,
-            boolean sharedChallengeEnabled) {
+            boolean sharedChallengeEnabled,
+            boolean teamEnabled) {
 
         static NotificationSettingsResponse from(NotificationSettings settings) {
             return new NotificationSettingsResponse(
                     settings.pushEnabled(),
-                    settings.connectedSourceEnabled(),
                     settings.requestedAnalysisEnabled(),
                     settings.eventReminderEnabled(),
                     settings.heldRequestEnabled(),
                     settings.marketingPushEnabled(),
                     settings.marketingAgreedAt(),
-                    settings.sharedChallengeEnabled());
+                    settings.sharedChallengeEnabled(),
+                    settings.teamEnabled());
         }
     }
 }

@@ -25,7 +25,13 @@ public class ReviseOccurrence {
     private final ScheduleOccurrenceOverrides overrides;
 
     public OccurrenceState revise(UUID userId, UUID scheduleId, LocalDate date, Change change, ZoneId zone) {
-        ScheduleOccurrenceOverrides.Written written = overrides
+        return OccurrenceState.of(write(userId, scheduleId, date, change, zone), date, zone);
+    }
+
+    /** {@link #revise}와 같고 쓴 결과 그대로를 돌려준다 — 쓰기 전 예외까지 있어 모임 일정의 다시 묻기가 앞뒤를 견준다. */
+    public ScheduleOccurrenceOverrides.Written write(
+            UUID userId, UUID scheduleId, LocalDate date, Change change, ZoneId zone) {
+        return overrides
                 .write(scheduleId, userId, date, (schedule, current) -> {
                     ScheduleOccurrences occurrences =
                             ScheduleOccurrences.of(schedule, zone, current).requireEditable(date);
@@ -41,7 +47,6 @@ public class ReviseOccurrence {
                     return next;
                 })
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
-        return OccurrenceState.of(written, date, zone);
     }
 
     /**

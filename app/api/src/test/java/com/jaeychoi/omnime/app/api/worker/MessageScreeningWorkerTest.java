@@ -312,6 +312,7 @@ class MessageScreeningWorkerTest {
         UUID id = connections
                 .save(IntegrationConnection.connect(
                         userId,
+                        IntegrationFixture.TEAM_ID,
                         WEBEX,
                         new IntegrationIdentity("webex-" + userId, "a@example.com", null),
                         new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
@@ -380,13 +381,36 @@ class MessageScreeningWorkerTest {
         }
 
         @Override
-        public Optional<IntegrationConnection> findByIdAndUserId(UUID id, UUID userId) {
+        public int countLiveByUserId(UUID userId) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
-                UUID userId, String providerKey, String externalAccountId) {
+        public List<IntegrationConnection> findLiveByTeamId(UUID teamId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<IntegrationConnection> findLiveByIdAndTeamId(UUID id, UUID teamId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<IntegrationConnection> findLiveByTeamIdAndProviderKeyAndExternalAccountId(
+                UUID teamId, String providerKey, String externalAccountId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<UUID> requestDisconnectByTeamId(
+                UUID teamId,
+                com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectReason reason,
+                Instant at) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<IntegrationConnection> findDisconnectRequested(int limit) {
             throw new UnsupportedOperationException();
         }
 

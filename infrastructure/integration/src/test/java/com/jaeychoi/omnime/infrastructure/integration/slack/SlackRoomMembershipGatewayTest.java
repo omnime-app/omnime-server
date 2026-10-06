@@ -96,6 +96,7 @@ class SlackRoomMembershipGatewayTest {
         return new IntegrationConnection(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 "slack",
                 "T1:U1",
                 null,
@@ -105,6 +106,8 @@ class SlackRoomMembershipGatewayTest {
                 null,
                 null,
                 null,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                null,
+                null);
     }
 }

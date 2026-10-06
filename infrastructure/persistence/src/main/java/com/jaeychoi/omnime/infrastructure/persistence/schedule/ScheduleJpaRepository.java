@@ -20,7 +20,16 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
     Optional<ScheduleEntity> findByUserIdAndExternalCalendarProviderAndExternalCalendarEventId(
             UUID userId, String externalCalendarProvider, String externalCalendarEventId);
 
-    List<ScheduleEntity> findByIdInAndUserId(Collection<UUID> ids, UUID userId);
+    /**
+     * id로 고른 그 사람의 일정. 달력 보기·AI 대상·공유 관리가 쓰는 목록 읽기라 삭제 대기 모임의 일정은 뺀다 — 모두에게 보이지
+     * 않는 일정이다.
+     */
+    @Query("SELECT s FROM ScheduleEntity s WHERE s.id IN :ids AND s.userId = :userId AND s.teamHiddenAt IS NULL")
+    List<ScheduleEntity> findByIdInAndUserId(@Param("ids") Collection<UUID> ids, @Param("userId") UUID userId);
+
+    /** id로 고른 함께하는 일정({@code JoinedScheduleQueries#findAllByIdIn}). 삭제 대기 모임의 일정은 뺀다. */
+    @Query("SELECT s FROM ScheduleEntity s WHERE s.id IN :ids AND s.teamHiddenAt IS NULL")
+    List<ScheduleEntity> findVisibleByIdIn(@Param("ids") Collection<UUID> ids);
 
     Optional<ScheduleEntity> findFirstByUserIdAndSourceAndSourcePlatformAndSourceExternalMessageId(
             UUID userId, String source, String sourcePlatform, String sourceExternalMessageId);
@@ -45,6 +54,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
+              AND s.teamHiddenAt IS NULL
               AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
             ORDER BY s.startAt ASC, s.id ASC
             """)
@@ -55,6 +65,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
+              AND s.teamHiddenAt IS NULL
               AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
               AND (s.startAt > :cursorStartAt OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
             ORDER BY s.startAt ASC, s.id ASC
@@ -71,6 +82,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.id IN :ids
+              AND s.teamHiddenAt IS NULL
               AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
             ORDER BY s.startAt ASC, s.id ASC
             """)
@@ -82,6 +94,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.id IN :ids
+              AND s.teamHiddenAt IS NULL
               AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
               AND (s.startAt > :cursorStartAt OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
             ORDER BY s.startAt ASC, s.id ASC
@@ -112,6 +125,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
+              AND s.teamHiddenAt IS NULL
               AND ((s.startAt < :to
                     AND (s.startAt >= :from OR COALESCE(s.endAt, s.startAt) > :from))
                    OR (s.recurrenceRule IS NOT NULL
@@ -138,6 +152,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.id IN :ids
+              AND s.teamHiddenAt IS NULL
               AND ((s.startAt < :to
                     AND (s.startAt >= :from OR COALESCE(s.endAt, s.startAt) > :from))
                    OR (s.recurrenceRule IS NOT NULL
@@ -160,6 +175,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
+              AND s.teamHiddenAt IS NULL
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND s.milestoneDays IS NOT NULL
               AND s.startAt < :to
@@ -172,6 +188,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.id IN :ids
+              AND s.teamHiddenAt IS NULL
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND s.milestoneDays IS NOT NULL
               AND s.startAt < :to
@@ -211,6 +228,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             s.userId = :userId
               AND s.status = 'ACTIVE'
               AND s.source <> 'IMPORTED'
+              AND s.teamHiddenAt IS NULL
               AND (:fromUnset = TRUE
                    OR s.startAt >= :from
                    OR COALESCE(s.endAt, s.startAt) > :from
@@ -328,6 +346,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
     String OVERDUE =
             """
             s.status = 'ACTIVE'
+              AND s.teamHiddenAt IS NULL
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND COALESCE(s.endAt, s.startAt) < :asOf
               AND COALESCE(s.endAt, s.startAt) >= :since

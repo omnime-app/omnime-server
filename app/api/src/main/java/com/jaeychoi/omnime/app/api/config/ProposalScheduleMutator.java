@@ -39,6 +39,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
@@ -56,6 +57,9 @@ import lombok.RequiredArgsConstructor;
  * 수정과 같다({@link UpdateSharedSchedule}·{@link EditSharedSchedule}): 소유자 id로 부르고, 그 사람의 칸(종류)과 가린 칸은
  * 빼고, 마지막 수정을 적는다. <b>취소는 소유자만이다</b> — 앱에서도 함께하는 사람의 삭제는 나가기이고, 남의 일정을 모두의
  * 달력에서 지우는 길을 AI 제안으로 새로 열지 않는다.
+ *
+ * <p><b>끝난 모임의 일정은 소유자의 것이어도 고치지도 지우지도 못한다</b> — 앱의 수정과 같은 403 {@code SCHEDULE_READ_ONLY}다.
+ * 삭제 대기 모임의 일정은 없는 일정이다. 모임 일정에는 종류·색을 적지 않는다.
  *
  * <p>없는 일정은 {@link ScheduleTargetGoneException}으로 바꿔 올린다. 일정 도메인의 예외를 그대로
  * 올리면 {@code domain:interpretation}이 그것을 알아볼 수 없어, 대상이 여럿일 때 "이 하나만 건너뛴다"를
@@ -81,6 +85,42 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     private final EditSharedSchedule sharedEdits;
     /** 코스 고치기. 한 트랜잭션에 쓰는 일이 따로라 자기 자리에 둔다. */
     private final ProposalCourseEditor courseEditor;
+    /** 모임 일정이면 고친 뒤 다시 묻기를 건다 — 앱의 수정과 같다(설계 7절). 함께 편집하는 사람의 길은 앱의 수정 길이 건다. */
+    private final TeamScheduleChanges teamChanges;
+
+    /** 모임 일정을 모르는 조립. */
+    ProposalScheduleMutator(
+            GetSchedule getSchedule,
+            UpdateSchedule updateSchedule,
+            DeleteSchedule deleteSchedule,
+            ListScheduleSteps listScheduleSteps,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ReviseOccurrence reviseOccurrence,
+            CancelOccurrence cancelOccurrence,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ResolveScheduleAccess access,
+            UpdateSharedSchedule updateShared,
+            EditSharedSchedule sharedEdits,
+            ProposalCourseEditor courseEditor) {
+        this(
+                getSchedule,
+                updateSchedule,
+                deleteSchedule,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                reviseOccurrence,
+                cancelOccurrence,
+                timezones,
+                clock,
+                access,
+                updateShared,
+                sharedEdits,
+                courseEditor,
+                TeamScheduleChanges.none());
+    }
 
     /**
      * 대상을 누구의 일정으로 고치는지. 부른 사람의 것이면 지금 그대로이고, 함께 편집하는 일정이면 소유자 id다 — 편집 자리가 아니면
@@ -90,14 +130,20 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      */
     private Writer writerOf(ScheduleProposal proposal, UUID targetId) {
         ScheduleAccess granted = access.of(proposal.userId(), targetId);
+        // 끝난 모임의 일정은 소유자에게도 보기만이다 — 앱의 수정과 같게 403 SCHEDULE_READ_ONLY.
+        granted.requireWritable();
         if (!granted.isOwner()) {
             granted.requireEdit();
         }
-        return new Writer(granted.ownerId(), granted.isOwner());
+        return new Writer(
+                granted.ownerId(), granted.isOwner(), granted.teamPlace().isPresent());
     }
 
-    /** @param owner 부른 사람이 소유자인가. 아니면 함께 편집하는 사람이다 */
-    private record Writer(UUID ownerId, boolean owner) {}
+    /**
+     * @param owner 부른 사람이 소유자인가. 아니면 함께 편집하는 사람이다
+     * @param team 모임 일정인가. 그러면 종류·색을 적지 않는다
+     */
+    private record Writer(UUID ownerId, boolean owner, boolean team) {}
 
     /**
      * <b>바뀐 값만 얹는다.</b> {@link ScheduleUpdate}에서 {@code null}은 "그대로 두기"라 초안이 모르는
@@ -127,7 +173,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                 // 앱의 수정과 같은 길 — 종류(그 사람의 분류)와 가린 칸은 빼고 소유자의 일정에 적고, 마지막 수정을 남긴다.
                 return updateShared.update(proposal.userId(), targetId, update).id();
             }
-            return updateSchedule.update(proposal.userId(), targetId, update).id();
+            Schedule after = updateSchedule.update(
+                    proposal.userId(), targetId, writer.team() ? update.forTeamSchedule() : update);
+            if (writer.team()) {
+                teamChanges.seriesChanged(proposal.userId(), current, after);
+            }
+            return after.id();
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
         }
@@ -168,12 +219,19 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             ReviseOccurrence.Change change =
                     new ProposalScheduleChange(current, draft).occurrenceChange(now, overrides.on(date));
             if (writer.owner()) {
-                reviseOccurrence.revise(proposal.userId(), targetId, date, change, zone);
+                ScheduleOccurrenceOverrides.Written written =
+                        reviseOccurrence.write(proposal.userId(), targetId, date, change, zone);
+                if (writer.team()) {
+                    teamChanges.occurrenceChanged(proposal.userId(), written, date, zone);
+                }
             } else {
-                sharedEdits.run(
+                // 앱의 회차 바꾸기와 같은 길 — 마지막 수정을 남기고, 모임 일정이면 그 회차를 다시 묻는다.
+                sharedEdits.editOccurrence(
                         proposal.userId(),
                         targetId,
-                        ownerId -> reviseOccurrence.revise(ownerId, targetId, date, change, zone));
+                        date,
+                        zone,
+                        ownerId -> reviseOccurrence.write(ownerId, targetId, date, change, zone));
             }
             return targetId;
         } catch (ScheduleNotFoundException e) {
@@ -193,13 +251,19 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             return cancel(proposal, targetId);
         }
         try {
-            requireOwnerToCancel(proposal, targetId);
+            ScheduleAccess granted = requireOwnerToCancel(proposal, targetId);
             Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
             if (current.recurrence() == ScheduleRecurrence.NONE) {
                 return cancel(proposal, targetId);
             }
             LocalDate date = requireDate(targetId, occurrence);
-            cancelOccurrence.cancel(proposal.userId(), targetId, date, timezones.timezoneOf(proposal.userId()));
+            ZoneId zone = timezones.timezoneOf(proposal.userId());
+            ScheduleOccurrenceOverrides.Written written =
+                    cancelOccurrence.cancel(proposal.userId(), targetId, date, zone);
+            if (granted.teamPlace().isPresent()) {
+                // 지운 회차에 기다리던 다시 묻기를 닫는다.
+                teamChanges.occurrenceChanged(proposal.userId(), written, date, zone);
+            }
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
@@ -361,7 +425,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 취소는 소유자만이다. 함께하는 사람이면(편집 자리여도) 403 {@code SCHEDULE_OWNER_ONLY} — 앱에서도 그 사람의 삭제는
      * 나가기다. 볼 수 없는 일정은 없는 일정으로 올린다.
      */
-    private void requireOwnerToCancel(ScheduleProposal proposal, UUID targetId) {
-        access.of(proposal.userId(), targetId).requireOwner();
+    private ScheduleAccess requireOwnerToCancel(ScheduleProposal proposal, UUID targetId) {
+        return access.of(proposal.userId(), targetId).requireOwner();
     }
 }

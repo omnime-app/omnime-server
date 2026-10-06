@@ -22,6 +22,11 @@ final class JpaAssetRepository implements AssetRepository {
     }
 
     @Override
+    public Optional<Asset> findById(UUID id) {
+        return assets.findById(id).map(AssetEntity::toDomain);
+    }
+
+    @Override
     public Optional<Asset> findByIdAndUserId(UUID id, UUID userId) {
         return assets.findByIdAndUserId(id, userId).map(AssetEntity::toDomain);
     }
@@ -39,6 +44,24 @@ final class JpaAssetRepository implements AssetRepository {
         return assets.findByIdInAndUserId(ids, userId).stream()
                 .map(AssetEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    public List<Asset> findAllByIdIn(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return assets.findAllById(ids).stream().map(AssetEntity::toDomain).toList();
+    }
+
+    @Override
+    public boolean isReferenced(UUID id) {
+        return assets.isReferenced(id);
+    }
+
+    @Override
+    public void deleteById(UUID id) {
+        assets.deleteById(id);
     }
 
     @Override

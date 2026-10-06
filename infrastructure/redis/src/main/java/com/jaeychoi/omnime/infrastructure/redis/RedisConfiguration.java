@@ -22,6 +22,10 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
+import com.jaeychoi.omnime.domain.schedule.team.expiry.TeamScheduleRequestLock;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollLock;
+import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
+import com.jaeychoi.omnime.domain.team.lifecycle.TeamLifecycleLock;
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -77,6 +81,43 @@ public class RedisConfiguration {
     com.jaeychoi.omnime.domain.user.account.WithdrawnUserCleanupLock withdrawnUserCleanupLock(
             StringRedisTemplate redisTemplate) {
         return new RedisWithdrawnUserCleanupLock(redisTemplate);
+    }
+
+    /** 모임 수명 작업 한 회차를 한 대만 돌게 한다. 탈퇴 계정 정리 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    TeamLifecycleLock teamLifecycleLock(StringRedisTemplate redisTemplate) {
+        return new RedisTeamLifecycleLock(redisTemplate);
+    }
+
+    /** 연동 해제 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectLock integrationDisconnectLock(
+            StringRedisTemplate redisTemplate) {
+        return new RedisIntegrationDisconnectLock(redisTemplate);
+    }
+
+    /** 모임 일정 응답을 닫는 정기 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    TeamScheduleRequestLock teamScheduleRequestLock(StringRedisTemplate redisTemplate) {
+        return new RedisTeamScheduleRequestLock(redisTemplate);
+    }
+
+    /** 시간 투표 정기 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    TeamTimePollLock teamTimePollLock(StringRedisTemplate redisTemplate) {
+        return new RedisTeamTimePollLock(redisTemplate);
+    }
+
+    /**
+     * 틀린 초대 코드 세기. 창이 곧 정책이라(10분) 관계형 테이블이 아니라 여기 둔다 — 지나간 시도를 쌓아 둘 까닭이 없고 청소 코드도
+     * 필요 없다.
+     */
+    @Bean
+    InviteCodeAttempts inviteCodeAttempts(
+            StringRedisTemplate redisTemplate,
+            @Value("${team.invite.code-attempts.max-failures}") int maxFailures,
+            @Value("${team.invite.code-attempts.window}") Duration window) {
+        return new RedisInviteCodeAttempts(redisTemplate, maxFailures, window);
     }
 
     @Bean

@@ -192,7 +192,8 @@ class StoreScreenedMessageTest {
 
     private UUID connect(UUID userId) {
         return connections
-                .save(IntegrationConnection.connect(userId, WEBEX, identity(), tokens("access-1", "refresh-1"), NOW))
+                .save(IntegrationConnection.connect(
+                        userId, IntegrationFixture.TEAM_ID, WEBEX, identity(), tokens("access-1", "refresh-1"), NOW))
                 .id();
     }
 

@@ -212,6 +212,7 @@ class WebexMessageSubscriptionGatewayTest {
         return new IntegrationConnection(
                 CONNECTION_ID,
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 "webex",
                 "webex-user-1",
                 null,
@@ -221,6 +222,8 @@ class WebexMessageSubscriptionGatewayTest {
                 "refresh-1",
                 null,
                 null,
-                Instant.parse("2026-08-30T00:00:00Z"));
+                Instant.parse("2026-08-30T00:00:00Z"),
+                null,
+                null);
     }
 }

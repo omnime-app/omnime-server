@@ -290,6 +290,7 @@ class WebexInboundEventGatewayTest {
         IntegrationConnection someoneElse = new IntegrationConnection(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 "webex",
                 "another-person",
                 null,
@@ -299,7 +300,9 @@ class WebexInboundEventGatewayTest {
                 "refresh-2",
                 null,
                 null,
-                NOW);
+                NOW,
+                null,
+                null);
 
         assertThat(gateway.reaches(ref(), someoneElse)).isTrue();
     }
@@ -328,6 +331,7 @@ class WebexInboundEventGatewayTest {
         return new IntegrationConnection(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 "webex",
                 ACCOUNT,
                 null,
@@ -337,7 +341,9 @@ class WebexInboundEventGatewayTest {
                 "refresh-1",
                 null,
                 null,
-                NOW);
+                NOW,
+                null,
+                null);
     }
 
     /** 검증이 비밀값을 되찾는 길. 무엇으로 찾았는지가 이 테스트의 관심사라 그것을 기록해 둔다. */

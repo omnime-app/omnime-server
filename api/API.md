@@ -1418,7 +1418,7 @@ OPERATOR 이상만 답할 수 있다. 감사 로그(ANSWER_INQUIRY)를 남긴다
 요청 본문:
 ```json
 {
-  "answer": "string"
+  "answer": "JOIN | DECLINE"
 }
 ```
 
@@ -2898,11 +2898,11 @@ rate = retained / eligible이다. 아직 그 날이 끝나지 않은 사람은 �
 닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.
 이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.
 lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.
-한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.
+페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.
 
 파라미터:
 - `q` (query, 선택): string
-- `cursor` (query, 선택): string
+- `page` (query, 선택): integer(int32)
 - `size` (query, 선택): integer(int32)
 
 응답 200 (조회 성공):
@@ -2920,8 +2920,28 @@ lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받�
       "scheduleCount": "..."
     }
   ],
-  "hasNext": "boolean",
-  "nextCursor": "string",
+  "page": "integer(int32)",
+  "size": "integer(int32)",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (page가 음수이거나 size가 1보다 작음):
+```json
+{
+  "content": [
+    {
+      "createdAt": "...",
+      "id": "...",
+      "integrationCount": "...",
+      "lastActiveAt": "...",
+      "maskedEmail": "...",
+      "nickname": "...",
+      "providers": "...",
+      "scheduleCount": "..."
+    }
+  ],
+  "page": "integer(int32)",
+  "size": "integer(int32)",
   "totalElements": "integer(int64)"
 }
 ```
@@ -2940,8 +2960,8 @@ lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받�
       "scheduleCount": "..."
     }
   ],
-  "hasNext": "boolean",
-  "nextCursor": "string",
+  "page": "integer(int32)",
+  "size": "integer(int32)",
   "totalElements": "integer(int64)"
 }
 ```
@@ -3860,14 +3880,14 @@ minimumVersion보다 낮은 앱은 업데이트 화면으로 막고, latestVersi
 업로드용 presigned URL 발급
 인증: 필요 (Bearer)
 
-타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다.
+타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다. IMAGE는 비공개 버킷({userId}/…)에, PROFILE_PHOTO는 공개 버킷(public/{userId}/…)에 놓인다 — 프로필 사진은 PROFILE_PHOTO로 올린다(PUT /v1/me/profile-photo는 그 objectKey만 받는다).
 
 요청 본문:
 ```json
 {
   "mimeType": "string",
   "sizeBytes": "integer(int64)",
-  "type": "IMAGE | DOCUMENT"
+  "type": "IMAGE | PROFILE_PHOTO | DOCUMENT"
 }
 ```
 
@@ -4154,11 +4174,13 @@ App Store 거래 등록
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxInterpretationTextLength": "integer(int32)",
+    "maxMembersPerTeam": "integer(int32)",
     "maxMemoLength": "integer(int32)",
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
+    "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -4177,11 +4199,13 @@ App Store 거래 등록
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxInterpretationTextLength": "integer(int32)",
+    "maxMembersPerTeam": "integer(int32)",
     "maxMemoLength": "integer(int32)",
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
+    "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -4200,11 +4224,13 @@ App Store 거래 등록
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxInterpretationTextLength": "integer(int32)",
+    "maxMembersPerTeam": "integer(int32)",
     "maxMemoLength": "integer(int32)",
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
+    "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -5079,26 +5105,29 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
 ```
 
 ## GET /v1/integrations
-내 연동 목록
+설정 › 연동
 인증: 필요 (Bearer)
 
-상태는 조회 시점으로 계산한다. NEEDS_RECONSENT면 다시 연결해야 한다.
+내가 연동한 것만 — 내가 모임장인 진행 중·삭제 대기 모임별로 묶는다. 연동이 없는 모임도 칸이 온다. 멤버로만 있는 모임의 연동은 오지 않는다(그 모임 화면 GET /v1/teams/{teamId}/integrations에서 본다). usage.used/limit은 내가 모임장인 모임들에 붙인 연동의 합계(무료 2개), roomsPerIntegration은 연동 하나가 고를 수 있는 방 수다. 상태는 조회 시점으로 계산한다. NEEDS_RECONSENT면 다시 연결해야 한다. 삭제 대기 모임의 연동은 paused=true다.
 
 응답 200 (조회 성공):
 ```json
-[
-  {
-    "accessTokenExpiresAt": "string(date-time)",
-    "accountLabel": "string",
-    "connectedAt": "string(date-time)",
-    "email": "string",
-    "externalAccountId": "string",
-    "id": "string(uuid)",
-    "providerKey": "string",
-    "refreshTokenExpiresAt": "string(date-time)",
-    "status": "CONNECTED | NEEDS_RECONSENT"
+{
+  "teams": [
+    {
+      "color": "...",
+      "connections": "...",
+      "name": "...",
+      "status": "...",
+      "teamId": "..."
+    }
+  ],
+  "usage": {
+    "integrationRooms": "...",
+    "integrations": "...",
+    "monthlyInterpretations": "..."
   }
-]
+}
 ```
 
 ## GET /v1/integrations/providers
@@ -5141,262 +5170,11 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
 ]
 ```
 
-## DELETE /v1/integrations/{id}
-연동 해제
-인증: 필요 (Bearer)
-
-제공자 쪽 토큰을 폐기하고 저장된 연동을 지운다. 폐기가 실패해도 삭제는 진행한다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 204: 해제 성공
-응답 404: 없는 연동
-
-## POST /v1/integrations/{id}/refresh
-액세스 토큰 갱신
-인증: 필요 (Bearer)
-
-만료가 가까우면 갱신하고 리프레시 토큰도 응답에 온 값으로 바꿔 끼운다. 리프레시 토큰이 거절되면 연동을 NEEDS_RECONSENT로 남기고 409를 준다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 200 (갱신 성공 또는 이미 신선함):
-```json
-{
-  "accessTokenExpiresAt": "string(date-time)",
-  "accountLabel": "string",
-  "connectedAt": "string(date-time)",
-  "email": "string",
-  "externalAccountId": "string",
-  "id": "string(uuid)",
-  "providerKey": "string",
-  "refreshTokenExpiresAt": "string(date-time)",
-  "status": "CONNECTED | NEEDS_RECONSENT"
-}
-```
-응답 409 (다시 연결해야 한다):
-```json
-{
-  "accessTokenExpiresAt": "string(date-time)",
-  "accountLabel": "string",
-  "connectedAt": "string(date-time)",
-  "email": "string",
-  "externalAccountId": "string",
-  "id": "string(uuid)",
-  "providerKey": "string",
-  "refreshTokenExpiresAt": "string(date-time)",
-  "status": "CONNECTED | NEEDS_RECONSENT"
-}
-```
-응답 502 (제공자와 통신하지 못했다):
-```json
-{
-  "accessTokenExpiresAt": "string(date-time)",
-  "accountLabel": "string",
-  "connectedAt": "string(date-time)",
-  "email": "string",
-  "externalAccountId": "string",
-  "id": "string(uuid)",
-  "providerKey": "string",
-  "refreshTokenExpiresAt": "string(date-time)",
-  "status": "CONNECTED | NEEDS_RECONSENT"
-}
-```
-
-## GET /v1/integrations/{id}/rooms
-고른 대화방
-인증: 필요 (Bearer)
-
-우리 저장소만 읽는다. 외부를 부르지 않으므로 빠르다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 200 (조회 성공):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 404 (없는 연동):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-
-## PUT /v1/integrations/{id}/rooms
-대화방 선택 저장
-인증: 필요 (Bearer)
-
-고른 방 전체를 받아 통째로 갈아 끼운다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때 서버 상태가 화면과 어긋난다. 빈 배열은 아무것도 고르지 않았다는 뜻이다. 이름은 요청이 아니라 제공자 목록에서 가져오고, 제공자가 주지 않은 id는 무시한다. 응답은 저장 결과가 반영된 전체 목록이다. 연동 하나가 고를 수 있는 방 수에 상한이 있고, 중복을 뺀 id 수가 넘으면 제공자에게 묻기 전에 402로 막는다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-요청 본문:
-```json
-{
-  "externalRoomIds": [
-    "string"
-  ]
-}
-```
-
-응답 200 (저장 성공):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 402 (고를 수 있는 방 수를 넘었다. code=INTEGRATION_ROOM_LIMIT):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 404 (없는 연동):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 502 (제공자가 목록을 주지 못했다. 연동 상태는 그대로다):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-
-## GET /v1/integrations/{id}/rooms/available
-연동 계정이 참여 중인 대화방 전체
-인증: 필요 (Bearer)
-
-제공자에게 물어 온다. 외부 호출이라 느릴 수 있다. 이미 고른 방은 selected로 표시된다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 200 (조회 성공):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 404 (없는 연동):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-응답 502 (제공자와 통신하지 못했다):
-```json
-[
-  {
-    "externalRoomId": "string",
-    "name": "string",
-    "selected": "boolean"
-  }
-]
-```
-
-## POST /v1/integrations/{providerKey}/authorization
-OAuth 인증 시작
-인증: 필요 (Bearer)
-
-서버가 state를 만들어 저장하고 authorize URL을 조립해 준다. 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다. 붙일 수 있는 연동 수를 이미 채웠으면 인가 창을 열기 전에 402로 막는다. 이 제공자에 재동의가 필요한 연동이 있으면 재연결일 수 있어 통과시키고 판정을 콜백에 맡긴다.
-
-파라미터:
-- `providerKey` (path, 필수): string
-
-응답 200 (시작 성공):
-```json
-{
-  "authorizeUrl": "string",
-  "state": "string"
-}
-```
-응답 402 (붙일 수 있는 연동 수를 채웠다. code=INTEGRATION_LIMIT):
-```json
-{
-  "authorizeUrl": "string",
-  "state": "string"
-}
-```
-응답 404 (카탈로그에 없는 provider):
-```json
-{
-  "authorizeUrl": "string",
-  "state": "string"
-}
-```
-응답 409 (아직 연결할 수 없는 provider):
-```json
-{
-  "authorizeUrl": "string",
-  "state": "string"
-}
-```
-
 ## GET /v1/integrations/{providerKey}/callback
 OAuth 콜백 처리
 인증: 필요 (Bearer)
 
-제공자가 브라우저를 이 주소로 되돌린다. 로그인 토큰이 없는 요청이므로 주인은 state로 되찾는다. state를 한 번만 쓰고 code를 client secret과 함께 토큰으로 교환한 뒤, 제공자의 계정 API로 연동 계정을 확인하고 토큰을 암호화해 저장한다. 결과와 무관하게 앱 스킴으로 302를 보낸다 — 사용자를 브라우저에 남겨두지 않는다.
+제공자가 브라우저를 이 주소로 되돌린다. 로그인 토큰이 없는 요청이므로 주인은 state로 되찾는다. state를 한 번만 쓰고 code를 client secret과 함께 토큰으로 교환한 뒤, 제공자의 계정 API로 연동 계정을 확인하고 토큰을 암호화해 저장한다. 시작할 때 적어 둔 모임에, 모임장·진행 중인지 잠금 안에서 다시 확인하고 붙인다(같은 모임에 같은 계정이면 토큰만 새로). 결과와 무관하게 앱 스킴으로 302를 보낸다 — 사용자를 브라우저에 남겨두지 않는다.
 
 파라미터:
 - `providerKey` (path, 필수): string
@@ -5404,7 +5182,7 @@ OAuth 콜백 처리
 - `state` (query, 선택): string
 - `error` (query, 선택): string
 
-응답 302: 앱으로 복귀. status=connected|denied|failed. connected에는 방금 만들어진 연동의 connectionId가 함께 실린다 — 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다. failed에는 원인을 좁힐 수 있으면 reason이 실린다. 붙일 수 있는 연동 수를 넘었으면 reason=INTEGRATION_LIMIT.
+응답 302: 앱으로 복귀. status=connected|denied|failed. connected에는 방금 만들어진 연동의 connectionId와 붙은 모임의 teamId가 함께 실린다 — 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다. failed에는 원인을 좁힐 수 있으면 reason이 실린다. 붙일 수 있는 연동 수를 넘었으면 reason=INTEGRATION_LIMIT, 로그인하는 사이 모임장이 아니게 됐으면 TEAM_OWNER_ONLY, 모임이 끝났으면 TEAM_ENDED.
 
 ## POST /v1/integrations/{providerKey}/events
 메신저 이벤트 수신
@@ -5675,6 +5453,10 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
     "sourceAssets": [
       "..."
     ],
@@ -5699,6 +5481,11 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "targetScheduleIds": [
       "string(uuid)"
     ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
@@ -5768,6 +5555,10 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
     "sourceAssets": [
       "..."
     ],
@@ -5792,6 +5583,11 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "targetScheduleIds": [
       "string(uuid)"
     ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
@@ -5853,7 +5649,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 내 프로필 조회
 인증: 필요 (Bearer)
 
-액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다.
+액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다. profilePhotoUrl은 프로필 사진의 공개 주소로 만료가 없다. 사진이 없으면 비어 있다.
 
 응답 200 (조회 성공):
 ```json
@@ -5861,6 +5657,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -5872,23 +5669,26 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 
 계정에 탈퇴 표시를 남기고 세션·기기 토큰·연동을 끊는다. 30일 동안은 같은 소셜 계정으로 로그인하면
 복구할 수 있고(POST /v1/auth/restore), 그동안 같은 소셜 계정으로 새로 가입할 수 없다.
-30일이 지나면 계정 정보(소셜 신원·이메일·닉네임)와 연동 정보, 알림·자동화 설정이 지워진다.
+탈퇴하는 순간 다른 사람에게 내 프로필 사진이 보이지 않고, 복구하면 다시 보인다.
+30일이 지나면 계정 정보(소셜 신원·이메일·닉네임·프로필 사진)와 연동 정보, 알림·자동화 설정이 지워진다.
 일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.
+진행·끝난 모임에 모임장·멤버으로 있으면 탈퇴할 수 없다(409) — 나가거나, 모임장은 넘기거나 모임을 삭제한 뒤에
+탈퇴한다. 삭제 대기 중인 모임은 막지 않는다. 기다리던 가입 신청은 탈퇴하면 취소된다.
 
 응답 204: 탈퇴 성공
+응답 409: 모임에 남아 있음 (code WITHDRAWAL_BLOCKED_BY_TEAMS, details[{teamId, name, role, status, memberCount}]). 아무것도 바뀌지 않는다
 
 ## GET /v1/me/automation-settings
 자동화 설정 조회
 인증: 필요 (Bearer)
 
-입력 소스별·연동별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode AUTOMATIC, 재정의 없음)으로 만들어 돌려준다.
-connectionOverrides의 키는 연동 id다 — 앱은 연동 목록과 이 값을 맞대어 줄마다 지금 설정을 그린다.
+입력 소스별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode MANUAL, 재정의 없음)으로 만들어 돌려준다.
+메신저 연동은 여기 설정을 따르지 않는다 — 연동은 모임에 붙고, 모임 연동에서 찾은 일정은 언제나 모임의 AI가 찾은 일정으로 올라와 멤버가 확인해 만든다.
 AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). 새 일정은 AI가 읽은 성격의 종류가 꼭 하나일 때만 그 종류로 넣고, 없거나 여럿이면 묻는다(reviewReason CATEGORY_UNCLEAR). 변경이 대상의 모양 때문에 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복 계열에 날짜 못 박기, 회차 겹침, 기념일에 시각) 묻는다(reviewReason CHANGE_UNCLEAR). MANUAL은 전부 확인이다.
 
 응답 200 (조회 성공):
 ```json
 {
-  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -5899,15 +5699,12 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
 자동화 설정 변경
 인증: 필요 (Bearer)
 
-준 필드만 바꾼다. sourceOverrides와 connectionOverrides는 준 키만 갱신하고, 값이 null이면 그 재정의를 제거해 한 단계 위 설정을 따르게 한다.
-모드는 연동 → 소스 → 기본 순으로 좁은 것이 이긴다. 같은 제공자를 여러 계정 연동할 수 있어(Slack 워크스페이스, Discord 서버) 소스 키 하나로는 그 둘을 가를 수 없다.
-connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값이 null인 항목은 재정의 제거라 그 검사를 건너뛴다 — 이미 끊긴 연동의 설정도 지울 수 있어야 한다.
+준 필드만 바꾼다. sourceOverrides는 준 키만 갱신하고, 값이 null이면 그 재정의를 제거해 기본 모드를 따르게 한다.
 모드는 AUTOMATIC·MANUAL 둘뿐이다. 그 밖의 값(옛 SEMI_AUTOMATIC 포함)은 400이다.
 
 요청 본문:
 ```json
 {
-  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -5917,7 +5714,6 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 응답 200 (변경 성공):
 ```json
 {
-  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -5926,16 +5722,6 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 응답 400 (모드가 AUTOMATIC·MANUAL이 아니거나, 모르는 출처 키다):
 ```json
 {
-  "connectionOverrides": {},
-  "defaultMode": "AUTOMATIC | MANUAL",
-  "minimumConfidence": "number(double)",
-  "sourceOverrides": {}
-}
-```
-응답 404 (connectionOverrides가 이 사용자의 연동이 아닌 id를 가리킨다):
-```json
-{
-  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -6053,6 +5839,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -6063,6 +5850,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -6072,19 +5860,19 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 알림 설정 조회
 인증: 필요 (Bearer)
 
-푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 다섯이다 — connectedSource(연동 서비스에서 찾은 일정), requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.
+푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 여섯이다 — requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지), team(모임 — 가입 신청·승인·거절, 참여·내보냄, 모임장 넘김, 삭제·되살림, 곧 종료, 모임에 연동한 메신저에서 찾은 일정), 옛 connectedSource(연동 일정)는 없앴다, marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.
 
 응답 200 (조회 성공):
 ```json
 {
-  "connectedSourceEnabled": "boolean",
   "eventReminderEnabled": "boolean",
   "heldRequestEnabled": "boolean",
   "marketingAgreedAt": "string(date-time)",
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean",
-  "sharedChallengeEnabled": "boolean"
+  "sharedChallengeEnabled": "boolean",
+  "teamEnabled": "boolean"
 }
 ```
 
@@ -6097,28 +5885,28 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 요청 본문:
 ```json
 {
-  "connectedSourceEnabled": "boolean",
   "eventReminderEnabled": "boolean",
   "heldRequestEnabled": "boolean",
   "marketingEnabled": "boolean",
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean",
-  "sharedChallengeEnabled": "boolean"
+  "sharedChallengeEnabled": "boolean",
+  "teamEnabled": "boolean"
 }
 ```
 
 응답 200 (변경 성공):
 ```json
 {
-  "connectedSourceEnabled": "boolean",
   "eventReminderEnabled": "boolean",
   "heldRequestEnabled": "boolean",
   "marketingAgreedAt": "string(date-time)",
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean",
-  "sharedChallengeEnabled": "boolean"
+  "sharedChallengeEnabled": "boolean",
+  "teamEnabled": "boolean"
 }
 ```
 
@@ -6137,11 +5925,13 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxInterpretationTextLength": "integer(int32)",
+    "maxMembersPerTeam": "integer(int32)",
     "maxMemoLength": "integer(int32)",
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
+    "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -6149,6 +5939,109 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "plan": "string",
   "purchasable": "boolean",
   "source": "string"
+}
+```
+
+## PUT /v1/me/profile-photo
+프로필 사진 넣기·바꾸기
+인증: 필요 (Bearer)
+
+POST /v1/assets/upload-url(type PROFILE_PHOTO)로 올린 사진의 objectKey를 내 프로필 사진으로 둔다. PROFILE_PHOTO는 공개 버킷(public/<userId>/…)에 올라가고 주소는 만료가 없다. 앱은 정사각형 512×512 JPEG로 줄여 올린다. 바꾸면 옛 사진은 서버에서 지운다(사진은 하나만 둔다). 지금 쓰는 사진을 다시 보내면 아무것도 바뀌지 않는다. 사진은 로그인한 누구나 본다 — 멤버·참여자·함께하는 사람 줄의 photoUrl. 응답은 GET /v1/me와 같다.
+
+요청 본문:
+```json
+{
+  "objectKey": "string"
+}
+```
+
+응답 200 (바꿈):
+```json
+{
+  "email": "string",
+  "id": "string(uuid)",
+  "nickname": "string",
+  "profilePhotoUrl": "string",
+  "provider": "GOOGLE | APPLE | KAKAO",
+  "timezone": "string"
+}
+```
+응답 404 (내가 올린 프로필 사진(PROFILE_PHOTO)이 아니거나 없는 objectKey):
+```json
+{
+  "email": "string",
+  "id": "string(uuid)",
+  "nickname": "string",
+  "profilePhotoUrl": "string",
+  "provider": "GOOGLE | APPLE | KAKAO",
+  "timezone": "string"
+}
+```
+
+## DELETE /v1/me/profile-photo
+프로필 사진 지우기
+인증: 필요 (Bearer)
+
+내 프로필 사진을 빼고 그 사진을 서버에서 지운다. 사진이 없어도 204다.
+
+응답 204: 지움
+
+## POST /v1/me/schedule-conflicts
+겹치는 내 일정
+인증: 필요 (Bearer)
+
+보낸 시간에 겹치는 내 일정(내가 만든 것 + 공유받아 함께하는 것 + 참여 중인 모임 일정)의 회차를 시작 순으로 돌려준다. 시간만 보내므로 만들기 화면(아직 없는 일정)·다시 묻기(바뀐 시간)·요청 상세가 모두 이것을 쓴다. 빼는 것: excludeScheduleId(확인하는 그 일정 자신)·할 일(성격 TODO)·취소된 일정·숨긴 모임 일정·내가 빠진 모임 일정 회차·지운 회차. 공휴일은 일정이 아니라 없다. 겹침은 반열린 구간이라 끝 = 시작은 겹치지 않는다. 하루 종일 일정은 그 일정 시간대의 날 전부로 재고 allDay=true로 나간다. 길이 없는 일정(시각 하나)은 그 순간이 안에 있으면 겹치고 overlapMinutes는 0이다. 반복(recurrence)이면 지금(시작이 더 늦으면 시작)부터 반복 끝과 앞으로 92일(회차 조회 /v1/schedules/occurrences의 상한과 같은 설정) 중 이른 때까지의 회차 전부와 견준다. 반복하지 않으면 그 시간 하나(92일보다 뒤여도)다. 내 일정 한 회차는 한 번만 든다 — at은 처음 겹친 회차의 날(사용자 시간대), overlapMinutes는 그 회차와 겹친 분. checkedUntil은 실제로 확인한 끝이다. 50개까지, 넘으면 truncated=true. 날은 사용자 프로필 시간대에서 센다. timezone이 없으면 프로필 시간대로 종일을 잰다.
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "endAt": "string(date-time)",
+  "excludeScheduleId": "string(uuid)",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string"
+}
+```
+
+응답 200 (확인 성공(없으면 conflicts가 빈 배열)):
+```json
+{
+  "checkedUntil": "string(date-time)",
+  "conflicts": [
+    {
+      "allDay": "...",
+      "at": "...",
+      "endAt": "...",
+      "overlapMinutes": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "truncated": "boolean"
+}
+```
+응답 400 (startAt 없음 · 종일이 아닌데 endAt 없음 · endAt이 startAt보다 앞섬 · recurrenceEndAt이 startAt보다 앞섬 · 반복하지 않는데 recurrenceEndAt · WEEKLY가 아닌데 recurrenceWeekdays · 요일이 1~7 밖 · timezone이 틀림):
+```json
+{
+  "checkedUntil": "string(date-time)",
+  "conflicts": [
+    {
+      "allDay": "...",
+      "at": "...",
+      "endAt": "...",
+      "overlapMinutes": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "truncated": "boolean"
 }
 ```
 
@@ -6244,6 +6137,55 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 }
 ```
 
+## GET /v1/me/team-requests
+내가 답할 것
+인증: 필요 (Bearer)
+
+기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 멤버인 모임만). 일정이 이른 차례. count가 함께 탭·예정 탭 띠의 수다. 줄마다 conflicts{count, first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙)가 실린다 — 참여 요청은 그 일정 전부(반복이면 앞으로 92일까지의 회차), 다시 묻기는 바뀐 지금 시간(회차 하나에 대한 것이면 그 회차). timePolls는 내가 아직 고르지 않은 모으는 중 시간 투표(진행 중이고 내가 멤버인 모임만, 마감이 이른 차례) {pollId, title, categoryType, unit, firstDay, lastDay, timezone, deadlineAt, askedAt, team{id,name,color}, creatorId, creatorName}다. count는 items와 timePolls를 함께 센 수다. count 0은 확인했고 없다는 뜻이다.
+
+응답 200 (조회 성공):
+```json
+{
+  "count": "integer(int32)",
+  "items": [
+    {
+      "allDay": "...",
+      "categoryType": "...",
+      "conflicts": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "endAt": "...",
+      "handedOver": "...",
+      "kind": "...",
+      "occurrenceDate": "...",
+      "recurrence": "...",
+      "requestedAt": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ],
+  "timePolls": [
+    {
+      "askedAt": "...",
+      "categoryType": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "deadlineAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "pollId": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "unit": "..."
+    }
+  ]
+}
+```
+
 ## PATCH /v1/me/timezone
 시간대 변경
 인증: 필요 (Bearer)
@@ -6263,6 +6205,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -6273,6 +6216,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -6831,6 +6775,10 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
     "sourceAssets": [
       "..."
     ],
@@ -6855,6 +6803,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "targetScheduleIds": [
       "string(uuid)"
     ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
@@ -6938,6 +6891,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -6988,6 +6942,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7038,6 +6993,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7088,6 +7044,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7187,6 +7144,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7237,6 +7195,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7287,6 +7246,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7337,6 +7297,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7387,6 +7348,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -7474,6 +7436,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -7529,6 +7495,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -7617,6 +7588,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -7672,6 +7647,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -7760,6 +7740,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -7815,6 +7799,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -7926,6 +7915,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -7981,6 +7974,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -8069,6 +8067,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -8124,6 +8126,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -8212,6 +8219,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
+  "source": {
+    "providerKey": "string",
+    "roomName": "string"
+  },
   "sourceAssets": [
     {
       "id": "...",
@@ -8267,6 +8278,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "targetScheduleIds": [
     "string(uuid)"
   ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
@@ -8332,6 +8348,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -8376,6 +8393,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -8420,6 +8438,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "startAt": "...",
       "status": "...",
       "steps": "...",
+      "team": "...",
       "timezone": "...",
       "title": "...",
       "version": "..."
@@ -8467,6 +8486,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "status": "...",
       "stepDone": "...",
       "stepTotal": "...",
+      "team": "...",
       "title": "..."
     }
   ],
@@ -8561,7 +8581,8 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -8620,6 +8641,16 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -8655,7 +8686,8 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -8714,6 +8746,16 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -8784,6 +8826,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "status": "string",
     "stepDone": "integer(int32)",
     "stepTotal": "integer(int32)",
+    "team": {
+      "categoryType": "...",
+      "color": "...",
+      "handedOver": "...",
+      "id": "...",
+      "myPlace": "...",
+      "name": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "..."
+    },
     "title": "string"
   }
 ]
@@ -8842,6 +8894,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "status": "string",
     "stepDone": "integer(int32)",
     "stepTotal": "integer(int32)",
+    "team": {
+      "categoryType": "...",
+      "color": "...",
+      "handedOver": "...",
+      "id": "...",
+      "myPlace": "...",
+      "name": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "..."
+    },
     "title": "string"
   }
 ]
@@ -8888,6 +8950,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "status": "...",
       "stepDone": "...",
       "stepTotal": "...",
+      "team": "...",
       "title": "..."
     }
   ],
@@ -8951,6 +9014,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "status": "string",
     "stepDone": "integer(int32)",
     "stepTotal": "integer(int32)",
+    "team": {
+      "categoryType": "...",
+      "color": "...",
+      "handedOver": "...",
+      "id": "...",
+      "myPlace": "...",
+      "name": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "..."
+    },
     "title": "string"
   }
 ]
@@ -9001,6 +9074,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "status": "string",
     "stepDone": "integer(int32)",
     "stepTotal": "integer(int32)",
+    "team": {
+      "categoryType": "...",
+      "color": "...",
+      "handedOver": "...",
+      "id": "...",
+      "myPlace": "...",
+      "name": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "..."
+    },
     "title": "string"
   }
 ]
@@ -9048,6 +9131,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "status": "...",
       "stepDone": "...",
       "stepTotal": "...",
+      "team": "...",
       "title": "..."
     }
   ],
@@ -9084,6 +9168,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "status": "...",
       "stepDone": "...",
       "stepTotal": "...",
+      "team": "...",
       "title": "..."
     }
   ],
@@ -9133,7 +9218,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9192,6 +9278,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9227,7 +9323,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9286,6 +9383,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9365,7 +9472,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9424,6 +9532,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9459,7 +9577,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9518,6 +9637,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9553,7 +9682,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9612,6 +9742,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9647,7 +9787,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9706,6 +9847,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -9741,7 +9892,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "location": "string",
   "milestoneDays": [
@@ -9800,6 +9952,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "title": "..."
     }
   ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "..."
+  },
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
@@ -10446,6 +10608,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10499,6 +10662,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10557,6 +10721,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10610,6 +10775,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10668,6 +10834,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10721,6 +10888,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10779,6 +10947,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10832,6 +11001,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10890,6 +11060,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -10943,6 +11114,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -11001,6 +11173,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -11054,6 +11227,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "steps": [
       "..."
     ],
+    "team": "...",
     "timezone": "string",
     "title": "string",
     "version": "integer(int64)"
@@ -11278,7 +11452,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "url": "string"
 }
 ```
-응답 409 (외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY)):
+응답 409 (외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY) · 모임 일정 (code TEAM_SCHEDULE_NOT_SHAREABLE)):
 ```json
 {
   "createdAt": "string(date-time)",
@@ -11476,6 +11650,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
       "joinedViaLabel": "...",
       "me": "...",
       "name": "...",
+      "photoUrl": "...",
       "role": "...",
       "userId": "..."
     }
@@ -11518,6 +11693,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
       "joinedViaLabel": "...",
       "me": "...",
       "name": "...",
+      "photoUrl": "...",
       "role": "...",
       "userId": "..."
     }
@@ -11537,6 +11713,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 응답 204: 멈췄다
 응답 403: 소유자가 아님 (code SCHEDULE_OWNER_ONLY)
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
+응답 409: 모임 일정 — 참여자가 모두 빠진다 (code TEAM_SCHEDULE_NOT_SHAREABLE)
 
 ## PUT /v1/schedules/{id}/steps
 단계 목록 바꾸기
@@ -11631,6 +11808,466 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 응답 204: 바꿨다
 응답 404: 그 일정에 그런 단계가 없음, 또는 occurrenceDate가 회차가 아님 (code OCCURRENCE_NOT_FOUND)
 
+## PUT /v1/schedules/{id}/team/answer
+참여 요청에 답하기
+인증: 필요 (Bearer)
+
+answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DECLINE(못 가요). 못 간다고 했거나 답 없이 닫힌 요청에도 JOIN할 수 있다(참여로 바꾸기). 같은 답을 다시 보내도 성공. 답한 뒤의 myPlace를 돌려준다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "answer": "JOIN | DECLINE"
+}
+```
+
+응답 200 (답했다):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 403 (끝난 모임의 일정 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (요청을 받은 자리가 아님 (code TEAM_SCHEDULE_ANSWER_NOT_ALLOWED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+
+## GET /v1/schedules/{id}/team/applications
+기다리는 참여 신청
+인증: 필요 (Bearer)
+
+일정 주인만. 신청한 차례로 [{userId, name, at(신청한 때)}].
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "at": "string(date-time)",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 403 (주인이 아님 (code SCHEDULE_OWNER_ONLY)):
+```json
+[
+  {
+    "at": "string(date-time)",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+[
+  {
+    "at": "string(date-time)",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+
+## POST /v1/schedules/{id}/team/applications/{userId}/accept
+참여 신청 받기
+인증: 필요 (Bearer)
+
+일정 주인만. 신청자가 편집 자리로 캘린더에 들어간다. 이미 받았으면 그대로 성공.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `userId` (path, 필수): string(uuid)
+
+응답 204: 받았다
+응답 403: 주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)
+응답 404: 모임 일정이 아니거나 보이지 않음 · 그 사람의 기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLICATION_NOT_FOUND)
+
+## POST /v1/schedules/{id}/team/applications/{userId}/decline
+참여 신청 거절
+인증: 필요 (Bearer)
+
+일정 주인만. 거절된 사람은 다시 신청하지 못한다. 이미 거절했으면 그대로 성공.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `userId` (path, 필수): string(uuid)
+
+응답 204: 거절했다
+응답 403: 주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)
+응답 404: 모임 일정이 아니거나 보이지 않음 · 그 사람의 기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLICATION_NOT_FOUND)
+
+## POST /v1/schedules/{id}/team/apply
+참여 신청
+인증: 필요 (Bearer)
+
+myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취소했거나 나갔거나 닫힌 신청은 다시 낸다. 지난 일정에는 신청하지 못한다. 이미 신청했으면 그대로 성공.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (신청했다(myPlace=APPLIED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 403 (끝난 모임의 일정 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (신청할 수 없음 — 거절된 적 있음·신청 안 받음·요청 받음·이미 참여·기념일·지난 일정 (code TEAM_SCHEDULE_APPLY_NOT_ALLOWED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+
+## DELETE /v1/schedules/{id}/team/apply
+참여 신청 취소
+인증: 필요 (Bearer)
+
+기다리는 신청을 취소한다. 이미 취소했으면 그대로 성공. 취소한 뒤의 myPlace를 돌려준다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (취소했다):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLY_NOT_ALLOWED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+
+## PUT /v1/schedules/{id}/team/category-type
+모임 일정의 성격 바꾸기
+인증: 필요 (Bearer)
+
+일정 주인만. 정리 규칙은 개인 종류의 성격 바꾸기와 같다 — 할 일에서 나가면 하위 작업을 메모로 옮기고, 반복을 새 성격에 맞추고(할 일·여정은 반복 없음, recurrence를 주면 챌린지는 그 반복), 여정이면 하루 종일로 접는다. 완료·체크 기록은 지우지 않는다(챌린지로 오가면 체크 방식만 바뀐다). 기념일과 다른 성격 사이는 409.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "categoryType": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY"
+}
+```
+
+응답 204: 바꿨다
+응답 403: 주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)
+응답 404: 모임 일정이 아니거나 보이지 않음
+응답 409: 기념일과 다른 성격 사이 (code TEAM_SCHEDULE_TYPE_CHANGE_NOT_ALLOWED)
+
+## PUT /v1/schedules/{id}/team/dismissal
+관심 없음
+인증: 필요 (Bearer)
+
+myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 빼 "관심 없는 일정"으로 모은다(목록의 dismissed=true). 자리는 그대로 CAN_APPLY라 그대로 신청할 수 있고, 신청하면 풀린다. 모임을 떠나면 지워지고 일정 시간이 바뀌어도 그대로다. 만든 사람에게 알리지 않고 배지도 바뀌지 않는다. 이미 두었으면 그대로 성공.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 두었다
+응답 404: 모임 일정이 아니거나 보이지 않음
+응답 409: 신청할 수 있는 자리가 아님 — 요청 받음·신청함·참여 중·거절됨·만든 사람·기념일 (code TEAM_SCHEDULE_DISMISS_NOT_ALLOWED)
+
+## DELETE /v1/schedules/{id}/team/dismissal
+관심 없음 풀기
+인증: 필요 (Bearer)
+
+다시 보기·되돌리기. 내 관심 없음을 지운다. 두지 않았어도 204.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 풀었다
+
+## PUT /v1/schedules/{id}/team/reconfirm
+다시 묻기에 답하기
+인증: 필요 (Bearer)
+
+날짜·시간이 바뀌어 다시 물은 것(team.reconfirm)에 답한다. occurrenceDate를 비우면 계열 전체, 있으면 그 회차의 것이다. JOIN — 참여로 남는다. DECLINE — 계열이면 일정에서 빠지고(나가기와 같다. 남은 요청·신청·회차 다시 묻기는 취소되고 신청 받는 일정이면 다시 신청할 수 있다), 회차면 그 회차만 빠진다(그 회차는 나에게만 취소로 보이고 함께하는 챌린지의 그 회차 분모에서 빠진다). 답하지 않으면 그 시각이 지나 닫히고 참여로 남는다. 일정 주인에게는 다시 묻기가 없다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "answer": "JOIN | DECLINE",
+  "occurrenceDate": "string(date)"
+}
+```
+
+응답 200 (답했다 — 답한 뒤의 내 자리(빠져서 보이지 않게 됐으면 없음)와 남은 다시 묻기):
+```json
+{
+  "myPlace": "string",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "scheduleId": "string(uuid)"
+}
+```
+응답 403 (끝난 모임의 일정 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "myPlace": "string",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (기다리는 그 다시 묻기가 없음 — 이미 답함·닫힘·주인 (code TEAM_SCHEDULE_RECONFIRM_NOT_PENDING)):
+```json
+{
+  "myPlace": "string",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "scheduleId": "string(uuid)"
+}
+```
+
+## POST /v1/schedules/{id}/team/rejoin
+기념일을 내 캘린더에 다시 넣기
+인증: 필요 (Bearer)
+
+멤버 모두의 일정(ANNIVERSARY)을 스스로 뺀 멤버(myPlace=REMOVED)만. 편집 자리로 다시 들어간다. 이미 참여자면 그대로 성공. 뺀 사람은 모임에 다시 들어와도 저절로 넣지 않는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (넣었다(myPlace=PARTICIPANT)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 403 (끝난 모임의 일정 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (기념일이 아니거나 뺀 자리가 아님 (code TEAM_SCHEDULE_REJOIN_NOT_ALLOWED)):
+```json
+{
+  "myPlace": "string",
+  "scheduleId": "string(uuid)"
+}
+```
+
+## GET /v1/schedules/{id}/team/responses
+답 현황
+인증: 필요 (Bearer)
+
+일정 주인만(끝난 모임도). participants(함께하는 사람, 주인 제외)·pending(요청에 답 기다림)·declined(못 가요)·noResponse(일정이 시작할 때까지 답이 없어 닫힘).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "declined": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "noResponse": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "participants": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pending": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+응답 403 (주인이 아님 (code SCHEDULE_OWNER_ONLY)):
+```json
+{
+  "declined": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "noResponse": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "participants": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pending": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "declined": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "noResponse": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "participants": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pending": [
+    {
+      "at": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+
 ## POST /v1/share-links/accept
 초대 링크로 참여
 인증: 필요 (Bearer)
@@ -11709,7 +12346,8 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
     "used": "integer(int32)"
   },
   "sharedBy": {
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "startAt": "string(date-time)",
   "timezone": "string",
@@ -11735,7 +12373,8 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
     "used": "integer(int32)"
   },
   "sharedBy": {
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "startAt": "string(date-time)",
   "timezone": "string",
@@ -11761,11 +12400,3579 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
     "used": "integer(int32)"
   },
   "sharedBy": {
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string"
   },
   "startAt": "string(date-time)",
   "timezone": "string",
   "title": "string"
+}
+```
+
+## POST /v1/team-invites/join
+초대로 들어가기
+인증: 필요 (Bearer)
+
+token 또는 code 중 하나만. 모임이 AUTO면 바로 들어오고(JOINED), APPROVAL이면 가입 신청을 남긴다(REQUESTED, requestId). 이미 멤버이면 ALREADY_MEMBER, 신청 중이면 ALREADY_REQUESTED — 둘 다 200이고 아무것도 바뀌지 않는다. 마지막 자리에 여럿이 동시에 와도 한 명만 들어간다.
+
+요청 본문:
+```json
+{
+  "code": "string",
+  "token": "string"
+}
+```
+
+응답 200 (들어왔거나 신청했다):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 400 (token과 code를 둘 다 보냈거나 둘 다 비움):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 402 (내 모임 수가 한도 (code TEAM_LIMIT)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 403 (이 초대로는 들어갈 수 없음 (code TEAM_INVITE_DENIED)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (그런 토큰·코드가 없음 (code TEAM_INVITE_NOT_FOUND)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (멤버 자리가 다 참 (code TEAM_FULL)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 410 (초대가 꺼졌거나 기간 지남 (code TEAM_INVITE_GONE) · 끝났거나 삭제 대기인 모임 (code TEAM_ENDED)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 429 (코드를 너무 많이 틀림 (code TEAM_INVITE_CODE_ATTEMPTS)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+
+## POST /v1/team-invites/resolve
+초대 열기(미리보기)
+인증: 필요 (Bearer)
+
+token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아무것도 바꾸지 않는다. 들어갈 수 없어도 200이고 blockedReason으로 알린다 — INVITE_GONE(꺼졌거나 기간 지남) · TEAM_ENDED · DENIED(이 초대로는 못 들어옴) · TEAM_FULL · TEAM_LIMIT(내 모임 수). 이미 멤버이면 myState=MEMBER, 신청 중이면 PENDING. 틀린 코드는 사용자마다 10분에 10번까지 세고 넘으면 429(토큰은 세지 않는다).
+
+요청 본문:
+```json
+{
+  "code": "string",
+  "token": "string"
+}
+```
+
+응답 200 (미리보기):
+```json
+{
+  "blockedReason": "string",
+  "description": "string",
+  "endsAt": "string(date-time)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "memberCount": "integer(int32)",
+  "myState": "string",
+  "name": "string",
+  "ownerName": "string",
+  "ownerPhotoUrl": "string",
+  "teamId": "string(uuid)",
+  "upcomingCount": "integer(int32)"
+}
+```
+응답 400 (token과 code를 둘 다 보냈거나 둘 다 비움):
+```json
+{
+  "blockedReason": "string",
+  "description": "string",
+  "endsAt": "string(date-time)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "memberCount": "integer(int32)",
+  "myState": "string",
+  "name": "string",
+  "ownerName": "string",
+  "ownerPhotoUrl": "string",
+  "teamId": "string(uuid)",
+  "upcomingCount": "integer(int32)"
+}
+```
+응답 404 (그런 토큰·코드가 없음 — 새 초대로 바뀐 옛 토큰·코드도 (code TEAM_INVITE_NOT_FOUND)):
+```json
+{
+  "blockedReason": "string",
+  "description": "string",
+  "endsAt": "string(date-time)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "memberCount": "integer(int32)",
+  "myState": "string",
+  "name": "string",
+  "ownerName": "string",
+  "ownerPhotoUrl": "string",
+  "teamId": "string(uuid)",
+  "upcomingCount": "integer(int32)"
+}
+```
+응답 429 (코드를 너무 많이 틀림 (code TEAM_INVITE_CODE_ATTEMPTS)):
+```json
+{
+  "blockedReason": "string",
+  "description": "string",
+  "endsAt": "string(date-time)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "memberCount": "integer(int32)",
+  "myState": "string",
+  "name": "string",
+  "ownerName": "string",
+  "ownerPhotoUrl": "string",
+  "teamId": "string(uuid)",
+  "upcomingCount": "integer(int32)"
+}
+```
+
+## DELETE /v1/team-join-requests/{requestId}
+가입 신청 취소
+인증: 필요 (Bearer)
+
+신청한 본인만. 다시 신청할 수 있다.
+
+파라미터:
+- `requestId` (path, 필수): string(uuid)
+
+응답 204: 취소했다
+응답 404: 내 신청이 아님 (code TEAM_JOIN_REQUEST_NOT_FOUND)
+응답 409: 이미 정해진 신청 (code TEAM_JOIN_REQUEST_DECIDED)
+
+## GET /v1/teams
+내 모임 목록
+인증: 필요 (Bearer)
+
+내가 모임장·멤버인 모임(들어온 차례) + 내가 남긴 기다리는 가입 신청 + {maxTeams, used}. 삭제 대기 중인 모임은 모임장에게만 보이고 그 줄에 purgeAt(완전 삭제 시각)이 있다. used는 진행·끝난 모임과 진행 중인 모임에 남긴 신청을 센다. 줄마다 nextSchedule은 내 캘린더(내가 만들었거나 멤버인 일정, 기념일 포함)에 든 그 모임 일정 중 아직 끝나지 않은 가장 이른 회차다 — 진행 중인 회차도 들고, 반복은 회차 예외(옮김·지움)와 내가 빠진 회차를 따르며, 숨긴·취소한 일정은 빠진다. 지금부터 92일 안에 없으면 null. pendingApplicationCount는 내가 관리하는 그 모임 일정에 기다리는 참여 신청 수다(없으면 0). 둘 다 읽을 때 센다.
+
+응답 200 (조회 성공):
+```json
+{
+  "limits": {
+    "maxTeams": "integer(int32)",
+    "used": "integer(int32)"
+  },
+  "requests": [
+    {
+      "color": "...",
+      "createdAt": "...",
+      "description": "...",
+      "endsAt": "...",
+      "imageUrl": "...",
+      "imageUrlExpiresAt": "...",
+      "memberCount": "...",
+      "name": "...",
+      "ownerName": "...",
+      "ownerPhotoUrl": "...",
+      "requestId": "...",
+      "teamId": "...",
+      "upcomingCount": "..."
+    }
+  ],
+  "teams": [
+    {
+      "color": "...",
+      "endsAt": "...",
+      "id": "...",
+      "imageUrl": "...",
+      "imageUrlExpiresAt": "...",
+      "memberCount": "...",
+      "myRole": "...",
+      "name": "...",
+      "nextSchedule": "...",
+      "pendingApplicationCount": "...",
+      "pendingRequestCount": "...",
+      "purgeAt": "...",
+      "status": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/teams
+모임 만들기
+인증: 필요 (Bearer)
+
+만든 사람이 모임장이 되고 초대 하나(7일)를 바로 만든다. 이름은 앞뒤 공백을 떼고 20자, 설명은 100자까지(화면에 보이는 글자로 센다 — 👨‍👩‍👧·🇰🇷도 한 글자). 공백·보이지 않는 글자만인 이름은 빈 이름. color는 필수, #RRGGBB(대문자로 저장). visibility는 비우면 PRIVATE(지금은 저장만 한다), joinPolicy는 비우면 APPROVAL. endsAt·endPolicy는 함께 보내거나 함께 비운다. imageObjectKey는 POST /v1/assets/upload-url이 준 objectKey(내 사진만). 내 모임 수(신청 중 포함)가 한도면 402.
+
+요청 본문:
+```json
+{
+  "color": "string",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "imageObjectKey": "string",
+  "joinPolicy": "AUTO | APPROVAL",
+  "name": "string",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+응답 201 (만들었다. 모임 상세와 초대(url·code)):
+```json
+{
+  "invite": {
+    "code": "string",
+    "expiresAt": "string(date-time)",
+    "issuedAt": "string(date-time)",
+    "joinedCount": "integer(int32)",
+    "live": "boolean",
+    "seatsLeft": "integer(int32)",
+    "url": "string"
+  },
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 400 (칸이 규칙에 맞지 않음 (code TEAM_NAME_BLANK · TEAM_NAME_TOO_LONG · TEAM_DESCRIPTION_TOO_LONG · TEAM_COLOR_INVALID · TEAM_END_INCOMPLETE · TEAM_ENDS_IN_PAST)):
+```json
+{
+  "invite": {
+    "code": "string",
+    "expiresAt": "string(date-time)",
+    "issuedAt": "string(date-time)",
+    "joinedCount": "integer(int32)",
+    "live": "boolean",
+    "seatsLeft": "integer(int32)",
+    "url": "string"
+  },
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 402 (내 모임 수가 한도 (code TEAM_LIMIT)):
+```json
+{
+  "invite": {
+    "code": "string",
+    "expiresAt": "string(date-time)",
+    "issuedAt": "string(date-time)",
+    "joinedCount": "integer(int32)",
+    "live": "boolean",
+    "seatsLeft": "integer(int32)",
+    "url": "string"
+  },
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 404 (내 사진이 아니거나 없는 objectKey):
+```json
+{
+  "invite": {
+    "code": "string",
+    "expiresAt": "string(date-time)",
+    "issuedAt": "string(date-time)",
+    "joinedCount": "integer(int32)",
+    "live": "boolean",
+    "seatsLeft": "integer(int32)",
+    "url": "string"
+  },
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+
+## GET /v1/teams/{id}
+모임 상세
+인증: 필요 (Bearer)
+
+멤버이면 누구나. 삭제 대기 중인 모임은 모임장만. pendingRequestCount는 모임장에게만 있다. imageUrl은 서버가 만든 만료 주소다(imageUrlExpiresAt까지). nextSchedule·pendingApplicationCount는 목록 줄과 같은 규칙으로 센다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+## PATCH /v1/teams/{id}
+모임 고치기
+인증: 필요 (Bearer)
+
+모임장만. version 필수. 비운 칸은 그대로 — 설명은 빈 글로, 사진·끝나는 날은 clearImage·clearEnd로 지운다. 끝나는 날을 앞으로 일정보다 앞당길 수 없다. joinPolicy를 APPROVAL에서 AUTO로 바꾸며 acceptPendingRequests=true면 기다리던 신청을 신청한 차례로 자리가 되는 만큼 받는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "acceptPendingRequests": "boolean",
+  "clearEnd": "boolean",
+  "clearImage": "boolean",
+  "color": "string",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "imageObjectKey": "string",
+  "joinPolicy": "AUTO | APPROVAL",
+  "name": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+응답 200 (고친 모임):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 400 (칸이 규칙에 맞지 않음 (code TEAM_* — 만들기와 같다)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 403 (모임장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 내 사진이 아님):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 409 (그 사이 바뀜 (code TEAM_CHANGED) · 끝나는 날이 앞으로 일정보다 앞 (code TEAM_ENDS_BEFORE_SCHEDULES, details[{latestScheduleEnd, endless}] — 끝없는 반복이면 latestScheduleEnd 없이 endless=true)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 410 (끝났거나 삭제 대기인 모임 (code TEAM_ENDED)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+## DELETE /v1/teams/{id}
+모임 삭제
+인증: 필요 (Bearer)
+
+모임장만. 바로 지우지 않고 삭제 대기(PENDING_DELETE)로 보낸다 — purgeAt(7일 뒤)까지 되살릴 수 있다. 기다리던 가입 신청은 거절로 닫힌다. 앞으로 일정이 있으면 409.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (삭제 대기가 된 모임(purgeAt 포함)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 403 (모임장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 409 (앞으로 일정이 있음 (code TEAM_HAS_UPCOMING_SCHEDULES, details[{scheduleId, title, startAt, creatorId, mine}])):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 410 (이미 삭제 대기 (code TEAM_ENDED)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "nextSchedule": {
+    "allDay": "boolean",
+    "categoryType": "string",
+    "endAt": "string(date-time)",
+    "scheduleId": "string(uuid)",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "pendingApplicationCount": "integer(int32)",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+## GET /v1/teams/{id}/invite
+초대 보기
+인증: 필요 (Bearer)
+
+모임장만. 모임마다 초대는 하나, 기간은 7일 고정이다. 꺼졌거나 기간이 지났거나 진행 중인 모임이 아니면 live=false이고 url·code가 비어 있다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 403 (모임장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+
+## POST /v1/teams/{id}/invite
+새 초대 만들기
+인증: 필요 (Bearer)
+
+모임장만. 같은 자리에서 토큰·코드를 새로 뽑고 기간을 다시 7일로 둔다 — 이전 링크·QR·코드는 그 순간 쓸 수 없다(열면 404). 꺼져 있던 초대도 이것으로 다시 켠다. 지금 초대로 못 들어오던 사람(내보내짐·거절됨)도 새 초대로는 들어올 수 있다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (새 초대):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 403 (모임장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 410 (진행 중인 모임이 아님 (code TEAM_ENDED)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+
+## DELETE /v1/teams/{id}/invite
+초대 끄기
+인증: 필요 (Bearer)
+
+모임장만. 이미 꺼졌어도 204다. 이미 들어온 사람은 그대로다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 껐다
+응답 403: 모임장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)
+
+## GET /v1/teams/{id}/join-requests
+가입 신청 목록
+인증: 필요 (Bearer)
+
+모임장만. 기다리는 신청, 신청한 차례.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "createdAt": "string(date-time)",
+    "name": "string",
+    "photoUrl": "string",
+    "requestId": "string(uuid)",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 403 (모임장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+[
+  {
+    "createdAt": "string(date-time)",
+    "name": "string",
+    "photoUrl": "string",
+    "requestId": "string(uuid)",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+[
+  {
+    "createdAt": "string(date-time)",
+    "name": "string",
+    "photoUrl": "string",
+    "requestId": "string(uuid)",
+    "userId": "string(uuid)"
+  }
+]
+```
+
+## POST /v1/teams/{id}/join-requests/{requestId}/accept
+가입 신청 받기
+인증: 필요 (Bearer)
+
+모임장만. 신청한 사람이 멤버이 된다. 자리가 다 찼으면 409이고 신청은 기다리는 채로 남는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `requestId` (path, 필수): string(uuid)
+
+응답 204: 받았다
+응답 403: 모임장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 이 모임에 그 신청이 없음 (code TEAM_JOIN_REQUEST_NOT_FOUND)
+응답 409: 멤버 자리가 다 참 (code TEAM_FULL) · 이미 정해진 신청 (code TEAM_JOIN_REQUEST_DECIDED)
+응답 410: 진행 중인 모임이 아님 (code TEAM_ENDED)
+
+## POST /v1/teams/{id}/join-requests/{requestId}/decline
+가입 신청 거절
+인증: 필요 (Bearer)
+
+모임장만. 신청한 사람은 지금 초대로는 다시 들어올 수 없다(모임장이 새 초대를 만들면 그것으로는 들어올 수 있다).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `requestId` (path, 필수): string(uuid)
+
+응답 204: 거절했다
+응답 403: 모임장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 이 모임에 그 신청이 없음 (code TEAM_JOIN_REQUEST_NOT_FOUND)
+응답 409: 이미 정해진 신청 (code TEAM_JOIN_REQUEST_DECIDED)
+
+## POST /v1/teams/{id}/leave
+모임 나가기
+인증: 필요 (Bearer)
+
+멤버은 내가 만든 앞으로 일정마다 새 관리자를 managers로 고른다(고를 일정이 없으면 본문 없이). 빠졌거나 후보가 아니면 409 + 고를 일정·후보. 후보는 그 일정의 참여자다 — 참여자가 없는 앞으로 일정은 고를 것이 없어 나가면 지워지고, 지난 일정은 가장 먼저 참여한 사람에게 넘어간다(없으면 지워진다). 고른 사람에게는 "관리자가 됐어요" 알림이 간다. 멤버이 남은 모임장은 나갈 수 없다(모임장을 넘기거나 삭제). 혼자 남은 모임장이 나가면 삭제와 같다 (teamDeleted=true, 7일 안에 되살릴 수 있다).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "managers": [
+    {
+      "scheduleId": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+
+응답 200 (나갔다):
+```json
+{
+  "teamDeleted": "boolean"
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "teamDeleted": "boolean"
+}
+```
+응답 409 (멤버이 남은 모임장 (code TEAM_OWNER_CANNOT_LEAVE) · 관리자를 골라야 함 (code TEAM_MANAGER_REQUIRED, details[{scheduleId, title, startAt, candidates}])):
+```json
+{
+  "teamDeleted": "boolean"
+}
+```
+응답 410 (이미 삭제 대기인 모임의 모임장 (code TEAM_ENDED)):
+```json
+{
+  "teamDeleted": "boolean"
+}
+```
+
+## GET /v1/teams/{id}/leave-preview
+모임 나가기 미리 보기
+인증: 필요 (Bearer)
+
+나가기 전 화면(D7·D7c)이 쓴다. 바꾸지 않는다. 멤버이면 내 캘린더에서 사라질 이 모임 일정 수(지난 것 포함), 관리자를 골라야 하는 내 앞으로 일정과 후보(그 일정의 참여자, 이름 포함), 함께하는 사람이 없어 나가면 지워질 내 앞으로 일정, 가장 먼저 참여한 사람에게 저절로 넘어갈 내 지난 일정 수를 준다. 혼자 남은 모임장은 loneOwner=true(나가면 삭제와 같다). 보여 준 뒤 바뀐 것은 나가기의 409 TEAM_MANAGER_REQUIRED가 막는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (나가면 생길 일):
+```json
+{
+  "autoHandedOver": "integer(int32)",
+  "deletedOnLeave": [
+    {
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "loneOwner": "boolean",
+  "needsManager": [
+    {
+      "candidates": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "schedulesLeavingCalendar": "integer(int32)"
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "autoHandedOver": "integer(int32)",
+  "deletedOnLeave": [
+    {
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "loneOwner": "boolean",
+  "needsManager": [
+    {
+      "candidates": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "schedulesLeavingCalendar": "integer(int32)"
+}
+```
+응답 409 (멤버이 남은 모임장 (code TEAM_OWNER_CANNOT_LEAVE)):
+```json
+{
+  "autoHandedOver": "integer(int32)",
+  "deletedOnLeave": [
+    {
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "loneOwner": "boolean",
+  "needsManager": [
+    {
+      "candidates": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "schedulesLeavingCalendar": "integer(int32)"
+}
+```
+응답 410 (이미 삭제 대기인 모임의 모임장 (code TEAM_ENDED)):
+```json
+{
+  "autoHandedOver": "integer(int32)",
+  "deletedOnLeave": [
+    {
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "loneOwner": "boolean",
+  "needsManager": [
+    {
+      "candidates": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "schedulesLeavingCalendar": "integer(int32)"
+}
+```
+
+## GET /v1/teams/{id}/members
+멤버 목록
+인증: 필요 (Bearer)
+
+멤버이면 누구나. 모임장 먼저, 그다음 들어온 차례. 탈퇴·익명화된 사람은 name이 비어 있다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "isMe": "boolean",
+    "joinedAt": "string(date-time)",
+    "name": "string",
+    "photoUrl": "string",
+    "role": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+[
+  {
+    "isMe": "boolean",
+    "joinedAt": "string(date-time)",
+    "name": "string",
+    "photoUrl": "string",
+    "role": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+
+## DELETE /v1/teams/{id}/members/{userId}
+멤버 내보내기
+인증: 필요 (Bearer)
+
+모임장만. 그 사람이 만든 일정은 일정마다 가장 먼저 참여한 사람에게 넘어가고, 그 사람은 지금 초대로는 다시 들어올 수 없다(모임장이 새 초대를 만들면 그것으로는 들어올 수 있다).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `userId` (path, 필수): string(uuid)
+
+응답 204: 내보냈다
+응답 400: 모임장 자신을 고름 (code TEAM_TARGET_IS_OWNER)
+응답 403: 모임장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 그 사람이 멤버이 아님 (code TEAM_MEMBER_NOT_FOUND)
+응답 410: 삭제 대기인 모임 (code TEAM_ENDED)
+
+## PUT /v1/teams/{id}/owner
+모임장 넘기기
+인증: 필요 (Bearer)
+
+모임장만. 두 사람의 자리를 한 번에 바꾼다 — 나는 멤버이 된다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "userId": "string(uuid)"
+}
+```
+
+응답 204: 넘겼다
+응답 400: 나 자신에게 넘김 (code TEAM_TARGET_IS_OWNER)
+응답 403: 모임장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 넘겨받을 사람이 멤버이 아님 (code TEAM_MEMBER_NOT_FOUND)
+응답 410: 삭제 대기인 모임 (code TEAM_ENDED)
+
+## POST /v1/teams/{id}/restore
+모임 되살리기
+인증: 필요 (Bearer)
+
+모임장만. 삭제 대기에서 7일 안이면 직전 상태(진행 또는 끝남)로 되돌린다. 그 사이 모임 수가 한도가 된 멤버은 빼고 되살린다(excludedMembers) — 초대로 다시 들어올 수 있다. 모임장 본인이 한도면 402.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (되살린 모임과 돌아오지 못한 멤버):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 402 (모임장의 모임 수가 한도 (code TEAM_LIMIT)):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 403 (모임장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 409 (삭제 대기가 아니거나 7일이 지남 (code TEAM_NOT_RESTORABLE)):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "nextSchedule": "...",
+    "pendingApplicationCount": "integer(int32)",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+
+## GET /v1/teams/{teamId}/integrations
+이 모임의 연동
+인증: 필요 (Bearer)
+
+멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "connections": [
+    {
+      "accountLabel": "...",
+      "connectedAt": "...",
+      "connectedBy": "...",
+      "id": "...",
+      "paused": "...",
+      "providerKey": "...",
+      "rooms": "...",
+      "status": "..."
+    }
+  ],
+  "ownerName": "string",
+  "paused": "boolean"
+}
+```
+응답 404 (보이지 않는 모임. code=TEAM_NOT_FOUND):
+```json
+{
+  "connections": [
+    {
+      "accountLabel": "...",
+      "connectedAt": "...",
+      "connectedBy": "...",
+      "id": "...",
+      "paused": "...",
+      "providerKey": "...",
+      "rooms": "...",
+      "status": "..."
+    }
+  ],
+  "ownerName": "string",
+  "paused": "boolean"
+}
+```
+
+## DELETE /v1/teams/{teamId}/integrations/{id}
+연동 해제
+인증: 필요 (Bearer)
+
+모임장만. 제공자 쪽 구독을 풀고 토큰을 폐기한 뒤 연동을 지운다(고른 방·받은 메시지 포함). 폐기가 실패해도 삭제는 진행한다. 이미 만들어진 모임 일정과 올라온 AI가 찾은 일정은 남는다. 해제하면 연동 수에서 빠진다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 204: 해제 성공
+응답 403: 모임장이 아니다. code=TEAM_OWNER_ONLY
+응답 404: 보이지 않는 모임이거나 이 모임의 연동이 아니다
+
+## POST /v1/teams/{teamId}/integrations/{id}/refresh
+액세스 토큰 갱신
+인증: 필요 (Bearer)
+
+모임장만. 리프레시 토큰이 거절되면 NEEDS_RECONSENT로 남기고 409를 준다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 200 (갱신 성공 또는 이미 신선함):
+```json
+{
+  "accountLabel": "string",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
+```json
+{
+  "accountLabel": "string",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
+```json
+{
+  "accountLabel": "string",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 409 (다시 연결해야 한다):
+```json
+{
+  "accountLabel": "string",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 502 (제공자와 통신하지 못했다):
+```json
+{
+  "accountLabel": "string",
+  "connectedAt": "string(date-time)",
+  "connectedBy": {
+    "name": "string",
+    "userId": "string(uuid)"
+  },
+  "id": "string(uuid)",
+  "paused": "boolean",
+  "providerKey": "string",
+  "rooms": [
+    {
+      "externalRoomId": "...",
+      "name": "..."
+    }
+  ],
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+
+## GET /v1/teams/{teamId}/integrations/{id}/rooms
+고른 대화방
+인증: 필요 (Bearer)
+
+멤버 누구나. 우리 저장소만 읽는다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+
+## PUT /v1/teams/{teamId}/integrations/{id}/rooms
+대화방 선택 저장
+인증: 필요 (Bearer)
+
+모임장만. 고른 방 전체를 받아 통째로 갈아 끼운다. 빈 배열은 아무것도 고르지 않았다는 뜻이다(구독도 지운다). 이름은 제공자 목록에서 가져오고 제공자가 주지 않은 id는 무시한다. 연동 하나가 고를 수 있는 방 수는 연동한 사람의 요금제다(무료 2개). 넘으면 제공자에게 묻기 전에 402로 막는다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "externalRoomIds": [
+    "string"
+  ]
+}
+```
+
+응답 200 (저장 성공):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 402 (고를 수 있는 방 수를 넘었다. code=INTEGRATION_ROOM_LIMIT):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 502 (제공자가 목록을 주지 못했다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+
+## GET /v1/teams/{teamId}/integrations/{id}/rooms/available
+연동 계정이 참여 중인 대화방 전체
+인증: 필요 (Bearer)
+
+모임장만. 제공자에게 물어 온다. 이미 고른 방은 selected로 표시된다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 404 (보이지 않는 모임이거나 이 모임의 연동이 아니다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 502 (제공자와 통신하지 못했다):
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+
+## POST /v1/teams/{teamId}/integrations/{providerKey}/authorization
+모임에 붙일 연동의 OAuth 인증 시작
+인증: 필요 (Bearer)
+
+모임장만, 진행 중인 모임에만. 서버가 state를 만들어 사용자·모임과 함께 저장하고 authorize URL을 준다. 콜백은 GET /v1/integrations/{providerKey}/callback 그대로이고 성공하면 앱 복귀 주소에 connectionId·teamId가 실린다. 연동 수는 내가 모임장인 모임들을 합쳐 센다(무료 2개). 넘으면 인가 창을 열기 전에 402로 막는다. 이 모임에 이 제공자의 재동의가 필요한 연동이 있으면 재연결일 수 있어 통과시키고 판정을 콜백에 맡긴다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `providerKey` (path, 필수): string
+
+응답 200 (시작 성공):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 400 (메신저가 아닌 provider):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 402 (연동 수를 채웠다. code=INTEGRATION_LIMIT):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 403 (모임장이 아니다. code=TEAM_OWNER_ONLY):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 404 (보이지 않는 모임(TEAM_NOT_FOUND) 또는 카탈로그에 없는 provider):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 409 (아직 연결할 수 없는 provider):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 410 (진행 중이 아닌 모임. code=TEAM_ENDED):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+
+## GET /v1/teams/{teamId}/proposals
+AI가 찾은 일정
+인증: 필요 (Bearer)
+
+멤버 누구나 본다. 진행 중인 모임의 확인을 기다리는 모임 제안, 새것부터. 끝난 모임·삭제 대기 모임은 빈 목록이다. 줄은 AI 탭 제안과 같은 모양이고 team(모임 꼬리표)·source(메신저·방 이름)가 차 있다. 모임 제안은 새 일정(CREATE)만 있다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "blockedMatch": {
+      "kind": "...",
+      "provider": "...",
+      "title": "..."
+    },
+    "categoryNotFound": "string",
+    "changeUnclearReason": "END_BEFORE_START | SERIES_DATE_FIXED | OCCURRENCE_COLLIDES | ANNIVERSARY_TIME | MULTI_DAY_ALL_DAY_TIME | NO_TIME_GIVEN",
+    "confidence": "number(double)",
+    "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
+    "groupId": "string(uuid)",
+    "hint": "string",
+    "id": "string(uuid)",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
+    "originalMessage": "string",
+    "proposedSchedule": {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "courseStops": "...",
+      "courseTruncated": "...",
+      "date": "...",
+      "dateShiftDays": "...",
+      "description": "...",
+      "endAt": "...",
+      "kind": "...",
+      "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timeOfDay": "...",
+      "timeShiftMinutes": "...",
+      "title": "..."
+    },
+    "proposedSteps": [
+      "string"
+    ],
+    "recommendedCategoryId": "string(uuid)",
+    "remainingCount": "integer(int32)",
+    "requestId": "string(uuid)",
+    "retryable": "boolean",
+    "revertedAt": "string(date-time)",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
+    "scheduleId": "string(uuid)",
+    "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
+    "sourceAssets": [
+      "..."
+    ],
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
+    "stepEdits": {
+      "checks": "...",
+      "removals": "...",
+      "renames": "...",
+      "unchecks": "..."
+    },
+    "stepRoom": "integer(int32)",
+    "stepsMovedToNote": "integer(int32)",
+    "targetAfter": [
+      "..."
+    ],
+    "targetCandidates": [
+      "..."
+    ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+    "targetRecurring": "boolean",
+    "targetScheduleId": "string(uuid)",
+    "targetScheduleIds": [
+      "string(uuid)"
+    ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
+    "truncated": "boolean",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "undoableUntil": "string(date-time)",
+    "userCorrection": "string",
+    "weakCandidates": [
+      "..."
+    ]
+  }
+]
+```
+응답 404 (보이지 않는 모임. code=TEAM_NOT_FOUND):
+```json
+[
+  {
+    "blockedMatch": {
+      "kind": "...",
+      "provider": "...",
+      "title": "..."
+    },
+    "categoryNotFound": "string",
+    "changeUnclearReason": "END_BEFORE_START | SERIES_DATE_FIXED | OCCURRENCE_COLLIDES | ANNIVERSARY_TIME | MULTI_DAY_ALL_DAY_TIME | NO_TIME_GIVEN",
+    "confidence": "number(double)",
+    "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
+    "groupId": "string(uuid)",
+    "hint": "string",
+    "id": "string(uuid)",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
+    "originalMessage": "string",
+    "proposedSchedule": {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "courseStops": "...",
+      "courseTruncated": "...",
+      "date": "...",
+      "dateShiftDays": "...",
+      "description": "...",
+      "endAt": "...",
+      "kind": "...",
+      "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timeOfDay": "...",
+      "timeShiftMinutes": "...",
+      "title": "..."
+    },
+    "proposedSteps": [
+      "string"
+    ],
+    "recommendedCategoryId": "string(uuid)",
+    "remainingCount": "integer(int32)",
+    "requestId": "string(uuid)",
+    "retryable": "boolean",
+    "revertedAt": "string(date-time)",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED | CATEGORY_UNCLEAR | CHANGE_UNCLEAR",
+    "scheduleId": "string(uuid)",
+    "searchWidened": "boolean",
+    "source": {
+      "providerKey": "...",
+      "roomName": "..."
+    },
+    "sourceAssets": [
+      "..."
+    ],
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
+    "stepEdits": {
+      "checks": "...",
+      "removals": "...",
+      "renames": "...",
+      "unchecks": "..."
+    },
+    "stepRoom": "integer(int32)",
+    "stepsMovedToNote": "integer(int32)",
+    "targetAfter": [
+      "..."
+    ],
+    "targetCandidates": [
+      "..."
+    ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+    "targetRecurring": "boolean",
+    "targetScheduleId": "string(uuid)",
+    "targetScheduleIds": [
+      "string(uuid)"
+    ],
+    "team": {
+      "color": "...",
+      "id": "...",
+      "name": "..."
+    },
+    "truncated": "boolean",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "undoableUntil": "string(date-time)",
+    "userCorrection": "string",
+    "weakCandidates": [
+      "..."
+    ]
+  }
+]
+```
+
+## POST /v1/teams/{teamId}/proposals/{id}/accept
+모임 일정으로
+인증: 필요 (Bearer)
+
+멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다. 만든 사람은 누른 멤버이고 일정에 출처(메신저·방)와 원본 제안이 남는다. 제안은 수락으로 바뀌어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "ALL | SELECTED",
+  "categoryType": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
+  "courseStops": [
+    {
+      "day": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "targetUserIds": [
+    "string(uuid)"
+  ],
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+응답 201 (만든 모임 일정):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 400 (모임 일정 칸이 규칙에 맞지 않는다):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 404 (보이지 않는 모임이거나(TEAM_NOT_FOUND) 이 모임의 제안이 아니다):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 409 (이미 처리됐다(PROPOSAL_ALREADY_HANDLED) 또는 끝나는 날 뒤다(TEAM_SCHEDULE_AFTER_END)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 410 (진행 중이 아닌 모임. code=TEAM_ENDED):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+## POST /v1/teams/{teamId}/proposals/{id}/dismiss
+무시
+인증: 필요 (Bearer)
+
+멤버 누구나. 제안을 거절로 적어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `id` (path, 필수): string(uuid)
+
+응답 204: 무시함
+응답 404: 보이지 않는 모임이거나(TEAM_NOT_FOUND) 이 모임의 제안이 아니다
+응답 409: 이미 처리됐다. code=PROPOSAL_ALREADY_HANDLED
+응답 410: 진행 중이 아닌 모임. code=TEAM_ENDED
+
+## GET /v1/teams/{teamId}/schedules
+모임 일정 목록
+인증: 필요 (Bearer)
+
+모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다. 내가 답하는 줄(myPlace INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 PARTICIPANT)에는 conflicts{count, first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙 — 다시 묻기는 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다. dismissed는 내가 관심 없음으로 둔 줄이면 참이다(myPlace는 그대로 CAN_APPLY) — 앱이 "참여할 수 있는 일정"과 "관심 없는 일정"을 가른다. participantPreview는 함께하는 사람 앞의 3명까지(일정 주인이 먼저, 그다음 들어온 차례) {userId, name, photoUrl} — 전체 수는 participantCount다. 페이지의 dismissedCount는 내가 관심 없음으로 둔 예정 일정(아직 끝나지 않았고 myPlace CAN_APPLY인 것) 수로, 페이지·scope와 상관없이 같다 — 지난 일정은 세지 않는다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+- `scope` (query, 선택): UPCOMING | PAST
+- `cursor` (query, 선택): string
+- `limit` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryType": "...",
+      "conflicts": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "dismissed": "...",
+      "endAt": "...",
+      "handedOver": "...",
+      "id": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "myPlace": "...",
+      "participantCount": "...",
+      "participantPreview": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ],
+  "dismissedCount": "integer(int32)",
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
+```
+응답 400 (limit·cursor가 틀림):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryType": "...",
+      "conflicts": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "dismissed": "...",
+      "endAt": "...",
+      "handedOver": "...",
+      "id": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "myPlace": "...",
+      "participantCount": "...",
+      "participantPreview": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ],
+  "dismissedCount": "integer(int32)",
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryType": "...",
+      "conflicts": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "dismissed": "...",
+      "endAt": "...",
+      "handedOver": "...",
+      "id": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "myPlace": "...",
+      "participantCount": "...",
+      "participantPreview": "...",
+      "pendingApplicationCount": "...",
+      "reconfirm": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "startAt": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ],
+  "dismissedCount": "integer(int32)",
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
+```
+
+## POST /v1/teams/{teamId}/schedules
+모임 일정 만들기
+인증: 필요 (Bearer)
+
+멤버만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝 없음 — 색은 모임 색) categoryType(성격)이 필수다. audience=ALL(기본)이면 지금 멤버 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면 targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 멤버 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접고, courseStops(POST /v1/schedules와 같은 모양·규칙)를 실으면 일정과 한 트랜잭션으로 코스를 저장한다. 모임이 끝나는 때보다 뒤에 시작하면 409. 만든 일정의 모임 칸 한 줄을 돌려준다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "ALL | SELECTED",
+  "categoryType": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
+  "courseStops": [
+    {
+      "day": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "targetUserIds": [
+    "string(uuid)"
+  ],
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+응답 201 (만들었다):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 400 (칸이 틀림 · 성격 없음 (code TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED) · 고른 멤버 없음 (TEAM_SCHEDULE_TARGETS_EMPTY) · 멤버이 아닌 사람 (TEAM_SCHEDULE_TARGET_NOT_MEMBER) · 나 자신 (TEAM_SCHEDULE_TARGET_IS_CREATOR)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 402 (메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 404 (멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 409 (모임이 끝나는 때 뒤에 시작 (code TEAM_SCHEDULE_AFTER_END, details[{teamEndsAt}])):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 410 (끝났거나 삭제 대기인 모임 (code TEAM_ENDED)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 422 (여정이 아닌 성격에 코스를 실음 (code NOT_ITINERARY) · 코스가 기간 밖 (COURSE_STOP_OUT_OF_RANGE) · 코스가 너무 많음 (TOO_MANY_COURSE_STOPS) — 일정도 만들지 않는다):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dismissed": "boolean",
+  "endAt": "string(date-time)",
+  "handedOver": "boolean",
+  "id": "string(uuid)",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "myPlace": "string",
+  "participantCount": "integer(int32)",
+  "participantPreview": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "pendingApplicationCount": "integer(int32)",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+## GET /v1/teams/{teamId}/time-polls
+모임의 시간 투표 목록
+인증: 필요 (Bearer)
+
+모임 화면 "시간 모으는 중" 칸. 이 모임에서 내가 물어본 사람인 투표 중 모으는 중(OPEN)·마감(CLOSED)인 것과, 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 다시 물어 닫힌 조율(closeReason REPLACED)은 누구에게도 내지 않는다(상세는 열린다). 그리고 내가 물어본 사람이 아니어도 참여를 신청할 수 있는 투표(audience SELECTED·applyOpen·OPEN) — 그 줄은 myAnswer가 null이고 canApply가 true다(POST apply로 들어온다). 마감이 이른 차례. 줄마다 myAnswer(PENDING·AVAILABLE·NONE, 물어본 사람이 아니면 null)·canApply·answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "items": [
+    {
+      "answeredCount": "...",
+      "canApply": "...",
+      "categoryType": "...",
+      "closeReason": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "dateMode": "...",
+      "deadlineAt": "...",
+      "durationDays": "...",
+      "durationMinutes": "...",
+      "firstDay": "...",
+      "id": "...",
+      "lastDay": "...",
+      "memberCount": "...",
+      "myAnswer": "...",
+      "status": "...",
+      "timezone": "...",
+      "title": "...",
+      "unit": "...",
+      "windowEnd": "...",
+      "windowStart": "..."
+    }
+  ]
+}
+```
+응답 404 (멤버가 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "items": [
+    {
+      "answeredCount": "...",
+      "canApply": "...",
+      "categoryType": "...",
+      "closeReason": "...",
+      "creatorId": "...",
+      "creatorName": "...",
+      "dateMode": "...",
+      "deadlineAt": "...",
+      "durationDays": "...",
+      "durationMinutes": "...",
+      "firstDay": "...",
+      "id": "...",
+      "lastDay": "...",
+      "memberCount": "...",
+      "myAnswer": "...",
+      "status": "...",
+      "timezone": "...",
+      "title": "...",
+      "unit": "...",
+      "windowEnd": "...",
+      "windowStart": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/teams/{teamId}/time-polls
+시간 투표 만들기
+인증: 필요 (Bearer)
+
+멤버만, 진행 중인 모임만. 모으는 동안에는 일정을 만들지 않는다(캘린더·겹침·목록 어디에도 없다). categoryType은 PLAIN·ITINERARY만. unit=TIME(가능한 시간 windowStart~windowEnd 안의 30분 칸, durationMinutes는 30분 단위·가능한 시간 이하, windowEnd "00:00"은 자정) · DAY(하루 칸, durationDays 1~28, 후보 안에 그만큼 이어진 날). dateMode=DATES(dates 1~28일) · RANGE(rangeStart~rangeEnd 28일 이하). 날짜는 투표 timezone의 오늘이거나 뒤다. deadlineAt을 비우면 첫 날짜 전날 오후 9시(투표 시간대)이고, 지금보다 뒤·첫 후보 시작(TIME은 첫날의 windowStart, DAY는 첫날 0시)보다 앞이어야 한다. audience=ALL(기본)이면 지금 멤버 모두, SELECTED면 targetUserIds와 나에게 묻는다. myAnswer(내 답, PUT answer와 같은 모양)는 필수다. 물어본 사람이 나뿐이면 만들자마자 마감(status CLOSED, closeReason ALL_ANSWERED)이다. 나를 뺀 물어본 사람에게 "민지 님이 ‘회식’의 되는 시간을 물어요" 알림이 간다. 만든 투표의 상세를 돌려준다. 다른 날짜로 다시 물을 때는 replacesPollId에 옛 조율 id를 싣는다 — 같은 모임·내가 만든·모으는 중(OPEN)이거나 마감(CLOSED)한 것이어야 하고, 새 조율을 만드는 같은 트랜잭션에서 알림 없이 닫힌다(status CANCELED, closeReason REPLACED). 닫힌 옛 조율에는 확정 요청·닫힘 정기 알림이 가지 않는다. 새 조율이 실패하면 옛 조율도 그대로다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "applyOpen": "boolean",
+  "audience": "ALL | SELECTED",
+  "categoryType": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
+  "dateMode": "DATES | RANGE",
+  "dates": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "location": "string",
+  "myAnswer": {
+    "days": [
+      "..."
+    ],
+    "none": "boolean",
+    "slotStarts": [
+      "..."
+    ]
+  },
+  "notes": "string",
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "replacesPollId": "string(uuid)",
+  "targetUserIds": [
+    "string(uuid)"
+  ],
+  "timezone": "string",
+  "title": "string",
+  "unit": "TIME | DAY",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+
+응답 201 (만들었다):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 400 (칸이 틀림 · 성격이 일정·여정이 아님 (code TIME_POLL_CATEGORY) · 28일 넘음 (TIME_POLL_RANGE_TOO_LONG) · 날짜가 없거나 지났거나 거꾸로 (TIME_POLL_DATES_INVALID) · 가능한 시간·소요가 틀림 (TIME_POLL_INVALID_WINDOW) · 마감이 틀림 (TIME_POLL_DEADLINE_INVALID) · 내 답 없음 (TIME_POLL_CREATOR_ANSWER_REQUIRED) · 내 답이 칸도 없음도 아님 (TIME_POLL_ANSWER_INVALID) · 후보 밖 칸 (TIME_POLL_CELL_OUTSIDE) · 고른 멤버 없음·멤버 아님·나 자신 (TEAM_SCHEDULE_TARGETS_EMPTY · TEAM_SCHEDULE_TARGET_NOT_MEMBER · TEAM_SCHEDULE_TARGET_IS_CREATOR) · 시간대 이름이 틀림):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 402 (메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 404 (멤버가 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 409 (후보 날짜가 모임이 끝나는 때를 넘음 (code TEAM_SCHEDULE_AFTER_END, details[{teamEndsAt}]) · replacesPollId가 없거나 다른 모임·남의 것이거나 이미 확정·취소·닫힘 (TIME_POLL_REPLACE_INVALID)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 410 (끝났거나 삭제 대기인 모임 (code TEAM_ENDED)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
 }
 ```
 
@@ -11808,5 +16015,2833 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
     }
   ],
   "version": "string"
+}
+```
+
+## GET /v1/time-polls/{pollId}
+시간 투표 상세
+인증: 필요 (Bearer)
+
+물어본 사람만. 설정(days는 후보 날짜 전부), 내 답(myAnswer·mySlotStarts·myDays), 고른 수, myBusy(후보 기간 안 내 일정 구간 — 회차마다 한 줄과 그 이름 title, 할 일·취소 제외, 겹침과 같은 규칙. 하루 종일은 그날 0시~다음 날 0시). 만든 사람에게만 pending(아직 안 고른 사람)과 cellCounts(칸별 가능한 사람, 1명 이상인 칸만)·remindedAt·remindableAt(다시 알릴 수 있게 되는 때, 지금 되면 null)·targets(만들 때 고른 멤버 — 다시 묻기 폼을 채운다. audience ALL이면 빈 목록, 참여 신청한 사람과 지금 모임에 없는 사람은 빠진다)이 있고 다른 사람에게는 null이다. 마감한(CLOSED) 투표의 만든 사람에게는 recommendations(추천 시간 많아야 3개: 걸리는 시간 내내 가능한 사람이 많은 차례, 같으면 이른 시작. 가능한 사람이 없는 묶음은 빠진다. 줄마다 TIME은 startAt·endAt, DAY는 firstDay·lastDay, availableCount·available·partial(일부만 가능한 사람). 마감 뒤 안 고른 사람은 안 됨으로 센다)가 있다. 정했으면 scheduleId·decidedAt. 시각은 투표 시간대의 오프셋으로 낸다.
+
+파라미터:
+- `pollId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 404 (없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+
+## PATCH /v1/time-polls/{pollId}
+마감 시각 바꾸기
+인증: 필요 (Bearer)
+
+만든 사람만, 모으는 중(OPEN)일 때만. deadlineAt은 지금보다 뒤, 첫 후보 시작보다 앞이어야 한다. 날짜·시간은 바꾸지 않는다(바꾸려면 취소하고 새로 묻는다). 알림은 없다. 바꾼 뒤의 상세를 돌려준다.
+
+파라미터:
+- `pollId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "deadlineAt": "string(date-time)"
+}
+```
+
+응답 200 (바꿨다):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 400 (마감이 틀림 (code TIME_POLL_DEADLINE_INVALID)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 403 (만든 사람이 아님 (code TIME_POLL_NOT_OWNER)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 404 (없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 409 (모으는 중이 아님 (code TIME_POLL_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+
+## DELETE /v1/time-polls/{pollId}
+일정 조율 취소
+인증: 필요 (Bearer)
+
+만든 사람만, 모으는 중(OPEN)·마감(CLOSED)일 때만. status CANCELED가 되고 기록은 남는다 — 모임 목록에 하루 동안 보인다. 만든 사람을 뺀 물어본 사람에게 "민지 님이 ‘회식’ 일정 조율을 취소했어요." 알림이 간다.
+
+파라미터:
+- `pollId` (path, 필수): string(uuid)
+
+응답 204: 취소했다
+응답 403: 만든 사람이 아님 (code TIME_POLL_NOT_OWNER)
+응답 404: 없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)
+응답 409: 이미 취소했거나 닫힘 (code TIME_POLL_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED)
+
+## PUT /v1/time-polls/{pollId}/answer
+되는 시간 고르기
+인증: 필요 (Bearer)
+
+물어본 사람만, 모으는 중일 때만. 답을 통째로 갈아 끼운다: TIME 투표는 slotStarts(30분 칸 시작 시각), DAY 투표는 days(날), 또는 none: true(되는 때가 없어요). 마감 전까지 몇 번이고 고칠 수 있다. 이 답으로 모두 골랐으면 그 자리에서 마감한다(status CLOSED, closeReason ALL_ANSWERED). 답한 뒤의 상세를 돌려준다.
+
+파라미터:
+- `pollId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "days": [
+    "string(date)"
+  ],
+  "none": "boolean",
+  "slotStarts": [
+    "string(date-time)"
+  ]
+}
+```
+
+응답 200 (저장했다):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 400 (칸도 none도 아니거나 둘 다 (code TIME_POLL_ANSWER_INVALID) · 후보 밖 칸 (TIME_POLL_CELL_OUTSIDE)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 404 (없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 409 (모으는 중이 아님 (code TIME_POLL_CLOSED)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+
+## POST /v1/time-polls/{pollId}/apply
+참여 신청
+인증: 필요 (Bearer)
+
+모임 멤버만. 고른 멤버(audience SELECTED)에게 묻고 신청을 받는(applyOpen) 모으는 중(OPEN) 투표에 승인 없이 바로 물어본 사람으로 들어간다(아직 고르지 않음). 목록 줄의 canApply가 true인 투표다. 이미 물어본 사람이면 아무것도 바꾸지 않고 상세를 그대로 돌려준다. 알림은 없다. 들어간 뒤의 상세를 돌려준다 — 이어서 PUT answer로 고른다.
+
+파라미터:
+- `pollId` (path, 필수): string(uuid)
+
+응답 200 (들어갔다(이미 물어본 사람이었어도 200)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 404 (없거나 그 모임 멤버가 아님 (code TIME_POLL_NOT_FOUND)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 409 (모으는 중이 아님 (code TIME_POLL_CLOSED) · 멤버 모두에게 묻거나 신청을 받지 않는 투표 (TIME_POLL_APPLY_NOT_ALLOWED)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+
+## POST /v1/time-polls/{pollId}/close
+지금 마감하기
+인증: 필요 (Bearer)
+
+만든 사람만, 모으는 중(OPEN)일 때만. status CLOSED, closeReason EARLY가 된다. 아직 고르지 않은 사람은 불참으로 세고 그 사람들에게 "‘회식’ 응답이 마감됐어요. 답변이 없어 불참으로 처리됐어요." 알림이 간다. 마감한 뒤의 상세(추천 포함)를 돌려준다.
+
+파라미터:
+- `pollId` (path, 필수): string(uuid)
+
+응답 200 (마감했다):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 403 (만든 사람이 아님 (code TIME_POLL_NOT_OWNER)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 404 (없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 409 (모으는 중이 아님 (code TIME_POLL_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+
+## POST /v1/time-polls/{pollId}/decide
+정하기
+인증: 필요 (Bearer)
+
+만든 사람만, 마감한(CLOSED) 투표만. TIME 투표는 startAt(30분 칸 시작, 그 날 가능한 시간 안에 소요 시간이 들어가야 한다), DAY 투표는 startDay(후보 안에서 소요 일수만큼 이어진 날의 첫날) 하나만 보낸다 — 추천 밖도 된다. 모임 일정을 만든다: 이름·장소·메모(description)·미리 알림·성격·누구에게·신청 받기는 투표에서 옮기고, TIME은 startAt부터 소요 시간만큼, DAY는 첫날부터 소요 일수만큼 하루 종일이다(투표 시간대). 그 묶음의 칸을 전부 칠한 사람은 바로 참여(myPlace PARTICIPANT), 나머지 물어본 사람은 불참(myPlace DECLINED — "참여로 바꾸기"가 열려 있다)이다. 참여 요청 알림은 없고, 만든 사람을 뺀 물어본 사람 모두(불참 포함)에게 "‘회식’이 10월 15일 오후 7시~9시로 확정됐어요." 알림이 간다(data.type team_schedule_changed, scheduleId). 정한 뒤의 상세(status DECIDED, scheduleId)를 돌려준다.
+
+파라미터:
+- `pollId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "startAt": "string(date-time)",
+  "startDay": "string(date)"
+}
+```
+
+응답 200 (정했다):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 400 (후보 밖이거나 startAt·startDay가 투표 단위와 맞지 않음 (code TIME_POLL_DECISION_OUTSIDE)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 403 (만든 사람이 아님 (code TIME_POLL_NOT_OWNER)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 404 (없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND) · 모임을 나감 (TEAM_NOT_FOUND)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 409 (아직 모으는 중 (code TIME_POLL_NOT_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED) · 취소했거나 닫힘 (TIME_POLL_CLOSED) · 모임이 끝나는 때보다 뒤 (TEAM_SCHEDULE_AFTER_END)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 410 (끝났거나 삭제 대기인 모임 (code TEAM_ENDED)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+
+## POST /v1/time-polls/{pollId}/remind
+다시 알리기
+인증: 필요 (Bearer)
+
+만든 사람만, 모으는 중(OPEN)일 때만, 하루(24시간)에 한 번. 아직 고르지 않은 사람(상세의 pending)에게 "‘회식’에 가능한 시간을 골라 주세요. 10월 14일 오후 9시에 마감해요." 알림이 간다(시각은 받는 사람 시간대). 알린 뒤의 상세(remindedAt·remindableAt)를 돌려준다.
+
+파라미터:
+- `pollId` (path, 필수): string(uuid)
+
+응답 200 (알렸다):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 403 (만든 사람이 아님 (code TIME_POLL_NOT_OWNER)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 404 (없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
+}
+```
+응답 409 (하루가 안 지남 (code TIME_POLL_REMIND_TOO_SOON, details[{nextRemindAt}]) · 모으는 중이 아님 (TIME_POLL_CLOSED) · 이미 정함 (TIME_POLL_ALREADY_DECIDED)):
+```json
+{
+  "answeredCount": "integer(int32)",
+  "applyOpen": "boolean",
+  "audience": "string",
+  "categoryType": "string",
+  "cellCounts": [
+    {
+      "count": "...",
+      "day": "...",
+      "people": "...",
+      "slotStart": "..."
+    }
+  ],
+  "closeReason": "string",
+  "closedAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "creatorId": "string(uuid)",
+  "creatorName": "string",
+  "dateMode": "string",
+  "dates": [
+    "string(date)"
+  ],
+  "days": [
+    "string(date)"
+  ],
+  "deadlineAt": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "durationDays": "integer(int32)",
+  "durationMinutes": "integer(int32)",
+  "id": "string(uuid)",
+  "location": "string",
+  "memberCount": "integer(int32)",
+  "myAnswer": "string",
+  "myAnsweredAt": "string(date-time)",
+  "myBusy": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "myDays": [
+    "string(date)"
+  ],
+  "mySlotStarts": [
+    "string(date-time)"
+  ],
+  "notes": "string",
+  "pending": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "rangeEnd": "string(date)",
+  "rangeStart": "string(date)",
+  "recommendations": [
+    {
+      "available": "...",
+      "availableCount": "...",
+      "endAt": "...",
+      "firstDay": "...",
+      "lastDay": "...",
+      "partial": "...",
+      "startAt": "..."
+    }
+  ],
+  "remindableAt": "string(date-time)",
+  "remindedAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "scheduleId": "string(uuid)",
+  "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string"
+  },
+  "timezone": "string",
+  "title": "string",
+  "unit": "string",
+  "windowEnd": "string",
+  "windowStart": "string"
 }
 ```

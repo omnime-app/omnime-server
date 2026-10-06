@@ -1,25 +1,17 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.net.URI;
-import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,20 +19,18 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.jaeychoi.omnime.app.api.controller.spec.IntegrationApiSpec;
 import com.jaeychoi.omnime.domain.integration.authorization.CompleteIntegrationAuthorization;
-import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.authorization.StartedAuthorization;
-import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
-import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
-import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationOverview;
+import com.jaeychoi.omnime.domain.integration.connection.ListTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
-import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomSelection;
-import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
-import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
-import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeamStatus;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.team.TeamEndedException;
+import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
+import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
@@ -59,14 +49,9 @@ public class IntegrationController implements IntegrationApiSpec {
     private String appReturnUri;
 
     private final ListIntegrationProviders listIntegrationProviders;
-    private final StartIntegrationAuthorization startIntegrationAuthorization;
     private final CompleteIntegrationAuthorization completeIntegrationAuthorization;
-    private final ListIntegrationConnections listIntegrationConnections;
-    private final RefreshIntegrationConnection refreshIntegrationConnection;
-    private final DisconnectIntegration disconnectIntegration;
-    private final ListIntegrationRooms listIntegrationRooms;
-    private final ListSelectedIntegrationRooms listSelectedIntegrationRooms;
-    private final ReplaceIntegrationRooms replaceIntegrationRooms;
+    private final ListTeamIntegrations listTeamIntegrations;
+    private final ScheduleMembers members;
 
     /**
      * <b>{@code kind}가 없으면 메신저만 돌려준다.</b> 이 엔드포인트는 캘린더가 카탈로그에 들어오기 전에
@@ -86,20 +71,28 @@ public class IntegrationController implements IntegrationApiSpec {
                 .toList();
     }
 
+    /**
+     * 설정 › 연동 — <b>내가 연동한 것</b>만, 내가 모임장인 모임(진행 중·삭제 대기)별로. 연동이 없는 모임도 칸이 온다. 멤버로만 있는
+     * 모임의 연동은 오지 않는다 — 그 모임 화면({@code GET /v1/teams/{teamId}/integrations})에서 본다.
+     */
     @Override
     @GetMapping
-    public List<IntegrationConnectionResponse> connections(@AuthenticationPrincipal Jwt accessToken) {
-        return listIntegrationConnections.list(AuthenticatedUserId.of(accessToken)).stream()
-                .map(IntegrationConnectionResponse::from)
-                .toList();
-    }
-
-    @Override
-    @PostMapping("/{providerKey}/authorization")
-    public AuthorizationResponse startAuthorization(
-            @AuthenticationPrincipal Jwt accessToken, @PathVariable String providerKey) {
-        return AuthorizationResponse.from(
-                startIntegrationAuthorization.start(AuthenticatedUserId.of(accessToken), providerKey));
+    public IntegrationOverviewResponse overview(@AuthenticationPrincipal Jwt accessToken) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        IntegrationOverview overview = listTeamIntegrations.overview(userId);
+        Map<UUID, String> names = members.nicknamesOf(List.of(userId));
+        return new IntegrationOverviewResponse(
+                new UsageResponse(overview.used(), overview.limit(), overview.roomsPerIntegration()),
+                overview.teams().stream()
+                        .map(team -> new OwnedTeamResponse(
+                                team.team().id(),
+                                team.team().name(),
+                                team.team().color(),
+                                team.team().status(),
+                                team.connections().stream()
+                                        .map(integration -> TeamIntegrationResponse.of(team.team(), integration, names))
+                                        .toList()))
+                        .toList());
     }
 
     /**
@@ -128,6 +121,9 @@ public class IntegrationController implements IntegrationApiSpec {
         if (outcome.connectionId() != null) {
             location.queryParam("connectionId", outcome.connectionId());
         }
+        if (outcome.teamId() != null) {
+            location.queryParam("teamId", outcome.teamId());
+        }
         if (outcome.reason() != null) {
             location.queryParam("reason", outcome.reason());
         }
@@ -151,7 +147,7 @@ public class IntegrationController implements IntegrationApiSpec {
         }
         try {
             IntegrationConnection connection = completeIntegrationAuthorization.complete(providerKey, code, state);
-            return CallbackOutcome.connected(connection.id());
+            return CallbackOutcome.connected(connection.id(), connection.teamId());
         } catch (PlanLimitExceededException e) {
             // 연동 수 상한은 사용자가 할 일이 다르다 — 다시 시도해도 같고 하나를 빼야 한다. 이유를 싣지
             // 않으면 앱은 "연동하지 못했어요"만 말할 수 있다. 다른 상한은 이 자리에 올 일이 없어 이유를
@@ -159,6 +155,13 @@ public class IntegrationController implements IntegrationApiSpec {
             log.warn("{} authorization callback hit plan limit {}", providerKey, e.limit());
             return CallbackOutcome.failed(
                     e.limit() == PlanLimit.INTEGRATION_LIMIT ? e.limit().name() : null);
+        } catch (TeamOwnerOnlyException | TeamNotFoundException e) {
+            // 로그인하는 사이 모임장을 넘겼거나 모임에서 빠졌다. 앱은 "모임장만 연동할 수 있어요"를 띄운다.
+            log.warn("{} authorization callback hit a team that is no longer owned", providerKey);
+            return CallbackOutcome.failed("TEAM_OWNER_ONLY");
+        } catch (TeamEndedException e) {
+            log.warn("{} authorization callback hit an ended team", providerKey);
+            return CallbackOutcome.failed("TEAM_ENDED");
         } catch (RuntimeException e) {
             log.warn("{} authorization callback failed: {}", providerKey, e.toString());
             return CallbackOutcome.failed(null);
@@ -172,78 +175,18 @@ public class IntegrationController implements IntegrationApiSpec {
      * <p>정적 팩터리로만 만든다. {@code connected}가 id를 인자로 요구하므로 id 없는 성공은 만들 수 없고,
      * 실패에는 붙일 id가 애초에 없다.
      */
-    private record CallbackOutcome(String status, String reason, UUID connectionId) {
+    private record CallbackOutcome(String status, String reason, UUID connectionId, UUID teamId) {
 
-        static CallbackOutcome connected(UUID connectionId) {
-            return new CallbackOutcome("connected", null, connectionId);
+        static CallbackOutcome connected(UUID connectionId, UUID teamId) {
+            return new CallbackOutcome("connected", null, connectionId, teamId);
         }
 
         static CallbackOutcome denied() {
-            return new CallbackOutcome("denied", null, null);
+            return new CallbackOutcome("denied", null, null, null);
         }
 
         static CallbackOutcome failed(String reason) {
-            return new CallbackOutcome("failed", reason, null);
-        }
-    }
-
-    @Override
-    @PostMapping("/{id}/refresh")
-    public IntegrationConnectionResponse refresh(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return IntegrationConnectionResponse.from(
-                refreshIntegrationConnection.refresh(AuthenticatedUserId.of(accessToken), id));
-    }
-
-    @Override
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> disconnect(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        disconnectIntegration.disconnect(AuthenticatedUserId.of(accessToken), id);
-        return ResponseEntity.noContent().build();
-    }
-
-    /** 우리 테이블만 읽는다. 외부를 부르지 않으므로 화면이 곧바로 그려진다. */
-    @Override
-    @GetMapping("/{id}/rooms")
-    public List<IntegrationRoomResponse> rooms(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return listSelectedIntegrationRooms.list(AuthenticatedUserId.of(accessToken), id).stream()
-                .map(IntegrationRoomResponse::from)
-                .toList();
-    }
-
-    /** 제공자에게 물어 전체를 가져온다. 외부 호출이라 느릴 수 있고, 고를 때만 부른다. */
-    @Override
-    @GetMapping("/{id}/rooms/available")
-    public List<IntegrationRoomResponse> availableRooms(
-            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return listIntegrationRooms.list(AuthenticatedUserId.of(accessToken), id).stream()
-                .map(IntegrationRoomResponse::from)
-                .toList();
-    }
-
-    @Override
-    @PutMapping("/{id}/rooms")
-    public List<IntegrationRoomResponse> replaceRooms(
-            @AuthenticationPrincipal Jwt accessToken,
-            @PathVariable UUID id,
-            @Valid @RequestBody RoomSelectionRequest request) {
-        return replaceIntegrationRooms
-                .replace(AuthenticatedUserId.of(accessToken), id, request.externalRoomIds())
-                .stream()
-                .map(IntegrationRoomResponse::from)
-                .toList();
-    }
-
-    /**
-     * 고른 방 전체를 담는다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때 서버 상태가 화면과
-     * 어긋난다. 빈 배열은 "아무것도 고르지 않았다"는 뜻이고 그대로 반영된다.
-     */
-    public record RoomSelectionRequest(@NotNull List<@NotBlank String> externalRoomIds) {}
-
-    /** 목록과 선택 상태를 함께 싣는다. 나누면 클라이언트가 두 번 조회하고 그 사이에 어긋난다. */
-    public record IntegrationRoomResponse(String externalRoomId, String name, boolean selected) {
-
-        static IntegrationRoomResponse from(IntegrationRoomSelection room) {
-            return new IntegrationRoomResponse(room.externalId(), room.name(), room.selected());
+            return new CallbackOutcome("failed", reason, null, null);
         }
     }
 
@@ -287,34 +230,20 @@ public class IntegrationController implements IntegrationApiSpec {
     }
 
     /**
-     * 토큰은 절대 실리지 않는다. 앱은 만료 시각과 상태만 알면 되고, 토큰을 내려보내는 순간 서버가
-     * 암호화해 보관하는 의미가 없어진다.
+     * 설정 › 연동 한 화면.
      *
-     * <p>{@code accountLabel}은 같은 제공자를 여러 번 연동했을 때 무엇이 무엇인지 보여줄 이름이다
-     * (Slack 워크스페이스 이름). 주지 않는 제공자는 비어 있고, 그러면 앱이 제공자 이름만 보여준다.
+     * @param usage 내가 모임장인 모임들에 붙인 연동의 합계("연동 2개 중 N개 사용")와 연동 하나가 고를 수 있는 방 수
+     * @param teams 내가 모임장인 진행 중·삭제 대기 모임, 들어온 차례. 연동이 없어도 칸이 온다
      */
-    public record IntegrationConnectionResponse(
-            UUID id,
-            String providerKey,
-            String externalAccountId,
-            String email,
-            String accountLabel,
-            IntegrationConnectionStatus status,
-            Instant accessTokenExpiresAt,
-            Instant refreshTokenExpiresAt,
-            Instant connectedAt) {
+    public record IntegrationOverviewResponse(UsageResponse usage, List<OwnedTeamResponse> teams) {}
 
-        static IntegrationConnectionResponse from(IntegrationConnection connection) {
-            return new IntegrationConnectionResponse(
-                    connection.id(),
-                    connection.providerKey(),
-                    connection.externalAccountId(),
-                    connection.email(),
-                    connection.accountLabel(),
-                    connection.status(),
-                    connection.accessTokenExpiresAt(),
-                    connection.refreshTokenExpiresAt(),
-                    connection.connectedAt());
-        }
-    }
+    public record UsageResponse(int used, int limit, int roomsPerIntegration) {}
+
+    /** @param status 삭제 대기({@code PENDING_DELETE})면 그 모임의 연동은 대화를 읽지 않는다 */
+    public record OwnedTeamResponse(
+            UUID teamId,
+            String name,
+            String color,
+            IntegrationTeamStatus status,
+            List<TeamIntegrationResponse> connections) {}
 }

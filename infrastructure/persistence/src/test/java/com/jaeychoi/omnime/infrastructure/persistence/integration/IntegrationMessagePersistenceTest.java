@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -26,8 +27,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectReason;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
@@ -106,6 +109,7 @@ class IntegrationMessagePersistenceTest {
         transactions = new TransactionTemplate(transactionManager);
         rooms = new JpaIntegrationRoomRepository(roomJpaRepository, transactions);
         userId = insertUser();
+        TeamRows.active(jdbc, IntegrationFixture.TEAM_ID);
         account = "webex-user-" + UUID.randomUUID();
         hook = "hook-" + UUID.randomUUID();
     }
@@ -141,7 +145,13 @@ class IntegrationMessagePersistenceTest {
     @Test
     void keepsTheSameProviderMessageOncePerConnection() {
         IntegrationConnection mine = connections.save(connection(account));
-        IntegrationConnection theirs = connections.save(connection(insertUser(), account));
+        IntegrationConnection theirs = connections.save(IntegrationConnection.connect(
+                insertUser(),
+                UUID.randomUUID(),
+                "webex",
+                new IntegrationIdentity(account, null, null),
+                new IntegrationTokens("access-2", "refresh-2", Duration.ofDays(14), Duration.ofDays(90)),
+                NOW));
 
         assertThat(receivedMessages.saveIfAbsent(message(mine.id(), "room-1", "message-1")))
                 .isPresent();
@@ -219,6 +229,71 @@ class IntegrationMessagePersistenceTest {
         assertThat(connections.findAllSelectingRoom("webex", "nobody-" + room)).isEmpty();
     }
 
+    /**
+     * 받는 연동만 — 해제를 기다리는 줄과 진행 중이 아닌 모임(삭제 대기·끝남·없어짐)의 연동은 빠진다. 모임을 되살리면 저절로 다시 받는다
+     * (멈춤을 따로 적지 않는다).
+     */
+    @Test
+    void receivesOnlyForLiveConnectionsOfActiveTeams() {
+        String room = "room-" + UUID.randomUUID();
+        UUID pausedTeam = TeamRows.put(jdbc, UUID.randomUUID(), "PENDING_DELETE");
+        UUID endedTeam = TeamRows.put(jdbc, UUID.randomUUID(), "ARCHIVED");
+        IntegrationConnection live = connections.save(connection(account));
+        IntegrationConnection paused = connections.save(inTeam(pausedTeam, "paused-" + account));
+        IntegrationConnection ended = connections.save(inTeam(endedTeam, "ended-" + account));
+        IntegrationConnection orphan = connections.save(inTeam(UUID.randomUUID(), "orphan-" + account));
+        IntegrationConnection leaving =
+                connections.save(inTeam(TeamRows.active(jdbc, UUID.randomUUID()), "leaving-" + account));
+        for (IntegrationConnection each : List.of(live, paused, ended, orphan, leaving)) {
+            rooms.replaceAll(each.id(), List.of(new IntegrationRoom(room, "Sprint 0")));
+        }
+        connections.requestDisconnectByTeamId(leaving.teamId(), IntegrationDisconnectReason.OWNER_CHANGED, NOW);
+
+        assertThat(connections.findAllSelectingRoom("webex", room))
+                .extracting(IntegrationConnection::id)
+                .containsExactly(live.id());
+
+        TeamRows.active(jdbc, pausedTeam);
+        assertThat(connections.findAllSelectingRoom("webex", room))
+                .extracting(IntegrationConnection::id)
+                .containsExactlyInAnyOrder(live.id(), paused.id());
+    }
+
+    /**
+     * 한 모임에 같은 계정은 하나지만, 해제를 기다리는 줄은 고유에서 빠진다 — 새 모임장이 같은 계정을 곧바로 다시 붙일 수 있어야 한다.
+     * 다른 모임에는 같은 계정을 따로 붙일 수 있다(규칙 R3).
+     */
+    @Test
+    void oneLiveConnectionPerTeamAndAccount() {
+        connections.save(connection(account));
+
+        assertThatThrownBy(() -> connections.save(connection(account)))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThat(connections.save(inTeam(TeamRows.active(jdbc, UUID.randomUUID()), account)))
+                .isNotNull();
+
+        connections.requestDisconnectByTeamId(IntegrationFixture.TEAM_ID, IntegrationDisconnectReason.TEAM_ENDED, NOW);
+        IntegrationConnection again = connections.save(connection(account));
+
+        assertThat(connections.findLiveByTeamId(IntegrationFixture.TEAM_ID))
+                .extracting(IntegrationConnection::id)
+                .containsExactly(again.id());
+        assertThat(connections.countLiveByUserId(userId)).isEqualTo(2);
+        assertThat(connections.findDisconnectRequested(10))
+                .extracting(IntegrationConnection::disconnectReason)
+                .containsExactly(IntegrationDisconnectReason.TEAM_ENDED);
+    }
+
+    private IntegrationConnection inTeam(UUID teamId, String externalAccountId) {
+        return IntegrationConnection.connect(
+                userId,
+                teamId,
+                "webex",
+                new IntegrationIdentity(externalAccountId, null, null),
+                new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
+                NOW);
+    }
+
     /** 통과한 메시지는 해석이 본문을 읽는다. 점수도 함께 남아야 앵커를 고칠 때 통과선을 되짚을 수 있다. */
     @Test
     void storesTheBodyAndTheScoreOfAnAcceptedMessage() {
@@ -261,6 +336,7 @@ class IntegrationMessagePersistenceTest {
             UUID owner, String externalAccountId, String providerKey, Instant connectedAt) {
         return IntegrationConnection.connect(
                 owner,
+                IntegrationFixture.TEAM_ID,
                 providerKey,
                 new IntegrationIdentity(externalAccountId, "a@example.com", null),
                 new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
@@ -294,6 +370,9 @@ class IntegrationMessagePersistenceTest {
                 .getSingleResult());
         return new String(stored, StandardCharsets.UTF_8);
     }
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private UUID insertUser() {
         UUID id = UUID.randomUUID();

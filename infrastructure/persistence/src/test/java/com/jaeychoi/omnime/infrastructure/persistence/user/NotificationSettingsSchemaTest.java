@@ -28,6 +28,10 @@ import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
 @Testcontainers
 class NotificationSettingsSchemaTest {
 
+    /** "연동 일정" 갈래 칸을 지우기(V20261005_1846) 직전 — 갈래를 나눈 마이그레이션이 그 칸을 켠 채 붙였는지 거기서 본다. */
+    private static final MigrationVersion BEFORE_CONNECTED_SOURCE_DROPPED =
+            MigrationVersion.fromVersion("20261005.1845");
+
     private static final OffsetDateTime SETTINGS_WRITTEN_AT = OffsetDateTime.parse("2026-01-01T00:00:00Z");
     private static final OffsetDateTime ALREADY_AGREED_AT = OffsetDateTime.parse("2026-03-03T00:00:00Z");
     private static final OffsetDateTime WITHDRAWN_AGREED_AT = OffsetDateTime.parse("2026-02-02T00:00:00Z");
@@ -86,7 +90,7 @@ class NotificationSettingsSchemaTest {
             silenced = insertCategorylessSettings(connection, false);
         }
 
-        migrate(schema, MigrationVersion.LATEST);
+        migrate(schema, BEFORE_CONNECTED_SOURCE_DROPPED);
 
         try (Connection connection = connect(schema)) {
             for (String column : CATEGORY_COLUMNS) {
@@ -98,6 +102,24 @@ class NotificationSettingsSchemaTest {
                         .isTrue();
             }
             assertThat(flagOf(connection, silenced, "push_enabled")).isFalse();
+        }
+    }
+
+    /** 모임 갈래도 켠 채로 붙는다. 꺼진 채로 붙으면 모임 알림이 처음부터 아무에게도 가지 않는다. */
+    @Test
+    void addsTheTeamCategorySwitchedOnForExistingRows() throws SQLException {
+        String schema = "team_notifications";
+        migrate(schema, MigrationVersion.fromVersion("20261004.0004"));
+
+        UUID existing;
+        try (Connection connection = connect(schema)) {
+            existing = insertCategorylessSettings(connection, true);
+        }
+
+        migrate(schema, MigrationVersion.LATEST);
+
+        try (Connection connection = connect(schema)) {
+            assertThat(flagOf(connection, existing, "team_enabled")).isTrue();
         }
     }
 

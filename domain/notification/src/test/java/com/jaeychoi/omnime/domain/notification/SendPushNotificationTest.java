@@ -62,7 +62,7 @@ class SendPushNotificationTest {
         UUID userId = activeUser();
         SendPushNotification send = sender((recipient, category) -> category == NotificationCategory.EVENT_REMINDER);
 
-        send.send(userId, NotificationCategory.CONNECTED_SOURCE, KEY, notification());
+        send.send(userId, NotificationCategory.TEAM, KEY, notification());
         assertThat(delivered).isEmpty();
 
         send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());

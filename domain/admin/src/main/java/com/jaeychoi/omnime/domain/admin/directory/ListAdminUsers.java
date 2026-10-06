@@ -1,7 +1,7 @@
 package com.jaeychoi.omnime.domain.admin.directory;
 
-import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.PageRequest;
+import com.jaeychoi.omnime.support.common.PageResult;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,8 +22,9 @@ public class ListAdminUsers {
 
     private final AdminUserDirectoryRepository users;
 
-    public CursorPage<AdminUserSummary> list(String query, String cursor, Integer size) {
-        return users.findPage(normalized(query), cursor, pageSize(size));
+    /** {@code page}는 0부터 센다. 음수는 {@link PageRequest}가 400으로 막는다. */
+    public PageResult<AdminUserSummary> list(String query, int page, Integer size) {
+        return users.findPage(normalized(query), new PageRequest(page, pageSize(size)));
     }
 
     /** 공백만 있는 검색어는 없는 것으로 본다. 그러지 않으면 아무도 찾지 못하는 조회가 돈다. */

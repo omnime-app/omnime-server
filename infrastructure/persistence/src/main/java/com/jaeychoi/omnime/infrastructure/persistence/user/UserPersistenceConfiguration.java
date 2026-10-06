@@ -50,9 +50,8 @@ class UserPersistenceConfiguration {
     AutomationSettingsRepository automationSettingsRepository(
             AutomationSettingsJpaRepository automationSettings,
             AutomationSourceOverrideJpaRepository sourceOverrides,
-            AutomationConnectionOverrideJpaRepository connectionOverrides,
             PlatformTransactionManager transactionManager) {
         return new JpaAutomationSettingsRepository(
-                automationSettings, sourceOverrides, connectionOverrides, new TransactionTemplate(transactionManager));
+                automationSettings, sourceOverrides, new TransactionTemplate(transactionManager));
     }
 }

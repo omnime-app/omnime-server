@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectReason;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
@@ -31,6 +32,10 @@ class IntegrationConnectionEntity {
 
     @Column(name = "user_id", nullable = false)
     private UUID userId;
+
+    /** 붙은 모임. 외래 키가 없다 — 완전 삭제된 모임의 연동은 해제 작업이 지울 때까지 남는다(마이그레이션 V20261005_1844). */
+    @Column(name = "team_id", nullable = false)
+    private UUID teamId;
 
     @Column(name = "provider_key", nullable = false)
     private String providerKey;
@@ -74,11 +79,19 @@ class IntegrationConnectionEntity {
     @Column(name = "connected_at", nullable = false)
     private OffsetDateTime connectedAt;
 
+    @Column(name = "disconnect_requested_at")
+    private OffsetDateTime disconnectRequestedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "disconnect_reason")
+    private IntegrationDisconnectReason disconnectReason;
+
     protected IntegrationConnectionEntity() {}
 
     private IntegrationConnectionEntity(IntegrationConnection connection) {
         this.id = connection.id();
         this.userId = connection.userId();
+        this.teamId = connection.teamId();
         this.providerKey = connection.providerKey();
         this.externalAccountId = connection.externalAccountId();
         this.email = connection.email();
@@ -89,6 +102,8 @@ class IntegrationConnectionEntity {
         this.accessTokenExpiresAt = atUtc(connection.accessTokenExpiresAt());
         this.refreshTokenExpiresAt = atUtc(connection.refreshTokenExpiresAt());
         this.connectedAt = atUtc(connection.connectedAt());
+        this.disconnectRequestedAt = atUtc(connection.disconnectRequestedAt());
+        this.disconnectReason = connection.disconnectReason();
     }
 
     static IntegrationConnectionEntity from(IntegrationConnection connection) {
@@ -99,6 +114,7 @@ class IntegrationConnectionEntity {
         return new IntegrationConnection(
                 id,
                 userId,
+                teamId,
                 providerKey,
                 externalAccountId,
                 email,
@@ -108,7 +124,9 @@ class IntegrationConnectionEntity {
                 SealedText.textOf(refreshToken),
                 accessTokenExpiresAt == null ? null : accessTokenExpiresAt.toInstant(),
                 refreshTokenExpiresAt == null ? null : refreshTokenExpiresAt.toInstant(),
-                connectedAt.toInstant());
+                connectedAt.toInstant(),
+                disconnectRequestedAt == null ? null : disconnectRequestedAt.toInstant(),
+                disconnectReason);
     }
 
     UUID id() {

@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopLine;
@@ -20,6 +21,8 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 
 import lombok.RequiredArgsConstructor;
 
@@ -37,6 +40,17 @@ final class ProposalItineraryCourses implements ItineraryCourses {
     private final ScheduleMembers members;
     private final ItineraryCategories itineraries;
     private final CourseStops courseStops;
+    /** 내가 주인인 모임 여정 — 모임 일정에는 종류가 없어 종류로는 찾지 못한다. */
+    private final TeamScheduleRecords teamRecords;
+
+    /** 모임 일정을 모르는 조립(시험). */
+    ProposalItineraryCourses(
+            ScheduleRepository schedules,
+            ScheduleMembers members,
+            ItineraryCategories itineraries,
+            CourseStops courseStops) {
+        this(schedules, members, itineraries, courseStops, TeamScheduleRecords.NONE);
+    }
 
     @Override
     public Optional<ItineraryCourse> courseOf(UUID userId, UUID scheduleId) {
@@ -49,6 +63,10 @@ final class ProposalItineraryCourses implements ItineraryCourses {
         List<Schedule> found = new ArrayList<>();
         for (UUID categoryId : itineraries.idsFor(userId)) {
             found.addAll(schedules.findAllByCategoryId(userId, categoryId));
+        }
+        Set<UUID> teamItineraries = teamRecords.ownedOfTypes(userId, Set.of(TeamCategoryType.ITINERARY));
+        if (!teamItineraries.isEmpty()) {
+            found.addAll(schedules.findAllByIdInAndUserId(teamItineraries, userId));
         }
         for (ScheduleMember member : members.joinedBy(userId)) {
             if (member.role().canEdit()) {
@@ -67,14 +85,13 @@ final class ProposalItineraryCourses implements ItineraryCourses {
     /** 부른 사람이 코스를 고칠 수 있는 여정. 소유자의 일정을 소유자의 종류로 본다. */
     private Optional<Schedule> itineraryOf(UUID userId, UUID scheduleId) {
         Optional<ScheduleAccess> access = members.accessOf(scheduleId, userId);
-        if (access.isEmpty() || !access.get().role().canEdit()) {
+        if (access.isEmpty() || !access.get().canEdit()) {
             return Optional.empty();
         }
         UUID ownerId = access.get().ownerId();
         return schedules
                 .findByIdAndUserId(scheduleId, ownerId)
-                .filter(schedule -> schedule.categoryId() != null
-                        && itineraries.idsFor(ownerId).contains(schedule.categoryId()));
+                .filter(schedule -> itineraries.isItinerary(ownerId, schedule));
     }
 
     private static ItineraryCourse courseOf(Schedule schedule, List<CourseStop> stops) {

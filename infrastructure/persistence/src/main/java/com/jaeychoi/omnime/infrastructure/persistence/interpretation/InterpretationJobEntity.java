@@ -62,6 +62,10 @@ class InterpretationJobEntity {
     @Column(name = "source_bundle_id")
     private UUID sourceBundleId;
 
+    /** 모임 연동에서 온 요청의 모임. 이 요청의 제안은 모임의 것이 된다. */
+    @Column(name = "team_id")
+    private UUID teamId;
+
     /** 무엇의 재시도인지. 재시도가 아니면 비어 있다. */
     @Column(name = "retried_from_job_id")
     private UUID retriedFromJobId;
@@ -117,6 +121,7 @@ class InterpretationJobEntity {
         this.sourceConnectionId = room == null ? null : room.connectionId();
         this.sourceRoomId = room == null ? null : room.externalRoomId();
         this.sourceBundleId = room == null ? null : room.bundleId();
+        this.teamId = room == null ? null : room.teamId();
         this.retriedFromJobId = job.retriedFromJobId();
         this.retryDepth = job.retryDepth();
         this.status = job.status().name();
@@ -147,7 +152,9 @@ class InterpretationJobEntity {
                 userId,
                 inputSource,
                 messages,
-                sourceConnectionId == null ? null : new RoomOrigin(sourceConnectionId, sourceRoomId, sourceBundleId),
+                sourceConnectionId == null
+                        ? null
+                        : new RoomOrigin(sourceConnectionId, sourceRoomId, sourceBundleId, teamId),
                 retriedFromJobId,
                 retryDepth,
                 InterpretationJobStatus.valueOf(status),

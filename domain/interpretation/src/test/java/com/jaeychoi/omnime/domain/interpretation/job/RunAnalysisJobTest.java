@@ -76,6 +76,7 @@ class RunAnalysisJobTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                RoomNameLookup.NONE);
     }
 }

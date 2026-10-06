@@ -18,6 +18,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
@@ -173,8 +174,9 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLooku
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
-import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
+import com.jaeychoi.omnime.domain.integration.connection.ListTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.RefreshTeamIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.TouchIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningGateway;
@@ -206,6 +208,8 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
+import com.jaeychoi.omnime.domain.integration.team.DetachTeamIntegrations;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.BlockedTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
@@ -222,6 +226,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationServic
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
+import com.jaeychoi.omnime.domain.interpretation.ai.TeamDuplicateLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
@@ -296,6 +301,7 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
 import com.jaeychoi.omnime.domain.schedule.course.AddCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ChangeCourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
@@ -318,6 +324,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.port.UnsplittableCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
@@ -348,6 +355,46 @@ import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
+import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.create.IncludeInTeamAnniversaries;
+import com.jaeychoi.omnime.domain.schedule.team.expiry.ExpireTeamScheduleRequests;
+import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
+import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
+import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
+import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
+import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
+import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
+import com.jaeychoi.omnime.domain.schedule.team.respond.DismissTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
+import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdjustTimePollsToTeam;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdvanceTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdvanceTimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AnswerTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ApplyTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CancelTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ChangeTimePollDeadline;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CloseTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CreateTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.DecideTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ListMyTimePollRequests;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ListTeamTimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.RemindTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ViewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -361,6 +408,36 @@ import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+import com.jaeychoi.omnime.domain.team.TeamAllowance;
+import com.jaeychoi.omnime.domain.team.TeamAllowances;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
+import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
+import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
+import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
+import com.jaeychoi.omnime.domain.team.invite.InviteCodeDigest;
+import com.jaeychoi.omnime.domain.team.invite.RenewTeamInvite;
+import com.jaeychoi.omnime.domain.team.invite.RevokeTeamInvite;
+import com.jaeychoi.omnime.domain.team.join.AcceptJoinRequest;
+import com.jaeychoi.omnime.domain.team.join.CancelJoinRequest;
+import com.jaeychoi.omnime.domain.team.join.DeclineJoinRequest;
+import com.jaeychoi.omnime.domain.team.join.JoinTeam;
+import com.jaeychoi.omnime.domain.team.join.ListJoinRequests;
+import com.jaeychoi.omnime.domain.team.join.ResolveTeamInvite;
+import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
+import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
+import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
+import com.jaeychoi.omnime.domain.team.manage.EditTeam;
+import com.jaeychoi.omnime.domain.team.manage.KickTeamMember;
+import com.jaeychoi.omnime.domain.team.manage.LeaveTeam;
+import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
+import com.jaeychoi.omnime.domain.team.manage.PreviewLeaveTeam;
+import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
+import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
+import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
+import com.jaeychoi.omnime.domain.team.view.GetTeam;
+import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
+import com.jaeychoi.omnime.domain.team.view.ListTeamsBlockingWithdrawal;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeStore;
@@ -372,6 +449,7 @@ import com.jaeychoi.omnime.domain.user.account.NicknameGenerator;
 import com.jaeychoi.omnime.domain.user.account.UserProvisioner;
 import com.jaeychoi.omnime.domain.user.account.UserRepository;
 import com.jaeychoi.omnime.domain.user.account.WithdrawUser;
+import com.jaeychoi.omnime.domain.user.account.WithdrawalBlocker;
 import com.jaeychoi.omnime.domain.user.account.WithdrawalTeardown;
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 import com.jaeychoi.omnime.domain.user.auth.port.SignupTokenService;
@@ -400,7 +478,12 @@ import com.jaeychoi.omnime.support.common.QuotaPeriods;
 import com.jaeychoi.omnime.support.common.UserLimit;
 
 @Configuration
-@EnableConfigurationProperties({PlanProperties.class, BillingProperties.class, SharingProperties.class})
+@EnableConfigurationProperties({
+    PlanProperties.class,
+    BillingProperties.class,
+    SharingProperties.class,
+    TeamProperties.class
+})
 public class DomainConfig {
 
     /** 요금제마다의 상한. 설정이 모든 요금제의 값을 갖고 있지 않으면 기동에서 멈춘다. */
@@ -520,7 +603,8 @@ public class DomainConfig {
             ResolveScheduleAccess resolveScheduleAccess,
             GetSchedule getSchedule,
             ScheduleOccurrenceOverrides occurrenceOverrides,
-            ProposalChangePreview proposalChangePreview) {
+            ProposalChangePreview proposalChangePreview,
+            TeamDuplicateLookup teamDuplicateLookup) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
@@ -555,7 +639,17 @@ public class DomainConfig {
                         getSchedule,
                         occurrenceOverrides,
                         interpretationTimezones,
-                        proposalChangePreview));
+                        proposalChangePreview),
+                // 모임 연동에서 온 요청 — 중복은 그 모임의 모임 일정과 견준다. 모임 일정은 멤버가 확인해 만든다.
+                teamDuplicateLookup);
+    }
+
+    /** 모임 연동의 재공지 — 개인 중복 보기와 같은 창으로 그 모임의 모임 일정에서 찾는다. */
+    @Bean
+    TeamDuplicateLookup teamDuplicateLookup(
+            TeamScheduleQueries teamScheduleQueries,
+            @Value("${interpretation.duplicate-detection.window}") Duration window) {
+        return new TeamScheduleDuplicates(teamScheduleQueries, window);
     }
 
     /** 수락한 새 일정 제안이 만든 일정. 링크는 일정 쪽에만 있다. */
@@ -833,7 +927,8 @@ public class DomainConfig {
             BuildEarlierConversation buildEarlierConversation,
             EarlierConversationRepository earlierConversations,
             RejectScheduleProposal rejectScheduleProposal,
-            ClaimRoomBundles claimRoomBundles) {
+            ClaimRoomBundles claimRoomBundles,
+            IntegrationRoomRepository integrationRooms) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -849,7 +944,8 @@ public class DomainConfig {
                 buildEarlierConversation,
                 earlierConversations,
                 rejectScheduleProposal,
-                new RoomBundleContextLookup(claimRoomBundles));
+                new RoomBundleContextLookup(claimRoomBundles),
+                new IntegrationRoomNames(integrationRooms));
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
@@ -997,7 +1093,8 @@ public class DomainConfig {
             ScheduleStepChecks stepChecks,
             RestoreOccurrence restoreOccurrence,
             UserTimezoneResolver interpretationTimezones,
-            CourseStops courseStops) {
+            CourseStops courseStops,
+            TeamScheduleChanges teamScheduleChanges) {
         return new ScheduleCopyArchive(
                 schedules,
                 scheduleSteps,
@@ -1008,7 +1105,8 @@ public class DomainConfig {
                 stepChecks,
                 restoreOccurrence,
                 interpretationTimezones,
-                courseStops);
+                courseStops,
+                teamScheduleChanges);
     }
 
     /**
@@ -1042,8 +1140,10 @@ public class DomainConfig {
     ChosenTargetLookup chosenTargetLookup(
             ScheduleRepository schedules,
             ScheduleCategoryRepository categories,
-            SharedTargetSchedules sharedTargetSchedules) {
-        return new ProposalChosenTargetLookup(schedules, categories, sharedTargetSchedules);
+            SharedTargetSchedules sharedTargetSchedules,
+            ScheduleMembers scheduleMembers) {
+        return new ProposalChosenTargetLookup(
+                schedules, categories, sharedTargetSchedules, scheduleMembers::ownerCategoryTypesOf);
     }
 
     /** 저장해 둔 조건으로 대상을 다시 찾는다. AI를 부르지 않는다. */
@@ -1189,6 +1289,7 @@ public class DomainConfig {
             ItineraryCourses itineraryCourses,
             ReviseCourse reviseCourse,
             CourseStopLimits courseStopLimits,
+            TeamScheduleChanges teamScheduleChanges,
             PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -1210,7 +1311,8 @@ public class DomainConfig {
                         reviseCourse,
                         editSharedSchedule,
                         courseStopLimits,
-                        new TransactionTemplate(transactionManager)));
+                        new TransactionTemplate(transactionManager)),
+                teamScheduleChanges);
     }
 
     /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
@@ -1219,8 +1321,10 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleMembers scheduleMembers,
             ItineraryCategories itineraryCategories,
-            CourseStops courseStops) {
-        return new ProposalItineraryCourses(schedules, scheduleMembers, itineraryCategories, courseStops);
+            CourseStops courseStops,
+            TeamScheduleRecords teamScheduleRecords) {
+        return new ProposalItineraryCourses(
+                schedules, scheduleMembers, itineraryCategories, courseStops, teamScheduleRecords);
     }
 
     @Bean
@@ -1235,7 +1339,9 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ResolveScheduleAccess resolveScheduleAccess,
-            SharedTargetSchedules sharedTargetSchedules) {
+            SharedTargetSchedules sharedTargetSchedules,
+            ScheduleMembers scheduleMembers,
+            TeamScheduleRecords teamScheduleRecords) {
         return new ReferenceScheduleTargetFinder(
                 schedules,
                 categories,
@@ -1248,7 +1354,9 @@ public class DomainConfig {
                 lazyFillLimit,
                 occurrenceOverrides,
                 resolveScheduleAccess,
-                sharedTargetSchedules);
+                sharedTargetSchedules,
+                scheduleMembers::ownerCategoryTypesOf,
+                userId -> teamScheduleRecords.ownedOfTypes(userId, java.util.Set.of(TeamCategoryType.TODO)));
     }
 
     /**
@@ -1378,16 +1486,6 @@ public class DomainConfig {
         return new OwnedScheduleCategoryChecker(categories);
     }
 
-    /**
-     * 자동화 재정의가 가리키는 연동이 이 사용자의 것인지 본다. {@code domain:user}는 연동 카탈로그를
-     * 알지 못하므로 그 확인은 두 도메인을 함께 아는 여기서 조립한다 —
-     * {@link KnownInputSourceKeys}가 출처 키에 대해 하는 일과 같다.
-     */
-    @Bean
-    OwnedConnectionChecker ownedConnectionChecker(IntegrationConnectionRepository connections) {
-        return new OwnedConnectionChecker(connections);
-    }
-
     /** {@code domain:integration}이 링크가 가리키는 일정을 그 사람이 볼 수 있는지(소유·함께) 확인하는 자리. */
     @Bean
     SyncedScheduleChecker syncedScheduleChecker(ScheduleRepository schedules, ScheduleMembers scheduleMembers) {
@@ -1402,6 +1500,25 @@ public class DomainConfig {
     @Bean
     ChangeNickname changeNickname(UserRepository users) {
         return new ChangeNickname(users);
+    }
+
+    /** 프로필 사진 넣기·바꾸기·빼기. 바꾸면 옛 사진을 지운다. */
+    @Bean
+    com.jaeychoi.omnime.domain.user.account.ChangeProfilePhoto changeProfilePhoto(
+            UserRepository users, com.jaeychoi.omnime.domain.user.account.ProfilePhotoAssets profilePhotoAssets) {
+        return new com.jaeychoi.omnime.domain.user.account.ChangeProfilePhoto(users, profilePhotoAssets);
+    }
+
+    @Bean
+    com.jaeychoi.omnime.domain.asset.DeleteAsset deleteAsset(AssetRepository assets, AssetStorage storage) {
+        return new com.jaeychoi.omnime.domain.asset.DeleteAsset(assets, storage);
+    }
+
+    /** {@code domain:user}는 자산을 모르므로 프로필 사진의 자산 확인·지우기를 여기서 엮는다. */
+    @Bean
+    com.jaeychoi.omnime.domain.user.account.ProfilePhotoAssets profilePhotoAssets(
+            AssetRepository assets, com.jaeychoi.omnime.domain.asset.DeleteAsset deleteAsset) {
+        return new AssetProfilePhotos(assets, deleteAsset);
     }
 
     /** 시간대를 바꾸는 유일한 자리. AI가 상대 날짜를 푸는 기준이라 사람이 옮겨 다니면 따라가야 한다. */
@@ -1447,9 +1564,10 @@ public class DomainConfig {
     com.jaeychoi.omnime.domain.user.account.AnonymizeWithdrawnUsers anonymizeWithdrawnUsers(
             UserRepository users,
             com.jaeychoi.omnime.domain.user.account.WithdrawnUserAnonymizer anonymizer,
+            com.jaeychoi.omnime.domain.user.account.ProfilePhotoAssets profilePhotoAssets,
             @Value("${account.withdrawal.grace-period}") Duration withdrawalGracePeriod) {
         return new com.jaeychoi.omnime.domain.user.account.AnonymizeWithdrawnUsers(
-                users, anonymizer, withdrawalGracePeriod, Clock.systemUTC());
+                users, anonymizer, profilePhotoAssets, withdrawalGracePeriod, Clock.systemUTC());
     }
 
     @Bean
@@ -1506,9 +1624,22 @@ public class DomainConfig {
     WithdrawUser withdrawUser(
             UserRepository users,
             RefreshTokenStore refreshTokens,
+            List<WithdrawalBlocker> withdrawalBlockers,
             List<WithdrawalTeardown> withdrawalTeardowns,
             AfterCommit afterCommit) {
-        return new WithdrawUser(users, refreshTokens, withdrawalTeardowns, afterCommit, Clock.systemUTC());
+        return new WithdrawUser(
+                users, refreshTokens, withdrawalBlockers, withdrawalTeardowns, afterCommit, Clock.systemUTC());
+    }
+
+    /** 모임에 남아 있으면 탈퇴를 막는다. {@code domain:user}는 모임을 모르므로 여기서 엮는다. */
+    @Bean
+    WithdrawalBlocker teamWithdrawalBlocker(ListTeamsBlockingWithdrawal listTeamsBlockingWithdrawal) {
+        return new TeamWithdrawalBlocker(listTeamsBlockingWithdrawal);
+    }
+
+    @Bean
+    WithdrawalTeardown teamWithdrawalTeardown(CancelJoinRequest cancelJoinRequest) {
+        return new TeamWithdrawalTeardown(cancelJoinRequest);
     }
 
     @Bean
@@ -1724,9 +1855,26 @@ public class DomainConfig {
             JoinedScheduleQueries joined,
             ScheduleMembers scheduleMembers,
             ScheduleOccurrenceOverrides occurrenceOverrides,
+            TeamScheduleRecords teamScheduleRecords,
             @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
         return new ListScheduleOccurrences(
-                withJoined(schedules, joined, scheduleMembers), occurrenceOverrides, maxRangeDays);
+                withJoined(schedules, joined, scheduleMembers), occurrenceOverrides, maxRangeDays, teamScheduleRecords);
+    }
+
+    /** 겹치는 내 일정. 반복을 볼 날 수는 회차 조회의 상한 설정 그대로다 — 새 숫자를 두지 않는다. */
+    @Bean
+    FindScheduleConflicts findScheduleConflicts(
+            ScheduleRepository schedules,
+            JoinedScheduleQueries joined,
+            ScheduleMembers scheduleMembers,
+            ListScheduleOccurrences listScheduleOccurrences,
+            @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
+        return new FindScheduleConflicts(
+                withJoined(schedules, joined, scheduleMembers),
+                listScheduleOccurrences,
+                scheduleMembers,
+                maxRangeDays,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -1759,16 +1907,28 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ScheduleSeriesSplits seriesSplits,
             ScheduleCategoryOwnership scheduleCategoryOwnership,
-            ScheduleCategoryRepository categories) {
+            ScheduleCategoryRepository categories,
+            TeamScheduleRecords teamScheduleRecords) {
         return new SplitScheduleSeries(
-                schedules,
-                occurrenceOverrides,
-                seriesSplits,
-                scheduleCategoryOwnership,
-                (userId, categoryId) -> categories.findAllByUserId(userId).stream()
-                        .anyMatch(category -> category.id().equals(categoryId)
-                                && (category.type() == CategoryType.CHALLENGE
-                                        || category.type() == CategoryType.ANNIVERSARY)));
+                schedules, occurrenceOverrides, seriesSplits, scheduleCategoryOwnership, new UnsplittableCategories() {
+                    @Override
+                    public boolean contains(UUID userId, UUID categoryId) {
+                        return categories.findAllByUserId(userId).stream()
+                                .anyMatch(category -> category.id().equals(categoryId)
+                                        && (category.type() == CategoryType.CHALLENGE
+                                                || category.type() == CategoryType.ANNIVERSARY));
+                    }
+
+                    /** 모임 일정은 성격이 일정에 적혀 있다. */
+                    @Override
+                    public boolean containsTeamSchedule(UUID scheduleId) {
+                        return teamScheduleRecords
+                                .teamOf(scheduleId)
+                                .map(team -> team.categoryType() == TeamCategoryType.CHALLENGE
+                                        || team.categoryType() == TeamCategoryType.ANNIVERSARY)
+                                .orElse(false);
+                    }
+                });
     }
 
     @Bean
@@ -1793,8 +1953,9 @@ public class DomainConfig {
      * 고치는 길은 여기를 지나지 않는다 — 소유자의 일정만 고친다(결정 2026-09-25).
      */
     @Bean
-    ResolveScheduleAccess resolveScheduleAccess(ScheduleMembers members) {
-        return new ResolveScheduleAccess(members);
+    ResolveScheduleAccess resolveScheduleAccess(
+            ScheduleMembers members, TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory) {
+        return new ResolveScheduleAccess(members, teamScheduleRecords, teamDirectory);
     }
 
     @Bean
@@ -1807,8 +1968,13 @@ public class DomainConfig {
     }
 
     @Bean
-    EditSharedSchedule editSharedSchedule(ResolveScheduleAccess resolveScheduleAccess, ScheduleMembers members) {
-        return new EditSharedSchedule(resolveScheduleAccess, members, Clock.systemUTC());
+    EditSharedSchedule editSharedSchedule(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleMembers members,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamScheduleChanges teamScheduleChanges) {
+        return new EditSharedSchedule(
+                resolveScheduleAccess, members, Clock.systemUTC(), teamScheduleRecords, teamScheduleChanges);
     }
 
     @Bean
@@ -1816,8 +1982,45 @@ public class DomainConfig {
             ResolveScheduleAccess resolveScheduleAccess,
             ScheduleRepository schedules,
             UpdateSchedule updateSchedule,
-            ScheduleMembers members) {
-        return new UpdateSharedSchedule(resolveScheduleAccess, schedules, updateSchedule, members, Clock.systemUTC());
+            ScheduleMembers members,
+            TeamScheduleChanges teamScheduleChanges) {
+        return new UpdateSharedSchedule(
+                resolveScheduleAccess, schedules, updateSchedule, members, Clock.systemUTC(), teamScheduleChanges);
+    }
+
+    /**
+     * "모임 일정이 바뀌었다" 창구 — 날짜·시간을 바꿀 수 있는 고치기 길이 전부 부른다(다시 묻기). 시간·장소 변경 알림은 모임 일정 알림이
+     * 받는다. 다시 묻기 줄은 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}.
+     */
+    @Bean
+    TeamScheduleChanges teamScheduleChanges(
+            TeamScheduleRecords teamScheduleRecords, ScheduleMembers members, TeamSchedulePushes teamSchedulePushes) {
+        return new TeamScheduleChanges(teamScheduleRecords, members, teamSchedulePushes, Clock.systemUTC());
+    }
+
+    /**
+     * 모임 일정 알림 — 일정 쪽 소식({@link TeamScheduleEvents})과 날짜·시간·장소 변경({@code TeamScheduleChangeNotices})을 함께
+     * 받는다. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다 — 일정 도메인은 알림 도메인을 모른다.
+     */
+    @Bean
+    TeamSchedulePushes teamSchedulePushes(
+            SendPushNotification sendPushNotification,
+            ScheduleMembers scheduleMembers,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            UserRepository users,
+            AfterCommit afterCommit) {
+        return new TeamSchedulePushes(
+                sendPushNotification,
+                scheduleMembers,
+                schedules,
+                occurrenceOverrides,
+                teamScheduleRecords,
+                teamDirectory,
+                users,
+                afterCommit);
     }
 
     @Bean
@@ -1825,8 +2028,17 @@ public class DomainConfig {
             ResolveScheduleAccess resolveScheduleAccess,
             DeleteSchedule deleteSchedule,
             ScheduleMembers members,
-            TogetherChallenges together) {
-        return new DeleteOrLeaveSchedule(resolveScheduleAccess, deleteSchedule, members, together::settleOpen);
+            TogetherChallenges together,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamSchedulePushes teamSchedulePushes) {
+        return new DeleteOrLeaveSchedule(
+                resolveScheduleAccess,
+                deleteSchedule,
+                members,
+                together::settleOpen,
+                teamScheduleRecords,
+                teamSchedulePushes,
+                Clock.systemUTC());
     }
 
     /**
@@ -1839,6 +2051,7 @@ public class DomainConfig {
             ScheduleMembers members,
             ScheduleRepository schedules,
             SendPushNotification sendPushNotification,
+            TeamScheduleRecords teamScheduleRecords,
             Clock clock) {
         return new TogetherChallenges(
                 ledger,
@@ -1846,7 +2059,8 @@ public class DomainConfig {
                 members,
                 schedules,
                 new TogetherChallengePushes(sendPushNotification, members),
-                clock);
+                clock,
+                teamScheduleRecords);
     }
 
     @Bean
@@ -1913,8 +2127,9 @@ public class DomainConfig {
     }
 
     @Bean
-    ItineraryCategories itineraryCategories(ScheduleCategoryRepository categories) {
-        return new ItineraryCategoryIds(categories);
+    ItineraryCategories itineraryCategories(
+            ScheduleCategoryRepository categories, TeamScheduleRecords teamScheduleRecords) {
+        return new ItineraryCategoryIds(categories, teamScheduleRecords);
     }
 
     @Bean
@@ -1991,10 +2206,16 @@ public class DomainConfig {
             JoinedScheduleQueries joined,
             ScheduleMembers scheduleMembers,
             DeadlineCategories deadlineCategories,
+            TeamScheduleRecords teamScheduleRecords,
             @Value("${schedule.overdue.window-days}") int windowDays,
             @Value("${schedule.overdue.max-items}") int maxItems) {
+        // 모임 할 일은 종류가 없어 성격으로 고른다 — 만든 사람에게도 밀린 일에 든다.
         return new ListOverdueSchedules(
-                withJoined(schedules, joined, scheduleMembers), deadlineCategories, windowDays, maxItems);
+                new SchedulesWithJoined(
+                        schedules, joined, scheduleMembers, TodoCategoryIds.typeNames(), teamScheduleRecords),
+                deadlineCategories,
+                windowDays,
+                maxItems);
     }
 
     /** 공유 한도는 늘 소유자의 요금제로 잰다. 이 도메인은 요금제를 모르고 숫자만 받는다. */
@@ -2011,6 +2232,570 @@ public class DomainConfig {
                     sharing.shareHideFields(),
                     sharing.shareUntilRevoked());
         };
+    }
+
+    // ---- 모임 ----
+
+    /**
+     * 모임 한도. 이 도메인은 요금제를 모르고 숫자만 받는다 — 모임 수는 그 사람의 요금제로, 멤버 수는 모임장의 요금제로 잰다(유스케이스가
+     * 모임장 id로 묻는다).
+     */
+    @Bean
+    TeamAllowances teamAllowances(ResolveUserPlan plans) {
+        return userId -> {
+            PlanLimits limits = plans.of(userId).limits();
+            return new TeamAllowance(limits.maxTeams(), limits.maxMembersPerTeam());
+        };
+    }
+
+    /**
+     * 모임 쪽이 모임 일정에 묻고 시키는 창구 — 앞으로 일정(삭제·끝나는 날 막기), 나가기 전 관리자 후보, 떠나는 사람의 일정 정리, 숨김·
+     * 완전 삭제, 들어온 사람을 기념일에 넣기, 사람·수명이 바뀔 때 일정 조율 맞추기. 규칙은 일정 쪽 유스케이스에 있고 이것은 값만 옮긴다.
+     */
+    @Bean
+    TeamSchedules teamSchedules(
+            FindUpcomingTeamSchedules findUpcomingTeamSchedules,
+            DetachFromTeamSchedules detachFromTeamSchedules,
+            HideTeamSchedules hideTeamSchedules,
+            IncludeInTeamAnniversaries includeInTeamAnniversaries,
+            GlanceMyTeamSchedules glanceMyTeamSchedules,
+            CountOpenUpcomingTeamSchedules countOpenUpcomingTeamSchedules,
+            AdjustTimePollsToTeam adjustTimePollsToTeam) {
+        return new ScheduleSideTeamSchedules(
+                findUpcomingTeamSchedules,
+                detachFromTeamSchedules,
+                hideTeamSchedules,
+                includeInTeamAnniversaries,
+                glanceMyTeamSchedules,
+                countOpenUpcomingTeamSchedules,
+                adjustTimePollsToTeam);
+    }
+
+    /** 가입 신청 중·초대 미리보기에 싣는 모임의 앞으로 일정 수(멤버 모두에게 보낸 것만). 수만 준다. */
+    @Bean
+    CountOpenUpcomingTeamSchedules countOpenUpcomingTeamSchedules(TeamScheduleQueries teamScheduleQueries) {
+        return new CountOpenUpcomingTeamSchedules(teamScheduleQueries, Clock.systemUTC());
+    }
+
+    /** 내 모임 목록의 다음 일정·기다리는 신청. 내다보는 날 수는 회차 조회의 상한 설정 그대로다 — 새 숫자를 두지 않는다. */
+    @Bean
+    GlanceMyTeamSchedules glanceMyTeamSchedules(
+            TeamScheduleRecords teamScheduleRecords,
+            JoinedScheduleQueries joined,
+            ListScheduleOccurrences listScheduleOccurrences,
+            @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
+        return new GlanceMyTeamSchedules(
+                teamScheduleRecords, joined, listScheduleOccurrences, maxRangeDays, Clock.systemUTC());
+    }
+
+    @Bean
+    FindUpcomingTeamSchedules findUpcomingTeamSchedules(
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleMembers scheduleMembers) {
+        return new FindUpcomingTeamSchedules(
+                teamScheduleRecords, schedules, occurrenceOverrides, scheduleMembers, Clock.systemUTC());
+    }
+
+    /** 떠나는 사람의 일정 정리 — 모임을 잠근 트랜잭션 안에서 일정을 id 차례로 하나씩 잠그며 넘기고 지우고 뺀다. */
+    @Bean
+    DetachFromTeamSchedules detachFromTeamSchedules(
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleMembers scheduleMembers,
+            ShareLinks shareLinks,
+            TeamScheduleOwners teamScheduleOwners,
+            IncludeInTeamAnniversaries includeInTeamAnniversaries,
+            TogetherChallenges together,
+            TeamSchedulePushes teamSchedulePushes) {
+        return new DetachFromTeamSchedules(
+                teamScheduleRecords,
+                schedules,
+                occurrenceOverrides,
+                scheduleMembers,
+                shareLinks,
+                teamScheduleOwners,
+                includeInTeamAnniversaries,
+                together::settleOpen,
+                teamSchedulePushes,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    HideTeamSchedules hideTeamSchedules(TeamScheduleRecords teamScheduleRecords) {
+        return new HideTeamSchedules(teamScheduleRecords, Clock.systemUTC());
+    }
+
+    /** 모임에 들어온 사람을 그 모임의 기념일에 넣는다 — 기념일은 멤버 모두의 캘린더에 든다. */
+    @Bean
+    IncludeInTeamAnniversaries includeInTeamAnniversaries(
+            TeamScheduleRecords teamScheduleRecords, ShareLinks shareLinks) {
+        return new IncludeInTeamAnniversaries(teamScheduleRecords, shareLinks, Clock.systemUTC());
+    }
+
+    /** 모임 일정 만들기. 일정·모임 칸·요청(기념일은 참여자)이 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}. */
+    @Bean
+    CreateTeamSchedule createTeamSchedule(
+            ScheduleRepository schedules,
+            TeamDirectory teamDirectory,
+            TeamScheduleRecords teamScheduleRecords,
+            ShareLinks shareLinks,
+            TeamSchedulePushes teamSchedulePushes) {
+        return new CreateTeamSchedule(
+                schedules, teamDirectory, teamScheduleRecords, shareLinks, teamSchedulePushes, Clock.systemUTC());
+    }
+
+    /** 코스를 함께 적은 모임 일정 만들기 — 일정·모임 칸·요청·코스가 한 트랜잭션이다. */
+    @Bean
+    CreateTeamItinerary createTeamItinerary(
+            CreateTeamSchedule createTeamSchedule,
+            AddCourseStops addCourseStops,
+            PlatformTransactionManager transactionManager) {
+        return new CreateTeamItinerary(createTeamSchedule, addCourseStops, new TransactionTemplate(transactionManager));
+    }
+
+    /** 모임의 "AI가 찾은 일정" — 보기·모임 일정으로·무시. 제안 줄을 잠가 한 번만 처리한다. */
+    @Bean
+    TeamProposalDecisions teamProposalDecisions(
+            ScheduleProposalRepository proposals,
+            CreateTeamSchedule createTeamSchedule,
+            TeamDirectory teamDirectory,
+            ProposalOriginLookup proposalOriginLookup,
+            PlatformTransactionManager transactionManager,
+            Teams teams) {
+        return new TeamProposalDecisions(
+                proposals,
+                createTeamSchedule,
+                teamDirectory,
+                proposalOriginLookup,
+                new TransactionTemplate(transactionManager),
+                teams);
+    }
+
+    @Bean
+    ListTeamSchedules listTeamSchedules(
+            TeamScheduleQueries teamScheduleQueries,
+            JoinedScheduleQueries joined,
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleMembers scheduleMembers,
+            TeamDirectory teamDirectory) {
+        return new ListTeamSchedules(
+                teamScheduleQueries, joined, teamScheduleRecords, scheduleMembers, teamDirectory, Clock.systemUTC());
+    }
+
+    @Bean
+    ListMyTeamRequests listMyTeamRequests(
+            TeamScheduleQueries teamScheduleQueries,
+            JoinedScheduleQueries joined,
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleMembers scheduleMembers,
+            TeamDirectory teamDirectory) {
+        return new ListMyTeamRequests(teamScheduleQueries, joined, teamScheduleRecords, scheduleMembers, teamDirectory);
+    }
+
+    /** 일정 조율(시간 투표) 알림 — 물어봄·모두 답함·불참 처리·다시 알리기·확정·취소. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다. */
+    @Bean
+    TeamTimePollPushes teamTimePollPushes(
+            SendPushNotification sendPushNotification,
+            ScheduleMembers scheduleMembers,
+            TeamDirectory teamDirectory,
+            UserRepository users,
+            AfterCommit afterCommit) {
+        return new TeamTimePollPushes(sendPushNotification, scheduleMembers, teamDirectory, users, afterCommit);
+    }
+
+    /** 시간 투표 만들기. 투표·물어본 사람·만든 사람의 칸이 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}. */
+    @Bean
+    CreateTimePoll createTimePoll(
+            TimePolls timePolls, TeamDirectory teamDirectory, TeamTimePollPushes teamTimePollPushes) {
+        return new CreateTimePoll(timePolls, teamDirectory, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 되는 시간 고르기. 투표 행을 잠그고, 마지막 답이면 같은 트랜잭션에서 마감하고 만든 사람에게 알린다. */
+    @Bean
+    AnswerTimePoll answerTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new AnswerTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 지금 마감. 투표 행을 잠그고 마감한 뒤 고르지 않은 사람에게 알린다. */
+    @Bean
+    CloseTimePoll closeTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new CloseTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 정하기. 투표 행 → 일정 차례로, 일정·모임 칸·응답 줄·투표 정함이 한 트랜잭션이다. */
+    @Bean
+    DecideTimePoll decideTimePoll(
+            TimePolls timePolls, CreateTeamSchedule createTeamSchedule, TeamTimePollPushes teamTimePollPushes) {
+        return new DecideTimePoll(timePolls, createTeamSchedule, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    @Bean
+    ChangeTimePollDeadline changeTimePollDeadline(TimePolls timePolls) {
+        return new ChangeTimePollDeadline(timePolls, Clock.systemUTC());
+    }
+
+    /** 다시 알리기 — 하루 한 번. */
+    @Bean
+    RemindTimePoll remindTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new RemindTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 일정 조율 취소(그만 모으기). */
+    @Bean
+    CancelTimePoll cancelTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new CancelTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 시간 투표 상세 — 내 일정 빗금은 겹침과 같은 읽기다. */
+    @Bean
+    ViewTimePoll viewTimePoll(
+            TimePolls timePolls,
+            ScheduleMembers scheduleMembers,
+            TeamDirectory teamDirectory,
+            FindScheduleConflicts findScheduleConflicts) {
+        return new ViewTimePoll(timePolls, scheduleMembers, teamDirectory, findScheduleConflicts);
+    }
+
+    @Bean
+    ListTeamTimePolls listTeamTimePolls(
+            TimePolls timePolls, ScheduleMembers scheduleMembers, TeamDirectory teamDirectory) {
+        return new ListTeamTimePolls(timePolls, scheduleMembers, teamDirectory, Clock.systemUTC());
+    }
+
+    /** 고른 멤버 투표에 참여 신청 — 승인 없이 바로 물어본 사람이 된다(정함 Q-S1). */
+    @Bean
+    ApplyTimePoll applyTimePoll(TimePolls timePolls, TeamDirectory teamDirectory) {
+        return new ApplyTimePoll(timePolls, teamDirectory);
+    }
+
+    /** 모임의 사람·수명이 바뀔 때 시간 투표를 맞춘다 — 모임 쪽 창구({@link ScheduleSideTeamSchedules})가 부른다. */
+    @Bean
+    AdjustTimePollsToTeam adjustTimePollsToTeam(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new AdjustTimePollsToTeam(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 시간 투표 정기 작업의 한 줄 — 줄마다 트랜잭션 하나다(유스케이스의 {@code @Transactional}). */
+    @Bean
+    AdvanceTimePoll advanceTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new AdvanceTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 시간 투표 정기 작업 — 마감·닫기·확정해 주세요. 줄은 {@link AdvanceTimePoll}이 따로 트랜잭션에서 처리한다. */
+    @Bean
+    AdvanceTimePolls advanceTimePolls(TimePolls timePolls, AdvanceTimePoll advanceTimePoll) {
+        return new AdvanceTimePolls(timePolls, advanceTimePoll, Clock.systemUTC());
+    }
+
+    @Bean
+    ListMyTimePollRequests listMyTimePollRequests(
+            TimePolls timePolls, ScheduleMembers scheduleMembers, TeamDirectory teamDirectory) {
+        return new ListMyTimePollRequests(timePolls, scheduleMembers, teamDirectory);
+    }
+
+    @Bean
+    AnswerTeamInvite answerTeamInvite(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ShareLinks shareLinks,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            TeamSchedulePushes teamSchedulePushes) {
+        return new AnswerTeamInvite(
+                resolveScheduleAccess,
+                shareLinks,
+                teamScheduleRecords,
+                teamDirectory,
+                teamSchedulePushes,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ApplyToTeamSchedule applyToTeamSchedule(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleRepository schedules,
+            ShareLinks shareLinks,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            TeamSchedulePushes teamSchedulePushes) {
+        return new ApplyToTeamSchedule(
+                resolveScheduleAccess,
+                schedules,
+                shareLinks,
+                teamScheduleRecords,
+                teamDirectory,
+                teamSchedulePushes,
+                Clock.systemUTC());
+    }
+
+    /** 관심 없음·다시 보기 — 내 줄만 쓰고 알리지 않는다. */
+    @Bean
+    DismissTeamSchedule dismissTeamSchedule(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ShareLinks shareLinks,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory) {
+        return new DismissTeamSchedule(
+                resolveScheduleAccess, shareLinks, teamScheduleRecords, teamDirectory, Clock.systemUTC());
+    }
+
+    @Bean
+    DecideTeamApplication decideTeamApplication(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ShareLinks shareLinks,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            TeamSchedulePushes teamSchedulePushes) {
+        return new DecideTeamApplication(
+                resolveScheduleAccess,
+                shareLinks,
+                teamScheduleRecords,
+                teamDirectory,
+                teamSchedulePushes,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    AnswerTeamReconfirm answerTeamReconfirm(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ShareLinks shareLinks,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            DeleteOrLeaveSchedule deleteOrLeaveSchedule,
+            TogetherChallenges together) {
+        return new AnswerTeamReconfirm(
+                resolveScheduleAccess,
+                shareLinks,
+                teamScheduleRecords,
+                teamDirectory,
+                deleteOrLeaveSchedule,
+                together::settleOpen,
+                Clock.systemUTC());
+    }
+
+    /** 답 없이 그 시각이 지난 모임 일정 응답 닫기 — {@code TeamScheduleRequestWorker}가 부른다. */
+    @Bean
+    ExpireTeamScheduleRequests expireTeamScheduleRequests(
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new ExpireTeamScheduleRequests(teamScheduleRecords, schedules, occurrenceOverrides, Clock.systemUTC());
+    }
+
+    @Bean
+    RejoinTeamAnniversary rejoinTeamAnniversary(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ShareLinks shareLinks,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory) {
+        return new RejoinTeamAnniversary(
+                resolveScheduleAccess, shareLinks, teamScheduleRecords, teamDirectory, Clock.systemUTC());
+    }
+
+    @Bean
+    ViewTeamScheduleResponses viewTeamScheduleResponses(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleMembers scheduleMembers,
+            TeamScheduleRecords teamScheduleRecords) {
+        return new ViewTeamScheduleResponses(resolveScheduleAccess, scheduleMembers, teamScheduleRecords);
+    }
+
+    @Bean
+    TeamScheduleBadges teamScheduleBadges(TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory) {
+        return new TeamScheduleBadges(teamScheduleRecords, teamDirectory);
+    }
+
+    /** 모임 일정의 성격 바꾸기. 정리 규칙은 개인 종류의 성격 바꾸기와 같은 것을 쓴다. */
+    @Bean
+    ChangeTeamScheduleType changeTeamScheduleType(
+            ResolveScheduleAccess resolveScheduleAccess,
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            CourseStops courseStops,
+            TeamScheduleChanges teamScheduleChanges,
+            PlatformTransactionManager transactionManager) {
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        return new ChangeTeamScheduleType(
+                resolveScheduleAccess,
+                teamScheduleRecords,
+                schedules,
+                new ScheduleCategoryTypeChangePlan(schedules, steps, transactions, courseStops::count),
+                transactions,
+                teamScheduleChanges);
+    }
+
+    /** 일정 쪽이 모임에 묻는 창구 — 멤버·모임장·모임 상태·이름. 일정 도메인은 모임 도메인을 모른다. */
+    @Bean
+    TeamDirectory teamDirectory(Teams teams) {
+        return new StoredTeamDirectory(teams);
+    }
+
+    /** 모임 알림. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다 — 모임 도메인은 알림 도메인을 모른다. */
+    @Bean
+    TeamEvents teamEvents(
+            SendPushNotification sendPushNotification,
+            ScheduleMembers scheduleMembers,
+            UserRepository users,
+            TeamAllowances teamAllowances,
+            AfterCommit afterCommit) {
+        return new TeamPushes(sendPushNotification, scheduleMembers, users, teamAllowances, afterCommit);
+    }
+
+    /** 초대 코드 열쇠. 비었거나 짧으면 기동에서 멈춘다. */
+    @Bean
+    InviteCodeDigest inviteCodeDigest(TeamProperties team) {
+        return team.inviteCodeDigest();
+    }
+
+    @Bean
+    CreateTeam createTeam(Teams teams, TeamAllowances teamAllowances, InviteCodeDigest inviteCodeDigest) {
+        return new CreateTeam(teams, teamAllowances, inviteCodeDigest, Clock.systemUTC());
+    }
+
+    @Bean
+    GetTeam getTeam(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules) {
+        return new GetTeam(teams, teamAllowances, teamSchedules);
+    }
+
+    @Bean
+    ListMyTeams listMyTeams(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules) {
+        return new ListMyTeams(teams, teamAllowances, teamSchedules);
+    }
+
+    @Bean
+    EditTeam editTeam(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules, TeamEvents teamEvents) {
+        return new EditTeam(teams, teamAllowances, teamSchedules, teamEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    DeleteTeam deleteTeam(Teams teams, TeamSchedules teamSchedules, TeamEvents teamEvents) {
+        return new DeleteTeam(teams, teamSchedules, teamEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    RestoreTeam restoreTeam(
+            Teams teams,
+            TeamAllowances teamAllowances,
+            TeamSchedules teamSchedules,
+            TeamEvents teamEvents,
+            TeamIntegrations teamIntegrations) {
+        return new RestoreTeam(teams, teamAllowances, teamSchedules, teamEvents, teamIntegrations, Clock.systemUTC());
+    }
+
+    @Bean
+    LeaveTeam leaveTeam(Teams teams, TeamSchedules teamSchedules, TeamEvents teamEvents) {
+        return new LeaveTeam(teams, teamSchedules, teamEvents, Clock.systemUTC());
+    }
+
+    /** 나가기 전 미리 보기 — 나가기와 같은 갈래로 가르고, 일정에 생길 일을 일정 쪽에 묻는다. */
+    @Bean
+    PreviewLeaveTeam previewLeaveTeam(Teams teams, TeamSchedules teamSchedules) {
+        return new PreviewLeaveTeam(teams, teamSchedules);
+    }
+
+    @Bean
+    ListTeamMembers listTeamMembers(Teams teams) {
+        return new ListTeamMembers(teams);
+    }
+
+    @Bean
+    KickTeamMember kickTeamMember(Teams teams, TeamSchedules teamSchedules, TeamEvents teamEvents) {
+        return new KickTeamMember(teams, teamSchedules, teamEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    TransferTeamOwnership transferTeamOwnership(Teams teams, TeamEvents teamEvents, TeamIntegrations teamIntegrations) {
+        return new TransferTeamOwnership(teams, teamEvents, teamIntegrations, Clock.systemUTC());
+    }
+
+    @Bean
+    GetTeamInvite getTeamInvite(Teams teams, TeamAllowances teamAllowances) {
+        return new GetTeamInvite(teams, teamAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    RenewTeamInvite renewTeamInvite(Teams teams, TeamAllowances teamAllowances, InviteCodeDigest inviteCodeDigest) {
+        return new RenewTeamInvite(teams, teamAllowances, inviteCodeDigest, Clock.systemUTC());
+    }
+
+    @Bean
+    RevokeTeamInvite revokeTeamInvite(Teams teams) {
+        return new RevokeTeamInvite(teams, Clock.systemUTC());
+    }
+
+    /** 미리보기와 들어가기는 같은 틀린 코드 세기를 본다 — 미리보기로 코드를 맞혀 보는 길을 막는다. */
+    @Bean
+    ResolveTeamInvite resolveTeamInvite(
+            Teams teams,
+            TeamAllowances teamAllowances,
+            InviteCodeDigest inviteCodeDigest,
+            InviteCodeAttempts inviteCodeAttempts,
+            TeamSchedules teamSchedules) {
+        return new ResolveTeamInvite(
+                teams, teamAllowances, inviteCodeDigest, inviteCodeAttempts, teamSchedules, Clock.systemUTC());
+    }
+
+    @Bean
+    JoinTeam joinTeam(
+            Teams teams,
+            TeamAllowances teamAllowances,
+            InviteCodeDigest inviteCodeDigest,
+            InviteCodeAttempts inviteCodeAttempts,
+            TeamEvents teamEvents,
+            TeamSchedules teamSchedules) {
+        return new JoinTeam(
+                teams,
+                teamAllowances,
+                inviteCodeDigest,
+                inviteCodeAttempts,
+                teamEvents,
+                teamSchedules,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ListJoinRequests listJoinRequests(Teams teams) {
+        return new ListJoinRequests(teams);
+    }
+
+    @Bean
+    AcceptJoinRequest acceptJoinRequest(
+            Teams teams, TeamAllowances teamAllowances, TeamEvents teamEvents, TeamSchedules teamSchedules) {
+        return new AcceptJoinRequest(teams, teamAllowances, teamEvents, teamSchedules, Clock.systemUTC());
+    }
+
+    @Bean
+    DeclineJoinRequest declineJoinRequest(Teams teams, TeamEvents teamEvents) {
+        return new DeclineJoinRequest(teams, teamEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    CancelJoinRequest cancelJoinRequest(Teams teams) {
+        return new CancelJoinRequest(teams, Clock.systemUTC());
+    }
+
+    @Bean
+    ListTeamsBlockingWithdrawal listTeamsBlockingWithdrawal(Teams teams) {
+        return new ListTeamsBlockingWithdrawal(teams);
+    }
+
+    /** 곧 끝남 알림·끝나는 날·완전 삭제. {@code TeamLifecycleWorker}가 회차마다 부른다. */
+    @Bean
+    AdvanceTeamLifecycle advanceTeamLifecycle(
+            Teams teams,
+            TeamSchedules teamSchedules,
+            TeamEvents teamEvents,
+            TeamIntegrations teamIntegrations,
+            TeamProperties team) {
+        return new AdvanceTeamLifecycle(
+                teams,
+                teamSchedules,
+                teamEvents,
+                teamIntegrations,
+                team.lifecycle().endingNoticeLead(),
+                Clock.systemUTC());
     }
 
     @Bean
@@ -2349,6 +3134,7 @@ public class DomainConfig {
             IntegrationOAuthGateway oauth,
             IntegrationConnectionRepository connections,
             IntegrationQuota integrationQuota,
+            IntegrationTeams integrationTeams,
             @Value("${integration.state-ttl}") Duration stateTtl) {
         return new StartIntegrationAuthorization(
                 providers,
@@ -2357,6 +3143,7 @@ public class DomainConfig {
                 oauth,
                 connections,
                 integrationQuota,
+                integrationTeams,
                 stateTtl,
                 Clock.systemUTC());
     }
@@ -2382,14 +3169,64 @@ public class DomainConfig {
             IntegrationOAuthGateway oauth,
             IntegrationAccountLookup accounts,
             IntegrationConnectionRepository connections,
-            IntegrationQuota integrationQuota) {
+            IntegrationQuota integrationQuota,
+            IntegrationTeams integrationTeams) {
         return new CompleteIntegrationAuthorization(
-                providers, authorizationRequests, oauth, accounts, connections, integrationQuota, Clock.systemUTC());
+                providers,
+                authorizationRequests,
+                oauth,
+                accounts,
+                connections,
+                integrationQuota,
+                integrationTeams,
+                Clock.systemUTC());
+    }
+
+    /** 연동 쪽이 모임에 묻는 창구 — 모임장 확인과 붙이기의 잠금(사용자 → 모임). */
+    @Bean
+    IntegrationTeams integrationTeams(Teams teams) {
+        return new TeamSideIntegrationTeams(teams);
     }
 
     @Bean
-    ListIntegrationConnections listIntegrationConnections(IntegrationConnectionRepository connections) {
-        return new ListIntegrationConnections(connections, Clock.systemUTC());
+    ListTeamIntegrations listTeamIntegrations(
+            IntegrationTeams integrationTeams,
+            IntegrationConnectionRepository connections,
+            IntegrationRoomRepository rooms,
+            IntegrationQuota integrationQuota,
+            IntegrationRoomQuota integrationRoomQuota) {
+        return new ListTeamIntegrations(
+                integrationTeams, connections, rooms, integrationQuota, integrationRoomQuota, Clock.systemUTC());
+    }
+
+    @Bean
+    RefreshTeamIntegration refreshTeamIntegration(
+            IntegrationTeams integrationTeams,
+            IntegrationConnectionRepository connections,
+            RefreshIntegrationConnection refreshIntegrationConnection) {
+        return new RefreshTeamIntegration(integrationTeams, connections, refreshIntegrationConnection);
+    }
+
+    /** 모임 수명(넘기기·종료·되살리기·완전 삭제)이 연동에 미치는 일. 모임 쪽 창구로 꽂는다. */
+    @Bean
+    DetachTeamIntegrations detachTeamIntegrations(
+            IntegrationConnectionRepository connections,
+            PolledRoomRepository polledRooms,
+            DisconnectIntegration disconnectIntegration,
+            AfterCommit afterCommit,
+            PlatformTransactionManager transactionManager) {
+        // 커밋 뒤 콜백 안의 쓰기는 이미 커밋된 트랜잭션에 "참여"해 저장되지 않는다(Spring 문서). 줄 지우기가 남도록 새 트랜잭션에서 한다.
+        TransactionTemplate separate = new TransactionTemplate(transactionManager);
+        separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        AfterCommit inItsOwnTransaction =
+                action -> afterCommit.run(() -> separate.executeWithoutResult(status -> action.run()));
+        return new DetachTeamIntegrations(
+                connections, polledRooms, disconnectIntegration, inItsOwnTransaction, Clock.systemUTC());
+    }
+
+    @Bean
+    TeamIntegrations teamIntegrations(DetachTeamIntegrations detachTeamIntegrations) {
+        return new IntegrationSideTeamIntegrations(detachTeamIntegrations);
     }
 
     @Bean
@@ -2425,8 +3262,19 @@ public class DomainConfig {
 
     @Bean
     DisconnectIntegration disconnectIntegration(
-            IntegrationConnectionRepository connections, IntegrationOAuthGateway oauth) {
-        return new DisconnectIntegration(connections, oauth);
+            IntegrationConnectionRepository connections,
+            IntegrationOAuthGateway oauth,
+            IntegrationTeams integrationTeams,
+            RefreshIntegrationConnection refreshIntegrationConnection,
+            MessageSubscriptionRepository subscriptions,
+            ObjectProvider<MessageSubscriptionGateway> subscriptionGateways) {
+        return new DisconnectIntegration(
+                connections,
+                oauth,
+                integrationTeams,
+                refreshIntegrationConnection,
+                subscriptions,
+                subscriptionGateways.stream().toList());
     }
 
     @Bean
@@ -2434,14 +3282,17 @@ public class DomainConfig {
             IntegrationConnectionRepository connections,
             IntegrationRoomRepository rooms,
             IntegrationRoomLookup roomLookup,
-            RefreshIntegrationConnection refresh) {
-        return new ListIntegrationRooms(connections, rooms, roomLookup, refresh);
+            RefreshIntegrationConnection refresh,
+            IntegrationTeams integrationTeams) {
+        return new ListIntegrationRooms(connections, rooms, roomLookup, refresh, integrationTeams);
     }
 
     @Bean
     ListSelectedIntegrationRooms listSelectedIntegrationRooms(
-            IntegrationConnectionRepository connections, IntegrationRoomRepository rooms) {
-        return new ListSelectedIntegrationRooms(connections, rooms);
+            IntegrationConnectionRepository connections,
+            IntegrationRoomRepository rooms,
+            IntegrationTeams integrationTeams) {
+        return new ListSelectedIntegrationRooms(connections, rooms, integrationTeams);
     }
 
     /**
@@ -2460,7 +3311,8 @@ public class DomainConfig {
             RefreshIntegrationConnection refreshIntegrationConnection,
             MessageSubscriptionRepository subscriptions,
             ObjectProvider<MessageSubscriptionGateway> subscriptionGateways,
-            PolledRoomRepository polledRooms) {
+            PolledRoomRepository polledRooms,
+            IntegrationTeams integrationTeams) {
         return new ReplaceIntegrationRooms(
                 listIntegrationRooms,
                 integrationRoomQuota,
@@ -2469,7 +3321,8 @@ public class DomainConfig {
                 refreshIntegrationConnection,
                 subscriptions,
                 subscriptionGateways.stream().toList(),
-                polledRooms);
+                polledRooms,
+                integrationTeams);
     }
 
     /** 방을 다시 읽는 간격은 요금제가 정한다. 무료 2시간, 구독 30분. */

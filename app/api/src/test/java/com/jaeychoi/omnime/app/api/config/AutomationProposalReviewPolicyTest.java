@@ -142,6 +142,23 @@ class AutomationProposalReviewPolicyTest {
         return new AutomationProposalReviewPolicy(new GetAutomationSettings(users, stored));
     }
 
+    /**
+     * 연동에서 온 입력은 <b>언제나 확인</b>이다 — 모임 연동은 모임 일정을 저절로 만들지 않는다(2026-10-05 사용자 결정). 내 기본
+     * 반영 방식이 자동이고 확신이 높아도 묻는다. 신뢰도 미달이면 그 까닭이 먼저다.
+     */
+    @Test
+    void messengerInputAlwaysAsks() {
+        AutomationProposalReviewPolicy policy = policyFor(settings(AutomationMode.AUTOMATIC, 0.85));
+        UUID connectionId = UUID.randomUUID();
+
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.99, connectionId)
+                        .reason())
+                .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.5, connectionId)
+                        .reason())
+                .isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+    }
+
     private static AutomationSettings settings(AutomationMode mode, double minimumConfidence) {
         return new AutomationSettings(USER_ID, mode, Map.of(), minimumConfidence);
     }

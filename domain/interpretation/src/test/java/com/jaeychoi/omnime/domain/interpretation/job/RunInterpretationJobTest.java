@@ -355,7 +355,7 @@ class RunInterpretationJobTest {
     void readsEachRoomPostAtTheTimeItWasPostedAndReviewsWithTheJobsConnection() {
         Instant firstPostedAt = NOW.minus(Duration.ofHours(30));
         Instant secondPostedAt = NOW.minus(Duration.ofHours(29));
-        RoomOrigin origin = new RoomOrigin(UUID.randomUUID(), "room-1", UUID.randomUUID());
+        RoomOrigin origin = new RoomOrigin(UUID.randomUUID(), "room-1", UUID.randomUUID(), null);
         InterpretationJob job = jobs.save(InterpretationJob.fromRoom(
                 USER_ID,
                 "slack",
@@ -1017,6 +1017,7 @@ class RunInterpretationJobTest {
                         userId -> ZoneId.of("Asia/Seoul")),
                 earlierItems,
                 rejectProposals,
-                roomContext);
+                roomContext,
+                (connectionId, externalRoomId) -> java.util.Optional.of("general"));
     }
 }

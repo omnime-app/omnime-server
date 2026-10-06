@@ -155,6 +155,34 @@ public record ScheduleUpdate(
                 null,
                 false);
     }
+
+    /**
+     * 모임 일정에 적을 수 있는 부분 — 종류와 색을 뺀 같은 수정. 모임 일정에는 만든 사람에게도 종류가 없고 색은 모임 색이라, 보내도
+     * 적지 않는다.
+     */
+    public ScheduleUpdate forTeamSchedule() {
+        return new ScheduleUpdate(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                null,
+                null,
+                false,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                recurrenceEndAt,
+                clearRecurrenceEndAt,
+                externalCalendar,
+                clearExternalCalendar);
+    }
+
     /**
      * 외부 캘린더와의 짝만 바꾸는 수정인가. 읽기 전용 일정도 이것만은 받는다 — 내용이 아니라 기기
      * 캘린더와 맞춰 둔 기록이라서다. 막으면 가져온 일정을 애플 캘린더로 내보낸 동기화가 짝을 적지 못해,

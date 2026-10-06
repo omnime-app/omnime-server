@@ -36,11 +36,6 @@ public final class InMemoryNotificationSettings implements NotificationSettingsR
                 pick(patch, NotificationSettingsField.PUSH_ENABLED, values.pushEnabled(), current.pushEnabled()),
                 pick(
                         patch,
-                        NotificationSettingsField.CONNECTED_SOURCE_ENABLED,
-                        values.connectedSourceEnabled(),
-                        current.connectedSourceEnabled()),
-                pick(
-                        patch,
                         NotificationSettingsField.REQUESTED_ANALYSIS_ENABLED,
                         values.requestedAnalysisEnabled(),
                         current.requestedAnalysisEnabled()),
@@ -66,7 +61,8 @@ public final class InMemoryNotificationSettings implements NotificationSettingsR
                         patch,
                         NotificationSettingsField.SHARED_CHALLENGE_ENABLED,
                         values.sharedChallengeEnabled(),
-                        current.sharedChallengeEnabled()));
+                        current.sharedChallengeEnabled()),
+                pick(patch, NotificationSettingsField.TEAM_ENABLED, values.teamEnabled(), current.teamEnabled()));
     }
 
     private static boolean pick(

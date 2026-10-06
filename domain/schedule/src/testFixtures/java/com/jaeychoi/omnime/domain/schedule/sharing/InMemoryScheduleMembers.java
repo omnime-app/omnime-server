@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckPeriod;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /** 함께하는 사람 대역. 소유자는 일정 대역에서 읽는다 — 실제 저장소도 {@code schedules.user_id}를 본다. */
@@ -25,6 +27,8 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
     public final Map<UUID, String> categoryTypes = new HashMap<>();
     /** 체크할 수 있던 기간을 적을 때의 지금. 실제 저장소는 DB 시계를 쓴다 — 시험은 제 시계를 넣는다. */
     public Clock clock = Clock.systemUTC();
+    /** 모임 일정의 성격을 읽을 곳. 모임 일정은 주인 종류가 아니라 일정에 적힌 성격이 그 일정의 성격이다. */
+    public TeamScheduleRecords teamRecords = TeamScheduleRecords.NONE;
     /** 일정마다 체크할 수 있던 기간. 실제 저장소처럼 멤버 행을 바꿀 때 함께 적는다. */
     public final Map<UUID, List<CheckPeriod>> periods = new HashMap<>();
 
@@ -90,11 +94,27 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
     }
 
     @Override
+    public Map<UUID, List<UUID>> firstMemberIdsOf(Collection<UUID> scheduleIds, int limit) {
+        Map<UUID, List<UUID>> first = new HashMap<>();
+        members.values().stream()
+                .filter(member -> scheduleIds.contains(member.scheduleId()))
+                .sorted(Comparator.comparing(ScheduleMember::joinedAt).thenComparing(ScheduleMember::userId))
+                .forEach(member -> {
+                    List<UUID> ids = first.computeIfAbsent(member.scheduleId(), ignored -> new ArrayList<>());
+                    if (ids.size() < limit) {
+                        ids.add(member.userId());
+                    }
+                });
+        return first;
+    }
+
+    @Override
     public Map<UUID, String> ownerCategoryTypesOf(Collection<UUID> scheduleIds) {
         Map<UUID, String> types = new HashMap<>();
-        scheduleIds.forEach(id -> schedules
-                .findById(id)
-                .map(schedule -> categoryTypes.get(schedule.categoryId()))
+        scheduleIds.forEach(id -> teamRecords
+                .teamOf(id)
+                .map(team -> team.categoryType().name())
+                .or(() -> schedules.findById(id).map(schedule -> categoryTypes.get(schedule.categoryId())))
                 .ifPresent(type -> types.put(id, type)));
         return types;
     }

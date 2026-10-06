@@ -26,9 +26,6 @@ class NotificationSettingsEntity {
     @Column(name = "push_enabled", nullable = false)
     private boolean pushEnabled;
 
-    @Column(name = "connected_source_enabled", nullable = false)
-    private boolean connectedSourceEnabled;
-
     @Column(name = "requested_analysis_enabled", nullable = false)
     private boolean requestedAnalysisEnabled;
 
@@ -47,6 +44,9 @@ class NotificationSettingsEntity {
     @Column(name = "shared_challenge_enabled", nullable = false)
     private boolean sharedChallengeEnabled;
 
+    @Column(name = "team_enabled", nullable = false)
+    private boolean teamEnabled;
+
     /**
      * 읽지도 쓰지도 않지만 매핑은 남긴다. {@code ddl-auto=validate}가 컬럼을 확인하는 자리이고,
      * 값을 찍는 것은 upsert 문의 {@code CLOCK_TIMESTAMP()}다 — DB 기본값은 삽입에만 걸리고 이 표에는
@@ -61,12 +61,12 @@ class NotificationSettingsEntity {
         return new NotificationSettings(
                 userId,
                 pushEnabled,
-                connectedSourceEnabled,
                 requestedAnalysisEnabled,
                 eventReminderEnabled,
                 heldRequestEnabled,
                 marketingPushEnabled,
                 marketingAgreedAt,
-                sharedChallengeEnabled);
+                sharedChallengeEnabled,
+                teamEnabled);
     }
 }

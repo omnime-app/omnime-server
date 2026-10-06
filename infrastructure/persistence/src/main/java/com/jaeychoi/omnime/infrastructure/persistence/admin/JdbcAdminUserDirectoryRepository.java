@@ -6,7 +6,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,7 +19,8 @@ import com.jaeychoi.omnime.domain.admin.directory.AdminUserIdentity;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserIntegration;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserSummary;
 import com.jaeychoi.omnime.domain.admin.directory.MaskedEmail;
-import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.PageRequest;
+import com.jaeychoi.omnime.support.common.PageResult;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -36,13 +36,11 @@ import lombok.RequiredArgsConstructor;
  * <p><b>이메일은 여기서 가린다.</b> 원문이 이 클래스 밖으로 나가지 않으므로, 위에서 실수로 흘릴
  * 자리가 없다 — 가리는 일을 화면에 맡기면 네트워크 탭에 원문이 그대로 남는다.
  *
- * <p>커서는 {@code (created_at, id)}다. 가입 시각만으로는 같은 순간에 만들어진 두 사람이 서로를
- * 건너뛰게 하고, id만으로는 화면의 정렬(최근 가입순)과 어긋난다.
+ * <p>정렬은 {@code (created_at, id)}다. 가입 시각만으로는 같은 순간에 만들어진 두 사람의 순서가
+ * 페이지마다 달라져 한 사람이 두 쪽에 나오거나 빠지고, id만으로는 화면의 정렬(최근 가입순)과 어긋난다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryRepository {
-
-    private static final String CURSOR_SEPARATOR = "|";
 
     /**
      * 사람 하나에 붙는 값들. {@code LATERAL}로 묶는 이유는 <b>집계가 곱해지지 않게</b> 하기 위해서다 —
@@ -94,10 +92,11 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
      * 닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 <b>검색어 자체가 원문 유출 경로</b>가 되기
      * 때문이다 — 가려서 내려보내 놓고 원문으로 찾을 수 있으면 가린 뜻이 없다.
      *
-     * <p>한 건 더 읽어서 다음 페이지가 있는지 본다. 따로 세면 목록과 별개의 조회가 한 번 더 든다.
+     * <p>페이지 번호로 넘긴다. 콘솔이 "몇 쪽 중 몇 쪽"과 총 인원을 보여야 해서 같은 조건으로 한 번 더
+     * 센다 — 세는 쪽은 곁줄 집계 없이 사람 표만 읽는다.
      */
     @Override
-    public CursorPage<AdminUserSummary> findPage(String query, String cursor, int limit) {
+    public PageResult<AdminUserSummary> findPage(String query, PageRequest pageRequest) {
         List<Object> arguments = new ArrayList<>();
         StringBuilder where = new StringBuilder(" WHERE TRUE");
 
@@ -105,13 +104,9 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
             where.append(" AND u.nickname ILIKE ?");
             arguments.add("%" + escapeLike(query) + "%");
         }
-        Cursor after = Cursor.decode(cursor);
-        if (after != null) {
-            where.append(" AND (u.created_at, u.id) < (?, ?)");
-            arguments.add(Timestamp.from(after.createdAt()));
-            arguments.add(after.id());
-        }
-        arguments.add(limit + 1);
+        Object[] filter = arguments.toArray();
+        arguments.add(pageRequest.size());
+        arguments.add((long) pageRequest.page() * pageRequest.size());
 
         String sql = "SELECT u.id, u.nickname, u.created_at, first_identity.email,"
                 + " identities.providers, seen.last_active_at,"
@@ -119,14 +114,11 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
                 + " COALESCE(integrations.integration_count, 0) AS integration_count "
                 + SUMMARY_SOURCE
                 + where
-                + " ORDER BY u.created_at DESC, u.id DESC LIMIT ?";
+                + " ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?";
 
-        List<AdminUserSummary> rows = jdbc.query(sql, (rs, rowNumber) -> summary(rs), arguments.toArray());
-
-        boolean hasNext = rows.size() > limit;
-        List<AdminUserSummary> content = hasNext ? rows.subList(0, limit) : rows;
-        String nextCursor = hasNext ? Cursor.encode(content.getLast()) : null;
-        return new CursorPage<>(content, nextCursor, hasNext);
+        List<AdminUserSummary> content = jdbc.query(sql, (rs, rowNumber) -> summary(rs), arguments.toArray());
+        Long total = jdbc.queryForObject("SELECT count(*) FROM users u" + where, Long.class, filter);
+        return new PageResult<>(content, pageRequest.page(), pageRequest.size(), total == null ? 0 : total);
     }
 
     @Override
@@ -285,32 +277,5 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
      */
     private static String escapeLike(String query) {
         return query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    }
-
-    /** 가입 시각과 id를 함께 싣는다. 겉으로 읽히지 않게 감싸 두지만 비밀은 아니다 — 정렬 위치일 뿐이다. */
-    private record Cursor(Instant createdAt, UUID id) {
-
-        static String encode(AdminUserSummary last) {
-            String raw = last.createdAt().toString() + CURSOR_SEPARATOR + last.id();
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes());
-        }
-
-        /** 읽을 수 없는 커서는 <b>없는 것으로 본다.</b> 첫 페이지가 나갈 뿐이라 오류로 세울 이유가 없다. */
-        static Cursor decode(String cursor) {
-            if (cursor == null || cursor.isBlank()) {
-                return null;
-            }
-            try {
-                String raw = new String(Base64.getUrlDecoder().decode(cursor));
-                int separator = raw.lastIndexOf(CURSOR_SEPARATOR);
-                if (separator <= 0) {
-                    return null;
-                }
-                return new Cursor(
-                        Instant.parse(raw.substring(0, separator)), UUID.fromString(raw.substring(separator + 1)));
-            } catch (RuntimeException unreadable) {
-                return null;
-            }
-        }
     }
 }

@@ -34,6 +34,10 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
 
     private final GetAutomationSettings getAutomationSettings;
 
+    /**
+     * 연동에서 온 입력은 <b>언제나 확인</b>이다 — 연동은 모임에 붙고, 모임 연동에서 찾은 일정은 모임의 "AI가 찾은 일정"으로 올라와
+     * 멤버가 확인해 만든다(2026-10-05 사용자 결정). 연동이 없는 입력(공유·사진·말)은 내 기본 반영 방식과 출처별 재정의를 그대로 쓴다.
+     */
     @Override
     public ProposalReview review(
             UUID userId, InterpretationSource source, ProposalType type, double confidence, UUID connectionId) {
@@ -42,9 +46,9 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
         if (!settings.meetsMinimumConfidence(actionType, confidence)) {
             return ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE);
         }
-        // 연동 id까지 넘긴다. 같은 제공자라도 어느 워크스페이스에서 왔느냐로 모드가 갈릴 수 있다.
-        boolean requiresConfirmation = AutomationPolicy.requiresConfirmation(
-                settings, actionType, confidence, InputSourceKey.of(source.value()), connectionId);
+        boolean requiresConfirmation = connectionId != null
+                || AutomationPolicy.requiresConfirmation(
+                        settings, actionType, confidence, InputSourceKey.of(source.value()));
         return requiresConfirmation
                 ? ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE)
                 : ProposalReview.automatic();

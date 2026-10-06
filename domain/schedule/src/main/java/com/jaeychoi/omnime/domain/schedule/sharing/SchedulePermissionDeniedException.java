@@ -23,7 +23,7 @@ public class SchedulePermissionDeniedException extends DomainException {
         HIDDEN_FIELD,
         /**
          * 외부 캘린더에서 가져온 일정이라 아무도 고칠 수 없다(원본이 이긴다). 고치는 요청 자체는 409 {@code SCHEDULE_READ_ONLY}로
-         * 거절하지만, 고치자는 제안을 만들 일(AI 분석)은 부르기 전에 여기서 막는다.
+         * 거절하지만, 고치자는 제안을 만들 일(AI 분석)은 부르기 전에 여기서 막는다. 끝난 모임의 일정도 이 이유다 — 모두에게 보기만이다.
          */
         READ_ONLY
     }

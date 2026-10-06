@@ -134,9 +134,9 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
             jdbc.update(
                     """
                     INSERT INTO notification_settings (
-                        user_id, push_enabled, connected_source_enabled, requested_analysis_enabled,
+                        user_id, push_enabled, requested_analysis_enabled,
                         event_reminder_enabled, held_request_enabled, marketing_push_enabled, marketing_agreed_at)
-                    VALUES (?, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TIMESTAMPTZ '2026-03-01T00:00:00Z')
+                    VALUES (?, TRUE, TRUE, TRUE, TRUE, TRUE, TIMESTAMPTZ '2026-03-01T00:00:00Z')
                     """,
                     userId);
 
@@ -145,7 +145,6 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
             Map<String, Object> stored =
                     jdbc.queryForMap("SELECT * FROM notification_settings WHERE user_id = ?", userId);
             assertThat(stored.get("push_enabled")).isEqualTo(false);
-            assertThat(stored.get("connected_source_enabled")).isEqualTo(false);
             assertThat(stored.get("requested_analysis_enabled")).isEqualTo(false);
             assertThat(stored.get("event_reminder_enabled")).isEqualTo(false);
             assertThat(stored.get("held_request_enabled")).isEqualTo(false);
@@ -280,6 +279,7 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
         IntegrationConnection saved = connections.save(new IntegrationConnection(
                 UUID.randomUUID(),
                 userId,
+                java.util.UUID.randomUUID(),
                 "slack",
                 "slack-team-" + userId,
                 "someone@example.com",
@@ -289,7 +289,9 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 "refresh-token-" + userId,
                 Instant.now().plusSeconds(3600),
                 Instant.now().plusSeconds(86400),
-                Instant.now()));
+                Instant.now(),
+                null,
+                null));
         return saved.id();
     }
 

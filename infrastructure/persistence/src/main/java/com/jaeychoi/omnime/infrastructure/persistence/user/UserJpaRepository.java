@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.user;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,11 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
 
     /** 살아 있는 사용자만. 행이 남으므로 거르지 않으면 탈퇴한 사용자가 살아 있는 토큰으로 그대로 들어온다. */
     Optional<UserEntity> findByIdAndDeletedAtIsNull(UUID id);
+
+    /** 살아 있는 사람의 프로필 사진. {@code [사용자 id, 자산 id]} 쌍이다. 탈퇴 표시가 있거나 사진이 없는 사람은 빠진다. */
+    @Query("SELECT u.id, u.profilePhotoAssetId FROM UserEntity u"
+            + " WHERE u.id IN :ids AND u.deletedAt IS NULL AND u.profilePhotoAssetId IS NOT NULL")
+    List<Object[]> findLiveProfilePhotos(@Param("ids") Collection<UUID> ids);
 
     /** 탈퇴 표시만 남고 아직 익명화되지 않은 사용자. 복구와 유예 판정이 이것을 본다. */
     Optional<UserEntity> findByIdAndDeletedAtIsNotNullAndAnonymizedAtIsNull(UUID id);

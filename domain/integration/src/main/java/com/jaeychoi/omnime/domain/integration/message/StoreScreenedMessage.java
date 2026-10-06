@@ -67,6 +67,7 @@ public class StoreScreenedMessage {
                         .map(stored -> new AcceptedDelivery(
                                 connection.id(),
                                 connection.userId(),
+                                connection.teamId(),
                                 connection.providerKey(),
                                 stored.externalRoomId(),
                                 null,
@@ -105,7 +106,13 @@ public class StoreScreenedMessage {
             return Optional.empty();
         }
         return Optional.of(new AcceptedDelivery(
-                recipient.id(), recipient.userId(), recipient.providerKey(), room, bundle.id(), stored));
+                recipient.id(),
+                recipient.userId(),
+                recipient.teamId(),
+                recipient.providerKey(),
+                room,
+                bundle.id(),
+                stored));
     }
 
     private static AcceptedMessage accepted(

@@ -28,6 +28,10 @@ import com.jaeychoi.omnime.domain.schedule.sharing.manage.MySharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherLedger;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -164,6 +168,29 @@ class SchedulePersistenceConfiguration {
     @Bean
     ScheduleMembers scheduleMembers(NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         return new JdbcScheduleMembers(jdbc, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    TeamScheduleRecords teamScheduleRecords(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcTeamScheduleRecords(jdbc, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    TeamScheduleOwners teamScheduleOwners(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcTeamScheduleOwners(jdbc);
+    }
+
+    @Bean
+    TeamScheduleQueries teamScheduleQueries(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcTeamScheduleQueries(jdbc);
+    }
+
+    /** 시간 투표. 이름·장소·메모는 잠가 둔다. 여러 표에 걸친 쓰기는 부르는 쪽 트랜잭션에 든다(없으면 자기 것을 연다). */
+    @Bean
+    TimePolls timePolls(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
+        return new JdbcTimePolls(jdbc, new TransactionTemplate(transactionManager), cipher);
     }
 
     @Bean

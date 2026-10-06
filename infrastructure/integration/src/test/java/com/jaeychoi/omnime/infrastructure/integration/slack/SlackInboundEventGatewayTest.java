@@ -428,6 +428,7 @@ class SlackInboundEventGatewayTest {
         return new IntegrationConnection(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 "slack",
                 externalAccountId,
                 null,
@@ -437,7 +438,9 @@ class SlackInboundEventGatewayTest {
                 null,
                 null,
                 null,
-                NOW);
+                NOW,
+                null,
+                null);
     }
 
     private static SlackInboundEventGateway gatewayWith(IntegrationProperties.Provider slack) {

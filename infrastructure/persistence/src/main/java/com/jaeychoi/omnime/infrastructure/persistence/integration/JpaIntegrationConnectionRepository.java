@@ -11,6 +11,7 @@ import org.springframework.data.domain.Limit;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectReason;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -29,8 +30,22 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
     }
 
     @Override
-    public Optional<IntegrationConnection> findByIdAndUserId(UUID id, UUID userId) {
-        return connections.findByIdAndUserId(id, userId).map(entity -> entity.toDomain());
+    public int countLiveByUserId(UUID userId) {
+        return connections.countByUserIdAndDisconnectRequestedAtIsNull(userId);
+    }
+
+    @Override
+    public List<IntegrationConnection> findLiveByTeamId(UUID teamId) {
+        return connections.findByTeamIdAndDisconnectRequestedAtIsNullOrderByConnectedAtAsc(teamId).stream()
+                .map(entity -> entity.toDomain())
+                .toList();
+    }
+
+    @Override
+    public Optional<IntegrationConnection> findLiveByIdAndTeamId(UUID id, UUID teamId) {
+        return connections
+                .findByIdAndTeamIdAndDisconnectRequestedAtIsNull(id, teamId)
+                .map(entity -> entity.toDomain());
     }
 
     @Override
@@ -39,11 +54,27 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
     }
 
     @Override
-    public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
-            UUID userId, String providerKey, String externalAccountId) {
+    public Optional<IntegrationConnection> findLiveByTeamIdAndProviderKeyAndExternalAccountId(
+            UUID teamId, String providerKey, String externalAccountId) {
         return connections
-                .findByUserIdAndProviderKeyAndExternalAccountId(userId, providerKey, externalAccountId)
+                .findByTeamIdAndProviderKeyAndExternalAccountIdAndDisconnectRequestedAtIsNull(
+                        teamId, providerKey, externalAccountId)
                 .map(entity -> entity.toDomain());
+    }
+
+    @Override
+    public List<UUID> requestDisconnectByTeamId(UUID teamId, IntegrationDisconnectReason reason, Instant at) {
+        return connections.requestDisconnectByTeamId(teamId, reason.name(), at.atOffset(ZoneOffset.UTC));
+    }
+
+    @Override
+    public List<IntegrationConnection> findDisconnectRequested(int limit) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        return connections.findByDisconnectRequestedAtIsNotNullOrderByDisconnectRequestedAtAsc(Limit.of(limit)).stream()
+                .map(entity -> entity.toDomain())
+                .toList();
     }
 
     @Override

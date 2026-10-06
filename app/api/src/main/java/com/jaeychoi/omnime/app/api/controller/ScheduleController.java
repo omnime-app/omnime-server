@@ -68,6 +68,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
+import com.jaeychoi.omnime.domain.schedule.sharing.LastEdit;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.SharingBadge;
@@ -82,6 +83,9 @@ import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepProgress;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
+import com.jaeychoi.omnime.domain.schedule.team.Reconfirm;
+import com.jaeychoi.omnime.domain.schedule.team.TeamBadge;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
@@ -138,6 +142,12 @@ public class ScheduleController implements ScheduleApiSpec {
      */
     private final ScheduleNotes scheduleNotes;
 
+    /** 모임 일정의 모임 표시({@code team}). 목록 하나에 조회가 많아야 셋이다. */
+    private final TeamScheduleBadges teamBadges;
+
+    /** 마지막 수정 줄의 프로필 사진. */
+    private final PeoplePhotos photos;
+
     private final Clock clock;
 
     @Override
@@ -165,12 +175,14 @@ public class ScheduleController implements ScheduleApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         CursorPage<Schedule> page = listSchedules.list(userId, from, cursor, limit);
         Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, page.content());
+        Map<UUID, TeamBadge> teams = teamBadges.badgesOf(userId, page.content());
         return ScheduleCursorPageResponse.from(
                 page,
-                listScheduleOccurrences.overridesOf(page.content()),
+                listScheduleOccurrences.overridesOf(userId, page.content()),
                 badges,
                 togetherAround(userId, page.content()),
-                coursesOf(userId, page.content(), badges));
+                coursesOf(userId, page.content(), badges, teams),
+                teams);
     }
 
     /**
@@ -193,12 +205,13 @@ public class ScheduleController implements ScheduleApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         List<Schedule> schedules = listSchedulesInRange.list(userId, from, to);
         List<UUID> ids = schedules.stream().map(Schedule::id).toList();
-        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(schedules);
+        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(userId, schedules);
         Map<UUID, Set<LocalDate>> movedIn = movedInto(overrides, from, to);
         Map<UUID, List<LocalDate>> done = completedIn(ids, from.toLocalDate(), to.toLocalDate(), movedIn);
         Map<UUID, ScheduleStepProgress> progress = currentProgress(userId, schedules);
         Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, schedules);
-        Map<UUID, List<CourseStopResponse>> courses = coursesOf(userId, schedules, badges);
+        Map<UUID, TeamBadge> teams = teamBadges.badgesOf(userId, schedules);
+        Map<UUID, List<CourseStopResponse>> courses = coursesOf(userId, schedules, badges, teams);
         Map<UUID, TogetherView> togetherViews = together.viewsOf(
                 schedules,
                 userId,
@@ -214,7 +227,8 @@ public class ScheduleController implements ScheduleApiSpec {
                                     hidden.applyTo(overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none())))
                             .withSharing(SharingSummaryResponse.of(
                                     badges.get(schedule.id()), togetherViews.get(schedule.id())))
-                            .withCourseStops(courses.getOrDefault(schedule.id(), List.of()));
+                            .withCourseStops(courses.getOrDefault(schedule.id(), List.of()))
+                            .withTeam(ScheduleTeamResponse.of(teams.get(schedule.id())));
                 })
                 .toList();
     }
@@ -245,7 +259,7 @@ public class ScheduleController implements ScheduleApiSpec {
         Map<UUID, Schedule> series = new LinkedHashMap<>();
         found.forEach(occurrence -> series.putIfAbsent(occurrence.schedule().id(), occurrence.schedule()));
         List<UUID> ids = List.copyOf(series.keySet());
-        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(series.values());
+        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(userId, series.values());
         Map<UUID, Set<LocalDate>> movedIn = new HashMap<>();
         found.stream().filter(ScheduleOccurrence::moved).forEach(occurrence -> movedIn.computeIfAbsent(
                         occurrence.schedule().id(), key -> new HashSet<>())
@@ -264,7 +278,8 @@ public class ScheduleController implements ScheduleApiSpec {
                         .add(occurrence.originalDate()));
         Map<UUID, Map<LocalDate, Integer>> doneOn = steps.doneOn(recurringKeys);
         Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, series.values());
-        Map<UUID, List<CourseStopResponse>> courses = coursesOf(userId, series.values(), badges);
+        Map<UUID, TeamBadge> teams = teamBadges.badgesOf(userId, series.values());
+        Map<UUID, List<CourseStopResponse>> courses = coursesOf(userId, series.values(), badges, teams);
         Map<UUID, TogetherView> togetherViews = together.viewsOf(
                 series.values(),
                 userId,
@@ -283,7 +298,8 @@ public class ScheduleController implements ScheduleApiSpec {
                                     ? hidden.applyTo(overrides.getOrDefault(scheduleId, OccurrenceOverrides.none()))
                                     : null,
                             SharingSummaryResponse.of(badges.get(scheduleId), togetherViews.get(scheduleId)),
-                            courses.getOrDefault(scheduleId, List.of()));
+                            courses.getOrDefault(scheduleId, List.of()),
+                            ScheduleTeamResponse.of(teams.get(scheduleId)));
                 })
                 .toList();
     }
@@ -416,6 +432,7 @@ public class ScheduleController implements ScheduleApiSpec {
                 steps.progress(overdue.schedules().stream().map(Schedule::id).toList());
         Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, overdue.schedules());
         Map<UUID, TogetherView> togetherViews = togetherAround(userId, overdue.schedules());
+        Map<UUID, TeamBadge> teams = teamBadges.badgesOf(userId, overdue.schedules());
         return new OverdueScheduleResponse(
                 overdue.schedules().stream()
                         .map(schedule -> ScheduleSummaryResponse.from(
@@ -426,7 +443,8 @@ public class ScheduleController implements ScheduleApiSpec {
                                                         schedule.id(), ScheduleStepProgress.none())),
                                         OccurrenceOverrides.none())
                                 .withSharing(SharingSummaryResponse.of(
-                                        badges.get(schedule.id()), togetherViews.get(schedule.id()))))
+                                        badges.get(schedule.id()), togetherViews.get(schedule.id())))
+                                .withTeam(ScheduleTeamResponse.of(teams.get(schedule.id()))))
                         .toList(),
                 overdue.total());
     }
@@ -562,12 +580,14 @@ public class ScheduleController implements ScheduleApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         CursorPage<Schedule> page = searchSchedules.search(userId, criteria, cursor, limit);
         Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, page.content());
+        Map<UUID, TeamBadge> teams = teamBadges.badgesOf(userId, page.content());
         return ScheduleCursorPageResponse.from(
                 page,
-                listScheduleOccurrences.overridesOf(page.content()),
+                listScheduleOccurrences.overridesOf(userId, page.content()),
                 badges,
                 togetherAround(userId, page.content()),
-                coursesOf(userId, page.content(), badges));
+                coursesOf(userId, page.content(), badges, teams),
+                teams);
     }
 
     @Override
@@ -641,6 +661,9 @@ public class ScheduleController implements ScheduleApiSpec {
                                 viewed.ownerCategoryType(),
                                 viewed.schedule(),
                                 () -> itineraries.idsFor(userId))));
+        response = response.withTeam(ScheduleTeamResponse.of(teamBadges
+                .badgeOf(userId, viewed.schedule().id(), viewed.access().teamPlace())
+                .orElse(null)));
         if (!viewed.isShared()) {
             return response;
         }
@@ -656,12 +679,16 @@ public class ScheduleController implements ScheduleApiSpec {
                                 : viewed.liveLinkUntil().atOffset(ZoneOffset.UTC),
                         viewed.ownerCategoryType(),
                         TogetherResponse.of(togetherRecent(userId, viewed.schedule()))),
-                viewed.lastEdit() == null
-                        ? null
-                        : new LastEditResponse(
-                                names.get(viewed.lastEdit().userId()),
-                                viewed.lastEdit().userId().equals(userId),
-                                viewed.lastEdit().at().atOffset(ZoneOffset.UTC)));
+                viewed.lastEdit() == null ? null : lastEditOf(userId, viewed.lastEdit(), names));
+    }
+
+    private LastEditResponse lastEditOf(UUID userId, LastEdit lastEdit, Map<UUID, String> names) {
+        String photoUrl = PeoplePhotos.urlOf(photos.of(List.of(lastEdit.userId())), lastEdit.userId());
+        return new LastEditResponse(
+                names.get(lastEdit.userId()),
+                photoUrl,
+                lastEdit.userId().equals(userId),
+                lastEdit.at().atOffset(ZoneOffset.UTC));
     }
 
     /**
@@ -689,7 +716,7 @@ public class ScheduleController implements ScheduleApiSpec {
                 stepList,
                 completions.forSchedule(schedule.id(), LocalDate.now(clock)),
                 hidden.applyTo(listScheduleOccurrences
-                        .overridesOf(List.of(schedule))
+                        .overridesOf(userId, List.of(schedule))
                         .getOrDefault(schedule.id(), OccurrenceOverrides.none())));
     }
 
@@ -699,16 +726,16 @@ public class ScheduleController implements ScheduleApiSpec {
 
     /** 목록의 여정마다 코스. 보일 일정만 한 번에 읽는다. */
     private Map<UUID, List<CourseStopResponse>> coursesOf(
-            UUID userId, Collection<Schedule> schedules, Map<UUID, SharingBadge> badges) {
+            UUID userId, Collection<Schedule> schedules, Map<UUID, SharingBadge> badges, Map<UUID, TeamBadge> teams) {
         Set<UUID> mine = itineraries.idsFor(userId);
         List<UUID> shown = schedules.stream()
                 .filter(schedule -> {
                     SharingBadge badge = badges.get(schedule.id());
-                    return showsCourse(
-                            badge == null ? ScheduleRole.OWNER : badge.role(),
-                            badge == null ? null : badge.ownerCategoryType(),
-                            schedule,
-                            () -> mine);
+                    TeamBadge team = teams.get(schedule.id());
+                    String type = team != null
+                            ? team.categoryType().name()
+                            : badge == null ? null : badge.ownerCategoryType();
+                    return showsCourse(badge == null ? ScheduleRole.OWNER : badge.role(), type, schedule, () -> mine);
                 })
                 .map(Schedule::id)
                 .toList();
@@ -726,7 +753,8 @@ public class ScheduleController implements ScheduleApiSpec {
      */
     private static boolean showsCourse(
             ScheduleRole role, String ownerCategoryType, Schedule schedule, Supplier<Set<UUID>> myItineraries) {
-        if (role != ScheduleRole.OWNER) {
+        if (role != ScheduleRole.OWNER || schedule.categoryId() == null) {
+            // 함께하는 일정은 소유자 종류의 성격으로, 모임 일정은 주인에게도 일정에 적힌 성격으로 가른다.
             return CategoryType.ITINERARY.name().equals(ownerCategoryType);
         }
         return schedule.categoryId() != null && myItineraries.get().contains(schedule.categoryId());
@@ -898,7 +926,9 @@ public class ScheduleController implements ScheduleApiSpec {
             /// 상세·수정 응답에만 있다.
             Long version,
             /// 여정의 코스(날 → 시각, 없으면 뒤 → 적은 때). 여정이 아니면 빈 배열이다.
-            List<CourseStopResponse> courseStops) {
+            List<CourseStopResponse> courseStops,
+            /// 모임 일정이면 어느 모임(이름·색)이고 내 자리·성격·기다리는 다시 묻기. 모임 일정이 아니면 없다.
+            ScheduleTeamResponse team) {
 
         /**
          * {@code sourceMessage}와 {@code sourceAssets}는 이 일정을 만들어 낸 입력이다 — 앱의 "원본 보기"가
@@ -962,7 +992,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     null,
                     null,
                     null,
-                    List.of());
+                    List.of(),
+                    null);
         }
 
         ScheduleResponse withVersion(Long version) {
@@ -1001,7 +1032,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     sharing,
                     lastEdit,
                     version,
-                    courseStops);
+                    courseStops,
+                    team);
         }
 
         ScheduleResponse withCourseStops(List<CourseStopResponse> courseStops) {
@@ -1040,7 +1072,48 @@ public class ScheduleController implements ScheduleApiSpec {
                     sharing,
                     lastEdit,
                     version,
-                    courseStops);
+                    courseStops,
+                    team);
+        }
+
+        ScheduleResponse withTeam(ScheduleTeamResponse team) {
+            return new ScheduleResponse(
+                    id,
+                    title,
+                    description,
+                    startAt,
+                    endAt,
+                    allDay,
+                    timezone,
+                    location,
+                    color,
+                    categoryId,
+                    source,
+                    interpretationId,
+                    sourcePlatform,
+                    sourceChannelName,
+                    sourceExternalMessageId,
+                    status,
+                    reminderMinutesBeforeList,
+                    recurrence,
+                    recurrenceEndAt,
+                    recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays,
+                    externalCalendarProvider,
+                    externalCalendarEventId,
+                    sourceMessage,
+                    sourceAssets,
+                    readOnly,
+                    steps,
+                    completedDates,
+                    completedTotal,
+                    occurrenceOverrides,
+                    sharing,
+                    lastEdit,
+                    version,
+                    courseStops,
+                    team);
         }
 
         ScheduleResponse withSharing(SharingResponse sharing, LastEditResponse lastEdit) {
@@ -1079,7 +1152,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     sharing,
                     lastEdit,
                     version,
-                    courseStops);
+                    courseStops,
+                    team);
         }
     }
 
@@ -1139,9 +1213,10 @@ public class ScheduleController implements ScheduleApiSpec {
      * 함께 보는 값을 마지막으로 바꾼 사람. 카테고리·알림(각자의 것)과 사람·링크 관리는 수정이 아니다.
      *
      * @param name 닉네임. 익명화된 사람이면 비어 있다
+     * @param photoUrl 그 사람의 프로필 사진 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param byMe 내가 바꿨는가 — 앱이 "나"로 그린다
      */
-    public record LastEditResponse(String name, boolean byMe, OffsetDateTime at) {}
+    public record LastEditResponse(String name, String photoUrl, boolean byMe, OffsetDateTime at) {}
 
     /**
      * 회차 예외 하나. {@code date}는 원래 날짜(사용자 시간대)이고 완료 기록·편집의 키다.
@@ -1287,7 +1362,9 @@ public class ScheduleController implements ScheduleApiSpec {
             /// 공유 중인 일정이면 내 자리와 함께하는 사람 수. 공유하지 않는 일정이면 없다.
             SharingSummaryResponse sharing,
             /// 여정의 코스 전부. 예정 탭·위젯이 오늘 코스를 그리고, 애플 캘린더 동기화가 코스 변경을 알아채는 재료다. 여정이 아니면 빈 배열이다.
-            List<CourseStopResponse> courseStops) {
+            List<CourseStopResponse> courseStops,
+            /// 모임 일정이면 어느 모임(이름·색)이고 내 자리·성격·기다리는 다시 묻기. 모임 일정이 아니면 없다.
+            ScheduleTeamResponse team) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {
             return from(schedule, List.of(), ScheduleStepProgress.none(), OccurrenceOverrides.none());
@@ -1322,7 +1399,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     progress.done(),
                     OccurrenceOverrideResponse.listOf(overrides),
                     null,
-                    List.of());
+                    List.of(),
+                    null);
         }
 
         ScheduleSummaryResponse withSharing(SharingSummaryResponse sharing) {
@@ -1350,7 +1428,37 @@ public class ScheduleController implements ScheduleApiSpec {
                     stepDone,
                     occurrenceOverrides,
                     sharing,
-                    courseStops);
+                    courseStops,
+                    team);
+        }
+
+        ScheduleSummaryResponse withTeam(ScheduleTeamResponse team) {
+            return new ScheduleSummaryResponse(
+                    id,
+                    title,
+                    startAt,
+                    endAt,
+                    allDay,
+                    location,
+                    color,
+                    categoryId,
+                    status,
+                    reminderMinutesBeforeList,
+                    recurrence,
+                    recurrenceEndAt,
+                    recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays,
+                    externalCalendarProvider,
+                    externalCalendarEventId,
+                    readOnly,
+                    completedDates,
+                    stepTotal,
+                    stepDone,
+                    occurrenceOverrides,
+                    sharing,
+                    courseStops,
+                    team);
         }
 
         ScheduleSummaryResponse withCourseStops(List<CourseStopResponse> courseStops) {
@@ -1378,7 +1486,56 @@ public class ScheduleController implements ScheduleApiSpec {
                     stepDone,
                     occurrenceOverrides,
                     sharing,
-                    courseStops);
+                    courseStops,
+                    team);
+        }
+    }
+
+    /**
+     * 모임 일정의 모임 표시. 모임 일정에는 개인 종류도 색도 없다 — 색은 {@code color}(모임 색), 동작(체크·D-day·코스)은
+     * {@code categoryType}(성격)이다. 공유 표시({@code sharing})는 지금처럼 함께 싣지만 앱은 이것이 있으면 공유가 아니라 모임으로
+     * 그린다.
+     *
+     * @param myPlace {@code CREATOR}·{@code PARTICIPANT}·{@code INVITED}·{@code DECLINED}·{@code APPLIED}·{@code CAN_APPLY}·
+     *     {@code APPLY_DECLINED}·{@code VIEW_ONLY}·{@code REMOVED}. 화면 버튼이 이것으로 정해진다
+     * @param categoryType {@code PLAIN}·{@code TODO}·{@code CHALLENGE}·{@code ANNIVERSARY}·{@code ITINERARY}
+     * @param reconfirm 나에게 기다리는 다시 묻기 — 앱의 "다시 답해 주세요"
+     * @param pendingApplicationCount 기다리는 참여 신청 수. 일정 주인의 상세에만 있다
+     * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 앱의 "만든 사람이 모임을 나가서 ‘…’ 님이 관리해요"
+     */
+    public record ScheduleTeamResponse(
+            UUID id,
+            String name,
+            String color,
+            String myPlace,
+            String categoryType,
+            ReconfirmResponse reconfirm,
+            Integer pendingApplicationCount,
+            boolean handedOver) {
+
+        static ScheduleTeamResponse of(TeamBadge badge) {
+            return badge == null
+                    ? null
+                    : new ScheduleTeamResponse(
+                            badge.teamId(),
+                            badge.name(),
+                            badge.color(),
+                            badge.myPlace().name(),
+                            badge.categoryType().name(),
+                            ReconfirmResponse.of(badge.reconfirm()),
+                            badge.pendingApplications(),
+                            badge.handedOver());
+        }
+    }
+
+    /**
+     * @param series 계열 전체에 대한 다시 묻기가 기다린다
+     * @param occurrenceDates 회차 하나에 대한 다시 묻기가 기다리는 회차(원래 날짜), 이른 차례
+     */
+    public record ReconfirmResponse(boolean series, List<LocalDate> occurrenceDates) {
+
+        static ReconfirmResponse of(Reconfirm reconfirm) {
+            return new ReconfirmResponse(reconfirm.series(), reconfirm.occurrenceDates());
         }
     }
 
@@ -1450,11 +1607,13 @@ public class ScheduleController implements ScheduleApiSpec {
                 ScheduleStepProgress progress,
                 OccurrenceOverrides overrides,
                 SharingSummaryResponse sharing,
-                List<CourseStopResponse> courseStops) {
+                List<CourseStopResponse> courseStops,
+                ScheduleTeamResponse team) {
             return new ScheduleOccurrenceResponse(
                     ScheduleSummaryResponse.from(occurrence.schedule(), completedDates, progress, overrides)
                             .withSharing(sharing)
-                            .withCourseStops(courseStops),
+                            .withCourseStops(courseStops)
+                            .withTeam(team),
                     occurrence.startAt(),
                     occurrence.endAt(),
                     occurrence.date(),
@@ -1483,7 +1642,7 @@ public class ScheduleController implements ScheduleApiSpec {
             List<ScheduleSummaryResponse> content, String nextCursor, boolean hasNext, Long totalElements) {
 
         static ScheduleCursorPageResponse from(CursorPage<Schedule> page) {
-            return from(page, Map.of(), Map.of(), Map.of(), Map.of());
+            return from(page, Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
         }
 
         static ScheduleCursorPageResponse from(
@@ -1491,7 +1650,8 @@ public class ScheduleController implements ScheduleApiSpec {
                 Map<UUID, OccurrenceOverrides> overrides,
                 Map<UUID, SharingBadge> badges,
                 Map<UUID, TogetherView> together,
-                Map<UUID, List<CourseStopResponse>> courses) {
+                Map<UUID, List<CourseStopResponse>> courses,
+                Map<UUID, TeamBadge> teams) {
             return new ScheduleCursorPageResponse(
                     page.content().stream()
                             .map(schedule -> ScheduleSummaryResponse.from(
@@ -1503,7 +1663,8 @@ public class ScheduleController implements ScheduleApiSpec {
                                                             schedule.id(), OccurrenceOverrides.none())))
                                     .withSharing(SharingSummaryResponse.of(
                                             badges.get(schedule.id()), together.get(schedule.id())))
-                                    .withCourseStops(courses.getOrDefault(schedule.id(), List.of())))
+                                    .withCourseStops(courses.getOrDefault(schedule.id(), List.of()))
+                                    .withTeam(ScheduleTeamResponse.of(teams.get(schedule.id()))))
                             .toList(),
                     page.nextCursor(),
                     page.hasNext(),

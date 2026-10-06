@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -16,6 +17,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -26,6 +28,12 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.asset.AssetType;
+import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetReadUrlCache;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
+import com.jaeychoi.omnime.domain.asset.StubAssetStorage;
 import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -53,6 +61,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherEvents;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -82,6 +91,10 @@ class ScheduleSharingControllerTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryAssetRepository photoAssets = new InMemoryAssetRepository();
+    private final PeoplePhotos photos = new PeoplePhotos(
+            InMemoryUsers.with(EDITOR.withProfilePhoto(photoOf(photoAssets, EDITOR.id()))),
+            new GetAssetReadUrl(photoAssets, new StubAssetStorage(), new InMemoryAssetReadUrlCache()));
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
@@ -139,6 +152,8 @@ class ScheduleSharingControllerTest {
             new ListScheduleOccurrences(visible, overrides),
             new GetUserProfile(InMemoryUsers.with(OWNER, EDITOR, VIEWER)),
             new ScheduleNotes(ownerId -> 1500),
+            TeamScheduleBadges.none(),
+            photos,
             CLOCK);
 
     private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
@@ -175,6 +190,8 @@ class ScheduleSharingControllerTest {
                 .andExpect(jsonPath("$.sharing.memberCount").value(2))
                 .andExpect(jsonPath("$.sharing.ownerName").value("재용"))
                 .andExpect(jsonPath("$.lastEdit.name").value("민수"))
+                .andExpect(jsonPath("$.lastEdit.photoUrl", startsWith("https://")))
+                .andExpect(jsonPath("$.lastEdit.photoUrlExpiresAt").doesNotExist())
                 .andExpect(jsonPath("$.lastEdit.byMe").value(false))
                 .andExpect(jsonPath("$.lastEdit.at").value("2026-09-26T04:42:00Z"));
     }
@@ -338,5 +355,18 @@ class ScheduleSharingControllerTest {
         OffsetDateTime startAt = OffsetDateTime.parse("2026-09-28T15:00:00+09:00");
         return new NewSchedule(
                 "주간 회의", null, startAt, startAt.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+    }
+
+    private static UUID photoOf(InMemoryAssetRepository assets, UUID ownerId) {
+        UUID id = UUID.randomUUID();
+        assets.save(Asset.pending(
+                        id,
+                        ownerId,
+                        AssetType.PROFILE_PHOTO,
+                        "public/" + ownerId + "/" + id + ".jpg",
+                        "image/jpeg",
+                        2048)
+                .markUploaded());
+        return id;
     }
 }

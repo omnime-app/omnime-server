@@ -21,3 +21,8 @@ push:
   apns:
     # 로컬에는 APNs 키를 두지 않는다. 켜 두면 자격 증명이 빈 채로 게이트웨이를 만들려 한다.
     enabled: false
+
+team:
+  invite:
+    # 로컬 전용 초대 코드 열쇠. 비면 기동이 멈추므로 .env를 고치지 않아도 뜨게 여기 둔다. 운영 열쇠는 Secret Manager에서 온다.
+    code-secret: b21uaW1lLWxvY2FsLXRlYW0taW52aXRlLWNvZGUta2V5

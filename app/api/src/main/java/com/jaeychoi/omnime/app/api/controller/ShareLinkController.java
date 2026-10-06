@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -66,6 +67,7 @@ public class ShareLinkController implements ShareLinkApiSpec {
     private final PreviewShareLink previewShareLink;
     private final AcceptShareLink acceptShareLink;
     private final SharingProperties sharing;
+    private final PeoplePhotos photos;
 
     @Override
     @PostMapping("/v1/schedules/{id}/share-links")
@@ -100,15 +102,21 @@ public class ShareLinkController implements ShareLinkApiSpec {
     @GetMapping("/v1/schedules/{id}/sharing")
     public ScheduleSharingResponse sharing(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        return ScheduleSharingResponse.from(userId, getScheduleSharing.get(userId, id), sharing);
+        ScheduleSharing found = getScheduleSharing.get(userId, id);
+        return ScheduleSharingResponse.from(
+                userId,
+                found,
+                sharing,
+                photos.of(found.people().stream().map(SharedMember::userId).toList()));
     }
 
     @Override
     @PostMapping("/v1/share-links/resolve")
     public ShareLinkPreviewResponse resolve(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ShareTokenRequest request) {
-        return ShareLinkPreviewResponse.from(
-                previewShareLink.preview(AuthenticatedUserId.of(accessToken), request.token()));
+        ShareLinkPreview preview = previewShareLink.preview(AuthenticatedUserId.of(accessToken), request.token());
+        UUID owner = preview.schedule().userId();
+        return ShareLinkPreviewResponse.from(preview, PeoplePhotos.urlOf(photos.of(List.of(owner)), owner));
     }
 
     @Override
@@ -245,12 +253,13 @@ public class ShareLinkController implements ShareLinkApiSpec {
     public record ScheduleSharingResponse(
             String myRole, List<PersonResponse> people, List<ShareLinkResponse> links, LimitsResponse limits) {
 
-        static ScheduleSharingResponse from(UUID userId, ScheduleSharing found, SharingProperties sharing) {
+        static ScheduleSharingResponse from(
+                UUID userId, ScheduleSharing found, SharingProperties sharing, Map<UUID, String> photos) {
             boolean owner = found.access().isOwner();
             return new ScheduleSharingResponse(
                     found.access().role().name(),
                     found.people().stream()
-                            .map(person -> PersonResponse.from(person, userId))
+                            .map(person -> PersonResponse.from(person, userId, photos))
                             .toList(),
                     owner
                             ? found.links().stream()
@@ -263,18 +272,27 @@ public class ShareLinkController implements ShareLinkApiSpec {
 
     /**
      * @param name 닉네임 그대로. 익명화된 사람이면 비어 있다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param joinedAt 들어온 시각. 소유자는 비어 있다
      * @param me 나인가
      * @param joinedViaLabel 들어온 링크의 이름("하객 단톡으로 들어옴"). 소유자가 볼 때만 있고, 이름 없는 링크였거나 그 링크가
      *     지워졌으면 비어 있다
      */
     public record PersonResponse(
-            UUID userId, String name, String role, OffsetDateTime joinedAt, boolean me, String joinedViaLabel) {
+            UUID userId,
+            String name,
+            String photoUrl,
+            String role,
+            OffsetDateTime joinedAt,
+            boolean me,
+            String joinedViaLabel) {
 
-        static PersonResponse from(SharedMember person, UUID userId) {
+        static PersonResponse from(SharedMember person, UUID userId, Map<UUID, String> photos) {
+            String photoUrl = PeoplePhotos.urlOf(photos, person.userId());
             return new PersonResponse(
                     person.userId(),
                     person.nickname(),
+                    photoUrl,
                     person.role().name(),
                     person.joinedAt() == null ? null : utc(person.joinedAt()),
                     person.userId().equals(userId),
@@ -341,7 +359,7 @@ public class ShareLinkController implements ShareLinkApiSpec {
             SeatsResponse seats,
             OffsetDateTime expiresAt) {
 
-        static ShareLinkPreviewResponse from(ShareLinkPreview preview) {
+        static ShareLinkPreviewResponse from(ShareLinkPreview preview, String ownerPhotoUrl) {
             Schedule schedule = preview.schedule();
             return new ShareLinkPreviewResponse(
                     schedule.id(),
@@ -353,7 +371,7 @@ public class ShareLinkController implements ShareLinkApiSpec {
                     schedule.location(),
                     schedule.recurrence(),
                     schedule.description() != null && !schedule.description().isBlank(),
-                    new SharedByResponse(preview.ownerName()),
+                    new SharedByResponse(preview.ownerName(), ownerPhotoUrl),
                     preview.link().role().name(),
                     preview.myRole() != null,
                     preview.myRole() == ScheduleRole.OWNER,
@@ -364,8 +382,11 @@ public class ShareLinkController implements ShareLinkApiSpec {
         }
     }
 
-    /** @param name 공유한 사람의 닉네임. 익명화된 사람이면 비어 있다 */
-    public record SharedByResponse(String name) {}
+    /**
+     * @param name 공유한 사람의 닉네임. 익명화된 사람이면 비어 있다
+     * @param photoUrl 공유한 사람의 프로필 사진 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
+     */
+    public record SharedByResponse(String name, String photoUrl) {}
 
     /**
      * 이 링크로 들어올 자리. 일정의 자리와 링크의 인원 중 <b>더 막히는 쪽</b>을 싣는다 — 옛 앱은 {@code used}·{@code limit}만

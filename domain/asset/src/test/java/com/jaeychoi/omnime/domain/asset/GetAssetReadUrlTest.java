@@ -3,7 +3,10 @@ package com.jaeychoi.omnime.domain.asset;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.net.URI;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -20,6 +23,17 @@ class GetAssetReadUrlTest {
     private final GetAssetReadUrl getAssetReadUrl = new GetAssetReadUrl(assets, storage, cache);
 
     private final UUID owner = UUID.randomUUID();
+
+    /** 모임 사진처럼 볼 자격을 부르는 쪽이 이미 가린 자리. 지워진 자산은 실패가 아니라 없음이다. */
+    @Test
+    void handsOutTheUrlWithoutTheOwnerCheckAndNothingForADeletedAsset() {
+        Asset asset = assets.save(uploaded(owner));
+
+        assertThat(getAssetReadUrl.byIdWithoutOwnerCheck(asset.id()))
+                .hasValueSatisfying(
+                        readUrl -> assertThat(readUrl.url().toString()).contains(asset.objectKey()));
+        assertThat(getAssetReadUrl.byIdWithoutOwnerCheck(UUID.randomUUID())).isEmpty();
+    }
 
     @Test
     void handsOutTheUrlWithTheMomentItDies() {
@@ -81,6 +95,43 @@ class GetAssetReadUrlTest {
     void treatsAMissingAssetAsNotFound() {
         assertThatThrownBy(() -> getAssetReadUrl.byIdForUser(owner, UUID.randomUUID()))
                 .isInstanceOf(AssetNotFoundException.class);
+    }
+
+    /**
+     * 사람 목록의 프로필 사진처럼 한 응답에 사진이 여럿일 때. 자산 질의는 한 번이고, 공개 주소는 서명도 캐시도 거치지 않는다. 비공개
+     * 자산은 소유자를 보지 않는 이 자리에서 주소가 나가면 안 되므로 빠지고, 없는 id도 빠진다.
+     */
+    @Test
+    void handsOutPermanentUrlsOnlyForPublicAssets() {
+        Asset photo = assets.save(profilePhoto(UUID.randomUUID()));
+        Asset screenshot = assets.save(uploaded(owner));
+
+        Map<UUID, URI> urls = getAssetReadUrl.publicUrlsOf(List.of(photo.id(), screenshot.id(), UUID.randomUUID()));
+
+        assertThat(urls).containsOnlyKeys(photo.id());
+        assertThat(urls.get(photo.id()).toString())
+                .isEqualTo(StubAssetStorage.PUBLIC_BASE_URL + "/" + photo.objectKey());
+        assertThat(storage.signatureCount()).as("공개 주소는 서명하지 않는다").isZero();
+        assertThat(cache.find(photo.objectKey())).as("늘 같은 주소라 캐시에 담지 않는다").isEmpty();
+        assertThat(assets.findAllByIdInCalls()).as("자산은 질의 한 번").isEqualTo(1);
+    }
+
+    @Test
+    void looksNothingUpForAnEmptyList() {
+        assertThat(getAssetReadUrl.publicUrlsOf(List.of())).isEmpty();
+        assertThat(assets.findAllByIdInCalls()).isZero();
+    }
+
+    private static Asset profilePhoto(UUID ownerId) {
+        UUID id = UUID.randomUUID();
+        return Asset.pending(
+                        id,
+                        ownerId,
+                        AssetType.PROFILE_PHOTO,
+                        "public/" + ownerId + "/" + id + ".jpg",
+                        "image/jpeg",
+                        2048)
+                .markUploaded();
     }
 
     private static Asset uploaded(UUID ownerId) {

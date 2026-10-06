@@ -11,6 +11,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum AssetType {
     IMAGE(Set.of("image/jpeg", "image/png", "image/heic"), 10L * 1024 * 1024, AssetVisibility.PRIVATE),
+    /**
+     * 프로필 사진. 사용자가 남에게 보이려고 고른 사진이라 공개 버킷에 놓고 만료 없는 주소를 준다(2026-10-05 결정). 대화
+     * 스크린샷({@link #IMAGE})과 타입을 나눈 것은 그쪽이 공개 버킷에 섞여 들지 않게 하려는 것이다.
+     */
+    PROFILE_PHOTO(Set.of("image/jpeg", "image/png", "image/heic"), 10L * 1024 * 1024, AssetVisibility.PUBLIC),
     DOCUMENT(Set.of(), 0L, AssetVisibility.PRIVATE);
 
     private final Set<String> allowedMimeTypes;
@@ -28,8 +33,7 @@ public enum AssetType {
     /**
      * 어느 버킷에 놓일지. 클라이언트가 아니라 타입이 정한다.
      *
-     * <p>지금은 전부 {@code PRIVATE}이다 — 올라오는 것이 대화 스크린샷뿐이다. 아이콘처럼 원래
-     * 공개인 자산을 앱에서 올릴 일이 생기면 그 타입만 {@code PUBLIC}으로 둔다.
+     * <p>{@link #PROFILE_PHOTO}만 {@code PUBLIC}이다. 나머지는 대화 스크린샷처럼 남에게 보일 이유가 없는 것이다.
      */
     public AssetVisibility visibility() {
         return visibility;

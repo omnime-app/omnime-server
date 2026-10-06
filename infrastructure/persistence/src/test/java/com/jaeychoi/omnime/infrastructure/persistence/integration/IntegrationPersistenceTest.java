@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
@@ -188,7 +189,7 @@ class IntegrationPersistenceTest {
     void roundTripsAConnectionWithoutLeavingTokensInPlaintext() {
         IntegrationConnection saved = connections.save(connection());
 
-        assertThat(connections.findByIdAndUserId(saved.id(), userId))
+        assertThat(connections.findLiveByIdAndTeamId(saved.id(), IntegrationFixture.TEAM_ID))
                 .get()
                 .extracting(IntegrationConnection::accessToken, IntegrationConnection::refreshToken)
                 .containsExactly("access-1", "refresh-1");
@@ -207,12 +208,13 @@ class IntegrationPersistenceTest {
     void storesAConnectionWhoseAccessTokenHasNoExpiry() {
         IntegrationConnection saved = connections.save(IntegrationConnection.connect(
                 userId,
+                IntegrationFixture.TEAM_ID,
                 "slack",
                 new IntegrationIdentity("U065VRX1T0", null, "Omnime"),
                 new IntegrationTokens("xoxp-user-1", null, null, null),
                 NOW));
 
-        assertThat(connections.findByIdAndUserId(saved.id(), userId))
+        assertThat(connections.findLiveByIdAndTeamId(saved.id(), IntegrationFixture.TEAM_ID))
                 .get()
                 .extracting(
                         IntegrationConnection::accessTokenExpiresAt,
@@ -222,14 +224,15 @@ class IntegrationPersistenceTest {
     }
 
     @Test
-    void keepsOneConnectionPerUserAndProvider() {
+    void keepsOneConnectionPerTeamAndAccount() {
         IntegrationConnection saved = connections.save(connection());
 
         connections.save(saved.reconnectedWith(
                 new IntegrationIdentity("webex-user-1", "a@example.com", null), tokens("access-2", "refresh-2"), NOW));
 
         assertThat(connections.findAllByUserId(userId)).hasSize(1);
-        assertThat(connections.findByUserIdAndProviderKeyAndExternalAccountId(userId, "webex", "webex-user-1"))
+        assertThat(connections.findLiveByTeamIdAndProviderKeyAndExternalAccountId(
+                        IntegrationFixture.TEAM_ID, "webex", "webex-user-1"))
                 .get()
                 .extracting(IntegrationConnection::accessToken)
                 .isEqualTo("access-2");
@@ -270,12 +273,14 @@ class IntegrationPersistenceTest {
     void neverReturnsAnotherUsersConnection() {
         IntegrationConnection saved = connections.save(connection());
 
-        assertThat(connections.findByIdAndUserId(saved.id(), UUID.randomUUID())).isEmpty();
+        assertThat(connections.findLiveByIdAndTeamId(saved.id(), UUID.randomUUID()))
+                .isEmpty();
     }
 
     private IntegrationConnection slackConnection(String externalAccountId, String label) {
         return IntegrationConnection.connect(
                 userId,
+                IntegrationFixture.TEAM_ID,
                 "slack",
                 new IntegrationIdentity(externalAccountId, null, label),
                 new IntegrationTokens("xoxp-" + externalAccountId, null, null, null),
@@ -285,6 +290,7 @@ class IntegrationPersistenceTest {
     private IntegrationConnection webexConnection(String name, Duration accessTokenLife) {
         return IntegrationConnection.connect(
                 userId,
+                IntegrationFixture.TEAM_ID,
                 "webex",
                 new IntegrationIdentity(name, null, null),
                 new IntegrationTokens("access-" + name, "refresh-" + name, accessTokenLife, Duration.ofDays(90)),
@@ -294,6 +300,7 @@ class IntegrationPersistenceTest {
     private IntegrationConnection connection() {
         return IntegrationConnection.connect(
                 userId,
+                IntegrationFixture.TEAM_ID,
                 "webex",
                 new IntegrationIdentity("webex-user-1", "a@example.com", null),
                 tokens("access-1", "refresh-1"),

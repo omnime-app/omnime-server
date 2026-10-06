@@ -398,6 +398,7 @@ class HttpIntegrationRoomLookupTest {
         return new IntegrationConnection(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
                 providerKey,
                 externalAccountId,
                 null,
@@ -407,6 +408,8 @@ class HttpIntegrationRoomLookupTest {
                 "refresh-1",
                 null,
                 null,
-                Instant.parse("2026-08-30T00:00:00Z"));
+                Instant.parse("2026-08-30T00:00:00Z"),
+                null,
+                null);
     }
 }

@@ -24,6 +24,8 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenExchangeFailedException;
+import com.jaeychoi.omnime.domain.integration.team.InMemoryIntegrationTeams;
+import com.jaeychoi.omnime.domain.integration.team.IntegrationTeamStatus;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
@@ -31,6 +33,7 @@ class CompleteIntegrationAuthorizationTest {
 
     private static final Instant NOW = Instant.parse("2026-08-29T00:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
+    private final InMemoryIntegrationTeams teams = IntegrationFixture.teamOwnedBy(USER_ID);
 
     private final IntegrationFixture.InMemoryProviders providers = new IntegrationFixture.InMemoryProviders();
     private final IntegrationFixture.InMemoryAuthorizationRequests requests =
@@ -56,11 +59,13 @@ class CompleteIntegrationAuthorizationTest {
             accounts,
             connections,
             new IntegrationQuota(connections, 2),
+            teams,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void startedFlow() {
-        requests.save(new AuthorizationRequest("state-1", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-1", USER_ID, IntegrationFixture.TEAM_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
     }
 
     @Test
@@ -84,7 +89,8 @@ class CompleteIntegrationAuthorizationTest {
         account = new IntegrationIdentity("T1:U1", null, "회사");
         complete.complete(WEBEX, "code-1", "state-1");
 
-        requests.save(new AuthorizationRequest("state-2", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-2", USER_ID, IntegrationFixture.TEAM_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
         account = new IntegrationIdentity("T2:U1", null, "사이드");
         complete.complete(WEBEX, "code-2", "state-2");
 
@@ -101,7 +107,8 @@ class CompleteIntegrationAuthorizationTest {
         account = new IntegrationIdentity("T1:U1", null, "회사");
         IntegrationConnection first = complete.complete(WEBEX, "code-1", "state-1");
 
-        requests.save(new AuthorizationRequest("state-2", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-2", USER_ID, IntegrationFixture.TEAM_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
         oauth.exchanged = tokens("access-9", "refresh-9");
         IntegrationConnection again = complete.complete(WEBEX, "code-2", "state-2");
 
@@ -116,12 +123,14 @@ class CompleteIntegrationAuthorizationTest {
      */
     @Test
     void addsARowForEachInstallationTargetOfTheSameAccount() {
-        requests.save(new AuthorizationRequest("state-d1", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-d1", USER_ID, IntegrationFixture.TEAM_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
         account = new IntegrationIdentity("382178095823716364", null, "최재용");
         oauth.exchanged = tokensInstalledInto("access-1", "guild-1", "소마고치");
         complete.complete(DISCORD, "code-1", "state-d1");
 
-        requests.save(new AuthorizationRequest("state-d2", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-d2", USER_ID, IntegrationFixture.TEAM_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
         oauth.exchanged = tokensInstalledInto("access-2", "guild-2", "Omnime");
         complete.complete(DISCORD, "code-2", "state-d2");
 
@@ -136,12 +145,14 @@ class CompleteIntegrationAuthorizationTest {
     /** 같은 서버를 다시 붙이면 재동의다. 봇은 이미 그 서버에 있으므로 행이 늘어날 이유가 없다. */
     @Test
     void replacesTheSameInstallationTargetInsteadOfAddingARow() {
-        requests.save(new AuthorizationRequest("state-d1", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-d1", USER_ID, IntegrationFixture.TEAM_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
         account = new IntegrationIdentity("382178095823716364", null, "최재용");
         oauth.exchanged = tokensInstalledInto("access-1", "guild-1", "소마고치");
         IntegrationConnection first = complete.complete(DISCORD, "code-1", "state-d1");
 
-        requests.save(new AuthorizationRequest("state-d2", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-d2", USER_ID, IntegrationFixture.TEAM_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
         // 같은 서버에 다른 Discord 계정으로 다시 붙였다. 읽을 수 있는 것을 정하는 것은 봇이지 동의한
         // 사람이 아니므로 이것은 새 연동이 아니라 같은 연동의 재동의다.
         account = new IntegrationIdentity("999999999999999999", null, "다른 계정");
@@ -191,7 +202,8 @@ class CompleteIntegrationAuthorizationTest {
 
     @Test
     void refusesAStateStartedForAnotherProvider() {
-        requests.save(new AuthorizationRequest("state-2", USER_ID, "slack", NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-2", USER_ID, IntegrationFixture.TEAM_ID, "slack", NOW.plus(Duration.ofMinutes(10))));
 
         assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "state-2"))
                 .isInstanceOf(InvalidAuthorizationStateException.class);
@@ -199,7 +211,8 @@ class CompleteIntegrationAuthorizationTest {
 
     @Test
     void refusesAnExpiredState() {
-        requests.save(new AuthorizationRequest("state-3", USER_ID, WEBEX, NOW.minusSeconds(1)));
+        requests.save(
+                new AuthorizationRequest("state-3", USER_ID, IntegrationFixture.TEAM_ID, WEBEX, NOW.minusSeconds(1)));
 
         assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "state-3"))
                 .isInstanceOf(InvalidAuthorizationStateException.class);
@@ -217,7 +230,8 @@ class CompleteIntegrationAuthorizationTest {
         IntegrationConnection first = complete.complete(WEBEX, "code-1", "state-1");
         connections.save(first.needingReconsent());
 
-        requests.save(new AuthorizationRequest("state-9", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-9", USER_ID, IntegrationFixture.TEAM_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
         oauth.exchanged = tokens("access-9", "refresh-9");
 
         IntegrationConnection again = complete.complete(WEBEX, "code-9", "state-9");
@@ -252,10 +266,12 @@ class CompleteIntegrationAuthorizationTest {
                 accounts,
                 connections,
                 new IntegrationQuota(connections, 1),
+                teams,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         limited.complete(WEBEX, "code-1", "state-1");
 
-        requests.save(new AuthorizationRequest("state-2", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-2", USER_ID, IntegrationFixture.TEAM_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
 
         assertThatCode(() -> limited.complete(WEBEX, "code-2", "state-2")).doesNotThrowAnyException();
         assertThat(connections.saved).hasSize(1);
@@ -274,10 +290,12 @@ class CompleteIntegrationAuthorizationTest {
                 accounts,
                 connections,
                 new IntegrationQuota(connections, 1),
+                teams,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         limited.complete(WEBEX, "code-1", "state-1");
 
-        requests.save(new AuthorizationRequest("state-d1", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        requests.save(new AuthorizationRequest(
+                "state-d1", USER_ID, IntegrationFixture.TEAM_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
         account = new IntegrationIdentity("382178095823716364", null, "최재용");
         oauth.exchanged = tokensInstalledInto("access-2", "guild-1", "소마고치");
 
@@ -285,5 +303,48 @@ class CompleteIntegrationAuthorizationTest {
                 .isInstanceOf(PlanLimitExceededException.class)
                 .extracting(failure -> ((PlanLimitExceededException) failure).limit())
                 .isEqualTo(PlanLimit.INTEGRATION_LIMIT);
+    }
+
+    /** 연동은 시작할 때 적어 둔 모임에 붙고, 저장은 모임장·진행 중 확인과 같은 잠금 안에서 한다. */
+    @Test
+    void attachesTheConnectionToTheTeamInsideTheOwnerLock() {
+        IntegrationConnection connection = complete.complete(WEBEX, "code-1", "state-1");
+
+        assertThat(connection.teamId()).isEqualTo(IntegrationFixture.TEAM_ID);
+        assertThat(teams.lockedWork).isEqualTo(1);
+    }
+
+    /** 로그인하는 사이 모임장을 넘겼으면 붙지 않는다. */
+    @Test
+    void refusesWhenTheUserIsNoLongerTheOwner() {
+        teams.transfer(IntegrationFixture.TEAM_ID, UUID.randomUUID());
+
+        assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "state-1"))
+                .isInstanceOf(InMemoryIntegrationTeams.NotOwner.class);
+        assertThat(connections.saved).isEmpty();
+    }
+
+    @Test
+    void refusesWhenTheTeamEndedMeanwhile() {
+        teams.status(IntegrationFixture.TEAM_ID, IntegrationTeamStatus.ARCHIVED);
+
+        assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "state-1"))
+                .isInstanceOf(InMemoryIntegrationTeams.NotActive.class);
+        assertThat(connections.saved).isEmpty();
+    }
+
+    /** 같은 계정을 다른 모임에 붙이면 연동이 하나 더 생긴다(규칙 R3). 같은 모임이면 토큰만 새로. */
+    @Test
+    void theSameAccountInAnotherTeamIsAnotherConnection() {
+        UUID otherTeam = UUID.randomUUID();
+        teams.add(otherTeam, USER_ID, IntegrationTeamStatus.ACTIVE);
+        complete.complete(WEBEX, "code-1", "state-1");
+        requests.save(new AuthorizationRequest("state-2", USER_ID, otherTeam, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+
+        complete.complete(WEBEX, "code-2", "state-2");
+
+        assertThat(connections.saved.values())
+                .extracting(IntegrationConnection::teamId)
+                .containsExactlyInAnyOrder(IntegrationFixture.TEAM_ID, otherTeam);
     }
 }

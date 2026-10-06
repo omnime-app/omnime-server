@@ -128,7 +128,12 @@ class TouchIntegrationConnectionsTest {
     @Test
     void neverCallsTheProviderForATokenWithoutAnExpiry() {
         IntegrationConnection connection = connections.save(IntegrationConnection.connect(
-                USER_ID, WEBEX, identity(), new IntegrationTokens("access-forever", null, null, null), NOW));
+                USER_ID,
+                IntegrationFixture.TEAM_ID,
+                WEBEX,
+                identity(),
+                new IntegrationTokens("access-forever", null, null, null),
+                NOW));
 
         int refreshed = touch.touch();
 
@@ -192,6 +197,7 @@ class TouchIntegrationConnectionsTest {
     private IntegrationConnection store(String name, Duration accessTokenLife, Duration refreshTokenLife) {
         return connections.save(IntegrationConnection.connect(
                 USER_ID,
+                IntegrationFixture.TEAM_ID,
                 WEBEX,
                 new IntegrationIdentity(name, name + "@example.com", null),
                 new IntegrationTokens("access-" + name, "refresh-" + name, accessTokenLife, refreshTokenLife),

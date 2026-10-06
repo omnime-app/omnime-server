@@ -43,9 +43,7 @@ final class TogetherChallengePushes implements TogetherEvents {
         String name = members.nicknamesOf(List.of(actor)).getOrDefault(actor, "함께하는 사람");
         int of = checkedInOrder.size() + waiting.size();
         PushNotification notice = new PushNotification(
-                title(schedule, checkedInOrder.size(), of),
-                "‘" + name + "’님이 오늘 했어요. 나도 체크해 볼까요?",
-                data(schedule, date));
+                title(schedule, checkedInOrder.size(), of), name + " 님이 오늘 해냈어요. 나도 도전해 볼까요?", data(schedule, date));
         waiting.forEach(
                 user -> send(user, NotificationKey.sharedChallenge(schedule.id(), date, "checked:" + actor), notice));
     }

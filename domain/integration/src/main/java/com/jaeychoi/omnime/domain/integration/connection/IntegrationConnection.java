@@ -15,6 +15,10 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>{@code accountLabel}은 사용자가 목록에서 이 연동을 알아볼 이름이다(Slack 워크스페이스 이름 등).
  * 주지 않는 제공자도 있으므로 비어 있을 수 있다.
  *
+ * <p><b>연동은 모임에 붙는다.</b> {@code userId}는 연동한 사람(모임장)이고 {@code teamId}가 붙은 모임이다. 모임장만 붙이고
+ * 모임장이 바뀌면 해제되므로 살아 있는 줄의 {@code userId}는 늘 그 모임의 모임장이다.
+ * {@code disconnectRequestedAt}이 있으면 모임 수명 때문에 해제를 기다리는 줄이다 — 메시지를 받지 않고, 한도와 목록에서 빠진다.
+ *
  * <p>{@code accessTokenExpiresAt}은 비어 있을 수 있고, 그것은 <b>만료가 없는 토큰</b>이라는 뜻이다.
  * 만료가 없으면 갱신할 것도 없으므로 {@link #needsRefreshAt}이 언제나 거짓이고 상태는 CONNECTED로
  * 남는다.
@@ -22,6 +26,7 @@ import com.jaeychoi.omnime.support.common.UuidV7;
 public record IntegrationConnection(
         UUID id,
         UUID userId,
+        UUID teamId,
         String providerKey,
         String externalAccountId,
         String email,
@@ -31,13 +36,28 @@ public record IntegrationConnection(
         String refreshToken,
         Instant accessTokenExpiresAt,
         Instant refreshTokenExpiresAt,
-        Instant connectedAt) {
+        Instant connectedAt,
+        Instant disconnectRequestedAt,
+        IntegrationDisconnectReason disconnectReason) {
 
+    public IntegrationConnection {
+        if ((disconnectRequestedAt == null) != (disconnectReason == null)) {
+            throw new IllegalArgumentException("a disconnect request carries both its time and its reason");
+        }
+    }
+
+    /** 모임장이 모임에 새로 붙인 연동. */
     public static IntegrationConnection connect(
-            UUID userId, String providerKey, IntegrationIdentity identity, IntegrationTokens tokens, Instant now) {
+            UUID userId,
+            UUID teamId,
+            String providerKey,
+            IntegrationIdentity identity,
+            IntegrationTokens tokens,
+            Instant now) {
         return new IntegrationConnection(
                 UuidV7.generate(),
                 userId,
+                teamId,
                 providerKey,
                 identity.subject(),
                 identity.email(),
@@ -47,7 +67,9 @@ public record IntegrationConnection(
                 tokens.refreshToken(),
                 tokens.accessTokenExpiresAt(now),
                 tokens.refreshTokenExpiresAt(now),
-                now);
+                now,
+                null,
+                null);
     }
 
     /**
@@ -59,6 +81,7 @@ public record IntegrationConnection(
         return new IntegrationConnection(
                 id,
                 userId,
+                teamId,
                 providerKey,
                 externalAccountId,
                 email,
@@ -68,7 +91,9 @@ public record IntegrationConnection(
                 tokens.hasRefreshToken() ? tokens.refreshToken() : refreshToken,
                 tokens.accessTokenExpiresAt(now),
                 tokens.hasRefreshToken() ? tokens.refreshTokenExpiresAt(now) : refreshTokenExpiresAt,
-                connectedAt);
+                connectedAt,
+                disconnectRequestedAt,
+                disconnectReason);
     }
 
     /**
@@ -79,6 +104,7 @@ public record IntegrationConnection(
         return new IntegrationConnection(
                 id,
                 userId,
+                teamId,
                 providerKey,
                 identity.subject(),
                 identity.email(),
@@ -88,7 +114,9 @@ public record IntegrationConnection(
                 tokens.refreshToken(),
                 tokens.accessTokenExpiresAt(now),
                 tokens.refreshTokenExpiresAt(now),
-                now);
+                now,
+                disconnectRequestedAt,
+                disconnectReason);
     }
 
     /** 다시 연결해야 한다. 토큰은 버리지 않고 남겨 둔다 — 사용자에게 무엇이 끊겼는지 보여야 한다. */
@@ -96,6 +124,7 @@ public record IntegrationConnection(
         return new IntegrationConnection(
                 id,
                 userId,
+                teamId,
                 providerKey,
                 externalAccountId,
                 email,
@@ -105,7 +134,14 @@ public record IntegrationConnection(
                 refreshToken,
                 accessTokenExpiresAt,
                 refreshTokenExpiresAt,
-                connectedAt);
+                connectedAt,
+                disconnectRequestedAt,
+                disconnectReason);
+    }
+
+    /** 해제를 기다리는 줄인지. 그런 줄은 메시지를 받지 않고 한도·목록에서 빠진다. */
+    public boolean disconnectRequested() {
+        return disconnectRequestedAt != null;
     }
 
     /**

@@ -297,7 +297,15 @@ class ScheduleProposalControllerTest {
                                     .allowingAll()),
                     null,
                     proposal -> ScheduleOrigin.none()),
-            new com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes(ownerId -> 500));
+            new com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes(ownerId -> 500),
+            // 모임 제안을 섞는 것은 TeamProposalControllerTest가 본다. 여기서는 모임이 없다.
+            new com.jaeychoi.omnime.app.api.config.TeamProposalDecisions(
+                    proposals,
+                    null,
+                    com.jaeychoi.omnime.domain.schedule.team.TeamDirectory.NONE,
+                    null,
+                    null,
+                    new com.jaeychoi.omnime.domain.team.InMemoryTeams()));
 
     /**
      * 이 시험이 보는 것은 수락·거절의 HTTP 경계라 요청 상태는 고정값이면 충분하다. 다시 보낼 수

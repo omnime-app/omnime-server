@@ -8,6 +8,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,18 @@ public class UpdateSharedSchedule {
     private final UpdateSchedule updateSchedule;
     private final ScheduleMembers members;
     private final Clock clock;
+    /** 모임 일정이면 고친 뒤 다시 묻기를 건다(설계 7절). */
+    private final TeamScheduleChanges teamChanges;
+
+    /** 모임 일정을 모르는 조립. */
+    public UpdateSharedSchedule(
+            ResolveScheduleAccess access,
+            ScheduleRepository schedules,
+            UpdateSchedule updateSchedule,
+            ScheduleMembers members,
+            Clock clock) {
+        this(access, schedules, updateSchedule, members, clock, TeamScheduleChanges.none());
+    }
 
     /**
      * 수정 뒤의 일정 그대로를 돌려준다 — 이 사람이 보는 모습(종류 비움·알림)은 {@link ViewSchedule}이 입힌다.
@@ -66,7 +79,11 @@ public class UpdateSharedSchedule {
     public Schedule update(UUID userId, UUID scheduleId, ScheduleUpdate update) {
         ScheduleAccess granted = access.of(userId, scheduleId);
         if (granted.isOwner()) {
-            return updateAsOwner(userId, scheduleId, update);
+            return updateAsOwner(granted, userId, scheduleId, update);
+        }
+        if (granted.isTeamVisitor()) {
+            // 멤버 줄이 없어 적을 자기 알림도 없다 — 보기만이다.
+            granted.requireEdit();
         }
         Schedule before = schedules
                 .findByIdAndUserId(scheduleId, granted.ownerId())
@@ -75,6 +92,10 @@ public class UpdateSharedSchedule {
                 members.find(scheduleId, userId).orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
         // 가린 칸은 이 사람의 앱이 모르는 칸이라 비워 보내거나 빈 글을 보낸다. 그대로 적으면 소유자의 메모가 지워진다.
         ScheduleUpdate shared = member.hidden().applyTo(SharedContent.sharedPartOf(update));
+        if (granted.teamPlace().isPresent()) {
+            // 모임 일정의 색은 모임 색이다 — 멤버가 보내도 적지 않는다.
+            shared = shared.forTeamSchedule();
+        }
         boolean changesSharedContent = !SharedContent.same(before, before.applying(shared));
         if (changesSharedContent) {
             granted.requireEdit();
@@ -89,18 +110,34 @@ public class UpdateSharedSchedule {
         }
         if (!SharedContent.same(before, after)) {
             members.markEdited(scheduleId, userId, clock.instant());
+            if (granted.teamPlace().isPresent()) {
+                teamChanges.seriesChanged(userId, before, after);
+            }
         }
         return after;
     }
 
-    /** 소유자는 지금 그대로다. 함께 보는 값이 바뀌었으면 마지막 수정을 적는다. */
-    private Schedule updateAsOwner(UUID userId, UUID scheduleId, ScheduleUpdate update) {
+    /**
+     * 소유자는 지금 그대로다. 함께 보는 값이 바뀌었으면 마지막 수정을 적는다.
+     *
+     * <p>모임 일정이면 종류·색은 보내도 적지 않는다 — 모임 일정에는 만든 사람에게도 종류가 없고 색은 모임 색이다. 끝난 모임의 일정이면 함께 보는 값을
+     * 바꾸지 못한다(403 {@code SCHEDULE_READ_ONLY}). 자기 알림은 멤버처럼 바꿀 수 있다.
+     */
+    private Schedule updateAsOwner(ScheduleAccess granted, UUID userId, UUID scheduleId, ScheduleUpdate update) {
         Schedule before = schedules
                 .findByIdAndUserId(scheduleId, userId)
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
-        Schedule after = updateSchedule.update(userId, scheduleId, update);
+        ScheduleUpdate applied = granted.teamPlace().isPresent() ? update.forTeamSchedule() : update;
+        if (granted.readOnly() && !SharedContent.same(before, before.applying(applied))) {
+            granted.requireWritable();
+        }
+        Schedule after = updateSchedule.update(userId, scheduleId, applied);
         if (!SharedContent.same(before, after)) {
             members.markEdited(scheduleId, userId, clock.instant());
+            if (granted.teamPlace().isPresent()) {
+                // 만든 사람이 바꿔도 다시 묻는다 — 주인 자신은 묻지 않는다.
+                teamChanges.seriesChanged(userId, before, after);
+            }
         }
         return after;
     }

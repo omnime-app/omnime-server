@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -13,6 +14,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,6 +26,7 @@ import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.account.ChangeProfilePhoto;
 import com.jaeychoi.omnime.domain.user.account.ChangeUserTimezone;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.UserProfile;
@@ -46,11 +49,13 @@ public class MeController implements MeApiSpec {
     private final IntegrationRoomQuota integrationRoomQuota;
     private final ResolveUserPlan resolveUserPlan;
     private final ProductCatalog productCatalog;
+    private final ChangeProfilePhoto changeProfilePhoto;
+    private final PeoplePhotos photos;
 
     @Override
     @GetMapping
     public MeResponse me(@AuthenticationPrincipal Jwt accessToken) {
-        return MeResponse.from(getUserProfile.byId(AuthenticatedUserId.of(accessToken)));
+        return response(getUserProfile.byId(AuthenticatedUserId.of(accessToken)));
     }
 
     /**
@@ -99,15 +104,28 @@ public class MeController implements MeApiSpec {
     @PatchMapping("/nickname")
     public MeResponse changeNickname(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeNicknameRequest request) {
-        return MeResponse.from(changeNickname.changeNickname(AuthenticatedUserId.of(accessToken), request.nickname()));
+        return response(changeNickname.changeNickname(AuthenticatedUserId.of(accessToken), request.nickname()));
     }
 
     @Override
     @PatchMapping("/timezone")
     public MeResponse changeTimezone(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeTimezoneRequest request) {
-        return MeResponse.from(
-                changeUserTimezone.changeTimezone(AuthenticatedUserId.of(accessToken), request.timezone()));
+        return response(changeUserTimezone.changeTimezone(AuthenticatedUserId.of(accessToken), request.timezone()));
+    }
+
+    @Override
+    @PutMapping("/profile-photo")
+    public MeResponse changeProfilePhoto(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeProfilePhotoRequest request) {
+        return response(changeProfilePhoto.change(AuthenticatedUserId.of(accessToken), request.objectKey()));
+    }
+
+    @Override
+    @DeleteMapping("/profile-photo")
+    public ResponseEntity<Void> deleteProfilePhoto(@AuthenticationPrincipal Jwt accessToken) {
+        changeProfilePhoto.clear(AuthenticatedUserId.of(accessToken));
+        return ResponseEntity.noContent().build();
     }
 
     @Override
@@ -115,6 +133,10 @@ public class MeController implements MeApiSpec {
     public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Jwt accessToken) {
         withdrawUser.withdraw(AuthenticatedUserId.of(accessToken));
         return ResponseEntity.noContent().build();
+    }
+
+    private MeResponse response(UserProfile profile) {
+        return MeResponse.from(profile, photos.ofAsset(profile.user().profilePhotoAssetId()));
     }
 
     public record UsageResponse(
@@ -131,18 +153,27 @@ public class MeController implements MeApiSpec {
     /** 연동 하나가 고를 수 있는 방 수. 연동마다 따로 세므로 사용자 단위의 {@code used}가 없다. */
     public record IntegrationRoomUsage(int limit) {}
 
-    /** {@code email}은 제공자가 주지 않았으면 비어 있다. */
-    public record MeResponse(UUID id, String nickname, String timezone, String email, SocialProvider provider) {
+    /**
+     * {@code email}은 제공자가 주지 않았으면 비어 있다.
+     *
+     * @param profilePhotoUrl 프로필 사진의 공개 주소. 만료가 없다. 사진이 없으면 비어 있다
+     */
+    public record MeResponse(
+            UUID id, String nickname, String timezone, String email, SocialProvider provider, String profilePhotoUrl) {
 
-        static MeResponse from(UserProfile profile) {
+        static MeResponse from(UserProfile profile, Optional<String> photoUrl) {
             return new MeResponse(
                     profile.user().id(),
                     profile.user().nickname().value(),
                     profile.user().timezone().getId(),
                     profile.email(),
-                    profile.provider());
+                    profile.provider(),
+                    photoUrl.orElse(null));
         }
     }
+
+    /** @param objectKey {@code POST /v1/assets/upload-url}(PROFILE_PHOTO)이 준 객체 키 */
+    public record ChangeProfilePhotoRequest(@NotBlank @Size(max = 512) String objectKey) {}
 
     public record ChangeNicknameRequest(@NotBlank @Size(max = 50) String nickname) {}
 

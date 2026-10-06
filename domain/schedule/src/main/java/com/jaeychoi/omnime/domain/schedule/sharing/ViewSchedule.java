@@ -23,6 +23,8 @@ import lombok.RequiredArgsConstructor;
  * <p>기기 캘린더와의 짝({@code externalCalendar})은 함께하는 사람에게 비워 보낸다 — 소유자의 기기가 만든 짝이라 그 사람의
  * 기기에는 없는 이벤트를 가리킨다. 그 사람에게 가린 칸(메모·장소)도 비운다.
  *
+ * <p>모임 일정을 멤버 줄 없이 보는 사람(요청받음·신청 가능 등, {@link ScheduleAccess#isTeamVisitor()})은 알림 없이 본다.
+ *
  * <p>소유자에게는 함께하는 사람이 없어도 켜진 링크가 있으면 "공유 중"이다 — 공유 관리와 요금제 한도가 세는 것과 같은 뜻이다.
  */
 @RequiredArgsConstructor
@@ -56,6 +58,16 @@ public class ViewSchedule {
         if (granted.isOwner()) {
             liveLink = links.liveLinkSpansOf(List.of(schedule.id()), clock.instant())
                     .get(schedule.id());
+            if (granted.teamPlace().isPresent()) {
+                // 모임 일정은 주인에게도 종류가 없다 — 성격은 일정에 적힌 것이다.
+                ownerCategoryType =
+                        members.ownerCategoryTypesOf(List.of(schedule.id())).get(schedule.id());
+            }
+        } else if (granted.isTeamVisitor()) {
+            // 멤버 줄 없이 보는 모임 일정의 자리 — 알림도 가린 칸도 없다. 모임 일정에는 종류가 없고 성격만 있다.
+            seen = new ScheduleMember(schedule.id(), userId, granted.role(), null, List.of(), null).sees(schedule);
+            ownerCategoryType =
+                    members.ownerCategoryTypesOf(List.of(schedule.id())).get(schedule.id());
         } else {
             ScheduleMember member =
                     members.find(schedule.id(), userId).orElseThrow(() -> new ScheduleNotFoundException(schedule.id()));

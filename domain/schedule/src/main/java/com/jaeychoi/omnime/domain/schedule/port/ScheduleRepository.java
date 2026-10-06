@@ -93,6 +93,8 @@ public interface ScheduleRepository {
      *
      * <p>제안이 내민 후보를 화면에 그리려면 제목과 시각이 필요한데, 후보마다 한 건씩 읽으면 인박스
      * 한 번이 N+1이 된다.
+     *
+     * <p>삭제 대기 모임의 일정({@code team_hidden_at})은 빠진다 — 달력 보기·AI 대상 어디에서도 보이지 않는다.
      */
     List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId);
 

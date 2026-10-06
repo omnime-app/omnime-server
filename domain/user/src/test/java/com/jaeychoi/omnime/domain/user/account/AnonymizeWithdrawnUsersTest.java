@@ -33,8 +33,9 @@ class AnonymizeWithdrawnUsersTest {
         users.markAnonymized(userId);
         return true;
     };
+    private final FakeProfilePhotoAssets photos = new FakeProfilePhotoAssets();
     private final AnonymizeWithdrawnUsers anonymizeWithdrawnUsers =
-            new AnonymizeWithdrawnUsers(users, anonymizer, GRACE, Clock.fixed(NOW, ZoneOffset.UTC));
+            new AnonymizeWithdrawnUsers(users, anonymizer, photos, GRACE, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void anonymizesOnlyAccountsWhoseGracePeriodIsOver() {
@@ -84,8 +85,60 @@ class AnonymizeWithdrawnUsersTest {
         assertThat(anonymized).containsExactly(oldest, middle);
     }
 
+    /** 사진은 유예 동안 남겨 두었다가(복구하면 돌아온다) 익명화할 때 지운다. */
+    @Test
+    void deletesTheProfilePhotoWhenTheAccountIsAnonymized() {
+        UUID photo = UUID.randomUUID();
+        UUID expired = withdraw("사진있음", NOW.minus(GRACE).minus(Duration.ofDays(1)), photo);
+
+        anonymizeWithdrawnUsers.anonymizeDue(10);
+
+        assertThat(anonymized).containsExactly(expired);
+        assertThat(photos.deleted()).containsExactly(photo);
+    }
+
+    @Test
+    void keepsTheProfilePhotoOfAnAccountStillInItsGracePeriod() {
+        withdraw("최근", NOW.minus(Duration.ofDays(5)), UUID.randomUUID());
+
+        anonymizeWithdrawnUsers.anonymizeDue(10);
+
+        assertThat(photos.deleted()).isEmpty();
+    }
+
+    /** 그사이 복구돼 익명화가 건너뛴 계정은 사진도 그대로다. */
+    @Test
+    void keepsTheProfilePhotoWhenAnonymizationSkipsARestoredAccount() {
+        UUID photo = UUID.randomUUID();
+        UUID restored = withdraw("복구", NOW.minus(GRACE).minus(Duration.ofDays(1)), photo);
+        AnonymizeWithdrawnUsers skipping = new AnonymizeWithdrawnUsers(
+                users, (userId, at) -> false, photos, GRACE, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        int count = skipping.anonymizeDue(10);
+
+        assertThat(count).isZero();
+        assertThat(photos.deleted()).isEmpty();
+        assertThat(users.findWithdrawnById(restored).orElseThrow().user().profilePhotoAssetId())
+                .isEqualTo(photo);
+    }
+
+    /** 사진 지우기가 실패해도 익명화는 된 것이다. 남은 파일은 보관 기간이 끝나 계정을 지울 때 함께 지워진다. */
+    @Test
+    void countsTheAccountAsAnonymizedEvenWhenThePhotoCannotBeDeleted() {
+        withdraw("사진있음", NOW.minus(GRACE).minus(Duration.ofDays(1)), UUID.randomUUID());
+        photos.failDeletes();
+
+        int count = anonymizeWithdrawnUsers.anonymizeDue(10);
+
+        assertThat(count).isEqualTo(1);
+    }
+
     private UUID withdraw(String nickname, Instant withdrawnAt) {
-        User user = users.save(User.create(nickname, ZoneId.of("Asia/Seoul")));
+        return withdraw(nickname, withdrawnAt, null);
+    }
+
+    private UUID withdraw(String nickname, Instant withdrawnAt, UUID photo) {
+        User user = users.save(User.create(nickname, ZoneId.of("Asia/Seoul")).withProfilePhoto(photo));
         users.softDeleteById(user.id(), withdrawnAt);
         return user.id();
     }

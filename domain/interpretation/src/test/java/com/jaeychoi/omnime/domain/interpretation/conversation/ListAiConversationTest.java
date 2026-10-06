@@ -464,6 +464,26 @@ class ListAiConversationTest {
         }
 
         @Override
+        public List<ScheduleProposal> findPendingByTeamIds(java.util.Collection<UUID> teamIds) {
+            return delegate.findPendingByTeamIds(teamIds);
+        }
+
+        @Override
+        public List<ScheduleProposal> findTeamGroupMembers(UUID teamId, UUID proposalId) {
+            return delegate.findTeamGroupMembers(teamId, proposalId);
+        }
+
+        @Override
+        public java.util.Optional<ScheduleProposal> lockTeamProposal(UUID id, UUID teamId) {
+            return delegate.lockTeamProposal(id, teamId);
+        }
+
+        @Override
+        public boolean resolveTeamProposal(UUID id, UUID teamId, ProposalStatus next, UUID resolvedBy) {
+            return delegate.resolveTeamProposal(id, teamId, next, resolvedBy);
+        }
+
+        @Override
         public boolean markDismissed(UUID id, UUID userId, UUID requestId) {
             return delegate.markDismissed(id, userId, requestId);
         }

@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.KnownInputSourceKeys;
-import com.jaeychoi.omnime.app.api.config.OwnedConnectionChecker;
 import com.jaeychoi.omnime.app.api.controller.spec.AutomationSettingsApiSpec;
 import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
@@ -34,7 +33,6 @@ public class AutomationSettingsController implements AutomationSettingsApiSpec {
     private final GetAutomationSettings getAutomationSettings;
     private final UpdateAutomationSettings updateAutomationSettings;
     private final KnownInputSourceKeys inputSourceKeys;
-    private final OwnedConnectionChecker connections;
 
     @Override
     @GetMapping
@@ -50,10 +48,7 @@ public class AutomationSettingsController implements AutomationSettingsApiSpec {
         AutomationSettings updated = updateAutomationSettings.update(
                 userId,
                 new AutomationSettingsUpdate(
-                        request.defaultMode(),
-                        resolve(request.sourceOverrides()),
-                        owned(userId, request.connectionOverrides()),
-                        request.minimumConfidence()));
+                        request.defaultMode(), resolve(request.sourceOverrides()), request.minimumConfidence()));
         return AutomationSettingsResponse.from(updated);
     }
 
@@ -74,25 +69,6 @@ public class AutomationSettingsController implements AutomationSettingsApiSpec {
     }
 
     /**
-     * 연동 재정의가 가리키는 것이 이 사용자의 연동인지 본다. 남의 것이거나 없는 id면 404다 — 모르는
-     * 키를 조용히 저장해 두면 사용자는 설정을 바꿨다고 믿지만 그 재정의는 어느 입력에도 걸리지 않는다.
-     *
-     * <p>값이 {@code null}인 항목은 재정의 <b>제거</b>를 뜻하므로 소유 검사를 건너뛴다. 이미 끊긴
-     * 연동의 설정을 지우려는 요청이 404로 막히면 사용자가 그 줄을 치울 방법이 없다.
-     */
-    private Map<UUID, AutomationMode> owned(UUID userId, Map<UUID, AutomationMode> connectionOverrides) {
-        if (connectionOverrides == null) {
-            return null;
-        }
-        connectionOverrides.forEach((connectionId, mode) -> {
-            if (mode != null) {
-                connections.requireOwned(userId, connectionId);
-            }
-        });
-        return connectionOverrides;
-    }
-
-    /**
      * 준 필드만 바꾼다. {@code null}은 값 유지를 뜻한다. {@code sourceOverrides}는 준 키만 갱신하고,
      * 어떤 키의 값이 {@code null}이면 그 출처의 재정의를 제거해 기본 모드를 따르게 한다.
      *
@@ -100,24 +76,14 @@ public class AutomationSettingsController implements AutomationSettingsApiSpec {
      * 제공자가 늘어도 서버가 목록을 데이터로 들고 있으면 그만이어야 하고, 그러려면 키가 enum이면 안 된다.
      */
     public record AutomationSettingsPatchRequest(
-            AutomationMode defaultMode,
-            Map<String, AutomationMode> sourceOverrides,
-            /**
-             * 연동 하나하나에 거는 재정의. 키는 연동 id다. 같은 제공자를 여럿 연동할 수 있어서
-             * ("회사 Slack"과 "사이드 Slack") 제공자 키 하나로는 그 둘을 가를 수 없다.
-             *
-             * <p>값을 {@code null}로 보내면 그 연동의 재정의를 지워 다시 제공자 설정을 따르게 한다.
-             */
-            Map<UUID, AutomationMode> connectionOverrides,
-            Double minimumConfidence) {}
+            AutomationMode defaultMode, Map<String, AutomationMode> sourceOverrides, Double minimumConfidence) {}
 
-    /** {@code sourceOverrides}의 키는 언제나 소문자다. 응답 순서는 두 재정의 모두 키 오름차순이다. */
+    /**
+     * {@code sourceOverrides}의 키는 언제나 소문자이고 키 오름차순이다. 메신저 연동은 이 설정을 따르지 않는다 — 연동은 모임에
+     * 붙고, 모임 연동에서 찾은 일정은 언제나 확인으로 올라온다.
+     */
     public record AutomationSettingsResponse(
-            AutomationMode defaultMode,
-            Map<String, AutomationMode> sourceOverrides,
-            /** 연동 id별 재정의. 앱은 연동 목록과 이 값을 맞대어 줄마다 지금 설정을 그린다. */
-            Map<UUID, AutomationMode> connectionOverrides,
-            double minimumConfidence) {
+            AutomationMode defaultMode, Map<String, AutomationMode> sourceOverrides, double minimumConfidence) {
 
         static AutomationSettingsResponse from(AutomationSettings settings) {
             Map<String, AutomationMode> overrides = settings.sourceOverrides().entrySet().stream()
@@ -126,11 +92,7 @@ public class AutomationSettingsController implements AutomationSettingsApiSpec {
                             Map.Entry::getValue,
                             (first, second) -> first,
                             TreeMap::new));
-            Map<UUID, AutomationMode> connectionOverrides = settings.connectionOverrides().entrySet().stream()
-                    .collect(Collectors.toMap(
-                            Map.Entry::getKey, Map.Entry::getValue, (first, second) -> first, TreeMap::new));
-            return new AutomationSettingsResponse(
-                    settings.defaultMode(), overrides, connectionOverrides, settings.minimumConfidence());
+            return new AutomationSettingsResponse(settings.defaultMode(), overrides, settings.minimumConfidence());
         }
     }
 }

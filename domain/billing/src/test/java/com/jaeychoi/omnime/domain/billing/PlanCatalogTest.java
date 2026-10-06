@@ -13,7 +13,23 @@ class PlanCatalogTest {
     private static final PlanLimits.Sharing SHARING = new PlanLimits.Sharing(10, 3, List.of(Duration.ofHours(1)), 1);
 
     private static final PlanLimits FREE = new PlanLimits(
-            30, 1, 3, 30, 1000, 5, 10, 500, 30, 500, 1000, false, Duration.ofHours(1), Duration.ofHours(2), SHARING);
+            30,
+            1,
+            3,
+            30,
+            1000,
+            5,
+            10,
+            500,
+            30,
+            500,
+            1000,
+            false,
+            Duration.ofHours(1),
+            Duration.ofHours(2),
+            SHARING,
+            5,
+            10);
     private static final PlanLimits PLUS = new PlanLimits(
             300,
             3,
@@ -29,7 +45,9 @@ class PlanCatalogTest {
             true,
             Duration.ofMinutes(10),
             Duration.ofMinutes(30),
-            SHARING);
+            SHARING,
+            5,
+            10);
 
     @Test
     void refusesToStartWhenAPlanHasNoLimits() {
@@ -55,7 +73,9 @@ class PlanCatalogTest {
                         false,
                         Duration.ofHours(1),
                         Duration.ofHours(2),
-                        SHARING))
+                        SHARING,
+                        5,
+                        10))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("monthlyInterpretations");
     }
@@ -77,7 +97,9 @@ class PlanCatalogTest {
                         false,
                         Duration.ofHours(1),
                         Duration.ofHours(2),
-                        SHARING))
+                        SHARING,
+                        5,
+                        10))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("maxMemos");
     }

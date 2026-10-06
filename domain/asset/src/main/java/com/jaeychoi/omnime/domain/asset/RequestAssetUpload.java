@@ -13,6 +13,8 @@ public class RequestAssetUpload {
     private static final Map<String, String> EXTENSIONS_BY_MIME_TYPE =
             Map.of("image/jpeg", "jpg", "image/png", "png", "image/heic", "heic");
 
+    private static final String PUBLIC_PREFIX = "public/";
+
     private final AssetRepository assets;
     private final AssetStorage storage;
     private final Duration uploadUrlTtl;
@@ -26,7 +28,7 @@ public class RequestAssetUpload {
         }
 
         UUID assetId = UUID.randomUUID();
-        String objectKey = objectKeyFor(userId, assetId, mimeType);
+        String objectKey = objectKeyFor(type.visibility(), userId, assetId, mimeType);
 
         Asset asset = Asset.pending(assetId, userId, type, objectKey, mimeType, sizeBytes);
         assets.save(asset);
@@ -36,9 +38,16 @@ public class RequestAssetUpload {
         return new RequestedAssetUpload(assetId, presigned.uploadUrl(), objectKey, presigned.expiresAt());
     }
 
-    /** {@code {userId}/{assetId}.{ext}} 형태. 클라이언트가 준 파일명은 경로 조작·충돌의 원인이라 쓰지 않는다. */
-    private static String objectKeyFor(UUID userId, UUID assetId, String mimeType) {
+    /**
+     * {@code {userId}/{assetId}.{ext}} 형태. 클라이언트가 준 파일명은 경로 조작·충돌의 원인이라 쓰지 않는다.
+     *
+     * <p>공개 자산은 앞에 {@code public/}을 붙인다. 버킷이 이미 갈라 두지만, 키만 보고도 공개된 파일인지 알 수 있게 한다.
+     * {@code assetId}가 무작위라 주소를 알아도 다른 사람의 사진을 짐작할 수 없다.
+     */
+    private static String objectKeyFor(AssetVisibility visibility, UUID userId, UUID assetId, String mimeType) {
+        String prefix = visibility == AssetVisibility.PUBLIC ? PUBLIC_PREFIX : "";
         String extension = EXTENSIONS_BY_MIME_TYPE.get(mimeType);
-        return extension == null ? userId + "/" + assetId : userId + "/" + assetId + "." + extension;
+        String name = extension == null ? assetId.toString() : assetId + "." + extension;
+        return prefix + userId + "/" + name;
     }
 }

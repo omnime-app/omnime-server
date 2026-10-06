@@ -30,7 +30,7 @@ class RefreshIntegrationConnectionTest {
     void leavesAStillFreshAccessTokenAlone() {
         IntegrationConnection connection = store(Duration.ofDays(3), Duration.ofDays(60));
 
-        IntegrationConnection result = refresh.refresh(USER_ID, connection.id());
+        IntegrationConnection result = refresh.refresh(connection);
 
         assertThat(result.accessToken()).isEqualTo("access-1");
     }
@@ -40,7 +40,7 @@ class RefreshIntegrationConnectionTest {
     void replacesTheStoredRefreshTokenWithWhateverTheResponseReturns() {
         IntegrationConnection connection = store(Duration.ofMinutes(1), Duration.ofDays(60));
 
-        IntegrationConnection result = refresh.refresh(USER_ID, connection.id());
+        IntegrationConnection result = refresh.refresh(connection);
 
         assertThat(result.accessToken()).isEqualTo("access-2");
         assertThat(result.refreshToken()).isEqualTo("refresh-2");
@@ -55,7 +55,7 @@ class RefreshIntegrationConnectionTest {
         IntegrationConnection connection = store(Duration.ofMinutes(1), Duration.ofDays(60));
         oauth.refreshed = new IntegrationTokens("access-2", null, Duration.ofDays(14), null);
 
-        IntegrationConnection result = refresh.refresh(USER_ID, connection.id());
+        IntegrationConnection result = refresh.refresh(connection);
 
         assertThat(result.refreshToken()).isEqualTo("refresh-1");
         assertThat(result.refreshTokenExpiresAt()).isEqualTo(connection.refreshTokenExpiresAt());
@@ -67,8 +67,7 @@ class RefreshIntegrationConnectionTest {
         IntegrationConnection connection = store(Duration.ofMinutes(1), Duration.ofDays(60));
         oauth.refreshFailure = new IntegrationRefreshRejectedException("invalid_grant");
 
-        assertThatThrownBy(() -> refresh.refresh(USER_ID, connection.id()))
-                .isInstanceOf(IntegrationNeedsReconsentException.class);
+        assertThatThrownBy(() -> refresh.refresh(connection)).isInstanceOf(IntegrationNeedsReconsentException.class);
 
         assertThat(connections.saved.get(connection.id()).status())
                 .isEqualTo(IntegrationConnectionStatus.NEEDS_RECONSENT);
@@ -83,7 +82,7 @@ class RefreshIntegrationConnectionTest {
         IntegrationConnection connection = store(Duration.ofMinutes(1), Duration.ofDays(60));
         oauth.refreshFailure = new IntegrationTokenExchangeFailedException("timeout");
 
-        assertThatThrownBy(() -> refresh.refresh(USER_ID, connection.id()))
+        assertThatThrownBy(() -> refresh.refresh(connection))
                 .isInstanceOf(IntegrationTokenExchangeFailedException.class);
 
         assertThat(connections.saved.get(connection.id()).status()).isEqualTo(IntegrationConnectionStatus.CONNECTED);
@@ -95,8 +94,7 @@ class RefreshIntegrationConnectionTest {
         IntegrationConnection connection = store(Duration.ofMinutes(1), Duration.ofSeconds(-1));
         oauth.refreshFailure = new IllegalStateException("provider must not be called");
 
-        assertThatThrownBy(() -> refresh.refresh(USER_ID, connection.id()))
-                .isInstanceOf(IntegrationNeedsReconsentException.class);
+        assertThatThrownBy(() -> refresh.refresh(connection)).isInstanceOf(IntegrationNeedsReconsentException.class);
         assertThat(connections.saved.get(connection.id()).status())
                 .isEqualTo(IntegrationConnectionStatus.NEEDS_RECONSENT);
     }
@@ -108,10 +106,15 @@ class RefreshIntegrationConnectionTest {
     @Test
     void neverRefreshesATokenThatHasNoExpiry() {
         IntegrationConnection connection = connections.save(IntegrationConnection.connect(
-                USER_ID, WEBEX, identity(), new IntegrationTokens("access-1", null, null, null), NOW));
+                USER_ID,
+                IntegrationFixture.TEAM_ID,
+                WEBEX,
+                identity(),
+                new IntegrationTokens("access-1", null, null, null),
+                NOW));
         oauth.refreshFailure = new IllegalStateException("provider must not be called");
 
-        IntegrationConnection result = refresh.refresh(USER_ID, connection.id());
+        IntegrationConnection result = refresh.refresh(connection);
 
         assertThat(result.accessToken()).isEqualTo("access-1");
         assertThat(result.accessTokenExpiresAt()).isNull();
@@ -122,21 +125,17 @@ class RefreshIntegrationConnectionTest {
     @Test
     void movesToNeedsReconsentWhenAnExpiringTokenHasNoRefreshToken() {
         IntegrationConnection connection = connections.save(IntegrationConnection.connect(
-                USER_ID, WEBEX, identity(), new IntegrationTokens("access-1", null, Duration.ofMinutes(1), null), NOW));
+                USER_ID,
+                IntegrationFixture.TEAM_ID,
+                WEBEX,
+                identity(),
+                new IntegrationTokens("access-1", null, Duration.ofMinutes(1), null),
+                NOW));
         oauth.refreshFailure = new IllegalStateException("provider must not be called");
 
-        assertThatThrownBy(() -> refresh.refresh(USER_ID, connection.id()))
-                .isInstanceOf(IntegrationNeedsReconsentException.class);
+        assertThatThrownBy(() -> refresh.refresh(connection)).isInstanceOf(IntegrationNeedsReconsentException.class);
         assertThat(connections.saved.get(connection.id()).status())
                 .isEqualTo(IntegrationConnectionStatus.NEEDS_RECONSENT);
-    }
-
-    @Test
-    void refusesAnotherUsersConnection() {
-        IntegrationConnection connection = store(Duration.ofMinutes(1), Duration.ofDays(60));
-
-        assertThatThrownBy(() -> refresh.refresh(UUID.randomUUID(), connection.id()))
-                .isInstanceOf(IntegrationConnectionNotFoundException.class);
     }
 
     /**
@@ -193,6 +192,7 @@ class RefreshIntegrationConnectionTest {
     private IntegrationConnection store(Duration accessTokenLife, Duration refreshTokenLife) {
         IntegrationConnection connection = IntegrationConnection.connect(
                 USER_ID,
+                IntegrationFixture.TEAM_ID,
                 WEBEX,
                 identity(),
                 new IntegrationTokens("access-1", "refresh-1", accessTokenLife, refreshTokenLife),

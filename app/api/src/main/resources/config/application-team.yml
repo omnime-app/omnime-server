@@ -1,0 +1,44 @@
+# 모임(설계: 모임 서버 상세 설계 2026-10-03). 한도 숫자(모임 수·멤버 수)는 여기가 아니라 요금제(application-plan.yml)에 있다.
+team:
+  invite:
+    # 초대 링크의 주소 앞부분. 뒤에 토큰이 붙는다. 일정 공유 링크(schedule.sharing.link-base-url)와 같은 방식이다 — 앱이
+    # 유니버설 링크로 받고, 앱이 없으면 같은 주소가 랜딩의 설치 안내 페이지(/t/)로 열린다. 도메인을 바꾸면 랜딩의
+    # apple-app-site-association과 앱의 Associated Domains, nginx의 /t/ 자리도 함께 바꾼다.
+    link-base-url: ${TEAM_INVITE_LINK_BASE_URL:https://omnime.p-e.kr/t/}
+    # 6자리 초대 코드를 찾는 HMAC 열쇠. Base64로 적은 32바이트 이상. **열쇠는 DB 밖에 있다** — 코드는 10억 가지뿐이라 그냥
+    # 해시는 DB가 새면 전부 거꾸로 풀린다. 비면 기동이 멈춘다. 바꾸면 지금 나가 있는 코드가 모두 "없는 코드"가 된다(링크·QR은
+    # 그대로) — 모임장이 새 초대를 만들면 된다.
+    #
+    #     openssl rand -base64 32
+    code-secret: ${OMNIME_TEAM_INVITE_CODE_SECRET:}
+    # 코드를 마구 넣어 맞히는 것을 막는다. 사용자마다 이 창 안에 틀릴 수 있는 횟수 — 넘으면 창이 끝날 때까지 맞는 코드도
+    # 429다. 틀린 시도만 센다. 링크·QR의 토큰(43자)에는 걸지 않는다.
+    code-attempts:
+      max-failures: ${TEAM_INVITE_CODE_MAX_FAILURES:10}
+      window: ${TEAM_INVITE_CODE_ATTEMPT_WINDOW:10m}
+  # 시간이 모임을 움직이는 정기 작업(TeamLifecycleWorker) — 곧 끝남 알림, 끝나는 날(끝남·삭제 대기), 삭제 대기 7일 뒤 완전 삭제.
+  # 켜고 끄는 스위치는 다른 워커와 같은 omnime.worker.enabled다. 여러 대가 떠 있어도 Redis 잠금으로 한 회차에 한 대만 돈다.
+  lifecycle:
+    # 끝나는 날은 날짜 단위라 몇 분 늦어도 티가 나지 않는다. 짧게 잡을수록 빈 회차만 는다.
+    interval: ${TEAM_LIFECYCLE_INTERVAL:5m}
+    # 한 회차에 단계마다 이만큼씩. 모임마다 트랜잭션 하나라 남은 것은 다음 회차가 이어 받는다.
+    batch-size: ${TEAM_LIFECYCLE_BATCH_SIZE:100}
+    # 끝나는 날보다 이만큼 앞서 멤버 모두에게 "곧 종료돼요"를 보낸다. 끝나는 날마다 한 번이다. 기간이 끝나 저절로 삭제될 때는
+    # 따로 알리지 않으므로(10/03 사용자) 이 알림이 마지막 안내다.
+    ending-notice-lead: ${TEAM_LIFECYCLE_ENDING_NOTICE_LEAD:3d}
+  # 답 없이 그 시각이 지난 모임 일정 응답을 닫는 정기 작업(TeamScheduleRequestWorker) — 참여 요청은 일정(반복이면 첫 회차)이
+  # 시작하면, 참여 신청은 일정이 다 지나면, 다시 묻기는 그 회차가 시작하면 닫는다(다시 묻기는 참여로 남는다). 알림은 없다. 켜고 끄는
+  # 스위치는 다른 워커와 같은 omnime.worker.enabled다. 여러 대가 떠 있어도 Redis 잠금으로 한 회차에 한 대만 돈다.
+  schedule-requests:
+    # 화면은 닫히기 전에도 시각으로 "지남"을 그릴 수 있어 몇 분 늦어도 괜찮다.
+    interval: ${TEAM_SCHEDULE_REQUESTS_INTERVAL:5m}
+    # 한 번에 읽어 볼 줄 수. 한 회차는 기다리는 줄을 이만큼씩 끝까지 훑는다.
+    batch-size: ${TEAM_SCHEDULE_REQUESTS_BATCH_SIZE:100}
+  # 시간 투표(일정 조율) 정기 작업(TeamTimePollWorker) — 마감 시각이 지난 투표를 마감하고, 첫 후보가 시작할 때까지 정하지 않은
+  # 투표를 닫고, 마감 뒤 정하지 않은 투표의 만든 사람에게 하루 한 번 "확정해 주세요"를 보낸다. 켜고 끄는 스위치는 다른 워커와 같은
+  # omnime.worker.enabled다. 여러 대가 떠 있어도 Redis 잠금으로 한 회차에 한 대만 돈다.
+  time-polls:
+    # 마감은 몇 분 늦어도 화면이 마감 시각으로 "마감"을 그릴 수 있다. 짧게 잡을수록 빈 회차만 는다.
+    interval: ${TEAM_TIME_POLLS_INTERVAL:5m}
+    # 한 번에 읽어 볼 투표 수. 줄마다 트랜잭션 하나이고, 한 회차는 단계마다 이만큼씩 끝까지 훑는다.
+    batch-size: ${TEAM_TIME_POLLS_BATCH_SIZE:100}

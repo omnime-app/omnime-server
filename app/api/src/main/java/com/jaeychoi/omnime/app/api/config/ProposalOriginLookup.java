@@ -43,7 +43,25 @@ public class ProposalOriginLookup implements ProposalRequestLookup {
     private final IntegrationRoomRepository rooms;
 
     ScheduleOrigin of(ScheduleProposal proposal) {
-        return findJob(proposal).flatMap(this::originOf).orElseGet(ScheduleOrigin::none);
+        return findJob(proposal)
+                .flatMap(this::originOf)
+                .or(() -> teamCopyOf(proposal))
+                .orElseGet(ScheduleOrigin::none);
+    }
+
+    /**
+     * 잡을 찾지 못한 모임 제안(연동이 해제돼 잡이 지워졌다)은 제안에 남긴 사본으로 출처를
+     * 적는다 — 메신저·방 id·방 이름. 메시지 id는 잡에만 있어 비운다.
+     */
+    private static Optional<ScheduleOrigin> teamCopyOf(ScheduleProposal proposal) {
+        if (!proposal.ofTeam() || proposal.team().providerKey() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new ScheduleOrigin(
+                proposal.team().providerKey(),
+                proposal.team().roomId(),
+                proposal.team().roomName(),
+                null));
     }
 
     /**
@@ -95,9 +113,11 @@ public class ProposalOriginLookup implements ProposalRequestLookup {
      * 셋째를 수락하면 자기 id로는 잡에 닿지 못한다.
      */
     private Optional<InterpretationJob> findJob(ScheduleProposal proposal) {
-        List<UUID> candidates = proposals.findGroupMembers(proposal.userId(), List.of(proposal.id())).stream()
-                .map(ScheduleProposal::id)
-                .toList();
+        // 모임 제안은 개인 조회에 잡히지 않는다(team_id IS NULL). 묶음은 모임 쪽으로 넓힌다 — 잡은 여전히 연동한 사람의 것이다.
+        List<ScheduleProposal> members = proposal.ofTeam()
+                ? proposals.findTeamGroupMembers(proposal.team().teamId(), proposal.id())
+                : proposals.findGroupMembers(proposal.userId(), List.of(proposal.id()));
+        List<UUID> candidates = members.stream().map(ScheduleProposal::id).toList();
         return jobs.findByUserIdAndInterpretationIdIn(proposal.userId(), candidates);
     }
 

@@ -12,4 +12,12 @@ public interface UnsplittableCategories {
 
     /** 종류가 없으면({@code categoryId}가 비었으면) 쪼갤 수 있다. */
     boolean contains(UUID userId, UUID categoryId);
+
+    /**
+     * 종류가 없는 모임 일정 중 성격이 챌린지·기념일인 것인가 — 모임 일정은 성격이 일정에 적혀 있어 종류 id로 가를 수 없다. 모임 일정을
+     * 모르는 조립은 언제나 거짓이다.
+     */
+    default boolean containsTeamSchedule(UUID scheduleId) {
+        return false;
+    }
 }

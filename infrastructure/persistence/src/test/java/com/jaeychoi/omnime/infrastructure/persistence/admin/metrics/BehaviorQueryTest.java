@@ -310,9 +310,10 @@ class BehaviorQueryTest {
                 .containsExactly(new ValueUsers("AUTOMATIC", 1), new ValueUsers("MANUAL", 1));
         assertThat(settings.notifications(true))
                 .startsWith(
-                        new NotificationPreference("push", 1, 2), new NotificationPreference("connected_source", 2, 2))
+                        new NotificationPreference("push", 1, 2),
+                        new NotificationPreference("requested_analysis", 2, 2))
                 .contains(new NotificationPreference("marketing_push", 0, 2))
-                .hasSize(7);
+                .hasSize(6);
         assertThat(settings.inquiries(window, true))
                 .containsExactly(new InquiryCount("BUG", 2), new InquiryCount("FEATURE", 1));
     }

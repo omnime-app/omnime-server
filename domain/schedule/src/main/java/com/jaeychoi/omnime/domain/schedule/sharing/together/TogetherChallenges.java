@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 
 import lombok.RequiredArgsConstructor;
 
@@ -27,7 +28,7 @@ import lombok.RequiredArgsConstructor;
  * 완료는 지금처럼 {@link ScheduleCompletions}에 적는다 — 연속·완료 수·위젯이 그대로 그것을 읽는다. 할 일은 여기를 지나지
  * 않는다(한 사람이 체크하면 모두 완료).
  *
- * <p><b>누구를 세나.</b> 공유한 사람은 늘. 함께하는 사람은 체크할 수 있는 자리(체크만 가능·편집 가능)에 있던 기간이 그 회차를
+ * <p><b>누구를 세나.</b> 공유한 사람은 늘. 모임 일정에서 그 회차에 빠진 사람(회차별 빠짐)은 그 회차만 세지 않는다. 함께하는 사람은 체크할 수 있는 자리(체크만 가능·편집 가능)에 있던 기간이 그 회차를
  * 덮을 때만 — 회차가 시작할 때 이미 있었고 끝날 때까지 남아 있었다({@link CheckPeriod#covers}). 그래서 끝난 회차는 나중에
  * 누가 들고 나도 바뀌지 않는다.
  *
@@ -48,6 +49,19 @@ public class TogetherChallenges {
     private final ScheduleRepository schedules;
     private final TogetherEvents events;
     private final Clock clock;
+    /** 모임 일정의 회차별 빠짐 — 그 회차에 빠진 사람은 그 회차의 분모에서 빠진다. */
+    private final TeamScheduleRecords teamRecords;
+
+    /** 모임 일정을 모르는 조립. */
+    public TogetherChallenges(
+            TogetherLedger ledger,
+            ScheduleCompletions completions,
+            ScheduleMembers members,
+            ScheduleRepository schedules,
+            TogetherEvents events,
+            Clock clock) {
+        this(ledger, completions, members, schedules, events, clock, TeamScheduleRecords.NONE);
+    }
 
     public boolean isTogether(Schedule schedule) {
         return CHALLENGE.equals(
@@ -108,7 +122,10 @@ public class TogetherChallenges {
             return Optional.empty();
         }
         Set<UUID> counted = participants(
-                schedule, ledger.periodsOf(List.of(scheduleId)).getOrDefault(scheduleId, List.of()), today);
+                schedule,
+                ledger.periodsOf(List.of(scheduleId)).getOrDefault(scheduleId, List.of()),
+                today,
+                skippedOn(scheduleId, today));
         List<UUID> checked = ledger
                 .checksIn(List.of(scheduleId), today, today)
                 .getOrDefault(scheduleId, Map.of())
@@ -161,6 +178,7 @@ public class TogetherChallenges {
             return Map.of();
         }
         Map<UUID, Map<LocalDate, List<UUID>>> checks = ledger.checksIn(periods.keySet(), from, to);
+        Map<UUID, Map<LocalDate, Set<UUID>>> skips = teamRecords.skipsFor(periods.keySet());
         Map<UUID, TogetherView> views = new HashMap<>();
         for (Schedule schedule : listed) {
             List<CheckPeriod> own = periods.get(schedule.id());
@@ -173,7 +191,11 @@ public class TogetherChallenges {
             checks.getOrDefault(schedule.id(), Map.of()).entrySet().stream()
                     .sorted(Map.Entry.comparingByKey())
                     .forEach(entry -> {
-                        Set<UUID> counted = participants(schedule, own, entry.getKey());
+                        Set<UUID> counted = participants(
+                                schedule,
+                                own,
+                                entry.getKey(),
+                                skips.getOrDefault(schedule.id(), Map.of()).getOrDefault(entry.getKey(), Set.of()));
                         int checked = (int) entry.getValue().stream()
                                 .filter(counted::contains)
                                 .count();
@@ -190,7 +212,8 @@ public class TogetherChallenges {
 
     private void settle(Schedule schedule, LocalDate key, UUID actor) {
         UUID id = schedule.id();
-        Set<UUID> counted = participants(schedule, ledger.periodsOf(List.of(id)).getOrDefault(id, List.of()), key);
+        Set<UUID> counted = participants(
+                schedule, ledger.periodsOf(List.of(id)).getOrDefault(id, List.of()), key, skippedOn(id, key));
         List<UUID> checked =
                 ledger.checksIn(List.of(id), key, key).getOrDefault(id, Map.of()).getOrDefault(key, List.of()).stream()
                         .filter(counted::contains)
@@ -213,15 +236,23 @@ public class TogetherChallenges {
         }
     }
 
-    /** 그 회차에 셀 사람. 공유한 사람이 맨 앞이다. */
-    private Set<UUID> participants(Schedule schedule, List<CheckPeriod> periods, LocalDate key) {
+    /** 그 회차에 셀 사람. 공유한 사람이 맨 앞이다. 그 회차에서 빠진 사람(모임 일정의 회차별 빠짐)은 세지 않는다. */
+    private Set<UUID> participants(Schedule schedule, List<CheckPeriod> periods, LocalDate key, Set<UUID> skipped) {
         Window window = window(schedule, key);
         Set<UUID> counted = new LinkedHashSet<>();
         counted.add(schedule.userId());
         periods.stream()
                 .filter(period -> period.covers(window.start(), window.end()))
+                .filter(period -> !skipped.contains(period.userId()))
                 .forEach(period -> counted.add(period.userId()));
         return counted;
+    }
+
+    private Set<UUID> skippedOn(UUID scheduleId, LocalDate key) {
+        return teamRecords
+                .skipsFor(List.of(scheduleId))
+                .getOrDefault(scheduleId, Map.of())
+                .getOrDefault(key, Set.of());
     }
 
     /** 회차의 원래 시작과 끝. 회차가 아닌 날이면 그날 하루다. */

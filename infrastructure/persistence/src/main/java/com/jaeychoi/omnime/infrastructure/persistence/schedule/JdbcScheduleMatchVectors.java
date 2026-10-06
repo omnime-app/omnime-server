@@ -36,8 +36,12 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 class JdbcScheduleMatchVectors implements ScheduleMatchVectors {
 
-    /** 대상이 될 수 있는 일정. 대상 찾기의 조회({@code ScheduleJpaRepository.MATCHES_TARGET_REFERENCE})와 같다. */
-    private static final String TARGETABLE = "s.status = 'ACTIVE' AND s.source <> 'IMPORTED'";
+    /**
+     * 대상이 될 수 있는 일정. 대상 찾기의 조회({@code ScheduleJpaRepository.MATCHES_TARGET_REFERENCE})와 같다. 삭제 대기 모임의
+     * 일정은 AI에게도 보이지 않는다.
+     */
+    private static final String TARGETABLE =
+            "s.team_hidden_at IS NULL AND s.status = 'ACTIVE' AND s.source <> 'IMPORTED' ";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final DataCipher cipher;

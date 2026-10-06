@@ -157,18 +157,9 @@ class AutomationSettingsE2ETest {
                     """
                     {"defaultMode":"AUTOMATIC","sourceOverrides":{"SLACK":"SEMI_AUTOMATIC"}}
                     """);
-            ResponseEntity<String> asConnectionOverride = patch(
-                    userId,
-                    """
-                    {"connectionOverrides":{"%s":"SEMI_AUTOMATIC"}}
-                    """
-                            .formatted(UUID.randomUUID()));
 
             assertThat(asDefault.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
             assertThat(asOverride.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-            assertThat(asConnectionOverride.getStatusCode())
-                    .as("본문을 읽는 단계에서 걸리므로 연동 소유 검사(404)보다 먼저다")
-                    .isEqualTo(HttpStatus.BAD_REQUEST);
             assertThat(defaultMode(userId)).isEqualTo("MANUAL");
             assertThat(storedOverrides(userId)).containsExactly(Map.entry("slack", "MANUAL"));
         } finally {

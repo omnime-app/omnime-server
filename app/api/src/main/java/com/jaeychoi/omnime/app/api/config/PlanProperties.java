@@ -41,6 +41,8 @@ public record PlanProperties(Limits free, Limits plus) {
             List<ScheduleRole> shareRoles,
             boolean shareHideFields,
             boolean shareUntilRevoked,
+            int maxTeams,
+            int maxMembersPerTeam,
             int monthlyAiBudgetKrw) {
 
         /** 자리 이름은 여기서 열거로 받는다 — 오타 난 자리가 기동에서 드러난다. 소유자 자리는 내어 줄 수 없다. */
@@ -75,7 +77,9 @@ public record PlanProperties(Limits free, Limits plus) {
                                     ? null
                                     : shareRoles.stream().map(Enum::name).toList(),
                             shareHideFields,
-                            shareUntilRevoked));
+                            shareUntilRevoked),
+                    maxTeams,
+                    maxMembersPerTeam);
         }
     }
 

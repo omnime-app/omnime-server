@@ -52,7 +52,9 @@ class MePlanTest {
                             false,
                             Duration.ofHours(1),
                             Duration.ofHours(2),
-                            SHARING),
+                            SHARING,
+                            5,
+                            10),
             PlanId.PLUS,
                     new PlanLimits(
                             300,
@@ -69,7 +71,9 @@ class MePlanTest {
                             true,
                             Duration.ofMinutes(10),
                             Duration.ofMinutes(30),
-                            SHARING)));
+                            SHARING,
+                            5,
+                            10)));
 
     private final ResolveUserPlan plans = new ResolveUserPlan(
             catalog,
@@ -81,7 +85,8 @@ class MePlanTest {
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
                     // 요금제만 부른다. 프로필·사용량은 이 계약과 관계가 없다.
-                    new MeController(null, null, null, null, null, null, null, plans, new ProductCatalog(Map.of())))
+                    new MeController(
+                            null, null, null, null, null, null, null, plans, new ProductCatalog(Map.of()), null, null))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, Instant.parse("2026-09-19T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
@@ -104,6 +109,8 @@ class MePlanTest {
                 .andExpect(jsonPath("$.limits.maxNotesLength").value(500))
                 .andExpect(jsonPath("$.limits.maxMemos").value(30))
                 .andExpect(jsonPath("$.limits.maxMemoLength").value(500))
-                .andExpect(jsonPath("$.limits.maxInterpretationTextLength").value(1000));
+                .andExpect(jsonPath("$.limits.maxInterpretationTextLength").value(1000))
+                .andExpect(jsonPath("$.limits.maxTeams").value(5))
+                .andExpect(jsonPath("$.limits.maxMembersPerTeam").value(10));
     }
 }

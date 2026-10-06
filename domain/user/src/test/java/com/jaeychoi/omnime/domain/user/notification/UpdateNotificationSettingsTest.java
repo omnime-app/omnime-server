@@ -49,10 +49,9 @@ class UpdateNotificationSettingsTest {
         users.save(user);
 
         NotificationSettings updated = updateNotificationSettings.update(
-                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null, null));
+                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null));
 
-        assertThat(updated.connectedSourceEnabled()).isFalse();
-        assertThat(updated.requestedAnalysisEnabled()).isTrue();
+        assertThat(updated.requestedAnalysisEnabled()).isFalse();
         assertThat(updated.eventReminderEnabled()).isTrue();
         assertThat(updated.heldRequestEnabled()).isTrue();
         assertThat(updated.pushEnabled()).as("마스터는 갈래를 끈다고 함께 꺼지지 않는다").isTrue();
@@ -67,17 +66,36 @@ class UpdateNotificationSettingsTest {
     void turnsEveryCategoryBackOnWhenPushIsReopened() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, false, false, true, true, true, null));
+        settings.save(new NotificationSettings(user.id(), true, false, false, true, true, null));
 
         updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
         NotificationSettings back =
                 updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(true));
 
         assertThat(back.pushEnabled()).isTrue();
-        assertThat(back.connectedSourceEnabled()).isTrue();
         assertThat(back.requestedAnalysisEnabled()).isTrue();
         assertThat(back.eventReminderEnabled()).isTrue();
         assertThat(back.heldRequestEnabled()).isTrue();
+    }
+
+    /** 모임 갈래도 다른 갈래처럼 혼자 꺼지고, 마스터를 다시 켜면 함께 돌아온다. */
+    @Test
+    void turnsTheTeamCategoryOffAloneAndBackOnWithTheMaster() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+
+        NotificationSettings off = updateNotificationSettings.update(
+                user.id(), new NotificationSettingsUpdate(null, null, null, null, null, null, null, false));
+
+        assertThat(off.teamEnabled()).isFalse();
+        assertThat(off.sharedChallengeEnabled()).isTrue();
+        assertThat(off.pushEnabled()).isTrue();
+
+        updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
+        NotificationSettings back =
+                updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(true));
+
+        assertThat(back.teamEnabled()).isTrue();
     }
 
     /**
@@ -88,7 +106,7 @@ class UpdateNotificationSettingsTest {
     void leavesMarketingPushOffWhenPushIsReopened() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, true, true, true, true, false, FIXED_NOW));
+        settings.save(new NotificationSettings(user.id(), true, true, true, true, false, FIXED_NOW));
 
         updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
         NotificationSettings back =
@@ -102,12 +120,12 @@ class UpdateNotificationSettingsTest {
     void doesNotResetCategoriesWhilePushWasAlreadyOn() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, false, true, true, true, true, null));
+        settings.save(new NotificationSettings(user.id(), true, false, true, true, true, null));
 
         NotificationSettings updated = updateNotificationSettings.update(
-                user.id(), new NotificationSettingsUpdate(true, null, null, null, null, null, null));
+                user.id(), new NotificationSettingsUpdate(true, null, null, null, null, null));
 
-        assertThat(updated.connectedSourceEnabled()).isFalse();
+        assertThat(updated.requestedAnalysisEnabled()).isFalse();
     }
 
     /**
@@ -151,7 +169,7 @@ class UpdateNotificationSettingsTest {
         updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.marketingOnly(true));
         updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
         updateNotificationSettings.update(
-                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null, null));
+                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null));
 
         assertThat(consents.saved).isEmpty();
     }

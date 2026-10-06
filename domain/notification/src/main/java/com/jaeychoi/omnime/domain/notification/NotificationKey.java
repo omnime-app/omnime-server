@@ -95,6 +95,70 @@ public record NotificationKey(String value) {
     }
 
     /**
+     * 모임 가입 신청 하나의 한 가지 소식. {@code what}은 {@code requested}·{@code approved}·{@code declined}다. <b>신청이
+     * 단위다</b> — 거절된 뒤 새 초대로 다시 신청하면 새 신청이라 다시 나간다.
+     */
+    public static NotificationKey teamJoinRequest(UUID requestId, String what) {
+        return new NotificationKey(join(NotificationCategory.TEAM, "request", requestId.toString(), what));
+    }
+
+    /**
+     * 모임 하나에 일어난 한 가지 일의 한 통. {@code what}은 {@code member_joined}·{@code member_removed}·{@code
+     * owner_changed}·{@code deleted}·{@code restored}·{@code restore_excluded}·{@code ending}이다.
+     *
+     * <p>{@code at}은 그 일이 일어난 시각이고, 곧 끝남 알림만 <b>끝나는 시각</b>이다. 시각이 들어가야 내보내졌다 새 초대로 다시
+     * 들어와 또 내보내진 사람에게 두 번째 알림이 나가고, 끝나는 날을 바꾸면 곧 끝남 알림이 다시 나간다.
+     */
+    public static NotificationKey team(UUID teamId, String what, Instant at) {
+        return new NotificationKey(join(NotificationCategory.TEAM, teamId.toString(), what, utcSeconds(at)));
+    }
+
+    /**
+     * 모임 일정 하나에 일어난 한 가지 일의 한 통. {@code what}은 그 일과 그것을 하나로 가르는 값(응답 줄 id·사람 id)이다 — 예:
+     * {@code requested:<요청 id>}, {@code deleted}. 같은 응답 줄이 다시 열릴 수 있는 일(다시 낸 신청)은 시각을 붙인 쪽을 쓴다.
+     */
+    public static NotificationKey teamSchedule(UUID scheduleId, String what) {
+        return new NotificationKey(join(NotificationCategory.TEAM, "schedule", scheduleId.toString(), what));
+    }
+
+    /**
+     * 모임 일정 시간 투표 하나의 한 가지 소식 한 통. {@code what}은 그 일이다 — 예: {@code asked}. 받는 사람마다 장부가 따로라 받는
+     * 사람은 키에 넣지 않는다 — 같은 사람에게 같은 투표의 같은 일은 한 번만 간다.
+     */
+    public static NotificationKey teamTimePoll(UUID pollId, String what) {
+        return new NotificationKey(join(NotificationCategory.TEAM, "time_poll", pollId.toString(), what));
+    }
+
+    /** {@link #teamTimePoll(UUID, String)}에 그 일이 일어난 시각을 붙인다 — 다시 알리기처럼 하루 한 번 되풀이되는 일. */
+    public static NotificationKey teamTimePoll(UUID pollId, String what, Instant at) {
+        return teamTimePoll(pollId, what + SEPARATOR + utcSeconds(at));
+    }
+
+    /** {@link #teamSchedule(UUID, String)}에 그 일이 일어난 시각을 붙인다 — 같은 사람이 나갔다 다시 들어와 또 나가면 다시 나간다. */
+    public static NotificationKey teamSchedule(UUID scheduleId, String what, Instant at) {
+        return teamSchedule(scheduleId, what + SEPARATOR + utcSeconds(at));
+    }
+
+    /**
+     * 모임 일정의 날짜·시간이 바뀐 소식 한 통. <b>바뀐 뒤 시각이 단위다</b> — 짧게 여러 번 고쳐 같은 값으로 돌아오면 다시 보내지 않고, 다른
+     * 값이 되면 다시 보낸다. 받는 사람마다 장부가 따로라 받는 사람은 키에 넣지 않는다.
+     *
+     * @param occurrenceDate 회차 하나를 고쳤으면 그 원래 날짜, 계열이면 비어 있다
+     * @param endAt 끝이 없으면 비어 있다
+     */
+    public static NotificationKey teamScheduleTime(
+            UUID scheduleId, String what, LocalDate occurrenceDate, Instant startAt, Instant endAt) {
+        return new NotificationKey(join(
+                NotificationCategory.TEAM,
+                "schedule",
+                scheduleId.toString(),
+                what,
+                occurrenceDate == null ? "series" : occurrenceDate.toString(),
+                utcSeconds(startAt),
+                endAt == null ? "-" : utcSeconds(endAt)));
+    }
+
+    /**
      * 갈래 접두사를 붙이는 자리는 여기 하나다. 팩터리마다 이어 붙이면 어느 하나에서 접두사가 빠져도
      * 컴파일은 그대로 된다.
      *

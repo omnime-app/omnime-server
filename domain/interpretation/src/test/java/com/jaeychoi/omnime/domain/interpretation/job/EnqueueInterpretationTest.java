@@ -106,10 +106,11 @@ class EnqueueInterpretationTest {
     void doesNotQueueASecondJobForTheSameReceivedMessage() {
         InterpretationMessage post = RoomJobs.post("내일 3시에 회의", NOW);
         UUID connectionId = UUID.randomUUID();
-        enqueue.enqueueRoomPosts(USER_ID, "naver_band", new RoomOrigin(connectionId, "band-1", null), List.of(post));
+        enqueue.enqueueRoomPosts(
+                USER_ID, "naver_band", new RoomOrigin(connectionId, "band-1", null, null), List.of(post));
 
         assertThat(enqueue.enqueueRoomPosts(
-                        USER_ID, "naver_band", new RoomOrigin(connectionId, "band-1", null), List.of(post)))
+                        USER_ID, "naver_band", new RoomOrigin(connectionId, "band-1", null, null), List.of(post)))
                 .isEmpty();
         assertThat(queue.enqueued()).hasSize(1);
     }
@@ -125,7 +126,7 @@ class EnqueueInterpretationTest {
         assertThat(enqueue.enqueueRoomPosts(
                         USER_ID,
                         "slack",
-                        new RoomOrigin(UUID.randomUUID(), origin.externalRoomId(), origin.bundleId()),
+                        new RoomOrigin(UUID.randomUUID(), origin.externalRoomId(), origin.bundleId(), null),
                         List.of(RoomJobs.post("내일 3시에 회의", NOW))))
                 .as("같은 묶음이라도 받는 사람이 다르면 따로다")
                 .isPresent();
