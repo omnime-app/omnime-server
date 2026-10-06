@@ -475,6 +475,64 @@ class TeamTimePollControllerTest {
                 .andExpect(jsonPath("$.code").value("TIME_POLL_CLOSED"));
     }
 
+    @Test
+    void asksAgainWithOtherDatesAndClosesTheOldPollQuietly() throws Exception {
+        String old = idOf(create(CREATOR, body("\"PLAIN\"", MY_ANSWER)));
+        as(CREATOR).perform(post("/v1/time-polls/{pollId}/close", old));
+
+        String fresh = idOf(create(
+                        CREATOR,
+                        body("\"PLAIN\"", MY_ANSWER)
+                                .replace("\"timezone\"", "\"replacesPollId\": \"%s\", \"timezone\"".formatted(old)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("OPEN")));
+
+        as(AMY).perform(get("/v1/time-polls/{pollId}", old))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELED"))
+                .andExpect(jsonPath("$.closeReason").value("REPLACED"));
+        for (User viewer : List.of(AMY, CREATOR)) {
+            as(viewer)
+                    .perform(get("/v1/teams/{teamId}/time-polls", team))
+                    .andExpect(jsonPath("$.items", hasSize(1)))
+                    .andExpect(jsonPath("$.items[0].id").value(fresh));
+        }
+
+        String body = body("\"PLAIN\"", MY_ANSWER)
+                .replace("\"timezone\"", "\"replacesPollId\": \"%s\", \"timezone\"".formatted(old));
+        create(CREATOR, body)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_REPLACE_INVALID"));
+        create(AMY, body.replace(old, fresh))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_REPLACE_INVALID"));
+    }
+
+    @Test
+    void showsOnlyTheCreatorWhomTheyChose() throws Exception {
+        teams.join(team, BEN.id(), TeamMemberRole.MEMBER);
+        members.nicknames.put(BEN.id(), "서연");
+        String selected = idOf(create(
+                CREATOR,
+                body("\"PLAIN\"", MY_ANSWER)
+                        .replace(
+                                "\"audience\": \"ALL\"",
+                                "\"audience\": \"SELECTED\", \"targetUserIds\": [\"%s\"]".formatted(AMY.id()))));
+        as(BEN).perform(post("/v1/time-polls/{pollId}/apply", selected)).andExpect(status().isOk());
+
+        as(CREATOR)
+                .perform(get("/v1/time-polls/{pollId}", selected))
+                .andExpect(jsonPath("$.targets", hasSize(1)))
+                .andExpect(jsonPath("$.targets[0].userId").value(AMY.id().toString()))
+                .andExpect(jsonPath("$.targets[0].name").value("현우"))
+                .andExpect(jsonPath("$.targets[0].photoUrl").value(nullValue()));
+        as(AMY).perform(get("/v1/time-polls/{pollId}", selected))
+                .andExpect(jsonPath("$.targets").value(nullValue()));
+
+        String toAll = idOf(create(CREATOR, body("\"PLAIN\"", MY_ANSWER)));
+        as(CREATOR).perform(get("/v1/time-polls/{pollId}", toAll)).andExpect(jsonPath("$.targets", hasSize(0)));
+    }
+
     private ResultActions decide(User user, String id, String json) throws Exception {
         return as(user).perform(post("/v1/time-polls/{pollId}/decide", id)
                 .contentType(MediaType.APPLICATION_JSON)

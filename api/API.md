@@ -15277,7 +15277,7 @@ AI가 찾은 일정
 모임의 시간 투표 목록
 인증: 필요 (Bearer)
 
-모임 화면 "시간 모으는 중" 칸. 이 모임에서 내가 물어본 사람인 투표 중 모으는 중(OPEN)·마감(CLOSED)인 것과, 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 그리고 내가 물어본 사람이 아니어도 참여를 신청할 수 있는 투표(audience SELECTED·applyOpen·OPEN) — 그 줄은 myAnswer가 null이고 canApply가 true다(POST apply로 들어온다). 마감이 이른 차례. 줄마다 myAnswer(PENDING·AVAILABLE·NONE, 물어본 사람이 아니면 null)·canApply·answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.
+모임 화면 "시간 모으는 중" 칸. 이 모임에서 내가 물어본 사람인 투표 중 모으는 중(OPEN)·마감(CLOSED)인 것과, 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 다시 물어 닫힌 조율(closeReason REPLACED)은 누구에게도 내지 않는다(상세는 열린다). 그리고 내가 물어본 사람이 아니어도 참여를 신청할 수 있는 투표(audience SELECTED·applyOpen·OPEN) — 그 줄은 myAnswer가 null이고 canApply가 true다(POST apply로 들어온다). 마감이 이른 차례. 줄마다 myAnswer(PENDING·AVAILABLE·NONE, 물어본 사람이 아니면 null)·canApply·answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -15347,7 +15347,7 @@ AI가 찾은 일정
 시간 투표 만들기
 인증: 필요 (Bearer)
 
-멤버만, 진행 중인 모임만. 모으는 동안에는 일정을 만들지 않는다(캘린더·겹침·목록 어디에도 없다). categoryType은 PLAIN·ITINERARY만. unit=TIME(가능한 시간 windowStart~windowEnd 안의 30분 칸, durationMinutes는 30분 단위·가능한 시간 이하, windowEnd "00:00"은 자정) · DAY(하루 칸, durationDays 1~28, 후보 안에 그만큼 이어진 날). dateMode=DATES(dates 1~28일) · RANGE(rangeStart~rangeEnd 28일 이하). 날짜는 투표 timezone의 오늘이거나 뒤다. deadlineAt을 비우면 첫 날짜 전날 오후 9시(투표 시간대)이고, 지금보다 뒤·첫 후보 시작(TIME은 첫날의 windowStart, DAY는 첫날 0시)보다 앞이어야 한다. audience=ALL(기본)이면 지금 멤버 모두, SELECTED면 targetUserIds와 나에게 묻는다. myAnswer(내 답, PUT answer와 같은 모양)는 필수다. 물어본 사람이 나뿐이면 만들자마자 마감(status CLOSED, closeReason ALL_ANSWERED)이다. 나를 뺀 물어본 사람에게 "민지 님이 ‘회식’의 되는 시간을 물어요" 알림이 간다. 만든 투표의 상세를 돌려준다.
+멤버만, 진행 중인 모임만. 모으는 동안에는 일정을 만들지 않는다(캘린더·겹침·목록 어디에도 없다). categoryType은 PLAIN·ITINERARY만. unit=TIME(가능한 시간 windowStart~windowEnd 안의 30분 칸, durationMinutes는 30분 단위·가능한 시간 이하, windowEnd "00:00"은 자정) · DAY(하루 칸, durationDays 1~28, 후보 안에 그만큼 이어진 날). dateMode=DATES(dates 1~28일) · RANGE(rangeStart~rangeEnd 28일 이하). 날짜는 투표 timezone의 오늘이거나 뒤다. deadlineAt을 비우면 첫 날짜 전날 오후 9시(투표 시간대)이고, 지금보다 뒤·첫 후보 시작(TIME은 첫날의 windowStart, DAY는 첫날 0시)보다 앞이어야 한다. audience=ALL(기본)이면 지금 멤버 모두, SELECTED면 targetUserIds와 나에게 묻는다. myAnswer(내 답, PUT answer와 같은 모양)는 필수다. 물어본 사람이 나뿐이면 만들자마자 마감(status CLOSED, closeReason ALL_ANSWERED)이다. 나를 뺀 물어본 사람에게 "민지 님이 ‘회식’의 되는 시간을 물어요" 알림이 간다. 만든 투표의 상세를 돌려준다. 다른 날짜로 다시 물을 때는 replacesPollId에 옛 조율 id를 싣는다 — 같은 모임·내가 만든·모으는 중(OPEN)이거나 마감(CLOSED)한 것이어야 하고, 새 조율을 만드는 같은 트랜잭션에서 알림 없이 닫힌다(status CANCELED, closeReason REPLACED). 닫힌 옛 조율에는 확정 요청·닫힘 정기 알림이 가지 않는다. 새 조율이 실패하면 옛 조율도 그대로다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -15381,6 +15381,7 @@ AI가 찾은 일정
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "replacesPollId": "string(uuid)",
   "targetUserIds": [
     "string(uuid)"
   ],
@@ -15470,6 +15471,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -15560,6 +15568,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -15650,6 +15665,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -15740,6 +15762,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -15752,7 +15781,7 @@ AI가 찾은 일정
   "windowStart": "string"
 }
 ```
-응답 409 (후보 날짜가 모임이 끝나는 때를 넘음 (code TEAM_SCHEDULE_AFTER_END, details[{teamEndsAt}])):
+응답 409 (후보 날짜가 모임이 끝나는 때를 넘음 (code TEAM_SCHEDULE_AFTER_END, details[{teamEndsAt}]) · replacesPollId가 없거나 다른 모임·남의 것이거나 이미 확정·취소·닫힘 (TIME_POLL_REPLACE_INVALID)):
 ```json
 {
   "answeredCount": "integer(int32)",
@@ -15830,6 +15859,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -15920,6 +15956,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -15979,7 +16022,7 @@ AI가 찾은 일정
 시간 투표 상세
 인증: 필요 (Bearer)
 
-물어본 사람만. 설정(days는 후보 날짜 전부), 내 답(myAnswer·mySlotStarts·myDays), 고른 수, myBusy(후보 기간 안 내 일정 구간 — 회차마다 한 줄과 그 이름 title, 할 일·취소 제외, 겹침과 같은 규칙. 하루 종일은 그날 0시~다음 날 0시). 만든 사람에게만 pending(아직 안 고른 사람)과 cellCounts(칸별 가능한 사람, 1명 이상인 칸만)·remindedAt·remindableAt(다시 알릴 수 있게 되는 때, 지금 되면 null)이 있고 다른 사람에게는 null이다. 마감한(CLOSED) 투표의 만든 사람에게는 recommendations(추천 시간 많아야 3개: 걸리는 시간 내내 가능한 사람이 많은 차례, 같으면 이른 시작. 가능한 사람이 없는 묶음은 빠진다. 줄마다 TIME은 startAt·endAt, DAY는 firstDay·lastDay, availableCount·available·partial(일부만 가능한 사람). 마감 뒤 안 고른 사람은 안 됨으로 센다)가 있다. 정했으면 scheduleId·decidedAt. 시각은 투표 시간대의 오프셋으로 낸다.
+물어본 사람만. 설정(days는 후보 날짜 전부), 내 답(myAnswer·mySlotStarts·myDays), 고른 수, myBusy(후보 기간 안 내 일정 구간 — 회차마다 한 줄과 그 이름 title, 할 일·취소 제외, 겹침과 같은 규칙. 하루 종일은 그날 0시~다음 날 0시). 만든 사람에게만 pending(아직 안 고른 사람)과 cellCounts(칸별 가능한 사람, 1명 이상인 칸만)·remindedAt·remindableAt(다시 알릴 수 있게 되는 때, 지금 되면 null)·targets(만들 때 고른 멤버 — 다시 묻기 폼을 채운다. audience ALL이면 빈 목록, 참여 신청한 사람과 지금 모임에 없는 사람은 빠진다)이 있고 다른 사람에게는 null이다. 마감한(CLOSED) 투표의 만든 사람에게는 recommendations(추천 시간 많아야 3개: 걸리는 시간 내내 가능한 사람이 많은 차례, 같으면 이른 시작. 가능한 사람이 없는 묶음은 빠진다. 줄마다 TIME은 startAt·endAt, DAY는 firstDay·lastDay, availableCount·available·partial(일부만 가능한 사람). 마감 뒤 안 고른 사람은 안 됨으로 센다)가 있다. 정했으면 scheduleId·decidedAt. 시각은 투표 시간대의 오프셋으로 낸다.
 
 파라미터:
 - `pollId` (path, 필수): string(uuid)
@@ -16062,6 +16105,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -16152,6 +16202,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -16259,6 +16316,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -16349,6 +16413,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -16439,6 +16510,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -16529,6 +16607,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -16619,6 +16704,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -16746,6 +16838,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -16836,6 +16935,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -16926,6 +17032,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17016,6 +17129,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17116,6 +17236,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17206,6 +17333,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17296,6 +17430,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17396,6 +17537,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17486,6 +17634,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17576,6 +17731,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17666,6 +17828,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17774,6 +17943,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17864,6 +18040,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -17954,6 +18137,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -18044,6 +18234,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -18134,6 +18331,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -18224,6 +18428,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -18324,6 +18535,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -18414,6 +18632,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -18504,6 +18729,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",
@@ -18594,6 +18826,13 @@ AI가 찾은 일정
   ],
   "scheduleId": "string(uuid)",
   "status": "string",
+  "targets": [
+    {
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "team": {
     "color": "string",
     "id": "string(uuid)",

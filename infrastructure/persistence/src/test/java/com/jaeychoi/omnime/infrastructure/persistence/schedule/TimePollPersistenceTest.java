@@ -220,6 +220,46 @@ class TimePollPersistenceTest {
     }
 
     @Test
+    void replacesALivePollQuietlyAndTakesItOutOfTheWorkersQueries() {
+        TimePoll open = stored(TimePollDateMode.DATES);
+        TimePoll closed = stored(TimePollDateMode.DATES);
+        TimePoll expired = stored(TimePollDateMode.DATES);
+        polls.close(closed.id(), TimePollCloseReason.DEADLINE, NOW);
+        polls.close(expired.id(), TimePollCloseReason.DEADLINE, NOW);
+        polls.expire(expired.id(), NOW);
+
+        polls.replace(open.id(), NOW.plusSeconds(60));
+        polls.replace(closed.id(), NOW.plusSeconds(60));
+        polls.replace(expired.id(), NOW.plusSeconds(60));
+
+        TimePoll replacedOpen = polls.find(open.id()).orElseThrow();
+        assertThat(replacedOpen.status()).isEqualTo(TimePollStatus.CANCELED);
+        assertThat(replacedOpen.closeReason()).isEqualTo(TimePollCloseReason.REPLACED);
+        assertThat(replacedOpen.closedAt()).isEqualTo(NOW.plusSeconds(60));
+        TimePoll replacedClosed = polls.find(closed.id()).orElseThrow();
+        assertThat(replacedClosed.closeReason()).isEqualTo(TimePollCloseReason.REPLACED);
+        assertThat(replacedClosed.closedAt()).as("마감한 때 그대로").isEqualTo(NOW);
+        assertThat(polls.find(expired.id()).orElseThrow().status())
+                .as("끝난 투표는 그대로")
+                .isEqualTo(TimePollStatus.EXPIRED);
+
+        Instant later = OCT_16.atTime(23, 0).atZone(SEOUL).toInstant();
+        assertThat(polls.deadlinePassed(later, null, 100)).doesNotContain(open.id());
+        assertThat(polls.nudgeDue(later, null, 100)).doesNotContain(closed.id());
+        assertThat(polls.firstStartPassed(later, null, 100)).doesNotContain(closed.id());
+        assertThat(polls.pendingFor(member)).extracting(TimePoll::id).doesNotContain(open.id());
+        assertThat(polls.lockLiveOfTeam(team)).isEmpty();
+        assertThat(polls.ofTeam(team, member, NOW))
+                .as("갈음한 투표는 목록에 내지 않는다 — 끝난 지 하루 안의 닫힘(EXPIRED)만 남는다")
+                .extracting(TimePoll::id)
+                .containsExactly(expired.id());
+        assertThat(polls.ofTeam(team, creator, NOW)).extracting(TimePoll::id).containsExactly(expired.id());
+        // 갈음은 그만둔 투표에만 있다.
+        assertThatThrownBy(() -> jdbc.update("UPDATE team_time_polls SET status = 'CLOSED' WHERE id = ?", open.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void decidesOnlyAClosedPollAndHidesItFromTheList() {
         TimePoll poll = stored(TimePollDateMode.DATES);
         UUID schedule = schedule(creator);
@@ -497,7 +537,8 @@ class TimePollPersistenceTest {
                         "강남역",
                         null,
                         List.of(10, -60, 10),
-                        TimePollReply.nothingWorks()),
+                        TimePollReply.nothingWorks(),
+                        null),
                 TeamAudience.ALL,
                 true,
                 NOW);

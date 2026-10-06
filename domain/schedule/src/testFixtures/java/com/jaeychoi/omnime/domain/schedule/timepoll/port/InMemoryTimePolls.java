@@ -106,6 +106,11 @@ public final class InMemoryTimePolls implements TimePolls {
     }
 
     @Override
+    public void replace(UUID pollId, Instant at) {
+        polls.computeIfPresent(pollId, (id, poll) -> LIVE.contains(poll.status()) ? poll.replaced(at) : poll);
+    }
+
+    @Override
     public void changeDeadline(UUID pollId, Instant deadlineAt, Instant at) {
         polls.computeIfPresent(pollId, (id, poll) -> poll.isOpen() ? poll.rescheduled(deadlineAt, at) : poll);
     }
@@ -122,7 +127,8 @@ public final class InMemoryTimePolls implements TimePolls {
                 .filter(poll -> indexOf(members.get(poll.id()), userId) >= 0
                         ? LIVE.contains(poll.status())
                                 || (ENDED.contains(poll.status())
-                                        && !poll.updatedAt().isBefore(endedSince))
+                                        && !poll.updatedAt().isBefore(endedSince)
+                                        && poll.closeReason() != TimePollCloseReason.REPLACED)
                         : poll.isOpen() && poll.audience() == TeamAudience.SELECTED && poll.applyOpen())
                 .sorted(Comparator.comparing(TimePoll::deadlineAt).thenComparing(TimePoll::id))
                 .toList();

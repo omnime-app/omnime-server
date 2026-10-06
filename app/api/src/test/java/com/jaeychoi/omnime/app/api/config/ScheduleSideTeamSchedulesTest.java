@@ -125,7 +125,8 @@ class ScheduleSideTeamSchedulesTest {
                         null,
                         null,
                         List.of(),
-                        TimePollReply.nothingWorks()),
+                        TimePollReply.nothingWorks(),
+                        null),
                 TeamAudience.ALL,
                 true,
                 NOW);

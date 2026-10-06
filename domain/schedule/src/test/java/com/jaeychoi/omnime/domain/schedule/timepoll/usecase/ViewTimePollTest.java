@@ -9,6 +9,7 @@ import static com.jaeychoi.omnime.domain.schedule.timepoll.usecase.TimePollWorld
 import static com.jaeychoi.omnime.domain.schedule.timepoll.usecase.TimePollWorld.OCT_17;
 import static com.jaeychoi.omnime.domain.schedule.timepoll.usecase.TimePollWorld.SEOUL;
 import static com.jaeychoi.omnime.domain.schedule.timepoll.usecase.TimePollWorld.STRANGER;
+import static com.jaeychoi.omnime.domain.schedule.timepoll.usecase.TimePollWorld.evening;
 import static com.jaeychoi.omnime.domain.schedule.timepoll.usecase.TimePollWorld.slot;
 import static com.jaeychoi.omnime.domain.schedule.timepoll.usecase.TimePollWorld.slots;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -169,5 +170,35 @@ class ViewTimePollTest {
                     .containsExactly("민지", "현우");
         });
         assertThat(world.view.view(AMY, poll.id(), SEOUL).recommendations()).isNull();
+    }
+
+    @Test
+    void showsTheCreatorWhomTheyChoseSoTheyCanAskAgain() {
+        TimePoll selected = world.create.create(
+                CREATOR, world.team, evening().selected(AMY, BEN).build());
+        world.apply.apply(LEADER, selected.id());
+
+        assertThat(world.view.view(CREATOR, selected.id(), SEOUL).targets())
+                .as("신청해 들어온 모임장은 빠진다")
+                .extracting(TimePollPerson::userId, TimePollPerson::name)
+                .containsExactly(tuple(AMY, "현우"), tuple(BEN, "서연"));
+        assertThat(world.view.view(AMY, selected.id(), SEOUL).targets()).isNull();
+        assertThat(world.view.view(LEADER, selected.id(), SEOUL).targets()).isNull();
+        assertThat(world.view.view(CREATOR, poll.id(), SEOUL).targets())
+                .as("멤버 모두에게 물었으면 빈 목록")
+                .isEmpty();
+    }
+
+    @Test
+    void leavesOutChosenMembersWhoHaveLeftTheTeam() {
+        TimePoll selected = world.create.create(
+                CREATOR, world.team, evening().selected(AMY, BEN).build());
+        world.cancel.cancel(CREATOR, selected.id());
+        world.teams.leave(world.team, BEN);
+
+        assertThat(world.view.view(CREATOR, selected.id(), SEOUL).targets())
+                .as("끝난 투표에는 나간 사람이 남아 있지만 폼에는 넣지 않는다")
+                .extracting(TimePollPerson::userId)
+                .containsExactly(AMY);
     }
 }

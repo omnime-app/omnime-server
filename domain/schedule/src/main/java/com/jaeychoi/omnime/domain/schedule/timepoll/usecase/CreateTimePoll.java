@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
 import com.jaeychoi.omnime.domain.schedule.team.create.InvalidTeamScheduleException;
 import com.jaeychoi.omnime.domain.schedule.team.create.TeamScheduleAfterEndException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.InvalidTimePollException;
+import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollReplaceInvalidException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.NewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
@@ -28,6 +29,7 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCloseReason;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollJoinedVia;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollMember;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollReply;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollEvents;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
 
@@ -40,6 +42,10 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
  *
  * <p>투표·물어본 사람·만든 사람의 칸은 한 트랜잭션이다. 만든 사람 말고 물어본 사람에게는 커밋 뒤 "되는 시간을 물어요" 알림이 간다
  * ({@link TeamTimePollEvents#asked}). 일정({@code schedules})에는 아무것도 넣지 않는다.
+ *
+ * <p><b>다시 묻기</b> — {@link NewTimePoll#replacesPollId()}가 있으면 그 옛 투표를 잠그고(같은 모임·내가 만든·모으는 중이거나 마감)
+ * 새 투표를 적기 직전에 같은 트랜잭션에서 닫는다(CANCELED, 까닭 REPLACED). 아무에게도 알리지 않는다 — 새 투표의 "물어봐요"가 그 자리를
+ * 맡는다. 닫힌 옛 투표는 정기 작업(확정 요청·닫힘)의 대상이 아니다. 새 투표가 실패하면 옛 투표도 그대로다.
  */
 public class CreateTimePoll {
 
@@ -60,6 +66,7 @@ public class CreateTimePoll {
      * @throws TeamScheduleAfterEndException 후보 날짜가 모임이 끝나는 때를 넘는다(409)
      * @throws InvalidTeamScheduleException 고른 멤버가 비었거나 멤버가 아니거나 나 자신이다(400)
      * @throws InvalidTimePollException 성격·날짜·가능한 시간·마감·만든 사람의 답이 규칙에 맞지 않는다(400)
+     * @throws TimePollReplaceInvalidException 갈음할 옛 투표가 없거나 다른 모임·남의 것이거나 이미 끝났다(409)
      */
     @Transactional
     public TimePoll create(UUID userId, UUID teamId, NewTimePoll input) {
@@ -74,6 +81,10 @@ public class CreateTimePoll {
         }
         if (status != TeamLifecycle.ACTIVE) {
             throw new TeamUnavailableException(teamId, TeamUnavailableException.Reason.ENDED);
+        }
+        UUID replaces = input.replacesPollId();
+        if (replaces != null) {
+            requireReplaceable(userId, teamId, replaces);
         }
         List<UUID> others = teams.membersOf(teamId).stream()
                 .map(TeamMembership::userId)
@@ -101,12 +112,24 @@ public class CreateTimePoll {
         List<TimePollMember> members = new ArrayList<>();
         members.add(TimePollMember.asked(userId, TimePollJoinedVia.CREATED));
         asked.forEach(member -> members.add(TimePollMember.asked(member, TimePollJoinedVia.ASKED)));
+        if (replaces != null) {
+            polls.replace(replaces, now);
+        }
         polls.create(stored, members);
         polls.answer(stored.id(), userId, Replies.answerOf(mine), cells, now);
         if (!alone) {
             events.asked(stored, asked);
         }
         return stored;
+    }
+
+    /** 옛 투표를 잠그고 본다 — 같은 모임, 내가 만든 것, 모으는 중이거나 마감. */
+    private void requireReplaceable(UUID userId, UUID teamId, UUID pollId) {
+        TimePoll old = polls.lock(pollId).orElseThrow(() -> new TimePollReplaceInvalidException(pollId));
+        boolean live = old.status() == TimePollStatus.OPEN || old.status() == TimePollStatus.CLOSED;
+        if (!old.teamId().equals(teamId) || !old.createdBy().equals(userId) || !live) {
+            throw new TimePollReplaceInvalidException(pollId);
+        }
     }
 
     private static List<UUID> selected(UUID teamId, UUID creatorId, List<UUID> others, List<UUID> targets) {

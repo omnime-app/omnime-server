@@ -143,6 +143,7 @@ final class TimePollWorld {
         Integer durationDays;
         Instant deadlineAt;
         TimePollReply creatorAnswer = TimePollReply.of(slots(OCT_15, 18, 0, 4));
+        UUID replaces;
 
         Draft type(TeamCategoryType value) {
             categoryType = value;
@@ -192,6 +193,12 @@ final class TimePollWorld {
             return this;
         }
 
+        /** 다른 날짜로 다시 묻는다 — 이 옛 투표를 갈음한다. */
+        Draft replacing(UUID pollId) {
+            replaces = pollId;
+            return this;
+        }
+
         NewTimePoll build() {
             return new NewTimePoll(
                     "회식",
@@ -213,7 +220,8 @@ final class TimePollWorld {
                     "강남역",
                     null,
                     List.of(60),
-                    creatorAnswer);
+                    creatorAnswer,
+                    replaces);
         }
     }
 

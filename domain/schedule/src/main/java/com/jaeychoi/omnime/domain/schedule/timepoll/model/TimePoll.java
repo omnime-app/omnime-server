@@ -242,6 +242,19 @@ public record TimePoll(
                 at);
     }
 
+    /** 다른 날짜로 다시 물어 새 투표로 갈음했다 — 그만 모은 것과 같은 상태에 까닭 {@link TimePollCloseReason#REPLACED}를 단다. */
+    public TimePoll replaced(Instant at) {
+        return copy(
+                TimePollStatus.CANCELED,
+                TimePollCloseReason.REPLACED,
+                closedAt == null ? at : closedAt,
+                scheduleId,
+                decidedAt,
+                remindedAt,
+                deadlineAt,
+                at);
+    }
+
     /** 다시 알렸다. */
     public TimePoll reminded(Instant at) {
         return copy(status, closeReason, closedAt, scheduleId, decidedAt, at, deadlineAt, at);

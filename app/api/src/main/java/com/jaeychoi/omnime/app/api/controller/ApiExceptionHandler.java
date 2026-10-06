@@ -170,6 +170,7 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollNotClosedE
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollNotOwnerException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollRemindTooSoonException;
+import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollReplaceInvalidException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
 import com.jaeychoi.omnime.domain.team.InvalidTeamException;
 import com.jaeychoi.omnime.domain.team.TeamChangedException;
@@ -1120,6 +1121,13 @@ public class ApiExceptionHandler {
                 ? "이미 끝난 일정 조율이에요."
                 : "응답이 마감됐어요.";
         return respond(HttpStatus.CONFLICT, e, message, request, "TIME_POLL_CLOSED");
+    }
+
+    /** 다시 물으며 갈음하려는 옛 조율이 같은 모임·내가 만든·끝나지 않은 것이 아니다 — 까닭은 가르지 않는다. */
+    @ExceptionHandler(TimePollReplaceInvalidException.class)
+    ResponseEntity<ErrorResponse> handleTimePollReplaceInvalid(
+            TimePollReplaceInvalidException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이 일정 조율은 다시 물을 수 없어요.", request, "TIME_POLL_REPLACE_INVALID");
     }
 
     @ExceptionHandler(TimePollNotOwnerException.class)

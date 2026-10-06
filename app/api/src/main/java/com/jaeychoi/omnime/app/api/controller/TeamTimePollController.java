@@ -207,6 +207,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      * @param timezone 날짜·시각을 읽는 기준 — 만든 사람의 시간대
      * @param notes 메모. 글자 수는 내 요금제로 막는다(402 SCHEDULE_NOTES_LIMIT)
      * @param myAnswer 내(만든 사람) 답. 반드시 있어야 한다(400 TIME_POLL_CREATOR_ANSWER_REQUIRED)
+     * @param replacesPollId 다른 날짜로 다시 물을 때 갈음할 옛 조율. 같은 모임·내가 만든·모으는 중이거나 마감한 것이어야 하고(아니면 409
+     *     TIME_POLL_REPLACE_INVALID), 새 조율을 만들 때 알림 없이 닫힌다(status CANCELED, closeReason REPLACED)
      */
     public record CreateTimePollRequest(
             @NotBlank @Size(max = 100) String title,
@@ -228,7 +230,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             @Size(max = 255) String location,
             String notes,
             @Size(max = 20) List<Integer> reminderMinutesBeforeList,
-            @Valid TimePollAnswerRequest myAnswer) {
+            @Valid TimePollAnswerRequest myAnswer,
+            UUID replacesPollId) {
 
         NewTimePoll toNewTimePoll(String acceptedNotes) {
             return new NewTimePoll(
@@ -251,7 +254,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                     location,
                     acceptedNotes,
                     reminderMinutesBeforeList,
-                    myAnswer == null ? null : myAnswer.toReply());
+                    myAnswer == null ? null : myAnswer.toReply(),
+                    replacesPollId);
         }
     }
 
@@ -297,7 +301,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      * @param days 후보 날짜 전부(날짜 선택이면 고른 날, 기간 선택이면 기간의 날), 이른 차례
      * @param dates 날짜 선택({@code DATES})으로 고른 날. 기간 선택이면 빈 목록
      * @param deadlineAt 응답 마감(투표 시간대의 오프셋)
-     * @param closeReason 마감했으면 {@code ALL_ANSWERED}·{@code DEADLINE}·{@code EARLY}
+     * @param closeReason 마감했으면 {@code ALL_ANSWERED}·{@code DEADLINE}·{@code EARLY}. 다른 날짜로 다시 물어 닫혔으면
+     *     {@code REPLACED}(status {@code CANCELED})
      * @param myAnswer {@code PENDING}·{@code AVAILABLE}·{@code NONE}
      * @param mySlotStarts 내가 칠한 30분 칸의 시작(시간대 투표)
      * @param myDays 내가 칠한 날(하루 종일 투표)
@@ -305,6 +310,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      * @param memberCount 물어본 사람 수(만든 사람 포함)
      * @param pending 아직 고르지 않은 사람. 만든 사람에게만 있고 다른 사람에게는 null
      * @param cellCounts 칸별 가능한 사람(1명 이상인 칸만, 후보 차례). 만든 사람에게만 있고 다른 사람에게는 null
+     * @param targets 만들 때 고른 멤버(다시 묻기 폼을 채운다). 만든 사람에게만 있고 다른 사람에게는 null. 멤버 모두에게 물었으면 빈 목록.
+     *     참여를 신청해 들어온 사람과 지금 모임에 없는 사람은 들지 않는다
      * @param myBusy 후보 기간 안 내 일정 구간(빗금), 회차마다 한 줄과 그 이름. 하루 종일은 그 날 0시~다음 날 0시다
      * @param scheduleId 정했으면 만든 모임 일정
      * @param decidedAt 정한 때
@@ -349,6 +356,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             int memberCount,
             List<TimePollPersonResponse> pending,
             List<TimePollCellCountResponse> cellCounts,
+            List<TimePollPersonResponse> targets,
             List<BusyIntervalResponse> myBusy,
             UUID scheduleId,
             OffsetDateTime decidedAt,
@@ -415,6 +423,11 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                             : view.cellCounts().stream()
                                     .map(count -> TimePollCellCountResponse.of(count, zone, photos))
                                     .toList(),
+                    view.targets() == null
+                            ? null
+                            : view.targets().stream()
+                                    .map(person -> TimePollPersonResponse.of(person, photos))
+                                    .toList(),
                     view.myBusy().stream().map(BusyIntervalResponse::of).toList(),
                     poll.scheduleId(),
                     in(zone, poll.decidedAt()),
@@ -428,7 +441,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                                     .toList());
         }
 
-        /** 사진을 한 번에 물을 사람들 — 아직 안 고른 사람과 칸에 든 사람. */
+        /** 사진을 한 번에 물을 사람들 — 아직 안 고른 사람, 칸에 든 사람, 만들 때 고른 사람. */
         static Collection<UUID> peopleOf(TimePollView view) {
             Set<UUID> people = new LinkedHashSet<>();
             if (view.pending() != null) {
@@ -436,6 +449,9 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             }
             if (view.cellCounts() != null) {
                 view.cellCounts().forEach(count -> count.available().forEach(person -> people.add(person.userId())));
+            }
+            if (view.targets() != null) {
+                view.targets().forEach(person -> people.add(person.userId()));
             }
             if (view.recommendations() != null) {
                 view.recommendations().forEach(recommendation -> {
