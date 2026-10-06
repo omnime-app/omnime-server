@@ -26,16 +26,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollAnswer;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCell;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCloseReason;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollDateMode;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollJoinedVia;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollMember;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollStatus;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollUnit;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollAnswer;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCloseReason;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollDateMode;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollJoinedVia;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollMember;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 import lombok.AccessLevel;

@@ -31,7 +31,7 @@ import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 

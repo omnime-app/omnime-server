@@ -38,28 +38,28 @@ import com.jaeychoi.omnime.domain.schedule.conflict.BusyInterval;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
-import com.jaeychoi.omnime.domain.schedule.team.poll.AnswerTimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.CancelTimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.ChangeTimePollDeadline;
-import com.jaeychoi.omnime.domain.schedule.team.poll.CloseTimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.CreateTimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.DecideTimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.ListTeamTimePolls;
-import com.jaeychoi.omnime.domain.schedule.team.poll.MyTimePollRequest;
-import com.jaeychoi.omnime.domain.schedule.team.poll.NewTimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.RemindTimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePoll;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollBlock;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCell;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCellCount;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollDateMode;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollPerson;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollRecommendation;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollReply;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollRow;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollUnit;
-import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollView;
-import com.jaeychoi.omnime.domain.schedule.team.poll.ViewTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.MyTimePollRequest;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.NewTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollBlock;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCellCount;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollDateMode;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollPerson;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollRecommendation;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollReply;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollRow;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollView;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AnswerTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CancelTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ChangeTimePollDeadline;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CloseTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CreateTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.DecideTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ListTeamTimePolls;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.RemindTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ViewTimePoll;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 
 import lombok.RequiredArgsConstructor;
@@ -68,7 +68,7 @@ import lombok.RequiredArgsConstructor;
  * 모임 일정 시간 정하기(화면 말로 "일정 조율") — 만들기·모임별 목록·상세·답하기·지금 마감·마감 시각·다시 알리기·정하기·취소(시간 정하기
  * 서버 설계 6절). 내가 고를 투표는 {@code GET
  * /v1/me/team-requests}의 {@code timePolls}로 나간다({@link TeamScheduleController}). 규칙은 {@code domain:schedule}의
- * {@code team.poll} 유스케이스가 정하고 여기서는 받고 그린다.
+ * {@code timepoll} 유스케이스가 정하고 여기서는 받고 그린다.
  *
  * <p>날짜·시각은 투표 시간대({@code timezone})로 읽는다 — 응답의 시각도 그 시간대의 오프셋으로 낸다.
  */
