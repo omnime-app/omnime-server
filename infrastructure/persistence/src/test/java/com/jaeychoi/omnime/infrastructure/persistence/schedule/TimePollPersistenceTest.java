@@ -250,9 +250,10 @@ class TimePollPersistenceTest {
         assertThat(polls.pendingFor(member)).extracting(TimePoll::id).doesNotContain(open.id());
         assertThat(polls.lockLiveOfTeam(team)).isEmpty();
         assertThat(polls.ofTeam(team, member, NOW))
-                .as("그만둔 투표처럼 하루 보인다")
+                .as("갈음한 투표는 목록에 내지 않는다 — 끝난 지 하루 안의 닫힘(EXPIRED)만 남는다")
                 .extracting(TimePoll::id)
-                .contains(open.id(), closed.id());
+                .containsExactly(expired.id());
+        assertThat(polls.ofTeam(team, creator, NOW)).extracting(TimePoll::id).containsExactly(expired.id());
         // 갈음은 그만둔 투표에만 있다.
         assertThatThrownBy(() -> jdbc.update("UPDATE team_time_polls SET status = 'CLOSED' WHERE id = ?", open.id()))
                 .isInstanceOf(DataIntegrityViolationException.class);

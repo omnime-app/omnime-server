@@ -56,7 +56,8 @@ public interface TeamTimePollApiSpec {
     @Operation(
             summary = "모임의 시간 투표 목록",
             description = "모임 화면 \"시간 모으는 중\" 칸. 이 모임에서 내가 물어본 사람인 투표 중 모으는 중(OPEN)·마감(CLOSED)인 것과,"
-                    + " 그만두었거나(CANCELED, 다시 물어 닫힌 closeReason REPLACED 포함) 닫힌(EXPIRED) 지 하루가 안 된 것. 그리고 내가 물어본 사람이 아니어도 참여를 신청할 수 있는"
+                    + " 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 다시 물어 닫힌 조율(closeReason REPLACED)은 누구에게도"
+                    + " 내지 않는다(상세는 열린다). 그리고 내가 물어본 사람이 아니어도 참여를 신청할 수 있는"
                     + " 투표(audience SELECTED·applyOpen·OPEN) — 그 줄은 myAnswer가 null이고 canApply가 true다(POST apply로 들어온다)."
                     + " 마감이 이른 차례. 줄마다 myAnswer(PENDING·AVAILABLE·NONE, 물어본 사람이 아니면 null)·canApply·"
                     + "answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.")

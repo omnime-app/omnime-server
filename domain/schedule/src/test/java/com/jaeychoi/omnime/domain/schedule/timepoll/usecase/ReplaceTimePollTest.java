@@ -85,18 +85,32 @@ class ReplaceTimePollTest {
         assertThat(world.requests.list(AMY))
                 .extracting(request -> request.poll().id())
                 .containsExactly(fresh.id());
+        for (UUID viewer : new UUID[] {AMY, CREATOR}) {
+            assertThat(world.list.list(viewer, world.team))
+                    .as("모임 목록에서 바로 빠진다(만든 사람에게도) — 새 투표가 그 자리를 맡는다")
+                    .extracting(row -> row.poll().id())
+                    .containsExactly(fresh.id());
+        }
+        assertThat(world.view.view(AMY, old.id(), SEOUL).poll().closeReason())
+                .as("상세는 그대로 열린다(알림에서 들어올 수 있다)")
+                .isEqualTo(TimePollCloseReason.REPLACED);
+        assertThat(world.requests.list(AMY)).extracting(MyTimePollRequest::poll).hasSize(1);
+    }
+
+    @Test
+    void stillListsAPollSomeoneCanceledByHandForADay() {
+        TimePoll canceled = world.created();
+        TimePoll replaced = world.created();
+        world.cancel.cancel(CREATOR, canceled.id());
+        TimePoll fresh = reask(replaced.id());
+
         assertThat(world.list.list(AMY, world.team))
-                .as("모임 목록에는 그만둔 투표처럼 하루 남는다")
-                .extracting(row -> row.poll().id(), row -> row.poll().closeReason())
-                .containsExactlyInAnyOrder(
-                        org.assertj.core.groups.Tuple.tuple(fresh.id(), null),
-                        org.assertj.core.groups.Tuple.tuple(old.id(), TimePollCloseReason.REPLACED));
-        assertThat(world.view.view(AMY, old.id(), SEOUL).poll().status()).isEqualTo(TimePollStatus.CANCELED);
+                .extracting(row -> row.poll().id())
+                .containsExactlyInAnyOrder(canceled.id(), fresh.id());
         world.clock.advance(Duration.ofHours(25));
         assertThat(world.list.list(AMY, world.team))
                 .extracting(row -> row.poll().id())
                 .containsExactly(fresh.id());
-        assertThat(world.requests.list(AMY)).extracting(MyTimePollRequest::poll).hasSize(1);
     }
 
     @Test

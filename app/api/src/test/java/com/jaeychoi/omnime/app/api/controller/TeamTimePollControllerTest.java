@@ -491,11 +491,12 @@ class TeamTimePollControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELED"))
                 .andExpect(jsonPath("$.closeReason").value("REPLACED"));
-        as(AMY).perform(get("/v1/teams/{teamId}/time-polls", team))
-                .andExpect(jsonPath("$.items[?(@.id == '%s')].closeReason".formatted(old))
-                        .value(contains("REPLACED")))
-                .andExpect(jsonPath("$.items[?(@.id == '%s')].status".formatted(fresh))
-                        .value(contains("OPEN")));
+        for (User viewer : List.of(AMY, CREATOR)) {
+            as(viewer)
+                    .perform(get("/v1/teams/{teamId}/time-polls", team))
+                    .andExpect(jsonPath("$.items", hasSize(1)))
+                    .andExpect(jsonPath("$.items[0].id").value(fresh));
+        }
 
         String body = body("\"PLAIN\"", MY_ANSWER)
                 .replace("\"timezone\"", "\"replacesPollId\": \"%s\", \"timezone\"".formatted(old));

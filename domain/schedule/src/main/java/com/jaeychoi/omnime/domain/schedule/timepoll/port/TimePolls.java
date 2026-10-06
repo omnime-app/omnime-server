@@ -68,7 +68,8 @@ public interface TimePolls {
     void remind(UUID pollId, Instant at);
 
     /**
-     * 이 모임에서 이 사람이 물어본 사람인 투표 — 모으는 중·마감(정하기 전)이거나, {@code endedSince} 뒤에 그만두었거나 닫힌 것 — 와,
+     * 이 모임에서 이 사람이 물어본 사람인 투표 — 모으는 중·마감(정하기 전)이거나, {@code endedSince} 뒤에 그만두었거나 닫힌 것(다시 물어
+     * 갈음한 {@link TimePollCloseReason#REPLACED}는 빼고 — 새 투표가 그 자리를 맡는다) — 와,
      * 물어본 사람이 아니어도 참여를 신청할 수 있는 투표(고른 멤버·신청 받기·모으는 중). 마감이 이른 차례.
      */
     List<TimePoll> ofTeam(UUID teamId, UUID userId, Instant endedSince);

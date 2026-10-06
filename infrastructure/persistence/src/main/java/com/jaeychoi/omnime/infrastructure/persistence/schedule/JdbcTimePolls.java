@@ -296,7 +296,8 @@ final class JdbcTimePolls implements TimePolls {
                  WHERE p.team_id = :teamId
                    AND CASE WHEN m.user_id IS NOT NULL
                             THEN p.status IN ('OPEN', 'CLOSED')
-                                 OR (p.status IN ('CANCELED', 'EXPIRED') AND p.updated_at >= :since)
+                                 OR (p.status IN ('CANCELED', 'EXPIRED') AND p.updated_at >= :since
+                                     AND p.close_reason IS DISTINCT FROM 'REPLACED')
                             ELSE p.status = 'OPEN' AND p.audience = 'SELECTED' AND p.apply_open
                        END
                  ORDER BY p.deadline_at, p.id
