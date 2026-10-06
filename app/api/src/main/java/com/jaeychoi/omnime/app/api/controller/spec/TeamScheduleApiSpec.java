@@ -75,7 +75,10 @@ public interface TeamScheduleApiSpec {
             description = "기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 멤버인 모임만). 일정이"
                     + " 이른 차례. count가 함께 탭·예정 탭 띠의 수다. 줄마다 conflicts{count, first{title,startAt,endAt,allDay}}"
                     + "(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙)가 실린다 — 참여 요청은 그 일정 전부(반복이면 앞으로"
-                    + " 92일까지의 회차), 다시 묻기는 바뀐 지금 시간(회차 하나에 대한 것이면 그 회차). count 0은 확인했고 없다는 뜻이다.")
+                    + " 92일까지의 회차), 다시 묻기는 바뀐 지금 시간(회차 하나에 대한 것이면 그 회차). timePolls는 내가 아직 고르지 않은"
+                    + " 모으는 중 시간 투표(진행 중이고 내가 멤버인 모임만, 마감이 이른 차례) {pollId, title, categoryType, unit, firstDay,"
+                    + " lastDay, timezone, deadlineAt, askedAt, team{id,name,color}, creatorId, creatorName}다. count는 items와"
+                    + " timePolls를 함께 센 수다. count 0은 확인했고 없다는 뜻이다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     MyTeamRequestsResponse myRequests(Jwt accessToken);
 

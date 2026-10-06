@@ -86,6 +86,8 @@ import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.poll.InMemoryTimePolls;
+import com.jaeychoi.omnime.domain.schedule.team.poll.ListMyTimePollRequests;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChangeNotices;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
@@ -207,7 +209,8 @@ class TeamScheduleControllerTest {
             photos,
             new FindScheduleConflicts(
                     visible, new ListScheduleOccurrences(visible, overrides, 92, records), members, 92, CLOCK),
-            new GetUserProfile(InMemoryUsers.with(LEADER, CREATOR, AMY, BEN, STRANGER)));
+            new GetUserProfile(InMemoryUsers.with(LEADER, CREATOR, AMY, BEN, STRANGER)),
+            new ListMyTimePollRequests(new InMemoryTimePolls(), members, teams));
 
     private final ScheduleController scheduleController = new ScheduleController(
             null,

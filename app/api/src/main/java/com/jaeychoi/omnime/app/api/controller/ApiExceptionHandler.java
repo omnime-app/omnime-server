@@ -156,6 +156,9 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleTypeChangeNotAllowed
 import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
 import com.jaeychoi.omnime.domain.schedule.team.create.InvalidTeamScheduleException;
 import com.jaeychoi.omnime.domain.schedule.team.create.TeamScheduleAfterEndException;
+import com.jaeychoi.omnime.domain.schedule.team.poll.InvalidTimePollException;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollClosedException;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamApplicationNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswerNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleApplyNotAllowedException;
@@ -1095,6 +1098,39 @@ public class ApiExceptionHandler {
                     HttpStatus.BAD_REQUEST, e, "모임 멤버만 고를 수 있어요.", request, "TEAM_SCHEDULE_TARGET_NOT_MEMBER");
             case TARGET_IS_CREATOR -> respond(
                     HttpStatus.BAD_REQUEST, e, "나 자신은 고를 수 없어요.", request, "TEAM_SCHEDULE_TARGET_IS_CREATOR");
+        };
+    }
+
+    /** 시간 투표가 없거나 물어본 사람이 아니다 — 남의 투표가 있는지 드러내지 않는다. */
+    @ExceptionHandler(TimePollNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleTimePollNotFound(TimePollNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "시간 투표를 찾지 못했어요.", request, "TIME_POLL_NOT_FOUND");
+    }
+
+    @ExceptionHandler(TimePollClosedException.class)
+    ResponseEntity<ErrorResponse> handleTimePollClosed(TimePollClosedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "응답이 마감됐어요.", request, "TIME_POLL_CLOSED");
+    }
+
+    @ExceptionHandler(InvalidTimePollException.class)
+    ResponseEntity<ErrorResponse> handleInvalidTimePoll(InvalidTimePollException e, HttpServletRequest request) {
+        return switch (e.reason()) {
+            case CATEGORY -> respond(
+                    HttpStatus.BAD_REQUEST, e, "일정이나 여정만 시간을 물어볼 수 있어요.", request, "TIME_POLL_CATEGORY");
+            case RANGE_TOO_LONG -> respond(
+                    HttpStatus.BAD_REQUEST, e, "날짜는 28일까지 고를 수 있어요.", request, "TIME_POLL_RANGE_TOO_LONG");
+            case DATES_INVALID -> respond(
+                    HttpStatus.BAD_REQUEST, e, "물어볼 날짜를 오늘이나 그 뒤로 골라 주세요.", request, "TIME_POLL_DATES_INVALID");
+            case INVALID_WINDOW -> respond(
+                    HttpStatus.BAD_REQUEST, e, "가능한 시간과 소요 시간을 다시 골라 주세요.", request, "TIME_POLL_INVALID_WINDOW");
+            case DEADLINE_INVALID -> respond(
+                    HttpStatus.BAD_REQUEST, e, "응답 마감은 지금보다 뒤, 첫 날짜보다 앞이어야 해요.", request, "TIME_POLL_DEADLINE_INVALID");
+            case CREATOR_ANSWER_REQUIRED -> respond(
+                    HttpStatus.BAD_REQUEST, e, "내 가능한 시간을 먼저 골라 주세요.", request, "TIME_POLL_CREATOR_ANSWER_REQUIRED");
+            case ANSWER_INVALID -> respond(
+                    HttpStatus.BAD_REQUEST, e, "가능한 시간을 고르거나 되는 때가 없다고 알려 주세요.", request, "TIME_POLL_ANSWER_INVALID");
+            case CELL_OUTSIDE -> respond(
+                    HttpStatus.BAD_REQUEST, e, "물어본 날짜와 시간 안에서 골라 주세요.", request, "TIME_POLL_CELL_OUTSIDE");
         };
     }
 

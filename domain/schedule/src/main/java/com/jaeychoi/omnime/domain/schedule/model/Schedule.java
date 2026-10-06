@@ -470,7 +470,7 @@ public record Schedule(
      * <p><b>음수는 시작 뒤를 가리킨다</b>({@link #MAX_REMINDER_MINUTES_AFTER}). 하루 종일 일정이
      * 그날 몇 시에 알릴지를 이 부호로 담는다.
      */
-    private static List<Integer> normalizeReminders(List<Integer> reminderMinutesBeforeList) {
+    public static List<Integer> normalizeReminders(List<Integer> reminderMinutesBeforeList) {
         for (Integer minutesBefore : reminderMinutesBeforeList) {
             if (minutesBefore == null
                     || minutesBefore < -MAX_REMINDER_MINUTES_AFTER
