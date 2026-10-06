@@ -219,6 +219,7 @@ class TeamTimePollControllerTest {
                 .andExpect(jsonPath("$.pending").value(nullValue()))
                 .andExpect(jsonPath("$.cellCounts").value(nullValue()))
                 .andExpect(jsonPath("$.myBusy", hasSize(1)))
+                .andExpect(jsonPath("$.myBusy[0].title").value("치과"))
                 .andExpect(jsonPath("$.myBusy[0].startAt").value("2026-10-16T19:00:00+09:00"))
                 .andExpect(jsonPath("$.myBusy[0].allDay").value(false));
         as(STRANGER)

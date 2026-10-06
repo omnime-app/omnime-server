@@ -175,7 +175,7 @@ public class FindScheduleConflicts {
 
     /**
      * 그 기간에 내 일정이 차지한 구간들, 시작 차례 — 시간 투표 칠하기 화면의 빗금(시간 정하기 설계 7절). 겹침과 같은 읽기(소유·함께하는
-     * 일정, 회차 펼치기)와 같은 빼기(할 일·취소)를 쓴다. 기간 {@code [from, to)}와 조금이라도 겹치는 회차만 든다. 날마다 부르지 않고
+     * 일정, 회차 펼치기)와 같은 빼기(할 일·취소)를 쓴다. 회차마다 한 줄이고 이름은 겹침과 같이 그 회차의 이름이다. 기간 {@code [from, to)}와 조금이라도 겹치는 회차만 든다. 날마다 부르지 않고
      * 조회 한 번으로 돌려준다. 부른 사람 자신의 일정만 돌려준다.
      *
      * @param zone 사용자 시간대 — 반복 회차의 날을 여기서 센다(달력과 같다)
@@ -198,6 +198,7 @@ public class FindScheduleConflicts {
                 .filter(occurrence -> occurrence.span().overlaps(range))
                 .map(occurrence -> new BusyInterval(
                         occurrence.occurrence().schedule().id(),
+                        occurrence.occurrence().title(),
                         occurrence.span().start(),
                         occurrence.span().end(),
                         occurrence.occurrence().allDay()))

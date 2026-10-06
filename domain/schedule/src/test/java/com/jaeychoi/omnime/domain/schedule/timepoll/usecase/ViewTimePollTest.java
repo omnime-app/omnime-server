@@ -95,15 +95,22 @@ class ViewTimePollTest {
         List<BusyInterval> busy = world.view.view(AMY, poll.id(), SEOUL).myBusy();
 
         assertThat(busy)
-                .extracting(BusyInterval::scheduleId, BusyInterval::startAt, BusyInterval::endAt, BusyInterval::allDay)
+                .extracting(
+                        BusyInterval::scheduleId,
+                        BusyInterval::title,
+                        BusyInterval::startAt,
+                        BusyInterval::endAt,
+                        BusyInterval::allDay)
                 .containsExactly(
                         tuple(
                                 dentist.id(),
+                                "치과",
                                 OffsetDateTime.parse("2026-10-16T19:00:00+09:00"),
                                 OffsetDateTime.parse("2026-10-16T20:00:00+09:00"),
                                 false),
                         tuple(
                                 trip.id(),
+                                "여행",
                                 OffsetDateTime.parse("2026-10-17T00:00:00+09:00"),
                                 OffsetDateTime.parse("2026-10-18T00:00:00+09:00"),
                                 true));

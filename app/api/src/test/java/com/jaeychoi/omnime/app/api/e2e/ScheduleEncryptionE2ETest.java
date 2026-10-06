@@ -3,6 +3,8 @@ package com.jaeychoi.omnime.app.api.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +24,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 
 /**
@@ -43,6 +47,10 @@ class ScheduleEncryptionE2ETest {
     static void containers(DynamicPropertyRegistry registry) {
         E2EContainers.describeTo(registry);
     }
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
+    private final ObjectMapper json = new ObjectMapper();
 
     @Autowired
     private TestRestTemplate http;
@@ -94,12 +102,70 @@ class ScheduleEncryptionE2ETest {
         }
     }
 
+    @Test
+    @DisplayName("일정 조율 상세의 내 일정(myBusy)에도 잠근 제목이 풀려서 실린다")
+    void busyTitleInATimePollComesBackReadable() throws Exception {
+        UUID userId = newUser();
+        String team = null;
+        try {
+            LocalDate day = LocalDate.now(SEOUL).plusDays(10);
+            assertThat(post(
+                                    userId,
+                                    """
+                                    {"title":"산부인과 진료","startAt":"%sT19:00:00+09:00","endAt":"%sT20:00:00+09:00",
+                                     "allDay":false,"timezone":"Asia/Seoul"}
+                                    """
+                                            .formatted(day, day))
+                            .getStatusCode())
+                    .isEqualTo(HttpStatus.CREATED);
+            team = json.readTree(post(
+                                    userId,
+                                    "/v1/teams",
+                                    "{\"name\": \"암호 확인팀\", \"color\": \"#FF8A00\", \"joinPolicy\": \"AUTO\"}")
+                            .getBody())
+                    .at("/team/id")
+                    .asText();
+            ResponseEntity<String> poll = post(
+                    userId,
+                    "/v1/teams/" + team + "/time-polls",
+                    """
+                    {"title": "회식", "categoryType": "PLAIN", "audience": "ALL", "unit": "TIME", "dateMode": "DATES",
+                     "dates": ["%s"], "windowStart": "18:00", "windowEnd": "22:00", "durationMinutes": 60,
+                     "timezone": "Asia/Seoul", "myAnswer": {"slotStarts": ["%sT18:00:00+09:00"]}}
+                    """
+                            .formatted(day, day));
+            assertThat(poll.getStatusCode()).as(poll.getBody()).isEqualTo(HttpStatus.CREATED);
+
+            JsonNode busy = json.readTree(get(
+                                    userId,
+                                    "/v1/time-polls/"
+                                            + json.readTree(poll.getBody())
+                                                    .get("id")
+                                                    .asText())
+                            .getBody())
+                    .get("myBusy");
+
+            assertThat(busy).hasSize(1);
+            assertThat(busy.get(0).get("title").asText()).isEqualTo("산부인과 진료");
+            assertThat(rawColumn(userId, "title_enc")).doesNotContain("산부인과");
+        } finally {
+            if (team != null) {
+                jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team);
+            }
+            purge(userId);
+        }
+    }
+
     private static String encode(String text) {
         return java.net.URLEncoder.encode(text, StandardCharsets.UTF_8);
     }
 
-    private ResponseEntity<String> post(UUID userId, String json) {
-        return http.exchange("/v1/schedules", HttpMethod.POST, new HttpEntity<>(json, authed(userId)), String.class);
+    private ResponseEntity<String> post(UUID userId, String body) {
+        return post(userId, "/v1/schedules", body);
+    }
+
+    private ResponseEntity<String> post(UUID userId, String path, String body) {
+        return http.exchange(path, HttpMethod.POST, new HttpEntity<>(body, authed(userId)), String.class);
     }
 
     private ResponseEntity<String> get(UUID userId, String path) {
