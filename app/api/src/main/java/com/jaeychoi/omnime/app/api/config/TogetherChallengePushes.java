@@ -51,7 +51,7 @@ final class TogetherChallengePushes implements TogetherEvents {
     @Override
     public void completed(Schedule schedule, LocalDate date, List<UUID> participants) {
         PushNotification notice = new PushNotification(
-                title(schedule, participants.size(), participants.size()), "오늘 모두 해냈어요", data(schedule, date));
+                title(schedule, participants.size(), participants.size()), "오늘 모두 해냈어요.", data(schedule, date));
         participants.forEach(
                 user -> send(user, NotificationKey.sharedChallenge(schedule.id(), date, "completed"), notice));
     }

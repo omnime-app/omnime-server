@@ -182,7 +182,7 @@ class TeamIntegrationE2ETest {
                         && !push.deliveriesTo(owner).isEmpty());
         assertThat(push.deliveriesTo(member).getFirst().notification().title()).isEqualTo("Omnime 프로젝트팀");
         assertThat(push.deliveriesTo(member).getFirst().notification().body())
-                .isEqualTo("Slack의 ‘general’에서 ‘프로젝트 회의’ 일정을 찾았어요");
+                .isEqualTo("Slack의 ‘general’에서 ‘프로젝트 회의’ 일정을 찾았어요.");
 
         List<HttpStatus> outcomes = acceptAtOnce(proposalId, owner, member);
 
@@ -243,7 +243,7 @@ class TeamIntegrationE2ETest {
                 () -> !push.deliveriesTo(member).isEmpty()
                         && !push.deliveriesTo(owner).isEmpty());
         assertThat(push.deliveriesTo(member).getFirst().notification().body())
-                .isEqualTo("Slack의 ‘general’에서 ‘프로젝트 회의’ 일정을 찾았어요");
+                .isEqualTo("Slack의 ‘general’에서 ‘프로젝트 회의’ 일정을 찾았어요.");
     }
 
     @Test

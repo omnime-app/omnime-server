@@ -171,7 +171,7 @@ final class TeamPushes implements TeamEvents {
         QuotedTitle name = new QuotedTitle(team.name());
         Map<String, String> data =
                 reachable ? Map.of("type", type, "teamId", team.id().toString()) : Map.of("type", type);
-        return new PushNotification(name.isBlank() ? FALLBACK_TITLE : name.title(), body, data);
+        return new PushNotification(name.isBlank() ? FALLBACK_TITLE : name.title(), PushBodies.sentence(body), data);
     }
 
     private static List<UUID> withoutActor(List<UUID> members, UUID actor) {

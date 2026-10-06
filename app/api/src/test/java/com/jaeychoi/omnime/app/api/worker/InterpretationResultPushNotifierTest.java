@@ -119,7 +119,7 @@ class InterpretationResultPushNotifierTest {
         assertThat(recipients).containsExactlyInAnyOrder(USER_ID, MEMBER_ID);
         assertThat(sent)
                 .extracting(PushNotification::title, PushNotification::body)
-                .containsOnly(tuple("Omnime 프로젝트팀", "Slack의 ‘general’에서 ‘프로젝트 회의’ 일정을 찾았어요"));
+                .containsOnly(tuple("Omnime 프로젝트팀", "Slack의 ‘general’에서 ‘프로젝트 회의’ 일정을 찾았어요."));
         assertThat(sent.getFirst().data())
                 .containsEntry("type", "team_proposal_found")
                 .containsEntry("teamId", TEAM_ID.toString());
@@ -129,7 +129,7 @@ class InterpretationResultPushNotifierTest {
     void namesTheRestWhenSeveralWereFound() {
         teamRequest(teamPending("회의"), teamPending("회식"));
 
-        assertThat(sent).extracting(PushNotification::body).containsOnly("Slack의 ‘general’에서 ‘회의’ 외 1개 일정을 찾았어요");
+        assertThat(sent).extracting(PushNotification::body).containsOnly("Slack의 ‘general’에서 ‘회의’ 외 1개 일정을 찾았어요.");
     }
 
     /** 자동으로 모임 일정을 만들었으면 찾음 알림은 없다 — 모임 일정의 참여 요청 알림이 간다. */

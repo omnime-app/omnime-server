@@ -313,7 +313,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
             QuotedTitle name = new QuotedTitle(teamName);
             return new PushNotification(
                     name.isBlank() ? TeamPushes.FALLBACK_TITLE : name.title(),
-                    body,
+                    PushBodies.sentence(body),
                     Map.of(
                             "type", type,
                             "scheduleId", team.scheduleId().toString(),
