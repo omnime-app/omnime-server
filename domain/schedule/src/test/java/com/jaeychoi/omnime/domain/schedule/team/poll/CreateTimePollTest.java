@@ -105,7 +105,7 @@ class CreateTimePollTest {
         assertInvalid(
                 evening().deadline(Instant.parse("2026-10-15T09:00:00Z")),
                 InvalidTimePollException.Reason.DEADLINE_INVALID);
-        // 내일이 첫날이면 기본 마감(오늘 오후 9시)은 아직 오지 않아 받는다. 오늘이 첫날이면 기본 마감이 지나 받지 않는다.
+        // 내일이 첫날이면 기본 마감(오늘 오후 9시)은 아직 오지 않아 받는다.
         TimePoll tomorrow = world.create.create(
                 CREATOR,
                 world.team,
@@ -114,9 +114,19 @@ class CreateTimePollTest {
                         .answer(TimePollReply.nothingWorks())
                         .build());
         assertThat(tomorrow.deadlineAt()).isEqualTo(Instant.parse("2026-10-06T12:00:00Z"));
-        assertInvalid(
-                evening().dates(LocalDate.of(2026, 10, 6)).answer(TimePollReply.nothingWorks()),
-                InvalidTimePollException.Reason.DEADLINE_INVALID);
+    }
+
+    @Test
+    void fallsBackToAnHourBeforeTheFirstCandidateWhenTheDefaultHasPassed() {
+        // 지금은 6일 정오(KST). 오늘이 첫날이면 기본 마감(어제 오후 9시)이 지났다 — 첫 후보(오후 6시) 한 시간 전인 오후 5시로.
+        TimePoll today = world.create.create(
+                CREATOR,
+                world.team,
+                evening()
+                        .dates(LocalDate.of(2026, 10, 6))
+                        .answer(TimePollReply.nothingWorks())
+                        .build());
+        assertThat(today.deadlineAt()).isEqualTo(Instant.parse("2026-10-06T08:00:00Z"));
     }
 
     @Test

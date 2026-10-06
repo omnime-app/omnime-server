@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.schedule.team.poll;
 
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -70,6 +71,8 @@ public record TimePoll(
 
     /** 마감을 비웠을 때 첫 날짜 전날의 이 시각(투표 시간대). */
     public static final LocalTime DEFAULT_DEADLINE_TIME = LocalTime.of(21, 0);
+    /** 기본 마감이 이미 지났을 때 첫 후보 시작보다 이만큼 앞에서 마감한다. */
+    public static final Duration DEFAULT_DEADLINE_FALLBACK = Duration.ofHours(1);
 
     private static final int MINUTES_PER_DAY = 24 * 60;
 
@@ -132,7 +135,7 @@ public record TimePoll(
         } else {
             drafted.requireDayRun();
         }
-        Instant deadline = input.deadlineAt() == null ? drafted.defaultDeadline() : input.deadlineAt();
+        Instant deadline = input.deadlineAt() == null ? drafted.defaultDeadline(now) : input.deadlineAt();
         if (!deadline.isAfter(now) || !deadline.isBefore(drafted.firstStart())) {
             throw new InvalidTimePollException(InvalidTimePollException.Reason.DEADLINE_INVALID);
         }
@@ -277,13 +280,21 @@ public record TimePoll(
                 : day.atStartOfDay(timezone).toInstant();
     }
 
-    /** 첫 날짜 전날 21:00(투표 시간대). */
-    private Instant defaultDeadline() {
-        return days().getFirst()
+    /**
+     * 첫 날짜 전날 21:00(투표 시간대). 그 시각이 이미 지났으면(오늘·내일이 첫날인데 밤늦게 만듦) 첫 후보 시작 한 시간 전으로
+     * 물러선다 — 마감을 정하지 않은 사람에게 "마감이 잘못됐어요"를 돌려주면 고칠 길을 모른다. 그것도 지났으면 그대로 두어
+     * 검사가 막는다(첫 후보가 너무 가깝다).
+     */
+    private Instant defaultDeadline(Instant now) {
+        Instant eveningBefore = days().getFirst()
                 .minusDays(1)
                 .atTime(DEFAULT_DEADLINE_TIME)
                 .atZone(timezone)
                 .toInstant();
+        if (eveningBefore.isAfter(now)) {
+            return eveningBefore;
+        }
+        return firstStart().minus(DEFAULT_DEADLINE_FALLBACK);
     }
 
     private static void requireDates(
