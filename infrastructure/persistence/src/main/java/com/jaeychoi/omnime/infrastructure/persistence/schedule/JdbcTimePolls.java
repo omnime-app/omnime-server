@@ -254,6 +254,18 @@ final class JdbcTimePolls implements TimePolls {
     }
 
     @Override
+    public void replace(UUID pollId, Instant at) {
+        jdbc.update(
+                """
+                UPDATE team_time_polls
+                   SET status = 'CANCELED', close_reason = 'REPLACED', closed_at = COALESCE(closed_at, :at),
+                       updated_at = :at
+                 WHERE id = :id AND status IN ('OPEN', 'CLOSED')
+                """,
+                new MapSqlParameterSource("id", pollId).addValue("at", at(at)));
+    }
+
+    @Override
     public void changeDeadline(UUID pollId, Instant deadlineAt, Instant at) {
         jdbc.update(
                 """

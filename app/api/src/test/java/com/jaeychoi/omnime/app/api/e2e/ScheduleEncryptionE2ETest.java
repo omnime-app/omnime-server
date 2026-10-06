@@ -156,6 +156,76 @@ class ScheduleEncryptionE2ETest {
         }
     }
 
+    @Test
+    @DisplayName("일정 조율을 다시 물으면 새 조율 이름은 잠기고, 옛 조율은 같은 트랜잭션에서 조용히 닫힌다")
+    void askingAgainSealsTheNewTitleAndClosesTheOldPollInTheSameTransaction() throws Exception {
+        UUID userId = newUser();
+        String team = null;
+        try {
+            LocalDate day = LocalDate.now(SEOUL).plusDays(10);
+            team = json.readTree(post(
+                                    userId,
+                                    "/v1/teams",
+                                    "{\"name\": \"다시 묻기팀\", \"color\": \"#FF8A00\", \"joinPolicy\": \"AUTO\"}")
+                            .getBody())
+                    .at("/team/id")
+                    .asText();
+            String poll =
+                    """
+                    {"title": "회식", "categoryType": "PLAIN", "audience": "ALL", "unit": "TIME", "dateMode": "DATES",
+                     "dates": ["%s"], "windowStart": "18:00", "windowEnd": "22:00", "durationMinutes": 60,
+                     "timezone": "Asia/Seoul", "myAnswer": {"slotStarts": ["%sT%s+09:00"]}%s}
+                    """;
+            ResponseEntity<String> first =
+                    post(userId, "/v1/teams/" + team + "/time-polls", poll.formatted(day, day, "18:00:00", ""));
+            assertThat(first.getStatusCode()).as(first.getBody()).isEqualTo(HttpStatus.CREATED);
+            String old = json.readTree(first.getBody()).get("id").asText();
+            assertThat(json.readTree(first.getBody()).get("status").asText())
+                    .as("혼자 모임이라 만들자마자 마감")
+                    .isEqualTo("CLOSED");
+            String replacing = ", \"replacesPollId\": \"" + old + "\"";
+
+            ResponseEntity<String> refused = post(
+                    userId,
+                    "/v1/teams/" + team + "/time-polls",
+                    poll.formatted(day.plusDays(1), day.plusDays(1), "23:00:00", replacing));
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(pollRow(old)).as("새 조율이 실패하면 옛 조율도 그대로").containsExactly("CLOSED", "ALL_ANSWERED");
+
+            ResponseEntity<String> again = post(
+                    userId,
+                    "/v1/teams/" + team + "/time-polls",
+                    poll.formatted(day.plusDays(1), day.plusDays(1), "18:00:00", replacing));
+            assertThat(again.getStatusCode()).as(again.getBody()).isEqualTo(HttpStatus.CREATED);
+            assertThat(again.getBody()).contains("회식");
+            assertThat(pollRow(old)).containsExactly("CANCELED", "REPLACED");
+            byte[] sealed = jdbc.queryForObject(
+                    "SELECT title_enc FROM team_time_polls WHERE id = ?::uuid",
+                    byte[].class,
+                    json.readTree(again.getBody()).get("id").asText());
+            assertThat(new String(sealed, StandardCharsets.UTF_8)).doesNotContain("회식");
+
+            ResponseEntity<String> twice = post(
+                    userId,
+                    "/v1/teams/" + team + "/time-polls",
+                    poll.formatted(day.plusDays(2), day.plusDays(2), "18:00:00", replacing));
+            assertThat(twice.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(twice.getBody()).contains("TIME_POLL_REPLACE_INVALID");
+        } finally {
+            if (team != null) {
+                jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team);
+            }
+            purge(userId);
+        }
+    }
+
+    private java.util.List<String> pollRow(String pollId) {
+        return jdbc.queryForObject(
+                "SELECT status, close_reason FROM team_time_polls WHERE id = ?::uuid",
+                (rs, row) -> java.util.Arrays.asList(rs.getString(1), rs.getString(2)),
+                pollId);
+    }
+
     private static String encode(String text) {
         return java.net.URLEncoder.encode(text, StandardCharsets.UTF_8);
     }

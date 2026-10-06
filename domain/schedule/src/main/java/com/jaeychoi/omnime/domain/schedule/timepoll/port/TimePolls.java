@@ -55,6 +55,12 @@ public interface TimePolls {
     /** OPEN·CLOSED 투표를 그만둔다. 모으는 중이었으면 닫힌 때를 {@code at}으로 적는다(마감 까닭은 비운다). */
     void cancel(UUID pollId, Instant at);
 
+    /**
+     * OPEN·CLOSED 투표를 새 투표로 갈음해 닫는다 — 그만둔 것(CANCELED)과 같고 마감 까닭을 {@link TimePollCloseReason#REPLACED}로
+     * 적는다. 모으는 중이었으면 닫힌 때를 {@code at}으로 적는다.
+     */
+    void replace(UUID pollId, Instant at);
+
     /** OPEN 투표의 마감 시각을 바꾼다. */
     void changeDeadline(UUID pollId, Instant deadlineAt, Instant at);
 

@@ -225,6 +225,57 @@ class TeamTimePollPushesTest {
     }
 
     @Test
+    void askingAgainClosesTheOldPollWithoutAnyNoticeAndTheWorkerLeavesItAlone() {
+        TimePoll old = create.create(creator, team, poll());
+        close.close(creator, old.id());
+        commit();
+        sent.clear();
+
+        NewTimePoll again = poll();
+        TimePoll fresh = create.create(
+                creator,
+                team,
+                new NewTimePoll(
+                        again.title(),
+                        again.categoryType(),
+                        again.audience(),
+                        again.targetUserIds(),
+                        again.applyOpen(),
+                        again.unit(),
+                        again.dateMode(),
+                        List.of(LocalDate.of(2026, 10, 16)),
+                        null,
+                        null,
+                        again.windowStart(),
+                        again.windowEnd(),
+                        again.durationMinutes(),
+                        null,
+                        null,
+                        again.timezone(),
+                        null,
+                        null,
+                        List.of(),
+                        again.creatorAnswer(),
+                        old.id()));
+        commit();
+
+        assertThat(sent)
+                .as("옛 조율의 취소 알림 없이 새 조율의 물어봐요만")
+                .extracting(Sent::user, sent -> sent.data().get("type"), sent -> sent.data()
+                        .get("pollId"))
+                .containsExactlyInAnyOrder(
+                        tuple(leader, "team_time_poll_asked", fresh.id().toString()),
+                        tuple(amy, "team_time_poll_asked", fresh.id().toString()));
+        sent.clear();
+
+        workerAt(Instant.parse("2026-10-08T03:00:00Z")).nudgeDue(100);
+        workerAt(Instant.parse("2026-10-15T09:00:00Z")).expireDue(100);
+        commit();
+
+        assertThat(sent).as("확정해 주세요·종료 알림이 옛 조율에 가지 않는다").isEmpty();
+    }
+
+    @Test
     void skipsPeopleWhoTurnedTeamNoticesOffAndNeverSendsTwice() {
         teamOff.add(amy);
         TimePoll poll = create.create(creator, team, poll());
@@ -365,7 +416,8 @@ class TeamTimePollPushesTest {
                 null,
                 null,
                 List.of(),
-                TimePollReply.nothingWorks());
+                TimePollReply.nothingWorks(),
+                null);
     }
 
     private SendPushNotification sender() {

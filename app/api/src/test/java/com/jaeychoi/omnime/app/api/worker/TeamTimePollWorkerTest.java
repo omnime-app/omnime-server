@@ -124,7 +124,8 @@ class TeamTimePollWorkerTest {
                 null,
                 null,
                 List.of(),
-                TimePollReply.nothingWorks());
+                TimePollReply.nothingWorks(),
+                null);
     }
 
     private static final class FakeLock implements TeamTimePollLock {

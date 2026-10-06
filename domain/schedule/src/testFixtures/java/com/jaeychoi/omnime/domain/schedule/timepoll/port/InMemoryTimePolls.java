@@ -106,6 +106,11 @@ public final class InMemoryTimePolls implements TimePolls {
     }
 
     @Override
+    public void replace(UUID pollId, Instant at) {
+        polls.computeIfPresent(pollId, (id, poll) -> LIVE.contains(poll.status()) ? poll.replaced(at) : poll);
+    }
+
+    @Override
     public void changeDeadline(UUID pollId, Instant deadlineAt, Instant at) {
         polls.computeIfPresent(pollId, (id, poll) -> poll.isOpen() ? poll.rescheduled(deadlineAt, at) : poll);
     }

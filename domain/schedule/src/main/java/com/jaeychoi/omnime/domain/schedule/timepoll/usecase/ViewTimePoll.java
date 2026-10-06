@@ -8,15 +8,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.schedule.conflict.BusyInterval;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMembership;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollJoinedVia;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollMember;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollPerson;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
@@ -26,6 +30,9 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
 /**
  * 투표 상세({@code GET /v1/time-polls/{pollId}}) — 물어본 사람만 본다. 설정·내 칸·내 일정 빗금은 누구에게나, 아직 안 고른 사람과
  * 칸별 가능한 사람은 만든 사람에게만, 추천 시간은 마감한 투표의 만든 사람에게만 싣는다. 끝난 투표도 볼 수 있다(화면이 닫힘을 그린다).
+ *
+ * <p>만들 때 고른 멤버({@link TimePollView#targets()})도 만든 사람에게만 싣는다 — 다시 묻기 폼이 같은 사람을 채운다. 만들 때 물어본
+ * 사람({@link TimePollJoinedVia#ASKED})만이고, 그중 지금 모임에 없는 사람은 뺀다(끝난 투표에는 나간 사람이 남아 있다).
  */
 public class ViewTimePoll {
 
@@ -79,10 +86,26 @@ public class ViewTimePoll {
                                 .toList()
                         : null,
                 owner ? TimePollTally.of(poll, members, cells, names) : null,
+                owner ? targetsOf(poll, members, names) : null,
                 busyOf(userId, poll, viewerZone),
                 owner && poll.status() == TimePollStatus.CLOSED
                         ? TimePollRecommendations.of(poll, members, cells, names)
                         : null);
+    }
+
+    /** 만들 때 고른 멤버 중 지금 모임에 있는 사람, 물어본 차례. 멤버 모두에게 물었으면 빈 목록. */
+    private List<TimePollPerson> targetsOf(TimePoll poll, List<TimePollMember> members, Map<UUID, String> names) {
+        if (poll.audience() != TeamAudience.SELECTED) {
+            return List.of();
+        }
+        Set<UUID> current = teams.membersOf(poll.teamId()).stream()
+                .map(TeamMembership::userId)
+                .collect(Collectors.toSet());
+        return members.stream()
+                .filter(member -> member.joinedVia() == TimePollJoinedVia.ASKED)
+                .filter(member -> current.contains(member.userId()))
+                .map(member -> new TimePollPerson(member.userId(), names.get(member.userId())))
+                .toList();
     }
 
     /** 후보 첫날 0시부터 끝날 다음 날 0시까지(투표 시간대)의 내 일정. */

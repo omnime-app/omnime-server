@@ -25,6 +25,8 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
  * @param deadlineAt 응답 마감. 비우면 첫 날짜 전날 21:00(투표 시간대)
  * @param timezone 날짜·시각을 읽는 기준 — 만든 사람의 시간대
  * @param creatorAnswer 만든 사람의 답. 반드시 있어야 한다(화면: 보내기 전에 먼저 칠한다)
+ * @param replacesPollId 다른 날짜로 다시 물을 때 갈음할 옛 투표. 같은 모임·내가 만든·모으는 중이거나 마감한 것이어야 하고, 새 투표를
+ *     만드는 트랜잭션에서 알림 없이 닫힌다. 비우면 새로 묻는다
  */
 public record NewTimePoll(
         String title,
@@ -46,7 +48,8 @@ public record NewTimePoll(
         String location,
         String notes,
         List<Integer> reminderMinutesBeforeList,
-        TimePollReply creatorAnswer) {
+        TimePollReply creatorAnswer,
+        UUID replacesPollId) {
 
     public NewTimePoll {
         audience = audience == null ? TeamAudience.ALL : audience;
