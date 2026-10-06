@@ -372,6 +372,12 @@ import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
+import com.jaeychoi.omnime.domain.schedule.team.poll.AnswerTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.CreateTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.ListMyTimePollRequests;
+import com.jaeychoi.omnime.domain.schedule.team.poll.ListTeamTimePolls;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePolls;
+import com.jaeychoi.omnime.domain.schedule.team.poll.ViewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
@@ -2376,6 +2382,51 @@ public class DomainConfig {
             ScheduleMembers scheduleMembers,
             TeamDirectory teamDirectory) {
         return new ListMyTeamRequests(teamScheduleQueries, joined, teamScheduleRecords, scheduleMembers, teamDirectory);
+    }
+
+    /** 시간 투표 알림 — "되는 시간을 물어요". 문구는 이 모듈에 있고 커밋된 뒤에 보낸다. */
+    @Bean
+    TeamTimePollPushes teamTimePollPushes(
+            SendPushNotification sendPushNotification,
+            ScheduleMembers scheduleMembers,
+            TeamDirectory teamDirectory,
+            AfterCommit afterCommit) {
+        return new TeamTimePollPushes(sendPushNotification, scheduleMembers, teamDirectory, afterCommit);
+    }
+
+    /** 시간 투표 만들기. 투표·물어본 사람·만든 사람의 칸이 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}. */
+    @Bean
+    CreateTimePoll createTimePoll(
+            TimePolls timePolls, TeamDirectory teamDirectory, TeamTimePollPushes teamTimePollPushes) {
+        return new CreateTimePoll(timePolls, teamDirectory, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 되는 시간 고르기. 투표 행을 잠그고, 마지막 답이면 같은 트랜잭션에서 마감한다. */
+    @Bean
+    AnswerTimePoll answerTimePoll(TimePolls timePolls) {
+        return new AnswerTimePoll(timePolls, Clock.systemUTC());
+    }
+
+    /** 시간 투표 상세 — 내 일정 빗금은 겹침과 같은 읽기다. */
+    @Bean
+    ViewTimePoll viewTimePoll(
+            TimePolls timePolls,
+            ScheduleMembers scheduleMembers,
+            TeamDirectory teamDirectory,
+            FindScheduleConflicts findScheduleConflicts) {
+        return new ViewTimePoll(timePolls, scheduleMembers, teamDirectory, findScheduleConflicts);
+    }
+
+    @Bean
+    ListTeamTimePolls listTeamTimePolls(
+            TimePolls timePolls, ScheduleMembers scheduleMembers, TeamDirectory teamDirectory) {
+        return new ListTeamTimePolls(timePolls, scheduleMembers, teamDirectory, Clock.systemUTC());
+    }
+
+    @Bean
+    ListMyTimePollRequests listMyTimePollRequests(
+            TimePolls timePolls, ScheduleMembers scheduleMembers, TeamDirectory teamDirectory) {
+        return new ListMyTimePollRequests(timePolls, scheduleMembers, teamDirectory);
     }
 
     @Bean

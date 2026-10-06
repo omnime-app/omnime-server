@@ -1,0 +1,140 @@
+package com.jaeychoi.omnime.domain.schedule.team.poll;
+
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.AMY;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.BEN;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.CREATOR;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.LEADER;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.OCT_15;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.OCT_16;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.OCT_17;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.SEOUL;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.STRANGER;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.slot;
+import static com.jaeychoi.omnime.domain.schedule.team.poll.TimePollWorld.slots;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.schedule.conflict.BusyInterval;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+
+/** 투표 상세 — 누구에게 무엇을 보이나, 칸별 가능 수, 내 일정 빗금. */
+class ViewTimePollTest {
+
+    private final TimePollWorld world = new TimePollWorld();
+    private final TimePoll poll = world.created();
+
+    @Test
+    void showsTheCreatorWhoIsLeftAndHowManyCanMakeEachCell() {
+        world.answer.answer(AMY, poll.id(), TimePollReply.of(slots(OCT_15, 19, 0, 2)));
+        world.answer.answer(BEN, poll.id(), TimePollReply.nothingWorks());
+
+        TimePollView view = world.view.view(CREATOR, poll.id(), SEOUL);
+
+        assertThat(view.creatorName()).isEqualTo("민지");
+        assertThat(view.team().name()).isEqualTo("디자인팀");
+        assertThat(view.answeredCount()).isEqualTo(3);
+        assertThat(view.memberCount()).isEqualTo(4);
+        assertThat(view.pending())
+                .extracting(TimePollPerson::userId, TimePollPerson::name)
+                .containsExactly(tuple(LEADER, "모임장"));
+        assertThat(view.cellCounts())
+                .extracting(TimePollCellCount::cell, TimePollCellCount::count)
+                .containsExactly(
+                        tuple(slot(OCT_15, 18, 0), 1),
+                        tuple(slot(OCT_15, 18, 30), 1),
+                        tuple(slot(OCT_15, 19, 0), 2),
+                        tuple(slot(OCT_15, 19, 30), 2));
+        assertThat(view.cellCounts().get(2).available())
+                .extracting(TimePollPerson::name)
+                .containsExactly("민지", "현우");
+        assertThat(view.myCells()).containsExactlyElementsOf(slots(OCT_15, 18, 0, 4));
+    }
+
+    @Test
+    void showsOtherMembersOnlyTheirOwnAnswer() {
+        world.answer.answer(AMY, poll.id(), TimePollReply.of(List.of(slot(OCT_17, 21, 30))));
+
+        TimePollView view = world.view.view(AMY, poll.id(), SEOUL);
+
+        assertThat(view.me().answer()).isEqualTo(TimePollAnswer.AVAILABLE);
+        assertThat(view.myCells()).containsExactly(slot(OCT_17, 21, 30));
+        assertThat(view.pending()).isNull();
+        assertThat(view.cellCounts()).isNull();
+        assertThat(view.creatorName()).isEqualTo("민지");
+        assertThatThrownBy(() -> world.view.view(STRANGER, poll.id(), SEOUL))
+                .isInstanceOf(TimePollNotFoundException.class);
+        assertThatThrownBy(() -> world.view.view(AMY, UUID.randomUUID(), SEOUL))
+                .isInstanceOf(TimePollNotFoundException.class);
+    }
+
+    @Test
+    void hatchesOnlyMyOwnSchedulesInsideTheCandidateDays() {
+        Schedule dentist = mine(AMY, "치과", OffsetDateTime.parse("2026-10-16T19:00:00+09:00"), false);
+        Schedule trip = mine(AMY, "여행", OffsetDateTime.parse("2026-10-17T00:00:00+09:00"), true);
+        mine(AMY, "지난 일", OffsetDateTime.parse("2026-10-14T19:00:00+09:00"), false);
+        mine(BEN, "남의 일정", OffsetDateTime.parse("2026-10-16T19:00:00+09:00"), false);
+
+        List<BusyInterval> busy = world.view.view(AMY, poll.id(), SEOUL).myBusy();
+
+        assertThat(busy)
+                .extracting(BusyInterval::scheduleId, BusyInterval::startAt, BusyInterval::endAt, BusyInterval::allDay)
+                .containsExactly(
+                        tuple(
+                                dentist.id(),
+                                OffsetDateTime.parse("2026-10-16T19:00:00+09:00"),
+                                OffsetDateTime.parse("2026-10-16T20:00:00+09:00"),
+                                false),
+                        tuple(
+                                trip.id(),
+                                OffsetDateTime.parse("2026-10-17T00:00:00+09:00"),
+                                OffsetDateTime.parse("2026-10-18T00:00:00+09:00"),
+                                true));
+    }
+
+    @Test
+    void countsEachCellFromThePaintedCellsOnly() {
+        List<TimePollMember> members = List.of(
+                TimePollMember.asked(CREATOR, TimePollJoinedVia.CREATED),
+                TimePollMember.asked(AMY, TimePollJoinedVia.ASKED));
+
+        List<TimePollCellCount> counts = TimePollTally.of(
+                poll,
+                members,
+                java.util.Map.of(
+                        CREATOR, java.util.Set.of(slot(OCT_16, 21, 30)),
+                        AMY, java.util.Set.of(slot(OCT_16, 21, 30), slot(OCT_15, 18, 0)),
+                        STRANGER, java.util.Set.of(slot(OCT_15, 18, 0))),
+                java.util.Map.of());
+
+        assertThat(counts)
+                .extracting(TimePollCellCount::cell, TimePollCellCount::count)
+                .containsExactly(tuple(slot(OCT_15, 18, 0), 1), tuple(slot(OCT_16, 21, 30), 2));
+    }
+
+    private Schedule mine(UUID owner, String title, OffsetDateTime startAt, boolean allDay) {
+        return world.schedules.save(Schedule.create(
+                owner,
+                new NewSchedule(
+                        title,
+                        null,
+                        startAt,
+                        allDay ? startAt.plusDays(1) : startAt.plusHours(1),
+                        allDay,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.NONE,
+                        null)));
+    }
+}

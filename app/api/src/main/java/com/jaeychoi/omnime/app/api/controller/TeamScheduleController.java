@@ -33,6 +33,7 @@ import com.jaeychoi.omnime.app.api.config.CreateTeamItinerary;
 import com.jaeychoi.omnime.app.api.controller.ScheduleConflictController.ConflictSummaryResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CourseStopRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReconfirmResponse;
+import com.jaeychoi.omnime.app.api.controller.TeamTimePollController.MyTimePollRequestResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.TeamScheduleApiSpec;
 import com.jaeychoi.omnime.domain.schedule.conflict.ConflictSummary;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
@@ -53,6 +54,7 @@ import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePage;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePerson;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleRow;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
+import com.jaeychoi.omnime.domain.schedule.team.poll.ListMyTimePollRequests;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
@@ -100,6 +102,9 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     private final FindScheduleConflicts findScheduleConflicts;
 
     private final GetUserProfile getUserProfile;
+
+    /** 내가 고를 시간 투표 — 확인할 요청에 함께 든다. */
+    private final ListMyTimePollRequests listMyTimePollRequests;
 
     @Override
     @PostMapping("/v1/teams/{teamId}/schedules")
@@ -153,7 +158,10 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                 .map(item -> MyTeamRequestResponse.from(
                         item, conflicts.get(item.request().id())))
                 .toList();
-        return new MyTeamRequestsResponse(items.size(), items);
+        List<MyTimePollRequestResponse> timePolls = listMyTimePollRequests.list(userId).stream()
+                .map(MyTimePollRequestResponse::from)
+                .toList();
+        return new MyTeamRequestsResponse(items.size() + timePolls.size(), items, timePolls);
     }
 
     private ZoneId zoneOf(UUID userId) {
@@ -433,8 +441,14 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     public record TeamSchedulePageResponse(
             List<TeamScheduleRowResponse> content, String nextCursor, boolean hasNext, int dismissedCount) {}
 
-    /** 내가 답할 것. {@code count}가 함께 탭·예정 탭 띠의 수다. */
-    public record MyTeamRequestsResponse(int count, List<MyTeamRequestResponse> items) {}
+    /**
+     * 내가 답할 것. {@code count}가 함께 탭·예정 탭 띠의 수다 — 참여 요청·다시 묻기({@code items})와 내가 고를 시간 투표
+     * ({@code timePolls})를 함께 센다.
+     *
+     * @param timePolls 내가 아직 고르지 않은 모으는 중 시간 투표, 마감이 이른 차례
+     */
+    public record MyTeamRequestsResponse(
+            int count, List<MyTeamRequestResponse> items, List<MyTimePollRequestResponse> timePolls) {}
 
     /**
      * 내가 답할 것 하나.

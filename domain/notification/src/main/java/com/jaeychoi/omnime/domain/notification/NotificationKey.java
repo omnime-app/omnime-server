@@ -121,6 +121,14 @@ public record NotificationKey(String value) {
         return new NotificationKey(join(NotificationCategory.TEAM, "schedule", scheduleId.toString(), what));
     }
 
+    /**
+     * 모임 일정 시간 투표 하나의 한 가지 소식 한 통. {@code what}은 그 일이다 — 예: {@code asked}. 받는 사람마다 장부가 따로라 받는
+     * 사람은 키에 넣지 않는다 — 같은 사람에게 같은 투표의 같은 일은 한 번만 간다.
+     */
+    public static NotificationKey teamTimePoll(UUID pollId, String what) {
+        return new NotificationKey(join(NotificationCategory.TEAM, "time_poll", pollId.toString(), what));
+    }
+
     /** {@link #teamSchedule(UUID, String)}에 그 일이 일어난 시각을 붙인다 — 같은 사람이 나갔다 다시 들어와 또 나가면 다시 나간다. */
     public static NotificationKey teamSchedule(UUID scheduleId, String what, Instant at) {
         return teamSchedule(scheduleId, what + SEPARATOR + utcSeconds(at));

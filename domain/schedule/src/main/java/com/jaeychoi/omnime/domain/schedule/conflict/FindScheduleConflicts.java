@@ -173,6 +173,37 @@ public class FindScheduleConflicts {
         return summaries;
     }
 
+    /**
+     * 그 기간에 내 일정이 차지한 구간들, 시작 차례 — 시간 투표 칠하기 화면의 빗금(시간 정하기 설계 7절). 겹침과 같은 읽기(소유·함께하는
+     * 일정, 회차 펼치기)와 같은 빼기(할 일·취소)를 쓴다. 기간 {@code [from, to)}와 조금이라도 겹치는 회차만 든다. 날마다 부르지 않고
+     * 조회 한 번으로 돌려준다. 부른 사람 자신의 일정만 돌려준다.
+     *
+     * @param zone 사용자 시간대 — 반복 회차의 날을 여기서 센다(달력과 같다)
+     */
+    public List<BusyInterval> busyIntervals(UUID userId, OffsetDateTime from, OffsetDateTime to, ZoneId zone) {
+        if (!to.isAfter(from)) {
+            return List.of();
+        }
+        ConflictSpan range = new ConflictSpan(from, to);
+        Collection<Schedule> mine = mineBetween(userId, from.minus(PAD), to.plus(PAD));
+        if (mine.isEmpty()) {
+            return List.of();
+        }
+        Mine expanded = Mine.of(
+                mine,
+                occurrences.overridesOf(userId, mine),
+                zone,
+                List.of(new ConflictSpan(from.minus(PAD), to.plus(PAD))));
+        return expanded.sorted().stream()
+                .filter(occurrence -> occurrence.span().overlaps(range))
+                .map(occurrence -> new BusyInterval(
+                        occurrence.occurrence().schedule().id(),
+                        occurrence.span().start(),
+                        occurrence.span().end(),
+                        occurrence.occurrence().allDay()))
+                .toList();
+    }
+
     /** 다시 묻기를 기다리는 참여 줄은 물은 회차만(계열 전체를 물었으면 전부), 나머지는 전부. */
     private static List<LocalDate> onlyDatesOf(MyPlace place, Reconfirm reconfirm) {
         if (place != MyPlace.PARTICIPANT || reconfirm.series()) {
