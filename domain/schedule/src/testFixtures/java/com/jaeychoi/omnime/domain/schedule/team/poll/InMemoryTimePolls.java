@@ -85,6 +85,27 @@ public final class InMemoryTimePolls implements TimePolls {
     }
 
     @Override
+    public void decide(UUID pollId, UUID scheduleId, Instant at) {
+        polls.computeIfPresent(
+                pollId, (id, poll) -> poll.status() == TimePollStatus.CLOSED ? poll.decided(scheduleId, at) : poll);
+    }
+
+    @Override
+    public void cancel(UUID pollId, Instant at) {
+        polls.computeIfPresent(pollId, (id, poll) -> LIVE.contains(poll.status()) ? poll.canceled(at) : poll);
+    }
+
+    @Override
+    public void changeDeadline(UUID pollId, Instant deadlineAt, Instant at) {
+        polls.computeIfPresent(pollId, (id, poll) -> poll.isOpen() ? poll.rescheduled(deadlineAt, at) : poll);
+    }
+
+    @Override
+    public void remind(UUID pollId, Instant at) {
+        polls.computeIfPresent(pollId, (id, poll) -> poll.isOpen() ? poll.reminded(at) : poll);
+    }
+
+    @Override
     public List<TimePoll> ofTeam(UUID teamId, UUID userId, Instant endedSince) {
         return polls.values().stream()
                 .filter(poll -> poll.teamId().equals(teamId))
@@ -105,7 +126,7 @@ public final class InMemoryTimePolls implements TimePolls {
                 .toList();
     }
 
-    /** 시험이 상태를 바꿔 둔다(그만두기·닫힘은 아직 유스케이스가 없다). */
+    /** 시험이 상태를 바꿔 둔다(닫힘은 아직 유스케이스가 없다). */
     public void put(TimePoll poll) {
         polls.put(poll.id(), poll);
     }

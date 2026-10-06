@@ -72,7 +72,6 @@ import lombok.extern.slf4j.Slf4j;
 final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChangeNotices {
 
     private static final DateTimeFormatter MONTH_DAY = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN);
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d일", Locale.KOREAN);
     private static final String ASK_AGAIN = ". 참여 여부를 다시 알려 주세요";
 
     private final SendPushNotification push;
@@ -342,14 +341,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
 
         /** 하루 종일의 날짜 — "10월 16일", "10월 16일~18일", "10월 30일~11월 2일". 끝이 자정 정각이면 그 전날까지다. */
         String dates() {
-            LocalDate first = startAt.atZoneSameInstant(zone).toLocalDate();
-            LocalDate last = lastDay(zone);
-            if (!last.isAfter(first)) {
-                return MONTH_DAY.format(first);
-            }
-            DateTimeFormatter tail =
-                    last.getMonth() == first.getMonth() && last.getYear() == first.getYear() ? DAY : MONTH_DAY;
-            return MONTH_DAY.format(first) + "~" + tail.format(last);
+            return KoreanClock.days(startAt.atZoneSameInstant(zone).toLocalDate(), lastDay(zone));
         }
 
         /**

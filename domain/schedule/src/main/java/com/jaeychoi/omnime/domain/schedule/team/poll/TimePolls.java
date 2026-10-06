@@ -43,6 +43,18 @@ public interface TimePolls {
     /** OPEN 투표를 마감한다. */
     void close(UUID pollId, TimePollCloseReason reason, Instant at);
 
+    /** CLOSED 투표를 정한다 — 만든 일정을 단다. */
+    void decide(UUID pollId, UUID scheduleId, Instant at);
+
+    /** OPEN·CLOSED 투표를 그만둔다. 모으는 중이었으면 닫힌 때를 {@code at}으로 적는다(마감 까닭은 비운다). */
+    void cancel(UUID pollId, Instant at);
+
+    /** OPEN 투표의 마감 시각을 바꾼다. */
+    void changeDeadline(UUID pollId, Instant deadlineAt, Instant at);
+
+    /** OPEN 투표에 다시 알린 때를 적는다. */
+    void remind(UUID pollId, Instant at);
+
     /**
      * 이 모임에서 이 사람이 물어본 사람인 투표 — 모으는 중·마감(정하기 전)이거나, {@code endedSince} 뒤에 그만두었거나 닫힌 것. 마감이 이른
      * 차례.

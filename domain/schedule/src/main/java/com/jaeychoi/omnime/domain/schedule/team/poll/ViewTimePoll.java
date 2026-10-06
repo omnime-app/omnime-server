@@ -17,7 +17,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 
 /**
  * 투표 상세({@code GET /v1/time-polls/{pollId}}) — 물어본 사람만 본다. 설정·내 칸·내 일정 빗금은 누구에게나, 아직 안 고른 사람과
- * 칸별 가능한 사람은 만든 사람에게만 싣는다. 끝난 투표도 볼 수 있다(화면이 닫힘을 그린다).
+ * 칸별 가능한 사람은 만든 사람에게만, 추천 시간은 마감한 투표의 만든 사람에게만 싣는다. 끝난 투표도 볼 수 있다(화면이 닫힘을 그린다).
  */
 public class ViewTimePoll {
 
@@ -71,7 +71,10 @@ public class ViewTimePoll {
                                 .toList()
                         : null,
                 owner ? TimePollTally.of(poll, members, cells, names) : null,
-                busyOf(userId, poll, viewerZone));
+                busyOf(userId, poll, viewerZone),
+                owner && poll.status() == TimePollStatus.CLOSED
+                        ? TimePollRecommendations.of(poll, members, cells, names)
+                        : null);
     }
 
     /** 후보 첫날 0시부터 끝날 다음 날 0시까지(투표 시간대)의 내 일정. */

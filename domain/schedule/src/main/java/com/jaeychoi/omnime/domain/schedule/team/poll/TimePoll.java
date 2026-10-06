@@ -5,10 +5,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -32,6 +34,7 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * @param dates 날짜 선택이면 고른 날(이른 차례), 기간 선택이면 비어 있다
  * @param reminderMinutesBeforeList 정할 때 일정으로 옮기는 미리 알림(일정과 같은 규칙), 작은 차례
  * @param scheduleId 정했으면 만든 일정
+ * @param remindedAt 만든 사람이 마지막으로 다시 알린 때(하루 한 번)
  */
 public record TimePoll(
         UUID id,
@@ -60,6 +63,7 @@ public record TimePoll(
         Instant closedAt,
         UUID scheduleId,
         Instant decidedAt,
+        Instant remindedAt,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -124,6 +128,7 @@ public record TimePoll(
                 blankToNull(input.notes()),
                 Schedule.normalizeReminders(input.reminderMinutesBeforeList()),
                 TimePollStatus.OPEN,
+                null,
                 null,
                 null,
                 null,
@@ -211,38 +216,116 @@ public record TimePoll(
 
     /** 마감한다. */
     public TimePoll closed(TimePollCloseReason reason, Instant at) {
-        return new TimePoll(
-                id,
-                teamId,
-                createdBy,
-                title,
-                categoryType,
-                audience,
-                applyOpen,
-                unit,
-                dateMode,
-                dates,
-                rangeStart,
-                rangeEnd,
-                windowStart,
-                windowEnd,
-                durationMinutes,
-                durationDays,
-                timezone,
-                deadlineAt,
-                location,
-                notes,
-                reminderMinutesBeforeList,
-                TimePollStatus.CLOSED,
-                reason,
-                at,
+        return copy(TimePollStatus.CLOSED, reason, at, scheduleId, decidedAt, remindedAt, deadlineAt, at);
+    }
+
+    /** 정했다 — 만든 일정을 단다. */
+    public TimePoll decided(UUID schedule, Instant at) {
+        return copy(TimePollStatus.DECIDED, closeReason, closedAt, schedule, at, remindedAt, deadlineAt, at);
+    }
+
+    /** 그만 모았다. 모으는 중에 그만두면 그때가 닫힌 때다(마감 까닭은 없다). */
+    public TimePoll canceled(Instant at) {
+        return copy(
+                TimePollStatus.CANCELED,
+                closeReason,
+                closedAt == null ? at : closedAt,
                 scheduleId,
                 decidedAt,
-                createdAt,
+                remindedAt,
+                deadlineAt,
                 at);
     }
 
+    /** 다시 알렸다. */
+    public TimePoll reminded(Instant at) {
+        return copy(status, closeReason, closedAt, scheduleId, decidedAt, at, deadlineAt, at);
+    }
+
+    /**
+     * 마감 시각을 바꾼다(설계 6절 {@code PATCH}) — 지금보다 뒤, 첫 후보 시작보다 앞이어야 한다. 날짜·시간은 바꾸지 않는다.
+     *
+     * @throws InvalidTimePollException 마감이 그 사이가 아니다(DEADLINE_INVALID)
+     */
+    public TimePoll rescheduled(Instant deadline, Instant now) {
+        if (deadline == null || !deadline.isAfter(now) || !deadline.isBefore(firstStart())) {
+            throw new InvalidTimePollException(InvalidTimePollException.Reason.DEADLINE_INVALID);
+        }
+        return copy(status, closeReason, closedAt, scheduleId, decidedAt, remindedAt, deadline, now);
+    }
+
+    /**
+     * 정할 수 있는 묶음 전부, 이른 차례(설계 5절). 시간대 투표는 날마다 가능한 시간 안에서 소요 시간이 들어가는 30분 간격의 시작마다
+     * 하나, 하루 종일 투표는 후보 안에서 이어진 소요 일수만큼의 날마다 하나다(날짜 선택이면 고른 날끼리 이어져야 한다).
+     */
+    public List<TimePollBlock> blocks() {
+        List<TimePollBlock> blocks = new ArrayList<>();
+        if (unit == TimePollUnit.DAY) {
+            List<LocalDate> days = days();
+            for (int first = 0; first + durationDays <= days.size(); first++) {
+                LocalDate start = days.get(first);
+                if (start.plusDays(durationDays - 1L).equals(days.get(first + durationDays - 1))) {
+                    blocks.add(new TimePollBlock(start.datesUntil(start.plusDays(durationDays))
+                            .map(TimePollCell::day)
+                            .toList()));
+                }
+            }
+            return blocks;
+        }
+        int slotsPerDay = windowMinutes() / SLOT_MINUTES;
+        int slotsPerBlock = durationMinutes / SLOT_MINUTES;
+        for (LocalDate day : days()) {
+            ZonedDateTime first = day.atTime(windowStart).atZone(timezone);
+            for (int start = 0; start + slotsPerBlock <= slotsPerDay; start++) {
+                List<TimePollCell> cells = new ArrayList<>();
+                for (int index = start; index < start + slotsPerBlock; index++) {
+                    cells.add(TimePollCell.slot(
+                            first.plusMinutes((long) index * SLOT_MINUTES).toInstant()));
+                }
+                blocks.add(new TimePollBlock(cells));
+            }
+        }
+        return blocks;
+    }
+
+    /** 이 칸에서 시작하는 묶음. 후보 밖이거나 소요가 들어가지 않으면 비어 있다. */
+    public Optional<TimePollBlock> blockAt(TimePollCell start) {
+        return blocks().stream().filter(block -> block.start().equals(start)).findFirst();
+    }
+
+    /**
+     * 묶음이 일정으로 차지하는 때 — 시간대 투표는 시작부터 소요 시간만큼, 하루 종일 투표는 첫날 0시부터 마지막 날 다음 날 0시까지(투표
+     * 시간대).
+     */
+    public OffsetDateTime startOf(TimePollBlock block) {
+        return unit == TimePollUnit.TIME
+                ? block.start().slotStart().atZone(timezone).toOffsetDateTime()
+                : block.start().day().atStartOfDay(timezone).toOffsetDateTime();
+    }
+
+    /** {@link #startOf}의 끝. */
+    public OffsetDateTime endOf(TimePollBlock block) {
+        return unit == TimePollUnit.TIME
+                ? startOf(block)
+                        .atZoneSameInstant(timezone)
+                        .plusMinutes(durationMinutes)
+                        .toOffsetDateTime()
+                : block.last().day().plusDays(1).atStartOfDay(timezone).toOffsetDateTime();
+    }
+
     private TimePoll withDeadline(Instant deadline) {
+        return copy(status, closeReason, closedAt, scheduleId, decidedAt, remindedAt, deadline, updatedAt);
+    }
+
+    private TimePoll copy(
+            TimePollStatus nextStatus,
+            TimePollCloseReason nextReason,
+            Instant nextClosedAt,
+            UUID nextScheduleId,
+            Instant nextDecidedAt,
+            Instant nextRemindedAt,
+            Instant nextDeadline,
+            Instant nextUpdatedAt) {
         return new TimePoll(
                 id,
                 teamId,
@@ -261,17 +344,18 @@ public record TimePoll(
                 durationMinutes,
                 durationDays,
                 timezone,
-                deadline,
+                nextDeadline,
                 location,
                 notes,
                 reminderMinutesBeforeList,
-                status,
-                closeReason,
-                closedAt,
-                scheduleId,
-                decidedAt,
+                nextStatus,
+                nextReason,
+                nextClosedAt,
+                nextScheduleId,
+                nextDecidedAt,
+                nextRemindedAt,
                 createdAt,
-                updatedAt);
+                nextUpdatedAt);
     }
 
     private Instant startOf(LocalDate day) {

@@ -157,8 +157,13 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
 import com.jaeychoi.omnime.domain.schedule.team.create.InvalidTeamScheduleException;
 import com.jaeychoi.omnime.domain.schedule.team.create.TeamScheduleAfterEndException;
 import com.jaeychoi.omnime.domain.schedule.team.poll.InvalidTimePollException;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollAlreadyDecidedException;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollClosedException;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollNotClosedException;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollNotOwnerException;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollRemindTooSoonException;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollStatus;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamApplicationNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswerNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleApplyNotAllowedException;
@@ -1104,13 +1109,47 @@ public class ApiExceptionHandler {
     /** 시간 투표가 없거나 물어본 사람이 아니다 — 남의 투표가 있는지 드러내지 않는다. */
     @ExceptionHandler(TimePollNotFoundException.class)
     ResponseEntity<ErrorResponse> handleTimePollNotFound(TimePollNotFoundException e, HttpServletRequest request) {
-        return respond(HttpStatus.NOT_FOUND, e, "시간 투표를 찾지 못했어요.", request, "TIME_POLL_NOT_FOUND");
+        return respond(HttpStatus.NOT_FOUND, e, "일정 조율을 찾지 못했어요.", request, "TIME_POLL_NOT_FOUND");
     }
 
+    /** 모으는 중이 아니다 — 마감한 투표면 "응답이 마감됐어요", 취소했거나 닫힌 투표면 끝난 일정 조율이다. */
     @ExceptionHandler(TimePollClosedException.class)
     ResponseEntity<ErrorResponse> handleTimePollClosed(TimePollClosedException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, "응답이 마감됐어요.", request, "TIME_POLL_CLOSED");
+        String message = e.status() == TimePollStatus.CANCELED || e.status() == TimePollStatus.EXPIRED
+                ? "이미 끝난 일정 조율이에요."
+                : "응답이 마감됐어요.";
+        return respond(HttpStatus.CONFLICT, e, message, request, "TIME_POLL_CLOSED");
     }
+
+    @ExceptionHandler(TimePollNotOwnerException.class)
+    ResponseEntity<ErrorResponse> handleTimePollNotOwner(TimePollNotOwnerException e, HttpServletRequest request) {
+        return respond(HttpStatus.FORBIDDEN, e, "일정 조율을 만든 사람만 할 수 있어요.", request, "TIME_POLL_NOT_OWNER");
+    }
+
+    @ExceptionHandler(TimePollNotClosedException.class)
+    ResponseEntity<ErrorResponse> handleTimePollNotClosed(TimePollNotClosedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "응답을 마감한 뒤에 정할 수 있어요.", request, "TIME_POLL_NOT_CLOSED");
+    }
+
+    @ExceptionHandler(TimePollAlreadyDecidedException.class)
+    ResponseEntity<ErrorResponse> handleTimePollAlreadyDecided(
+            TimePollAlreadyDecidedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이미 일정을 확정했어요.", request, "TIME_POLL_ALREADY_DECIDED");
+    }
+
+    /** 다시 알리기는 하루 한 번 — details에 다음에 알릴 수 있는 때를 싣는다. */
+    @ExceptionHandler(TimePollRemindTooSoonException.class)
+    ResponseEntity<ErrorResponse> handleTimePollRemindTooSoon(
+            TimePollRemindTooSoonException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "다시 알리기는 하루에 한 번 할 수 있어요.", request, "TIME_POLL_REMIND_TOO_SOON");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(List.of(new RemindAgainDetail(e.nextAt().atOffset(java.time.ZoneOffset.UTC)))));
+    }
+
+    /** 다음에 다시 알릴 수 있는 때. */
+    public record RemindAgainDetail(OffsetDateTime nextRemindAt) {}
 
     @ExceptionHandler(InvalidTimePollException.class)
     ResponseEntity<ErrorResponse> handleInvalidTimePoll(InvalidTimePollException e, HttpServletRequest request) {
@@ -1131,6 +1170,8 @@ public class ApiExceptionHandler {
                     HttpStatus.BAD_REQUEST, e, "가능한 시간을 고르거나 되는 때가 없다고 알려 주세요.", request, "TIME_POLL_ANSWER_INVALID");
             case CELL_OUTSIDE -> respond(
                     HttpStatus.BAD_REQUEST, e, "물어본 날짜와 시간 안에서 골라 주세요.", request, "TIME_POLL_CELL_OUTSIDE");
+            case DECISION_OUTSIDE -> respond(
+                    HttpStatus.BAD_REQUEST, e, "물어본 날짜와 시간 안에서 정해 주세요.", request, "TIME_POLL_DECISION_OUTSIDE");
         };
     }
 

@@ -137,4 +137,21 @@ class ViewTimePollTest {
                         ScheduleRecurrence.NONE,
                         null)));
     }
+
+    @Test
+    void recommendsTimesOnlyToTheCreatorOnceClosed() {
+        world.answer.answer(AMY, poll.id(), TimePollReply.of(slots(OCT_15, 18, 0, 4)));
+        assertThat(world.view.view(CREATOR, poll.id(), SEOUL).recommendations()).isNull();
+
+        world.close.close(CREATOR, poll.id());
+
+        TimePollView owner = world.view.view(CREATOR, poll.id(), SEOUL);
+        assertThat(owner.recommendations()).singleElement().satisfies(recommendation -> {
+            assertThat(recommendation.block().start()).isEqualTo(slot(OCT_15, 18, 0));
+            assertThat(recommendation.available())
+                    .extracting(TimePollPerson::name)
+                    .containsExactly("민지", "현우");
+        });
+        assertThat(world.view.view(AMY, poll.id(), SEOUL).recommendations()).isNull();
+    }
 }

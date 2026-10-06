@@ -13,15 +13,17 @@ import org.springframework.transaction.annotation.Transactional;
  * 갈아 끼운다 — 칸 목록이거나 "되는 때가 없어요"다. 마감 전까지 몇 번이고 고칠 수 있다.
  *
  * <p>투표 행을 잠그고 다시 읽은 뒤 판단한다. 이 답으로 아직 고르지 않은 사람이 0이 되면 <b>같은 트랜잭션에서</b> 모두 골라
- * 마감한다(ALL_ANSWERED) — 마지막 답과 지금 마감이 같이 와도 투표 행 하나에서 줄을 서므로 마감은 한 번만 일어난다.
+ * 마감하고 커밋 뒤 만든 사람에게 알린다(ALL_ANSWERED, {@link TeamTimePollEvents#allAnswered}) — 마지막 답과 지금 마감이 같이 와도 투표 행 하나에서 줄을 서므로 마감은 한 번만 일어난다.
  */
 public class AnswerTimePoll {
 
     private final TimePolls polls;
+    private final TeamTimePollEvents events;
     private final Clock clock;
 
-    public AnswerTimePoll(TimePolls polls, Clock clock) {
+    public AnswerTimePoll(TimePolls polls, TeamTimePollEvents events, Clock clock) {
         this.polls = polls;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -50,6 +52,8 @@ public class AnswerTimePoll {
             return poll;
         }
         polls.close(pollId, TimePollCloseReason.ALL_ANSWERED, now);
-        return poll.closed(TimePollCloseReason.ALL_ANSWERED, now);
+        TimePoll closed = poll.closed(TimePollCloseReason.ALL_ANSWERED, now);
+        events.allAnswered(closed);
+        return closed;
     }
 }

@@ -2,7 +2,7 @@ package com.jaeychoi.omnime.domain.schedule.team.poll;
 
 import com.jaeychoi.omnime.support.common.DomainException;
 
-/** 시간 투표 만들기·답하기 입력이 규칙(설계 4절)에 맞지 않는다(400). 화면이 칸마다 다르게 알리도록 까닭을 가른다. */
+/** 시간 투표 만들기·답하기·정하기 입력이 규칙(설계 4절)에 맞지 않는다(400). 화면이 칸마다 다르게 알리도록 까닭을 가른다. */
 public class InvalidTimePollException extends DomainException {
 
     private final Reason reason;
@@ -23,7 +23,9 @@ public class InvalidTimePollException extends DomainException {
         /** 칸도 없고 "없어요"도 아니다 — 또는 둘 다다. */
         ANSWER_INVALID,
         /** 후보 밖의 칸이다. */
-        CELL_OUTSIDE
+        CELL_OUTSIDE,
+        /** 정하려는 시작이 후보 밖이거나 그 날 가능한 시간 안에 소요가 들어가지 않는다(시작 시각·첫날 중 맞는 하나가 아니다). */
+        DECISION_OUTSIDE
     }
 
     public InvalidTimePollException(Reason reason) {

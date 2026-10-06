@@ -1,10 +1,13 @@
 package com.jaeychoi.omnime.domain.schedule.team.poll;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** 일어난 일을 "갈래 받는사람" 꼴로 적어 둔다. */
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+
+/** 일어난 일을 "갈래 받는사람" 꼴로 적어 둔다(만든 사람에게 가는 일은 "갈래 투표id"). */
 final class RecordingTeamTimePollEvents implements TeamTimePollEvents {
 
     final List<String> seen = new ArrayList<>();
@@ -12,5 +15,30 @@ final class RecordingTeamTimePollEvents implements TeamTimePollEvents {
     @Override
     public void asked(TimePoll poll, List<UUID> askedUserIds) {
         askedUserIds.forEach(user -> seen.add("asked " + user));
+    }
+
+    @Override
+    public void allAnswered(TimePoll poll) {
+        seen.add("allAnswered " + poll.id());
+    }
+
+    @Override
+    public void missed(TimePoll poll, List<UUID> missedUserIds) {
+        missedUserIds.forEach(user -> seen.add("missed " + user));
+    }
+
+    @Override
+    public void reminded(TimePoll poll, List<UUID> pendingUserIds, Instant at) {
+        pendingUserIds.forEach(user -> seen.add("reminded " + user));
+    }
+
+    @Override
+    public void decided(TimePoll poll, Schedule schedule, List<UUID> askedUserIds) {
+        askedUserIds.forEach(user -> seen.add("decided " + user));
+    }
+
+    @Override
+    public void canceled(TimePoll poll, List<UUID> askedUserIds) {
+        askedUserIds.forEach(user -> seen.add("canceled " + user));
     }
 }

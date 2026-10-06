@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -22,7 +23,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -36,15 +39,22 @@ import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.poll.AnswerTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.CancelTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.ChangeTimePollDeadline;
+import com.jaeychoi.omnime.domain.schedule.team.poll.CloseTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.poll.CreateTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.DecideTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.poll.ListTeamTimePolls;
 import com.jaeychoi.omnime.domain.schedule.team.poll.MyTimePollRequest;
 import com.jaeychoi.omnime.domain.schedule.team.poll.NewTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.RemindTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollBlock;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCell;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollCellCount;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollDateMode;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollPerson;
+import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollRecommendation;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollReply;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollRow;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePollUnit;
@@ -55,7 +65,8 @@ import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 일정 시간 정하기 — 만들기·모임별 목록·상세·답하기(시간 정하기 서버 설계 6절). 내가 고를 투표는 {@code GET
+ * 모임 일정 시간 정하기(화면 말로 "일정 조율") — 만들기·모임별 목록·상세·답하기·지금 마감·마감 시각·다시 알리기·정하기·취소(시간 정하기
+ * 서버 설계 6절). 내가 고를 투표는 {@code GET
  * /v1/me/team-requests}의 {@code timePolls}로 나간다({@link TeamScheduleController}). 규칙은 {@code domain:schedule}의
  * {@code team.poll} 유스케이스가 정하고 여기서는 받고 그린다.
  *
@@ -69,9 +80,15 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
     private final AnswerTimePoll answerTimePoll;
     private final ViewTimePoll viewTimePoll;
     private final ListTeamTimePolls listTeamTimePolls;
+    private final CloseTimePoll closeTimePoll;
+    private final DecideTimePoll decideTimePoll;
+    private final ChangeTimePollDeadline changeTimePollDeadline;
+    private final RemindTimePoll remindTimePoll;
+    private final CancelTimePoll cancelTimePoll;
     private final ScheduleNotes scheduleNotes;
     private final PeoplePhotos photos;
     private final GetUserProfile getUserProfile;
+    private final Clock clock;
 
     @Override
     @PostMapping("/v1/teams/{teamId}/time-polls")
@@ -111,10 +128,55 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
         return detail(userId, pollId);
     }
 
+    @Override
+    @PostMapping("/v1/time-polls/{pollId}/close")
+    public TimePollResponse close(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID pollId) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        closeTimePoll.close(userId, pollId);
+        return detail(userId, pollId);
+    }
+
+    @Override
+    @PatchMapping("/v1/time-polls/{pollId}")
+    public TimePollResponse changeDeadline(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID pollId,
+            @Valid @RequestBody ChangeTimePollDeadlineRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        changeTimePollDeadline.change(userId, pollId, request.deadlineAt().toInstant());
+        return detail(userId, pollId);
+    }
+
+    @Override
+    @PostMapping("/v1/time-polls/{pollId}/remind")
+    public TimePollResponse remind(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID pollId) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        remindTimePoll.remind(userId, pollId);
+        return detail(userId, pollId);
+    }
+
+    @Override
+    @PostMapping("/v1/time-polls/{pollId}/decide")
+    public TimePollResponse decide(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID pollId,
+            @Valid @RequestBody DecideTimePollRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        decideTimePoll.decide(userId, pollId, request.startAt(), request.startDay());
+        return detail(userId, pollId);
+    }
+
+    @Override
+    @DeleteMapping("/v1/time-polls/{pollId}")
+    public ResponseEntity<Void> cancel(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID pollId) {
+        cancelTimePoll.cancel(AuthenticatedUserId.of(accessToken), pollId);
+        return ResponseEntity.noContent().build();
+    }
+
     private TimePollResponse detail(UUID userId, UUID pollId) {
         ZoneId viewer = getUserProfile.byId(userId).user().timezone();
         TimePollView view = viewTimePoll.view(userId, pollId, viewer);
-        return TimePollResponse.from(view, photos.of(TimePollResponse.peopleOf(view)));
+        return TimePollResponse.from(view, photos.of(TimePollResponse.peopleOf(view)), clock.instant());
     }
 
     /**
@@ -207,6 +269,18 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
         }
     }
 
+    /** 마감 시각 바꾸기 — 지금보다 뒤, 첫 후보 시작보다 앞(아니면 400 TIME_POLL_DEADLINE_INVALID). */
+    public record ChangeTimePollDeadlineRequest(@NotNull OffsetDateTime deadlineAt) {}
+
+    /**
+     * 정하기 — 시간대 투표({@code TIME})는 {@code startAt}, 하루 종일 투표({@code DAY})는 {@code startDay} 하나만 보낸다. 후보 밖이거나
+     * 맞지 않는 칸이면 400 TIME_POLL_DECISION_OUTSIDE.
+     *
+     * @param startAt 시작 시각(30분 칸 시작, 그 날 가능한 시간 안에 소요 시간이 들어가야 한다)
+     * @param startDay 첫날(후보 안에서 소요 일수만큼 이어진 날이 있어야 한다)
+     */
+    public record DecideTimePollRequest(OffsetDateTime startAt, LocalDate startDay) {}
+
     /**
      * 투표 상세.
      *
@@ -222,6 +296,12 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      * @param pending 아직 고르지 않은 사람. 만든 사람에게만 있고 다른 사람에게는 null
      * @param cellCounts 칸별 가능한 사람(1명 이상인 칸만, 후보 차례). 만든 사람에게만 있고 다른 사람에게는 null
      * @param myBusy 후보 기간 안 내 일정 구간(빗금). 하루 종일은 그 날 0시~다음 날 0시다
+     * @param scheduleId 정했으면 만든 모임 일정
+     * @param decidedAt 정한 때
+     * @param remindedAt 마지막으로 다시 알린 때. 만든 사람에게만 있다
+     * @param remindableAt 다시 알릴 수 있게 되는 때(하루 한 번). 지금 알릴 수 있거나 만든 사람이 아니면 null
+     * @param recommendations 추천 시간(많아야 3개, 가능한 사람이 많은 차례·같으면 이른 시작). 마감한(CLOSED) 투표의 만든 사람에게만
+     *     있고 그 밖에는 null
      */
     public record TimePollResponse(
             UUID id,
@@ -259,11 +339,19 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             int memberCount,
             List<TimePollPersonResponse> pending,
             List<TimePollCellCountResponse> cellCounts,
-            List<BusyIntervalResponse> myBusy) {
+            List<BusyIntervalResponse> myBusy,
+            UUID scheduleId,
+            OffsetDateTime decidedAt,
+            OffsetDateTime remindedAt,
+            OffsetDateTime remindableAt,
+            List<TimePollRecommendationResponse> recommendations) {
 
-        static TimePollResponse from(TimePollView view, Map<UUID, String> photos) {
+        static TimePollResponse from(TimePollView view, Map<UUID, String> photos, Instant now) {
             TimePoll poll = view.poll();
             ZoneId zone = poll.timezone();
+            boolean owner = view.pending() != null;
+            Instant remindable =
+                    RemindTimePoll.nextAt(poll).filter(now::isBefore).orElse(null);
             return new TimePollResponse(
                     poll.id(),
                     new TeamRefResponse(
@@ -317,7 +405,17 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                             : view.cellCounts().stream()
                                     .map(count -> TimePollCellCountResponse.of(count, zone, photos))
                                     .toList(),
-                    view.myBusy().stream().map(BusyIntervalResponse::of).toList());
+                    view.myBusy().stream().map(BusyIntervalResponse::of).toList(),
+                    poll.scheduleId(),
+                    in(zone, poll.decidedAt()),
+                    owner ? in(zone, poll.remindedAt()) : null,
+                    owner ? in(zone, remindable) : null,
+                    view.recommendations() == null
+                            ? null
+                            : view.recommendations().stream()
+                                    .map(recommendation ->
+                                            TimePollRecommendationResponse.of(poll, recommendation, photos))
+                                    .toList());
         }
 
         /** 사진을 한 번에 물을 사람들 — 아직 안 고른 사람과 칸에 든 사람. */
@@ -328,6 +426,12 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             }
             if (view.cellCounts() != null) {
                 view.cellCounts().forEach(count -> count.available().forEach(person -> people.add(person.userId())));
+            }
+            if (view.recommendations() != null) {
+                view.recommendations().forEach(recommendation -> {
+                    recommendation.available().forEach(person -> people.add(person.userId()));
+                    recommendation.partial().forEach(person -> people.add(person.userId()));
+                });
             }
             return people;
         }
@@ -362,6 +466,45 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                     count.cell().day(),
                     count.count(),
                     count.available().stream()
+                            .map(person -> TimePollPersonResponse.of(person, photos))
+                            .toList());
+        }
+    }
+
+    /**
+     * 추천 하나("10월 15일(목) 오후 7:00~9:00 · 5명 중 4명 가능해요 · 지훈 님은 일부만 가능해요").
+     *
+     * @param startAt 시간대 투표의 시작(투표 시간대의 오프셋). 하루 종일 투표면 null
+     * @param endAt 시간대 투표의 끝(시작 + 소요 시간). 하루 종일 투표면 null
+     * @param firstDay 하루 종일 투표의 첫날. 시간대 투표면 null
+     * @param lastDay 하루 종일 투표의 마지막 날(첫날 + 소요 일수 − 1). 시간대 투표면 null
+     * @param availableCount 걸리는 시간 내내 가능한 사람 수
+     * @param available 걸리는 시간 내내 가능한 사람, 물어본 차례
+     * @param partial 일부만 가능한 사람, 물어본 차례
+     */
+    public record TimePollRecommendationResponse(
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            LocalDate firstDay,
+            LocalDate lastDay,
+            int availableCount,
+            List<TimePollPersonResponse> available,
+            List<TimePollPersonResponse> partial) {
+
+        static TimePollRecommendationResponse of(
+                TimePoll poll, TimePollRecommendation recommendation, Map<UUID, String> photos) {
+            TimePollBlock block = recommendation.block();
+            boolean time = poll.unit() == TimePollUnit.TIME;
+            return new TimePollRecommendationResponse(
+                    time ? poll.startOf(block) : null,
+                    time ? poll.endOf(block) : null,
+                    time ? null : block.start().day(),
+                    time ? null : block.last().day(),
+                    recommendation.available().size(),
+                    recommendation.available().stream()
+                            .map(person -> TimePollPersonResponse.of(person, photos))
+                            .toList(),
+                    recommendation.partial().stream()
                             .map(person -> TimePollPersonResponse.of(person, photos))
                             .toList());
         }

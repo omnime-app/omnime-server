@@ -27,6 +27,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMembership;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
@@ -78,7 +79,26 @@ public class CreateTeamSchedule {
      */
     @Transactional
     public Schedule create(UUID userId, UUID teamId, NewTeamSchedule input) {
-        return create(userId, teamId, input, drafted -> Schedule.create(userId, drafted));
+        return create(userId, teamId, input, drafted -> Schedule.create(userId, drafted), null);
+    }
+
+    /**
+     * 답을 정해서 만든다 — 시간 투표를 정할 때(시간 정하기 서버 설계 4절 ④). 문·대상은 {@link #create}와 같고 요청을 기다리지 않는다:
+     * {@code joining}에 든 대상은 바로 참여자(편집)가 되고 참여 요청은 받아들인 것으로, 나머지 대상은 못 간다고 한 것으로 닫는다(답한
+     * 사람 없음 — 시스템이 정했다). 그래서 내 자리는 지금 계산 그대로 "참여 중" / "불참 + 참여로 바꾸기"다. "참여를 요청했어요" 알림은
+     * 보내지 않는다.
+     *
+     * <p>고른 멤버 중 그사이 모임을 나간 사람은 대상에서 조용히 빠진다 — 투표 동안 바뀐 모임을 거절할 까닭이 아니다. 기념일처럼 멤버 모두를
+     * 넣는 성격은 투표로 오지 않는다.
+     *
+     * @param joining 가능한 사람. 대상이 아닌 사람은 무시한다
+     */
+    @Transactional
+    public Schedule createDecided(UUID userId, UUID teamId, NewTeamSchedule input, Set<UUID> joining) {
+        if (input.categoryType() != null && input.categoryType().includesWholeTeam()) {
+            throw new IllegalArgumentException("a whole-team schedule has no answers to decide");
+        }
+        return create(userId, teamId, input, drafted -> Schedule.create(userId, drafted), Set.copyOf(joining));
     }
 
     /**
@@ -93,10 +113,13 @@ public class CreateTeamSchedule {
                 userId,
                 teamId,
                 input,
-                drafted -> Schedule.createFromInterpretation(userId, drafted, proposalId, origin));
+                drafted -> Schedule.createFromInterpretation(userId, drafted, proposalId, origin),
+                null);
     }
 
-    private Schedule create(UUID userId, UUID teamId, NewTeamSchedule input, Function<NewSchedule, Schedule> draft) {
+    /** @param joining 답을 정해서 만들면 가능한 사람, 요청을 남기면 {@code null} */
+    private Schedule create(
+            UUID userId, UUID teamId, NewTeamSchedule input, Function<NewSchedule, Schedule> draft, Set<UUID> joining) {
         Optional<TeamMemberRole> role = teams.roleOf(teamId, userId);
         if (role.isEmpty()) {
             throw new TeamUnavailableException(teamId, TeamUnavailableException.Reason.NOT_FOUND);
@@ -123,7 +146,9 @@ public class CreateTeamSchedule {
         TeamCategoryType type = input.categoryType();
         boolean wholeTeam = type.includesWholeTeam();
         TeamAudience audience = wholeTeam ? TeamAudience.ALL : input.audience();
-        List<UUID> targets = audience == TeamAudience.ALL ? others : selected(teamId, userId, others, input);
+        List<UUID> targets = audience == TeamAudience.ALL
+                ? others
+                : joining == null ? selected(teamId, userId, others, input) : stillMembers(others, input);
         boolean applyOpen = audience == TeamAudience.ALL || input.applyOpen() == null || input.applyOpen();
 
         Schedule drafted = draft.apply(withoutPersonalFields(input.schedule()));
@@ -137,6 +162,21 @@ public class CreateTeamSchedule {
                         member -> locked.addMember(member, ScheduleRole.EDITOR, null, HiddenFields.none(), now));
                 return targets.size();
             });
+        } else if (joining != null) {
+            List<UUID> joined = targets.stream().filter(joining::contains).toList();
+            if (!joined.isEmpty()) {
+                links.locked(created.id(), locked -> {
+                    joined.forEach(
+                            member -> locked.addMember(member, ScheduleRole.EDITOR, null, HiddenFields.none(), now));
+                    return joined.size();
+                });
+            }
+            targets.forEach(target ->
+                    records.save(TeamScheduleRequest.pending(created.id(), target, TeamRequestKind.INVITE, null, now)
+                            .decided(
+                                    joining.contains(target) ? TeamRequestStatus.ACCEPTED : TeamRequestStatus.DECLINED,
+                                    null,
+                                    now)));
         } else {
             List<TeamScheduleRequest> invites = targets.stream()
                     .map(target -> TeamScheduleRequest.pending(created.id(), target, TeamRequestKind.INVITE, null, now))
@@ -160,6 +200,15 @@ public class CreateTeamSchedule {
             throw new InvalidTeamScheduleException(teamId, InvalidTeamScheduleException.Reason.TARGET_NOT_A_MEMBER);
         }
         return List.copyOf(chosen);
+    }
+
+    /** 답을 정해서 만들 때의 고른 멤버 — 지금 멤버인 사람만, 고른 차례. */
+    private static List<UUID> stillMembers(List<UUID> others, NewTeamSchedule input) {
+        Set<UUID> members = Set.copyOf(others);
+        return input.targetUserIds().stream()
+                .distinct()
+                .filter(members::contains)
+                .toList();
     }
 
     /** 종류·색·외부 캘린더 짝을 비운다. 나머지(반복·알림·기념일 칸)는 그대로다. */

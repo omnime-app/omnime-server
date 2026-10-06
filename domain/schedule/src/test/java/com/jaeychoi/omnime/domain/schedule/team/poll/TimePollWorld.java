@@ -15,12 +15,16 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
+import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 
@@ -59,7 +63,16 @@ final class TimePollWorld {
             clock);
 
     final CreateTimePoll create = new CreateTimePoll(polls, teams, events, clock);
-    final AnswerTimePoll answer = new AnswerTimePoll(polls, clock);
+    final AnswerTimePoll answer = new AnswerTimePoll(polls, events, clock);
+    final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
+    final ResolveScheduleAccess access = new ResolveScheduleAccess(members, records, teams);
+    final CreateTeamSchedule createTeamSchedule =
+            new CreateTeamSchedule(schedules, teams, records, links, TeamScheduleEvents.NONE, clock);
+    final CloseTimePoll close = new CloseTimePoll(polls, events, clock);
+    final DecideTimePoll decide = new DecideTimePoll(polls, createTeamSchedule, events, clock);
+    final ChangeTimePollDeadline changeDeadline = new ChangeTimePollDeadline(polls, clock);
+    final RemindTimePoll remind = new RemindTimePoll(polls, events, clock);
+    final CancelTimePoll cancel = new CancelTimePoll(polls, events, clock);
     final ViewTimePoll view = new ViewTimePoll(polls, members, teams, conflicts);
     final ListTeamTimePolls list = new ListTeamTimePolls(polls, members, teams, clock);
     final ListMyTimePollRequests requests = new ListMyTimePollRequests(polls, members, teams);
@@ -69,6 +82,8 @@ final class TimePollWorld {
     TimePollWorld() {
         members.teamRecords = records;
         members.clock = clock;
+        records.memberships =
+                (scheduleId, userId) -> members.find(scheduleId, userId).isPresent();
         teams.join(team, CREATOR, TeamMemberRole.MEMBER);
         teams.join(team, AMY, TeamMemberRole.MEMBER);
         teams.join(team, BEN, TeamMemberRole.MEMBER);

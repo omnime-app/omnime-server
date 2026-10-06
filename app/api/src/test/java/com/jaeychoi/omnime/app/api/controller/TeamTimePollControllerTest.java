@@ -2,7 +2,9 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -37,17 +39,25 @@ import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
+import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.poll.AnswerTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.CancelTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.ChangeTimePollDeadline;
+import com.jaeychoi.omnime.domain.schedule.team.poll.CloseTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.poll.CreateTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.DecideTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.poll.InMemoryTimePolls;
 import com.jaeychoi.omnime.domain.schedule.team.poll.ListMyTimePollRequests;
 import com.jaeychoi.omnime.domain.schedule.team.poll.ListTeamTimePolls;
+import com.jaeychoi.omnime.domain.schedule.team.poll.RemindTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TeamTimePollEvents;
 import com.jaeychoi.omnime.domain.schedule.team.poll.ViewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
@@ -93,12 +103,28 @@ class TeamTimePollControllerTest {
 
     private final TeamTimePollController controller = new TeamTimePollController(
             new CreateTimePoll(polls, teams, TeamTimePollEvents.NONE, CLOCK),
-            new AnswerTimePoll(polls, CLOCK),
+            new AnswerTimePoll(polls, TeamTimePollEvents.NONE, CLOCK),
             new ViewTimePoll(polls, members, teams, conflicts),
             new ListTeamTimePolls(polls, members, teams, CLOCK),
+            new CloseTimePoll(polls, TeamTimePollEvents.NONE, CLOCK),
+            new DecideTimePoll(
+                    polls,
+                    new CreateTeamSchedule(
+                            schedules,
+                            teams,
+                            records,
+                            new InMemoryShareLinks(schedules, members),
+                            TeamScheduleEvents.NONE,
+                            CLOCK),
+                    TeamTimePollEvents.NONE,
+                    CLOCK),
+            new ChangeTimePollDeadline(polls, CLOCK),
+            new RemindTimePoll(polls, TeamTimePollEvents.NONE, CLOCK),
+            new CancelTimePoll(polls, TeamTimePollEvents.NONE, CLOCK),
             new ScheduleNotes(ownerId -> 1500),
             photos,
-            new GetUserProfile(users));
+            new GetUserProfile(users),
+            CLOCK);
 
     private final TeamScheduleController teamSchedules = new TeamScheduleController(
             null,
@@ -289,6 +315,111 @@ class TeamTimePollControllerTest {
                 .andExpect(status().isGone())
                 .andExpect(jsonPath("$.code").value("TEAM_ENDED"));
     }
+
+    @Test
+    void closesNowAndRecommendsTimesToTheCreator() throws Exception {
+        String id = idOf(create(CREATOR, body("\"PLAIN\"", FOUR_SLOTS)));
+        answer(AMY, id, "{\"slotStarts\": [\"2026-10-15T18:00:00+09:00\", \"2026-10-15T18:30:00+09:00\"]}");
+
+        as(CREATOR)
+                .perform(post("/v1/time-polls/{pollId}/close", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.closeReason").value("EARLY"))
+                .andExpect(jsonPath("$.recommendations", hasSize(1)))
+                .andExpect(jsonPath("$.recommendations[0].startAt").value("2026-10-15T18:00:00+09:00"))
+                .andExpect(jsonPath("$.recommendations[0].endAt").value("2026-10-15T20:00:00+09:00"))
+                .andExpect(jsonPath("$.recommendations[0].firstDay").value(nullValue()))
+                .andExpect(jsonPath("$.recommendations[0].availableCount").value(1))
+                .andExpect(jsonPath("$.recommendations[0].available[0].name").value("민지"))
+                .andExpect(jsonPath("$.recommendations[0].partial[0].name").value("현우"));
+        as(AMY).perform(get("/v1/time-polls/{pollId}", id))
+                .andExpect(jsonPath("$.recommendations").value(nullValue()))
+                .andExpect(jsonPath("$.remindedAt").value(nullValue()));
+        as(AMY).perform(post("/v1/time-polls/{pollId}/close", id))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_NOT_OWNER"));
+        as(CREATOR)
+                .perform(post("/v1/time-polls/{pollId}/close", id))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_CLOSED"));
+    }
+
+    @Test
+    void decidesAndPutsTheScheduleOnTheDetail() throws Exception {
+        String id = idOf(create(CREATOR, body("\"PLAIN\"", FOUR_SLOTS)));
+        decide(CREATOR, id, "{\"startAt\": \"2026-10-15T18:00:00+09:00\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_NOT_CLOSED"));
+        as(CREATOR).perform(post("/v1/time-polls/{pollId}/close", id));
+
+        decide(CREATOR, id, "{\"startAt\": \"2026-10-15T21:00:00+09:00\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_DECISION_OUTSIDE"));
+        decide(AMY, id, "{\"startAt\": \"2026-10-15T18:00:00+09:00\"}")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_NOT_OWNER"));
+        decide(CREATOR, id, "{\"startAt\": \"2026-10-15T18:00:00+09:00\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DECIDED"))
+                .andExpect(jsonPath("$.scheduleId").isNotEmpty())
+                .andExpect(jsonPath("$.decidedAt").value("2026-10-06T12:00:00+09:00"))
+                .andExpect(jsonPath("$.recommendations").value(nullValue()));
+        decide(CREATOR, id, "{\"startAt\": \"2026-10-15T18:00:00+09:00\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_ALREADY_DECIDED"));
+        as(AMY).perform(get("/v1/teams/{teamId}/time-polls", team)).andExpect(jsonPath("$.items", hasSize(0)));
+    }
+
+    @Test
+    void movesTheDeadlineRemindsOnceADayAndCancels() throws Exception {
+        String id = idOf(create(CREATOR, body("\"PLAIN\"", MY_ANSWER)));
+
+        as(CREATOR)
+                .perform(patch("/v1/time-polls/{pollId}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deadlineAt\": \"2026-10-15T12:00:00+09:00\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deadlineAt").value("2026-10-15T12:00:00+09:00"));
+        as(CREATOR)
+                .perform(patch("/v1/time-polls/{pollId}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deadlineAt\": \"2026-10-16T12:00:00+09:00\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_DEADLINE_INVALID"));
+
+        as(CREATOR)
+                .perform(post("/v1/time-polls/{pollId}/remind", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.remindedAt").value("2026-10-06T12:00:00+09:00"))
+                .andExpect(jsonPath("$.remindableAt").value("2026-10-07T12:00:00+09:00"));
+        as(CREATOR)
+                .perform(post("/v1/time-polls/{pollId}/remind", id))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_REMIND_TOO_SOON"))
+                .andExpect(jsonPath("$.details[0].nextRemindAt").value("2026-10-07T03:00:00Z"));
+
+        as(AMY).perform(delete("/v1/time-polls/{pollId}", id))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_NOT_OWNER"));
+        as(CREATOR).perform(delete("/v1/time-polls/{pollId}", id)).andExpect(status().isNoContent());
+        as(AMY).perform(get("/v1/teams/{teamId}/time-polls", team))
+                .andExpect(jsonPath("$.items[0].status").value("CANCELED"));
+        as(CREATOR)
+                .perform(delete("/v1/time-polls/{pollId}", id))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_CLOSED"));
+    }
+
+    private ResultActions decide(User user, String id, String json) throws Exception {
+        return as(user).perform(post("/v1/time-polls/{pollId}/decide", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    private static final String FOUR_SLOTS =
+            "{\"slotStarts\": [\"2026-10-15T18:00:00+09:00\", \"2026-10-15T18:30:00+09:00\","
+                    + " \"2026-10-15T19:00:00+09:00\", \"2026-10-15T19:30:00+09:00\"]}";
 
     private static final String MY_ANSWER =
             "{\"slotStarts\": [\"2026-10-15T18:00:00+09:00\", \"2026-10-15T18:30:00+09:00\"]}";

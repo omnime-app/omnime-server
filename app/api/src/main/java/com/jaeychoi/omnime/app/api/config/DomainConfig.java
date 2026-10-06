@@ -373,9 +373,14 @@ import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.team.poll.AnswerTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.CancelTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.ChangeTimePollDeadline;
+import com.jaeychoi.omnime.domain.schedule.team.poll.CloseTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.poll.CreateTimePoll;
+import com.jaeychoi.omnime.domain.schedule.team.poll.DecideTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.poll.ListMyTimePollRequests;
 import com.jaeychoi.omnime.domain.schedule.team.poll.ListTeamTimePolls;
+import com.jaeychoi.omnime.domain.schedule.team.poll.RemindTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.poll.TimePolls;
 import com.jaeychoi.omnime.domain.schedule.team.poll.ViewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
@@ -2384,14 +2389,15 @@ public class DomainConfig {
         return new ListMyTeamRequests(teamScheduleQueries, joined, teamScheduleRecords, scheduleMembers, teamDirectory);
     }
 
-    /** 시간 투표 알림 — "되는 시간을 물어요". 문구는 이 모듈에 있고 커밋된 뒤에 보낸다. */
+    /** 일정 조율(시간 투표) 알림 — 물어봄·모두 답함·불참 처리·다시 알리기·확정·취소. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다. */
     @Bean
     TeamTimePollPushes teamTimePollPushes(
             SendPushNotification sendPushNotification,
             ScheduleMembers scheduleMembers,
             TeamDirectory teamDirectory,
+            UserRepository users,
             AfterCommit afterCommit) {
-        return new TeamTimePollPushes(sendPushNotification, scheduleMembers, teamDirectory, afterCommit);
+        return new TeamTimePollPushes(sendPushNotification, scheduleMembers, teamDirectory, users, afterCommit);
     }
 
     /** 시간 투표 만들기. 투표·물어본 사람·만든 사람의 칸이 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}. */
@@ -2401,10 +2407,40 @@ public class DomainConfig {
         return new CreateTimePoll(timePolls, teamDirectory, teamTimePollPushes, Clock.systemUTC());
     }
 
-    /** 되는 시간 고르기. 투표 행을 잠그고, 마지막 답이면 같은 트랜잭션에서 마감한다. */
+    /** 되는 시간 고르기. 투표 행을 잠그고, 마지막 답이면 같은 트랜잭션에서 마감하고 만든 사람에게 알린다. */
     @Bean
-    AnswerTimePoll answerTimePoll(TimePolls timePolls) {
-        return new AnswerTimePoll(timePolls, Clock.systemUTC());
+    AnswerTimePoll answerTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new AnswerTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 지금 마감. 투표 행을 잠그고 마감한 뒤 고르지 않은 사람에게 알린다. */
+    @Bean
+    CloseTimePoll closeTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new CloseTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 정하기. 투표 행 → 일정 차례로, 일정·모임 칸·응답 줄·투표 정함이 한 트랜잭션이다. */
+    @Bean
+    DecideTimePoll decideTimePoll(
+            TimePolls timePolls, CreateTeamSchedule createTeamSchedule, TeamTimePollPushes teamTimePollPushes) {
+        return new DecideTimePoll(timePolls, createTeamSchedule, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    @Bean
+    ChangeTimePollDeadline changeTimePollDeadline(TimePolls timePolls) {
+        return new ChangeTimePollDeadline(timePolls, Clock.systemUTC());
+    }
+
+    /** 다시 알리기 — 하루 한 번. */
+    @Bean
+    RemindTimePoll remindTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new RemindTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    /** 일정 조율 취소(그만 모으기). */
+    @Bean
+    CancelTimePoll cancelTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
+        return new CancelTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
     }
 
     /** 시간 투표 상세 — 내 일정 빗금은 겹침과 같은 읽기다. */

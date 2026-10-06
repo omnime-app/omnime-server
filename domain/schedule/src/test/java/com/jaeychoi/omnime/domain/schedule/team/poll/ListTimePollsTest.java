@@ -101,6 +101,7 @@ class ListTimePollsTest {
                 at,
                 null,
                 null,
+                null,
                 poll.createdAt(),
                 at);
     }
