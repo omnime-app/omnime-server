@@ -52,7 +52,7 @@ final class TimePollWorld {
     static final UUID BEN = UUID.randomUUID();
     static final UUID STRANGER = UUID.randomUUID();
 
-    final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    final MutableClock clock = new MutableClock(NOW);
     final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     final InMemoryTeamScheduleRecords records = new InMemoryTeamScheduleRecords();
@@ -83,6 +83,9 @@ final class TimePollWorld {
     final ViewTimePoll view = new ViewTimePoll(polls, members, teams, conflicts);
     final ListTeamTimePolls list = new ListTeamTimePolls(polls, members, teams, clock);
     final ListMyTimePollRequests requests = new ListMyTimePollRequests(polls, members, teams);
+    final ApplyTimePoll apply = new ApplyTimePoll(polls, teams);
+    final AdjustTimePollsToTeam adjust = new AdjustTimePollsToTeam(polls, events, clock);
+    final AdvanceTimePolls advance = new AdvanceTimePolls(polls, new AdvanceTimePoll(polls, events, clock), clock);
 
     final UUID team = teams.team("디자인팀", LEADER);
 
@@ -211,6 +214,39 @@ final class TimePollWorld {
                     null,
                     List.of(60),
                     creatorAnswer);
+        }
+    }
+
+    /** 시험이 앞으로 돌리는 시계. */
+    static final class MutableClock extends Clock {
+
+        private Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void advance(java.time.Duration by) {
+            now = now.plus(by);
+        }
+
+        void set(Instant at) {
+            now = at;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
         }
     }
 }

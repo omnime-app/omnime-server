@@ -34,3 +34,11 @@ team:
     interval: ${TEAM_SCHEDULE_REQUESTS_INTERVAL:5m}
     # 한 번에 읽어 볼 줄 수. 한 회차는 기다리는 줄을 이만큼씩 끝까지 훑는다.
     batch-size: ${TEAM_SCHEDULE_REQUESTS_BATCH_SIZE:100}
+  # 시간 투표(일정 조율) 정기 작업(TeamTimePollWorker) — 마감 시각이 지난 투표를 마감하고, 첫 후보가 시작할 때까지 정하지 않은
+  # 투표를 닫고, 마감 뒤 정하지 않은 투표의 만든 사람에게 하루 한 번 "확정해 주세요"를 보낸다. 켜고 끄는 스위치는 다른 워커와 같은
+  # omnime.worker.enabled다. 여러 대가 떠 있어도 Redis 잠금으로 한 회차에 한 대만 돈다.
+  time-polls:
+    # 마감은 몇 분 늦어도 화면이 마감 시각으로 "마감"을 그릴 수 있다. 짧게 잡을수록 빈 회차만 는다.
+    interval: ${TEAM_TIME_POLLS_INTERVAL:5m}
+    # 한 번에 읽어 볼 투표 수. 줄마다 트랜잭션 하나이고, 한 회차는 단계마다 이만큼씩 끝까지 훑는다.
+    batch-size: ${TEAM_TIME_POLLS_BATCH_SIZE:100}

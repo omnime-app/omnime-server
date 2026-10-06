@@ -78,6 +78,8 @@ public class AdvanceTeamLifecycle {
                     locked.declinePendingRequests(null, now);
                     if (ended.isPendingDelete()) {
                         schedules.hide(teamId);
+                    } else {
+                        schedules.archived(teamId);
                     }
                     // 끝나면 보관이든 삭제 대기든 연동은 해제한다 — 되살려도 연동은 없다(10/05 정함).
                     integrations.ended(teamId);

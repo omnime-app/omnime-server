@@ -164,6 +164,7 @@ import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleReconfirmNot
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleRejoinNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.InvalidTimePollException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollAlreadyDecidedException;
+import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollApplyNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollClosedException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollNotClosedException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollNotFoundException;
@@ -1135,6 +1136,13 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleTimePollAlreadyDecided(
             TimePollAlreadyDecidedException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, "이미 일정을 확정했어요.", request, "TIME_POLL_ALREADY_DECIDED");
+    }
+
+    /** 멤버 모두에게 묻거나 신청을 받지 않는 투표에 참여를 신청했다. */
+    @ExceptionHandler(TimePollApplyNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleTimePollApplyNotAllowed(
+            TimePollApplyNotAllowedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이 일정 조율에는 참여를 신청할 수 없어요.", request, "TIME_POLL_APPLY_NOT_ALLOWED");
     }
 
     /** 다시 알리기는 하루 한 번 — details에 다음에 알릴 수 있는 때를 싣는다. */

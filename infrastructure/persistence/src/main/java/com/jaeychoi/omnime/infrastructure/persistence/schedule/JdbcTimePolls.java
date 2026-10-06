@@ -280,15 +280,119 @@ final class JdbcTimePolls implements TimePolls {
         return many(
                 """
                 SELECT p.* FROM team_time_polls p
-                  JOIN team_time_poll_members m ON m.poll_id = p.id AND m.user_id = :userId
+                  LEFT JOIN team_time_poll_members m ON m.poll_id = p.id AND m.user_id = :userId
                  WHERE p.team_id = :teamId
-                   AND (p.status IN ('OPEN', 'CLOSED')
-                        OR (p.status IN ('CANCELED', 'EXPIRED') AND p.updated_at >= :since))
+                   AND CASE WHEN m.user_id IS NOT NULL
+                            THEN p.status IN ('OPEN', 'CLOSED')
+                                 OR (p.status IN ('CANCELED', 'EXPIRED') AND p.updated_at >= :since)
+                            ELSE p.status = 'OPEN' AND p.audience = 'SELECTED' AND p.apply_open
+                       END
                  ORDER BY p.deadline_at, p.id
                 """,
                 new MapSqlParameterSource("teamId", teamId)
                         .addValue("userId", userId)
                         .addValue("since", at(endedSince)));
+    }
+
+    @Override
+    public boolean addMember(UUID pollId, TimePollMember member) {
+        return jdbc.update(
+                        """
+                        INSERT INTO team_time_poll_members (poll_id, user_id, joined_via, answer, answered_at)
+                        VALUES (:pollId, :userId, :joinedVia, :answer, :answeredAt)
+                        ON CONFLICT (poll_id, user_id) DO NOTHING
+                        """,
+                        new MapSqlParameterSource("pollId", pollId)
+                                .addValue("userId", member.userId())
+                                .addValue("joinedVia", member.joinedVia().name())
+                                .addValue("answer", member.answer().name())
+                                .addValue("answeredAt", atOrNull(member.answeredAt())))
+                > 0;
+    }
+
+    /** 칸은 물어본 사람 줄에 걸려 있어 함께 지워진다({@code ON DELETE CASCADE}). */
+    @Override
+    public void removeMember(UUID pollId, UUID userId) {
+        jdbc.update(
+                "DELETE FROM team_time_poll_members WHERE poll_id = :pollId AND user_id = :userId",
+                new MapSqlParameterSource("pollId", pollId).addValue("userId", userId));
+    }
+
+    @Override
+    public List<TimePoll> lockLiveOfTeam(UUID teamId) {
+        return many(
+                """
+                SELECT * FROM team_time_polls
+                 WHERE team_id = :teamId AND status IN ('OPEN', 'CLOSED')
+                 ORDER BY id
+                 FOR UPDATE
+                """,
+                new MapSqlParameterSource("teamId", teamId));
+    }
+
+    @Override
+    public Optional<TimePoll> lockIfFree(UUID pollId) {
+        return one("SELECT * FROM team_time_polls WHERE id = :id FOR UPDATE SKIP LOCKED", pollId);
+    }
+
+    @Override
+    public List<UUID> deadlinePassed(Instant now, UUID after, int limit) {
+        return ids("status = 'OPEN' AND deadline_at <= :at", new MapSqlParameterSource("at", at(now)), after, limit);
+    }
+
+    @Override
+    public List<UUID> nudgeDue(Instant before, UUID after, int limit) {
+        return ids(
+                "status = 'CLOSED' AND COALESCE(nudged_at, closed_at) <= :at",
+                new MapSqlParameterSource("at", at(before)),
+                after,
+                limit);
+    }
+
+    /**
+     * 첫 후보의 시작 = 첫 날(기간의 첫날 또는 고른 날 중 가장 이른 날) + 가능한 시간 시작(하루 종일이면 0시)을 투표 시간대로 읽은 때.
+     * {@link TimePoll#firstStart()}와 같은 셈이다 — 잠근 뒤 도메인이 다시 본다.
+     */
+    @Override
+    public List<UUID> firstStartPassed(Instant now, UUID after, int limit) {
+        return ids(
+                """
+                status = 'CLOSED'
+                AND ((COALESCE(range_start, (SELECT MIN(d.day) FROM team_time_poll_dates d WHERE d.poll_id = p.id))
+                      + COALESCE(window_start, TIME '00:00')) AT TIME ZONE timezone) <= :at
+                """,
+                new MapSqlParameterSource("at", at(now)),
+                after,
+                limit);
+    }
+
+    @Override
+    public void nudge(UUID pollId, Instant at) {
+        jdbc.update(
+                """
+                UPDATE team_time_polls SET nudged_at = :at, updated_at = :at
+                 WHERE id = :id AND status = 'CLOSED'
+                """,
+                new MapSqlParameterSource("id", pollId).addValue("at", at(at)));
+    }
+
+    @Override
+    public void expire(UUID pollId, Instant at) {
+        jdbc.update(
+                """
+                UPDATE team_time_polls SET status = 'EXPIRED', updated_at = :at
+                 WHERE id = :id AND status = 'CLOSED'
+                """,
+                new MapSqlParameterSource("id", pollId).addValue("at", at(at)));
+    }
+
+    /** 정기 작업이 볼 투표 id — 잠그지 않는다. 줄마다 {@link #lockIfFree}로 잡는다. */
+    private List<UUID> ids(String condition, MapSqlParameterSource params, UUID after, int limit) {
+        return jdbc.queryForList(
+                "SELECT p.id FROM team_time_polls p WHERE " + condition
+                        + " AND (CAST(:after AS UUID) IS NULL OR p.id > :after) ORDER BY p.id LIMIT :limit",
+                params.addValue("after", after).addValue("limit", limit),
+                UUID.class);
     }
 
     @Override
@@ -371,6 +475,7 @@ final class JdbcTimePolls implements TimePolls {
                 rs.getObject("schedule_id", UUID.class),
                 instant(rs, "decided_at"),
                 instant(rs, "reminded_at"),
+                instant(rs, "nudged_at"),
                 instant(rs, "created_at"),
                 instant(rs, "updated_at"));
     }
@@ -402,6 +507,7 @@ final class JdbcTimePolls implements TimePolls {
             UUID scheduleId,
             Instant decidedAt,
             Instant remindedAt,
+            Instant nudgedAt,
             Instant createdAt,
             Instant updatedAt) {
 
@@ -434,6 +540,7 @@ final class JdbcTimePolls implements TimePolls {
                     scheduleId,
                     decidedAt,
                     remindedAt,
+                    nudgedAt,
                     createdAt,
                     updatedAt);
         }

@@ -18,7 +18,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 @Tag(
         name = "Team time polls",
-        description = "모임 일정 조율(시간 정하기) — 멤버의 가능한 시간 모으기: 만들기·모임별 목록·상세·답하기·지금 마감·마감 시각 바꾸기·" + "다시 알리기·정하기·취소")
+        description = "모임 일정 조율(시간 정하기) — 멤버의 가능한 시간 모으기: 만들기·모임별 목록·상세·답하기·참여 신청·지금 마감·마감 시각 바꾸기·" + "다시 알리기·정하기·취소")
 public interface TeamTimePollApiSpec {
 
     @Operation(
@@ -52,8 +52,10 @@ public interface TeamTimePollApiSpec {
     @Operation(
             summary = "모임의 시간 투표 목록",
             description = "모임 화면 \"시간 모으는 중\" 칸. 이 모임에서 내가 물어본 사람인 투표 중 모으는 중(OPEN)·마감(CLOSED)인 것과,"
-                    + " 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 마감이 이른 차례. 줄마다 myAnswer(PENDING·"
-                    + "AVAILABLE·NONE)·answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.")
+                    + " 그만두었거나(CANCELED) 닫힌(EXPIRED) 지 하루가 안 된 것. 그리고 내가 물어본 사람이 아니어도 참여를 신청할 수 있는"
+                    + " 투표(audience SELECTED·applyOpen·OPEN) — 그 줄은 myAnswer가 null이고 canApply가 true다(POST apply로 들어온다)."
+                    + " 마감이 이른 차례. 줄마다 myAnswer(PENDING·AVAILABLE·NONE, 물어본 사람이 아니면 null)·canApply·"
+                    + "answeredCount/memberCount(만든 사람 포함)·deadlineAt. 끝난 모임도 볼 수 있다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "멤버가 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
     TimePollListResponse list(Jwt accessToken, UUID teamId);
@@ -71,6 +73,19 @@ public interface TeamTimePollApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "없거나 물어본 사람이 아님 (code TIME_POLL_NOT_FOUND)")
     TimePollResponse get(Jwt accessToken, UUID pollId);
+
+    @Operation(
+            summary = "참여 신청",
+            description = "모임 멤버만. 고른 멤버(audience SELECTED)에게 묻고 신청을 받는(applyOpen) 모으는 중(OPEN) 투표에 승인 없이"
+                    + " 바로 물어본 사람으로 들어간다(아직 고르지 않음). 목록 줄의 canApply가 true인 투표다. 이미 물어본 사람이면 아무것도"
+                    + " 바꾸지 않고 상세를 그대로 돌려준다. 알림은 없다. 들어간 뒤의 상세를 돌려준다 — 이어서 PUT answer로 고른다.")
+    @ApiResponse(responseCode = "200", description = "들어갔다(이미 물어본 사람이었어도 200)")
+    @ApiResponse(responseCode = "404", description = "없거나 그 모임 멤버가 아님 (code TIME_POLL_NOT_FOUND)")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "모으는 중이 아님 (code TIME_POLL_CLOSED) · 멤버 모두에게 묻거나 신청을 받지 않는 투표" + " (TIME_POLL_APPLY_NOT_ALLOWED)")
+    TimePollResponse apply(Jwt accessToken, UUID pollId);
 
     @Operation(
             summary = "되는 시간 고르기",

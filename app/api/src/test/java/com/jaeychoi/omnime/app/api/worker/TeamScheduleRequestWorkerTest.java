@@ -33,7 +33,7 @@ class TeamScheduleRequestWorkerTest {
     private static final OffsetDateTime START = OffsetDateTime.parse("2026-10-05T10:00:00+09:00");
     private static final Instant ASKED = Instant.parse("2026-10-04T03:00:00Z");
     private static final TeamProperties PROPERTIES =
-            new TeamProperties(null, null, new TeamProperties.ScheduleRequests(Duration.ofMinutes(5), 100));
+            new TeamProperties(null, null, new TeamProperties.ScheduleRequests(Duration.ofMinutes(5), 100), null);
     private static final UUID OWNER = UUID.randomUUID();
     private static final UUID INVITED = UUID.randomUUID();
 

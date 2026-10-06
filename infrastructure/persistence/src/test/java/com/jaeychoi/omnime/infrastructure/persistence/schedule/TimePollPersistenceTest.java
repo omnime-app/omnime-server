@@ -294,6 +294,155 @@ class TimePollPersistenceTest {
     }
 
     @Test
+    void findsWhatTheWorkerShouldCloseNudgeAndExpire() {
+        TimePoll open = stored(TimePollDateMode.DATES);
+        TimePoll closed = stored(TimePollDateMode.DATES);
+        TimePoll wholeDays = save(draft(TimePollDateMode.RANGE, TimePollUnit.DAY));
+        polls.close(closed.id(), TimePollCloseReason.EARLY, NOW);
+        polls.close(wholeDays.id(), TimePollCloseReason.EARLY, NOW);
+        Instant deadline = Instant.parse("2026-10-14T12:00:00Z");
+        Instant firstSlot = OCT_15.atTime(18, 0).atZone(SEOUL).toInstant();
+        Instant firstDay = OCT_15.atStartOfDay(SEOUL).toInstant();
+
+        assertThat(polls.deadlinePassed(deadline.minusSeconds(1), null, 100)).doesNotContain(open.id());
+        assertThat(polls.deadlinePassed(deadline, null, 100))
+                .contains(open.id())
+                .doesNotContain(closed.id());
+
+        assertThat(polls.nudgeDue(NOW.minusSeconds(1), null, 100)).doesNotContain(closed.id());
+        assertThat(polls.nudgeDue(NOW, null, 100)).contains(closed.id()).doesNotContain(open.id());
+        polls.nudge(closed.id(), NOW.plusSeconds(60));
+        polls.nudge(open.id(), NOW.plusSeconds(60));
+        assertThat(polls.find(closed.id()).orElseThrow().nudgedAt()).isEqualTo(NOW.plusSeconds(60));
+        assertThat(polls.find(open.id()).orElseThrow().nudgedAt())
+                .as("모으는 중에는 적지 않는다")
+                .isNull();
+        assertThat(polls.nudgeDue(NOW, null, 100)).doesNotContain(closed.id());
+        assertThat(polls.nudgeDue(NOW.plusSeconds(60), null, 100)).contains(closed.id());
+
+        assertThat(polls.firstStartPassed(firstDay.minusSeconds(1), null, 100))
+                .doesNotContain(wholeDays.id(), closed.id());
+        assertThat(polls.firstStartPassed(firstDay, null, 100))
+                .as("하루 종일은 첫날 0시(투표 시간대)")
+                .contains(wholeDays.id())
+                .doesNotContain(closed.id());
+        assertThat(polls.firstStartPassed(firstSlot, null, 100))
+                .as("시간대는 첫날의 가능한 시간 시작, 고른 날 중 가장 이른 날")
+                .contains(wholeDays.id(), closed.id())
+                .doesNotContain(open.id());
+
+        polls.expire(closed.id(), firstSlot);
+        polls.expire(open.id(), firstSlot);
+        TimePoll expired = polls.find(closed.id()).orElseThrow();
+        assertThat(expired.status()).isEqualTo(TimePollStatus.EXPIRED);
+        assertThat(expired.updatedAt()).isEqualTo(firstSlot);
+        assertThat(polls.find(open.id()).orElseThrow().isOpen()).isTrue();
+        assertThat(polls.ofTeam(team, member, firstSlot.minusSeconds(1)))
+                .extracting(TimePoll::id)
+                .contains(closed.id());
+    }
+
+    @Test
+    void pagesTheWorkerCandidatesById() {
+        List<UUID> ids = java.util.stream.Stream.of(
+                        stored(TimePollDateMode.DATES), stored(TimePollDateMode.DATES), stored(TimePollDateMode.DATES))
+                .map(TimePoll::id)
+                .sorted(java.util.Comparator.comparing(UUID::toString))
+                .toList();
+        Instant later = Instant.parse("2026-10-14T12:00:00Z");
+
+        List<UUID> first = polls.deadlinePassed(later, null, 2);
+        List<UUID> rest = polls.deadlinePassed(later, first.getLast(), 2);
+
+        assertThat(first).hasSize(2);
+        assertThat(java.util.stream.Stream.concat(first.stream(), rest.stream()).toList())
+                .containsSubsequence(ids)
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void skipsARowAnotherTransactionHolds() throws Exception {
+        TimePoll held = stored(TimePollDateMode.DATES);
+        TimePoll free = stored(TimePollDateMode.DATES);
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        Thread holder = new Thread(() -> transactions.executeWithoutResult(status -> {
+            polls.lock(held.id());
+            locked.countDown();
+            try {
+                done.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        holder.start();
+        try {
+            locked.await();
+
+            assertThat(this.<java.util.Optional<TimePoll>>inTransaction(
+                            transactions, () -> polls.lockIfFree(held.id())))
+                    .isEmpty();
+            assertThat(this.<java.util.Optional<TimePoll>>inTransaction(
+                            transactions, () -> polls.lockIfFree(free.id())))
+                    .map(TimePoll::id)
+                    .contains(free.id());
+        } finally {
+            done.countDown();
+            holder.join();
+        }
+        assertThat(this.<java.util.Optional<TimePoll>>inTransaction(transactions, () -> polls.lockIfFree(held.id())))
+                .as("풀리면 다시 잡힌다")
+                .isPresent();
+    }
+
+    @Test
+    void addsAndRemovesAskedPeopleAndLocksTheLivePollsOfATeam() {
+        TimePoll poll = stored(TimePollDateMode.DATES);
+        TimePoll canceled = stored(TimePollDateMode.DATES);
+        polls.cancel(canceled.id(), NOW);
+        UUID newcomer = user("서연");
+        try {
+            assertThat(polls.addMember(poll.id(), TimePollMember.asked(newcomer, TimePollJoinedVia.JOINED_TEAM)))
+                    .isTrue();
+            assertThat(polls.addMember(poll.id(), TimePollMember.asked(newcomer, TimePollJoinedVia.APPLIED)))
+                    .isFalse();
+            polls.answer(poll.id(), member, TimePollAnswer.AVAILABLE, Set.of(slot(OCT_15, 18, 0)), NOW);
+
+            polls.removeMember(poll.id(), member);
+
+            assertThat(polls.membersOf(poll.id()))
+                    .extracting(TimePollMember::userId, TimePollMember::joinedVia)
+                    .containsExactly(
+                            tuple(creator, TimePollJoinedVia.CREATED), tuple(newcomer, TimePollJoinedVia.JOINED_TEAM));
+            assertThat(polls.cellsOf(poll.id())).isEmpty();
+            assertThat(this.<List<TimePoll>>inTransaction(
+                            new TransactionTemplate(transactionManager), () -> polls.lockLiveOfTeam(team)))
+                    .extracting(TimePoll::id)
+                    .containsExactly(poll.id());
+        } finally {
+            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            jdbc.update("DELETE FROM users WHERE id = ?", newcomer);
+        }
+    }
+
+    @Test
+    void listsAnOpenSelectedPollThatTakesApplicationsToOtherMembers() {
+        TimePoll poll = stored(TimePollDateMode.DATES);
+        TimePoll closedOff = stored(TimePollDateMode.DATES);
+        jdbc.update("UPDATE team_time_polls SET audience = 'SELECTED' WHERE id IN (?, ?)", poll.id(), closedOff.id());
+        jdbc.update("UPDATE team_time_polls SET apply_open = false WHERE id = ?", closedOff.id());
+        UUID other = UUID.randomUUID();
+
+        assertThat(polls.ofTeam(team, other, NOW)).extracting(TimePoll::id).containsExactly(poll.id());
+
+        polls.close(poll.id(), TimePollCloseReason.EARLY, NOW);
+
+        assertThat(polls.ofTeam(team, other, NOW)).isEmpty();
+        assertThat(polls.ofTeam(team, member, NOW)).hasSize(2);
+    }
+
+    @Test
     void dropsAPersonsCellsWhenThePersonIsDeleted() {
         TimePoll poll = stored(TimePollDateMode.DATES);
         polls.answer(poll.id(), member, TimePollAnswer.AVAILABLE, Set.of(slot(OCT_15, 18, 0)), NOW);
@@ -304,6 +453,10 @@ class TimePollPersistenceTest {
                 .extracting(TimePollMember::userId)
                 .containsExactly(creator);
         assertThat(polls.cellsOf(poll.id())).isEmpty();
+    }
+
+    private <T> T inTransaction(TransactionTemplate transactions, java.util.function.Supplier<T> work) {
+        return transactions.execute(status -> work.get());
     }
 
     private TimePoll stored(TimePollDateMode mode) {

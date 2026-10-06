@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * @param reminderMinutesBeforeList 정할 때 일정으로 옮기는 미리 알림(일정과 같은 규칙), 작은 차례
  * @param scheduleId 정했으면 만든 일정
  * @param remindedAt 만든 사람이 마지막으로 다시 알린 때(하루 한 번)
+ * @param nudgedAt 마감 뒤 만든 사람에게 "확정해 주세요"를 마지막으로 알린 때(정기 작업, 하루 한 번)
  */
 public record TimePoll(
         UUID id,
@@ -66,6 +67,7 @@ public record TimePoll(
         UUID scheduleId,
         Instant decidedAt,
         Instant remindedAt,
+        Instant nudgedAt,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -130,6 +132,7 @@ public record TimePoll(
                 blankToNull(input.notes()),
                 Schedule.normalizeReminders(input.reminderMinutesBeforeList()),
                 TimePollStatus.OPEN,
+                null,
                 null,
                 null,
                 null,
@@ -244,6 +247,46 @@ public record TimePoll(
         return copy(status, closeReason, closedAt, scheduleId, decidedAt, at, deadlineAt, at);
     }
 
+    /** 첫 후보가 시작해 정하지 않은 채 닫혔다(정기 작업). 닫힌 때는 마감한 때 그대로다. */
+    public TimePoll expired(Instant at) {
+        return copy(TimePollStatus.EXPIRED, closeReason, closedAt, scheduleId, decidedAt, remindedAt, deadlineAt, at);
+    }
+
+    /** 마감 뒤 만든 사람에게 "확정해 주세요"를 알렸다(정기 작업). */
+    public TimePoll nudged(Instant at) {
+        return new TimePoll(
+                id,
+                teamId,
+                createdBy,
+                title,
+                categoryType,
+                audience,
+                applyOpen,
+                unit,
+                dateMode,
+                dates,
+                rangeStart,
+                rangeEnd,
+                windowStart,
+                windowEnd,
+                durationMinutes,
+                durationDays,
+                timezone,
+                deadlineAt,
+                location,
+                notes,
+                reminderMinutesBeforeList,
+                status,
+                closeReason,
+                closedAt,
+                scheduleId,
+                decidedAt,
+                remindedAt,
+                at,
+                createdAt,
+                at);
+    }
+
     /**
      * 마감 시각을 바꾼다(설계 6절 {@code PATCH}) — 지금보다 뒤, 첫 후보 시작보다 앞이어야 한다. 날짜·시간은 바꾸지 않는다.
      *
@@ -356,6 +399,7 @@ public record TimePoll(
                 nextScheduleId,
                 nextDecidedAt,
                 nextRemindedAt,
+                nudgedAt,
                 createdAt,
                 nextUpdatedAt);
     }

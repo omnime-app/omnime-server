@@ -65,6 +65,9 @@ public interface TeamSchedules {
 
         @Override
         public void memberJoined(UUID teamId, UUID userId) {}
+
+        @Override
+        public void archived(UUID teamId) {}
     };
 
     /** 앞으로 일정. 있으면 모임을 삭제할 수 없다. */
@@ -102,11 +105,14 @@ public interface TeamSchedules {
 
     /**
      * 이 사람을 모임 일정에서 떼어 낸다 — 만든 일정은 관리자에게 넘기고, 참여자 없는 앞으로 일정은 지우고, 이 모임 일정의 이
-     * 사람 멤버 줄을 모두 지운다.
+     * 사람 멤버 줄을 모두 지운다. 일정 조율(시간 투표)에서도 빠진다 — 그 사람이 만든 것은 그만둔다.
      */
     void detach(UUID teamId, UUID userId, ScheduleManagers managers);
 
-    /** 삭제 대기 동안 모임 일정을 캘린더에서 뺀다(행은 지우지 않는다 — 되살릴 수 있게). */
+    /**
+     * 삭제 대기 동안 모임 일정을 캘린더에서 뺀다(행은 지우지 않는다 — 되살릴 수 있게). 끝나지 않은 일정 조율(시간 투표)은 그만둔다 —
+     * 되살려도 되살리지 않는다.
+     */
     void hide(UUID teamId);
 
     /** 되살린 모임의 일정을 캘린더에 다시 보인다. */
@@ -116,8 +122,14 @@ public interface TeamSchedules {
     void purge(UUID teamId);
 
     /**
-     * 멤버이 들어왔다 — 멤버 모두의 일정(기념일)에 이 사람을 참여자로 넣는다. 들어오기·가입 신청 받기·자동 받기가 멤버 줄을 넣은 같은
+     * 멤버이 들어왔다 — 멤버 모두의 일정(기념일)에 이 사람을 참여자로 넣고, 멤버 모두에게 묻는 일정 조율(시간 투표)에서 물어본 사람이 된다. 들어오기·가입 신청 받기·자동 받기가 멤버 줄을 넣은 같은
      * 트랜잭션에서 부른다.
      */
     void memberJoined(UUID teamId, UUID userId);
+
+    /**
+     * 모임이 끝났다(보관) — 일정은 그대로 보이고, 끝나지 않은 일정 조율(시간 투표)은 그만둔다. 끝나는 날 작업이 모임을 끝낸 같은
+     * 트랜잭션에서 부른다. 삭제 대기로 가는 갈래는 {@link #hide}가 같은 일을 한다.
+     */
+    void archived(UUID teamId);
 }

@@ -52,6 +52,7 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollRow;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollView;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AnswerTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ApplyTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CancelTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ChangeTimePollDeadline;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CloseTimePoll;
@@ -65,7 +66,7 @@ import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 일정 시간 정하기(화면 말로 "일정 조율") — 만들기·모임별 목록·상세·답하기·지금 마감·마감 시각·다시 알리기·정하기·취소(시간 정하기
+ * 모임 일정 시간 정하기(화면 말로 "일정 조율") — 만들기·모임별 목록·상세·답하기·참여 신청·지금 마감·마감 시각·다시 알리기·정하기·취소(시간 정하기
  * 서버 설계 6절). 내가 고를 투표는 {@code GET
  * /v1/me/team-requests}의 {@code timePolls}로 나간다({@link TeamScheduleController}). 규칙은 {@code domain:schedule}의
  * {@code timepoll} 유스케이스가 정하고 여기서는 받고 그린다.
@@ -78,6 +79,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
 
     private final CreateTimePoll createTimePoll;
     private final AnswerTimePoll answerTimePoll;
+    private final ApplyTimePoll applyTimePoll;
     private final ViewTimePoll viewTimePoll;
     private final ListTeamTimePolls listTeamTimePolls;
     private final CloseTimePoll closeTimePoll;
@@ -125,6 +127,14 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             @Valid @RequestBody TimePollAnswerRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         answerTimePoll.answer(userId, pollId, request.toReply());
+        return detail(userId, pollId);
+    }
+
+    @Override
+    @PostMapping("/v1/time-polls/{pollId}/apply")
+    public TimePollResponse apply(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID pollId) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        applyTimePoll.apply(userId, pollId);
         return detail(userId, pollId);
     }
 
@@ -526,7 +536,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      *
      * @param firstDay 첫 후보 날
      * @param lastDay 마지막 후보 날
-     * @param myAnswer 내 답 상태({@code PENDING}·{@code AVAILABLE}·{@code NONE})
+     * @param myAnswer 내 답 상태({@code PENDING}·{@code AVAILABLE}·{@code NONE}). 물어본 사람이 아니면(신청할 수 있는 투표) null
+     * @param canApply 내가 물어본 사람이 아니고 참여를 신청할 수 있다({@code POST /v1/time-polls/{pollId}/apply})
      * @param answeredCount 고른 사람 수("없어요" 포함)
      * @param memberCount 물어본 사람 수(만든 사람 포함)
      */
@@ -549,6 +560,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             UUID creatorId,
             String creatorName,
             String myAnswer,
+            boolean canApply,
             int answeredCount,
             int memberCount) {
 
@@ -574,7 +586,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                     poll.closeReason() == null ? null : poll.closeReason().name(),
                     poll.createdBy(),
                     row.creatorName(),
-                    row.myAnswer().name(),
+                    row.myAnswer() == null ? null : row.myAnswer().name(),
+                    row.canApply(),
                     row.answeredCount(),
                     row.memberCount());
         }

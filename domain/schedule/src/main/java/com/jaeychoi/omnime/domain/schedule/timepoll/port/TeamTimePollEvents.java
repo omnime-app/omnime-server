@@ -32,6 +32,15 @@ public interface TeamTimePollEvents {
 
         @Override
         public void canceled(TimePoll poll, List<UUID> askedUserIds) {}
+
+        @Override
+        public void deadlinePassed(TimePoll poll) {}
+
+        @Override
+        public void nudged(TimePoll poll, Instant at) {}
+
+        @Override
+        public void expired(TimePoll poll) {}
     };
 
     /** 되는 시간을 물었다 — 물어본 사람마다(만든 사람 포함해 넘긴다, 구현이 뺀다). */
@@ -51,4 +60,13 @@ public interface TeamTimePollEvents {
 
     /** 만든 사람이 그만 모았다 — 물어본 사람 모두(만든 사람 포함해 넘긴다, 구현이 뺀다). */
     void canceled(TimePoll poll, List<UUID> askedUserIds);
+
+    /** 마감 시각이 지나 마감했다 — 만든 사람에게. 고르지 않은 사람에게는 {@link #missed}가 따로 간다. */
+    void deadlinePassed(TimePoll poll);
+
+    /** 마감했는데 아직 정하지 않았다 — 만든 사람에게 하루 한 번. 하루 한 번이라 알린 때가 단위다. */
+    void nudged(TimePoll poll, Instant at);
+
+    /** 첫 후보가 시작할 때까지 정하지 않아 닫았다 — 만든 사람에게. */
+    void expired(TimePoll poll);
 }

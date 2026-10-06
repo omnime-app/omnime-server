@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -51,6 +52,7 @@ import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.InMemoryTimePolls;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollEvents;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AnswerTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ApplyTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CancelTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ChangeTimePollDeadline;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CloseTimePoll;
@@ -81,13 +83,14 @@ class TeamTimePollControllerTest {
     private static final User CREATOR = User.create("민지", SEOUL);
     private static final User AMY = User.create("현우", SEOUL);
     private static final User STRANGER = User.create("남", SEOUL);
+    private static final User BEN = User.create("서연", SEOUL);
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final InMemoryTeamScheduleRecords records = new InMemoryTeamScheduleRecords();
     private final InMemoryTeamDirectory teams = new InMemoryTeamDirectory();
     private final InMemoryTimePolls polls = new InMemoryTimePolls();
-    private final InMemoryUsers users = InMemoryUsers.with(LEADER, CREATOR, AMY, STRANGER);
+    private final InMemoryUsers users = InMemoryUsers.with(LEADER, CREATOR, AMY, STRANGER, BEN);
     private final PeoplePhotos photos = new PeoplePhotos(
             users,
             new GetAssetReadUrl(
@@ -104,6 +107,7 @@ class TeamTimePollControllerTest {
     private final TeamTimePollController controller = new TeamTimePollController(
             new CreateTimePoll(polls, teams, TeamTimePollEvents.NONE, CLOCK),
             new AnswerTimePoll(polls, TeamTimePollEvents.NONE, CLOCK),
+            new ApplyTimePoll(polls, teams),
             new ViewTimePoll(polls, members, teams, conflicts),
             new ListTeamTimePolls(polls, members, teams, CLOCK),
             new CloseTimePoll(polls, TeamTimePollEvents.NONE, CLOCK),
@@ -407,6 +411,65 @@ class TeamTimePollControllerTest {
                 .andExpect(jsonPath("$.items[0].status").value("CANCELED"));
         as(CREATOR)
                 .perform(delete("/v1/time-polls/{pollId}", id))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_CLOSED"));
+    }
+
+    @Test
+    void letsAMemberApplyToASelectedPollWithoutApproval() throws Exception {
+        teams.join(team, BEN.id(), TeamMemberRole.MEMBER);
+        String selected = idOf(create(
+                CREATOR,
+                body("\"PLAIN\"", MY_ANSWER)
+                        .replace(
+                                "\"audience\": \"ALL\"",
+                                "\"audience\": \"SELECTED\", \"targetUserIds\": [\"%s\"]".formatted(AMY.id()))));
+        String toAll = idOf(create(CREATOR, body("\"PLAIN\"", MY_ANSWER)));
+
+        as(BEN).perform(get("/v1/teams/{teamId}/time-polls", team))
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andExpect(jsonPath("$.items[?(@.id == '%s')].canApply".formatted(selected))
+                        .value(true))
+                .andExpect(jsonPath("$.items[?(@.id == '%s')].myAnswer".formatted(selected))
+                        .value(contains(nullValue())))
+                .andExpect(jsonPath("$.items[?(@.id == '%s')].canApply".formatted(toAll))
+                        .value(false));
+        as(BEN).perform(get("/v1/time-polls/{pollId}", selected))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_NOT_FOUND"));
+
+        as(BEN).perform(post("/v1/time-polls/{pollId}/apply", selected))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myAnswer").value("PENDING"))
+                .andExpect(jsonPath("$.memberCount").value(3));
+        as(BEN).perform(post("/v1/time-polls/{pollId}/apply", selected))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberCount").value(3));
+        as(BEN).perform(get("/v1/teams/{teamId}/time-polls", team))
+                .andExpect(jsonPath("$.items[?(@.id == '%s')].myAnswer".formatted(selected))
+                        .value("PENDING"))
+                .andExpect(jsonPath("$.items[?(@.id == '%s')].canApply".formatted(selected))
+                        .value(false));
+
+        as(AMY).perform(post("/v1/time-polls/{pollId}/apply", toAll)).andExpect(status().isOk());
+        as(STRANGER)
+                .perform(post("/v1/time-polls/{pollId}/apply", selected))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_NOT_FOUND"));
+        String closedOff = idOf(create(
+                CREATOR,
+                body("\"PLAIN\"", MY_ANSWER)
+                        .replace(
+                                "\"audience\": \"ALL\"",
+                                "\"audience\": \"SELECTED\", \"applyOpen\": false, \"targetUserIds\": [\"%s\"]"
+                                        .formatted(AMY.id()))));
+        as(BEN).perform(post("/v1/time-polls/{pollId}/apply", closedOff))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_POLL_APPLY_NOT_ALLOWED"));
+        as(CREATOR).perform(post("/v1/time-polls/{pollId}/close", selected));
+        teams.join(team, STRANGER.id(), TeamMemberRole.MEMBER);
+        as(STRANGER)
+                .perform(post("/v1/time-polls/{pollId}/apply", selected))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("TIME_POLL_CLOSED"));
     }

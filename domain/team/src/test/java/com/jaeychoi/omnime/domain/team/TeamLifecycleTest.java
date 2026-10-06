@@ -88,7 +88,9 @@ class TeamLifecycleTest {
         assertThat(archived.purgeAt()).isNull();
         assertThat(world.teams.requests(team)).extracting(r -> r.status()).containsExactly(JoinRequestStatus.DECLINED);
         assertThat(world.events.events()).containsExactly("joinDeclined:" + applicant);
-        assertThat(world.schedules.calls()).as("끝남은 보기만 하는 상태라 일정을 빼지 않는다").isEmpty();
+        assertThat(world.schedules.calls())
+                .as("끝남은 보기만 하는 상태라 일정을 빼지 않고, 끝났다고만 알린다(일정 조율을 그만둔다)")
+                .containsExactly("archived:" + team);
         assertThat(world.lifecycle.endDue(100)).isZero();
     }
 
@@ -288,6 +290,11 @@ class TeamLifecycleTest {
 
         @Override
         public void memberJoined(UUID teamId, UUID userId) {}
+
+        @Override
+        public void archived(UUID teamId) {
+            record("archived", teamId);
+        }
 
         private void record(String what, UUID teamId) {
             calls.add(what + ":" + teamId + ":" + (teams.team(teamId) == null ? "gone" : "present"));

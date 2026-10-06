@@ -45,8 +45,10 @@ class ListTimePollsTest {
                         tuple(toAll.id(), TimePollAnswer.NONE, 2, 4),
                         tuple(onlyAmy.id(), TimePollAnswer.PENDING, 1, 2));
         assertThat(world.list.list(BEN, world.team))
-                .extracting(row -> row.poll().id())
-                .containsExactly(toAll.id());
+                .as("고른 멤버 투표는 신청 받기면 물어보지 않은 멤버에게도 신청할 수 있게 보인다(정함 Q-S1)")
+                .extracting(row -> row.poll().id(), TimePollRow::myAnswer, TimePollRow::canApply)
+                .containsExactlyInAnyOrder(
+                        tuple(toAll.id(), TimePollAnswer.PENDING, false), tuple(onlyAmy.id(), null, true));
         assertThat(world.list.list(BEN, world.team).getFirst().creatorName()).isEqualTo("민지");
         assertThatThrownBy(() -> world.list.list(STRANGER, world.team)).isInstanceOf(TeamUnavailableException.class);
     }
@@ -105,6 +107,7 @@ class ListTimePollsTest {
                 status,
                 null,
                 at,
+                null,
                 null,
                 null,
                 null,
