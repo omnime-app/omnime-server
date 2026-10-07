@@ -185,14 +185,42 @@ esac
 # ---------------------------------------------------------------------------
 # 5. ops agent
 #
-# 자체 Prometheus를 세우지 않는다. 이 램에서 가장 비싼 손님이고, Cloud Monitoring 무료 티어가
-# 이 규모에는 충분하다.
+# 자체 Prometheus를 세우지 않는다. 이 램에서 가장 비싼 손님이다.
+#
+# **기본 설정은 무료 티어를 넘는다.** 1분마다, 프로세스마다 지표를 보내 VM 4대에서 Cloud Monitoring이
+# 30일 ₩76,698로 Compute Engine보다 비쌌다(2026-10). 프로세스 지표를 빼고 10분 간격으로 줄인다 —
+# 메모리·스왑·디스크는 남긴다. 앱 서버가 스왑 때문에 멈춘 것을 이 지표로 찾았다.
 # ---------------------------------------------------------------------------
 if ! systemctl is-active --quiet google-cloud-ops-agent; then
   log "installing ops agent"
   curl -sSO https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh
   bash add-google-cloud-ops-agent-repo.sh --also-install || log "ops agent install failed (non-fatal)"
   rm -f add-google-cloud-ops-agent-repo.sh
+fi
+
+ops_config=/etc/google-cloud-ops-agent/config.yaml
+ops_wanted="$(cat <<'YAML'
+metrics:
+  receivers:
+    hostmetrics:
+      type: hostmetrics
+      collection_interval: 600s
+  processors:
+    metrics_filter:
+      type: exclude_metrics
+      metrics_pattern:
+      - agent.googleapis.com/processes/*
+  service:
+    pipelines:
+      default_pipeline:
+        receivers: [hostmetrics]
+        processors: [metrics_filter]
+YAML
+)"
+if [ -d "$(dirname "$ops_config")" ] && [ "$(cat "$ops_config" 2>/dev/null)" != "$ops_wanted" ]; then
+  printf '%s\n' "$ops_wanted" >"$ops_config"
+  systemctl restart google-cloud-ops-agent || log "ops agent restart failed (non-fatal)"
+  log "wrote ops agent config"
 fi
 
 # ---------------------------------------------------------------------------
