@@ -96,15 +96,19 @@ class TeamHiddenBoundaryE2ETest extends BlockBoundaryE2ESupport {
         joined(member, hidden);
         team(owner, "둘째 모임");
         team(owner, "셋째 모임");
+        team(owner, "넷째 모임");
+        team(owner, "다섯째 모임");
         JsonNode memberTwo = team(member, "멤버의 둘째");
         JsonNode memberThree = team(member, "멤버의 셋째");
-        ResponseEntity<String> full =
-                post("/v1/teams", as(owner), "{\"name\": \"넷째 모임\", \"color\": \"#FF8A00\", \"joinPolicy\": \"AUTO\"}");
-        assertThat(full.getStatusCode()).as("숨기기 전에는 셋이 다 찼다").isEqualTo(HttpStatus.PAYMENT_REQUIRED);
+        team(member, "멤버의 넷째");
+        team(member, "멤버의 다섯째");
+        ResponseEntity<String> full = post(
+                "/v1/teams", as(owner), "{\"name\": \"여섯째 모임\", \"color\": \"#FF8A00\", \"joinPolicy\": \"AUTO\"}");
+        assertThat(full.getStatusCode()).as("숨기기 전에는 다섯이 다 찼다").isEqualTo(HttpStatus.PAYMENT_REQUIRED);
 
         hide(operator, hidden);
 
-        team(owner, "숨긴 뒤 넷째 모임");
+        team(owner, "숨긴 뒤 여섯째 모임");
         JsonNode fresh = team(person("다른 모임장"), "새로 들어갈 모임");
         joined(member, fresh);
         assertThat(memberTwo).isNotNull();
