@@ -5,9 +5,8 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
-
-import lombok.RequiredArgsConstructor;
 
 /**
  * 링크로 일정에 들어온다.
@@ -21,12 +20,24 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>링크의 가릴 칸은 이때 멤버에게 옮겨 적는다. 소유자가 나중에 링크를 고치거나 지워도 이 사람에게 가린 것은 그대로다.
  */
-@RequiredArgsConstructor
 public class AcceptShareLink {
 
     private final ShareLinks links;
     private final SharingAllowances allowances;
+    private final BlockedPeople blocked;
     private final Clock clock;
+
+    public AcceptShareLink(ShareLinks links, SharingAllowances allowances, Clock clock) {
+        this(links, allowances, BlockedPeople.NONE, clock);
+    }
+
+    /** 일정 주인과 차단 관계인 사람에게 링크는 지운 일정의 링크와 같다(L4) — 이미 함께하는 사람이면 그대로다. */
+    public AcceptShareLink(ShareLinks links, SharingAllowances allowances, BlockedPeople blocked, Clock clock) {
+        this.links = links;
+        this.allowances = allowances;
+        this.blocked = blocked;
+        this.clock = clock;
+    }
 
     /**
      * @throws ShareLinkNotFoundException 그런 링크가 없다(일정이 지워졌을 때도)
@@ -47,6 +58,9 @@ public class AcceptShareLink {
                     Optional<ScheduleRole> already = locked.memberRoleOf(userId);
                     if (already.isPresent()) {
                         return new AcceptedShareLink(locked.scheduleId(), false, already.get());
+                    }
+                    if (blocked.between(userId, locked.ownerId())) {
+                        throw new ShareLinkNotFoundException();
                     }
                     int seats = allowances.of(locked.ownerId()).membersPerSchedule();
                     if (locked.memberCount() >= seats) {

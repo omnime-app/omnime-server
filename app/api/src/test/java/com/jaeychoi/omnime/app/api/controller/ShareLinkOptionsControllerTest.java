@@ -148,7 +148,8 @@ class ShareLinkOptionsControllerTest {
             TeamScheduleBadges.none(),
             NoPeoplePhotos.create(),
             CLOCK,
-            TestGuards.allowing());
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final Schedule weekly = weeklyWithStepsAndAMovedPlace();
 

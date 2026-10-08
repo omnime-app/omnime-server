@@ -266,6 +266,159 @@ OPERATOR 이상. 곧바로 적용된다 — 앱은 켤 때와 앞으로 돌아�
 
 응답 204: 쿠키를 걷었다
 
+## GET /admin/v1/banned-words
+금칙어 목록
+인증: 필요 (Bearer)
+
+살아 있는(빼지 않은) 금칙어를 최근에 넣은 차례로. q는 낱말의 부분 일치(서버가 같은 정리를 거쳐 찾는다),
+category는 PROFANITY·SEXUAL·HATE·SPAM·OTHER 중 하나. page는 0부터, size는 기본 20·최대 50.
+word는 정리한 모양(글자·숫자만, 소문자)이다 — 모임 이름·설명, 닉네임, 모임 일정·일정 조율·공유 일정
+제목을 같은 정리를 거쳐 부분 일치로 막는다. 기본 낱말(createdBy가 비어 있음)은 마이그레이션이 심었다.
+VIEWER 이상.
+
+파라미터:
+- `q` (query, 선택): string
+- `category` (query, 선택): string
+- `page` (query, 선택): integer(int32)
+- `size` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "category": "...",
+      "createdAt": "...",
+      "createdBy": "...",
+      "id": "...",
+      "word": "..."
+    }
+  ],
+  "page": "integer(int32)",
+  "size": "integer(int32)",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (모르는 category거나 page·size가 틀림):
+```json
+{
+  "content": [
+    {
+      "category": "...",
+      "createdAt": "...",
+      "createdBy": "...",
+      "id": "...",
+      "word": "..."
+    }
+  ],
+  "page": "integer(int32)",
+  "size": "integer(int32)",
+  "totalElements": "integer(int64)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "content": [
+    {
+      "category": "...",
+      "createdAt": "...",
+      "createdBy": "...",
+      "id": "...",
+      "word": "..."
+    }
+  ],
+  "page": "integer(int32)",
+  "size": "integer(int32)",
+  "totalElements": "integer(int64)"
+}
+```
+
+## POST /admin/v1/banned-words
+금칙어 넣기(하나 또는 여럿)
+인증: 필요 (Bearer)
+
+words 1~200개, 낱말은 50자까지. 서버가 정리한 모양으로 넣고, 이미 살아 있는 낱말(같은 요청 안의 중복
+포함)은 그대로 두고 skipped에 싣는다. 뺐던 낱말은 같은 줄을 되살린다. 하나라도 틀리면 아무것도 넣지
+않는다. 이 서버는 곧바로, 다른 서버는 5분 안에 새 낱말로 막는다. OPERATOR 이상, 감사 로그(ADD_BANNED_WORDS).
+
+요청 본문:
+```json
+{
+  "words": [
+    {
+      "category": "...",
+      "word": "..."
+    }
+  ]
+}
+```
+
+응답 201 (넣음 — added(넣거나 되살린 줄)와 skipped(그대로 둔 낱말)):
+```json
+{
+  "added": [
+    {
+      "category": "...",
+      "createdAt": "...",
+      "createdBy": "...",
+      "id": "...",
+      "word": "..."
+    }
+  ],
+  "skipped": [
+    "string"
+  ]
+}
+```
+응답 400 (비었거나, 200개를 넘거나, 50자를 넘거나, 글자가 없거나, 모르는 category):
+```json
+{
+  "added": [
+    {
+      "category": "...",
+      "createdAt": "...",
+      "createdBy": "...",
+      "id": "...",
+      "word": "..."
+    }
+  ],
+  "skipped": [
+    "string"
+  ]
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람(VIEWER는 넣을 수 없다)):
+```json
+{
+  "added": [
+    {
+      "category": "...",
+      "createdAt": "...",
+      "createdBy": "...",
+      "id": "...",
+      "word": "..."
+    }
+  ],
+  "skipped": [
+    "string"
+  ]
+}
+```
+
+## DELETE /admin/v1/banned-words/{id}
+금칙어 빼기
+인증: 필요 (Bearer)
+
+줄은 남기고 뺀 때만 적는다 — 다시 넣으면 같은 줄이 살아난다. OPERATOR 이상, 감사 로그(REMOVE_BANNED_WORD).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 뺌
+응답 403: 정지된 계정이거나 등급이 모자람
+응답 404: 그런 낱말이 없거나 이미 뺐다
+
 ## GET /admin/v1/behavior/features
 사용 행동 › 기능 선택
 인증: 필요 (Bearer)
@@ -3016,6 +3169,12 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
     "string"
   ],
   "pushEnabled": "boolean",
+  "suspension": {
+    "active": "boolean",
+    "reason": "string",
+    "suspendedAt": "string(date-time)",
+    "suspendedUntil": "string(date-time)"
+  },
   "timezone": "string",
   "usage": {
     "lastResetAt": "string(date-time)",
@@ -3063,6 +3222,12 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
     "string"
   ],
   "pushEnabled": "boolean",
+  "suspension": {
+    "active": "boolean",
+    "reason": "string",
+    "suspendedAt": "string(date-time)",
+    "suspendedUntil": "string(date-time)"
+  },
   "timezone": "string",
   "usage": {
     "lastResetAt": "string(date-time)",
@@ -3110,6 +3275,12 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
     "string"
   ],
   "pushEnabled": "boolean",
+  "suspension": {
+    "active": "boolean",
+    "reason": "string",
+    "suspendedAt": "string(date-time)",
+    "suspendedUntil": "string(date-time)"
+  },
   "timezone": "string",
   "usage": {
     "lastResetAt": "string(date-time)",
@@ -3608,6 +3779,74 @@ cursor는 앞 페이지의 nextCursor이고 읽을 수 없으면 첫 페이지�
   ]
 }
 ```
+
+## PUT /admin/v1/users/{id}/suspension
+사용자 정지
+인증: 필요 (Bearer)
+
+정지를 건다(이미 걸려 있으면 새 값으로 갈아 끼운다). until을 비우면 운영자가 풀 때까지다. reason은 필수(500자까지)이고
+사용자에게 보이지 않는다. 정지된 사람의 모든 요청(/v1/)은 403 ACCOUNT_SUSPENDED이고(탈퇴·로그아웃·문의만 열려 있다)
+푸시도 가지 않는다. 쓴 글·일정은 지우지 않는다. 응답은 지금의 정지. OPERATOR 이상, 감사 로그(SUSPEND_USER).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "reason": "string",
+  "until": "string(date-time)"
+}
+```
+
+응답 200 (정지함):
+```json
+{
+  "active": "boolean",
+  "reason": "string",
+  "suspendedAt": "string(date-time)",
+  "suspendedUntil": "string(date-time)"
+}
+```
+응답 400 (까닭이 비었거나 길거나, until이 지금보다 앞이다(SUSPENSION_INVALID)):
+```json
+{
+  "active": "boolean",
+  "reason": "string",
+  "suspendedAt": "string(date-time)",
+  "suspendedUntil": "string(date-time)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "active": "boolean",
+  "reason": "string",
+  "suspendedAt": "string(date-time)",
+  "suspendedUntil": "string(date-time)"
+}
+```
+응답 404 (없거나 탈퇴한 회원):
+```json
+{
+  "active": "boolean",
+  "reason": "string",
+  "suspendedAt": "string(date-time)",
+  "suspendedUntil": "string(date-time)"
+}
+```
+
+## DELETE /admin/v1/users/{id}/suspension
+사용자 정지 풀기
+인증: 필요 (Bearer)
+
+걸려 있지 않아도 204다. 실제로 풀었을 때만 감사 로그(UNSUSPEND_USER)를 남긴다. OPERATOR 이상.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 풀었거나 이미 풀려 있다
+응답 403: 정지된 계정이거나 등급이 모자람
 
 ## POST /admin/v1/users/{id}/usage/reset
 회원 이번 달 사용량 초기화
@@ -5728,6 +5967,237 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
 }
 ```
 
+## GET /v1/me/blocks
+차단한 사용자 목록
+인증: 필요 (Bearer)
+
+설정 › 차단한 사용자. 내가 차단한 사람만, 최근에 차단한 차례다. 나를 차단한 사람은 알려 주지 않는다.
+비어 있으면 앱은 "차단한 사용자가 없어요"를 보인다.
+
+응답 200 (조회 성공):
+```json
+{
+  "items": [
+    {
+      "blockedAt": "...",
+      "nickname": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/me/blocks
+차단하기
+인증: 필요 (Bearer)
+
+한 번에(한 트랜잭션): 차단을 적고, 고른 것만 정리하고(내보내기·나가기·참석 취소·빼기), 묻지 않는 정리를 한다 — 둘
+사이의 기다리는 가입 신청(M4, 양쪽), 모임 일정 참여 요청·신청(S1′·S2′), 둘 중 누가 만든 진행 중 일정 조율의 서로의
+응답(T1·T2). 고른 id는 모두 시트에 있던 것이어야 한다(하나라도 밖이면 아무것도 하지 않고 400). 고르지 않은 확정
+일정은 그대로 남고 둘에게 보이며 서로 이름만 빠진다. 상대에게는 어떤 알림도 가지 않는다. 내가 모임장인 모임에서
+나가기는 고를 수 없다(모임장은 멤버가 남아 있으면 나갈 수 없다) — 내가 만든 일정은 가장 먼저 참여한 사람에게 저절로
+넘어간다. 이미 차단한 사람이면 차단 시각은 그대로 두고 고른 정리만 한다.
+
+요청 본문:
+```json
+{
+  "cancelAttendanceEventIds": [
+    "string(uuid)"
+  ],
+  "kickFromTeamIds": [
+    "string(uuid)"
+  ],
+  "leaveTeamIds": [
+    "string(uuid)"
+  ],
+  "removeFromEventIds": [
+    "string(uuid)"
+  ],
+  "userId": "string(uuid)"
+}
+```
+
+응답 201 (차단함):
+```json
+{
+  "blockedAt": "string(date-time)",
+  "nickname": "string",
+  "photoUrl": "string",
+  "userId": "string(uuid)"
+}
+```
+응답 400 (나 자신(BLOCK_SELF)이거나 시트에 없던 것을 골랐다(BLOCK_CHOICE_INVALID)):
+```json
+{
+  "blockedAt": "string(date-time)",
+  "nickname": "string",
+  "photoUrl": "string",
+  "userId": "string(uuid)"
+}
+```
+응답 404 (없거나 탈퇴한 사람(USER_NOT_FOUND)):
+```json
+{
+  "blockedAt": "string(date-time)",
+  "nickname": "string",
+  "photoUrl": "string",
+  "userId": "string(uuid)"
+}
+```
+
+## GET /v1/me/blocks/preview
+차단 확인 시트
+인증: 필요 (Bearer)
+
+차단하기 전에 보여 줄 것. 바꾸지 않는다. teamsToKickFrom(내가 모임장·상대가 멤버, M1), teamsToLeave(상대가 모임장·
+내가 멤버, M2), theirEvents(상대가 만들고 내가 참석 확정한 앞으로의 일정 — 고르면 참석 취소, S1), myEvents(내가
+만들고 상대가 참석 확정한 앞으로의 일정 — 고르면 상대를 뺌, S2). 일정은 모임 일정과 공유 일정을 같은 규칙으로
+싣는다(S7). "앞으로"는 아직 시작하지 않은 것이고 반복은 한 줄(remainingCount = 남은 회차, 끝없으면 null)이다.
+확정 전인 것(참여 요청·신청 대기, 진행 중 일정 조율)은 싣지 않는다 — 차단하면 묻지 않고 빠진다. 다음 회차가 이른 차례.
+
+파라미터:
+- `userId` (query, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "myEvents": [
+    {
+      "allDay": "...",
+      "nextStartAt": "...",
+      "recurring": "...",
+      "remainingCount": "...",
+      "scheduleId": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
+  "nickname": "string",
+  "photoUrl": "string",
+  "teamsToKickFrom": [
+    {
+      "name": "...",
+      "teamId": "..."
+    }
+  ],
+  "teamsToLeave": [
+    {
+      "name": "...",
+      "teamId": "..."
+    }
+  ],
+  "theirEvents": [
+    {
+      "allDay": "...",
+      "nextStartAt": "...",
+      "recurring": "...",
+      "remainingCount": "...",
+      "scheduleId": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
+  "userId": "string(uuid)"
+}
+```
+응답 400 (나 자신이다(BLOCK_SELF)):
+```json
+{
+  "myEvents": [
+    {
+      "allDay": "...",
+      "nextStartAt": "...",
+      "recurring": "...",
+      "remainingCount": "...",
+      "scheduleId": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
+  "nickname": "string",
+  "photoUrl": "string",
+  "teamsToKickFrom": [
+    {
+      "name": "...",
+      "teamId": "..."
+    }
+  ],
+  "teamsToLeave": [
+    {
+      "name": "...",
+      "teamId": "..."
+    }
+  ],
+  "theirEvents": [
+    {
+      "allDay": "...",
+      "nextStartAt": "...",
+      "recurring": "...",
+      "remainingCount": "...",
+      "scheduleId": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
+  "userId": "string(uuid)"
+}
+```
+응답 404 (없거나 탈퇴한 사람(USER_NOT_FOUND)):
+```json
+{
+  "myEvents": [
+    {
+      "allDay": "...",
+      "nextStartAt": "...",
+      "recurring": "...",
+      "remainingCount": "...",
+      "scheduleId": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
+  "nickname": "string",
+  "photoUrl": "string",
+  "teamsToKickFrom": [
+    {
+      "name": "...",
+      "teamId": "..."
+    }
+  ],
+  "teamsToLeave": [
+    {
+      "name": "...",
+      "teamId": "..."
+    }
+  ],
+  "theirEvents": [
+    {
+      "allDay": "...",
+      "nextStartAt": "...",
+      "recurring": "...",
+      "remainingCount": "...",
+      "scheduleId": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
+  "userId": "string(uuid)"
+}
+```
+
+## DELETE /v1/me/blocks/{userId}
+차단 풀기
+인증: 필요 (Bearer)
+
+앞으로의 일정·조율이 다시 서로 보인다. 차단할 때 빠졌던 참석·응답·신청·멤버 자격·공유는 되돌리지 않는다(U1).
+상대에게 알리지 않는다(U2). 차단하지 않은 사람이어도 204다.
+
+파라미터:
+- `userId` (path, 필수): string(uuid)
+
+응답 204: 풀었거나 원래 차단하지 않았다
+
 ## GET /v1/me/consents
 동의 이력 조회
 인증: 필요 (Bearer)
@@ -6066,6 +6536,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
       "liveLinkCount": "...",
       "memberCount": "...",
       "myRole": "...",
+      "ownerBlocked": "...",
       "ownerName": "...",
       "recurrence": "...",
       "recurrenceWeekdays": "...",
@@ -6088,6 +6559,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
       "liveLinkCount": "...",
       "memberCount": "...",
       "myRole": "...",
+      "ownerBlocked": "...",
       "ownerName": "...",
       "recurrence": "...",
       "recurrenceWeekdays": "...",
@@ -8580,6 +9052,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
   "interpretationId": "string(uuid)",
   "lastEdit": {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "byMe": "boolean",
     "name": "string",
     "photoUrl": "string"
@@ -8613,6 +9086,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
     "ownerName": "string",
     "role": "string",
     "together": "..."
@@ -8685,6 +9159,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
   "interpretationId": "string(uuid)",
   "lastEdit": {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "byMe": "boolean",
     "name": "string",
     "photoUrl": "string"
@@ -8718,6 +9193,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
     "ownerName": "string",
     "role": "string",
     "together": "..."
@@ -9217,6 +9693,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "lastEdit": {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "byMe": "boolean",
     "name": "string",
     "photoUrl": "string"
@@ -9250,6 +9727,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
     "ownerName": "string",
     "role": "string",
     "together": "..."
@@ -9322,6 +9800,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "lastEdit": {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "byMe": "boolean",
     "name": "string",
     "photoUrl": "string"
@@ -9355,6 +9834,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
     "ownerName": "string",
     "role": "string",
     "together": "..."
@@ -9471,6 +9951,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "lastEdit": {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "byMe": "boolean",
     "name": "string",
     "photoUrl": "string"
@@ -9504,6 +9985,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
     "ownerName": "string",
     "role": "string",
     "together": "..."
@@ -9576,6 +10058,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "lastEdit": {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "byMe": "boolean",
     "name": "string",
     "photoUrl": "string"
@@ -9609,6 +10092,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
     "ownerName": "string",
     "role": "string",
     "together": "..."
@@ -9681,6 +10165,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "lastEdit": {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "byMe": "boolean",
     "name": "string",
     "photoUrl": "string"
@@ -9714,6 +10199,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
     "ownerName": "string",
     "role": "string",
     "together": "..."
@@ -9786,6 +10272,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "lastEdit": {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "byMe": "boolean",
     "name": "string",
     "photoUrl": "string"
@@ -9819,6 +10306,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
     "ownerName": "string",
     "role": "string",
     "together": "..."
@@ -9891,6 +10379,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "lastEdit": {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "byMe": "boolean",
     "name": "string",
     "photoUrl": "string"
@@ -9924,6 +10413,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
     "ownerName": "string",
     "role": "string",
     "together": "..."
@@ -11646,6 +12136,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "myRole": "string",
   "people": [
     {
+      "blocked": "...",
       "joinedAt": "...",
       "joinedViaLabel": "...",
       "me": "...",
@@ -11689,6 +12180,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "myRole": "string",
   "people": [
     {
+      "blocked": "...",
       "joinedAt": "...",
       "joinedViaLabel": "...",
       "me": "...",
@@ -11867,6 +12359,7 @@ answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DEC
 [
   {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "name": "string",
     "photoUrl": "string",
     "userId": "string(uuid)"
@@ -11878,6 +12371,7 @@ answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DEC
 [
   {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "name": "string",
     "photoUrl": "string",
     "userId": "string(uuid)"
@@ -11889,6 +12383,7 @@ answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DEC
 [
   {
     "at": "string(date-time)",
+    "blocked": "boolean",
     "name": "string",
     "photoUrl": "string",
     "userId": "string(uuid)"
@@ -12162,6 +12657,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "declined": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12170,6 +12666,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "noResponse": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12178,6 +12675,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "participants": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12186,6 +12684,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "pending": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12199,6 +12698,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "declined": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12207,6 +12707,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "noResponse": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12215,6 +12716,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "participants": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12223,6 +12725,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "pending": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12236,6 +12739,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "declined": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12244,6 +12748,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "noResponse": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12252,6 +12757,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "participants": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -12260,6 +12766,7 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   "pending": [
     {
       "at": "...",
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -13622,6 +14129,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 ```json
 [
   {
+    "blocked": "boolean",
     "isMe": "boolean",
     "joinedAt": "string(date-time)",
     "name": "string",
@@ -13635,6 +14143,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 ```json
 [
   {
+    "blocked": "boolean",
     "isMe": "boolean",
     "joinedAt": "string(date-time)",
     "name": "string",
@@ -14547,6 +15056,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -14561,6 +15071,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -14593,6 +15104,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -14607,6 +15119,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -14639,6 +15152,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -14653,6 +15167,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -14685,6 +15200,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -14699,6 +15215,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -14731,6 +15248,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -14745,6 +15263,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -14804,6 +15323,7 @@ AI가 찾은 일정
       "anniversarySinceYear": "...",
       "categoryType": "...",
       "conflicts": "...",
+      "creatorBlocked": "...",
       "creatorId": "...",
       "creatorName": "...",
       "dismissed": "...",
@@ -14839,6 +15359,7 @@ AI가 찾은 일정
       "anniversarySinceYear": "...",
       "categoryType": "...",
       "conflicts": "...",
+      "creatorBlocked": "...",
       "creatorId": "...",
       "creatorName": "...",
       "dismissed": "...",
@@ -14874,6 +15395,7 @@ AI가 찾은 일정
       "anniversarySinceYear": "...",
       "categoryType": "...",
       "conflicts": "...",
+      "creatorBlocked": "...",
       "creatorId": "...",
       "creatorName": "...",
       "dismissed": "...",
@@ -14960,6 +15482,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -14974,6 +15497,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15006,6 +15530,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -15020,6 +15545,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15052,6 +15578,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -15066,6 +15593,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15098,6 +15626,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -15112,6 +15641,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15144,6 +15674,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -15158,6 +15689,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15190,6 +15722,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -15204,6 +15737,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15236,6 +15770,7 @@ AI가 찾은 일정
     "count": "integer(int32)",
     "first": "..."
   },
+  "creatorBlocked": "boolean",
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "dismissed": "boolean",
@@ -15250,6 +15785,7 @@ AI가 찾은 일정
   "participantCount": "integer(int32)",
   "participantPreview": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15446,6 +15982,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15473,6 +16010,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15543,6 +16081,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15570,6 +16109,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15640,6 +16180,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15667,6 +16208,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15737,6 +16279,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15764,6 +16307,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15834,6 +16378,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15861,6 +16406,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15931,6 +16477,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -15958,6 +16505,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16080,6 +16628,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16107,6 +16656,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16177,6 +16727,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16204,6 +16755,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16291,6 +16843,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16318,6 +16871,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16388,6 +16942,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16415,6 +16970,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16485,6 +17041,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16512,6 +17069,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16582,6 +17140,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16609,6 +17168,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16679,6 +17239,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16706,6 +17267,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16813,6 +17375,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16840,6 +17403,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16910,6 +17474,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -16937,6 +17502,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17007,6 +17573,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17034,6 +17601,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17104,6 +17672,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17131,6 +17700,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17211,6 +17781,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17238,6 +17809,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17308,6 +17880,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17335,6 +17908,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17405,6 +17979,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17432,6 +18007,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17512,6 +18088,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17539,6 +18116,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17609,6 +18187,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17636,6 +18215,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17706,6 +18286,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17733,6 +18314,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17803,6 +18385,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17830,6 +18413,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17918,6 +18502,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -17945,6 +18530,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18015,6 +18601,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18042,6 +18629,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18112,6 +18700,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18139,6 +18728,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18209,6 +18799,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18236,6 +18827,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18306,6 +18898,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18333,6 +18926,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18403,6 +18997,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18430,6 +19025,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18510,6 +19106,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18537,6 +19134,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18607,6 +19205,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18634,6 +19233,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18704,6 +19304,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18731,6 +19332,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18801,6 +19403,7 @@ AI가 찾은 일정
   "notes": "string",
   "pending": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."
@@ -18828,6 +19431,7 @@ AI가 찾은 일정
   "status": "string",
   "targets": [
     {
+      "blocked": "...",
       "name": "...",
       "photoUrl": "...",
       "userId": "..."

@@ -3,8 +3,6 @@ package com.jaeychoi.omnime.domain.notification;
 import java.time.Clock;
 import java.util.UUID;
 
-import lombok.RequiredArgsConstructor;
-
 /**
  * 푸시를 보내는 유일한 입구.
  *
@@ -33,14 +31,58 @@ import lombok.RequiredArgsConstructor;
  * 아닌지가 모호한 경우가 아니라 보내지 못한 것이 분명한 경우다. 그래도 남는 창은 있다 — 제공자에게
  * 닿은 뒤에 응답을 받다 죽으면 다음 시도가 한 번 더 보낸다. 그 창의 크기를 "영영 못 받음"과 맞바꾼다.
  */
-@RequiredArgsConstructor
 public class SendPushNotification {
 
     private final ActiveUserChecker users;
     private final PushRecipientPolicy recipients;
     private final PushDeliveryLedger deliveries;
     private final PushGateway push;
+    private final PushSenderBlocks blocks;
     private final Clock clock;
+
+    public SendPushNotification(
+            ActiveUserChecker users,
+            PushRecipientPolicy recipients,
+            PushDeliveryLedger deliveries,
+            PushGateway push,
+            Clock clock) {
+        this(users, recipients, deliveries, push, PushSenderBlocks.NONE, clock);
+    }
+
+    public SendPushNotification(
+            ActiveUserChecker users,
+            PushRecipientPolicy recipients,
+            PushDeliveryLedger deliveries,
+            PushGateway push,
+            PushSenderBlocks blocks,
+            Clock clock) {
+        this.users = users;
+        this.recipients = recipients;
+        this.deliveries = deliveries;
+        this.push = push;
+        this.blocks = blocks;
+        this.clock = clock;
+    }
+
+    /**
+     * 다른 사람의 행동 때문에 생긴 알림 — 참석했어요·신청했어요·참여를 요청했어요·재촉. <b>둘이 차단 관계면 보내지 않는다</b>(N1) — 어느 쪽이
+     * 차단했든. 모임 전체에 가는 알림(모임 삭제·곧 종료·제3자가 정한 조율)은 {@link #send}로 보낸다(N2).
+     *
+     * <p>판정은 보내는 순간에 한다 — 커밋 뒤에 보내는 알림은 같은 트랜잭션에서 막 생긴 차단까지 본다.
+     *
+     * @param actor 알림을 일으킨 사람
+     */
+    public PushSendOutcome sendFrom(
+            UUID actor,
+            UUID userId,
+            NotificationCategory category,
+            NotificationKey deliveryKey,
+            PushNotification notification) {
+        if (actor != null && !actor.equals(userId) && blocks.between(actor, userId)) {
+            return PushSendOutcome.SKIPPED;
+        }
+        return send(userId, category, deliveryKey, notification);
+    }
 
     /** 대부분의 트리거는 돌려주는 값을 보지 않는다. 몇 명에게 닿았는지를 세어야 하는 발송만 읽는다. */
     public PushSendOutcome send(

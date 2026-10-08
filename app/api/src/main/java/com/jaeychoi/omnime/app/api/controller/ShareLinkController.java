@@ -69,6 +69,7 @@ public class ShareLinkController implements ShareLinkApiSpec {
     private final SharingProperties sharing;
     private final PeoplePhotos photos;
     private final VisibleTextGuard guard;
+    private final BlockLenses lenses;
 
     @Override
     @PostMapping("/v1/schedules/{id}/share-links")
@@ -109,7 +110,8 @@ public class ShareLinkController implements ShareLinkApiSpec {
                 userId,
                 found,
                 sharing,
-                photos.of(found.people().stream().map(SharedMember::userId).toList()));
+                photos.of(found.people().stream().map(SharedMember::userId).toList()),
+                lenses.of(userId));
     }
 
     @Override
@@ -256,12 +258,16 @@ public class ShareLinkController implements ShareLinkApiSpec {
             String myRole, List<PersonResponse> people, List<ShareLinkResponse> links, LimitsResponse limits) {
 
         static ScheduleSharingResponse from(
-                UUID userId, ScheduleSharing found, SharingProperties sharing, Map<UUID, String> photos) {
+                UUID userId,
+                ScheduleSharing found,
+                SharingProperties sharing,
+                Map<UUID, String> photos,
+                PeopleLens lens) {
             boolean owner = found.access().isOwner();
             return new ScheduleSharingResponse(
                     found.access().role().name(),
                     found.people().stream()
-                            .map(person -> PersonResponse.from(person, userId, photos))
+                            .map(person -> PersonResponse.from(person, userId, photos, lens))
                             .toList(),
                     owner
                             ? found.links().stream()
@@ -273,12 +279,13 @@ public class ShareLinkController implements ShareLinkApiSpec {
     }
 
     /**
-     * @param name 닉네임 그대로. 익명화된 사람이면 비어 있다
-     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param name 닉네임 그대로. 익명화된 사람이거나 차단 관계인 사람이면 비어 있다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴했거나 차단 관계인 사람이면 비어 있다
      * @param joinedAt 들어온 시각. 소유자는 비어 있다
      * @param me 나인가
      * @param joinedViaLabel 들어온 링크의 이름("하객 단톡으로 들어옴"). 소유자가 볼 때만 있고, 이름 없는 링크였거나 그 링크가
      *     지워졌으면 비어 있다
+     * @param blocked 내가 차단한 사람이다(S7·S3) — 줄은 남고 이름·사진만 없다. 나를 차단한 사람은 거짓이고 이름·사진만 없다
      */
     public record PersonResponse(
             UUID userId,
@@ -287,18 +294,20 @@ public class ShareLinkController implements ShareLinkApiSpec {
             String role,
             OffsetDateTime joinedAt,
             boolean me,
-            String joinedViaLabel) {
+            String joinedViaLabel,
+            boolean blocked) {
 
-        static PersonResponse from(SharedMember person, UUID userId, Map<UUID, String> photos) {
+        static PersonResponse from(SharedMember person, UUID userId, Map<UUID, String> photos, PeopleLens lens) {
             String photoUrl = PeoplePhotos.urlOf(photos, person.userId());
             return new PersonResponse(
                     person.userId(),
-                    person.nickname(),
-                    photoUrl,
+                    lens.name(person.userId(), person.nickname()),
+                    lens.photo(person.userId(), photoUrl),
                     person.role().name(),
                     person.joinedAt() == null ? null : utc(person.joinedAt()),
                     person.userId().equals(userId),
-                    person.joinedViaLabel());
+                    person.joinedViaLabel(),
+                    lens.blocked(person.userId()));
         }
     }
 

@@ -99,7 +99,8 @@ class ScheduleOccurrencesControllerTest {
             TeamScheduleBadges.none(),
             NoPeoplePhotos.create(),
             Clock.fixed(NOW, ZoneOffset.UTC),
-            TestGuards.allowing());
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER.id(), NOW))

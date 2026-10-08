@@ -111,6 +111,8 @@ import com.jaeychoi.omnime.domain.memo.InvalidMemoCursorException;
 import com.jaeychoi.omnime.domain.memo.MemoAlreadySentException;
 import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
 import com.jaeychoi.omnime.domain.memo.TooManyMemosException;
+import com.jaeychoi.omnime.domain.moderation.block.BlockTargetNotFoundException;
+import com.jaeychoi.omnime.domain.moderation.block.InvalidBlockException;
 import com.jaeychoi.omnime.domain.moderation.word.ContentNotAllowedException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
@@ -186,6 +188,7 @@ import com.jaeychoi.omnime.domain.team.invite.TeamInviteCodeAttemptsException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteDeniedException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteGoneException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteNotFoundException;
+import com.jaeychoi.omnime.domain.team.invite.TeamOwnerBlockedException;
 import com.jaeychoi.omnime.domain.team.join.TeamFullException;
 import com.jaeychoi.omnime.domain.team.join.TeamJoinRequestDecidedException;
 import com.jaeychoi.omnime.domain.team.join.TeamJoinRequestNotFoundException;
@@ -1642,6 +1645,25 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidSuspensionException.class)
     ResponseEntity<ErrorResponse> handleInvalidSuspension(InvalidSuspensionException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "SUSPENSION_INVALID");
+    }
+
+    /** 차단 요청이 규칙에 맞지 않는다 — 나 자신({@code BLOCK_SELF})이거나 시트에 없던 것을 골랐다({@code BLOCK_CHOICE_INVALID}). */
+    @ExceptionHandler(InvalidBlockException.class)
+    ResponseEntity<ErrorResponse> handleInvalidBlock(InvalidBlockException e, HttpServletRequest request) {
+        String code = e.reason() == InvalidBlockException.Reason.SELF ? "BLOCK_SELF" : "BLOCK_CHOICE_INVALID";
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, code);
+    }
+
+    @ExceptionHandler(BlockTargetNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleBlockTargetNotFound(
+            BlockTargetNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "USER_NOT_FOUND");
+    }
+
+    /** 내가 차단한 사람이 모임장인 모임에 들어가려 했다(L3). 앱은 "차단한 사용자가 만든 모임이에요. 차단을 풀어야 참여할 수 있어요." */
+    @ExceptionHandler(TeamOwnerBlockedException.class)
+    ResponseEntity<ErrorResponse> handleTeamOwnerBlocked(TeamOwnerBlockedException e, HttpServletRequest request) {
+        return respond(HttpStatus.FORBIDDEN, e, "차단한 사용자가 만든 모임이에요. 차단을 풀어야 참여할 수 있어요.", request, "TEAM_OWNER_BLOCKED");
     }
 
     /**

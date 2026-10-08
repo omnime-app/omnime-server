@@ -117,7 +117,8 @@ class ScheduleCourseStopsControllerTest {
             TeamScheduleBadges.none(),
             NoPeoplePhotos.create(),
             CLOCK,
-            TestGuards.allowing());
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER.id(), NOW))

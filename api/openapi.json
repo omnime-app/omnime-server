@@ -94,6 +94,9 @@
     "description" : "앱이 켜질 때 묻는 버전 정책",
     "name" : "AppVersion"
   }, {
+    "description" : "사용자 차단",
+    "name" : "Blocks"
+  }, {
     "description" : "텍스트·이미지에서 일정 초안을 추출하는 AI 해석",
     "name" : "Interpretation"
   }, {
@@ -186,7 +189,7 @@
     "/admin/v1/app-versions" : {
       "get" : {
         "description" : "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.",
-        "operationId" : "list_18",
+        "operationId" : "list_20",
         "responses" : {
           "200" : {
             "content" : {
@@ -381,6 +384,154 @@
         },
         "security" : [ ],
         "summary" : "관리자 로그아웃",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/banned-words" : {
+      "get" : {
+        "description" : "살아 있는(빼지 않은) 금칙어를 최근에 넣은 차례로. q는 낱말의 부분 일치(서버가 같은 정리를 거쳐 찾는다),\ncategory는 PROFANITY·SEXUAL·HATE·SPAM·OTHER 중 하나. page는 0부터, size는 기본 20·최대 50.\nword는 정리한 모양(글자·숫자만, 소문자)이다 — 모임 이름·설명, 닉네임, 모임 일정·일정 조율·공유 일정\n제목을 같은 정리를 거쳐 부분 일치로 막는다. 기본 낱말(createdBy가 비어 있음)은 마이그레이션이 심었다.\nVIEWER 이상.\n",
+        "operationId" : "list_10",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "category",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResultAdminBannedWord"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResultAdminBannedWord"
+                }
+              }
+            },
+            "description" : "모르는 category거나 page·size가 틀림"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResultAdminBannedWord"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          }
+        },
+        "summary" : "금칙어 목록",
+        "tags" : [ "Admin" ]
+      },
+      "post" : {
+        "description" : "words 1~200개, 낱말은 50자까지. 서버가 정리한 모양으로 넣고, 이미 살아 있는 낱말(같은 요청 안의 중복\n포함)은 그대로 두고 skipped에 싣는다. 뺐던 낱말은 같은 줄을 되살린다. 하나라도 틀리면 아무것도 넣지\n않는다. 이 서버는 곧바로, 다른 서버는 5분 안에 새 낱말로 막는다. OPERATOR 이상, 감사 로그(ADD_BANNED_WORDS).\n",
+        "operationId" : "add",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddBannedWordsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AddedBannedWords"
+                }
+              }
+            },
+            "description" : "넣음 — added(넣거나 되살린 줄)와 skipped(그대로 둔 낱말)"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AddedBannedWords"
+                }
+              }
+            },
+            "description" : "비었거나, 200개를 넘거나, 50자를 넘거나, 글자가 없거나, 모르는 category"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AddedBannedWords"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람(VIEWER는 넣을 수 없다)"
+          }
+        },
+        "summary" : "금칙어 넣기(하나 또는 여럿)",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/banned-words/{id}" : {
+      "delete" : {
+        "description" : "줄은 남기고 뺀 때만 적는다 — 다시 넣으면 같은 줄이 살아난다. OPERATOR 이상, 감사 로그(REMOVE_BANNED_WORD).\n",
+        "operationId" : "remove",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "뺌"
+          },
+          "403" : {
+            "description" : "정지된 계정이거나 등급이 모자람"
+          },
+          "404" : {
+            "description" : "그런 낱말이 없거나 이미 뺐다"
+          }
+        },
+        "summary" : "금칙어 빼기",
         "tags" : [ "Admin" ]
       }
     },
@@ -1093,7 +1244,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_17",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -1312,7 +1463,7 @@
     "/admin/v1/marketing-pushes" : {
       "get" : {
         "description" : "새것부터 커서로 넘긴다. 한 페이지 최대 50건, 기본 20건. totalElements를 늘 채운다.\ntitle·body는 입력한 그대로, finalTitle·finalBody는 실제로 나간 문구다.\nstatus는 SENDING(아직 보내는 중) · DONE · FAILED(모두 시도했는데 한 사람에게도 닿지 않음).\ndelivered는 APNs가 받은 사람 수(사용자가 봤는지는 아님), failed는 어느 기기도 받지 않은 사람,\nskipped는 접수 뒤 동의를 끄거나 자기 시간대가 야간이 되어 보내지 않은 사람이다.\nrequestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는다.\n",
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "query",
           "name" : "cursor",
@@ -1456,7 +1607,7 @@
     "/admin/v1/notices" : {
       "get" : {
         "description" : "**발행 여부를 가리지 않는다.** 사용자용 목록과 갈리는 지점이 이것이다 — 예약해 둔 글도\n나와야 고칠 수 있고, publishedAt이 앞으로면 아직 사용자에게 보이지 않는다는 뜻이다.\n고정 우선, 그다음 발행일 최신순. 본문은 실리지 않는다.\n한 페이지는 최대 100건이고 기본은 20건이다. VIEWER 이상이면 볼 수 있다.\n감사 로그를 남기지 않는다 — 공지는 원래 모두에게 공개되는 글이라 지킬 것이 없다.\n",
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -1904,7 +2055,7 @@
     "/admin/v1/themes" : {
       "get" : {
         "description" : "내린 것까지 모두 보여 줄 순서대로. 줄마다 글자 대비가 모자란 곳(contrastProblems)을 함께 준다. VIEWER 이상.",
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "responses" : {
           "200" : {
             "content" : {
@@ -2196,7 +2347,7 @@
     "/admin/v1/users" : {
       "get" : {
         "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.\n페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
-        "operationId" : "list_16",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -2533,6 +2684,98 @@
           }
         },
         "summary" : "권한 거두기",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/users/{id}/suspension" : {
+      "delete" : {
+        "description" : "걸려 있지 않아도 204다. 실제로 풀었을 때만 감사 로그(UNSUSPEND_USER)를 남긴다. OPERATOR 이상.",
+        "operationId" : "unsuspend",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "풀었거나 이미 풀려 있다"
+          },
+          "403" : {
+            "description" : "정지된 계정이거나 등급이 모자람"
+          }
+        },
+        "summary" : "사용자 정지 풀기",
+        "tags" : [ "Admin" ]
+      },
+      "put" : {
+        "description" : "정지를 건다(이미 걸려 있으면 새 값으로 갈아 끼운다). until을 비우면 운영자가 풀 때까지다. reason은 필수(500자까지)이고\n사용자에게 보이지 않는다. 정지된 사람의 모든 요청(/v1/)은 403 ACCOUNT_SUSPENDED이고(탈퇴·로그아웃·문의만 열려 있다)\n푸시도 가지 않는다. 쓴 글·일정은 지우지 않는다. 응답은 지금의 정지. OPERATOR 이상, 감사 로그(SUSPEND_USER).\n",
+        "operationId" : "suspend",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SuspendRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserSuspension"
+                }
+              }
+            },
+            "description" : "정지함"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserSuspension"
+                }
+              }
+            },
+            "description" : "까닭이 비었거나 길거나, until이 지금보다 앞이다(SUSPENSION_INVALID)"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserSuspension"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserSuspension"
+                }
+              }
+            },
+            "description" : "없거나 탈퇴한 회원"
+          }
+        },
+        "summary" : "사용자 정지",
         "tags" : [ "Admin" ]
       }
     },
@@ -3651,7 +3894,7 @@
     "/v1/categories" : {
       "get" : {
         "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 5개(성격마다 하나)를 포함하며, 그것은 builtIn=true로 표시된다.\nscheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라\n0이면 지워도 잃을 것이 없다는 뜻이다.\n",
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "responses" : {
           "200" : {
             "content" : {
@@ -4019,7 +4262,7 @@
     "/v1/holidays" : {
       "get" : {
         "description" : "그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.\n\n`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.\n- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.\n- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.\n- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.\n",
-        "operationId" : "list_15",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -4559,6 +4802,145 @@
         },
         "summary" : "자동화 설정 변경",
         "tags" : [ "AutomationSettings" ]
+      }
+    },
+    "/v1/me/blocks" : {
+      "get" : {
+        "description" : "설정 › 차단한 사용자. 내가 차단한 사람만, 최근에 차단한 차례다. 나를 차단한 사람은 알려 주지 않는다.\n비어 있으면 앱은 \"차단한 사용자가 없어요\"를 보인다.\n",
+        "operationId" : "list_5",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlockedUsersResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "차단한 사용자 목록",
+        "tags" : [ "Blocks" ]
+      },
+      "post" : {
+        "description" : "한 번에(한 트랜잭션): 차단을 적고, 고른 것만 정리하고(내보내기·나가기·참석 취소·빼기), 묻지 않는 정리를 한다 — 둘\n사이의 기다리는 가입 신청(M4, 양쪽), 모임 일정 참여 요청·신청(S1′·S2′), 둘 중 누가 만든 진행 중 일정 조율의 서로의\n응답(T1·T2). 고른 id는 모두 시트에 있던 것이어야 한다(하나라도 밖이면 아무것도 하지 않고 400). 고르지 않은 확정\n일정은 그대로 남고 둘에게 보이며 서로 이름만 빠진다. 상대에게는 어떤 알림도 가지 않는다. 내가 모임장인 모임에서\n나가기는 고를 수 없다(모임장은 멤버가 남아 있으면 나갈 수 없다) — 내가 만든 일정은 가장 먼저 참여한 사람에게 저절로\n넘어간다. 이미 차단한 사람이면 차단 시각은 그대로 두고 고른 정리만 한다.\n",
+        "operationId" : "block",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BlockRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlockedUserResponse"
+                }
+              }
+            },
+            "description" : "차단함"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlockedUserResponse"
+                }
+              }
+            },
+            "description" : "나 자신(BLOCK_SELF)이거나 시트에 없던 것을 골랐다(BLOCK_CHOICE_INVALID)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlockedUserResponse"
+                }
+              }
+            },
+            "description" : "없거나 탈퇴한 사람(USER_NOT_FOUND)"
+          }
+        },
+        "summary" : "차단하기",
+        "tags" : [ "Blocks" ]
+      }
+    },
+    "/v1/me/blocks/preview" : {
+      "get" : {
+        "description" : "차단하기 전에 보여 줄 것. 바꾸지 않는다. teamsToKickFrom(내가 모임장·상대가 멤버, M1), teamsToLeave(상대가 모임장·\n내가 멤버, M2), theirEvents(상대가 만들고 내가 참석 확정한 앞으로의 일정 — 고르면 참석 취소, S1), myEvents(내가\n만들고 상대가 참석 확정한 앞으로의 일정 — 고르면 상대를 뺌, S2). 일정은 모임 일정과 공유 일정을 같은 규칙으로\n싣는다(S7). \"앞으로\"는 아직 시작하지 않은 것이고 반복은 한 줄(remainingCount = 남은 회차, 끝없으면 null)이다.\n확정 전인 것(참여 요청·신청 대기, 진행 중 일정 조율)은 싣지 않는다 — 차단하면 묻지 않고 빠진다. 다음 회차가 이른 차례.\n",
+        "operationId" : "preview",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlockPreviewResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlockPreviewResponse"
+                }
+              }
+            },
+            "description" : "나 자신이다(BLOCK_SELF)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlockPreviewResponse"
+                }
+              }
+            },
+            "description" : "없거나 탈퇴한 사람(USER_NOT_FOUND)"
+          }
+        },
+        "summary" : "차단 확인 시트",
+        "tags" : [ "Blocks" ]
+      }
+    },
+    "/v1/me/blocks/{userId}" : {
+      "delete" : {
+        "description" : "앞으로의 일정·조율이 다시 서로 보인다. 차단할 때 빠졌던 참석·응답·신청·멤버 자격·공유는 되돌리지 않는다(U1).\n상대에게 알리지 않는다(U2). 차단하지 않은 사람이어도 204다.\n",
+        "operationId" : "unblock",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "풀었거나 원래 차단하지 않았다"
+          }
+        },
+        "summary" : "차단 풀기",
+        "tags" : [ "Blocks" ]
       }
     },
     "/v1/me/consents" : {
@@ -5303,7 +5685,7 @@
     "/v1/notices" : {
       "get" : {
         "description" : "발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.",
-        "operationId" : "list_14",
+        "operationId" : "list_16",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -5600,7 +5982,7 @@
     "/v1/schedule-proposals" : {
       "get" : {
         "description" : "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다. 대기 중인 변경(UPDATE) 제안은 targetAfter에 대상·고를 후보·비슷한 일정마다 반영한 뒤의 시작·끝·종일을 싣는다 — 서버가 반영과 같은 계산(일정 자신의 시간대, 종일 건너기, 여정 접기, 회차 예외)으로 센 값이라 카드는 이것을 그대로 그린다. 반복 계열은 occurrenceScope ALL(모든 회차에 반영했을 때 가리킨 회차의 모습)과 THIS(이번 회차만) 두 원소이고 occurrenceDate(바뀌기 전 원래 날짜)가 그 회차의 키다. 반영할 수 없으면 시각 대신 issue(ALL_DAY_TIME_SHIFT·END_BEFORE_START·OCCURRENCE_GONE·NOT_APPLICABLE)가 찬다. reviewReason CHANGE_UNCLEAR는 변경이 대상의 모양 때문에 애매해 물은 제안이고 까닭은 changeUnclearReason(END_BEFORE_START·SERIES_DATE_FIXED·OCCURRENCE_COLLIDES·ANNIVERSARY_TIME·MULTI_DAY_ALL_DAY_TIME·NO_TIME_GIVEN)이다 — 옛 앱은 일반 확인으로 그린다.",
-        "operationId" : "list_13",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -8885,7 +9267,7 @@
     "/v1/teams/{id}/join-requests" : {
       "get" : {
         "description" : "모임장만. 기다리는 신청, 신청한 차례.",
-        "operationId" : "list_12",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -9351,7 +9733,7 @@
     "/v1/teams/{teamId}/integrations" : {
       "get" : {
         "description" : "멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).",
-        "operationId" : "list_11",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "teamId",
@@ -9857,7 +10239,7 @@
     "/v1/teams/{teamId}/proposals" : {
       "get" : {
         "description" : "멤버 누구나 본다. 진행 중인 모임의 확인을 기다리는 모임 제안, 새것부터. 끝난 모임·삭제 대기 모임은 빈 목록이다. 줄은 AI 탭 제안과 같은 모양이고 team(모임 꼬리표)·source(메신저·방 이름)가 차 있다. 모임 제안은 새 일정(CREATE)만 있다.",
-        "operationId" : "list_10",
+        "operationId" : "list_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "teamId",
@@ -10325,7 +10707,7 @@
     "/v1/themes" : {
       "get" : {
         "description" : "앱의 기본 테마를 뺀 테마들을 보여 줄 순서대로 돌려준다. 글자 대비 기준을 넘지 못한 테마는 빠진다. 색은 모두 #RRGGBB. formatVersion이 앱이 아는 것보다 높으면 앱은 이 목록을 쓰지 않는다.",
-        "operationId" : "list_9",
+        "operationId" : "list_11",
         "parameters" : [ {
           "description" : "가진 목록의 ETag(따옴표 포함)",
           "in" : "header",
@@ -11014,6 +11396,20 @@
           }
         }
       },
+      "AddBannedWordsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "words" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BannedWordRequest"
+            },
+            "maxItems" : 1000,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "words" ]
+      },
       "AddCourseStopsRequest" : {
         "type" : "object",
         "properties" : {
@@ -11027,6 +11423,23 @@
           }
         },
         "required" : [ "stops" ]
+      },
+      "AddedBannedWords" : {
+        "type" : "object",
+        "properties" : {
+          "added" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdminBannedWord"
+            }
+          },
+          "skipped" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
       },
       "AdminAppVersionResponse" : {
         "type" : "object",
@@ -11043,6 +11456,29 @@
           "updatedAt" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "AdminBannedWord" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "word" : {
+            "type" : "string"
           }
         }
       },
@@ -11352,6 +11788,9 @@
           "pushEnabled" : {
             "type" : "boolean"
           },
+          "suspension" : {
+            "$ref" : "#/components/schemas/AdminUserSuspension"
+          },
           "timezone" : {
             "type" : "string"
           },
@@ -11394,6 +11833,25 @@
           "scheduleCount" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "AdminUserSuspension" : {
+        "type" : "object",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "suspendedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "suspendedUntil" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
@@ -11877,6 +12335,21 @@
           }
         }
       },
+      "BannedWordRequest" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0
+          },
+          "word" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        }
+      },
       "BehaviorFeatureDetail" : {
         "type" : "object",
         "properties" : {
@@ -12004,6 +12477,136 @@
           }
         }
       },
+      "BlockEventResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
+          "nextStartAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "recurring" : {
+            "type" : "boolean"
+          },
+          "remainingCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "team" : {
+            "$ref" : "#/components/schemas/BlockTeamResponse"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BlockPreviewResponse" : {
+        "type" : "object",
+        "properties" : {
+          "myEvents" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BlockEventResponse"
+            }
+          },
+          "nickname" : {
+            "type" : "string"
+          },
+          "photoUrl" : {
+            "type" : "string"
+          },
+          "teamsToKickFrom" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BlockTeamResponse"
+            }
+          },
+          "teamsToLeave" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BlockTeamResponse"
+            }
+          },
+          "theirEvents" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BlockEventResponse"
+            }
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "BlockRequest" : {
+        "type" : "object",
+        "properties" : {
+          "cancelAttendanceEventIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 2000,
+            "minItems" : 0,
+            "uniqueItems" : true
+          },
+          "kickFromTeamIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "uniqueItems" : true
+          },
+          "leaveTeamIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "uniqueItems" : true
+          },
+          "removeFromEventIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 2000,
+            "minItems" : 0,
+            "uniqueItems" : true
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "userId" ]
+      },
+      "BlockTeamResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "teamId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "BlockedMatchResponse" : {
         "type" : "object",
         "properties" : {
@@ -12020,6 +12623,36 @@
           }
         },
         "required" : [ "kind", "title" ]
+      },
+      "BlockedUserResponse" : {
+        "type" : "object",
+        "properties" : {
+          "blockedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "nickname" : {
+            "type" : "string"
+          },
+          "photoUrl" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "BlockedUsersResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BlockedUserResponse"
+            }
+          }
+        }
       },
       "Bucket" : {
         "type" : "object",
@@ -14328,6 +14961,9 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "blocked" : {
+            "type" : "boolean"
+          },
           "byMe" : {
             "type" : "boolean"
           },
@@ -14937,6 +15573,9 @@
           "myRole" : {
             "type" : "string"
           },
+          "ownerBlocked" : {
+            "type" : "boolean"
+          },
           "ownerName" : {
             "type" : "string"
           },
@@ -15462,6 +16101,29 @@
           }
         }
       },
+      "PageResultAdminBannedWord" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdminBannedWord"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "PageResultAdminNoticeSummaryResponse" : {
         "type" : "object",
         "properties" : {
@@ -15511,6 +16173,9 @@
       "ParticipantPreviewResponse" : {
         "type" : "object",
         "properties" : {
+          "blocked" : {
+            "type" : "boolean"
+          },
           "name" : {
             "type" : "string"
           },
@@ -15526,6 +16191,9 @@
       "PersonResponse" : {
         "type" : "object",
         "properties" : {
+          "blocked" : {
+            "type" : "boolean"
+          },
           "joinedAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -17340,6 +18008,9 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "ownerBlocked" : {
+            "type" : "boolean"
+          },
           "ownerName" : {
             "type" : "string"
           },
@@ -17561,6 +18232,20 @@
           },
           "originalTransactionId" : {
             "type" : "string"
+          }
+        }
+      },
+      "SuspendRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
+          },
+          "until" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
@@ -17899,6 +18584,9 @@
       "TeamMemberResponse" : {
         "type" : "object",
         "properties" : {
+          "blocked" : {
+            "type" : "boolean"
+          },
           "isMe" : {
             "type" : "boolean"
           },
@@ -17953,6 +18641,9 @@
           "at" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "blocked" : {
+            "type" : "boolean"
           },
           "name" : {
             "type" : "string"
@@ -18136,6 +18827,9 @@
           },
           "conflicts" : {
             "$ref" : "#/components/schemas/ConflictSummaryResponse"
+          },
+          "creatorBlocked" : {
+            "type" : "boolean"
           },
           "creatorId" : {
             "type" : "string",
@@ -18425,6 +19119,9 @@
       "TimePollPersonResponse" : {
         "type" : "object",
         "properties" : {
+          "blocked" : {
+            "type" : "boolean"
+          },
           "name" : {
             "type" : "string"
           },

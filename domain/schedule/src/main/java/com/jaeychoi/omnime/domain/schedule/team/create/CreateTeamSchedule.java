@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
+import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
@@ -43,6 +44,9 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
  * <p><b>기념일은 다르다</b>(2026-10-04 결정). 요청·신청·답 없이 지금 멤버 모두를 참여자(편집)로 넣고, 뒤에 들어오는 멤버도
  * 들어올 때 넣는다({@link IncludeInTeamAnniversaries}). 누구에게·신청 받기는 무엇을 보내도 멤버 모두·받음으로 적는다(DB 규칙).
  *
+ * <p><b>차단 관계인 멤버는 처음부터 대상이 아니다</b>(기획 2026-10-08 S5) — 멤버 모두·기념일이어도 요청·참여자에 넣지 않고, 고른 멤버에
+ * 들어 있으면 조용히 뺀다(그러고 아무도 남지 않으면 고른 멤버가 빈 것과 같다).
+ *
  * <p><b>여정은</b> 개인 일정의 여정처럼 하루 종일이고 반복하지 않는 모양으로 접는다.
  *
  * <p>일정·모임 칸·요청(참여자)은 한 트랜잭션이다. 하나라도 실패하면 일정도 남지 않는다. 요청 받은 사람에게는 커밋 뒤 알림이 간다
@@ -55,6 +59,7 @@ public class CreateTeamSchedule {
     private final TeamScheduleRecords records;
     private final ShareLinks links;
     private final TeamScheduleEvents events;
+    private final BlockedPeople blocked;
     private final Clock clock;
 
     public CreateTeamSchedule(
@@ -64,6 +69,18 @@ public class CreateTeamSchedule {
             ShareLinks links,
             TeamScheduleEvents events,
             Clock clock) {
+        this(schedules, teams, records, links, events, BlockedPeople.NONE, clock);
+    }
+
+    public CreateTeamSchedule(
+            ScheduleRepository schedules,
+            TeamDirectory teams,
+            TeamScheduleRecords records,
+            ShareLinks links,
+            TeamScheduleEvents events,
+            BlockedPeople blocked,
+            Clock clock) {
+        this.blocked = blocked;
         this.schedules = schedules;
         this.teams = teams;
         this.records = records;
@@ -146,9 +163,15 @@ public class CreateTeamSchedule {
         TeamCategoryType type = input.categoryType();
         boolean wholeTeam = type.includesWholeTeam();
         TeamAudience audience = wholeTeam ? TeamAudience.ALL : input.audience();
-        List<UUID> targets = audience == TeamAudience.ALL
+        List<UUID> chosen = audience == TeamAudience.ALL
                 ? others
                 : joining == null ? selected(teamId, userId, others, input) : stillMembers(others, input);
+        Set<UUID> apart = blocked.of(userId);
+        List<UUID> targets =
+                chosen.stream().filter(target -> !apart.contains(target)).toList();
+        if (audience == TeamAudience.SELECTED && joining == null && targets.isEmpty()) {
+            throw new InvalidTeamScheduleException(teamId, InvalidTeamScheduleException.Reason.TARGETS_EMPTY);
+        }
         boolean applyOpen = audience == TeamAudience.ALL || input.applyOpen() == null || input.applyOpen();
 
         Schedule drafted = draft.apply(withoutPersonalFields(input.schedule()));

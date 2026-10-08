@@ -40,6 +40,7 @@ public class SharingManagementController implements SharingManagementApiSpec {
     private final ManageScheduleMembers manageMembers;
     private final StopSharing stopSharing;
     private final ListMySharing listMySharing;
+    private final BlockLenses lenses;
 
     @Override
     @PatchMapping("/v1/schedules/{id}/members/{userId}")
@@ -75,7 +76,8 @@ public class SharingManagementController implements SharingManagementApiSpec {
             @RequestParam(defaultValue = "OWNED") ListMySharing.Side side,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "5") int limit) {
-        return MySharingPageResponse.from(listMySharing.list(AuthenticatedUserId.of(accessToken), side, cursor, limit));
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        return MySharingPageResponse.from(listMySharing.list(userId, side, cursor, limit), lenses.of(userId));
     }
 
     @Override
@@ -97,9 +99,11 @@ public class SharingManagementController implements SharingManagementApiSpec {
     /** @param nextCursor 다음 페이지가 있으면 그 커서. 없으면 {@code null} */
     public record MySharingPageResponse(List<MySharedScheduleResponse> content, String nextCursor, boolean hasNext) {
 
-        static MySharingPageResponse from(MySharingPage page) {
+        static MySharingPageResponse from(MySharingPage page, PeopleLens lens) {
             return new MySharingPageResponse(
-                    page.content().stream().map(MySharedScheduleResponse::from).toList(),
+                    page.content().stream()
+                            .map(shared -> MySharedScheduleResponse.from(shared, lens))
+                            .toList(),
                     page.nextCursor(),
                     page.hasNext());
         }
@@ -109,7 +113,8 @@ public class SharingManagementController implements SharingManagementApiSpec {
      * 공유 목록의 한 줄.
      *
      * @param myRole 내 자리. 내가 공유한 쪽이면 {@code OWNER}
-     * @param ownerName 공유한 사람의 닉네임 — 공유받은 쪽에만. 익명화된 사람이면 비어 있다
+     * @param ownerName 공유한 사람의 닉네임 — 공유받은 쪽에만. 익명화된 사람이거나 차단 관계인 사람이면 비어 있다
+     * @param ownerBlocked 공유한 사람이 내가 차단한 사람이다(차단할 때 그대로 두기로 한 일정)
      * @param memberCount 함께하는 사람 수(소유자 제외)
      * @param liveLinkCount 켜진 링크 수 — 내가 공유한 쪽에만 의미가 있고 공유받은 쪽은 0
      */
@@ -123,10 +128,11 @@ public class SharingManagementController implements SharingManagementApiSpec {
             List<Integer> recurrenceWeekdays,
             String myRole,
             String ownerName,
+            boolean ownerBlocked,
             int memberCount,
             int liveLinkCount) {
 
-        static MySharedScheduleResponse from(MySharedSchedule shared) {
+        static MySharedScheduleResponse from(MySharedSchedule shared, PeopleLens lens) {
             Schedule schedule = shared.schedule();
             return new MySharedScheduleResponse(
                     schedule.id(),
@@ -137,7 +143,8 @@ public class SharingManagementController implements SharingManagementApiSpec {
                     schedule.recurrence(),
                     schedule.recurrenceWeekdays(),
                     shared.myRole().name(),
-                    shared.ownerName(),
+                    lens.name(schedule.userId(), shared.ownerName()),
+                    lens.blocked(schedule.userId()),
                     shared.memberCount(),
                     shared.liveLinkCount());
         }

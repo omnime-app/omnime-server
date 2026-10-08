@@ -162,6 +162,28 @@ class SendPushNotificationTest {
                 .isEqualTo(PushSendOutcome.UNDELIVERED);
     }
 
+    /** N1 — 차단 관계인 사람의 행동이 일으킨 알림은 어느 쪽에도 가지 않는다. 모임 전체 알림({@code send})은 그대로다(N2). */
+    @Test
+    void skipsANotificationCausedBySomeoneInABlockRelationship() {
+        UUID me = activeUser();
+        UUID blockedActor = UUID.randomUUID();
+        UUID friend = UUID.randomUUID();
+        SendPushNotification send = new SendPushNotification(
+                activeUsers,
+                (recipient, category) -> true,
+                ledger,
+                gateway,
+                (a, b) -> (a.equals(me) && b.equals(blockedActor)) || (a.equals(blockedActor) && b.equals(me)),
+                Clock.fixed(Instant.parse("2026-09-10T00:00:00Z"), ZoneOffset.UTC));
+
+        PushSendOutcome fromBlocked = send.sendFrom(blockedActor, me, NotificationCategory.TEAM, KEY, notification());
+        send.sendFrom(friend, me, NotificationCategory.TEAM, ANOTHER_KEY, notification());
+
+        assertThat(fromBlocked).isEqualTo(PushSendOutcome.SKIPPED);
+        assertThat(delivered).containsExactly(me);
+        assertThat(ledger.claimed(me, KEY)).as("막은 알림은 장부에도 남지 않는다").isFalse();
+    }
+
     private UUID activeUser() {
         UUID userId = UUID.randomUUID();
         activeUsers.with(userId);
@@ -245,6 +267,10 @@ class SendPushNotificationTest {
         @Override
         public void forgetSentBefore(Instant threshold) {
             claimed.clear();
+        }
+
+        boolean claimed(UUID userId, NotificationKey notificationKey) {
+            return claimed.contains(userId + "|" + notificationKey.value());
         }
     }
 }

@@ -110,7 +110,8 @@ class ScheduleNotesControllerTest {
             TeamScheduleBadges.none(),
             NoPeoplePhotos.create(),
             CLOCK,
-            TestGuards.allowing());
+            TestGuards.allowing(),
+            TestLenses.none());
 
     @Test
     void refusesAUserNoteOverTheFreePlan() throws Exception {

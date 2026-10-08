@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
@@ -52,12 +53,20 @@ public class CreateTimePoll {
     private final TimePolls polls;
     private final TeamDirectory teams;
     private final TeamTimePollEvents events;
+    private final BlockedPeople blocked;
     private final Clock clock;
 
     public CreateTimePoll(TimePolls polls, TeamDirectory teams, TeamTimePollEvents events, Clock clock) {
+        this(polls, teams, events, BlockedPeople.NONE, clock);
+    }
+
+    /** 차단 관계인 멤버는 처음부터 물어볼 사람이 아니다(S5와 같다) — 고른 멤버에 들어 있으면 조용히 뺀다. */
+    public CreateTimePoll(
+            TimePolls polls, TeamDirectory teams, TeamTimePollEvents events, BlockedPeople blocked, Clock clock) {
         this.polls = polls;
         this.teams = teams;
         this.events = events;
+        this.blocked = blocked;
         this.clock = clock;
     }
 
@@ -91,8 +100,14 @@ public class CreateTimePoll {
                 .filter(member -> !member.equals(userId))
                 .toList();
         TeamAudience audience = input.audience();
-        List<UUID> asked =
-                audience == TeamAudience.ALL ? others : selected(teamId, userId, others, input.targetUserIds());
+        Set<UUID> apart = blocked.of(userId);
+        List<UUID> asked = (audience == TeamAudience.ALL
+                        ? others
+                        : selected(teamId, userId, others, input.targetUserIds()))
+                .stream().filter(member -> !apart.contains(member)).toList();
+        if (audience == TeamAudience.SELECTED && asked.isEmpty()) {
+            throw new InvalidTeamScheduleException(teamId, InvalidTeamScheduleException.Reason.TARGETS_EMPTY);
+        }
         boolean applyOpen = audience == TeamAudience.ALL || input.applyOpen() == null || input.applyOpen();
 
         Instant now = clock.instant();

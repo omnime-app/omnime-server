@@ -155,7 +155,8 @@ class ScheduleSharingControllerTest {
             TeamScheduleBadges.none(),
             photos,
             CLOCK,
-            TestGuards.allowing());
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
     /** 사람 관리는 다른 컨트롤러다. {@code DELETE …/members/me}가 이쪽의 {@code …/members/{userId}}로 새지 않는지 함께 띄워 본다. */
@@ -163,7 +164,8 @@ class ScheduleSharingControllerTest {
             new ManageScheduleMembers(
                     access, links, ownerId -> new SharingAllowance(10, 3, List.of(Duration.ofHours(1)), 1)),
             new StopSharing(access, links),
-            null);
+            null,
+            TestLenses.none());
 
     private final Schedule meeting = schedules.save(Schedule.create(OWNER.id(), meeting()));
 

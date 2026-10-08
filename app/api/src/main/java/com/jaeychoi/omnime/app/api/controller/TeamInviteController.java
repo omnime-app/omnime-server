@@ -154,8 +154,9 @@ public class TeamInviteController implements TeamInviteApiSpec {
      * @param upcomingCount 멤버 모두에게 보낸 앞으로 일정 수(고른 멤버에게만 보낸 일정·숨긴 일정 제외, "앞으로"는 모임 일정 목록과 같은
      *     뜻). 수만 싣는다 — 제목·장소·시각은 멤버가 되어야 본다
      * @param myState {@code NONE}·{@code MEMBER}(이미 멤버 — 앱은 곧바로 모임을 연다)·{@code PENDING}(가입 신청 중)
-     * @param blockedReason 들어갈 수 없는 까닭 — {@code INVITE_GONE}·{@code TEAM_ENDED}·{@code DENIED}·{@code TEAM_FULL}·
-     *     {@code TEAM_LIMIT}. 들어갈 수 있거나 이미 멤버·신청 중이면 비어 있다
+     * @param blockedReason 들어갈 수 없는 까닭 — {@code TEAM_OWNER_BLOCKED}(내가 차단한 사람이 모임장, 차단을 풀어야 들어갈 수 있다)·
+     *     {@code INVITE_GONE}·{@code TEAM_ENDED}·{@code DENIED}·{@code TEAM_FULL}·{@code TEAM_LIMIT}. 들어갈 수 있거나 이미 멤버·신청
+     *     중이면 비어 있다. 모임장이 나를 차단했으면 미리보기 대신 404 {@code TEAM_INVITE_NOT_FOUND}다(없는 초대와 같다)
      */
     public record TeamInvitePreviewResponse(
             UUID teamId,

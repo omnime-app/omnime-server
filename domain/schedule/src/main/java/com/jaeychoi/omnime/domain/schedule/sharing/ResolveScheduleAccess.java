@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.team.MyPlace;
 import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
@@ -20,6 +21,9 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
  * 보이지 않는 자리와 모임 밖 사람은 404다. 삭제 대기 모임의 일정({@code team_hidden_at})은 모두에게 404이고, 끝난 모임의 일정은
  * 자리를 그대로 주되 보기만이다({@link ScheduleAccess#readOnly()}).
  *
+ * <p><b>차단 관계인 사람이 만든 모임 일정은 참석자가 아니면 보이지 않는다</b>(기획 2026-10-08 S1′·S2′·N3) — 요청받음·신청 가능 같은 자리로도
+ * 열리지 않고 지운 일정처럼 404다. 차단할 때 그대로 두기로 한 일정은 참석자로 남아 있으니 그대로 보인다(S3처럼 이름만 빠진다).
+ *
  * <p><b>사용자 경로(앱의 요청)만 여기를 지난다.</b> AI가 일정을 바꾸는 길은 소유자의 것만 고르므로(2026-09-25 결정)
  * 기존 유스케이스를 제 사용자 id로 그대로 부른다.
  */
@@ -28,11 +32,18 @@ public class ResolveScheduleAccess {
     private final ScheduleMembers members;
     private final TeamScheduleRecords teamRecords;
     private final TeamDirectory teams;
+    private final BlockedPeople blocked;
 
     public ResolveScheduleAccess(ScheduleMembers members, TeamScheduleRecords teamRecords, TeamDirectory teams) {
+        this(members, teamRecords, teams, BlockedPeople.NONE);
+    }
+
+    public ResolveScheduleAccess(
+            ScheduleMembers members, TeamScheduleRecords teamRecords, TeamDirectory teams, BlockedPeople blocked) {
         this.members = members;
         this.teamRecords = teamRecords;
         this.teams = teams;
+        this.blocked = blocked;
     }
 
     /** 모임 일정이 없는 자리(시험, 공유만 보는 조립). */
@@ -59,6 +70,9 @@ public class ResolveScheduleAccess {
         }
         boolean owner = granted.map(ScheduleAccess::isOwner).orElse(false);
         boolean member = granted.isPresent() && !owner;
+        if (!owner && !member && blocked.between(userId, team.ownerId())) {
+            return Optional.empty();
+        }
         List<TeamScheduleRequest> requests =
                 owner || member ? List.of() : teamRecords.requestsOf(team.scheduleId(), userId);
         Optional<MyPlace> place = MyPlace.decide(
