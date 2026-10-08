@@ -34,6 +34,8 @@ import com.jaeychoi.omnime.domain.admin.directory.AdminUserSummary;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
 import com.jaeychoi.omnime.domain.admin.directory.ResetUserUsage;
+import com.jaeychoi.omnime.domain.admin.report.AdminUserModeration;
+import com.jaeychoi.omnime.domain.admin.report.UserModerationCounts;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspension;
 import com.jaeychoi.omnime.domain.admin.suspension.SuspendUser;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationUsage;
@@ -70,6 +72,7 @@ public class AdminUserController implements AdminUserApiSpec {
     private final GetInterpretationUsage getInterpretationUsage;
     private final GetUserActivity getUserActivity;
     private final SuspendUser suspendUser;
+    private final UserModerationCounts moderationCounts;
 
     @Override
     @GetMapping
@@ -98,7 +101,7 @@ public class AdminUserController implements AdminUserApiSpec {
 
         AdminUserDetail detail = getAdminUser.byId(adminId, id, ClientIp.of(request));
         return AdminUserDetailResponse.from(
-                detail, usageOf(id), suspendUser.current(id).orElse(null));
+                detail, usageOf(id), suspendUser.current(id).orElse(null), moderationCounts.of(id));
     }
 
     /**
@@ -219,10 +222,14 @@ public class AdminUserController implements AdminUserApiSpec {
             List<String> calendarSyncProviders,
             AdminUserCounts counts,
             AdminUserUsageResponse usage,
-            AdminUserSuspension suspension) {
+            AdminUserSuspension suspension,
+            AdminUserModeration moderation) {
 
         static AdminUserDetailResponse from(
-                AdminUserDetail detail, AdminUserUsageResponse usage, AdminUserSuspension suspension) {
+                AdminUserDetail detail,
+                AdminUserUsageResponse usage,
+                AdminUserSuspension suspension,
+                AdminUserModeration moderation) {
             return new AdminUserDetailResponse(
                     detail.id(),
                     detail.nickname(),
@@ -240,7 +247,8 @@ public class AdminUserController implements AdminUserApiSpec {
                     detail.calendarSyncProviders(),
                     detail.counts(),
                     usage,
-                    suspension);
+                    suspension,
+                    moderation);
         }
     }
 

@@ -58,5 +58,9 @@ public enum AdminAuditAction {
     /** 모임을 모두에게서 가렸다. 멤버도 모임과 그 일정을 볼 수 없게 된다. */
     HIDE_TEAM,
     /** 가린 모임을 다시 보이게 했다. */
-    UNHIDE_TEAM
+    UNHIDE_TEAM,
+    /** 신고 대상의 원문(이름·제목·닉네임)을 열었다. 목록과 상세는 가려서 주므로 사용자가 쓴 글을 읽은 순간은 여기뿐이다. */
+    VIEW_REPORT_ORIGINAL,
+    /** 신고를 처리했다(정지·모임 숨김·문제 없음). 같은 대상의 기다리던 신고가 함께 닫힌다 — 무엇으로 몇 건 닫았는지는 detail에. */
+    RESOLVE_REPORT
 }

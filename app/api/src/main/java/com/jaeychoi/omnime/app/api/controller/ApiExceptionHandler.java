@@ -41,6 +41,8 @@ import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
 import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
+import com.jaeychoi.omnime.domain.admin.report.AdminReportNotFoundException;
+import com.jaeychoi.omnime.domain.admin.report.ReportNotResolvableException;
 import com.jaeychoi.omnime.domain.admin.suspension.InvalidSuspensionException;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamNotFoundException;
 import com.jaeychoi.omnime.domain.admin.word.BannedWordNotFoundException;
@@ -1683,6 +1685,20 @@ public class ApiExceptionHandler {
     @ExceptionHandler(AdminTeamNotFoundException.class)
     ResponseEntity<ErrorResponse> handleAdminTeamNotFound(AdminTeamNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "TEAM_NOT_FOUND");
+    }
+
+    @ExceptionHandler(AdminReportNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminReportNotFound(
+            AdminReportNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "REPORT_NOT_FOUND");
+    }
+
+    @ExceptionHandler(ReportNotResolvableException.class)
+    ResponseEntity<ErrorResponse> handleReportNotResolvable(
+            ReportNotResolvableException e, HttpServletRequest request) {
+        return e.reason() == ReportNotResolvableException.Reason.NO_TEAM
+                ? respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "REPORT_NO_TEAM")
+                : respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "REPORT_ALREADY_RESOLVED");
     }
 
     /**

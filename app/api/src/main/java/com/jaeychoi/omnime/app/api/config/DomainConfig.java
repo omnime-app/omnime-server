@@ -33,6 +33,8 @@ import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
 import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
 import com.jaeychoi.omnime.domain.admin.activity.GetUserActivity;
+import com.jaeychoi.omnime.domain.admin.audit.AdminAuditLogQueries;
+import com.jaeychoi.omnime.domain.admin.audit.ListAdminAuditLogs;
 import com.jaeychoi.omnime.domain.admin.behavior.BehaviorEventRepository;
 import com.jaeychoi.omnime.domain.admin.behavior.GetAiSendFunnel;
 import com.jaeychoi.omnime.domain.admin.behavior.GetOnboardingFunnel;
@@ -81,6 +83,11 @@ import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
 import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.report.AdminReportRepository;
+import com.jaeychoi.omnime.domain.admin.report.GetAdminReport;
+import com.jaeychoi.omnime.domain.admin.report.ListAdminReports;
+import com.jaeychoi.omnime.domain.admin.report.ReporterNotices;
+import com.jaeychoi.omnime.domain.admin.report.ResolveReport;
 import com.jaeychoi.omnime.domain.admin.screentime.GetScreenTime;
 import com.jaeychoi.omnime.domain.admin.screentime.ScreenTimeRepository;
 import com.jaeychoi.omnime.domain.admin.settings.GetBehaviorSettings;
@@ -4007,5 +4014,43 @@ public class DomainConfig {
             TeamModerationEffects teamModerationEffects,
             RecordAdminAction recordAdminAction) {
         return new ModerateTeam(adminTeamRepository, teamModerationEffects, recordAdminAction, Clock.systemUTC());
+    }
+
+    /** 신고한 사람에게 "신고를 처리했어요." — 커밋 뒤, 한 사람에게 한 번. */
+    @Bean
+    ReporterNotices reporterNotices(SendPushNotification sendPushNotification, AfterCommit afterCommit) {
+        return new ReportResolvedPushes(sendPushNotification, afterCommit);
+    }
+
+    @Bean
+    ListAdminReports listAdminReports(AdminReportRepository adminReportRepository) {
+        return new ListAdminReports(adminReportRepository, Clock.systemUTC());
+    }
+
+    @Bean
+    GetAdminReport getAdminReport(AdminReportRepository adminReportRepository, RecordAdminAction recordAdminAction) {
+        return new GetAdminReport(adminReportRepository, recordAdminAction);
+    }
+
+    /** 신고 처리 — 조치·같은 대상 신고 닫기·감사 로그가 한 트랜잭션이고 알림은 커밋 뒤다. */
+    @Bean
+    ResolveReport resolveReport(
+            AdminReportRepository adminReportRepository,
+            SuspendUser suspendUser,
+            ModerateTeam moderateTeam,
+            ReporterNotices reporterNotices,
+            RecordAdminAction recordAdminAction) {
+        return new ResolveReport(
+                adminReportRepository,
+                suspendUser,
+                moderateTeam,
+                reporterNotices,
+                recordAdminAction,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ListAdminAuditLogs listAdminAuditLogs(AdminAuditLogQueries adminAuditLogQueries) {
+        return new ListAdminAuditLogs(adminAuditLogQueries);
     }
 }

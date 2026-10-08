@@ -9,11 +9,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
+import com.jaeychoi.omnime.domain.admin.audit.AdminAuditLogQueries;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
+import com.jaeychoi.omnime.domain.admin.report.AdminReportRepository;
+import com.jaeychoi.omnime.domain.admin.report.UserModerationCounts;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamRepository;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
@@ -83,5 +86,21 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminTeamRepository adminTeamRepository(NamedParameterJdbcTemplate jdbc, DataCipher cipher) {
         return new JdbcAdminTeamRepository(jdbc, cipher);
+    }
+
+    /** 신고함 — 대상의 글은 가려서, 원문은 따로. 닫기는 조건부 UPDATE 한 문장이다. */
+    @Bean
+    AdminReportRepository adminReportRepository(NamedParameterJdbcTemplate jdbc, DataCipher cipher) {
+        return new JdbcAdminReportRepository(jdbc, cipher);
+    }
+
+    @Bean
+    AdminAuditLogQueries adminAuditLogQueries(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcAdminAuditLogQueries(jdbc);
+    }
+
+    @Bean
+    UserModerationCounts userModerationCounts(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcUserModerationCounts(jdbc);
     }
 }

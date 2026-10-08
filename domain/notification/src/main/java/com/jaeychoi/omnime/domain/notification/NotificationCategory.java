@@ -37,5 +37,11 @@ public enum NotificationCategory {
      * {@code notification_settings.marketing_agreed_at}에 따로 있고, 이 갈래는 그중 푸시로도 받을지를
      * 정한다.
      */
-    MARKETING
+    MARKETING,
+
+    /**
+     * 운영 안내 — 내가 보낸 신고를 처리했다는 소식(기획 2026-10-08 Q7). 내가 한 신고에 대한 답이라 따로 끄는 스위치를 두지 않고 마스터
+     * 스위치만 따른다(문의 답변과 같은 성격). 무엇을 했는지는 싣지 않는다.
+     */
+    MODERATION
 }
