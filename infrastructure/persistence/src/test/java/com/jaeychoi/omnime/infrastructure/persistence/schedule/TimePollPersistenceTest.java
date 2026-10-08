@@ -121,6 +121,22 @@ class TimePollPersistenceTest {
                         tuple(member, TimePollJoinedVia.ASKED, TimePollAnswer.PENDING));
     }
 
+    /** 운영자가 숨긴 모임의 투표는 상세·답하기·만든 사람의 손질 어디에서도 열리지 않고, 풀면 돌아온다. */
+    @Test
+    void aPollInAHiddenTeamCannotBeFoundOrLockedUntilTheTeamIsShownAgain() {
+        TimePoll poll = stored(TimePollDateMode.DATES);
+
+        jdbc.update("UPDATE teams SET moderated_hidden_at = now() WHERE id = ?", team);
+
+        assertThat(polls.find(poll.id())).isEmpty();
+        assertThat(inTransaction(new TransactionTemplate(transactionManager), () -> polls.lock(poll.id())))
+                .isEmpty();
+
+        jdbc.update("UPDATE teams SET moderated_hidden_at = NULL WHERE id = ?", team);
+
+        assertThat(polls.find(poll.id())).contains(poll);
+    }
+
     @Test
     void replacesAPersonsCellsWholesale() {
         TimePoll poll = stored(TimePollDateMode.DATES);
