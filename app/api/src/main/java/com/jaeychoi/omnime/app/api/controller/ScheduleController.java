@@ -149,6 +149,8 @@ public class ScheduleController implements ScheduleApiSpec {
     private final PeoplePhotos photos;
 
     private final Clock clock;
+    private final VisibleTextGuard guard;
+    private final BlockLenses lenses;
 
     @Override
     @PostMapping
@@ -607,6 +609,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.requireScheduleTitle(userId, id, request.title());
         // 메모가 비어 있으면 "그대로 두기"라 잴 것이 없다. 공유 일정은 소유자의 요금제로 잰다.
         String description = request.description() == null
                 ? null
@@ -667,28 +670,32 @@ public class ScheduleController implements ScheduleApiSpec {
         if (!viewed.isShared()) {
             return response;
         }
+        PeopleLens lens = lenses.of(userId);
         Map<UUID, String> names = viewSchedule.nicknamesOf(viewed);
+        UUID ownerId = viewed.access().ownerId();
         return response.withSharing(
                 new SharingResponse(
                         viewed.access().role().name(),
                         viewed.memberCount(),
-                        names.get(viewed.access().ownerId()),
+                        lens.name(ownerId, names.get(ownerId)),
+                        lens.blocked(ownerId),
                         viewed.hasLiveLink(),
                         viewed.liveLinkUntil() == null
                                 ? null
                                 : viewed.liveLinkUntil().atOffset(ZoneOffset.UTC),
                         viewed.ownerCategoryType(),
                         TogetherResponse.of(togetherRecent(userId, viewed.schedule()))),
-                viewed.lastEdit() == null ? null : lastEditOf(userId, viewed.lastEdit(), names));
+                viewed.lastEdit() == null ? null : lastEditOf(userId, viewed.lastEdit(), names, lens));
     }
 
-    private LastEditResponse lastEditOf(UUID userId, LastEdit lastEdit, Map<UUID, String> names) {
+    private LastEditResponse lastEditOf(UUID userId, LastEdit lastEdit, Map<UUID, String> names, PeopleLens lens) {
         String photoUrl = PeoplePhotos.urlOf(photos.of(List.of(lastEdit.userId())), lastEdit.userId());
         return new LastEditResponse(
-                names.get(lastEdit.userId()),
-                photoUrl,
+                lens.name(lastEdit.userId(), names.get(lastEdit.userId())),
+                lens.photo(lastEdit.userId(), photoUrl),
                 lastEdit.userId().equals(userId),
-                lastEdit.at().atOffset(ZoneOffset.UTC));
+                lastEdit.at().atOffset(ZoneOffset.UTC),
+                lens.blocked(lastEdit.userId()));
     }
 
     /**
@@ -1162,7 +1169,8 @@ public class ScheduleController implements ScheduleApiSpec {
      *
      * @param role {@code OWNER}·{@code EDITOR}·{@code CHECKER}·{@code VIEWER}
      * @param memberCount 함께하는 사람 수(소유자 제외)
-     * @param ownerName 소유자의 닉네임. 익명화된 사람이면 비어 있다
+     * @param ownerName 소유자의 닉네임. 익명화된 사람이거나 차단 관계인 사람이면 비어 있다
+     * @param ownerBlocked 소유자가 내가 차단한 사람이다(차단할 때 그대로 두기로 한 일정) — 이름 대신 "차단한 사용자"
      * @param hasLiveLink 켜진 링크가 있는가. 소유자에게만 참일 수 있다
      * @param liveLinkUntil 켜진 링크 중 가장 늦게 끝나는 것의 끝 — 앱의 "링크가 오후 4:25까지 켜져 있어요". 켜진 링크가 없거나
      *     끄기 전까지 켜 두는 링크가 있으면 비어 있다
@@ -1173,6 +1181,7 @@ public class ScheduleController implements ScheduleApiSpec {
             String role,
             int memberCount,
             String ownerName,
+            boolean ownerBlocked,
             boolean hasLiveLink,
             OffsetDateTime liveLinkUntil,
             String categoryType,
@@ -1216,7 +1225,8 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param photoUrl 그 사람의 프로필 사진 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param byMe 내가 바꿨는가 — 앱이 "나"로 그린다
      */
-    public record LastEditResponse(String name, String photoUrl, boolean byMe, OffsetDateTime at) {}
+    /** @param blocked 마지막으로 고친 사람이 내가 차단한 사람이다 — 이름·사진은 없다 */
+    public record LastEditResponse(String name, String photoUrl, boolean byMe, OffsetDateTime at, boolean blocked) {}
 
     /**
      * 회차 예외 하나. {@code date}는 원래 날짜(사용자 시간대)이고 완료 기록·편집의 키다.

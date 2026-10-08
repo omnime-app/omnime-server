@@ -3,16 +3,23 @@ package com.jaeychoi.omnime.infrastructure.persistence.admin;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
+import com.jaeychoi.omnime.domain.admin.audit.AdminAuditLogQueries;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
+import com.jaeychoi.omnime.domain.admin.report.AdminReportRepository;
+import com.jaeychoi.omnime.domain.admin.report.UserModerationCounts;
+import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
+import com.jaeychoi.omnime.domain.admin.team.AdminTeamRepository;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /** {@code domain:admin}이 선언한 포트의 JPA 어댑터를 배선한다. */
 @Configuration
@@ -68,5 +75,32 @@ class AdminPersistenceConfiguration {
     MarketingCampaignRepository marketingCampaignRepository(
             JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         return new JdbcMarketingCampaignRepository(jdbc, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    AdminUserSuspensions adminUserSuspensions(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcAdminUserSuspensions(jdbc);
+    }
+
+    /** 운영 콘솔의 모임 — 숨긴 모임까지 보고, 이름은 가려서 낸다. */
+    @Bean
+    AdminTeamRepository adminTeamRepository(NamedParameterJdbcTemplate jdbc, DataCipher cipher) {
+        return new JdbcAdminTeamRepository(jdbc, cipher);
+    }
+
+    /** 신고함 — 대상의 글은 가려서, 원문은 따로. 닫기는 조건부 UPDATE 한 문장이다. */
+    @Bean
+    AdminReportRepository adminReportRepository(NamedParameterJdbcTemplate jdbc, DataCipher cipher) {
+        return new JdbcAdminReportRepository(jdbc, cipher);
+    }
+
+    @Bean
+    AdminAuditLogQueries adminAuditLogQueries(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcAdminAuditLogQueries(jdbc);
+    }
+
+    @Bean
+    UserModerationCounts userModerationCounts(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcUserModerationCounts(jdbc);
     }
 }

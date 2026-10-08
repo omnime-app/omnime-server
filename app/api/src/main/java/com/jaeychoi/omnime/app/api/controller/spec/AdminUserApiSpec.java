@@ -4,12 +4,15 @@ import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserDetailResponse;
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserSummaryResponse;
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserUsageResponse;
+import com.jaeychoi.omnime.app.api.controller.AdminUserController.SuspendRequest;
 import com.jaeychoi.omnime.domain.admin.activity.UserActivity;
+import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspension;
 import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.PageResult;
 
@@ -79,4 +82,25 @@ public interface AdminUserApiSpec {
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람(VIEWER)")
     @ApiResponse(responseCode = "404", description = "그런 회원이 없거나 탈퇴한 회원")
     AdminUserUsageResponse resetUsage(Jwt admin, UUID id, HttpServletRequest request);
+
+    @Operation(
+            summary = "사용자 정지",
+            description =
+                    """
+                    정지를 건다(이미 걸려 있으면 새 값으로 갈아 끼운다). until을 비우면 운영자가 풀 때까지다. reason은 필수(500자까지)이고
+                    사용자에게 보이지 않는다. 정지된 사람의 모든 요청(/v1/)은 403 ACCOUNT_SUSPENDED이고(탈퇴·로그아웃·문의만 열려 있다)
+                    푸시도 가지 않는다. 쓴 글·일정은 지우지 않는다. 응답은 지금의 정지. OPERATOR 이상, 감사 로그(SUSPEND_USER).
+                    """)
+    @ApiResponse(responseCode = "200", description = "정지함")
+    @ApiResponse(responseCode = "400", description = "까닭이 비었거나 길거나, until이 지금보다 앞이다(SUSPENSION_INVALID)")
+    @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
+    @ApiResponse(responseCode = "404", description = "없거나 탈퇴한 회원")
+    AdminUserSuspension suspend(Jwt admin, UUID id, SuspendRequest request, HttpServletRequest httpRequest);
+
+    @Operation(
+            summary = "사용자 정지 풀기",
+            description = "걸려 있지 않아도 204다. 실제로 풀었을 때만 감사 로그(UNSUSPEND_USER)를 남긴다. OPERATOR 이상.")
+    @ApiResponse(responseCode = "204", description = "풀었거나 이미 풀려 있다")
+    @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
+    ResponseEntity<Void> unsuspend(Jwt admin, UUID id, HttpServletRequest httpRequest);
 }

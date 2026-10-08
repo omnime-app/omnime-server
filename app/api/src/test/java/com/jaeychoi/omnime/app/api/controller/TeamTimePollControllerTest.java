@@ -128,7 +128,9 @@ class TeamTimePollControllerTest {
             new ScheduleNotes(ownerId -> 1500),
             photos,
             new GetUserProfile(users),
-            CLOCK);
+            CLOCK,
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final TeamScheduleController teamSchedules = new TeamScheduleController(
             null,
@@ -148,7 +150,9 @@ class TeamTimePollControllerTest {
             photos,
             conflicts,
             new GetUserProfile(users),
-            new ListMyTimePollRequests(polls, members, teams));
+            new ListMyTimePollRequests(polls, members, teams),
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final java.util.UUID team = teams.team("디자인팀", LEADER.id());
 

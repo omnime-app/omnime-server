@@ -210,7 +210,9 @@ class TeamScheduleControllerTest {
             new FindScheduleConflicts(
                     visible, new ListScheduleOccurrences(visible, overrides, 92, records), members, 92, CLOCK),
             new GetUserProfile(InMemoryUsers.with(LEADER, CREATOR, AMY, BEN, STRANGER)),
-            new ListMyTimePollRequests(new InMemoryTimePolls(), members, teams));
+            new ListMyTimePollRequests(new InMemoryTimePolls(), members, teams),
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final ScheduleController scheduleController = new ScheduleController(
             null,
@@ -258,12 +260,15 @@ class TeamScheduleControllerTest {
             new ScheduleNotes(ownerId -> 1500),
             new TeamScheduleBadges(records, teams),
             photos,
-            CLOCK);
+            CLOCK,
+            TestGuards.allowing(),
+            TestLenses.none());
     private final SharingManagementController management = new SharingManagementController(
             new ManageScheduleMembers(
                     access, links, ownerId -> new SharingAllowance(10, 3, List.of(java.time.Duration.ofHours(1)), 1)),
             new StopSharing(access, links),
-            null);
+            null,
+            TestLenses.none());
 
     private final UUID team = teams.team("디자인팀", LEADER.id());
 

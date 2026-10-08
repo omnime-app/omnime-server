@@ -6,6 +6,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.domain.admin.behavior.AiSendFunnel;
 import com.jaeychoi.omnime.domain.admin.behavior.OnboardingFunnel;
+import com.jaeychoi.omnime.domain.admin.behavior.TeamFunnels;
 import com.jaeychoi.omnime.domain.admin.feature.BehaviorFeatureDetail;
 import com.jaeychoi.omnime.domain.admin.feature.BehaviorFeatures;
 import com.jaeychoi.omnime.domain.admin.screentime.ScreenTime;
@@ -117,5 +118,21 @@ public interface AdminBehaviorApiSpec {
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
     @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
     AiSendFunnel aiSendFunnel(
+            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+
+    @Operation(
+            summary = "분석 › 모임",
+            description =
+                    """
+                    모임 CTA(2026-10-08 기획 4·5절)의 네 질문. create: 함께 탭 열람 → team_create_started → team_created →
+                    team_invite_shared(앞 단계를 모두 거친 사람만) → server_first_member_joined(서버 표: 기간 안에 만든 모임에 기간 안에 첫
+                    멤버가 들어온 모임장 수). join: team_invite_resolved(result=ok) → team_join_tapped → team_joined 또는
+                    team_join_requested → server_approved(서버 표: 기간 안에 가입 신청이 받아들여진 사람 수). inviteResults는 초대를 연
+                    결과별, schedulesCreated·scheduleResponses(action별)는 모임 일정, timePolls(created → answered → decided, 단계마다
+                    따로 셈)·timePollManaged(action별)는 일정 조율. rate는 앞 단계 사람 수에 대한 비율. 기간·필터는 다른 행동 화면과 같다.
+                    VIEWER 이상.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    TeamFunnels teamFunnels(
             Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 }

@@ -2,6 +2,9 @@ plugins { id 'java-library' }
 
 dependencies {
     implementation project(':support:common')
+    compileOnly 'org.springframework:spring-context'
+    // 모임 숨기기가 @Transactional을 단다 — 숨김 칸과 일정 숨김이 함께 커밋되어야 한다. 어노테이션만 참조한다.
+    compileOnly 'org.springframework:spring-tx'
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.assertj:assertj-core'
 }

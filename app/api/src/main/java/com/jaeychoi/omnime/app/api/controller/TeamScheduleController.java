@@ -106,6 +106,9 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     /** 내가 고를 시간 투표 — 확인할 요청에 함께 든다. */
     private final ListMyTimePollRequests listMyTimePollRequests;
 
+    private final VisibleTextGuard guard;
+    private final BlockLenses lenses;
+
     @Override
     @PostMapping("/v1/teams/{teamId}/schedules")
     public ResponseEntity<TeamScheduleRowResponse> create(
@@ -113,6 +116,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             @PathVariable UUID teamId,
             @Valid @RequestBody CreateTeamScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("title", request.title());
         List<CourseStopDraft> courseDrafts = request.courseStopDrafts();
         NewTeamSchedule input = request.toNewTeamSchedule(scheduleNotes.accepted(userId, request.description(), false));
         // 코스를 함께 적었으면 일정과 한 트랜잭션이다 — 코스가 기간 밖이거나 여정이 아니면 일정도 만들지 않는다.
@@ -122,7 +126,10 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
         TeamScheduleRow row = listTeamSchedules.rowsOf(userId, List.of(created)).getFirst();
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(TeamScheduleRowResponse.from(
-                        row, null, photos.of(TeamScheduleRowResponse.previewUserIdsOf(List.of(row)))));
+                        row,
+                        null,
+                        photos.of(TeamScheduleRowResponse.previewUserIdsOf(List.of(row))),
+                        lenses.of(userId)));
     }
 
     @Override
@@ -138,10 +145,11 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
         Map<UUID, ConflictSummary> conflicts = findScheduleConflicts.ofTeamRows(userId, zoneOf(userId), page.content());
         // 한 페이지의 미리보기 사진을 한 번에 — 사용자 질의 하나, 자산 질의 하나.
         Map<UUID, String> previewPhotos = photos.of(TeamScheduleRowResponse.previewUserIdsOf(page.content()));
+        PeopleLens lens = lenses.of(userId);
         return new TeamSchedulePageResponse(
                 page.content().stream()
                         .map(row -> TeamScheduleRowResponse.from(
-                                row, conflicts.get(row.schedule().id()), previewPhotos))
+                                row, conflicts.get(row.schedule().id()), previewPhotos, lens))
                         .toList(),
                 page.nextCursor(),
                 page.hasNext(),
@@ -219,9 +227,10 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     @Override
     @GetMapping("/v1/schedules/{id}/team/applications")
     public List<TeamPersonResponse> applications(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        List<TeamResponder> applicants =
-                viewTeamScheduleResponses.applications(AuthenticatedUserId.of(accessToken), id);
-        return TeamPersonResponse.listOf(applicants, photos.of(TeamPersonResponse.userIdsOf(applicants)));
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<TeamResponder> applicants = viewTeamScheduleResponses.applications(userId, id);
+        return TeamPersonResponse.listOf(
+                applicants, photos.of(TeamPersonResponse.userIdsOf(applicants)), lenses.of(userId));
     }
 
     @Override
@@ -243,13 +252,15 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     @Override
     @GetMapping("/v1/schedules/{id}/team/responses")
     public TeamResponsesResponse responses(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        TeamScheduleResponses responses = viewTeamScheduleResponses.responses(AuthenticatedUserId.of(accessToken), id);
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        TeamScheduleResponses responses = viewTeamScheduleResponses.responses(userId, id);
         List<TeamResponder> everyone = new ArrayList<>();
         everyone.addAll(responses.participants());
         everyone.addAll(responses.pending());
         everyone.addAll(responses.declined());
         everyone.addAll(responses.noResponse());
-        return TeamResponsesResponse.from(responses, photos.of(TeamPersonResponse.userIdsOf(everyone)));
+        return TeamResponsesResponse.from(
+                responses, photos.of(TeamPersonResponse.userIdsOf(everyone)), lenses.of(userId));
     }
 
     @Override
@@ -342,7 +353,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      * @param myPlace 내 자리 — 화면 버튼이 이것으로 정해진다({@code ScheduleTeamResponse#myPlace})
      * @param participantCount 함께하는 사람 수(만든 사람 포함)
      * @param pendingApplicationCount 기다리는 참여 신청 수. 일정 주인에게만 있다
-     * @param creatorName 일정 주인의 닉네임. 익명화된 사람이면 없다
+     * @param creatorName 일정 주인의 닉네임. 익명화된 사람이거나 차단 관계인 사람이면 없다
+     * @param creatorBlocked 일정 주인이 내가 차단한 사람이다(차단할 때 그대로 두기로 한 일정) — 이름 대신 "차단한 사용자"
      * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 그때 {@code creatorName}은 넘겨받은 관리자다. 앱의 "만든 사람이
      *     모임을 나가서 ‘…’ 님이 관리해요"
      * @param conflicts 겹치는 내 일정(수·가장 이른 것). 내가 답하는 줄(INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 참여 줄)에만
@@ -368,6 +380,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             String categoryType,
             UUID creatorId,
             String creatorName,
+            boolean creatorBlocked,
             boolean handedOver,
             String myPlace,
             int participantCount,
@@ -377,7 +390,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             boolean dismissed,
             List<ParticipantPreviewResponse> participantPreview) {
 
-        static TeamScheduleRowResponse from(TeamScheduleRow row, ConflictSummary conflicts, Map<UUID, String> photos) {
+        static TeamScheduleRowResponse from(
+                TeamScheduleRow row, ConflictSummary conflicts, Map<UUID, String> photos, PeopleLens lens) {
             Schedule schedule = row.schedule();
             return new TeamScheduleRowResponse(
                     schedule.id(),
@@ -394,7 +408,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     schedule.milestoneDays(),
                     row.categoryType().name(),
                     schedule.userId(),
-                    row.creatorName(),
+                    lens.name(schedule.userId(), row.creatorName()),
+                    lens.blocked(schedule.userId()),
                     row.handedOver(),
                     row.myPlace().name(),
                     row.participantCount(),
@@ -403,7 +418,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     ConflictSummaryResponse.from(conflicts),
                     row.dismissed(),
                     row.participantPreview().stream()
-                            .map(person -> ParticipantPreviewResponse.of(person, photos))
+                            .map(person -> ParticipantPreviewResponse.of(person, photos, lens))
                             .toList());
         }
 
@@ -420,14 +435,20 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     /**
      * 일정 줄의 함께하는 사람 미리보기 한 사람.
      *
-     * @param name 닉네임. 익명화된 사람이면 없다
-     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 없다
+     * @param name 닉네임. 익명화된 사람이거나 차단 관계인 사람이면 없다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴했거나 차단 관계인 사람이면 없다
+     * @param blocked 내가 차단한 사람이다 — 수에는 들고 이름·사진은 없다. 앱은 앞으로의 일정이면 "외 N명", 지난 일정이면 "차단한
+     *     사용자"로 쓴다. 나를 차단한 사람은 거짓이고 이름·사진만 없다(탈퇴한 사람과 같다)
      */
-    public record ParticipantPreviewResponse(UUID userId, String name, String photoUrl) {
+    public record ParticipantPreviewResponse(UUID userId, String name, String photoUrl, boolean blocked) {
 
-        static ParticipantPreviewResponse of(TeamSchedulePerson person, Map<UUID, String> photos) {
+        static ParticipantPreviewResponse of(TeamSchedulePerson person, Map<UUID, String> photos, PeopleLens lens) {
             String photoUrl = PeoplePhotos.urlOf(photos, person.userId());
-            return new ParticipantPreviewResponse(person.userId(), person.name(), photoUrl);
+            return new ParticipantPreviewResponse(
+                    person.userId(),
+                    lens.name(person.userId(), person.name()),
+                    lens.photo(person.userId(), photoUrl),
+                    lens.blocked(person.userId()));
         }
     }
 
@@ -548,18 +569,23 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     /**
      * 답 현황·기다리는 신청의 한 사람.
      *
-     * @param name 닉네임. 익명화된 사람이면 없다
-     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 없다
+     * @param name 닉네임. 익명화된 사람이거나 차단 관계인 사람이면 없다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴했거나 차단 관계인 사람이면 없다
      * @param at 함께하는 사람은 들어온 때, 기다리는 사람은 요청·신청한 때, 못 간다고 한 사람은 답한 때
+     * @param blocked 내가 차단한 사람이다 — {@link ParticipantPreviewResponse#blocked}와 같은 뜻
      */
-    public record TeamPersonResponse(UUID userId, String name, String photoUrl, OffsetDateTime at) {
+    public record TeamPersonResponse(UUID userId, String name, String photoUrl, OffsetDateTime at, boolean blocked) {
 
-        static List<TeamPersonResponse> listOf(List<TeamResponder> people, Map<UUID, String> photos) {
+        static List<TeamPersonResponse> listOf(List<TeamResponder> people, Map<UUID, String> photos, PeopleLens lens) {
             return people.stream()
                     .map(person -> {
                         String photoUrl = PeoplePhotos.urlOf(photos, person.userId());
                         return new TeamPersonResponse(
-                                person.userId(), person.name(), photoUrl, TeamScheduleController.at(person.at()));
+                                person.userId(),
+                                lens.name(person.userId(), person.name()),
+                                lens.photo(person.userId(), photoUrl),
+                                TeamScheduleController.at(person.at()),
+                                lens.blocked(person.userId()));
                     })
                     .toList();
         }
@@ -576,12 +602,12 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             List<TeamPersonResponse> declined,
             List<TeamPersonResponse> noResponse) {
 
-        static TeamResponsesResponse from(TeamScheduleResponses responses, Map<UUID, String> photos) {
+        static TeamResponsesResponse from(TeamScheduleResponses responses, Map<UUID, String> photos, PeopleLens lens) {
             return new TeamResponsesResponse(
-                    TeamPersonResponse.listOf(responses.participants(), photos),
-                    TeamPersonResponse.listOf(responses.pending(), photos),
-                    TeamPersonResponse.listOf(responses.declined(), photos),
-                    TeamPersonResponse.listOf(responses.noResponse(), photos));
+                    TeamPersonResponse.listOf(responses.participants(), photos, lens),
+                    TeamPersonResponse.listOf(responses.pending(), photos, lens),
+                    TeamPersonResponse.listOf(responses.declined(), photos, lens),
+                    TeamPersonResponse.listOf(responses.noResponse(), photos, lens));
         }
     }
 

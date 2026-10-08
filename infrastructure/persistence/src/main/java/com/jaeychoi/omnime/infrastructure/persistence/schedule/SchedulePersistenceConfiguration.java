@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.block.BlockPairQueries;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
@@ -184,6 +185,12 @@ class SchedulePersistenceConfiguration {
     @Bean
     TeamScheduleQueries teamScheduleQueries(NamedParameterJdbcTemplate jdbc) {
         return new JdbcTeamScheduleQueries(jdbc);
+    }
+
+    /** 차단하는 두 사람 사이의 일정·요청·조율을 찾고 닫는다. */
+    @Bean
+    BlockPairQueries blockPairQueries(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcBlockPairQueries(jdbc);
     }
 
     /** 시간 투표. 이름·장소·메모는 잠가 둔다. 여러 표에 걸친 쓰기는 부르는 쪽 트랜잭션에 든다(없으면 자기 것을 연다). */

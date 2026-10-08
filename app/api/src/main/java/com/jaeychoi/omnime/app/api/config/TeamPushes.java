@@ -65,6 +65,7 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> {
             String body = nameOf(request.userId()) + " 님이 가입을 신청했어요";
             send(
+                    request.userId(),
                     ownerId,
                     NotificationKey.teamJoinRequest(request.id(), "requested"),
                     notice(team, body, "team_join_requested", true));
@@ -74,6 +75,7 @@ final class TeamPushes implements TeamEvents {
     @Override
     public void joinApproved(Team team, TeamJoinRequest request) {
         afterCommit.run(() -> send(
+                request.decidedBy(),
                 request.userId(),
                 NotificationKey.teamJoinRequest(request.id(), "approved"),
                 notice(team, "가입이 승인됐어요", "team_join_approved", true)));
@@ -82,6 +84,7 @@ final class TeamPushes implements TeamEvents {
     @Override
     public void joinDeclined(Team team, TeamJoinRequest request) {
         afterCommit.run(() -> send(
+                request.decidedBy(),
                 request.userId(),
                 NotificationKey.teamJoinRequest(request.id(), "declined"),
                 notice(team, "가입 신청이 거절됐어요", "team_join_declined", true)));
@@ -95,6 +98,7 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> {
             String body = nameOf(member.userId()) + " 님이 모임에 참여했어요";
             send(
+                    member.userId(),
                     ownerId,
                     NotificationKey.team(team.id(), "member_joined:" + member.userId(), member.joinedAt()),
                     notice(team, body, "team_member_joined", true));
@@ -104,6 +108,7 @@ final class TeamPushes implements TeamEvents {
     @Override
     public void memberRemoved(Team team, UUID memberId, Instant removedAt) {
         afterCommit.run(() -> send(
+                null,
                 memberId,
                 NotificationKey.team(team.id(), "member_removed", removedAt),
                 notice(team, "모임에서 내보내졌어요. 내 캘린더에서도 모임 일정이 삭제됐어요", "team_member_removed", false)));
@@ -112,6 +117,7 @@ final class TeamPushes implements TeamEvents {
     @Override
     public void ownerChanged(Team team, UUID newOwnerId, Instant changedAt) {
         afterCommit.run(() -> send(
+                null,
                 newOwnerId,
                 NotificationKey.team(team.id(), "owner_changed", changedAt),
                 notice(team, "새 모임장이 됐어요", "team_owner_changed", true)));
@@ -123,7 +129,7 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> {
             PushNotification notice = notice(team, "모임이 삭제됐어요. 내 캘린더에서도 모임 일정이 삭제됐어요", "team_deleted", false);
             NotificationKey key = NotificationKey.team(team.id(), "deleted", team.deleteRequestedAt());
-            recipients.forEach(user -> send(user, key, notice));
+            recipients.forEach(user -> send(null, user, key, notice));
         });
     }
 
@@ -133,7 +139,7 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> {
             PushNotification notice = notice(team, "모임이 복원됐어요", "team_restored", true);
             NotificationKey key = NotificationKey.team(team.id(), "restored", team.updatedAt());
-            recipients.forEach(user -> send(user, key, notice));
+            recipients.forEach(user -> send(null, user, key, notice));
         });
     }
 
@@ -143,6 +149,7 @@ final class TeamPushes implements TeamEvents {
         afterCommit.run(() -> {
             NotificationKey key = NotificationKey.team(team.id(), "restore_excluded", team.updatedAt());
             recipients.forEach(user -> send(
+                    null,
                     user,
                     key,
                     notice(
@@ -163,7 +170,7 @@ final class TeamPushes implements TeamEvents {
             NotificationKey key = NotificationKey.team(team.id(), "ending", team.endsAt());
             recipients.forEach(user -> zoneOf(user)
                     .map(zone -> MONTH_DAY.format(team.endsAt().atZone(zone)) + after)
-                    .ifPresent(body -> send(user, key, notice(team, body, "team_ending", true))));
+                    .ifPresent(body -> send(null, user, key, notice(team, body, "team_ending", true))));
         });
     }
 
@@ -187,9 +194,12 @@ final class TeamPushes implements TeamEvents {
         return users.findById(userId).map(User::timezone);
     }
 
-    private void send(UUID user, NotificationKey key, PushNotification notice) {
+    /**
+     * @param actor 이 알림을 일으킨 사람. 받는 사람과 차단 관계면 보내지 않는다(N1). 모임 전체에 생긴 일·정기 작업이면 비운다(N2)
+     */
+    private void send(UUID actor, UUID user, NotificationKey key, PushNotification notice) {
         try {
-            push.send(user, NotificationCategory.TEAM, key, notice);
+            push.sendFrom(actor, user, NotificationCategory.TEAM, key, notice);
         } catch (RuntimeException failed) {
             log.warn("team push failed: user={} key={}: {}", user, key.value(), failed.toString());
         }

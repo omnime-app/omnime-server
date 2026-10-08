@@ -62,18 +62,22 @@ final class JdbcBehaviorEventRepository implements BehaviorEventRepository {
         MapSqlParameterSource parameters = parameters(window, clause)
                 .addValue(
                         "allNames",
-                        steps.stream().map(BehaviorStep::event).distinct().toList());
+                        steps.stream()
+                                .flatMap(step -> step.events().stream())
+                                .distinct()
+                                .toList());
         StringBuilder sql = new StringBuilder("WITH base AS (SELECT e.user_id, e.name, e.props FROM analytics_events e")
                 .append(" WHERE e.occurred_at >= :from AND e.occurred_at < :to AND e.name IN (:allNames)")
                 .append(clause.sql())
                 .append(")");
         for (int i = 0; i < steps.size(); i++) {
             BehaviorStep step = steps.get(i);
-            parameters.addValue("name" + i, step.event());
+            parameters.addValue("name" + i, step.events());
             sql.append(", s")
                     .append(i)
-                    .append(" AS (SELECT b.user_id FROM base b WHERE b.name = :name")
-                    .append(i);
+                    .append(" AS (SELECT b.user_id FROM base b WHERE b.name IN (:name")
+                    .append(i)
+                    .append(")");
             if (step.propKey().isPresent()) {
                 parameters.addValue("key" + i, step.propKey().get());
                 parameters.addValue("value" + i, step.propValue().orElse(""));

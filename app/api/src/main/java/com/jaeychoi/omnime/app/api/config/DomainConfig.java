@@ -33,9 +33,13 @@ import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
 import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
 import com.jaeychoi.omnime.domain.admin.activity.GetUserActivity;
+import com.jaeychoi.omnime.domain.admin.audit.AdminAuditLogQueries;
+import com.jaeychoi.omnime.domain.admin.audit.ListAdminAuditLogs;
 import com.jaeychoi.omnime.domain.admin.behavior.BehaviorEventRepository;
 import com.jaeychoi.omnime.domain.admin.behavior.GetAiSendFunnel;
 import com.jaeychoi.omnime.domain.admin.behavior.GetOnboardingFunnel;
+import com.jaeychoi.omnime.domain.admin.behavior.GetTeamFunnels;
+import com.jaeychoi.omnime.domain.admin.behavior.TeamFunnelServerCounts;
 import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
@@ -81,13 +85,33 @@ import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
 import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.report.AdminReportRepository;
+import com.jaeychoi.omnime.domain.admin.report.GetAdminReport;
+import com.jaeychoi.omnime.domain.admin.report.GetModerationStats;
+import com.jaeychoi.omnime.domain.admin.report.ListAdminReports;
+import com.jaeychoi.omnime.domain.admin.report.ModerationStatsRepository;
+import com.jaeychoi.omnime.domain.admin.report.ReporterNotices;
+import com.jaeychoi.omnime.domain.admin.report.ResolveReport;
 import com.jaeychoi.omnime.domain.admin.screentime.GetScreenTime;
 import com.jaeychoi.omnime.domain.admin.screentime.ScreenTimeRepository;
 import com.jaeychoi.omnime.domain.admin.settings.GetBehaviorSettings;
 import com.jaeychoi.omnime.domain.admin.settings.SettingsBehaviorRepository;
+import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
+import com.jaeychoi.omnime.domain.admin.suspension.SuspendUser;
+import com.jaeychoi.omnime.domain.admin.team.AdminTeamRepository;
+import com.jaeychoi.omnime.domain.admin.team.GetAdminTeam;
+import com.jaeychoi.omnime.domain.admin.team.GetTeamStats;
+import com.jaeychoi.omnime.domain.admin.team.ListAdminTeams;
+import com.jaeychoi.omnime.domain.admin.team.ModerateTeam;
+import com.jaeychoi.omnime.domain.admin.team.TeamModerationEffects;
+import com.jaeychoi.omnime.domain.admin.team.TeamStatsRepository;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
 import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
 import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.word.AddBannedWords;
+import com.jaeychoi.omnime.domain.admin.word.BannedWordCatalog;
+import com.jaeychoi.omnime.domain.admin.word.ListBannedWords;
+import com.jaeychoi.omnime.domain.admin.word.RemoveBannedWord;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.analytics.RecordUserActivity;
@@ -286,6 +310,19 @@ import com.jaeychoi.omnime.domain.memo.MemoRepository;
 import com.jaeychoi.omnime.domain.memo.MemoText;
 import com.jaeychoi.omnime.domain.memo.TakeMemos;
 import com.jaeychoi.omnime.domain.memo.WriteMemo;
+import com.jaeychoi.omnime.domain.moderation.block.BlockPeople;
+import com.jaeychoi.omnime.domain.moderation.block.BlockSides;
+import com.jaeychoi.omnime.domain.moderation.block.BlockUser;
+import com.jaeychoi.omnime.domain.moderation.block.ListBlockedUsers;
+import com.jaeychoi.omnime.domain.moderation.block.PreviewBlock;
+import com.jaeychoi.omnime.domain.moderation.block.UnblockUser;
+import com.jaeychoi.omnime.domain.moderation.block.UserBlocks;
+import com.jaeychoi.omnime.domain.moderation.report.ReportTargets;
+import com.jaeychoi.omnime.domain.moderation.report.Reports;
+import com.jaeychoi.omnime.domain.moderation.report.SubmitReport;
+import com.jaeychoi.omnime.domain.moderation.report.UserEncounters;
+import com.jaeychoi.omnime.domain.moderation.word.BannedWords;
+import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -294,6 +331,7 @@ import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushGateway;
 import com.jaeychoi.omnime.domain.notification.PushRecipientPolicy;
+import com.jaeychoi.omnime.domain.notification.PushSenderBlocks;
 import com.jaeychoi.omnime.domain.notification.RegisterDeviceToken;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
 import com.jaeychoi.omnime.domain.notification.UnregisterDeviceToken;
@@ -301,6 +339,8 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.block.BlockPairQueries;
+import com.jaeychoi.omnime.domain.schedule.block.SeparateBlockedPair;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
 import com.jaeychoi.omnime.domain.schedule.course.AddCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ChangeCourseStop;
@@ -317,6 +357,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
+import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
@@ -412,8 +453,10 @@ import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.block.BlockedPairTeams;
 import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
 import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
+import com.jaeychoi.omnime.domain.team.invite.InviteBlocks;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeDigest;
 import com.jaeychoi.omnime.domain.team.invite.RenewTeamInvite;
@@ -472,6 +515,8 @@ import com.jaeychoi.omnime.domain.user.notification.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsWithdrawalTeardown;
 import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
+import com.jaeychoi.omnime.domain.user.suspension.AccountStanding;
+import com.jaeychoi.omnime.domain.user.suspension.UserSuspensions;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.QuotaPeriods;
@@ -1225,9 +1270,9 @@ public class DomainConfig {
      * 탈퇴한 사람의 요청이 "최근 활동"으로 남지 않게.
      */
     @Bean
-    FilterRegistrationBean<ActiveAccountFilter> activeAccountFilter(UserRepository users) {
-        FilterRegistrationBean<ActiveAccountFilter> registration = new FilterRegistrationBean<>(
-                new ActiveAccountFilter(userId -> users.findById(userId).isPresent()));
+    FilterRegistrationBean<ActiveAccountFilter> activeAccountFilter(AccountStanding accountStanding) {
+        FilterRegistrationBean<ActiveAccountFilter> registration =
+                new FilterRegistrationBean<>(new ActiveAccountFilter(accountStanding::of));
         registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 2);
         return registration;
     }
@@ -1801,8 +1846,14 @@ public class DomainConfig {
 
     /** 수신 설정과 다른 물음이라 판정도 따로다. 자세한 이유는 {@link ActiveUserChecker}에 있다. */
     @Bean
-    ActiveUserChecker activeUserChecker(UserRepository users) {
-        return new AccountActiveUserChecker(users);
+    ActiveUserChecker activeUserChecker(AccountStanding accountStanding) {
+        return new AccountActiveUserChecker(accountStanding);
+    }
+
+    /** 계정이 지금 요청을 받을 수 있는가(탈퇴·정지). 요청 필터와 푸시 발송이 같은 판정을 쓴다. */
+    @Bean
+    AccountStanding accountStanding(UserRepository users, UserSuspensions userSuspensions) {
+        return new AccountStanding(users, userSuspensions, Clock.systemUTC());
     }
 
     /** 푸시를 보내는 유일한 입구. 트리거는 {@code PushGateway}가 아니라 이 유스케이스를 주입받는다. */
@@ -1811,8 +1862,10 @@ public class DomainConfig {
             ActiveUserChecker activeUsers,
             PushRecipientPolicy pushRecipients,
             PushDeliveryLedger pushDeliveries,
-            PushGateway pushGateway) {
-        return new SendPushNotification(activeUsers, pushRecipients, pushDeliveries, pushGateway, Clock.systemUTC());
+            PushGateway pushGateway,
+            PushSenderBlocks pushSenderBlocks) {
+        return new SendPushNotification(
+                activeUsers, pushRecipients, pushDeliveries, pushGateway, pushSenderBlocks, Clock.systemUTC());
     }
 
     @Bean
@@ -1954,8 +2007,11 @@ public class DomainConfig {
      */
     @Bean
     ResolveScheduleAccess resolveScheduleAccess(
-            ScheduleMembers members, TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory) {
-        return new ResolveScheduleAccess(members, teamScheduleRecords, teamDirectory);
+            ScheduleMembers members,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            BlockedPeople blockedPeople) {
+        return new ResolveScheduleAccess(members, teamScheduleRecords, teamDirectory, blockedPeople);
     }
 
     @Bean
@@ -2331,8 +2387,8 @@ public class DomainConfig {
     /** 모임에 들어온 사람을 그 모임의 기념일에 넣는다 — 기념일은 멤버 모두의 캘린더에 든다. */
     @Bean
     IncludeInTeamAnniversaries includeInTeamAnniversaries(
-            TeamScheduleRecords teamScheduleRecords, ShareLinks shareLinks) {
-        return new IncludeInTeamAnniversaries(teamScheduleRecords, shareLinks, Clock.systemUTC());
+            TeamScheduleRecords teamScheduleRecords, ShareLinks shareLinks, BlockedPeople blockedPeople) {
+        return new IncludeInTeamAnniversaries(teamScheduleRecords, shareLinks, blockedPeople, Clock.systemUTC());
     }
 
     /** 모임 일정 만들기. 일정·모임 칸·요청(기념일은 참여자)이 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}. */
@@ -2342,9 +2398,16 @@ public class DomainConfig {
             TeamDirectory teamDirectory,
             TeamScheduleRecords teamScheduleRecords,
             ShareLinks shareLinks,
-            TeamSchedulePushes teamSchedulePushes) {
+            TeamSchedulePushes teamSchedulePushes,
+            BlockedPeople blockedPeople) {
         return new CreateTeamSchedule(
-                schedules, teamDirectory, teamScheduleRecords, shareLinks, teamSchedulePushes, Clock.systemUTC());
+                schedules,
+                teamDirectory,
+                teamScheduleRecords,
+                shareLinks,
+                teamSchedulePushes,
+                blockedPeople,
+                Clock.systemUTC());
     }
 
     /** 코스를 함께 적은 모임 일정 만들기 — 일정·모임 칸·요청·코스가 한 트랜잭션이다. */
@@ -2409,8 +2472,11 @@ public class DomainConfig {
     /** 시간 투표 만들기. 투표·물어본 사람·만든 사람의 칸이 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}. */
     @Bean
     CreateTimePoll createTimePoll(
-            TimePolls timePolls, TeamDirectory teamDirectory, TeamTimePollPushes teamTimePollPushes) {
-        return new CreateTimePoll(timePolls, teamDirectory, teamTimePollPushes, Clock.systemUTC());
+            TimePolls timePolls,
+            TeamDirectory teamDirectory,
+            TeamTimePollPushes teamTimePollPushes,
+            BlockedPeople blockedPeople) {
+        return new CreateTimePoll(timePolls, teamDirectory, teamTimePollPushes, blockedPeople, Clock.systemUTC());
     }
 
     /** 되는 시간 고르기. 투표 행을 잠그고, 마지막 답이면 같은 트랜잭션에서 마감하고 만든 사람에게 알린다. */
@@ -2461,20 +2527,24 @@ public class DomainConfig {
 
     @Bean
     ListTeamTimePolls listTeamTimePolls(
-            TimePolls timePolls, ScheduleMembers scheduleMembers, TeamDirectory teamDirectory) {
-        return new ListTeamTimePolls(timePolls, scheduleMembers, teamDirectory, Clock.systemUTC());
+            TimePolls timePolls,
+            ScheduleMembers scheduleMembers,
+            TeamDirectory teamDirectory,
+            BlockedPeople blockedPeople) {
+        return new ListTeamTimePolls(timePolls, scheduleMembers, teamDirectory, blockedPeople, Clock.systemUTC());
     }
 
     /** 고른 멤버 투표에 참여 신청 — 승인 없이 바로 물어본 사람이 된다(정함 Q-S1). */
     @Bean
-    ApplyTimePoll applyTimePoll(TimePolls timePolls, TeamDirectory teamDirectory) {
-        return new ApplyTimePoll(timePolls, teamDirectory);
+    ApplyTimePoll applyTimePoll(TimePolls timePolls, TeamDirectory teamDirectory, BlockedPeople blockedPeople) {
+        return new ApplyTimePoll(timePolls, teamDirectory, blockedPeople);
     }
 
     /** 모임의 사람·수명이 바뀔 때 시간 투표를 맞춘다 — 모임 쪽 창구({@link ScheduleSideTeamSchedules})가 부른다. */
     @Bean
-    AdjustTimePollsToTeam adjustTimePollsToTeam(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
-        return new AdjustTimePollsToTeam(timePolls, teamTimePollPushes, Clock.systemUTC());
+    AdjustTimePollsToTeam adjustTimePollsToTeam(
+            TimePolls timePolls, TeamTimePollPushes teamTimePollPushes, BlockedPeople blockedPeople) {
+        return new AdjustTimePollsToTeam(timePolls, teamTimePollPushes, blockedPeople, Clock.systemUTC());
     }
 
     /** 시간 투표 정기 작업의 한 줄 — 줄마다 트랜잭션 하나다(유스케이스의 {@code @Transactional}). */
@@ -2732,9 +2802,16 @@ public class DomainConfig {
             TeamAllowances teamAllowances,
             InviteCodeDigest inviteCodeDigest,
             InviteCodeAttempts inviteCodeAttempts,
-            TeamSchedules teamSchedules) {
+            TeamSchedules teamSchedules,
+            InviteBlocks inviteBlocks) {
         return new ResolveTeamInvite(
-                teams, teamAllowances, inviteCodeDigest, inviteCodeAttempts, teamSchedules, Clock.systemUTC());
+                teams,
+                teamAllowances,
+                inviteCodeDigest,
+                inviteCodeAttempts,
+                teamSchedules,
+                inviteBlocks,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -2744,7 +2821,8 @@ public class DomainConfig {
             InviteCodeDigest inviteCodeDigest,
             InviteCodeAttempts inviteCodeAttempts,
             TeamEvents teamEvents,
-            TeamSchedules teamSchedules) {
+            TeamSchedules teamSchedules,
+            InviteBlocks inviteBlocks) {
         return new JoinTeam(
                 teams,
                 teamAllowances,
@@ -2752,6 +2830,7 @@ public class DomainConfig {
                 inviteCodeAttempts,
                 teamEvents,
                 teamSchedules,
+                inviteBlocks,
                 Clock.systemUTC());
     }
 
@@ -2809,13 +2888,16 @@ public class DomainConfig {
             ShareLinks shareLinks,
             ScheduleRepository schedules,
             ScheduleMembers scheduleMembers,
-            SharingAllowances sharingAllowances) {
-        return new PreviewShareLink(shareLinks, schedules, scheduleMembers, sharingAllowances, Clock.systemUTC());
+            SharingAllowances sharingAllowances,
+            BlockedPeople blockedPeople) {
+        return new PreviewShareLink(
+                shareLinks, schedules, scheduleMembers, sharingAllowances, blockedPeople, Clock.systemUTC());
     }
 
     @Bean
-    AcceptShareLink acceptShareLink(ShareLinks shareLinks, SharingAllowances sharingAllowances) {
-        return new AcceptShareLink(shareLinks, sharingAllowances, Clock.systemUTC());
+    AcceptShareLink acceptShareLink(
+            ShareLinks shareLinks, SharingAllowances sharingAllowances, BlockedPeople blockedPeople) {
+        return new AcceptShareLink(shareLinks, sharingAllowances, blockedPeople, Clock.systemUTC());
     }
 
     @Bean
@@ -3787,5 +3869,214 @@ public class DomainConfig {
     @Bean
     Clock clock() {
         return Clock.systemUTC();
+    }
+
+    // ---- 신고·차단·금칙어·정지(소셜 네트워크 심사 대비, 2026-10-08) ----
+
+    /**
+     * 다른 사람에게 보이는 글의 금칙어 검사. 낱말은 표({@code banned_words})에 있고 {@code moderation.banned-words.refresh}마다 다시
+     * 읽는다. 운영 콘솔이 고치면 이 서버는 곧바로 버린다({@link ModerationBannedWordCatalog}).
+     */
+    @Bean
+    ContentFilter contentFilter(
+            BannedWords bannedWords, @Value("${moderation.banned-words.refresh}") Duration refresh) {
+        return new ContentFilter(bannedWords, refresh, Clock.systemUTC());
+    }
+
+    @Bean
+    BannedWordCatalog bannedWordCatalog(BannedWords bannedWords, ContentFilter contentFilter) {
+        return new ModerationBannedWordCatalog(bannedWords, contentFilter, Clock.systemUTC());
+    }
+
+    @Bean
+    ListBannedWords listBannedWords(BannedWordCatalog bannedWordCatalog) {
+        return new ListBannedWords(bannedWordCatalog);
+    }
+
+    @Bean
+    AddBannedWords addBannedWords(BannedWordCatalog bannedWordCatalog, RecordAdminAction recordAdminAction) {
+        return new AddBannedWords(bannedWordCatalog, recordAdminAction);
+    }
+
+    @Bean
+    RemoveBannedWord removeBannedWord(BannedWordCatalog bannedWordCatalog, RecordAdminAction recordAdminAction) {
+        return new RemoveBannedWord(bannedWordCatalog, recordAdminAction);
+    }
+
+    @Bean
+    SuspendUser suspendUser(AdminUserSuspensions adminUserSuspensions, RecordAdminAction recordAdminAction) {
+        return new SuspendUser(adminUserSuspensions, recordAdminAction, Clock.systemUTC());
+    }
+
+    /** 차단할 때 모임 쪽 정리 — 내보내기·나가기(알림 없음)와 둘 사이의 기다리는 가입 신청 지우기. */
+    @Bean
+    BlockedPairTeams blockedPairTeams(Teams teams, TeamSchedules teamSchedules) {
+        return new BlockedPairTeams(teams, teamSchedules, Clock.systemUTC());
+    }
+
+    /** 차단할 때 일정 쪽 정리 — 함께하는 확정 일정 찾기·참석 취소·빼기, 기다리는 요청·조율 응답 빼기. */
+    @Bean
+    SeparateBlockedPair separateBlockedPair(
+            BlockPairQueries blockPairQueries,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            TeamScheduleRecords teamScheduleRecords,
+            DeleteOrLeaveSchedule deleteOrLeaveSchedule,
+            ShareLinks shareLinks,
+            TogetherChallenges together,
+            TimePolls timePolls) {
+        return new SeparateBlockedPair(
+                blockPairQueries,
+                schedules,
+                occurrenceOverrides,
+                teamScheduleRecords,
+                deleteOrLeaveSchedule,
+                shareLinks,
+                together::settleOpen,
+                timePolls,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    BlockSides blockSides(
+            BlockedPairTeams blockedPairTeams, SeparateBlockedPair separateBlockedPair, TeamDirectory teamDirectory) {
+        return new ModerationBlockSides(blockedPairTeams, separateBlockedPair, teamDirectory);
+    }
+
+    /** 차단할 사람이 있는가 — 탈퇴 판정은 {@code UserRepository#findById} 하나다. */
+    @Bean
+    BlockPeople blockPeople(UserRepository users) {
+        return userId -> users.findById(userId).isPresent();
+    }
+
+    @Bean
+    PreviewBlock previewBlock(BlockSides blockSides, BlockPeople blockPeople) {
+        return new PreviewBlock(blockSides, blockPeople);
+    }
+
+    /** 차단하기 — 차단 줄·고른 정리·조용한 정리가 한 트랜잭션이다(유스케이스의 {@code @Transactional}). */
+    @Bean
+    BlockUser blockUser(UserBlocks userBlocks, BlockSides blockSides, BlockPeople blockPeople) {
+        return new BlockUser(userBlocks, blockSides, blockPeople, Clock.systemUTC());
+    }
+
+    @Bean
+    UnblockUser unblockUser(UserBlocks userBlocks) {
+        return new UnblockUser(userBlocks);
+    }
+
+    @Bean
+    ListBlockedUsers listBlockedUsers(UserBlocks userBlocks) {
+        return new ListBlockedUsers(userBlocks);
+    }
+
+    @Bean
+    ReportTargets reportTargets(
+            Teams teams,
+            ResolveTeamInvite resolveTeamInvite,
+            ResolveScheduleAccess resolveScheduleAccess,
+            TeamScheduleRecords teamScheduleRecords,
+            TimePolls timePolls,
+            BlockedPeople blockedPeople,
+            UserRepository users,
+            UserEncounters userEncounters) {
+        return new ModerationReportTargets(
+                teams,
+                resolveTeamInvite,
+                resolveScheduleAccess,
+                teamScheduleRecords,
+                timePolls,
+                blockedPeople,
+                users,
+                userEncounters);
+    }
+
+    /** 신고하기 — 볼 수 있는 남의 것만, 같은 대상을 24시간 안에 다시 신고하면 처음 줄로 합친다. */
+    @Bean
+    SubmitReport submitReport(Reports reports, ReportTargets reportTargets) {
+        return new SubmitReport(reports, reportTargets, Clock.systemUTC());
+    }
+
+    @Bean
+    TeamModerationEffects teamModerationEffects(
+            HideTeamSchedules hideTeamSchedules, SendPushNotification sendPushNotification, AfterCommit afterCommit) {
+        return new TeamModerationPushes(hideTeamSchedules, sendPushNotification, afterCommit);
+    }
+
+    @Bean
+    ListAdminTeams listAdminTeams(AdminTeamRepository adminTeamRepository) {
+        return new ListAdminTeams(adminTeamRepository, Clock.systemUTC());
+    }
+
+    @Bean
+    GetAdminTeam getAdminTeam(AdminTeamRepository adminTeamRepository, RecordAdminAction recordAdminAction) {
+        return new GetAdminTeam(adminTeamRepository, recordAdminAction, Clock.systemUTC());
+    }
+
+    /** 모임 숨기기·풀기 — 숨김 칸·일정 숨김·감사 로그가 한 트랜잭션이고 알림은 커밋 뒤다. */
+    @Bean
+    ModerateTeam moderateTeam(
+            AdminTeamRepository adminTeamRepository,
+            TeamModerationEffects teamModerationEffects,
+            RecordAdminAction recordAdminAction) {
+        return new ModerateTeam(adminTeamRepository, teamModerationEffects, recordAdminAction, Clock.systemUTC());
+    }
+
+    /** 신고한 사람에게 "신고를 처리했어요." — 커밋 뒤, 한 사람에게 한 번. */
+    @Bean
+    ReporterNotices reporterNotices(SendPushNotification sendPushNotification, AfterCommit afterCommit) {
+        return new ReportResolvedPushes(sendPushNotification, afterCommit);
+    }
+
+    @Bean
+    ListAdminReports listAdminReports(AdminReportRepository adminReportRepository) {
+        return new ListAdminReports(adminReportRepository, Clock.systemUTC());
+    }
+
+    @Bean
+    GetAdminReport getAdminReport(AdminReportRepository adminReportRepository, RecordAdminAction recordAdminAction) {
+        return new GetAdminReport(adminReportRepository, recordAdminAction);
+    }
+
+    /** 신고 처리 — 조치·같은 대상 신고 닫기·감사 로그가 한 트랜잭션이고 알림은 커밋 뒤다. */
+    @Bean
+    ResolveReport resolveReport(
+            AdminReportRepository adminReportRepository,
+            SuspendUser suspendUser,
+            ModerateTeam moderateTeam,
+            ReporterNotices reporterNotices,
+            RecordAdminAction recordAdminAction) {
+        return new ResolveReport(
+                adminReportRepository,
+                suspendUser,
+                moderateTeam,
+                reporterNotices,
+                recordAdminAction,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ListAdminAuditLogs listAdminAuditLogs(AdminAuditLogQueries adminAuditLogQueries) {
+        return new ListAdminAuditLogs(adminAuditLogQueries);
+    }
+
+    /** 분석 › 모임 — 만들기·참여·모임 일정·일정 조율 퍼널. 마지막 단계는 모임 표에서 센다. */
+    @Bean
+    GetTeamFunnels getTeamFunnels(
+            BehaviorEventRepository behaviorEvents,
+            FunnelRepository funnel,
+            TeamFunnelServerCounts teamFunnelServerCounts) {
+        return new GetTeamFunnels(behaviorEvents, funnel, teamFunnelServerCounts);
+    }
+
+    /** 모임 현황. "한도에 닿은 사람"의 한도는 무료 요금제의 모임 수다. */
+    @Bean
+    GetTeamStats getTeamStats(TeamStatsRepository teamStatsRepository, PlanProperties plans) {
+        return new GetTeamStats(teamStatsRepository, plans.free().maxTeams(), Clock.systemUTC());
+    }
+
+    @Bean
+    GetModerationStats getModerationStats(ModerationStatsRepository moderationStatsRepository) {
+        return new GetModerationStats(moderationStatsRepository, Clock.systemUTC());
     }
 }

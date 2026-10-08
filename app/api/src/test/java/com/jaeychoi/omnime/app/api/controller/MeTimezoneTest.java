@@ -40,7 +40,8 @@ class MeTimezoneTest {
                     null,
                     null,
                     null,
-                    NoPeoplePhotos.create()))
+                    NoPeoplePhotos.create(),
+                    TestGuards.allowing()))
             .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-09-21T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
