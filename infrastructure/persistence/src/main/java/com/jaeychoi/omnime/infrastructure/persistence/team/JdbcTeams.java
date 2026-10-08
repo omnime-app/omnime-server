@@ -43,7 +43,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 모임 저장소. <b>운영자가 숨긴 모임({@code moderated_hidden_at})은 없는 모임이다</b> — 조회·잠금·초대 찾기·내 모임·모임 수·정기 작업 어디에도
- * 걸리지 않는다. 숨기고 푸는 일은 운영 콘솔의 어댑터가 한다.
+ * 걸리지 않는다. 하나뿐인 예외는 탈퇴를 막을지 묻는 {@link #hiddenTeamsOwnedBy}다. 숨기고 푸는 일은 운영 콘솔의 어댑터가 한다.
  *
  * <p>SQL로 쓴다 — 잠금이 {@code @Version}을 올리지 않는 {@code SELECT … FOR UPDATE}와 사용자 단위 advisory 잠금이어야
  * 하고, 다섯 표를 한 트랜잭션에서 오간다. 일정 초대 링크({@code JdbcShareLinks})와 같은 방식이다.
@@ -124,6 +124,22 @@ final class JdbcTeams implements Teams {
                          ORDER BY m.joined_at, t.id
                         """,
                         new MapSqlParameterSource("userId", userId),
+                        (rs, rowNum) -> teamRow(rs))
+                .stream()
+                .map(team -> (TeamState) new State(team))
+                .toList();
+    }
+
+    @Override
+    public List<TeamState> hiddenTeamsOwnedBy(UUID ownerId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT t.* FROM teams t JOIN team_members m ON m.team_id = t.id
+                         WHERE m.user_id = :userId AND m.role = 'OWNER' AND t.moderated_hidden_at IS NOT NULL
+                         ORDER BY m.joined_at, t.id
+                        """,
+                        new MapSqlParameterSource("userId", ownerId),
                         (rs, rowNum) -> teamRow(rs))
                 .stream()
                 .map(team -> (TeamState) new State(team))
