@@ -58,6 +58,31 @@ class SubmitReportTest {
     }
 
     @Test
+    void theWindowIsTwentyFourHoursToTheMillisecond() {
+        Report first = submitAt(NOW, REPORTER, TEAM, ReportReason.SPAM).report();
+
+        SubmittedReport atTheEdge = submitAt(NOW.plus(Duration.ofHours(24)), REPORTER, TEAM, ReportReason.SPAM);
+        SubmittedReport pastTheEdge =
+                submitAt(NOW.plus(Duration.ofHours(24)).plusMillis(1), REPORTER, TEAM, ReportReason.SPAM);
+
+        assertThat(atTheEdge.merged()).isTrue();
+        assertThat(atTheEdge.report().id()).isEqualTo(first.id());
+        assertThat(pastTheEdge.merged()).isFalse();
+    }
+
+    @Test
+    void aRepeatAfterTheFirstWasResolvedIsANewRow() {
+        Report first = submitAt(NOW, REPORTER, TEAM, ReportReason.SPAM).report();
+        reports.resolve(first.id(), ReportStatus.DISMISSED);
+
+        SubmittedReport again = submitAt(NOW.plus(Duration.ofHours(1)), REPORTER, TEAM, ReportReason.SPAM);
+
+        assertThat(again.merged()).isFalse();
+        assertThat(again.report().status()).isEqualTo(ReportStatus.PENDING);
+        assertThat(reports.all()).hasSize(2);
+    }
+
+    @Test
     void refusesWhatTheReporterCannotSeeOrOwns() {
         assertThatThrownBy(() -> submitAt(NOW, REPORTER, UUID.randomUUID(), ReportReason.OTHER))
                 .isInstanceOf(ReportTargetNotFoundException.class);
