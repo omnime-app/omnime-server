@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.admin;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -13,6 +14,7 @@ import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
+import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
 
 /** {@code domain:admin}이 선언한 포트의 JPA 어댑터를 배선한다. */
 @Configuration
@@ -68,5 +70,10 @@ class AdminPersistenceConfiguration {
     MarketingCampaignRepository marketingCampaignRepository(
             JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         return new JdbcMarketingCampaignRepository(jdbc, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    AdminUserSuspensions adminUserSuspensions(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcAdminUserSuspensions(jdbc);
     }
 }

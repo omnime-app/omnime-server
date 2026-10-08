@@ -2,8 +2,9 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.List;
-import java.util.Set;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +16,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import com.jaeychoi.omnime.domain.user.suspension.AccountStanding.Standing;
+
 /**
  * 탈퇴한 사람의 토큰은 만료(30분)까지 그대로 통해, 탈퇴 직후에도 일정을 읽고 만들 수 있었다(2026-09-23 경계값 시험).
  */
@@ -23,7 +26,18 @@ class ActiveAccountFilterTest {
     private static final UUID ACTIVE = UUID.fromString("0199a1c2-0000-7000-8000-000000000001");
     private static final UUID WITHDRAWN = UUID.fromString("0199a1c2-0000-7000-8000-000000000002");
 
-    private final ActiveAccountFilter filter = new ActiveAccountFilter(Set.of(ACTIVE)::contains);
+    private static final UUID SUSPENDED = UUID.fromString("0199a1c2-0000-7000-8000-000000000003");
+    private static final Instant UNTIL = Instant.parse("2026-10-15T00:00:00Z");
+
+    private final ActiveAccountFilter filter = new ActiveAccountFilter(userId -> {
+        if (userId.equals(ACTIVE)) {
+            return new Standing.Active();
+        }
+        if (userId.equals(SUSPENDED)) {
+            return new Standing.Suspended(Optional.of(UNTIL));
+        }
+        return new Standing.Gone();
+    });
 
     @AfterEach
     void clearContext() {
@@ -82,6 +96,52 @@ class ActiveAccountFilterTest {
         filter.doFilter(new MockHttpServletRequest("GET", "/admin/v1/users"), new MockHttpServletResponse(), chain);
 
         assertThat(chain.getRequest()).isNotNull();
+    }
+
+    /** 정지는 401이 아니라 403이다 — 앱이 재발급을 되풀이하지 않고 왜 막혔는지와 풀리는 때를 보여 준다. */
+    @Test
+    void refusesASuspendedAccountWith403AndWhenItEnds() throws Exception {
+        authenticateAs(SUSPENDED.toString());
+        MockFilterChain chain = new MockFilterChain();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(new MockHttpServletRequest("GET", "/v1/teams"), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString())
+                .contains("\"code\":\"ACCOUNT_SUSPENDED\"")
+                .contains("\"suspendedUntil\":\"2026-10-15T00:00:00Z\"");
+        assertThat(chain.getRequest()).isNull();
+    }
+
+    @Test
+    void anIndefiniteSuspensionCarriesANullEnd() throws Exception {
+        ActiveAccountFilter indefinite = new ActiveAccountFilter(userId -> new Standing.Suspended(Optional.empty()));
+        authenticateAs(SUSPENDED.toString());
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        indefinite.doFilter(new MockHttpServletRequest("POST", "/v1/reports"), response, new MockFilterChain());
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("\"suspendedUntil\":null");
+    }
+
+    /** 계정을 지우고, 로그아웃하고, 운영자에게 문의하는 길은 정지 중에도 열려 있다. */
+    @Test
+    void letsASuspendedAccountWithdrawLogOutAndContactUs() throws Exception {
+        authenticateAs(SUSPENDED.toString());
+        for (MockHttpServletRequest open : List.of(
+                new MockHttpServletRequest("DELETE", "/v1/me"),
+                new MockHttpServletRequest("DELETE", "/v1/me/device-tokens"),
+                new MockHttpServletRequest("POST", "/v1/inquiries"))) {
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(open, new MockHttpServletResponse(), chain);
+
+            assertThat(chain.getRequest())
+                    .as(open.getMethod() + " " + open.getRequestURI())
+                    .isNotNull();
+        }
     }
 
     private static void authenticateAs(String subject) {

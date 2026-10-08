@@ -48,5 +48,9 @@ public enum AdminAuditAction {
     /** 금칙어를 넣었다(여럿이면 대상 없이 몇 개인지만 detail에). 사용자가 쓸 수 있는 말이 바뀐다. */
     ADD_BANNED_WORDS,
     /** 금칙어를 뺐다. */
-    REMOVE_BANNED_WORD
+    REMOVE_BANNED_WORD,
+    /** 사용자를 정지했다. 정지가 풀리기 전까지 그 사람의 모든 요청이 막힌다. 풀리는 때는 detail에. */
+    SUSPEND_USER,
+    /** 사용자 정지를 풀었다. */
+    UNSUSPEND_USER
 }

@@ -5,12 +5,18 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,6 +34,8 @@ import com.jaeychoi.omnime.domain.admin.directory.AdminUserSummary;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
 import com.jaeychoi.omnime.domain.admin.directory.ResetUserUsage;
+import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspension;
+import com.jaeychoi.omnime.domain.admin.suspension.SuspendUser;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationUsage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationUsage;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
@@ -61,6 +69,7 @@ public class AdminUserController implements AdminUserApiSpec {
     private final ResetUserUsage resetUserUsage;
     private final GetInterpretationUsage getInterpretationUsage;
     private final GetUserActivity getUserActivity;
+    private final SuspendUser suspendUser;
 
     @Override
     @GetMapping
@@ -88,7 +97,8 @@ public class AdminUserController implements AdminUserApiSpec {
         authorize.require(adminId, AdminRole.VIEWER);
 
         AdminUserDetail detail = getAdminUser.byId(adminId, id, ClientIp.of(request));
-        return AdminUserDetailResponse.from(detail, usageOf(id));
+        return AdminUserDetailResponse.from(
+                detail, usageOf(id), suspendUser.current(id).orElse(null));
     }
 
     /**
@@ -134,6 +144,39 @@ public class AdminUserController implements AdminUserApiSpec {
         }
     }
 
+    /**
+     * 정지를 건다(이미 걸려 있으면 새 값으로). 정지된 사람의 모든 요청은 403 {@code ACCOUNT_SUSPENDED}이고 푸시도 가지 않는다. 쓴 글은
+     * 지우지 않는다. OPERATOR 이상, 감사 로그(SUSPEND_USER)는 유스케이스 안에서 남는다.
+     */
+    @Override
+    @PutMapping("/{id}/suspension")
+    public AdminUserSuspension suspend(
+            @AuthenticationPrincipal Jwt admin,
+            @PathVariable UUID id,
+            @Valid @RequestBody SuspendRequest request,
+            HttpServletRequest httpRequest) {
+        UUID adminId = adminId(admin);
+        authorize.require(adminId, AdminRole.OPERATOR);
+        return suspendUser.suspend(adminId, id, request.until(), request.reason(), ClientIp.of(httpRequest));
+    }
+
+    /** 정지를 푼다. 걸려 있지 않아도 204다. OPERATOR 이상, 실제로 풀었을 때만 감사 로그(UNSUSPEND_USER). */
+    @Override
+    @DeleteMapping("/{id}/suspension")
+    public ResponseEntity<Void> unsuspend(
+            @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest httpRequest) {
+        UUID adminId = adminId(admin);
+        authorize.require(adminId, AdminRole.OPERATOR);
+        suspendUser.lift(adminId, id, ClientIp.of(httpRequest));
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * @param until 풀리는 때. 비우면 운영자가 풀 때까지. 지금보다 뒤여야 한다
+     * @param reason 운영자가 적는 까닭(500자까지). 사용자에게 보이지 않는다
+     */
+    public record SuspendRequest(Instant until, @Size(max = 2000) String reason) {}
+
     private static UUID adminId(Jwt admin) {
         return UUID.fromString(admin.getSubject());
     }
@@ -175,9 +218,11 @@ public class AdminUserController implements AdminUserApiSpec {
             List<IntegrationResponse> integrations,
             List<String> calendarSyncProviders,
             AdminUserCounts counts,
-            AdminUserUsageResponse usage) {
+            AdminUserUsageResponse usage,
+            AdminUserSuspension suspension) {
 
-        static AdminUserDetailResponse from(AdminUserDetail detail, AdminUserUsageResponse usage) {
+        static AdminUserDetailResponse from(
+                AdminUserDetail detail, AdminUserUsageResponse usage, AdminUserSuspension suspension) {
             return new AdminUserDetailResponse(
                     detail.id(),
                     detail.nickname(),
@@ -194,7 +239,8 @@ public class AdminUserController implements AdminUserApiSpec {
                             .toList(),
                     detail.calendarSyncProviders(),
                     detail.counts(),
-                    usage);
+                    usage,
+                    suspension);
         }
     }
 

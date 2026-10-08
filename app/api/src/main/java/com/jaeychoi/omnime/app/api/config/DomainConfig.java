@@ -85,6 +85,8 @@ import com.jaeychoi.omnime.domain.admin.screentime.GetScreenTime;
 import com.jaeychoi.omnime.domain.admin.screentime.ScreenTimeRepository;
 import com.jaeychoi.omnime.domain.admin.settings.GetBehaviorSettings;
 import com.jaeychoi.omnime.domain.admin.settings.SettingsBehaviorRepository;
+import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
+import com.jaeychoi.omnime.domain.admin.suspension.SuspendUser;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
 import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
 import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
@@ -478,6 +480,8 @@ import com.jaeychoi.omnime.domain.user.notification.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsWithdrawalTeardown;
 import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
+import com.jaeychoi.omnime.domain.user.suspension.AccountStanding;
+import com.jaeychoi.omnime.domain.user.suspension.UserSuspensions;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.QuotaPeriods;
@@ -1231,9 +1235,9 @@ public class DomainConfig {
      * 탈퇴한 사람의 요청이 "최근 활동"으로 남지 않게.
      */
     @Bean
-    FilterRegistrationBean<ActiveAccountFilter> activeAccountFilter(UserRepository users) {
-        FilterRegistrationBean<ActiveAccountFilter> registration = new FilterRegistrationBean<>(
-                new ActiveAccountFilter(userId -> users.findById(userId).isPresent()));
+    FilterRegistrationBean<ActiveAccountFilter> activeAccountFilter(AccountStanding accountStanding) {
+        FilterRegistrationBean<ActiveAccountFilter> registration =
+                new FilterRegistrationBean<>(new ActiveAccountFilter(accountStanding::of));
         registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 2);
         return registration;
     }
@@ -1807,8 +1811,14 @@ public class DomainConfig {
 
     /** 수신 설정과 다른 물음이라 판정도 따로다. 자세한 이유는 {@link ActiveUserChecker}에 있다. */
     @Bean
-    ActiveUserChecker activeUserChecker(UserRepository users) {
-        return new AccountActiveUserChecker(users);
+    ActiveUserChecker activeUserChecker(AccountStanding accountStanding) {
+        return new AccountActiveUserChecker(accountStanding);
+    }
+
+    /** 계정이 지금 요청을 받을 수 있는가(탈퇴·정지). 요청 필터와 푸시 발송이 같은 판정을 쓴다. */
+    @Bean
+    AccountStanding accountStanding(UserRepository users, UserSuspensions userSuspensions) {
+        return new AccountStanding(users, userSuspensions, Clock.systemUTC());
     }
 
     /** 푸시를 보내는 유일한 입구. 트리거는 {@code PushGateway}가 아니라 이 유스케이스를 주입받는다. */
@@ -3825,5 +3835,10 @@ public class DomainConfig {
     @Bean
     RemoveBannedWord removeBannedWord(BannedWordCatalog bannedWordCatalog, RecordAdminAction recordAdminAction) {
         return new RemoveBannedWord(bannedWordCatalog, recordAdminAction);
+    }
+
+    @Bean
+    SuspendUser suspendUser(AdminUserSuspensions adminUserSuspensions, RecordAdminAction recordAdminAction) {
+        return new SuspendUser(adminUserSuspensions, recordAdminAction, Clock.systemUTC());
     }
 }

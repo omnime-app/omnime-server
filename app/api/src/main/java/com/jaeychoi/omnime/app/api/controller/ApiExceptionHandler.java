@@ -41,6 +41,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
 import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
+import com.jaeychoi.omnime.domain.admin.suspension.InvalidSuspensionException;
 import com.jaeychoi.omnime.domain.admin.word.BannedWordNotFoundException;
 import com.jaeychoi.omnime.domain.admin.word.InvalidBannedWordException;
 import com.jaeychoi.omnime.domain.appversion.AppVersionPolicyNotFoundException;
@@ -1636,6 +1637,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(BannedWordNotFoundException.class)
     ResponseEntity<ErrorResponse> handleBannedWordNotFound(BannedWordNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "BANNED_WORD_NOT_FOUND");
+    }
+
+    @ExceptionHandler(InvalidSuspensionException.class)
+    ResponseEntity<ErrorResponse> handleInvalidSuspension(InvalidSuspensionException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "SUSPENSION_INVALID");
     }
 
     /**
