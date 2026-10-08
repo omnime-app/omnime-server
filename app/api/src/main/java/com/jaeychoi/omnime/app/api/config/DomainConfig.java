@@ -38,6 +38,8 @@ import com.jaeychoi.omnime.domain.admin.audit.ListAdminAuditLogs;
 import com.jaeychoi.omnime.domain.admin.behavior.BehaviorEventRepository;
 import com.jaeychoi.omnime.domain.admin.behavior.GetAiSendFunnel;
 import com.jaeychoi.omnime.domain.admin.behavior.GetOnboardingFunnel;
+import com.jaeychoi.omnime.domain.admin.behavior.GetTeamFunnels;
+import com.jaeychoi.omnime.domain.admin.behavior.TeamFunnelServerCounts;
 import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
@@ -85,7 +87,9 @@ import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportRepository;
 import com.jaeychoi.omnime.domain.admin.report.GetAdminReport;
+import com.jaeychoi.omnime.domain.admin.report.GetModerationStats;
 import com.jaeychoi.omnime.domain.admin.report.ListAdminReports;
+import com.jaeychoi.omnime.domain.admin.report.ModerationStatsRepository;
 import com.jaeychoi.omnime.domain.admin.report.ReporterNotices;
 import com.jaeychoi.omnime.domain.admin.report.ResolveReport;
 import com.jaeychoi.omnime.domain.admin.screentime.GetScreenTime;
@@ -96,9 +100,11 @@ import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
 import com.jaeychoi.omnime.domain.admin.suspension.SuspendUser;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamRepository;
 import com.jaeychoi.omnime.domain.admin.team.GetAdminTeam;
+import com.jaeychoi.omnime.domain.admin.team.GetTeamStats;
 import com.jaeychoi.omnime.domain.admin.team.ListAdminTeams;
 import com.jaeychoi.omnime.domain.admin.team.ModerateTeam;
 import com.jaeychoi.omnime.domain.admin.team.TeamModerationEffects;
+import com.jaeychoi.omnime.domain.admin.team.TeamStatsRepository;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
 import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
 import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
@@ -4052,5 +4058,25 @@ public class DomainConfig {
     @Bean
     ListAdminAuditLogs listAdminAuditLogs(AdminAuditLogQueries adminAuditLogQueries) {
         return new ListAdminAuditLogs(adminAuditLogQueries);
+    }
+
+    /** 분석 › 모임 — 만들기·참여·모임 일정·일정 조율 퍼널. 마지막 단계는 모임 표에서 센다. */
+    @Bean
+    GetTeamFunnels getTeamFunnels(
+            BehaviorEventRepository behaviorEvents,
+            FunnelRepository funnel,
+            TeamFunnelServerCounts teamFunnelServerCounts) {
+        return new GetTeamFunnels(behaviorEvents, funnel, teamFunnelServerCounts);
+    }
+
+    /** 모임 현황. "한도에 닿은 사람"의 한도는 무료 요금제의 모임 수다. */
+    @Bean
+    GetTeamStats getTeamStats(TeamStatsRepository teamStatsRepository, PlanProperties plans) {
+        return new GetTeamStats(teamStatsRepository, plans.free().maxTeams(), Clock.systemUTC());
+    }
+
+    @Bean
+    GetModerationStats getModerationStats(ModerationStatsRepository moderationStatsRepository) {
+        return new GetModerationStats(moderationStatsRepository, Clock.systemUTC());
     }
 }

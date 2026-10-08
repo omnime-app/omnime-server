@@ -22,8 +22,10 @@ import com.jaeychoi.omnime.domain.admin.team.AdminTeamDetail;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamOriginal;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamSummary;
 import com.jaeychoi.omnime.domain.admin.team.GetAdminTeam;
+import com.jaeychoi.omnime.domain.admin.team.GetTeamStats;
 import com.jaeychoi.omnime.domain.admin.team.ListAdminTeams;
 import com.jaeychoi.omnime.domain.admin.team.ModerateTeam;
+import com.jaeychoi.omnime.domain.admin.team.TeamStats;
 import com.jaeychoi.omnime.support.common.PageResult;
 
 import lombok.RequiredArgsConstructor;
@@ -41,6 +43,7 @@ public class AdminTeamController implements AdminTeamApiSpec {
     private final ListAdminTeams listAdminTeams;
     private final GetAdminTeam getAdminTeam;
     private final ModerateTeam moderateTeam;
+    private final GetTeamStats getTeamStats;
 
     @Override
     @GetMapping
@@ -53,6 +56,14 @@ public class AdminTeamController implements AdminTeamApiSpec {
             @RequestParam(required = false) Integer size) {
         authorize.require(adminId(admin), AdminRole.VIEWER);
         return listAdminTeams.list(teamId, ownerId, hiddenOnly, new AdminPageRequest(page, size));
+    }
+
+    @Override
+    @GetMapping("/stats")
+    public TeamStats stats(
+            @AuthenticationPrincipal Jwt admin, @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
+        authorize.require(adminId(admin), AdminRole.VIEWER);
+        return getTeamStats.now(excludeTestUsers);
     }
 
     @Override

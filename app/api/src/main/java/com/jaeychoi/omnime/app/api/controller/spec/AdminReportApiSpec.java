@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller.spec;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,6 +12,7 @@ import com.jaeychoi.omnime.app.api.controller.AdminReportController.ResolveRespo
 import com.jaeychoi.omnime.domain.admin.report.AdminReportDetail;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportOriginal;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportPage;
+import com.jaeychoi.omnime.domain.admin.report.ModerationStats;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -72,4 +74,16 @@ public interface AdminReportApiSpec {
     @ApiResponse(responseCode = "404", description = "그런 신고가 없거나 책임자가 탈퇴했다")
     @ApiResponse(responseCode = "409", description = "이미 처리한 신고(REPORT_ALREADY_RESOLVED)")
     ResolveResponse resolve(Jwt admin, UUID id, ResolveRequest request, HttpServletRequest httpRequest);
+
+    @Operation(
+            summary = "신고·차단 현황",
+            description =
+                    """
+                    기간(from 이상 to 미만, 주지 않으면 최근 7일) 안에 접수한 신고의 대상별·사유별 수, 기간 안에 처리한 신고 수와 걸린 시간
+                    분포(under_1h·1_6h·6_24h·1_3d·over_3d)·24시간 안 처리 비율(처리 목표, 처리한 것이 없으면 null), 지금 처리 대기와 그중
+                    24시간을 넘긴 것, 기간 안에 생긴 차단과 지금 남아 있는 차단 수. 서버 표에서 센다. VIEWER 이상.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간이 거꾸로이거나 92일을 넘는다")
+    ModerationStats stats(Jwt admin, Instant from, Instant to);
 }

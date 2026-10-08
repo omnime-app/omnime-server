@@ -98,4 +98,9 @@ class AdminMetricsPersistenceConfiguration {
     ActivityTimelineRepository activityTimelineRepository(JdbcTemplate jdbc) {
         return new JdbcActivityTimelineRepository(jdbc);
     }
+
+    @Bean
+    JdbcTeamMetrics jdbcTeamMetrics(JdbcTemplate jdbc) {
+        return new JdbcTeamMetrics(jdbc);
+    }
 }

@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamDetail;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamOriginal;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamSummary;
+import com.jaeychoi.omnime.domain.admin.team.TeamStats;
 import com.jaeychoi.omnime.support.common.PageResult;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -70,4 +71,15 @@ public interface AdminTeamApiSpec {
     @ApiResponse(responseCode = "200", description = "풀었거나 원래 숨겨 있지 않다")
     @ApiResponse(responseCode = "404", description = "그런 모임이 없다")
     AdminTeamDetail unhide(Jwt admin, UUID id, HttpServletRequest request);
+
+    @Operation(
+            summary = "모임 현황",
+            description =
+                    """
+                    지금 시점의 모임 표 집계 — 상태별 모임 수(숨긴 모임은 hiddenTeams로만), 진행 중인 모임의 멤버 수 분포(1·2·3-5·6-9·10+),
+                    최근 7일 안에 만들었거나 시작한 일정이 있는 진행 중 모임 수, 모임 수가 무료 한도(freeTeamLimit)에 닿은 사람 수(신청
+                    중 포함). excludeTestUsers(기본 참)는 시험 계정이 모임장인 모임·시험 계정을 뺀다. VIEWER 이상.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    TeamStats stats(Jwt admin, boolean excludeTestUsers);
 }

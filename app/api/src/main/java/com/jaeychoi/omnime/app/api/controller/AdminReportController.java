@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -8,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,11 +25,14 @@ import com.jaeychoi.omnime.app.api.controller.spec.AdminReportApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminPageRequest;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
+import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportDetail;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportOriginal;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportPage;
 import com.jaeychoi.omnime.domain.admin.report.GetAdminReport;
+import com.jaeychoi.omnime.domain.admin.report.GetModerationStats;
 import com.jaeychoi.omnime.domain.admin.report.ListAdminReports;
+import com.jaeychoi.omnime.domain.admin.report.ModerationStats;
 import com.jaeychoi.omnime.domain.admin.report.ReportResolution;
 import com.jaeychoi.omnime.domain.admin.report.ResolveReport;
 
@@ -45,6 +51,8 @@ public class AdminReportController implements AdminReportApiSpec {
     private final ListAdminReports listAdminReports;
     private final GetAdminReport getAdminReport;
     private final ResolveReport resolveReport;
+    private final GetModerationStats getModerationStats;
+    private final Clock clock;
 
     @Override
     @GetMapping
@@ -55,6 +63,18 @@ public class AdminReportController implements AdminReportApiSpec {
             @RequestParam(required = false) Integer size) {
         authorize.require(adminId(admin), AdminRole.VIEWER);
         return listAdminReports.list(status, new AdminPageRequest(page, size));
+    }
+
+    /** 기간을 주지 않으면 최근 7일. 신고·차단은 하루에 몇 건이라 24시간으로는 비어 보인다. */
+    @Override
+    @GetMapping("/stats")
+    public ModerationStats stats(
+            @AuthenticationPrincipal Jwt admin,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        authorize.require(adminId(admin), AdminRole.VIEWER);
+        Instant end = to == null ? clock.instant() : to;
+        return getModerationStats.of(new MetricWindow(from == null ? end.minus(Duration.ofDays(7)) : from, end));
     }
 
     @Override
