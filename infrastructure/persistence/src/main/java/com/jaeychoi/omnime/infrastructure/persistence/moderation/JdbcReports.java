@@ -52,7 +52,7 @@ final class JdbcReports implements Reports {
                         """
                         SELECT * FROM reports
                          WHERE reporter_id = :reporter AND target_type = :type AND target_id = :target
-                           AND created_at >= :since
+                           AND status = 'PENDING' AND created_at >= :since
                          ORDER BY created_at, id
                          LIMIT 1
                         """,

@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,7 @@ public final class InMemoryTeams implements Teams {
     private Map<Denial, InviteDenialReason> denials = new HashMap<>();
     private Map<UUID, Instant> endingNoticed = new HashMap<>();
     private Runnable beforeNextLock = () -> {};
+    private final Set<UUID> hidden = new HashSet<>();
 
     @Override
     public synchronized Optional<TeamState> read(UUID teamId) {
@@ -70,11 +72,27 @@ public final class InMemoryTeams implements Teams {
     @Override
     public synchronized List<TeamState> teamsOf(UUID userId) {
         return members.entrySet().stream()
+                .filter(entry -> !hidden.contains(entry.getKey()))
                 .flatMap(entry -> entry.getValue().stream()
                         .filter(member -> member.userId().equals(userId)))
                 .sorted(Comparator.comparing(TeamMember::joinedAt))
                 .map(member -> (TeamState) new View(member.teamId()))
                 .toList();
+    }
+
+    @Override
+    public synchronized List<TeamState> hiddenTeamsOwnedBy(UUID ownerId) {
+        return members.entrySet().stream()
+                .filter(entry -> hidden.contains(entry.getKey()))
+                .filter(entry -> entry.getValue().stream()
+                        .anyMatch(member -> member.userId().equals(ownerId) && member.role() == TeamRole.OWNER))
+                .map(entry -> (TeamState) new View(entry.getKey()))
+                .toList();
+    }
+
+    /** 운영자가 숨긴 것처럼 — {@link #teamsOf}에서 빠지고 {@link #hiddenTeamsOwnedBy}에 나온다. */
+    public synchronized void hide(UUID teamId) {
+        hidden.add(teamId);
     }
 
     @Override

@@ -23,5 +23,5 @@
 - **차단은 양쪽에 걸리고 서버가 가린다**(2026-10-08). 상대가 만든 모임 일정·조율은 내가 참석자(멤버 줄)가 아니면 목록·상세에서
   빠진다(`ResolveScheduleAccess`·`JdbcTeamScheduleQueries.BLOCK_HIDDEN`) — 남에게 보이는 일정을 고르는 새 조회를 더하면 같은 조건을
   붙인다. 사람 줄은 수를 두고 이름만 뺀다(`PeopleLens`). 상대의 행동이 일으킨 푸시는 `SendPushNotification.sendFrom`으로 보낸다.
-- **운영자가 숨긴 모임(`teams.moderated_hidden_at`)은 앱 쪽에서 없는 모임이다** — `JdbcTeams`의 모든 읽기가 거른다. 모임을 읽는 새
-  질의(특히 `teams`를 조인하는 정기 작업)는 같은 조건을 붙인다.
+- **운영자가 숨긴 모임(`teams.moderated_hidden_at`)은 앱 쪽에서 없는 모임이다** — `JdbcTeams`의 모든 읽기와 `JdbcTimePolls`의 찾기·잠금이
+  거른다(예외는 탈퇴 막기 하나 — 멤버가 남은 숨긴 모임의 모임장은 탈퇴할 수 없다). 모임을 읽는 새 질의(특히 `teams`를 조인하는 정기 작업)는 같은 조건을 붙인다.

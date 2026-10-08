@@ -9,6 +9,6 @@ public interface Reports {
 
     void add(Report report);
 
-    /** 이 사람이 이 대상을 {@code since} 뒤에 신고한 가장 이른 줄(상태 무관). */
+    /** 이 사람이 이 대상을 {@code since} 뒤에 신고해 아직 처리를 기다리는 가장 이른 줄. 처리한 줄은 보지 않는다. */
     Optional<Report> earliestSince(UUID reporterId, ReportTargetType type, UUID targetId, Instant since);
 }

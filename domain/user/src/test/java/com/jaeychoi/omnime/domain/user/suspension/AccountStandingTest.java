@@ -59,4 +59,12 @@ class AccountStandingTest {
 
         assertThat(standing.of(member.id()).active()).isTrue();
     }
+
+    /** 끝나기 직전까지는 막고, 끝나는 순간부터는 막지 않는다. */
+    @Test
+    void theEndIsExclusiveToTheMillisecond() {
+        suspended.put(member.id(), new UserSuspension(NOW.minusSeconds(7200), NOW.plusMillis(1), "스팸"));
+
+        assertThat(standing.of(member.id())).isInstanceOf(Standing.Suspended.class);
+    }
 }
