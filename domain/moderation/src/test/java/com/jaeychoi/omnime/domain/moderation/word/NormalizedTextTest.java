@@ -33,4 +33,41 @@ class NormalizedTextTest {
     void emptyWordMatchesNothing() {
         assertThat(NormalizedText.of("아무 말").contains(NormalizedText.of(" ."))).isFalse();
     }
+
+    @Test
+    void remembersWherePiecesWereSplit() {
+        NormalizedText text = NormalizedText.of("오후 5시, 발표!");
+
+        assertThat(text.value()).isEqualTo("오후5시발표");
+        assertThat(text.pieceStarts()).containsExactly(2, 4);
+    }
+
+    @Test
+    void aWordAcrossPiecesCountsOnlyWhenThePiecesSpellExactlyThatWord() {
+        NormalizedText word = NormalizedText.of("시발");
+
+        assertThat(NormalizedText.of("시 발").contains(word)).isTrue();
+        assertThat(NormalizedText.of("야 시.발 진짜").contains(word)).isTrue();
+        assertThat(NormalizedText.of("오후 5시 발표").contains(word))
+                .as("앞 조각의 끝과 뒤 조각의 처음")
+                .isFalse();
+        assertThat(NormalizedText.of("세 시 발표").contains(word)).as("뒤 조각이 더 길다").isFalse();
+        assertThat(NormalizedText.of("5시 발").contains(word)).as("앞 조각이 더 길다").isFalse();
+    }
+
+    @Test
+    void aWordInsideOnePieceAlwaysCounts() {
+        assertThat(NormalizedText.of("개시발 놈").contains(NormalizedText.of("시발"))).isTrue();
+        assertThat(NormalizedText.of("total bullshit").contains(NormalizedText.of("shit")))
+                .isTrue();
+    }
+
+    @Test
+    void emojiAndInvisibleSeparatorsSplitPiecesLikeSpaces() {
+        NormalizedText word = NormalizedText.of("시발");
+
+        assertThat(NormalizedText.of("시🔥발").contains(word)).isTrue();
+        assertThat(NormalizedText.of("시\u200B발").contains(word)).isTrue();
+        assertThat(NormalizedText.of("5시🔥발표").contains(word)).isFalse();
+    }
 }
