@@ -34,6 +34,7 @@ include(
         'domain:billing',
         'domain:memo',
         'domain:team',
+        'domain:moderation',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',

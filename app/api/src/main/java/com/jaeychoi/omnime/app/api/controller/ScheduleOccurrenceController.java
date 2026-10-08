@@ -78,6 +78,7 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
     private final ScheduleNotes scheduleNotes;
 
     private final Clock clock;
+    private final VisibleTextGuard guard;
 
     @Override
     @PutMapping("/occurrences/{date}")
@@ -87,6 +88,7 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @Valid @RequestBody ReviseOccurrenceRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.requireScheduleTitle(userId, id, request.title());
         ZoneId zone = zoneOf(userId);
         HiddenFields hidden = editSharedSchedule.hiddenFor(userId, id);
         // 장소를 가린 사람의 앱은 이 회차의 장소를 모른다. 보낸 장소 대신 이 회차의 지금 장소를 둔다.

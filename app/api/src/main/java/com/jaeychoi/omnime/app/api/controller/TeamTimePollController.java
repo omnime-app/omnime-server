@@ -91,6 +91,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
     private final PeoplePhotos photos;
     private final GetUserProfile getUserProfile;
     private final Clock clock;
+    private final VisibleTextGuard guard;
 
     @Override
     @PostMapping("/v1/teams/{teamId}/time-polls")
@@ -99,6 +100,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             @PathVariable UUID teamId,
             @Valid @RequestBody CreateTimePollRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("title", request.title());
         NewTimePoll input = request.toNewTimePoll(scheduleNotes.accepted(userId, request.notes(), false));
         TimePoll created = createTimePoll.create(userId, teamId, input);
         return ResponseEntity.status(HttpStatus.CREATED).body(detail(userId, created.id()));

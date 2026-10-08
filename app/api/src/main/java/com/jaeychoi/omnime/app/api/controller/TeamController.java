@@ -90,12 +90,15 @@ public class TeamController implements TeamApiSpec {
     private final TransferTeamOwnership transferTeamOwnership;
     private final GetTeamInvite getTeamInvite;
     private final TeamLookups lookups;
+    private final VisibleTextGuard guard;
 
     @Override
     @PostMapping("/v1/teams")
     public ResponseEntity<CreateTeamResponse> create(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateTeamRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("name", request.name());
+        guard.require("description", request.description());
         UUID imageAssetId =
                 request.imageObjectKey() == null ? null : lookups.imageAssetIdOf(userId, request.imageObjectKey());
         CreatedTeam created = createTeam.create(userId, request.toDraft(imageAssetId));
@@ -125,6 +128,8 @@ public class TeamController implements TeamApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody EditTeamRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("name", request.name());
+        guard.require("description", request.description());
         Team current = getTeam.get(userId, id).team();
         UUID imageAssetId =
                 request.imageObjectKey() == null ? null : lookups.imageAssetIdOf(userId, request.imageObjectKey());

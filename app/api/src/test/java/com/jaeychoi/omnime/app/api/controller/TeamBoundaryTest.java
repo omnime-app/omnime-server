@@ -102,7 +102,8 @@ class TeamBoundaryTest {
             new KickTeamMember(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new TransferTeamOwnership(teams, TeamEvents.NONE, TeamIntegrations.NONE, CLOCK),
             getTeamInvite,
-            lookups);
+            lookups,
+            TestGuards.allowing());
     private final TeamInviteController inviteController = new TeamInviteController(
             getTeamInvite,
             new RenewTeamInvite(teams, allowances, TeamFixtures.DIGEST, CLOCK),

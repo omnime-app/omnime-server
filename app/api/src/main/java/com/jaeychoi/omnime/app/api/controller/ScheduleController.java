@@ -149,6 +149,7 @@ public class ScheduleController implements ScheduleApiSpec {
     private final PeoplePhotos photos;
 
     private final Clock clock;
+    private final VisibleTextGuard guard;
 
     @Override
     @PostMapping
@@ -607,6 +608,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.requireScheduleTitle(userId, id, request.title());
         // 메모가 비어 있으면 "그대로 두기"라 잴 것이 없다. 공유 일정은 소유자의 요금제로 잰다.
         String description = request.description() == null
                 ? null

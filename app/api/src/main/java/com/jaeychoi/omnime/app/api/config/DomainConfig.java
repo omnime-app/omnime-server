@@ -88,6 +88,10 @@ import com.jaeychoi.omnime.domain.admin.settings.SettingsBehaviorRepository;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
 import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
 import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.word.AddBannedWords;
+import com.jaeychoi.omnime.domain.admin.word.BannedWordCatalog;
+import com.jaeychoi.omnime.domain.admin.word.ListBannedWords;
+import com.jaeychoi.omnime.domain.admin.word.RemoveBannedWord;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.analytics.RecordUserActivity;
@@ -286,6 +290,8 @@ import com.jaeychoi.omnime.domain.memo.MemoRepository;
 import com.jaeychoi.omnime.domain.memo.MemoText;
 import com.jaeychoi.omnime.domain.memo.TakeMemos;
 import com.jaeychoi.omnime.domain.memo.WriteMemo;
+import com.jaeychoi.omnime.domain.moderation.word.BannedWords;
+import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -3787,5 +3793,37 @@ public class DomainConfig {
     @Bean
     Clock clock() {
         return Clock.systemUTC();
+    }
+
+    // ---- 신고·차단·금칙어·정지(소셜 네트워크 심사 대비, 2026-10-08) ----
+
+    /**
+     * 다른 사람에게 보이는 글의 금칙어 검사. 낱말은 표({@code banned_words})에 있고 {@code moderation.banned-words.refresh}마다 다시
+     * 읽는다. 운영 콘솔이 고치면 이 서버는 곧바로 버린다({@link ModerationBannedWordCatalog}).
+     */
+    @Bean
+    ContentFilter contentFilter(
+            BannedWords bannedWords, @Value("${moderation.banned-words.refresh}") Duration refresh) {
+        return new ContentFilter(bannedWords, refresh, Clock.systemUTC());
+    }
+
+    @Bean
+    BannedWordCatalog bannedWordCatalog(BannedWords bannedWords, ContentFilter contentFilter) {
+        return new ModerationBannedWordCatalog(bannedWords, contentFilter, Clock.systemUTC());
+    }
+
+    @Bean
+    ListBannedWords listBannedWords(BannedWordCatalog bannedWordCatalog) {
+        return new ListBannedWords(bannedWordCatalog);
+    }
+
+    @Bean
+    AddBannedWords addBannedWords(BannedWordCatalog bannedWordCatalog, RecordAdminAction recordAdminAction) {
+        return new AddBannedWords(bannedWordCatalog, recordAdminAction);
+    }
+
+    @Bean
+    RemoveBannedWord removeBannedWord(BannedWordCatalog bannedWordCatalog, RecordAdminAction recordAdminAction) {
+        return new RemoveBannedWord(bannedWordCatalog, recordAdminAction);
     }
 }

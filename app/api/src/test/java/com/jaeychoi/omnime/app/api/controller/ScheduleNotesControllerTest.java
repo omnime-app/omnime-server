@@ -109,7 +109,8 @@ class ScheduleNotesControllerTest {
             new ScheduleNotes(PLAN_LIMITS::get),
             TeamScheduleBadges.none(),
             NoPeoplePhotos.create(),
-            CLOCK);
+            CLOCK,
+            TestGuards.allowing());
 
     @Test
     void refusesAUserNoteOverTheFreePlan() throws Exception {

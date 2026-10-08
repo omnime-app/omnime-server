@@ -51,6 +51,7 @@ public class MeController implements MeApiSpec {
     private final ProductCatalog productCatalog;
     private final ChangeProfilePhoto changeProfilePhoto;
     private final PeoplePhotos photos;
+    private final VisibleTextGuard guard;
 
     @Override
     @GetMapping
@@ -104,6 +105,7 @@ public class MeController implements MeApiSpec {
     @PatchMapping("/nickname")
     public MeResponse changeNickname(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeNicknameRequest request) {
+        guard.require("nickname", request.nickname());
         return response(changeNickname.changeNickname(AuthenticatedUserId.of(accessToken), request.nickname()));
     }
 

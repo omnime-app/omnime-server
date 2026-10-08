@@ -47,6 +47,7 @@ public class TeamProposalController implements TeamProposalApiSpec {
     private final ListTeamSchedules listTeamSchedules;
     private final ScheduleNotes scheduleNotes;
     private final PeoplePhotos photos;
+    private final VisibleTextGuard guard;
 
     @Override
     @GetMapping
@@ -70,6 +71,7 @@ public class TeamProposalController implements TeamProposalApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody CreateTeamScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("title", request.title());
         Schedule created = decisions.accept(
                 userId,
                 teamId,

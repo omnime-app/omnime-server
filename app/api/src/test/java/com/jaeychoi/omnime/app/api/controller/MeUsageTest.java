@@ -43,7 +43,8 @@ class MeUsageTest {
                     null,
                     null,
                     null,
-                    null))
+                    null,
+                    TestGuards.allowing()))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();

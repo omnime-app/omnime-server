@@ -68,6 +68,7 @@ public class ShareLinkController implements ShareLinkApiSpec {
     private final AcceptShareLink acceptShareLink;
     private final SharingProperties sharing;
     private final PeoplePhotos photos;
+    private final VisibleTextGuard guard;
 
     @Override
     @PostMapping("/v1/schedules/{id}/share-links")
@@ -75,6 +76,7 @@ public class ShareLinkController implements ShareLinkApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @Valid @RequestBody CreateShareLinkRequest request) {
+        guard.requireShareableTitle(AuthenticatedUserId.of(accessToken), id);
         IssuedShareLink issued = createShareLink.create(AuthenticatedUserId.of(accessToken), id, request.toOptions());
         return ResponseEntity.status(HttpStatus.CREATED).body(ShareLinkResponse.from(issued, sharing));
     }

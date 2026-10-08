@@ -147,7 +147,8 @@ class ShareLinkOptionsControllerTest {
             new ScheduleNotes(ownerId -> 1500),
             TeamScheduleBadges.none(),
             NoPeoplePhotos.create(),
-            CLOCK);
+            CLOCK,
+            TestGuards.allowing());
 
     private final Schedule weekly = weeklyWithStepsAndAMovedPlace();
 

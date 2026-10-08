@@ -1,0 +1,15 @@
+plugins {
+    id 'java-library'
+    id 'java-test-fixtures'
+}
+
+dependencies {
+    implementation project(':support:common')
+    testFixturesApi project(':support:common')
+    compileOnly 'org.springframework:spring-context'
+    // 차단하기가 @Transactional을 단다. 차단 줄과 사용자가 고른 정리(내보내기·나가기·참석 취소·빼기)와 조용한 정리(신청·응답 빼기)가
+    // 한 몸이어야 하는데 그 경계는 어느 포트 하나가 아니라 유스케이스만 안다(domain:schedule과 같은 까닭). 어노테이션만 참조한다.
+    compileOnly 'org.springframework:spring-tx'
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+}

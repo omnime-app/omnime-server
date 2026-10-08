@@ -44,5 +44,9 @@ public enum AdminAuditAction {
      * 광고성 푸시를 보냈다(시험 포함). 사용자에게 광고가 나가는 경로라 누가 언제 몇 명에게 보냈는지가 남아야 한다 —
      * 대상은 캠페인 id, 시험 여부와 받는 사람 수는 detail에 남는다.
      */
-    SEND_MARKETING_PUSH
+    SEND_MARKETING_PUSH,
+    /** 금칙어를 넣었다(여럿이면 대상 없이 몇 개인지만 detail에). 사용자가 쓸 수 있는 말이 바뀐다. */
+    ADD_BANNED_WORDS,
+    /** 금칙어를 뺐다. */
+    REMOVE_BANNED_WORD
 }

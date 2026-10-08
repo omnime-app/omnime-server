@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -39,25 +40,46 @@ class MeNicknameTest {
     private final InMemoryUsers users = new InMemoryUsers();
     private final User me = register("재영", "kakao-sub-1");
 
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MeController(
-                    new GetUserProfile(users),
-                    new ChangeNickname(users),
-                    new ChangeUserTimezone(users),
-                    new WithdrawUser(
-                            users, new UnusedRefreshTokens(), List.of(), List.of(), Runnable::run, Clock.systemUTC()),
-                    // 이 테스트가 부르는 것은 닉네임 하나뿐이라 상한들은 비워 둔다. 여기서 진짜를
-                    // 세우려면 잡 저장소와 연동 저장소 대역이 함께 와야 하고, 그것들은 닉네임 충돌
-                    // 계약과 아무 관계가 없다 -- 들어오면 무엇이 이 테스트의 주장인지가 흐려진다.
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    NoPeoplePhotos.create()))
-            .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-01-01T00:00:00Z")))
-            .setControllerAdvice(new ApiExceptionHandler())
-            .build();
+    private final MockMvc mockMvc = mockMvcWith(TestGuards.allowing());
+
+    private MockMvc mockMvcWith(VisibleTextGuard guard) {
+        return MockMvcBuilders.standaloneSetup(new MeController(
+                        new GetUserProfile(users),
+                        new ChangeNickname(users),
+                        new ChangeUserTimezone(users),
+                        new WithdrawUser(
+                                users,
+                                new UnusedRefreshTokens(),
+                                List.of(),
+                                List.of(),
+                                Runnable::run,
+                                Clock.systemUTC()),
+                        // 이 테스트가 부르는 것은 닉네임 하나뿐이라 상한들은 비워 둔다. 여기서 진짜를
+                        // 세우려면 잡 저장소와 연동 저장소 대역이 함께 와야 하고, 그것들은 닉네임 충돌
+                        // 계약과 아무 관계가 없다 -- 들어오면 무엇이 이 테스트의 주장인지가 흐려진다.
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        NoPeoplePhotos.create(),
+                        guard))
+                .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-01-01T00:00:00Z")))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+    }
+
+    /** 닉네임은 모임·일정에서 남에게 보인다. 금칙어가 들어 있으면 띄어 써도 422이고 어느 칸인지를 싣는다. */
+    @Test
+    void aNicknameWithABannedWordIsRejectedWithTheFieldName() throws Exception {
+        mockMvcWith(TestGuards.banning("시발"))
+                .perform(patchNickname("시 . 발 사람"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("CONTENT_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.details[0].field").value("nickname"));
+        assertThat(users.findById(me.id()).orElseThrow().nickname().value()).isEqualTo("재영");
+    }
 
     @Test
     void changingToANicknameSomeoneElseHasIsAConflict() throws Exception {

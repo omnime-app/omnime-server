@@ -83,7 +83,8 @@ class ShareLinkControllerTest {
             new PreviewShareLink(links, schedules, members, allowances, CLOCK),
             new AcceptShareLink(links, allowances, CLOCK),
             new SharingProperties("https://omnime.p-e.kr/s/", Duration.ofDays(7)),
-            photos);
+            photos,
+            TestGuards.allowing());
 
     private final Schedule meeting = schedules.save(Schedule.create(OWNER.id(), meeting()));
 

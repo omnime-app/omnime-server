@@ -106,6 +106,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     /** 내가 고를 시간 투표 — 확인할 요청에 함께 든다. */
     private final ListMyTimePollRequests listMyTimePollRequests;
 
+    private final VisibleTextGuard guard;
+
     @Override
     @PostMapping("/v1/teams/{teamId}/schedules")
     public ResponseEntity<TeamScheduleRowResponse> create(
@@ -113,6 +115,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             @PathVariable UUID teamId,
             @Valid @RequestBody CreateTeamScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("title", request.title());
         List<CourseStopDraft> courseDrafts = request.courseStopDrafts();
         NewTeamSchedule input = request.toNewTeamSchedule(scheduleNotes.accepted(userId, request.description(), false));
         // 코스를 함께 적었으면 일정과 한 트랜잭션이다 — 코스가 기간 밖이거나 여정이 아니면 일정도 만들지 않는다.

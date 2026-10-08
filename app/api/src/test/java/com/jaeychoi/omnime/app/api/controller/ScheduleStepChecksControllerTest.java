@@ -110,7 +110,8 @@ class ScheduleStepChecksControllerTest {
             new ScheduleNotes(ownerId -> 1500),
             TeamScheduleBadges.none(),
             NoPeoplePhotos.create(),
-            CLOCK);
+            CLOCK,
+            TestGuards.allowing());
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER.id(), NOW))

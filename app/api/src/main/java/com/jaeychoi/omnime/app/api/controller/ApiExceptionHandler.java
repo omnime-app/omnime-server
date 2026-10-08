@@ -41,6 +41,8 @@ import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
 import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
+import com.jaeychoi.omnime.domain.admin.word.BannedWordNotFoundException;
+import com.jaeychoi.omnime.domain.admin.word.InvalidBannedWordException;
 import com.jaeychoi.omnime.domain.appversion.AppVersionPolicyNotFoundException;
 import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
@@ -108,6 +110,7 @@ import com.jaeychoi.omnime.domain.memo.InvalidMemoCursorException;
 import com.jaeychoi.omnime.domain.memo.MemoAlreadySentException;
 import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
 import com.jaeychoi.omnime.domain.memo.TooManyMemosException;
+import com.jaeychoi.omnime.domain.moderation.word.ContentNotAllowedException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
@@ -1608,6 +1611,31 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleExternalCalendarUnavailable(
             ExternalCalendarUnavailableException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_GATEWAY, e, e.getMessage(), request, "CALENDAR_UNAVAILABLE");
+    }
+
+    /**
+     * 다른 사람에게 보이는 글에 금칙어가 들어 있다. 422 {@code CONTENT_NOT_ALLOWED}이고 {@code details}에 칸 이름 하나를 싣는다
+     * ({@link ContentFieldDetail}) — 앱이 그 칸 아래에 "쓸 수 없는 말이 들어 있어요"를 띄운다. 어느 낱말인지는 싣지 않는다.
+     */
+    @ExceptionHandler(ContentNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleContentNotAllowed(ContentNotAllowedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.UNPROCESSABLE_ENTITY, e, "쓸 수 없는 말이 들어 있어요.", request, "CONTENT_NOT_ALLOWED");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new ContentFieldDetail(e.field()))));
+    }
+
+    /** @param field 걸린 칸 — 요청 본문의 칸 이름({@code name}·{@code description}·{@code nickname}·{@code title}) */
+    public record ContentFieldDetail(String field) {}
+
+    @ExceptionHandler(InvalidBannedWordException.class)
+    ResponseEntity<ErrorResponse> handleInvalidBannedWord(InvalidBannedWordException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "BANNED_WORD_INVALID");
+    }
+
+    @ExceptionHandler(BannedWordNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleBannedWordNotFound(BannedWordNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "BANNED_WORD_NOT_FOUND");
     }
 
     /**
