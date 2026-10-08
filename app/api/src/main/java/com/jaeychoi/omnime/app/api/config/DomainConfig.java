@@ -299,6 +299,10 @@ import com.jaeychoi.omnime.domain.moderation.block.ListBlockedUsers;
 import com.jaeychoi.omnime.domain.moderation.block.PreviewBlock;
 import com.jaeychoi.omnime.domain.moderation.block.UnblockUser;
 import com.jaeychoi.omnime.domain.moderation.block.UserBlocks;
+import com.jaeychoi.omnime.domain.moderation.report.ReportTargets;
+import com.jaeychoi.omnime.domain.moderation.report.Reports;
+import com.jaeychoi.omnime.domain.moderation.report.SubmitReport;
+import com.jaeychoi.omnime.domain.moderation.report.UserEncounters;
 import com.jaeychoi.omnime.domain.moderation.word.BannedWords;
 import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
@@ -3946,5 +3950,32 @@ public class DomainConfig {
     @Bean
     ListBlockedUsers listBlockedUsers(UserBlocks userBlocks) {
         return new ListBlockedUsers(userBlocks);
+    }
+
+    @Bean
+    ReportTargets reportTargets(
+            Teams teams,
+            ResolveTeamInvite resolveTeamInvite,
+            ResolveScheduleAccess resolveScheduleAccess,
+            TeamScheduleRecords teamScheduleRecords,
+            TimePolls timePolls,
+            BlockedPeople blockedPeople,
+            UserRepository users,
+            UserEncounters userEncounters) {
+        return new ModerationReportTargets(
+                teams,
+                resolveTeamInvite,
+                resolveScheduleAccess,
+                teamScheduleRecords,
+                timePolls,
+                blockedPeople,
+                users,
+                userEncounters);
+    }
+
+    /** 신고하기 — 볼 수 있는 남의 것만, 같은 대상을 24시간 안에 다시 신고하면 처음 줄로 합친다. */
+    @Bean
+    SubmitReport submitReport(Reports reports, ReportTargets reportTargets) {
+        return new SubmitReport(reports, reportTargets, Clock.systemUTC());
     }
 }

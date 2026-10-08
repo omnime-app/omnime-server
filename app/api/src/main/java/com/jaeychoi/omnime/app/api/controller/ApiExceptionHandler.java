@@ -113,6 +113,8 @@ import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
 import com.jaeychoi.omnime.domain.memo.TooManyMemosException;
 import com.jaeychoi.omnime.domain.moderation.block.BlockTargetNotFoundException;
 import com.jaeychoi.omnime.domain.moderation.block.InvalidBlockException;
+import com.jaeychoi.omnime.domain.moderation.report.OwnReportTargetException;
+import com.jaeychoi.omnime.domain.moderation.report.ReportTargetNotFoundException;
 import com.jaeychoi.omnime.domain.moderation.word.ContentNotAllowedException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
@@ -1664,6 +1666,17 @@ public class ApiExceptionHandler {
     @ExceptionHandler(TeamOwnerBlockedException.class)
     ResponseEntity<ErrorResponse> handleTeamOwnerBlocked(TeamOwnerBlockedException e, HttpServletRequest request) {
         return respond(HttpStatus.FORBIDDEN, e, "차단한 사용자가 만든 모임이에요. 차단을 풀어야 참여할 수 있어요.", request, "TEAM_OWNER_BLOCKED");
+    }
+
+    @ExceptionHandler(ReportTargetNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleReportTargetNotFound(
+            ReportTargetNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "REPORT_TARGET_NOT_FOUND");
+    }
+
+    @ExceptionHandler(OwnReportTargetException.class)
+    ResponseEntity<ErrorResponse> handleOwnReportTarget(OwnReportTargetException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "REPORT_TARGET_OWN");
     }
 
     /**

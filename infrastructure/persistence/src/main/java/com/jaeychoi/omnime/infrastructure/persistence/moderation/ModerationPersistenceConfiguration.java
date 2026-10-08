@@ -5,6 +5,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import com.jaeychoi.omnime.domain.moderation.block.UserBlocks;
+import com.jaeychoi.omnime.domain.moderation.report.Reports;
+import com.jaeychoi.omnime.domain.moderation.report.UserEncounters;
 import com.jaeychoi.omnime.domain.moderation.word.BannedWords;
 import com.jaeychoi.omnime.domain.notification.PushSenderBlocks;
 import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
@@ -40,5 +42,15 @@ class ModerationPersistenceConfiguration {
     @Bean
     PushSenderBlocks pushSenderBlocks(NamedParameterJdbcTemplate jdbc) {
         return new JdbcUserBlocks(jdbc)::eitherWay;
+    }
+
+    @Bean
+    Reports reports(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcReports(jdbc);
+    }
+
+    @Bean
+    UserEncounters userEncounters(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcUserEncounters(jdbc);
     }
 }
