@@ -15,6 +15,8 @@ import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
+import com.jaeychoi.omnime.domain.admin.team.AdminTeamRepository;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /** {@code domain:admin}이 선언한 포트의 JPA 어댑터를 배선한다. */
 @Configuration
@@ -75,5 +77,11 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminUserSuspensions adminUserSuspensions(NamedParameterJdbcTemplate jdbc) {
         return new JdbcAdminUserSuspensions(jdbc);
+    }
+
+    /** 운영 콘솔의 모임 — 숨긴 모임까지 보고, 이름은 가려서 낸다. */
+    @Bean
+    AdminTeamRepository adminTeamRepository(NamedParameterJdbcTemplate jdbc, DataCipher cipher) {
+        return new JdbcAdminTeamRepository(jdbc, cipher);
     }
 }

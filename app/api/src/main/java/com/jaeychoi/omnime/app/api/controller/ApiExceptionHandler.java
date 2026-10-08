@@ -42,6 +42,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
 import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
 import com.jaeychoi.omnime.domain.admin.suspension.InvalidSuspensionException;
+import com.jaeychoi.omnime.domain.admin.team.AdminTeamNotFoundException;
 import com.jaeychoi.omnime.domain.admin.word.BannedWordNotFoundException;
 import com.jaeychoi.omnime.domain.admin.word.InvalidBannedWordException;
 import com.jaeychoi.omnime.domain.appversion.AppVersionPolicyNotFoundException;
@@ -1677,6 +1678,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(OwnReportTargetException.class)
     ResponseEntity<ErrorResponse> handleOwnReportTarget(OwnReportTargetException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "REPORT_TARGET_OWN");
+    }
+
+    @ExceptionHandler(AdminTeamNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminTeamNotFound(AdminTeamNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "TEAM_NOT_FOUND");
     }
 
     /**

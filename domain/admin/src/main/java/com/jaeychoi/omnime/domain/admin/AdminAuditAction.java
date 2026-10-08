@@ -52,5 +52,11 @@ public enum AdminAuditAction {
     /** 사용자를 정지했다. 정지가 풀리기 전까지 그 사람의 모든 요청이 막힌다. 풀리는 때는 detail에. */
     SUSPEND_USER,
     /** 사용자 정지를 풀었다. */
-    UNSUSPEND_USER
+    UNSUSPEND_USER,
+    /** 모임의 원문(이름·설명)을 열었다. 목록·상세는 가려서 주므로 사용자가 쓴 글을 읽은 순간은 여기뿐이다. */
+    VIEW_TEAM_ORIGINAL,
+    /** 모임을 모두에게서 가렸다. 멤버도 모임과 그 일정을 볼 수 없게 된다. */
+    HIDE_TEAM,
+    /** 가린 모임을 다시 보이게 했다. */
+    UNHIDE_TEAM
 }

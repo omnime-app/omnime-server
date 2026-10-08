@@ -87,6 +87,11 @@ import com.jaeychoi.omnime.domain.admin.settings.GetBehaviorSettings;
 import com.jaeychoi.omnime.domain.admin.settings.SettingsBehaviorRepository;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
 import com.jaeychoi.omnime.domain.admin.suspension.SuspendUser;
+import com.jaeychoi.omnime.domain.admin.team.AdminTeamRepository;
+import com.jaeychoi.omnime.domain.admin.team.GetAdminTeam;
+import com.jaeychoi.omnime.domain.admin.team.ListAdminTeams;
+import com.jaeychoi.omnime.domain.admin.team.ModerateTeam;
+import com.jaeychoi.omnime.domain.admin.team.TeamModerationEffects;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
 import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
 import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
@@ -3977,5 +3982,30 @@ public class DomainConfig {
     @Bean
     SubmitReport submitReport(Reports reports, ReportTargets reportTargets) {
         return new SubmitReport(reports, reportTargets, Clock.systemUTC());
+    }
+
+    @Bean
+    TeamModerationEffects teamModerationEffects(
+            HideTeamSchedules hideTeamSchedules, SendPushNotification sendPushNotification, AfterCommit afterCommit) {
+        return new TeamModerationPushes(hideTeamSchedules, sendPushNotification, afterCommit);
+    }
+
+    @Bean
+    ListAdminTeams listAdminTeams(AdminTeamRepository adminTeamRepository) {
+        return new ListAdminTeams(adminTeamRepository, Clock.systemUTC());
+    }
+
+    @Bean
+    GetAdminTeam getAdminTeam(AdminTeamRepository adminTeamRepository, RecordAdminAction recordAdminAction) {
+        return new GetAdminTeam(adminTeamRepository, recordAdminAction, Clock.systemUTC());
+    }
+
+    /** 모임 숨기기·풀기 — 숨김 칸·일정 숨김·감사 로그가 한 트랜잭션이고 알림은 커밋 뒤다. */
+    @Bean
+    ModerateTeam moderateTeam(
+            AdminTeamRepository adminTeamRepository,
+            TeamModerationEffects teamModerationEffects,
+            RecordAdminAction recordAdminAction) {
+        return new ModerateTeam(adminTeamRepository, teamModerationEffects, recordAdminAction, Clock.systemUTC());
     }
 }

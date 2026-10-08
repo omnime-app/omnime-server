@@ -49,7 +49,7 @@ interface IntegrationConnectionJpaRepository extends JpaRepository<IntegrationCo
             value =
                     """
                     SELECT c.* FROM integration_connections c
-                      JOIN teams t ON t.id = c.team_id AND t.status = 'ACTIVE'
+                      JOIN teams t ON t.id = c.team_id AND t.status = 'ACTIVE' AND t.moderated_hidden_at IS NULL
                      WHERE c.provider_key = :providerKey
                        AND c.disconnect_requested_at IS NULL
                        AND EXISTS (
