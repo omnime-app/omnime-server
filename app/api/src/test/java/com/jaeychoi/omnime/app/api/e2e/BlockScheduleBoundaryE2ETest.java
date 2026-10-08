@@ -167,6 +167,13 @@ class BlockScheduleBoundaryE2ETest extends BlockBoundaryE2ESupport {
         assertThat(scheduleIds(theirs)).containsExactlyInAnyOrder(bounded, endless);
         for (JsonNode row : theirs) {
             assertThat(row.get("recurring").asBoolean()).isTrue();
+            JsonNode schedule =
+                    read(t.a(), "/v1/schedules/" + row.get("scheduleId").asText());
+            assertThat(row.get("recurrence").asText()).isEqualTo("WEEKLY");
+            assertThat(row.get("recurrenceWeekdays")).as("일정 응답과 같은 요일").isEqualTo(schedule.get("recurrenceWeekdays"));
+            assertThat(row.get("timezone").asText()).isEqualTo("Asia/Seoul");
+            assertThat(row.get("recurrenceEndAt").isNull())
+                    .isEqualTo(schedule.get("recurrenceEndAt").isNull());
             assertThat(OffsetDateTime.parse(row.get("nextStartAt").asText()))
                     .as("지난 회차가 아니라 다음 회차")
                     .isAfter(now);

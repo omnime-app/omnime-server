@@ -71,6 +71,11 @@ class BlockE2ETest extends WithdrawE2ESupport {
         assertThat(ids(preview.get("theirEvents"))).containsExactly(theirsJoined);
         assertThat(ids(preview.get("myEvents"))).containsExactly(mine);
         assertThat(preview.at("/theirEvents/0/remainingCount").asInt()).isEqualTo(1);
+        assertThat(preview.at("/theirEvents/0/recurrence").asText())
+                .as("한 번뿐인 일정")
+                .isEqualTo("NONE");
+        assertThat(preview.at("/theirEvents/0/recurrenceEndAt").isNull()).isTrue();
+        assertThat(preview.at("/theirEvents/0/recurrenceWeekdays")).isEmpty();
         assertThat(preview.at("/theirEvents/0/team/name").asText()).isEqualTo("주말 등산");
         pushes.clear();
 

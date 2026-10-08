@@ -111,7 +111,19 @@ class BlockUserTest {
         @Override
         public List<SharedEvent> upcomingSharedEvents(UUID owner, UUID member) {
             UUID id = owner.equals(THEM) ? THEIR_EVENT : MY_EVENT;
-            return List.of(new SharedEvent(id, "등산", NOW.plusSeconds(86400), false, false, 1, null, null));
+            return List.of(new SharedEvent(
+                    id,
+                    "등산",
+                    NOW.plusSeconds(86400),
+                    false,
+                    false,
+                    1,
+                    "NONE",
+                    null,
+                    List.of(),
+                    "Asia/Seoul",
+                    null,
+                    null));
         }
 
         @Override

@@ -75,6 +75,36 @@ class ReportE2ETest extends WithdrawE2ESupport {
     }
 
     @Test
+    void theOwnerIdFromThePreviewIsReportableWithTheSameLinkOrCode() throws Exception {
+        UUID owner = user();
+        UUID byLink = user();
+        UUID byCode = user();
+        JsonNode created = createTeam(owner);
+        String code = created.at("/invite/code").asText();
+
+        JsonNode preview = json.readTree(post(
+                        "/v1/team-invites/resolve",
+                        bearer(accessTokenFor(byLink)),
+                        "{\"token\": \"" + tokenOf(created) + "\"}")
+                .getBody());
+        String ownerId = preview.get("ownerId").asText();
+
+        assertThat(ownerId).isEqualTo(owner.toString());
+        assertThat(report(byLink, "USER", ownerId, "IMPERSONATION", tokenOf(created))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<String> withCode = post(
+                "/v1/reports",
+                bearer(accessTokenFor(byCode)),
+                "{\"targetType\": \"USER\", \"targetId\": \"" + ownerId
+                        + "\", \"reason\": \"HARASSMENT\", \"inviteCode\": \"" + code + "\"}");
+        assertThat(withCode.getStatusCode()).as(withCode.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(code(report(byCode, "USER", user().toString(), "SPAM", tokenOf(created))))
+                .as("초대는 그 모임장만 보여 준다 — 다른 사람의 신고 증거가 되지 않는다")
+                .isEqualTo("REPORT_TARGET_NOT_FOUND");
+    }
+
+    @Test
     void teammatesCanReportEachOther() throws Exception {
         UUID owner = user();
         UUID member = user();

@@ -51,9 +51,17 @@ class BlockInviteAndPushE2ETest extends BlockBoundaryE2ESupport {
                 List.of(resolveInvite(b, mine), resolveByCode(b, mine), join(b, mine), joinByCode(b, mine))) {
             assertThat(hidden.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
             assertThat(code(hidden)).isEqualTo("TEAM_INVITE_NOT_FOUND");
-            assertThat(hidden.getBody()).doesNotContain("에이 모임");
+            assertThat(hidden.getBody())
+                    .doesNotContain("에이 모임")
+                    .doesNotContain("ownerId")
+                    .doesNotContain(a.toString());
         }
         assertThat(blockedReason(resolveInvite(a, theirs))).isEqualTo("TEAM_OWNER_BLOCKED");
+        assertThat(json.readTree(resolveInvite(a, theirs).getBody())
+                        .get("ownerId")
+                        .asText())
+                .as("내가 차단한 모임장도 미리보기에는 실린다 — 차단 풀기·신고를 그 사람으로 건다")
+                .isEqualTo(b.toString());
         assertThat(blockedReason(resolveByCode(a, theirs))).isEqualTo("TEAM_OWNER_BLOCKED");
         ResponseEntity<String> refused = joinByCode(a, theirs);
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -75,6 +83,14 @@ class BlockInviteAndPushE2ETest extends BlockBoundaryE2ESupport {
 
         assertThat(blockedReason(resolveInvite(c, theirs))).as("B의 링크를 받은 C").isNull();
         assertThat(blockedReason(resolveInvite(d, mine))).as("A의 링크를 받은 D").isNull();
+        assertThat(json.readTree(resolveInvite(c, theirs).getBody())
+                        .get("ownerId")
+                        .asText())
+                .isEqualTo(b.toString());
+        assertThat(json.readTree(resolveInvite(d, mine).getBody())
+                        .get("ownerId")
+                        .asText())
+                .isEqualTo(a.toString());
         joined(c, theirs);
         joined(d, mine);
         assertThat(blockedReason(resolveInvite(b, thirds)))

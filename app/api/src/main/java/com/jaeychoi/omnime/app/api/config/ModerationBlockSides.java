@@ -58,6 +58,10 @@ final class ModerationBlockSides implements BlockSides {
                         event.allDay(),
                         event.recurring(),
                         event.remainingCount(),
+                        event.recurrence().name(),
+                        event.recurrenceEndAt(),
+                        event.recurrenceWeekdays(),
+                        event.timezone().getId(),
                         event.teamId(),
                         event.teamId() == null || !cards.containsKey(event.teamId())
                                 ? null

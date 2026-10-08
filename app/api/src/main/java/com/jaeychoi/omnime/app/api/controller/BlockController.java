@@ -34,6 +34,7 @@ import com.jaeychoi.omnime.domain.moderation.block.PreviewBlock;
 import com.jaeychoi.omnime.domain.moderation.block.SharedEvent;
 import com.jaeychoi.omnime.domain.moderation.block.UnblockUser;
 import com.jaeychoi.omnime.domain.moderation.block.UserBlock;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 
 import lombok.RequiredArgsConstructor;
@@ -173,6 +174,11 @@ public class BlockController implements BlockApiSpec {
      *
      * @param nextStartAt 아직 시작하지 않은 첫 회차의 시작(UTC)
      * @param remainingCount 앞으로 남은 회차 수 — 한 번뿐이면 1, 끝이 없는 반복이면 {@code null}("매주 수 · 러닝 · 앞으로 8회")
+     * @param recurrence 반복 주기 — 일정 응답의 {@code recurrence}와 같다. 한 번뿐이면 {@code NONE}
+     * @param recurrenceEndAt 반복이 끝나는 때(UTC). 끝이 없거나 한 번뿐이면 비어 있다
+     * @param recurrenceWeekdays 매주 반복이 도는 요일(1=월 … 7=일) — 일정 응답과 같이, 비어 있으면 첫 회차의 요일이다. 매주가 아니면 빈
+     *     배열
+     * @param timezone 일정의 시간대 — 요일·날짜는 이것으로 읽는다
      * @param team 모임 일정이면 그 모임, 공유 일정이면 비어 있다
      */
     public record BlockEventResponse(
@@ -182,6 +188,10 @@ public class BlockController implements BlockApiSpec {
             boolean allDay,
             boolean recurring,
             Integer remainingCount,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            List<Integer> recurrenceWeekdays,
+            String timezone,
             BlockTeamResponse team) {
 
         static BlockEventResponse of(SharedEvent event) {
@@ -192,6 +202,10 @@ public class BlockController implements BlockApiSpec {
                     event.allDay(),
                     event.recurring(),
                     event.remainingCount(),
+                    ScheduleRecurrence.valueOf(event.recurrence()),
+                    utc(event.recurrenceEndAt()),
+                    event.recurrenceWeekdays(),
+                    event.timezone(),
                     event.teamId() == null ? null : new BlockTeamResponse(event.teamId(), event.teamName()));
         }
     }

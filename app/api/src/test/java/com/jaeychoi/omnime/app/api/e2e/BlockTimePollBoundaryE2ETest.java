@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -111,13 +112,10 @@ class BlockTimePollBoundaryE2ETest extends BlockBoundaryE2ESupport {
     @Test
     void aDecidedPollIsHistoryAndKeepsBothAnswers() throws Exception {
         Four f = four();
-        String theirs = poll(
-                        f.b(),
-                        f.team(),
-                        "정한 조율",
-                        ", \"audience\": \"SELECTED\", \"targetUserIds\": [\"" + f.a() + "\"]")
-                .get("id")
-                .asText();
+        JsonNode created =
+                poll(f.b(), f.team(), "정한 조율", ", \"audience\": \"SELECTED\", \"targetUserIds\": [\"" + f.a() + "\"]");
+        assertThat(created.get("creatorBlocked").asBoolean()).isFalse();
+        String theirs = created.get("id").asText();
         answered(f.a(), theirs);
         assertThat(statusOf(theirs)).isEqualTo("CLOSED");
         JsonNode decided = json.readTree(post(
@@ -135,6 +133,55 @@ class BlockTimePollBoundaryE2ETest extends BlockBoundaryE2ESupport {
         assertThat(status(f.a(), "/v1/schedules/" + schedule))
                 .as("정해서 생긴 일정에 A가 참석자면 남는다(차단 때 묻는 일정)")
                 .isEqualTo(HttpStatus.OK);
+
+        JsonNode forA = read(f.a(), "/v1/time-polls/" + theirs);
+        assertThat(forA.get("creatorBlocked").asBoolean())
+                .as("내가 차단한 사람이 만든 조율")
+                .isTrue();
+        assertThat(forA.get("creatorName").isNull()).isTrue();
+        JsonNode forB = read(f.b(), "/v1/time-polls/" + theirs);
+        assertThat(forB.get("creatorBlocked").asBoolean()).as("차단당한 쪽에는 표시가 없다").isFalse();
+        assertThat(forB.get("creatorName").asText()).isEqualTo(nicknameOf(f.b()));
+    }
+
+    @Test
+    void aCancelledPollStillListedForMeMarksItsBlockedCreator() throws Exception {
+        Four f = four();
+        String theirs = poll(
+                        f.b(),
+                        f.team(),
+                        "그만둔 조율",
+                        ", \"audience\": \"SELECTED\", \"targetUserIds\": [\"" + f.a() + "\"]")
+                .get("id")
+                .asText();
+        String thirds = poll(f.c(), f.team(), "씨 조율").get("id").asText();
+        assertThat(send(f.b(), HttpMethod.DELETE, "/v1/time-polls/" + theirs, null)
+                        .getStatusCode()
+                        .is2xxSuccessful())
+                .isTrue();
+
+        block(f.a(), f.b());
+
+        JsonNode forA = read(f.a(), "/v1/teams/" + f.team() + "/time-polls");
+        assertThat(rowOf(forA, theirs).get("creatorBlocked").asBoolean()).isTrue();
+        assertThat(rowOf(forA, theirs).get("creatorName").isNull()).isTrue();
+        assertThat(rowOf(forA, thirds).get("creatorBlocked").asBoolean())
+                .as("제3자의 조율은 표시가 없다")
+                .isFalse();
+        assertThat(rowOf(forA, thirds).get("creatorName").asText()).isEqualTo(nicknameOf(f.c()));
+        JsonNode forB = read(f.b(), "/v1/teams/" + f.team() + "/time-polls");
+        assertThat(rowOf(forB, theirs).get("creatorBlocked").asBoolean())
+                .as("차단당한 쪽에는 표시가 없다")
+                .isFalse();
+    }
+
+    private static JsonNode rowOf(JsonNode list, String pollId) {
+        for (JsonNode row : list.get("items")) {
+            if (row.get("id").asText().equals(pollId)) {
+                return row;
+            }
+        }
+        throw new AssertionError("no poll row " + pollId);
     }
 
     @Test
