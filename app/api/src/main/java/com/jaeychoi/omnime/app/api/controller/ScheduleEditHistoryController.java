@@ -116,6 +116,7 @@ public class ScheduleEditHistoryController implements ScheduleEditHistoryApiSpec
      *   <li>{@code STEPS} — {@code stepTitles}(차례대로). 앞뒤를 견주면 더함·뺌·이름 바꿈이 보인다
      *   <li>{@code OCCURRENCE} — 한 회차만 바꿨다. {@code occurrenceDate}(원래 날짜)와 그 회차의 예외({@code cancelled}·{@code
      *       startAt}·{@code endAt}·{@code allDay}·{@code title}·{@code location}). 예외 칸이 모두 비면 계열 그대로다
+     *   <li>{@code PARTICIPANTS_CAN_EDIT} — 모임 일정의 "참여자도 수정할 수 있어요". {@code participantsCanEdit}
      * </ul>
      *
      * <p>앱이 모르는 {@code field}는 건너뛴다 — 칸은 앞으로 늘어난다.
@@ -144,7 +145,8 @@ public class ScheduleEditHistoryController implements ScheduleEditHistoryApiSpec
             String categoryType,
             List<String> stepTitles,
             LocalDate occurrenceDate,
-            Boolean cancelled) {
+            Boolean cancelled,
+            Boolean participantsCanEdit) {
 
         static EditValueResponse from(ScheduleEditValue value) {
             if (value == null) {
@@ -163,7 +165,8 @@ public class ScheduleEditHistoryController implements ScheduleEditHistoryApiSpec
                     value.categoryType(),
                     value.stepTitles(),
                     value.occurrenceDate(),
-                    value.cancelled());
+                    value.cancelled(),
+                    value.participantsCanEdit());
         }
     }
 }

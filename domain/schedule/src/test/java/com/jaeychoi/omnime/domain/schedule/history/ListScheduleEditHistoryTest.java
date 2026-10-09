@@ -4,12 +4,15 @@ import static com.jaeychoi.omnime.domain.schedule.history.ScheduleEditSnapshotTe
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
@@ -18,12 +21,15 @@ import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
+import com.jaeychoi.omnime.domain.schedule.team.create.ChangeParticipantsCanEdit;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -91,6 +97,46 @@ class ListScheduleEditHistoryTest {
         }
         assertThatThrownBy(() -> list.list(UUID.randomUUID(), review.id(), null, 20))
                 .isInstanceOf(ScheduleNotFoundException.class);
+    }
+
+    /**
+     * "참여자도 수정할 수 있어요"가 꺼진 모임 일정의 참여자는 체크만 하는 자리(CHECKER)지만 참여자다 — 기록을 읽는다. 만든 사람이 끄고 켠 것도 한
+     * 줄씩 남고, 같은 값으로 다시 보내면 남지 않는다.
+     */
+    @Test
+    void letsACheckOnlyParticipantReadTheHistoryAndRecordsTheToggle() {
+        UUID team = teams.team("디자인팀", LEADER);
+        teams.join(team, CREATOR, TeamMemberRole.MEMBER);
+        teams.join(team, PARTICIPANT, TeamMemberRole.MEMBER);
+        records.attach(review.id(), CREATOR, team, TeamAudience.ALL, true, TeamCategoryType.PLAIN, false);
+        members.join(review.id(), PARTICIPANT, ScheduleRole.EDITOR);
+        ResolveScheduleAccess access = new ResolveScheduleAccess(members, records, teams);
+        RecordScheduleEdit edits = new RecordScheduleEdit(
+                history,
+                schedules,
+                new InMemoryScheduleSteps(),
+                new InMemoryCourseStops(),
+                members,
+                records,
+                Clock.fixed(T0.plusSeconds(60), ZoneOffset.UTC));
+        ChangeParticipantsCanEdit toggle = new ChangeParticipantsCanEdit(access, records, edits);
+
+        assertThat(access.of(PARTICIPANT, review.id()).role()).isEqualTo(ScheduleRole.CHECKER);
+        assertThat(list.list(PARTICIPANT, review.id(), null, 20).content()).hasSize(1);
+
+        toggle.change(CREATOR, review.id(), true);
+        toggle.change(CREATOR, review.id(), true);
+
+        List<ScheduleEditEntry> entries =
+                list.list(PARTICIPANT, review.id(), null, 20).content();
+        assertThat(entries)
+                .extracting(ScheduleEditEntry::kind)
+                .containsExactly(ScheduleEditKind.EDITED, ScheduleEditKind.CREATED);
+        ScheduleEditChange change = entries.get(0).changes().get(0);
+        assertThat(entries.get(0).editorId()).isEqualTo(CREATOR);
+        assertThat(change.field()).isEqualTo(ScheduleEditField.PARTICIPANTS_CAN_EDIT);
+        assertThat(change.before().participantsCanEdit()).isFalse();
+        assertThat(change.after().participantsCanEdit()).isTrue();
     }
 
     /** 가린 칸만 바꾼 줄은 줄째로 빠지고, 페이지는 보이는 줄로 채운다. */

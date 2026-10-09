@@ -90,6 +90,28 @@ class ScheduleEditHistoryE2ETest extends BlockBoundaryE2ESupport {
         assertThat(history.at("/content/0/changes/0/after/timezone").asText()).isEqualTo("Asia/Seoul");
         assertThat(kinds(read(creator, "/v1/schedules/" + id + "/edit-history")))
                 .containsExactly("EDITED", "CREATED");
+        assertThat(read(participant, "/v1/schedules/" + id).at("/sharing/role").asText())
+                .as("새 모임 일정은 참여자 편집이 꺼져 있다 — 체크만 하는 참여자도 위에서 기록을 읽었다")
+                .isEqualTo("CHECKER");
+
+        ResponseEntity<String> toggled = send(
+                creator,
+                HttpMethod.PUT,
+                "/v1/schedules/" + id + "/team/participants-can-edit",
+                "{\"participantsCanEdit\": true}");
+        assertThat(toggled.getStatusCode()).as(toggled.getBody()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        JsonNode afterToggle = read(participant, "/v1/schedules/" + id + "/edit-history");
+        assertThat(kinds(afterToggle)).containsExactly("EDITED", "EDITED", "CREATED");
+        assertThat(afterToggle.at("/content/0/changes/0/field").asText()).isEqualTo("PARTICIPANTS_CAN_EDIT");
+        assertThat(afterToggle
+                        .at("/content/0/changes/0/before/participantsCanEdit")
+                        .asBoolean())
+                .isFalse();
+        assertThat(afterToggle
+                        .at("/content/0/changes/0/after/participantsCanEdit")
+                        .asBoolean())
+                .isTrue();
         for (UUID visitor : List.of(invited, leader)) {
             ResponseEntity<String> refused = get("/v1/schedules/" + id + "/edit-history", as(visitor));
             assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);

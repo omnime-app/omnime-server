@@ -86,6 +86,10 @@ class JdbcScheduleEditHistoryTest {
                 new ScheduleEditChange(ScheduleEditField.TIME, time(start), time(start.plusHours(6))),
                 new ScheduleEditChange(ScheduleEditField.NOTES, null, null),
                 new ScheduleEditChange(
+                        ScheduleEditField.PARTICIPANTS_CAN_EDIT,
+                        ScheduleEditValue.participantsCanEdit(false),
+                        ScheduleEditValue.participantsCanEdit(true)),
+                new ScheduleEditChange(
                         ScheduleEditField.OCCURRENCE,
                         new ScheduleEditValue(
                                 null,

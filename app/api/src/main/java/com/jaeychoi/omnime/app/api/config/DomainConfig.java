@@ -2730,8 +2730,10 @@ public class DomainConfig {
     /** 모임 일정의 "참여자도 수정할 수 있어요" 바꾸기. 주인만. */
     @Bean
     ChangeParticipantsCanEdit changeParticipantsCanEdit(
-            ResolveScheduleAccess resolveScheduleAccess, TeamScheduleRecords teamScheduleRecords) {
-        return new ChangeParticipantsCanEdit(resolveScheduleAccess, teamScheduleRecords);
+            ResolveScheduleAccess resolveScheduleAccess,
+            TeamScheduleRecords teamScheduleRecords,
+            RecordScheduleEdit recordScheduleEdit) {
+        return new ChangeParticipantsCanEdit(resolveScheduleAccess, teamScheduleRecords, recordScheduleEdit);
     }
 
     /** 모임 일정의 성격 바꾸기. 정리 규칙은 개인 종류의 성격 바꾸기와 같은 것을 쓴다. */

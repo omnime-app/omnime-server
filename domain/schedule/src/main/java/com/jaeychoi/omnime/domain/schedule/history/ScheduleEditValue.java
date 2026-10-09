@@ -25,11 +25,50 @@ public record ScheduleEditValue(
         String categoryType,
         List<String> stepTitles,
         LocalDate occurrenceDate,
-        Boolean cancelled) {
+        Boolean cancelled,
+        Boolean participantsCanEdit) {
 
     public ScheduleEditValue {
         recurrenceWeekdays = recurrenceWeekdays == null ? null : List.copyOf(recurrenceWeekdays);
         stepTitles = stepTitles == null ? null : List.copyOf(stepTitles);
+    }
+
+    /** 모임 일정 칸({@code participantsCanEdit}) 없이 — 일정 내용의 칸. */
+    public ScheduleEditValue(
+            String title,
+            String location,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String timezone,
+            String recurrence,
+            List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            String categoryType,
+            List<String> stepTitles,
+            LocalDate occurrenceDate,
+            Boolean cancelled) {
+        this(
+                title,
+                location,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                categoryType,
+                stepTitles,
+                occurrenceDate,
+                cancelled,
+                null);
+    }
+
+    /** 모임 일정의 "참여자도 수정할 수 있어요". */
+    public static ScheduleEditValue participantsCanEdit(boolean participantsCanEdit) {
+        return new ScheduleEditValue(
+                null, null, null, null, null, null, null, null, null, null, null, null, null, participantsCanEdit);
     }
 
     public static ScheduleEditValue title(String title) {
@@ -101,6 +140,7 @@ public record ScheduleEditValue(
                 categoryType,
                 stepTitles,
                 occurrenceDate,
-                cancelled);
+                cancelled,
+                participantsCanEdit);
     }
 }

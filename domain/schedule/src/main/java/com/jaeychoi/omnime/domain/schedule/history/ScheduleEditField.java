@@ -29,5 +29,10 @@ public enum ScheduleEditField {
      * {@code cancelled}·{@code startAt}·{@code endAt}·{@code allDay}·{@code title}·{@code location}. 예외 칸이 모두 비어 있으면 계열
      * 그대로였다는 뜻이다.
      */
-    OCCURRENCE
+    OCCURRENCE,
+    /**
+     * 모임 일정의 "참여자도 수정할 수 있어요"(만든 사람만 바꾼다). 값은 {@code participantsCanEdit}. 모임 일정의 설정이지 일정 내용이 아니지만
+     * 참여자의 자리(편집·체크만)를 바꾸므로 기록한다.
+     */
+    PARTICIPANTS_CAN_EDIT
 }

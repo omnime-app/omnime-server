@@ -82,7 +82,8 @@ final class StoredEditChanges {
             String categoryType,
             List<String> stepTitles,
             String occurrenceDate,
-            Boolean cancelled) {
+            Boolean cancelled,
+            Boolean participantsCanEdit) {
 
         static Value of(ScheduleEditValue value) {
             if (value == null) {
@@ -103,7 +104,8 @@ final class StoredEditChanges {
                     value.occurrenceDate() == null
                             ? null
                             : value.occurrenceDate().toString(),
-                    value.cancelled());
+                    value.cancelled(),
+                    value.participantsCanEdit());
         }
 
         ScheduleEditValue toDomain() {
@@ -120,7 +122,8 @@ final class StoredEditChanges {
                     categoryType,
                     stepTitles,
                     occurrenceDate == null ? null : LocalDate.parse(occurrenceDate),
-                    cancelled);
+                    cancelled,
+                    participantsCanEdit);
         }
 
         private static String text(OffsetDateTime value) {

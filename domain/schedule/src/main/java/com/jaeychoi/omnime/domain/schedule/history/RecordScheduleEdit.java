@@ -143,6 +143,20 @@ public class RecordScheduleEdit {
         return result;
     }
 
+    /** 모임 일정의 "참여자도 수정할 수 있어요"를 바꿨다. 모임 일정이라 늘 함께 보는 일정이다. 같으면 남기지 않는다. */
+    public void participantsCanEditChanged(UUID editorId, UUID scheduleId, boolean before, boolean after) {
+        if (history == ScheduleEditHistory.NONE || before == after) {
+            return;
+        }
+        append(
+                scheduleId,
+                editorId,
+                List.of(new ScheduleEditChange(
+                        ScheduleEditField.PARTICIPANTS_CAN_EDIT,
+                        ScheduleEditValue.participantsCanEdit(before),
+                        ScheduleEditValue.participantsCanEdit(after))));
+    }
+
     private void append(UUID scheduleId, UUID editorId, List<ScheduleEditChange> changes) {
         if (!changes.isEmpty()) {
             history.append(ScheduleEditEntry.edited(scheduleId, editorId, clock.instant(), changes));
