@@ -123,6 +123,10 @@ public class SeparateBlockedPair {
                     schedule.allDay(),
                     false,
                     1,
+                    schedule.recurrence(),
+                    null,
+                    List.of(),
+                    schedule.timezone(),
                     teamId));
         }
         OffsetDateTime from = now.atOffset(ZoneOffset.UTC);
@@ -142,6 +146,12 @@ public class SeparateBlockedPair {
                 schedule.allDay(),
                 true,
                 schedule.recurrenceEndAt() == null ? null : ahead.size(),
+                schedule.recurrence(),
+                schedule.recurrenceEndAt() == null
+                        ? null
+                        : schedule.recurrenceEndAt().toInstant(),
+                schedule.recurrenceWeekdays(),
+                schedule.timezone(),
                 teamId));
     }
 

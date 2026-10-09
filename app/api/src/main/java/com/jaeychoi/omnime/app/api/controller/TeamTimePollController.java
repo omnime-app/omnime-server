@@ -308,6 +308,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      * @param deadlineAt 응답 마감(투표 시간대의 오프셋)
      * @param closeReason 마감했으면 {@code ALL_ANSWERED}·{@code DEADLINE}·{@code EARLY}. 다른 날짜로 다시 물어 닫혔으면
      *     {@code REPLACED}(status {@code CANCELED})
+     * @param creatorName 만든 사람의 닉네임. 익명화된 사람이거나 차단 관계인 사람이면 없다
+     * @param creatorBlocked 만든 사람이 내가 차단한 사람이다 — 이름 대신 "차단한 사용자"
      * @param myAnswer {@code PENDING}·{@code AVAILABLE}·{@code NONE}
      * @param mySlotStarts 내가 칠한 30분 칸의 시작(시간대 투표)
      * @param myDays 내가 칠한 날(하루 종일 투표)
@@ -353,6 +355,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             OffsetDateTime createdAt,
             UUID creatorId,
             String creatorName,
+            boolean creatorBlocked,
             String myAnswer,
             OffsetDateTime myAnsweredAt,
             List<OffsetDateTime> mySlotStarts,
@@ -406,6 +409,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                     in(zone, poll.createdAt()),
                     poll.createdBy(),
                     lens.name(poll.createdBy(), view.creatorName()),
+                    lens.blocked(poll.createdBy()),
                     view.me().answer().name(),
                     in(zone, view.me().answeredAt()),
                     view.myCells().stream()
@@ -567,6 +571,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      *
      * @param firstDay 첫 후보 날
      * @param lastDay 마지막 후보 날
+     * @param creatorName 만든 사람의 닉네임. 익명화된 사람이거나 차단 관계인 사람이면 없다
+     * @param creatorBlocked 만든 사람이 내가 차단한 사람이다 — 이름 대신 "차단한 사용자"
      * @param myAnswer 내 답 상태({@code PENDING}·{@code AVAILABLE}·{@code NONE}). 물어본 사람이 아니면(신청할 수 있는 투표) null
      * @param canApply 내가 물어본 사람이 아니고 참여를 신청할 수 있다({@code POST /v1/time-polls/{pollId}/apply})
      * @param answeredCount 고른 사람 수("없어요" 포함)
@@ -590,6 +596,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             String closeReason,
             UUID creatorId,
             String creatorName,
+            boolean creatorBlocked,
             String myAnswer,
             boolean canApply,
             int answeredCount,
@@ -617,6 +624,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                     poll.closeReason() == null ? null : poll.closeReason().name(),
                     poll.createdBy(),
                     lens.name(poll.createdBy(), row.creatorName()),
+                    lens.blocked(poll.createdBy()),
                     row.myAnswer() == null ? null : row.myAnswer().name(),
                     row.canApply(),
                     row.answeredCount(),

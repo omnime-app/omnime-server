@@ -419,6 +419,7 @@ class TeamControllerTest {
                         .content(token(created)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("주말 등산"))
+                .andExpect(jsonPath("$.ownerId").value(OWNER.toString()))
                 .andExpect(jsonPath("$.ownerName").value("재용"))
                 .andExpect(jsonPath("$.memberCount").value(2))
                 .andExpect(jsonPath("$.myState").value("NONE"))

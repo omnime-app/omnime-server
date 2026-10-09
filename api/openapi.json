@@ -13595,6 +13595,21 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "recurrence" : {
+            "type" : "string",
+            "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
+          },
+          "recurrenceEndAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "recurrenceWeekdays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
           "recurring" : {
             "type" : "boolean"
           },
@@ -13608,6 +13623,9 @@
           },
           "team" : {
             "$ref" : "#/components/schemas/BlockTeamResponse"
+          },
+          "timezone" : {
+            "type" : "string"
           },
           "title" : {
             "type" : "string"
@@ -19827,6 +19845,10 @@
           "name" : {
             "type" : "string"
           },
+          "ownerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "ownerName" : {
             "type" : "string"
           },
@@ -20571,6 +20593,9 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "creatorBlocked" : {
+            "type" : "boolean"
+          },
           "creatorId" : {
             "type" : "string",
             "format" : "uuid"
@@ -20735,6 +20760,9 @@
           },
           "closeReason" : {
             "type" : "string"
+          },
+          "creatorBlocked" : {
+            "type" : "boolean"
           },
           "creatorId" : {
             "type" : "string",
