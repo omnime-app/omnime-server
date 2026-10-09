@@ -74,6 +74,17 @@ public class DecideTimePoll {
      */
     @Transactional
     public Schedule decide(UUID userId, UUID pollId, OffsetDateTime startAt, LocalDate startDay) {
+        return decide(userId, pollId, startAt, startDay, false);
+    }
+
+    /**
+     * 참여자 편집을 정해서 정한다 — 투표에는 이 설정이 없고 일정을 만드는 지금 고른다(모임 일정 만들기와 같은 기본: 꺼짐).
+     *
+     * @param participantsCanEdit 참여자도 내용을 고칠 수 있나
+     */
+    @Transactional
+    public Schedule decide(
+            UUID userId, UUID pollId, OffsetDateTime startAt, LocalDate startDay, boolean participantsCanEdit) {
         OwnedTimePoll owned = OwnedTimePoll.lock(polls, userId, pollId).requireClosed();
         TimePoll poll = owned.poll();
         TimePollBlock block = poll.blockAt(startOf(poll, startAt, startDay))
@@ -91,7 +102,8 @@ public class DecideTimePoll {
                         poll.categoryType(),
                         poll.audience(),
                         owned.others(),
-                        poll.applyOpen()),
+                        poll.applyOpen(),
+                        participantsCanEdit),
                 joining);
         Instant now = clock.instant();
         polls.decide(pollId, created.id(), now);

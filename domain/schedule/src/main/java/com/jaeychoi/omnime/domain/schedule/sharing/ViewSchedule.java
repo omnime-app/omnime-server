@@ -109,8 +109,11 @@ public class ViewSchedule {
         Map<UUID, LiveLinkSpan> liveLinks = owned.isEmpty() ? Map.of() : links.liveLinkSpansOf(owned, clock.instant());
         boolean anyJoined = owned.size() < ids.size();
         Map<UUID, ScheduleMember> joined = anyJoined
-                ? members.joinedBy(userId).stream()
-                        .filter(member -> ids.contains(member.scheduleId()))
+                ? access
+                        .grantedRoles(members.joinedBy(userId).stream()
+                                .filter(member -> ids.contains(member.scheduleId()))
+                                .toList())
+                        .stream()
                         .collect(Collectors.toMap(ScheduleMember::scheduleId, member -> member))
                 : Map.of();
         Map<UUID, String> ownerTypes = joined.isEmpty() ? Map.of() : members.ownerCategoryTypesOf(joined.keySet());

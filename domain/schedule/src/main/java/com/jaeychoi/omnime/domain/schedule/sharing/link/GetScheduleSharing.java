@@ -29,7 +29,7 @@ public class GetScheduleSharing {
 
     public ScheduleSharing get(UUID userId, UUID scheduleId) {
         ScheduleAccess granted = access.of(userId, scheduleId);
-        List<ScheduleMember> joined = members.membersOf(scheduleId);
+        List<ScheduleMember> joined = access.grantedRoles(members.membersOf(scheduleId));
         List<UUID> ids = new ArrayList<>();
         ids.add(granted.ownerId());
         joined.forEach(member -> ids.add(member.userId()));

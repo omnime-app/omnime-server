@@ -221,7 +221,7 @@ class TeamScheduleHandoverPersistenceTest {
                 new NewSchedule(title, null, MONDAY, MONDAY.plusHours(1), false, "Asia/Seoul", null, null, reminders)));
         jdbc.update(
                 "UPDATE schedules SET team_id = ?, team_audience = 'SELECTED', team_apply_open = TRUE,"
-                        + " team_category_type = 'PLAIN' WHERE id = ?",
+                        + " team_category_type = 'PLAIN', team_participants_can_edit = TRUE WHERE id = ?",
                 team,
                 saved.id());
         return saved;

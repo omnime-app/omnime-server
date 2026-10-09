@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleTypeChangeNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.team.create.ChangeParticipantsCanEdit;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.create.NewTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
@@ -134,6 +135,26 @@ class ChangeTeamScheduleTypeTest {
                 .isInstanceOfSatisfying(SchedulePermissionDeniedException.class, e -> assertThat(e.reason())
                         .isEqualTo(SchedulePermissionDeniedException.Reason.OWNER_ONLY));
         assertThat(typeOf(meeting)).isEqualTo(TeamCategoryType.PLAIN);
+    }
+
+    /** 참여자도 고칠 수 있게 켠 일정이어도 성격은 주인만 바꾼다. 주인이 바꾸면 그 설정은 그대로다. */
+    @Test
+    void onlyTheOwnerChangesTheTypeEvenWhenParticipantsMayEdit() {
+        Schedule meeting = typed(TeamCategoryType.PLAIN, ScheduleRecurrence.NONE);
+        new AnswerTeamInvite(access, links, records, teams, TeamScheduleEvents.NONE, clock)
+                .answer(AMY, meeting.id(), TeamScheduleAnswer.JOIN);
+        new ChangeParticipantsCanEdit(access, records).change(CREATOR, meeting.id(), true);
+
+        assertThat(access.of(AMY, meeting.id()).canEdit()).isTrue();
+        assertThatThrownBy(() -> change.change(AMY, meeting.id(), TeamCategoryType.TODO, null))
+                .isInstanceOfSatisfying(SchedulePermissionDeniedException.class, e -> assertThat(e.reason())
+                        .isEqualTo(SchedulePermissionDeniedException.Reason.OWNER_ONLY));
+
+        change.change(CREATOR, meeting.id(), TeamCategoryType.TODO, null);
+
+        assertThat(typeOf(meeting)).isEqualTo(TeamCategoryType.TODO);
+        assertThat(records.teamOf(meeting.id()).orElseThrow().participantsCanEdit())
+                .isTrue();
     }
 
     @Test

@@ -176,7 +176,12 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             @PathVariable UUID pollId,
             @Valid @RequestBody DecideTimePollRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        decideTimePoll.decide(userId, pollId, request.startAt(), request.startDay());
+        decideTimePoll.decide(
+                userId,
+                pollId,
+                request.startAt(),
+                request.startDay(),
+                Boolean.TRUE.equals(request.participantsCanEdit()));
         return detail(userId, pollId);
     }
 
@@ -297,8 +302,9 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      *
      * @param startAt 시작 시각(30분 칸 시작, 그 날 가능한 시간 안에 소요 시간이 들어가야 한다)
      * @param startDay 첫날(후보 안에서 소요 일수만큼 이어진 날이 있어야 한다)
+     * @param participantsCanEdit 만들 일정의 "참여자도 수정할 수 있어요". 비우면 아니다(모임 일정 만들기와 같다)
      */
-    public record DecideTimePollRequest(OffsetDateTime startAt, LocalDate startDay) {}
+    public record DecideTimePollRequest(OffsetDateTime startAt, LocalDate startDay, Boolean participantsCanEdit) {}
 
     /**
      * 투표 상세.

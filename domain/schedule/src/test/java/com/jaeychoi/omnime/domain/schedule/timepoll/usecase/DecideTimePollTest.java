@@ -87,6 +87,29 @@ class DecideTimePollTest {
                 .contains("decided " + CREATOR, "decided " + LEADER, "decided " + AMY, "decided " + BEN);
     }
 
+    /** 만들 일정의 참여자 편집은 정할 때 고른다 — 비우면 꺼짐이라 바로 참여한 사람도 체크만 한다. */
+    @Test
+    void decidesWhetherParticipantsMayEditTheScheduleItMakes() {
+        world.answer.answer(AMY, poll.id(), TimePollReply.of(slots(OCT_15, 18, 0, 4)));
+        world.close.close(CREATOR, poll.id());
+
+        Schedule closed = world.decide.decide(CREATOR, poll.id(), SIX_PM, null);
+
+        assertThat(world.records.teamOf(closed.id()).orElseThrow().participantsCanEdit())
+                .isFalse();
+        assertThat(world.access.of(AMY, closed.id()).canEdit()).isFalse();
+
+        TimePoll another = world.created();
+        world.answer.answer(AMY, another.id(), TimePollReply.of(slots(OCT_15, 18, 0, 4)));
+        world.close.close(CREATOR, another.id());
+
+        Schedule open = world.decide.decide(CREATOR, another.id(), SIX_PM, null, true);
+
+        assertThat(world.records.teamOf(open.id()).orElseThrow().participantsCanEdit())
+                .isTrue();
+        assertThat(world.access.of(AMY, open.id()).canEdit()).isTrue();
+    }
+
     @Test
     void makesAWholeDayScheduleFromTheFirstDayForTheDurationInDays() {
         TimePoll days = world.create.create(

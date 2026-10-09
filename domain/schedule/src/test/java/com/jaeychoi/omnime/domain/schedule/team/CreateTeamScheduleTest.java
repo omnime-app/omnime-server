@@ -48,6 +48,27 @@ class CreateTeamScheduleTest {
         assertThat(world.placeOf(AMY, created)).isEqualTo(MyPlace.INVITED);
     }
 
+    /** 참여자 편집은 기본이 꺼짐이다 — 만든 사람만 고친다. 켜서 만들면 켠 채로 적는다(2026-10-09). */
+    @Test
+    void createsWithParticipantsOnlyCheckingUnlessAsked() {
+        Schedule byDefault = world.plainToAll();
+        Schedule open = world.create.create(
+                CREATOR,
+                world.team,
+                new NewTeamSchedule(
+                        TeamScheduleWorld.meeting(TeamScheduleWorld.TOMORROW),
+                        TeamCategoryType.PLAIN,
+                        TeamAudience.ALL,
+                        List.of(),
+                        null,
+                        true));
+
+        assertThat(world.records.teamOf(byDefault.id()).orElseThrow().participantsCanEdit())
+                .isFalse();
+        assertThat(world.records.teamOf(open.id()).orElseThrow().participantsCanEdit())
+                .isTrue();
+    }
+
     @Test
     void fixesTheInvitedPeopleAtCreationSoALaterTeammateCanOnlyApply() {
         Schedule created = world.plainToAll();

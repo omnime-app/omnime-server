@@ -154,7 +154,8 @@ public interface TeamTimePollApiSpec {
                     + " startAt부터 소요 시간만큼, DAY는 첫날부터 소요 일수만큼 하루 종일이다(투표 시간대). 그 묶음의 칸을 전부 칠한"
                     + " 사람은 바로 참여(myPlace PARTICIPANT), 나머지 물어본 사람은 불참(myPlace DECLINED — \"참여로 바꾸기\"가 열려"
                     + " 있다)이다. 참여 요청 알림은 없고, 만든 사람을 뺀 물어본 사람 모두(불참 포함)에게 \"‘회식’이 10월 15일 오후"
-                    + " 7시~9시로 확정됐어요.\" 알림이 간다(data.type team_schedule_changed, scheduleId). 정한 뒤의 상세(status"
+                    + " 7시~9시로 확정됐어요.\" 알림이 간다(data.type team_schedule_changed, scheduleId). participantsCanEdit(참여자도"
+                    + " 수정할 수 있어요)는 만들 일정의 설정이고 비우면 false다(모임 일정 만들기와 같다). 정한 뒤의 상세(status"
                     + " DECIDED, scheduleId)를 돌려준다.")
     @ApiResponse(responseCode = "200", description = "정했다")
     @ApiResponse(

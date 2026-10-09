@@ -401,6 +401,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.create.ChangeParticipantsCanEdit;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.create.IncludeInTeamAnniversaries;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.ExpireTeamScheduleRequests;
@@ -1213,8 +1214,9 @@ public class DomainConfig {
 
     /** 편집자로 함께하는 일정 — AI가 이름·때로 고칠 대상과, 수락할 때 다시 읽는 대상에 더한다(2026-09-28 결정). */
     @Bean
-    SharedTargetSchedules sharedTargetSchedules(ScheduleMembers scheduleMembers, JoinedScheduleQueries joined) {
-        return new MemberSharedTargetSchedules(scheduleMembers, joined);
+    SharedTargetSchedules sharedTargetSchedules(
+            ScheduleMembers scheduleMembers, JoinedScheduleQueries joined, TeamScheduleRecords teamScheduleRecords) {
+        return new MemberSharedTargetSchedules(scheduleMembers, joined, teamScheduleRecords);
     }
 
     /** 하위 작업 제안이 묻는 것(담을 곳·지금 목록·한도)을 카테고리·일정·요금제에서 읽는다. */
@@ -2674,6 +2676,13 @@ public class DomainConfig {
     @Bean
     TeamScheduleBadges teamScheduleBadges(TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory) {
         return new TeamScheduleBadges(teamScheduleRecords, teamDirectory);
+    }
+
+    /** 모임 일정의 "참여자도 수정할 수 있어요" 바꾸기. 주인만. */
+    @Bean
+    ChangeParticipantsCanEdit changeParticipantsCanEdit(
+            ResolveScheduleAccess resolveScheduleAccess, TeamScheduleRecords teamScheduleRecords) {
+        return new ChangeParticipantsCanEdit(resolveScheduleAccess, teamScheduleRecords);
     }
 
     /** 모임 일정의 성격 바꾸기. 정리 규칙은 개인 종류의 성격 바꾸기와 같은 것을 쓴다. */

@@ -27,7 +27,8 @@ public interface TeamProposalApiSpec {
 
     @Operation(
             summary = "모임 일정으로",
-            description = "멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다."
+            description = "멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다"
+                    + "(participantsCanEdit도 같고 비우면 false)."
                     + " 만든 사람은 누른 멤버이고 일정에 출처(메신저·방)와 원본 제안이 남는다. 제안은 수락으로 바뀌어 모두에게서 사라진다."
                     + " 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다.")
     @ApiResponse(responseCode = "201", description = "만든 모임 일정")
