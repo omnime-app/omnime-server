@@ -45,6 +45,7 @@ import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.team.MyPlace;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
+import com.jaeychoi.omnime.domain.schedule.team.create.ChangeParticipantsCanEdit;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.create.NewTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
@@ -95,6 +96,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     private final AnswerTeamReconfirm answerTeamReconfirm;
     private final ViewTeamScheduleResponses viewTeamScheduleResponses;
     private final ChangeTeamScheduleType changeTeamScheduleType;
+    private final ChangeParticipantsCanEdit changeParticipantsCanEdit;
     private final ScheduleNotes scheduleNotes;
     private final PeoplePhotos photos;
 
@@ -283,6 +285,16 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
         return ResponseEntity.noContent().build();
     }
 
+    @Override
+    @PutMapping("/v1/schedules/{id}/team/participants-can-edit")
+    public ResponseEntity<Void> changeParticipantsCanEdit(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ChangeParticipantsCanEditRequest request) {
+        changeParticipantsCanEdit.change(AuthenticatedUserId.of(accessToken), id, request.participantsCanEdit());
+        return ResponseEntity.noContent().build();
+    }
+
     /**
      * 모임 일정 만들기. 일정 칸은 {@code POST /v1/schedules}와 같고(종류·색·외부 캘린더 짝은 없다) 모임 칸이 더 붙는다.
      *
@@ -290,6 +302,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      * @param audience 누구에게({@code ALL}·{@code SELECTED}). 비우면 멤버 모두. 기념일은 무엇을 보내도 멤버 모두다
      * @param targetUserIds 고른 멤버. {@code SELECTED}일 때만 본다
      * @param applyOpen 신청 받기. 비우면 받는다. {@code ALL}과 기념일은 늘 받는다(기념일은 신청을 쓰지 않는다)
+     * @param participantsCanEdit 참여자도 수정할 수 있나. 비우면 아니다 — 만든 사람만 내용을 고치고 참여자는 체크·자기 알림만
      * @param courseStops 여정의 코스. {@code POST /v1/schedules}의 {@code courseStops}와 같은 모양·규칙이다
      */
     public record CreateTeamScheduleRequest(
@@ -311,6 +324,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             TeamAudience audience,
             @Size(max = 100) List<@NotNull UUID> targetUserIds,
             Boolean applyOpen,
+            Boolean participantsCanEdit,
             /// 여정(ITINERARY) 일정의 코스. 일정과 한 트랜잭션으로 저장한다. 여정이 아닌 성격에 실으면 422 NOT_ITINERARY, 기간 밖이면
             /// 422 COURSE_STOP_OUT_OF_RANGE다 — 개인 일정 만들기와 같다.
             @Valid @Size(max = 100) List<@NotNull CourseStopRequest> courseStops) {
@@ -343,7 +357,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     categoryType,
                     audience,
                     targetUserIds,
-                    applyOpen);
+                    applyOpen,
+                    Boolean.TRUE.equals(participantsCanEdit));
         }
     }
 
@@ -357,6 +372,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      * @param creatorBlocked 일정 주인이 내가 차단한 사람이다(차단할 때 그대로 두기로 한 일정) — 이름 대신 "차단한 사용자"
      * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 그때 {@code creatorName}은 넘겨받은 관리자다. 앱의 "만든 사람이
      *     모임을 나가서 ‘…’ 님이 관리해요"
+     * @param participantsCanEdit 참여자도 내용을 고칠 수 있다({@code ScheduleTeamResponse#participantsCanEdit})
      * @param conflicts 겹치는 내 일정(수·가장 이른 것). 내가 답하는 줄(INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 참여 줄)에만
      *     있고 다른 줄은 null이다. 다시 묻기는 바뀐 지금 시간으로 센다
      * @param dismissed 내가 관심 없음으로 두었다 — 앱이 "참여할 수 있는 일정"과 "관심 없는 일정"을 가른다. myPlace가 CAN_APPLY일 때만
@@ -382,6 +398,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             String creatorName,
             boolean creatorBlocked,
             boolean handedOver,
+            boolean participantsCanEdit,
             String myPlace,
             int participantCount,
             Integer pendingApplicationCount,
@@ -411,6 +428,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     lens.name(schedule.userId(), row.creatorName()),
                     lens.blocked(schedule.userId()),
                     row.handedOver(),
+                    row.participantsCanEdit(),
                     row.myPlace().name(),
                     row.participantCount(),
                     row.pendingApplications(),
@@ -557,6 +575,9 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      * @param recurrence 챌린지로 바꿀 때 쓸 반복(개인 종류의 성격 바꾸기와 같다). 비우면 지금 반복 그대로
      */
     public record ChangeCategoryTypeRequest(@NotNull TeamCategoryType categoryType, ScheduleRecurrence recurrence) {}
+
+    /** @param participantsCanEdit 참여자도 수정할 수 있나. 끄면 참여자는 체크·자기 알림만 한다 */
+    public record ChangeParticipantsCanEditRequest(@NotNull Boolean participantsCanEdit) {}
 
     /** 답·신청·다시 넣기 뒤의 내 자리. */
     public record TeamPlaceResponse(UUID scheduleId, String myPlace) {

@@ -41,7 +41,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
 
     private static final String TEAM_COLUMNS =
             "SELECT id, user_id, team_id, team_audience, team_apply_open, team_hidden_at, team_category_type,"
-                    + " team_handed_over_at FROM schedules";
+                    + " team_handed_over_at, team_participants_can_edit FROM schedules";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -79,14 +79,15 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 """
                 UPDATE schedules
                    SET team_id = :teamId, team_audience = :audience, team_apply_open = :applyOpen,
-                       team_category_type = :categoryType
+                       team_category_type = :categoryType, team_participants_can_edit = :participantsCanEdit
                  WHERE id = :id
                 """,
                 new MapSqlParameterSource("id", team.scheduleId())
                         .addValue("teamId", team.teamId())
                         .addValue("audience", team.audience().name())
                         .addValue("applyOpen", team.applyOpen())
-                        .addValue("categoryType", team.categoryType().name()));
+                        .addValue("categoryType", team.categoryType().name())
+                        .addValue("participantsCanEdit", team.participantsCanEdit()));
     }
 
     @Override
@@ -394,7 +395,8 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                        SET team_id = source.team_id, team_audience = source.team_audience,
                            team_apply_open = source.team_apply_open, team_hidden_at = source.team_hidden_at,
                            team_category_type = source.team_category_type,
-                           team_handed_over_at = source.team_handed_over_at
+                           team_handed_over_at = source.team_handed_over_at,
+                           team_participants_can_edit = source.team_participants_can_edit
                       FROM schedules AS source
                      WHERE tail.id = :to AND source.id = :from AND source.team_id IS NOT NULL
                     """,
@@ -490,7 +492,8 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 rs.getBoolean("team_apply_open"),
                 hiddenAt == null ? null : hiddenAt.toInstant(),
                 TeamCategoryType.valueOf(rs.getString("team_category_type")),
-                handedOverAt == null ? null : handedOverAt.toInstant());
+                handedOverAt == null ? null : handedOverAt.toInstant(),
+                rs.getBoolean("team_participants_can_edit"));
     }
 
     private static TeamScheduleRequest request(ResultSet rs) throws SQLException {

@@ -47,6 +47,9 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
  * <p><b>차단 관계인 멤버는 처음부터 대상이 아니다</b>(기획 2026-10-08 S5) — 멤버 모두·기념일이어도 요청·참여자에 넣지 않고, 고른 멤버에
  * 들어 있으면 조용히 뺀다(그러고 아무도 남지 않으면 고른 멤버가 빈 것과 같다).
  *
+ * <p><b>참여자 편집은 기본이 꺼짐이다</b>(2026-10-09 결정) — 만든 사람만 내용을 고치고 참여자는 체크만 한다. 켜서 만들면 참여자도
+ * 고친다. 참여자의 멤버 줄은 어느 쪽이든 편집으로 적고 권한 판단이 설정으로 깎는다({@code ScheduleTeam#participantRole}).
+ *
  * <p><b>여정은</b> 개인 일정의 여정처럼 하루 종일이고 반복하지 않는 모양으로 접는다.
  *
  * <p>일정·모임 칸·요청(참여자)은 한 트랜잭션이다. 하나라도 실패하면 일정도 남지 않는다. 요청 받은 사람에게는 커밋 뒤 알림이 간다
@@ -176,7 +179,8 @@ public class CreateTeamSchedule {
 
         Schedule drafted = draft.apply(withoutPersonalFields(input.schedule()));
         Schedule created = schedules.save(type == TeamCategoryType.ITINERARY ? drafted.asItinerary() : drafted);
-        ScheduleTeam team = new ScheduleTeam(created.id(), userId, teamId, audience, applyOpen, null, type, null);
+        ScheduleTeam team = new ScheduleTeam(
+                created.id(), userId, teamId, audience, applyOpen, null, type, null, input.participantsCanEdit());
         records.attach(team);
         Instant now = clock.instant();
         if (wholeTeam) {

@@ -22,11 +22,13 @@ import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.MyPlace;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
+import com.jaeychoi.omnime.domain.schedule.team.create.ChangeParticipantsCanEdit;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
@@ -235,6 +237,99 @@ class TeamScheduleAccessTest {
         assertThat(update.update(CREATOR, review.id(), categorised(category)).categoryId())
                 .isEqualTo(category);
         assertThat(access.of(CREATOR, review.id()).teamPlace()).isEmpty();
+    }
+
+    /**
+     * 참여자 편집이 꺼진 일정(2026-10-09): 참여자는 체크만 한다 — 완료·자기 알림은 되고 내용은 403 체크만이다. 멤버 줄은 편집 그대로다.
+     * 주인은 그대로 주인이다.
+     */
+    @Test
+    void capsParticipantsToCheckingWhenTheyMayNotEdit() {
+        closedToEdits();
+
+        assertThat(access.of(PARTICIPANT, review.id()))
+                .isEqualTo(new ScheduleAccess(
+                        review.id(), CREATOR, ScheduleRole.CHECKER, false, Optional.of(MyPlace.PARTICIPANT)));
+        assertThat(members.accessOf(review.id(), PARTICIPANT).orElseThrow().role())
+                .isEqualTo(ScheduleRole.EDITOR);
+        assertThatThrownBy(() -> update.update(PARTICIPANT, review.id(), titled("가로채기")))
+                .isInstanceOfSatisfying(SchedulePermissionDeniedException.class, e -> assertThat(e.reason())
+                        .isEqualTo(SchedulePermissionDeniedException.Reason.CHECK_ONLY));
+        assertThatThrownBy(() -> edit.edit(PARTICIPANT, review.id(), ownerId -> ownerId))
+                .isInstanceOf(SchedulePermissionDeniedException.class);
+        assertThat(schedules.findById(review.id()).orElseThrow().title()).isEqualTo("디자인 리뷰");
+
+        edit.check(PARTICIPANT, review.id(), ownerId -> {});
+        update.update(PARTICIPANT, review.id(), reminders(List.of(10)));
+        assertThat(members.membersOf(review.id()).getFirst().reminderMinutesBeforeList())
+                .containsExactly(10);
+        assertThat(access.of(CREATOR, review.id()).role()).isEqualTo(ScheduleRole.OWNER);
+        assertThat(update.update(CREATOR, review.id(), titled("주인이 고침")).title())
+                .isEqualTo("주인이 고침");
+    }
+
+    /** 켜면 참여자도 고친다 — 멤버 줄을 고쳐 쓰지 않고 판단만 달라진다. 끄면 다시 체크만이다. */
+    @Test
+    void letsParticipantsEditOnceTheOwnerAllowsIt() {
+        closedToEdits();
+        ChangeParticipantsCanEdit toggle = new ChangeParticipantsCanEdit(access, records);
+
+        toggle.change(CREATOR, review.id(), true);
+
+        assertThat(access.of(PARTICIPANT, review.id()).role()).isEqualTo(ScheduleRole.EDITOR);
+        assertThat(update.update(PARTICIPANT, review.id(), titled("함께 고침")).title())
+                .isEqualTo("함께 고침");
+
+        toggle.change(CREATOR, review.id(), false);
+
+        assertThat(access.of(PARTICIPANT, review.id()).role()).isEqualTo(ScheduleRole.CHECKER);
+    }
+
+    /** 켜고 끄기는 주인만 — 참여자·모임장(보기만)·요청받은 사람은 403, 끝난 모임은 주인도 보기만이다. */
+    @Test
+    void onlyTheOwnerChangesWhetherParticipantsMayEdit() {
+        closedToEdits();
+        answer(TEAMMATE, TeamRequestKind.INVITE, TeamRequestStatus.PENDING);
+        ChangeParticipantsCanEdit toggle = new ChangeParticipantsCanEdit(access, records);
+
+        for (UUID notOwner : List.of(PARTICIPANT, LEADER, TEAMMATE)) {
+            assertThatThrownBy(() -> toggle.change(notOwner, review.id(), true))
+                    .isInstanceOf(SchedulePermissionDeniedException.class);
+        }
+        assertThatThrownBy(() -> toggle.change(STRANGER, review.id(), true))
+                .isInstanceOf(ScheduleNotFoundException.class);
+        teams.changeStatus(team, TeamLifecycle.ARCHIVED);
+        assertReadOnly(() -> toggle.change(CREATOR, review.id(), true));
+        assertThat(records.teamOf(review.id()).orElseThrow().participantsCanEdit())
+                .isFalse();
+    }
+
+    /** 모임장이 참여하지 않는 일정을 보거나 요청받은 사람이 볼 때는 설정과 상관없이 보기만이다 — 켜도 편집이 되지 않는다. */
+    @Test
+    void neverLetsNonParticipantsEditEvenWhenParticipantsMay() {
+        records.attach(review.id(), CREATOR, team, TeamAudience.SELECTED, false, TeamCategoryType.PLAIN, true);
+        answer(TEAMMATE, TeamRequestKind.INVITE, TeamRequestStatus.PENDING);
+
+        assertThat(access.of(LEADER, review.id()).role()).isEqualTo(ScheduleRole.VIEWER);
+        assertThat(access.of(TEAMMATE, review.id()).role()).isEqualTo(ScheduleRole.VIEWER);
+        assertThatThrownBy(() -> update.update(LEADER, review.id(), titled("모임장이 고침")))
+                .isInstanceOf(SchedulePermissionDeniedException.class);
+    }
+
+    /** 목록의 공유 표시와 공유 화면의 사람도 권한 판단과 같은 자리를 싣는다. */
+    @Test
+    void showsTheCappedRoleOnListsToo() {
+        closedToEdits();
+
+        assertThat(view.badgesOf(PARTICIPANT, List.of(review)).get(review.id()).role())
+                .isEqualTo(ScheduleRole.CHECKER);
+        assertThat(access.grantedRoles(members.membersOf(review.id())))
+                .extracting(ScheduleMember::role)
+                .containsExactly(ScheduleRole.CHECKER);
+    }
+
+    private void closedToEdits() {
+        records.attach(review.id(), CREATOR, team, TeamAudience.SELECTED, false, TeamCategoryType.PLAIN, false);
     }
 
     private void selectedOnly(boolean applyOpen) {

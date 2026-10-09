@@ -548,9 +548,12 @@ class TeamScheduleReconfirmTest {
     }
 
     /** 매주 월 10시, 멤버 모두에게. AMY·BEN이 참여한다. */
+    /** 참여자도 고칠 수 있는 매주 일정 — 참여자가 고쳤을 때의 다시 묻기를 본다. */
     private Schedule joinedWeekly(TeamCategoryType type) {
         Schedule weekly = world.create.create(
-                CREATOR, world.team, new NewTeamSchedule(weeklyMeeting(), type, TeamAudience.ALL, List.of(), null));
+                CREATOR,
+                world.team,
+                new NewTeamSchedule(weeklyMeeting(), type, TeamAudience.ALL, List.of(), null, true));
         world.answer.answer(AMY, weekly.id(), TeamScheduleAnswer.JOIN);
         world.answer.answer(BEN, weekly.id(), TeamScheduleAnswer.JOIN);
         return weekly;

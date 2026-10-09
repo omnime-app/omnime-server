@@ -182,8 +182,8 @@ class BlockPairPersistenceTest {
                 owner,
                 new NewSchedule(
                         "회의", null, TOMORROW, TOMORROW.plusHours(1), false, "Asia/Seoul", null, null, List.of())));
-        records.attach(
-                new ScheduleTeam(saved.id(), owner, team, TeamAudience.ALL, true, null, TeamCategoryType.PLAIN, null));
+        records.attach(new ScheduleTeam(
+                saved.id(), owner, team, TeamAudience.ALL, true, null, TeamCategoryType.PLAIN, null, true));
         return saved;
     }
 

@@ -405,6 +405,7 @@ class TeamSchedulePersistenceTest {
         records.dismiss(series.id(), owner, NOW);
         jdbc.update(
                 "UPDATE schedules SET team_handed_over_at = ? WHERE id = ?", java.sql.Timestamp.from(NOW), series.id());
+        jdbc.update("UPDATE schedules SET team_participants_can_edit = FALSE WHERE id = ?", series.id());
 
         records.splitOff(series.id(), tail.id(), LocalDate.parse("2026-10-12"));
 
@@ -413,6 +414,7 @@ class TeamSchedulePersistenceTest {
             assertThat(team.audience()).isEqualTo(TeamAudience.SELECTED);
             assertThat(team.applyOpen()).isTrue();
             assertThat(team.handedOverAt()).isEqualTo(NOW);
+            assertThat(team.participantsCanEdit()).isFalse();
         });
         assertThat(records.requestsOf(tail.id(), member))
                 .extracting(TeamScheduleRequest::kind, TeamScheduleRequest::occurrenceDate, TeamScheduleRequest::status)
@@ -539,11 +541,14 @@ class TeamSchedulePersistenceTest {
     private void setTeam(UUID scheduleId, UUID teamId, String audience, Boolean applyOpen, Instant hiddenAt) {
         jdbc.update(
                 "UPDATE schedules SET team_id = ?, team_audience = ?, team_apply_open = ?, team_hidden_at = ?,"
-                        + " team_category_type = CASE WHEN CAST(? AS uuid) IS NULL THEN NULL ELSE 'PLAIN' END WHERE id = ?",
+                        + " team_category_type = CASE WHEN CAST(? AS uuid) IS NULL THEN NULL ELSE 'PLAIN' END,"
+                        + " team_participants_can_edit = CASE WHEN CAST(? AS uuid) IS NULL THEN NULL ELSE TRUE END"
+                        + " WHERE id = ?",
                 teamId,
                 audience,
                 applyOpen,
                 hiddenAt == null ? null : java.sql.Timestamp.from(hiddenAt),
+                teamId,
                 teamId,
                 scheduleId);
     }

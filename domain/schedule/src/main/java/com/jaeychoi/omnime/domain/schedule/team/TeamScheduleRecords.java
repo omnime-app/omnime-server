@@ -8,6 +8,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
 
 /**
  * 모임 일정의 기록 — 일정의 모임 칸, 응답 줄({@code team_schedule_requests}), 회차별 빠짐({@code schedule_member_skips}),
@@ -162,7 +165,25 @@ public interface TeamScheduleRecords {
     Map<UUID, ScheduleTeam> teamsOf(Collection<UUID> scheduleIds);
 
     /**
-     * 막 만든 일정을 모임 일정으로 만들거나 모임 칸을 바꾼다 — 모임·누구에게·신청 받기·성격을 적는다. 일정 행의 {@code @Version}은
+     * 멤버 줄을 실제로 받는 자리로 — 모임 일정이면 참여자 편집 설정으로 깎는다({@link ScheduleTeam#participantRole}). 권한 판단을
+     * 거치지 않고 멤버 줄을 바로 읽는 자리(목록의 공유 표시, 공유 화면의 사람, AI가 고칠 후보)가 쓴다. 조회 하나로 읽는다.
+     */
+    default List<ScheduleMember> grantedRoles(Collection<ScheduleMember> members) {
+        if (members.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, ScheduleTeam> teams =
+                teamsOf(members.stream().map(ScheduleMember::scheduleId).collect(Collectors.toSet()));
+        return members.stream()
+                .map(member -> {
+                    ScheduleTeam team = teams.get(member.scheduleId());
+                    return team == null ? member : member.withRole(team.participantRole(member.role()));
+                })
+                .toList();
+    }
+
+    /**
+     * 막 만든 일정을 모임 일정으로 만들거나 모임 칸을 바꾼다 — 모임·누구에게·신청 받기·성격·참여자 편집을 적는다. 일정 행의 {@code @Version}은
      * 건드리지 않는다. 숨김 칸은 여기서 적지 않는다.
      */
     void attach(ScheduleTeam team);

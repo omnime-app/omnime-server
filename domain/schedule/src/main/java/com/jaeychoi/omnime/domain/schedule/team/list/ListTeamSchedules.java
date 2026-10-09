@@ -180,6 +180,7 @@ public class ListTeamSchedules {
                                     Reconfirm.of(requests),
                                     names.get(schedule.userId()),
                                     team.handedOver(),
+                                    team.participantsCanEdit(),
                                     place == MyPlace.CAN_APPLY && dismissed.contains(schedule.id()),
                                     previewOf(schedule, firstMembers, names)))
                             .stream();

@@ -147,6 +147,7 @@ class TeamTimePollControllerTest {
             null,
             null,
             null,
+            null,
             photos,
             conflicts,
             new GetUserProfile(users),

@@ -10055,6 +10055,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "id": "string(uuid)",
     "myPlace": "string",
     "name": "string",
+    "participantsCanEdit": "boolean",
     "pendingApplicationCount": "integer(int32)",
     "reconfirm": "..."
   },
@@ -10162,6 +10163,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "id": "string(uuid)",
     "myPlace": "string",
     "name": "string",
+    "participantsCanEdit": "boolean",
     "pendingApplicationCount": "integer(int32)",
     "reconfirm": "..."
   },
@@ -10242,6 +10244,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "myPlace": "...",
       "name": "...",
+      "participantsCanEdit": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "..."
     },
@@ -10310,6 +10313,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "myPlace": "...",
       "name": "...",
+      "participantsCanEdit": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "..."
     },
@@ -10430,6 +10434,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "myPlace": "...",
       "name": "...",
+      "participantsCanEdit": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "..."
     },
@@ -10490,6 +10495,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "myPlace": "...",
       "name": "...",
+      "participantsCanEdit": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "..."
     },
@@ -10696,6 +10702,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "id": "string(uuid)",
     "myPlace": "string",
     "name": "string",
+    "participantsCanEdit": "boolean",
     "pendingApplicationCount": "integer(int32)",
     "reconfirm": "..."
   },
@@ -10803,6 +10810,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "id": "string(uuid)",
     "myPlace": "string",
     "name": "string",
+    "participantsCanEdit": "boolean",
     "pendingApplicationCount": "integer(int32)",
     "reconfirm": "..."
   },
@@ -10954,6 +10962,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "id": "string(uuid)",
     "myPlace": "string",
     "name": "string",
+    "participantsCanEdit": "boolean",
     "pendingApplicationCount": "integer(int32)",
     "reconfirm": "..."
   },
@@ -11061,6 +11070,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "id": "string(uuid)",
     "myPlace": "string",
     "name": "string",
+    "participantsCanEdit": "boolean",
     "pendingApplicationCount": "integer(int32)",
     "reconfirm": "..."
   },
@@ -11168,6 +11178,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "id": "string(uuid)",
     "myPlace": "string",
     "name": "string",
+    "participantsCanEdit": "boolean",
     "pendingApplicationCount": "integer(int32)",
     "reconfirm": "..."
   },
@@ -11275,6 +11286,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "id": "string(uuid)",
     "myPlace": "string",
     "name": "string",
+    "participantsCanEdit": "boolean",
     "pendingApplicationCount": "integer(int32)",
     "reconfirm": "..."
   },
@@ -11382,6 +11394,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "id": "string(uuid)",
     "myPlace": "string",
     "name": "string",
+    "participantsCanEdit": "boolean",
     "pendingApplicationCount": "integer(int32)",
     "reconfirm": "..."
   },
@@ -13466,6 +13479,27 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
 - `id` (path, 필수): string(uuid)
 
 응답 204: 풀었다
+
+## PUT /v1/schedules/{id}/team/participants-can-edit
+모임 일정의 참여자 편집 바꾸기
+인증: 필요 (Bearer)
+
+일정 주인만(만든 사람, 넘겨받았으면 넘겨받은 관리자). participantsCanEdit=true면 참여자(myPlace PARTICIPANT)도 내용(제목·시간·장소·메모·반복·코스·하위 작업 목록)을 고친다(role EDITOR). false면 참여자는 완료·하위 작업 체크와 자기 알림만 한다(role CHECKER — 내용을 고치면 403 SCHEDULE_CHECK_ONLY). 성격 바꾸기는 이 값과 상관없이 주인만이다. 일정 내용이 아니라 version은 오르지 않는다. 같은 값이면 아무 일도 없이 204.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "participantsCanEdit": "boolean"
+}
+```
+
+응답 204: 바꿨다
+응답 400: participantsCanEdit가 없음
+응답 403: 주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)
+응답 404: 모임 일정이 아니거나 보이지 않음
 
 ## PUT /v1/schedules/{id}/team/reconfirm
 다시 묻기에 답하기
@@ -15937,7 +15971,7 @@ AI가 찾은 일정
 모임 일정으로
 인증: 필요 (Bearer)
 
-멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다. 만든 사람은 누른 멤버이고 일정에 출처(메신저·방)와 원본 제안이 남는다. 제안은 수락으로 바뀌어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다.
+멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다(participantsCanEdit도 같고 비우면 false). 만든 사람은 누른 멤버이고 일정에 출처(메신저·방)와 원본 제안이 남는다. 제안은 수락으로 바뀌어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -15966,6 +16000,7 @@ AI가 찾은 일정
   "milestoneDays": [
     "integer(int32)"
   ],
+  "participantsCanEdit": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
   "recurrenceWeekdays": [
@@ -16014,6 +16049,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16062,6 +16098,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16110,6 +16147,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16158,6 +16196,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16206,6 +16245,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16272,6 +16312,7 @@ AI가 찾은 일정
       "myPlace": "...",
       "participantCount": "...",
       "participantPreview": "...",
+      "participantsCanEdit": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "...",
       "recurrence": "...",
@@ -16308,6 +16349,7 @@ AI가 찾은 일정
       "myPlace": "...",
       "participantCount": "...",
       "participantPreview": "...",
+      "participantsCanEdit": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "...",
       "recurrence": "...",
@@ -16344,6 +16386,7 @@ AI가 찾은 일정
       "myPlace": "...",
       "participantCount": "...",
       "participantPreview": "...",
+      "participantsCanEdit": "...",
       "pendingApplicationCount": "...",
       "reconfirm": "...",
       "recurrence": "...",
@@ -16364,7 +16407,7 @@ AI가 찾은 일정
 모임 일정 만들기
 인증: 필요 (Bearer)
 
-멤버만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝 없음 — 색은 모임 색) categoryType(성격)이 필수다. audience=ALL(기본)이면 지금 멤버 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면 targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 멤버 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접고, courseStops(POST /v1/schedules와 같은 모양·규칙)를 실으면 일정과 한 트랜잭션으로 코스를 저장한다. 모임이 끝나는 때보다 뒤에 시작하면 409. 만든 일정의 모임 칸 한 줄을 돌려준다.
+멤버만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝 없음 — 색은 모임 색) categoryType(성격)이 필수다. audience=ALL(기본)이면 지금 멤버 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면 targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 멤버 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접고, courseStops(POST /v1/schedules와 같은 모양·규칙)를 실으면 일정과 한 트랜잭션으로 코스를 저장한다. 모임이 끝나는 때보다 뒤에 시작하면 409. participantsCanEdit(참여자도 수정할 수 있어요)은 비우면 false다 — 만든 사람만 내용을 고치고 참여자는 완료·하위 작업 체크와 자기 알림만 한다(role CHECKER). 만든 일정의 모임 칸 한 줄을 돌려준다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -16392,6 +16435,7 @@ AI가 찾은 일정
   "milestoneDays": [
     "integer(int32)"
   ],
+  "participantsCanEdit": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
   "recurrenceWeekdays": [
@@ -16440,6 +16484,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16488,6 +16533,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16536,6 +16582,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16584,6 +16631,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16632,6 +16680,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16680,6 +16729,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -16728,6 +16778,7 @@ AI가 찾은 일정
       "userId": "..."
     }
   ],
+  "participantsCanEdit": "boolean",
   "pendingApplicationCount": "integer(int32)",
   "reconfirm": {
     "occurrenceDates": [
@@ -19399,7 +19450,7 @@ AI가 찾은 일정
 정하기
 인증: 필요 (Bearer)
 
-만든 사람만, 마감한(CLOSED) 투표만. TIME 투표는 startAt(30분 칸 시작, 그 날 가능한 시간 안에 소요 시간이 들어가야 한다), DAY 투표는 startDay(후보 안에서 소요 일수만큼 이어진 날의 첫날) 하나만 보낸다 — 추천 밖도 된다. 모임 일정을 만든다: 이름·장소·메모(description)·미리 알림·성격·누구에게·신청 받기는 투표에서 옮기고, TIME은 startAt부터 소요 시간만큼, DAY는 첫날부터 소요 일수만큼 하루 종일이다(투표 시간대). 그 묶음의 칸을 전부 칠한 사람은 바로 참여(myPlace PARTICIPANT), 나머지 물어본 사람은 불참(myPlace DECLINED — "참여로 바꾸기"가 열려 있다)이다. 참여 요청 알림은 없고, 만든 사람을 뺀 물어본 사람 모두(불참 포함)에게 "‘회식’이 10월 15일 오후 7시~9시로 확정됐어요." 알림이 간다(data.type team_schedule_changed, scheduleId). 정한 뒤의 상세(status DECIDED, scheduleId)를 돌려준다.
+만든 사람만, 마감한(CLOSED) 투표만. TIME 투표는 startAt(30분 칸 시작, 그 날 가능한 시간 안에 소요 시간이 들어가야 한다), DAY 투표는 startDay(후보 안에서 소요 일수만큼 이어진 날의 첫날) 하나만 보낸다 — 추천 밖도 된다. 모임 일정을 만든다: 이름·장소·메모(description)·미리 알림·성격·누구에게·신청 받기는 투표에서 옮기고, TIME은 startAt부터 소요 시간만큼, DAY는 첫날부터 소요 일수만큼 하루 종일이다(투표 시간대). 그 묶음의 칸을 전부 칠한 사람은 바로 참여(myPlace PARTICIPANT), 나머지 물어본 사람은 불참(myPlace DECLINED — "참여로 바꾸기"가 열려 있다)이다. 참여 요청 알림은 없고, 만든 사람을 뺀 물어본 사람 모두(불참 포함)에게 "‘회식’이 10월 15일 오후 7시~9시로 확정됐어요." 알림이 간다(data.type team_schedule_changed, scheduleId). participantsCanEdit(참여자도 수정할 수 있어요)는 만들 일정의 설정이고 비우면 false다(모임 일정 만들기와 같다). 정한 뒤의 상세(status DECIDED, scheduleId)를 돌려준다.
 
 파라미터:
 - `pollId` (path, 필수): string(uuid)
@@ -19407,6 +19458,7 @@ AI가 찾은 일정
 요청 본문:
 ```json
 {
+  "participantsCanEdit": "boolean",
   "startAt": "string(date-time)",
   "startDay": "string(date)"
 }

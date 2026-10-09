@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.AnswerRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.ChangeCategoryTypeRequest;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.ChangeParticipantsCanEditRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.CreateTeamScheduleRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.MyTeamRequestsResponse;
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.ReconfirmAnswerResponse;
@@ -23,7 +24,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-@Tag(name = "Team schedules", description = "모임 일정 — 만들기·목록·내가 답할 것·답하기·신청·관심 없음·받기·답 현황·성격 바꾸기·기념일 다시 넣기")
+@Tag(name = "Team schedules", description = "모임 일정 — 만들기·목록·내가 답할 것·답하기·신청·관심 없음·받기·답 현황·성격 바꾸기·참여자 편집 바꾸기·기념일 다시 넣기")
 public interface TeamScheduleApiSpec {
 
     @Operation(
@@ -33,7 +34,8 @@ public interface TeamScheduleApiSpec {
                     + " targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 멤버"
                     + " 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접고, courseStops(POST"
                     + " /v1/schedules와 같은 모양·규칙)를 실으면 일정과 한 트랜잭션으로 코스를 저장한다. 모임이 끝나는"
-                    + " 때보다 뒤에 시작하면 409. 만든 일정의 모임 칸 한 줄을 돌려준다.")
+                    + " 때보다 뒤에 시작하면 409. participantsCanEdit(참여자도 수정할 수 있어요)은 비우면 false다 — 만든 사람만 내용을"
+                    + " 고치고 참여자는 완료·하위 작업 체크와 자기 알림만 한다(role CHECKER). 만든 일정의 모임 칸 한 줄을 돌려준다.")
     @ApiResponse(responseCode = "201", description = "만들었다")
     @ApiResponse(
             responseCode = "400",
@@ -193,4 +195,16 @@ public interface TeamScheduleApiSpec {
     @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
     @ApiResponse(responseCode = "409", description = "기념일과 다른 성격 사이 (code TEAM_SCHEDULE_TYPE_CHANGE_NOT_ALLOWED)")
     ResponseEntity<Void> changeCategoryType(Jwt accessToken, UUID id, ChangeCategoryTypeRequest request);
+
+    @Operation(
+            summary = "모임 일정의 참여자 편집 바꾸기",
+            description = "일정 주인만(만든 사람, 넘겨받았으면 넘겨받은 관리자). participantsCanEdit=true면 참여자(myPlace PARTICIPANT)도"
+                    + " 내용(제목·시간·장소·메모·반복·코스·하위 작업 목록)을 고친다(role EDITOR). false면 참여자는 완료·하위 작업 체크와 자기"
+                    + " 알림만 한다(role CHECKER — 내용을 고치면 403 SCHEDULE_CHECK_ONLY). 성격 바꾸기는 이 값과 상관없이 주인만이다. 일정"
+                    + " 내용이 아니라 version은 오르지 않는다. 같은 값이면 아무 일도 없이 204.")
+    @ApiResponse(responseCode = "204", description = "바꿨다")
+    @ApiResponse(responseCode = "400", description = "participantsCanEdit가 없음")
+    @ApiResponse(responseCode = "403", description = "주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    ResponseEntity<Void> changeParticipantsCanEdit(Jwt accessToken, UUID id, ChangeParticipantsCanEditRequest request);
 }
