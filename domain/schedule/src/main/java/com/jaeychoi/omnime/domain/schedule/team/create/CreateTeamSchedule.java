@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -64,6 +65,8 @@ public class CreateTeamSchedule {
     private final TeamScheduleEvents events;
     private final BlockedPeople blocked;
     private final Clock clock;
+    /** 수정 기록의 첫 줄("만들었다"). */
+    private final RecordScheduleEdit edits;
 
     public CreateTeamSchedule(
             ScheduleRepository schedules,
@@ -83,6 +86,19 @@ public class CreateTeamSchedule {
             TeamScheduleEvents events,
             BlockedPeople blocked,
             Clock clock) {
+        this(schedules, teams, records, links, events, blocked, clock, RecordScheduleEdit.none());
+    }
+
+    public CreateTeamSchedule(
+            ScheduleRepository schedules,
+            TeamDirectory teams,
+            TeamScheduleRecords records,
+            ShareLinks links,
+            TeamScheduleEvents events,
+            BlockedPeople blocked,
+            Clock clock,
+            RecordScheduleEdit edits) {
+        this.edits = edits;
         this.blocked = blocked;
         this.schedules = schedules;
         this.teams = teams;
@@ -182,6 +198,7 @@ public class CreateTeamSchedule {
         ScheduleTeam team = new ScheduleTeam(
                 created.id(), userId, teamId, audience, applyOpen, null, type, null, input.participantsCanEdit());
         records.attach(team);
+        edits.created(created);
         Instant now = clock.instant();
         if (wholeTeam) {
             links.locked(created.id(), locked -> {

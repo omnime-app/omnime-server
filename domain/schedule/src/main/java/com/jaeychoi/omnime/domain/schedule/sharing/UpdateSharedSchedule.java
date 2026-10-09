@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -36,6 +37,19 @@ public class UpdateSharedSchedule {
     private final Clock clock;
     /** 모임 일정이면 고친 뒤 다시 묻기를 건다(설계 7절). */
     private final TeamScheduleChanges teamChanges;
+    /** 수정 기록 — 소유자의 수정도, 함께하는 사람의 수정도 남긴다. 알림만 바꾼 수정은 바뀐 칸이 없어 남지 않는다. */
+    private final RecordScheduleEdit edits;
+
+    /** 수정 기록을 모르는 조립. */
+    public UpdateSharedSchedule(
+            ResolveScheduleAccess access,
+            ScheduleRepository schedules,
+            UpdateSchedule updateSchedule,
+            ScheduleMembers members,
+            Clock clock,
+            TeamScheduleChanges teamChanges) {
+        this(access, schedules, updateSchedule, members, clock, teamChanges, RecordScheduleEdit.none());
+    }
 
     /** 모임 일정을 모르는 조립. */
     public UpdateSharedSchedule(
@@ -78,6 +92,10 @@ public class UpdateSharedSchedule {
 
     public Schedule update(UUID userId, UUID scheduleId, ScheduleUpdate update) {
         ScheduleAccess granted = access.of(userId, scheduleId);
+        return edits.around(userId, scheduleId, granted.ownerId(), () -> update(granted, userId, scheduleId, update));
+    }
+
+    private Schedule update(ScheduleAccess granted, UUID userId, UUID scheduleId, ScheduleUpdate update) {
         if (granted.isOwner()) {
             return updateAsOwner(granted, userId, scheduleId, update);
         }

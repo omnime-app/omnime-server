@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.schedule.team.create;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
 import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
@@ -23,6 +24,13 @@ public class ChangeParticipantsCanEdit {
 
     private final ResolveScheduleAccess access;
     private final TeamScheduleRecords records;
+    /** 수정 기록 — 바뀌었을 때 한 줄. */
+    private final RecordScheduleEdit edits;
+
+    /** 수정 기록을 모르는 조립. */
+    public ChangeParticipantsCanEdit(ResolveScheduleAccess access, TeamScheduleRecords records) {
+        this(access, records, RecordScheduleEdit.none());
+    }
 
     /**
      * @throws ScheduleNotFoundException 모임 일정이 아니거나 보이지 않는다(404)
@@ -33,6 +41,7 @@ public class ChangeParticipantsCanEdit {
         ScheduleTeam team = records.teamOf(scheduleId).orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
         if (team.participantsCanEdit() != participantsCanEdit) {
             records.attach(team.withParticipantsCanEdit(participantsCanEdit));
+            edits.participantsCanEditChanged(userId, scheduleId, team.participantsCanEdit(), participantsCanEdit);
         }
     }
 }

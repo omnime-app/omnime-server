@@ -8,6 +8,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
@@ -40,16 +41,28 @@ public class EditSharedSchedule {
     private final TeamScheduleRecords teamRecords;
     /** 모임 일정이면 고친 뒤 다시 묻기를 건다(설계 7절). */
     private final TeamScheduleChanges teamChanges;
+    /** 수정 기록. 체크는 기록하지 않는다 — {@link #check}·{@link #checkStep}은 지나지 않는다. */
+    private final RecordScheduleEdit edits;
 
     /** 모임 일정을 모르는 조립. */
     public EditSharedSchedule(ResolveScheduleAccess access, ScheduleMembers members, Clock clock) {
         this(access, members, clock, TeamScheduleRecords.NONE, TeamScheduleChanges.none());
     }
 
+    /** 수정 기록을 모르는 조립. */
+    public EditSharedSchedule(
+            ResolveScheduleAccess access,
+            ScheduleMembers members,
+            Clock clock,
+            TeamScheduleRecords teamRecords,
+            TeamScheduleChanges teamChanges) {
+        this(access, members, clock, teamRecords, teamChanges, RecordScheduleEdit.none());
+    }
+
     /** 바꾸고 결과를 돌려준다. {@code action}은 소유자 id를 받는다. */
     public <T> T edit(UUID userId, UUID scheduleId, Function<UUID, T> action) {
         ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
-        T result = action.apply(granted.ownerId());
+        T result = edits.around(userId, scheduleId, granted.ownerId(), () -> action.apply(granted.ownerId()));
         members.markEdited(scheduleId, userId, clock.instant());
         return result;
     }
@@ -73,7 +86,7 @@ public class EditSharedSchedule {
     public <T> T editSteps(UUID userId, UUID scheduleId, Function<UUID, T> action) {
         ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
         hiddenFor(userId, granted).requireStepsVisible(scheduleId);
-        T result = action.apply(granted.ownerId());
+        T result = edits.around(userId, scheduleId, granted.ownerId(), () -> action.apply(granted.ownerId()));
         members.markEdited(scheduleId, userId, clock.instant());
         return result;
     }
@@ -101,6 +114,12 @@ public class EditSharedSchedule {
         ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
         ScheduleOccurrenceOverrides.Written written = action.apply(granted.ownerId());
         members.markEdited(scheduleId, userId, clock.instant());
+        edits.occurrenceChanged(
+                userId,
+                scheduleId,
+                date,
+                written.previous(),
+                written.overrides().on(date));
         if (granted.teamPlace().isPresent()) {
             teamChanges.occurrenceChanged(userId, written, date, zone);
         }
@@ -128,7 +147,9 @@ public class EditSharedSchedule {
             ScheduleUpdate update,
             BiFunction<UUID, ScheduleUpdate, ScheduleSeriesSplits.Split> split) {
         ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
-        ScheduleSeriesSplits.Split result = split.apply(granted.ownerId(), memberPartOf(userId, granted, update));
+        ScheduleUpdate part = memberPartOf(userId, granted, update);
+        ScheduleSeriesSplits.Split result =
+                edits.split(userId, scheduleId, granted.ownerId(), () -> split.apply(granted.ownerId(), part));
         Schedule tail = result.next();
         boolean team = granted.teamPlace().isPresent();
         if (!tail.id().equals(scheduleId)) {
