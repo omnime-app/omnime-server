@@ -349,6 +349,9 @@ import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.DeleteCourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
+import com.jaeychoi.omnime.domain.schedule.history.ListScheduleEditHistory;
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
+import com.jaeychoi.omnime.domain.schedule.history.ScheduleEditHistory;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.PreviewSeriesEdit;
@@ -1337,6 +1340,7 @@ public class DomainConfig {
             ReviseCourse reviseCourse,
             CourseStopLimits courseStopLimits,
             TeamScheduleChanges teamScheduleChanges,
+            RecordScheduleEdit recordScheduleEdit,
             PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -1358,8 +1362,10 @@ public class DomainConfig {
                         reviseCourse,
                         editSharedSchedule,
                         courseStopLimits,
-                        new TransactionTemplate(transactionManager)),
-                teamScheduleChanges);
+                        new TransactionTemplate(transactionManager),
+                        recordScheduleEdit),
+                teamScheduleChanges,
+                recordScheduleEdit);
     }
 
     /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
@@ -1883,8 +1889,36 @@ public class DomainConfig {
 
     @Bean
     CreateSchedule createSchedule(
-            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
-        return new CreateSchedule(schedules, categories, itineraries);
+            ScheduleRepository schedules,
+            ScheduleCategoryOwnership categories,
+            ItineraryCategories itineraries,
+            RecordScheduleEdit recordScheduleEdit) {
+        return new CreateSchedule(schedules, categories, itineraries, recordScheduleEdit);
+    }
+
+    /**
+     * 공유 일정·모임 일정의 수정 기록을 남긴다. 고치는 길(앱의 수정·회차·하위 작업·코스, AI 제안 반영, 모임 일정 성격 바꾸기)이 고치는 일을 이것으로
+     * 감싼다.
+     */
+    @Bean
+    RecordScheduleEdit recordScheduleEdit(
+            ScheduleEditHistory scheduleEditHistory,
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            CourseStops courseStops,
+            ScheduleMembers members,
+            TeamScheduleRecords teamScheduleRecords) {
+        return new RecordScheduleEdit(
+                scheduleEditHistory, schedules, steps, courseStops, members, teamScheduleRecords, Clock.systemUTC());
+    }
+
+    /** 수정 기록 읽기 — 일정에 함께하는 사람만. */
+    @Bean
+    ListScheduleEditHistory listScheduleEditHistory(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleMembers members,
+            ScheduleEditHistory scheduleEditHistory) {
+        return new ListScheduleEditHistory(resolveScheduleAccess, members, scheduleEditHistory);
     }
 
     @Bean
@@ -2030,9 +2064,15 @@ public class DomainConfig {
             ResolveScheduleAccess resolveScheduleAccess,
             ScheduleMembers members,
             TeamScheduleRecords teamScheduleRecords,
-            TeamScheduleChanges teamScheduleChanges) {
+            TeamScheduleChanges teamScheduleChanges,
+            RecordScheduleEdit recordScheduleEdit) {
         return new EditSharedSchedule(
-                resolveScheduleAccess, members, Clock.systemUTC(), teamScheduleRecords, teamScheduleChanges);
+                resolveScheduleAccess,
+                members,
+                Clock.systemUTC(),
+                teamScheduleRecords,
+                teamScheduleChanges,
+                recordScheduleEdit);
     }
 
     @Bean
@@ -2041,9 +2081,16 @@ public class DomainConfig {
             ScheduleRepository schedules,
             UpdateSchedule updateSchedule,
             ScheduleMembers members,
-            TeamScheduleChanges teamScheduleChanges) {
+            TeamScheduleChanges teamScheduleChanges,
+            RecordScheduleEdit recordScheduleEdit) {
         return new UpdateSharedSchedule(
-                resolveScheduleAccess, schedules, updateSchedule, members, Clock.systemUTC(), teamScheduleChanges);
+                resolveScheduleAccess,
+                schedules,
+                updateSchedule,
+                members,
+                Clock.systemUTC(),
+                teamScheduleChanges,
+                recordScheduleEdit);
     }
 
     /**
@@ -2401,7 +2448,8 @@ public class DomainConfig {
             TeamScheduleRecords teamScheduleRecords,
             ShareLinks shareLinks,
             TeamSchedulePushes teamSchedulePushes,
-            BlockedPeople blockedPeople) {
+            BlockedPeople blockedPeople,
+            RecordScheduleEdit recordScheduleEdit) {
         return new CreateTeamSchedule(
                 schedules,
                 teamDirectory,
@@ -2409,7 +2457,8 @@ public class DomainConfig {
                 shareLinks,
                 teamSchedulePushes,
                 blockedPeople,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                recordScheduleEdit);
     }
 
     /** 코스를 함께 적은 모임 일정 만들기 — 일정·모임 칸·요청·코스가 한 트랜잭션이다. */
@@ -2694,6 +2743,7 @@ public class DomainConfig {
             ScheduleSteps steps,
             CourseStops courseStops,
             TeamScheduleChanges teamScheduleChanges,
+            RecordScheduleEdit recordScheduleEdit,
             PlatformTransactionManager transactionManager) {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         return new ChangeTeamScheduleType(
@@ -2702,7 +2752,8 @@ public class DomainConfig {
                 schedules,
                 new ScheduleCategoryTypeChangePlan(schedules, steps, transactions, courseStops::count),
                 transactions,
-                teamScheduleChanges);
+                teamScheduleChanges,
+                recordScheduleEdit);
     }
 
     /** 일정 쪽이 모임에 묻는 창구 — 멤버·모임장·모임 상태·이름. 일정 도메인은 모임 도메인을 모른다. */

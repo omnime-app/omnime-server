@@ -25,7 +25,12 @@ public class SchedulePermissionDeniedException extends DomainException {
          * 외부 캘린더에서 가져온 일정이라 아무도 고칠 수 없다(원본이 이긴다). 고치는 요청 자체는 409 {@code SCHEDULE_READ_ONLY}로
          * 거절하지만, 고치자는 제안을 만들 일(AI 분석)은 부르기 전에 여기서 막는다. 끝난 모임의 일정도 이 이유다 — 모두에게 보기만이다.
          */
-        READ_ONLY
+        READ_ONLY,
+        /**
+         * 일정에 함께하는 사람(소유자·멤버, 모임 일정은 만든 사람·참여자)만 할 수 있는 일이다 — 모임 일정을 참여하지 않고 보는 자리(요청받음·신청함·
+         * 보기만 하는 모임장)가 수정 기록을 열려 했다.
+         */
+        PARTICIPANT_ONLY
     }
 
     public SchedulePermissionDeniedException(UUID scheduleId, Reason reason) {

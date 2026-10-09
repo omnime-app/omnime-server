@@ -937,6 +937,7 @@ public class ApiExceptionHandler {
                     case OWNER_ONLY -> "SCHEDULE_OWNER_ONLY";
                     case HIDDEN_FIELD -> "SCHEDULE_FIELD_HIDDEN";
                     case READ_ONLY -> "SCHEDULE_READ_ONLY";
+                    case PARTICIPANT_ONLY -> "SCHEDULE_PARTICIPANT_ONLY";
                 };
         return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, code);
     }

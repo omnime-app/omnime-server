@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
 import com.jaeychoi.omnime.domain.schedule.course.NotItineraryScheduleException;
 import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
@@ -45,6 +46,19 @@ final class ProposalCourseEditor {
     private final EditSharedSchedule sharedEdits;
     private final CourseStopLimits limits;
     private final TransactionOperations transactions;
+    /** 수정 기록 — 소유자의 수락도 함께 보는 여정이면 남긴다. 함께 편집하는 사람의 길은 {@link EditSharedSchedule}이 남긴다. */
+    private final RecordScheduleEdit edits;
+
+    /** 수정 기록을 모르는 조립. */
+    ProposalCourseEditor(
+            ResolveScheduleAccess access,
+            ItineraryCourses courses,
+            ReviseCourse reviseCourse,
+            EditSharedSchedule sharedEdits,
+            CourseStopLimits limits,
+            TransactionOperations transactions) {
+        this(access, courses, reviseCourse, sharedEdits, limits, transactions, RecordScheduleEdit.none());
+    }
 
     UUID edit(ScheduleProposal proposal, UUID targetId) {
         try {
@@ -63,7 +77,11 @@ final class ProposalCourseEditor {
             CourseRevision revision = revisionOf(matched);
             transactions.executeWithoutResult(status -> {
                 if (granted.isOwner()) {
-                    reviseCourse.revise(granted.ownerId(), targetId, revision);
+                    edits.run(
+                            proposal.userId(),
+                            targetId,
+                            granted.ownerId(),
+                            () -> reviseCourse.revise(granted.ownerId(), targetId, revision));
                 } else {
                     sharedEdits.edit(
                             proposal.userId(), targetId, ownerId -> reviseCourse.revise(ownerId, targetId, revision));

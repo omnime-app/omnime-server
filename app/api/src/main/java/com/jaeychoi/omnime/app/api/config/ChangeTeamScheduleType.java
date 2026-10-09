@@ -6,6 +6,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
@@ -37,6 +38,19 @@ public final class ChangeTeamScheduleType {
     private final TransactionTemplate transactionTemplate;
     /** 성격을 바꾸며 반복·종일이 바뀌면 새 성격의 규칙으로 다시 묻는다. */
     private final TeamScheduleChanges teamChanges;
+    /** 수정 기록 — 성격과, 성격을 따라 바뀐 반복·메모·하위 작업을 한 줄로 남긴다. */
+    private final RecordScheduleEdit edits;
+
+    /** 수정 기록을 모르는 조립. */
+    public ChangeTeamScheduleType(
+            ResolveScheduleAccess access,
+            TeamScheduleRecords records,
+            ScheduleRepository schedules,
+            ScheduleCategoryTypeChangePlan plan,
+            TransactionTemplate transactionTemplate,
+            TeamScheduleChanges teamChanges) {
+        this(access, records, schedules, plan, transactionTemplate, teamChanges, RecordScheduleEdit.none());
+    }
 
     /** 다시 묻기를 모르는 조립. */
     public ChangeTeamScheduleType(
@@ -64,14 +78,19 @@ public final class ChangeTeamScheduleType {
         if (from.includesWholeTeam() || to.includesWholeTeam()) {
             throw new TeamScheduleTypeChangeNotAllowedException(scheduleId, from, to);
         }
-        Schedule before = transactionTemplate.execute(status -> {
-            Schedule schedule = schedules
-                    .findByIdAndUserId(scheduleId, granted.ownerId())
-                    .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
-            plan.reshape(schedule, CategoryType.valueOf(from.name()), CategoryType.valueOf(to.name()), recurrence);
-            records.attach(team.withCategoryType(to));
-            return schedule;
-        });
+        Schedule before = edits.around(
+                userId,
+                scheduleId,
+                granted.ownerId(),
+                () -> transactionTemplate.execute(status -> {
+                    Schedule schedule = schedules
+                            .findByIdAndUserId(scheduleId, granted.ownerId())
+                            .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
+                    plan.reshape(
+                            schedule, CategoryType.valueOf(from.name()), CategoryType.valueOf(to.name()), recurrence);
+                    records.attach(team.withCategoryType(to));
+                    return schedule;
+                }));
         // 새 성격의 규칙으로 견준다 — 챌린지로 가며 반복이 붙었거나 여정으로 가며 날짜로만 잡혔으면 다시 묻는다.
         schedules
                 .findByIdAndUserId(scheduleId, granted.ownerId())

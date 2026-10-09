@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.schedule.usecase;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -16,12 +17,24 @@ public class CreateSchedule {
     private final ScheduleRepository schedules;
     private final ScheduleCategoryOwnership categories;
     private final ItineraryCategories itineraries;
+    /** 수정 기록의 첫 줄("만들었다"). */
+    private final RecordScheduleEdit edits;
 
     public CreateSchedule(
-            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
+            ScheduleRepository schedules,
+            ScheduleCategoryOwnership categories,
+            ItineraryCategories itineraries,
+            RecordScheduleEdit edits) {
         this.schedules = schedules;
         this.categories = categories;
         this.itineraries = itineraries;
+        this.edits = edits;
+    }
+
+    /** 수정 기록을 모르는 조립. */
+    public CreateSchedule(
+            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
+        this(schedules, categories, itineraries, RecordScheduleEdit.none());
     }
 
     /** 여정 종류를 모르는 조립. */
@@ -49,7 +62,7 @@ public class CreateSchedule {
                 return paired.get();
             }
         }
-        return schedules.save(itineraries.shaped(userId, Schedule.create(userId, input)));
+        return created(schedules.save(itineraries.shaped(userId, Schedule.create(userId, input))));
     }
 
     /**
@@ -59,8 +72,13 @@ public class CreateSchedule {
     public Schedule createFromInterpretation(
             UUID userId, NewSchedule input, UUID interpretationId, ScheduleOrigin origin) {
         requireOwnedCategory(userId, input);
-        return schedules.save(
-                itineraries.shaped(userId, Schedule.createFromInterpretation(userId, input, interpretationId, origin)));
+        return created(schedules.save(itineraries.shaped(
+                userId, Schedule.createFromInterpretation(userId, input, interpretationId, origin))));
+    }
+
+    private Schedule created(Schedule schedule) {
+        edits.created(schedule);
+        return schedule;
     }
 
     /**
