@@ -192,7 +192,7 @@
     "/admin/v1/app-versions" : {
       "get" : {
         "description" : "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.",
-        "operationId" : "list_23",
+        "operationId" : "list_24",
         "responses" : {
           "200" : {
             "content" : {
@@ -297,7 +297,7 @@
     "/admin/v1/audit-logs" : {
       "get" : {
         "description" : "최근 차례. 조건은 모두 선택 — adminId, action(AdminAuditAction 이름: VIEW_REPORT_ORIGINAL·RESOLVE_REPORT·HIDE_TEAM·\nUNHIDE_TEAM·SUSPEND_USER·UNSUSPEND_USER·VIEW_TEAM_ORIGINAL·ADD_BANNED_WORDS·REMOVE_BANNED_WORD 등), targetType·targetId,\n기간 from 이상 to 미만. page 0부터, size 기본 20·최대 50. OWNER만. 이 조회는 기록하지 않는다.\n",
-        "operationId" : "list_22",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "query",
           "name" : "adminId",
@@ -1410,7 +1410,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_21",
+        "operationId" : "list_22",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -1464,7 +1464,7 @@
     "/admin/v1/inquiries/{id}" : {
       "get" : {
         "description" : "**이 조회는 감사 로그(VIEW_INQUIRY)를 남긴다.** 사용자가 직접 쓴 글을 연 순간이기 때문이다.\ncontactEmail은 서버가 가려서 내려보낸다(ja****@gmail.com). 원문을 주는 경로는 없다.\nansweredByEmail은 관리자 이메일이라 가리지 않는다 — 누가 답했는지를 답해야 한다.\n",
-        "operationId" : "detail_7",
+        "operationId" : "detail_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2174,7 +2174,7 @@
     "/admin/v1/reports" : {
       "get" : {
         "description" : "신고 한 건이 한 줄이다. status(PENDING·ACTIONED·DISMISSED)로 좁히고, 처리 대기는 오래 기다린 차례·그 밖은 최근 차례.\n줄마다 같은 대상의 처리 대기·전체 신고 수(sameTargetPending·sameTargetTotal), 기다린 초(waitingSeconds — 처리 대기는\n지금까지, 처리한 것은 처리까지). 대상의 이름·제목·닉네임은 가려서(maskedTarget \"●●●●\") 준다. pendingCount·\npendingTargets는 필터와 무관한 전체 처리 대기 수다(메뉴의 \"처리 대기 N\"). page 0부터, size 기본 20·최대 50. VIEWER 이상.\n",
-        "operationId" : "list_20",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -2276,7 +2276,7 @@
     "/admin/v1/reports/{id}" : {
       "get" : {
         "description" : "이 신고와 같은 대상의 신고 모음 — 사유별 수, 신고한 사람 수, 책임자(subjectUserId — 사용자 신고는 그 사람, 모임은 모임장,\n일정·조율은 만든 사람)의 가입일·모임 수, 대상이 속한 모임(teamId, 모임 숨김의 대상). 대상은 가려서 준다. VIEWER 이상.\n",
-        "operationId" : "detail_6",
+        "operationId" : "detail_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2480,7 +2480,7 @@
     "/admin/v1/teams" : {
       "get" : {
         "description" : "최근에 만든 차례. 모임 id(teamId)·모임장 id(ownerId)로만 찾는다 — 이름은 원문이라 검색하지 않는다. hiddenOnly=true면\n운영자가 숨긴 모임만. 이름은 가려서(●●●●) 준다. schedulesLast30Days는 최근 30일 안에 만든 모임 일정 수,\nreportCount는 모임과 그 일정·조율에 들어온 신고 수. page는 0부터, size는 기본 20·최대 50. VIEWER 이상.\n",
-        "operationId" : "list_19",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "query",
           "name" : "teamId",
@@ -2581,7 +2581,7 @@
     "/admin/v1/teams/{id}" : {
       "get" : {
         "description" : "상태(ACTIVE·ARCHIVED·PENDING_DELETE)·가입 방식·끝나는 날·모임장·멤버 수·기다리는 가입 신청·최근 30일 일정 수·일정\n조율 결정/전체·신고 수(전체·대기)·숨긴 때. 이름은 가려서 준다. VIEWER 이상, 감사 로그 없음.\n",
-        "operationId" : "detail_5",
+        "operationId" : "detail_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3037,7 +3037,7 @@
     "/admin/v1/users" : {
       "get" : {
         "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.\n페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
-        "operationId" : "list_18",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -3101,8 +3101,8 @@
     },
     "/admin/v1/users/{id}" : {
       "get" : {
-        "description" : "**이 조회는 감사 로그(VIEW_USER)를 남긴다.** 남의 개인정보를 연 순간이기 때문이다.\n목록 조회는 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 정작 열람 기록이 묻힌다.\n등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.\nusage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과 같은 셈이다.\n탈퇴 유예 중인 회원이면 셀 수 없어 비어 있다.\n",
-        "operationId" : "detail_4",
+        "description" : "**이 조회는 감사 로그(VIEW_USER)를 남긴다.** 남의 개인정보를 연 순간이기 때문이다.\n목록 조회는 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 정작 열람 기록이 묻힌다.\n등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.\nusage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과 같은 셈이다.\n탈퇴 유예 중인 회원이면 셀 수 없어 비어 있다.\nwithdrawalFeedback은 가장 최근 탈퇴 사유 {id, reason, hasDetail, withdrawnAt, restoredAt}이고, 사유 없이 탈퇴했거나\n탈퇴한 적이 없으면 비어 있다. \"기타\"의 글은 싣지 않는다 — GET /admin/v1/withdrawal-feedback/{id}로 읽는다.\n",
+        "operationId" : "detail_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3515,6 +3515,107 @@
           }
         },
         "summary" : "회원 이번 달 사용량 초기화",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/withdrawal-feedback" : {
+      "get" : {
+        "description" : "기간 안에 사유를 남기고 탈퇴한 줄. from·to는 ISO-8601 시각이고 from은 들고 to는 들지 않는다(다른 운영 지표와 같다) —\n하루의 경계는 콘솔이 운영자 시간대로 정해 보낸다. 마지막 날까지 보려면 to에 그다음 날 0시를 보낸다. 둘 다 비우면 최근 30일,\n한쪽만 비우면 to는 지금·from은 to의 30일 전. 기간은 92일까지.\ncounts는 기간 전체의 사유별 수로 사유 다섯 개(NOT_USING·INCONVENIENT·MISSING_FEATURE·SWITCHING_APP·OTHER)가 늘 다 있고\n없는 사유는 0이다. total은 그 합이다. items는 새것부터 limit개(기본 20·최대 50) — userId는 유예가 끝나 계정이 익명화되면\n비고, restoredAt은 유예 안에 복구했을 때만 있다. <b>사용자가 쓴 글은 싣지 않는다</b> — hasDetail은 OTHER에 글을 적었는지만\n말하고, 글은 GET /admin/v1/withdrawal-feedback/{id}로 읽는다. nextCursor를 다음 요청의 cursor로 넘기고, 마지막 페이지면\n비어 있다. 사유 없이 탈퇴한 사람(1.11.0 앱)은 줄이 없다. VIEWER 이상, 감사 로그를 남기지 않는다.\n",
+        "operationId" : "list_18",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalFeedbackPage"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalFeedbackPage"
+                }
+              }
+            },
+            "description" : "from이 to보다 늦거나 기간이 92일을 넘는다, limit이 1보다 작다"
+          }
+        },
+        "summary" : "탈퇴 사유",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/withdrawal-feedback/{id}" : {
+      "get" : {
+        "description" : "한 줄과 \"기타\"에 적은 글(detail, 없으면 비어 있다). VIEWER 이상, 열 때마다 감사 로그(VIEW_WITHDRAWAL_FEEDBACK, 대상 withdrawal_feedback)를 남긴다 — 사용자가 쓴 글을 읽는 유일한 자리다.",
+        "operationId" : "detail_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminWithdrawalFeedback"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminWithdrawalFeedback"
+                }
+              }
+            },
+            "description" : "그런 탈퇴 사유가 없다"
+          }
+        },
+        "summary" : "탈퇴 사유 상세",
         "tags" : [ "Admin" ]
       }
     },
@@ -5404,11 +5505,23 @@
     },
     "/v1/me" : {
       "delete" : {
-        "description" : "계정에 탈퇴 표시를 남기고 세션·기기 토큰·연동을 끊는다. 30일 동안은 같은 소셜 계정으로 로그인하면\n복구할 수 있고(POST /v1/auth/restore), 그동안 같은 소셜 계정으로 새로 가입할 수 없다.\n탈퇴하는 순간 다른 사람에게 내 프로필 사진이 보이지 않고, 복구하면 다시 보인다.\n30일이 지나면 계정 정보(소셜 신원·이메일·닉네임·프로필 사진)와 연동 정보, 알림·자동화 설정이 지워진다.\n일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.\n진행·끝난 모임에 모임장·멤버으로 있으면 탈퇴할 수 없다(409) — 나가거나, 모임장은 넘기거나 모임을 삭제한 뒤에\n탈퇴한다. 삭제 대기 중인 모임은 막지 않는다. 기다리던 가입 신청은 탈퇴하면 취소된다.\n",
+        "description" : "계정에 탈퇴 표시를 남기고 세션·기기 토큰·연동을 끊는다. 30일 동안은 같은 소셜 계정으로 로그인하면\n복구할 수 있고(POST /v1/auth/restore), 그동안 같은 소셜 계정으로 새로 가입할 수 없다.\n탈퇴하는 순간 다른 사람에게 내 프로필 사진이 보이지 않고, 복구하면 다시 보인다.\n30일이 지나면 계정 정보(소셜 신원·이메일·닉네임·프로필 사진)와 연동 정보, 알림·자동화 설정이 지워진다.\n일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.\n진행·끝난 모임에 모임장·멤버으로 있으면 탈퇴할 수 없다(409) — 나가거나, 모임장은 넘기거나 모임을 삭제한 뒤에\n탈퇴한다. 삭제 대기 중인 모임은 막지 않는다. 기다리던 가입 신청은 탈퇴하면 취소된다.\n\n본문은 선택이다. 본문 없이 부르면 사유 없이 탈퇴한다(1.11.0 앱). 본문을 보내면 reason이 반드시 있어야 하고\n(NOT_USING·INCONVENIENT·MISSING_FEATURE·SWITCHING_APP·OTHER), detail은 reason이 OTHER일 때만 남는다 —\n앞뒤 공백을 걷어 200자까지, 비었으면 없는 것으로 보고, 다른 사유면 버린다. OTHER에 detail이 없어도 된다.\n사유는 탈퇴가 실제로 됐을 때만 남는다(409로 막히면 남지 않는다).\n",
         "operationId" : "withdraw",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WithdrawRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "탈퇴 성공"
+          },
+          "400" : {
+            "description" : "본문을 보냈는데 reason이 없거나 알 수 없는 값, 또는 OTHER의 detail이 200자를 넘는다"
           },
           "409" : {
             "description" : "모임에 남아 있음 (code WITHDRAWAL_BLOCKED_BY_TEAMS, details[{teamId, name, role, status, memberCount}]). 아무것도 바뀌지 않는다"
@@ -12997,6 +13110,9 @@
           },
           "usage" : {
             "$ref" : "#/components/schemas/AdminUserUsageResponse"
+          },
+          "withdrawalFeedback" : {
+            "$ref" : "#/components/schemas/AdminUserWithdrawalFeedbackResponse"
           }
         }
       },
@@ -13103,6 +13219,60 @@
           "used" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "AdminUserWithdrawalFeedbackResponse" : {
+        "type" : "object",
+        "properties" : {
+          "hasDetail" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "restoredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "withdrawnAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "AdminWithdrawalFeedback" : {
+        "type" : "object",
+        "properties" : {
+          "daysSinceSignup" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "restoredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "withdrawnAt" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
@@ -21413,6 +21583,86 @@
             "format" : "int64"
           },
           "value" : {
+            "type" : "string"
+          }
+        }
+      },
+      "WithdrawRequest" : {
+        "type" : "object",
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "NOT_USING", "INCONVENIENT", "MISSING_FEATURE", "SWITCHING_APP", "OTHER" ]
+          }
+        },
+        "required" : [ "reason" ]
+      },
+      "WithdrawalFeedbackPage" : {
+        "type" : "object",
+        "properties" : {
+          "counts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WithdrawalReasonCount"
+            }
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WithdrawalFeedbackSummary"
+            }
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "WithdrawalFeedbackSummary" : {
+        "type" : "object",
+        "properties" : {
+          "daysSinceSignup" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "hasDetail" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "restoredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "withdrawnAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "WithdrawalReasonCount" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reason" : {
             "type" : "string"
           }
         }

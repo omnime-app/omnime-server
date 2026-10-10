@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.admin.report.AdminReportRepository;
 import com.jaeychoi.omnime.domain.admin.report.UserModerationCounts;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamRepository;
+import com.jaeychoi.omnime.domain.admin.withdrawal.AdminWithdrawalFeedbackRepository;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /** {@code domain:admin}이 선언한 포트의 JPA 어댑터를 배선한다. */
@@ -80,6 +81,11 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminUserSuspensions adminUserSuspensions(NamedParameterJdbcTemplate jdbc) {
         return new JdbcAdminUserSuspensions(jdbc);
+    }
+
+    @Bean
+    AdminWithdrawalFeedbackRepository adminWithdrawalFeedbackRepository(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcAdminWithdrawalFeedbacks(jdbc);
     }
 
     /** 운영 콘솔의 모임 — 숨긴 모임까지 보고, 이름은 가려서 낸다. */

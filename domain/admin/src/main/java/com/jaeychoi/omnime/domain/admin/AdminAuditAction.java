@@ -62,5 +62,7 @@ public enum AdminAuditAction {
     /** 신고 대상의 원문(이름·제목·닉네임)을 열었다. 목록과 상세는 가려서 주므로 사용자가 쓴 글을 읽은 순간은 여기뿐이다. */
     VIEW_REPORT_ORIGINAL,
     /** 신고를 처리했다(정지·모임 숨김·문제 없음). 같은 대상의 기다리던 신고가 함께 닫힌다 — 무엇으로 몇 건 닫았는지는 detail에. */
-    RESOLVE_REPORT
+    RESOLVE_REPORT,
+    /** 탈퇴 사유 한 줄을 열었다. 목록은 글을 싣지 않으므로 "기타"에 사용자가 쓴 글을 읽은 순간은 여기뿐이다. */
+    VIEW_WITHDRAWAL_FEEDBACK
 }

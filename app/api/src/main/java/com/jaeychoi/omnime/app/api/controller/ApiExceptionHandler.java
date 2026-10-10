@@ -45,6 +45,7 @@ import com.jaeychoi.omnime.domain.admin.report.AdminReportNotFoundException;
 import com.jaeychoi.omnime.domain.admin.report.ReportNotResolvableException;
 import com.jaeychoi.omnime.domain.admin.suspension.InvalidSuspensionException;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamNotFoundException;
+import com.jaeychoi.omnime.domain.admin.withdrawal.WithdrawalFeedbackNotFoundException;
 import com.jaeychoi.omnime.domain.admin.word.BannedWordNotFoundException;
 import com.jaeychoi.omnime.domain.admin.word.InvalidBannedWordException;
 import com.jaeychoi.omnime.domain.appversion.AppVersionPolicyNotFoundException;
@@ -222,6 +223,7 @@ import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegis
 import com.jaeychoi.omnime.domain.user.automation.InvalidInputSourceKeyException;
 import com.jaeychoi.omnime.domain.user.automation.InvalidMinimumConfidenceException;
 import com.jaeychoi.omnime.domain.user.consent.RequiredConsentsNotAgreedException;
+import com.jaeychoi.omnime.domain.user.withdrawal.InvalidWithdrawalFeedbackException;
 import com.jaeychoi.omnime.support.common.PageRequest;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
@@ -377,7 +379,7 @@ public class ApiExceptionHandler {
     }
 
     /** 그런 문의가 없다. 작성자 계정이 통째로 지워지면 문의도 함께 사라지므로 그 경우도 여기로 온다. */
-    @ExceptionHandler(AdminInquiryNotFoundException.class)
+    @ExceptionHandler({AdminInquiryNotFoundException.class, WithdrawalFeedbackNotFoundException.class})
     ResponseEntity<ErrorResponse> handleAdminInquiryNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
@@ -523,6 +525,13 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(InvalidNicknameException.class)
     ResponseEntity<ErrorResponse> handleInvalidNickname(InvalidNicknameException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /** 탈퇴 본문의 사유가 없거나 OTHER의 글이 200자를 넘는다. 탈퇴는 하지 않았다 — 고쳐 다시 부르면 된다. */
+    @ExceptionHandler(InvalidWithdrawalFeedbackException.class)
+    ResponseEntity<ErrorResponse> handleInvalidWithdrawalFeedback(
+            InvalidWithdrawalFeedbackException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 

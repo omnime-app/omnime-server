@@ -72,6 +72,48 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
             nativeQuery = true)
     int restore(@Param("id") UUID id);
 
+    /**
+     * 탈퇴 사유 한 줄. 가입 후 일수는 이 행의 가입 시각에서 센다 — 도메인의 사용자 모델은 가입 시각을 들지 않는다. 표시({@link
+     * #softDelete})와 같은 트랜잭션에서 부른다.
+     */
+    @Modifying
+    @Query(
+            value =
+                    """
+                    INSERT INTO withdrawal_feedback (id, user_id, reason, detail, days_since_signup, withdrawn_at)
+                    SELECT :id, u.id, :reason, :detail,
+                           GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CAST(:withdrawnAt AS timestamptz) - u.created_at)) / 86400))::int,
+                           :withdrawnAt
+                    FROM users u
+                    WHERE u.id = :userId
+                    """,
+            nativeQuery = true)
+    int insertWithdrawalFeedback(
+            @Param("id") UUID id,
+            @Param("userId") UUID userId,
+            @Param("reason") String reason,
+            @Param("detail") String detail,
+            @Param("withdrawnAt") OffsetDateTime withdrawnAt);
+
+    /**
+     * 이번 탈퇴의 사유 줄에 복구 시각을 적는다. 앞선 탈퇴의 줄은 이미 복구 시각이 있거나(복구했다) 사람과 끊겼으므로(익명화) 아직 비어
+     * 있는 가장 최근 줄이 이번 것이다.
+     */
+    @Modifying
+    @Query(
+            value =
+                    """
+                    UPDATE withdrawal_feedback SET restored_at = :restoredAt
+                    WHERE id = (
+                        SELECT id FROM withdrawal_feedback
+                        WHERE user_id = :userId AND restored_at IS NULL
+                        ORDER BY withdrawn_at DESC, id DESC
+                        LIMIT 1
+                    )
+                    """,
+            nativeQuery = true)
+    int markWithdrawalFeedbackRestored(@Param("userId") UUID userId, @Param("restoredAt") OffsetDateTime restoredAt);
+
     @Query(
             value =
                     """

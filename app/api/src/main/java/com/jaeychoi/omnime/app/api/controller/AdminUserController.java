@@ -38,6 +38,8 @@ import com.jaeychoi.omnime.domain.admin.report.AdminUserModeration;
 import com.jaeychoi.omnime.domain.admin.report.UserModerationCounts;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspension;
 import com.jaeychoi.omnime.domain.admin.suspension.SuspendUser;
+import com.jaeychoi.omnime.domain.admin.withdrawal.ListWithdrawalFeedback;
+import com.jaeychoi.omnime.domain.admin.withdrawal.WithdrawalFeedbackSummary;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationUsage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationUsage;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
@@ -73,6 +75,7 @@ public class AdminUserController implements AdminUserApiSpec {
     private final GetUserActivity getUserActivity;
     private final SuspendUser suspendUser;
     private final UserModerationCounts moderationCounts;
+    private final ListWithdrawalFeedback withdrawalFeedback;
 
     @Override
     @GetMapping
@@ -101,7 +104,14 @@ public class AdminUserController implements AdminUserApiSpec {
 
         AdminUserDetail detail = getAdminUser.byId(adminId, id, ClientIp.of(request));
         return AdminUserDetailResponse.from(
-                detail, usageOf(id), suspendUser.current(id).orElse(null), moderationCounts.of(id));
+                detail,
+                usageOf(id),
+                suspendUser.current(id).orElse(null),
+                moderationCounts.of(id),
+                withdrawalFeedback
+                        .latestOf(id)
+                        .map(AdminUserWithdrawalFeedbackResponse::from)
+                        .orElse(null));
     }
 
     /**
@@ -223,13 +233,15 @@ public class AdminUserController implements AdminUserApiSpec {
             AdminUserCounts counts,
             AdminUserUsageResponse usage,
             AdminUserSuspension suspension,
-            AdminUserModeration moderation) {
+            AdminUserModeration moderation,
+            AdminUserWithdrawalFeedbackResponse withdrawalFeedback) {
 
         static AdminUserDetailResponse from(
                 AdminUserDetail detail,
                 AdminUserUsageResponse usage,
                 AdminUserSuspension suspension,
-                AdminUserModeration moderation) {
+                AdminUserModeration moderation,
+                AdminUserWithdrawalFeedbackResponse withdrawalFeedback) {
             return new AdminUserDetailResponse(
                     detail.id(),
                     detail.nickname(),
@@ -248,7 +260,25 @@ public class AdminUserController implements AdminUserApiSpec {
                     detail.counts(),
                     usage,
                     suspension,
-                    moderation);
+                    moderation,
+                    withdrawalFeedback);
+        }
+    }
+
+    /**
+     * 가장 최근 탈퇴 사유. 사유 없이 탈퇴했거나 탈퇴한 적이 없으면 상세의 이 칸이 비어 있다. <b>"기타"의 글은 싣지 않는다</b> — 있는지만
+     * 말하고, 글은 {@code GET /admin/v1/withdrawal-feedback/{id}}가 감사 로그와 함께 준다.
+     */
+    public record AdminUserWithdrawalFeedbackResponse(
+            UUID id, String reason, boolean hasDetail, Instant withdrawnAt, Instant restoredAt) {
+
+        static AdminUserWithdrawalFeedbackResponse from(WithdrawalFeedbackSummary feedback) {
+            return new AdminUserWithdrawalFeedbackResponse(
+                    feedback.id(),
+                    feedback.reason(),
+                    feedback.hasDetail(),
+                    feedback.withdrawnAt(),
+                    feedback.restoredAt());
         }
     }
 

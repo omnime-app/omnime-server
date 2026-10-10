@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.user.auth.usecase;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,6 +19,7 @@ import com.jaeychoi.omnime.domain.user.account.WithdrawnUser;
 import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegisteredException;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalFeedback;
 
 /**
  * 테스트 전용 인메모리 구현. 실제 저장소에서 유니크 인덱스가 하는 일까지 흉내낸다 — 확인을 통과하고도
@@ -34,6 +36,15 @@ public final class InMemoryUsers implements UserRepository {
     private final Map<UUID, SocialIdentity> identities = new HashMap<>();
     private final Map<UUID, Instant> withdrawnAt = new HashMap<>();
     private final Set<UUID> anonymized = new HashSet<>();
+    private final List<FeedbackRow> feedbacks = new ArrayList<>();
+
+    /** 남은 탈퇴 사유 줄. 실제 표처럼 탈퇴 한 번이 한 줄이고, 복구하면 그 줄에 시각이 적힌다. */
+    public record FeedbackRow(UUID userId, WithdrawalFeedback feedback, Instant withdrawnAt, Instant restoredAt) {}
+
+    /** 남은 탈퇴 사유 줄, 남긴 차례대로. */
+    public List<FeedbackRow> feedbacks() {
+        return List.copyOf(feedbacks);
+    }
 
     /** 이미 가입해 있는 사용자와 함께 시작한다. 조회만 필요한 테스트가 준비를 한 줄로 끝내려고 쓴다. */
     public static InMemoryUsers with(User... existing) {
@@ -148,11 +159,26 @@ public final class InMemoryUsers implements UserRepository {
     }
 
     @Override
-    public boolean restore(UUID userId) {
+    public void softDeleteById(UUID userId, Instant deletedAt, WithdrawalFeedback feedback) {
+        if (saved.containsKey(userId) && !withdrawnAt.containsKey(userId)) {
+            withdrawnAt.put(userId, deletedAt);
+            feedbacks.add(new FeedbackRow(userId, feedback, deletedAt, null));
+        }
+    }
+
+    @Override
+    public boolean restore(UUID userId, Instant restoredAt) {
         if (!withdrawnAt.containsKey(userId) || anonymized.contains(userId)) {
             return false;
         }
         withdrawnAt.remove(userId);
+        for (int i = feedbacks.size() - 1; i >= 0; i--) {
+            FeedbackRow row = feedbacks.get(i);
+            if (userId.equals(row.userId()) && row.restoredAt() == null) {
+                feedbacks.set(i, new FeedbackRow(userId, row.feedback(), row.withdrawnAt(), restoredAt));
+                break;
+            }
+        }
         return true;
     }
 

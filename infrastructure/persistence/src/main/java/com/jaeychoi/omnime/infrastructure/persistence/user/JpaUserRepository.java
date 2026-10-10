@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.user;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.HashMap;
@@ -20,6 +21,8 @@ import com.jaeychoi.omnime.domain.user.account.WithdrawnUser;
 import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegisteredException;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalFeedback;
+import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -128,9 +131,27 @@ final class JpaUserRepository implements UserRepository {
                 status -> users.softDelete(userId, deletedAt.atOffset(ZoneOffset.UTC)));
     }
 
+    /** 표시가 실제로 남았을 때만(이미 탈퇴한 행이 아닐 때만) 사유를 남긴다. 둘은 함께 커밋되거나 함께 롤백된다. */
     @Override
-    public boolean restore(UUID userId) {
-        Integer restored = transactionTemplate.execute(status -> users.restore(userId));
+    public void softDeleteById(UUID userId, Instant deletedAt, WithdrawalFeedback feedback) {
+        OffsetDateTime at = deletedAt.atOffset(ZoneOffset.UTC);
+        transactionTemplate.executeWithoutResult(status -> {
+            if (users.softDelete(userId, at) > 0) {
+                users.insertWithdrawalFeedback(
+                        UuidV7.generate(), userId, feedback.reason().name(), feedback.detail(), at);
+            }
+        });
+    }
+
+    @Override
+    public boolean restore(UUID userId, Instant restoredAt) {
+        Integer restored = transactionTemplate.execute(status -> {
+            int count = users.restore(userId);
+            if (count > 0) {
+                users.markWithdrawalFeedbackRestored(userId, restoredAt.atOffset(ZoneOffset.UTC));
+            }
+            return count;
+        });
         return restored != null && restored > 0;
     }
 

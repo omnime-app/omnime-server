@@ -116,7 +116,7 @@ class UserProfilePhotoBoundaryTest {
         users.save(me.withProfilePhoto(photo));
         users.softDeleteById(me.id(), WITHDRAWN_AT);
 
-        users.restore(me.id());
+        users.restore(me.id(), Instant.now());
 
         assertThat(users.profilePhotosOf(List.of(me.id()))).containsEntry(me.id(), photo);
     }

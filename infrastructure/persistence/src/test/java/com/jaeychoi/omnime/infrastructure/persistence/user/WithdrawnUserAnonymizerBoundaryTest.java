@@ -138,7 +138,7 @@ class WithdrawnUserAnonymizerBoundaryTest {
         UUID userId = seedWithdrawnUserWithEverything();
         anonymizer.anonymize(userId, ANONYMIZED_AT);
 
-        assertThat(users.restore(userId)).isFalse();
+        assertThat(users.restore(userId, ANONYMIZED_AT)).isFalse();
         assertThat(users.findWithdrawnById(userId)).isEmpty();
     }
 
