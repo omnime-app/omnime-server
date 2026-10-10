@@ -115,7 +115,7 @@ class ChangeProfilePhotoTest {
         assertThat(users.profilePhotosOf(List.of(me.id()))).isEmpty();
         assertThat(photos.deleted()).isEmpty();
 
-        users.restore(me.id());
+        users.restore(me.id(), Instant.now());
 
         assertThat(users.profilePhotosOf(List.of(me.id()))).containsEntry(me.id(), photo);
     }

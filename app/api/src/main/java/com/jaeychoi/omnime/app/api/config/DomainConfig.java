@@ -3927,6 +3927,25 @@ public class DomainConfig {
         return new GetUserActivity(activityTimeline);
     }
 
+    /** 사유 목록은 {@code domain:user}의 것이다. {@code domain:admin}은 그것을 모르므로 여기서 이름만 넘긴다. */
+    @Bean
+    com.jaeychoi.omnime.domain.admin.withdrawal.ListWithdrawalFeedback listWithdrawalFeedback(
+            com.jaeychoi.omnime.domain.admin.withdrawal.AdminWithdrawalFeedbackRepository feedbacks) {
+        return new com.jaeychoi.omnime.domain.admin.withdrawal.ListWithdrawalFeedback(
+                feedbacks,
+                java.util.Arrays.stream(com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalReason.values())
+                        .map(Enum::name)
+                        .toList());
+    }
+
+    /** 상세는 감사 로그를 남긴다. 그래서 목록과 달리 기록기를 함께 받는다. */
+    @Bean
+    com.jaeychoi.omnime.domain.admin.withdrawal.GetWithdrawalFeedback getWithdrawalFeedback(
+            com.jaeychoi.omnime.domain.admin.withdrawal.AdminWithdrawalFeedbackRepository feedbacks,
+            RecordAdminAction recordAdminAction) {
+        return new com.jaeychoi.omnime.domain.admin.withdrawal.GetWithdrawalFeedback(feedbacks, recordAdminAction);
+    }
+
     /** 컨트롤러가 기간 기본값을 만들 때 쓴다. 시각의 출처를 한 곳으로 모은다. */
     @Bean
     Clock clock() {

@@ -22,6 +22,8 @@ import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryRefreshTokens;
 import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 import com.jaeychoi.omnime.domain.user.auth.usecase.TokenPairIssuer;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalFeedback;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalReason;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 
 class WithdrawUserTest {
@@ -182,6 +184,51 @@ class WithdrawUserTest {
         assertThat(teardown.tornDown).as("정리를 돌리지 않는다").isEmpty();
         assertThat(deferred).as("세션 폐기를 걸어 두지 않는다").isEmpty();
         assertThat(refreshTokens.find(tokens.refreshToken().value())).isPresent();
+    }
+
+    @Test
+    void withdrawingWithoutFeedbackLeavesNoFeedbackRow() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.register(user, SocialIdentity.of(user.id(), identity()));
+
+        withdrawUser.withdraw(user.id());
+
+        assertThat(users.findById(user.id())).isEmpty();
+        assertThat(users.feedbacks()).isEmpty();
+    }
+
+    @Test
+    void withdrawingWithFeedbackLeavesItBesideTheMark() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.register(user, SocialIdentity.of(user.id(), identity()));
+        WithdrawalFeedback feedback = WithdrawalFeedback.of(WithdrawalReason.OTHER, "알림이 너무 많아요");
+
+        withdrawUser.withdraw(user.id(), feedback);
+
+        assertThat(users.findById(user.id())).isEmpty();
+        assertThat(users.feedbacks())
+                .singleElement()
+                .isEqualTo(new InMemoryUsers.FeedbackRow(user.id(), feedback, NOW, null));
+    }
+
+    /** 막혀서 탈퇴하지 못했으면 사유도 남지 않는다 — 사유만 있고 탈퇴는 안 된 줄이 생기면 운영 콘솔의 수가 부푼다. */
+    @Test
+    void leavesNoFeedbackWhenABlockerRefuses() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.register(user, SocialIdentity.of(user.id(), identity()));
+        WithdrawalBlock team = new WithdrawalBlock(UUID.randomUUID(), "주말 등산", "OWNER", "ACTIVE", 3);
+
+        assertThatThrownBy(() -> new WithdrawUser(
+                                users,
+                                refreshTokens,
+                                List.of(userId -> List.of(team)),
+                                List.of(teardown),
+                                IMMEDIATELY,
+                                Clock.fixed(NOW, ZoneOffset.UTC))
+                        .withdraw(user.id(), WithdrawalFeedback.of(WithdrawalReason.NOT_USING, null)))
+                .isInstanceOf(WithdrawalBlockedException.class);
+
+        assertThat(users.feedbacks()).isEmpty();
     }
 
     private static VerifiedIdentity identity() {

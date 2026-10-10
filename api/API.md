@@ -3961,6 +3961,8 @@ lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받�
 등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.
 usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과 같은 셈이다.
 탈퇴 유예 중인 회원이면 셀 수 없어 비어 있다.
+withdrawalFeedback은 가장 최근 탈퇴 사유 {id, reason, hasDetail, withdrawnAt, restoredAt}이고, 사유 없이 탈퇴했거나
+탈퇴한 적이 없으면 비어 있다. "기타"의 글은 싣지 않는다 — GET /admin/v1/withdrawal-feedback/{id}로 읽는다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -4022,6 +4024,13 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
     "periodStartsAt": "string(date-time)",
     "resetsAt": "string(date-time)",
     "used": "integer(int64)"
+  },
+  "withdrawalFeedback": {
+    "hasDetail": "boolean",
+    "id": "string(uuid)",
+    "reason": "string",
+    "restoredAt": "string(date-time)",
+    "withdrawnAt": "string(date-time)"
   }
 }
 ```
@@ -4082,6 +4091,13 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
     "periodStartsAt": "string(date-time)",
     "resetsAt": "string(date-time)",
     "used": "integer(int64)"
+  },
+  "withdrawalFeedback": {
+    "hasDetail": "boolean",
+    "id": "string(uuid)",
+    "reason": "string",
+    "restoredAt": "string(date-time)",
+    "withdrawnAt": "string(date-time)"
   }
 }
 ```
@@ -4142,6 +4158,13 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
     "periodStartsAt": "string(date-time)",
     "resetsAt": "string(date-time)",
     "used": "integer(int64)"
+  },
+  "withdrawalFeedback": {
+    "hasDetail": "boolean",
+    "id": "string(uuid)",
+    "reason": "string",
+    "restoredAt": "string(date-time)",
+    "withdrawnAt": "string(date-time)"
   }
 }
 ```
@@ -4742,6 +4765,108 @@ cursor는 앞 페이지의 nextCursor이고 읽을 수 없으면 첫 페이지�
   "periodStartsAt": "string(date-time)",
   "resetsAt": "string(date-time)",
   "used": "integer(int64)"
+}
+```
+
+## GET /admin/v1/withdrawal-feedback
+탈퇴 사유
+인증: 필요 (Bearer)
+
+기간 안에 사유를 남기고 탈퇴한 줄. from·to는 ISO-8601 시각이고 from은 들고 to는 들지 않는다(다른 운영 지표와 같다) —
+하루의 경계는 콘솔이 운영자 시간대로 정해 보낸다. 마지막 날까지 보려면 to에 그다음 날 0시를 보낸다. 둘 다 비우면 최근 30일,
+한쪽만 비우면 to는 지금·from은 to의 30일 전. 기간은 92일까지.
+counts는 기간 전체의 사유별 수로 사유 다섯 개(NOT_USING·INCONVENIENT·MISSING_FEATURE·SWITCHING_APP·OTHER)가 늘 다 있고
+없는 사유는 0이다. total은 그 합이다. items는 새것부터 limit개(기본 20·최대 50) — userId는 유예가 끝나 계정이 익명화되면
+비고, restoredAt은 유예 안에 복구했을 때만 있다. <b>사용자가 쓴 글은 싣지 않는다</b> — hasDetail은 OTHER에 글을 적었는지만
+말하고, 글은 GET /admin/v1/withdrawal-feedback/{id}로 읽는다. nextCursor를 다음 요청의 cursor로 넘기고, 마지막 페이지면
+비어 있다. 사유 없이 탈퇴한 사람(1.11.0 앱)은 줄이 없다. VIEWER 이상, 감사 로그를 남기지 않는다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `cursor` (query, 선택): string
+- `limit` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "counts": [
+    {
+      "count": "...",
+      "reason": "..."
+    }
+  ],
+  "items": [
+    {
+      "daysSinceSignup": "...",
+      "hasDetail": "...",
+      "id": "...",
+      "reason": "...",
+      "restoredAt": "...",
+      "userId": "...",
+      "withdrawnAt": "..."
+    }
+  ],
+  "nextCursor": "string",
+  "total": "integer(int64)"
+}
+```
+응답 400 (from이 to보다 늦거나 기간이 92일을 넘는다, limit이 1보다 작다):
+```json
+{
+  "counts": [
+    {
+      "count": "...",
+      "reason": "..."
+    }
+  ],
+  "items": [
+    {
+      "daysSinceSignup": "...",
+      "hasDetail": "...",
+      "id": "...",
+      "reason": "...",
+      "restoredAt": "...",
+      "userId": "...",
+      "withdrawnAt": "..."
+    }
+  ],
+  "nextCursor": "string",
+  "total": "integer(int64)"
+}
+```
+
+## GET /admin/v1/withdrawal-feedback/{id}
+탈퇴 사유 상세
+인증: 필요 (Bearer)
+
+한 줄과 "기타"에 적은 글(detail, 없으면 비어 있다). VIEWER 이상, 열 때마다 감사 로그(VIEW_WITHDRAWAL_FEEDBACK, 대상 withdrawal_feedback)를 남긴다 — 사용자가 쓴 글을 읽는 유일한 자리다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "daysSinceSignup": "integer(int32)",
+  "detail": "string",
+  "id": "string(uuid)",
+  "reason": "string",
+  "restoredAt": "string(date-time)",
+  "userId": "string(uuid)",
+  "withdrawnAt": "string(date-time)"
+}
+```
+응답 404 (그런 탈퇴 사유가 없다):
+```json
+{
+  "daysSinceSignup": "integer(int32)",
+  "detail": "string",
+  "id": "string(uuid)",
+  "reason": "string",
+  "restoredAt": "string(date-time)",
+  "userId": "string(uuid)",
+  "withdrawnAt": "string(date-time)"
 }
 ```
 
@@ -6768,7 +6893,21 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 진행·끝난 모임에 모임장·멤버으로 있으면 탈퇴할 수 없다(409) — 나가거나, 모임장은 넘기거나 모임을 삭제한 뒤에
 탈퇴한다. 삭제 대기 중인 모임은 막지 않는다. 기다리던 가입 신청은 탈퇴하면 취소된다.
 
+본문은 선택이다. 본문 없이 부르면 사유 없이 탈퇴한다(1.11.0 앱). 본문을 보내면 reason이 반드시 있어야 하고
+(NOT_USING·INCONVENIENT·MISSING_FEATURE·SWITCHING_APP·OTHER), detail은 reason이 OTHER일 때만 남는다 —
+앞뒤 공백을 걷어 200자까지, 비었으면 없는 것으로 보고, 다른 사유면 버린다. OTHER에 detail이 없어도 된다.
+사유는 탈퇴가 실제로 됐을 때만 남는다(409로 막히면 남지 않는다).
+
+요청 본문:
+```json
+{
+  "detail": "string",
+  "reason": "NOT_USING | INCONVENIENT | MISSING_FEATURE | SWITCHING_APP | OTHER"
+}
+```
+
 응답 204: 탈퇴 성공
+응답 400: 본문을 보냈는데 reason이 없거나 알 수 없는 값, 또는 OTHER의 detail이 200자를 넘는다
 응답 409: 모임에 남아 있음 (code WITHDRAWAL_BLOCKED_BY_TEAMS, details[{teamId, name, role, status, memberCount}]). 아무것도 바뀌지 않는다
 
 ## GET /v1/me/automation-settings

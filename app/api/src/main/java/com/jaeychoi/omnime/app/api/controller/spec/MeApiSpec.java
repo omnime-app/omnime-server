@@ -8,6 +8,7 @@ import com.jaeychoi.omnime.app.api.controller.MeController.ChangeProfilePhotoReq
 import com.jaeychoi.omnime.app.api.controller.MeController.ChangeTimezoneRequest;
 import com.jaeychoi.omnime.app.api.controller.MeController.MeResponse;
 import com.jaeychoi.omnime.app.api.controller.MeController.UsageResponse;
+import com.jaeychoi.omnime.app.api.controller.MeController.WithdrawRequest;
 import com.jaeychoi.omnime.app.api.controller.PlanResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -83,11 +84,17 @@ public interface MeApiSpec {
                     일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.
                     진행·끝난 모임에 모임장·멤버으로 있으면 탈퇴할 수 없다(409) — 나가거나, 모임장은 넘기거나 모임을 삭제한 뒤에
                     탈퇴한다. 삭제 대기 중인 모임은 막지 않는다. 기다리던 가입 신청은 탈퇴하면 취소된다.
+
+                    본문은 선택이다. 본문 없이 부르면 사유 없이 탈퇴한다(1.11.0 앱). 본문을 보내면 reason이 반드시 있어야 하고
+                    (NOT_USING·INCONVENIENT·MISSING_FEATURE·SWITCHING_APP·OTHER), detail은 reason이 OTHER일 때만 남는다 —
+                    앞뒤 공백을 걷어 200자까지, 비었으면 없는 것으로 보고, 다른 사유면 버린다. OTHER에 detail이 없어도 된다.
+                    사유는 탈퇴가 실제로 됐을 때만 남는다(409로 막히면 남지 않는다).
                     """)
     @ApiResponse(responseCode = "204", description = "탈퇴 성공")
+    @ApiResponse(responseCode = "400", description = "본문을 보냈는데 reason이 없거나 알 수 없는 값, 또는 OTHER의 detail이 200자를 넘는다")
     @ApiResponse(
             responseCode = "409",
             description = "모임에 남아 있음 (code WITHDRAWAL_BLOCKED_BY_TEAMS, details[{teamId, name, role, status,"
                     + " memberCount}]). 아무것도 바뀌지 않는다")
-    ResponseEntity<Void> withdraw(Jwt accessToken);
+    ResponseEntity<Void> withdraw(Jwt accessToken, WithdrawRequest request);
 }

@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.ResponseEntity;
@@ -32,6 +33,8 @@ import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.UserProfile;
 import com.jaeychoi.omnime.domain.user.account.WithdrawUser;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalFeedback;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalReason;
 
 import lombok.RequiredArgsConstructor;
 
@@ -130,10 +133,20 @@ public class MeController implements MeApiSpec {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * 본문은 선택이다. 1.11.0 앱은 본문 없이 부르고, 그 사람들도 탈퇴할 수 있어야 한다 — 본문이 없으면 전과 같이 탈퇴하고 사유는 남기지
+     * 않는다.
+     */
     @Override
     @DeleteMapping
-    public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Jwt accessToken) {
-        withdrawUser.withdraw(AuthenticatedUserId.of(accessToken));
+    public ResponseEntity<Void> withdraw(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody(required = false) WithdrawRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        if (request == null) {
+            withdrawUser.withdraw(userId);
+        } else {
+            withdrawUser.withdraw(userId, WithdrawalFeedback.of(request.reason(), request.detail()));
+        }
         return ResponseEntity.noContent().build();
     }
 
@@ -176,6 +189,12 @@ public class MeController implements MeApiSpec {
 
     /** @param objectKey {@code POST /v1/assets/upload-url}(PROFILE_PHOTO)이 준 객체 키 */
     public record ChangeProfilePhotoRequest(@NotBlank @Size(max = 512) String objectKey) {}
+
+    /**
+     * @param reason 탈퇴 사유. 본문을 보냈으면 반드시 있어야 한다
+     * @param detail 사유가 OTHER일 때만 남는다. 앞뒤 공백을 걷어 200자까지, 비었으면 없는 것으로 본다. 다른 사유면 버린다
+     */
+    public record WithdrawRequest(@NotNull WithdrawalReason reason, String detail) {}
 
     public record ChangeNicknameRequest(@NotBlank @Size(max = 50) String nickname) {}
 

@@ -46,6 +46,8 @@ public interface AdminUserApiSpec {
                     등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.
                     usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과 같은 셈이다.
                     탈퇴 유예 중인 회원이면 셀 수 없어 비어 있다.
+                    withdrawalFeedback은 가장 최근 탈퇴 사유 {id, reason, hasDetail, withdrawnAt, restoredAt}이고, 사유 없이 탈퇴했거나
+                    탈퇴한 적이 없으면 비어 있다. "기타"의 글은 싣지 않는다 — GET /admin/v1/withdrawal-feedback/{id}로 읽는다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")

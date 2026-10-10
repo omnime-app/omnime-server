@@ -264,11 +264,13 @@ class UserRepositoryBoundaryTest {
         User user = register("재영", "kakao-sub-1");
         users.softDeleteById(user.id(), Instant.now());
 
-        assertThat(users.restore(user.id())).isTrue();
+        assertThat(users.restore(user.id(), Instant.now())).isTrue();
 
         assertThat(users.findById(user.id())).isPresent();
         assertThat(users.findBySocial(SocialProvider.KAKAO, "kakao-sub-1")).isPresent();
-        assertThat(users.restore(user.id())).as("살아 있는 계정은 되살릴 것이 없다").isFalse();
+        assertThat(users.restore(user.id(), Instant.now()))
+                .as("살아 있는 계정은 되살릴 것이 없다")
+                .isFalse();
     }
 
     @Test
