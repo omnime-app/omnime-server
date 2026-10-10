@@ -4,8 +4,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
@@ -32,12 +34,20 @@ public class ListTeamTimePolls {
     private final TimePolls polls;
     private final ScheduleMembers people;
     private final TeamDirectory teams;
+    private final BlockedPeople blocked;
     private final Clock clock;
 
     public ListTeamTimePolls(TimePolls polls, ScheduleMembers people, TeamDirectory teams, Clock clock) {
+        this(polls, people, teams, BlockedPeople.NONE, clock);
+    }
+
+    /** 차단 관계인 사람이 만든 투표는 내가 물어본 사람이 아니면 싣지 않는다(T1·T2) — 차단할 때 내 줄은 빠졌다. */
+    public ListTeamTimePolls(
+            TimePolls polls, ScheduleMembers people, TeamDirectory teams, BlockedPeople blocked, Clock clock) {
         this.polls = polls;
         this.people = people;
         this.teams = teams;
+        this.blocked = blocked;
         this.clock = clock;
     }
 
@@ -53,12 +63,18 @@ public class ListTeamTimePolls {
             }
             return List.of();
         }
-        List<TimePoll> found = polls.ofTeam(teamId, userId, clock.instant().minus(ENDED_VISIBLE_FOR));
-        if (found.isEmpty()) {
+        List<TimePoll> listed = polls.ofTeam(teamId, userId, clock.instant().minus(ENDED_VISIBLE_FOR));
+        if (listed.isEmpty()) {
             return List.of();
         }
         Map<UUID, List<TimePollMember>> members =
-                polls.membersOf(found.stream().map(TimePoll::id).toList());
+                polls.membersOf(listed.stream().map(TimePoll::id).toList());
+        Set<UUID> apart = blocked.of(userId);
+        List<TimePoll> found = listed.stream()
+                .filter(poll -> !apart.contains(poll.createdBy())
+                        || members.getOrDefault(poll.id(), List.of()).stream()
+                                .anyMatch(member -> member.userId().equals(userId)))
+                .toList();
         Map<UUID, String> names = people.nicknamesOf(
                 found.stream().map(TimePoll::createdBy).distinct().toList());
         return found.stream()

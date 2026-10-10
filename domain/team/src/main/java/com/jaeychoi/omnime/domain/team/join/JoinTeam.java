@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.team.TeamEndedException;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.invite.InviteBlocks;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeDigest;
 import com.jaeychoi.omnime.domain.team.invite.TeamInvite;
@@ -46,9 +47,21 @@ public class JoinTeam {
             TeamEvents events,
             TeamSchedules schedules,
             Clock clock) {
+        this(teams, allowances, digest, attempts, events, schedules, InviteBlocks.NONE, clock);
+    }
+
+    public JoinTeam(
+            Teams teams,
+            TeamAllowances allowances,
+            InviteCodeDigest digest,
+            InviteCodeAttempts attempts,
+            TeamEvents events,
+            TeamSchedules schedules,
+            InviteBlocks blocks,
+            Clock clock) {
         this.teams = teams;
         this.lookup = new InviteLookup(teams, digest, attempts);
-        this.gate = new JoinGate(allowances);
+        this.gate = new JoinGate(allowances, blocks);
         this.events = events;
         this.schedules = schedules;
         this.clock = clock;
@@ -66,7 +79,8 @@ public class JoinTeam {
     }
 
     /**
-     * @throws TeamInviteNotFoundException 그런 토큰·코드가 없다(404)
+     * @throws TeamInviteNotFoundException 그런 토큰·코드가 없거나, 모임장이 나를 차단했다(404 — 차단을 드러내지 않는다)
+     * @throws com.jaeychoi.omnime.domain.team.invite.TeamOwnerBlockedException 내가 모임장을 차단했다(403)
      * @throws TeamInviteCodeAttemptsException 코드를 너무 많이 틀렸다(429)
      * @throws TeamInviteGoneException 초대가 꺼졌거나 기간이 지났다(410)
      * @throws TeamEndedException 끝났거나 삭제 대기인 모임이다(410)
@@ -93,6 +107,7 @@ public class JoinTeam {
                         }
                         case NONE -> {}
                     }
+                    gate.hideFromBlockedByOwner(locked, userId);
                     gate.requireOpen(locked, invite, userId, now);
                     if (locked.team().joinPolicy() == JoinPolicy.AUTO) {
                         TeamMember member = TeamMember.joined(teamId, userId, invite.generation(), now);

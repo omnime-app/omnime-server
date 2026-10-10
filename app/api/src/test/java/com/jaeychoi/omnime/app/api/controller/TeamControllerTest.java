@@ -128,7 +128,9 @@ class TeamControllerTest {
             new KickTeamMember(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new TransferTeamOwnership(teams, TeamEvents.NONE, TeamIntegrations.NONE, CLOCK),
             getTeamInvite,
-            lookups);
+            lookups,
+            TestGuards.allowing(),
+            TestLenses.none());
     private final TeamInviteController inviteController = new TeamInviteController(
             getTeamInvite,
             new RenewTeamInvite(teams, allowances, TeamFixtures.DIGEST, CLOCK),
@@ -146,6 +148,44 @@ class TeamControllerTest {
     {
         people.nicknames.put(OWNER, "재용");
         people.nicknames.put(FRIEND, "민수");
+    }
+
+    /** 모임 이름·설명은 초대 미리보기로 모르는 사람에게도 보인다. 금칙어가 있으면 만들지 않는다. */
+    @Test
+    void aTeamNameOrDescriptionWithABannedWordIsRejected() throws Exception {
+        MockMvc banned = MockMvcBuilders.standaloneSetup(new TeamController(
+                        new CreateTeam(teams, allowances, TeamFixtures.DIGEST, CLOCK),
+                        new ListMyTeams(teams, allowances, schedules),
+                        getTeam,
+                        new EditTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+                        new DeleteTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+                        new RestoreTeam(
+                                teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, TeamIntegrations.NONE, CLOCK),
+                        new LeaveTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+                        new PreviewLeaveTeam(teams, schedules),
+                        new ListTeamMembers(teams),
+                        new KickTeamMember(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+                        new TransferTeamOwnership(teams, TeamEvents.NONE, TeamIntegrations.NONE, CLOCK),
+                        getTeamInvite,
+                        lookups,
+                        TestGuards.banning("바카라"),
+                        TestLenses.none()))
+                .setCustomArgumentResolvers(new FixedAccessToken(OWNER, NOW))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+
+        banned.perform(post("/v1/teams")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"바 카 라 모임\", \"color\": \"#FF8A00\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("CONTENT_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.details[0].field").value("name"));
+        banned.perform(post("/v1/teams")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"등산\", \"description\": \"BACCARAT 아님 바카라\", \"color\": \"#FF8A00\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.details[0].field").value("description"));
+        assertThat(teams.teamsOf(OWNER)).isEmpty();
     }
 
     @Test
@@ -379,6 +419,7 @@ class TeamControllerTest {
                         .content(token(created)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("주말 등산"))
+                .andExpect(jsonPath("$.ownerId").value(OWNER.toString()))
                 .andExpect(jsonPath("$.ownerName").value("재용"))
                 .andExpect(jsonPath("$.memberCount").value(2))
                 .andExpect(jsonPath("$.myState").value("NONE"))

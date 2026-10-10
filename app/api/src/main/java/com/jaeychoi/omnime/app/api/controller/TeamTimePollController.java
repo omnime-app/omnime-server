@@ -91,6 +91,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
     private final PeoplePhotos photos;
     private final GetUserProfile getUserProfile;
     private final Clock clock;
+    private final VisibleTextGuard guard;
+    private final BlockLenses lenses;
 
     @Override
     @PostMapping("/v1/teams/{teamId}/time-polls")
@@ -99,6 +101,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             @PathVariable UUID teamId,
             @Valid @RequestBody CreateTimePollRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("title", request.title());
         NewTimePoll input = request.toNewTimePoll(scheduleNotes.accepted(userId, request.notes(), false));
         TimePoll created = createTimePoll.create(userId, teamId, input);
         return ResponseEntity.status(HttpStatus.CREATED).body(detail(userId, created.id()));
@@ -108,8 +111,9 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
     @GetMapping("/v1/teams/{teamId}/time-polls")
     public TimePollListResponse list(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID teamId) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        PeopleLens lens = lenses.of(userId);
         return new TimePollListResponse(listTeamTimePolls.list(userId, teamId).stream()
-                .map(TimePollSummaryResponse::from)
+                .map(row -> TimePollSummaryResponse.from(row, lens))
                 .toList());
     }
 
@@ -172,7 +176,12 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             @PathVariable UUID pollId,
             @Valid @RequestBody DecideTimePollRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        decideTimePoll.decide(userId, pollId, request.startAt(), request.startDay());
+        decideTimePoll.decide(
+                userId,
+                pollId,
+                request.startAt(),
+                request.startDay(),
+                Boolean.TRUE.equals(request.participantsCanEdit()));
         return detail(userId, pollId);
     }
 
@@ -186,7 +195,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
     private TimePollResponse detail(UUID userId, UUID pollId) {
         ZoneId viewer = getUserProfile.byId(userId).user().timezone();
         TimePollView view = viewTimePoll.view(userId, pollId, viewer);
-        return TimePollResponse.from(view, photos.of(TimePollResponse.peopleOf(view)), clock.instant());
+        return TimePollResponse.from(
+                view, photos.of(TimePollResponse.peopleOf(view)), clock.instant(), lenses.of(userId));
     }
 
     /**
@@ -292,8 +302,9 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      *
      * @param startAt 시작 시각(30분 칸 시작, 그 날 가능한 시간 안에 소요 시간이 들어가야 한다)
      * @param startDay 첫날(후보 안에서 소요 일수만큼 이어진 날이 있어야 한다)
+     * @param participantsCanEdit 만들 일정의 "참여자도 수정할 수 있어요". 비우면 아니다(모임 일정 만들기와 같다)
      */
-    public record DecideTimePollRequest(OffsetDateTime startAt, LocalDate startDay) {}
+    public record DecideTimePollRequest(OffsetDateTime startAt, LocalDate startDay, Boolean participantsCanEdit) {}
 
     /**
      * 투표 상세.
@@ -303,6 +314,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      * @param deadlineAt 응답 마감(투표 시간대의 오프셋)
      * @param closeReason 마감했으면 {@code ALL_ANSWERED}·{@code DEADLINE}·{@code EARLY}. 다른 날짜로 다시 물어 닫혔으면
      *     {@code REPLACED}(status {@code CANCELED})
+     * @param creatorName 만든 사람의 닉네임. 익명화된 사람이거나 차단 관계인 사람이면 없다
+     * @param creatorBlocked 만든 사람이 내가 차단한 사람이다 — 이름 대신 "차단한 사용자"
      * @param myAnswer {@code PENDING}·{@code AVAILABLE}·{@code NONE}
      * @param mySlotStarts 내가 칠한 30분 칸의 시작(시간대 투표)
      * @param myDays 내가 칠한 날(하루 종일 투표)
@@ -348,6 +361,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             OffsetDateTime createdAt,
             UUID creatorId,
             String creatorName,
+            boolean creatorBlocked,
             String myAnswer,
             OffsetDateTime myAnsweredAt,
             List<OffsetDateTime> mySlotStarts,
@@ -364,7 +378,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             OffsetDateTime remindableAt,
             List<TimePollRecommendationResponse> recommendations) {
 
-        static TimePollResponse from(TimePollView view, Map<UUID, String> photos, Instant now) {
+        static TimePollResponse from(TimePollView view, Map<UUID, String> photos, Instant now, PeopleLens lens) {
             TimePoll poll = view.poll();
             ZoneId zone = poll.timezone();
             boolean owner = view.pending() != null;
@@ -400,7 +414,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                     in(zone, poll.closedAt()),
                     in(zone, poll.createdAt()),
                     poll.createdBy(),
-                    view.creatorName(),
+                    lens.name(poll.createdBy(), view.creatorName()),
+                    lens.blocked(poll.createdBy()),
                     view.me().answer().name(),
                     in(zone, view.me().answeredAt()),
                     view.myCells().stream()
@@ -416,17 +431,17 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                     view.pending() == null
                             ? null
                             : view.pending().stream()
-                                    .map(person -> TimePollPersonResponse.of(person, photos))
+                                    .map(person -> TimePollPersonResponse.of(person, photos, lens))
                                     .toList(),
                     view.cellCounts() == null
                             ? null
                             : view.cellCounts().stream()
-                                    .map(count -> TimePollCellCountResponse.of(count, zone, photos))
+                                    .map(count -> TimePollCellCountResponse.of(count, zone, photos, lens))
                                     .toList(),
                     view.targets() == null
                             ? null
                             : view.targets().stream()
-                                    .map(person -> TimePollPersonResponse.of(person, photos))
+                                    .map(person -> TimePollPersonResponse.of(person, photos, lens))
                                     .toList(),
                     view.myBusy().stream().map(BusyIntervalResponse::of).toList(),
                     poll.scheduleId(),
@@ -437,7 +452,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                             ? null
                             : view.recommendations().stream()
                                     .map(recommendation ->
-                                            TimePollRecommendationResponse.of(poll, recommendation, photos))
+                                            TimePollRecommendationResponse.of(poll, recommendation, photos, lens))
                                     .toList());
         }
 
@@ -466,14 +481,19 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
     /**
      * 투표에 든 사람 한 명.
      *
-     * @param name 닉네임. 익명화된 사람이면 없다
-     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없으면 없다
+     * @param name 닉네임. 익명화된 사람이거나 차단 관계인 사람이면 없다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 차단 관계인 사람이면 없다
+     * @param blocked 내가 차단한 사람이다(T3) — 수와 추천 시간은 실제대로이고 이름·사진만 없다. 나를 차단한 사람은 거짓이고 이름·사진만
+     *     없다
      */
-    public record TimePollPersonResponse(UUID userId, String name, String photoUrl) {
+    public record TimePollPersonResponse(UUID userId, String name, String photoUrl, boolean blocked) {
 
-        static TimePollPersonResponse of(TimePollPerson person, Map<UUID, String> photos) {
+        static TimePollPersonResponse of(TimePollPerson person, Map<UUID, String> photos, PeopleLens lens) {
             return new TimePollPersonResponse(
-                    person.userId(), person.name(), PeoplePhotos.urlOf(photos, person.userId()));
+                    person.userId(),
+                    lens.name(person.userId(), person.name()),
+                    lens.photo(person.userId(), PeoplePhotos.urlOf(photos, person.userId())),
+                    lens.blocked(person.userId()));
         }
     }
 
@@ -486,13 +506,14 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
     public record TimePollCellCountResponse(
             OffsetDateTime slotStart, LocalDate day, int count, List<TimePollPersonResponse> people) {
 
-        static TimePollCellCountResponse of(TimePollCellCount count, ZoneId zone, Map<UUID, String> photos) {
+        static TimePollCellCountResponse of(
+                TimePollCellCount count, ZoneId zone, Map<UUID, String> photos, PeopleLens lens) {
             return new TimePollCellCountResponse(
                     in(zone, count.cell().slotStart()),
                     count.cell().day(),
                     count.count(),
                     count.available().stream()
-                            .map(person -> TimePollPersonResponse.of(person, photos))
+                            .map(person -> TimePollPersonResponse.of(person, photos, lens))
                             .toList());
         }
     }
@@ -518,7 +539,7 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             List<TimePollPersonResponse> partial) {
 
         static TimePollRecommendationResponse of(
-                TimePoll poll, TimePollRecommendation recommendation, Map<UUID, String> photos) {
+                TimePoll poll, TimePollRecommendation recommendation, Map<UUID, String> photos, PeopleLens lens) {
             TimePollBlock block = recommendation.block();
             boolean time = poll.unit() == TimePollUnit.TIME;
             return new TimePollRecommendationResponse(
@@ -528,10 +549,10 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                     time ? null : block.last().day(),
                     recommendation.available().size(),
                     recommendation.available().stream()
-                            .map(person -> TimePollPersonResponse.of(person, photos))
+                            .map(person -> TimePollPersonResponse.of(person, photos, lens))
                             .toList(),
                     recommendation.partial().stream()
-                            .map(person -> TimePollPersonResponse.of(person, photos))
+                            .map(person -> TimePollPersonResponse.of(person, photos, lens))
                             .toList());
         }
     }
@@ -556,6 +577,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
      *
      * @param firstDay 첫 후보 날
      * @param lastDay 마지막 후보 날
+     * @param creatorName 만든 사람의 닉네임. 익명화된 사람이거나 차단 관계인 사람이면 없다
+     * @param creatorBlocked 만든 사람이 내가 차단한 사람이다 — 이름 대신 "차단한 사용자"
      * @param myAnswer 내 답 상태({@code PENDING}·{@code AVAILABLE}·{@code NONE}). 물어본 사람이 아니면(신청할 수 있는 투표) null
      * @param canApply 내가 물어본 사람이 아니고 참여를 신청할 수 있다({@code POST /v1/time-polls/{pollId}/apply})
      * @param answeredCount 고른 사람 수("없어요" 포함)
@@ -579,12 +602,13 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
             String closeReason,
             UUID creatorId,
             String creatorName,
+            boolean creatorBlocked,
             String myAnswer,
             boolean canApply,
             int answeredCount,
             int memberCount) {
 
-        static TimePollSummaryResponse from(TimePollRow row) {
+        static TimePollSummaryResponse from(TimePollRow row, PeopleLens lens) {
             TimePoll poll = row.poll();
             ZoneId zone = poll.timezone();
             List<LocalDate> days = poll.days();
@@ -605,7 +629,8 @@ public class TeamTimePollController implements TeamTimePollApiSpec {
                     poll.status().name(),
                     poll.closeReason() == null ? null : poll.closeReason().name(),
                     poll.createdBy(),
-                    row.creatorName(),
+                    lens.name(poll.createdBy(), row.creatorName()),
+                    lens.blocked(poll.createdBy()),
                     row.myAnswer() == null ? null : row.myAnswer().name(),
                     row.canApply(),
                     row.answeredCount(),

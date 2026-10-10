@@ -300,7 +300,7 @@ class TeamScheduleListPersistenceTest {
         try {
             Schedule elsewhere = schedules.save(Schedule.create(creator, at(0)));
             records.attach(new ScheduleTeam(
-                    elsewhere.id(), creator, other, TeamAudience.ALL, true, null, TeamCategoryType.PLAIN, null));
+                    elsewhere.id(), creator, other, TeamAudience.ALL, true, null, TeamCategoryType.PLAIN, null, true));
 
             assertThat(queries.openUpcomingCountsIn(List.of(team, other, quiet), ANCHOR))
                     .containsOnly(Map.entry(team, 3), Map.entry(other, 1));
@@ -335,9 +335,18 @@ class TeamScheduleListPersistenceTest {
         Schedule saved = schedules.save(Schedule.create(creator, at(0)));
 
         records.attach(new ScheduleTeam(
-                saved.id(), creator, team, TeamAudience.SELECTED, false, null, TeamCategoryType.ITINERARY, null));
+                saved.id(),
+                creator,
+                team,
+                TeamAudience.SELECTED,
+                false,
+                null,
+                TeamCategoryType.ITINERARY,
+                null,
+                false));
 
         ScheduleTeam read = records.teamOf(saved.id()).orElseThrow();
+        assertThat(read.participantsCanEdit()).isFalse();
         assertThat(read.categoryType()).isEqualTo(TeamCategoryType.ITINERARY);
         assertThat(read.handedOver()).isFalse();
         assertThat(read.audience()).isEqualTo(TeamAudience.SELECTED);
@@ -447,6 +456,30 @@ class TeamScheduleListPersistenceTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    /** 참여자 편집은 모임 일정이면 정해져 있고 개인 일정에는 없다. 바꾸면 그대로 다시 읽힌다(성격·누구에게는 그대로). */
+    @Test
+    void aTeamScheduleMustSayWhetherParticipantsEditAndChangingItKeepsTheOtherTeamFields() {
+        Schedule saved = schedules.save(Schedule.create(creator, at(0)));
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE schedules SET team_id = ?, team_audience = 'ALL', team_apply_open = TRUE,"
+                                + " team_category_type = 'PLAIN' WHERE id = ?",
+                        team,
+                        saved.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() ->
+                        jdbc.update("UPDATE schedules SET team_participants_can_edit = TRUE WHERE id = ?", saved.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        Schedule todo = teamSchedule(at(1), TeamAudience.ALL, true, TeamCategoryType.TODO);
+        records.attach(records.teamOf(todo.id()).orElseThrow().withParticipantsCanEdit(false));
+
+        ScheduleTeam read = records.teamOf(todo.id()).orElseThrow();
+        assertThat(read.participantsCanEdit()).isFalse();
+        assertThat(read.categoryType()).isEqualTo(TeamCategoryType.TODO);
+        assertThat(read.audience()).isEqualTo(TeamAudience.ALL);
+    }
+
     @Test
     void readsTheEarliestMembersOfEverySchedulePerLimitInOneQuery() {
         Schedule crowded = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
@@ -554,7 +587,7 @@ class TeamScheduleListPersistenceTest {
 
     private Schedule teamSchedule(NewSchedule input, TeamAudience audience, boolean applyOpen, TeamCategoryType type) {
         Schedule saved = schedules.save(Schedule.create(creator, input));
-        records.attach(new ScheduleTeam(saved.id(), creator, team, audience, applyOpen, null, type, null));
+        records.attach(new ScheduleTeam(saved.id(), creator, team, audience, applyOpen, null, type, null, true));
         return saved;
     }
 

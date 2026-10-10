@@ -85,6 +85,8 @@ final class JdbcWithdrawnUserAnonymizer implements WithdrawnUserAnonymizer {
                     """,
                     userId);
             jdbc.update("UPDATE inquiries SET contact_email = NULL WHERE user_id = ?", userId);
+            // 탈퇴 사유는 사람과 끊고 남긴다 — 사유·글·가입 후 일수·탈퇴 시각은 추이로 읽는다.
+            jdbc.update("UPDATE withdrawal_feedback SET user_id = NULL WHERE user_id = ?", userId);
             return true;
         }));
     }

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalFeedback;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,9 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p><b>막는 일은 표시 전에 한다.</b> {@link WithdrawalBlocker} 중 하나라도 막으면 표시도 정리도 세션 폐기도 하지 않고
  * {@link WithdrawalBlockedException}으로 끝난다 — 모임에 남아 있는 사람은 나가거나 넘긴 뒤에 탈퇴한다.
+ *
+ * <p><b>사유는 표시와 한 트랜잭션에 남긴다.</b> 막혀서 탈퇴하지 못했으면 사유도 남지 않고, 사유만 남고 탈퇴는 안 된 줄이 생기지
+ * 않는다. 사유 없는 탈퇴(1.11.0 앱은 본문 없이 부른다)는 전과 같고 줄을 만들지 않는다.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -50,6 +54,14 @@ public class WithdrawUser {
 
     /** @throws WithdrawalBlockedException 아직 탈퇴를 막는 소속이 있다(409) */
     public void withdraw(UUID userId) {
+        withdraw(userId, null);
+    }
+
+    /**
+     * @param feedback 탈퇴 사유. 앱이 보내지 않았으면 {@code null}이고 사유 줄을 남기지 않는다
+     * @throws WithdrawalBlockedException 아직 탈퇴를 막는 소속이 있다(409). 사유도 남지 않는다
+     */
+    public void withdraw(UUID userId, WithdrawalFeedback feedback) {
         users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
         List<WithdrawalBlock> blocks = blockers.stream()
                 .flatMap(blocker -> blocker.blocksOf(userId).stream())
@@ -58,7 +70,11 @@ public class WithdrawUser {
             throw new WithdrawalBlockedException(userId, blocks);
         }
 
-        users.softDeleteById(userId, clock.instant());
+        if (feedback == null) {
+            users.softDeleteById(userId, clock.instant());
+        } else {
+            users.softDeleteById(userId, clock.instant(), feedback);
+        }
         teardowns.forEach(teardown -> tearDown(teardown, userId));
         // 폐기가 실패해도 탈퇴 표시가 남아 인증 경로가 막는다. 반대로 먼저 폐기해 두면, DB가
         // 실패했을 때 멀쩡한 사용자의 세션만 끊긴 채로 끝난다.

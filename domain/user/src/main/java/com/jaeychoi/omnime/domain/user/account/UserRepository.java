@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalFeedback;
 
 public interface UserRepository {
 
@@ -58,8 +59,17 @@ public interface UserRepository {
      */
     void softDeleteById(UUID userId, Instant deletedAt);
 
-    /** 탈퇴 표시를 걷는다. 살아 있거나 이미 익명화된 계정이면 아무것도 하지 않고 {@code false}다. */
-    boolean restore(UUID userId);
+    /**
+     * 탈퇴 표시와 탈퇴 사유를 <b>한 트랜잭션에</b> 남긴다. 사유는 표시가 실제로 남았을 때만 남는다 — 이미 탈퇴한 행이면 둘 다 하지
+     * 않는다. 사유 줄의 가입 후 일수는 저장소가 가입 시각에서 센다.
+     */
+    void softDeleteById(UUID userId, Instant deletedAt, WithdrawalFeedback feedback);
+
+    /**
+     * 탈퇴 표시를 걷는다. 살아 있거나 이미 익명화된 계정이면 아무것도 하지 않고 {@code false}다. 되살렸으면 같은 트랜잭션에서 이번 탈퇴의
+     * 사유 줄(아직 복구 시각이 없는 가장 최근 줄)에 {@code restoredAt}을 적는다. 사유 없이 탈퇴했으면 적을 줄이 없다.
+     */
+    boolean restore(UUID userId, Instant restoredAt);
 
     /**
      * 유예가 끝났는데 아직 익명화되지 않은 계정의 소셜 신원을 풀어 준다. 익명화 작업이 돌 때까지 기다리지

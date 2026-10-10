@@ -42,7 +42,10 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 저장소. SQL로 쓴다 — 잠금이 {@code @Version}을 올리지 않는 {@code SELECT … FOR UPDATE}와 사용자 단위 advisory 잠금이어야
+ * 모임 저장소. <b>운영자가 숨긴 모임({@code moderated_hidden_at})은 없는 모임이다</b> — 조회·잠금·초대 찾기·내 모임·모임 수·정기 작업 어디에도
+ * 걸리지 않는다. 하나뿐인 예외는 탈퇴를 막을지 묻는 {@link #hiddenTeamsOwnedBy}다. 숨기고 푸는 일은 운영 콘솔의 어댑터가 한다.
+ *
+ * <p>SQL로 쓴다 — 잠금이 {@code @Version}을 올리지 않는 {@code SELECT … FOR UPDATE}와 사용자 단위 advisory 잠금이어야
  * 하고, 다섯 표를 한 트랜잭션에서 오간다. 일정 초대 링크({@code JdbcShareLinks})와 같은 방식이다.
  *
  * <p><b>잠금 순서는 사용자(id 차례) → 모임이다.</b> 사용자 잠금은 {@code pg_advisory_xact_lock(hashtext('team-user:'||id))}로
@@ -57,9 +60,10 @@ final class JdbcTeams implements Teams {
     private static final String TEAM_COUNT =
             """
             SELECT (SELECT COUNT(*) FROM team_members m JOIN teams t ON t.id = m.team_id
-                     WHERE m.user_id = :userId AND t.status IN ('ACTIVE', 'ARCHIVED'))
+                     WHERE m.user_id = :userId AND t.status IN ('ACTIVE', 'ARCHIVED') AND t.moderated_hidden_at IS NULL)
                  + (SELECT COUNT(*) FROM team_join_requests r JOIN teams t ON t.id = r.team_id
-                     WHERE r.user_id = :userId AND r.status = 'PENDING' AND t.status = 'ACTIVE')
+                     WHERE r.user_id = :userId AND r.status = 'PENDING' AND t.status = 'ACTIVE'
+                       AND t.moderated_hidden_at IS NULL)
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -75,7 +79,10 @@ final class JdbcTeams implements Teams {
     public Optional<TeamInvite> findInviteByTokenHash(byte[] tokenHash) {
         return jdbc
                 .query(
-                        "SELECT * FROM team_invites WHERE token_hash = :hash",
+                        """
+                        SELECT i.* FROM team_invites i JOIN teams t ON t.id = i.team_id
+                         WHERE i.token_hash = :hash AND t.moderated_hidden_at IS NULL
+                        """,
                         new MapSqlParameterSource("hash", tokenHash),
                         (rs, rowNum) -> inviteRow(rs))
                 .stream()
@@ -86,7 +93,10 @@ final class JdbcTeams implements Teams {
     public Optional<TeamInvite> findInviteByCodeDigest(byte[] codeDigest) {
         return jdbc
                 .query(
-                        "SELECT * FROM team_invites WHERE code_hash = :hash",
+                        """
+                        SELECT i.* FROM team_invites i JOIN teams t ON t.id = i.team_id
+                         WHERE i.code_hash = :hash AND t.moderated_hidden_at IS NULL
+                        """,
                         new MapSqlParameterSource("hash", codeDigest),
                         (rs, rowNum) -> inviteRow(rs))
                 .stream()
@@ -110,7 +120,7 @@ final class JdbcTeams implements Teams {
                 .query(
                         """
                         SELECT t.* FROM teams t JOIN team_members m ON m.team_id = t.id
-                         WHERE m.user_id = :userId
+                         WHERE m.user_id = :userId AND t.moderated_hidden_at IS NULL
                          ORDER BY m.joined_at, t.id
                         """,
                         new MapSqlParameterSource("userId", userId),
@@ -121,11 +131,28 @@ final class JdbcTeams implements Teams {
     }
 
     @Override
+    public List<TeamState> hiddenTeamsOwnedBy(UUID ownerId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT t.* FROM teams t JOIN team_members m ON m.team_id = t.id
+                         WHERE m.user_id = :userId AND m.role = 'OWNER' AND t.moderated_hidden_at IS NOT NULL
+                         ORDER BY m.joined_at, t.id
+                        """,
+                        new MapSqlParameterSource("userId", ownerId),
+                        (rs, rowNum) -> teamRow(rs))
+                .stream()
+                .map(team -> (TeamState) new State(team))
+                .toList();
+    }
+
+    @Override
     public List<TeamJoinRequest> pendingRequestsBy(UUID userId) {
         return jdbc.query(
                 """
-                SELECT * FROM team_join_requests WHERE user_id = :userId AND status = 'PENDING'
-                 ORDER BY created_at, id
+                SELECT r.* FROM team_join_requests r JOIN teams t ON t.id = r.team_id
+                 WHERE r.user_id = :userId AND r.status = 'PENDING' AND t.moderated_hidden_at IS NULL
+                 ORDER BY r.created_at, r.id
                 """,
                 new MapSqlParameterSource("userId", userId),
                 (rs, rowNum) -> requestRow(rs));
@@ -142,7 +169,7 @@ final class JdbcTeams implements Teams {
                        (SELECT m.user_id FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER') AS owner_id,
                        (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) AS member_count
                   FROM teams t
-                 WHERE t.id IN (:ids)
+                 WHERE t.id IN (:ids) AND t.moderated_hidden_at IS NULL
                 """,
                 new MapSqlParameterSource("ids", Set.copyOf(teamIds)),
                 (rs, rowNum) ->
@@ -159,7 +186,7 @@ final class JdbcTeams implements Teams {
         return jdbc.queryForList(
                 """
                 SELECT id FROM teams
-                 WHERE status = 'ACTIVE' AND ends_at > :now AND ends_at <= :until
+                 WHERE status = 'ACTIVE' AND ends_at > :now AND ends_at <= :until AND moderated_hidden_at IS NULL
                    AND ending_noticed_for IS DISTINCT FROM ends_at
                  ORDER BY ends_at, id
                  LIMIT :limit
@@ -174,7 +201,7 @@ final class JdbcTeams implements Teams {
     public List<UUID> endDue(Instant now, int limit) {
         return jdbc.queryForList(
                 """
-                SELECT id FROM teams WHERE status = 'ACTIVE' AND ends_at <= :now
+                SELECT id FROM teams WHERE status = 'ACTIVE' AND ends_at <= :now AND moderated_hidden_at IS NULL
                  ORDER BY ends_at, id
                  LIMIT :limit
                 """,
@@ -186,7 +213,7 @@ final class JdbcTeams implements Teams {
     public List<UUID> purgeDue(Instant now, int limit) {
         return jdbc.queryForList(
                 """
-                SELECT id FROM teams WHERE status = 'PENDING_DELETE' AND purge_at <= :now
+                SELECT id FROM teams WHERE status = 'PENDING_DELETE' AND purge_at <= :now AND moderated_hidden_at IS NULL
                  ORDER BY purge_at, id
                  LIMIT :limit
                 """,
@@ -254,7 +281,8 @@ final class JdbcTeams implements Teams {
     private Optional<Team> findTeam(UUID teamId, boolean forUpdate) {
         return jdbc
                 .query(
-                        "SELECT * FROM teams WHERE id = :id" + (forUpdate ? " FOR UPDATE" : ""),
+                        "SELECT * FROM teams WHERE id = :id AND moderated_hidden_at IS NULL"
+                                + (forUpdate ? " FOR UPDATE" : ""),
                         new MapSqlParameterSource("id", teamId),
                         (rs, rowNum) -> teamRow(rs))
                 .stream()

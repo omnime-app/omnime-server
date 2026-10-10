@@ -32,6 +32,19 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
 
+    /**
+     * 차단 관계인 사람이 만든 일정은 내가 참석자가 아니면 보이지 않는다(기획 2026-10-08 S1′·S2′) — 일정 상세의 문
+     * ({@code ResolveScheduleAccess})과 같은 규칙이다. 그대로 두기로 한 일정은 참석자라 남는다.
+     */
+    private static final String BLOCK_HIDDEN =
+            """
+             AND (s.user_id = :viewer
+                  OR EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id AND m.user_id = :viewer)
+                  OR NOT EXISTS (SELECT 1 FROM user_blocks b
+                                  WHERE (b.blocker_id = :viewer AND b.blocked_id = s.user_id)
+                                     OR (b.blocker_id = s.user_id AND b.blocked_id = :viewer)))
+            """;
+
     /** {@link com.jaeychoi.omnime.domain.schedule.team.MyPlace}가 보이는 자리와 같은 조건. */
     private static final String VISIBLE =
             """
@@ -44,7 +57,8 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                               WHERE r.schedule_id = s.id AND r.user_id = :viewer
                                 AND ((r.kind = 'INVITE' AND r.status IN ('PENDING', 'DECLINED', 'EXPIRED'))
                                      OR (r.kind = 'APPLY' AND r.status IN ('PENDING', 'DECLINED')))))
-            """;
+            """
+                    + BLOCK_HIDDEN;
 
     private static final String UPCOMING =
             """
@@ -103,6 +117,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                   JOIN schedules s ON s.id = d.schedule_id
                  WHERE d.user_id = :viewer AND s.team_id = :teamId AND s.team_hidden_at IS NULL
                 """
+                        + BLOCK_HIDDEN
                         + UPCOMING,
                 new MapSqlParameterSource("teamId", teamId)
                         .addValue("viewer", viewer)

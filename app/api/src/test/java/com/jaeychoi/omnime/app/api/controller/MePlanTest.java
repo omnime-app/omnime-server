@@ -86,7 +86,18 @@ class MePlanTest {
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
                     // 요금제만 부른다. 프로필·사용량은 이 계약과 관계가 없다.
                     new MeController(
-                            null, null, null, null, null, null, null, plans, new ProductCatalog(Map.of()), null, null))
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            plans,
+                            new ProductCatalog(Map.of()),
+                            null,
+                            null,
+                            TestGuards.allowing()))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, Instant.parse("2026-09-19T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();

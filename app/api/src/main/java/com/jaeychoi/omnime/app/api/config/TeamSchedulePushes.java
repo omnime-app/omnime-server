@@ -96,6 +96,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         afterCommit.run(() -> {
             String body = nameOf(team.ownerId()) + " 님이 " + story.quoted() + " 참여를 요청했어요";
             recipients.forEach(invite -> send(
+                    team.ownerId(),
                     invite.userId(),
                     NotificationKey.teamSchedule(team.scheduleId(), "requested:" + invite.id()),
                     story.notice(body, "team_schedule_requested")));
@@ -120,6 +121,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         Story story = storyOf(team);
         NotificationKey key = NotificationKey.teamSchedule(team.scheduleId(), "left:" + userId, at);
         afterCommit.run(() -> send(
+                userId,
                 team.ownerId(),
                 key,
                 story.notice(nameOf(userId) + " 님이 " + story.quoted() + "에서 나갔어요", "team_schedule_left")));
@@ -134,6 +136,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         NotificationKey key =
                 NotificationKey.teamSchedule(team.scheduleId(), "applied:" + application.id(), application.createdAt());
         afterCommit.run(() -> send(
+                application.userId(),
                 team.ownerId(),
                 key,
                 story.notice(
@@ -152,7 +155,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         String type = approved ? "team_schedule_apply_approved" : "team_schedule_apply_declined";
         NotificationKey key =
                 NotificationKey.teamSchedule(team.scheduleId(), type + ":" + application.id(), application.decidedAt());
-        afterCommit.run(() -> send(application.userId(), key, story.notice(body, type)));
+        afterCommit.run(() -> send(application.decidedBy(), application.userId(), key, story.notice(body, type)));
     }
 
     @Override
@@ -167,15 +170,15 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         Story story = new Story(team, title, teamNameOf(team));
         PushNotification notice = story.notice(story.subject() + " 삭제됐어요", "team_schedule_deleted");
         NotificationKey key = NotificationKey.teamSchedule(team.scheduleId(), "deleted");
-        afterCommit.run(() -> recipients.forEach(user -> send(user, key, notice)));
+        afterCommit.run(() -> recipients.forEach(user -> send(actor, user, key, notice)));
     }
 
     @Override
     public void managerAssigned(ScheduleTeam team, Instant at) {
         Story story = storyOf(team);
         NotificationKey key = NotificationKey.teamSchedule(team.scheduleId(), "manager:" + team.ownerId(), at);
-        afterCommit.run(() ->
-                send(team.ownerId(), key, story.notice(story.quoted() + "의 관리자가 됐어요", "schedule_manager_assigned")));
+        afterCommit.run(() -> send(
+                null, team.ownerId(), key, story.notice(story.quoted() + "의 관리자가 됐어요", "schedule_manager_assigned")));
     }
 
     /**
@@ -210,6 +213,7 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         afterCommit.run(() -> recipients.forEach(user -> zoneOf(user).ifPresent(zone -> {
             Phrase phrase = change.phraseIn(zone, story.quoted());
             send(
+                    notice.editorId(),
                     user,
                     change.keyFor(team.scheduleId(), notice.occurrenceDate(), phrase.type()),
                     story.notice(phrase.body(), phrase.type()));
@@ -255,8 +259,8 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         }
         Story story = storyOf(team);
         NotificationKey key = NotificationKey.teamSchedule(team.scheduleId(), what);
-        afterCommit.run(
-                () -> send(team.ownerId(), key, story.notice(nameOf(actor) + " 님이 " + story.quoted() + tail, type)));
+        afterCommit.run(() ->
+                send(actor, team.ownerId(), key, story.notice(nameOf(actor) + " 님이 " + story.quoted() + tail, type)));
     }
 
     /** 일정 이름과 모임 이름 — 부른 트랜잭션 안에서 읽는다. 일정이 없으면 이름을 비운다(빈 따옴표가 되지 않게 "일정"). */
@@ -282,9 +286,12 @@ final class TeamSchedulePushes implements TeamScheduleEvents, TeamScheduleChange
         return users.findById(userId).map(User::timezone);
     }
 
-    private void send(UUID user, NotificationKey key, PushNotification notice) {
+    /**
+     * @param actor 이 알림을 일으킨 사람. 받는 사람과 차단 관계면 보내지 않는다(N1). 모임 전체에 생긴 일·정기 작업이면 비운다(N2)
+     */
+    private void send(UUID actor, UUID user, NotificationKey key, PushNotification notice) {
         try {
-            push.send(user, NotificationCategory.TEAM, key, notice);
+            push.sendFrom(actor, user, NotificationCategory.TEAM, key, notice);
         } catch (RuntimeException failed) {
             log.warn("team schedule push failed: user={} key={}: {}", user, key.value(), failed.toString());
         }

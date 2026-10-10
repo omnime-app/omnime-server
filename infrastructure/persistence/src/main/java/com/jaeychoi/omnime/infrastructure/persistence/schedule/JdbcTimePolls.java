@@ -51,6 +51,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcTimePolls implements TimePolls {
 
+    /** 운영자가 숨긴 모임의 투표는 앱 쪽에서 없는 투표다 — 모임 저장소가 숨긴 모임을 없는 모임으로 읽는 것과 같다. */
+    private static final String NOT_IN_HIDDEN_TEAM =
+            " AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.id = p.team_id AND t.moderated_hidden_at IS NOT NULL)";
+
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final DataCipher cipher;
@@ -126,12 +130,12 @@ final class JdbcTimePolls implements TimePolls {
 
     @Override
     public Optional<TimePoll> find(UUID pollId) {
-        return one("SELECT * FROM team_time_polls WHERE id = :id", pollId);
+        return one("SELECT * FROM team_time_polls p WHERE id = :id" + NOT_IN_HIDDEN_TEAM, pollId);
     }
 
     @Override
     public Optional<TimePoll> lock(UUID pollId) {
-        return one("SELECT * FROM team_time_polls WHERE id = :id FOR UPDATE", pollId);
+        return one("SELECT * FROM team_time_polls p WHERE id = :id" + NOT_IN_HIDDEN_TEAM + " FOR UPDATE", pollId);
     }
 
     @Override
@@ -399,10 +403,12 @@ final class JdbcTimePolls implements TimePolls {
                 new MapSqlParameterSource("id", pollId).addValue("at", at(at)));
     }
 
-    /** 정기 작업이 볼 투표 id — 잠그지 않는다. 줄마다 {@link #lockIfFree}로 잡는다. */
+    /** 정기 작업이 볼 투표 id — 잠그지 않는다. 줄마다 {@link #lockIfFree}로 잡는다. 운영자가 숨긴 모임의 투표는 숨긴 동안 멈춘다. */
     private List<UUID> ids(String condition, MapSqlParameterSource params, UUID after, int limit) {
         return jdbc.queryForList(
                 "SELECT p.id FROM team_time_polls p WHERE " + condition
+                        + " AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.id = p.team_id"
+                        + " AND t.moderated_hidden_at IS NOT NULL)"
                         + " AND (CAST(:after AS UUID) IS NULL OR p.id > :after) ORDER BY p.id LIMIT :limit",
                 params.addValue("after", after).addValue("limit", limit),
                 UUID.class);

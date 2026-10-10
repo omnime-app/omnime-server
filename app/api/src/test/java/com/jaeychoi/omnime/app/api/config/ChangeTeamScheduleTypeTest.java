@@ -16,9 +16,17 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
+import com.jaeychoi.omnime.domain.schedule.history.InMemoryScheduleEditHistory;
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
+import com.jaeychoi.omnime.domain.schedule.history.ScheduleEditChange;
+import com.jaeychoi.omnime.domain.schedule.history.ScheduleEditEntry;
+import com.jaeychoi.omnime.domain.schedule.history.ScheduleEditField;
+import com.jaeychoi.omnime.domain.schedule.history.ScheduleEditKind;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
@@ -32,8 +40,10 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleTypeChangeNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.team.create.ChangeParticipantsCanEdit;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.create.NewTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
@@ -124,6 +134,42 @@ class ChangeTeamScheduleTypeTest {
         assertThat(typeOf(once)).isEqualTo(TeamCategoryType.CHALLENGE);
     }
 
+    /** 성격 바꾸기도 수정 기록이다 — 성격과, 그것을 따라 바뀐 메모·하위 작업이 한 줄이다. 모임 일정은 만들 때 첫 줄을 남긴다. */
+    @Test
+    void recordsTheTypeChangeAndWhatFollowedItInTheEditHistory() {
+        InMemoryScheduleEditHistory history = new InMemoryScheduleEditHistory();
+        RecordScheduleEdit edits =
+                new RecordScheduleEdit(history, schedules, steps, new InMemoryCourseStops(), members, records, clock);
+        CreateTeamSchedule recordingCreate = new CreateTeamSchedule(
+                schedules, teams, records, links, TeamScheduleEvents.NONE, BlockedPeople.NONE, clock, edits);
+        ChangeTeamScheduleType recordingChange = new ChangeTeamScheduleType(
+                access,
+                records,
+                schedules,
+                new ScheduleCategoryTypeChangePlan(schedules, steps, transactions),
+                transactions,
+                TeamScheduleChanges.none(),
+                edits);
+        NewSchedule input = new NewSchedule(
+                "보고서", "초안", TOMORROW, TOMORROW.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+        Schedule todo = recordingCreate.create(
+                CREATOR, team, new NewTeamSchedule(input, TeamCategoryType.TODO, TeamAudience.ALL, List.of(), null));
+        steps.replace(todo.id(), List.of(new ScheduleStep(UUID.randomUUID(), "자료 모으기", 0, null)));
+
+        recordingChange.change(CREATOR, todo.id(), TeamCategoryType.PLAIN, null);
+
+        List<ScheduleEditEntry> entries = history.of(todo.id());
+        assertThat(entries)
+                .extracting(ScheduleEditEntry::kind)
+                .containsExactly(ScheduleEditKind.EDITED, ScheduleEditKind.CREATED);
+        assertThat(entries.get(0).editorId()).isEqualTo(CREATOR);
+        assertThat(entries.get(0).changes())
+                .extracting(ScheduleEditChange::field)
+                .containsExactly(ScheduleEditField.NOTES, ScheduleEditField.CATEGORY_TYPE, ScheduleEditField.STEPS);
+        assertThat(entries.get(0).changes().get(1).before().categoryType()).isEqualTo("TODO");
+        assertThat(entries.get(0).changes().get(1).after().categoryType()).isEqualTo("PLAIN");
+    }
+
     @Test
     void onlyTheOwnerChangesTheType() {
         Schedule meeting = typed(TeamCategoryType.PLAIN, ScheduleRecurrence.NONE);
@@ -134,6 +180,26 @@ class ChangeTeamScheduleTypeTest {
                 .isInstanceOfSatisfying(SchedulePermissionDeniedException.class, e -> assertThat(e.reason())
                         .isEqualTo(SchedulePermissionDeniedException.Reason.OWNER_ONLY));
         assertThat(typeOf(meeting)).isEqualTo(TeamCategoryType.PLAIN);
+    }
+
+    /** 참여자도 고칠 수 있게 켠 일정이어도 성격은 주인만 바꾼다. 주인이 바꾸면 그 설정은 그대로다. */
+    @Test
+    void onlyTheOwnerChangesTheTypeEvenWhenParticipantsMayEdit() {
+        Schedule meeting = typed(TeamCategoryType.PLAIN, ScheduleRecurrence.NONE);
+        new AnswerTeamInvite(access, links, records, teams, TeamScheduleEvents.NONE, clock)
+                .answer(AMY, meeting.id(), TeamScheduleAnswer.JOIN);
+        new ChangeParticipantsCanEdit(access, records).change(CREATOR, meeting.id(), true);
+
+        assertThat(access.of(AMY, meeting.id()).canEdit()).isTrue();
+        assertThatThrownBy(() -> change.change(AMY, meeting.id(), TeamCategoryType.TODO, null))
+                .isInstanceOfSatisfying(SchedulePermissionDeniedException.class, e -> assertThat(e.reason())
+                        .isEqualTo(SchedulePermissionDeniedException.Reason.OWNER_ONLY));
+
+        change.change(CREATOR, meeting.id(), TeamCategoryType.TODO, null);
+
+        assertThat(typeOf(meeting)).isEqualTo(TeamCategoryType.TODO);
+        assertThat(records.teamOf(meeting.id()).orElseThrow().participantsCanEdit())
+                .isTrue();
     }
 
     @Test

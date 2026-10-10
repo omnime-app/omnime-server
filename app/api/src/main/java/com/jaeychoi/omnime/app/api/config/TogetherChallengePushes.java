@@ -44,8 +44,8 @@ final class TogetherChallengePushes implements TogetherEvents {
         int of = checkedInOrder.size() + waiting.size();
         PushNotification notice = new PushNotification(
                 title(schedule, checkedInOrder.size(), of), name + " 님이 오늘 해냈어요. 나도 도전해 볼까요?", data(schedule, date));
-        waiting.forEach(
-                user -> send(user, NotificationKey.sharedChallenge(schedule.id(), date, "checked:" + actor), notice));
+        waiting.forEach(user ->
+                send(actor, user, NotificationKey.sharedChallenge(schedule.id(), date, "checked:" + actor), notice));
     }
 
     @Override
@@ -53,7 +53,7 @@ final class TogetherChallengePushes implements TogetherEvents {
         PushNotification notice = new PushNotification(
                 title(schedule, participants.size(), participants.size()), "오늘 모두 해냈어요.", data(schedule, date));
         participants.forEach(
-                user -> send(user, NotificationKey.sharedChallenge(schedule.id(), date, "completed"), notice));
+                user -> send(null, user, NotificationKey.sharedChallenge(schedule.id(), date, "completed"), notice));
     }
 
     static String title(Schedule schedule, int checked, int of) {
@@ -67,9 +67,12 @@ final class TogetherChallengePushes implements TogetherEvents {
                 "occurrenceDate", date.toString());
     }
 
-    private void send(UUID user, NotificationKey key, PushNotification notice) {
+    /**
+     * @param actor 이 알림을 일으킨 사람. 받는 사람과 차단 관계면 보내지 않는다(N1). 모임 전체·정기 작업의 알림은 비운다(N2)
+     */
+    private void send(UUID actor, UUID user, NotificationKey key, PushNotification notice) {
         try {
-            push.send(user, NotificationCategory.SHARED_CHALLENGE, key, notice);
+            push.sendFrom(actor, user, NotificationCategory.SHARED_CHALLENGE, key, notice);
         } catch (RuntimeException failed) {
             log.warn("together challenge push failed: user={} key={}: {}", user, key.value(), failed.toString());
         }

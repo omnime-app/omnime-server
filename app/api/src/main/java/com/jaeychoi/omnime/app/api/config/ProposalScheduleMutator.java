@@ -22,6 +22,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTa
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
@@ -87,6 +88,47 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     private final ProposalCourseEditor courseEditor;
     /** 모임 일정이면 고친 뒤 다시 묻기를 건다 — 앱의 수정과 같다(설계 7절). 함께 편집하는 사람의 길은 앱의 수정 길이 건다. */
     private final TeamScheduleChanges teamChanges;
+    /**
+     * 수정 기록. 함께 편집하는 사람의 길은 앱의 수정 길({@link UpdateSharedSchedule}·{@link EditSharedSchedule})이 남기고, 소유자의 길은
+     * 여기서 남긴다 — 함께 보는 일정이면 소유자가 AI로 고친 것도 기록이다.
+     */
+    private final RecordScheduleEdit edits;
+
+    /** 수정 기록을 모르는 조립. */
+    ProposalScheduleMutator(
+            GetSchedule getSchedule,
+            UpdateSchedule updateSchedule,
+            DeleteSchedule deleteSchedule,
+            ListScheduleSteps listScheduleSteps,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ReviseOccurrence reviseOccurrence,
+            CancelOccurrence cancelOccurrence,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ResolveScheduleAccess access,
+            UpdateSharedSchedule updateShared,
+            EditSharedSchedule sharedEdits,
+            ProposalCourseEditor courseEditor,
+            TeamScheduleChanges teamChanges) {
+        this(
+                getSchedule,
+                updateSchedule,
+                deleteSchedule,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                reviseOccurrence,
+                cancelOccurrence,
+                timezones,
+                clock,
+                access,
+                updateShared,
+                sharedEdits,
+                courseEditor,
+                teamChanges,
+                RecordScheduleEdit.none());
+    }
 
     /** 모임 일정을 모르는 조립. */
     ProposalScheduleMutator(
@@ -173,8 +215,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                 // 앱의 수정과 같은 길 — 종류(그 사람의 분류)와 가린 칸은 빼고 소유자의 일정에 적고, 마지막 수정을 남긴다.
                 return updateShared.update(proposal.userId(), targetId, update).id();
             }
-            Schedule after = updateSchedule.update(
-                    proposal.userId(), targetId, writer.team() ? update.forTeamSchedule() : update);
+            Schedule after = edits.around(
+                    proposal.userId(),
+                    targetId,
+                    writer.ownerId(),
+                    () -> updateSchedule.update(
+                            proposal.userId(), targetId, writer.team() ? update.forTeamSchedule() : update));
             if (writer.team()) {
                 teamChanges.seriesChanged(proposal.userId(), current, after);
             }
@@ -221,6 +267,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             if (writer.owner()) {
                 ScheduleOccurrenceOverrides.Written written =
                         reviseOccurrence.write(proposal.userId(), targetId, date, change, zone);
+                edits.occurrenceChanged(
+                        proposal.userId(),
+                        targetId,
+                        date,
+                        written.previous(),
+                        written.overrides().on(date));
                 if (writer.team()) {
                     teamChanges.occurrenceChanged(proposal.userId(), written, date, zone);
                 }
@@ -260,6 +312,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             ZoneId zone = timezones.timezoneOf(proposal.userId());
             ScheduleOccurrenceOverrides.Written written =
                     cancelOccurrence.cancel(proposal.userId(), targetId, date, zone);
+            edits.occurrenceChanged(
+                    proposal.userId(),
+                    targetId,
+                    date,
+                    written.previous(),
+                    written.overrides().on(date));
             if (granted.teamPlace().isPresent()) {
                 // 지운 회차에 기다리던 다시 묻기를 닫는다.
                 teamChanges.occurrenceChanged(proposal.userId(), written, date, zone);
@@ -330,7 +388,11 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                     .filter(step -> !existing.contains(step))
                     .forEach(merged::add);
             if (writer.owner()) {
-                replaceScheduleSteps.replace(proposal.userId(), targetId, merged);
+                edits.run(
+                        proposal.userId(),
+                        targetId,
+                        writer.ownerId(),
+                        () -> replaceScheduleSteps.replace(proposal.userId(), targetId, merged));
             } else {
                 // 앱의 하위 작업 바꾸기와 같은 길 — 하위 작업을 가린 사람은 안 되고, 마지막 수정을 남긴다.
                 sharedEdits.editSteps(
@@ -373,7 +435,11 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                     .map(line -> new ReplaceScheduleSteps.Entry(line.title(), line.done()))
                     .toList();
             if (writer.owner()) {
-                replaceScheduleSteps.replaceEntries(proposal.userId(), targetId, next, occurrence);
+                edits.run(
+                        proposal.userId(),
+                        targetId,
+                        writer.ownerId(),
+                        () -> replaceScheduleSteps.replaceEntries(proposal.userId(), targetId, next, occurrence));
             } else {
                 sharedEdits.editSteps(
                         proposal.userId(),

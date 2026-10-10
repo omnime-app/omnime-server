@@ -47,6 +47,8 @@ public class TeamProposalController implements TeamProposalApiSpec {
     private final ListTeamSchedules listTeamSchedules;
     private final ScheduleNotes scheduleNotes;
     private final PeoplePhotos photos;
+    private final VisibleTextGuard guard;
+    private final BlockLenses lenses;
 
     @Override
     @GetMapping
@@ -70,6 +72,7 @@ public class TeamProposalController implements TeamProposalApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody CreateTeamScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("title", request.title());
         Schedule created = decisions.accept(
                 userId,
                 teamId,
@@ -78,7 +81,10 @@ public class TeamProposalController implements TeamProposalApiSpec {
         TeamScheduleRow row = listTeamSchedules.rowsOf(userId, List.of(created)).getFirst();
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(TeamScheduleRowResponse.from(
-                        row, null, photos.of(TeamScheduleRowResponse.previewUserIdsOf(List.of(row)))));
+                        row,
+                        null,
+                        photos.of(TeamScheduleRowResponse.previewUserIdsOf(List.of(row))),
+                        lenses.of(userId)));
     }
 
     @Override

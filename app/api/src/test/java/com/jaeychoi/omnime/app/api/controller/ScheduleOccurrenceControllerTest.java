@@ -85,7 +85,8 @@ class ScheduleOccurrenceControllerTest {
             new ListScheduleCompletions(completions),
             new ListScheduleOccurrences(schedules, overrides),
             new ScheduleNotes(ownerId -> 1500),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            TestGuards.allowing());
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER.id(), NOW))

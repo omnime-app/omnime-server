@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollApplyNotAllowedException;
@@ -26,10 +27,17 @@ public class ApplyTimePoll {
 
     private final TimePolls polls;
     private final TeamDirectory teams;
+    private final BlockedPeople blocked;
 
     public ApplyTimePoll(TimePolls polls, TeamDirectory teams) {
+        this(polls, teams, BlockedPeople.NONE);
+    }
+
+    /** 차단 관계인 사람이 만든 투표는 보이지 않는 투표다 — 신청할 수도 없다(T1·T2). */
+    public ApplyTimePoll(TimePolls polls, TeamDirectory teams, BlockedPeople blocked) {
         this.polls = polls;
         this.teams = teams;
+        this.blocked = blocked;
     }
 
     /**
@@ -41,7 +49,7 @@ public class ApplyTimePoll {
     @Transactional
     public TimePoll apply(UUID userId, UUID pollId) {
         TimePoll poll = polls.lock(pollId).orElseThrow(() -> new TimePollNotFoundException(pollId));
-        if (teams.roleOf(poll.teamId(), userId).isEmpty()) {
+        if (teams.roleOf(poll.teamId(), userId).isEmpty() || blocked.between(userId, poll.createdBy())) {
             throw new TimePollNotFoundException(pollId);
         }
         if (polls.membersOf(pollId).stream().anyMatch(member -> member.userId().equals(userId))) {

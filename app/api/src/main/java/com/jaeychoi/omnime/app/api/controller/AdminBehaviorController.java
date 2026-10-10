@@ -19,7 +19,9 @@ import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.behavior.AiSendFunnel;
 import com.jaeychoi.omnime.domain.admin.behavior.GetAiSendFunnel;
 import com.jaeychoi.omnime.domain.admin.behavior.GetOnboardingFunnel;
+import com.jaeychoi.omnime.domain.admin.behavior.GetTeamFunnels;
 import com.jaeychoi.omnime.domain.admin.behavior.OnboardingFunnel;
+import com.jaeychoi.omnime.domain.admin.behavior.TeamFunnels;
 import com.jaeychoi.omnime.domain.admin.feature.BehaviorFeatureDetail;
 import com.jaeychoi.omnime.domain.admin.feature.BehaviorFeatures;
 import com.jaeychoi.omnime.domain.admin.feature.GetBehaviorFeature;
@@ -54,6 +56,7 @@ public class AdminBehaviorController implements AdminBehaviorApiSpec {
     private final GetBehaviorSettings getBehaviorSettings;
     private final GetOnboardingFunnel getOnboardingFunnel;
     private final GetAiSendFunnel getAiSendFunnel;
+    private final GetTeamFunnels getTeamFunnels;
     private final Clock clock;
 
     @Override
@@ -133,6 +136,19 @@ public class AdminBehaviorController implements AdminBehaviorApiSpec {
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
         authorize.require(adminId(admin), AdminRole.VIEWER);
         return getAiSendFunnel.of(window(from, to), filter(appVersion, deviceClass, excludeTestUsers));
+    }
+
+    @Override
+    @GetMapping("/funnels/team")
+    public TeamFunnels teamFunnels(
+            @AuthenticationPrincipal Jwt admin,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String appVersion,
+            @RequestParam(required = false) String deviceClass,
+            @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
+        authorize.require(adminId(admin), AdminRole.VIEWER);
+        return getTeamFunnels.of(window(from, to), filter(appVersion, deviceClass, excludeTestUsers));
     }
 
     private static UUID adminId(Jwt admin) {

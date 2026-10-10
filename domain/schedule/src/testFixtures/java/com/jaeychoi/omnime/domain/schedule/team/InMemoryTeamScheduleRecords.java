@@ -37,7 +37,7 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
         return attach(scheduleId, ownerId, teamId, audience, applyOpen, TeamCategoryType.PLAIN);
     }
 
-    /** 이 일정을 그 성격의 모임 일정으로. */
+    /** 이 일정을 그 성격의 모임 일정으로 — 이 설정 전의 기록처럼 참여자도 고친다. */
     public ScheduleTeam attach(
             UUID scheduleId,
             UUID ownerId,
@@ -45,8 +45,20 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
             TeamAudience audience,
             boolean applyOpen,
             TeamCategoryType categoryType) {
-        ScheduleTeam team =
-                new ScheduleTeam(scheduleId, ownerId, teamId, audience, applyOpen, null, categoryType, null);
+        return attach(scheduleId, ownerId, teamId, audience, applyOpen, categoryType, true);
+    }
+
+    /** 이 일정을 그 성격의 모임 일정으로, 참여자 편집을 정해서. */
+    public ScheduleTeam attach(
+            UUID scheduleId,
+            UUID ownerId,
+            UUID teamId,
+            TeamAudience audience,
+            boolean applyOpen,
+            TeamCategoryType categoryType,
+            boolean participantsCanEdit) {
+        ScheduleTeam team = new ScheduleTeam(
+                scheduleId, ownerId, teamId, audience, applyOpen, null, categoryType, null, participantsCanEdit);
         teams.put(scheduleId, team);
         return team;
     }
@@ -64,7 +76,8 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
                         team.applyOpen(),
                         at,
                         team.categoryType(),
-                        team.handedOverAt()));
+                        team.handedOverAt(),
+                        team.participantsCanEdit()));
     }
 
     /** 주인이 바뀌었다 — 주인 넘기기 대역이 부른다. */
@@ -152,7 +165,8 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
                                 team.applyOpen(),
                                 null,
                                 team.categoryType(),
-                                team.handedOverAt())));
+                                team.handedOverAt(),
+                                team.participantsCanEdit())));
     }
 
     @Override
@@ -284,7 +298,8 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
                         team.applyOpen(),
                         team.hiddenAt(),
                         team.categoryType(),
-                        team.handedOverAt()));
+                        team.handedOverAt(),
+                        team.participantsCanEdit()));
         for (TeamScheduleRequest request : List.copyOf(requests.values())) {
             if (!request.scheduleId().equals(fromScheduleId)) {
                 continue;

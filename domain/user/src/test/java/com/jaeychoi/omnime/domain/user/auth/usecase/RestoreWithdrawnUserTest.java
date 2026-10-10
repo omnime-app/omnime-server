@@ -20,6 +20,8 @@ import com.jaeychoi.omnime.domain.user.auth.port.RestoreTokenService;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 import com.jaeychoi.omnime.domain.user.notification.InMemoryNotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalFeedback;
+import com.jaeychoi.omnime.domain.user.withdrawal.WithdrawalReason;
 
 class RestoreWithdrawnUserTest {
 
@@ -61,6 +63,21 @@ class RestoreWithdrawnUserTest {
         assertThat(settings.eventReminderEnabled()).isTrue();
         assertThat(settings.heldRequestEnabled()).isTrue();
         assertThat(settings.marketingPushEnabled()).isFalse();
+    }
+
+    /** 복구해도 사유 줄은 지우지 않고 복구 시각만 적는다 — 떠나려다 돌아온 사람도 읽을 거리다. */
+    @Test
+    void stampsTheRestoreOnTheWithdrawalFeedback() {
+        Instant withdrawnAt = NOW.minus(Duration.ofDays(10));
+        notificationSettings.save(NotificationSettings.defaults(user.id()));
+        WithdrawalFeedback feedback = WithdrawalFeedback.of(WithdrawalReason.INCONVENIENT, null);
+        users.softDeleteById(user.id(), withdrawnAt, feedback);
+
+        restore.restore(restoreTokens.issue(user.id()));
+
+        assertThat(users.feedbacks())
+                .singleElement()
+                .isEqualTo(new InMemoryUsers.FeedbackRow(user.id(), feedback, withdrawnAt, NOW));
     }
 
     @Test

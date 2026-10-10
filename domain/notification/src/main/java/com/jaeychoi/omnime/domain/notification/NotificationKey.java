@@ -159,6 +159,14 @@ public record NotificationKey(String value) {
     }
 
     /**
+     * 신고 하나를 처리했다는 소식 한 통. <b>신고가 단위다</b> — 같은 신고는 다시 처리되지 않으므로 한 번뿐이고, 같은 사람이 나중에 다시
+     * 신고해 또 처리되면 새 신고라 다시 간다.
+     */
+    public static NotificationKey reportResolved(UUID reportId) {
+        return new NotificationKey(join(NotificationCategory.MODERATION, "report", reportId.toString(), "resolved"));
+    }
+
+    /**
      * 갈래 접두사를 붙이는 자리는 여기 하나다. 팩터리마다 이어 붙이면 어느 하나에서 접두사가 빠져도
      * 컴파일은 그대로 된다.
      *

@@ -3,10 +3,12 @@ package com.jaeychoi.omnime.domain.schedule.timepoll.usecase;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCloseReason;
@@ -32,18 +34,26 @@ public class AdjustTimePollsToTeam {
 
     private final TimePolls polls;
     private final TeamTimePollEvents events;
+    private final BlockedPeople blocked;
     private final Clock clock;
 
     public AdjustTimePollsToTeam(TimePolls polls, TeamTimePollEvents events, Clock clock) {
+        this(polls, events, BlockedPeople.NONE, clock);
+    }
+
+    /** 들어온 사람과 차단 관계인 사람이 만든 투표에는 넣지 않는다(S5와 같다). */
+    public AdjustTimePollsToTeam(TimePolls polls, TeamTimePollEvents events, BlockedPeople blocked, Clock clock) {
         this.polls = polls;
         this.events = events;
+        this.blocked = blocked;
         this.clock = clock;
     }
 
     @Transactional
     public void memberJoined(UUID teamId, UUID userId) {
+        Set<UUID> apart = blocked.of(userId);
         for (TimePoll poll : polls.lockLiveOfTeam(teamId)) {
-            if (!poll.isOpen() || poll.audience() != TeamAudience.ALL) {
+            if (!poll.isOpen() || poll.audience() != TeamAudience.ALL || apart.contains(poll.createdBy())) {
                 continue;
             }
             if (polls.addMember(poll.id(), TimePollMember.asked(userId, TimePollJoinedVia.JOINED_TEAM))) {

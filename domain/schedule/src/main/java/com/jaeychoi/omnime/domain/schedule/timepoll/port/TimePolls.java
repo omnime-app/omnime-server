@@ -25,9 +25,10 @@ public interface TimePolls {
     /** 투표와 물어본 사람을 처음 적는다(고른 날·미리 알림 포함). 칸은 {@link #answer}로 적는다. */
     void create(TimePoll poll, List<TimePollMember> members);
 
+    /** 투표. 운영자가 숨긴 모임의 투표는 없는 것으로 읽는다. */
     Optional<TimePoll> find(UUID pollId);
 
-    /** 투표 행을 잠그고 읽는다. 부른 트랜잭션이 끝날 때 풀린다. */
+    /** 투표 행을 잠그고 읽는다. 부른 트랜잭션이 끝날 때 풀린다. 숨긴 모임의 투표는 {@link #find}처럼 비어 있다. */
     Optional<TimePoll> lock(UUID pollId);
 
     /** 물어본 사람 전부, 만든 사람 먼저(그다음은 저장소가 정한 고정된 차례). */

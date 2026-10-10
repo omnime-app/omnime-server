@@ -44,5 +44,25 @@ public enum AdminAuditAction {
      * 광고성 푸시를 보냈다(시험 포함). 사용자에게 광고가 나가는 경로라 누가 언제 몇 명에게 보냈는지가 남아야 한다 —
      * 대상은 캠페인 id, 시험 여부와 받는 사람 수는 detail에 남는다.
      */
-    SEND_MARKETING_PUSH
+    SEND_MARKETING_PUSH,
+    /** 금칙어를 넣었다(여럿이면 대상 없이 몇 개인지만 detail에). 사용자가 쓸 수 있는 말이 바뀐다. */
+    ADD_BANNED_WORDS,
+    /** 금칙어를 뺐다. */
+    REMOVE_BANNED_WORD,
+    /** 사용자를 정지했다. 정지가 풀리기 전까지 그 사람의 모든 요청이 막힌다. 풀리는 때는 detail에. */
+    SUSPEND_USER,
+    /** 사용자 정지를 풀었다. */
+    UNSUSPEND_USER,
+    /** 모임의 원문(이름·설명)을 열었다. 목록·상세는 가려서 주므로 사용자가 쓴 글을 읽은 순간은 여기뿐이다. */
+    VIEW_TEAM_ORIGINAL,
+    /** 모임을 모두에게서 가렸다. 멤버도 모임과 그 일정을 볼 수 없게 된다. */
+    HIDE_TEAM,
+    /** 가린 모임을 다시 보이게 했다. */
+    UNHIDE_TEAM,
+    /** 신고 대상의 원문(이름·제목·닉네임)을 열었다. 목록과 상세는 가려서 주므로 사용자가 쓴 글을 읽은 순간은 여기뿐이다. */
+    VIEW_REPORT_ORIGINAL,
+    /** 신고를 처리했다(정지·모임 숨김·문제 없음). 같은 대상의 기다리던 신고가 함께 닫힌다 — 무엇으로 몇 건 닫았는지는 detail에. */
+    RESOLVE_REPORT,
+    /** 탈퇴 사유 한 줄을 열었다. 목록은 글을 싣지 않으므로 "기타"에 사용자가 쓴 글을 읽은 순간은 여기뿐이다. */
+    VIEW_WITHDRAWAL_FEEDBACK
 }

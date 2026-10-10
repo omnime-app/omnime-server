@@ -149,13 +149,15 @@ public class TeamInviteController implements TeamInviteApiSpec {
      * 초대를 연 사람이 들어가기 전에 보는 모임. 막힌 경우도 200이다 — 화면이 모임 정보를 그대로 보여 주고 {@code blockedReason}으로
      * 까닭을 알린다.
      *
+     * @param ownerId 모임장 — 미리보기에서 모임장을 차단·신고할 때 쓴다(신고는 이 초대의 {@code inviteToken}·{@code inviteCode}를 함께 싣는다)
      * @param ownerName 모임장의 닉네임. 익명화된 사람이면 비어 있다
      * @param ownerPhotoUrl 모임장의 프로필 사진 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param upcomingCount 멤버 모두에게 보낸 앞으로 일정 수(고른 멤버에게만 보낸 일정·숨긴 일정 제외, "앞으로"는 모임 일정 목록과 같은
      *     뜻). 수만 싣는다 — 제목·장소·시각은 멤버가 되어야 본다
      * @param myState {@code NONE}·{@code MEMBER}(이미 멤버 — 앱은 곧바로 모임을 연다)·{@code PENDING}(가입 신청 중)
-     * @param blockedReason 들어갈 수 없는 까닭 — {@code INVITE_GONE}·{@code TEAM_ENDED}·{@code DENIED}·{@code TEAM_FULL}·
-     *     {@code TEAM_LIMIT}. 들어갈 수 있거나 이미 멤버·신청 중이면 비어 있다
+     * @param blockedReason 들어갈 수 없는 까닭 — {@code TEAM_OWNER_BLOCKED}(내가 차단한 사람이 모임장, 차단을 풀어야 들어갈 수 있다)·
+     *     {@code INVITE_GONE}·{@code TEAM_ENDED}·{@code DENIED}·{@code TEAM_FULL}·{@code TEAM_LIMIT}. 들어갈 수 있거나 이미 멤버·신청
+     *     중이면 비어 있다. 모임장이 나를 차단했으면 미리보기 대신 404 {@code TEAM_INVITE_NOT_FOUND}다(없는 초대와 같다)
      */
     public record TeamInvitePreviewResponse(
             UUID teamId,
@@ -163,6 +165,7 @@ public class TeamInviteController implements TeamInviteApiSpec {
             String description,
             String imageUrl,
             OffsetDateTime imageUrlExpiresAt,
+            UUID ownerId,
             String ownerName,
             String ownerPhotoUrl,
             int memberCount,
@@ -182,6 +185,7 @@ public class TeamInviteController implements TeamInviteApiSpec {
                     preview.description(),
                     image.map(url -> url.url().toString()).orElse(null),
                     image.map(url -> TeamController.utc(url.expiresAt())).orElse(null),
+                    preview.ownerId(),
                     names.get(preview.ownerId()),
                     ownerPhotoUrl,
                     preview.memberCount(),

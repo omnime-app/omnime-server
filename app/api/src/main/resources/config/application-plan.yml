@@ -74,7 +74,7 @@ plans:
     share-until-revoked: ${PLAN_FREE_SHARE_UNTIL_REVOKED:false}
     # 모임. 함께할 수 있는 모임 수는 **내** 요금제로 잰다 — 모임장·멤버인 진행·끝난 모임과 진행 중인 모임에 남긴 기다리는 가입
     # 신청을 센다. 삭제 대기는 세지 않는다. 만들기·들어가기·가입 신청에서 막고(402 TEAM_LIMIT), 이미 넘은 모임은 그대로 둔다.
-    max-teams: ${PLAN_FREE_MAX_TEAMS:3}
+    max-teams: ${PLAN_FREE_MAX_TEAMS:5}
     # 모임 하나의 멤버 수(모임장 포함). **모임장의** 요금제로 잰다 — 일정 공유가 소유자 기준인 것과 같다. 다 차면 들어오려는 사람이
     # 409 TEAM_FULL을 받는다(그 사람이 할 수 있는 일이 없어 요금제 한도 402가 아니다).
     max-members-per-team: ${PLAN_FREE_MAX_MEMBERS_PER_TEAM:10}
@@ -108,7 +108,7 @@ plans:
     share-roles: ${PLAN_PLUS_SHARE_ROLES:VIEWER,EDITOR,CHECKER}
     share-hide-fields: ${PLAN_PLUS_SHARE_HIDE_FIELDS:true}
     share-until-revoked: ${PLAN_PLUS_SHARE_UNTIL_REVOKED:true}
-    # 모임 한도는 결제를 낼 때 정한다(무료는 3개).
+    # 모임 한도는 결제를 낼 때 정한다. 그때까지는 무료와 같다.
     max-teams: ${PLAN_PLUS_MAX_TEAMS:5}
     max-members-per-team: ${PLAN_PLUS_MAX_MEMBERS_PER_TEAM:10}
     # 6,900원에서 부가세(10%)와 애플 수수료(소규모 사업자 15%)를 뺀 5,332원의 13%. 보통 사용(300회)은 약 390원이라 메신저에

@@ -128,7 +128,9 @@ class TeamTimePollControllerTest {
             new ScheduleNotes(ownerId -> 1500),
             photos,
             new GetUserProfile(users),
-            CLOCK);
+            CLOCK,
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final TeamScheduleController teamSchedules = new TeamScheduleController(
             null,
@@ -145,10 +147,13 @@ class TeamTimePollControllerTest {
             null,
             null,
             null,
+            null,
             photos,
             conflicts,
             new GetUserProfile(users),
-            new ListMyTimePollRequests(polls, members, teams));
+            new ListMyTimePollRequests(polls, members, teams),
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final java.util.UUID team = teams.team("디자인팀", LEADER.id());
 
@@ -180,6 +185,7 @@ class TeamTimePollControllerTest {
                 .andExpect(jsonPath("$.status").value("OPEN"))
                 .andExpect(jsonPath("$.closeReason").value(nullValue()))
                 .andExpect(jsonPath("$.creatorName").value("민지"))
+                .andExpect(jsonPath("$.creatorBlocked").value(false))
                 .andExpect(jsonPath("$.myAnswer").value("AVAILABLE"))
                 .andExpect(jsonPath("$.mySlotStarts", hasSize(2)))
                 .andExpect(jsonPath("$.mySlotStarts[0]").value("2026-10-15T18:00:00+09:00"))
@@ -241,7 +247,8 @@ class TeamTimePollControllerTest {
                 .andExpect(jsonPath("$.items[0].myAnswer").value("PENDING"))
                 .andExpect(jsonPath("$.items[0].answeredCount").value(1))
                 .andExpect(jsonPath("$.items[0].memberCount").value(3))
-                .andExpect(jsonPath("$.items[0].creatorName").value("민지"));
+                .andExpect(jsonPath("$.items[0].creatorName").value("민지"))
+                .andExpect(jsonPath("$.items[0].creatorBlocked").value(false));
         as(AMY).perform(get("/v1/me/team-requests"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(1))

@@ -41,6 +41,13 @@ import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
 import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
+import com.jaeychoi.omnime.domain.admin.report.AdminReportNotFoundException;
+import com.jaeychoi.omnime.domain.admin.report.ReportNotResolvableException;
+import com.jaeychoi.omnime.domain.admin.suspension.InvalidSuspensionException;
+import com.jaeychoi.omnime.domain.admin.team.AdminTeamNotFoundException;
+import com.jaeychoi.omnime.domain.admin.withdrawal.WithdrawalFeedbackNotFoundException;
+import com.jaeychoi.omnime.domain.admin.word.BannedWordNotFoundException;
+import com.jaeychoi.omnime.domain.admin.word.InvalidBannedWordException;
 import com.jaeychoi.omnime.domain.appversion.AppVersionPolicyNotFoundException;
 import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
@@ -108,6 +115,11 @@ import com.jaeychoi.omnime.domain.memo.InvalidMemoCursorException;
 import com.jaeychoi.omnime.domain.memo.MemoAlreadySentException;
 import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
 import com.jaeychoi.omnime.domain.memo.TooManyMemosException;
+import com.jaeychoi.omnime.domain.moderation.block.BlockTargetNotFoundException;
+import com.jaeychoi.omnime.domain.moderation.block.InvalidBlockException;
+import com.jaeychoi.omnime.domain.moderation.report.OwnReportTargetException;
+import com.jaeychoi.omnime.domain.moderation.report.ReportTargetNotFoundException;
+import com.jaeychoi.omnime.domain.moderation.word.ContentNotAllowedException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
@@ -182,6 +194,7 @@ import com.jaeychoi.omnime.domain.team.invite.TeamInviteCodeAttemptsException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteDeniedException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteGoneException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteNotFoundException;
+import com.jaeychoi.omnime.domain.team.invite.TeamOwnerBlockedException;
 import com.jaeychoi.omnime.domain.team.join.TeamFullException;
 import com.jaeychoi.omnime.domain.team.join.TeamJoinRequestDecidedException;
 import com.jaeychoi.omnime.domain.team.join.TeamJoinRequestNotFoundException;
@@ -210,6 +223,7 @@ import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegis
 import com.jaeychoi.omnime.domain.user.automation.InvalidInputSourceKeyException;
 import com.jaeychoi.omnime.domain.user.automation.InvalidMinimumConfidenceException;
 import com.jaeychoi.omnime.domain.user.consent.RequiredConsentsNotAgreedException;
+import com.jaeychoi.omnime.domain.user.withdrawal.InvalidWithdrawalFeedbackException;
 import com.jaeychoi.omnime.support.common.PageRequest;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
@@ -365,7 +379,7 @@ public class ApiExceptionHandler {
     }
 
     /** 그런 문의가 없다. 작성자 계정이 통째로 지워지면 문의도 함께 사라지므로 그 경우도 여기로 온다. */
-    @ExceptionHandler(AdminInquiryNotFoundException.class)
+    @ExceptionHandler({AdminInquiryNotFoundException.class, WithdrawalFeedbackNotFoundException.class})
     ResponseEntity<ErrorResponse> handleAdminInquiryNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
@@ -511,6 +525,13 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(InvalidNicknameException.class)
     ResponseEntity<ErrorResponse> handleInvalidNickname(InvalidNicknameException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /** 탈퇴 본문의 사유가 없거나 OTHER의 글이 200자를 넘는다. 탈퇴는 하지 않았다 — 고쳐 다시 부르면 된다. */
+    @ExceptionHandler(InvalidWithdrawalFeedbackException.class)
+    ResponseEntity<ErrorResponse> handleInvalidWithdrawalFeedback(
+            InvalidWithdrawalFeedbackException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
@@ -925,6 +946,7 @@ public class ApiExceptionHandler {
                     case OWNER_ONLY -> "SCHEDULE_OWNER_ONLY";
                     case HIDDEN_FIELD -> "SCHEDULE_FIELD_HIDDEN";
                     case READ_ONLY -> "SCHEDULE_READ_ONLY";
+                    case PARTICIPANT_ONLY -> "SCHEDULE_PARTICIPANT_ONLY";
                 };
         return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, code);
     }
@@ -1608,6 +1630,85 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleExternalCalendarUnavailable(
             ExternalCalendarUnavailableException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_GATEWAY, e, e.getMessage(), request, "CALENDAR_UNAVAILABLE");
+    }
+
+    /**
+     * 다른 사람에게 보이는 글에 금칙어가 들어 있다. 422 {@code CONTENT_NOT_ALLOWED}이고 {@code details}에 칸 이름 하나를 싣는다
+     * ({@link ContentFieldDetail}) — 앱이 그 칸 아래에 "쓸 수 없는 말이 들어 있어요"를 띄운다. 어느 낱말인지는 싣지 않는다.
+     */
+    @ExceptionHandler(ContentNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleContentNotAllowed(ContentNotAllowedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.UNPROCESSABLE_ENTITY, e, "쓸 수 없는 말이 들어 있어요.", request, "CONTENT_NOT_ALLOWED");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new ContentFieldDetail(e.field()))));
+    }
+
+    /** @param field 걸린 칸 — 요청 본문의 칸 이름({@code name}·{@code description}·{@code nickname}·{@code title}) */
+    public record ContentFieldDetail(String field) {}
+
+    @ExceptionHandler(InvalidBannedWordException.class)
+    ResponseEntity<ErrorResponse> handleInvalidBannedWord(InvalidBannedWordException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "BANNED_WORD_INVALID");
+    }
+
+    @ExceptionHandler(BannedWordNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleBannedWordNotFound(BannedWordNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "BANNED_WORD_NOT_FOUND");
+    }
+
+    @ExceptionHandler(InvalidSuspensionException.class)
+    ResponseEntity<ErrorResponse> handleInvalidSuspension(InvalidSuspensionException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "SUSPENSION_INVALID");
+    }
+
+    /** 차단 요청이 규칙에 맞지 않는다 — 나 자신({@code BLOCK_SELF})이거나 시트에 없던 것을 골랐다({@code BLOCK_CHOICE_INVALID}). */
+    @ExceptionHandler(InvalidBlockException.class)
+    ResponseEntity<ErrorResponse> handleInvalidBlock(InvalidBlockException e, HttpServletRequest request) {
+        String code = e.reason() == InvalidBlockException.Reason.SELF ? "BLOCK_SELF" : "BLOCK_CHOICE_INVALID";
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, code);
+    }
+
+    @ExceptionHandler(BlockTargetNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleBlockTargetNotFound(
+            BlockTargetNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "USER_NOT_FOUND");
+    }
+
+    /** 내가 차단한 사람이 모임장인 모임에 들어가려 했다(L3). 앱은 "차단한 사용자가 만든 모임이에요. 차단을 풀어야 참여할 수 있어요." */
+    @ExceptionHandler(TeamOwnerBlockedException.class)
+    ResponseEntity<ErrorResponse> handleTeamOwnerBlocked(TeamOwnerBlockedException e, HttpServletRequest request) {
+        return respond(HttpStatus.FORBIDDEN, e, "차단한 사용자가 만든 모임이에요. 차단을 풀어야 참여할 수 있어요.", request, "TEAM_OWNER_BLOCKED");
+    }
+
+    @ExceptionHandler(ReportTargetNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleReportTargetNotFound(
+            ReportTargetNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "REPORT_TARGET_NOT_FOUND");
+    }
+
+    @ExceptionHandler(OwnReportTargetException.class)
+    ResponseEntity<ErrorResponse> handleOwnReportTarget(OwnReportTargetException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "REPORT_TARGET_OWN");
+    }
+
+    @ExceptionHandler(AdminTeamNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminTeamNotFound(AdminTeamNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "TEAM_NOT_FOUND");
+    }
+
+    @ExceptionHandler(AdminReportNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminReportNotFound(
+            AdminReportNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "REPORT_NOT_FOUND");
+    }
+
+    @ExceptionHandler(ReportNotResolvableException.class)
+    ResponseEntity<ErrorResponse> handleReportNotResolvable(
+            ReportNotResolvableException e, HttpServletRequest request) {
+        return e.reason() == ReportNotResolvableException.Reason.NO_TEAM
+                ? respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "REPORT_NO_TEAM")
+                : respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "REPORT_ALREADY_RESOLVED");
     }
 
     /**

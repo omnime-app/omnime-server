@@ -423,6 +423,7 @@ class FindScheduleConflictsTest {
                 "민지",
                 false,
                 false,
+                false,
                 List.of());
     }
 

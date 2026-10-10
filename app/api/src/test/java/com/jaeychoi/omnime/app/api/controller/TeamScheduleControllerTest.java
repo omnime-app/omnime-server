@@ -27,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -82,6 +83,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
+import com.jaeychoi.omnime.domain.schedule.team.create.ChangeParticipantsCanEdit;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
@@ -205,12 +207,15 @@ class TeamScheduleControllerTest {
             new AnswerTeamReconfirm(access, links, records, teams, deleteOrLeave, together::settleOpen, CLOCK),
             new ViewTeamScheduleResponses(access, members, records),
             null,
+            new ChangeParticipantsCanEdit(access, records),
             new ScheduleNotes(ownerId -> 1500),
             photos,
             new FindScheduleConflicts(
                     visible, new ListScheduleOccurrences(visible, overrides, 92, records), members, 92, CLOCK),
             new GetUserProfile(InMemoryUsers.with(LEADER, CREATOR, AMY, BEN, STRANGER)),
-            new ListMyTimePollRequests(new InMemoryTimePolls(), members, teams));
+            new ListMyTimePollRequests(new InMemoryTimePolls(), members, teams),
+            TestGuards.allowing(),
+            TestLenses.none());
 
     private final ScheduleController scheduleController = new ScheduleController(
             null,
@@ -258,12 +263,15 @@ class TeamScheduleControllerTest {
             new ScheduleNotes(ownerId -> 1500),
             new TeamScheduleBadges(records, teams),
             photos,
-            CLOCK);
+            CLOCK,
+            TestGuards.allowing(),
+            TestLenses.none());
     private final SharingManagementController management = new SharingManagementController(
             new ManageScheduleMembers(
                     access, links, ownerId -> new SharingAllowance(10, 3, List.of(java.time.Duration.ofHours(1)), 1)),
             new StopSharing(access, links),
-            null);
+            null,
+            TestLenses.none());
 
     private final UUID team = teams.team("디자인팀", LEADER.id());
 
@@ -599,7 +607,7 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$.content[0].team.categoryType").value("TODO"))
                 .andExpect(jsonPath("$.content[0].team.reconfirm.series").value(false))
                 .andExpect(jsonPath("$.content[0].team.handedOver").value(false))
-                .andExpect(jsonPath("$.content[0].sharing.role").value("EDITOR"))
+                .andExpect(jsonPath("$.content[0].sharing.role").value("CHECKER")) // 새 모임 일정은 참여자 편집이 꺼진 채 만들어진다
                 .andExpect(jsonPath("$.content[0].sharing.categoryType").value("TODO"));
         as(CREATOR)
                 .perform(get("/v1/schedules/range")
@@ -737,6 +745,70 @@ class TeamScheduleControllerTest {
                         .param("from", "2026-10-05T00:00:00+09:00")
                         .param("to", "2026-10-20T00:00:00+09:00"))
                 .andExpect(jsonPath("$", hasSize(3)));
+    }
+
+    /**
+     * 참여자 편집(2026-10-09): 새 모임 일정은 꺼진 채 만들어져 참여자는 체크·자기 알림만 하고, 주인이 켜면 참여자도 고친다. 켜고 끄기는
+     * 주인만이다.
+     */
+    @Test
+    void participantsOnlyCheckUntilTheOwnerLetsThemEdit() throws Exception {
+        String id = idOf(create(CREATOR, body("ALL", "\"PLAIN\"", null, null))
+                .andExpect(jsonPath("$.participantsCanEdit").value(false)));
+        answer(AMY, id, "JOIN");
+
+        as(AMY).perform(get("/v1/schedules/{id}", id))
+                .andExpect(jsonPath("$.team.participantsCanEdit").value(false))
+                .andExpect(jsonPath("$.sharing.role").value("CHECKER"));
+        as(AMY).perform(get("/v1/schedules"))
+                .andExpect(jsonPath("$.content[0].team.participantsCanEdit").value(false))
+                .andExpect(jsonPath("$.content[0].sharing.role").value("CHECKER"));
+        as(AMY).perform(patch("/v1/schedules/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"가로채기\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_CHECK_ONLY"));
+        as(AMY).perform(patch("/v1/schedules/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reminderMinutesBeforeList\": [30]}"))
+                .andExpect(status().isOk());
+        as(AMY).perform(changeParticipantsCanEdit(id, true))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_OWNER_ONLY"));
+
+        as(CREATOR).perform(changeParticipantsCanEdit(id, true)).andExpect(status().isNoContent());
+
+        as(AMY).perform(get("/v1/schedules/{id}", id))
+                .andExpect(jsonPath("$.team.participantsCanEdit").value(true))
+                .andExpect(jsonPath("$.sharing.role").value("EDITOR"));
+        as(AMY).perform(patch("/v1/schedules/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"함께 고친 리뷰\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("함께 고친 리뷰"));
+        as(CREATOR)
+                .perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(jsonPath("$.content[0].participantsCanEdit").value(true));
+    }
+
+    @Test
+    void createsATeamScheduleThatParticipantsMayEditWhenAsked() throws Exception {
+        String json = body("ALL", "\"PLAIN\"", null, null)
+                .replace("\"applyOpen\"", "\"participantsCanEdit\": true, \"applyOpen\"");
+
+        String id = idOf(create(CREATOR, json)
+                .andExpect(jsonPath("$.participantsCanEdit").value(true)));
+        answer(AMY, id, "JOIN");
+
+        as(AMY).perform(get("/v1/schedules/{id}", id))
+                .andExpect(jsonPath("$.team.participantsCanEdit").value(true))
+                .andExpect(jsonPath("$.sharing.role").value("EDITOR"));
+    }
+
+    private static MockHttpServletRequestBuilder changeParticipantsCanEdit(String id, boolean allowed) {
+        return put("/v1/schedules/{id}/team/participants-can-edit", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"participantsCanEdit\": " + allowed + "}");
     }
 
     private static String weekly() {

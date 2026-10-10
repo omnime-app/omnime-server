@@ -90,12 +90,16 @@ public class TeamController implements TeamApiSpec {
     private final TransferTeamOwnership transferTeamOwnership;
     private final GetTeamInvite getTeamInvite;
     private final TeamLookups lookups;
+    private final VisibleTextGuard guard;
+    private final BlockLenses lenses;
 
     @Override
     @PostMapping("/v1/teams")
     public ResponseEntity<CreateTeamResponse> create(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateTeamRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("name", request.name());
+        guard.require("description", request.description());
         UUID imageAssetId =
                 request.imageObjectKey() == null ? null : lookups.imageAssetIdOf(userId, request.imageObjectKey());
         CreatedTeam created = createTeam.create(userId, request.toDraft(imageAssetId));
@@ -125,6 +129,8 @@ public class TeamController implements TeamApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody EditTeamRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        guard.require("name", request.name());
+        guard.require("description", request.description());
         Team current = getTeam.get(userId, id).team();
         UUID imageAssetId =
                 request.imageObjectKey() == null ? null : lookups.imageAssetIdOf(userId, request.imageObjectKey());
@@ -179,8 +185,9 @@ public class TeamController implements TeamApiSpec {
                 .flatMap(handover -> handover.candidates().stream())
                 .distinct()
                 .toList();
-        Map<UUID, String> names = lookups.namesOf(candidates);
-        Map<UUID, String> photos = lookups.photosOf(candidates);
+        PeopleLens lens = lenses.of(AuthenticatedUserId.of(accessToken));
+        Map<UUID, String> names = hide(lookups.namesOf(candidates), lens);
+        Map<UUID, String> photos = hide(lookups.photosOf(candidates), lens);
         return new LeavePreviewResponse(
                 preview.loneOwner(),
                 outlook.schedulesLeavingCalendar(),
@@ -208,8 +215,9 @@ public class TeamController implements TeamApiSpec {
         List<UUID> people = members.stream().map(TeamMember::userId).toList();
         Map<UUID, String> names = lookups.namesOf(people);
         Map<UUID, String> photos = lookups.photosOf(people);
+        PeopleLens lens = lenses.of(userId);
         return members.stream()
-                .map(member -> TeamMemberResponse.from(member, names, photos, userId))
+                .map(member -> TeamMemberResponse.from(member, names, photos, userId, lens))
                 .toList();
     }
 
@@ -556,23 +564,33 @@ public class TeamController implements TeamApiSpec {
     public record TeamLimitsResponse(int maxTeams, int used) {}
 
     /**
-     * @param name 닉네임. 탈퇴·익명화된 사람이면 비어 있다
-     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param name 닉네임. 탈퇴·익명화된 사람이거나 차단 관계인 사람이면 비어 있다
+     * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴했거나 차단 관계인 사람이면 비어 있다
      * @param role {@code OWNER} 또는 {@code MEMBER}
      * @param isMe 나인가
+     * @param blocked 내가 차단한 사람이다(M3) — 줄과 멤버 수는 그대로이고 이름·사진만 없다. 나를 차단한 사람은 거짓이고 이름·사진만
+     *     없다(탈퇴한 사람과 같다)
      */
     public record TeamMemberResponse(
-            UUID userId, String name, String photoUrl, String role, OffsetDateTime joinedAt, boolean isMe) {
+            UUID userId,
+            String name,
+            String photoUrl,
+            String role,
+            OffsetDateTime joinedAt,
+            boolean isMe,
+            boolean blocked) {
 
-        static TeamMemberResponse from(TeamMember member, Map<UUID, String> names, Map<UUID, String> photos, UUID me) {
+        static TeamMemberResponse from(
+                TeamMember member, Map<UUID, String> names, Map<UUID, String> photos, UUID me, PeopleLens lens) {
             String photoUrl = PeoplePhotos.urlOf(photos, member.userId());
             return new TeamMemberResponse(
                     member.userId(),
-                    names.get(member.userId()),
-                    photoUrl,
+                    lens.name(member.userId(), names.get(member.userId())),
+                    lens.photo(member.userId(), photoUrl),
                     member.role().name(),
                     utc(member.joinedAt()),
-                    member.userId().equals(me));
+                    member.userId().equals(me),
+                    lens.blocked(member.userId()));
         }
     }
 
@@ -629,6 +647,13 @@ public class TeamController implements TeamApiSpec {
     }
 
     public record DeletedOnLeaveResponse(UUID scheduleId, String title, OffsetDateTime startAt) {}
+
+    /** 차단 관계인 사람의 이름·사진을 뺀다 — 관리자 후보는 줄이 남고 이름만 없다. */
+    private static Map<UUID, String> hide(Map<UUID, String> byUser, PeopleLens lens) {
+        Map<UUID, String> shown = new HashMap<>(byUser);
+        shown.keySet().removeIf(userId -> lens.name(userId, "") == null);
+        return shown;
+    }
 
     static OffsetDateTime utc(Instant instant) {
         return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
