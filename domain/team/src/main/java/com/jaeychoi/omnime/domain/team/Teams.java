@@ -33,11 +33,6 @@ public interface Teams {
     /** 이 사람이 모임장·멤버인 모임 전부(삭제 대기 포함, 상태 무관), 들어온 차례. 잠그지 않는다. */
     List<TeamState> teamsOf(UUID userId);
 
-    /**
-     * 이 사람이 모임장인데 운영자가 숨긴 모임 — {@link #teamsOf}가 없는 모임으로 읽는 것들. 탈퇴를 막을지 볼 때만 쓴다. 잠그지 않는다.
-     */
-    List<TeamState> hiddenTeamsOwnedBy(UUID ownerId);
-
     /** 이 사람이 남긴 기다리는 가입 신청, 신청한 차례. */
     List<TeamJoinRequest> pendingRequestsBy(UUID userId);
 
