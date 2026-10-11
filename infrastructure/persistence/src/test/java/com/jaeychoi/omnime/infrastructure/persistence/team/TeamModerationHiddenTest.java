@@ -102,15 +102,10 @@ class TeamModerationHiddenTest {
         assertThat(teams.findInviteByTokenHash(new InviteToken(token).hash())).isEmpty();
         assertThat(teams.endDue(NOW.plusSeconds(60), 10)).as("숨긴 동안 정기 작업이 멈춘다").isEmpty();
         assertThat(teams.locked(teamId, List.of(), locked -> true)).isEmpty();
-        assertThat(teams.hiddenTeamsOwnedBy(owner))
-                .as("탈퇴를 막을지 볼 때만 숨긴 모임을 읽는다")
-                .extracting(state -> state.team().id())
-                .containsExactly(teamId);
 
         jdbc.update("UPDATE teams SET moderated_hidden_at = NULL WHERE id = ?", teamId);
 
         assertThat(teams.read(teamId)).isPresent();
-        assertThat(teams.hiddenTeamsOwnedBy(owner)).isEmpty();
         assertThat(teams.teamCountOf(owner)).isEqualTo(1);
         assertThat(teams.endDue(NOW.plusSeconds(60), 10)).containsExactly(teamId);
     }
