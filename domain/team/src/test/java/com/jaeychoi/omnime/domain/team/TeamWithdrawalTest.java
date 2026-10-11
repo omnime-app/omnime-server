@@ -74,7 +74,7 @@ class TeamWithdrawalTest {
     }
 
     @Test
-    void aHiddenTeamBlocksItsOwnerOnlyWhileMembersRemain() {
+    void aHiddenTeamBlocksNoOneEvenItsOwner() {
         UUID shared = world.team(owner, JoinPolicy.AUTO).team().id();
         UUID alone = world.team(member, JoinPolicy.AUTO).team().id();
         world.joinWithToken(member, shared);
@@ -83,10 +83,8 @@ class TeamWithdrawalTest {
         world.teams.hide(alone);
 
         assertThat(blocking.of(owner))
-                .extracting(b -> b.team().id(), BlockingTeam::role, BlockingTeam::memberCount)
-                .containsExactly(tuple(shared, TeamRole.OWNER, 2));
-        assertThat(blocking.of(member))
-                .as("숨긴 모임의 멤버, 혼자 남은 숨긴 모임의 모임장은 막지 않는다")
+                .as("숨긴 모임은 앱에서 넘기거나 지울 수 없으니 멤버가 남은 모임의 모임장도 막지 않는다")
                 .isEmpty();
+        assertThat(blocking.of(member)).as("숨긴 모임의 멤버, 혼자인 모임장").isEmpty();
     }
 }

@@ -80,17 +80,7 @@ public final class InMemoryTeams implements Teams {
                 .toList();
     }
 
-    @Override
-    public synchronized List<TeamState> hiddenTeamsOwnedBy(UUID ownerId) {
-        return members.entrySet().stream()
-                .filter(entry -> hidden.contains(entry.getKey()))
-                .filter(entry -> entry.getValue().stream()
-                        .anyMatch(member -> member.userId().equals(ownerId) && member.role() == TeamRole.OWNER))
-                .map(entry -> (TeamState) new View(entry.getKey()))
-                .toList();
-    }
-
-    /** 운영자가 숨긴 것처럼 — {@link #teamsOf}에서 빠지고 {@link #hiddenTeamsOwnedBy}에 나온다. */
+    /** 운영자가 숨긴 것처럼 — {@link #teamsOf}에서 빠진다. */
     public synchronized void hide(UUID teamId) {
         hidden.add(teamId);
     }

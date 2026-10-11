@@ -13,8 +13,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * <b>운영자가 숨긴 모임은 그 모임만 없는 것이 된다.</b> 같은 모임장·멤버의 다른 모임은 그대로이고, 풀면 전부 돌아온다. 숨긴 모임은 내 모임 수(무료
- * 3개)에 세지 않는다 — 보이지도 나가지도 못하는 모임이 자리를 차지하면 안 되기 때문이다. 다만 멤버가 남은 숨긴 모임의 모임장은 탈퇴할 수 없다 —
- * 탈퇴하면 풀었을 때 모임장 없는 모임이 남는다.
+ * 3개)에 세지 않는다 — 보이지도 나가지도 못하는 모임이 자리를 차지하면 안 되기 때문이다. 숨긴 모임은 탈퇴도 막지 않는다 — 모임장이어도
+ * 앱에서 넘기거나 지울 길이 없어, 막으면 앱 안에서 계정을 지울 수 없다.
  */
 class TeamHiddenBoundaryE2ETest extends BlockBoundaryE2ESupport {
 
@@ -116,7 +116,7 @@ class TeamHiddenBoundaryE2ETest extends BlockBoundaryE2ESupport {
     }
 
     @Test
-    void theOwnerOfAHiddenTeamWithMembersCannotWithdrawButItsMembersCan() throws Exception {
+    void theOwnerOfAHiddenTeamWithMembersCanWithdrawAndSoCanItsMembers() throws Exception {
         String operator = operator();
         UUID owner = person("모임장");
         UUID member = person("멤버");
@@ -125,13 +125,11 @@ class TeamHiddenBoundaryE2ETest extends BlockBoundaryE2ESupport {
 
         hide(operator, team);
 
-        ResponseEntity<String> refused = delete("/v1/me", as(owner));
-        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(code(refused)).isEqualTo("WITHDRAWAL_BLOCKED_BY_TEAMS");
-        assertThat(json.readTree(refused.getBody()).at("/details/0/teamId").asText())
-                .isEqualTo(idOf(team));
+        assertThat(delete("/v1/me", as(owner)).getStatusCode().is2xxSuccessful())
+                .as("앱에서 숨긴 모임을 넘기거나 지울 수 없으니 막으면 계정을 지울 길이 없다")
+                .isTrue();
         assertThat(jdbc.queryForObject("SELECT deleted_at FROM users WHERE id = ?", Object.class, owner))
-                .isNull();
+                .isNotNull();
         assertThat(delete("/v1/me", as(member)).getStatusCode().is2xxSuccessful())
                 .as("멤버는 숨긴 모임에서 나갈 길이 없고, 떠나도 남는 모임이 망가지지 않는다")
                 .isTrue();
