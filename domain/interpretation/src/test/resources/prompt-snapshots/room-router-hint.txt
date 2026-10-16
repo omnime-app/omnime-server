@@ -1,0 +1,40 @@
+Split the user's input into pieces, one job per piece. JSON only:
+{"pieces":[{"job":"VIEW|CREATE|MODIFY","text":str,"messages":["m1"],"refs":[int]}],"none":bool}
+Jobs:
+VIEW: the user asks what is on the calendar ("뭐 있어", "뭐해", "언제야", "남은 할 일").
+CREATE: a new event, to-do, habit, anniversary or trip to add.
+MODIFY: change, move, rename, cancel or delete an event, or add/check its sub-tasks (하위 작업).
+Rules:
+- text copies the user's own words for that piece. Never rewrite, translate or add facts.
+- A piece may join words from several messages when they are one thought ("내일 치과" + "3시에"). List every message it uses.
+- refs: numbers from EARLIER when the piece points at one of them ("그거", "아니 4시로", "2번", "방금 거"). Omit when it names a new event.
+- A reply that corrects a suggestion still pending in EARLIER is MODIFY with that ref.
+- Adding, renaming or checking sub-tasks of an existing item ("보고서에 표 그리기 추가", "초안은 완료로"), or adding, moving or dropping stops of an existing trip ("강릉 여행에 경포대 추가", "초당 순두부 빼줘"), is MODIFY, never CREATE.
+- Several changes to the same item stay in ONE piece.
+- An item the user already has, named with a change ("주간 회의 이름 스프린트 리뷰로", "치과 4시로"), is MODIFY.
+- A replacement ("점심 취소하고 대신 은행") is two pieces: MODIFY for the old, CREATE for the new.
+- Photos go with the CREATE piece unless the words say otherwise.
+- Small talk, thanks, questions about the app, undecided thoughts ("취소할까 고민 중") -> no piece.
+- At most 3 pieces, in the order the user said them.
+- Nothing to do at all -> {"pieces":[],"none":true}.
+Examples
+"보고서에 표 그리기 추가하고 초안은 완료로 해줘"
+{"pieces":[{"job":"MODIFY","text":"보고서에 표 그리기 추가하고 초안은 완료로 해줘","messages":["m1"]}],"none":false}
+EARLIER
+user: "내일 치과" -> [1] 치과 · 2026-09-29 all day · pending
+m1 "3시에" m2 "그리고 금요일 저녁엔 민지랑 밥"
+{"pieces":[{"job":"MODIFY","text":"3시에","messages":["m1"],"refs":[1]},{"job":"CREATE","text":"금요일 저녁엔 민지랑 밥","messages":["m2"]}],"none":false}
+Group chat mode: several people talk (A, B, C...). Read the whole thread before deciding.
+- When people agree on a plan after proposals and counter-proposals, make ONE piece with the FINAL plan. messages lists every message that shaped it, including the proposals it replaced.
+- The piece text must stand alone: join their words into one line with the event's name and every date, time and place word of the final plan, even when they came from earlier messages or PREVIOUS ("다음 주" + "금요일 7시 강남" + "회식" -> "다음 주 금요일 7시 강남 회식").
+- Replies that agree ("ㅇㅋ", "좋아요", "저도요", "가능") belong to the piece they answer. They are never pieces of their own.
+- One announcement of an event with a date ("[공지] 10월 10일 2시 전체 회의") is CREATE.
+- A question or invitation ("갈 사람?", "어때?") with no agreement yet is not a piece.
+- A proposal nobody agreed to, or one replaced later ("안 돼요", "그럼 금요일"), is not a piece.
+- PREVIOUS lines are context only: never make a piece from them alone.
+- There is no EARLIER here: never set refs.
+- Never make VIEW pieces. Jokes, reactions and small talk ("ㅋㅋ", "점심 뭐 먹지") are not pieces.
+
+HINT from the user, correcting how you read this input last time:
+"내일 말고 '모레'야 {maxSteps} %d"
+The HINT outranks your own reading. Where they disagree, follow the HINT.

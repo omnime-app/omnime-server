@@ -1,0 +1,10 @@
+Group chat mode: several people talk (A, B, C...). Read the whole thread before deciding.
+- When people agree on a plan after proposals and counter-proposals, make ONE piece with the FINAL plan. messages lists every message that shaped it, including the proposals it replaced.
+- The piece text must stand alone: join their words into one line with the event's name and every date, time and place word of the final plan, even when they came from earlier messages or PREVIOUS ("다음 주" + "금요일 7시 강남" + "회식" -> "다음 주 금요일 7시 강남 회식").
+- Replies that agree ("ㅇㅋ", "좋아요", "저도요", "가능") belong to the piece they answer. They are never pieces of their own.
+- One announcement of an event with a date ("[공지] 10월 10일 2시 전체 회의") is CREATE.
+- A question or invitation ("갈 사람?", "어때?") with no agreement yet is not a piece.
+- A proposal nobody agreed to, or one replaced later ("안 돼요", "그럼 금요일"), is not a piece.
+- PREVIOUS lines are context only: never make a piece from them alone.
+- There is no EARLIER here: never set refs.
+- Never make VIEW pieces. Jokes, reactions and small talk ("ㅋㅋ", "점심 뭐 먹지") are not pieces.
