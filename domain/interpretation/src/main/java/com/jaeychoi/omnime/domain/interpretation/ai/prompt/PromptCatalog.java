@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,33 +20,38 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
 /**
- * 지시문 목록({@code prompts/catalog.yml})과 글 파일. 지시문 글은 Java 코드가 아니라 저장소의 글 파일에 있고, 목록이 열쇠마다
- * 판 이름·글 파일·끼우는 값을 정한다.
+ * 열쇠마다 지시문 한 판({@link PromptTemplate})씩. 서버에 실린 목록({@code prompts/catalog.yml}과 글 파일, {@link #bundled()})이거나,
+ * DB에서 지금 켜진 판들({@link PromptRegistry})이다. 판이 바뀌어도 해석 한 번은 같은 목록 하나로 글과 판 이름을 함께 읽는다.
  *
- * <p><b>조각.</b> 글 안의 {@code {{include shared/dates}}}는 {@code prompts/shared/dates.txt}로 바뀐다 — 여러 지시문이 같은 규칙
- * 문장을 한 곳에서 쓴다. 조각 끝의 줄바꿈 하나는 떼어 문장 가운데에도 넣을 수 있다. 조각은 다른 조각을 부르지 않는다.
- *
- * <p><b>끼우는 값은 이름으로.</b> 글의 {@code {maxSteps}}는 같은 이름의 값으로 바뀐다(예전의 {@code %d}는 순서에 기댔다). 읽을 때 글의
- * 이름과 목록의 {@code values}가 같은지 보고, 채울 때 빠진 값이 있으면 거절한다 — 비어 있는 자리가 모델에게 가지 않게. 값은 한 번에
- * 바꾸므로 값 안의 {@code {…}}(사용자가 쓴 HINT 등)는 다시 풀리지 않는다.
- *
- * <p>읽기는 시작할 때 한 번이다. 글이 틀렸으면 첫 해석이 아니라 서버가 뜰 때 깨진다.
+ * <p><b>실린 목록.</b> 목록이 열쇠마다 판 이름·답 모양·글 파일·끼우는 값을 정한다. 글 안의 {@code {{include shared/dates}}}는
+ * {@code prompts/shared/dates.txt}로 바뀐다 — 여러 지시문이 같은 규칙 문장을 한 곳에서 쓴다. 조각 끝의 줄바꿈 하나는 떼어 문장 가운데에도
+ * 넣을 수 있다. 조각은 다른 조각을 부르지 않는다. 글의 {@code {이름}}과 목록의 {@code values}가 다르면 서버가 뜰 때 깨진다.
  */
 public final class PromptCatalog {
 
     private static final String ROOT = "prompts/";
     private static final Pattern INCLUDE = Pattern.compile("\\{\\{include ([a-z0-9/-]+)}}");
-    private static final Pattern VALUE = Pattern.compile("\\{([a-zA-Z][a-zA-Z0-9]*)}");
 
-    private final Map<String, Entry> entries;
+    private final Map<String, PromptTemplate> templates;
 
-    private PromptCatalog(Map<String, Entry> entries) {
-        this.entries = Map.copyOf(entries);
+    private PromptCatalog(Map<String, PromptTemplate> templates) {
+        this.templates = Map.copyOf(templates);
     }
 
     /** 이 서버에 함께 실린 목록. */
     public static PromptCatalog bundled() {
         return Bundled.CATALOG;
+    }
+
+    /** 이 판들로 된 목록. 같은 열쇠가 둘이면 거절한다. */
+    public static PromptCatalog of(Collection<PromptTemplate> templates) {
+        Map<String, PromptTemplate> byKey = new LinkedHashMap<>();
+        for (PromptTemplate template : templates) {
+            if (byKey.putIfAbsent(template.key(), template) != null) {
+                throw new IllegalArgumentException("prompt " + template.key() + " appears twice");
+            }
+        }
+        return new PromptCatalog(byKey);
     }
 
     /**
@@ -63,15 +69,16 @@ public final class PromptCatalog {
         if (!catalog.isObject() || catalog.isEmpty()) {
             throw new IllegalStateException("prompt catalog has no prompts");
         }
-        Map<String, Entry> entries = new LinkedHashMap<>();
+        Map<String, PromptTemplate> templates = new LinkedHashMap<>();
         catalog.fields()
-                .forEachRemaining(field -> entries.put(field.getKey(), entry(field.getKey(), field.getValue(), files)));
-        return new PromptCatalog(entries);
+                .forEachRemaining(
+                        field -> templates.put(field.getKey(), template(field.getKey(), field.getValue(), files)));
+        return new PromptCatalog(templates);
     }
 
     /** 그 지시문의 판 이름. 기록(사용량 장부·제안)이 이것으로 갈린다. */
     public String version(String key) {
-        String version = entry(key).version();
+        String version = template(key).version();
         if (version == null) {
             throw new IllegalArgumentException("prompt has no version: " + key);
         }
@@ -83,28 +90,25 @@ public final class PromptCatalog {
         return text(key, Map.of());
     }
 
-    /** 값을 끼운 지시문의 글. 목록이 말한 값이 하나라도 빠지면 거절한다. 목록에 없는 값은 쓰지 않는다. */
+    /** 값을 끼운 지시문의 글. 글이 말한 값이 하나라도 빠지면 거절한다. 글에 없는 값은 쓰지 않는다. */
     public String text(String key, Map<String, ?> values) {
-        Entry entry = entry(key);
-        List<String> missing = entry.values().stream()
-                .filter(name -> !values.containsKey(name))
-                .toList();
-        if (!missing.isEmpty()) {
-            throw new IllegalArgumentException("prompt " + key + " is missing values " + missing);
-        }
-        return VALUE.matcher(entry.text())
-                .replaceAll(match -> Matcher.quoteReplacement(String.valueOf(values.get(match.group(1)))));
+        return template(key).render(values);
     }
 
-    private Entry entry(String key) {
-        Entry entry = entries.get(key);
-        if (entry == null) {
-            throw new IllegalArgumentException("unknown prompt: " + key);
-        }
-        return entry;
+    public Optional<PromptTemplate> find(String key) {
+        return Optional.ofNullable(templates.get(key));
     }
 
-    private static Entry entry(String key, JsonNode node, Function<String, Optional<String>> files) {
+    /** 모든 판, 목록 차례로. */
+    public List<PromptTemplate> templates() {
+        return List.copyOf(templates.values());
+    }
+
+    private PromptTemplate template(String key) {
+        return find(key).orElseThrow(() -> new IllegalArgumentException("unknown prompt: " + key));
+    }
+
+    private static PromptTemplate template(String key, JsonNode node, Function<String, Optional<String>> files) {
         String path = node.path("text").asText("");
         if (path.isEmpty()) {
             throw new IllegalStateException("prompt " + key + " has no text file");
@@ -124,14 +128,17 @@ public final class PromptCatalog {
             }
             declared.add(value.asText());
         });
-        Set<String> used = new LinkedHashSet<>();
-        VALUE.matcher(text).results().forEach(match -> used.add(match.group(1)));
-        if (!used.equals(declared)) {
-            throw new IllegalStateException(
-                    "prompt " + key + " uses values " + used + " but the catalog declares " + declared);
-        }
         String version = node.hasNonNull("version") ? node.get("version").asText() : null;
-        return new Entry(version, text, declared);
+        int schema = node.path("schema").asInt(0);
+        if (version != null && schema < 1) {
+            throw new IllegalStateException("prompt " + key + " has a version but no answer schema");
+        }
+        PromptTemplate template = new PromptTemplate(key, version, schema, text);
+        if (!template.values().equals(declared)) {
+            throw new IllegalStateException(
+                    "prompt " + key + " uses values " + template.values() + " but the catalog declares " + declared);
+        }
+        return template;
     }
 
     private static String file(Function<String, Optional<String>> files, String path) {
@@ -150,7 +157,4 @@ public final class PromptCatalog {
     private static final class Bundled {
         private static final PromptCatalog CATALOG = load(PromptCatalog::classpath);
     }
-
-    /** @param version 판이 없는 조각(HINT)이면 {@code null} */
-    private record Entry(String version, String text, Set<String> values) {}
 }

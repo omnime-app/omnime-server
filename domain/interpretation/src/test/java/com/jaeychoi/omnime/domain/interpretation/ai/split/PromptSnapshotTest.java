@@ -15,6 +15,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
+
 /**
  * 모델에게 가는 지시문의 <b>완성된 글</b>이 스냅숏({@code prompt-snapshots/})과 한 글자도 다르지 않다. 스냅숏은 글을 Java 코드에서
  * {@code prompts/} 파일로 옮기기 전(2026-10-16)의 코드가 낸 글이다 — 옮기기가 글을 바꾸지 않았다는 증거이고, 조각 하나를 고쳐 다른
@@ -32,17 +34,19 @@ class PromptSnapshotTest {
 
     static Stream<Arguments> prompts() {
         return Stream.of(
-                prompt("router", () -> SplitPrompts.router(null)),
-                prompt("router-hint", () -> SplitPrompts.router(HINT)),
-                prompt("room-router-hint", () -> SplitPrompts.roomRouter(HINT)),
-                prompt("create", () -> SplitPrompts.create(SEOUL, 10, 500, 3, false, null)),
-                prompt("create-room-hint", () -> SplitPrompts.create(UTC, 7, 300, 5, true, HINT)),
-                prompt("modify", () -> SplitPrompts.modify(SEOUL, 3, false, null)),
-                prompt("modify-room-hint", () -> SplitPrompts.modify(UTC, 4, true, HINT)),
-                prompt("view", () -> SplitPrompts.view(SEOUL, null)),
-                prompt("view-hint", () -> SplitPrompts.view(UTC, HINT)),
-                prompt("analyze", () -> AnalyzePrompt.text(10, 3)),
-                prompt("analyze-other", () -> AnalyzePrompt.text(4, 2)));
+                prompt("router", () -> SplitPrompts.router(PromptCatalog.bundled(), null)),
+                prompt("router-hint", () -> SplitPrompts.router(PromptCatalog.bundled(), HINT)),
+                prompt("room-router-hint", () -> SplitPrompts.roomRouter(PromptCatalog.bundled(), HINT)),
+                prompt("create", () -> SplitPrompts.create(PromptCatalog.bundled(), SEOUL, 10, 500, 3, false, null)),
+                prompt(
+                        "create-room-hint",
+                        () -> SplitPrompts.create(PromptCatalog.bundled(), UTC, 7, 300, 5, true, HINT)),
+                prompt("modify", () -> SplitPrompts.modify(PromptCatalog.bundled(), SEOUL, 3, false, null)),
+                prompt("modify-room-hint", () -> SplitPrompts.modify(PromptCatalog.bundled(), UTC, 4, true, HINT)),
+                prompt("view", () -> SplitPrompts.view(PromptCatalog.bundled(), SEOUL, null)),
+                prompt("view-hint", () -> SplitPrompts.view(PromptCatalog.bundled(), UTC, HINT)),
+                prompt("analyze", () -> AnalyzePrompt.text(PromptCatalog.bundled(), 10, 3)),
+                prompt("analyze-other", () -> AnalyzePrompt.text(PromptCatalog.bundled(), 4, 2)));
     }
 
     @ParameterizedTest(name = "{0}")
