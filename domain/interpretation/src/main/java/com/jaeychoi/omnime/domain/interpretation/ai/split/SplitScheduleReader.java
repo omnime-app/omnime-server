@@ -659,7 +659,7 @@ public class SplitScheduleReader implements ScheduleReader {
      * 변경 지시문의 {@code course} → 지금 모양의 {@code courseChanges}. 곳마다 {@code at}·{@code place}를 {@code time}·
      * {@code location}으로 옮기고(새 여정의 코스와 같은 이름), 모르는 칸은 버린다 — 모델이 덧붙인 칸 하나로 해석 전체가 죽지 않게.
      */
-    private static ObjectNode courseChanges(JsonNode course) {
+    static ObjectNode courseChanges(JsonNode course) {
         ObjectNode changes = NODES.objectNode();
         ArrayNode add = changes.putArray("add");
         for (JsonNode stop : course.path("add")) {

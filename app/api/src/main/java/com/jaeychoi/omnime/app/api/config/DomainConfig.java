@@ -946,10 +946,15 @@ public class DomainConfig {
             @Value("${interpretation.max-events}") int maxEvents,
             @Value("${interpretation.max-steps}") int maxSteps,
             @Value("${interpretation.max-course-stops}") int maxCourseStops,
-            PromptRegistry promptRegistry) {
+            PromptRegistry promptRegistry,
+            ItineraryCourses itineraryCourses) {
         return new AnalyzeSchedule(
                 new ProposalAnalyzedSchedules(
-                        viewSchedule, categories, listScheduleSteps, new PlanScheduleStepLimit(plans)),
+                        viewSchedule,
+                        categories,
+                        listScheduleSteps,
+                        new PlanScheduleStepLimit(plans),
+                        itineraryCourses),
                 new ScheduleAnalysisReader(
                         new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()),
                         maxEvents,

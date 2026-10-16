@@ -9,6 +9,8 @@ import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzedSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzedScheduleLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopLine;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -37,6 +39,8 @@ final class ProposalAnalyzedSchedules implements AnalyzedScheduleLookup {
     private final ScheduleCategoryRepository categories;
     private final ListScheduleSteps listScheduleSteps;
     private final ScheduleStepLimit stepLimit;
+    /** 여정이면 지금 코스 — 분석이 있는 곳을 다시 내밀지 않게 모델에게 보여 준다. */
+    private final ItineraryCourses courses;
 
     @Override
     public Optional<AnalyzedSchedule> find(UUID userId, UUID scheduleId) {
@@ -68,7 +72,19 @@ final class ProposalAnalyzedSchedules implements AnalyzedScheduleLookup {
                 visible,
                 stepsWritable(viewed, ownerId) ? stepLimit.maxStepsFor(ownerId) - steps.size() : 0,
                 viewed.access().isOwner(),
-                !viewed.hidden().hides(HiddenField.LOCATION)));
+                !viewed.hidden().hides(HiddenField.LOCATION),
+                stopsOf(userId, scheduleId, kindOf(viewed, ownerId))));
+    }
+
+    /** 여정이면 코스의 곳 이름, 차례대로. 여정이 아니거나 코스를 고칠 수 없으면 비어 있다({@code null}) — 코스 제안을 내밀지 않는다. */
+    private List<String> stopsOf(UUID userId, UUID scheduleId, String kind) {
+        if (!CategoryType.ITINERARY.name().equals(kind)) {
+            return null;
+        }
+        return courses.courseOf(userId, scheduleId)
+                .map(course ->
+                        course.stops().stream().map(CourseStopLine::title).toList())
+                .orElse(null);
     }
 
     /**

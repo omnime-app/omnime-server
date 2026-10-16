@@ -102,7 +102,7 @@ class PromptCatalogTest {
 
         assertThat(bundled.version("router")).isEqualTo("router-2026-10-02");
         assertThat(bundled.version("room-router")).isEqualTo("room-2026-09-29");
-        assertThat(bundled.version("analyze")).isEqualTo("analyze-2026-09-28");
+        assertThat(bundled.version("analyze")).isEqualTo("analyze-2026-10-16");
         assertThat(bundled.text("hint", Map.of("hint", "x"))).contains("\"x\"");
     }
 }

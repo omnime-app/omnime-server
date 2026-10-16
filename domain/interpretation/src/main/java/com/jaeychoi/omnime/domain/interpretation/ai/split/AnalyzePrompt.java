@@ -1,6 +1,9 @@
 package com.jaeychoi.omnime.domain.interpretation.ai.split;
 
+import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 
@@ -18,13 +21,32 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
  */
 final class AnalyzePrompt {
 
+    /** 글 안의 종류 단락. {@code @kind TODO} 한 줄부터 다음 {@code @kind}나 {@code @end}까지. */
+    private static final Pattern SECTION = Pattern.compile("@kind (\\w+)\n(.*?)(?=@kind |@end\n)", Pattern.DOTALL);
+
     private AnalyzePrompt() {}
 
     /**
+     * 그 일정의 종류 단락만 남긴 글(2026-10-16 5-1). 공통 머리와 {@code @end} 뒤는 늘 남는다 — 판 하나에 다섯 종류가 들어 있어 "후보로
+     * 올리고 켜기 · 되돌리기"가 판 하나로 된다. 모르는 종류는 일정(PLAIN) 단락이다. 단락이 없는 판(예전 판)은 그대로다.
+     *
+     * @param kind 분석할 일정의 성격({@code PLAIN} · {@code TODO} · …)
      * @param maxSteps 더할 수 있는 하위 작업 수 — 남은 자리와 한 번에 나누는 상한 중 작은 것
      * @param maxSuggestions 한 번에 내미는 제안 수({@code interpretation.max-events})
      */
-    static String text(PromptCatalog prompts, int maxSteps, int maxSuggestions) {
-        return prompts.text("analyze", Map.of("maxSteps", maxSteps, "maxSuggestions", maxSuggestions));
+    static String text(PromptCatalog prompts, String kind, int maxSteps, int maxSuggestions) {
+        String text = prompts.text("analyze", Map.of("maxSteps", maxSteps, "maxSuggestions", maxSuggestions));
+        int first = text.indexOf("@kind ");
+        int end = text.indexOf("@end\n");
+        if (first < 0 || end < first) {
+            return text;
+        }
+        Map<String, String> sections = new HashMap<>();
+        Matcher matcher = SECTION.matcher(text.substring(first, end + "@end\n".length()));
+        while (matcher.find()) {
+            sections.put(matcher.group(1), matcher.group(2));
+        }
+        String section = sections.getOrDefault(kind == null ? "PLAIN" : kind, sections.getOrDefault("PLAIN", ""));
+        return text.substring(0, first) + section + text.substring(end + "@end\n".length());
     }
 }
