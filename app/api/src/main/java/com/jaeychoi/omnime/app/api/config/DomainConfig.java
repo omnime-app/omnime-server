@@ -262,6 +262,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptRegistry;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersions;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.JevRoute;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
@@ -665,7 +666,8 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ProposalChangePreview proposalChangePreview,
             TeamDuplicateLookup teamDuplicateLookup,
-            PromptRegistry promptRegistry) {
+            PromptRegistry promptRegistry,
+            JevRoute jevRoute) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
@@ -673,7 +675,7 @@ public class DomainConfig {
                 new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()), interpretationResponseCache);
         // 가르기 → 할 일별 지시문으로 나눠 읽는다.
         ScheduleReader reader = new SplitScheduleReader(
-                gateway, maxEvents, maxSteps, splitMaxDescription, maxCourseStops, promptRegistry);
+                gateway, maxEvents, maxSteps, splitMaxDescription, maxCourseStops, promptRegistry, jevRoute);
         return new ScheduleInterpretationService(
                 reader,
                 proposals,
@@ -1011,6 +1013,24 @@ public class DomainConfig {
                 new RoomBundleContextLookup(claimRoomBundles),
                 new IntegrationRoomNames(integrationRooms),
                 recommendProposalCategories);
+    }
+
+    /**
+     * AI 가르기 앞의 길 고르기(Jev, 2026-10-16). 하나뿐이고 확신이 서면 가르기를 건너뛰고, 방 묶음은 잡담이라 확신하면 끝낸다. 문턱은
+     * {@code interpretation.route}에 있고 근거는 그 자리에 적었다.
+     */
+    @Bean
+    JevRoute jevRoute(
+            DecisionGateway decisionGateway,
+            AiUsageLedger aiUsageLedger,
+            @Value("${interpretation.route.action-min}") double actionMin,
+            @Value("${interpretation.route.none-min}") double noneMin,
+            @Value("${interpretation.route.mixed-max}") double mixedMax,
+            @Value("${interpretation.route.earlier-min}") double earlierMin,
+            @Value("${interpretation.route.room-drop-below}") double roomDropBelow) {
+        return new JevRoute(
+                new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                new JevRoute.Thresholds(actionMin, noneMin, mixedMax, earlierMin, roomDropBelow));
     }
 
     /**
