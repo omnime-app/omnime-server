@@ -45,6 +45,7 @@ class ChooseRouteTest {
     private final List<DecisionRequest> decided = new ArrayList<>();
     private final Map<String, Decision.Answer> answers = new HashMap<>();
     private RuntimeException jevFailure;
+    private String createAnswer = CREATE_JSON;
 
     @Test
     void aSureSingleCreateSkipsTheRouter() {
@@ -60,6 +61,44 @@ class ChooseRouteTest {
         assertThat(((DecisionQuestion.Choice) request.questions().get("action")).options())
                 .containsOnlyKeys("VIEW", "CREATE", "MODIFY", "NONE");
         assertThat(request.questions()).doesNotContainKey("earlier");
+    }
+
+    /** 유형을 확신하면 그 유형의 짧은 추가 지시문으로 간다. 유형은 서버가 그 값으로 덮어쓴다(모델이 다르게 적어도). */
+    @Test
+    void aSureKindUsesItsOwnCreatePrompt() {
+        sure("CREATE", 0.95, 0.05);
+        answers.put("kind", new Decision.Answer("ANNIVERSARY", 0.9, null));
+        createAnswer =
+                """
+                {"items":[{"kind":"생일","confidence":0.9,"title":"엄마 생신","startAt":"2026-11-03","allDay":true,"recurrence":"YEARLY"}],"truncated":false}
+                """;
+
+        ScheduleReader.Reading reading = reader().read(input("엄마 생신 11월 3일"));
+
+        AiRequest create = asked.getFirst();
+        assertThat(create.systemPrompt())
+                .contains("its kind is always ANNIVERSARY")
+                .doesNotContain("ITINERARY");
+        assertThat(reading.promptVersion()).contains("create-anniversary-2026-10-16");
+        assertThat(reading.json()).contains("\"kind\":\"ANNIVERSARY\"").doesNotContain("생일\"");
+        assertThat(decided.getFirst().questions()).containsKeys("kind", "repeat");
+    }
+
+    /** 일정·할 일이 반복이라 하면 반복 규칙을 붙인다. 유형을 확신하지 못하면 지금 추가 지시문이다. */
+    @Test
+    void repeatsAddTheRepeatRulesAndAnUnsureKindKeepsTheFullPrompt() {
+        sure("CREATE", 0.95, 0.05);
+        answers.put("kind", new Decision.Answer("PLAIN", 0.9, null));
+        answers.put("repeat", new Decision.Answer(null, 0.9, 0.9));
+        ScheduleReader.Reading weekly = reader().read(input("매주 월요일 10시 팀 회의"));
+        assertThat(asked.getFirst().systemPrompt()).contains("Repeating: the input says it repeats");
+        assertThat(weekly.promptVersion()).contains("create-plain-2026-10-16+create-repeat-2026-10-16");
+
+        asked.clear();
+        answers.put("kind", new Decision.Answer("PLAIN", 0.5, null));
+        ScheduleReader.Reading unsure = reader().read(input("금요일 7시 회식"));
+        assertThat(asked.getFirst().systemPrompt()).contains("Pick kind by what the item IS");
+        assertThat(unsure.promptVersion()).contains("create-2026-10-02");
     }
 
     @Test
@@ -170,7 +209,7 @@ class ChooseRouteTest {
             asked.add(request);
             return switch (request.task()) {
                 case ROUTE -> new AiResponse(ROUTER_JSON, "router-model");
-                case CREATE -> new AiResponse(CREATE_JSON, "create-model");
+                case CREATE -> new AiResponse(createAnswer, "create-model");
                 case MODIFY -> new AiResponse("{\"changes\":[],\"truncated\":false}", "modify-model");
                 default -> throw new AssertionError("unexpected call to " + request.task());
             };
@@ -182,10 +221,12 @@ class ChooseRouteTest {
                         throw jevFailure;
                     }
                     Map<String, Decision.Answer> asked = new HashMap<>();
-                    request.questions().keySet().forEach(key -> asked.put(key, answers.get(key)));
+                    request.questions().keySet().stream()
+                            .filter(answers::containsKey)
+                            .forEach(key -> asked.put(key, answers.get(key)));
                     return new Decision(asked, "typesafe/jev-1.13-20260917", AiUsage.unreported());
                 },
-                new ChooseRoute.Thresholds(0.7, 0.9, 0.5, 0.7, 0.4));
+                new ChooseRoute.Thresholds(0.7, 0.9, 0.5, 0.7, 0.4, 0.7));
         return new SplitScheduleReader(gateway, 3, 10, 500, 30, PromptSource.bundled(), route);
     }
 

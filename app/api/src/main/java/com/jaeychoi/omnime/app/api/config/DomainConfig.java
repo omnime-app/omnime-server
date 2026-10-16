@@ -1027,10 +1027,11 @@ public class DomainConfig {
             @Value("${interpretation.route.none-min}") double noneMin,
             @Value("${interpretation.route.mixed-max}") double mixedMax,
             @Value("${interpretation.route.earlier-min}") double earlierMin,
-            @Value("${interpretation.route.room-drop-below}") double roomDropBelow) {
+            @Value("${interpretation.route.room-drop-below}") double roomDropBelow,
+            @Value("${interpretation.route.kind-min}") double kindMin) {
         return new ChooseRoute(
                 new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
-                new ChooseRoute.Thresholds(actionMin, noneMin, mixedMax, earlierMin, roomDropBelow));
+                new ChooseRoute.Thresholds(actionMin, noneMin, mixedMax, earlierMin, roomDropBelow, kindMin));
     }
 
     /**

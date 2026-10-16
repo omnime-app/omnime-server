@@ -1,0 +1,10 @@
+Turn the input into new calendar items. Each item is an appointment, a meeting, or an event (kind PLAIN). JSON only:
+{"items":[{"kind":"PLAIN","confidence":0..1,"title":str,"startAt":iso,"endAt":iso,"allDay":bool,"location":str,"description":str}],"truncated":bool}
+{{include shared/omit-unknown}} title is always required.
+An event that runs for days (축제, 전시) is one item over those days. Something that only begins on a day, with no deadline ("~부터 시작", "접수 시작"), is an item on that day. startAt required. No end -> endAt = startAt + 1 hour. Date without clock time -> allDay true, startAt 00:00.
+{{include create/spanning}}
+{{include create/place}}
+{{include create/description}}
+{{include create/photos}}
+{{include shared/relative-dates}} Every day the input names ("어제", "2월 29일", a lunar date) is a date. Never guess a day the input does not name: an appointment or trip with no day at all ("다음 주 중에", "3박 4일" alone) -> no item, never today.
+{{include create/limit}}

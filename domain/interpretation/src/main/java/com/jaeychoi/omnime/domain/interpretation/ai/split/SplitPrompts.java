@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
@@ -106,6 +107,36 @@ final class SplitPrompts {
         values.put("maxDescription", maxDescription);
         values.put("maxItems", maxItems);
         return prompts.text("create", values) + (room ? prompts.text("room-create") : "") + hintSection(prompts, hint);
+    }
+
+    /**
+     * 유형 전용 추가 지시문(4단계). 일정·할 일은 반복이라 했으면 반복 규칙을 덧붙인다 — 챌린지·기념일은 제 지시문에 반복이 있다. 방 묶음은
+     * 이 길로 오지 않는다(언제나 AI 가르기).
+     */
+    static String createFor(
+            PromptCatalog prompts,
+            String kind,
+            boolean repeats,
+            ZonedDateTime reference,
+            int maxSteps,
+            int maxDescription,
+            int maxItems,
+            String hint) {
+        Map<String, Object> values = dates(reference);
+        values.put("maxSteps", maxSteps);
+        values.put("maxDescription", maxDescription);
+        values.put("maxItems", maxItems);
+        return prompts.text(createKey(kind), values)
+                + (repeats && repeatable(kind) ? prompts.text("create-repeat") : "")
+                + hintSection(prompts, hint);
+    }
+
+    static String createKey(String kind) {
+        return "create-" + kind.toLowerCase(Locale.ROOT);
+    }
+
+    static boolean repeatable(String kind) {
+        return "PLAIN".equals(kind) || "TODO".equals(kind);
     }
 
     static String modify(PromptCatalog prompts, ZonedDateTime reference, int maxChanges, boolean room, String hint) {

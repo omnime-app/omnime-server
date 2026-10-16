@@ -254,7 +254,13 @@ public class SplitScheduleReader implements ScheduleReader {
                 .toList();
         List<Integer> refs =
                 decided.get().ref() == null ? List.of() : List.of(decided.get().ref());
-        return Optional.of(List.of(new Piece(decided.get().job(), said.allWords(), all, refs)));
+        return Optional.of(List.of(new Piece(
+                decided.get().job(),
+                said.allWords(),
+                all,
+                refs,
+                decided.get().kind(),
+                decided.get().repeats())));
     }
 
     /**
@@ -312,15 +318,33 @@ public class SplitScheduleReader implements ScheduleReader {
         boolean room = said.inRoom();
         String input = reference(lines) + thread(room, lines, calls.previous()) + "INPUT\n"
                 + said.pieceLine(piece, lines, photos.size());
-        JsonNode answer = calls.ask(
-                AiTask.CREATE,
-                SplitPrompts.create(
-                        calls.prompts, latest(lines), maxSteps, maxDescription, maxEvents, room, calls.hint()),
-                input,
-                photos,
-                calls.prompts.version("create"));
+        // 유형을 확신한 조각은 그 유형의 짧은 지시문으로(4단계). 방 묶음 · AI 가르기의 조각 · 사진만은 유형을 몰라 지금 지시문이다.
+        boolean byKind = piece.kind() != null && !room;
+        String system = byKind
+                ? SplitPrompts.createFor(
+                        calls.prompts,
+                        piece.kind(),
+                        piece.repeats(),
+                        latest(lines),
+                        maxSteps,
+                        maxDescription,
+                        maxEvents,
+                        calls.hint())
+                : SplitPrompts.create(
+                        calls.prompts, latest(lines), maxSteps, maxDescription, maxEvents, room, calls.hint());
+        String version = byKind
+                ? calls.prompts.version(SplitPrompts.createKey(piece.kind()))
+                        + (piece.repeats() && SplitPrompts.repeatable(piece.kind())
+                                ? "+" + calls.prompts.version("create-repeat")
+                                : "")
+                : calls.prompts.version("create");
+        JsonNode answer = calls.ask(AiTask.CREATE, system, input, photos, version);
         List<JsonNode> events = new ArrayList<>();
         for (JsonNode item : answer.path("items")) {
+            // 유형 전용 지시문의 유형은 이미 정해졌다 — 모델이 적은 값("생일" 등)을 믿지 않는다(시험에서 기념일 넷이 "생일"을 적었다).
+            if (byKind && item instanceof ObjectNode written) {
+                written.put("kind", piece.kind());
+            }
             events.add(createEvent(item, maxCourseStops));
         }
         return new PieceAnswer(events, answer.path("truncated").asBoolean(false), null, calls);
@@ -729,7 +753,17 @@ public class SplitScheduleReader implements ScheduleReader {
      * @param messages 이 조각이 쓴 말의 번호({@code m1}…). 가르기가 말해 주지 않았거나 모르는 번호뿐이면 비어 있고, 그때는 말 전부다
      * @param refs 가르기가 댄 앞 턴의 번호. 변경 지시문에 알려 줄 뿐이다 — 무엇을 가리키는지는 변경 지시문이 정한다
      */
-    private record Piece(String job, String text, List<String> messages, List<Integer> refs) {
+    /**
+     * @param kind 길 고르기가 확신한 추가할 것의 유형 — 있으면 유형 전용 추가 지시문으로 간다. AI 가르기가 낸 조각은 비어 있다
+     * @param repeats 반복한다고 말했나(유형 전용 지시문에 반복 규칙)
+     */
+    private record Piece(
+            String job, String text, List<String> messages, List<Integer> refs, String kind, boolean repeats) {
+
+        Piece(String job, String text, List<String> messages, List<Integer> refs) {
+            this(job, text, messages, refs, null, false);
+        }
+
         static Piece photosOnly(Line photoLine) {
             return new Piece("CREATE", "", List.of(photoLine.id()), List.of());
         }
