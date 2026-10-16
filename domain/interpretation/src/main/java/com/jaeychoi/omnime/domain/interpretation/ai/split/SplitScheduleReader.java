@@ -95,8 +95,8 @@ public class SplitScheduleReader implements ScheduleReader {
     private final int maxCourseStops;
     /** 지금 켜진 지시문 판. */
     private final PromptSource prompts;
-    /** AI 가르기 앞의 길 고르기(Jev). 없으면 언제나 AI가 가른다. */
-    private final JevRoute jevRoute;
+    /** AI 가르기 앞의 길 고르기(보기 고르기 모델). 없으면 언제나 AI가 가른다. */
+    private final ChooseRoute chooseRoute;
 
     public SplitScheduleReader(
             AiGateway aiGateway,
@@ -105,14 +105,14 @@ public class SplitScheduleReader implements ScheduleReader {
             int maxDescription,
             int maxCourseStops,
             PromptSource prompts,
-            JevRoute jevRoute) {
+            ChooseRoute chooseRoute) {
         this.aiGateway = aiGateway;
         this.maxEvents = maxEvents;
         this.maxSteps = maxSteps;
         this.maxDescription = maxDescription;
         this.maxCourseStops = maxCourseStops;
         this.prompts = prompts;
-        this.jevRoute = jevRoute;
+        this.chooseRoute = chooseRoute;
     }
 
     /** 실린 지시문 그대로 — DB를 모르는 자리(시험). */
@@ -224,27 +224,28 @@ public class SplitScheduleReader implements ScheduleReader {
     }
 
     /**
-     * Jev가 고른 길. 고르지 못했으면 비어 있다 — AI가 가른다. 다시 보내며 덧붙인 말(HINT)이 있으면 묻지 않는다: 사용자가 지난 읽기를
+     * 보기 고르기 모델이 고른 길. 고르지 못했으면 비어 있다 — AI가 가른다. 다시 보내며 덧붙인 말(HINT)이 있으면 묻지 않는다: 사용자가 지난 읽기를
      * 고쳐 달라는 것이라 가르기부터 AI가 다시 본다.
      */
     private Optional<List<Piece>> decidedRoute(Calls calls, Said said, boolean room) {
-        if (jevRoute == null || (calls.hint() != null && !calls.hint().isBlank())) {
+        if (chooseRoute == null || (calls.hint() != null && !calls.hint().isBlank())) {
             return Optional.empty();
         }
         AiCaller caller = new AiCaller(calls.input.userId(), "", calls.input.automatic());
         if (room) {
-            if (jevRoute.roomIsSmallTalk(calls.prompts, said.inputLines(0), caller)) {
+            if (chooseRoute.roomIsSmallTalk(calls.prompts, said.inputLines(0), caller)) {
                 calls.also(calls.prompts.version("route-relevant"));
                 return Optional.of(List.of());
             }
             return Optional.empty();
         }
-        Optional<JevRoute.Decided> decided = jevRoute.decide(calls.prompts, said.allWords(), calls.earlier(), caller);
+        Optional<ChooseRoute.Decided> decided =
+                chooseRoute.decide(calls.prompts, said.allWords(), calls.earlier(), caller);
         if (decided.isEmpty()) {
             return Optional.empty();
         }
         calls.decided(decided.get().model(), decided.get().versions());
-        if (JevRoute.NONE.equals(decided.get().job())) {
+        if (ChooseRoute.NONE.equals(decided.get().job())) {
             return Optional.of(List.of());
         }
         List<String> all = said.lines().stream()
@@ -877,7 +878,7 @@ public class SplitScheduleReader implements ScheduleReader {
             versions.add(version);
         }
 
-        /** 길을 고른 Jev 호출의 모델과 질문 판. */
+        /** 길을 고른 보기 고르기 호출의 모델과 질문 판. */
         private void decided(String model, List<String> versionsAsked) {
             models.add(model);
             versions.addAll(versionsAsked);

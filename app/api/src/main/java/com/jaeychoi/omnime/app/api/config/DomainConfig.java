@@ -262,7 +262,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptRegistry;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersions;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
-import com.jaeychoi.omnime.domain.interpretation.ai.split.JevRoute;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.ChooseRoute;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
@@ -667,7 +667,7 @@ public class DomainConfig {
             ProposalChangePreview proposalChangePreview,
             TeamDuplicateLookup teamDuplicateLookup,
             PromptRegistry promptRegistry,
-            JevRoute jevRoute) {
+            ChooseRoute chooseRoute) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
@@ -675,7 +675,7 @@ public class DomainConfig {
                 new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()), interpretationResponseCache);
         // 가르기 → 할 일별 지시문으로 나눠 읽는다.
         ScheduleReader reader = new SplitScheduleReader(
-                gateway, maxEvents, maxSteps, splitMaxDescription, maxCourseStops, promptRegistry, jevRoute);
+                gateway, maxEvents, maxSteps, splitMaxDescription, maxCourseStops, promptRegistry, chooseRoute);
         return new ScheduleInterpretationService(
                 reader,
                 proposals,
@@ -1016,11 +1016,11 @@ public class DomainConfig {
     }
 
     /**
-     * AI 가르기 앞의 길 고르기(Jev, 2026-10-16). 하나뿐이고 확신이 서면 가르기를 건너뛰고, 방 묶음은 잡담이라 확신하면 끝낸다. 문턱은
+     * AI 가르기 앞의 길 고르기(보기 고르기 모델, 2026-10-16). 하나뿐이고 확신이 서면 가르기를 건너뛰고, 방 묶음은 잡담이라 확신하면 끝낸다. 문턱은
      * {@code interpretation.route}에 있고 근거는 그 자리에 적었다.
      */
     @Bean
-    JevRoute jevRoute(
+    ChooseRoute chooseRoute(
             DecisionGateway decisionGateway,
             AiUsageLedger aiUsageLedger,
             @Value("${interpretation.route.action-min}") double actionMin,
@@ -1028,13 +1028,13 @@ public class DomainConfig {
             @Value("${interpretation.route.mixed-max}") double mixedMax,
             @Value("${interpretation.route.earlier-min}") double earlierMin,
             @Value("${interpretation.route.room-drop-below}") double roomDropBelow) {
-        return new JevRoute(
+        return new ChooseRoute(
                 new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
-                new JevRoute.Thresholds(actionMin, noneMin, mixedMax, earlierMin, roomDropBelow));
+                new ChooseRoute.Thresholds(actionMin, noneMin, mixedMax, earlierMin, roomDropBelow));
     }
 
     /**
-     * 새 일정 제안의 사용자 종류 추천 — 제안이 만들어질 때 Jev에게 한 번 묻고 적어 둔다(2026-10-16). 장부는 해석과 같은 곳이다.
+     * 새 일정 제안의 사용자 종류 추천 — 제안이 만들어질 때 보기 고르기 모델에게 한 번 묻고 적어 둔다(2026-10-16). 장부는 해석과 같은 곳이다.
      */
     @Bean
     RecommendProposalCategories recommendProposalCategories(
@@ -1044,7 +1044,7 @@ public class DomainConfig {
             PromptRegistry promptRegistry,
             RecommendedCategories recommendedCategories,
             @Value("${interpretation.category-recommendation.min-confidence}") double minConfidence) {
-        return new JevProposalCategories(
+        return new DecidedProposalCategories(
                 scheduleCategories,
                 new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
                 promptRegistry,

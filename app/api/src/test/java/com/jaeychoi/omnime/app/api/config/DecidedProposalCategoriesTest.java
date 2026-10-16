@@ -32,7 +32,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.category.InMemoryRecom
  * 새 일정 제안의 종류 추천(2026-10-16) — 하나뿐이면 묻지 않고, 둘 이상이면 Jev가 고르고, 확신이 낮거나 "맞는 것 없음"이면 비운다.
  * 한 번 적은 것은 다시 적지 않는다.
  */
-class JevProposalCategoriesTest {
+class DecidedProposalCategoriesTest {
 
     private static final UUID USER_ID = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-10-16T12:00:00Z");
@@ -44,8 +44,8 @@ class JevProposalCategoriesTest {
     private double confidence = 0.9;
     private RuntimeException failure;
 
-    private JevProposalCategories recommender() {
-        return new JevProposalCategories(
+    private DecidedProposalCategories recommender() {
+        return new DecidedProposalCategories(
                 categories,
                 request -> {
                     asked.add(request);

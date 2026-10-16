@@ -28,7 +28,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsage;
  * AI 가르기 앞의 길 고르기(2026-10-16). 하나뿐이고 확신이 서면 가르기 없이 그 지시문으로, 그 밖은 지금처럼 가르기로. "할 일 없음"은 더 높은
  * 확신에서만 믿고, 방 묶음은 잡담이라 확신할 때만 끝낸다. Jev가 실패하면 가르기로 간다.
  */
-class JevRouteTest {
+class ChooseRouteTest {
 
     private static final UUID USER_ID = UUID.randomUUID();
     private static final ZonedDateTime NOW = ZonedDateTime.of(2026, 9, 28, 10, 0, 0, 0, ZoneId.of("Asia/Seoul"));
@@ -175,7 +175,7 @@ class JevRouteTest {
                 default -> throw new AssertionError("unexpected call to " + request.task());
             };
         };
-        JevRoute route = new JevRoute(
+        ChooseRoute route = new ChooseRoute(
                 request -> {
                     decided.add(request);
                     if (jevFailure != null) {
@@ -185,7 +185,7 @@ class JevRouteTest {
                     request.questions().keySet().forEach(key -> asked.put(key, answers.get(key)));
                     return new Decision(asked, "typesafe/jev-1.13-20260917", AiUsage.unreported());
                 },
-                new JevRoute.Thresholds(0.7, 0.9, 0.5, 0.7, 0.4));
+                new ChooseRoute.Thresholds(0.7, 0.9, 0.5, 0.7, 0.4));
         return new SplitScheduleReader(gateway, 3, 10, 500, 30, PromptSource.bundled(), route);
     }
 

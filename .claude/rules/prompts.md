@@ -6,7 +6,7 @@ paths:
   - "domain/interpretation/src/test/resources/prompt-snapshots/**"
   - "infrastructure/persistence/src/main/java/**/interpretation/prompt/**"
   - "app/api/src/main/java/**/AdminAiPromptController.java"
-  - "app/api/src/main/java/**/JevProposalCategories.java"
+  - "app/api/src/main/java/**/DecidedProposalCategories.java"
   - "domain/interpretation/src/main/java/**/ai/decision/**"
 ---
 

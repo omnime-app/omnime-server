@@ -27,21 +27,21 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 새 일정 제안을 사용자의 어느 종류에 미리 골라 둘지 Jev에게 묻고 적어 둔다(2026-10-16 결정 — 예전 규칙은 18/60, Jev는 57/60).
+ * 새 일정 제안을 사용자의 어느 종류에 미리 골라 둘지 보기 고르기 모델({@code DecisionGateway}, 지금은 Jev)에게 묻고 적어 둔다(2026-10-16 결정 — 예전 규칙은 18/60, Jev는 57/60).
  * {@code domain:interpretation}과 {@code domain:category}를 함께 아는 곳은 {@code app:api}뿐이라 여기 둔다.
  *
  * <ul>
  *   <li>그 유형의 종류가 없으면 적지 않는다 — 고를 것이 없다
  *   <li>하나뿐이면 묻지 않고 그것(확신 1)
- *   <li>둘 이상이면 Jev가 그 종류들과 "맞는 것 없음" 중에서 고른다. 확신이 {@code minConfidence} 아래거나 "맞는 것 없음"이면 비워 둔다
+ *   <li>둘 이상이면 모델이 그 종류들과 "맞는 것 없음" 중에서 고른다. 확신이 {@code minConfidence} 아래거나 "맞는 것 없음"이면 비워 둔다
  *       — 빗나간 추천은 없는 추천보다 나쁘다
  * </ul>
  *
- * <p>Jev를 부르지 못하면 그 제안은 적지 않는다(추천 없음). 해석은 그대로 끝난다.
+ * <p>모델을 부르지 못하면 그 제안은 적지 않는다(추천 없음). 해석은 그대로 끝난다.
  */
 @Slf4j
 @RequiredArgsConstructor
-final class JevProposalCategories implements RecommendProposalCategories {
+final class DecidedProposalCategories implements RecommendProposalCategories {
 
     static final String NONE = "NONE";
     private static final String QUESTION = "category";

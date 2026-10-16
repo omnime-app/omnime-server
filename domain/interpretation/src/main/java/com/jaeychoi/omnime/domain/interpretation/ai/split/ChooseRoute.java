@@ -18,9 +18,9 @@ import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * AI 가르기 앞의 길 고르기(2026-10-16 해석 파이프라인 재구조화 3단계). Jev(보기 고르기 모델)가 한 번에 묻는다 — 할 일(보기·추가·변경·없음),
+ * AI 가르기 앞의 길 고르기(2026-10-16 해석 파이프라인 재구조화 3단계). 보기 고르기 모델({@link DecisionGateway}, 지금은 Jev)에게 한 번에 묻는다 — 할 일(보기·추가·변경·없음),
  * 섞였나, 앞 대화의 몇 번인가. <b>하나뿐이고 확신이 서면 AI 가르기를 건너뛰고</b> 말 전부를 한 조각으로 그 할 일에 보낸다. 그 밖(섞임·확신
- * 낮음·실패)은 지금처럼 AI 가르기로 간다 — Jev는 글을 만들지 못해 조각을 자를 수 없다.
+ * 낮음·실패)은 지금처럼 AI 가르기로 간다 — 보기 고르기 모델은 글을 만들지 못해 조각을 자를 수 없다.
  *
  * <p>시험(125문장): 확신 0.7 이상·섞이지 않음이면 100개(80%)가 건너뛰고 그중 틀린 것 1개("보고서 다 끝냈어" → 변경, 변경 지시문이
  * "바꿀 것 없음"을 내서 결과는 같음). "할 일 없음"은 확신이 아주 높을 때만 믿는다 — 틀린 "없음"은 일정을 잃는다.
@@ -29,7 +29,7 @@ import lombok.extern.slf4j.Slf4j;
  * 20묶음: 잡담 0.29 이하, 일정 0.68 이상.
  */
 @Slf4j
-public class JevRoute {
+public class ChooseRoute {
 
     static final String VIEW = "VIEW";
     static final String CREATE = "CREATE";
@@ -41,7 +41,7 @@ public class JevRoute {
     private final DecisionGateway decisions;
     private final Thresholds thresholds;
 
-    public JevRoute(DecisionGateway decisions, Thresholds thresholds) {
+    public ChooseRoute(DecisionGateway decisions, Thresholds thresholds) {
         this.decisions = decisions;
         this.thresholds = thresholds;
     }
@@ -75,7 +75,7 @@ public class JevRoute {
         try {
             return decided(prompts, input, earlier, caller);
         } catch (RuntimeException failed) {
-            log.warn("jev route skipped, falling back to the router: {}", failed.toString());
+            log.warn("route decision skipped, falling back to the router: {}", failed.toString());
             return Optional.empty();
         }
     }
@@ -94,7 +94,7 @@ public class JevRoute {
             double yes = decision.answer("relevant").orElseThrow().yes();
             return yes < thresholds.roomDropBelow();
         } catch (RuntimeException failed) {
-            log.warn("jev room relevance skipped: {}", failed.toString());
+            log.warn("room relevance decision skipped: {}", failed.toString());
             return false;
         }
     }
