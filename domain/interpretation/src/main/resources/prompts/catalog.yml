@@ -30,6 +30,38 @@ prompts:
     schema: 1
     text: modify.txt
     values: [maxChanges, tomorrow, plus2, offset]
+  # 유형 전용 추가 지시문(2026-10-16 재구조화 4단계). 길 고르기가 유형을 확신할 때만 쓰고, 유형은 서버가 그 값으로 덮어쓴다.
+  # 공통 줄은 create/의 조각. 시험 엣지 43건 두 번 41/43 — 지금 create와 같음(m2b-*), 입력 1,372 → 302~591토큰.
+  create-plain:
+    version: create-plain-2026-10-16
+    schema: 1
+    text: create/plain.txt
+    values: [maxDescription, maxItems]
+  create-todo:
+    version: create-todo-2026-10-16
+    schema: 1
+    text: create/todo.txt
+    values: [maxSteps, maxDescription, maxItems, fri, tomorrow, nextMon, offset]
+  create-challenge:
+    version: create-challenge-2026-10-16
+    schema: 1
+    text: create/challenge.txt
+    values: [maxDescription, maxItems]
+  create-anniversary:
+    version: create-anniversary-2026-10-16
+    schema: 1
+    text: create/anniversary.txt
+    values: [maxDescription, maxItems]
+  create-itinerary:
+    version: create-itinerary-2026-10-16
+    schema: 1
+    text: create/itinerary.txt
+    values: [maxDescription, maxItems, sat, sun, nextMon, offset]
+  # 일정·할 일에서 길 고르기가 "반복"이라 할 때 덧붙인다.
+  create-repeat:
+    version: create-repeat-2026-10-16
+    schema: 1
+    text: create/repeat.txt
   view:
     version: view-2026-09-28
     schema: 1
@@ -60,6 +92,15 @@ prompts:
     version: route-earlier-2026-10-16
     schema: 1
     text: decide/route-earlier.txt
+  # 추가일 때 유형과 반복을 함께 묻는다 — 유형을 확신하면 유형 전용 추가 지시문으로. 시험 엣지 45건(kind2-*), 반복 56건(repeat-*).
+  route-kind:
+    version: route-kind-2026-10-16
+    schema: 1
+    text: decide/route-kind.txt
+  route-repeat:
+    version: route-repeat-2026-10-16
+    schema: 1
+    text: decide/route-repeat.txt
   # 메신저 방 묶음: 일정 얘기가 아니면 AI 가르기 없이 끝낸다. 시험 20묶음(room-relevant-*).
   route-relevant:
     version: route-relevant-2026-10-16

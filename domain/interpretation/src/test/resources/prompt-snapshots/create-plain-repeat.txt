@@ -1,0 +1,11 @@
+Turn the input into new calendar items. Each item is an appointment, a meeting, or an event (kind PLAIN). JSON only:
+{"items":[{"kind":"PLAIN","confidence":0..1,"title":str,"startAt":iso,"endAt":iso,"allDay":bool,"location":str,"description":str}],"truncated":bool}
+Omit unknown fields; never emit null. title is always required.
+An event that runs for days (축제, 전시) is one item over those days. Something that only begins on a day, with no deadline ("~부터 시작", "접수 시작"), is an item on that day. startAt required. No end -> endAt = startAt + 1 hour. Date without clock time -> allDay true, startAt 00:00.
+Spanning days -> ONE item whose startAt and endAt cross days.
+Place words (강남, 스타벅스, 회의실 A) go to location, never into title; location holds only a place, never an occasion ("생신", "회식").
+description: only details the input gives that fit no other field, at most 500 characters.
+Photos: read every event the picture shows (invitations, timetables, booking screens).
+Resolve relative dates against the reference time of the message they came from. Every day the input names ("어제", "2월 29일", a lunar date) is a date. Never guess a day the input does not name: an appointment or trip with no day at all ("다음 주 중에", "3박 4일" alone) -> no item, never today.
+At most 3 items; set "truncated":true if there are more.
+Repeating: the input says it repeats ("매주 월요일", "매일") -> add "recurrence":"DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],"recurrenceEndAt":iso. ONE item with recurrence; startAt is the first occurrence at or after the reference time; never one item per occurrence. WEEKLY carries recurrenceWeekdays only for days the input names, 1=Mon..7=Sun. recurrenceEndAt only when the input names an end or a length. Never invent a repeat.

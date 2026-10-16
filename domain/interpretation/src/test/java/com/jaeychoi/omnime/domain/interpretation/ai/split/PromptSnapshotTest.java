@@ -30,6 +30,9 @@ class PromptSnapshotTest {
 
     private static final ZonedDateTime SEOUL = ZonedDateTime.of(2026, 9, 28, 9, 0, 0, 0, ZoneId.of("Asia/Seoul"));
     private static final ZonedDateTime UTC = ZonedDateTime.of(2026, 10, 1, 23, 30, 0, 0, ZoneOffset.UTC);
+    /** 유형 전용 추가 지시문을 잰 기준 시각(2026-10-16 시험, 엣지 50건과 같다). 스냅숏이 곧 잰 글이다. */
+    private static final ZonedDateTime MEASURED = ZonedDateTime.of(2026, 10, 2, 10, 0, 0, 0, ZoneId.of("Asia/Seoul"));
+
     private static final String HINT = "내일 말고 \"모레\"야 {maxSteps} %d";
 
     static Stream<Arguments> prompts() {
@@ -46,7 +49,17 @@ class PromptSnapshotTest {
                 prompt("view", () -> SplitPrompts.view(PromptCatalog.bundled(), SEOUL, null)),
                 prompt("view-hint", () -> SplitPrompts.view(PromptCatalog.bundled(), UTC, HINT)),
                 prompt("analyze", () -> AnalyzePrompt.text(PromptCatalog.bundled(), 10, 3)),
-                prompt("analyze-other", () -> AnalyzePrompt.text(PromptCatalog.bundled(), 4, 2)));
+                prompt("analyze-other", () -> AnalyzePrompt.text(PromptCatalog.bundled(), 4, 2)),
+                prompt("create-plain", () -> createFor("PLAIN", false)),
+                prompt("create-plain-repeat", () -> createFor("PLAIN", true)),
+                prompt("create-todo", () -> createFor("TODO", false)),
+                prompt("create-challenge", () -> createFor("CHALLENGE", false)),
+                prompt("create-anniversary", () -> createFor("ANNIVERSARY", false)),
+                prompt("create-itinerary", () -> createFor("ITINERARY", false)));
+    }
+
+    private static String createFor(String kind, boolean repeats) {
+        return SplitPrompts.createFor(PromptCatalog.bundled(), kind, repeats, MEASURED, 10, 500, 3, null);
     }
 
     @ParameterizedTest(name = "{0}")

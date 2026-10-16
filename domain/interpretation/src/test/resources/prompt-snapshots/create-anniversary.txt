@@ -1,0 +1,7 @@
+Turn the input into new calendar items. Each item is a date that comes back every year, such as a birthday or a wedding anniversary; its kind is always ANNIVERSARY. JSON only:
+{"items":[{"kind":"ANNIVERSARY","confidence":0..1,"title":str,"startAt":iso,"allDay":true,"recurrence":"YEARLY","sinceYear":int,"description":str}],"truncated":bool}
+Omit unknown fields; never emit null. title is always required.
+allDay, YEARLY. startAt is its next date (2월 29일 -> the next leap year). sinceYear only when the input gives that year or it follows ("10주년" -> 10 years back), never the current year. Lunar ("음력"): never convert; startAt takes the month and day as written, and description says "음력 M월 D일".
+description: only details the input gives that fit no other field, at most 500 characters.
+Resolve relative dates against the reference time of the message they came from. Every day the input names ("어제", "2월 29일", a lunar date) is a date. Never guess a day the input does not name: an appointment or trip with no day at all ("다음 주 중에", "3박 4일" alone) -> no item, never today.
+At most 3 items; set "truncated":true if there are more.
