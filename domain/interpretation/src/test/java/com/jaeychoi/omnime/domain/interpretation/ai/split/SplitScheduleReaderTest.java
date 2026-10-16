@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageEntry;
@@ -229,7 +230,7 @@ class SplitScheduleReaderTest {
     /** 추가 지시문의 예시는 코스 날짜를 다른 예시처럼 기준 시각에서 계산해 넣는다 — 2026-09-28(월) 주의 토·일. */
     @Test
     void theCreatePromptShowsStopDatesComputedFromTheReference() {
-        String prompt = SplitPrompts.create(NOW, 10, 500, 3, false, null);
+        String prompt = SplitPrompts.create(PromptCatalog.bundled(), NOW, 10, 500, 3, false, null);
 
         assertThat(prompt)
                 .contains("\"day\":\"YYYY-MM-DD\"")
@@ -309,7 +310,7 @@ class SplitScheduleReaderTest {
         assertThat(create.text())
                 .contains("THREAD\nC 09:05 \"주말에 뭐 하세요\"\nm1 A 09:10 \"다음 주 목요일 저녁 회식 어때\"\n")
                 .endsWith("m3 A 09:12 \"ㅇㅋ 금요일 7시 강남\"\nINPUT\nm1+m2+m3 \"금요일 7시 강남 회식\"");
-        assertThat(reading.promptVersion()).contains(SplitPrompts.ROOM_VERSION);
+        assertThat(reading.promptVersion()).contains(PromptCatalog.bundled().version("room-router"));
     }
 
     /**
@@ -351,7 +352,7 @@ class SplitScheduleReaderTest {
 
         assertThat(asked.getFirst().systemPrompt()).doesNotContain("Group chat mode");
         assertThat(asked.getFirst().text()).doesNotContain("PREVIOUS").endsWith("m1 \"고마워\"");
-        assertThat(reading.promptVersion()).isEqualTo(SplitPrompts.ROUTER_VERSION);
+        assertThat(reading.promptVersion()).isEqualTo(PromptCatalog.bundled().version("router"));
     }
 
     /** 사진만 온 요청은 가르기를 건너뛴다. 사진을 두 번 보내지 않으려고. */
@@ -404,12 +405,15 @@ class SplitScheduleReaderTest {
                 .contains("\"다음 주 월요일에 뭐해?\" -> {\"from\":\"2026-10-05\",\"to\":\"2026-10-06\"}")
                 .contains("{\"from\":\"2026-09-28\",\"to\":\"2026-10-05\",\"kinds\":[\"TODO\"],\"status\":\"OPEN\"}")
                 .doesNotContain("<next Mon>", "<this Mon>", "<next Tue>");
-        assertThat(view.caller()).contains(new AiCaller(USER_ID, SplitPrompts.VIEW_VERSION, false));
+        assertThat(view.caller())
+                .contains(new AiCaller(USER_ID, PromptCatalog.bundled().version("view"), false));
         JsonNode root = JSON.readTree(reading.json());
         assertThat(root.path("events")).isEmpty();
         assertThat(root.path("view").path("kinds").get(0).asText()).isEqualTo("TODO");
         assertThat(root.path("view").path("status").asText()).isEqualTo("OPEN");
-        assertThat(reading.promptVersion()).isEqualTo(SplitPrompts.ROUTER_VERSION + "+" + SplitPrompts.VIEW_VERSION);
+        assertThat(reading.promptVersion())
+                .isEqualTo(PromptCatalog.bundled().version("router") + "+"
+                        + PromptCatalog.bundled().version("view"));
     }
 
     /** 보기와 변경을 섞어 말하면 둘 다 읽는다 — 변경은 {@code events}로, 보기는 {@code view}로. */
@@ -494,8 +498,8 @@ class SplitScheduleReaderTest {
         assertThat(ledger)
                 .extracting(AiUsageEntry::caller)
                 .containsExactly(
-                        new AiCaller(USER_ID, SplitPrompts.ROUTER_VERSION, false),
-                        new AiCaller(USER_ID, SplitPrompts.VIEW_VERSION, false));
+                        new AiCaller(USER_ID, PromptCatalog.bundled().version("router"), false),
+                        new AiCaller(USER_ID, PromptCatalog.bundled().version("view"), false));
         assertThat(ledger).extracting(AiUsageEntry::model).containsExactly("route-model", "view-model");
     }
 
@@ -611,12 +615,12 @@ class SplitScheduleReaderTest {
     /** 변경 지시문이 코스 고치기를 안다 — 조치 이름·곳 모양·몇째 날·여행 이름만 target에 두는 규칙과 예시. 가르기도 MODIFY로 보낸다. */
     @Test
     void thePromptsKnowCourseEdits() {
-        assertThat(SplitPrompts.modify(NOW, 3, false, null))
+        assertThat(SplitPrompts.modify(PromptCatalog.bundled(), NOW, 3, false, null))
                 .contains("UPDATE|CANCEL|STEPS|COURSE")
                 .contains("stop = {\"day\":\"YYYY-MM-DD\"|int")
                 .contains("target.query = the trip's name only")
                 .contains("\"action\":\"COURSE\"");
-        assertThat(SplitPrompts.router(null)).contains("stops of an existing trip");
+        assertThat(SplitPrompts.router(PromptCatalog.bundled(), null)).contains("stops of an existing trip");
     }
 
     /**
@@ -638,8 +642,8 @@ class SplitScheduleReaderTest {
                                 "치과 · 2026-09-29 15:00-16:00 · pending")))))
                 .block();
 
-        assertThat(SplitPrompts.router(null)).contains(routerExample + "m1 \"3시에\"");
-        assertThat(SplitPrompts.modify(NOW, 3, false, null))
+        assertThat(SplitPrompts.router(PromptCatalog.bundled(), null)).contains(routerExample + "m1 \"3시에\"");
+        assertThat(SplitPrompts.modify(PromptCatalog.bundled(), NOW, 3, false, null))
                 .contains(modifyExample + "\"아니 4시로\" -> ")
                 .contains("(a stated clock time -> that hour, not the whole day)");
     }

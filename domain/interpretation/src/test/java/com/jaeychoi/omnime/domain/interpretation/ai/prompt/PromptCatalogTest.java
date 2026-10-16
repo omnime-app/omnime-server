@@ -18,7 +18,7 @@ class PromptCatalogTest {
     @Test
     void includesPartsInPlace() {
         PromptCatalog catalog = catalog(Map.of(
-                "catalog.yml", "prompts:\n  a:\n    version: a-1\n    text: a.txt\n",
+                "catalog.yml", "prompts:\n  a:\n    version: a-1\n    schema: 1\n    text: a.txt\n",
                 "a.txt", "Top.\n{{include shared/rule}}\n{{include shared/rule}} And more.\n",
                 "shared/rule.txt", "Never invent.\n"));
 
@@ -30,7 +30,8 @@ class PromptCatalogTest {
     @Test
     void fillsNamedValuesOnce() {
         PromptCatalog catalog = catalog(Map.of(
-                "catalog.yml", "prompts:\n  a:\n    version: a-1\n    text: a.txt\n    values: [max, hint]\n",
+                "catalog.yml",
+                        "prompts:\n  a:\n    version: a-1\n    schema: 1\n    text: a.txt\n    values: [max, hint]\n",
                 "a.txt", "At most {max} items. {\"items\":[]} \"{hint}\"\n"));
 
         assertThat(catalog.text("a", Map.of("max", 3, "hint", "{max} $1")))
@@ -40,7 +41,7 @@ class PromptCatalogTest {
     @Test
     void refusesMissingValues() {
         PromptCatalog catalog = catalog(Map.of(
-                "catalog.yml", "prompts:\n  a:\n    version: a-1\n    text: a.txt\n    values: [max]\n",
+                "catalog.yml", "prompts:\n  a:\n    version: a-1\n    schema: 1\n    text: a.txt\n    values: [max]\n",
                 "a.txt", "At most {max}.\n"));
 
         assertThatThrownBy(() -> catalog.text("a", Map.of())).hasMessageContaining("missing values [max]");
@@ -50,11 +51,12 @@ class PromptCatalogTest {
     @Test
     void refusesValuesTheCatalogDoesNotDeclare() {
         assertThatThrownBy(() -> catalog(Map.of(
-                        "catalog.yml", "prompts:\n  a:\n    version: a-1\n    text: a.txt\n",
+                        "catalog.yml", "prompts:\n  a:\n    version: a-1\n    schema: 1\n    text: a.txt\n",
                         "a.txt", "At most {max}.\n")))
                 .hasMessageContaining("uses values [max] but the catalog declares []");
         assertThatThrownBy(() -> catalog(Map.of(
-                        "catalog.yml", "prompts:\n  a:\n    version: a-1\n    text: a.txt\n    values: [max]\n",
+                        "catalog.yml",
+                                "prompts:\n  a:\n    version: a-1\n    schema: 1\n    text: a.txt\n    values: [max]\n",
                         "a.txt", "Nothing to fill.\n")))
                 .hasMessageContaining("uses values [] but the catalog declares [max]");
     }
@@ -63,7 +65,8 @@ class PromptCatalogTest {
     @Test
     void refusesValueNamesYamlReadsAsBooleans() {
         assertThatThrownBy(() -> catalog(Map.of(
-                        "catalog.yml", "prompts:\n  a:\n    version: a-1\n    text: a.txt\n    values: [off]\n",
+                        "catalog.yml",
+                                "prompts:\n  a:\n    version: a-1\n    schema: 1\n    text: a.txt\n    values: [off]\n",
                         "a.txt", "{off}\n")))
                 .hasMessageContaining("value name that is not text: false");
     }
@@ -71,11 +74,11 @@ class PromptCatalogTest {
     @Test
     void refusesMissingFilesAndNestedParts() {
         assertThatThrownBy(() -> catalog(Map.of(
-                        "catalog.yml", "prompts:\n  a:\n    version: a-1\n    text: a.txt\n",
+                        "catalog.yml", "prompts:\n  a:\n    version: a-1\n    schema: 1\n    text: a.txt\n",
                         "a.txt", "{{include shared/none}}\n")))
                 .hasMessageContaining("prompt file not found: shared/none.txt");
         assertThatThrownBy(() -> catalog(Map.of(
-                        "catalog.yml", "prompts:\n  a:\n    version: a-1\n    text: a.txt\n",
+                        "catalog.yml", "prompts:\n  a:\n    version: a-1\n    schema: 1\n    text: a.txt\n",
                         "a.txt", "{{include shared/one}}\n",
                         "shared/one.txt", "{{include shared/two}}\n")))
                 .hasMessageContaining("includes another part");

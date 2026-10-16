@@ -64,5 +64,9 @@ public enum AdminAuditAction {
     /** 신고를 처리했다(정지·모임 숨김·문제 없음). 같은 대상의 기다리던 신고가 함께 닫힌다 — 무엇으로 몇 건 닫았는지는 detail에. */
     RESOLVE_REPORT,
     /** 탈퇴 사유 한 줄을 열었다. 목록은 글을 싣지 않으므로 "기타"에 사용자가 쓴 글을 읽은 순간은 여기뿐이다. */
-    VIEW_WITHDRAWAL_FEEDBACK
+    VIEW_WITHDRAWAL_FEEDBACK,
+    /** AI 지시문 판을 켰다. 그 뒤 모든 사용자의 해석·분석이 그 판의 글로 모델에게 간다. 대상은 켠 기록 id, 열쇠와 판은 detail에. */
+    ACTIVATE_AI_PROMPT,
+    /** AI 지시문을 바로 앞 판으로 되돌렸다. 대상은 켠 기록 id, 열쇠와 되돌아간 판은 detail에. */
+    ROLL_BACK_AI_PROMPT
 }

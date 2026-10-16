@@ -19,6 +19,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ItemWhen;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
@@ -53,12 +55,21 @@ public class ScheduleAnalysisReader {
     private final int maxSteps;
     /** 새 여정 하나에 담는 코스 수의 상한({@code interpretation.max-course-stops}). 추가 지시문과 같은 옮기기를 쓴다. */
     private final int maxCourseStops;
+    /** 지금 켜진 지시문 판. */
+    private final PromptSource prompts;
 
-    public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps, int maxCourseStops) {
+    public ScheduleAnalysisReader(
+            AiGateway aiGateway, int maxSuggestions, int maxSteps, int maxCourseStops, PromptSource prompts) {
         this.aiGateway = aiGateway;
         this.maxSuggestions = maxSuggestions;
         this.maxSteps = maxSteps;
         this.maxCourseStops = maxCourseStops;
+        this.prompts = prompts;
+    }
+
+    /** 실린 지시문 그대로 — DB를 모르는 자리(시험). */
+    public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps, int maxCourseStops) {
+        this(aiGateway, maxSuggestions, maxSteps, maxCourseStops, PromptSource.bundled());
     }
 
     public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps) {
@@ -71,11 +82,13 @@ public class ScheduleAnalysisReader {
      */
     public ScheduleReader.Reading read(UUID userId, ZonedDateTime askedAt, AnalyzedSchedule schedule, String notes) {
         int steps = Math.min(maxSteps, schedule.stepRoom());
+        PromptCatalog catalog = prompts.current();
+        String version = catalog.version("analyze");
         AiResponse response = aiGateway.generate(new AiRequest(
-                AnalyzePrompt.text(steps, maxSuggestions),
+                AnalyzePrompt.text(catalog, steps, maxSuggestions),
                 input(askedAt, schedule, notes),
                 List.of(),
-                new AiCaller(userId, AnalyzePrompt.VERSION, false),
+                new AiCaller(userId, version, false),
                 AiTask.ANALYZE));
         JsonNode answer;
         try {
@@ -95,7 +108,7 @@ public class ScheduleAnalysisReader {
         ObjectNode root = NODES.objectNode();
         root.set("events", events);
         root.put("truncated", suggested > maxSuggestions);
-        return new ScheduleReader.Reading(root.toString(), response.model(), AnalyzePrompt.VERSION);
+        return new ScheduleReader.Reading(root.toString(), response.model(), version);
     }
 
     /**

@@ -33,6 +33,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.Message;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
@@ -91,14 +93,28 @@ public class SplitScheduleReader implements ScheduleReader {
     private final int maxDescription;
     /** 새 여정 하나에 담는 코스 수의 상한. 넘친 곳은 버리고 {@code courseTruncated}로 알린다. */
     private final int maxCourseStops;
+    /** 지금 켜진 지시문 판. */
+    private final PromptSource prompts;
 
     public SplitScheduleReader(
-            AiGateway aiGateway, int maxEvents, int maxSteps, int maxDescription, int maxCourseStops) {
+            AiGateway aiGateway,
+            int maxEvents,
+            int maxSteps,
+            int maxDescription,
+            int maxCourseStops,
+            PromptSource prompts) {
         this.aiGateway = aiGateway;
         this.maxEvents = maxEvents;
         this.maxSteps = maxSteps;
         this.maxDescription = maxDescription;
         this.maxCourseStops = maxCourseStops;
+        this.prompts = prompts;
+    }
+
+    /** 실린 지시문 그대로 — DB를 모르는 자리(시험). */
+    public SplitScheduleReader(
+            AiGateway aiGateway, int maxEvents, int maxSteps, int maxDescription, int maxCourseStops) {
+        this(aiGateway, maxEvents, maxSteps, maxDescription, maxCourseStops, PromptSource.bundled());
     }
 
     public SplitScheduleReader(AiGateway aiGateway, int maxEvents, int maxSteps, int maxDescription) {
@@ -107,7 +123,7 @@ public class SplitScheduleReader implements ScheduleReader {
 
     @Override
     public Reading read(Input input) {
-        Calls calls = new Calls(input);
+        Calls calls = new Calls(input, prompts.current());
         Said said = Said.of(input);
         List<Piece> pieces = said.hasWords()
                 ? route(calls, said, input.imageUrls().size())
@@ -171,12 +187,14 @@ public class SplitScheduleReader implements ScheduleReader {
                 + said.inputLines(photoCount);
         JsonNode answer = calls.ask(
                 AiTask.ROUTE,
-                room ? SplitPrompts.roomRouter(calls.hint()) : SplitPrompts.router(calls.hint()),
+                room
+                        ? SplitPrompts.roomRouter(calls.prompts, calls.hint())
+                        : SplitPrompts.router(calls.prompts, calls.hint()),
                 input,
                 List.of(),
-                SplitPrompts.ROUTER_VERSION);
+                calls.prompts.version("router"));
         if (room) {
-            calls.also(SplitPrompts.ROOM_VERSION);
+            calls.also(calls.prompts.version("room-router"));
         }
         List<Piece> pieces = new ArrayList<>();
         for (JsonNode piece : answer.path("pieces")) {
@@ -254,10 +272,11 @@ public class SplitScheduleReader implements ScheduleReader {
                 + said.pieceLine(piece, lines, photos.size());
         JsonNode answer = calls.ask(
                 AiTask.CREATE,
-                SplitPrompts.create(latest(lines), maxSteps, maxDescription, maxEvents, room, calls.hint()),
+                SplitPrompts.create(
+                        calls.prompts, latest(lines), maxSteps, maxDescription, maxEvents, room, calls.hint()),
                 input,
                 photos,
-                SplitPrompts.CREATE_VERSION);
+                calls.prompts.version("create"));
         List<JsonNode> events = new ArrayList<>();
         for (JsonNode item : answer.path("items")) {
             events.add(createEvent(item, maxCourseStops));
@@ -278,10 +297,10 @@ public class SplitScheduleReader implements ScheduleReader {
                 + said.pieceLine(piece, lines, 0) + pointsAt;
         JsonNode answer = calls.ask(
                 AiTask.MODIFY,
-                SplitPrompts.modify(latest(lines), maxEvents, room, calls.hint()),
+                SplitPrompts.modify(calls.prompts, latest(lines), maxEvents, room, calls.hint()),
                 input,
                 List.of(),
-                SplitPrompts.MODIFY_VERSION);
+                calls.prompts.version("modify"));
         List<JsonNode> events = new ArrayList<>();
         for (JsonNode change : answer.path("changes")) {
             changeEvent(change, withEarlier, room).ifPresent(events::add);
@@ -319,10 +338,10 @@ public class SplitScheduleReader implements ScheduleReader {
         String input = reference(lines) + "INPUT\n" + said.pieceLine(piece, lines, 0);
         JsonNode answer = calls.ask(
                 AiTask.VIEW,
-                SplitPrompts.view(latest(lines), calls.hint()),
+                SplitPrompts.view(calls.prompts, latest(lines), calls.hint()),
                 input,
                 List.of(),
-                SplitPrompts.VIEW_VERSION);
+                calls.prompts.version("view"));
         return new PieceAnswer(List.of(), false, answer.isObject() ? answer : NODES.objectNode(), calls);
     }
 
@@ -775,11 +794,15 @@ public class SplitScheduleReader implements ScheduleReader {
     /** 한 입력을 읽는 동안 부른 것들. 답한 모델과 지시문 판을 모아 기록으로 남긴다. */
     private final class Calls {
         private final Input input;
+        /** 이 입력을 읽는 내내 쓰는 지시문 판. 도중에 판이 바뀌어도 글과 기록이 어긋나지 않게 처음에 한 번 묻는다. */
+        private final PromptCatalog prompts;
+
         private final Set<String> models = new LinkedHashSet<>();
         private final Set<String> versions = new LinkedHashSet<>();
 
-        private Calls(Input input) {
+        private Calls(Input input, PromptCatalog prompts) {
             this.input = input;
+            this.prompts = prompts;
         }
 
         private String hint() {
@@ -815,7 +838,7 @@ public class SplitScheduleReader implements ScheduleReader {
 
         /** 조각 하나를 부를 자리. 조각끼리 함께 돌므로 기록을 따로 모았다가 차례대로 합친다({@link #absorb}). */
         private Calls forPiece() {
-            return new Calls(input);
+            return new Calls(input, prompts);
         }
 
         private void absorb(Calls piece) {

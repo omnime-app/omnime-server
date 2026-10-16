@@ -77,58 +77,56 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
  * <p>예시의 날짜는 기준 시각에서 계산해 넣는다. 지시문이 "기준 시각의 오프셋으로 내라"고 하므로 예시도 같은 값이어야 한다.
  *
  * <p><b>글은 {@code prompts/}의 파일에 있다(2026-10-16).</b> 판 이름과 끼우는 값은 {@code prompts/catalog.yml}이 정하고({@link
- * PromptCatalog}), 여기는 어떤 조각을 어떤 순서로 잇는지만 안다 — 바뀌는 값(예시 날짜·방 글·HINT)이 맨 뒤라 접두어 캐시가 그대로다.
+ * PromptCatalog}), 쓰는 판은 DB에서 켠 것이다({@code PromptRegistry}). 여기는 어떤 조각을 어떤 순서로 잇는지만 안다 — 바뀌는 값(예시 날짜·방 글·HINT)이 맨 뒤라 접두어 캐시가 그대로다.
  * 옮길 때 글은 한 글자도 바꾸지 않았다(시험의 스냅숏이 옮기기 전 글이다).
  */
 final class SplitPrompts {
 
-    private static final PromptCatalog CATALOG = PromptCatalog.bundled();
-
-    static final String ROUTER_VERSION = CATALOG.version("router");
-    static final String ROOM_VERSION = CATALOG.version("room-router");
-    static final String CREATE_VERSION = CATALOG.version("create");
-    static final String MODIFY_VERSION = CATALOG.version("modify");
-    static final String VIEW_VERSION = CATALOG.version("view");
-
     private SplitPrompts() {}
 
-    static String router(String hint) {
-        return CATALOG.text("router") + hintSection(hint);
+    static String router(PromptCatalog prompts, String hint) {
+        return prompts.text("router") + hintSection(prompts, hint);
     }
 
     /** 메신저 방 묶음의 가르기 — 가르기 뒤에 단톡 규칙. */
-    static String roomRouter(String hint) {
-        return CATALOG.text("router") + CATALOG.text("room-router") + hintSection(hint);
+    static String roomRouter(PromptCatalog prompts, String hint) {
+        return prompts.text("router") + prompts.text("room-router") + hintSection(prompts, hint);
     }
 
     static String create(
-            ZonedDateTime reference, int maxSteps, int maxDescription, int maxItems, boolean room, String hint) {
+            PromptCatalog prompts,
+            ZonedDateTime reference,
+            int maxSteps,
+            int maxDescription,
+            int maxItems,
+            boolean room,
+            String hint) {
         Map<String, Object> values = dates(reference);
         values.put("maxSteps", maxSteps);
         values.put("maxDescription", maxDescription);
         values.put("maxItems", maxItems);
-        return CATALOG.text("create", values) + (room ? CATALOG.text("room-create") : "") + hintSection(hint);
+        return prompts.text("create", values) + (room ? prompts.text("room-create") : "") + hintSection(prompts, hint);
     }
 
-    static String modify(ZonedDateTime reference, int maxChanges, boolean room, String hint) {
+    static String modify(PromptCatalog prompts, ZonedDateTime reference, int maxChanges, boolean room, String hint) {
         Map<String, Object> values = dates(reference);
         values.put("maxChanges", maxChanges);
-        return CATALOG.text("modify", values) + (room ? CATALOG.text("room-modify") : "") + hintSection(hint);
+        return prompts.text("modify", values) + (room ? prompts.text("room-modify") : "") + hintSection(prompts, hint);
     }
 
-    static String view(ZonedDateTime reference, String hint) {
-        return CATALOG.text("view", dates(reference)) + hintSection(hint);
+    static String view(PromptCatalog prompts, ZonedDateTime reference, String hint) {
+        return prompts.text("view", dates(reference)) + hintSection(prompts, hint);
     }
 
     /**
      * 다시 보내며 사용자가 덧붙인 한 줄. 지금 지시문과 같은 글이다 — 입력에 섞으면 모델에게는 입력이 조금 길어진 것일 뿐이라
      * 무시된다. 지시문 쪽에 자기 칸을 주고 우선순위를 못 박아야 따른다.
      */
-    private static String hintSection(String hint) {
+    private static String hintSection(PromptCatalog prompts, String hint) {
         if (hint == null || hint.isBlank()) {
             return "";
         }
-        return CATALOG.text("hint", Map.of("hint", hint.strip().replace("\"", "'")));
+        return prompts.text("hint", Map.of("hint", hint.strip().replace("\"", "'")));
     }
 
     /** 예시의 날짜 — 기준 시각이 든 주의 요일들과 오프셋. 지시문마다 쓰는 것만 읽힌다. */

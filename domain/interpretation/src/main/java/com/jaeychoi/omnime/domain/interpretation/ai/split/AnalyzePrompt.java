@@ -18,15 +18,13 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
  */
 final class AnalyzePrompt {
 
-    static final String VERSION = PromptCatalog.bundled().version("analyze");
-
     private AnalyzePrompt() {}
 
     /**
      * @param maxSteps 더할 수 있는 하위 작업 수 — 남은 자리와 한 번에 나누는 상한 중 작은 것
      * @param maxSuggestions 한 번에 내미는 제안 수({@code interpretation.max-events})
      */
-    static String text(int maxSteps, int maxSuggestions) {
-        return PromptCatalog.bundled().text("analyze", Map.of("maxSteps", maxSteps, "maxSuggestions", maxSuggestions));
+    static String text(PromptCatalog prompts, int maxSteps, int maxSuggestions) {
+        return prompts.text("analyze", Map.of("maxSteps", maxSteps, "maxSuggestions", maxSuggestions));
     }
 }

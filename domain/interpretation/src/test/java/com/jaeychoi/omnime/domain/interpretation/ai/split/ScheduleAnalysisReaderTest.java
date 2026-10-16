@@ -16,6 +16,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptTemplate;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
@@ -186,6 +188,21 @@ class ScheduleAnalysisReaderTest {
         assertThat(changes.has("category")).isFalse();
         assertThat(changes.has("location")).isFalse();
         assertThat(changes.path("startAt").asText()).isEqualTo("2026-09-24T14:00+09:00");
+    }
+
+    /** 켜진 판의 글로 부르고, 그 판 이름을 사용량 장부와 기록에 남긴다 — 실린 판이 아니라. */
+    @Test
+    void usesTheActiveVersion() {
+        PromptCatalog active = PromptCatalog.of(List.of(new PromptTemplate(
+                "analyze", "analyze-candidate", 1, "Analyze at most {maxSuggestions}, steps {maxSteps}.\n")));
+
+        ScheduleReader.Reading reading =
+                new ScheduleAnalysisReader(this::answer, 3, 10, 30, () -> active).read(USER_ID, ASKED, MEETING, "메모");
+
+        assertThat(asked.getFirst().systemPrompt()).isEqualTo("Analyze at most 3, steps 4.\n");
+        assertThat(asked.getFirst().caller())
+                .hasValueSatisfying(caller -> assertThat(caller.prompt()).isEqualTo("analyze-candidate"));
+        assertThat(reading.promptVersion()).isEqualTo("analyze-candidate");
     }
 
     private ScheduleAnalysisReader answering(String content) {
