@@ -46,6 +46,25 @@ prompts:
     version: category-2026-10-16
     schema: 1
     text: decide/category.txt
+  # 길 고르기(2026-10-16): AI 가르기 앞에서 Jev가 할 일을 고른다. 하나뿐이고 확신이 서면 가르기를 건너뛴다.
+  # 질문 글 뒤의 "---" 아래는 보기 한 줄씩("이름: 설명"). 시험 125문장 v3(study/2026-10-16/jev-bench/m1-route-v3-*).
+  route-action:
+    version: route-action-2026-10-16
+    schema: 1
+    text: decide/route-action.txt
+  route-mixed:
+    version: route-mixed-2026-10-16
+    schema: 1
+    text: decide/route-mixed.txt
+  route-earlier:
+    version: route-earlier-2026-10-16
+    schema: 1
+    text: decide/route-earlier.txt
+  # 메신저 방 묶음: 일정 얘기가 아니면 AI 가르기 없이 끝낸다. 시험 20묶음(room-relevant-*).
+  route-relevant:
+    version: route-relevant-2026-10-16
+    schema: 1
+    text: decide/route-relevant.txt
   # NONE 보기의 설명. 질문 글과 함께 가는 조각이라 판이 없다.
   category-none:
     text: decide/category-none.txt

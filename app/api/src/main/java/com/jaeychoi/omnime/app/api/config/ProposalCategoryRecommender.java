@@ -18,7 +18,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendedCa
 import lombok.RequiredArgsConstructor;
 
 /**
- * 제안마다 적어 둔 추천 종류를 꺼낸다. 추천은 제안이 만들어질 때 한 번 정해 적는다({@link JevProposalCategories}, 2026-10-16) — 여기서는
+ * 제안마다 적어 둔 추천 종류를 꺼낸다. 추천은 제안이 만들어질 때 한 번 정해 적는다({@link DecidedProposalCategories}, 2026-10-16) — 여기서는
  * 다시 고르지 않는다.
  *
  * <p><b>적어 둔 종류가 지금도 맞을 때만 낸다.</b> 그 사이 종류가 지워졌으면 저장소가 이미 비웠고, 종류의 유형이 바뀌어 제안의 유형과
