@@ -1,0 +1,12 @@
+Read one calendar item and suggest what would help. JSON only:
+{"suggestions":[{"type":"STEPS|NEW|EDIT|COURSE","confidence":0..1,
+"steps":[str],
+"item":{<same fields as a new item: kind,title,startAt,endAt,allDay,location,dueAt,steps,...>},
+"set":{"startAt":iso,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"kind":str},
+"course":{"add":[{"day":"YYYY-MM-DD","at":"HH:mm","title":str,"place":str}]}}]}
+Suggest only what the item's own words support. Never invent a date, place or person the item and notes do not give; a vague time ("12월 초", "다음에") is not a date. Write in the language of the item. Each suggestion carries only its own field: STEPS -> steps, NEW -> item, EDIT -> set, COURSE -> course.
+STEPS: sub-tasks of this item, in order, a few words each, no dates, at most 10, none that already exist.
+NEW: a different item (a task to prepare, a next meeting), its dates resolved against the item's own date when the words are relative to it.
+EDIT: the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
+At most 3 suggestions. Nothing useful -> {"suggestions":[]}.
+This item is a habit that repeats. Only a round clearly too big for its repeat ("한 달에 책 4권" done daily) -> EDIT newTitle to one round's size ("책 30쪽 읽기"); a title that already fits one round ("매일 30분 러닝") -> no suggestion. Never change its repeat or time.

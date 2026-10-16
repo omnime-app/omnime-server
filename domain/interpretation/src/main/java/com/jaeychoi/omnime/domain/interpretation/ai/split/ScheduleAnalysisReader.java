@@ -85,7 +85,7 @@ public class ScheduleAnalysisReader {
         PromptCatalog catalog = prompts.current();
         String version = catalog.version("analyze");
         AiResponse response = aiGateway.generate(new AiRequest(
-                AnalyzePrompt.text(catalog, steps, maxSuggestions),
+                AnalyzePrompt.text(catalog, schedule.kind(), steps, maxSuggestions),
                 input(askedAt, schedule, notes),
                 List.of(),
                 new AiCaller(userId, version, false),
@@ -146,6 +146,9 @@ public class ScheduleAnalysisReader {
         if (!schedule.steps().isEmpty()) {
             parts.add("steps: " + String.join(", ", schedule.steps()));
         }
+        if (schedule.stops() != null) {
+            parts.add("stops: " + (schedule.stops().isEmpty() ? "none" : String.join(", ", schedule.stops())));
+        }
         return String.join(" · ", parts);
     }
 
@@ -162,6 +165,7 @@ public class ScheduleAnalysisReader {
             case "STEPS" -> schedule.stepRoom() > 0 ? stepsEvent(suggestion, confidence) : null;
             case "NEW" -> newEvent(suggestion, confidence, maxCourseStops);
             case "EDIT" -> editEvent(suggestion, confidence, schedule);
+            case "COURSE" -> schedule.stops() != null ? courseEvent(suggestion, confidence, schedule) : null;
             default -> null;
         };
     }
@@ -200,6 +204,14 @@ public class ScheduleAnalysisReader {
                 changes.set(field, set.get(field));
             }
         }
+        // 지금 이름과 같은 새 이름은 고칠 것이 없다(시험에서 "매일 30분 러닝"을 같은 이름으로 내밀었다).
+        if (changes.hasNonNull("newTitle")
+                && changes.get("newTitle")
+                        .asText("")
+                        .strip()
+                        .equals(schedule.title() == null ? "" : schedule.title().strip())) {
+            changes.remove("newTitle");
+        }
         if (schedule.locationEditable() && set.hasNonNull("location")) {
             changes.set("location", set.get("location"));
         }
@@ -215,6 +227,41 @@ public class ScheduleAnalysisReader {
         event.set("reference", NODES.objectNode());
         event.set("changes", changes);
         return event;
+    }
+
+    /**
+     * 여정에 곳을 더하는 제안 → 코스 고치기 한 건(대상은 분석한 여정으로 고정된다). 이미 코스에 있는 곳은 뺀다 — 시험에서 모델이 있는 곳을
+     * 다시 내밀었다. 더할 곳이 남지 않으면 제안이 아니다.
+     */
+    private static ObjectNode courseEvent(JsonNode suggestion, JsonNode confidence, AnalyzedSchedule schedule) {
+        JsonNode add = suggestion.path("course").path("add");
+        if (!add.isArray()) {
+            return null;
+        }
+        List<String> existing =
+                schedule.stops().stream().map(ScheduleAnalysisReader::placeKey).toList();
+        ArrayNode fresh = NODES.arrayNode();
+        for (JsonNode stop : add) {
+            String title = stop.path("title").asText("");
+            if (!title.isBlank() && !existing.contains(placeKey(title))) {
+                fresh.add(stop);
+            }
+        }
+        if (fresh.isEmpty()) {
+            return null;
+        }
+        ObjectNode course = NODES.objectNode();
+        course.set("add", fresh);
+        ObjectNode event = NODES.objectNode();
+        event.put("action", "COURSE");
+        event.set("confidence", confidence);
+        event.set("reference", NODES.objectNode());
+        event.set("courseChanges", SplitScheduleReader.courseChanges(course));
+        return event;
+    }
+
+    private static String placeKey(String title) {
+        return title == null ? "" : title.replaceAll("\\s+", "");
     }
 
     private static String stripCodeFence(String value) {
