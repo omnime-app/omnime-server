@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.ai;
 
 import java.net.http.HttpClient;
+import java.time.Duration;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -10,6 +11,7 @@ import org.springframework.web.client.RestClient;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
 
 @Configuration
 @EnableConfigurationProperties(AiProperties.class)
@@ -40,12 +42,25 @@ public class AiConfiguration {
      * 않는다(시험으로 확인). JDK 클라이언트는 시간 초과를 {@code ResourceAccessException}으로 올린다.
      */
     static RestClient.Builder withTimeouts(RestClient.Builder builder, AiProperties.Provider provider) {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(provider.connectTimeoutOrDefault())
-                .build();
+        return withTimeouts(builder, provider.connectTimeoutOrDefault(), provider.readTimeoutOrDefault());
+    }
+
+    static RestClient.Builder withTimeouts(RestClient.Builder builder, Duration connectTimeout, Duration readTimeout) {
+        HttpClient httpClient =
+                HttpClient.newBuilder().connectTimeout(connectTimeout).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(provider.readTimeoutOrDefault());
+        requestFactory.setReadTimeout(readTimeout);
         return builder.clone().requestFactory(requestFactory);
+    }
+
+    /** 보기 고르기·예/아니오(Jev). OpenRouter 주소·열쇠, 시간 제한은 짧게({@link AiProperties.Decisions}). */
+    @Bean
+    DecisionGateway decisionGateway(RestClient.Builder builder, AiProperties properties) {
+        AiProperties.Decisions decisions = properties.decisions();
+        return new JevDecisionClient(
+                withTimeouts(builder, decisions.connectTimeoutOrDefault(), decisions.readTimeoutOrDefault()),
+                properties.openrouter(),
+                decisions);
     }
 
     /**

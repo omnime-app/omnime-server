@@ -35,7 +35,6 @@ import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
-import com.jaeychoi.omnime.domain.category.RecommendCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
@@ -70,6 +69,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.InMemoryRecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
@@ -259,10 +259,9 @@ class ScheduleProposalControllerTest {
                     java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC),
                     new com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides(schedules)),
             REQUESTS,
-            // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 목록을 그릴 때만 도는 값이라
-            // 여기서는 빈 목록으로 둔다 — 추천 규칙 자체는 RecommendCategoryTest가 본다.
+            // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 비워 둔다 — 추천은 ProposalCategoryRecommenderTest가 본다.
             new ProposalCategoryRecommender(
-                    new RecommendCategory(new InMemoryScheduleCategoryRepository(), userId -> Map.of())),
+                    new InMemoryRecommendedCategories(), new InMemoryScheduleCategoryRepository()),
             new ResolveProposalTargetAgain(
                     proposals,
                     targetResolver,

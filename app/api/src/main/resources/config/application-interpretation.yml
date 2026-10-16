@@ -18,6 +18,10 @@ interpretation:
     # 켜진 AI 지시문 판을 DB에서 다시 읽는 간격. 운영 콘솔에서 판을 켜면 그 요청을 받은 서버는 곧바로, 다른 서버는 이 간격 안에
     # 새 판으로 지시문을 만든다(금칙어 표와 같은 방식, 2026-10-16 결정).
     refresh: 1m
+  category-recommendation:
+    # 새 일정 제안에 사용자 종류를 미리 골라 두는 Jev 확신의 하한. 아래면 비워 둔다 — 빗나간 추천은 없는 추천보다 나쁘다.
+    # 시험(2026-10-16, 60건): 0.5 이상만 추천하면 55건 추천 · 55건 맞음, 틀린 셋은 모두 0.5 아래.
+    min-confidence: ${CATEGORY_RECOMMENDATION_MIN_CONFIDENCE:0.5}
   held-request:
     # 보관함 요청을 다시 보낼 수 있게 됐다고 알리는 주기.
     #

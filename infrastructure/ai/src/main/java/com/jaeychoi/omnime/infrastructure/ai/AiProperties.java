@@ -10,7 +10,12 @@ import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
 @ConfigurationProperties(prefix = "ai")
 public record AiProperties(
-        String primary, Provider openrouter, Provider openai, Embedding embedding, Map<String, Task> tasks) {
+        String primary,
+        Provider openrouter,
+        Provider openai,
+        Embedding embedding,
+        Map<String, Task> tasks,
+        Decisions decisions) {
 
     /**
      * 지시문마다 쓸 모델 목록. <b>주 제공자(OpenRouter)에만 쓴다</b> — 목록이 둘 이상이면 {@code models}로 보내 앞 모델이
@@ -30,6 +35,36 @@ public record AiProperties(
 
     public AiProperties {
         tasks = tasks == null ? Map.of() : Map.copyOf(tasks);
+        decisions = decisions == null ? new Decisions(null, null, null) : decisions;
+    }
+
+    /**
+     * 보기 고르기·예/아니오 모델(Jev). 주소와 열쇠는 OpenRouter 것을 그대로 쓴다 — 같은 청구다.
+     *
+     * <p>시간 제한이 짧다. 길을 고르는 일이라 늦으면 그냥 AI로 가르는 길로 가면 되고, 기다리는 동안 사용자는 답을 기다린다(시험 중간값
+     * 0.44초, 가장 늦은 것 1.3초).
+     */
+    public record Decisions(String model, Duration connectTimeout, Duration readTimeout) {
+
+        private static final String DEFAULT_MODEL = "typesafe/jev-1.13";
+        private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(2);
+        private static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(3);
+
+        public String modelOrDefault() {
+            return model == null || model.isBlank() ? DEFAULT_MODEL : model.strip();
+        }
+
+        public Duration connectTimeoutOrDefault() {
+            return connectTimeout == null || connectTimeout.isZero() || connectTimeout.isNegative()
+                    ? DEFAULT_CONNECT_TIMEOUT
+                    : connectTimeout;
+        }
+
+        public Duration readTimeoutOrDefault() {
+            return readTimeout == null || readTimeout.isZero() || readTimeout.isNegative()
+                    ? DEFAULT_READ_TIMEOUT
+                    : readTimeout;
+        }
     }
 
     /**

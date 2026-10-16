@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendProposalCategories;
 
 /**
  * 워커가 분석 잡을 처리하는 자리. 분석할 일정이 그사이 지워졌으면 <b>모델을 부르지 않고</b> 빈손으로 끝낸다 — 재시도하지 않고,
@@ -77,6 +78,7 @@ class RunAnalysisJobTest {
                 null,
                 null,
                 null,
-                RoomNameLookup.NONE);
+                RoomNameLookup.NONE,
+                RecommendProposalCategories.NONE);
     }
 }
