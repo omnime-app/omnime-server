@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
 import com.jaeychoi.omnime.domain.interpretation.ai.TeamRoute;
@@ -15,6 +16,7 @@ import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversationRepo
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendProposalCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 
@@ -67,6 +69,8 @@ public class RunInterpretationJob {
     private final RoomContextLookup roomContext;
     /** 모임 제안에 남길 방 이름 사본. */
     private final RoomNameLookup roomNames;
+    /** 새 일정 제안마다 사용자 종류를 한 번 골라 적어 둔다. 사건을 내기 전에 — 앱이 카드를 그릴 때 이미 적혀 있게. */
+    private final RecommendProposalCategories categoryRecommendations;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -76,6 +80,7 @@ public class RunInterpretationJob {
 
         try {
             InterpretationAnswer answer = produce(job);
+            recommendCategories(job, answer);
             // 닫을 카드는 제안을 남긴 뒤, 잡을 끝내기 전에 닫는다. 카드마다 거절과 "이 요청이 닫았다"가 조건부 UPDATE 하나다. 그사이
             // 사용자가 수락·무시한 카드는 닫히지 않고, 그것뿐이었으면 할 일이 없었던 것이라 빈손(NOTHING_TO_CHANGE)이다 — 바꾼 것이
             // 없는데 DONE이라 하면 앱은 닫지도 않은 카드를 "넣지 않았어요"로 그린다.
@@ -122,6 +127,18 @@ public class RunInterpretationJob {
             // 그렇게 15분을 기다린 잡이 있었다 — 실행 중인 JVM 아래에서 클래스가 바뀌어
             // 링크 오류가 났고, 그것은 Exception이 아니다.
             retryOrFail(job, failure);
+        }
+    }
+
+    /** 추천은 덤이다 — 실패해도 잡은 그대로 끝난다. */
+    private void recommendCategories(InterpretationJob job, InterpretationAnswer answer) {
+        boolean automatic = job.source() != null
+                && !InterpretationSource.userSubmittedValues()
+                        .contains(job.source().value());
+        try {
+            categoryRecommendations.recommendFor(job.userId(), answer.proposals(), automatic);
+        } catch (RuntimeException failed) {
+            log.warn("category recommendations failed for job {}: {}", job.id(), failed.toString());
         }
     }
 

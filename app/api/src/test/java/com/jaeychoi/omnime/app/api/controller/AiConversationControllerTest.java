@@ -37,7 +37,6 @@ import com.jaeychoi.omnime.app.api.config.ScheduleCalendarViewLookup;
 import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
-import com.jaeychoi.omnime.domain.category.RecommendCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
@@ -56,6 +55,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.InMemoryRecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
 import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
 import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
@@ -447,7 +447,7 @@ class AiConversationControllerTest {
                 schedules,
                 requests,
                 new ProposalCategoryRecommender(
-                        new RecommendCategory(new InMemoryScheduleCategoryRepository(), anyone -> Map.of())));
+                        new InMemoryRecommendedCategories(), new InMemoryScheduleCategoryRepository()));
         AiConversationController controller = new AiConversationController(
                 conversation,
                 proposalResponses,

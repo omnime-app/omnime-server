@@ -9,6 +9,12 @@ ai:
     # 주·보조가 차례로 다 기다려도 잡 실행 제한(worker.running-timeout 60s) 안에 끝나게 잡는다.
     connect-timeout: ${OPENROUTER_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENROUTER_READ_TIMEOUT:20s}
+  # 보기 고르기·예/아니오 모델(TypeSafe Jev, OpenRouter의 /systemone). 주소·열쇠는 openrouter 것을 쓴다. 길 고르기·종류 추천에 쓴다.
+  # 시간 제한이 짧은 이유: 늦으면 부르는 쪽이 답 없이 지나가는 편이 사용자에게 빠르다(시험 중간값 0.44초, 2026-10-16).
+  decisions:
+    model: ${AI_DECISIONS_MODEL:typesafe/jev-1.13}
+    connect-timeout: ${AI_DECISIONS_CONNECT_TIMEOUT:2s}
+    read-timeout: ${AI_DECISIONS_READ_TIMEOUT:3s}
   openai:
     enabled: ${OPENAI_FALLBACK_ENABLED:true}
     base-url: https://api.openai.com/v1

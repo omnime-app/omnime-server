@@ -255,6 +255,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.TeamDuplicateLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.RecordingDecisionGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.ActivatePromptVersion;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptRegistry;
@@ -300,6 +302,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecke
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendProposalCategories;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
@@ -987,7 +991,8 @@ public class DomainConfig {
             EarlierConversationRepository earlierConversations,
             RejectScheduleProposal rejectScheduleProposal,
             ClaimRoomBundles claimRoomBundles,
-            IntegrationRoomRepository integrationRooms) {
+            IntegrationRoomRepository integrationRooms,
+            RecommendProposalCategories recommendProposalCategories) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -1004,7 +1009,28 @@ public class DomainConfig {
                 earlierConversations,
                 rejectScheduleProposal,
                 new RoomBundleContextLookup(claimRoomBundles),
-                new IntegrationRoomNames(integrationRooms));
+                new IntegrationRoomNames(integrationRooms),
+                recommendProposalCategories);
+    }
+
+    /**
+     * 새 일정 제안의 사용자 종류 추천 — 제안이 만들어질 때 Jev에게 한 번 묻고 적어 둔다(2026-10-16). 장부는 해석과 같은 곳이다.
+     */
+    @Bean
+    RecommendProposalCategories recommendProposalCategories(
+            ScheduleCategoryRepository scheduleCategories,
+            DecisionGateway decisionGateway,
+            AiUsageLedger aiUsageLedger,
+            PromptRegistry promptRegistry,
+            RecommendedCategories recommendedCategories,
+            @Value("${interpretation.category-recommendation.min-confidence}") double minConfidence) {
+        return new JevProposalCategories(
+                scheduleCategories,
+                new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                promptRegistry,
+                recommendedCategories,
+                minConfidence,
+                Clock.systemUTC());
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */

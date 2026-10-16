@@ -6,6 +6,8 @@ paths:
   - "domain/interpretation/src/test/resources/prompt-snapshots/**"
   - "infrastructure/persistence/src/main/java/**/interpretation/prompt/**"
   - "app/api/src/main/java/**/AdminAiPromptController.java"
+  - "app/api/src/main/java/**/JevProposalCategories.java"
+  - "domain/interpretation/src/main/java/**/ai/decision/**"
 ---
 
 # AI 지시문 — 글 파일과 목록
@@ -28,4 +30,7 @@ paths:
 - **끼우는 값은 이름으로**(`{maxSteps}`). 글의 이름과 목록의 `values`가 다르면 서버가 뜰 때 깨진다. YAML은 `on`·`off`·
   `yes`·`no`를 참거짓으로 읽으니 그런 이름을 쓰지 않는다.
 - **바뀌는 값은 맨 뒤다** — 예시 날짜·방 글·HINT. 앞부분이 같아야 접두어 캐시가 맞는다.
+- **Jev 질문 글도 여기 있다**(`prompts/decide/`, 2026-10-16). Jev(보기 고르기 모델, `DecisionGateway`)는 글을 쓰지 않고 정해진
+  보기 중 하나를 고른다. 질문은 영어로, 보기 설명은 짧게. 글자 그대로 읽어서 규칙 한 줄과 예시가 답을 바꾼다 — 고치면 판을 올리고
+  `study/2026-10-16/jev-bench/`의 시험지로 다시 잰다(값은 1원도 안 든다, 그래도 허락은 받는다).
 - 토큰은 `tiktoken`(`o200k_base`)으로 로컬에서 센다. 실제 모델로 재는 것은 매번 허락을 받는다(`AGENTS.md`).

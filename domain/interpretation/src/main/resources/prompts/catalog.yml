@@ -40,6 +40,15 @@ prompts:
     schema: 1
     text: analyze.txt
     values: [maxSteps, maxSuggestions]
+  # Jev(보기 고르기 모델)에 묻는 질문 글. 지시문처럼 판을 매긴다 — 영어로 쓴다(Jev가 영어에서 가장 정확, 2026-10-16 시험).
+  # 사용자 종류 추천: 그 유형의 종류들 + NONE 중 하나. 시험 57/60(study/2026-10-16/jev-bench/category-*).
+  category:
+    version: category-2026-10-16
+    schema: 1
+    text: decide/category.txt
+  # NONE 보기의 설명. 질문 글과 함께 가는 조각이라 판이 없다.
+  category-none:
+    text: decide/category-none.txt
   # 다시 보내며 사용자가 덧붙인 한 줄. 지시문 맨 뒤에 붙는 조각이라 판이 없다.
   hint:
     text: shared/hint.txt
