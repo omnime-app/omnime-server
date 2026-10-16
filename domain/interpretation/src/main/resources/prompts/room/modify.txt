@@ -1,0 +1,1 @@
+{{include shared/thread}} The input may be cut short ("4시로 미뤄졌어요"): take the name, date and time of the item it changes from THREAD. Never change items THREAD does not tie to the input.

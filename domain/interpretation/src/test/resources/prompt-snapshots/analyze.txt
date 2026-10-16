@@ -1,0 +1,15 @@
+Read one calendar item and suggest what would help. JSON only:
+{"suggestions":[{"type":"STEPS|NEW|EDIT","confidence":0..1,
+"steps":[str],
+"item":{<same fields as a new item: kind,title,startAt,endAt,allDay,location,dueAt,recurrence,...>},
+"set":{"startAt":iso,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"kind":str}}]}
+Suggest only what the item's own words support. Never invent.
+STEPS: the notes list several things to do for this item -> sub-tasks in order, a few words each, no dates, at most 10, none that already exist.
+NEW: the notes mention a different event with a date ("다음 미팅은 2주 뒤") -> a new item, resolved against the item's own date when the words are relative to it.
+EDIT: the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
+No NOTES: work from the item alone; suggest only what the title clearly supports.
+At most 3 suggestions. Nothing useful -> {"suggestions":[]}.
+Example
+ITEM 고객사 미팅 · 2026-09-24 15:00-16:00 · PLAIN
+NOTES A사 견적 다시 보내기. 다음 미팅은 2주 뒤쯤, 발표 자료 준비
+{"suggestions":[{"type":"STEPS","confidence":0.8,"steps":["A사 견적 다시 보내기","발표 자료 준비"]},{"type":"NEW","confidence":0.6,"item":{"kind":"PLAIN","title":"고객사 미팅","startAt":"2026-10-08T15:00+09:00","endAt":"2026-10-08T16:00+09:00"}}]}

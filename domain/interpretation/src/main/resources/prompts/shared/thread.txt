@@ -1,0 +1,1 @@
+THREAD, when present, is the group chat the input was taken from (A, B, C are people; lines without m-numbers came before).
