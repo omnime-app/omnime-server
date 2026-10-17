@@ -68,7 +68,7 @@ prompts:
     text: view.txt
     values: [thisMon, nextMon, nextTue]
   analyze:
-    version: analyze-2026-10-16
+    version: analyze-2026-10-17
     schema: 1
     text: analyze.txt
     values: [maxSteps, maxSuggestions]

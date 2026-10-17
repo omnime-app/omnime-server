@@ -112,8 +112,8 @@ class ScheduleAnalysisReaderTest {
 
         AiRequest request = asked.getFirst();
         assertThat(request.task()).isEqualTo(AiTask.ANALYZE);
-        assertThat(request.caller()).contains(new AiCaller(USER_ID, "analyze-2026-10-16", false));
-        assertThat(reading.promptVersion()).isEqualTo("analyze-2026-10-16");
+        assertThat(request.caller()).contains(new AiCaller(USER_ID, "analyze-2026-10-17", false));
+        assertThat(reading.promptVersion()).isEqualTo("analyze-2026-10-17");
         assertThat(reading.model()).isEqualTo("test-model");
     }
 
@@ -261,6 +261,64 @@ class ScheduleAnalysisReaderTest {
                 .read(USER_ID, ASKED, MEETING, "메모");
 
         assertThat(JSON.readTree(reading.json()).path("events")).isEmpty();
+    }
+
+    /**
+     * 반복으로 바꾸기는 반복하지 않는 챌린지(매일·매주·매달)와 기념일(매년)에만 받는다. 요일은 매주에만 1..7을 남기고, 날짜만 온 끝나는
+     * 날은 그날 23:59(누른 사람의 시간대)다.
+     */
+    @Test
+    void takesARepeatOnlyForAChallengeOrAnniversaryThatDoesNotRepeat() throws Exception {
+        String weekly =
+                """
+                {"suggestions":[{"type":"EDIT","confidence":0.8,"set":{"recurrence":"weekly",
+                  "recurrenceWeekdays":[1,3,9,5],"recurrenceEndAt":"2026-10-31"}}]}
+                """;
+
+        JsonNode challenge = changesOf(answering(weekly).read(USER_ID, ASKED, kind("CHALLENGE", null), "메모"));
+        assertThat(challenge.path("recurrence").asText()).isEqualTo("WEEKLY");
+        assertThat(challenge.path("recurrenceWeekdays").toString()).isEqualTo("[1,3,5]");
+        assertThat(challenge.path("recurrenceEndAt").asText()).isEqualTo("2026-10-31T23:59+09:00");
+
+        assertThat(eventsOf(answering(weekly).read(USER_ID, ASKED, kind("CHALLENGE", "DAILY"), "메모")))
+                .as("이미 반복하는 일정의 주기는 덮지 않는다")
+                .isEmpty();
+        assertThat(eventsOf(answering(weekly).read(USER_ID, ASKED, kind("PLAIN", null), "메모")))
+                .isEmpty();
+        assertThat(eventsOf(answering(weekly).read(USER_ID, ASKED, kind("ANNIVERSARY", null), "메모")))
+                .as("기념일은 매년뿐이다")
+                .isEmpty();
+
+        JsonNode anniversary =
+                changesOf(answering("{\"suggestions\":[{\"type\":\"EDIT\",\"set\":{\"recurrence\":\"YEARLY\"}}]}")
+                        .read(USER_ID, ASKED, kind("ANNIVERSARY", null), "메모"));
+        assertThat(anniversary.path("recurrence").asText()).isEqualTo("YEARLY");
+        assertThat(anniversary.has("recurrenceWeekdays")).isFalse();
+    }
+
+    private static AnalyzedSchedule kind(String kind, String recurrence) {
+        return new AnalyzedSchedule(
+                "결혼기념일",
+                OffsetDateTime.parse("2026-12-05T00:00+09:00"),
+                OffsetDateTime.parse("2026-12-06T00:00+09:00"),
+                true,
+                kind,
+                recurrence,
+                null,
+                List.of(),
+                0,
+                true,
+                true);
+    }
+
+    private static JsonNode eventsOf(ScheduleReader.Reading reading) throws Exception {
+        return JSON.readTree(reading.json()).path("events");
+    }
+
+    private static JsonNode changesOf(ScheduleReader.Reading reading) throws Exception {
+        JsonNode events = eventsOf(reading);
+        assertThat(events).hasSize(1);
+        return events.get(0).path("changes");
     }
 
     /** 켜진 판의 글로 부르고, 그 판 이름을 사용량 장부와 기록에 남긴다 — 실린 판이 아니라. */

@@ -660,9 +660,9 @@ public record ScheduleDraft(
                 course);
     }
 
-    /** 3단계에 더한 칸(분 이동·새 제목·종류)을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */
+    /** 3단계에 더한 칸(분 이동·새 제목·종류)이나 반복을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */
     public boolean usesNewChangeFields() {
-        return timeShiftMinutes != null || newTitle != null || categoryId != null;
+        return timeShiftMinutes != null || newTitle != null || categoryId != null || recurrence != DraftRecurrence.NONE;
     }
 
     /**
@@ -879,7 +879,8 @@ public record ScheduleDraft(
                 || (location != null && !location.isBlank())
                 || timeShiftMinutes != null
                 || newTitle != null
-                || categoryId != null;
+                || categoryId != null
+                || recurrence != DraftRecurrence.NONE;
     }
 
     private static boolean spansMoreThanADay(OffsetDateTime startAt, OffsetDateTime endAt) {
