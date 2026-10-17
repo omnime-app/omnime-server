@@ -124,6 +124,23 @@ class ScheduleProposalPersistenceTest {
     }
 
     /**
+     * 길 고르기를 탄 요청은 질문 넷과 추가 지시문의 판 이름을 이어 붙인다 — 64자 칸에 넣다가 운영에서 제안 저장이 실패했다(2026-10-17).
+     */
+    @Test
+    void storesTheJoinedVersionsOfARoutedRequest() {
+        InterpretationTrace trace = new InterpretationTrace(
+                "route-action-2026-10-16+route-mixed-2026-10-16+route-kind-2026-10-16+route-repeat-2026-10-16"
+                        + "+route-earlier-2026-10-16+create-plain-2026-10-16+create-repeat-2026-10-16",
+                "typesafe/jev-1.13,google/gemini-2.5-flash-lite",
+                "{}");
+
+        ScheduleProposal saved = proposals.save(pending(trace));
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().trace())
+                .isEqualTo(trace);
+    }
+
+    /**
      * 응답 원문은 잘린 채로 들어오므로 유효한 JSON이 아닐 수 있다. 컬럼이 JSONB로 남아 있었다면
      * 모델이 이상하게 답한 바로 그 경우에 저장부터 실패했을 것이다.
      */
