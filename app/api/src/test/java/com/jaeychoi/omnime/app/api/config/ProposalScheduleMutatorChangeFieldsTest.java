@@ -153,6 +153,55 @@ class ProposalScheduleMutatorChangeFieldsTest {
         assertThat(schedules.lastSaved().title()).isEqualTo("주간 팀 회의");
     }
 
+    /** 새 주기를 말한 변경은 주기·요일·끝나는 날을 바꾼다. 시각과 이름은 그대로다. */
+    @Test
+    void turnsTheScheduleIntoARepeat() {
+        Schedule target = given(START_AT, END_AT, false, "Asia/Seoul");
+        OffsetDateTime until = OffsetDateTime.parse("2026-10-31T23:59+09:00");
+
+        mutator.update(proposal(repeat(DraftRecurrence.WEEKLY, List.of(1, 3, 5), until)), target.id());
+
+        Schedule saved = schedules.lastSaved();
+        assertThat(saved.recurrence()).isEqualTo(ScheduleRecurrence.WEEKLY);
+        assertThat(saved.recurrenceWeekdays()).containsExactly(1, 3, 5);
+        assertThat(saved.recurrenceEndAt()).isEqualTo(until);
+        assertThat(saved.startAt()).isEqualTo(START_AT);
+        assertThat(saved.title()).isEqualTo("주간 팀 회의");
+    }
+
+    /** 끝나는 날을 말하지 않은 새 주기는 끝없이 돈다 — 새 반복이라 지금 끝나는 날을 남기지 않는다. */
+    @Test
+    void aRepeatWithoutAnEndRunsOn() {
+        Schedule target = given(START_AT, END_AT, false, "Asia/Seoul");
+
+        mutator.update(proposal(repeat(DraftRecurrence.DAILY, null, null)), target.id());
+
+        assertThat(schedules.lastSaved().recurrence()).isEqualTo(ScheduleRecurrence.DAILY);
+        assertThat(schedules.lastSaved().recurrenceEndAt()).isNull();
+    }
+
+    private static ScheduleDraft repeat(DraftRecurrence recurrence, List<Integer> weekdays, OffsetDateTime until) {
+        return new ScheduleDraft(
+                "회의",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                DraftCategoryKind.PLAIN,
+                recurrence,
+                weekdays,
+                until,
+                null,
+                null,
+                null,
+                null);
+    }
+
     private static ScheduleDraft draft(
             LocalTime timeOfDay, Integer dayShift, Integer minuteShift, String newTitle, UUID categoryId) {
         return new ScheduleDraft(

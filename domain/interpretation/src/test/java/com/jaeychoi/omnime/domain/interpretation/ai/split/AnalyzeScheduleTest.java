@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
@@ -237,6 +238,40 @@ class AnalyzeScheduleTest {
     }
 
     /** 요청과 워커 사이에 일정이 지워졌다(잡의 대상이 비었거나 더는 읽히지 않는다). 모델을 부르지 않는다. */
+    /** 반복으로 바꾸기 — 바꿀 새 주기가 변경 제안의 주기 칸에 실린다. 반복 없음은 "그대로"라 고칠 것이 아니다. */
+    @Test
+    void offersARepeatForAChallengeThatDoesNotRepeat() {
+        AnalyzedSchedule running = new AnalyzedSchedule(
+                "주 3회 헬스",
+                OffsetDateTime.parse("2026-09-28T19:00+09:00"),
+                OffsetDateTime.parse("2026-09-28T20:00+09:00"),
+                false,
+                "CHALLENGE",
+                null,
+                null,
+                List.of(),
+                0,
+                true,
+                true);
+        this.answer =
+                """
+                {"suggestions":[{"type":"EDIT","confidence":0.8,"set":{"recurrence":"WEEKLY",
+                  "recurrenceWeekdays":[1,3,5],"recurrenceEndAt":"2026-10-31"}}]}
+                """;
+
+        List<ScheduleProposal> created =
+                analyzer((userId, scheduleId) -> Optional.of(running)).analyze(USER_ID, SCHEDULE_ID, null, NOW);
+
+        assertThat(created).hasSize(1);
+        ScheduleProposal edit = created.getFirst();
+        assertThat(edit.type()).isEqualTo(ProposalType.UPDATE);
+        assertThat(edit.targetScheduleIds()).containsExactly(SCHEDULE_ID);
+        assertThat(edit.proposedSchedule().recurrence()).isEqualTo(DraftRecurrence.WEEKLY);
+        assertThat(edit.proposedSchedule().recurrenceWeekdays()).containsExactly(1, 3, 5);
+        assertThat(edit.proposedSchedule().recurrenceEndAt()).isEqualTo(OffsetDateTime.parse("2026-10-31T23:59+09:00"));
+        assertThat(edit.proposedSchedule().touchesTime()).as("시각은 그대로").isFalse();
+    }
+
     @Test
     void doesNotCallTheModelWhenTheScheduleIsGone() {
         AnalyzeSchedule gone = analyzer((userId, scheduleId) -> Optional.empty());

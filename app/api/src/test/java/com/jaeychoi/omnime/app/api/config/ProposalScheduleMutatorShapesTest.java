@@ -304,14 +304,29 @@ class ProposalScheduleMutatorShapesTest {
     }
 
     /**
-     * 반복을 바꾸는 변경은 <b>제안에 담을 칸이 없다</b> — 지시문의 {@code set}에 반복 칸이 없고, 해석이 변경 초안의 반복을 늘
-     * {@code NONE}으로 두며, 반영기는 반복을 넘기지 않는다. 초안에 반복이 실려 와도(여기서는 새 이름과 함께) 일정의 반복은 그대로다.
-     * 반복만 담은 변경은 바꿀 것이 없는 제안이다({@code NOTHING_TO_CHANGE}).
+     * 반복을 바꾸는 변경은 <b>새 주기를 말했을 때만</b> 반복을 바꾼다(5-2, 분석의 "반복으로 바꾸기"). 주기 칸이 반복 없음({@code NONE})이면
+     * "그대로"라 새 이름만 얹히고 일정의 반복은 그대로다. 반복을 없애는 변경은 없다.
      */
     @Test
-    void anUpdateNeverChangesTheRecurrence() {
+    void anUpdateChangesTheRecurrenceOnlyWhenItNamesANewOne() {
+        Schedule weekly = schedules.given(Schedule.create(OWNER, input(ScheduleRecurrence.WEEKLY, false, List.of(1))));
+
+        mutator.update(proposal(OWNER, renamedWith(DraftRecurrence.NONE, List.of())), weekly.id());
+
+        assertThat(saved(weekly).title()).isEqualTo("수요 회의");
+        assertThat(saved(weekly).recurrence()).isEqualTo(ScheduleRecurrence.WEEKLY);
+        assertThat(saved(weekly).recurrenceWeekdays()).containsExactly(1);
+
         Schedule once = schedules.given(Schedule.create(OWNER, input(ScheduleRecurrence.NONE, false, List.of())));
-        ScheduleDraft weeklyOnWednesday = new ScheduleDraft(
+
+        mutator.update(proposal(OWNER, renamedWith(DraftRecurrence.WEEKLY, List.of(3))), once.id());
+
+        assertThat(saved(once).recurrence()).isEqualTo(ScheduleRecurrence.WEEKLY);
+        assertThat(saved(once).recurrenceWeekdays()).containsExactly(3);
+    }
+
+    private static ScheduleDraft renamedWith(DraftRecurrence recurrence, List<Integer> weekdays) {
+        return new ScheduleDraft(
                 "회의",
                 null,
                 null,
@@ -323,18 +338,13 @@ class ProposalScheduleMutatorShapesTest {
                 null,
                 null,
                 DraftCategoryKind.PLAIN,
-                DraftRecurrence.WEEKLY,
-                List.of(3),
+                recurrence,
+                weekdays,
                 null,
                 null,
                 null,
                 "수요 회의",
                 null);
-
-        mutator.update(proposal(OWNER, weeklyOnWednesday), once.id());
-
-        assertThat(saved(once).title()).isEqualTo("수요 회의");
-        assertThat(saved(once).recurrence()).isEqualTo(ScheduleRecurrence.NONE);
     }
 
     // ================================================================ 반복 — 이번 회차만

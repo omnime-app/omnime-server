@@ -1,7 +1,10 @@
 package com.jaeychoi.omnime.domain.interpretation.ai.split;
 
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -100,7 +103,7 @@ public class ScheduleAnalysisReader {
         int suggested = 0;
         for (JsonNode suggestion : answer.path("suggestions")) {
             suggested++;
-            ObjectNode event = eventOf(suggestion, schedule, maxCourseStops);
+            ObjectNode event = eventOf(suggestion, schedule, maxCourseStops, askedAt.getZone());
             if (event != null) {
                 events.add(event);
             }
@@ -158,13 +161,13 @@ public class ScheduleAnalysisReader {
     }
 
     /** 제안 한 건 → 해석 모양 한 건. 모르는 종류는 버린다. */
-    private static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule, int maxCourseStops) {
+    private static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule, int maxCourseStops, ZoneId zone) {
         JsonNode confidence =
                 suggestion.path("confidence").isNumber() ? suggestion.get("confidence") : NODES.numberNode(0.8);
         return switch (suggestion.path("type").asText("").strip().toUpperCase(Locale.ROOT)) {
             case "STEPS" -> schedule.stepRoom() > 0 ? stepsEvent(suggestion, confidence) : null;
             case "NEW" -> newEvent(suggestion, confidence, maxCourseStops);
-            case "EDIT" -> editEvent(suggestion, confidence, schedule);
+            case "EDIT" -> editEvent(suggestion, confidence, schedule, zone);
             case "COURSE" -> schedule.stops() != null ? courseEvent(suggestion, confidence, schedule) : null;
             default -> null;
         };
@@ -193,7 +196,8 @@ public class ScheduleAnalysisReader {
         return SplitScheduleReader.createEvent(item, maxCourseStops);
     }
 
-    private static ObjectNode editEvent(JsonNode suggestion, JsonNode confidence, AnalyzedSchedule schedule) {
+    private static ObjectNode editEvent(
+            JsonNode suggestion, JsonNode confidence, AnalyzedSchedule schedule, ZoneId zone) {
         JsonNode set = suggestion.path("set");
         if (!set.isObject()) {
             return null;
@@ -218,6 +222,7 @@ public class ScheduleAnalysisReader {
         if (schedule.kindEditable() && set.hasNonNull("kind")) {
             changes.set("category", set.get("kind"));
         }
+        putRecurrence(changes, set, schedule, zone);
         if (changes.isEmpty()) {
             return null;
         }
@@ -227,6 +232,51 @@ public class ScheduleAnalysisReader {
         event.set("reference", NODES.objectNode());
         event.set("changes", changes);
         return event;
+    }
+
+    /**
+     * 반복으로 바꾸기(5-2) — <b>반복하지 않는 챌린지와 기념일에만</b> 받는다. 이미 반복하는 일정의 주기는 사용자가 정한 것이라 덮지
+     * 않는다. 기념일은 매년뿐이다. 요일은 매주일 때만 1..7을 남기고, 날짜만 온 끝나는 날은 그날 끝(23:59, 사용자 시간대)으로 읽는다.
+     */
+    private static void putRecurrence(ObjectNode changes, JsonNode set, AnalyzedSchedule schedule, ZoneId zone) {
+        if (schedule.recurrence() != null && !schedule.recurrence().isBlank()) {
+            return;
+        }
+        String recurrence = set.path("recurrence").asText("").strip().toUpperCase(Locale.ROOT);
+        boolean fits =
+                switch (schedule.kind() == null ? "" : schedule.kind()) {
+                    case "CHALLENGE" -> List.of("DAILY", "WEEKLY", "MONTHLY").contains(recurrence);
+                    case "ANNIVERSARY" -> recurrence.equals("YEARLY");
+                    default -> false;
+                };
+        if (!fits) {
+            return;
+        }
+        changes.put("recurrence", recurrence);
+        if (recurrence.equals("WEEKLY") && set.path("recurrenceWeekdays").isArray()) {
+            ArrayNode weekdays = changes.putArray("recurrenceWeekdays");
+            for (JsonNode day : set.get("recurrenceWeekdays")) {
+                if (day.canConvertToInt() && day.asInt() >= 1 && day.asInt() <= 7) {
+                    weekdays.add(day.asInt());
+                }
+            }
+        }
+        String endAt = set.path("recurrenceEndAt").asText("").strip();
+        if (endAt.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            changes.put(
+                    "recurrenceEndAt",
+                    LocalDate.parse(endAt)
+                            .atTime(23, 59)
+                            .atZone(zone)
+                            .toOffsetDateTime()
+                            .toString());
+        } else if (!endAt.isEmpty()) {
+            try {
+                changes.put("recurrenceEndAt", OffsetDateTime.parse(endAt).toString());
+            } catch (DateTimeParseException ignored) {
+                // 읽지 못한 끝나는 날은 버린다 — 반복은 그대로 제안한다.
+            }
+        }
     }
 
     /**

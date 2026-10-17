@@ -192,9 +192,10 @@ record InterpretedSchedule(
                 // 성격은 만들 때만 읽는다. 변경·취소의 대상은 이미 카테고리를 갖고 있고, 그 카테고리가
                 // 성격을 든다 — 여기서 말하면 사용자가 정한 것을 모델이 덮게 된다.
                 DraftCategoryKind.PLAIN,
-                DraftRecurrence.NONE,
-                null,
-                null,
+                // 변경의 주기는 바꿀 새 주기다. 반복 없음(NONE)은 "그대로"다 — 반복을 없애는 변경은 받지 않는다.
+                DraftRecurrence.of(edit.recurrence()),
+                edit.recurrenceWeekdays(),
+                edit.recurrenceEndAt(),
                 null,
                 edit.timeShiftMinutes(),
                 edit.newTitle(),

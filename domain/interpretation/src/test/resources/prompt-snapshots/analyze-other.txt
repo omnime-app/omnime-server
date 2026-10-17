@@ -2,7 +2,7 @@ Read one calendar item and suggest what would help. JSON only:
 {"suggestions":[{"type":"STEPS|NEW|EDIT|COURSE","confidence":0..1,
 "steps":[str],
 "item":{<same fields as a new item: kind,title,startAt,endAt,allDay,location,dueAt,steps,...>},
-"set":{"startAt":iso,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"kind":str},
+"set":{"startAt":iso,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"kind":str,"recurrence":"DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],"recurrenceEndAt":"YYYY-MM-DD"},
 "course":{"add":[{"day":"YYYY-MM-DD","at":"HH:mm","title":str,"place":str}]}}]}
 Suggest only what the item's own words support. Never invent a date, place or person the item and notes do not give; a vague time ("12월 초", "다음에") is not a date. Write in the language of the item. Each suggestion carries only its own field: STEPS -> steps, NEW -> item, EDIT -> set, COURSE -> course.
 STEPS: sub-tasks of this item, in order, a few words each, no dates, at most 4, none that already exist.

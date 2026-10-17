@@ -3,8 +3,10 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 
 /**
  * 변경이 <b>바꾸려는 값</b>. 바뀐 뒤의 사실만 담는다.
@@ -42,6 +44,9 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
  *
  * <p>{@code category}는 종류의 <b>이름</b>이다. 모델은 사용자의 종류 목록을 보지 못하므로 id가 아니라 사용자가 말한
  * 이름을 받고, 서버가 목록에서 맞춘다. 셋 다 새 칸이라 모양이 어긋나면 그 칸만 버린다({@link LenientFields}).
+ *
+ * <p><b>반복은 새 주기로 바꾸자는 말만 받는다</b>(5-2, 분석의 "목표를 반복으로" · "매년 반복"). {@code recurrence}가 비었거나
+ * 모르는 값이면 반복은 그대로다 — 반복을 없애는 변경은 받지 않는다. 요일은 매주일 때만, 끝나는 날은 주기와 함께일 때만 뜻이 있다.
  */
 public record InterpretedChanges(
         OffsetDateTime startAt,
@@ -53,7 +58,38 @@ public record InterpretedChanges(
         Boolean allDay,
         @JsonDeserialize(using = LenientFields.Minutes.class) Integer timeShiftMinutes,
         @JsonDeserialize(using = LenientFields.Text.class) String newTitle,
-        @JsonDeserialize(using = LenientFields.Text.class) String category) {
+        @JsonDeserialize(using = LenientFields.Text.class) String category,
+        @JsonDeserialize(using = LenientFields.Text.class) String recurrence,
+        List<Integer> recurrenceWeekdays,
+        OffsetDateTime recurrenceEndAt) {
+
+    /** 반복 칸이 생기기 전의 모양. */
+    public InterpretedChanges(
+            OffsetDateTime startAt,
+            LocalDate date,
+            Integer dateShiftDays,
+            LocalTime timeOfDay,
+            OffsetDateTime endAt,
+            String location,
+            Boolean allDay,
+            Integer timeShiftMinutes,
+            String newTitle,
+            String category) {
+        this(
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                location,
+                allDay,
+                timeShiftMinutes,
+                newTitle,
+                category,
+                null,
+                null,
+                null);
+    }
 
     /** 분 이동·새 제목·종류 칸이 생기기 전의 모양. */
     public InterpretedChanges(
@@ -64,7 +100,7 @@ public record InterpretedChanges(
             OffsetDateTime endAt,
             String location,
             Boolean allDay) {
-        this(startAt, date, dateShiftDays, timeOfDay, endAt, location, allDay, null, null, null);
+        this(startAt, date, dateShiftDays, timeOfDay, endAt, location, allDay, null, null, null, null, null, null);
     }
 
     /** 바꿀 것이 하나라도 있는지. 아무것도 안 바뀌는 변경은 제안이 될 수 없다. */
@@ -78,16 +114,22 @@ public record InterpretedChanges(
                 || allDay != null
                 || timeShiftMinutes != null
                 || (newTitle != null && !newTitle.isBlank())
-                || (category != null && !category.isBlank());
+                || (category != null && !category.isBlank())
+                || changesRecurrence();
+    }
+
+    /** 새 주기를 말했는가. 반복 없음({@code NONE})과 모르는 값은 말하지 않은 것이다. */
+    public boolean changesRecurrence() {
+        return DraftRecurrence.of(recurrence) != DraftRecurrence.NONE;
     }
 
     /**
-     * 새 칸(분 이동·새 제목·종류)을 모두 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다 — 옛 앱은 이 셋을 모르고
+     * 새 칸(분 이동·새 제목·종류·반복)을 모두 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다 — 옛 앱은 이 셋을 모르고
      * "바뀌는 것 없음" 카드를 그린다. 남는 것이 없으면 {@link #changesAnything()}이 거짓이 되어 그 건은 제안이 되지 않는다.
      * 이름은 처음 제목·종류만 가릴 때 붙인 것이다(요청 표시 {@code acceptsRenames}와 짝이라 그대로 둔다).
      */
     InterpretedChanges withoutRenames() {
         return new InterpretedChanges(
-                startAt, date, dateShiftDays, timeOfDay, endAt, location, allDay, null, null, null);
+                startAt, date, dateShiftDays, timeOfDay, endAt, location, allDay, null, null, null, null, null, null);
     }
 }
