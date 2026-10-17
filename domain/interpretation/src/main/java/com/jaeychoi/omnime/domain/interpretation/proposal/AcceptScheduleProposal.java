@@ -164,13 +164,35 @@ public class AcceptScheduleProposal {
         if (proposal.type() != ProposalType.CREATE) {
             throw new ScheduleProposalNotEditableException(proposalId);
         }
+        return acceptEditedWith(proposal, create);
+    }
+
+    /**
+     * 변경 제안을 <b>사용자가 고친 모양으로</b> 수락한다(변경 카드의 "수정하기"). 대상이 하나로 정해진 변경만 받는다 — 일정 수정 화면은
+     * 일정 하나를 연다. 무엇을 적을지는 {@code update}가 정한다(앱이 수정 화면에서 저장한 값, 그 대상 일정 id를 받는다). 차례와 되돌리기는
+     * {@link #acceptEdited}와 같다.
+     */
+    public ScheduleProposalAcceptResult acceptEditedChange(UUID userId, UUID proposalId, Function<UUID, UUID> update) {
+        ScheduleProposal proposal = proposals
+                .findByIdAndUserId(proposalId, userId)
+                .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
+        if (proposal.type() != ProposalType.UPDATE
+                || proposal.targetScheduleIds().size() != 1) {
+            throw new ScheduleProposalNotEditableException(proposalId);
+        }
+        UUID targetId = proposal.targetScheduleIds().getFirst();
+        return acceptEditedWith(proposal, accepted -> update.apply(targetId));
+    }
+
+    private ScheduleProposalAcceptResult acceptEditedWith(
+            ScheduleProposal proposal, Function<ScheduleProposal, UUID> write) {
         ScheduleProposal accepted = proposal.accepted();
         // 고쳐서 넣었다는 사실을 수락과 한 문장으로 적는다. 운영 지표의 "고쳐서 등록"이 이것을 센다.
-        if (!proposals.acceptEdited(accepted.id(), userId)) {
+        if (!proposals.acceptEdited(accepted.id(), accepted.userId())) {
             throw new ScheduleProposalAlreadyResolvedException(accepted.id());
         }
         try {
-            return ScheduleProposalAcceptResult.of(create.apply(accepted));
+            return ScheduleProposalAcceptResult.of(write.apply(accepted));
         } catch (RuntimeException e) {
             proposals.compareAndSetStatus(
                     accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);

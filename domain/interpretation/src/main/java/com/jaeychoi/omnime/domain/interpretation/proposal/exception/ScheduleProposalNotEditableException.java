@@ -5,12 +5,12 @@ import java.util.UUID;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 /**
- * 고쳐서 추가할 수 없는 제안이다 — 새 일정 제안이 아니다. 변경·취소·하위 작업은 가리키는 일정이 있어 "고쳐서 새로 만들기"가 뜻이
- * 없다.
+ * 고쳐서 받아들일 수 없는 제안이다. "고쳐서 추가"는 새 일정 제안만, "수정하기"(고쳐서 반영)는 대상이 하나로 정해진 변경 제안만
+ * 받는다. 취소·하위 작업·코스와 대상이 여럿이거나 아직 없는 변경은 고칠 화면이 없다.
  */
 public class ScheduleProposalNotEditableException extends DomainException {
 
     public ScheduleProposalNotEditableException(UUID proposalId) {
-        super("Schedule proposal " + proposalId + " is not a new schedule and cannot be accepted with edits");
+        super("Schedule proposal " + proposalId + " cannot be accepted with edits");
     }
 }

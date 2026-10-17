@@ -7249,6 +7249,85 @@
         "tags" : [ "ScheduleProposal" ]
       }
     },
+    "/v1/schedule-proposals/{id}/accept-edited-change" : {
+      "post" : {
+        "description" : "대상이 하나로 정해진 변경 제안을 사용자가 일정 수정 화면에서 고친 모양으로 수락한다(변경 카드의 \"수정하기\"). 본문과 적는 길은 일정 수정(PATCH /v1/schedules/{id})과 같다 — 함께 편집하는 일정은 소유자의 일정에, 종류·알림은 부른 사람의 것으로 적고, version이 있으면 그것으로 겹친 수정을 막는다. 제안이 말한 값은 쓰지 않는다(화면이 얹어 보낸다). 일정을 고치고 제안을 ACCEPTED로 바꾸는 것이 한 요청이고, 고치지 못하면 제안은 PENDING으로 남는다. 계열 전체를 고친다(이번 회차만은 받지 않는다).",
+        "operationId" : "acceptEditedChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateScheduleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "고친 일정(schedules 하나). failures는 늘 비어 있다"
+          },
+          "402" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "메모가 소유자의 요금제 한도를 넘었다(code SCHEDULE_NOTES_LIMIT)"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "보기만 가능한 일정이다(code SCHEDULE_VIEW_ONLY)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 제안이거나 존재하지 않음, 대상 일정이 사라졌다"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 대상이 하나로 정해진 변경 제안이 아니다(code NOT_EDITABLE), readOnly 일정(code SCHEDULE_READ_ONLY), 그사이 다른 사람이 고쳤다(version)"
+          }
+        },
+        "summary" : "고쳐서 반영",
+        "tags" : [ "ScheduleProposal" ]
+      }
+    },
     "/v1/schedule-proposals/{id}/continue" : {
       "post" : {
         "description" : "remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조건으로 다시 찾되, 같은 묶음의 제안들이 이미 가리킨 일정은 빼고 다음 묶음(최대 5건)을 새 대기 제안으로 만든다. 새 제안은 같은 묶음(groupId)에 들고 reviewReason은 AUTOMATION_MODE다 — 자동 반영하지 않는다. AI를 부르지 않으므로 다시 보내기 횟수와 사용 한도에 세지 않는다. 본문은 없다. 돌려주는 모양은 목록 한 줄과 같다. 새 제안도 잘렸으면 그 remainingCount가 찬다.",

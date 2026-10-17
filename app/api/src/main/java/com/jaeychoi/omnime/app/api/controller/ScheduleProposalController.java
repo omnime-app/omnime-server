@@ -48,6 +48,8 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -77,6 +79,11 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final ScheduleNotes scheduleNotes;
     /** 확인을 기다리는 목록에는 내가 멤버인 진행 중 모임의 제안도 함께 싣는다(2026-10-05). */
     private final TeamProposalDecisions teamProposals;
+    /** 고쳐서 반영 — 일정 수정({@code PATCH /v1/schedules/{id}})과 같은 길로 적는다. */
+    private final VisibleTextGuard guard;
+
+    private final ResolveScheduleAccess scheduleAccess;
+    private final UpdateSharedSchedule updateSharedSchedule;
 
     @Override
     @GetMapping
@@ -205,6 +212,32 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         NewSchedule input = request.toNewSchedule(scheduleNotes.accepted(userId, request.description(), false));
         ScheduleProposalAcceptResult result =
                 acceptEditedProposal.accept(userId, id, input, request.courseStopDrafts());
+        Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
+        return new ScheduleProposalAcceptResponse(responsesOf(userId, result.appliedScheduleIds(), origin), List.of());
+    }
+
+    /**
+     * 대상이 하나로 정해진 변경 제안을 사용자가 일정 수정 화면에서 고친 모양으로 수락한다(변경 카드의 "수정하기"). 본문과 적는 길은 일정
+     * 수정({@code PATCH /v1/schedules/{id}})과 같다 — 함께 편집하는 일정·모임 일정도 앱의 수정과 같다. 제안이 말한 값은 쓰지 않는다(화면이
+     * 이미 얹어 보냈다).
+     */
+    @Override
+    @PostMapping("/{id}/accept-edited-change")
+    public ScheduleProposalAcceptResponse acceptEditedChange(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ScheduleController.UpdateScheduleRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        ScheduleProposalAcceptResult result = acceptEditedProposal.acceptChange(userId, id, targetId -> {
+            guard.requireScheduleTitle(userId, targetId, request.title());
+            String description = request.description() == null
+                    ? null
+                    : scheduleNotes.accepted(
+                            scheduleAccess.of(userId, targetId).ownerId(), request.description(), false);
+            return updateSharedSchedule
+                    .update(userId, targetId, request.toScheduleUpdate(description), request.version())
+                    .id();
+        });
         Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
         return new ScheduleProposalAcceptResponse(responsesOf(userId, result.appliedScheduleIds(), origin), List.of());
     }
