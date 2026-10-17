@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleTitles;
+import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalCategoryRecommender;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
@@ -253,7 +253,9 @@ class AiConversationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].analysis.scheduleId")
                         .value(meeting.id().toString()))
-                .andExpect(jsonPath("$.content[0].analysis.title").value("고객사 미팅"));
+                .andExpect(jsonPath("$.content[0].analysis.title").value("고객사 미팅"))
+                .andExpect(jsonPath("$.content[0].analysis.startAt").isNotEmpty())
+                .andExpect(jsonPath("$.content[0].analysis.allDay").value(meeting.allDay()));
         as(EDITOR)
                 .perform(get("/v1/ai-conversation"))
                 .andExpect(status().isOk())
@@ -273,7 +275,8 @@ class AiConversationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].analysis.scheduleId")
                         .value(meeting.id().toString()))
-                .andExpect(jsonPath("$.content[0].analysis.title").value(nullValue()));
+                .andExpect(jsonPath("$.content[0].analysis.title").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].analysis.startAt").value(nullValue()));
     }
 
     /**
@@ -451,7 +454,7 @@ class AiConversationControllerTest {
         AiConversationController controller = new AiConversationController(
                 conversation,
                 proposalResponses,
-                new AnalyzedScheduleTitles(schedules, members, schedules),
+                new AnalyzedScheduleViews(schedules, members, schedules),
                 new ListViewMatches(jobs, views, calendarLookup(), anyone -> SEOUL, CLOCK));
         return MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))

@@ -17,7 +17,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import lombok.RequiredArgsConstructor;
 
 /**
- * AI 대화의 분석 턴이 가리키는 일정의 <b>지금</b> 제목 — 부른 사람이 보는 모습으로. 분석을 누른 뒤 제목이 바뀌었으면 바뀐 것이고,
+ * AI 대화의 분석 턴이 가리키는 일정의 <b>지금</b> 모습(제목·시각) — 부른 사람이 보는 모습으로. 분석을 누른 뒤 바뀌었으면 바뀐 것이고,
  * 지워졌거나 이제 볼 수 없는 일정(함께하기에서 빠졌다)은 결과에 없다. {@code domain:interpretation}은 일정을 모르므로 둘을 함께 아는
  * 여기서 읽는다.
  *
@@ -26,33 +26,33 @@ import lombok.RequiredArgsConstructor;
  * 된다. 제목은 가리는 칸이 아니라 소유자와 같다.
  */
 @RequiredArgsConstructor
-public final class AnalyzedScheduleTitles {
+public final class AnalyzedScheduleViews {
 
     private final ScheduleRepository schedules;
     private final ScheduleMembers members;
     private final JoinedScheduleQueries joined;
 
-    /** 일정 id → 부른 사람이 보는 제목. 볼 수 없는 일정은 키가 없다. */
-    public Map<UUID, String> titlesOf(UUID userId, Collection<UUID> scheduleIds) {
+    /** 일정 id → 부른 사람이 보는 일정. 볼 수 없는 일정은 키가 없다. */
+    public Map<UUID, Schedule> seenBy(UUID userId, Collection<UUID> scheduleIds) {
         if (scheduleIds.isEmpty()) {
             return Map.of();
         }
-        Map<UUID, String> titles = new HashMap<>();
-        schedules.findAllByIdInAndUserId(scheduleIds, userId).forEach(owned -> titles.put(owned.id(), owned.title()));
+        Map<UUID, Schedule> seen = new HashMap<>();
+        schedules.findAllByIdInAndUserId(scheduleIds, userId).forEach(owned -> seen.put(owned.id(), owned));
         Set<UUID> rest =
-                scheduleIds.stream().filter(id -> !titles.containsKey(id)).collect(Collectors.toSet());
+                scheduleIds.stream().filter(id -> !seen.containsKey(id)).collect(Collectors.toSet());
         if (rest.isEmpty()) {
-            return titles;
+            return seen;
         }
         Map<UUID, ScheduleMember> joining = members.joinedBy(userId).stream()
                 .filter(member -> rest.contains(member.scheduleId()))
                 .collect(Collectors.toMap(ScheduleMember::scheduleId, Function.identity()));
         if (joining.isEmpty()) {
-            return titles;
+            return seen;
         }
         for (Schedule theirs : joined.findAllByIdIn(joining.keySet())) {
-            titles.put(theirs.id(), joining.get(theirs.id()).sees(theirs).title());
+            seen.put(theirs.id(), joining.get(theirs.id()).sees(theirs));
         }
-        return titles;
+        return seen;
     }
 }

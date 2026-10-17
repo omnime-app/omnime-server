@@ -1157,9 +1157,9 @@ public class DomainConfig {
 
     /** AI 대화의 분석 턴이 가리키는 일정의 지금 제목. 소유한 일정과 함께하는 일정을 부른 사람의 모습으로 읽는다. */
     @Bean
-    AnalyzedScheduleTitles analyzedScheduleTitles(
+    AnalyzedScheduleViews analyzedScheduleViews(
             ScheduleRepository schedules, ScheduleMembers scheduleMembers, JoinedScheduleQueries joined) {
-        return new AnalyzedScheduleTitles(schedules, scheduleMembers, joined);
+        return new AnalyzedScheduleViews(schedules, scheduleMembers, joined);
     }
 
     @Bean
