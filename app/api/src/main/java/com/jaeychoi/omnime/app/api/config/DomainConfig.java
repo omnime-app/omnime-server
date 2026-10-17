@@ -1525,6 +1525,7 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.meaning.recall-limit}") int meaningLimit,
             @Value("${interpretation.target-matching.recent.ai-window}") Duration recentAiWindow,
             @Value("${interpretation.target-matching.recent.edit-window}") Duration recentEditWindow,
+            @Value("${interpretation.target-matching.relevance-floor}") double relevanceFloor,
             BlockedTargetLookup blockedTargetLookup,
             RecentScheduleLookup recentScheduleLookup) {
         return new ResolveScheduleTarget(
@@ -1547,7 +1548,8 @@ public class DomainConfig {
                 meaningLimit,
                 recentScheduleLookup,
                 recentAiWindow,
-                recentEditWindow);
+                recentEditWindow,
+                relevanceFloor);
     }
 
     /** 대상을 못 찾았을 때 검색어가 공휴일이나 가져온 일정을 가리켰는지 볼 목록. */

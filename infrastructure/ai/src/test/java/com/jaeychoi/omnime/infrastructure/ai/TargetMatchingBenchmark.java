@@ -263,6 +263,119 @@ class TargetMatchingBenchmark {
     private final Map<UUID, String> idOf = new HashMap<>();
     private final List<Case> cases = new ArrayList<>();
 
+    /** 관련 하한(검색어 유사도가 이 아래면 후보가 아님)을 훑는다 — 운영 코드 그대로, 의미 벡터로 더 모으기 켬(2026-10-17). */
+    private static final double[] RELEVANCE_FLOORS = {0, 0.80, 0.82, 0.83, 0.84, 0.85, 0.86};
+
+    @Test
+    void relevanceFloors() throws IOException {
+        load();
+        StringBuilder out = new StringBuilder("## 관련 하한 훑기 (운영 코드, 의미 벡터 켬)\n");
+        out.append("| 하한 | 맞게 확정 | 엉뚱하게 확정 | 고르기(정답 있음) | 고르기(정답 없음) | 비슷한 일정에 정답 | 있는데 못 찾음 |"
+                + " 정말 없음 → 못 찾음 | 정말 없음 → 고르기 | 나쁨 |\n|---|---|---|---|---|---|---|---|---|---|\n");
+        StringBuilder changed = new StringBuilder("\n### 하한 0.84에서 바뀐 사례\n");
+        Map<String, String> before = new LinkedHashMap<>();
+        for (double floor : RELEVANCE_FLOORS) {
+            Map<String, Integer> counts = new LinkedHashMap<>();
+            for (Case c : cases) {
+                String label = floorLabel(c, productionWithFloor(c, floor));
+                counts.merge(label, 1, Integer::sum);
+                if (floor == 0) {
+                    before.put(c.id(), label);
+                } else if (floor == 0.84 && !label.equals(before.get(c.id()))) {
+                    changed.append("- ")
+                            .append(c.id())
+                            .append(" \"")
+                            .append(c.reference().query())
+                            .append("\" ")
+                            .append(before.get(c.id()))
+                            .append(" → ")
+                            .append(label)
+                            .append('\n');
+                }
+            }
+            int bad = counts.getOrDefault("엉뚱하게 확정", 0)
+                    + counts.getOrDefault("고르기(정답 없음)", 0)
+                    + counts.getOrDefault("있는데 못 찾음", 0)
+                    + counts.getOrDefault("정말 없음 → 고르기", 0);
+            out.append(String.format("| %.2f |", floor));
+            for (String label : List.of(
+                    "맞게 확정",
+                    "엉뚱하게 확정",
+                    "고르기(정답 있음)",
+                    "고르기(정답 없음)",
+                    "비슷한 일정에 정답",
+                    "있는데 못 찾음",
+                    "정말 없음 → 못 찾음",
+                    "정말 없음 → 고르기")) {
+                out.append(' ').append(counts.getOrDefault(label, 0)).append(" |");
+            }
+            out.append(' ').append(bad).append(" |\n");
+        }
+        String text = out.append(changed).toString();
+        System.out.println(text);
+        Files.writeString(
+                Path.of(System.getProperty("omnime.bench.out", "build/target-matching-benchmark.txt")
+                        .replace(".txt", "-floors.txt")),
+                text);
+    }
+
+    private Decision productionWithFloor(Case c, double floor) {
+        ScheduleTargetFinder nearest = (userId, reference, limit) ->
+                candidatesOf(c, reference).stream().map(Event::candidate).toList();
+        ResolveScheduleTarget resolver = new ResolveScheduleTarget(
+                withStoredMeanings(c, nearest),
+                gateway,
+                PROXIMITY_WINDOW,
+                MINIMUM_SCORE,
+                CANCEL_MINIMUM_SCORE,
+                MINIMUM_MARGIN,
+                FETCH_LIMIT,
+                MAXIMUM_TARGETS,
+                MAXIMUM_CANDIDATES,
+                WEAK_CANDIDATE_FLOOR,
+                WEAK_CANDIDATE_COUNT,
+                3,
+                0.1,
+                null,
+                0.88,
+                5000,
+                20,
+                null,
+                Duration.ofMinutes(30),
+                Duration.ofDays(1),
+                floor);
+        ScheduleTargetResolution resolution =
+                resolver.resolve(UUID.randomUUID(), c.type(), c.reference(), now, c.origin());
+        if (resolution.isResolved()) {
+            return new Decision(
+                    "RESOLVED", resolution.scheduleIds().stream().map(idOf::get).toList());
+        }
+        if (resolution.isAmbiguous()) {
+            return new Decision(
+                    "AMBIGUOUS",
+                    resolution.candidates().stream()
+                            .map(candidate -> idOf.get(candidate.scheduleId()))
+                            .toList());
+        }
+        return new Decision(
+                "NOT_FOUND",
+                resolution.weakCandidates().stream()
+                        .map(candidate -> idOf.get(candidate.scheduleId()))
+                        .toList());
+    }
+
+    /** 못 찾았을 때 비슷한 일정에 정답이 있으면 사용자가 거기서 고른다 — 잘 된 것으로 센다. */
+    private static String floorLabel(Case c, Decision d) {
+        if (c.expectsNone()) {
+            return "AMBIGUOUS".equals(d.kind()) || "RESOLVED".equals(d.kind()) ? "정말 없음 → 고르기" : "정말 없음 → 못 찾음";
+        }
+        return switch (d.kind()) {
+            case "RESOLVED" -> d.ids().getFirst().equals(c.expect()) ? "맞게 확정" : "엉뚱하게 확정";
+            case "AMBIGUOUS" -> d.ids().contains(c.expect()) ? "고르기(정답 있음)" : "고르기(정답 없음)";
+            default -> d.ids().contains(c.expect()) ? "비슷한 일정에 정답" : "있는데 못 찾음";
+        };
+    }
+
     @Test
     void compareFormulas() throws IOException {
         load();

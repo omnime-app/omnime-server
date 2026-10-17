@@ -1325,6 +1325,75 @@ class ResolveScheduleTargetTest {
         assertThat(resolved.scheduleIds()).containsExactly(near);
     }
 
+    /**
+     * 관련 하한 — "모레 회의 취소"인데 그날은 치과 예약뿐이다. 점수 문턱(0.6)은 넘지만 검색어와 닮지 않아(유사도 0.8 < 0.82) 고를
+     * 후보로도 내밀지 않는다. 하한이 없으면 지금까지처럼 내민다.
+     */
+    @Test
+    void doesNotOfferTheDaysUnrelatedSchedulesBelowTheRelevanceFloor() {
+        embeddings.put("회의", List.of(1f, 0f));
+        embeddings.put("치과 예약", List.of(0.8f, 0.6f));
+        MeaningFinder finder =
+                new MeaningFinder(List.of(candidate(UUID.randomUUID(), "치과 예약", START_AT, null)), List.of(), List.of());
+
+        ScheduleTargetResolution without =
+                floorResolver(finder, 0).resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, origin(null));
+        ScheduleTargetResolution with =
+                floorResolver(finder, 0.82).resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, origin(null));
+
+        assertThat(without.candidates()).as("지금까지는 그날의 아무 일정이나 내밀었다").hasSize(1);
+        assertThat(with.isResolved()).isFalse();
+        assertThat(with.candidates()).isEmpty();
+        assertThat(with.notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
+    }
+
+    /**
+     * 말한 날에 닮은 것이 없으면 날짜를 빼고 이름이 닮은 일정을 찾아 <b>비슷한 일정으로만</b> 내민다 — 모델이 날짜를 말하지 않은 문장에
+     * 오늘을 지어내도("건강검진 취소" → 오늘) 건강검진을 보여 준다. 정하지는 않는다.
+     */
+    @Test
+    void offersAMatchingScheduleOutsideTheStatedDayWhenNothingThereMatches() {
+        UUID checkup = UUID.randomUUID();
+        embeddings.put("건강검진", List.of(1f, 0f));
+        embeddings.put("치과 예약", List.of(0.8f, 0.6f));
+        MeaningFinder finder = new MeaningFinder(
+                List.of(candidate(UUID.randomUUID(), "치과 예약", START_AT, null)),
+                List.of(new ScheduleMeaningVector(checkup, new float[] {1f, 0f})),
+                List.of(candidate(checkup, "건강검진", START_AT.plusDays(18), null)));
+
+        ScheduleTargetResolution resolved =
+                floorResolver(finder, 0.82).resolve(USER_ID, ProposalType.CANCEL, dayOf("건강검진"), NOW, origin(null));
+
+        assertThat(resolved.isResolved()).as("말한 날이 아니므로 정하지 않는다").isFalse();
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NO_CLOSE_MATCH);
+        assertThat(resolved.weakCandidateIds()).containsExactly(checkup);
+    }
+
+    private ResolveScheduleTarget floorResolver(ScheduleTargetFinder finder, double relevanceFloor) {
+        return new ResolveScheduleTarget(
+                finder,
+                embeddings,
+                Duration.ofDays(7),
+                0.6,
+                0.7,
+                0.1,
+                20,
+                5,
+                3,
+                0.35,
+                3,
+                3,
+                0.1,
+                BlockedTargetLookup.NONE,
+                0.88,
+                5000,
+                20,
+                RecentScheduleLookup.NONE,
+                Duration.ofMinutes(30),
+                Duration.ofDays(1),
+                relevanceFloor);
+    }
+
     private ResolveScheduleTarget meaningResolver(ScheduleTargetFinder finder, int meaningLimit) {
         return new ResolveScheduleTarget(
                 finder,
