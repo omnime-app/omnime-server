@@ -102,6 +102,7 @@ class ModifyTargetBenchmark {
         WRONG("엉뚱하게 확정"),
         ASK_WITH("고르기(정답 있음)"),
         ASK_WITHOUT("고르기(정답 없음)"),
+        NEARBY_WITH("비슷한 일정에 정답"),
         MISSED("있는데 못 찾음"),
         NO_TARGET("대상을 안 적음"),
         CORRECT_NONE("없어서 못 찾음(정답)");
@@ -144,38 +145,40 @@ class ModifyTargetBenchmark {
             JsonNode root = JSON.readTree(file.toFile());
             String run = root.get("variant").asText() + "-" + root.get("round").asText();
             boolean placeInText = root.get("variant").asText().startsWith("AB");
-            for (boolean original : List.of(false, true)) {
-                if (original && placeInText) {
-                    continue;
-                }
-                String name = original ? run + " · 원문으로(C)" : run;
-                Map<Outcome, Integer> counts = new TreeMap<>();
-                for (Case c : cases) {
-                    JsonNode answer = root.path("answers").path(c.id());
-                    String[] detail = new String[1];
-                    Outcome outcome = judge(c, answer, placeInText, original, detail);
-                    counts.merge(outcome, 1, Integer::sum);
-                    if (outcome.bad()) {
-                        misses.append("- ")
-                                .append(name)
-                                .append(" · ")
-                                .append(c.id())
-                                .append(" \"")
-                                .append(c.text())
-                                .append("\" → ")
-                                .append(outcome.label)
-                                .append(' ')
-                                .append(detail[0])
-                                .append('\n');
+            for (double floor : FLOORS) {
+                for (boolean original : List.of(false, true)) {
+                    if (original && (placeInText || floor > 0)) {
+                        continue;
                     }
+                    String name = (original ? run + " · 원문으로(C)" : run) + (floor > 0 ? " · 하한 " + floor : "");
+                    Map<Outcome, Integer> counts = new TreeMap<>();
+                    for (Case c : cases) {
+                        JsonNode answer = root.path("answers").path(c.id());
+                        String[] detail = new String[1];
+                        Outcome outcome = judge(c, answer, placeInText, original, floor, detail);
+                        counts.merge(outcome, 1, Integer::sum);
+                        if (outcome.bad()) {
+                            misses.append("- ")
+                                    .append(name)
+                                    .append(" · ")
+                                    .append(c.id())
+                                    .append(" \"")
+                                    .append(c.text())
+                                    .append("\" → ")
+                                    .append(outcome.label)
+                                    .append(' ')
+                                    .append(detail[0])
+                                    .append('\n');
+                        }
+                    }
+                    report.append("| ").append(name).append(" |");
+                    int bad = 0;
+                    for (Outcome o : Outcome.values()) {
+                        report.append(' ').append(counts.getOrDefault(o, 0)).append(" |");
+                        bad += o.bad() ? counts.getOrDefault(o, 0) : 0;
+                    }
+                    report.append(' ').append(bad).append(" |\n");
                 }
-                report.append("| ").append(name).append(" |");
-                int bad = 0;
-                for (Outcome o : Outcome.values()) {
-                    report.append(' ').append(counts.getOrDefault(o, 0)).append(" |");
-                    bad += o.bad() ? counts.getOrDefault(o, 0) : 0;
-                }
-                report.append(' ').append(bad).append(" |\n");
             }
         }
         String text = report.append(misses).toString();
@@ -245,7 +248,11 @@ class ModifyTargetBenchmark {
         Files.writeString(out, sb.toString());
     }
 
-    private Outcome judge(Case c, JsonNode answer, boolean placeInText, boolean original, String[] detail) {
+    /** 관련 하한(검색어 유사도가 이 아래면 후보가 아님)을 훑는다. 0은 지금 운영. */
+    private static final List<Double> FLOORS = List.of(0.0, 0.82, 0.84);
+
+    private Outcome judge(
+            Case c, JsonNode answer, boolean placeInText, boolean original, double floor, String[] detail) {
         JsonNode change = null;
         for (JsonNode candidate : answer.path("changes")) {
             if (candidate.path("target").isObject() && !candidate.path("target").has("ref")) {
@@ -287,7 +294,19 @@ class ModifyTargetBenchmark {
                 0.1,
                 FETCH_LIMIT,
                 5,
-                5);
+                5,
+                0.35,
+                3,
+                3,
+                0.1,
+                null,
+                0.88,
+                5000,
+                20,
+                null,
+                Duration.ofMinutes(30),
+                Duration.ofDays(1),
+                floor);
         ScheduleTargetResolution resolution =
                 resolver.resolve(UUID.randomUUID(), type, reference, now, InterpretationOrigin.direct());
         detail[0] = change.get("target").toString();
@@ -303,7 +322,14 @@ class ModifyTargetBenchmark {
             detail[0] += " → 고르기 " + ids;
             return ids.containsAll(c.expect()) && !c.expectsNone() ? Outcome.ASK_WITH : Outcome.ASK_WITHOUT;
         }
-        return c.expectsNone() ? Outcome.CORRECT_NONE : Outcome.MISSED;
+        List<String> nearby = resolution.weakCandidates().stream()
+                .map(candidate -> idOf.get(candidate.scheduleId()))
+                .toList();
+        detail[0] += " → 못 찾음 · 비슷한 일정 " + nearby;
+        if (c.expectsNone()) {
+            return Outcome.CORRECT_NONE;
+        }
+        return !nearby.isEmpty() && nearby.containsAll(c.expect()) ? Outcome.NEARBY_WITH : Outcome.MISSED;
     }
 
     private static ProposalType typeOf(String action) {
