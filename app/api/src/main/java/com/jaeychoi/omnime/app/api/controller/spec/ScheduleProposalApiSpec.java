@@ -62,6 +62,21 @@ public interface ScheduleProposalApiSpec {
             Jwt accessToken, UUID id, ScheduleController.CreateScheduleRequest request);
 
     @Operation(
+            summary = "고쳐서 반영",
+            description =
+                    "대상이 하나로 정해진 변경 제안을 사용자가 일정 수정 화면에서 고친 모양으로 수락한다(변경 카드의 \"수정하기\"). 본문과 적는 길은 일정 수정(PATCH /v1/schedules/{id})과 같다 — 함께 편집하는 일정은 소유자의 일정에, 종류·알림은 부른 사람의 것으로 적고, version이 있으면 그것으로 겹친 수정을 막는다. 제안이 말한 값은 쓰지 않는다(화면이 얹어 보낸다). 일정을 고치고 제안을 ACCEPTED로 바꾸는 것이 한 요청이고, 고치지 못하면 제안은 PENDING으로 남는다. 계열 전체를 고친다(이번 회차만은 받지 않는다).")
+    @ApiResponse(responseCode = "200", description = "고친 일정(schedules 하나). failures는 늘 비어 있다")
+    @ApiResponse(responseCode = "402", description = "메모가 소유자의 요금제 한도를 넘었다(code SCHEDULE_NOTES_LIMIT)")
+    @ApiResponse(responseCode = "403", description = "보기만 가능한 일정이다(code SCHEDULE_VIEW_ONLY)")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 제안이거나 존재하지 않음, 대상 일정이 사라졌다")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 대상이 하나로 정해진 변경 제안이 아니다(code NOT_EDITABLE), readOnly 일정(code SCHEDULE_READ_ONLY), 그사이 다른 사람이 고쳤다(version)")
+    ScheduleProposalAcceptResponse acceptEditedChange(
+            Jwt accessToken, UUID id, ScheduleController.UpdateScheduleRequest request);
+
+    @Operation(
             summary = "제안으로 지운 일정 되돌리기",
             description =
                     "반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 반영할 때 남긴 사본으로 새로 만들고(이번 회차만 지운 것이면 그 계열의 그 회차를 지우기 전 모습으로 돌려놓고 원래 id를 돌려준다), 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 되살린 일정은 새 id를 갖고, 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.")
