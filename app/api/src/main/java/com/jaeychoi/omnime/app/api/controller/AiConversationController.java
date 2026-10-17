@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleTitles;
+import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews;
 import com.jaeychoi.omnime.app.api.controller.spec.AiConversationApiSpec;
 import com.jaeychoi.omnime.domain.interpretation.conversation.AiConversationTurn;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation;
@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.interpretation.view.NumberedEntry;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewKind;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewStatus;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
@@ -51,7 +52,7 @@ public class AiConversationController implements AiConversationApiSpec {
 
     private final ListAiConversation listAiConversation;
     private final RequestProposalResponses proposalResponses;
-    private final AnalyzedScheduleTitles analyzedScheduleTitles;
+    private final AnalyzedScheduleViews analyzedScheduleViews;
     private final ListViewMatches listViewMatches;
 
     @Override
@@ -64,7 +65,7 @@ public class AiConversationController implements AiConversationApiSpec {
                 userId,
                 page.content().stream()
                         .collect(Collectors.toMap(turn -> turn.request().id(), AiConversationTurn::proposals)));
-        Map<UUID, String> titles = analyzedScheduleTitles.titlesOf(
+        Map<UUID, Schedule> analyzed = analyzedScheduleViews.seenBy(
                 userId,
                 page.content().stream()
                         .map(AiConversationTurn::request)
@@ -74,7 +75,7 @@ public class AiConversationController implements AiConversationApiSpec {
                         .collect(Collectors.toSet()));
         List<AiConversationTurnResponse> content = page.content().stream()
                 .map(turn -> AiConversationTurnResponse.from(
-                        turn, proposals.get(turn.request().id()), titles))
+                        turn, proposals.get(turn.request().id()), analyzed))
                 .toList();
         return new CursorPage<>(content, page.nextCursor(), page.hasNext());
     }
@@ -123,11 +124,11 @@ public class AiConversationController implements AiConversationApiSpec {
             List<AiConversationDismissedResponse> dismissed) {
 
         static AiConversationTurnResponse from(
-                AiConversationTurn turn, List<ScheduleProposalResponse> proposals, Map<UUID, String> titles) {
+                AiConversationTurn turn, List<ScheduleProposalResponse> proposals, Map<UUID, Schedule> analyzed) {
             InterpretationJob request = turn.request();
             AiConversationAnalysisResponse analysis = request.purpose() == InterpretationPurpose.ANALYZE
-                    ? new AiConversationAnalysisResponse(
-                            request.targetScheduleId(), titles.get(request.targetScheduleId()))
+                    ? AiConversationAnalysisResponse.of(
+                            request.targetScheduleId(), analyzed.get(request.targetScheduleId()))
                     : null;
             return new AiConversationTurnResponse(
                     request.id(),
@@ -154,10 +155,21 @@ public class AiConversationController implements AiConversationApiSpec {
     public record AiConversationDismissedResponse(UUID proposalId, String title) {}
 
     /**
-     * 분석한 일정. 제목은 <b>지금의</b> 제목이고 부른 사람이 보는 모습이다(함께 편집하는 사람도 같은 제목을 본다). 일정이 지워졌거나 이제
-     * 볼 수 없으면 제목이 비어 있다 — 앱은 그때 일정으로 건너가는 길을 그리지 않는다.
+     * 분석한 일정. 제목·시각은 <b>지금의</b> 것이고 부른 사람이 보는 모습이다(함께 편집하는 사람도 같은 제목을 본다). 일정이 지워졌거나
+     * 이제 볼 수 없으면 제목·시각이 비어 있다 — 앱은 그때 일정으로 건너가는 길을 그리지 않는다.
+     *
+     * @param startAt 일정의 시작(반복이면 계열의 첫 회차). 분석이 준비할 일의 마감을 이 날에서 셌다 — 앱이 "7일 전"으로 보여 준다
+     * @param allDay 하루 종일 일정인가
      */
-    public record AiConversationAnalysisResponse(UUID scheduleId, String title) {}
+    public record AiConversationAnalysisResponse(
+            UUID scheduleId, String title, OffsetDateTime startAt, Boolean allDay) {
+
+        static AiConversationAnalysisResponse of(UUID scheduleId, Schedule seen) {
+            return seen == null
+                    ? new AiConversationAnalysisResponse(scheduleId, null, null, null)
+                    : new AiConversationAnalysisResponse(scheduleId, seen.title(), seen.startAt(), seen.allDay());
+        }
+    }
 
     /**
      * 달력에 물은 말의 답 — 서버가 찾은 조건과 맞은 수, 앞의 줄들. 문장은 앱이 쓴다.

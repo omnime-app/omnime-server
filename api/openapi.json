@@ -13694,9 +13694,16 @@
       "AiConversationAnalysisResponse" : {
         "type" : "object",
         "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
           "scheduleId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
           },
           "title" : {
             "type" : "string"
