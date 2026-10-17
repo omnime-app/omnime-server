@@ -1,0 +1,115 @@
+# 지시문 목록. 열쇠마다 판 이름, 글 파일, 끼우는 값을 둔다 — 글 파일의 {이름}과 values가 같아야 읽힌다(PromptCatalog).
+# schema는 답 모양 번호 — 답을 읽는 코드와 짝이고, 실린 목록의 번호가 지금 코드가 읽는 번호다. DB의 다른 판은 이 번호가 같아야 켤 수 있다.
+# 글 안의 {{include shared/…}}는 그 조각으로 바뀐다. 조각은 판이 없다 — 조각을 고치면 그것을 쓰는 지시문의 판을 모두 올린다.
+# 글을 고치면 판 이름을 올리고 시험의 스냅숏(prompt-snapshots/)도 함께 고친다. 사용량 장부와 제안의 기록이 판으로 갈린다.
+prompts:
+  router:
+    version: router-2026-10-02
+    schema: 1
+    text: router.txt
+  # 메신저 방 묶음 — 가르기 뒤에 단톡 규칙을, 추가·변경 뒤에 THREAD 한 줄을 붙인다. 셋이 한 판이다.
+  room-router:
+    version: room-2026-09-29
+    schema: 1
+    text: room/router.txt
+  room-create:
+    version: room-2026-09-29
+    schema: 1
+    text: room/create.txt
+  room-modify:
+    version: room-2026-09-29
+    schema: 1
+    text: room/modify.txt
+  create:
+    version: create-2026-10-02
+    schema: 1
+    text: create.txt
+    values: [maxSteps, maxDescription, maxItems, sat, sun, fri, tomorrow, nextMon, offset]
+  modify:
+    version: modify-2026-10-17b
+    schema: 1
+    text: modify.txt
+    values: [maxChanges, tomorrow, plus2, fri, offset]
+  # 유형 전용 추가 지시문(2026-10-16 재구조화 4단계). 길 고르기가 유형을 확신할 때만 쓰고, 유형은 서버가 그 값으로 덮어쓴다.
+  # 공통 줄은 create/의 조각. 시험 엣지 43건 두 번 41/43 — 지금 create와 같음(m2b-*), 입력 1,372 → 302~591토큰.
+  create-plain:
+    version: create-plain-2026-10-16
+    schema: 1
+    text: create/plain.txt
+    values: [maxDescription, maxItems]
+  create-todo:
+    version: create-todo-2026-10-16
+    schema: 1
+    text: create/todo.txt
+    values: [maxSteps, maxDescription, maxItems, fri, tomorrow, nextMon, offset]
+  create-challenge:
+    version: create-challenge-2026-10-16
+    schema: 1
+    text: create/challenge.txt
+    values: [maxDescription, maxItems]
+  create-anniversary:
+    version: create-anniversary-2026-10-16
+    schema: 1
+    text: create/anniversary.txt
+    values: [maxDescription, maxItems]
+  create-itinerary:
+    version: create-itinerary-2026-10-16
+    schema: 1
+    text: create/itinerary.txt
+    values: [maxDescription, maxItems, sat, sun, nextMon, offset]
+  # 일정·할 일에서 길 고르기가 "반복"이라 할 때 덧붙인다.
+  create-repeat:
+    version: create-repeat-2026-10-16
+    schema: 1
+    text: create/repeat.txt
+  view:
+    version: view-2026-09-28
+    schema: 1
+    text: view.txt
+    values: [thisMon, nextMon, nextTue]
+  analyze:
+    version: analyze-2026-10-17
+    schema: 1
+    text: analyze.txt
+    values: [maxSteps, maxSuggestions]
+  # Jev(보기 고르기 모델)에 묻는 질문 글. 지시문처럼 판을 매긴다 — 영어로 쓴다(Jev가 영어에서 가장 정확, 2026-10-16 시험).
+  # 사용자 종류 추천: 그 유형의 종류들 + NONE 중 하나. 시험 57/60(study/2026-10-16/jev-bench/category-*).
+  category:
+    version: category-2026-10-16
+    schema: 1
+    text: decide/category.txt
+  # 길 고르기(2026-10-16): AI 가르기 앞에서 Jev가 할 일을 고른다. 하나뿐이고 확신이 서면 가르기를 건너뛴다.
+  # 질문 글 뒤의 "---" 아래는 보기 한 줄씩("이름: 설명"). 시험 125문장 v3(study/2026-10-16/jev-bench/m1-route-v3-*).
+  route-action:
+    version: route-action-2026-10-16
+    schema: 1
+    text: decide/route-action.txt
+  route-mixed:
+    version: route-mixed-2026-10-16
+    schema: 1
+    text: decide/route-mixed.txt
+  route-earlier:
+    version: route-earlier-2026-10-16
+    schema: 1
+    text: decide/route-earlier.txt
+  # 추가일 때 유형과 반복을 함께 묻는다 — 유형을 확신하면 유형 전용 추가 지시문으로. 시험 엣지 45건(kind2-*), 반복 56건(repeat-*).
+  route-kind:
+    version: route-kind-2026-10-16
+    schema: 1
+    text: decide/route-kind.txt
+  route-repeat:
+    version: route-repeat-2026-10-16
+    schema: 1
+    text: decide/route-repeat.txt
+  # 메신저 방 묶음: 일정 얘기가 아니면 AI 가르기 없이 끝낸다. 시험 20묶음(room-relevant-*).
+  route-relevant:
+    version: route-relevant-2026-10-16
+    schema: 1
+    text: decide/route-relevant.txt
+  # NONE 보기의 설명. 질문 글과 함께 가는 조각이라 판이 없다.
+  category-none:
+    text: decide/category-none.txt
+  # 다시 보내며 사용자가 덧붙인 한 줄. 지시문 맨 뒤에 붙는 조각이라 판이 없다.
+  hint:
+    text: shared/hint.txt
+    values: [hint]

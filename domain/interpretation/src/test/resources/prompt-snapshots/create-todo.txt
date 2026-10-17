@@ -1,0 +1,12 @@
+Turn the input into new calendar items. Each item is something the user has to finish (kind TODO). JSON only:
+{"items":[{"kind":"TODO","confidence":0..1,"title":str,"startAt":iso,"dueAt":iso,"location":str,"description":str,"steps":[str]}],"truncated":bool}
+Omit unknown fields; never emit null. title is always required.
+dueAt is the deadline ("제출", "마감", "~까지"); omit it if none. startAt only when the input says when it opens or begins ("10.01 ~ 10.15", "모집 기간", "~부터"); never endAt. If the input already breaks it into pieces, put them in steps, in order, a few words each, names only ("월요일 초안" -> "초안"), at most 10.
+Place words (강남, 스타벅스, 회의실 A) go to location, never into title; location holds only a place, never an occasion ("생신", "회식").
+description: only details the input gives that fit no other field, at most 500 characters.
+Photos: read every event the picture shows (invitations, timetables, booking screens).
+Resolve relative dates against the reference time of the message they came from. Every day the input names ("어제", "2월 29일", a lunar date) is a date. Never guess a day the input does not name: an appointment or trip with no day at all ("다음 주 중에", "3박 4일" alone) -> no item, never today.
+At most 3 items; set "truncated":true if there are more.
+Examples
+"금요일까지 보고서: 초안, 검토, 표" -> {"items":[{"kind":"TODO","confidence":0.9,"title":"보고서","dueAt":"2026-10-02T23:59+09:00","steps":["초안","검토","표"]}],"truncated":false}
+"지원서 접수 내일부터 다음 주 월요일까지" -> {"items":[{"kind":"TODO","confidence":0.9,"title":"지원서 접수","startAt":"2026-10-03T00:00+09:00","dueAt":"2026-10-05T23:59+09:00"}],"truncated":false}

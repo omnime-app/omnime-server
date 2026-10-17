@@ -1,5 +1,12 @@
 package com.jaeychoi.omnime.domain.interpretation.ai.split;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
+
 /**
  * 일정 하나를 <b>분석해 달라</b>고 하는 지시문(✦ AI 분석). 제목·시각·종류·메모를 읽고 쓸 만한 것을 모두 내민다 — 메모 속
  * 하위 작업(STEPS), 메모가 말하는 다른 일정(NEW), 메모와 어긋나는 제목·시각·장소·종류 고치기(EDIT).
@@ -10,38 +17,36 @@ package com.jaeychoi.omnime.domain.interpretation.ai.split;
  * <p><b>"2주 뒤"는 이 일정의 날짜로 푼다.</b> 메모 속 상대 날짜는 메모를 적은 맥락, 곧 그 일정을 기준으로 한 말이다 — 누른
  * 때로 풀면 "다음 미팅은 2주 뒤"가 오늘부터 2주가 된다. 지시문의 NEW 줄이 그것을 말한다.
  *
- * <p>영어로 둔다(다른 지시문과 같은 이유). 예시만 한국어다.
+ * <p>영어로 둔다(다른 지시문과 같은 이유). 예시만 한국어다. 글은 {@code prompts/analyze.txt}다({@link SplitPrompts}와 같다).
  */
 final class AnalyzePrompt {
 
-    static final String VERSION = "analyze-2026-09-28";
-
-    private static final String TEXT =
-            """
-                Read one calendar item and suggest what would help. JSON only:
-                {"suggestions":[{"type":"STEPS|NEW|EDIT","confidence":0..1,
-                "steps":[str],
-                "item":{<same fields as a new item: kind,title,startAt,endAt,allDay,location,dueAt,recurrence,...>},
-                "set":{"startAt":iso,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"kind":str}}]}
-                Suggest only what the item's own words support. Never invent.
-                STEPS: the notes list several things to do for this item -> sub-tasks in order, a few words each, no dates, at most %d, none that already exist.
-                NEW: the notes mention a different event with a date ("다음 미팅은 2주 뒤") -> a new item, resolved against the item's own date when the words are relative to it.
-                EDIT: the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
-                No NOTES: work from the item alone; suggest only what the title clearly supports.
-                At most %d suggestions. Nothing useful -> {"suggestions":[]}.
-                Example
-                ITEM 고객사 미팅 · 2026-09-24 15:00-16:00 · PLAIN
-                NOTES A사 견적 다시 보내기. 다음 미팅은 2주 뒤쯤, 발표 자료 준비
-                {"suggestions":[{"type":"STEPS","confidence":0.8,"steps":["A사 견적 다시 보내기","발표 자료 준비"]},{"type":"NEW","confidence":0.6,"item":{"kind":"PLAIN","title":"고객사 미팅","startAt":"2026-10-08T15:00+09:00","endAt":"2026-10-08T16:00+09:00"}}]}
-                """;
+    /** 글 안의 종류 단락. {@code @kind TODO} 한 줄부터 다음 {@code @kind}나 {@code @end}까지. */
+    private static final Pattern SECTION = Pattern.compile("@kind (\\w+)\n(.*?)(?=@kind |@end\n)", Pattern.DOTALL);
 
     private AnalyzePrompt() {}
 
     /**
+     * 그 일정의 종류 단락만 남긴 글(2026-10-16 5-1). 공통 머리와 {@code @end} 뒤는 늘 남는다 — 판 하나에 다섯 종류가 들어 있어 "후보로
+     * 올리고 켜기 · 되돌리기"가 판 하나로 된다. 모르는 종류는 일정(PLAIN) 단락이다. 단락이 없는 판(예전 판)은 그대로다.
+     *
+     * @param kind 분석할 일정의 성격({@code PLAIN} · {@code TODO} · …)
      * @param maxSteps 더할 수 있는 하위 작업 수 — 남은 자리와 한 번에 나누는 상한 중 작은 것
      * @param maxSuggestions 한 번에 내미는 제안 수({@code interpretation.max-events})
      */
-    static String text(int maxSteps, int maxSuggestions) {
-        return TEXT.formatted(maxSteps, maxSuggestions);
+    static String text(PromptCatalog prompts, String kind, int maxSteps, int maxSuggestions) {
+        String text = prompts.text("analyze", Map.of("maxSteps", maxSteps, "maxSuggestions", maxSuggestions));
+        int first = text.indexOf("@kind ");
+        int end = text.indexOf("@end\n");
+        if (first < 0 || end < first) {
+            return text;
+        }
+        Map<String, String> sections = new HashMap<>();
+        Matcher matcher = SECTION.matcher(text.substring(first, end + "@end\n".length()));
+        while (matcher.find()) {
+            sections.put(matcher.group(1), matcher.group(2));
+        }
+        String section = sections.getOrDefault(kind == null ? "PLAIN" : kind, sections.getOrDefault("PLAIN", ""));
+        return text.substring(0, first) + section + text.substring(end + "@end\n".length());
     }
 }

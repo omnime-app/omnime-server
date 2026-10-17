@@ -1,7 +1,10 @@
 package com.jaeychoi.omnime.domain.interpretation.ai.split;
 
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -19,6 +22,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ItemWhen;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
@@ -53,12 +58,21 @@ public class ScheduleAnalysisReader {
     private final int maxSteps;
     /** 새 여정 하나에 담는 코스 수의 상한({@code interpretation.max-course-stops}). 추가 지시문과 같은 옮기기를 쓴다. */
     private final int maxCourseStops;
+    /** 지금 켜진 지시문 판. */
+    private final PromptSource prompts;
 
-    public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps, int maxCourseStops) {
+    public ScheduleAnalysisReader(
+            AiGateway aiGateway, int maxSuggestions, int maxSteps, int maxCourseStops, PromptSource prompts) {
         this.aiGateway = aiGateway;
         this.maxSuggestions = maxSuggestions;
         this.maxSteps = maxSteps;
         this.maxCourseStops = maxCourseStops;
+        this.prompts = prompts;
+    }
+
+    /** 실린 지시문 그대로 — DB를 모르는 자리(시험). */
+    public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps, int maxCourseStops) {
+        this(aiGateway, maxSuggestions, maxSteps, maxCourseStops, PromptSource.bundled());
     }
 
     public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps) {
@@ -71,11 +85,13 @@ public class ScheduleAnalysisReader {
      */
     public ScheduleReader.Reading read(UUID userId, ZonedDateTime askedAt, AnalyzedSchedule schedule, String notes) {
         int steps = Math.min(maxSteps, schedule.stepRoom());
+        PromptCatalog catalog = prompts.current();
+        String version = catalog.version("analyze");
         AiResponse response = aiGateway.generate(new AiRequest(
-                AnalyzePrompt.text(steps, maxSuggestions),
+                AnalyzePrompt.text(catalog, schedule.kind(), steps, maxSuggestions),
                 input(askedAt, schedule, notes),
                 List.of(),
-                new AiCaller(userId, AnalyzePrompt.VERSION, false),
+                new AiCaller(userId, version, false),
                 AiTask.ANALYZE));
         JsonNode answer;
         try {
@@ -87,7 +103,7 @@ public class ScheduleAnalysisReader {
         int suggested = 0;
         for (JsonNode suggestion : answer.path("suggestions")) {
             suggested++;
-            ObjectNode event = eventOf(suggestion, schedule, maxCourseStops);
+            ObjectNode event = eventOf(suggestion, schedule, maxCourseStops, askedAt.getZone());
             if (event != null) {
                 events.add(event);
             }
@@ -95,7 +111,7 @@ public class ScheduleAnalysisReader {
         ObjectNode root = NODES.objectNode();
         root.set("events", events);
         root.put("truncated", suggested > maxSuggestions);
-        return new ScheduleReader.Reading(root.toString(), response.model(), AnalyzePrompt.VERSION);
+        return new ScheduleReader.Reading(root.toString(), response.model(), version);
     }
 
     /**
@@ -133,6 +149,9 @@ public class ScheduleAnalysisReader {
         if (!schedule.steps().isEmpty()) {
             parts.add("steps: " + String.join(", ", schedule.steps()));
         }
+        if (schedule.stops() != null) {
+            parts.add("stops: " + (schedule.stops().isEmpty() ? "none" : String.join(", ", schedule.stops())));
+        }
         return String.join(" · ", parts);
     }
 
@@ -142,13 +161,14 @@ public class ScheduleAnalysisReader {
     }
 
     /** 제안 한 건 → 해석 모양 한 건. 모르는 종류는 버린다. */
-    private static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule, int maxCourseStops) {
+    private static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule, int maxCourseStops, ZoneId zone) {
         JsonNode confidence =
                 suggestion.path("confidence").isNumber() ? suggestion.get("confidence") : NODES.numberNode(0.8);
         return switch (suggestion.path("type").asText("").strip().toUpperCase(Locale.ROOT)) {
             case "STEPS" -> schedule.stepRoom() > 0 ? stepsEvent(suggestion, confidence) : null;
             case "NEW" -> newEvent(suggestion, confidence, maxCourseStops);
-            case "EDIT" -> editEvent(suggestion, confidence, schedule);
+            case "EDIT" -> editEvent(suggestion, confidence, schedule, zone);
+            case "COURSE" -> schedule.stops() != null ? courseEvent(suggestion, confidence, schedule) : null;
             default -> null;
         };
     }
@@ -176,7 +196,8 @@ public class ScheduleAnalysisReader {
         return SplitScheduleReader.createEvent(item, maxCourseStops);
     }
 
-    private static ObjectNode editEvent(JsonNode suggestion, JsonNode confidence, AnalyzedSchedule schedule) {
+    private static ObjectNode editEvent(
+            JsonNode suggestion, JsonNode confidence, AnalyzedSchedule schedule, ZoneId zone) {
         JsonNode set = suggestion.path("set");
         if (!set.isObject()) {
             return null;
@@ -187,12 +208,21 @@ public class ScheduleAnalysisReader {
                 changes.set(field, set.get(field));
             }
         }
+        // 지금 이름과 같은 새 이름은 고칠 것이 없다(시험에서 "매일 30분 러닝"을 같은 이름으로 내밀었다).
+        if (changes.hasNonNull("newTitle")
+                && changes.get("newTitle")
+                        .asText("")
+                        .strip()
+                        .equals(schedule.title() == null ? "" : schedule.title().strip())) {
+            changes.remove("newTitle");
+        }
         if (schedule.locationEditable() && set.hasNonNull("location")) {
             changes.set("location", set.get("location"));
         }
         if (schedule.kindEditable() && set.hasNonNull("kind")) {
             changes.set("category", set.get("kind"));
         }
+        putRecurrence(changes, set, schedule, zone);
         if (changes.isEmpty()) {
             return null;
         }
@@ -202,6 +232,86 @@ public class ScheduleAnalysisReader {
         event.set("reference", NODES.objectNode());
         event.set("changes", changes);
         return event;
+    }
+
+    /**
+     * 반복으로 바꾸기(5-2) — <b>반복하지 않는 챌린지와 기념일에만</b> 받는다. 이미 반복하는 일정의 주기는 사용자가 정한 것이라 덮지
+     * 않는다. 기념일은 매년뿐이다. 요일은 매주일 때만 1..7을 남기고, 날짜만 온 끝나는 날은 그날 끝(23:59, 사용자 시간대)으로 읽는다.
+     */
+    private static void putRecurrence(ObjectNode changes, JsonNode set, AnalyzedSchedule schedule, ZoneId zone) {
+        if (schedule.recurrence() != null && !schedule.recurrence().isBlank()) {
+            return;
+        }
+        String recurrence = set.path("recurrence").asText("").strip().toUpperCase(Locale.ROOT);
+        boolean fits =
+                switch (schedule.kind() == null ? "" : schedule.kind()) {
+                    case "CHALLENGE" -> List.of("DAILY", "WEEKLY", "MONTHLY").contains(recurrence);
+                    case "ANNIVERSARY" -> recurrence.equals("YEARLY");
+                    default -> false;
+                };
+        if (!fits) {
+            return;
+        }
+        changes.put("recurrence", recurrence);
+        if (recurrence.equals("WEEKLY") && set.path("recurrenceWeekdays").isArray()) {
+            ArrayNode weekdays = changes.putArray("recurrenceWeekdays");
+            for (JsonNode day : set.get("recurrenceWeekdays")) {
+                if (day.canConvertToInt() && day.asInt() >= 1 && day.asInt() <= 7) {
+                    weekdays.add(day.asInt());
+                }
+            }
+        }
+        String endAt = set.path("recurrenceEndAt").asText("").strip();
+        if (endAt.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            changes.put(
+                    "recurrenceEndAt",
+                    LocalDate.parse(endAt)
+                            .atTime(23, 59)
+                            .atZone(zone)
+                            .toOffsetDateTime()
+                            .toString());
+        } else if (!endAt.isEmpty()) {
+            try {
+                changes.put("recurrenceEndAt", OffsetDateTime.parse(endAt).toString());
+            } catch (DateTimeParseException ignored) {
+                // 읽지 못한 끝나는 날은 버린다 — 반복은 그대로 제안한다.
+            }
+        }
+    }
+
+    /**
+     * 여정에 곳을 더하는 제안 → 코스 고치기 한 건(대상은 분석한 여정으로 고정된다). 이미 코스에 있는 곳은 뺀다 — 시험에서 모델이 있는 곳을
+     * 다시 내밀었다. 더할 곳이 남지 않으면 제안이 아니다.
+     */
+    private static ObjectNode courseEvent(JsonNode suggestion, JsonNode confidence, AnalyzedSchedule schedule) {
+        JsonNode add = suggestion.path("course").path("add");
+        if (!add.isArray()) {
+            return null;
+        }
+        List<String> existing =
+                schedule.stops().stream().map(ScheduleAnalysisReader::placeKey).toList();
+        ArrayNode fresh = NODES.arrayNode();
+        for (JsonNode stop : add) {
+            String title = stop.path("title").asText("");
+            if (!title.isBlank() && !existing.contains(placeKey(title))) {
+                fresh.add(stop);
+            }
+        }
+        if (fresh.isEmpty()) {
+            return null;
+        }
+        ObjectNode course = NODES.objectNode();
+        course.set("add", fresh);
+        ObjectNode event = NODES.objectNode();
+        event.put("action", "COURSE");
+        event.set("confidence", confidence);
+        event.set("reference", NODES.objectNode());
+        event.set("courseChanges", SplitScheduleReader.courseChanges(course));
+        return event;
+    }
+
+    private static String placeKey(String title) {
+        return title == null ? "" : title.replaceAll("\\s+", "");
     }
 
     private static String stripCodeFence(String value) {

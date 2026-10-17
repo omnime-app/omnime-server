@@ -148,6 +148,13 @@ public class ResolveScheduleTarget {
     private final Duration recentAiWindow;
     /** 손으로 만들거나 고친 일정을 "최근"으로 보는 폭(Q5: 하루). */
     private final Duration recentEditWindow;
+    /**
+     * <b>검색어와 이만큼은 닮아야 후보가 된다</b> — 점수와 따로 보는 유사도 하한(2026-10-17). 지금 임베딩 모델은 관련 없는 일정끼리도
+     * 유사도가 0.77~0.83이라 점수 문턱(0.6)이 아무것도 거르지 못해, "모레 회의 취소"에 그날의 치과·스터디 카페가 고를 후보로 떴다. 이
+     * 아래인 일정은 대상·고를 후보·비슷한 일정 어디에도 올리지 않는다. 말한 기간 안에 넘는 것이 없으면 기간 밖에서 이름이 닮은 일정을
+     * 찾아 비슷한 일정으로만 내민다({@link #elsewhere}). 0이면 거르지 않는다.
+     */
+    private final double relevanceFloor;
 
     public ResolveScheduleTarget(
             ScheduleTargetFinder candidates,
@@ -301,6 +308,52 @@ public class ResolveScheduleTarget {
             RecentScheduleLookup recentSchedules,
             Duration recentAiWindow,
             Duration recentEditWindow) {
+        this(
+                candidates,
+                embeddings,
+                proximityWindow,
+                minimumScore,
+                cancelMinimumScore,
+                minimumMargin,
+                fetchLimit,
+                maximumTargets,
+                maximumCandidates,
+                weakCandidateFloor,
+                weakCandidateCount,
+                widenDays,
+                pastPenalty,
+                blockedTargets,
+                confirmFloor,
+                meaningScanLimit,
+                meaningLimit,
+                recentSchedules,
+                recentAiWindow,
+                recentEditWindow,
+                DEFAULT_RELEVANCE_FLOOR);
+    }
+
+    public ResolveScheduleTarget(
+            ScheduleTargetFinder candidates,
+            EmbeddingGateway embeddings,
+            Duration proximityWindow,
+            double minimumScore,
+            double cancelMinimumScore,
+            double minimumMargin,
+            int fetchLimit,
+            int maximumTargets,
+            int maximumCandidates,
+            double weakCandidateFloor,
+            int weakCandidateCount,
+            int widenDays,
+            double pastPenalty,
+            BlockedTargetLookup blockedTargets,
+            double confirmFloor,
+            int meaningScanLimit,
+            int meaningLimit,
+            RecentScheduleLookup recentSchedules,
+            Duration recentAiWindow,
+            Duration recentEditWindow,
+            double relevanceFloor) {
         this.candidates = candidates;
         this.embeddings = embeddings;
         this.proximityWindow = proximityWindow;
@@ -321,6 +374,7 @@ public class ResolveScheduleTarget {
         this.recentSchedules = recentSchedules == null ? RecentScheduleLookup.NONE : recentSchedules;
         this.recentAiWindow = recentAiWindow;
         this.recentEditWindow = recentEditWindow;
+        this.relevanceFloor = relevanceFloor;
     }
 
     /** 설정을 넘기지 않는 호출(시험)의 기본값. 운영 값은 {@code target-matching}에 있다. */
@@ -337,6 +391,9 @@ public class ResolveScheduleTarget {
     private static final int DEFAULT_MEANING_SCAN_LIMIT = 5000;
 
     private static final int DEFAULT_MEANING_LIMIT = 20;
+
+    /** 설정을 넘기지 않는 호출(시험)은 거르지 않는다 — 지금까지의 시험이 재던 그대로다. */
+    private static final double DEFAULT_RELEVANCE_FLOOR = 0;
 
     private static final Duration DEFAULT_RECENT_AI_WINDOW = Duration.ofMinutes(30);
 
@@ -572,9 +629,10 @@ public class ResolveScheduleTarget {
             return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
         }
 
-        // 문턱을 넘은 것만 후보다. 못 넘은 것을 목록에 올리면 "회의 변경" 제안의 후보로 "치과 예약"이 뜬다.
+        // 문턱을 넘은 것만 후보다. 못 넘은 것을 목록에 올리면 "회의 변경" 제안의 후보로 "치과 예약"이 뜬다. 검색어와 닮지 않은
+        // 것은 점수와 무관하게 뺀다(relevanceFloor).
         double threshold = minimumScoreFor(type);
-        List<Scored> qualified = ranked(scores.get(), threshold);
+        List<Scored> qualified = ranked(relevant(scores.get()), threshold);
         if (!qualified.isEmpty()) {
             return decide(type, reference, qualified);
         }
@@ -590,18 +648,50 @@ public class ResolveScheduleTarget {
             if (otherScores.isEmpty()) {
                 return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
             }
-            List<Scored> notTodos = ranked(otherScores.get(), threshold);
+            List<Scored> notTodos = ranked(relevant(otherScores.get()), threshold);
             if (!notTodos.isEmpty()) {
                 return ScheduleTargetResolution.notFound(
                         TargetNotFoundReason.NOT_A_TODO, candidatesOf(notTodos, weakCandidateCount));
             }
             near.addAll(otherScores.get());
         }
-        List<Scored> close = ranked(near, weakCandidateFloor);
-        return close.isEmpty()
-                ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
-                : ScheduleTargetResolution.notFound(
-                        TargetNotFoundReason.NO_CLOSE_MATCH, candidatesOf(close, weakCandidateCount));
+        List<Scored> close = ranked(relevant(near), weakCandidateFloor);
+        if (!close.isEmpty()) {
+            return ScheduleTargetResolution.notFound(
+                    TargetNotFoundReason.NO_CLOSE_MATCH, candidatesOf(close, weakCandidateCount));
+        }
+        if (reference.hasRange()) {
+            List<ScheduleTargetCandidate> elsewhere = elsewhere(finder, userId, steps, reference, scoring);
+            if (!elsewhere.isEmpty()) {
+                return ScheduleTargetResolution.foundNearby(elsewhere);
+            }
+        }
+        return ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of());
+    }
+
+    /**
+     * 말한 기간 안에 검색어와 닮은 일정이 없었다 — 말한 날이 틀렸을 수 있다(모델이 날짜를 말하지 않은 문장에 오늘을 지어내기도 한다,
+     * 8단계 측정 M5). 날짜와 무관하게 이름이 닮은 일정을 찾아 <b>비슷한 일정으로만</b> 돌려준다. 정하지 않는다 — 사용자가 말한 날이
+     * 아니다. 거르는 하한이 없으면(0) 지금까지처럼 찾지 않는다.
+     */
+    private List<ScheduleTargetCandidate> elsewhere(
+            ScheduleTargetFinder finder, UUID userId, boolean steps, ScheduleReference reference, Scoring scoring) {
+        if (relevanceFloor <= 0) {
+            return List.of();
+        }
+        List<ScheduleTargetCandidate> recalled =
+                withMeaningRecall(finder, userId, reference, steps, List.of(), scoring);
+        Optional<List<Scored>> scores = scoring.score(recalled);
+        return scores.isEmpty()
+                ? List.of()
+                : candidatesOf(ranked(relevant(scores.get()), weakCandidateFloor), weakCandidateCount);
+    }
+
+    /** 검색어와 하한 이상 닮은 것. 하한이 0이면 모두다. */
+    private List<Scored> relevant(List<Scored> scores) {
+        return scores.stream()
+                .filter(scored -> scored.similarity() >= relevanceFloor)
+                .toList();
     }
 
     /**
@@ -743,7 +833,7 @@ public class ResolveScheduleTarget {
             if (scores.isEmpty()) {
                 return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
             }
-            close = candidatesOf(ranked(scores.get(), weakCandidateFloor), weakCandidateCount);
+            close = candidatesOf(ranked(relevant(scores.get()), weakCandidateFloor), weakCandidateCount);
         }
         return close.isEmpty()
                 ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
@@ -933,7 +1023,8 @@ public class ResolveScheduleTarget {
         return type == ProposalType.CANCEL ? cancelMinimumScore : minimumScore;
     }
 
-    private record Scored(ScheduleTargetCandidate candidate, double score) {}
+    /** {@code similarity}는 검색어와의 유사도만이다(관련 하한을 본다). {@code score}는 시각·출처를 더한 점수다. */
+    private record Scored(ScheduleTargetCandidate candidate, double score, double similarity) {}
 
     /**
      * 한 요청의 점수 매기기. 할 일 중에서 한 번, 할 일 아닌 일정에서 한 번 더 잴 수 있어 <b>질의 벡터는 한 번만
@@ -1009,14 +1100,18 @@ public class ResolveScheduleTarget {
             OffsetDateTime anchor = reference.anchor(now);
 
             return Optional.of(IntStream.range(0, found.size())
-                    .mapToObj(i -> new Scored(
-                            found.get(i),
-                            queryWeight * similarity(queryVector, candidateVectors.get(i))
-                                    + timeWeight * timeCloseness(anchor, found.get(i))
-                                    + originWeight
-                                            * OriginAffinity.between(
-                                                    origin, found.get(i).origin())
-                                    - (ranged ? 0 : pastPenaltyOf(found.get(i)))))
+                    .mapToObj(i -> {
+                        double similarity = similarity(queryVector, candidateVectors.get(i));
+                        return new Scored(
+                                found.get(i),
+                                queryWeight * similarity
+                                        + timeWeight * timeCloseness(anchor, found.get(i))
+                                        + originWeight
+                                                * OriginAffinity.between(
+                                                        origin, found.get(i).origin())
+                                        - (ranged ? 0 : pastPenaltyOf(found.get(i))),
+                                similarity);
+                    })
                     .toList());
         }
 

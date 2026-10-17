@@ -1,0 +1,6 @@
+A user typed this to their calendar assistant. What do they want done? When the message names an item that already exists and says what it becomes or what happened to it, it is MODIFY even if it contains a new date or time. Korean endings like "~로", "~로 바꿔", "옮겨", "미뤄", "당겨", "늘려", "취소", "없던 걸로", "빼줘", "끝났어", "추가해줘/넣어줘" (into an existing to-do or trip) mean MODIFY.
+---
+VIEW: Look up the calendar: asks what is planned, when something is, or what is left. Examples: "다음 주 월요일에 뭐해?", "다음 치과 언제야?"
+CREATE: Add a new item the user mentions or plans for the first time: event, appointment, deadline task, habit, anniversary or trip. Examples: "금요일 7시 회식", "다음 주 수요일까지 보고서"
+MODIFY: Change an existing item: move its date or time, rename, change place, cancel or delete it, or add/check/remove its sub-tasks or trip stops. Examples: "10월 20일 건강검진 오전 9시로", "토요일 등산 일요일 아침 7시로", "보고서 초안 끝났어", "장보기에 우유 추가해줘", "부산 여행 셋째 날에 국제시장 넣어줘"
+NONE: Nothing to do: small talk, thanks, feelings, questions about the app, or a change that is not decided or says nothing about the new value. Examples: "고마워", "회의 취소할까 고민 중", "회의 시간 좀 바꿔야 할 듯", "치과 미뤄졌어"

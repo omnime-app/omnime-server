@@ -109,6 +109,202 @@ unpricedCalls는 제공자가 비용을 알려 주지 않아 0으로 센 부름 
 }
 ```
 
+## GET /admin/v1/ai/prompts
+AI 지시문 목록
+인증: 필요 (Bearer)
+
+열쇠(router·room-router·room-create·room-modify·create·modify·view·analyze)마다 지금 켜진 판과 올린 판들.
+판은 배포 때 서버가 올린다 — 새 판은 후보이고 켜기 전까지 쓰지 않는다. readable이 거짓인 판(이 서버가 답 모양을
+읽지 못함)은 켤 수 없다 — 글이 이 서버가 채우지 않는 값을 바라는 판도 켜기에서 거절된다. activatedBy가 비어 있으면 서버가 스스로 켰다(처음 배포, 또는 켜진 판을 새 서버가 읽지 못할 때).
+글은 싣지 않는다. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "activatedAt": "string(date-time)",
+    "activatedBy": "string(uuid)",
+    "activeVersion": "string",
+    "key": "string",
+    "versions": [
+      "..."
+    ]
+  }
+]
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+[
+  {
+    "activatedAt": "string(date-time)",
+    "activatedBy": "string(uuid)",
+    "activeVersion": "string",
+    "key": "string",
+    "versions": [
+      "..."
+    ]
+  }
+]
+```
+
+## POST /admin/v1/ai/prompts/{key}/activations
+AI 지시문 판 켜기
+인증: 필요 (Bearer)
+
+그 판을 켠다. 이 서버는 곧바로, 다른 서버는 1분 안에 새 판으로 지시문을 만든다 — 그 뒤 모든 사용자의 해석·분석이
+새 판의 글로 모델에게 가고 새 판 이름으로 기록된다. 이미 켜진 판이면 아무것도 쓰지 않고 changed가 거짓이다.
+OWNER만, 감사 로그(ACTIVATE_AI_PROMPT).
+
+파라미터:
+- `key` (path, 필수): string
+
+요청 본문:
+```json
+{
+  "version": "string"
+}
+```
+
+응답 200 (켬(또는 이미 켜져 있음)):
+```json
+{
+  "activatedAt": "string(date-time)",
+  "changed": "boolean",
+  "id": "string(uuid)",
+  "key": "string",
+  "version": "string"
+}
+```
+응답 400 (version이 비었다):
+```json
+{
+  "activatedAt": "string(date-time)",
+  "changed": "boolean",
+  "id": "string(uuid)",
+  "key": "string",
+  "version": "string"
+}
+```
+응답 403 (정지된 계정이거나 OWNER가 아님):
+```json
+{
+  "activatedAt": "string(date-time)",
+  "changed": "boolean",
+  "id": "string(uuid)",
+  "key": "string",
+  "version": "string"
+}
+```
+응답 404 (그런 열쇠나 판이 없다):
+```json
+{
+  "activatedAt": "string(date-time)",
+  "changed": "boolean",
+  "id": "string(uuid)",
+  "key": "string",
+  "version": "string"
+}
+```
+응답 409 (이 서버가 쓸 수 없는 판이다 — 답 모양이 다르거나 채우지 않는 값을 바란다(PROMPT_VERSION_NOT_READABLE)):
+```json
+{
+  "activatedAt": "string(date-time)",
+  "changed": "boolean",
+  "id": "string(uuid)",
+  "key": "string",
+  "version": "string"
+}
+```
+
+## POST /admin/v1/ai/prompts/{key}/rollback
+AI 지시문 되돌리기
+인증: 필요 (Bearer)
+
+지금 판 바로 앞에 켜져 있던 다른 판을 다시 켠다(켠 기록 한 줄이 더 쌓인다). 두 번 되돌리면 다시 돌아온다.
+OWNER만, 감사 로그(ROLL_BACK_AI_PROMPT).
+
+파라미터:
+- `key` (path, 필수): string
+
+응답 200 (되돌림):
+```json
+{
+  "activatedAt": "string(date-time)",
+  "changed": "boolean",
+  "id": "string(uuid)",
+  "key": "string",
+  "version": "string"
+}
+```
+응답 403 (정지된 계정이거나 OWNER가 아님):
+```json
+{
+  "activatedAt": "string(date-time)",
+  "changed": "boolean",
+  "id": "string(uuid)",
+  "key": "string",
+  "version": "string"
+}
+```
+응답 404 (켠 적이 없는 열쇠다):
+```json
+{
+  "activatedAt": "string(date-time)",
+  "changed": "boolean",
+  "id": "string(uuid)",
+  "key": "string",
+  "version": "string"
+}
+```
+응답 409 (되돌릴 앞 판이 없거나(PROMPT_NO_EARLIER_VERSION) 앞 판을 이 서버가 쓸 수 없다(PROMPT_VERSION_NOT_READABLE)):
+```json
+{
+  "activatedAt": "string(date-time)",
+  "changed": "boolean",
+  "id": "string(uuid)",
+  "key": "string",
+  "version": "string"
+}
+```
+
+## GET /admin/v1/ai/prompts/{key}/versions/{version}
+AI 지시문 판의 글
+인증: 필요 (Bearer)
+
+조각을 푼 글. 끼우는 값은 {maxSteps}처럼 이름 그대로다(모델에게 갈 때 채운다). VIEWER 이상.
+
+파라미터:
+- `key` (path, 필수): string
+- `version` (path, 필수): string
+
+응답 200 (조회 성공):
+```json
+{
+  "body": "string",
+  "key": "string",
+  "schema": "integer(int32)",
+  "version": "string"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "body": "string",
+  "key": "string",
+  "schema": "integer(int32)",
+  "version": "string"
+}
+```
+응답 404 (그런 열쇠나 판이 없다):
+```json
+{
+  "body": "string",
+  "key": "string",
+  "schema": "integer(int32)",
+  "version": "string"
+}
+```
+
 ## GET /admin/v1/app-versions
 버전 정책 전체
 인증: 필요 (Bearer)
@@ -8850,6 +9046,305 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 }
 ```
 응답 422 (코스를 여정이 아닌 종류에 실었다(code NOT_ITINERARY), 코스가 기간 밖(code COURSE_STOP_OUT_OF_RANGE), 100곳을 넘김):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/schedule-proposals/{id}/accept-edited-change
+고쳐서 반영
+인증: 필요 (Bearer)
+
+대상이 하나로 정해진 변경 제안을 사용자가 일정 수정 화면에서 고친 모양으로 수락한다(변경 카드의 "수정하기"). 본문과 적는 길은 일정 수정(PATCH /v1/schedules/{id})과 같다 — 함께 편집하는 일정은 소유자의 일정에, 종류·알림은 부른 사람의 것으로 적고, version이 있으면 그것으로 겹친 수정을 막는다. 제안이 말한 값은 쓰지 않는다(화면이 얹어 보낸다). 일정을 고치고 제안을 ACCEPTED로 바꾸는 것이 한 요청이고, 고치지 못하면 제안은 PENDING으로 남는다. 계열 전체를 고친다(이번 회차만은 받지 않는다).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "clearCategory": "boolean",
+  "clearExternalCalendar": "boolean",
+  "clearRecurrenceEndAt": "boolean",
+  "color": "string",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "fromCalendarSync": "boolean",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string",
+  "version": "integer(int64)"
+}
+```
+
+응답 200 (고친 일정(schedules 하나). failures는 늘 비어 있다):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 402 (메모가 소유자의 요금제 한도를 넘었다(code SCHEDULE_NOTES_LIMIT)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 403 (보기만 가능한 일정이다(code SCHEDULE_VIEW_ONLY)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 404 (다른 사용자의 제안이거나 존재하지 않음, 대상 일정이 사라졌다):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 대상이 하나로 정해진 변경 제안이 아니다(code NOT_EDITABLE), readOnly 일정(code SCHEDULE_READ_ONLY), 그사이 다른 사람이 고쳤다(version)):
 ```json
 {
   "failures": [

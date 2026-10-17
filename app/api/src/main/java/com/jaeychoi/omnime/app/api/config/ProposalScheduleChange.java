@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
@@ -45,6 +46,9 @@ record ProposalScheduleChange(Schedule current, ScheduleDraft draft) {
      * 수요일로 가고 나머지는 월요일에 남았다. 날은 {@code occurrenceZone}(회차 키를 세는 사용자 시간대)에서 센다. 따로 옮기거나 지운
      * 회차는 저장소가 계열 저장과 같은 트랜잭션에서 같은 날 수만큼 옮긴다({@code OccurrenceOverrides#reconciled}).
      *
+     * <p><b>새 주기를 말했으면 주기·요일·끝나는 날을 그것으로 바꾼다</b>(5-2). 요일은 말한 요일이고(매주가 아니거나 말하지 않았으면
+     * 빈 목록 — 시작 요일이 곧 반복 요일), 끝나는 날을 말하지 않았으면 지금 끝나는 날을 지운다(새 주기는 새 반복이다).
+     *
      * @throws AllDayTimeShiftException 종일 일정에 분 이동만 왔다
      * @throws InvalidScheduleTimeRangeException 끝이 시작보다 앞선다({@link ScheduleDraft.Times#endsBeforeStart})
      */
@@ -68,12 +72,19 @@ record ProposalScheduleChange(Schedule current, ScheduleDraft draft) {
                 draft.categoryId(),
                 false,
                 null,
-                null,
-                shiftedWeekdays(after, occurrenceZone),
-                null,
-                false,
+                newRecurrence(),
+                newRecurrence() != null ? draft.recurrenceWeekdays() : shiftedWeekdays(after, occurrenceZone),
+                newRecurrence() != null ? draft.recurrenceEndAt() : null,
+                newRecurrence() != null && draft.recurrenceEndAt() == null,
                 null,
                 false);
+    }
+
+    /** 바꿀 새 주기. 말하지 않았으면 {@code null}("그대로")이다. */
+    private ScheduleRecurrence newRecurrence() {
+        return draft.recurrence() == DraftRecurrence.NONE
+                ? null
+                : ScheduleRecurrence.valueOf(draft.recurrence().name());
     }
 
     /** 옮긴 요일 목록. 매주가 아니거나, 요일을 적지 않았거나, 날짜가 그대로(또는 7일의 배수)면 {@code null}("그대로")이다. */

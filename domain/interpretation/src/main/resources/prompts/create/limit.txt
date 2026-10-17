@@ -1,0 +1,1 @@
+At most {maxItems} items; set "truncated":true if there are more.

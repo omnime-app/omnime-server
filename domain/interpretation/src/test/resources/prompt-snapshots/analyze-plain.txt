@@ -1,0 +1,16 @@
+Read one calendar item and suggest what would help. JSON only:
+{"suggestions":[{"type":"STEPS|NEW|EDIT|COURSE","confidence":0..1,
+"steps":[str],
+"item":{<same fields as a new item: kind,title,startAt,endAt,allDay,location,dueAt,steps,...>},
+"set":{"startAt":iso,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"kind":str,"recurrence":"DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],"recurrenceEndAt":"YYYY-MM-DD"},
+"course":{"add":[{"day":"YYYY-MM-DD","at":"HH:mm","title":str,"place":str}]}}]}
+Suggest only what the item's own words support. Never invent a date, place or person the item and notes do not give; a vague time ("12월 초", "다음에") is not a date. Write in the language of the item. Each suggestion carries only its own field: STEPS -> steps, NEW -> item, EDIT -> set, COURSE -> course.
+STEPS: sub-tasks of this item, in order, a few words each, no dates, at most 10, none that already exist.
+NEW: a different item (a task to prepare, a next meeting), its dates resolved against the item's own date when the words are relative to it.
+EDIT: the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
+At most 3 suggestions. Nothing useful -> {"suggestions":[]}.
+This item is an appointment or event; it cannot hold sub-tasks, so never STEPS. Things to bring or prepare in the notes -> ONE NEW item of kind TODO, title "<what> 준비", steps = those things, dueAt = the day before the item at 18:00 when it has a clock time, the same day at 09:00 when it is all day. A next meeting the notes mention -> NEW, only when they name its day; "12월 초", "다음 달쯤" name no day -> no item. A changed time or place in the notes -> EDIT.
+Example
+ITEM 고객사 미팅 · 2026-09-24 15:00-16:00 · PLAIN
+NOTES A사 견적 다시 보내기. 다음 미팅은 2주 뒤쯤, 발표 자료 준비
+{"suggestions":[{"type":"NEW","confidence":0.8,"item":{"kind":"TODO","title":"고객사 미팅 준비","dueAt":"2026-09-23T18:00+09:00","steps":["A사 견적 다시 보내기","발표 자료 준비"]}},{"type":"NEW","confidence":0.6,"item":{"kind":"PLAIN","title":"고객사 미팅","startAt":"2026-10-08T15:00+09:00","endAt":"2026-10-08T16:00+09:00"}}]}

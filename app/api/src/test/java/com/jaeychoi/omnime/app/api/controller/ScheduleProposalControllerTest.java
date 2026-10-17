@@ -35,7 +35,6 @@ import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
-import com.jaeychoi.omnime.domain.category.RecommendCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
@@ -70,6 +69,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.InMemoryRecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
@@ -259,10 +259,9 @@ class ScheduleProposalControllerTest {
                     java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC),
                     new com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides(schedules)),
             REQUESTS,
-            // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 목록을 그릴 때만 도는 값이라
-            // 여기서는 빈 목록으로 둔다 — 추천 규칙 자체는 RecommendCategoryTest가 본다.
+            // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 비워 둔다 — 추천은 ProposalCategoryRecommenderTest가 본다.
             new ProposalCategoryRecommender(
-                    new RecommendCategory(new InMemoryScheduleCategoryRepository(), userId -> Map.of())),
+                    new InMemoryRecommendedCategories(), new InMemoryScheduleCategoryRepository()),
             new ResolveProposalTargetAgain(
                     proposals,
                     targetResolver,
@@ -305,7 +304,19 @@ class ScheduleProposalControllerTest {
                     com.jaeychoi.omnime.domain.schedule.team.TeamDirectory.NONE,
                     null,
                     null,
-                    new com.jaeychoi.omnime.domain.team.InMemoryTeams()));
+                    new com.jaeychoi.omnime.domain.team.InMemoryTeams()),
+            // 고쳐서 반영 — 일정 수정과 같은 길.
+            TestGuards.allowing(),
+            new com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess(members),
+            new com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule(
+                    new com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess(members),
+                    schedules,
+                    new com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule(
+                            schedules,
+                            com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership
+                                    .allowingAll()),
+                    members,
+                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)));
 
     /**
      * 이 시험이 보는 것은 수락·거절의 HTTP 경계라 요청 상태는 고정값이면 충분하다. 다시 보낼 수
@@ -359,6 +370,55 @@ class ScheduleProposalControllerTest {
                         .orElseThrow()
                         .status())
                 .isEqualTo(ProposalStatus.ACCEPTED);
+    }
+
+    /**
+     * 고쳐서 반영 — 수정 화면이 보낸 값으로 대상 일정을 고치고 제안을 수락한다. 제안이 말한 값을 따로 반영하지 않는다(화면이 얹어
+     * 보냈다).
+     */
+    @Test
+    void acceptsAChangeWithEditsUpdatingItsTarget() throws Exception {
+        Schedule target = schedules.save(confirmed("주간 회의"));
+        ScheduleProposal proposal = proposals.save(targeting(ProposalType.UPDATE, List.of(target.id())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept-edited-change", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"주간 팀 회의\",\"location\":\"판교\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedules[0].id").value(target.id().toString()))
+                .andExpect(jsonPath("$.schedules[0].title").value("주간 팀 회의"))
+                .andExpect(jsonPath("$.schedules[0].location").value("판교"));
+
+        assertThat(mutated).as("제안의 변경은 따로 반영하지 않는다").isEmpty();
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+    }
+
+    /** 대상이 여럿이거나 아직 고르지 않은 변경, 새 일정 제안은 고쳐서 반영할 수 없다. 제안은 대기로 남는다. */
+    @Test
+    void refusesToAcceptWithEditsAChangeWithoutOneTarget() throws Exception {
+        Schedule first = schedules.save(confirmed("주간 회의"));
+        Schedule second = schedules.save(confirmed("월간 회의"));
+        ScheduleProposal both = proposals.save(targeting(ProposalType.UPDATE, List.of(first.id(), second.id())));
+        ScheduleProposal offered = proposals.save(offering(ProposalType.UPDATE, List.of(first.id())));
+        ScheduleProposal create = proposals.save(pending());
+
+        for (ScheduleProposal proposal : List.of(both, offered, create)) {
+            mockMvc.perform(post("/v1/schedule-proposals/{id}/accept-edited-change", proposal.id())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"고친 회의\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("NOT_EDITABLE"));
+            assertThat(proposals
+                            .findByIdAndUserId(proposal.id(), USER_ID)
+                            .orElseThrow()
+                            .status())
+                    .isEqualTo(ProposalStatus.PENDING);
+        }
+        assertThat(schedules.findById(first.id()).orElseThrow().title()).isEqualTo("주간 회의");
     }
 
     /** 메모가 요금제 한도를 넘으면 402이고 제안은 대기로 남는다 — 일정 만들기와 같은 한도다. */

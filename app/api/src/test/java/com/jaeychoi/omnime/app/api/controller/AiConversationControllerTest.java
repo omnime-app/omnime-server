@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleTitles;
+import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalCategoryRecommender;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
@@ -37,7 +37,6 @@ import com.jaeychoi.omnime.app.api.config.ScheduleCalendarViewLookup;
 import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
-import com.jaeychoi.omnime.domain.category.RecommendCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
@@ -56,6 +55,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.InMemoryRecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
 import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
 import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
@@ -253,7 +253,9 @@ class AiConversationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].analysis.scheduleId")
                         .value(meeting.id().toString()))
-                .andExpect(jsonPath("$.content[0].analysis.title").value("고객사 미팅"));
+                .andExpect(jsonPath("$.content[0].analysis.title").value("고객사 미팅"))
+                .andExpect(jsonPath("$.content[0].analysis.startAt").isNotEmpty())
+                .andExpect(jsonPath("$.content[0].analysis.allDay").value(meeting.allDay()));
         as(EDITOR)
                 .perform(get("/v1/ai-conversation"))
                 .andExpect(status().isOk())
@@ -273,7 +275,8 @@ class AiConversationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].analysis.scheduleId")
                         .value(meeting.id().toString()))
-                .andExpect(jsonPath("$.content[0].analysis.title").value(nullValue()));
+                .andExpect(jsonPath("$.content[0].analysis.title").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].analysis.startAt").value(nullValue()));
     }
 
     /**
@@ -447,11 +450,11 @@ class AiConversationControllerTest {
                 schedules,
                 requests,
                 new ProposalCategoryRecommender(
-                        new RecommendCategory(new InMemoryScheduleCategoryRepository(), anyone -> Map.of())));
+                        new InMemoryRecommendedCategories(), new InMemoryScheduleCategoryRepository()));
         AiConversationController controller = new AiConversationController(
                 conversation,
                 proposalResponses,
-                new AnalyzedScheduleTitles(schedules, members, schedules),
+                new AnalyzedScheduleViews(schedules, members, schedules),
                 new ListViewMatches(jobs, views, calendarLookup(), anyone -> SEOUL, CLOCK));
         return MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))

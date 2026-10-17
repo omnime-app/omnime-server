@@ -16,6 +16,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptTemplate;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
@@ -60,7 +62,7 @@ class ScheduleAnalysisReaderTest {
                         NOTES A사 견적 다시 보내기. 다음 미팅은 2주 뒤쯤""");
     }
 
-    /** 메모가 없어도 분석한다(2026-09-28 결정). NOTES 줄을 싣지 않고, 지시문이 그때의 규칙을 말한다. */
+    /** 메모가 없어도 분석한다(2026-09-28 결정). NOTES 줄을 싣지 않고, 할 일이면 이름만으로 나눈다. */
     @Test
     void leavesTheNotesLineOutWhenThereAreNoNotes() {
         AnalyzedSchedule report = new AnalyzedSchedule(
@@ -81,7 +83,7 @@ class ScheduleAnalysisReaderTest {
         assertThat(asked.getFirst().text()).endsWith("ITEM 보고서 마감 · 2026-10-01 all day · TODO");
         assertThat(asked.getFirst().text()).doesNotContain("NOTES");
         assertThat(asked.getFirst().systemPrompt())
-                .contains("No NOTES: work from the item alone; suggest only what the title clearly supports.");
+                .contains("otherwise from the title alone, 3-6 steps a person would really do");
     }
 
     /** 메모 속 "2주 뒤"는 누른 날이 아니라 이 일정의 날짜로 푼다 — 지시문이 그렇게 말해야 모델이 따른다. */
@@ -110,8 +112,8 @@ class ScheduleAnalysisReaderTest {
 
         AiRequest request = asked.getFirst();
         assertThat(request.task()).isEqualTo(AiTask.ANALYZE);
-        assertThat(request.caller()).contains(new AiCaller(USER_ID, "analyze-2026-09-28", false));
-        assertThat(reading.promptVersion()).isEqualTo("analyze-2026-09-28");
+        assertThat(request.caller()).contains(new AiCaller(USER_ID, "analyze-2026-10-17", false));
+        assertThat(reading.promptVersion()).isEqualTo("analyze-2026-10-17");
         assertThat(reading.model()).isEqualTo("test-model");
     }
 
@@ -186,6 +188,168 @@ class ScheduleAnalysisReaderTest {
         assertThat(changes.has("category")).isFalse();
         assertThat(changes.has("location")).isFalse();
         assertThat(changes.path("startAt").asText()).isEqualTo("2026-09-24T14:00+09:00");
+    }
+
+    /** 지시문에는 그 종류의 단락만 실린다 — 다른 종류의 규칙이 섞이면 모델이 따라 한다(2026-10-16 시험). */
+    @Test
+    void sendsOnlyTheSectionOfTheItemsKind() {
+        answering("{\"suggestions\":[]}").read(USER_ID, ASKED, trip(List.of()), "메모");
+
+        String system = asked.getFirst().systemPrompt();
+        assertThat(system).contains("This item is a trip").doesNotContain("This item is a to-do");
+        assertThat(system).doesNotContain("@kind").doesNotContain("@end");
+    }
+
+    /** 여정은 지금 코스를 함께 보낸다. 비어 있으면 none — 여정이 아니면 줄이 없다. */
+    @Test
+    void sendsTheStopsOfATrip() {
+        answering("{\"suggestions\":[]}").read(USER_ID, ASKED, trip(List.of("협재", "우도")), "메모");
+        answering("{\"suggestions\":[]}").read(USER_ID, ASKED, trip(List.of()), "메모");
+        answering("{\"suggestions\":[]}").read(USER_ID, ASKED, MEETING, "메모");
+
+        assertThat(asked.get(0).text()).contains("· ITINERARY · stops: 협재, 우도");
+        assertThat(asked.get(1).text()).contains("· ITINERARY · stops: none");
+        assertThat(asked.get(2).text()).doesNotContain("stops:");
+    }
+
+    /** 곳을 더하는 제안은 코스 고치기 한 건이다. 코스에 이미 있는 곳은 빼고(띄어쓰기는 따지지 않는다), 남는 곳이 없으면 내밀지 않는다. */
+    @Test
+    void translatesCourseIntoCourseChangesWithoutStopsAlreadyThere() throws Exception {
+        ScheduleReader.Reading reading = answering(
+                        """
+                        {"suggestions":[{"type":"COURSE","confidence":0.8,"course":{"add":[
+                          {"title":"협 재"},{"day":"2026-11-02","title":"성산일출봉"},{"title":"우도"}]}}]}
+                        """)
+                .read(USER_ID, ASKED, trip(List.of("협재")), "메모");
+
+        JsonNode events = JSON.readTree(reading.json()).path("events");
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).path("action").asText()).isEqualTo("COURSE");
+        assertThat(events.get(0).path("reference").isEmpty()).isTrue();
+        JsonNode add = events.get(0).path("courseChanges").path("add");
+        assertThat(add).hasSize(2);
+        assertThat(add.get(0).path("title").asText()).isEqualTo("성산일출봉");
+        assertThat(add.get(0).path("day").asText()).isEqualTo("2026-11-02");
+
+        ScheduleReader.Reading nothingNew = answering(
+                        """
+                        {"suggestions":[{"type":"COURSE","confidence":0.8,"course":{"add":[{"title":"협재"}]}}]}
+                        """)
+                .read(USER_ID, ASKED, trip(List.of("협재")), "메모");
+        assertThat(JSON.readTree(nothingNew.json()).path("events")).isEmpty();
+    }
+
+    /** 여정이 아닌 일정(코스가 없다)의 코스 제안은 버린다. */
+    @Test
+    void dropsCourseForAnItemWithoutACourse() throws Exception {
+        ScheduleReader.Reading reading = answering(
+                        """
+                        {"suggestions":[{"type":"COURSE","confidence":0.8,"course":{"add":[{"title":"강남"}]}}]}
+                        """)
+                .read(USER_ID, ASKED, MEETING, "메모");
+
+        assertThat(JSON.readTree(reading.json()).path("events")).isEmpty();
+    }
+
+    /** 지금 이름과 같은 새 이름은 고칠 것이 아니다 — 시험에서 "매일 30분 러닝"을 그대로 다시 내밀었다. */
+    @Test
+    void dropsANewTitleEqualToTheCurrentOne() throws Exception {
+        ScheduleReader.Reading reading = answering(
+                        """
+                        {"suggestions":[{"type":"EDIT","confidence":0.9,"set":{"newTitle":" 고객사 미팅 "}}]}
+                        """)
+                .read(USER_ID, ASKED, MEETING, "메모");
+
+        assertThat(JSON.readTree(reading.json()).path("events")).isEmpty();
+    }
+
+    /**
+     * 반복으로 바꾸기는 반복하지 않는 챌린지(매일·매주·매달)와 기념일(매년)에만 받는다. 요일은 매주에만 1..7을 남기고, 날짜만 온 끝나는
+     * 날은 그날 23:59(누른 사람의 시간대)다.
+     */
+    @Test
+    void takesARepeatOnlyForAChallengeOrAnniversaryThatDoesNotRepeat() throws Exception {
+        String weekly =
+                """
+                {"suggestions":[{"type":"EDIT","confidence":0.8,"set":{"recurrence":"weekly",
+                  "recurrenceWeekdays":[1,3,9,5],"recurrenceEndAt":"2026-10-31"}}]}
+                """;
+
+        JsonNode challenge = changesOf(answering(weekly).read(USER_ID, ASKED, kind("CHALLENGE", null), "메모"));
+        assertThat(challenge.path("recurrence").asText()).isEqualTo("WEEKLY");
+        assertThat(challenge.path("recurrenceWeekdays").toString()).isEqualTo("[1,3,5]");
+        assertThat(challenge.path("recurrenceEndAt").asText()).isEqualTo("2026-10-31T23:59+09:00");
+
+        assertThat(eventsOf(answering(weekly).read(USER_ID, ASKED, kind("CHALLENGE", "DAILY"), "메모")))
+                .as("이미 반복하는 일정의 주기는 덮지 않는다")
+                .isEmpty();
+        assertThat(eventsOf(answering(weekly).read(USER_ID, ASKED, kind("PLAIN", null), "메모")))
+                .isEmpty();
+        assertThat(eventsOf(answering(weekly).read(USER_ID, ASKED, kind("ANNIVERSARY", null), "메모")))
+                .as("기념일은 매년뿐이다")
+                .isEmpty();
+
+        JsonNode anniversary =
+                changesOf(answering("{\"suggestions\":[{\"type\":\"EDIT\",\"set\":{\"recurrence\":\"YEARLY\"}}]}")
+                        .read(USER_ID, ASKED, kind("ANNIVERSARY", null), "메모"));
+        assertThat(anniversary.path("recurrence").asText()).isEqualTo("YEARLY");
+        assertThat(anniversary.has("recurrenceWeekdays")).isFalse();
+    }
+
+    private static AnalyzedSchedule kind(String kind, String recurrence) {
+        return new AnalyzedSchedule(
+                "결혼기념일",
+                OffsetDateTime.parse("2026-12-05T00:00+09:00"),
+                OffsetDateTime.parse("2026-12-06T00:00+09:00"),
+                true,
+                kind,
+                recurrence,
+                null,
+                List.of(),
+                0,
+                true,
+                true);
+    }
+
+    private static JsonNode eventsOf(ScheduleReader.Reading reading) throws Exception {
+        return JSON.readTree(reading.json()).path("events");
+    }
+
+    private static JsonNode changesOf(ScheduleReader.Reading reading) throws Exception {
+        JsonNode events = eventsOf(reading);
+        assertThat(events).hasSize(1);
+        return events.get(0).path("changes");
+    }
+
+    /** 켜진 판의 글로 부르고, 그 판 이름을 사용량 장부와 기록에 남긴다 — 실린 판이 아니라. */
+    @Test
+    void usesTheActiveVersion() {
+        PromptCatalog active = PromptCatalog.of(List.of(new PromptTemplate(
+                "analyze", "analyze-candidate", 1, "Analyze at most {maxSuggestions}, steps {maxSteps}.\n")));
+
+        ScheduleReader.Reading reading =
+                new ScheduleAnalysisReader(this::answer, 3, 10, 30, () -> active).read(USER_ID, ASKED, MEETING, "메모");
+
+        assertThat(asked.getFirst().systemPrompt()).isEqualTo("Analyze at most 3, steps 4.\n");
+        assertThat(asked.getFirst().caller())
+                .hasValueSatisfying(caller -> assertThat(caller.prompt()).isEqualTo("analyze-candidate"));
+        assertThat(reading.promptVersion()).isEqualTo("analyze-candidate");
+    }
+
+    private static AnalyzedSchedule trip(List<String> stops) {
+        return new AnalyzedSchedule(
+                "제주 여행",
+                OffsetDateTime.parse("2026-11-01T00:00+09:00"),
+                OffsetDateTime.parse("2026-11-04T00:00+09:00"),
+                true,
+                "ITINERARY",
+                null,
+                null,
+                List.of(),
+                0,
+                true,
+                true,
+                stops);
     }
 
     private ScheduleAnalysisReader answering(String content) {

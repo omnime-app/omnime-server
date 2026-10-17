@@ -1,0 +1,8 @@
+What kind of calendar item is the main thing in this Korean message?
+---
+PLAIN: An appointment, meeting, outing or an event that runs for days (festival, exhibition). Also a one-off count like 100 days, a party or meal for a birthday, a regular meeting, something that only starts on a day, or news about a day that is not the user's own task.
+TODO: Something the user has to finish or submit by a deadline (submit, pay, apply, register, report), including application periods.
+CHALLENGE: A habit the user repeats to build it (every day, N times a week, for 30 days): exercise, study, wake up, meditation.
+ANNIVERSARY: A date that returns every year for a person: birthday, wedding anniversary, memorial day (not a party for it).
+ITINERARY: A trip or outing the user travels on, over one or more days, often with places to visit (travel, business trip, day trip).
+NONE: No calendar item: complaints, feelings, or plans with nothing decided.

@@ -80,6 +80,9 @@ import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotAva
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.NoEarlierPromptVersionException;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotReadableException;
 import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
@@ -1655,6 +1658,24 @@ public class ApiExceptionHandler {
     @ExceptionHandler(BannedWordNotFoundException.class)
     ResponseEntity<ErrorResponse> handleBannedWordNotFound(BannedWordNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "BANNED_WORD_NOT_FOUND");
+    }
+
+    @ExceptionHandler(PromptVersionNotFoundException.class)
+    ResponseEntity<ErrorResponse> handlePromptVersionNotFound(
+            PromptVersionNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "PROMPT_VERSION_NOT_FOUND");
+    }
+
+    @ExceptionHandler(PromptVersionNotReadableException.class)
+    ResponseEntity<ErrorResponse> handlePromptVersionNotReadable(
+            PromptVersionNotReadableException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "PROMPT_VERSION_NOT_READABLE");
+    }
+
+    @ExceptionHandler(NoEarlierPromptVersionException.class)
+    ResponseEntity<ErrorResponse> handleNoEarlierPromptVersion(
+            NoEarlierPromptVersionException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "PROMPT_NO_EARLIER_VERSION");
     }
 
     @ExceptionHandler(InvalidSuspensionException.class)

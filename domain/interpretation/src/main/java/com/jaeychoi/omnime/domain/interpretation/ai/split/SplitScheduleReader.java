@@ -33,6 +33,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.Message;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
@@ -91,14 +93,32 @@ public class SplitScheduleReader implements ScheduleReader {
     private final int maxDescription;
     /** 새 여정 하나에 담는 코스 수의 상한. 넘친 곳은 버리고 {@code courseTruncated}로 알린다. */
     private final int maxCourseStops;
+    /** 지금 켜진 지시문 판. */
+    private final PromptSource prompts;
+    /** AI 가르기 앞의 길 고르기(보기 고르기 모델). 없으면 언제나 AI가 가른다. */
+    private final ChooseRoute chooseRoute;
 
     public SplitScheduleReader(
-            AiGateway aiGateway, int maxEvents, int maxSteps, int maxDescription, int maxCourseStops) {
+            AiGateway aiGateway,
+            int maxEvents,
+            int maxSteps,
+            int maxDescription,
+            int maxCourseStops,
+            PromptSource prompts,
+            ChooseRoute chooseRoute) {
         this.aiGateway = aiGateway;
         this.maxEvents = maxEvents;
         this.maxSteps = maxSteps;
         this.maxDescription = maxDescription;
         this.maxCourseStops = maxCourseStops;
+        this.prompts = prompts;
+        this.chooseRoute = chooseRoute;
+    }
+
+    /** 실린 지시문 그대로 — DB를 모르는 자리(시험). */
+    public SplitScheduleReader(
+            AiGateway aiGateway, int maxEvents, int maxSteps, int maxDescription, int maxCourseStops) {
+        this(aiGateway, maxEvents, maxSteps, maxDescription, maxCourseStops, PromptSource.bundled(), null);
     }
 
     public SplitScheduleReader(AiGateway aiGateway, int maxEvents, int maxSteps, int maxDescription) {
@@ -107,7 +127,7 @@ public class SplitScheduleReader implements ScheduleReader {
 
     @Override
     public Reading read(Input input) {
-        Calls calls = new Calls(input);
+        Calls calls = new Calls(input, prompts.current());
         Said said = Said.of(input);
         List<Piece> pieces = said.hasWords()
                 ? route(calls, said, input.imageUrls().size())
@@ -167,16 +187,22 @@ public class SplitScheduleReader implements ScheduleReader {
      */
     private List<Piece> route(Calls calls, Said said, int photoCount) {
         boolean room = said.inRoom();
+        Optional<List<Piece>> decided = decidedRoute(calls, said, room);
+        if (decided.isPresent()) {
+            return decided.get();
+        }
         String input = reference(said.lines()) + calls.earlier() + previous(calls.previous()) + "INPUT\n"
                 + said.inputLines(photoCount);
         JsonNode answer = calls.ask(
                 AiTask.ROUTE,
-                room ? SplitPrompts.roomRouter(calls.hint()) : SplitPrompts.router(calls.hint()),
+                room
+                        ? SplitPrompts.roomRouter(calls.prompts, calls.hint())
+                        : SplitPrompts.router(calls.prompts, calls.hint()),
                 input,
                 List.of(),
-                SplitPrompts.ROUTER_VERSION);
+                calls.prompts.version("router"));
         if (room) {
-            calls.also(SplitPrompts.ROOM_VERSION);
+            calls.also(calls.prompts.version("room-router"));
         }
         List<Piece> pieces = new ArrayList<>();
         for (JsonNode piece : answer.path("pieces")) {
@@ -195,6 +221,46 @@ public class SplitScheduleReader implements ScheduleReader {
                     List.copyOf(refs)));
         }
         return pieces;
+    }
+
+    /**
+     * 보기 고르기 모델이 고른 길. 고르지 못했으면 비어 있다 — AI가 가른다. 다시 보내며 덧붙인 말(HINT)이 있으면 묻지 않는다: 사용자가 지난 읽기를
+     * 고쳐 달라는 것이라 가르기부터 AI가 다시 본다.
+     */
+    private Optional<List<Piece>> decidedRoute(Calls calls, Said said, boolean room) {
+        if (chooseRoute == null || (calls.hint() != null && !calls.hint().isBlank())) {
+            return Optional.empty();
+        }
+        AiCaller caller = new AiCaller(calls.input.userId(), "", calls.input.automatic());
+        if (room) {
+            if (chooseRoute.roomIsSmallTalk(calls.prompts, said.inputLines(0), caller)) {
+                calls.also(calls.prompts.version("route-relevant"));
+                return Optional.of(List.of());
+            }
+            return Optional.empty();
+        }
+        Optional<ChooseRoute.Decided> decided =
+                chooseRoute.decide(calls.prompts, said.allWords(), calls.earlier(), caller);
+        if (decided.isEmpty()) {
+            return Optional.empty();
+        }
+        calls.decided(decided.get().model(), decided.get().versions());
+        if (ChooseRoute.NONE.equals(decided.get().job())) {
+            return Optional.of(List.of());
+        }
+        List<String> all = said.lines().stream()
+                .filter(line -> !line.message().text().isBlank())
+                .map(Line::id)
+                .toList();
+        List<Integer> refs =
+                decided.get().ref() == null ? List.of() : List.of(decided.get().ref());
+        return Optional.of(List.of(new Piece(
+                decided.get().job(),
+                said.allWords(),
+                all,
+                refs,
+                decided.get().kind(),
+                decided.get().repeats())));
     }
 
     /**
@@ -252,14 +318,33 @@ public class SplitScheduleReader implements ScheduleReader {
         boolean room = said.inRoom();
         String input = reference(lines) + thread(room, lines, calls.previous()) + "INPUT\n"
                 + said.pieceLine(piece, lines, photos.size());
-        JsonNode answer = calls.ask(
-                AiTask.CREATE,
-                SplitPrompts.create(latest(lines), maxSteps, maxDescription, maxEvents, room, calls.hint()),
-                input,
-                photos,
-                SplitPrompts.CREATE_VERSION);
+        // 유형을 확신한 조각은 그 유형의 짧은 지시문으로(4단계). 방 묶음 · AI 가르기의 조각 · 사진만은 유형을 몰라 지금 지시문이다.
+        boolean byKind = piece.kind() != null && !room;
+        String system = byKind
+                ? SplitPrompts.createFor(
+                        calls.prompts,
+                        piece.kind(),
+                        piece.repeats(),
+                        latest(lines),
+                        maxSteps,
+                        maxDescription,
+                        maxEvents,
+                        calls.hint())
+                : SplitPrompts.create(
+                        calls.prompts, latest(lines), maxSteps, maxDescription, maxEvents, room, calls.hint());
+        String version = byKind
+                ? calls.prompts.version(SplitPrompts.createKey(piece.kind()))
+                        + (piece.repeats() && SplitPrompts.repeatable(piece.kind())
+                                ? "+" + calls.prompts.version("create-repeat")
+                                : "")
+                : calls.prompts.version("create");
+        JsonNode answer = calls.ask(AiTask.CREATE, system, input, photos, version);
         List<JsonNode> events = new ArrayList<>();
         for (JsonNode item : answer.path("items")) {
+            // 유형 전용 지시문의 유형은 이미 정해졌다 — 모델이 적은 값("생일" 등)을 믿지 않는다(시험에서 기념일 넷이 "생일"을 적었다).
+            if (byKind && item instanceof ObjectNode written) {
+                written.put("kind", piece.kind());
+            }
             events.add(createEvent(item, maxCourseStops));
         }
         return new PieceAnswer(events, answer.path("truncated").asBoolean(false), null, calls);
@@ -278,10 +363,10 @@ public class SplitScheduleReader implements ScheduleReader {
                 + said.pieceLine(piece, lines, 0) + pointsAt;
         JsonNode answer = calls.ask(
                 AiTask.MODIFY,
-                SplitPrompts.modify(latest(lines), maxEvents, room, calls.hint()),
+                SplitPrompts.modify(calls.prompts, latest(lines), maxEvents, room, calls.hint()),
                 input,
                 List.of(),
-                SplitPrompts.MODIFY_VERSION);
+                calls.prompts.version("modify"));
         List<JsonNode> events = new ArrayList<>();
         for (JsonNode change : answer.path("changes")) {
             changeEvent(change, withEarlier, room).ifPresent(events::add);
@@ -319,10 +404,10 @@ public class SplitScheduleReader implements ScheduleReader {
         String input = reference(lines) + "INPUT\n" + said.pieceLine(piece, lines, 0);
         JsonNode answer = calls.ask(
                 AiTask.VIEW,
-                SplitPrompts.view(latest(lines), calls.hint()),
+                SplitPrompts.view(calls.prompts, latest(lines), calls.hint()),
                 input,
                 List.of(),
-                SplitPrompts.VIEW_VERSION);
+                calls.prompts.version("view"));
         return new PieceAnswer(List.of(), false, answer.isObject() ? answer : NODES.objectNode(), calls);
     }
 
@@ -574,7 +659,7 @@ public class SplitScheduleReader implements ScheduleReader {
      * 변경 지시문의 {@code course} → 지금 모양의 {@code courseChanges}. 곳마다 {@code at}·{@code place}를 {@code time}·
      * {@code location}으로 옮기고(새 여정의 코스와 같은 이름), 모르는 칸은 버린다 — 모델이 덧붙인 칸 하나로 해석 전체가 죽지 않게.
      */
-    private static ObjectNode courseChanges(JsonNode course) {
+    static ObjectNode courseChanges(JsonNode course) {
         ObjectNode changes = NODES.objectNode();
         ArrayNode add = changes.putArray("add");
         for (JsonNode stop : course.path("add")) {
@@ -668,7 +753,17 @@ public class SplitScheduleReader implements ScheduleReader {
      * @param messages 이 조각이 쓴 말의 번호({@code m1}…). 가르기가 말해 주지 않았거나 모르는 번호뿐이면 비어 있고, 그때는 말 전부다
      * @param refs 가르기가 댄 앞 턴의 번호. 변경 지시문에 알려 줄 뿐이다 — 무엇을 가리키는지는 변경 지시문이 정한다
      */
-    private record Piece(String job, String text, List<String> messages, List<Integer> refs) {
+    /**
+     * @param kind 길 고르기가 확신한 추가할 것의 유형 — 있으면 유형 전용 추가 지시문으로 간다. AI 가르기가 낸 조각은 비어 있다
+     * @param repeats 반복한다고 말했나(유형 전용 지시문에 반복 규칙)
+     */
+    private record Piece(
+            String job, String text, List<String> messages, List<Integer> refs, String kind, boolean repeats) {
+
+        Piece(String job, String text, List<String> messages, List<Integer> refs) {
+            this(job, text, messages, refs, null, false);
+        }
+
         static Piece photosOnly(Line photoLine) {
             return new Piece("CREATE", "", List.of(photoLine.id()), List.of());
         }
@@ -775,11 +870,15 @@ public class SplitScheduleReader implements ScheduleReader {
     /** 한 입력을 읽는 동안 부른 것들. 답한 모델과 지시문 판을 모아 기록으로 남긴다. */
     private final class Calls {
         private final Input input;
+        /** 이 입력을 읽는 내내 쓰는 지시문 판. 도중에 판이 바뀌어도 글과 기록이 어긋나지 않게 처음에 한 번 묻는다. */
+        private final PromptCatalog prompts;
+
         private final Set<String> models = new LinkedHashSet<>();
         private final Set<String> versions = new LinkedHashSet<>();
 
-        private Calls(Input input) {
+        private Calls(Input input, PromptCatalog prompts) {
             this.input = input;
+            this.prompts = prompts;
         }
 
         private String hint() {
@@ -813,9 +912,15 @@ public class SplitScheduleReader implements ScheduleReader {
             versions.add(version);
         }
 
+        /** 길을 고른 보기 고르기 호출의 모델과 질문 판. */
+        private void decided(String model, List<String> versionsAsked) {
+            models.add(model);
+            versions.addAll(versionsAsked);
+        }
+
         /** 조각 하나를 부를 자리. 조각끼리 함께 돌므로 기록을 따로 모았다가 차례대로 합친다({@link #absorb}). */
         private Calls forPiece() {
-            return new Calls(input);
+            return new Calls(input, prompts);
         }
 
         private void absorb(Calls piece) {

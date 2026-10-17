@@ -1,0 +1,1 @@
+Resolve relative dates against the reference time of the message they came from.

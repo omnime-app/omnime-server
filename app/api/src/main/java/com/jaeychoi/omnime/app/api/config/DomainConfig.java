@@ -82,6 +82,9 @@ import com.jaeychoi.omnime.domain.admin.notice.EditNotice;
 import com.jaeychoi.omnime.domain.admin.notice.GetAdminNotice;
 import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
 import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
+import com.jaeychoi.omnime.domain.admin.prompt.ActivateAiPrompt;
+import com.jaeychoi.omnime.domain.admin.prompt.AiPromptCatalog;
+import com.jaeychoi.omnime.domain.admin.prompt.ListAiPrompts;
 import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
@@ -252,7 +255,14 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.TeamDuplicateLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.RecordingDecisionGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.ActivatePromptVersion;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptRegistry;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersions;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.ChooseRoute;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
@@ -293,6 +303,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecke
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendProposalCategories;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
@@ -653,15 +665,17 @@ public class DomainConfig {
             GetSchedule getSchedule,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ProposalChangePreview proposalChangePreview,
-            TeamDuplicateLookup teamDuplicateLookup) {
+            TeamDuplicateLookup teamDuplicateLookup,
+            PromptRegistry promptRegistry,
+            ChooseRoute chooseRoute) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
         AiGateway gateway = new CachingAiGateway(
                 new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()), interpretationResponseCache);
         // 가르기 → 할 일별 지시문으로 나눠 읽는다.
-        ScheduleReader reader =
-                new SplitScheduleReader(gateway, maxEvents, maxSteps, splitMaxDescription, maxCourseStops);
+        ScheduleReader reader = new SplitScheduleReader(
+                gateway, maxEvents, maxSteps, splitMaxDescription, maxCourseStops, promptRegistry, chooseRoute);
         return new ScheduleInterpretationService(
                 reader,
                 proposals,
@@ -931,15 +945,22 @@ public class DomainConfig {
             ResolveUserPlan plans,
             @Value("${interpretation.max-events}") int maxEvents,
             @Value("${interpretation.max-steps}") int maxSteps,
-            @Value("${interpretation.max-course-stops}") int maxCourseStops) {
+            @Value("${interpretation.max-course-stops}") int maxCourseStops,
+            PromptRegistry promptRegistry,
+            ItineraryCourses itineraryCourses) {
         return new AnalyzeSchedule(
                 new ProposalAnalyzedSchedules(
-                        viewSchedule, categories, listScheduleSteps, new PlanScheduleStepLimit(plans)),
+                        viewSchedule,
+                        categories,
+                        listScheduleSteps,
+                        new PlanScheduleStepLimit(plans),
+                        itineraryCourses),
                 new ScheduleAnalysisReader(
                         new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()),
                         maxEvents,
                         maxSteps,
-                        maxCourseStops),
+                        maxCourseStops,
+                        promptRegistry),
                 scheduleInterpretationService,
                 interpretationTimezones);
     }
@@ -977,7 +998,8 @@ public class DomainConfig {
             EarlierConversationRepository earlierConversations,
             RejectScheduleProposal rejectScheduleProposal,
             ClaimRoomBundles claimRoomBundles,
-            IntegrationRoomRepository integrationRooms) {
+            IntegrationRoomRepository integrationRooms,
+            RecommendProposalCategories recommendProposalCategories) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -994,7 +1016,47 @@ public class DomainConfig {
                 earlierConversations,
                 rejectScheduleProposal,
                 new RoomBundleContextLookup(claimRoomBundles),
-                new IntegrationRoomNames(integrationRooms));
+                new IntegrationRoomNames(integrationRooms),
+                recommendProposalCategories);
+    }
+
+    /**
+     * AI 가르기 앞의 길 고르기(보기 고르기 모델, 2026-10-16). 하나뿐이고 확신이 서면 가르기를 건너뛰고, 방 묶음은 잡담이라 확신하면 끝낸다. 문턱은
+     * {@code interpretation.route}에 있고 근거는 그 자리에 적었다.
+     */
+    @Bean
+    ChooseRoute chooseRoute(
+            DecisionGateway decisionGateway,
+            AiUsageLedger aiUsageLedger,
+            @Value("${interpretation.route.action-min}") double actionMin,
+            @Value("${interpretation.route.none-min}") double noneMin,
+            @Value("${interpretation.route.mixed-max}") double mixedMax,
+            @Value("${interpretation.route.earlier-min}") double earlierMin,
+            @Value("${interpretation.route.room-drop-below}") double roomDropBelow,
+            @Value("${interpretation.route.kind-min}") double kindMin) {
+        return new ChooseRoute(
+                new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                new ChooseRoute.Thresholds(actionMin, noneMin, mixedMax, earlierMin, roomDropBelow, kindMin));
+    }
+
+    /**
+     * 새 일정 제안의 사용자 종류 추천 — 제안이 만들어질 때 보기 고르기 모델에게 한 번 묻고 적어 둔다(2026-10-16). 장부는 해석과 같은 곳이다.
+     */
+    @Bean
+    RecommendProposalCategories recommendProposalCategories(
+            ScheduleCategoryRepository scheduleCategories,
+            DecisionGateway decisionGateway,
+            AiUsageLedger aiUsageLedger,
+            PromptRegistry promptRegistry,
+            RecommendedCategories recommendedCategories,
+            @Value("${interpretation.category-recommendation.min-confidence}") double minConfidence) {
+        return new DecidedProposalCategories(
+                scheduleCategories,
+                new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                promptRegistry,
+                recommendedCategories,
+                minConfidence,
+                Clock.systemUTC());
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
@@ -1095,9 +1157,9 @@ public class DomainConfig {
 
     /** AI 대화의 분석 턴이 가리키는 일정의 지금 제목. 소유한 일정과 함께하는 일정을 부른 사람의 모습으로 읽는다. */
     @Bean
-    AnalyzedScheduleTitles analyzedScheduleTitles(
+    AnalyzedScheduleViews analyzedScheduleViews(
             ScheduleRepository schedules, ScheduleMembers scheduleMembers, JoinedScheduleQueries joined) {
-        return new AnalyzedScheduleTitles(schedules, scheduleMembers, joined);
+        return new AnalyzedScheduleViews(schedules, scheduleMembers, joined);
     }
 
     @Bean
@@ -1463,6 +1525,7 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.meaning.recall-limit}") int meaningLimit,
             @Value("${interpretation.target-matching.recent.ai-window}") Duration recentAiWindow,
             @Value("${interpretation.target-matching.recent.edit-window}") Duration recentEditWindow,
+            @Value("${interpretation.target-matching.relevance-floor}") double relevanceFloor,
             BlockedTargetLookup blockedTargetLookup,
             RecentScheduleLookup recentScheduleLookup) {
         return new ResolveScheduleTarget(
@@ -1485,7 +1548,8 @@ public class DomainConfig {
                 meaningLimit,
                 recentScheduleLookup,
                 recentAiWindow,
-                recentEditWindow);
+                recentEditWindow,
+                relevanceFloor);
     }
 
     /** 대상을 못 찾았을 때 검색어가 공휴일이나 가져온 일정을 가리켰는지 볼 목록. */
@@ -3958,6 +4022,37 @@ public class DomainConfig {
      * 다른 사람에게 보이는 글의 금칙어 검사. 낱말은 표({@code banned_words})에 있고 {@code moderation.banned-words.refresh}마다 다시
      * 읽는다. 운영 콘솔이 고치면 이 서버는 곧바로 버린다({@link ModerationBannedWordCatalog}).
      */
+    /**
+     * 켜진 AI 지시문 판. 실린 판은 처음 물을 때(워커가 뜰 때 미리, {@link PromptRegistrationRunner}) DB에 올라가고, 운영 콘솔에서 켠 판은
+     * 그 서버는 곧바로, 다른 서버는 {@code refresh} 안에 따라온다.
+     */
+    @Bean
+    PromptRegistry promptRegistry(
+            PromptVersions promptVersions, @Value("${interpretation.prompts.refresh}") Duration refresh) {
+        return new PromptRegistry(promptVersions, PromptCatalog.bundled(), refresh, Clock.systemUTC());
+    }
+
+    @Bean
+    ActivatePromptVersion activatePromptVersion(PromptVersions promptVersions, PromptRegistry promptRegistry) {
+        return new ActivatePromptVersion(promptVersions, promptRegistry, Clock.systemUTC());
+    }
+
+    @Bean
+    AiPromptCatalog aiPromptCatalog(
+            PromptVersions promptVersions, PromptRegistry promptRegistry, ActivatePromptVersion activatePromptVersion) {
+        return new InterpretationAiPromptCatalog(promptVersions, promptRegistry, activatePromptVersion);
+    }
+
+    @Bean
+    ListAiPrompts listAiPrompts(AiPromptCatalog aiPromptCatalog) {
+        return new ListAiPrompts(aiPromptCatalog);
+    }
+
+    @Bean
+    ActivateAiPrompt activateAiPrompt(AiPromptCatalog aiPromptCatalog, RecordAdminAction recordAdminAction) {
+        return new ActivateAiPrompt(aiPromptCatalog, recordAdminAction);
+    }
+
     @Bean
     ContentFilter contentFilter(
             BannedWords bannedWords, @Value("${moderation.banned-words.refresh}") Duration refresh) {

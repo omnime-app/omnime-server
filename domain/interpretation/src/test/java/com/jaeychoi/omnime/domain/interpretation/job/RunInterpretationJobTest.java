@@ -48,6 +48,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendProposalCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
@@ -84,6 +85,12 @@ class RunInterpretationJobTest {
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
     private final List<InterpretationEvent> published = new ArrayList<>();
+    /** 종류 추천에 넘어간 제안들. 사건이 나가기 전에 적혀야 한다 — 그 차례도 함께 본다. */
+    private final List<String> recommendedFor = new ArrayList<>();
+
+    private RecommendProposalCategories recommendations = (userId, proposals, automatic) -> {
+        recommendedFor.add(proposals.size() + " proposals, events so far " + published.size());
+    };
     private final List<List<String>> resolved = new ArrayList<>();
     private final InMemoryScheduleProposals savedProposals = new InMemoryScheduleProposals();
     private final FixedCalendarViewLookup calendar = new FixedCalendarViewLookup();
@@ -124,6 +131,30 @@ class RunInterpretationJobTest {
      * 한 입력에서 제안이 여럿 나오면 사건도 그만큼 나가야 한다 — 하나만 알리면 나머지는 앱에서 보이지
      * 않는다. 잡이 가리키는 결과는 컬럼 하나라 첫 건이고, 나머지는 묶음 id로 함께 닿는다.
      */
+    /** 새 일정 제안의 종류 추천은 사건을 내기 전에 적는다 — 앱이 사건을 받고 목록을 읽을 때 이미 있게. */
+    @Test
+    void recommendsCategoriesBeforePublishing() {
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+
+        runner(SCHEDULE_JSON).run(job.id());
+
+        assertThat(recommendedFor).containsExactly("1 proposals, events so far 0");
+    }
+
+    /** 추천은 덤이다 — 부르다 실패해도 잡은 끝나고 사건도 나간다. */
+    @Test
+    void aFailedRecommendationDoesNotFailTheJob() {
+        recommendations = (userId, proposals, automatic) -> {
+            throw new IllegalStateException("decision service down");
+        };
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+
+        runner(SCHEDULE_JSON).run(job.id());
+
+        assertThat(jobs.findById(job.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.DONE);
+        assertThat(published).hasSize(2);
+    }
+
     @Test
     void publishesOneEventPerProposalWhenOneInputYieldsSeveral() {
         InterpretationJob job = pendingJob("시간표 사진");
@@ -1018,6 +1049,7 @@ class RunInterpretationJobTest {
                 earlierItems,
                 rejectProposals,
                 roomContext,
-                (connectionId, externalRoomId) -> java.util.Optional.of("general"));
+                (connectionId, externalRoomId) -> java.util.Optional.of("general"),
+                recommendations);
     }
 }
