@@ -26,7 +26,7 @@ prompts:
     text: create.txt
     values: [maxSteps, maxDescription, maxItems, sat, sun, fri, tomorrow, nextMon, offset]
   modify:
-    version: modify-2026-10-02
+    version: modify-2026-10-17
     schema: 1
     text: modify.txt
     values: [maxChanges, tomorrow, plus2, offset]

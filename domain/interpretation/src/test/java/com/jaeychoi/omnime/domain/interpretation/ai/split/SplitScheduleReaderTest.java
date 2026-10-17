@@ -645,7 +645,8 @@ class SplitScheduleReaderTest {
         assertThat(SplitPrompts.router(PromptCatalog.bundled(), null)).contains(routerExample + "m1 \"3시에\"");
         assertThat(SplitPrompts.modify(PromptCatalog.bundled(), NOW, 3, false, null))
                 .contains(modifyExample + "\"아니 4시로\" -> ")
-                .contains("(a stated clock time -> that hour, not the whole day)");
+                .contains("(clock time -> that hour, not the day)")
+                .contains("never use today or now as its time");
     }
 
     /** 앞 턴이 없으면 가르기가 번호를 대도 변경 지시문에 알리지 않는다 — 가리킬 표가 없다. */
