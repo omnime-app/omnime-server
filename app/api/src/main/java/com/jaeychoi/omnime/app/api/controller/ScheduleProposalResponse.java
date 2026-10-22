@@ -273,7 +273,7 @@ public record ScheduleProposalResponse(
          *
          * <p>AI 대화에서 {@code @}으로 모임을 골라 요청한 새 일정도 이 꼬리표를 단다 — 개인 목록·대화에 나오지만 요청한 사람만 보고,
          * 받아들이는 길은 위와 같다. 고른 모임이 여럿이면 모임마다 제안 하나다(같은 묶음). 그사이 모임을 나갔거나 모임이 끝났으면
-         * {@code name}·{@code color}가 비어 있다. 이때 {@code source}는 비어 있다.
+         * {@code name}은 빈 글이고 {@code color}는 비어 있다. 이때 {@code source}는 비어 있다.
          */
         TeamTagResponse team,
         /** 모임 제안의 출처 — 메신저와 방 이름(카드의 "Slack · general"). 개인 제안은 비어 있다. */
