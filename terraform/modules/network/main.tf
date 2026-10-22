@@ -87,6 +87,23 @@ resource "google_compute_firewall" "internet_to_edge" {
   }
 }
 
+# 운영자 기기가 붙는 WireGuard 터널(deploy/nginx/wireguard). /admin은 이 터널로 온 요청만 연다.
+#
+# **세상에 열어도 되는 이유**: WireGuard는 등록된 열쇠로 서명되지 않은 패킷에 아무 답도 하지 않는다.
+# 바깥에서는 열려 있는지조차 보이지 않고, 비밀번호를 맞춰 볼 자리도 없다. 출발지를 좁히지 않는 것은
+# 운영자의 폰이 이동통신·와이파이를 오가며 주소가 바뀌기 때문이다.
+resource "google_compute_firewall" "internet_to_operator_tunnel" {
+  name          = "${var.name}-allow-operator-tunnel"
+  network       = google_compute_network.this.name
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["nginx"]
+
+  allow {
+    protocol = "udp"
+    ports    = ["51820"]
+  }
+}
+
 # 역할 사이의 길. **출발지를 대역이 아니라 태그로 적는다** — 서브넷 하나를 통째로 허용하면 그 안의
 # 아무 기계나 DB에 닿게 되고, 나중에 VM을 하나 더 넣는 날 그 사실을 아무도 다시 보지 않는다.
 resource "google_compute_firewall" "between_roles" {

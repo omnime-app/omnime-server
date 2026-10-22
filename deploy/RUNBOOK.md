@@ -584,3 +584,57 @@ SELECT count(*) FROM schedules WHERE get_byte(title_enc, 1) = 1;
 | 콘솔 로그인이 200인데 세션이 안 남는다 | 아직 http 단계다. 세션 쿠키가 `Secure`라 평문에 실리지 않는다 (8-1) |
 | 연동 콜백이 `redirect_uri_mismatch` | 제공자 콘솔의 redirect URI가 옛 주소다. 서버 설정만으로는 안 된다 |
 | 로그인이 전부 실패 | `KAKAO_CLIENT_IDS`가 시크릿에 없다 (5단계) |
+
+## 14. 운영자 터널 — **/admin은 등록한 기기에서만 열린다**
+
+nginx VM에 WireGuard(`deploy/nginx/wireguard/`)가 있다. 터널을 탄 기기(10.8.0.0/24)만 `/admin`에 닿고,
+그 밖은 404다(`snippets/operator-only.inc`). 랜딩·정책·초대 링크·앱 API는 누구나 그대로다.
+터널이 고장 나도 IAP SSH는 그대로라 VM에 들어가 고칠 수 있다 — 따로 비상구를 두지 않은 이유다.
+
+### 14-1. 처음 켤 때 — **nginx 막기보다 터널이 먼저다**
+
+순서를 뒤집으면 막기가 먼저 나가 콘솔에 아무도 못 들어간다.
+
+```bash
+# ① 방화벽(UDP 51820)과 기동 스크립트(wireguard-tools 설치·유닛 세우기)
+terraform -chdir=terraform/envs/shared apply -var project_id="$PROJECT"
+terraform -chdir=terraform/envs/prod apply -var project_id="$PROJECT"   # 메타데이터만 바뀐다. 재부팅 없음
+
+# ② 터널 파일만 먼저 올리고 기동 스크립트를 다시 돌린다
+gcloud compute scp --recurse deploy/nginx/wireguard omnime-prod-nginx:/srv/deploy/nginx/ \
+  --zone "$ZONE" --tunnel-through-iap
+gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap \
+  --command 'sudo systemctl restart google-startup-scripts && sudo systemctl status omnime-wireguard --no-pager'
+
+# ③ 기기를 등록하고(14-2) 터널을 켠 채 콘솔을 한 번 연다. 접근 로그에 10.8.0.x가 찍히면 된다
+gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap \
+  --command 'cd /srv/deploy/nginx && sudo docker compose logs --tail 20 nginx | grep /admin'
+
+# ④ 그다음 nginx 막기가 든 커밋을 배포한다(10단계). 터널을 끄면 404, 켜면 열리는지 본다
+```
+
+### 14-2. 기기 등록·빼기
+
+기기에서: WireGuard 앱(App Store·Mac App Store) → **빈 터널 추가** → 앱이 만든 **공개 키**를 복사한다.
+비밀 키는 기기에 그대로 둔다.
+
+```bash
+# 등록 — 기기 앱에 넣을 값(주소·서버 공개 키·Endpoint·AllowedIPs)을 찍어 준다
+gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap \
+  --command 'sudo bash /srv/deploy/nginx/wireguard/wireguard.sh add my-iphone <기기 공개 키>'
+
+# 목록과 마지막 접속
+gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap \
+  --command 'sudo bash /srv/deploy/nginx/wireguard/wireguard.sh list'
+
+# 빼기 — 기기를 잃어버렸으면 바로
+gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap \
+  --command 'sudo bash /srv/deploy/nginx/wireguard/wireguard.sh remove my-iphone'
+```
+
+기기의 **AllowedIPs가 우리 공개 주소 하나뿐**이라 터널을 타는 것은 우리 서버로 가는 통신뿐이다. 켜 둔 채
+지내도 다른 인터넷에는 영향이 없다. 켜 둔 동안에는 그 기기의 앱 API 요청도 터널로 와서, 감사 로그의
+주소가 공인 IP가 아니라 10.8.0.x로 남는다.
+
+**열쇠는 데이터 디스크(`/srv/wireguard`)에 있다.** VM을 갈아 끼워도 기기를 다시 등록하지 않는다.
+`server.key`를 지우면 모든 기기가 끊긴다.
