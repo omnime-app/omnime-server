@@ -16,7 +16,8 @@ import lombok.RequiredArgsConstructor;
  * AI 대화에서 모임을 골라 요청한 제안의 모임 꼬리표. 이 제안은 개인 목록·대화에 나오지만 받아들이면 모임 일정이 되므로, 앱이 모임
  * 제안 카드와 확인 시트로 그리게 꼬리표를 싣는다. 함께 보는 모임 제안(모임 연동)의 꼬리표는 그 목록이 따로 싣는다.
  *
- * <p>그사이 모임을 나갔거나 모임이 끝났으면 이름을 모른다 — 꼬리표는 id만 싣는다. 받아들이면 모임 제안 경로가 404·410으로 막는다.
+ * <p>그사이 모임을 나갔거나 모임이 끝났으면 이름을 모른다 — 이름은 빈 글, 색은 비운다. 이름을 {@code null}로 두지 않는 것은 이름을
+ * 꼭 있는 값으로 읽는 옛 앱(1.11.2 이하)이 목록 전체를 읽지 못하게 되기 때문이다. 받아들이면 모임 제안 경로가 404·410으로 막는다.
  */
 @RequiredArgsConstructor
 public final class AskedTeamTags {
@@ -45,7 +46,7 @@ public final class AskedTeamTags {
 
     private static TeamTagResponse tagOf(UUID teamId, TeamCard card) {
         return card == null
-                ? new TeamTagResponse(teamId, null, null)
+                ? new TeamTagResponse(teamId, "", null)
                 : new TeamTagResponse(card.teamId(), card.name(), card.color());
     }
 }
