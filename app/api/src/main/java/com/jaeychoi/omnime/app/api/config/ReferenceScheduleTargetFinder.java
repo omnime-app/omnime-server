@@ -23,6 +23,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleMatchVector;
@@ -422,6 +424,32 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                 || ownedTeamTodos.apply(ownerId).contains(scheduleId);
         return Optional.of(new WritableTarget(
                 granted.get().isOwner() ? found.get() : found.get().asShared(), todo));
+    }
+
+    /**
+     * 고른 일정을 이 조치로 바꿀 수 없는 까닭. 끝난 모임의 일정이 먼저다 — 그때는 누구도 바꿀 수 없다. 지우기는 소유자만이라 함께
+     * 편집하는 사람에게도 막힌다(함께하는 사람의 지우기는 나가기다). 없거나 볼 수 없으면 빈 값이다.
+     */
+    @Override
+    public Optional<BlockedMatch> refusalOf(UUID userId, UUID scheduleId, ProposalType type) {
+        Optional<ScheduleAccess> granted = accessOf(userId, scheduleId);
+        if (granted.isEmpty()) {
+            return Optional.empty();
+        }
+        ScheduleAccess seen = granted.get();
+        BlockedMatch.Kind kind;
+        if (seen.readOnly()) {
+            kind = BlockedMatch.Kind.TEAM_ENDED;
+        } else if (type == ProposalType.CANCEL && !seen.isOwner()) {
+            kind = BlockedMatch.Kind.DELETE_NOT_ALLOWED;
+        } else if (!seen.canEdit()) {
+            kind = BlockedMatch.Kind.EDIT_NOT_ALLOWED;
+        } else {
+            return Optional.empty();
+        }
+        return schedules
+                .findByIdAndUserId(scheduleId, seen.ownerId())
+                .map(schedule -> BlockedMatch.refused(kind, schedule.title()));
     }
 
     private Optional<ScheduleAccess> accessOf(UUID userId, UUID scheduleId) {

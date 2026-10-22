@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.DuplicateInterpretationMess
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
+import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.domain.memo.Memo;
 import com.jaeychoi.omnime.domain.memo.MemoAlreadySentException;
 import com.jaeychoi.omnime.domain.memo.TakeMemos;
@@ -61,6 +62,8 @@ public final class SubmitInterpretation {
 
     /**
      * @param clientMessageId 앱이 이 말에 붙인 id. 없으면 같은 말을 다시 보냈는지 가리지 않는다
+     * @param mentions 입력창에서 고른 모임·일정. 고르지 않았으면 비어 있다
+     * @throws com.jaeychoi.omnime.domain.interpretation.job.InvalidMessageMentionException 이름표가 글과 맞지 않는다(400)
      * @throws com.jaeychoi.omnime.domain.memo.MemoAlreadySentException 고른 메모 중 하나라도 메모장에 없다(409)
      * @throws com.jaeychoi.omnime.support.common.PlanLimitExceededException 글이 요금제의 글자 수를 넘는다(402)
      */
@@ -71,6 +74,7 @@ public final class SubmitInterpretation {
             String text,
             List<String> objectKeys,
             List<UUID> memoIds,
+            List<MessageMention> mentions,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
         Optional<InterpretationJob> received = enqueueInterpretation.findSubmitted(userId, clientMessageId);
@@ -96,7 +100,15 @@ public final class SubmitInterpretation {
                 // 읽어 본 뒤 빼기 전에 다른 기기가 메모를 고쳤을 수 있다. 뺀 글로 다시 잰다 — 넘으면 되돌려져 메모는 그대로다.
                 textLimit.require(userId, entryPoint, text, memos);
                 return enqueueInterpretation.enqueueUserSubmitted(
-                        userId, entryPoint, clientMessageId, text, objectKeys, memos, acceptsStepEdits, acceptsRenames);
+                        userId,
+                        entryPoint,
+                        clientMessageId,
+                        text,
+                        objectKeys,
+                        memos,
+                        mentions,
+                        acceptsStepEdits,
+                        acceptsRenames);
             });
         } catch (DuplicateInterpretationMessageException duplicate) {
             // 잠금 안에서 보고 왔는데도 유니크 인덱스가 막았다. 트랜잭션은 되돌려졌고(뺀 메모도 돌아갔다) 먼저 들어간 요청이 있다.

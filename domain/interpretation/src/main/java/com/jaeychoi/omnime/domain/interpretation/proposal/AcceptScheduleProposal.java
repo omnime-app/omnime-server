@@ -98,6 +98,8 @@ public class AcceptScheduleProposal {
         ScheduleAcceptChoices chosen = choices == null ? ScheduleAcceptChoices.none() : choices;
         ScheduleProposal proposal = proposals
                 .findByIdAndUserId(proposalId, userId)
+                // AI 대화에서 모임을 골라 요청한 제안은 모임 일정이 될 것이라 개인 경로로 넣지 않는다 — 모임 제안 경로가 받는다.
+                .filter(found -> !found.ofTeam())
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
 
         // 서버가 대상을 정하지 못했으면 사용자가 고른 것을 쓴다. 판정은 제안이 한다 — 서버가 이미 정한
@@ -160,6 +162,8 @@ public class AcceptScheduleProposal {
             UUID userId, UUID proposalId, Function<ScheduleProposal, UUID> create) {
         ScheduleProposal proposal = proposals
                 .findByIdAndUserId(proposalId, userId)
+                // AI 대화에서 모임을 골라 요청한 제안은 모임 일정이 될 것이라 개인 경로로 넣지 않는다 — 모임 제안 경로가 받는다.
+                .filter(found -> !found.ofTeam())
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
         if (proposal.type() != ProposalType.CREATE) {
             throw new ScheduleProposalNotEditableException(proposalId);
@@ -175,6 +179,8 @@ public class AcceptScheduleProposal {
     public ScheduleProposalAcceptResult acceptEditedChange(UUID userId, UUID proposalId, Function<UUID, UUID> update) {
         ScheduleProposal proposal = proposals
                 .findByIdAndUserId(proposalId, userId)
+                // AI 대화에서 모임을 골라 요청한 제안은 모임 일정이 될 것이라 개인 경로로 넣지 않는다 — 모임 제안 경로가 받는다.
+                .filter(found -> !found.ofTeam())
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
         if (proposal.type() != ProposalType.UPDATE
                 || proposal.targetScheduleIds().size() != 1) {

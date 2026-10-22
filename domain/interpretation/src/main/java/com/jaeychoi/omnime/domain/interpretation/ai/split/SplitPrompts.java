@@ -152,9 +152,21 @@ final class SplitPrompts {
     }
 
     static String modify(PromptCatalog prompts, ZonedDateTime reference, int maxChanges, boolean room, String hint) {
+        return modify(prompts, reference, maxChanges, room, false, hint);
+    }
+
+    /**
+     * @param picked 사용자가 {@code #}으로 일정을 고른 요청이다. 고른 일정을 가리키는 규칙과 맞바꾸기 예시({@code modify-picked})를
+     *     뒤에 붙인다 — 고르지 않은 변경에는 붙이지 않아 글도 토큰도 그대로다
+     */
+    static String modify(
+            PromptCatalog prompts, ZonedDateTime reference, int maxChanges, boolean room, boolean picked, String hint) {
         Map<String, Object> values = dates(reference);
         values.put("maxChanges", maxChanges);
-        return prompts.text("modify", values) + (room ? prompts.text("room-modify") : "") + hintSection(prompts, hint);
+        return prompts.text("modify", values)
+                + (room ? prompts.text("room-modify") : "")
+                + (picked ? prompts.text("modify-picked", values) : "")
+                + hintSection(prompts, hint);
     }
 
     static String view(PromptCatalog prompts, ZonedDateTime reference, String hint) {

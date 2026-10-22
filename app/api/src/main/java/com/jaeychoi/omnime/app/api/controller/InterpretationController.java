@@ -1,10 +1,15 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,6 +30,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
+import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
@@ -56,6 +62,7 @@ public class InterpretationController implements InterpretationApiSpec {
                 request.text(),
                 request.objectKeys(),
                 request.memoIds(),
+                MentionRequest.toDomain(request.mentions()),
                 Boolean.TRUE.equals(request.acceptsStepEdits()),
                 Boolean.TRUE.equals(request.acceptsRenames()));
         if (job.status() == InterpretationJobStatus.HELD) {
@@ -195,6 +202,10 @@ public class InterpretationController implements InterpretationApiSpec {
      * <p>{@code clientMessageId}는 앱이 이 말을 보내기 전에 만든 id다. 응답을 못 받아 같은 말을 같은 id로 다시 보내면 새 요청을
      * 만들지 않고 처음 요청을 그대로 돌려준다 — 한도도 다시 깎지 않고, 이미 빠진 메모 때문에 409가 나지도 않는다. 보내지 않으면
      * 다시 보낸 것을 가리지 않는다.
+     *
+     * <p>{@code mentions}는 AI 대화 입력창에서 {@code @}로 고른 모임·{@code #}으로 고른 일정이다({@link MessageMention}). 글은
+     * 친 그대로({@code "@러닝 크루 토요일 7시"}) 보내고 이름표의 자리만 따로 싣는다. 모임·일정은 종류마다 다섯까지(한 일정을 여러
+     * 모임에, 일정 둘의 날짜 바꾸기)이고, 글 밖을 가리키거나 겹치거나 같은 것을 두 번 고르면 400이다. 고른 말은 기다리는 묶음에 붙지 않고 제 묶음이 된다.
      */
     public record InterpretationRequest(
             UUID clientMessageId,
@@ -203,5 +214,28 @@ public class InterpretationController implements InterpretationApiSpec {
             String source,
             Boolean acceptsStepEdits,
             Boolean acceptsRenames,
-            List<UUID> memoIds) {}
+            List<UUID> memoIds,
+            @Valid @Size(max = 2 * MessageMention.MAX_PER_KIND) List<@NotNull MentionRequest> mentions) {}
+
+    /**
+     * 고른 것 하나. {@code start}·{@code length}는 {@code text}의 UTF-16 자리다. {@code occurrenceDate}는 반복 일정의 한
+     * 회차를 골랐을 때만 — 모임에는 싣지 않는다.
+     */
+    public record MentionRequest(
+            @NotNull MessageMention.Kind kind,
+            @NotNull UUID id,
+            LocalDate occurrenceDate,
+            @NotNull @PositiveOrZero Integer start,
+            @NotNull @Positive Integer length) {
+
+        static List<MessageMention> toDomain(List<MentionRequest> mentions) {
+            if (mentions == null) {
+                return List.of();
+            }
+            return mentions.stream()
+                    .map(mention -> new MessageMention(
+                            mention.kind(), mention.id(), mention.occurrenceDate(), mention.start(), mention.length()))
+                    .toList();
+        }
+    }
 }

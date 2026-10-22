@@ -114,7 +114,8 @@ public class ProposalOriginLookup implements ProposalRequestLookup {
      */
     private Optional<InterpretationJob> findJob(ScheduleProposal proposal) {
         // 모임 제안은 개인 조회에 잡히지 않는다(team_id IS NULL). 묶음은 모임 쪽으로 넓힌다 — 잡은 여전히 연동한 사람의 것이다.
-        List<ScheduleProposal> members = proposal.ofTeam()
+        // AI 대화에서 모임을 골라 요청한 제안은 개인 조회에 남아 있어 묶음도 개인 쪽에서 찾는다.
+        List<ScheduleProposal> members = proposal.team().shared()
                 ? proposals.findTeamGroupMembers(proposal.team().teamId(), proposal.id())
                 : proposals.findGroupMembers(proposal.userId(), List.of(proposal.id()));
         List<UUID> candidates = members.stream().map(ScheduleProposal::id).toList();

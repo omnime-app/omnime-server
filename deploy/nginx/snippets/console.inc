@@ -7,12 +7,16 @@
 
 include /etc/nginx/snippets/edge.inc;
 
+# **/admin으로 시작하는 것은 전부 운영자 기기에서만 열린다**(operator-only.inc). 랜딩·정책·초대 링크는 누구나다.
+
 # 관리 API. 콘솔과 같은 오리진이라 CORS 설정이 없고, 없는 것이 설계다 — 열면 `allowCredentials`가
 # 따라붙고 그러면 다른 사이트의 자바스크립트가 로그인된 관리자의 브라우저로 이 API를 부를 수 있다.
 #
 # `^~`를 붙여 아래 정적 `/admin/`보다 먼저 잡게 한다. 접두어 길이로도 이기지만, 그 사실이 파일을
 # 읽는 순서에 드러나지 않아 못 박아 둔다.
 location ^~ /admin/v1/ {
+    include /etc/nginx/snippets/operator-only.inc;
+
     proxy_pass http://omnime_api;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
@@ -29,6 +33,8 @@ location ^~ /admin/v1/ {
 # 끝 슬래시가 없으면 아래 `/admin/`에 걸리지 않아 맨 끝 404로 떨어진다. 사람이 주소창에 치는 형태라
 # 여기서 받아 준다.
 location = /admin {
+    include /etc/nginx/snippets/operator-only.inc;
+
     return 308 /admin/;
 }
 
@@ -39,6 +45,8 @@ location = /admin {
 # 상위에서 내려오던 add_header를 통째로 잃는다** — HSTS가 여기서만 조용히 빠진다. `expires`는
 # 다른 모듈이라 그 상속을 건드리지 않는다.
 location = /admin/index.html {
+    include /etc/nginx/snippets/operator-only.inc;
+
     alias /srv/omnime-admin/current/index.html;
     expires -1;
 }
@@ -48,6 +56,8 @@ location = /admin/index.html {
 # **여기는 SPA 폴백을 걸지 않는다.** 없는 .js를 index.html로 답하면 브라우저가 HTML을 스크립트로
 # 읽고 문법 오류를 내는데, 그 증상에서 "배포가 반쯤 올라갔다"를 읽어 내기는 어렵다. 404가 낫다.
 location ^~ /admin/assets/ {
+    include /etc/nginx/snippets/operator-only.inc;
+
     alias /srv/omnime-admin/current/assets/;
     expires 1y;
     access_log off;
@@ -57,6 +67,8 @@ location ^~ /admin/assets/ {
 # 없으면 index.html을 주고 라우팅은 브라우저가 한다. 폴백 경로를 `/admin/index.html`로 적어
 # 이 location으로 다시 들어오게 해야 alias가 적용된다.
 location /admin/ {
+    include /etc/nginx/snippets/operator-only.inc;
+
     alias /srv/omnime-admin/current/;
     try_files $uri $uri/ /admin/index.html;
 }

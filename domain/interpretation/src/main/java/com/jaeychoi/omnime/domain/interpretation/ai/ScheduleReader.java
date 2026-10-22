@@ -25,6 +25,8 @@ public interface ScheduleReader {
      *     가르기와 변경 지시문에만 싣는다
      * @param previous 메신저 방 묶음 앞의 말(PREVIOUS). 앞 묶음에서 이미 읽었거나 관문에서 떨어진 말이라 문맥으로만 읽는다 — 가르기에만
      *     싣는다. 방 묶음이 아니면 비어 있다
+     * @param picked 이번 말에서 {@code #}으로 고른 일정의 EARLIER 번호({@code EarlierConversation#pickedNumbers}). 변경 조각은 이
+     *     번호들을 가리킨다 — 가르기가 하나만 골랐어도("#치과 #회의 날짜 바꿔") 고른 것 전부다. 고르지 않았으면 비어 있다
      */
     record Input(
             UUID userId,
@@ -34,13 +36,28 @@ public interface ScheduleReader {
             List<URI> imageUrls,
             boolean automatic,
             String earlier,
-            List<Message> previous) {
+            List<Message> previous,
+            List<Integer> picked) {
 
         public Input {
             messages = messages == null ? List.of() : List.copyOf(messages);
             previous = previous == null ? List.of() : List.copyOf(previous);
             imageUrls = imageUrls == null ? List.of() : List.copyOf(imageUrls);
             earlier = earlier == null ? "" : earlier;
+            picked = picked == null ? List.of() : List.copyOf(picked);
+        }
+
+        /** 고른 일정이 없는 입력. */
+        public Input(
+                UUID userId,
+                ZonedDateTime now,
+                List<Message> messages,
+                String hint,
+                List<URI> imageUrls,
+                boolean automatic,
+                String earlier,
+                List<Message> previous) {
+            this(userId, now, messages, hint, imageUrls, automatic, earlier, previous, List.of());
         }
 
         /** 보낸 글 하나(와 덧붙인 한 줄). 메모도 앞 턴도 없이 온 입력의 모양이다. */

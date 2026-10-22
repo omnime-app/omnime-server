@@ -1,0 +1,17 @@
+[Unit]
+Description=Omnime operator WireGuard tunnel
+Wants=network-online.target
+After=network-online.target
+# 열쇠와 기기 목록이 데이터 디스크에 있다.
+RequiresMountsFor=/srv
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/bash /srv/deploy/nginx/wireguard/wireguard.sh up
+# 떠 있으면 기기 목록만 맞춘다. 붙어 있던 기기가 끊기지 않는다.
+ExecReload=/usr/bin/bash /srv/deploy/nginx/wireguard/wireguard.sh up
+ExecStop=/usr/bin/bash /srv/deploy/nginx/wireguard/wireguard.sh down
+
+[Install]
+WantedBy=multi-user.target

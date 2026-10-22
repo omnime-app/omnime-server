@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -59,7 +60,13 @@ import lombok.RequiredArgsConstructor;
  * 않는다 — 사용자가 방금 본 목록이다. 어림은 넉넉하게 잡아, 가장 긴 경우를 잘라 낸 블록이 실측 459토큰이고 초안 모양의 보통 블록은
  * 124토큰이다(2026-09-29).
  *
- * <p>조회는 턴 수와 무관하다 — 경계 한 번, 턴 한 번, 제안 한 번, 보기 둘(답·지금 모습), 만든 일정 한 번, 일정의 지금 모습 한 번.
+ * <p><b>고른 일정.</b> 이번 말에서 {@code #}으로 고른 일정은 앞 턴이 없어도(대화의 첫 말이어도) {@code picked} 줄로 싣는다 — 지금
+ * 모습(반복 일정은 고른 회차)이고, 번호는 앞 턴의 가장 큰 번호 다음이다. 지웠거나 이제 볼 수 없는 일정도 번호를 받는다
+ * ({@value #UNAVAILABLE}) — 모델이 그 번호를 가리켜야 다른 일정을 짐작해 찾지 않고 "선택한 일정을 찾지 못했어요"로 끝난다. 고른 줄은
+ * 길이를 맞출 때 빼지 않는다(사용자가 직접 정한 대상이다). 고른 일정이 다섯이어도 줄 다섯이라 어림 120토큰 안이다.
+ *
+ * <p>조회는 턴 수와 무관하다 — 경계 한 번, 턴 한 번, 제안 한 번, 보기 둘(답·지금 모습), 만든 일정 한 번, 일정의 지금 모습 한 번,
+ * 고른 일정 한 번.
  */
 @RequiredArgsConstructor
 public class BuildEarlierConversation {
@@ -72,6 +79,8 @@ public class BuildEarlierConversation {
     static final int TITLE_MAX = 30;
     /** 블록의 어림 토큰 상한({@link #weightOf}). 넘으면 오래된 턴의 줄부터 뺀다. */
     static final int TOKEN_BUDGET = 600;
+    /** 지웠거나 이제 볼 수 없는 고른 일정의 줄. */
+    static final String UNAVAILABLE = "(unavailable)";
 
     private final InterpretationJobRepository jobs;
     private final ConversationWindow window;
@@ -86,13 +95,17 @@ public class BuildEarlierConversation {
             return EarlierConversation.none();
         }
         UUID userId = job.userId();
+        List<MessageMention> mentioned = pickedIn(job);
         List<InterpretationJob> turns = jobs.findFinishedConversationTurns(
                         userId, window.startOf(userId), job.id(), TURNS)
                 .reversed();
-        if (turns.isEmpty()) {
+        if (turns.isEmpty() && mentioned.isEmpty()) {
             return EarlierConversation.none();
         }
         ZoneId zone = timezones.timezoneOf(userId);
+        if (turns.isEmpty()) {
+            return new EarlierConversation(List.of(), pickedEntries(userId, mentioned, 0, zone));
+        }
         Map<UUID, List<ScheduleProposal>> proposals = requestProposals.byRequest(userId, turns);
         Map<UUID, CalendarViewReply> views = requestViews.byRequest(
                 userId, turns.stream().map(InterpretationJob::id).toList());
@@ -131,8 +144,42 @@ public class BuildEarlierConversation {
             }
         }
         int pivotShown = pivot == null ? 0 : views.get(pivot).items().size();
-        EarlierConversation earlier = withinBudget(turns, entries, pivot, pivotShown);
+        List<EarlierEntry> picked = pickedEntries(userId, mentioned, numbering.highest(), zone);
+        EarlierConversation earlier = withinBudget(turns, entries, pivot, pivotShown, picked);
         return earlier.isEmpty() ? EarlierConversation.none() : earlier;
+    }
+
+    /** 이번 요청의 말에서 고른 일정. 글에 나온 차례이고, 같은 일정의 같은 회차는 한 번이다. */
+    private static List<MessageMention> pickedIn(InterpretationJob job) {
+        Set<ViewItem> seen = new HashSet<>();
+        return job.messages().stream()
+                .flatMap(message -> message.mentions().stream())
+                .filter(mention -> mention.kind() == MessageMention.Kind.SCHEDULE)
+                .filter(mention -> seen.add(new ViewItem(mention.id(), mention.occurrenceDate())))
+                .toList();
+    }
+
+    /** 고른 일정의 줄. 번호는 {@code after} 다음부터 차례다. 지금 모습을 한 번에 읽는다. */
+    private List<EarlierEntry> pickedEntries(UUID userId, List<MessageMention> mentioned, int after, ZoneId zone) {
+        if (mentioned.isEmpty()) {
+            return List.of();
+        }
+        List<ViewItem> items = mentioned.stream()
+                .map(mention -> new ViewItem(mention.id(), mention.occurrenceDate()))
+                .toList();
+        Map<ViewItem, CalendarEntry> current = calendar.current(userId, items);
+        List<EarlierEntry> picked = new ArrayList<>();
+        int number = after;
+        for (ViewItem item : items) {
+            number++;
+            CalendarEntry schedule = current.get(item);
+            picked.add(
+                    schedule == null
+                            ? new EarlierEntry(
+                                    new EarlierItem(number, EarlierItemKind.PICKED, item.scheduleId()), UNAVAILABLE)
+                            : entry(number, EarlierItemKind.PICKED, schedule, zone, null));
+        }
+        return picked;
     }
 
     /**
@@ -140,11 +187,17 @@ public class BuildEarlierConversation {
      * 이미 잘라 두어 줄을 다 빼면 반드시 든다.
      */
     private static EarlierConversation withinBudget(
-            List<InterpretationJob> turns, Map<UUID, List<EarlierEntry>> entries, UUID pivot, int pivotShown) {
+            List<InterpretationJob> turns,
+            Map<UUID, List<EarlierEntry>> entries,
+            UUID pivot,
+            int pivotShown,
+            List<EarlierEntry> picked) {
         while (true) {
-            EarlierConversation drawn = new EarlierConversation(turns.stream()
-                    .map(turn -> new EarlierTurn(saidOf(turn), entries.get(turn.id())))
-                    .toList());
+            EarlierConversation drawn = new EarlierConversation(
+                    turns.stream()
+                            .map(turn -> new EarlierTurn(saidOf(turn), entries.get(turn.id())))
+                            .toList(),
+                    picked);
             if (weightOf(drawn.block()) <= TOKEN_BUDGET) {
                 return drawn;
             }
@@ -367,6 +420,11 @@ public class BuildEarlierConversation {
 
         int used() {
             return used;
+        }
+
+        /** 지금까지 쓴 가장 큰 번호. 고른 일정은 이 다음을 받는다. */
+        int highest() {
+            return highest;
         }
     }
 }

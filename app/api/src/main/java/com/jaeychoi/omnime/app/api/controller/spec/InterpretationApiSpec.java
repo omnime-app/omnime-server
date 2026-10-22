@@ -45,9 +45,23 @@ public interface InterpretationApiSpec {
                     limits.maxInterpretationTextLength를 넘거나 문(글·사진과 voice)이 다르면 새 묶음이 된다. 앞의 요청이 끝나면
                     가장 먼저 생긴 묶음이 PENDING이 되어 묶음째 한 번에 읽힌다(모델 호출 한 번). 한가하면 기다리지 않고 곧바로
                     PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
+
+                    **mentions**(선택): AI 대화 입력창에서 @로 고른 모임(kind=TEAM)·#으로 고른 일정(kind=SCHEDULE). 글은 친 그대로
+                    보내고 이름표가 text의 어느 자리인지(start·length, UTF-16)만 싣는다. 반복 일정의 한 회차면 occurrenceDate. 모임·일정은
+                    종류마다 5개까지(한 일정을 여러 모임에, "#일정1 #일정2 날짜 바꿔 줘")이고, 글 밖을 가리키거나 서로 겹치거나 같은 것을
+                    두 번 고르면 400이다. 고른 것이 지금도 있는지·내가
+                    볼 수 있는지는 여기서 보지 않는다. 고른 말은 기다리는 묶음에 붙지 않고 제 묶음이 된다(묶음마다 한도 한 칸).
+                    대화·보관함의 messages[].mentions로 그대로 돌려준다.
+                    고른 일정은 변경·취소의 대상으로 못 박힌다(다른 일정을 찾아 대신하지 않는다 — 없으면 notFoundReason PICKED_GONE,
+                    막혔으면 blockedMatch). 고른 모임이 있으면 새 일정은 모임마다 모임 제안 하나가 된다(team 꼬리표, 요청한 사람만 본다,
+                    받아들이기는 POST /v1/teams/{teamId}/proposals/{id}/accept). 고른 모임 중 지금 모임 일정을 만들 수 있는 것이 없으면
+                    새 일정은 개인 일정이 되지 않고 빠진다 — 남는 것이 없으면 failureReason TEAM_UNAVAILABLE.
                     """)
     @ApiResponse(responseCode = "202", description = "해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)")
-    @ApiResponse(responseCode = "400", description = "텍스트·이미지·메모가 모두 비어 있거나 메모를 요금제의 메모 수보다 많이 골랐음")
+    @ApiResponse(
+            responseCode = "400",
+            description =
+                    "텍스트·이미지·메모가 모두 비어 있거나, 메모를 요금제의 메모 수보다 많이 골랐거나, 이름표가 글 밖을 가리키거나 겹치거나 같은 것을 두 번·한 종류를 5개 넘게 골랐음")
     @ApiResponse(
             responseCode = "402",
             description = "글자 수 초과(INTERPRETATION_TEXT_LIMIT) 또는 이번 달 한도를 다 써서 보관함에 붙잡음(MONTHLY_INTERPRETATION_LIMIT)")

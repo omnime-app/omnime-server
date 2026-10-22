@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierEntry;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItem;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItemKind;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierTurn;
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
@@ -38,6 +39,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
@@ -59,6 +61,9 @@ class ScheduleInterpretationEarlierTest {
     private final Map<UUID, UUID> created = new HashMap<>();
     /** 이 사람이 고칠 수 있는 일정. 함께하는 일정은 {@code shared}다. */
     private final Map<UUID, ScheduleTargetCandidate> writable = new HashMap<>();
+
+    /** 볼 수는 있지만 바꿀 수 없는 고른 일정과 그 까닭. */
+    private final Map<UUID, BlockedMatch> refused = new HashMap<>();
 
     private final List<ScheduleReference> searched = new ArrayList<>();
     private final List<ScheduleProposal> applied = new ArrayList<>();
@@ -153,6 +158,70 @@ class ScheduleInterpretationEarlierTest {
                 .as("번호로 정한 대상은 자동으로 반영하지 않는다")
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
         assertThat(applied).isEmpty();
+    }
+
+    /** #으로 고른 일정은 그 일정 하나로 못 박고, 사용자가 정한 대상이지만 처음 쓰는 길이라 확인을 받는다. */
+    @Test
+    void pinsThePickedSchedule() {
+        UUID dentist = owned("치과");
+
+        ScheduleProposal update = interpret(
+                        """
+                        {"events":[{"action":"UPDATE","confidence":0.95,"ref":1,"reference":{"scope":"ONE","query":"치과"},
+                                    "changes":{"timeOfDay":"16:00"}}]}
+                        """,
+                        picked(new EarlierItem(1, EarlierItemKind.PICKED, dentist)),
+                        (userId, source, type, confidence, connectionId) -> ProposalReview.automatic())
+                .getFirst();
+
+        assertThat(update.targetScheduleIds()).containsExactly(dentist);
+        assertThat(update.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        assertThat(searched).as("고른 일정은 찾지 않는다").isEmpty();
+        assertThat(applied).isEmpty();
+    }
+
+    /**
+     * 고른 일정이 지워졌으면 함께 온 이름("치과")으로 다른 일정을 찾지 않는다 — 앞 턴 번호와 다르다. "선택한 일정을 찾지 못했어요"로
+     * 끝난다.
+     */
+    @Test
+    void doesNotSearchForAnotherScheduleWhenThePickedOneIsGone() {
+        UUID gone = UUID.randomUUID();
+
+        ScheduleProposal update = interpret(
+                        """
+                        {"events":[{"action":"UPDATE","confidence":0.95,"ref":1,"reference":{"scope":"ONE","query":"치과"},
+                                    "changes":{"timeOfDay":"16:00"}}]}
+                        """,
+                        picked(new EarlierItem(1, EarlierItemKind.PICKED, gone)),
+                        (userId, source, type, confidence, connectionId) -> ProposalReview.automatic())
+                .getFirst();
+
+        assertThat(update.targetScheduleIds()).isEmpty();
+        assertThat(update.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
+        assertThat(update.targetSearch().notFoundReason()).isEqualTo(TargetNotFoundReason.PICKED_GONE);
+        assertThat(searched).isEmpty();
+    }
+
+    /** 볼 수 있지만 바꿀 수 없는 고른 일정은 까닭을 막힌 일정으로 싣는다 — "‘한강 러닝’ 일정은 만든 사람만 수정할 수 있어요". */
+    @Test
+    void carriesWhyThePickedScheduleCannotBeChanged() {
+        UUID run = UUID.randomUUID();
+        refused.put(run, BlockedMatch.refused(BlockedMatch.Kind.EDIT_NOT_ALLOWED, "한강 러닝"));
+
+        ScheduleProposal update = interpret(
+                        """
+                        {"events":[{"action":"UPDATE","confidence":0.95,"ref":1,"reference":{"scope":"ONE"},
+                                    "changes":{"timeOfDay":"08:00"}}]}
+                        """,
+                        picked(new EarlierItem(1, EarlierItemKind.PICKED, run)),
+                        (userId, source, type, confidence, connectionId) -> ProposalReview.automatic())
+                .getFirst();
+
+        assertThat(update.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
+        assertThat(update.targetSearch().blockedMatch())
+                .isEqualTo(BlockedMatch.refused(BlockedMatch.Kind.EDIT_NOT_ALLOWED, "한강 러닝"));
+        assertThat(searched).isEmpty();
     }
 
     /**
@@ -337,6 +406,11 @@ class ScheduleInterpretationEarlierTest {
                 return Optional.ofNullable(writable.get(reference.scheduleId()))
                         .map(candidate -> new WritableTarget(candidate, false));
             }
+
+            @Override
+            public Optional<BlockedMatch> refusalOf(UUID userId, UUID scheduleId, ProposalType type) {
+                return Optional.ofNullable(refused.get(scheduleId));
+            }
         };
         ResolveScheduleTarget targets = new ResolveScheduleTarget(
                 finder,
@@ -436,6 +510,13 @@ class ScheduleInterpretationEarlierTest {
                         null,
                         shared));
         return id;
+    }
+
+    /** 고른 일정만 있는 번호 표. */
+    private static EarlierConversation picked(EarlierItem... items) {
+        return new EarlierConversation(
+                List.of(),
+                List.of(items).stream().map(item -> new EarlierEntry(item, "줄")).toList());
     }
 
     /** 표만 쓰는 앞 턴. 글은 번호를 푸는 데 쓰이지 않는다. */

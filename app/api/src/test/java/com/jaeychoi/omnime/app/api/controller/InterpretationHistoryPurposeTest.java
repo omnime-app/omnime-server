@@ -71,6 +71,7 @@ class InterpretationHistoryPurposeTest {
                         "3시에",
                         1,
                         List.of(new InterpretationMemoResponse("내일 민지랑 저녁", writtenAt)),
+                        List.of(),
                         NOW));
         assertThat(response.hint()).isNull();
         assertThat(responseOf(InterpretationJob.userSubmitted(
@@ -125,7 +126,7 @@ class InterpretationHistoryPurposeTest {
 
         assertThat(response.source()).isEqualTo(held.inputSource());
         assertThat(response.messages())
-                .containsExactly(new InterpretationMessageResponse(null, "이 시간표", 2, List.of(), NOW));
+                .containsExactly(new InterpretationMessageResponse(null, "이 시간표", 2, List.of(), List.of(), NOW));
     }
 
     private InterpretationHistoryResponse responseOf(InterpretationJob job) {

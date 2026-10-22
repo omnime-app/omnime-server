@@ -545,6 +545,43 @@ class SplitScheduleReaderTest {
     }
 
     /**
+     * #으로 고른 일정이 있으면 변경 조각은 고른 것 전부를 가리킨다 — 가르기가 하나만 댔어도. 변경 지시문 뒤에 고른 일정 규칙
+     * ({@code modify-picked})이 붙고, 판 이름에도 남는다. 고르지 않은 변경에는 붙지 않는다.
+     */
+    @Test
+    void pointsTheChangeAtEveryPickedScheduleAndAddsThePickedRule() {
+        ScheduleReader reader = answering(Map.of(
+                AiTask.ROUTE,
+                "{\"pieces\":[{\"job\":\"MODIFY\",\"text\":\"#치과 #팀 회의 날짜 바꿔 줘\",\"messages\":[\"m1\"],\"refs\":[1]}],\"none\":false}",
+                AiTask.MODIFY,
+                "{\"changes\":[],\"truncated\":false}"));
+        String picked =
+                """
+                EARLIER
+                picked: [1] 치과 · 2026-10-22 15:00-16:00 [2] 팀 회의 · 2026-10-27 10:00-11:00
+                """;
+
+        ScheduleReader.Reading reading = reader.read(new ScheduleReader.Input(
+                USER_ID,
+                NOW,
+                List.of(ScheduleReader.Message.sent("#치과 #팀 회의 날짜 바꿔 줘", NOW)),
+                null,
+                List.of(),
+                false,
+                picked,
+                List.of(),
+                List.of(1, 2)));
+
+        assertThat(sentTo(AiTask.MODIFY).text()).contains(picked).endsWith("(points at [1, 2])");
+        assertThat(sentTo(AiTask.MODIFY).systemPrompt()).contains("Picked: the picked: line in EARLIER");
+        assertThat(reading.promptVersion()).contains("+modify-picked-");
+
+        asked.clear();
+        reader.read(withEarlier("2번 11시로"));
+        assertThat(sentTo(AiTask.MODIFY).systemPrompt()).doesNotContain("Picked:");
+    }
+
+    /**
      * 번호로 가리킨 대상은 한 건의 {@code ref}로 옮긴다 — "최근 일정"으로 바꾸지 않는다. 번호와 함께 온 이름은 조건에 남아, 번호를 풀지
      * 못했을 때 그것으로 찾는다. 번호도 이름도 없는 "그거"만 최근 일정이다.
      */

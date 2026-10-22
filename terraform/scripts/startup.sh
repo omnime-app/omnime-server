@@ -227,7 +227,7 @@ fi
 # 6. 역할별 자리
 #
 # TODO: 각 역할의 컨테이너를 띄우는 일은 배포 경로가 한다. 여기서는 그 경로가 쓸 디렉터리만 만든다.
-#       nginx  → 인증서를 $DATA_MOUNT/letsencrypt에 두고 갱신 타이머를 세운다
+#       nginx  → 인증서를 $DATA_MOUNT/letsencrypt에 두고 갱신 타이머를 세운다. 운영자 터널을 세운다
 #       app    → $DATA_MOUNT/log (컨테이너의 /var/log/omnime), $DATA_MOUNT/models (임베딩 모델)
 #       db     → $DATA_MOUNT/postgres
 #       redis  → $DATA_MOUNT/redis (AOF)
@@ -260,6 +260,24 @@ nginx)
     log "certbot timer enabled"
   else
     log "no certbot unit yet, skipping timer"
+  fi
+  # 운영자 터널(WireGuard). /admin은 이 터널로 온 기기만 연다(deploy/nginx/wireguard/wireguard.sh).
+  # 커널에는 이미 들어 있어 도구만 깐다. 유닛은 인증서 타이머처럼 배포가 올린 파일로 세운다 — 첫
+  # 부팅에는 아직 없다. 열쇠와 기기 목록은 데이터 디스크(/srv/wireguard)에 있어 VM을 갈아 끼워도 남는다.
+  if ! command -v wg >/dev/null; then
+    log "installing wireguard-tools"
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq wireguard-tools
+  fi
+  if [ -f /srv/deploy/nginx/wireguard/omnime-wireguard.service ]; then
+    install -m 644 /srv/deploy/nginx/wireguard/omnime-wireguard.service /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable omnime-wireguard.service
+    systemctl reload-or-restart omnime-wireguard.service || log "wireguard failed to start (non-fatal)"
+    log "wireguard tunnel up"
+  else
+    log "no wireguard unit yet, skipping tunnel"
   fi
   ;;
 db)
