@@ -95,7 +95,15 @@ class SubmitInterpretationTest {
         assertThatThrownBy(() -> send(submit, "가".repeat(11), List.of()))
                 .isInstanceOf(PlanLimitExceededException.class);
         InterpretationJob voice = submit.submit(
-                USER_ID, InterpretationEntryPoint.VOICE, null, "가".repeat(11), List.of(), List.of(), false, false);
+                USER_ID,
+                InterpretationEntryPoint.VOICE,
+                null,
+                "가".repeat(11),
+                List.of(),
+                List.of(),
+                List.of(),
+                false,
+                false);
 
         assertThat(voice.status()).isEqualTo(InterpretationJobStatus.PENDING);
     }
@@ -169,6 +177,7 @@ class SubmitInterpretationTest {
                 "남의 말",
                 List.of(),
                 List.of(),
+                List.of(),
                 false,
                 false);
 
@@ -223,7 +232,15 @@ class SubmitInterpretationTest {
     private static InterpretationJob send(
             SubmitInterpretation submit, UUID clientMessageId, String text, List<UUID> memoIds) {
         return submit.submit(
-                USER_ID, InterpretationEntryPoint.DIRECT, clientMessageId, text, List.of(), memoIds, false, false);
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                clientMessageId,
+                text,
+                List.of(),
+                memoIds,
+                List.of(),
+                false,
+                false);
     }
 
     private SubmitInterpretation submitting(int maxTextLength, int monthlyLimit) {

@@ -20,6 +20,12 @@ prompts:
     version: room-2026-09-29
     schema: 1
     text: room/modify.txt
+  # AI 대화에서 #으로 일정을 고른 요청에만 변경 지시문 뒤에 붙인다(2026-10-22). 고르지 않은 변경은 지금 글 그대로라 값도 캐시도 그대로다.
+  modify-picked:
+    version: modify-picked-2026-10-22
+    schema: 1
+    text: modify/picked.txt
+    values: [tomorrow, fri]
   create:
     version: create-2026-10-02
     schema: 1

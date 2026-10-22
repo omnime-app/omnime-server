@@ -21,6 +21,7 @@ class ConversationBundleTest {
 
     private static final Instant NOW = Instant.parse("2026-09-28T03:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
+    private static final UUID TEAM_ID = UUID.randomUUID();
 
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
@@ -128,6 +129,33 @@ class ConversationBundleTest {
         assertThat(withPhoto.id()).isEqualTo(typed.id());
         assertThat(withPhoto.inputSource()).isEqualTo("image");
         assertThat(withPhoto.objectKeys()).containsExactly("me/a.png");
+    }
+
+    /** 고른 모임은 그 말 하나의 뜻이다 — 앞 묶음에 붙으면 고르지 않은 덧붙임까지 그 모임 일정으로 읽힌다. */
+    @Test
+    void aMessageWithAMentionStartsItsOwnBundle() {
+        send(NOW, "첫 요청");
+        InterpretationJob plain = send(NOW, "내일 3시 회의");
+
+        InterpretationJob mentioned = sendMentioning(NOW, "@러닝 크루 토요일 7시", MessageMention.team(TEAM_ID, 0, 6));
+
+        assertThat(mentioned.id()).isNotEqualTo(plain.id());
+        assertThat(mentioned.status()).isEqualTo(InterpretationJobStatus.WAITING);
+        assertThat(mentioned.messages()).singleElement().satisfies(message -> assertThat(message.mentions())
+                .containsExactly(MessageMention.team(TEAM_ID, 0, 6)));
+        assertThat(quota(100).used(USER_ID)).as("제 묶음이라 한 칸을 깎는다").isEqualTo(3);
+    }
+
+    /** 고른 말의 묶음에는 다른 말이 붙지 않는다 — 붙으면 두 모임이 한 묶음에 섞이거나 덧붙임이 그 모임 일정이 된다. */
+    @Test
+    void nothingJoinsABundleThatHoldsAMention() {
+        send(NOW, "첫 요청");
+        InterpretationJob mentioned = sendMentioning(NOW, "@러닝 크루 토요일 7시", MessageMention.team(TEAM_ID, 0, 6));
+
+        InterpretationJob after = send(NOW.plusSeconds(1), "아 장소는 한강");
+
+        assertThat(after.id()).isNotEqualTo(mentioned.id());
+        assertThat(jobs.findById(mentioned.id()).orElseThrow().messages()).hasSize(1);
     }
 
     @Test
@@ -260,6 +288,20 @@ class ConversationBundleTest {
         return enqueue(at, quota(100), 1000)
                 .enqueueUserSubmitted(
                         USER_ID, InterpretationEntryPoint.DIRECT, null, text, List.of(), List.of(), false, false);
+    }
+
+    private InterpretationJob sendMentioning(Instant at, String text, MessageMention mention) {
+        return enqueue(at, quota(100), 1000)
+                .enqueueUserSubmitted(
+                        USER_ID,
+                        InterpretationEntryPoint.DIRECT,
+                        null,
+                        text,
+                        List.of(),
+                        List.of(),
+                        List.of(mention),
+                        false,
+                        false);
     }
 
     private EnqueueInterpretation enqueue(Instant at, InterpretationQuota quota, int maxTextLength) {

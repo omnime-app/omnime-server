@@ -105,7 +105,9 @@ public record ScheduleProposalResponse(
         /**
          * 대상을 왜 못 찾았는지. {@code reviewReason}이 {@code TARGET_NOT_FOUND}일 때만 있다. 옛 앱은
          * {@code reviewReason}만 읽고, 새 앱이 이것으로 "새로 만들기 · 일정 고르기 · 할 일로 바꾸기 · 다시 찾기"를
-         * 가른다. 없으면(옛 제안이거나, 조건이 아무것도 가리키지 못한 경우) 고르기로 보낸다.
+         * 가른다. 없으면(옛 제안이거나, 조건이 아무것도 가리키지 못한 경우) 고르기로 보낸다. {@code PICKED_GONE}은 AI 대화에서
+         * {@code #}으로 고른 일정이 지워졌거나 이제 볼 수 없다는 뜻이다 — 고른 것 대신 다른 일정을 찾지 않았다("선택한 일정을 찾지
+         * 못했어요"). 고른 일정이 없는 요청에는 나오지 않는다.
          */
         TargetNotFoundReason notFoundReason,
         /**
@@ -128,6 +130,10 @@ public record ScheduleProposalResponse(
          * 일정({@code IMPORTED}, {@code provider}는 출처 이름 예: "네이버 예약")이다. 둘 다 대상 후보가 아니라 찾기는
          * 못 찾음으로 끝나는데, 사용자는 달력에서 그 일정을 보고 있다 — 앱은 "공휴일이라 변경하거나 삭제할 수 없어요"를
          * 덧붙인다. {@code notFoundReason}이 {@code NOTHING_THERE}·{@code NO_CLOSE_MATCH}일 때만 있고 그 밖에는 비어 있다.
+         *
+         * <p>AI 대화에서 {@code #}으로 고른 일정은 찾지 않으므로 권한으로 막힌다 — {@code EDIT_NOT_ALLOWED}(만든 사람만 수정),
+         * {@code DELETE_NOT_ALLOWED}(만든 사람만 삭제), {@code TEAM_ENDED}(종료된 모임의 일정). {@code title}은 고른 일정의 제목이고
+         * {@code notFoundReason}은 {@code NOTHING_THERE}다. 셋은 고른 일정이 있는 요청에만 나온다.
          */
         BlockedMatchResponse blockedMatch,
         /**

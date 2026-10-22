@@ -421,6 +421,35 @@ public class ResolveScheduleTarget {
     }
 
     /**
+     * 사용자가 {@code #}으로 고른 일정({@code reference}는 그 일정에 못 박혀 있다). <b>다른 일정을 찾아 대신하지 않는다</b> — 사용자가
+     * 정한 대상이다.
+     *
+     * <ul>
+     *   <li>볼 수 있지만 이 조치로 바꿀 수 없으면 그 까닭을 막힌 일정으로 싣는다({@link ScheduleTargetFinder#refusalOf}) — "‘한강 러닝’
+     *       일정은 만든 사람만 수정할 수 있어요"
+     *   <li>바꿀 수 있으면 정해 둔 대상 그대로({@code NOT_A_TODO}도 그대로 — 종류를 바꾸면 담을 수 있다)
+     *   <li>그 밖에는(지웠음·이제 볼 수 없음) {@link TargetNotFoundReason#PICKED_GONE}
+     * </ul>
+     */
+    public ScheduleTargetResolution resolvePicked(
+            UUID userId,
+            ProposalType type,
+            ScheduleReference reference,
+            OffsetDateTime now,
+            InterpretationOrigin origin) {
+        Optional<BlockedMatch> refused = candidates.refusalOf(userId, reference.scheduleId(), type);
+        if (refused.isPresent()) {
+            return ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
+                    .withBlockedMatch(refused.get());
+        }
+        ScheduleTargetResolution found = resolve(userId, type, reference, now, origin);
+        if (found.isResolved() || found.notFoundReason() == TargetNotFoundReason.NOT_A_TODO) {
+            return found;
+        }
+        return ScheduleTargetResolution.notFound(TargetNotFoundReason.PICKED_GONE, List.of());
+    }
+
+    /**
      * {@code excluded}를 <b>없는 것으로 치고</b> 찾는다. "전부" 취소의 남은 묶음을 이어서 꺼낼 때 쓴다 — 이미 처리했거나
      * 다른 제안이 가리키고 있는 일정을 빼야 다음 묶음이 된다. 뺄 것만큼 더 읽어 상한이 빠진 자리로 줄지 않게 한다.
      */

@@ -7,6 +7,10 @@ import java.util.Locale;
  * 후보에 오르지 않으므로(공휴일은 다른 테이블, 가져온 일정은 읽기 전용) 찾기는 "없다"로 끝나는데, 사용자는 달력에서
  * 그 일정을 보고 있다. "없어요" 대신 "공휴일이라 바꿀 수 없어요"라고 말할 근거가 이것이다.
  *
+ * <p>{@code #}으로 고른 일정은 찾지 않으므로 이름이 아니라 <b>권한</b>으로 막힌다 — 만든 사람만 수정할 수 있거나({@code
+ * EDIT_NOT_ALLOWED}), 만든 사람만 삭제할 수 있거나({@code DELETE_NOT_ALLOWED}), 끝난 모임의 일정이다({@code TEAM_ENDED}). 셋은 고른
+ * 일정에만 나온다(옛 앱은 이 값을 받지 않는다).
+ *
  * <p>{@code provider}는 가져온 일정의 출처 이름(예: "네이버 예약")이다. 공휴일에는 없다.
  */
 public record BlockedMatch(Kind kind, String title, String provider) {
@@ -16,14 +20,17 @@ public record BlockedMatch(Kind kind, String title, String provider) {
 
     public enum Kind {
         HOLIDAY,
-        IMPORTED
+        IMPORTED,
+        EDIT_NOT_ALLOWED,
+        DELETE_NOT_ALLOWED,
+        TEAM_ENDED
     }
 
     public BlockedMatch {
         if (kind == null) {
             throw new IllegalArgumentException("kind is required");
         }
-        provider = kind == Kind.HOLIDAY || provider == null || provider.isBlank() ? null : provider.strip();
+        provider = kind != Kind.IMPORTED || provider == null || provider.isBlank() ? null : provider.strip();
     }
 
     public static BlockedMatch holiday(String name) {
@@ -32,6 +39,14 @@ public record BlockedMatch(Kind kind, String title, String provider) {
 
     public static BlockedMatch imported(String title, String provider) {
         return new BlockedMatch(Kind.IMPORTED, title, provider);
+    }
+
+    /** 고른 일정을 권한 때문에 바꿀 수 없다. {@code kind}는 {@code EDIT_NOT_ALLOWED}·{@code DELETE_NOT_ALLOWED}·{@code TEAM_ENDED}다. */
+    public static BlockedMatch refused(Kind kind, String title) {
+        if (kind == Kind.HOLIDAY || kind == Kind.IMPORTED) {
+            throw new IllegalArgumentException("a refusal is about permission, not a holiday or an imported schedule");
+        }
+        return new BlockedMatch(kind, title, null);
     }
 
     /**

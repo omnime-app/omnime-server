@@ -73,8 +73,37 @@ public class EnqueueInterpretation {
             List<WrittenNote> memos,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
+        return enqueueUserSubmitted(
+                userId,
+                entryPoint,
+                clientMessageId,
+                text,
+                objectKeys,
+                memos,
+                List.of(),
+                acceptsStepEdits,
+                acceptsRenames);
+    }
+
+    /**
+     * 모임·일정을 골라 보낸 말 하나. 나머지는 {@link #enqueueUserSubmitted(UUID, InterpretationEntryPoint, UUID, String, List,
+     * List, boolean, boolean)}와 같다.
+     *
+     * @param mentions 입력창에서 고른 모임·일정({@link MessageMention}). 고르지 않았으면 비어 있다
+     * @throws InvalidMessageMentionException 이름표가 글과 맞지 않는다(400)
+     */
+    public InterpretationJob enqueueUserSubmitted(
+            UUID userId,
+            InterpretationEntryPoint entryPoint,
+            UUID clientMessageId,
+            String text,
+            List<String> objectKeys,
+            List<WrittenNote> memos,
+            List<MessageMention> mentions,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
         InterpretationMessage message =
-                new InterpretationMessage(clientMessageId, text, objectKeys, memos, clock.instant(), null);
+                new InterpretationMessage(clientMessageId, text, objectKeys, memos, clock.instant(), null, mentions);
         InterpretationJob submitted =
                 InterpretationJob.userSubmitted(userId, entryPoint, message, acceptsStepEdits, acceptsRenames);
         if (!submitted.conversational()) {
@@ -111,10 +140,16 @@ public class EnqueueInterpretation {
     /**
      * 이 말이 그 묶음에 들어가는지 — 같은 문으로 들어왔고, 붙여도 한 요청의 글자 수 안이다. 넘으면 새 묶음을 연다. 한 번에
      * 보낼 수 있는 글을 묶음이 넘기면 모델이 한 번에 읽는 글이 요금제가 허락한 것보다 길어진다.
+     *
+     * <p><b>모임·일정을 고른 말은 묶이지 않는다</b> — 고른 말이 앞 묶음에 붙지도, 고른 말의 묶음에 다른 말이 붙지도 않는다. 고른
+     * 것은 그 말 하나의 뜻이다("@러닝 크루 토요일 7시"). 묶음은 한 번에 읽히므로, 묶이면 고르지 않은 덧붙임까지 그 모임 일정이
+     * 되거나 다른 말에서 고른 것이 한 묶음에 섞인다.
      */
     private boolean fitsInto(
             InterpretationJob bundle, InterpretationEntryPoint entryPoint, InterpretationMessage message) {
-        if (!bundle.gathers(entryPoint)) {
+        if (!bundle.gathers(entryPoint)
+                || message.hasMentions()
+                || bundle.messages().stream().anyMatch(InterpretationMessage::hasMentions)) {
             return false;
         }
         List<InterpretationMessage> gathered = new ArrayList<>(bundle.messages());

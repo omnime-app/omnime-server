@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -17,6 +18,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
+import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
@@ -29,7 +31,8 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * 저장된다 — 컬렉션으로 들면 그때마다 말 목록을 다시 맞추느라 지우고 넣기를 되풀이하고, 그 순서에 따라 {@code (job_id, seq)}
  * 유니크에 걸린다. 따로 두고 어댑터가 새로 붙은 것만 넣는다. 목록은 잡 id 묶음 하나로 한 번에 읽는다.
  *
- * <p>{@code object_keys}는 객체 키의 JSON 배열이다. 배열의 원소로 질의할 일이 없어 별도 테이블도 JSONB도 쓰지 않는다.
+ * <p>{@code object_keys}는 객체 키의 JSON 배열이다. 배열의 원소로 질의할 일이 없어 별도 테이블도 JSONB도 쓰지 않는다. 고른
+ * 모임·일정({@code mentions})도 같다.
  */
 @Entity
 @Table(name = "interpretation_job_messages")
@@ -38,6 +41,7 @@ class InterpretationJobMessageEntity {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final TypeReference<List<String>> OBJECT_KEY_LIST = new TypeReference<>() {};
     private static final TypeReference<List<StoredMemo>> MEMO_LIST = new TypeReference<>() {};
+    private static final TypeReference<List<StoredMention>> MENTION_LIST = new TypeReference<>() {};
 
     @Id
     private UUID id;
@@ -82,6 +86,10 @@ class InterpretationJobMessageEntity {
     @Column(name = "speaker")
     private String speaker;
 
+    /** AI 대화 입력창에서 고른 모임·일정. id와 글 안의 자리뿐이라 잠그지 않는다. 고르지 않은 말은 비어 있다. */
+    @Column(name = "mentions")
+    private String mentions;
+
     protected InterpretationJobMessageEntity() {}
 
     private InterpretationJobMessageEntity(UUID jobId, UUID userId, int seq, InterpretationMessage message) {
@@ -96,6 +104,7 @@ class InterpretationJobMessageEntity {
         this.clientMessageId = message.clientMessageId();
         this.sourceMessageId = message.post() == null ? null : message.post().receivedMessageId();
         this.speaker = message.post() == null ? null : message.post().speaker();
+        this.mentions = writeMentions(message.mentions());
     }
 
     static InterpretationJobMessageEntity of(UUID jobId, UUID userId, int seq, InterpretationMessage message) {
@@ -113,8 +122,50 @@ class InterpretationJobMessageEntity {
                 readObjectKeys(objectKeys),
                 readMemos(SealedText.textOf(memosEnc)),
                 sentAt.toInstant(),
-                sourceMessageId == null ? null : new RoomPost(sourceMessageId, speaker));
+                sourceMessageId == null ? null : new RoomPost(sourceMessageId, speaker),
+                readMentions(mentions));
     }
+
+    private static String writeMentions(List<MessageMention> mentions) {
+        if (mentions.isEmpty()) {
+            return null;
+        }
+        try {
+            return OBJECT_MAPPER.writeValueAsString(mentions.stream()
+                    .map(mention -> new StoredMention(
+                            mention.kind().name(),
+                            mention.id().toString(),
+                            mention.occurrenceDate() == null
+                                    ? null
+                                    : mention.occurrenceDate().toString(),
+                            mention.start(),
+                            mention.length()))
+                    .toList());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Interpretation message mentions could not be serialized", e);
+        }
+    }
+
+    private static List<MessageMention> readMentions(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return OBJECT_MAPPER.readValue(json, MENTION_LIST).stream()
+                    .map(mention -> new MessageMention(
+                            MessageMention.Kind.valueOf(mention.kind()),
+                            UUID.fromString(mention.id()),
+                            mention.occurrenceDate() == null ? null : LocalDate.parse(mention.occurrenceDate()),
+                            mention.start(),
+                            mention.length()))
+                    .toList();
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Interpretation message mentions could not be read", e);
+        }
+    }
+
+    /** 이름표 하나. id·날짜는 글자다 — 매퍼에 시간 모듈을 달지 않으려고(메모와 같다). */
+    private record StoredMention(String kind, String id, String occurrenceDate, int start, int length) {}
 
     private static String writeMemos(List<WrittenNote> memos) {
         if (memos.isEmpty()) {

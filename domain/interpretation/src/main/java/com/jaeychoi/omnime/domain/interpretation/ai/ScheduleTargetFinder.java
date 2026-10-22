@@ -3,6 +3,9 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+
 /**
  * 조건에 맞는 사용자의 확정 일정을 모은다. 변경·취소가 가리킬 후보를 좁히는 자리다.
  *
@@ -83,6 +86,17 @@ public interface ScheduleTargetFinder {
         return findCandidatesByIds(userId, reference, List.of(reference.scheduleId())).stream()
                 .findFirst()
                 .map(candidate -> new WritableTarget(candidate, true));
+    }
+
+    /**
+     * 사용자가 {@code #}으로 고른 일정을 <b>이 조치로</b> 바꿀 수 없는 까닭 — 볼 수는 있지만 만든 사람만 수정·삭제할 수 있거나, 끝난
+     * 모임의 일정이다. 고른 일정은 사용자가 화면에서 본 것이라 까닭을 말해도 남의 일정이 있는지를 새로 알려 주지 않는다. 바꿀 수 있거나,
+     * 없거나 볼 수 없게 된 일정은 빈 값이다(없으면 부르는 쪽이 "찾지 못했어요"로 끝낸다).
+     *
+     * <p>기본 구현은 까닭을 모른다(시험의 가짜).
+     */
+    default java.util.Optional<BlockedMatch> refusalOf(UUID userId, UUID scheduleId, ProposalType type) {
+        return java.util.Optional.empty();
     }
 
     /**
