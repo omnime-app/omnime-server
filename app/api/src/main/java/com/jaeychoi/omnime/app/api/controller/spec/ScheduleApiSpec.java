@@ -12,7 +12,13 @@ import com.jaeychoi.omnime.app.api.controller.ScheduleController.AddCourseStopsR
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CourseStopRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CourseStopResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CreateScheduleRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.CreateSchedulesRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.CreateSchedulesResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.LookupSchedulesRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.LookupSchedulesResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.OverdueScheduleResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.PairSchedulesRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.PairSchedulesResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReplaceStepsRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleCursorPageResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleOccurrenceResponse;
@@ -49,6 +55,33 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "201", description = "생성 성공")
     @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     ResponseEntity<ScheduleResponse> create(Jwt accessToken, CreateScheduleRequest request);
+
+    @Operation(
+            summary = "일정 여러 개 생성",
+            description =
+                    """
+                    기기 캘린더 동기화가 일정을 묶음으로 만든다. schedules는 한 건 생성(POST /v1/schedules)의 본문과 같은 모양이고
+                    **최대 200개**다(넘으면 400). 항목마다 따로 저장해 **하나가 거절돼도 나머지는 만든다.**
+                    results는 보낸 순서대로이고, 만들었으면 schedule이, 거절됐으면 rejection(영문 사유)이 찬다.
+                    형식이 틀린 항목도 그 항목만 거절한다. 같은 외부 캘린더 짝으로 이미 있는 일정은 새로 만들지 않고 그것을 돌려준다 —
+                    응답을 못 받고 다시 보내도 두 벌이 되지 않는다. 메모 규칙은 한 건 생성과 같다(fromCalendarSync).
+                    """)
+    @ApiResponse(responseCode = "200", description = "처리함(항목별 결과는 results)")
+    CreateSchedulesResponse createAll(Jwt accessToken, CreateSchedulesRequest request);
+
+    @Operation(
+            summary = "일정 여러 개 상세 조회",
+            description =
+                    "ids(최대 200)의 상세를 메모까지 담아 돌려준다. 상세(GET /v1/schedules/{id})와 같은 모양이다. 없거나 볼 수 없는 id는 빠진다. 아무것도 바꾸지 않는다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    LookupSchedulesResponse lookup(Jwt accessToken, LookupSchedulesRequest request);
+
+    @Operation(
+            summary = "외부 캘린더 짝 여러 개 적기",
+            description =
+                    "pairs(최대 200)의 일정마다 외부 캘린더 짝을 적는다. 한 건 수정(PATCH)으로 짝만 적는 것과 같다 — 읽기 전용 일정도 받고, 가져온 사본으로 적히지 않는다. results는 보낸 순서대로이고 거절된 것만 rejection이 찬다.")
+    @ApiResponse(responseCode = "200", description = "처리함(항목별 결과는 results)")
+    PairSchedulesResponse pairAll(Jwt accessToken, PairSchedulesRequest request);
 
     @Operation(summary = "일정 커서 페이지 조회", description = "정렬은 startAt ASC, id ASC로 고정이다. cursor가 있으면 from은 무시한다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")

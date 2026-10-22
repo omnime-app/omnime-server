@@ -10829,6 +10829,149 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
 }
 ```
 
+## POST /v1/schedules/batch
+일정 여러 개 생성
+인증: 필요 (Bearer)
+
+기기 캘린더 동기화가 일정을 묶음으로 만든다. schedules는 한 건 생성(POST /v1/schedules)의 본문과 같은 모양이고
+**최대 200개**다(넘으면 400). 항목마다 따로 저장해 **하나가 거절돼도 나머지는 만든다.**
+results는 보낸 순서대로이고, 만들었으면 schedule이, 거절됐으면 rejection(영문 사유)이 찬다.
+형식이 틀린 항목도 그 항목만 거절한다. 같은 외부 캘린더 짝으로 이미 있는 일정은 새로 만들지 않고 그것을 돌려준다 —
+응답을 못 받고 다시 보내도 두 벌이 되지 않는다. 메모 규칙은 한 건 생성과 같다(fromCalendarSync).
+
+요청 본문:
+```json
+{
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "fromCalendarSync": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "startAt": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+
+응답 200 (처리함(항목별 결과는 results)):
+```json
+{
+  "results": [
+    {
+      "rejection": "...",
+      "schedule": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/schedules/external-calendar-pairs
+외부 캘린더 짝 여러 개 적기
+인증: 필요 (Bearer)
+
+pairs(최대 200)의 일정마다 외부 캘린더 짝을 적는다. 한 건 수정(PATCH)으로 짝만 적는 것과 같다 — 읽기 전용 일정도 받고, 가져온 사본으로 적히지 않는다. results는 보낸 순서대로이고 거절된 것만 rejection이 찬다.
+
+요청 본문:
+```json
+{
+  "pairs": [
+    {
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "scheduleId": "..."
+    }
+  ]
+}
+```
+
+응답 200 (처리함(항목별 결과는 results)):
+```json
+{
+  "results": [
+    {
+      "rejection": "...",
+      "scheduleId": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/schedules/lookup
+일정 여러 개 상세 조회
+인증: 필요 (Bearer)
+
+ids(최대 200)의 상세를 메모까지 담아 돌려준다. 상세(GET /v1/schedules/{id})와 같은 모양이다. 없거나 볼 수 없는 id는 빠진다. 아무것도 바꾸지 않는다.
+
+요청 본문:
+```json
+{
+  "ids": [
+    "string(uuid)"
+  ]
+}
+```
+
+응답 200 (조회 성공):
+```json
+{
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+
 ## GET /v1/schedules/occurrences
 기간 안의 회차 조회
 인증: 필요 (Bearer)
