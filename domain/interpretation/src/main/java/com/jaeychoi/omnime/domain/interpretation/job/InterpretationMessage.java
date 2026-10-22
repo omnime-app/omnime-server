@@ -1,8 +1,13 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
@@ -27,7 +32,13 @@ import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
  * @param text 직접 적은 글. 비어 있을 수 있다 — 사진만, 메모만 보내는 흐름이 있다
  * @param objectKeys 올린 사진의 객체 키. 올린 차례다
  * @param memos 함께 보낸 메모. 적은 차례(오래된 것이 먼저)다
+ * <p>{@code mentions}는 AI 대화 입력창에서 고른 모임·일정의 이름표다({@link MessageMention}). 이름표는 {@code text}의 자리를
+ * 가리키므로 글 밖으로 나가거나 서로 겹치지 않는다. 모임은 여럿(한 일정을 여러 모임에), 일정도 여럿("#일정1 #일정2 날짜
+ * 바꿔 줘")일 수 있고 종류마다 {@link MessageMention#MAX_PER_KIND}개까지다. 같은 것을 두 번 고르지 않는다. 고르지 않은 말(메신저·분석·재시도의
+ * 덧붙임 포함)은 비어 있다.
+ *
  * @param post 메신저 방에 올라온 글의 표식. 사용자가 보낸 말에는 없다
+ * @param mentions 고른 모임·일정. 글 안의 자리 차례다
  */
 public record InterpretationMessage(
         UUID clientMessageId,
@@ -35,12 +46,25 @@ public record InterpretationMessage(
         List<String> objectKeys,
         List<WrittenNote> memos,
         Instant sentAt,
-        RoomPost post) {
+        RoomPost post,
+        List<MessageMention> mentions) {
 
     public InterpretationMessage {
         objectKeys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
         memos = WrittenNote.inWrittenOrder(memos);
         Objects.requireNonNull(sentAt, "sentAt");
+        mentions = placed(text, mentions);
+    }
+
+    /** 고른 것이 없는 말. */
+    public InterpretationMessage(
+            UUID clientMessageId,
+            String text,
+            List<String> objectKeys,
+            List<WrittenNote> memos,
+            Instant sentAt,
+            RoomPost post) {
+        this(clientMessageId, text, objectKeys, memos, sentAt, post, List.of());
     }
 
     /** 글 한 줄뿐인 말. 앱이 만든 id가 없는 자리(메신저·분석·재시도의 덧붙임)에서 쓴다. */
@@ -55,18 +79,55 @@ public record InterpretationMessage(
     }
 
     /**
-     * 다시 보낸 요청이 원본의 말을 옮겨 담은 사본 — 앱이 붙인 id와 방 글의 표식을 뗀다.
+     * 다시 보낸 요청이 원본의 말을 옮겨 담은 사본 — 앱이 붙인 id와 방 글의 표식을 뗀다. 고른 것은 그대로 둔다 — 같은 말을 다시
+     * 읽는 것이라 무엇을 집었는지도 같다.
      *
      * <p>앱이 붙인 id는 <b>처음 보낸 그 한 번</b>을 가리키고, 사람마다 유일해야 같은 말을 다시 보낸 앱에게 원본 요청을 돌려줄 수
      * 있다. 방 글의 표식도 같다 — 받아 둔 메시지 하나는 요청 하나에만 담기고(유니크), 다시 보낸 것은 제공자가 아니라 사용자다.
      * 글과 올라온 시각은 그대로라 "내일"은 여전히 방에서 말한 때를 기준으로 읽힌다.
      */
     public InterpretationMessage resent() {
-        return new InterpretationMessage(null, text, objectKeys, memos, sentAt, null);
+        return new InterpretationMessage(null, text, objectKeys, memos, sentAt, null, mentions);
+    }
+
+    /** 모임이나 일정을 골라 보낸 말이다. */
+    public boolean hasMentions() {
+        return !mentions.isEmpty();
     }
 
     /** 글·사진·메모가 모두 비었다 — 읽을 것이 없다. */
     public boolean isEmpty() {
         return (text == null || text.isBlank()) && objectKeys.isEmpty() && memos.isEmpty();
+    }
+
+    /** 이름표를 글 안의 자리 차례로 세운다. 글 밖을 가리키거나, 겹치거나, 같은 것을 두 번 골랐거나, 한 종류가 너무 많으면 받지 않는다. */
+    private static List<MessageMention> placed(String text, List<MessageMention> mentions) {
+        if (mentions == null || mentions.isEmpty()) {
+            return List.of();
+        }
+        int textLength = text == null ? 0 : text.length();
+        List<MessageMention> ordered = mentions.stream()
+                .sorted(Comparator.comparingInt(MessageMention::start))
+                .toList();
+        Map<MessageMention.Kind, Integer> counts = new EnumMap<>(MessageMention.Kind.class);
+        Set<MessageMention.Picked> picked = new HashSet<>();
+        int taken = 0;
+        for (MessageMention mention : ordered) {
+            if (mention.end() > textLength) {
+                throw new InvalidMessageMentionException("A mention points outside the text");
+            }
+            if (mention.start() < taken) {
+                throw new InvalidMessageMentionException("Mentions must not overlap");
+            }
+            if (!picked.add(mention.picked())) {
+                throw new InvalidMessageMentionException("The same thing is mentioned twice");
+            }
+            if (counts.merge(mention.kind(), 1, Integer::sum) > MessageMention.MAX_PER_KIND) {
+                throw new InvalidMessageMentionException(
+                        "At most " + MessageMention.MAX_PER_KIND + " mentions of each kind are allowed");
+            }
+            taken = mention.end();
+        }
+        return ordered;
     }
 }

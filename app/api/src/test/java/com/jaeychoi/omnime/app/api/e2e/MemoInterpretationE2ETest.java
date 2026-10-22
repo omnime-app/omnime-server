@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
+import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.domain.memo.Memo;
 import com.jaeychoi.omnime.domain.memo.MemoRepository;
 import com.jaeychoi.omnime.domain.memo.TakeMemos;
@@ -151,6 +152,7 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
                                 String text,
                                 List<String> objectKeys,
                                 List<WrittenNote> sent,
+                                List<MessageMention> mentions,
                                 boolean acceptsStepEdits,
                                 boolean acceptsRenames) {
                             super.enqueueUserSubmitted(
@@ -160,6 +162,7 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
                                     text,
                                     objectKeys,
                                     sent,
+                                    mentions,
                                     acceptsStepEdits,
                                     acceptsRenames);
                             throw new IllegalStateException("the request could not be finished");
@@ -175,6 +178,7 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
                             "",
                             List.of(),
                             List.of(memo.id()),
+                            List.of(),
                             false,
                             false))
                     .isInstanceOf(IllegalStateException.class);

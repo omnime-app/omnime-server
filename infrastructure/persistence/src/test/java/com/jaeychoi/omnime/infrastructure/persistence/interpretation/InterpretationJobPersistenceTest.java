@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -36,6 +37,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
+import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
@@ -134,6 +136,23 @@ class InterpretationJobPersistenceTest {
         assertThat(found.messages()).containsExactlyElementsOf(job.messages());
         assertThat(found.objectKeys()).containsExactly("me/1.png", "me/2.png", "me/3.png");
         assertThat(found.status()).isEqualTo(InterpretationJobStatus.HELD);
+    }
+
+    /** 고른 모임·일정이 자리·회차 날짜까지 그대로 돌아온다. 고르지 않은 말은 빈 채로 돌아온다. */
+    @Test
+    void roundTripsTheMentionsOfAMessage() {
+        UUID teamId = UUID.randomUUID();
+        UUID scheduleId = UUID.randomUUID();
+        List<MessageMention> mentions = List.of(
+                MessageMention.team(teamId, 0, 6), MessageMention.schedule(scheduleId, LocalDate.of(2026, 9, 5), 7, 6));
+        InterpretationJob job = jobs.save(jobOf(List.of(
+                new InterpretationMessage(null, "@러닝 크루 #한강 러닝 8시로", List.of(), List.of(), NOW, null, mentions),
+                new InterpretationMessage(null, "고르지 않은 말", List.of(), List.of(), NOW.plusSeconds(5), null))));
+
+        InterpretationJob found = jobs.findById(job.id()).orElseThrow();
+
+        assertThat(found.messages().get(0).mentions()).containsExactlyElementsOf(mentions);
+        assertThat(found.messages().get(1).mentions()).isEmpty();
     }
 
     /** 앱이 붙인 id로 그 말이 든 요청을 찾는다. id는 사람마다이다 — 남의 id로는 찾지 못한다. */

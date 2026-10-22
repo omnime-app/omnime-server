@@ -87,6 +87,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
+import com.jaeychoi.omnime.domain.interpretation.job.InvalidMessageMentionException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
@@ -872,6 +873,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ScheduleTargetGoneException.class)
     ResponseEntity<ErrorResponse> handleScheduleTargetGone(ScheduleTargetGoneException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /** 보낸 말의 이름표가 글과 맞지 않는다. 앱이 잘못 만든 요청이라 고를 것이 없어 코드를 붙이지 않는다. */
+    @ExceptionHandler(InvalidMessageMentionException.class)
+    ResponseEntity<ErrorResponse> handleInvalidMessageMention(
+            InvalidMessageMentionException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     @ExceptionHandler(InterpretationInputRequiredException.class)

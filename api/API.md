@@ -6751,6 +6751,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "clientMessageId": "...",
       "imageCount": "...",
       "memos": "...",
+      "mentions": "...",
       "sentAt": "...",
       "text": "..."
     }
@@ -6784,6 +6785,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "clientMessageId": "...",
       "imageCount": "...",
       "memos": "...",
+      "mentions": "...",
       "sentAt": "...",
       "text": "..."
     }
@@ -8311,6 +8313,13 @@ limits.maxInterpretationTextLength를 넘거나 문(글·사진과 voice)이 다
 가장 먼저 생긴 묶음이 PENDING이 되어 묶음째 한 번에 읽힌다(모델 호출 한 번). 한가하면 기다리지 않고 곧바로
 PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
 
+**mentions**(선택): AI 대화 입력창에서 @로 고른 모임(kind=TEAM)·#으로 고른 일정(kind=SCHEDULE). 글은 친 그대로
+보내고 이름표가 text의 어느 자리인지(start·length, UTF-16)만 싣는다. 반복 일정의 한 회차면 occurrenceDate. 모임·일정은
+종류마다 5개까지(한 일정을 여러 모임에, "#일정1 #일정2 날짜 바꿔 줘")이고, 글 밖을 가리키거나 서로 겹치거나 같은 것을
+두 번 고르면 400이다. 고른 것이 지금도 있는지·내가
+볼 수 있는지는 여기서 보지 않는다. 고른 말은 기다리는 묶음에 붙지 않고 제 묶음이 된다(묶음마다 한도 한 칸).
+대화·보관함의 messages[].mentions로 그대로 돌려준다.
+
 요청 본문:
 ```json
 {
@@ -8319,6 +8328,15 @@ PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
   "clientMessageId": "string(uuid)",
   "memoIds": [
     "string(uuid)"
+  ],
+  "mentions": [
+    {
+      "id": "...",
+      "kind": "...",
+      "length": "...",
+      "occurrenceDate": "...",
+      "start": "..."
+    }
   ],
   "objectKeys": [
     "string"
@@ -8337,7 +8355,7 @@ PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
-응답 400 (텍스트·이미지·메모가 모두 비어 있거나 메모를 요금제의 메모 수보다 많이 골랐음):
+응답 400 (텍스트·이미지·메모가 모두 비어 있거나, 메모를 요금제의 메모 수보다 많이 골랐거나, 이름표가 글 밖을 가리키거나 겹치거나 같은 것을 두 번·한 종류를 5개 넘게 골랐음):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",

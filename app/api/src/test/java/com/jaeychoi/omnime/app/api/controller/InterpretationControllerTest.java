@@ -131,6 +131,58 @@ class InterpretationControllerTest {
         assertThat(queue.enqueued()).hasSize(1);
     }
 
+    /** 고른 모임·일정은 글과 따로 받아 그대로 돌려준다 — 보관함이 같은 말 목록을 그린다. */
+    @Test
+    void keepsTheMentionsOfAMessageAndHandsThemBack() throws Exception {
+        UUID teamId = UUID.randomUUID();
+        UUID scheduleId = UUID.randomUUID();
+
+        as(0).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"@러닝 크루 #한강 러닝 8시로\",\"mentions\":["
+                                + "{\"kind\":\"TEAM\",\"id\":\"" + teamId + "\",\"start\":0,\"length\":6},"
+                                + "{\"kind\":\"SCHEDULE\",\"id\":\"" + scheduleId
+                                + "\",\"occurrenceDate\":\"2026-10-25\",\"start\":7,\"length\":6}]}"))
+                .andExpect(status().isPaymentRequired());
+
+        as(0).perform(get("/v1/schedule-interpretations/held"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].messages[0].mentions[0].kind").value("TEAM"))
+                .andExpect(jsonPath("$.content[0].messages[0].mentions[0].id").value(teamId.toString()))
+                .andExpect(
+                        jsonPath("$.content[0].messages[0].mentions[0].start").value(0))
+                .andExpect(
+                        jsonPath("$.content[0].messages[0].mentions[0].length").value(6))
+                .andExpect(jsonPath("$.content[0].messages[0].mentions[1].kind").value("SCHEDULE"))
+                .andExpect(jsonPath("$.content[0].messages[0].mentions[1].occurrenceDate")
+                        .value("2026-10-25"));
+    }
+
+    /** 이름표가 글 밖을 가리키거나, 같은 모임을 두 번 골랐거나, 종류를 모르면 400이고 요청을 남기지 않는다. */
+    @Test
+    void refusesMentionsThatDoNotFitTheTextWith400() throws Exception {
+        UUID teamId = UUID.randomUUID();
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"@러닝\",\"mentions\":[{\"kind\":\"TEAM\",\"id\":\"" + teamId
+                                + "\",\"start\":0,\"length\":6}]}"))
+                .andExpect(status().isBadRequest());
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"@러닝 @러닝\",\"mentions\":["
+                                + "{\"kind\":\"TEAM\",\"id\":\"" + teamId + "\",\"start\":0,\"length\":3},"
+                                + "{\"kind\":\"TEAM\",\"id\":\"" + teamId + "\",\"start\":4,\"length\":3}]}"))
+                .andExpect(status().isBadRequest());
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"@민수\",\"mentions\":[{\"kind\":\"PERSON\",\"id\":\"" + teamId
+                                + "\",\"start\":0,\"length\":3}]}"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
     /** 한도를 다 써서 붙잡히면 402이고, 메모는 메모장이 아니라 보관함에 있다. */
     @Test
     void holdsTheMemosInTheHeldListWhenTheMonthIsSpent() throws Exception {
