@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomJobs;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
@@ -293,6 +294,69 @@ class BuildEarlierConversationTest {
                 .hasSize(BuildEarlierConversation.SAID_MAX)
                 .endsWith("…");
         System.out.println("EARLIER worst case:\n" + earlier.block());
+    }
+
+    /** #으로 고른 일정은 대화의 첫 말이어도 picked 줄로 실린다 — 지금 모습, 글에 나온 차례, 1번부터. */
+    @Test
+    void drawsThePickedSchedulesEvenOnTheFirstTurn() {
+        UUID dentist = UUID.randomUUID();
+        UUID meeting = UUID.randomUUID();
+        calendar.with(timed(dentist, "치과", "2026-10-22T15:00+09:00", "2026-10-22T16:00+09:00"));
+        calendar.with(timed(meeting, "팀 회의", "2026-10-27T10:00+09:00", "2026-10-27T11:00+09:00"));
+
+        EarlierConversation earlier = builder()
+                .of(jobs.save(sent(new InterpretationMessage(
+                        null,
+                        "#치과 #팀 회의 날짜 바꿔 줘",
+                        List.of(),
+                        List.of(),
+                        NOW,
+                        null,
+                        List.of(
+                                MessageMention.schedule(dentist, null, 0, 3),
+                                MessageMention.schedule(meeting, null, 4, 5))))));
+
+        assertThat(earlier.block())
+                .isEqualTo(
+                        """
+                        EARLIER
+                        picked: [1] 치과 · 2026-10-22 15:00-16:00 [2] 팀 회의 · 2026-10-27 10:00-11:00
+                        """);
+        assertThat(earlier.pickedNumbers()).containsExactly(1, 2);
+        assertThat(earlier.items()).extracting(EarlierItem::kind).containsOnly(EarlierItemKind.PICKED);
+    }
+
+    /**
+     * 고른 일정의 번호는 앞 턴의 가장 큰 번호 다음이다. 지웠거나 볼 수 없게 된 일정도 번호를 받는다 — 모델이 그 번호를 가리켜야 다른
+     * 일정을 짐작해 찾지 않는다.
+     */
+    @Test
+    void numbersThePickedAfterTheEarlierTurnsAndKeepsAGoneOne() {
+        finished(turn("내일 치과", minutesAgo(10)), pendingCreate("치과", "2026-09-29T00:00+09:00", null, true));
+        UUID yoga = UUID.randomUUID();
+        UUID gone = UUID.randomUUID();
+        calendar.with(timed(yoga, "요가", "2026-09-30T07:00+09:00", "2026-09-30T08:00+09:00"));
+
+        EarlierConversation earlier = builder()
+                .of(jobs.save(sent(new InterpretationMessage(
+                        null,
+                        "#요가 #수영 취소",
+                        List.of(),
+                        List.of(),
+                        NOW,
+                        null,
+                        List.of(
+                                MessageMention.schedule(yoga, null, 0, 3),
+                                MessageMention.schedule(gone, null, 4, 3))))));
+
+        assertThat(earlier.block())
+                .isEqualTo(
+                        """
+                        EARLIER
+                        user: "내일 치과" -> [1] 치과 · 2026-09-29 all day · pending
+                        picked: [2] 요가 · 2026-09-30 07:00-08:00 [3] (unavailable)
+                        """);
+        assertThat(earlier.item(3)).hasValue(new EarlierItem(3, EarlierItemKind.PICKED, gone));
     }
 
     private BuildEarlierConversation builder() {

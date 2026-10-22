@@ -14448,7 +14448,7 @@
         "properties" : {
           "kind" : {
             "type" : "string",
-            "enum" : [ "HOLIDAY", "IMPORTED" ]
+            "enum" : [ "HOLIDAY", "IMPORTED", "EDIT_NOT_ALLOWED", "DELETE_NOT_ALLOWED", "TEAM_ENDED" ]
           },
           "provider" : {
             "type" : "string"
@@ -19438,7 +19438,7 @@
           },
           "notFoundReason" : {
             "type" : "string",
-            "enum" : [ "NOTHING_THERE", "NO_CLOSE_MATCH", "NOT_A_TODO", "LOOKUP_FAILED" ]
+            "enum" : [ "NOTHING_THERE", "NO_CLOSE_MATCH", "NOT_A_TODO", "LOOKUP_FAILED", "PICKED_GONE" ]
           },
           "occurrenceDate" : {
             "type" : "string",

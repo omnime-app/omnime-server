@@ -46,6 +46,9 @@ class PromptSnapshotTest {
                         () -> SplitPrompts.create(PromptCatalog.bundled(), UTC, 7, 300, 5, true, HINT)),
                 prompt("modify", () -> SplitPrompts.modify(PromptCatalog.bundled(), SEOUL, 3, false, null)),
                 prompt("modify-room-hint", () -> SplitPrompts.modify(PromptCatalog.bundled(), UTC, 4, true, HINT)),
+                prompt(
+                        "modify-picked",
+                        () -> SplitPrompts.modify(PromptCatalog.bundled(), SEOUL, 3, false, true, null)),
                 prompt("view", () -> SplitPrompts.view(PromptCatalog.bundled(), SEOUL, null)),
                 prompt("view-hint", () -> SplitPrompts.view(PromptCatalog.bundled(), UTC, HINT)),
                 prompt("analyze-plain", () -> AnalyzePrompt.text(PromptCatalog.bundled(), "PLAIN", 10, 3)),

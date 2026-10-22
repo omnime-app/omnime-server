@@ -407,8 +407,8 @@ public class ScheduleInterpretationService {
                         .map(post -> ScheduleReader.Message.posted(
                                 post.text(), post.speaker(), referenceOf(post.sentAt(), now)))
                         .toList();
-        ScheduleReader.Reading reading = reader.read(
-                new ScheduleReader.Input(userId, lastSaid, said, hint, imageUrls, automatic, earlier.block(), before));
+        ScheduleReader.Reading reading = reader.read(new ScheduleReader.Input(
+                userId, lastSaid, said, hint, imageUrls, automatic, earlier.block(), before, earlier.pickedNumbers()));
         InterpretedSchedules interpreted = parse(reading.json());
         // 원문은 읽은 말 전부다. 메모만 보낸 요청의 제안이 빈 원문을 들면 무엇을 보고 만들었는지 되짚을 수 없다.
         Proposing proposing = new Proposing(
@@ -648,6 +648,10 @@ public class ScheduleInterpretationService {
             ScheduleTargetResolution target;
             if (type == ProposalType.CREATE) {
                 target = ScheduleTargetResolution.notFound();
+            } else if (aimed.picked()) {
+                // 사용자가 #으로 고른 일정. 사용자가 정한 대상이라 고칠 수 없어도 함께 온 조건으로 다른 일정을 찾지 않는다 — 까닭을 싣는다.
+                reference = reference.fixedTo(aimed.pointed());
+                target = targets.resolvePicked(userId, type, reference, now.toOffsetDateTime(), requestOrigin);
             } else if (aimed.pointed() != null) {
                 // 앞 턴 번호가 가리킨 일정. 고칠 수 없게 됐으면(지웠음·보기만·함께하는 일정의 취소) 번호를 버리고 함께 온 조건으로 찾는다.
                 ScheduleReference fixed = reference.fixedTo(aimed.pointed());
@@ -809,9 +813,18 @@ public class ScheduleInterpretationService {
      * @param pointed 번호가 가리킨 일정. 없으면 평소처럼 찾는다
      * @param corrects 번호가 가리킨 <b>대기 중인 새 일정 제안</b>. 있으면 찾지 않고 그 초안을 고친 새 제안을 낸다
      * @param dismisses 번호로 취소한 <b>대기 중인 새 일정 제안</b>. 있으면 제안을 내지 않고 그 카드를 닫는다
+     * @param picked 번호가 사용자가 {@code #}으로 고른 일정이다. 고칠 수 없어도 함께 온 조건으로 다른 일정을 찾지 않는다
      */
     private record Aimed(
-            InterpretedSchedule event, UUID pointed, ScheduleProposal corrects, ScheduleProposal dismisses) {
+            InterpretedSchedule event,
+            UUID pointed,
+            ScheduleProposal corrects,
+            ScheduleProposal dismisses,
+            boolean picked) {
+
+        Aimed(InterpretedSchedule event, UUID pointed, ScheduleProposal corrects, ScheduleProposal dismisses) {
+            this(event, pointed, corrects, dismisses, false);
+        }
 
         static Aimed as(InterpretedSchedule event) {
             return new Aimed(event, null, null, null);
@@ -823,6 +836,7 @@ public class ScheduleInterpretationService {
      *
      * <ul>
      *   <li>일정 → 그 일정. 고칠 수 있는지는 찾을 때 본다
+     *   <li>고른 일정({@code #}) → 그 일정. 고칠 수 없으면 다른 일정을 찾지 않고 까닭을 남긴다
      *   <li>대기 중인 새 일정 제안 + 변경 → 그 제안을 고친다
      *   <li>대기 중인 새 일정 제안 + 취소 → 그 카드를 닫는다("무시"와 같다). 하위 작업은 하지 않는다 — 번호를 버린다
      *   <li>그사이 수락된 새 일정 제안 → 만든 일정. 만든 일정이 없으면 번호를 버린다
@@ -840,6 +854,9 @@ public class ScheduleInterpretationService {
         }
         if (item.kind() == EarlierItemKind.SCHEDULE) {
             return new Aimed(unnumbered, item.id(), null, null);
+        }
+        if (item.kind() == EarlierItemKind.PICKED) {
+            return new Aimed(unnumbered, item.id(), null, null, true);
         }
         ScheduleProposal pointed = proposals
                 .findByIdAndUserId(item.id(), userId)

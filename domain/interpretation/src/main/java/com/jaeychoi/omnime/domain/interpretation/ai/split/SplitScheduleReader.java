@@ -129,9 +129,11 @@ public class SplitScheduleReader implements ScheduleReader {
     public Reading read(Input input) {
         Calls calls = new Calls(input, prompts.current());
         Said said = Said.of(input);
-        List<Piece> pieces = said.hasWords()
-                ? route(calls, said, input.imageUrls().size())
-                : List.of(Piece.photosOnly(said.photoLine()));
+        List<Piece> pieces = pointingAtPicked(
+                said.hasWords()
+                        ? route(calls, said, input.imageUrls().size())
+                        : List.of(Piece.photosOnly(said.photoLine())),
+                input.picked());
 
         List<Callable<PieceAnswer>> asks = new ArrayList<>();
         boolean photosSent = input.imageUrls().isEmpty();
@@ -221,6 +223,21 @@ public class SplitScheduleReader implements ScheduleReader {
                     List.copyOf(refs)));
         }
         return pieces;
+    }
+
+    /**
+     * {@code #}으로 고른 일정이 있으면 변경 조각은 <b>고른 것 전부</b>를 가리킨다. 가르기(모델·보기 고르기 모델)는 번호를 하나만 대거나
+     * 대지 않을 수 있다 — "#치과 #팀 회의 날짜 바꿔 줘"는 둘 다다. 사용자가 이미 정한 대상을 모델의 짐작으로 줄이지 않는다.
+     */
+    private static List<Piece> pointingAtPicked(List<Piece> pieces, List<Integer> picked) {
+        if (picked.isEmpty()) {
+            return pieces;
+        }
+        return pieces.stream()
+                .map(piece -> "MODIFY".equals(piece.job())
+                        ? new Piece(piece.job(), piece.text(), piece.messages(), picked, piece.kind(), piece.repeats())
+                        : piece)
+                .toList();
     }
 
     /**
@@ -361,12 +378,13 @@ public class SplitScheduleReader implements ScheduleReader {
         String pointsAt = piece.refs().isEmpty() || !withEarlier ? "" : " (points at " + piece.refs() + ")";
         String input = reference(lines) + calls.earlier() + thread(room, lines, calls.previous()) + "INPUT\n"
                 + said.pieceLine(piece, lines, 0) + pointsAt;
+        boolean picked = !calls.input.picked().isEmpty();
         JsonNode answer = calls.ask(
                 AiTask.MODIFY,
-                SplitPrompts.modify(calls.prompts, latest(lines), maxEvents, room, calls.hint()),
+                SplitPrompts.modify(calls.prompts, latest(lines), maxEvents, room, picked, calls.hint()),
                 input,
                 List.of(),
-                calls.prompts.version("modify"));
+                calls.prompts.version("modify") + (picked ? "+" + calls.prompts.version("modify-picked") : ""));
         List<JsonNode> events = new ArrayList<>();
         for (JsonNode change : answer.path("changes")) {
             changeEvent(change, withEarlier, room).ifPresent(events::add);

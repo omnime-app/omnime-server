@@ -6832,7 +6832,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
-    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
@@ -6934,7 +6934,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
-    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
@@ -8496,7 +8496,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
-    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
@@ -9427,7 +9427,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
 ```json
 {
   "blockedMatch": {
-    "kind": "HOLIDAY | IMPORTED",
+    "kind": "HOLIDAY | IMPORTED | EDIT_NOT_ALLOWED | DELETE_NOT_ALLOWED | TEAM_ENDED",
     "provider": "string",
     "title": "string"
   },
@@ -9452,7 +9452,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -9579,7 +9579,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
 ```json
 {
   "blockedMatch": {
-    "kind": "HOLIDAY | IMPORTED",
+    "kind": "HOLIDAY | IMPORTED | EDIT_NOT_ALLOWED | DELETE_NOT_ALLOWED | TEAM_ENDED",
     "provider": "string",
     "title": "string"
   },
@@ -9604,7 +9604,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -9731,7 +9731,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
 ```json
 {
   "blockedMatch": {
-    "kind": "HOLIDAY | IMPORTED",
+    "kind": "HOLIDAY | IMPORTED | EDIT_NOT_ALLOWED | DELETE_NOT_ALLOWED | TEAM_ENDED",
     "provider": "string",
     "title": "string"
   },
@@ -9756,7 +9756,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -9906,7 +9906,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
 ```json
 {
   "blockedMatch": {
-    "kind": "HOLIDAY | IMPORTED",
+    "kind": "HOLIDAY | IMPORTED | EDIT_NOT_ALLOWED | DELETE_NOT_ALLOWED | TEAM_ENDED",
     "provider": "string",
     "title": "string"
   },
@@ -9931,7 +9931,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -10058,7 +10058,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
 ```json
 {
   "blockedMatch": {
-    "kind": "HOLIDAY | IMPORTED",
+    "kind": "HOLIDAY | IMPORTED | EDIT_NOT_ALLOWED | DELETE_NOT_ALLOWED | TEAM_ENDED",
     "provider": "string",
     "title": "string"
   },
@@ -10083,7 +10083,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -10210,7 +10210,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
 ```json
 {
   "blockedMatch": {
-    "kind": "HOLIDAY | IMPORTED",
+    "kind": "HOLIDAY | IMPORTED | EDIT_NOT_ALLOWED | DELETE_NOT_ALLOWED | TEAM_ENDED",
     "provider": "string",
     "title": "string"
   },
@@ -10235,7 +10235,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -16529,7 +16529,7 @@ AI가 찾은 일정
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
-    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
@@ -16631,7 +16631,7 @@ AI가 찾은 일정
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
-    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
