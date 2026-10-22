@@ -484,6 +484,16 @@ class ListAiConversationTest {
         }
 
         @Override
+        public Optional<ScheduleProposal> lockAskedTeamProposal(UUID id, UUID teamId, UUID userId) {
+            return delegate.lockAskedTeamProposal(id, teamId, userId);
+        }
+
+        @Override
+        public boolean resolveAskedTeamProposal(UUID id, UUID teamId, UUID userId, ProposalStatus next) {
+            return delegate.resolveAskedTeamProposal(id, teamId, userId, next);
+        }
+
+        @Override
         public boolean markDismissed(UUID id, UUID userId, UUID requestId) {
             return delegate.markDismissed(id, userId, requestId);
         }

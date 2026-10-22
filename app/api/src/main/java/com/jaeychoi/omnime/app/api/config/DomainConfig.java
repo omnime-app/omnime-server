@@ -999,7 +999,8 @@ public class DomainConfig {
             RejectScheduleProposal rejectScheduleProposal,
             ClaimRoomBundles claimRoomBundles,
             IntegrationRoomRepository integrationRooms,
-            RecommendProposalCategories recommendProposalCategories) {
+            RecommendProposalCategories recommendProposalCategories,
+            TeamProposalDecisions teamProposalDecisions) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -1017,7 +1018,12 @@ public class DomainConfig {
                 rejectScheduleProposal,
                 new RoomBundleContextLookup(claimRoomBundles),
                 new IntegrationRoomNames(integrationRooms),
-                recommendProposalCategories);
+                recommendProposalCategories,
+                // AI 대화에서 고른 모임은 내가 멤버인 진행 중인 모임일 때만 모임 일정이 된다 — AI 탭의 모임 제안 목록과 같은 기준이다.
+                (userId, teamIds) -> {
+                    var active = teamProposalDecisions.activeTeamsOf(userId).keySet();
+                    return teamIds.stream().filter(active::contains).toList();
+                });
     }
 
     /**
@@ -2534,6 +2540,12 @@ public class DomainConfig {
         return new CreateTeamItinerary(createTeamSchedule, addCourseStops, new TransactionTemplate(transactionManager));
     }
 
+    /** AI 대화에서 모임을 골라 요청한 제안의 모임 꼬리표 — AI 탭 모임 제안 목록과 같은 모임 꼬리표를 쓴다. */
+    @Bean
+    com.jaeychoi.omnime.app.api.controller.AskedTeamTags askedTeamTags(TeamProposalDecisions teamProposalDecisions) {
+        return new com.jaeychoi.omnime.app.api.controller.AskedTeamTags(teamProposalDecisions::activeTeamsOf);
+    }
+
     /** 모임의 "AI가 찾은 일정" — 보기·모임 일정으로·무시. 제안 줄을 잠가 한 번만 처리한다. */
     @Bean
     TeamProposalDecisions teamProposalDecisions(
@@ -2542,14 +2554,16 @@ public class DomainConfig {
             TeamDirectory teamDirectory,
             ProposalOriginLookup proposalOriginLookup,
             PlatformTransactionManager transactionManager,
-            Teams teams) {
+            Teams teams,
+            AddCourseStops addCourseStops) {
         return new TeamProposalDecisions(
                 proposals,
                 createTeamSchedule,
                 teamDirectory,
                 proposalOriginLookup,
                 new TransactionTemplate(transactionManager),
-                teams);
+                teams,
+                addCourseStops);
     }
 
     @Bean

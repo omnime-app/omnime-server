@@ -77,7 +77,8 @@ public class TeamProposalController implements TeamProposalApiSpec {
                 userId,
                 teamId,
                 id,
-                request.toNewTeamSchedule(scheduleNotes.accepted(userId, request.description(), false)));
+                request.toNewTeamSchedule(scheduleNotes.accepted(userId, request.description(), false)),
+                request.courseStopDrafts());
         TeamScheduleRow row = listTeamSchedules.rowsOf(userId, List.of(created)).getFirst();
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(TeamScheduleRowResponse.from(

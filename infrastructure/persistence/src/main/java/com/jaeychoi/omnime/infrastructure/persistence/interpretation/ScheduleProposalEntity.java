@@ -343,6 +343,13 @@ class ScheduleProposalEntity {
     @Column(name = "resolved_by")
     private UUID resolvedBy;
 
+    /**
+     * AI 대화에서 고른 모임 — 받아들이면 이 모임의 일정이 된다. {@code team_id}와 달리 요청한 사람만 보는 제안이라 개인 조회에 남는다.
+     * 둘 중 하나만 찬다.
+     */
+    @Column(name = "asked_team_id")
+    private UUID askedTeamId;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -417,7 +424,9 @@ class ScheduleProposalEntity {
         this.courseEdits = edits == null ? null : SealedText.of(edits);
         String before = StoredCourseEdits.before(proposal.courseEdits());
         this.courseBefore = before == null ? null : SealedText.of(before);
-        this.teamId = proposal.team().teamId();
+        boolean asked = proposal.team().asked();
+        this.teamId = asked ? null : proposal.team().teamId();
+        this.askedTeamId = asked ? proposal.team().teamId() : null;
         this.sourceProviderKey = proposal.team().providerKey();
         this.sourceRoomId = proposal.team().roomId();
         this.sourceRoomName = proposal.team().roomName();
@@ -518,7 +527,9 @@ class ScheduleProposalEntity {
                 readUndo(),
                 correctedById,
                 StoredCourseEdits.read(SealedText.textOf(courseEdits), SealedText.textOf(courseBefore)),
-                new ProposalTeam(teamId, sourceProviderKey, sourceRoomId, sourceRoomName, resolvedBy));
+                askedTeamId != null
+                        ? ProposalTeam.asked(askedTeamId).resolvedBy(resolvedBy)
+                        : new ProposalTeam(teamId, sourceProviderKey, sourceRoomId, sourceRoomName, resolvedBy));
     }
 
     /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */

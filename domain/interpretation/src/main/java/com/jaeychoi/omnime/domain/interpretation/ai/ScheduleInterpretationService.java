@@ -361,6 +361,40 @@ public class ScheduleInterpretationService {
             EarlierConversation earlier,
             List<SentMessage> previous,
             TeamRoute team) {
+        return interpret(
+                userId,
+                messages,
+                images,
+                source,
+                room,
+                connectionId,
+                acceptsStepEdits,
+                acceptsRenames,
+                earlier,
+                previous,
+                team,
+                AskedTeams.none());
+    }
+
+    /**
+     * AI 대화에서 {@code @}으로 모임을 고른 요청까지 받는 해석. 새 일정은 고른 모임마다 제안 하나가 되고({@link AskedTeams}), 요청한
+     * 사람만 본다. 모임 연동의 방에서 온 요청({@code team})이면 고른 모임은 없다.
+     *
+     * @param asked AI 대화에서 고른 모임. 고르지 않았으면 {@link AskedTeams#none()}
+     */
+    public InterpretationAnswer interpret(
+            UUID userId,
+            List<SentMessage> messages,
+            List<InterpretationImage> images,
+            InterpretationSource source,
+            String room,
+            UUID connectionId,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames,
+            EarlierConversation earlier,
+            List<SentMessage> previous,
+            TeamRoute team,
+            AskedTeams asked) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
         // 같은 "지금"을 지시문과 대상 찾기가 함께 쓴다. 따로 읽으면 자정 근처에서 모델이 푼 "오늘"과
         // 서버가 재는 "오늘"이 하루 어긋난다.
@@ -423,7 +457,8 @@ public class ScheduleInterpretationService {
                 original.isEmpty() ? null : String.join("\n", original),
                 null,
                 earlier,
-                team);
+                team,
+                asked == null ? AskedTeams.none() : asked);
         if (interpreted.view() == null) {
             Proposed proposed = propose(proposing, reading, interpreted);
             return new InterpretationAnswer(proposed.proposals(), null, proposed.dismissals());
@@ -480,7 +515,8 @@ public class ScheduleInterpretationService {
                                 notes,
                                 scheduleId,
                                 EarlierConversation.none(),
-                                null),
+                                null,
+                                AskedTeams.none()),
                         reading,
                         parse(reading.json()))
                 .proposals();
@@ -506,7 +542,8 @@ public class ScheduleInterpretationService {
             String originalMessage,
             UUID fixedTarget,
             EarlierConversation earlier,
-            TeamRoute team) {}
+            TeamRoute team,
+            AskedTeams askedTeams) {}
 
     /**
      * 한 요청이 남긴 제안과 닫으라고 한 대기 카드. 둘 다 비면 {@link #propose}가 빈손으로 끝내므로 여기 오지 않는다(보기 곁의 빈 몫만
@@ -590,7 +627,10 @@ public class ScheduleInterpretationService {
         // 좁혀야 한다 — 실제로 그런 일이 있었다.
         InterpretationTrace trace = new InterpretationTrace(reading.promptVersion(), reading.model(), reading.json());
         // 한 건뿐이면 묶을 것이 없다. 묶음 id를 비워 두면 예전부터 쌓여 있던 한 건짜리 행과 모양이 같다.
-        UUID groupId = events.size() > 1 ? UuidV7.generate() : null;
+        // 모임을 여럿 골랐으면 새 일정 하나가 모임마다 제안 하나라 그것도 묶음이다.
+        boolean perTeam = request.askedTeams().available().size() > 1
+                && events.stream().anyMatch(aimed -> aimed.event().type() == ProposalType.CREATE);
+        UUID groupId = events.size() > 1 || perTeam ? UuidV7.generate() : null;
         // 근거는 묶음이 아니라 제안마다 붙인다. 한 건짜리 해석에는 묶음 id가 없어서 묶음에 걸 수가
         // 없고, 걸려면 실체 없는 부모 행을 하나 만들어야 한다. 이유는 ScheduleProposal에 적어 뒀다.
         List<UUID> sourceAssetIds =
@@ -690,120 +730,144 @@ public class ScheduleInterpretationService {
                 skipped = skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped;
                 continue;
             }
-            ProposalReview review =
-                    reviewOf(userId, origin, requestOrigin, type, reference, target, event, connectionId, team);
-            // **새 칸을 쓰는 제안은 자동으로 반영하지 않는다**(2026-09-24 결정). 분 이동·새 제목·종류·"최근 일정"·회차 범위는
-            // 운영에서 아직 재 보지 않은 칸이라 사용자가 한 번 보고 정한다. 이미 물을 까닭이 있으면 그대로 둔다.
-            if (!review.requiresConfirmation() && usesNewFields(type, draft, target)) {
-                review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
-            }
-            // 서버가 대상을 정해 둔 요청(분석)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다. 앞 턴 번호로 정한 대상도
-            // 아직 운영에서 재 보지 않은 길이라 보여 준다.
-            if (!review.requiresConfirmation()
-                    && (request.fixedTarget() != null || (reference != null && reference.isFixed()))) {
-                review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
-            }
-            // 변경이 정해진 대상에서 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복에 날짜 못 박기, 회차
-            // 겹침, 기념일에 시각 — 2026-09-29 결정) 자동으로 넣지 않고 묻는다. 물을 까닭이 없거나 자동화 설정의 일반 확인뿐일 때만이다 —
-            // 더 구체적인 까닭(신뢰도·대상 찾기)을 덮으면 카드가 왜 물었는지를 잃는다. 반복 대상은 늘 일반 확인이라 그것은 덮는다.
-            ChangeUnclearReason changeUnclear = null;
-            if (type == ProposalType.UPDATE
-                    && target.isResolved()
-                    && (!review.requiresConfirmation() || review.reason() == ProposalReviewReason.AUTOMATION_MODE)) {
-                changeUnclear = changeCheck
-                        .unclearOf(
-                                userId,
-                                draft,
-                                target.scheduleIds(),
-                                target.snapshots(),
-                                reference == null ? null : reference.occurrenceScope())
-                        .orElse(null);
-                if (changeUnclear != null) {
-                    review = ProposalReview.requiring(ProposalReviewReason.CHANGE_UNCLEAR);
-                }
-            }
-            // 새 일정은 그 성격의 종류가 꼭 하나일 때만 자동으로, 그 종류로 넣는다(apply). 없거나 여럿이면 묻는다 — 여럿일 때 이름·많이
-            // 쓴 것으로 짐작하지 않는다(2026-09-29 결정). 새 여정은 코스가 애매해도(날을 말하지 않음·기간 밖·잘림) 묻고, 둘 다면 코스
-            // 쪽 사유다. 이미 물을 까닭이 있으면 그대로 둔다 — 덮으면 카드가 왜 물었는지를 잃는다.
-            UUID soleCategory = null;
-            // 모임 제안은 여기 오지 않는다 — 언제나 확인이다(reviewOf).
-            if (!review.requiresConfirmation() && type == ProposalType.CREATE) {
-                soleCategory = soleCategories.soleFor(userId, draft.kind()).orElse(null);
-                if (draft.kind() == DraftCategoryKind.ITINERARY && courseUnclear) {
-                    review = ProposalReview.requiring(ProposalReviewReason.COURSE_UNCLEAR);
-                } else if (soleCategory == null) {
-                    review = ProposalReview.requiring(ProposalReviewReason.CATEGORY_UNCLEAR);
-                }
-            }
-            // 하위 작업의 사정(자리가 모자람, 일부를 못 찾음)은 자동화 설정보다 앞선다 — 사용자가 골라야
-            // 하거나 봐야 할 것이 있다. 대상을 못 정한 경우는 이미 그 사유로 묻고 있다.
-            if (steps.reviewReason() != null && target.isResolved()) {
-                review = ProposalReview.requiring(steps.reviewReason());
-            }
-            // **생성과 같은 뜻이다.** 한 입력에서 일정이 여섯 개 나오면 다섯 개까지만 제안이 되고
-            // 잘렸다고 표시되는데, 대상을 상한까지만 잡은 변경·취소도 사용자에게는 같은 사실이다 —
-            // 내민 것이 전부가 아니다.
-            boolean cutShort = truncated || target.isTruncated();
-            ScheduleProposal proposal = ScheduleProposal.pending(
-                    userId,
-                    groupId,
-                    type,
-                    // "내일 일정 전부 미뤄줘"처럼 한 마디가 여러 일정을 가리킬 수 있다. 그것은 애매한
-                    // 것이 아니라 정해진 것이라, 후보가 아니라 대상으로 들어온다.
-                    target.scheduleIds(),
-                    target.candidateIds(),
-                    review.reason(),
-                    event.confidence(),
-                    cutShort,
-                    originalMessage,
-                    sourceAssetIds,
-                    draft,
-                    trace,
-                    steps.additions(),
-                    steps.edits(),
-                    steps.room(),
-                    steps.movedToNote());
-            // 어떻게 찾았는지를 남긴다. 찾다가 고장 난 제안을 AI를 다시 부르지 않고 같은 조건으로 다시
-            // 찾으려면 조건과 출처가 제안에 있어야 한다. 생성에는 찾은 것이 없다.
-            if (type != ProposalType.CREATE && reference != null) {
-                proposal = proposal.withTargetSearch(target.searchOf(reference, requestOrigin));
-            }
-            if (changeUnclear != null) {
-                proposal = proposal.withTargetSearch(proposal.targetSearch().withChangeUnclear(changeUnclear));
-            }
-            if (team != null) {
-                proposal = proposal.forTeam(
-                        ProposalTeam.of(team.teamId(), team.providerKey(), team.roomId(), team.roomName()));
-            }
-            if (review.requiresConfirmation()) {
-                created.add(proposals.save(proposal));
+            List<TeamRoute> routes = routesFor(type, team, request.askedTeams());
+            if (routes.isEmpty()) {
+                // 모임을 골라 새 일정을 말했는데 만들 수 있는 모임이 없다. 개인 일정으로 바꿔 내지 않는다.
+                skipped = skipped == null ? InterpretationFailureReason.TEAM_UNAVAILABLE : skipped;
                 continue;
             }
-            ScheduleProposal accepted = proposal.accepted();
-            // 하위 작업을 건드리기 직전의 목록을 남긴다. 되돌리기의 재료다.
-            if (type.touchesSteps()) {
-                accepted = accepted.withStepsBefore(
-                        stepsLookup.stepsOf(userId, accepted.targetScheduleIds().getFirst()));
+            for (TeamRoute route : routes) {
+                ProposalReview review =
+                        reviewOf(userId, origin, requestOrigin, type, reference, target, event, connectionId, route);
+                // **새 칸을 쓰는 제안은 자동으로 반영하지 않는다**(2026-09-24 결정). 분 이동·새 제목·종류·"최근 일정"·회차 범위는
+                // 운영에서 아직 재 보지 않은 칸이라 사용자가 한 번 보고 정한다. 이미 물을 까닭이 있으면 그대로 둔다.
+                if (!review.requiresConfirmation() && usesNewFields(type, draft, target)) {
+                    review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+                }
+                // 서버가 대상을 정해 둔 요청(분석)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다. 앞 턴 번호로 정한 대상도
+                // 아직 운영에서 재 보지 않은 길이라 보여 준다.
+                if (!review.requiresConfirmation()
+                        && (request.fixedTarget() != null || (reference != null && reference.isFixed()))) {
+                    review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+                }
+                // 변경이 정해진 대상에서 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복에 날짜 못 박기, 회차
+                // 겹침, 기념일에 시각 — 2026-09-29 결정) 자동으로 넣지 않고 묻는다. 물을 까닭이 없거나 자동화 설정의 일반 확인뿐일 때만이다 —
+                // 더 구체적인 까닭(신뢰도·대상 찾기)을 덮으면 카드가 왜 물었는지를 잃는다. 반복 대상은 늘 일반 확인이라 그것은 덮는다.
+                ChangeUnclearReason changeUnclear = null;
+                if (type == ProposalType.UPDATE
+                        && target.isResolved()
+                        && (!review.requiresConfirmation()
+                                || review.reason() == ProposalReviewReason.AUTOMATION_MODE)) {
+                    changeUnclear = changeCheck
+                            .unclearOf(
+                                    userId,
+                                    draft,
+                                    target.scheduleIds(),
+                                    target.snapshots(),
+                                    reference == null ? null : reference.occurrenceScope())
+                            .orElse(null);
+                    if (changeUnclear != null) {
+                        review = ProposalReview.requiring(ProposalReviewReason.CHANGE_UNCLEAR);
+                    }
+                }
+                // 새 일정은 그 성격의 종류가 꼭 하나일 때만 자동으로, 그 종류로 넣는다(apply). 없거나 여럿이면 묻는다 — 여럿일 때 이름·많이
+                // 쓴 것으로 짐작하지 않는다(2026-09-29 결정). 새 여정은 코스가 애매해도(날을 말하지 않음·기간 밖·잘림) 묻고, 둘 다면 코스
+                // 쪽 사유다. 이미 물을 까닭이 있으면 그대로 둔다 — 덮으면 카드가 왜 물었는지를 잃는다.
+                UUID soleCategory = null;
+                // 모임 제안은 여기 오지 않는다 — 언제나 확인이다(reviewOf).
+                if (!review.requiresConfirmation() && type == ProposalType.CREATE) {
+                    soleCategory = soleCategories.soleFor(userId, draft.kind()).orElse(null);
+                    if (draft.kind() == DraftCategoryKind.ITINERARY && courseUnclear) {
+                        review = ProposalReview.requiring(ProposalReviewReason.COURSE_UNCLEAR);
+                    } else if (soleCategory == null) {
+                        review = ProposalReview.requiring(ProposalReviewReason.CATEGORY_UNCLEAR);
+                    }
+                }
+                // 하위 작업의 사정(자리가 모자람, 일부를 못 찾음)은 자동화 설정보다 앞선다 — 사용자가 골라야
+                // 하거나 봐야 할 것이 있다. 대상을 못 정한 경우는 이미 그 사유로 묻고 있다.
+                if (steps.reviewReason() != null && target.isResolved()) {
+                    review = ProposalReview.requiring(steps.reviewReason());
+                }
+                // **생성과 같은 뜻이다.** 한 입력에서 일정이 여섯 개 나오면 다섯 개까지만 제안이 되고
+                // 잘렸다고 표시되는데, 대상을 상한까지만 잡은 변경·취소도 사용자에게는 같은 사실이다 —
+                // 내민 것이 전부가 아니다.
+                boolean cutShort = truncated || target.isTruncated();
+                ScheduleProposal proposal = ScheduleProposal.pending(
+                        userId,
+                        groupId,
+                        type,
+                        // "내일 일정 전부 미뤄줘"처럼 한 마디가 여러 일정을 가리킬 수 있다. 그것은 애매한
+                        // 것이 아니라 정해진 것이라, 후보가 아니라 대상으로 들어온다.
+                        target.scheduleIds(),
+                        target.candidateIds(),
+                        review.reason(),
+                        event.confidence(),
+                        cutShort,
+                        originalMessage,
+                        sourceAssetIds,
+                        draft,
+                        trace,
+                        steps.additions(),
+                        steps.edits(),
+                        steps.room(),
+                        steps.movedToNote());
+                // 어떻게 찾았는지를 남긴다. 찾다가 고장 난 제안을 AI를 다시 부르지 않고 같은 조건으로 다시
+                // 찾으려면 조건과 출처가 제안에 있어야 한다. 생성에는 찾은 것이 없다.
+                if (type != ProposalType.CREATE && reference != null) {
+                    proposal = proposal.withTargetSearch(target.searchOf(reference, requestOrigin));
+                }
+                if (changeUnclear != null) {
+                    proposal = proposal.withTargetSearch(proposal.targetSearch().withChangeUnclear(changeUnclear));
+                }
+                if (route != null) {
+                    proposal = proposal.forTeam(
+                            route.asked()
+                                    ? ProposalTeam.asked(route.teamId())
+                                    : ProposalTeam.of(
+                                            route.teamId(), route.providerKey(), route.roomId(), route.roomName()));
+                }
+                if (review.requiresConfirmation()) {
+                    created.add(proposals.save(proposal));
+                    continue;
+                }
+                ScheduleProposal accepted = proposal.accepted();
+                // 하위 작업을 건드리기 직전의 목록을 남긴다. 되돌리기의 재료다.
+                if (type.touchesSteps()) {
+                    accepted = accepted.withStepsBefore(stepsLookup.stepsOf(
+                            userId, accepted.targetScheduleIds().getFirst()));
+                }
+                accepted = proposals.save(accepted);
+                // 지우기 직전의 사본. 지운 뒤에는 어디에도 없다. 반영이 끝난 뒤에 붙여 저장한다 — 먼저 저장하면 반영이
+                // 실패했을 때 지우지도 않은 일정을 "되돌릴 수 있다"고 말하게 된다.
+                List<CancelledSchedule> copies = type == ProposalType.CANCEL
+                        ? accepted.targetScheduleIds().stream()
+                                .map(targetId -> cancelledSchedules.copyOf(userId, targetId))
+                                .toList()
+                        : List.of();
+                apply(accepted, soleCategory);
+                if (!copies.isEmpty()) {
+                    accepted = proposals.save(accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow())));
+                }
+                created.add(accepted);
             }
-            accepted = proposals.save(accepted);
-            // 지우기 직전의 사본. 지운 뒤에는 어디에도 없다. 반영이 끝난 뒤에 붙여 저장한다 — 먼저 저장하면 반영이
-            // 실패했을 때 지우지도 않은 일정을 "되돌릴 수 있다"고 말하게 된다.
-            List<CancelledSchedule> copies = type == ProposalType.CANCEL
-                    ? accepted.targetScheduleIds().stream()
-                            .map(targetId -> cancelledSchedules.copyOf(userId, targetId))
-                            .toList()
-                    : List.of();
-            apply(accepted, soleCategory);
-            if (!copies.isEmpty()) {
-                accepted = proposals.save(accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow())));
-            }
-            created.add(accepted);
         }
         if (created.isEmpty() && dismissals.isEmpty()) {
             throw new NoScheduleFoundException(
                     skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped);
         }
         return new Proposed(List.copyOf(created), dismissals);
+    }
+
+    /**
+     * 한 건이 누구의 제안이 되는지. 모임 연동의 방이면 그 모임 하나, AI 대화에서 모임을 고른 새 일정이면 고른 모임마다 하나, 그 밖에는
+     * 개인 제안 하나({@code null})다. 모임을 골랐는데 만들 수 있는 모임이 없으면 비어 있다 — 그 새 일정은 빠진다. 변경·취소는 고른
+     * 모임과 상관없이 개인 제안이다(고른 일정을 따른다, 화면 Q4).
+     */
+    private static List<TeamRoute> routesFor(ProposalType type, TeamRoute room, AskedTeams asked) {
+        if (room != null || type != ProposalType.CREATE || !asked.asked()) {
+            return java.util.Collections.singletonList(room);
+        }
+        return asked.available().stream().map(TeamRoute::asked).toList();
     }
 
     /**

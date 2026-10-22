@@ -79,6 +79,9 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final ScheduleNotes scheduleNotes;
     /** 확인을 기다리는 목록에는 내가 멤버인 진행 중 모임의 제안도 함께 싣는다(2026-10-05). */
     private final TeamProposalDecisions teamProposals;
+
+    /** AI 대화에서 모임을 골라 요청한 제안의 모임 꼬리표. */
+    private final AskedTeamTags askedTeamTags;
     /** 고쳐서 반영 — 일정 수정({@code PATCH /v1/schedules/{id}})과 같은 길로 적는다. */
     private final VisibleTextGuard guard;
 
@@ -102,6 +105,8 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         // 추천도 목록 전체분을 한 번에 고른다. 종류 목록과 개수를 제안마다 다시 읽으면 화면 한 번에
         // 질의가 마흔 번 난다 — 근거 자산·후보·요청 상태와 같은 이유다.
         Map<UUID, UUID> recommended = categoryRecommender.byProposal(userId, found);
+        // AI 대화에서 모임을 골라 요청한 제안은 개인 목록에 있지만 모임 제안 카드로 그려야 한다.
+        Map<UUID, TeamTagResponse> askedTeams = askedTeamTags.of(userId, found);
         List<ScheduleProposalResponse> personal = found.stream()
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
@@ -109,7 +114,8 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                         targets.getOrDefault(proposal.id(), Targets.NONE),
                         requestStates.get(proposal.id()),
                         null,
-                        recommended.get(proposal.id())))
+                        recommended.get(proposal.id()),
+                        askedTeams.get(proposal.id())))
                 .toList();
         if (status != ProposalStatus.PENDING) {
             return personal;

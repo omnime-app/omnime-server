@@ -13,6 +13,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ProposalAlreadyHandledException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.course.AddCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopDraft;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
@@ -36,6 +38,9 @@ import lombok.RequiredArgsConstructor;
  * <p>누가 처리하면 목록이 기다리는 제안만 주므로 모두에게서 사라진다. 다른 멤버 화면은 다음에 불러올 때 빠진다.
  *
  * <p>잠금 순서는 제안 줄 → 새 일정 줄이다. 모임 일정 만들기는 새 줄만 쓰므로 다른 잠금과 겹치지 않는다.
+ *
+ * <p><b>AI 대화에서 모임을 골라 요청한 제안</b>({@code asked})도 같은 길로 받는다 — 앱은 같은 카드·같은 확인 시트를 쓴다. 다른 것은
+ * 요청한 사람만 처리한다는 것뿐이다(다른 멤버에게는 없는 제안이다).
  */
 @RequiredArgsConstructor
 public final class TeamProposalDecisions {
@@ -46,6 +51,8 @@ public final class TeamProposalDecisions {
     private final ProposalOriginLookup origins;
     private final TransactionTemplate transactionTemplate;
     private final Teams teamStore;
+    /** 여정이면 코스를 일정과 한 트랜잭션에 적는다 — 모임 일정 만들기({@code CreateTeamItinerary})와 같다. */
+    private final AddCourseStops addCourseStops;
 
     /** 내가 멤버인 진행 중인 모임의 꼬리표(id·이름·색). AI 탭 제안 목록이 모임 제안을 함께 싣는 데 쓴다. */
     public Map<UUID, TeamCard> activeTeamsOf(UUID userId) {
@@ -90,18 +97,24 @@ public final class TeamProposalDecisions {
     }
 
     /**
-     * "모임 일정으로" — 멤버가 고친 폼으로 모임 일정을 만들고 제안을 수락으로 적는다. 만든 사람은 누른 멤버다.
+     * "모임 일정으로" — 멤버가 고친 폼으로 모임 일정을 만들고 제안을 수락으로 적는다. 만든 사람은 누른 멤버다. 여정이면 코스도
+     * 함께 적는다(지금까지 버려졌다).
      *
      * @throws TeamUnavailableException 멤버가 아니다(404) · 진행 중인 모임이 아니다(410)
      * @throws ScheduleProposalNotFoundException 이 모임의 제안이 아니다(404)
      * @throws ProposalAlreadyHandledException 다른 멤버가 먼저 처리했다(409)
      */
-    public Schedule accept(UUID userId, UUID teamId, UUID proposalId, NewTeamSchedule input) {
+    public Schedule accept(
+            UUID userId, UUID teamId, UUID proposalId, NewTeamSchedule input, List<CourseStopDraft> courseStops) {
         requireActiveMember(userId, teamId);
         return transactionTemplate.execute(status -> {
-            ScheduleProposal proposal = lockPending(teamId, proposalId);
+            ScheduleProposal proposal = lockPending(userId, teamId, proposalId);
             Schedule schedule =
                     createTeamSchedule.createFromProposal(userId, teamId, input, proposal.id(), origins.of(proposal));
+            // 코스가 기간 밖이거나 여정이 아니면 일정도 제안 처리도 함께 되돌아간다.
+            if (!courseStops.isEmpty()) {
+                addCourseStops.add(userId, schedule.id(), courseStops);
+            }
             resolve(teamId, proposal, ProposalStatus.ACCEPTED, userId);
             return schedule;
         });
@@ -115,7 +128,7 @@ public final class TeamProposalDecisions {
     public void dismiss(UUID userId, UUID teamId, UUID proposalId) {
         requireActiveMember(userId, teamId);
         transactionTemplate.executeWithoutResult(status -> {
-            ScheduleProposal proposal = lockPending(teamId, proposalId);
+            ScheduleProposal proposal = lockPending(userId, teamId, proposalId);
             resolve(teamId, proposal, ProposalStatus.REJECTED, userId);
         });
     }
@@ -126,9 +139,11 @@ public final class TeamProposalDecisions {
         }
     }
 
-    private ScheduleProposal lockPending(UUID teamId, UUID proposalId) {
+    /** 모임의 함께 보는 제안, 아니면 이 사람이 이 모임을 골라 요청한 제안. */
+    private ScheduleProposal lockPending(UUID userId, UUID teamId, UUID proposalId) {
         ScheduleProposal proposal = proposals
                 .lockTeamProposal(proposalId, teamId)
+                .or(() -> proposals.lockAskedTeamProposal(proposalId, teamId, userId))
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
         if (proposal.status() != ProposalStatus.PENDING) {
             throw new ProposalAlreadyHandledException(proposalId);
@@ -137,7 +152,10 @@ public final class TeamProposalDecisions {
     }
 
     private void resolve(UUID teamId, ScheduleProposal proposal, ProposalStatus next, UUID userId) {
-        if (!proposals.resolveTeamProposal(proposal.id(), teamId, next, userId)) {
+        boolean resolved = proposal.team().asked()
+                ? proposals.resolveAskedTeamProposal(proposal.id(), teamId, userId, next)
+                : proposals.resolveTeamProposal(proposal.id(), teamId, next, userId);
+        if (!resolved) {
             throw new ProposalAlreadyHandledException(proposal.id());
         }
     }

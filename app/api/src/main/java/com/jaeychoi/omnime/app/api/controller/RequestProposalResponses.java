@@ -40,6 +40,7 @@ class RequestProposalResponses {
     private final ScheduleRepository schedules;
     private final ProposalRequestLookup requests;
     private final ProposalCategoryRecommender categoryRecommender;
+    private final AskedTeamTags askedTeamTags;
 
     /** 요청 id → 그 요청의 제안 응답. 준 요청은 모두 키로 있고, 한 요청 안의 차례는 준 차례 그대로다. */
     Map<UUID, List<ScheduleProposalResponse>> byRequest(UUID userId, Map<UUID, List<ScheduleProposal>> proposals) {
@@ -53,6 +54,7 @@ class RequestProposalResponses {
                         userId, all.stream().map(ScheduleProposal::id).toList());
         Map<UUID, ProposalRequestState> requestStates = requests.requestStatesByProposal(userId, all);
         Map<UUID, UUID> recommended = categoryRecommender.byProposal(userId, all);
+        Map<UUID, ScheduleProposalResponse.TeamTagResponse> teams = askedTeamTags.of(userId, all);
         return proposals.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, request -> request.getValue().stream()
                         .map(proposal -> ScheduleProposalResponse.from(
@@ -61,7 +63,8 @@ class RequestProposalResponses {
                                 targets.getOrDefault(proposal.id(), Targets.NONE),
                                 stateOf(request.getKey(), requestStates.get(proposal.id())),
                                 scheduleIds.get(proposal.id()),
-                                recommended.get(proposal.id())))
+                                recommended.get(proposal.id()),
+                                teams.get(proposal.id())))
                         .toList()));
     }
 

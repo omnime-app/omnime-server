@@ -88,6 +88,9 @@ class RunInterpretationJobTest {
     /** 종류 추천에 넘어간 제안들. 사건이 나가기 전에 적혀야 한다 — 그 차례도 함께 본다. */
     private final List<String> recommendedFor = new ArrayList<>();
 
+    /** AI 대화에서 고른 모임 중 만들 수 있는 것. 시험마다 바꾼다. */
+    private AvailableTeams availableTeams = AvailableTeams.NONE;
+
     private RecommendProposalCategories recommendations = (userId, proposals, automatic) -> {
         recommendedFor.add(proposals.size() + " proposals, events so far " + published.size());
     };
@@ -139,6 +142,56 @@ class RunInterpretationJobTest {
         runner(SCHEDULE_JSON).run(job.id());
 
         assertThat(recommendedFor).containsExactly("1 proposals, events so far 0");
+    }
+
+    /**
+     * AI 대화에서 고른 모임은 해석하는 지금 만들 수 있는 것만 넘긴다 — 그사이 나간 모임은 빠진다. 새 일정은 남은 모임의 요청한 모임
+     * 제안이 된다.
+     */
+    @Test
+    void passesOnlyThePickedTeamsThatAreStillAvailable() {
+        UUID running = UUID.randomUUID();
+        UUID left = UUID.randomUUID();
+        List<List<UUID>> askedFor = new ArrayList<>();
+        availableTeams = (userId, teamIds) -> {
+            askedFor.add(teamIds);
+            return teamIds.stream().filter(running::equals).toList();
+        };
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(
+                        null,
+                        "@러닝 @독서 내일 3시에 회의",
+                        List.of(),
+                        List.of(),
+                        NOW,
+                        null,
+                        List.of(MessageMention.team(running, 0, 3), MessageMention.team(left, 4, 3))),
+                true,
+                true));
+
+        runner(SCHEDULE_JSON).run(job.id());
+
+        assertThat(askedFor).containsExactly(List.of(running, left));
+        assertThat(savedProposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .singleElement()
+                .satisfies(proposal -> {
+                    assertThat(proposal.team().asked()).isTrue();
+                    assertThat(proposal.team().teamId()).isEqualTo(running);
+                });
+    }
+
+    /** 모임을 고르지 않은 요청은 모임을 묻지도 않는다. */
+    @Test
+    void doesNotAskForTeamsWhenNoneArePicked() {
+        availableTeams = (userId, teamIds) -> {
+            throw new AssertionError("고른 모임이 없는데 모임을 물었다");
+        };
+
+        runner(SCHEDULE_JSON).run(pendingJob("내일 3시에 회의").id());
+
+        assertThat(published).isNotEmpty();
     }
 
     /** 추천은 덤이다 — 부르다 실패해도 잡은 끝나고 사건도 나간다. */
@@ -1050,6 +1103,7 @@ class RunInterpretationJobTest {
                 rejectProposals,
                 roomContext,
                 (connectionId, externalRoomId) -> java.util.Optional.of("general"),
-                recommendations);
+                recommendations,
+                availableTeams);
     }
 }

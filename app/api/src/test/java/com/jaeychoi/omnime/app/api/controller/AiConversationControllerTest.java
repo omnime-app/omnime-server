@@ -450,7 +450,8 @@ class AiConversationControllerTest {
                 schedules,
                 requests,
                 new ProposalCategoryRecommender(
-                        new InMemoryRecommendedCategories(), new InMemoryScheduleCategoryRepository()));
+                        new InMemoryRecommendedCategories(), new InMemoryScheduleCategoryRepository()),
+                AskedTeamTags.NO_TEAMS);
         AiConversationController controller = new AiConversationController(
                 conversation,
                 proposalResponses,
