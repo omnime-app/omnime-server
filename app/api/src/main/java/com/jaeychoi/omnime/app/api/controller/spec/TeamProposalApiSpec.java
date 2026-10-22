@@ -30,7 +30,10 @@ public interface TeamProposalApiSpec {
             description = "멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다"
                     + "(participantsCanEdit도 같고 비우면 false)."
                     + " 만든 사람은 누른 멤버이고 일정에 출처(메신저·방)와 원본 제안이 남는다. 제안은 수락으로 바뀌어 모두에게서 사라진다."
-                    + " 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다.")
+                    + " 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다."
+                    + " 여정이면 courseStops도 일정과 한 번에 적는다(코스가 기간 밖이면 일정도 만들지 않는다)."
+                    + " AI 대화에서 이 모임을 골라 요청한 제안(개인 목록·대화에 team 꼬리표를 달고 나온다)도 같은 길이다 — 요청한 사람만 처리하고"
+                    + " 다른 멤버에게는 404다.")
     @ApiResponse(responseCode = "201", description = "만든 모임 일정")
     @ApiResponse(responseCode = "400", description = "모임 일정 칸이 규칙에 맞지 않는다")
     @ApiResponse(responseCode = "404", description = "보이지 않는 모임이거나(TEAM_NOT_FOUND) 이 모임의 제안이 아니다")
@@ -43,7 +46,8 @@ public interface TeamProposalApiSpec {
 
     @Operation(
             summary = "무시",
-            description = "멤버 누구나. 제안을 거절로 적어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED.")
+            description = "멤버 누구나. 제안을 거절로 적어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED."
+                    + " AI 대화에서 이 모임을 골라 요청한 제안은 요청한 사람만 무시한다.")
     @ApiResponse(responseCode = "204", description = "무시함")
     @ApiResponse(responseCode = "404", description = "보이지 않는 모임이거나(TEAM_NOT_FOUND) 이 모임의 제안이 아니다")
     @ApiResponse(responseCode = "409", description = "이미 처리됐다. code=PROPOSAL_ALREADY_HANDLED")

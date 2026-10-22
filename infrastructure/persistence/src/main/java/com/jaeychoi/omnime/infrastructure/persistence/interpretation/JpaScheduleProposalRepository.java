@@ -250,6 +250,17 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         return proposals.resolveTeamProposal(id, teamId, next.name(), resolvedBy) == 1;
     }
 
+    @Override
+    public Optional<ScheduleProposal> lockAskedTeamProposal(UUID id, UUID teamId, UUID userId) {
+        return proposals.lockByIdAndAskedTeamId(id, teamId, userId).map(entity -> withLinks(List.of(entity))
+                .getFirst());
+    }
+
+    @Override
+    public boolean resolveAskedTeamProposal(UUID id, UUID teamId, UUID userId, ProposalStatus next) {
+        return proposals.resolveAskedTeamProposal(id, teamId, userId, next.name()) == 1;
+    }
+
     private List<ScheduleProposal> withLinks(List<ScheduleProposalEntity> found) {
         List<UUID> ids = found.stream().map(ScheduleProposalEntity::id).toList();
         Map<UUID, List<UUID>> assetIds = assetIdsOf(ids);

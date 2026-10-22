@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeams;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
@@ -71,6 +72,8 @@ public class RunInterpretationJob {
     private final RoomNameLookup roomNames;
     /** 새 일정 제안마다 사용자 종류를 한 번 골라 적어 둔다. 사건을 내기 전에 — 앱이 카드를 그릴 때 이미 적혀 있게. */
     private final RecommendProposalCategories categoryRecommendations;
+    /** AI 대화에서 고른 모임 중 지금 모임 일정을 만들 수 있는 것. */
+    private final AvailableTeams availableTeams;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -175,7 +178,25 @@ public class RunInterpretationJob {
                 job.acceptsRenames(),
                 earlier,
                 previousOf(room),
-                teamOf(job, room));
+                teamOf(job, room),
+                askedTeamsOf(job));
+    }
+
+    /**
+     * AI 대화에서 {@code @}으로 고른 모임, 해석하는 지금 모임 일정을 만들 수 있는 것만. 고른 말은 제 묶음이라(묶이지 않는다) 잡의 고른
+     * 모임이 곧 그 말의 고른 모임이다.
+     */
+    private AskedTeams askedTeamsOf(InterpretationJob job) {
+        List<UUID> picked = job.messages().stream()
+                .flatMap(message -> message.mentions().stream())
+                .filter(mention -> mention.kind() == MessageMention.Kind.TEAM)
+                .map(MessageMention::id)
+                .distinct()
+                .toList();
+        if (picked.isEmpty()) {
+            return AskedTeams.none();
+        }
+        return new AskedTeams(availableTeams.of(job.userId(), picked), true);
     }
 
     /**

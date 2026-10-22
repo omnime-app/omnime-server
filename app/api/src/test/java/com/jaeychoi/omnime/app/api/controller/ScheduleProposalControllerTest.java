@@ -304,7 +304,9 @@ class ScheduleProposalControllerTest {
                     com.jaeychoi.omnime.domain.schedule.team.TeamDirectory.NONE,
                     null,
                     null,
-                    new com.jaeychoi.omnime.domain.team.InMemoryTeams()),
+                    new com.jaeychoi.omnime.domain.team.InMemoryTeams(),
+                    null),
+            AskedTeamTags.NO_TEAMS,
             // 고쳐서 반영 — 일정 수정과 같은 길.
             TestGuards.allowing(),
             new com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess(members),

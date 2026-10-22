@@ -17,6 +17,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -128,6 +129,63 @@ class ScheduleInterpretationTeamTest {
         assertThat(proposal.ofTeam()).isFalse();
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
         assertThat(personalCreated).hasSize(1);
+    }
+
+    /**
+     * AI 대화에서 모임 둘을 골라 새 일정을 말하면 모임마다 제안 하나다 — 같은 묶음, 요청한 사람만 보는 모임 제안(개인 목록에 있고 모임의
+     * "AI가 찾은 일정"에는 없다), 저절로 만들지 않는다.
+     */
+    @Test
+    void aNewScheduleBecomesOneAskedProposalPerPickedTeam() {
+        UUID running = UUID.randomUUID();
+        UUID reading = UUID.randomUUID();
+
+        List<ScheduleProposal> found = asked(
+                        service(automatic(), event("CREATE", 0.95)), new AskedTeams(List.of(running, reading), true))
+                .proposals();
+
+        assertThat(found).hasSize(2);
+        assertThat(found).extracting(proposal -> proposal.team().teamId()).containsExactly(running, reading);
+        assertThat(found).allSatisfy(proposal -> {
+            assertThat(proposal.team().asked()).isTrue();
+            assertThat(proposal.team().providerKey()).isNull();
+            assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+            assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        });
+        assertThat(found.get(0).groupId()).isNotNull().isEqualTo(found.get(1).groupId());
+        assertThat(proposals.findByUserIdAndStatus(CONNECTOR_ID, ProposalStatus.PENDING))
+                .as("대화에서 나온 카드라 요청한 사람의 목록에 있다")
+                .hasSize(2);
+        assertThat(proposals.findPendingByTeamIds(List.of(running, reading)))
+                .as("다른 멤버의 \"AI가 찾은 일정\"에는 오르지 않는다")
+                .isEmpty();
+        assertThat(personalCreated).isEmpty();
+        assertThat(askedCategories).isEmpty();
+    }
+
+    /** 모임을 골랐는데 만들 수 있는 모임이 하나도 없으면 새 일정을 개인 일정으로 바꿔 내지 않는다. */
+    @Test
+    void aNewScheduleForTeamsThatAreGoneIsDropped() {
+        assertThatThrownBy(() -> asked(service(automatic(), event("CREATE", 0.95)), new AskedTeams(List.of(), true)))
+                .isInstanceOfSatisfying(NoScheduleFoundException.class, nothing -> assertThat(nothing.reason())
+                        .isEqualTo(InterpretationFailureReason.TEAM_UNAVAILABLE));
+        assertThat(personalCreated).isEmpty();
+    }
+
+    private InterpretationAnswer asked(ScheduleInterpretationService service, AskedTeams teams) {
+        return service.interpret(
+                CONNECTOR_ID,
+                List.of(new SentMessage("@러닝 크루 @독서 모임 내일 9시 회의", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                true,
+                true,
+                EarlierConversation.none(),
+                List.of(),
+                null,
+                teams);
     }
 
     private InterpretationAnswer interpret(ScheduleInterpretationService service, TeamRoute team) {

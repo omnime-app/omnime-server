@@ -200,6 +200,62 @@ class TeamIntegrationE2ETest {
     }
 
     /**
+     * AI 대화에서 @으로 모임을 골라 새 일정을 말하면 그 모임 일정이 될 제안이 생긴다 — 요청한 멤버의 대화·목록에 모임 꼬리표를 달고
+     * 나오고, 다른 멤버의 "AI가 찾은 일정"에는 없다. 받아들이는 길은 모임 제안과 같고 요청한 사람만 처리한다. 개인 수락 경로로는 개인
+     * 일정이 되지 않는다.
+     */
+    @Test
+    void aTeamPickedInTheChatBecomesTheRequestersOwnTeamProposal() throws Exception {
+        String text = "@Omnime 프로젝트팀 목요일 3시에 회의";
+        ResponseEntity<String> sent = post(
+                member,
+                "/v1/schedule-interpretations",
+                "{\"text\":\"" + text + "\",\"mentions\":[{\"kind\":\"TEAM\",\"id\":\"" + team
+                        + "\",\"start\":0,\"length\":13}]}");
+        assertThat(sent.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        UUID jobId = UUID.fromString(json.readTree(sent.getBody()).get("jobId").asText());
+
+        runInterpretationJob.run(jobId);
+
+        UUID proposalId = jdbc.queryForObject(
+                "SELECT interpretation_id FROM interpretation_jobs WHERE id = ?", UUID.class, jobId);
+        assertThat(jdbc.queryForMap(
+                        "SELECT user_id, team_id, asked_team_id, status FROM interpretations WHERE id = ?", proposalId))
+                .containsEntry("user_id", member)
+                .containsEntry("team_id", null)
+                .containsEntry("asked_team_id", UUID.fromString(team))
+                .containsEntry("status", "PENDING");
+        assertThat(json.readTree(get(member, "/v1/schedule-proposals").getBody()))
+                .as("요청한 멤버의 목록에 모임 꼬리표와 함께")
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.at("/team/id").asText()).isEqualTo(team);
+                    assertThat(row.at("/team/name").asText()).isEqualTo("Omnime 프로젝트팀");
+                    assertThat(row.get("source").isNull()).isTrue();
+                });
+        assertThat(get(owner, "/v1/teams/" + team + "/proposals").getBody())
+                .as("다른 멤버의 \"AI가 찾은 일정\"에는 없다")
+                .isEqualTo("[]");
+        assertThat(post(member, "/v1/schedule-proposals/" + proposalId + "/accept", "{}")
+                        .getStatusCode())
+                .as("개인 경로로는 개인 일정이 되지 않는다")
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        List<HttpStatus> byOwner = acceptAtOnce(proposalId, owner);
+        assertThat(byOwner).as("요청한 사람만 처리한다").containsExactly(HttpStatus.NOT_FOUND);
+        List<HttpStatus> byMember = acceptAtOnce(proposalId, member);
+
+        assertThat(byMember).containsExactly(HttpStatus.CREATED);
+        assertThat(jdbc.queryForMap(
+                        "SELECT user_id FROM schedules WHERE interpretation_id = ? AND team_id = ?::uuid",
+                        proposalId,
+                        team))
+                .containsEntry("user_id", member);
+        assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, proposalId))
+                .isEqualTo("ACCEPTED");
+    }
+
+    /**
      * 모임 연동은 모임 일정을 저절로 만들지 않는다(2026-10-05 사용자 결정). 연동한 모임장의 개인 자동화가 "모두 자동"이고 AI 확신이
      * 0.95여도 찾은 일정은 대기 제안으로 올라오고 멤버에게 알림이 간다. 반영 방식을 바꾸던 길은 없다.
      */

@@ -6704,7 +6704,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -6713,7 +6713,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -6734,7 +6734,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -6768,7 +6768,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -7036,7 +7036,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 200 (다시 접수됨):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -7045,7 +7045,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -7054,7 +7054,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 409 (아직 끝나지 않은 요청):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8319,6 +8319,10 @@ PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
 두 번 고르면 400이다. 고른 것이 지금도 있는지·내가
 볼 수 있는지는 여기서 보지 않는다. 고른 말은 기다리는 묶음에 붙지 않고 제 묶음이 된다(묶음마다 한도 한 칸).
 대화·보관함의 messages[].mentions로 그대로 돌려준다.
+고른 일정은 변경·취소의 대상으로 못 박힌다(다른 일정을 찾아 대신하지 않는다 — 없으면 notFoundReason PICKED_GONE,
+막혔으면 blockedMatch). 고른 모임이 있으면 새 일정은 모임마다 모임 제안 하나가 된다(team 꼬리표, 요청한 사람만 본다,
+받아들이기는 POST /v1/teams/{teamId}/proposals/{id}/accept). 고른 모임 중 지금 모임 일정을 만들 수 있는 것이 없으면
+새 일정은 개인 일정이 되지 않고 빠진다 — 남는 것이 없으면 failureReason TEAM_UNAVAILABLE.
 
 요청 본문:
 ```json
@@ -8349,7 +8353,7 @@ PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
 응답 202 (해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8358,7 +8362,7 @@ PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
 응답 400 (텍스트·이미지·메모가 모두 비어 있거나, 메모를 요금제의 메모 수보다 많이 골랐거나, 이름표가 글 밖을 가리키거나 겹치거나 같은 것을 두 번·한 종류를 5개 넘게 골랐음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8367,7 +8371,7 @@ PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
 응답 402 (글자 수 초과(INTERPRETATION_TEXT_LIMIT) 또는 이번 달 한도를 다 써서 보관함에 붙잡음(MONTHLY_INTERPRETATION_LIMIT)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8376,7 +8380,7 @@ PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
 응답 409 (고른 메모 중 하나라도 메모장에 없음(MEMO_ALREADY_SENT). 아무것도 빼지 않았다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8440,7 +8444,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 202 (다시 큐에 실렸다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8449,7 +8453,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 402 (이번 달 한도가 남아 있지 않다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8458,7 +8462,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 404 (그런 보류 요청이 없다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -12099,7 +12103,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 202 (맡겼다. notesReadLength가 있으면 메모 앞부분만 읽었다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -12109,7 +12113,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 402 (이번 달 AI 일정 변환을 다 썼다 — 요청은 보관함에 붙잡아 두었다 (code MONTHLY_INTERPRETATION_LIMIT)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -12119,7 +12123,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 403 (고칠 수 없는 자리 — 보기만(`SCHEDULE_VIEW_ONLY`)·체크만(`SCHEDULE_CHECK_ONLY`) 가능하거나, 외부 캘린더에서 가져온 일정(`SCHEDULE_READ_ONLY`)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -12129,7 +12133,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 404 (볼 수 없는 일정이거나 존재하지 않음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -12139,7 +12143,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 409 (이 일정을 이미 분석하고 있다 (code ANALYSIS_IN_PROGRESS). 한도를 쓰지 않았다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -16716,7 +16720,7 @@ AI가 찾은 일정
 모임 일정으로
 인증: 필요 (Bearer)
 
-멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다(participantsCanEdit도 같고 비우면 false). 만든 사람은 누른 멤버이고 일정에 출처(메신저·방)와 원본 제안이 남는다. 제안은 수락으로 바뀌어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다.
+멤버가 채워진 폼을 고쳐 저장한다. 몸통과 응답은 모임 일정 만들기(POST /v1/teams/{teamId}/schedules)와 같다(participantsCanEdit도 같고 비우면 false). 만든 사람은 누른 멤버이고 일정에 출처(메신저·방)와 원본 제안이 남는다. 제안은 수락으로 바뀌어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. 모임 일정을 만들 수 없으면(끝나는 날 뒤 등) 제안은 그대로 남는다. 여정이면 courseStops도 일정과 한 번에 적는다(코스가 기간 밖이면 일정도 만들지 않는다). AI 대화에서 이 모임을 골라 요청한 제안(개인 목록·대화에 team 꼬리표를 달고 나온다)도 같은 길이다 — 요청한 사람만 처리하고 다른 멤버에게는 404다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -17013,7 +17017,7 @@ AI가 찾은 일정
 무시
 인증: 필요 (Bearer)
 
-멤버 누구나. 제안을 거절로 적어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED.
+멤버 누구나. 제안을 거절로 적어 모두에게서 사라진다. 다른 멤버가 먼저 처리했으면 409 PROPOSAL_ALREADY_HANDLED. AI 대화에서 이 모임을 골라 요청한 제안은 요청한 사람만 무시한다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)

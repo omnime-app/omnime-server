@@ -79,6 +79,7 @@ class RunAnalysisJobTest {
                 null,
                 null,
                 RoomNameLookup.NONE,
-                RecommendProposalCategories.NONE);
+                RecommendProposalCategories.NONE,
+                AvailableTeams.NONE);
     }
 }

@@ -115,4 +115,13 @@ public interface ScheduleProposalRepository {
 
     /** 잠근 모임 제안을 처리한 상태로 적는다. 아직 기다리는 중이었을 때만 바꾸고 바꿨는지를 돌려준다. */
     boolean resolveTeamProposal(UUID id, UUID teamId, ProposalStatus next, UUID resolvedBy);
+
+    /**
+     * AI 대화에서 이 모임을 골라 <b>이 사람이 요청한</b> 제안 하나를 잠그고 읽는다({@link ProposalTeam#asked}). 요청한 사람만 처리한다 —
+     * 다른 멤버에게는 없는 제안이다. 부르는 쪽 트랜잭션 안에서만 쓴다.
+     */
+    Optional<ScheduleProposal> lockAskedTeamProposal(UUID id, UUID teamId, UUID userId);
+
+    /** 잠근 요청한 모임 제안을 처리한 상태로 적는다. 아직 기다리는 중이었을 때만 바꾸고 바꿨는지를 돌려준다. */
+    boolean resolveAskedTeamProposal(UUID id, UUID teamId, UUID userId, ProposalStatus next);
 }

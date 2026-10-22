@@ -160,4 +160,25 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             @Param("teamId") UUID teamId,
             @Param("next") String next,
             @Param("resolvedBy") UUID resolvedBy);
+
+    /** AI 대화에서 이 모임을 골라 이 사람이 요청한 제안 하나를 잠근다. 같은 카드를 두 기기에서 누르면 뒤의 것이 여기서 기다린다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM ScheduleProposalEntity p WHERE p.id = :id AND p.askedTeamId = :teamId AND p.userId = :userId")
+    Optional<ScheduleProposalEntity> lockByIdAndAskedTeamId(
+            @Param("id") UUID id, @Param("teamId") UUID teamId, @Param("userId") UUID userId);
+
+    /** 기다리는 요청한 모임 제안만 처리한 상태로 옮긴다. 처리한 사람은 요청한 사람이다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE ScheduleProposalEntity p
+               SET p.status = :next, p.resolvedBy = :userId
+             WHERE p.id = :id AND p.askedTeamId = :teamId AND p.userId = :userId AND p.status = 'PENDING'
+            """)
+    int resolveAskedTeamProposal(
+            @Param("id") UUID id,
+            @Param("teamId") UUID teamId,
+            @Param("userId") UUID userId,
+            @Param("next") String next);
 }

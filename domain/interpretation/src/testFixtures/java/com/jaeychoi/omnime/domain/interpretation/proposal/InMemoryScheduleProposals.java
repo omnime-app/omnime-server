@@ -145,7 +145,8 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
     @Override
     public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
         return Optional.ofNullable(stored.get(id))
-                .filter(proposal -> proposal.userId().equals(userId) && !proposal.ofTeam());
+                .filter(proposal ->
+                        proposal.userId().equals(userId) && !proposal.team().shared());
     }
 
     /** 실제 어댑터처럼 묶음으로 넓힌다. 묶음이 없는 제안은 자기 자신만 돌아온다. */
@@ -153,7 +154,9 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
     public List<ScheduleProposal> findGroupMembers(UUID userId, Collection<UUID> ids) {
         List<ScheduleProposal> seeds = ids.stream()
                 .map(stored::get)
-                .filter(proposal -> proposal != null && proposal.userId().equals(userId) && !proposal.ofTeam())
+                .filter(proposal -> proposal != null
+                        && proposal.userId().equals(userId)
+                        && !proposal.team().shared())
                 .toList();
         List<UUID> groupIds = seeds.stream()
                 .map(ScheduleProposal::groupId)
@@ -163,8 +166,9 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
         Map<UUID, ScheduleProposal> unique = new LinkedHashMap<>();
         seeds.forEach(proposal -> unique.put(proposal.id(), proposal));
         stored.values().stream()
-                .filter(proposal ->
-                        proposal.userId().equals(userId) && !proposal.ofTeam() && groupIds.contains(proposal.groupId()))
+                .filter(proposal -> proposal.userId().equals(userId)
+                        && !proposal.team().shared()
+                        && groupIds.contains(proposal.groupId()))
                 .forEach(proposal -> unique.put(proposal.id(), proposal));
         return List.copyOf(unique.values());
     }
@@ -188,7 +192,7 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
         List<ScheduleProposal> found = new ArrayList<>(stored.values());
         return found.stream()
                 .filter(proposal ->
-                        proposal.userId().equals(userId) && !proposal.ofTeam() && proposal.status() == status)
+                        proposal.userId().equals(userId) && !proposal.team().shared() && proposal.status() == status)
                 .sorted(Comparator.comparing(ScheduleProposal::id).reversed())
                 .toList();
     }
@@ -198,7 +202,7 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
     @Override
     public List<ScheduleProposal> findPendingByTeamIds(Collection<UUID> teamIds) {
         return stored.values().stream()
-                .filter(proposal -> proposal.ofTeam()
+                .filter(proposal -> proposal.team().shared()
                         && teamIds.contains(proposal.team().teamId())
                         && proposal.status() == ProposalStatus.PENDING)
                 .sorted(Comparator.comparing(ScheduleProposal::id).reversed())
@@ -208,14 +212,14 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
     @Override
     public List<ScheduleProposal> findTeamGroupMembers(UUID teamId, UUID proposalId) {
         ScheduleProposal seed = stored.get(proposalId);
-        if (seed == null || !seed.ofTeam() || !seed.team().teamId().equals(teamId)) {
+        if (seed == null || !seed.team().shared() || !seed.team().teamId().equals(teamId)) {
             return List.of();
         }
         if (seed.groupId() == null) {
             return List.of(seed);
         }
         return stored.values().stream()
-                .filter(proposal -> proposal.ofTeam()
+                .filter(proposal -> proposal.team().shared()
                         && proposal.team().teamId().equals(teamId)
                         && seed.groupId().equals(proposal.groupId()))
                 .toList();
@@ -225,14 +229,14 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
     public synchronized Optional<ScheduleProposal> lockTeamProposal(UUID id, UUID teamId) {
         return Optional.ofNullable(stored.get(id))
                 .filter(proposal ->
-                        proposal.ofTeam() && proposal.team().teamId().equals(teamId));
+                        proposal.team().shared() && proposal.team().teamId().equals(teamId));
     }
 
     @Override
     public synchronized boolean resolveTeamProposal(UUID id, UUID teamId, ProposalStatus next, UUID resolvedBy) {
         ScheduleProposal proposal = stored.get(id);
         if (proposal == null
-                || !proposal.ofTeam()
+                || !proposal.team().shared()
                 || !proposal.team().teamId().equals(teamId)
                 || proposal.status() != ProposalStatus.PENDING) {
             return false;
@@ -242,5 +246,29 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
                 withStatus(proposal, next, proposal.correctedById())
                         .forTeam(proposal.team().resolvedBy(resolvedBy)));
         return true;
+    }
+
+    @Override
+    public synchronized Optional<ScheduleProposal> lockAskedTeamProposal(UUID id, UUID teamId, UUID userId) {
+        return Optional.ofNullable(stored.get(id)).filter(proposal -> asked(proposal, teamId, userId));
+    }
+
+    @Override
+    public synchronized boolean resolveAskedTeamProposal(UUID id, UUID teamId, UUID userId, ProposalStatus next) {
+        ScheduleProposal proposal = stored.get(id);
+        if (proposal == null || !asked(proposal, teamId, userId) || proposal.status() != ProposalStatus.PENDING) {
+            return false;
+        }
+        stored.put(
+                id,
+                withStatus(proposal, next, proposal.correctedById())
+                        .forTeam(proposal.team().resolvedBy(userId)));
+        return true;
+    }
+
+    private static boolean asked(ScheduleProposal proposal, UUID teamId, UUID userId) {
+        return proposal.team().asked()
+                && proposal.team().teamId().equals(teamId)
+                && proposal.userId().equals(userId);
     }
 }
