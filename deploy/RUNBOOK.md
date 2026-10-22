@@ -601,10 +601,13 @@ terraform -chdir=terraform/envs/shared apply -var project_id="$PROJECT"
 terraform -chdir=terraform/envs/prod apply -var project_id="$PROJECT"   # 메타데이터만 바뀐다. 재부팅 없음
 
 # ② 터널 파일만 먼저 올리고 기동 스크립트를 다시 돌린다
-gcloud compute scp --recurse deploy/nginx/wireguard omnime-prod-nginx:/srv/deploy/nginx/ \
+#    /srv/deploy는 배포 계정 것이라 사람 계정으로는 바로 못 쓴다. /tmp에 올려 sudo로 옮긴다
+gcloud compute scp --recurse deploy/nginx/wireguard omnime-prod-nginx:/tmp/ \
   --zone "$ZONE" --tunnel-through-iap
-gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap \
-  --command 'sudo systemctl restart google-startup-scripts && sudo systemctl status omnime-wireguard --no-pager'
+gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap --command '
+  sudo install -d /srv/deploy/nginx/wireguard
+  sudo install -m 644 /tmp/wireguard/* /srv/deploy/nginx/wireguard/ && rm -rf /tmp/wireguard
+  sudo systemctl restart google-startup-scripts && sudo systemctl is-active omnime-wireguard'
 
 # ③ 기기를 등록하고(14-2) 터널을 켠 채 콘솔을 한 번 연다. 접근 로그에 10.8.0.x가 찍히면 된다
 gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap \
