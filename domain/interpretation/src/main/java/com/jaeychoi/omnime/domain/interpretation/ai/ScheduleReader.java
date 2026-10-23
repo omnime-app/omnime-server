@@ -37,7 +37,14 @@ public interface ScheduleReader {
             boolean automatic,
             String earlier,
             List<Message> previous,
-            List<Integer> picked) {
+            List<Integer> picked,
+            /**
+             * AI 대화에서 {@code @}으로 고른 모임의 멤버 이름(나 빼고, 여럿을 골랐으면 합친 것). 비어 있지 않으면 새 일정에 모임 조각을
+             * 붙이고 REFERENCE에 이 이름들을 한 줄로 준다 — "민수랑"의 "민수"가 사람인지 곳인지 가리게. 이름을 멤버에 맞추는 것은 서버다.
+             */
+            List<String> teamMembers,
+            /** 새 일정에 모임 조각을 붙인다 — AI 대화에서 만들 수 있는 모임을 하나 이상 골랐다. */
+            boolean forTeam) {
 
         public Input {
             messages = messages == null ? List.of() : List.copyOf(messages);
@@ -45,6 +52,20 @@ public interface ScheduleReader {
             imageUrls = imageUrls == null ? List.of() : List.copyOf(imageUrls);
             earlier = earlier == null ? "" : earlier;
             picked = picked == null ? List.of() : List.copyOf(picked);
+            teamMembers = teamMembers == null ? List.of() : List.copyOf(teamMembers);
+        }
+
+        public Input(
+                UUID userId,
+                ZonedDateTime now,
+                List<Message> messages,
+                String hint,
+                List<URI> imageUrls,
+                boolean automatic,
+                String earlier,
+                List<Message> previous,
+                List<Integer> picked) {
+            this(userId, now, messages, hint, imageUrls, automatic, earlier, previous, picked, List.of(), false);
         }
 
         /** 고른 일정이 없는 입력. */

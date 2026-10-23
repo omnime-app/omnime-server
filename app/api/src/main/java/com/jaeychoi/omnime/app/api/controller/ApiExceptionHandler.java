@@ -98,6 +98,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.CourseEditsNothingToApplyException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.InviteAnswerMissingException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ProposalAlreadyHandledException;
@@ -722,6 +723,13 @@ public class ApiExceptionHandler {
      * 고치려던 하위 작업이 지금 목록에 하나도 없다. 제안이 기다리는 동안 사용자가 그 줄을 지웠거나 이름을
      * 바꿨다. 409가 여럿이라 코드로 가른다 — 앱은 "그 하위 작업이 이미 없어요"를 띄운다.
      */
+    /** 참여 답 카드를 받아들이는데 무엇으로 답할지 없다 — 앱이 [참여]·[불참] 중 누른 것을 싣지 않았고 AI도 확신하지 못했다. */
+    @ExceptionHandler(InviteAnswerMissingException.class)
+    ResponseEntity<ErrorResponse> handleInviteAnswerMissing(
+            InviteAnswerMissingException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "INVITE_ANSWER_MISSING");
+    }
+
     @ExceptionHandler(StepEditsNothingToApplyException.class)
     ResponseEntity<ErrorResponse> handleStepEditsNothingToApply(
             StepEditsNothingToApplyException e, HttpServletRequest request) {

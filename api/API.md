@@ -6919,6 +6919,10 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -6987,10 +6991,11 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -7021,6 +7026,10 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -7089,10 +7098,11 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -8619,6 +8629,10 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -8687,10 +8701,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -8714,6 +8729,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 {
   "categoryId": "string(uuid)",
   "checkStale": "boolean",
+  "inviteAnswer": "string",
   "occurrenceDates": {},
   "occurrenceScope": "THIS | ALL",
   "reminderMinutesBefore": [
@@ -9575,6 +9591,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -9678,10 +9704,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -9727,6 +9754,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -9830,10 +9867,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -9879,6 +9917,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -9982,10 +10030,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -10054,6 +10103,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -10157,10 +10216,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -10206,6 +10266,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -10309,10 +10379,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -10358,6 +10429,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -10461,10 +10542,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -16798,6 +16880,10 @@ AI가 찾은 일정
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -16866,10 +16952,11 @@ AI가 찾은 일정
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -16900,6 +16987,10 @@ AI가 찾은 일정
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -16968,10 +17059,11 @@ AI가 찾은 일정
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [

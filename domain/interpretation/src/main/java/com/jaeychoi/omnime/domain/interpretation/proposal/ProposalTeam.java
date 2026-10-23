@@ -18,15 +18,28 @@ import java.util.UUID;
  * @param teamId 모임. 비어 있으면 개인 제안이다
  * @param roomId 제공자 안의 방 id — 모임 일정의 출처와 같은 방 재공지 판정이 이 값으로 맞댄다(이름은 바뀐다)
  * @param asked AI 대화에서 모임을 골라 요청했다 — 요청한 사람({@code userId})만 본다
+ * @param settings AI 대화에서 고른 모임이면 말에서 읽은 모임 설정(함께할 멤버·신청·참여자 편집·유형). 모임 연동 제안과 이 칸이 생기기 전의
+ *     제안에는 비어 있다 — 그때 카드는 예전처럼 확인 시트를 연다
  */
 public record ProposalTeam(
-        UUID teamId, String providerKey, String roomId, String roomName, UUID resolvedBy, boolean asked) {
+        UUID teamId,
+        String providerKey,
+        String roomId,
+        String roomName,
+        UUID resolvedBy,
+        boolean asked,
+        AskedTeamSettings settings) {
 
-    private static final ProposalTeam NONE = new ProposalTeam(null, null, null, null, null, false);
+    private static final ProposalTeam NONE = new ProposalTeam(null, null, null, null, null, false, null);
 
     /** 모임 연동에서 나온, 멤버 모두가 함께 보는 제안. */
     public ProposalTeam(UUID teamId, String providerKey, String roomId, String roomName, UUID resolvedBy) {
-        this(teamId, providerKey, roomId, roomName, resolvedBy, false);
+        this(teamId, providerKey, roomId, roomName, resolvedBy, false, null);
+    }
+
+    public ProposalTeam(
+            UUID teamId, String providerKey, String roomId, String roomName, UUID resolvedBy, boolean asked) {
+        this(teamId, providerKey, roomId, roomName, resolvedBy, asked, null);
     }
 
     public static ProposalTeam none() {
@@ -39,7 +52,12 @@ public record ProposalTeam(
 
     /** AI 대화에서 이 모임을 골라 요청한 제안. 요청한 사람만 본다. */
     public static ProposalTeam asked(UUID teamId) {
-        return new ProposalTeam(teamId, null, null, null, null, true);
+        return asked(teamId, null);
+    }
+
+    /** 말에서 읽은 모임 설정과 함께. */
+    public static ProposalTeam asked(UUID teamId, AskedTeamSettings settings) {
+        return new ProposalTeam(teamId, null, null, null, null, true, settings);
     }
 
     public boolean present() {
@@ -52,6 +70,6 @@ public record ProposalTeam(
     }
 
     public ProposalTeam resolvedBy(UUID userId) {
-        return new ProposalTeam(teamId, providerKey, roomId, roomName, userId, asked);
+        return new ProposalTeam(teamId, providerKey, roomId, roomName, userId, asked, settings);
     }
 }

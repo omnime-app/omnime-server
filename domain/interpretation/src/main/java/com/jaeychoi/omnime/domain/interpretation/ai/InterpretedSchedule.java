@@ -76,6 +76,9 @@ record InterpretedSchedule(
                     && stepChanges.changesAnything();
                 // 여행 이름 없이 곳만 말해도 된다("초당 순두부 빼줘") — 그 곳을 가진 여정을 서버가 찾는다(D10).
             case EDIT_COURSE -> courseChanges != null && courseChanges.changesAnything();
+                // 참여 답은 모델의 글이 아니라 따로 묻는 판단(Jev)이 만든다. 글로 이 조치를 말해도 받지 않는다 — 글 한 줄이 남의 요청에 답하게
+                // 두지 않는다.
+            case ANSWER_INVITE -> false;
         };
     }
 
@@ -205,7 +208,7 @@ record InterpretedSchedule(
     }
 
     private static final InterpretedNewSchedule EMPTY_SCHEDULE = new InterpretedNewSchedule(
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     /** 생성이 함께 말한 하위 작업. 생성이 아니면 비어 있다. */
     List<String> newScheduleSteps() {

@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -41,6 +42,7 @@ class RequestProposalResponses {
     private final ProposalRequestLookup requests;
     private final ProposalCategoryRecommender categoryRecommender;
     private final AskedTeamTags askedTeamTags;
+    private final InviteCards inviteCards;
 
     /** 요청 id → 그 요청의 제안 응답. 준 요청은 모두 키로 있고, 한 요청 안의 차례는 준 차례 그대로다. */
     Map<UUID, List<ScheduleProposalResponse>> byRequest(UUID userId, Map<UUID, List<ScheduleProposal>> proposals) {
@@ -55,8 +57,12 @@ class RequestProposalResponses {
         Map<UUID, ProposalRequestState> requestStates = requests.requestStatesByProposal(userId, all);
         Map<UUID, UUID> recommended = categoryRecommender.byProposal(userId, all);
         Map<UUID, ScheduleProposalResponse.TeamTagResponse> teams = askedTeamTags.of(userId, all);
+        Set<UUID> recalled = new java.util.HashSet<>(askedTeamTags.recalled(userId, all));
+        recalled.addAll(inviteCards.recalled(userId, all));
+        Map<UUID, List<ScheduleProposalResponse.InviteRefResponse>> invites = inviteCards.of(userId, all);
         return proposals.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, request -> request.getValue().stream()
+                        .filter(proposal -> !recalled.contains(proposal.id()))
                         .map(proposal -> ScheduleProposalResponse.from(
                                 proposal,
                                 sourceAssets.getOrDefault(proposal.id(), List.of()),
@@ -64,7 +70,8 @@ class RequestProposalResponses {
                                 stateOf(request.getKey(), requestStates.get(proposal.id())),
                                 scheduleIds.get(proposal.id()),
                                 recommended.get(proposal.id()),
-                                teams.get(proposal.id())))
+                                teams.get(proposal.id()),
+                                invites.get(proposal.id())))
                         .toList()));
     }
 

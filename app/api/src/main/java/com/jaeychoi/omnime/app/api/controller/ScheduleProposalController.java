@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -82,6 +83,8 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
 
     /** AI 대화에서 모임을 골라 요청한 제안의 모임 꼬리표. */
     private final AskedTeamTags askedTeamTags;
+
+    private final InviteCards inviteCards;
     /** 고쳐서 반영 — 일정 수정({@code PATCH /v1/schedules/{id}})과 같은 길로 적는다. */
     private final VisibleTextGuard guard;
 
@@ -107,7 +110,12 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         Map<UUID, UUID> recommended = categoryRecommender.byProposal(userId, found);
         // AI 대화에서 모임을 골라 요청한 제안은 개인 목록에 있지만 모임 제안 카드로 그려야 한다.
         Map<UUID, TeamTagResponse> askedTeams = askedTeamTags.of(userId, found);
+        Set<UUID> recalled = new java.util.HashSet<>(askedTeamTags.recalled(userId, found));
+        recalled.addAll(inviteCards.recalled(userId, found));
+        // 참여 답 카드가 가리키는 참여 요청(제목·때·모임).
+        Map<UUID, List<ScheduleProposalResponse.InviteRefResponse>> invites = inviteCards.of(userId, found);
         List<ScheduleProposalResponse> personal = found.stream()
+                .filter(proposal -> !recalled.contains(proposal.id()))
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
                         sourceAssets.getOrDefault(proposal.id(), List.of()),
@@ -115,7 +123,8 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                         requestStates.get(proposal.id()),
                         null,
                         recommended.get(proposal.id()),
-                        askedTeams.get(proposal.id())))
+                        askedTeams.get(proposal.id()),
+                        invites.get(proposal.id())))
                 .toList();
         if (status != ProposalStatus.PENDING) {
             return personal;
@@ -179,7 +188,9 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                 targetCandidates.targetsByProposal(userId, one).getOrDefault(proposal.id(), Targets.NONE),
                 requests.requestStatesByProposal(userId, one).get(proposal.id()),
                 null,
-                categoryRecommender.byProposal(userId, one).get(proposal.id()));
+                categoryRecommender.byProposal(userId, one).get(proposal.id()),
+                askedTeamTags.of(userId, one).get(proposal.id()),
+                inviteCards.of(userId, one).get(proposal.id()));
     }
 
     @Override
@@ -318,7 +329,13 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
              * 값은 {@code YYYY-MM-DD}다. 서버가 고정한 날짜와 다르면 409 {@code OCCURRENCE_MISMATCH}(제안은 대기 그대로).
              * 보내지 않으면 서버가 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음 회차로 정한다.
              */
-            Map<UUID, LocalDate> occurrenceDates) {
+            Map<UUID, LocalDate> occurrenceDates,
+            /**
+             * 참여 답 카드에서 누른 답 — {@code JOIN}(참여)·{@code DECLINE}(불참). 카드가 미리 고른 답({@code inviteAnswer})과 달라도
+             * 된다. 다른 카드에는 쓰지 않는다. 비어 있으면 미리 고른 답이고, 그것도 없거나 두 값이 아니면 400
+             * {@code INVITE_ANSWER_MISSING}(제안은 대기 그대로).
+             */
+            String inviteAnswer) {
 
         /** 복수 필드가 있으면 그것, 없으면 단수 필드 하나, 둘 다 없으면 고르지 않은 것이다. */
         private List<UUID> chosenTargets() {
@@ -352,6 +369,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                         request.stepTitles(),
                         Boolean.TRUE.equals(request.checkStale()),
                         request.occurrenceScope(),
-                        request.occurrenceDates());
+                        request.occurrenceDates(),
+                        request.inviteAnswer());
     }
 }

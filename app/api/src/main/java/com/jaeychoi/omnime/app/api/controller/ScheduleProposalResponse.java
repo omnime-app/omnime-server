@@ -277,10 +277,56 @@ public record ScheduleProposalResponse(
          */
         TeamTagResponse team,
         /** 모임 제안의 출처 — 메신저와 방 이름(카드의 "Slack · general"). 개인 제안은 비어 있다. */
-        ProposalSourceResponse source) {
+        ProposalSourceResponse source,
+        /**
+         * 참여 답 카드({@code type = ANSWER_INVITE}, "토요일 러닝 갈게")가 읽은 답 — {@code JOIN}·{@code DECLINE}. 비어 있으면 AI가
+         * 확신하지 못했다(두 버튼을 다 둔다). 받아들이기는 개인 수락과 같은 주소에 누른 답({@code inviteAnswer})을 싣는다.
+         */
+        String inviteAnswer,
+        /**
+         * 참여 답 카드가 가리키는 참여 요청 — 정해졌으면 하나, 어느 것인지 정하지 못했으면 고를 후보 여럿(고른 것을
+         * {@code targetScheduleIds}로 싣는다). 이 카드에는 {@code proposedSchedule}이 없다 — 옛 앱은 모르는 종류를 새 일정으로 읽어
+         * 초안이 있으면 만들기 카드로 그린다. 다른 카드에는 비어 있다.
+         */
+        List<InviteRefResponse> invites) {
 
-    /** 모임 꼬리표. */
-    public record TeamTagResponse(UUID id, String name, String color) {}
+    /**
+     * 참여 요청 하나 — 카드에 보일 제목·때와 모임. 처리한 카드는 그때 본 제목·때이고 모임은 비어 있을 수 있다.
+     */
+    public record InviteRefResponse(
+            UUID scheduleId, String title, OffsetDateTime startAt, boolean allDay, TeamTagResponse team) {}
+
+    /**
+     * @param settings AI 대화에서 고른 모임에 만들 일정의 설정(말에서 읽고 서버가 멤버에 맞춘 것). 모임 연동 제안·설정이 생기기 전의
+     *     제안에는 없다 — 그때 앱은 확인 시트를 연다
+     */
+    public record TeamTagResponse(UUID id, String name, String color, AskedTeamSettingsResponse settings) {
+
+        public TeamTagResponse(UUID id, String name, String color) {
+            this(id, name, color, null);
+        }
+    }
+
+    /**
+     * 카드가 그대로 보여 주고 [보내기]가 그대로 보내는 모임 설정. 본문은 받아들이기({@code POST /v1/teams/{teamId}/proposals/{id}/accept})의
+     * {@code categoryType}·{@code audience}·{@code targetUserIds}·{@code applyOpen}·{@code participantsCanEdit}로 옮기면 된다.
+     *
+     * @param audience {@code ALL} 모든 멤버 · {@code SELECTED} 고른 멤버({@code members})
+     * @param members 고른 멤버와 지금 별명. 모든 멤버면 비어 있다
+     * @param unmatchedNames 모임 멤버에 맞추지 못한 이름(말한 그대로). 있으면 {@code sendable}이 거짓 — [수정하기]에서 고른다
+     * @param sendable 카드에서 [보내기]로 그대로 보낼 수 있다
+     */
+    public record AskedTeamSettingsResponse(
+            String categoryType,
+            String audience,
+            List<MemberRef> members,
+            List<String> unmatchedNames,
+            boolean applyOpen,
+            boolean participantsCanEdit,
+            boolean sendable) {}
+
+    /** 이름은 지금 별명. 그사이 탈퇴해 이름을 모르면 빈 글이다. */
+    public record MemberRef(UUID id, String name) {}
 
     /** 모임 제안이 어느 메신저의 어느 방에서 왔는지. 방 이름은 못 찾았으면 비어 있다. */
     public record ProposalSourceResponse(String providerKey, String roomName) {}
@@ -472,7 +518,21 @@ public record ScheduleProposalResponse(
             UUID scheduleId,
             UUID recommendedCategoryId,
             TeamTagResponse team) {
+        return from(proposal, sourceAssets, targets, request, scheduleId, recommendedCategoryId, team, null);
+    }
+
+    /** @param invites 참여 답 카드가 가리키는 참여 요청({@link InviteCards}). 다른 카드에는 비어 있다 */
+    static ScheduleProposalResponse from(
+            ScheduleProposal proposal,
+            List<Asset> sourceAssets,
+            Targets targets,
+            ProposalRequestState request,
+            UUID scheduleId,
+            UUID recommendedCategoryId,
+            TeamTagResponse team,
+            List<InviteRefResponse> invites) {
         Targets found = targets == null ? Targets.NONE : targets;
+        boolean answering = proposal.type() == ProposalType.ANSWER_INVITE;
         UserCorrection.Split said = UserCorrection.split(proposal.originalMessage());
         // 해석이 옛 앱 요청에서 새 칸을 이미 뺀다. 여기서 한 번 더 가리는 것은 그 약속이 어디서 새더라도 옛 앱에
         // "바뀌는 것 없음" 카드가 가지 않게 하려는 것이다. 요청을 찾지 못한 제안도 옛 앱 것으로 본다.
@@ -528,13 +588,17 @@ public record ScheduleProposalResponse(
                 proposal.stepRoom(),
                 proposal.stepsMovedToNote(),
                 CourseEditsResponse.from(proposal.courseEdits()),
-                ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule(), newFields),
+                answering
+                        ? null
+                        : ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule(), newFields),
                 proposal.ofTeam() ? team : null,
                 // AI 대화에서 고른 모임의 제안에는 메신저 출처가 없다.
                 proposal.team().shared()
                         ? new ProposalSourceResponse(
                                 proposal.team().providerKey(), proposal.team().roomName())
-                        : null);
+                        : null,
+                answering ? proposal.inviteAnswer() : null,
+                answering ? (invites == null ? List.of() : invites) : null);
     }
 
     /**

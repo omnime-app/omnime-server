@@ -1,0 +1,1 @@
+A user typed this to their calendar assistant. They have open invitations to group events, listed in the state. Is the message a reply saying they will or will not attend one or more of those events? Examples of yes: "토요일 러닝 갈게", "못 가", "역시 갈게", "이번 주 거 다 갈게", "송년회 참석". Answer no when they create, change, cancel or ask about an event, or only chat.
