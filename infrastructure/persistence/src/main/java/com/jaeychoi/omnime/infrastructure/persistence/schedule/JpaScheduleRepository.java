@@ -166,6 +166,38 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     /**
+     * 일정 행과 알림 행을 각각 JDBC 묶음 하나로 넣는다({@link ScheduleBatchInserts}). 부르는 쪽의 트랜잭션이 있으면 그 안이다 —
+     * 수정 기록의 "만들었다"가 같은 트랜잭션에 들어간다.
+     *
+     * <p>의미 벡터는 커밋 뒤에 <b>한 번에</b> 알린다. 한 건씩 알리면 듣는 쪽이 일정마다 모델을 따로 돌린다.
+     */
+    @Override
+    public List<Schedule> insertAll(List<Schedule> batch) {
+        if (batch.isEmpty()) {
+            return List.of();
+        }
+        return transactionTemplate.execute(status -> {
+            List<ScheduleEntity> entities =
+                    batch.stream().map(ScheduleEntity::from).toList();
+            schedules.persistAll(entities);
+            schedules.insertReminders(batch.stream()
+                    .flatMap(schedule -> Set.copyOf(schedule.reminderMinutesBeforeList()).stream()
+                            .map(minutesBefore -> new ScheduleBatchInserts.ReminderRow(
+                                    UuidV7.generate(), schedule.id(), minutesBefore)))
+                    .toList());
+            batch.stream()
+                    .collect(Collectors.groupingBy(
+                            Schedule::userId, Collectors.mapping(Schedule::id, Collectors.toList())))
+                    .forEach((userId, ids) -> afterCommit.run(() -> textChanges.changedAll(userId, ids)));
+            List<Schedule> saved = new ArrayList<>(batch.size());
+            for (int i = 0; i < batch.size(); i++) {
+                saved.add(entities.get(i).toDomain(batch.get(i).reminderMinutesBeforeList()));
+            }
+            return saved;
+        });
+    }
+
+    /**
      * 읽기·적용·저장을 한 트랜잭션에서 한다. 여기서 읽은 엔티티는 <b>관리 중</b>이므로, 도메인이
      * 계산한 값을 그 인스턴스에 얹으면 Hibernate가 만드는 UPDATE에 {@code WHERE version = ?}가 함께
      * 붙는다. 그 사이 남이 같은 행을 고쳤으면 0행이 되고 낙관적 잠금 실패가 올라온다 — 조용히
@@ -252,6 +284,22 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .findByUserIdAndExternalCalendarProviderAndExternalCalendarEventId(
                         userId, link.provider(), link.eventId())
                 .map(this::toDomainWithReminders);
+    }
+
+    @Override
+    public List<Schedule> findAllByExternalCalendar(UUID userId, Collection<ExternalCalendarLink> links) {
+        List<ExternalCalendarLink> present =
+                links.stream().filter(ExternalCalendarLink::isPresent).toList();
+        if (present.isEmpty()) {
+            return List.of();
+        }
+        List<ScheduleEntity> found = schedules.findByUserIdAndExternalCalendarEventIdIn(
+                userId, present.stream().map(ExternalCalendarLink::eventId).collect(Collectors.toSet()));
+        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(found);
+        return found.stream()
+                .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
+                .filter(schedule -> present.stream().anyMatch(link -> link.sameEventAs(schedule.externalCalendar())))
+                .toList();
     }
 
     @Override

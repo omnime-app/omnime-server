@@ -1,10 +1,15 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -113,6 +118,103 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
                     (int) doomed.stream().filter(Paired::shared).count(),
                     unpaired,
                     paired.stream().map(Paired::id).toList());
+        });
+    }
+
+    /**
+     * 읽기 둘(내 개인 일정, 그 이벤트들을 지금 가진 일정)과 묶음 UPDATE 하나. 버전은 견주지 않고 올리기만 한다 — 짝 칸만 적는 문장이라
+     * 그 사이 다른 칸을 고친 수정을 덮지 않는다. 같은 짝이면 바꾸지 않는 것도 문장이 한다({@code IS DISTINCT FROM}).
+     */
+    @Override
+    public List<PairWrite> pairOwned(UUID userId, List<PairRequest> pairs) {
+        List<PairRequest> present =
+                pairs.stream().filter(pair -> pair.link().isPresent()).toList();
+        if (present.isEmpty()) {
+            return pairs.stream().map(pair -> PairWrite.NOT_OWNED).toList();
+        }
+        return transactions.execute(status -> {
+            // 내 일정마다 모임 일정인지. 모임 일정은 여기서 적지 않지만 그 짝도 내 행에 적혀 같은 유니크 인덱스에 걸린다.
+            Map<UUID, Boolean> mine = new HashMap<>();
+            jdbc.query(
+                    """
+                    SELECT id, team_id IS NOT NULL AS team FROM schedules
+                     WHERE user_id = :userId AND id IN (:ids)
+                    """,
+                    new MapSqlParameterSource()
+                            .addValue("userId", userId)
+                            .addValue(
+                                    "ids",
+                                    present.stream()
+                                            .map(PairRequest::scheduleId)
+                                            .collect(Collectors.toSet())),
+                    rs -> {
+                        mine.put(rs.getObject("id", UUID.class), rs.getBoolean("team"));
+                    });
+            Map<List<String>, UUID> holders = new HashMap<>();
+            jdbc.query(
+                    """
+                    SELECT id, external_calendar_provider, external_calendar_event_id FROM schedules
+                     WHERE user_id = :userId AND external_calendar_event_id IN (:eventIds)
+                    """,
+                    new MapSqlParameterSource()
+                            .addValue("userId", userId)
+                            .addValue(
+                                    "eventIds",
+                                    present.stream()
+                                            .map(pair -> pair.link().eventId())
+                                            .collect(Collectors.toSet())),
+                    rs -> {
+                        holders.put(
+                                List.of(
+                                        rs.getString("external_calendar_provider"),
+                                        rs.getString("external_calendar_event_id")),
+                                rs.getObject("id", UUID.class));
+                    });
+
+            List<PairWrite> written = new ArrayList<>(pairs.size());
+            Map<UUID, MapSqlParameterSource> updates = new LinkedHashMap<>();
+            for (PairRequest pair : pairs) {
+                Boolean team = pair.link().isPresent() ? mine.get(pair.scheduleId()) : null;
+                if (team == null) {
+                    written.add(PairWrite.NOT_OWNED);
+                    continue;
+                }
+                List<String> event = List.of(pair.link().provider(), pair.link().eventId());
+                UUID holder = holders.putIfAbsent(event, pair.scheduleId());
+                if (holder != null && !holder.equals(pair.scheduleId())) {
+                    written.add(PairWrite.TAKEN);
+                    continue;
+                }
+                if (team) {
+                    // 한 건 수정으로 간다. 짝은 위에서 잡아 두었다 — 뒤 항목이 같은 짝을 가져가 그 수정이 부딪히지 않게.
+                    written.add(PairWrite.NOT_OWNED);
+                    continue;
+                }
+                updates.put(
+                        pair.scheduleId(),
+                        new MapSqlParameterSource()
+                                .addValue("userId", userId)
+                                .addValue("id", pair.scheduleId())
+                                .addValue("provider", pair.link().provider())
+                                .addValue("eventId", pair.link().eventId()));
+                written.add(PairWrite.PAIRED);
+            }
+            if (!updates.isEmpty()) {
+                jdbc.batchUpdate(
+                        """
+                        UPDATE schedules
+                           SET external_calendar_provider = :provider,
+                               external_calendar_event_id = :eventId,
+                               version = version + 1,
+                               updated_at = NOW()
+                         WHERE id = :id
+                           AND user_id = :userId
+                           AND (external_calendar_provider IS DISTINCT FROM :provider
+                                OR external_calendar_event_id IS DISTINCT FROM :eventId)
+                        """,
+                        updates.values().toArray(MapSqlParameterSource[]::new));
+            }
+            return written;
         });
     }
 

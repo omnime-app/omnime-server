@@ -10,8 +10,10 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -25,10 +27,12 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
@@ -44,10 +48,13 @@ import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.usecase.PairExternalCalendars;
+import com.jaeychoi.omnime.domain.schedule.usecase.SaveNewSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.User;
@@ -70,19 +77,31 @@ class ScheduleBatchControllerTest {
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final ResolveScheduleAccess access = new ResolveScheduleAccess(members);
 
+    private final UpdateSharedSchedule updateSharedSchedule = new UpdateSharedSchedule(
+            access,
+            schedules,
+            new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
+            members,
+            CLOCK);
+    private final CreateSchedules createSchedules = new CreateSchedules(
+            schedules,
+            InMemoryScheduleCategoryOwnership.allowingAll(),
+            ItineraryCategories.NONE,
+            new SaveNewSchedules(schedules, RecordScheduleEdit.none()));
+    /** 묶어 적기는 저장소 시험({@code JdbcExternalCalendarPairsTest})이 본다. 여기서는 모두 한 건 수정으로 간다. */
+    private final PairExternalCalendars pairExternalCalendars =
+            new PairExternalCalendars(new NoOwnedPairs(), updateSharedSchedule);
+
     private final ScheduleController controller = new ScheduleController(
             new CreateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
+            createSchedules,
+            pairExternalCalendars,
             null,
             null,
             null,
             access,
             new ViewSchedule(access, schedules, members, new InMemoryShareLinks(schedules, members), CLOCK),
-            new UpdateSharedSchedule(
-                    access,
-                    schedules,
-                    new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
-                    members,
-                    CLOCK),
+            updateSharedSchedule,
             null,
             null,
             null,
@@ -203,6 +222,27 @@ class ScheduleBatchControllerTest {
                 .isFalse();
     }
 
+    /** 형식이 틀린 짝은 그 항목만 거절한다 — 만들기 묶음과 같다. 하나 때문에 200개가 다시 와야 하지 않게. */
+    @Test
+    void rejectsOnlyTheMalformedPair() throws Exception {
+        Schedule mine = schedules.save(Schedule.create(FREE.id(), meeting(null)));
+
+        as(FREE).perform(post("/v1/schedules/external-calendar-pairs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pairs\": [%s, %s]}"
+                                .formatted(pair(UUID.randomUUID(), ""), pair(mine.id(), "ext-1"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results[0].rejection").value("invalid fields: externalCalendarEventId"))
+                .andExpect(jsonPath("$.results[1].rejection").doesNotExist());
+
+        assertThat(schedules
+                        .findById(mine.id())
+                        .orElseThrow()
+                        .externalCalendar()
+                        .eventId())
+                .isEqualTo("ext-1");
+    }
+
     private Schedule onlyScheduleOf(User user) {
         List<Schedule> found = schedules.saved().stream()
                 .filter(schedule -> schedule.userId().equals(user.id()))
@@ -245,5 +285,23 @@ class ScheduleBatchControllerTest {
         OffsetDateTime startAt = OffsetDateTime.parse("2026-09-28T15:00:00+09:00");
         return new NewSchedule(
                 "주간 회의", description, startAt, startAt.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+    }
+
+    private static final class NoOwnedPairs implements ExternalCalendarPairs {
+
+        @Override
+        public List<Pair> page(UUID userId, String provider, Optional<UUID> after, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public Release release(UUID userId, String provider, Collection<UUID> importedScheduleIds) {
+            return new Release(0, 0, 0, List.of());
+        }
+
+        @Override
+        public List<PairWrite> pairOwned(UUID userId, List<PairRequest> pairs) {
+            return pairs.stream().map(pair -> PairWrite.NOT_OWNED).toList();
+        }
     }
 }

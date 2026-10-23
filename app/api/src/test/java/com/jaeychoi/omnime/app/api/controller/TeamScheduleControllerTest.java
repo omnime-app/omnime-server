@@ -219,6 +219,8 @@ class TeamScheduleControllerTest {
 
     private final ScheduleController scheduleController = new ScheduleController(
             null,
+            null,
+            null,
             new ListSchedules(visible, CLOCK),
             new ListSchedulesInRange(visible),
             new SearchSchedules(visible, CLOCK),

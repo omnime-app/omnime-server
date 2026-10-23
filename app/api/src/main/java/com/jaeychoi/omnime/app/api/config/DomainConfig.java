@@ -454,6 +454,7 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.RemindTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ViewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
@@ -461,6 +462,8 @@ import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
+import com.jaeychoi.omnime.domain.schedule.usecase.PairExternalCalendars;
+import com.jaeychoi.omnime.domain.schedule.usecase.SaveNewSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
@@ -1964,6 +1967,27 @@ public class DomainConfig {
             ItineraryCategories itineraries,
             RecordScheduleEdit recordScheduleEdit) {
         return new CreateSchedule(schedules, categories, itineraries, recordScheduleEdit);
+    }
+
+    /** 캘린더 동기화의 묶음 만들기. 확인은 트랜잭션 밖, 쓰기는 {@link SaveNewSchedules}의 트랜잭션 하나. */
+    @Bean
+    CreateSchedules createSchedules(
+            ScheduleRepository schedules,
+            ScheduleCategoryOwnership categories,
+            ItineraryCategories itineraries,
+            SaveNewSchedules saveNewSchedules) {
+        return new CreateSchedules(schedules, categories, itineraries, saveNewSchedules);
+    }
+
+    @Bean
+    SaveNewSchedules saveNewSchedules(ScheduleRepository schedules, RecordScheduleEdit recordScheduleEdit) {
+        return new SaveNewSchedules(schedules, recordScheduleEdit);
+    }
+
+    @Bean
+    PairExternalCalendars pairExternalCalendars(
+            ExternalCalendarPairs pairs, UpdateSharedSchedule updateSharedSchedule) {
+        return new PairExternalCalendars(pairs, updateSharedSchedule);
     }
 
     /**

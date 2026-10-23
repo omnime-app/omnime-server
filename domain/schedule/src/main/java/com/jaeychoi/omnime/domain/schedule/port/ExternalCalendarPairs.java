@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
+
 /**
  * 한 외부 캘린더 제공자와 짝지어진 이 사용자의 일정들. 캘린더 동기화를 끌 때 쓴다 — 무엇을 지우고 무엇의 짝만 풀지 세고,
  * 실제로 그렇게 한다.
@@ -33,6 +35,33 @@ public interface ExternalCalendarPairs {
      * 푼다 — 한 건 삭제({@code DeleteSchedule})가 막는 일정이다.
      */
     Release release(UUID userId, String provider, Collection<UUID> importedScheduleIds);
+
+    /**
+     * 내 개인 일정들에 짝을 한 트랜잭션에서 묶어 적는다(동기화가 내보낸 일정). 한 건 수정으로 짝만 적는 것과 결과가 같다 — 방향
+     * ({@code imported})은 그대로 두고, {@code version}과 고친 때를 올리며, 이미 같은 짝이면 아무것도 바꾸지 않는다.
+     *
+     * <p><b>내가 주인이고 모임 일정이 아닌 것만 적는다.</b> 모임 일정과 함께하는 일정은 접근 판단(숨김·끝난 모임·역할)이 따로 있어
+     * {@link PairWrite#NOT_OWNED}로 돌려준다 — 부르는 쪽이 한 건 수정으로 보낸다. 다만 내가 주인인 모임 일정의 짝도 내 행에 적혀
+     * 아래 거르기를 똑같이 받는다: 남이 가진 짝이면 {@link PairWrite#TAKEN}, 아니면 그 짝을 잡아 두고 한 건 수정으로 보낸다.
+     *
+     * <p>다른 일정이 이미 가진 짝과 한 묶음에서 앞 항목이 먼저 차지한 짝은 적지 않는다({@link PairWrite#TAKEN}) — 유니크 인덱스에
+     * 걸려 묶음 전체가 되돌아가지 않게 쓰기 전에 거른다. 일정이 놓은 옛 짝도 이 묶음 안에서는 남이 가져가지 못한다. 같은 일정이 두 번
+     * 오면 차례대로 적은 것과 같게 뒤의 것이 남는다.
+     *
+     * @return 보낸 순서대로 하나씩
+     */
+    List<PairWrite> pairOwned(UUID userId, List<PairRequest> pairs);
+
+    /** 적을 짝 하나. */
+    record PairRequest(UUID scheduleId, ExternalCalendarLink link) {}
+
+    enum PairWrite {
+        PAIRED,
+        /** 여기서 적지 않았다 — 부르는 쪽이 한 건 수정으로 보낸다. */
+        NOT_OWNED,
+        /** 다른 일정이 이미 가진 짝이다. */
+        TAKEN
+    }
 
     /**
      * 짝 하나.

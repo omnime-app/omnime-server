@@ -24,6 +24,11 @@ public interface ScheduleEditHistory {
 
     void append(ScheduleEditEntry entry);
 
+    /** 여러 줄을 한 번에(묶음 저장의 "만들었다"). 기본 구현은 한 줄씩 남긴다. */
+    default void appendAll(List<ScheduleEditEntry> entries) {
+        entries.forEach(this::append);
+    }
+
     /**
      * 새것부터 {@code limit}줄. 차례는 시각 → id(같은 시각이면) 거꾸로다.
      *
