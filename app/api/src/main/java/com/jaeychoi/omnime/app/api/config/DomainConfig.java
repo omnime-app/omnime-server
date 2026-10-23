@@ -82,6 +82,13 @@ import com.jaeychoi.omnime.domain.admin.notice.EditNotice;
 import com.jaeychoi.omnime.domain.admin.notice.GetAdminNotice;
 import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
 import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
+import com.jaeychoi.omnime.domain.admin.notice.image.AttachNoticeImages;
+import com.jaeychoi.omnime.domain.admin.notice.image.CleanUpNoticeImages;
+import com.jaeychoi.omnime.domain.admin.notice.image.CompleteNoticeImageUpload;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageReferences;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageRepository;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageStorage;
+import com.jaeychoi.omnime.domain.admin.notice.image.RequestNoticeImageUpload;
 import com.jaeychoi.omnime.domain.admin.prompt.ActivateAiPrompt;
 import com.jaeychoi.omnime.domain.admin.prompt.AiPromptCatalog;
 import com.jaeychoi.omnime.domain.admin.prompt.ListAiPrompts;
@@ -337,6 +344,8 @@ import com.jaeychoi.omnime.domain.moderation.word.BannedWords;
 import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
+import com.jaeychoi.omnime.domain.notice.NoticeBodyReader;
+import com.jaeychoi.omnime.domain.notice.NoticeImageSizes;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.notification.ActiveUserChecker;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
@@ -1840,8 +1849,8 @@ public class DomainConfig {
     }
 
     @Bean
-    GetNotice getNotice(NoticeRepository notices) {
-        return new GetNotice(notices, Clock.systemUTC());
+    GetNotice getNotice(NoticeRepository notices, NoticeImageSizes imageSizes, NoticeBodyReader bodyReader) {
+        return new GetNotice(notices, imageSizes, bodyReader, Clock.systemUTC());
     }
 
     @Bean
@@ -3824,13 +3833,50 @@ public class DomainConfig {
 
     /** 쓰기 셋은 전부 기록을 남긴다. 사용자 전체에게 나가는 글이라 누가 언제 손댔는지가 남아야 한다. */
     @Bean
-    WriteNotice writeNotice(AdminNoticeRepository adminNotices, RecordAdminAction recordAdminAction) {
-        return new WriteNotice(adminNotices, recordAdminAction);
+    WriteNotice writeNotice(
+            AdminNoticeRepository adminNotices,
+            RecordAdminAction recordAdminAction,
+            AttachNoticeImages attachNoticeImages) {
+        return new WriteNotice(adminNotices, recordAdminAction, attachNoticeImages);
     }
 
     @Bean
-    EditNotice editNotice(AdminNoticeRepository adminNotices, RecordAdminAction recordAdminAction) {
-        return new EditNotice(adminNotices, recordAdminAction);
+    EditNotice editNotice(
+            AdminNoticeRepository adminNotices,
+            RecordAdminAction recordAdminAction,
+            AttachNoticeImages attachNoticeImages) {
+        return new EditNotice(adminNotices, recordAdminAction, attachNoticeImages);
+    }
+
+    /** 공지 사진은 프로필 사진과 같은 공개 버킷에 놓인다. 올리기 주소의 수명도 같다. */
+    @Bean
+    NoticeImageStorage noticeImageStorage(
+            AssetStorage assetStorage, @Value("${storage.upload-url-ttl}") Duration uploadUrlTtl) {
+        return new AssetBackedNoticeImageStorage(assetStorage, uploadUrlTtl);
+    }
+
+    @Bean
+    RequestNoticeImageUpload requestNoticeImageUpload(NoticeImageRepository noticeImages, NoticeImageStorage storage) {
+        return new RequestNoticeImageUpload(noticeImages, storage);
+    }
+
+    @Bean
+    CompleteNoticeImageUpload completeNoticeImageUpload(NoticeImageRepository noticeImages) {
+        return new CompleteNoticeImageUpload(noticeImages);
+    }
+
+    @Bean
+    AttachNoticeImages attachNoticeImages(
+            NoticeImageRepository noticeImages, NoticeImageReferences references, NoticeImageStorage storage) {
+        return new AttachNoticeImages(noticeImages, references, storage);
+    }
+
+    @Bean
+    CleanUpNoticeImages cleanUpNoticeImages(
+            NoticeImageRepository noticeImages,
+            NoticeImageStorage storage,
+            @Value("${admin.notice-images.retention}") Duration retention) {
+        return new CleanUpNoticeImages(noticeImages, storage, retention, Clock.systemUTC());
     }
 
     /** 되돌릴 수 없으므로 기록이 특히 중요하다. 지워진 뒤에는 그 글이 있었다는 사실을 로그만이 말한다. */

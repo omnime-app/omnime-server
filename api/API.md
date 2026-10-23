@@ -2335,6 +2335,89 @@ recipients는 수신 동의 + 마케팅 푸시 켬 + APNs 기기 있음 + 시험
 }
 ```
 
+## POST /admin/v1/notice-images
+공지 사진 올릴 자리 받기
+인증: 필요 (Bearer)
+
+공개 버킷에 사진 한 장을 올릴 주소(10분)를 준다. 받은 `uploadUrl`에 PUT한다 — 헤더 `Content-Type`은
+요청한 형식, 본문은 정확히 `sizeBytes` 바이트. 다 올리면 `/{id}/complete`를 부른다.
+형식은 JPEG·PNG·WebP만 받는다(HEIC는 관리자 페이지가 바꿔서 보낸다). 10MB까지.
+올린 사진은 공지 본문에 넣고 저장해야 공지에 묶인다. 하루가 지나도록 묶이지 않으면 지워진다.
+OPERATOR 이상.
+
+요청 본문:
+```json
+{
+  "height": "integer(int32)",
+  "mimeType": "string",
+  "sizeBytes": "integer(int64)",
+  "width": "integer(int32)"
+}
+```
+
+응답 201 (올릴 자리를 줌):
+```json
+{
+  "expiresAt": "string(date-time)",
+  "id": "string(uuid)",
+  "uploadUrl": "string(uri)"
+}
+```
+응답 400 (형식(code NOTICE_IMAGE_UNSUPPORTED_TYPE)·크기(code NOTICE_IMAGE_TOO_LARGE)·가로세로가 잘못됨):
+```json
+{
+  "expiresAt": "string(date-time)",
+  "id": "string(uuid)",
+  "uploadUrl": "string(uri)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "expiresAt": "string(date-time)",
+  "id": "string(uuid)",
+  "uploadUrl": "string(uri)"
+}
+```
+
+## POST /admin/v1/notice-images/{id}/complete
+공지 사진 다 올림
+인증: 필요 (Bearer)
+
+다 올렸다고 알린다. 응답의 `url`을 본문에 `![설명](url)`로 넣는다. 만료가 없는 공개 주소다.
+두 번 불러도 같은 답이다. OPERATOR 이상.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (다 올림으로 표시):
+```json
+{
+  "height": "integer(int32)",
+  "id": "string(uuid)",
+  "url": "string",
+  "width": "integer(int32)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "height": "integer(int32)",
+  "id": "string(uuid)",
+  "url": "string",
+  "width": "integer(int32)"
+}
+```
+응답 404 (그런 사진이 없다(정리됐거나 자리를 받지 않음)):
+```json
+{
+  "height": "integer(int32)",
+  "id": "string(uuid)",
+  "url": "string",
+  "width": "integer(int32)"
+}
+```
+
 ## GET /admin/v1/notices
 공지 목록
 인증: 필요 (Bearer)
@@ -2407,6 +2490,9 @@ recipients는 수신 동의 + 마케팅 푸시 켬 + APNs 기기 있음 + 시험
 
 **publishedAt이 곧 예약이다.** 앞으로 두면 그때까지 사용자에게 보이지 않는다 —
 사용자용 조회가 이미 `publishedAt <= now`만 주므로 별도 상태나 워커를 두지 않는다.
+본문은 마크다운이다. 본문 속 사진(`![설명](url)`)은 `/admin/v1/notice-images`로 올린 것만 되고 40장까지다 —
+다른 사이트 사진은 NOTICE_IMAGE_FOREIGN, 다 올리지 않았거나 다른 공지에 쓰인 사진은 NOTICE_IMAGE_UNAVAILABLE,
+40장을 넘으면 NOTICE_IMAGE_LIMIT_EXCEEDED. 저장하면 본문 속 사진이 이 공지에 묶인다.
 OPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.
 응답은 방금 쓴 공지의 상세다.
 
@@ -2431,7 +2517,7 @@ OPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.
   "title": "string"
 }
 ```
-응답 400 (제목·본문·발행 시각이 비었거나 제목이 200자를 넘음):
+응답 400 (제목·본문·발행 시각이 비었거나 제목이 200자를 넘음, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)):
 ```json
 {
   "content": "string",
@@ -2505,6 +2591,7 @@ VIEWER 이상이면 볼 수 있다.
 **보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때
 나중 저장이 앞의 수정을 통째로 되돌린다.
 바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.
+본문을 보내면 사진 검사는 작성과 같고, 본문에서 빠진 사진은 묶음이 풀려 하루 뒤 지워진다.
 OPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.
 
 파라미터:
@@ -2531,7 +2618,7 @@ OPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.
   "title": "string"
 }
 ```
-응답 400 (바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남):
+응답 400 (바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)):
 ```json
 {
   "content": "string",
@@ -8172,7 +8259,11 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
 공지사항 상세 조회
 인증: 불필요 (공개)
 
-발행된 공지 하나의 본문을 돌려준다.
+발행된 공지 하나. `content`는 마크다운 원문이고, 앱은 그것을 서버가 나눈 `blocks`로 그린다 —
+기기마다 마크다운을 다르게 읽지 않게 서버가 한 번만 읽는다.
+블록 `type`: `heading`(level 1·2, spans), `paragraph`(spans), `list`(ordered, start, items[].spans),
+`image`(url, width, height, alt?), `divider`. span은 `text`·`bold`·`link?`이고 줄 바꿈은 text 안의 `\n`.
+모르는 type은 건너뛴다 — 종류는 늘 수 있다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -8180,6 +8271,20 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
 응답 200 (조회 성공):
 ```json
 {
+  "blocks": [
+    {
+      "alt": "...",
+      "height": "...",
+      "items": "...",
+      "level": "...",
+      "ordered": "...",
+      "spans": "...",
+      "start": "...",
+      "type": "...",
+      "url": "...",
+      "width": "..."
+    }
+  ],
   "content": "string",
   "id": "string(uuid)",
   "pinned": "boolean",
@@ -8190,6 +8295,20 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
 응답 404 (해당 id의 발행된 공지가 없음):
 ```json
 {
+  "blocks": [
+    {
+      "alt": "...",
+      "height": "...",
+      "items": "...",
+      "level": "...",
+      "ordered": "...",
+      "spans": "...",
+      "start": "...",
+      "type": "...",
+      "url": "...",
+      "width": "..."
+    }
+  ],
   "content": "string",
   "id": "string(uuid)",
   "pinned": "boolean",

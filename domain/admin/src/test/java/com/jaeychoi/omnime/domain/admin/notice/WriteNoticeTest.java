@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.admin.notice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -15,6 +16,14 @@ import com.jaeychoi.omnime.domain.admin.AdminAuditAction;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLog;
 import com.jaeychoi.omnime.domain.admin.InMemoryAdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
+import com.jaeychoi.omnime.domain.admin.notice.image.AttachNoticeImages;
+import com.jaeychoi.omnime.domain.admin.notice.image.CompleteNoticeImageUpload;
+import com.jaeychoi.omnime.domain.admin.notice.image.FakeNoticeImageStorage;
+import com.jaeychoi.omnime.domain.admin.notice.image.ForeignNoticeImageException;
+import com.jaeychoi.omnime.domain.admin.notice.image.InMemoryNoticeImageRepository;
+import com.jaeychoi.omnime.domain.admin.notice.image.MarkdownImageUrls;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImage;
+import com.jaeychoi.omnime.domain.admin.notice.image.RequestNoticeImageUpload;
 import com.jaeychoi.omnime.support.common.PageRequest;
 
 /**
@@ -29,12 +38,19 @@ class WriteNoticeTest {
     private InMemoryAdminAuditLogRepository logs;
     private WriteNotice writeNotice;
     private UUID adminId;
+    private InMemoryNoticeImageRepository images;
+    private FakeNoticeImageStorage storage;
 
     @BeforeEach
     void setUp() {
         notices = new InMemoryAdminNoticeRepository();
         logs = new InMemoryAdminAuditLogRepository();
-        writeNotice = new WriteNotice(notices, new RecordAdminAction(logs, Clock.fixed(NOW, ZoneOffset.UTC)));
+        images = new InMemoryNoticeImageRepository();
+        storage = new FakeNoticeImageStorage();
+        writeNotice = new WriteNotice(
+                notices,
+                new RecordAdminAction(logs, Clock.fixed(NOW, ZoneOffset.UTC)),
+                new AttachNoticeImages(images, new MarkdownImageUrls(), storage));
         adminId = UUID.randomUUID();
     }
 
@@ -84,5 +100,34 @@ class WriteNoticeTest {
 
         assertThat(first).isNotEqualTo(second);
         assertThat(notices.findPage(new PageRequest(0, 20)).totalElements()).isEqualTo(2);
+    }
+
+    @Test
+    void attachesTheImagesInTheBodyToTheNewNotice() {
+        NoticeImage image = uploadedImage();
+
+        AdminNoticeDetail written = writeNotice.write(
+                adminId, new NoticeDraft("새 위젯", "![위젯](" + image.url() + ")", false, NOW), "203.0.113.7");
+
+        assertThat(images.get(image.id()).noticeId()).isEqualTo(written.id());
+    }
+
+    @Test
+    void writesNothingWhenTheBodyHasAnImageFromAnotherSite() {
+        assertThatThrownBy(() -> writeNotice.write(
+                        adminId,
+                        new NoticeDraft("새 위젯", "![](https://elsewhere.example/a.png)", false, NOW),
+                        "203.0.113.7"))
+                .isInstanceOf(ForeignNoticeImageException.class);
+
+        assertThat(notices.findPage(new PageRequest(0, 20)).totalElements()).isZero();
+        assertThat(logs.appended()).isEmpty();
+    }
+
+    private NoticeImage uploadedImage() {
+        UUID id = new RequestNoticeImageUpload(images, storage)
+                .request(adminId, "image/jpeg", 10, 10, 10)
+                .imageId();
+        return new CompleteNoticeImageUpload(images).complete(id);
     }
 }

@@ -53,11 +53,16 @@ public interface AdminNoticeApiSpec {
                     """
                     **publishedAt이 곧 예약이다.** 앞으로 두면 그때까지 사용자에게 보이지 않는다 —
                     사용자용 조회가 이미 `publishedAt <= now`만 주므로 별도 상태나 워커를 두지 않는다.
+                    본문은 마크다운이다. 본문 속 사진(`![설명](url)`)은 `/admin/v1/notice-images`로 올린 것만 되고 40장까지다 —
+                    다른 사이트 사진은 NOTICE_IMAGE_FOREIGN, 다 올리지 않았거나 다른 공지에 쓰인 사진은 NOTICE_IMAGE_UNAVAILABLE,
+                    40장을 넘으면 NOTICE_IMAGE_LIMIT_EXCEEDED. 저장하면 본문 속 사진이 이 공지에 묶인다.
                     OPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.
                     응답은 방금 쓴 공지의 상세다.
                     """)
     @ApiResponse(responseCode = "201", description = "작성 완료")
-    @ApiResponse(responseCode = "400", description = "제목·본문·발행 시각이 비었거나 제목이 200자를 넘음")
+    @ApiResponse(
+            responseCode = "400",
+            description = "제목·본문·발행 시각이 비었거나 제목이 200자를 넘음, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람(VIEWER는 쓸 수 없다)")
     ResponseEntity<AdminNoticeDetailResponse> write(
             Jwt admin, NoticeWriteRequest request, HttpServletRequest httpRequest);
@@ -69,10 +74,13 @@ public interface AdminNoticeApiSpec {
                     **보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때
                     나중 저장이 앞의 수정을 통째로 되돌린다.
                     바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.
+                    본문을 보내면 사진 검사는 작성과 같고, 본문에서 빠진 사진은 묶음이 풀려 하루 뒤 지워진다.
                     OPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.
                     """)
     @ApiResponse(responseCode = "200", description = "수정 완료")
-    @ApiResponse(responseCode = "400", description = "바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남")
+    @ApiResponse(
+            responseCode = "400",
+            description = "바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람(VIEWER는 고칠 수 없다)")
     @ApiResponse(responseCode = "404", description = "그런 공지가 없다")
     AdminNoticeDetailResponse edit(Jwt admin, UUID id, NoticeEditRequest request, HttpServletRequest httpRequest);
