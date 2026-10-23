@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.schedule.history;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -62,6 +63,14 @@ public class RecordScheduleEdit {
     /** 만들었다. 혼자 쓰는 일정에도 남긴다. */
     public void created(Schedule schedule) {
         history.append(ScheduleEditEntry.created(schedule.id(), schedule.userId(), clock.instant()));
+    }
+
+    /** {@link #created}를 여럿에 — 묶음 저장이 한 번에 남긴다. */
+    public void createdAll(List<Schedule> schedules) {
+        Instant at = clock.instant();
+        history.appendAll(schedules.stream()
+                .map(schedule -> ScheduleEditEntry.created(schedule.id(), schedule.userId(), at))
+                .toList());
     }
 
     /**

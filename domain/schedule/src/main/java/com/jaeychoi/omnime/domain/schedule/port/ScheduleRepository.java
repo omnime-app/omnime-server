@@ -23,6 +23,17 @@ public interface ScheduleRepository {
     Schedule save(Schedule schedule);
 
     /**
+     * 새 일정 여러 개를 한 트랜잭션(부르는 쪽의 것이 있으면 그 안)에 넣는다. 일정 행과 알림 행을 각각 묶어 보낸다 — 캘린더 동기화가
+     * 200개씩 들어오는데, {@link #save}는 행마다 읽고 곧바로 내보내 하나도 묶이지 않는다.
+     *
+     * <p><b>모두 새 일정이어야 한다.</b> 같은 외부 캘린더 짝이 이미 있으면 유니크 인덱스가 막아 전부 되돌아간다 — 부르는 쪽이
+     * {@link #findAllByExternalCalendar}로 먼저 걸러 낸다. 기본 구현은 하나씩 저장한다(대역).
+     */
+    default List<Schedule> insertAll(List<Schedule> schedules) {
+        return schedules.stream().map(this::save).toList();
+    }
+
+    /**
      * 카테고리별 살아 있는 일정 수. 카테고리를 지울지 정하는 화면이 쓴다.
      *
      * <p>지운 일정은 세지 않는다 — 휴지통에 있는 것 때문에 "0개"가 아니면 지울 후보를 찾을 수 없다.
@@ -71,6 +82,14 @@ public interface ScheduleRepository {
      * 행을 만들면 사용자 달력에 같은 약속이 두 벌로 남는다.
      */
     Optional<Schedule> findByExternalCalendar(UUID userId, ExternalCalendarLink link);
+
+    /** {@link #findByExternalCalendar}를 여럿에 한 번에. 찾은 것만 돌려주고 순서는 정하지 않는다. 기본 구현은 하나씩 찾는다(대역). */
+    default List<Schedule> findAllByExternalCalendar(UUID userId, Collection<ExternalCalendarLink> links) {
+        return links.stream()
+                .map(link -> findByExternalCalendar(userId, link))
+                .flatMap(Optional::stream)
+                .toList();
+    }
 
     /**
      * 그 외부 캘린더 이벤트에서 가져온 일정. {@code platform}과 {@code externalId}는 가져올 때 {@link

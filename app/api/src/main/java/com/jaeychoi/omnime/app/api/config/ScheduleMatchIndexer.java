@@ -43,6 +43,9 @@ final class ScheduleMatchIndexer implements ScheduleTextChanges, ScheduleMatchBa
     /** 한 건씩 뜨기가 이만큼 내리 실패하고 하나도 못 떴으면 임베딩이 안 되는 것으로 본다. */
     static final int GIVE_UP_AFTER = 3;
 
+    /** 묶음 저장 뒤 한 번에 뜨는 수. 채우기 작업의 기본 덩어리({@code backfill-batch-size})와 같다. */
+    static final int CHANGED_CHUNK = 100;
+
     /** 채우기가 다음에 이어 읽을 자리. 비어 있으면 처음부터다. 실행 사이에도 남는다(프로세스 안에서만). */
     private UUID resumeAfter;
 
@@ -64,6 +67,29 @@ final class ScheduleMatchIndexer implements ScheduleTextChanges, ScheduleMatchBa
             });
         } catch (RuntimeException rejected) {
             log.debug("schedule {} match vector deferred to backfill: {}", scheduleId, rejected.toString());
+        }
+    }
+
+    /**
+     * 묶음 저장(캘린더 동기화)의 커밋 뒤. 한 작업으로 받아 {@link #CHANGED_CHUNK}개씩 모델에 한 번에 넣는다 — 일정마다 작업을 하나씩
+     * 걸면 200개가 대기열을 채우고 모델을 200번 돌린다. 덩어리 하나가 실패해도 나머지는 뜨고, 빈 자리는 채우기 작업이 줍는다.
+     */
+    @Override
+    public void changedAll(UUID userId, Collection<UUID> scheduleIds) {
+        List<UUID> ids = List.copyOf(scheduleIds);
+        try {
+            afterSave.execute(() -> {
+                for (int from = 0; from < ids.size(); from += CHANGED_CHUNK) {
+                    List<UUID> chunk = ids.subList(from, Math.min(from + CHANGED_CHUNK, ids.size()));
+                    try {
+                        index(userId, chunk);
+                    } catch (RuntimeException failed) {
+                        log.warn("{} schedule match vectors not indexed: {}", chunk.size(), failed.toString());
+                    }
+                }
+            });
+        } catch (RuntimeException rejected) {
+            log.debug("{} schedule match vectors deferred to backfill: {}", ids.size(), rejected.toString());
         }
     }
 

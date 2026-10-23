@@ -183,6 +183,30 @@ public record ScheduleUpdate(
                 clearExternalCalendar);
     }
 
+    /** 외부 캘린더와의 짝만 적는 수정. 동기화가 내보낸 일정에 짝을 묶음으로 적을 때 쓴다. */
+    public static ScheduleUpdate externalCalendarOnly(ExternalCalendarLink externalCalendar) {
+        return new ScheduleUpdate(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                externalCalendar,
+                false);
+    }
+
     /**
      * 외부 캘린더와의 짝만 바꾸는 수정인가. 읽기 전용 일정도 이것만은 받는다 — 내용이 아니라 기기
      * 캘린더와 맞춰 둔 기록이라서다. 막으면 가져온 일정을 애플 캘린더로 내보낸 동기화가 짝을 적지 못해,

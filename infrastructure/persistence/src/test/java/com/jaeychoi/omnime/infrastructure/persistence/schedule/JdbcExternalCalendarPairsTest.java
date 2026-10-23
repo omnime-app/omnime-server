@@ -32,6 +32,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.Pair;
+import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.PairRequest;
+import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.PairWrite;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.Release;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
@@ -72,6 +74,7 @@ class JdbcExternalCalendarPairsTest {
     private JdbcExternalCalendarPairs pairs;
     private UUID owner;
     private UUID other;
+    private UUID team;
 
     @BeforeEach
     void setUp() {
@@ -86,6 +89,114 @@ class JdbcExternalCalendarPairsTest {
     @AfterEach
     void cleanUp() {
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, other);
+        if (team != null) {
+            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        }
+    }
+
+    /** 한 건 수정의 짝 적기와 같다 — 방향은 그대로, 버전은 한 칸, 이미 같은 짝이면 버전도 그대로. */
+    @Test
+    void pairOwnedWritesThePairsOfMyOwnSchedulesLikeTheSingleUpdate() {
+        Schedule first = schedules.save(Schedule.create(owner, unpaired()));
+        Schedule imported = schedules.save(Schedule.create(owner, paired("EK-1")));
+        long firstVersion = version(first.id());
+        long importedVersion = version(imported.id());
+
+        List<PairWrite> written = pairs.pairOwned(
+                owner,
+                List.of(
+                        new PairRequest(first.id(), new ExternalCalendarLink(APPLE, "EK-2")),
+                        new PairRequest(imported.id(), new ExternalCalendarLink(APPLE, "EK-1"))));
+
+        assertThat(written).containsExactly(PairWrite.PAIRED, PairWrite.PAIRED);
+        assertThat(schedules.findByIdAndUserId(first.id(), owner).orElseThrow().externalCalendar())
+                .isEqualTo(new ExternalCalendarLink(APPLE, "EK-2", false));
+        assertThat(version(first.id())).isEqualTo(firstVersion + 1);
+        assertThat(version(imported.id())).isEqualTo(importedVersion);
+        assertThat(schedules
+                        .findByIdAndUserId(imported.id(), owner)
+                        .orElseThrow()
+                        .externalCalendar()
+                        .imported())
+                .isTrue();
+    }
+
+    /** 모임 일정·남의 일정·함께하는 일정은 접근 판단이 따로라 손대지 않고 돌려보낸다. */
+    @Test
+    void pairOwnedLeavesTeamSchedulesAndOthersSchedulesToTheSingleUpdate() {
+        Schedule teamSchedule = teamSchedule(owner);
+        Schedule theirs = schedules.save(Schedule.create(other, unpaired()));
+        join(theirs.id(), owner);
+
+        List<PairWrite> written = pairs.pairOwned(
+                owner,
+                List.of(
+                        new PairRequest(teamSchedule.id(), new ExternalCalendarLink(APPLE, "EK-1")),
+                        new PairRequest(theirs.id(), new ExternalCalendarLink(APPLE, "EK-2"))));
+
+        assertThat(written).containsExactly(PairWrite.NOT_OWNED, PairWrite.NOT_OWNED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM schedules WHERE external_calendar_event_id IS NOT NULL AND id IN (?, ?)",
+                        Integer.class,
+                        teamSchedule.id(),
+                        theirs.id()))
+                .isZero();
+    }
+
+    /**
+     * 내가 주인인 모임 일정의 짝도 내 행에 적혀 같은 인덱스에 걸린다. 남이 가진 짝이면 그 자리에서 거르고, 아니면 잡아 두어 뒤의
+     * 개인 일정이 가져가지 못하게 한다 — 그러지 않으면 뒤이은 한 건 수정이 부딪혀 요청 전체가 409가 된다.
+     */
+    @Test
+    void pairOwnedHoldsTheEventsOfMyTeamSchedulesToo() {
+        schedules.save(Schedule.create(owner, paired("EK-1")));
+        Schedule teamTaken = teamSchedule(owner);
+        Schedule teamFree = schedules.save(Schedule.create(owner, unpaired()));
+        jdbc.update(
+                "UPDATE schedules SET team_id = ?, team_audience = 'SELECTED', team_apply_open = TRUE,"
+                        + " team_category_type = 'PLAIN', team_participants_can_edit = TRUE WHERE id = ?",
+                team,
+                teamFree.id());
+        Schedule personal = schedules.save(Schedule.create(owner, unpaired()));
+
+        List<PairWrite> written = pairs.pairOwned(
+                owner,
+                List.of(
+                        new PairRequest(teamTaken.id(), new ExternalCalendarLink(APPLE, "EK-1")),
+                        new PairRequest(teamFree.id(), new ExternalCalendarLink(APPLE, "EK-2")),
+                        new PairRequest(personal.id(), new ExternalCalendarLink(APPLE, "EK-2"))));
+
+        assertThat(written).containsExactly(PairWrite.TAKEN, PairWrite.NOT_OWNED, PairWrite.TAKEN);
+    }
+
+    /** 유니크 인덱스에 걸리기 전에 거른다 — 하나 때문에 묶음 전체가 되돌아가지 않는다. */
+    @Test
+    void pairOwnedSkipsPairsHeldByAnotherScheduleOrClaimedEarlierInTheBatch() {
+        schedules.save(Schedule.create(owner, paired("EK-1")));
+        Schedule first = schedules.save(Schedule.create(owner, unpaired()));
+        Schedule second = schedules.save(Schedule.create(owner, unpaired()));
+        Schedule third = schedules.save(Schedule.create(owner, unpaired()));
+
+        List<PairWrite> written = pairs.pairOwned(
+                owner,
+                List.of(
+                        new PairRequest(first.id(), new ExternalCalendarLink(APPLE, "EK-1")),
+                        new PairRequest(second.id(), new ExternalCalendarLink(APPLE, "EK-2")),
+                        new PairRequest(third.id(), new ExternalCalendarLink(APPLE, "EK-2"))));
+
+        assertThat(written).containsExactly(PairWrite.TAKEN, PairWrite.PAIRED, PairWrite.TAKEN);
+        assertThat(schedules
+                        .findByIdAndUserId(second.id(), owner)
+                        .orElseThrow()
+                        .externalCalendar()
+                        .eventId())
+                .isEqualTo("EK-2");
+        assertThat(schedules
+                        .findByIdAndUserId(first.id(), owner)
+                        .orElseThrow()
+                        .externalCalendar()
+                        .isPresent())
+                .isFalse();
     }
 
     /** 방향은 새 칸 하나에 담긴다. 저장과 읽기 어느 한쪽이 빠뜨리면 끄기가 가져온 사본을 우리 원본으로 읽고 남긴다. */
@@ -254,6 +365,21 @@ class JdbcExternalCalendarPairsTest {
         return schedules
                 .update(mine.id(), owner, current -> current.applying(pairing(eventId, false)))
                 .orElseThrow();
+    }
+
+    private Schedule teamSchedule(UUID by) {
+        team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
+                team,
+                new byte[] {1});
+        Schedule saved = schedules.save(Schedule.create(by, unpaired()));
+        jdbc.update(
+                "UPDATE schedules SET team_id = ?, team_audience = 'SELECTED', team_apply_open = TRUE,"
+                        + " team_category_type = 'PLAIN', team_participants_can_edit = TRUE WHERE id = ?",
+                team,
+                saved.id());
+        return saved;
     }
 
     private void join(UUID scheduleId, UUID userId) {

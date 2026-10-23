@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.port;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -16,4 +17,9 @@ public interface ScheduleTextChanges {
     ScheduleTextChanges NONE = (userId, scheduleId) -> {};
 
     void changed(UUID userId, UUID scheduleId);
+
+    /** 한 사람의 여러 일정이 한 번에 바뀌었다(묶음 저장). 듣는 쪽이 모아서 처리할 수 있게 한 번에 알린다. */
+    default void changedAll(UUID userId, Collection<UUID> scheduleIds) {
+        scheduleIds.forEach(scheduleId -> changed(userId, scheduleId));
+    }
 }
