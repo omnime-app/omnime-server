@@ -12,6 +12,7 @@ import java.util.function.Function;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.InviteAnswerMissingException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotEditableException;
@@ -108,6 +109,14 @@ public class AcceptScheduleProposal {
         List<UUID> picked = chosen.targetScheduleIds();
         ScheduleProposal targeted = proposal.targeting(picked, pickableOutsideOffer(proposal, picked))
                 .choosingSteps(chosen.stepTitles());
+        // 참여 답은 누른 버튼이 AI가 읽은 답을 대신한다. 둘 다 없으면(AI가 확신하지 못했고 버튼도 안 왔다) 무엇으로 답할지 모른다.
+        if (targeted.type() == ProposalType.ANSWER_INVITE) {
+            String answer = chosen.inviteAnswer() != null ? chosen.inviteAnswer() : targeted.inviteAnswer();
+            if (!"JOIN".equals(answer) && !"DECLINE".equals(answer)) {
+                throw new InviteAnswerMissingException(proposalId);
+            }
+            targeted = targeted.withInviteAnswer(answer);
+        }
 
         // 변경·취소는 가리키는 일정이 있어야 반영할 수 있다. 막지 않으면 확정 경로가 생성 하나뿐이라
         // "4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. 제안은 PENDING으로 남으므로
@@ -452,6 +461,7 @@ public class AcceptScheduleProposal {
             case ADD_STEPS -> mutations.addSteps(accepted, targetId);
             case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
             case EDIT_COURSE -> mutations.editCourse(accepted, targetId);
+            case ANSWER_INVITE -> mutations.answerInvite(accepted, targetId);
         };
     }
 

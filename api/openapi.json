@@ -12719,6 +12719,9 @@
           "checkStale" : {
             "type" : "boolean"
           },
+          "inviteAnswer" : {
+            "type" : "string"
+          },
           "occurrenceDates" : {
             "type" : "object",
             "additionalProperties" : {
@@ -17165,6 +17168,28 @@
           }
         }
       },
+      "InviteRefResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "team" : {
+            "$ref" : "#/components/schemas/TeamTagResponse"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
       "JoinTeamResponse" : {
         "type" : "object",
         "properties" : {
@@ -19925,6 +19950,15 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "inviteAnswer" : {
+            "type" : "string"
+          },
+          "invites" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InviteRefResponse"
+            }
+          },
           "notFoundReason" : {
             "type" : "string",
             "enum" : [ "NOTHING_THERE", "NO_CLOSE_MATCH", "NOT_A_TODO", "LOOKUP_FAILED", "PICKED_GONE" ]
@@ -20041,7 +20075,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "CREATE", "UPDATE", "CANCEL", "ADD_STEPS", "EDIT_STEPS", "EDIT_COURSE" ]
+            "enum" : [ "CREATE", "UPDATE", "CANCEL", "ADD_STEPS", "EDIT_STEPS", "EDIT_COURSE", "ANSWER_INVITE" ]
           },
           "undoableUntil" : {
             "type" : "string",

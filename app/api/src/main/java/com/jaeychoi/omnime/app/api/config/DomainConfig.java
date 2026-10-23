@@ -255,6 +255,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
+import com.jaeychoi.omnime.domain.interpretation.ai.InviteReplies;
+import com.jaeychoi.omnime.domain.interpretation.ai.OpenInvites;
 import com.jaeychoi.omnime.domain.interpretation.ai.RecentScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
@@ -273,6 +275,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptRegistry;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersions;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ChooseRoute;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.JevInviteReplies;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
@@ -438,6 +441,7 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.list.ListAnswerableInvites;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
@@ -684,6 +688,7 @@ public class DomainConfig {
             ProposalChangePreview proposalChangePreview,
             TeamDuplicateLookup teamDuplicateLookup,
             AskedTeamMembers askedTeamMembers,
+            InviteReplies inviteReplies,
             PromptRegistry promptRegistry,
             ChooseRoute chooseRoute) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
@@ -724,7 +729,41 @@ public class DomainConfig {
                 // 모임 연동에서 온 요청 — 중복은 그 모임의 모임 일정과 견준다. 모임 일정은 멤버가 확인해 만든다.
                 teamDuplicateLookup,
                 // AI 대화에서 고른 모임의 멤버 — 모임 조각에 이름을 주고 읽은 이름을 사람에 맞춘다.
-                askedTeamMembers);
+                askedTeamMembers,
+                // 대화의 글이 나에게 온 참여 요청에 대한 답인가 — 열린 요청이 있을 때만 따로 먼저 묻는다.
+                inviteReplies);
+    }
+
+    /**
+     * 참여 답 판단(Jev). 길 고르기와 따로, 열린 참여 요청이 있을 때만 부른다 — 사용량 장부에 남는 것은 길 고르기와 같다.
+     */
+    @Bean
+    InviteReplies inviteReplies(
+            OpenInvites openInvites,
+            DecisionGateway decisionGateway,
+            AiUsageLedger aiUsageLedger,
+            PromptRegistry promptRegistry,
+            @Value("${interpretation.route.answer-min}") double answerMin) {
+        return new JevInviteReplies(
+                openInvites,
+                new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                promptRegistry,
+                answerMin);
+    }
+
+    /** 참여 답이 고를 요청 — 일정 도메인의 목록을 해석이 쓰는 모양으로 옮긴다. 이름을 모르는 모임은 빈 글. */
+    @Bean
+    OpenInvites openInvites(ListAnswerableInvites listAnswerableInvites) {
+        return userId -> listAnswerableInvites.list(userId).stream()
+                .map(found -> new OpenInvites.Invite(
+                        found.schedule().id(),
+                        found.schedule().title(),
+                        found.schedule().startAt(),
+                        found.schedule().allDay(),
+                        found.team().teamId(),
+                        found.team().name() == null ? "" : found.team().name(),
+                        found.team().color()))
+                .toList();
     }
 
     /**
@@ -1456,6 +1495,7 @@ public class DomainConfig {
             CourseStopLimits courseStopLimits,
             TeamScheduleChanges teamScheduleChanges,
             RecordScheduleEdit recordScheduleEdit,
+            AnswerTeamInvite answerTeamInvite,
             PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -1480,7 +1520,9 @@ public class DomainConfig {
                         new TransactionTemplate(transactionManager),
                         recordScheduleEdit),
                 teamScheduleChanges,
-                recordScheduleEdit);
+                recordScheduleEdit,
+                // AI 대화의 참여 답 — 모임 화면의 참여·불참과 같은 길.
+                answerTeamInvite);
     }
 
     /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
@@ -2610,6 +2652,11 @@ public class DomainConfig {
 
     /** AI 대화에서 모임을 골라 요청한 제안의 모임 꼬리표 — AI 탭 모임 제안 목록과 같은 모임 꼬리표를 쓴다. */
     @Bean
+    com.jaeychoi.omnime.app.api.controller.InviteCards inviteCards(OpenInvites openInvites) {
+        return new com.jaeychoi.omnime.app.api.controller.InviteCards(openInvites);
+    }
+
+    @Bean
     com.jaeychoi.omnime.app.api.controller.AskedTeamTags askedTeamTags(
             TeamProposalDecisions teamProposalDecisions, ScheduleMembers scheduleMembers) {
         return new com.jaeychoi.omnime.app.api.controller.AskedTeamTags(
@@ -2655,6 +2702,18 @@ public class DomainConfig {
             ScheduleMembers scheduleMembers,
             TeamDirectory teamDirectory) {
         return new ListMyTeamRequests(teamScheduleQueries, joined, teamScheduleRecords, scheduleMembers, teamDirectory);
+    }
+
+    /** AI 대화의 참여 답이 고를 요청 — 기다리는 것과 불참했지만 시작 전인 것. */
+    @Bean
+    ListAnswerableInvites listAnswerableInvites(
+            TeamScheduleQueries teamScheduleQueries,
+            JoinedScheduleQueries joined,
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleMembers scheduleMembers,
+            TeamDirectory teamDirectory) {
+        return new ListAnswerableInvites(
+                teamScheduleQueries, joined, teamScheduleRecords, scheduleMembers, teamDirectory, Clock.systemUTC());
     }
 
     /** 일정 조율(시간 투표) 알림 — 물어봄·모두 답함·불참 처리·다시 알리기·확정·취소. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다. */

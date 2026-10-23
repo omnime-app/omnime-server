@@ -358,6 +358,10 @@ class ScheduleProposalEntity {
     @Column(name = "asked_team_settings_enc")
     private SealedText askedTeamSettings;
 
+    /** 참여 답 카드가 읽은 답(JOIN·DECLINE). 그 밖의 종류와 확신하지 못한 답에는 비어 있다. */
+    @Column(name = "proposed_answer")
+    private String proposedAnswer;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -436,6 +440,7 @@ class ScheduleProposalEntity {
         this.teamId = asked ? null : proposal.team().teamId();
         this.askedTeamId = asked ? proposal.team().teamId() : null;
         String settings = asked ? StoredAskedTeamSettings.write(proposal.team().settings()) : null;
+        this.proposedAnswer = proposal.inviteAnswer();
         this.askedTeamSettings = settings == null ? null : SealedText.of(settings);
         this.sourceProviderKey = proposal.team().providerKey();
         this.sourceRoomId = proposal.team().roomId();
@@ -541,7 +546,8 @@ class ScheduleProposalEntity {
                         ? ProposalTeam.asked(
                                         askedTeamId, StoredAskedTeamSettings.read(SealedText.textOf(askedTeamSettings)))
                                 .resolvedBy(resolvedBy)
-                        : new ProposalTeam(teamId, sourceProviderKey, sourceRoomId, sourceRoomName, resolvedBy));
+                        : new ProposalTeam(teamId, sourceProviderKey, sourceRoomId, sourceRoomName, resolvedBy),
+                proposedAnswer);
     }
 
     /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */

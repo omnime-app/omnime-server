@@ -983,6 +983,49 @@ class ScheduleProposalPersistenceTest {
         assertThat(found.targetSearch().changeUnclearReason()).isEqualTo(ChangeUnclearReason.SERIES_DATE_FIXED);
     }
 
+    /** 참여 답 카드 — 읽은 답과 가리킨 요청(정한 것·고를 후보)이 오간다. 확신하지 못한 답은 비어 있다. */
+    @Test
+    void roundTripsTheInviteAnswer() {
+        UUID run = insertSchedule("한강 10km");
+        UUID party = insertSchedule("송년회");
+        ScheduleDraft shown = new ScheduleDraft(
+                "한강 10km", START_AT, null, null, null, null, false, null, null, null, null, null, null, null, null);
+        ScheduleProposal answered = proposals.save(ScheduleProposal.answeringInvite(
+                userId,
+                null,
+                List.of(run),
+                List.of(),
+                "DECLINE",
+                ProposalReviewReason.AUTOMATION_MODE,
+                0.96,
+                "토요일은 못 가요",
+                shown,
+                InterpretationTrace.unknown()));
+        ScheduleProposal picking = proposals.save(ScheduleProposal.answeringInvite(
+                userId,
+                null,
+                List.of(),
+                List.of(run, party),
+                null,
+                ProposalReviewReason.TARGET_AMBIGUOUS,
+                0.9,
+                "참석할게요",
+                new ScheduleDraft(
+                        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                InterpretationTrace.unknown()));
+
+        ScheduleProposal foundAnswered =
+                proposals.findByIdAndUserId(answered.id(), userId).orElseThrow();
+        ScheduleProposal foundPicking =
+                proposals.findByIdAndUserId(picking.id(), userId).orElseThrow();
+        assertThat(foundAnswered.type()).isEqualTo(ProposalType.ANSWER_INVITE);
+        assertThat(foundAnswered.inviteAnswer()).isEqualTo("DECLINE");
+        assertThat(foundAnswered.targetScheduleIds()).containsExactly(run);
+        assertThat(foundAnswered.proposedSchedule().title()).isEqualTo("한강 10km");
+        assertThat(foundPicking.inviteAnswer()).isNull();
+        assertThat(foundPicking.targetCandidateIds()).containsExactlyInAnyOrder(run, party);
+    }
+
     /** 이 칸들이 생기기 전의 행은 전부 비어 있는 것으로 읽힌다. */
     @Test
     void readsARowWrittenBeforeTheStageThreeFieldsAsEmpty() {

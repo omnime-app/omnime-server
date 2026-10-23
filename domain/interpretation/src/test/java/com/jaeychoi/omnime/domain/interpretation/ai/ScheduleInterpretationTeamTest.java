@@ -54,6 +54,7 @@ class ScheduleInterpretationTeamTest {
     private final List<String> askedCategories = new ArrayList<>();
     private final List<ScheduleReader.Input> readInputs = new ArrayList<>();
     private final Map<UUID, List<AskedTeamMembers.Member>> teamMembers = new java.util.HashMap<>();
+    private InviteReplies inviteReplies = InviteReplies.NONE;
 
     @Test
     void aTeamJobProposesOnlyNewSchedulesAsOneSharedTeamProposal() {
@@ -285,6 +286,80 @@ class ScheduleInterpretationTeamTest {
         assertThat(personalCreated).isEmpty();
     }
 
+    /**
+     * 나에게 온 참여 요청에 답한 글이면 만들기·고치기 길로 가지 않는다 — 가리킨 요청마다 답 카드 한 장(묶음), 늘 확인 받는다(설계 Q1·Q4).
+     * 일정을 읽는 호출은 하지 않는다.
+     */
+    @Test
+    void aReplyToOpenInvitesBecomesOneAnswerCardPerInviteWithoutReadingASchedule() {
+        OpenInvites.Invite run = openInvite("한강 10km");
+        OpenInvites.Invite night = openInvite("야간 러닝");
+        inviteReplies = (userId, message, now, automatic) -> Optional.of(new InviteReplies.Reply(
+                List.of(new InviteReplies.Answered(run, "DECLINE"), new InviteReplies.Answered(night, "JOIN")),
+                List.of(run, night),
+                null,
+                0.96,
+                "route-answer-2026-10-23",
+                "typesafe/jev-1.13",
+                "{}"));
+
+        List<ScheduleProposal> found = asked(service(automatic(), event("CREATE", 0.95)), AskedTeams.none())
+                .proposals();
+
+        assertThat(found).hasSize(2);
+        assertThat(found).allSatisfy(card -> {
+            assertThat(card.type()).isEqualTo(ProposalType.ANSWER_INVITE);
+            assertThat(card.status()).isEqualTo(ProposalStatus.PENDING);
+            assertThat(card.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        });
+        assertThat(found)
+                .extracting(card -> card.targetScheduleIds().getFirst())
+                .containsExactly(run.scheduleId(), night.scheduleId());
+        assertThat(found).extracting(ScheduleProposal::inviteAnswer).containsExactly("DECLINE", "JOIN");
+        assertThat(found).extracting(card -> card.proposedSchedule().title()).containsExactly("한강 10km", "야간 러닝");
+        assertThat(found.get(0).groupId()).isNotNull().isEqualTo(found.get(1).groupId());
+        assertThat(readInputs).as("일정을 읽지 않는다").isEmpty();
+        assertThat(personalCreated).isEmpty();
+    }
+
+    /** 어느 요청인지 정하지 못하면 열린 요청을 후보로 든 고르기 카드 한 장이다. */
+    @Test
+    void aReplyThatPointsAtNoInviteIsOnePickingCard() {
+        OpenInvites.Invite run = openInvite("한강 10km");
+        OpenInvites.Invite party = openInvite("송년회");
+        inviteReplies = (userId, message, now, automatic) ->
+                Optional.of(new InviteReplies.Reply(List.of(), List.of(run, party), "JOIN", 0.94, "v", "m", "{}"));
+
+        ScheduleProposal card = asked(service(automatic(), event("CREATE", 0.95)), AskedTeams.none())
+                .proposals()
+                .getFirst();
+
+        assertThat(card.type()).isEqualTo(ProposalType.ANSWER_INVITE);
+        assertThat(card.targetScheduleIds()).isEmpty();
+        assertThat(card.targetCandidateIds()).containsExactly(run.scheduleId(), party.scheduleId());
+        assertThat(card.inviteAnswer()).isEqualTo("JOIN");
+        assertThat(card.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
+        assertThat(card.groupId()).isNull();
+    }
+
+    /** 참여 답이 아니면 지금 길 그대로다. 메신저·모임 연동에서 온 글은 답인지 묻지도 않는다. */
+    @Test
+    void aMessageThatIsNotAReplyOrComesFromARoomTakesTheUsualRoute() {
+        List<String> askedReplies = new ArrayList<>();
+        inviteReplies = (userId, message, now, automatic) -> {
+            askedReplies.add(message);
+            return Optional.empty();
+        };
+
+        ScheduleProposal mine = asked(service(automatic(), event("CREATE", 0.95)), AskedTeams.none())
+                .proposals()
+                .getFirst();
+        interpret(service(confirm(), event("CREATE", 0.95)), TEAM);
+
+        assertThat(mine.type()).isEqualTo(ProposalType.CREATE);
+        assertThat(askedReplies).containsExactly("@러닝 크루 @독서 모임 내일 9시 회의");
+    }
+
     private InterpretationAnswer asked(ScheduleInterpretationService service, AskedTeams teams) {
         return service.interpret(
                 CONNECTOR_ID,
@@ -359,7 +434,19 @@ class ScheduleInterpretationTeamTest {
                 ItineraryCourses.NONE,
                 TargetChangeCheck.NONE,
                 duplicates,
-                (userId, teamId) -> teamMembers.getOrDefault(teamId, List.of()));
+                (userId, teamId) -> teamMembers.getOrDefault(teamId, List.of()),
+                inviteReplies);
+    }
+
+    private static OpenInvites.Invite openInvite(String title) {
+        return new OpenInvites.Invite(
+                UUID.randomUUID(),
+                title,
+                java.time.OffsetDateTime.parse("2026-09-01T07:00:00+09:00"),
+                false,
+                UUID.randomUUID(),
+                "러닝 크루",
+                "#FF8A00");
     }
 
     private static ProposalReviewPolicy confirm() {

@@ -10,8 +10,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -159,6 +161,9 @@ public class ScheduleInterpretationService {
     /** AI 대화에서 고른 모임의 멤버 — 모임 조각에 이름을 주고, 읽은 이름을 사람에 맞춘다. */
     private final AskedTeamMembers askedTeamMembers;
 
+    /** 대화의 글이 나에게 온 참여 요청에 대한 답인가 — 답이면 만들기·고치기 길로 가지 않고 답 카드가 된다. */
+    private final InviteReplies inviteReplies;
+
     /** 모임 일정을 모르는 조립(시험). 모임 제안의 중복은 없다. */
     public ScheduleInterpretationService(
             ScheduleReader reader,
@@ -201,7 +206,8 @@ public class ScheduleInterpretationService {
                 courses,
                 changeCheck,
                 TeamDuplicateLookup.NONE,
-                AskedTeamMembers.NONE);
+                AskedTeamMembers.NONE,
+                InviteReplies.NONE);
     }
 
     /** 변경의 애매함을 보지 않는 조립(시험). */
@@ -448,6 +454,18 @@ public class ScheduleInterpretationService {
                         .map(post -> ScheduleReader.Message.posted(
                                 post.text(), post.speaker(), referenceOf(post.sentAt(), now)))
                         .toList();
+        // 참여 답 — 대화에서 쓴 글이고 나에게 열린 참여 요청이 있으면 따로 먼저 묻는다. 메신저 방·모임 연동·사진·고쳐 달라는 한 줄은
+        // 아니다(그 글은 남의 요청에 답할 사람이 쓴 것이 아니거나, 앞 해석을 고치는 것이다).
+        if (room == null && team == null && inputImages.isEmpty() && hint == null && !automatic && !said.isEmpty()) {
+            String text = said.stream().map(ScheduleReader.Message::text).collect(Collectors.joining("\n"));
+            Optional<InviteReplies.Reply> reply = inviteReplies.read(userId, text, lastSaid, automatic);
+            if (reply.isPresent()) {
+                return new InterpretationAnswer(
+                        answerCards(userId, reply.get(), original.isEmpty() ? null : String.join("\n", original)),
+                        null,
+                        List.of());
+            }
+        }
         AskedTeams askedTeams = asked == null ? AskedTeams.none() : asked;
         Map<UUID, List<AskedTeamMembers.Member>> askedMembers = membersOf(userId, askedTeams);
         ScheduleReader.Reading reading = reader.read(new ScheduleReader.Input(
@@ -891,6 +909,68 @@ public class ScheduleInterpretationService {
      * 개인 제안 하나({@code null})다. 모임을 골랐는데 만들 수 있는 모임이 없으면 비어 있다 — 그 새 일정은 빠진다. 변경·취소는 고른
      * 모임과 상관없이 개인 제안이다(고른 일정을 따른다, 화면 Q4).
      */
+    /**
+     * 참여 답 카드 — 대상이 정해진 요청마다 한 장(여럿이면 묶음), 정하지 못했으면 열린 요청을 후보로 든 고르기 카드 한 장. 늘 확인 받는다:
+     * 불참은 만든 사람에게 알림이 가고, 남에게 닿는 일은 사람이 한 번 누른다(설계 Q1·Q4). 초안은 카드에 보일 제목·때다.
+     */
+    private List<ScheduleProposal> answerCards(UUID userId, InviteReplies.Reply reply, String originalMessage) {
+        InterpretationTrace trace = new InterpretationTrace(reply.version(), reply.model(), reply.trace());
+        if (reply.answered().isEmpty()) {
+            return List.of(proposals.save(ScheduleProposal.answeringInvite(
+                    userId,
+                    null,
+                    List.of(),
+                    reply.candidates().stream()
+                            .map(OpenInvites.Invite::scheduleId)
+                            .toList(),
+                    reply.candidateAnswer(),
+                    ProposalReviewReason.TARGET_AMBIGUOUS,
+                    reply.confidence(),
+                    originalMessage,
+                    shownDraft(null),
+                    trace)));
+        }
+        UUID groupId = reply.answered().size() > 1 ? UuidV7.generate() : null;
+        List<ScheduleProposal> cards = new ArrayList<>();
+        for (InviteReplies.Answered answered : reply.answered()) {
+            cards.add(proposals.save(ScheduleProposal.answeringInvite(
+                    userId,
+                    groupId,
+                    List.of(answered.invite().scheduleId()),
+                    List.of(),
+                    answered.answer(),
+                    ProposalReviewReason.AUTOMATION_MODE,
+                    reply.confidence(),
+                    originalMessage,
+                    shownDraft(answered.invite()),
+                    trace)));
+        }
+        return List.copyOf(cards);
+    }
+
+    /** 답 카드에 보일 제목·때. 만들 것이 아니다. 고르기 카드는 비어 있다(후보가 제 이름을 든다). */
+    private static ScheduleDraft shownDraft(OpenInvites.Invite invite) {
+        return invite == null
+                ? new ScheduleDraft(
+                        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)
+                : new ScheduleDraft(
+                        invite.title(),
+                        invite.startAt(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        invite.allDay(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
+    }
+
     /** 고른 모임마다 멤버. 고르지 않았으면 비어 있다(포트를 부르지 않는다). */
     private Map<UUID, List<AskedTeamMembers.Member>> membersOf(UUID userId, AskedTeams asked) {
         if (!asked.asked()) {

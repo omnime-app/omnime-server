@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -160,6 +161,21 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                 (rs, rowNum) -> request(rs));
     }
 
+    @Override
+    public List<TeamScheduleRequest> answerableInvitesOf(UUID userId, OffsetDateTime now) {
+        return jdbc.query(
+                """
+                SELECT r.* FROM team_schedule_requests r
+                  JOIN schedules s ON s.id = r.schedule_id
+                 WHERE r.user_id = :userId AND r.kind = 'INVITE'
+                   AND r.status IN ('PENDING', 'DECLINED') AND s.start_at > :now
+                   AND s.team_id IS NOT NULL AND s.team_hidden_at IS NULL
+                 ORDER BY s.start_at, r.id
+                """,
+                new MapSqlParameterSource("userId", userId).addValue("now", utc(now)),
+                (rs, rowNum) -> request(rs));
+    }
+
     private static TeamScheduleRequest request(ResultSet rs) throws SQLException {
         return new TeamScheduleRequest(
                 rs.getObject("id", UUID.class),
@@ -169,8 +185,13 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                 rs.getObject("occurrence_date", LocalDate.class),
                 TeamRequestStatus.valueOf(rs.getString("status")),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                null,
-                null);
+                instantOrNull(rs, "decided_at"),
+                rs.getObject("decided_by", UUID.class));
+    }
+
+    private static Instant instantOrNull(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime at = rs.getObject(column, OffsetDateTime.class);
+        return at == null ? null : at.toInstant();
     }
 
     private static OffsetDateTime utc(OffsetDateTime at) {

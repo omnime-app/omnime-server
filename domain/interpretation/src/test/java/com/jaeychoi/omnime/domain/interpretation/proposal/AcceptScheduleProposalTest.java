@@ -54,6 +54,7 @@ class AcceptScheduleProposalTest {
     private final List<UUID> updated = new ArrayList<>();
     private final List<UUID> cancelled = new ArrayList<>();
     private final List<UUID> stepsAddedTo = new ArrayList<>();
+    private final List<String> answered = new ArrayList<>();
 
     /** 이미 지워진 대상. 실제 어댑터는 확정 일정 조회의 "없다"를 이 예외로 바꿔 올린다. */
     private final Set<UUID> gone = new HashSet<>();
@@ -91,6 +92,13 @@ class AcceptScheduleProposalTest {
         public UUID editSteps(ScheduleProposal proposal, UUID targetId) {
             requireStillThere(targetId);
             stepsAddedTo.add(targetId);
+            return targetId;
+        }
+
+        @Override
+        public UUID answerInvite(ScheduleProposal proposal, UUID targetId) {
+            requireStillThere(targetId);
+            answered.add(targetId + "=" + proposal.inviteAnswer());
             return targetId;
         }
 
@@ -190,6 +198,54 @@ class AcceptScheduleProposalTest {
                 .isInstanceOf(
                         com.jaeychoi.omnime.domain.interpretation.proposal.exception
                                 .ScheduleProposalNotEditableException.class);
+    }
+
+    /** 참여 답 카드 — AI가 읽은 답으로 답한다. 누른 버튼이 오면 그것이 이긴다. */
+    @Test
+    void answeringAnInviteUsesTheReadAnswerUnlessAButtonWasPressed() {
+        UUID run = UUID.randomUUID();
+        UUID night = UUID.randomUUID();
+        ScheduleProposal read = proposals.save(answering(List.of(run), List.of(), "JOIN"));
+        ScheduleProposal pressed = proposals.save(answering(List.of(night), List.of(), "JOIN"));
+
+        acceptScheduleProposal.accept(USER_ID, read.id(), ScheduleAcceptChoices.none());
+        acceptScheduleProposal.accept(USER_ID, pressed.id(), answeringWith("DECLINE", List.of()));
+
+        assertThat(answered).containsExactly(run + "=JOIN", night + "=DECLINE");
+        assertThat(created).isEmpty();
+        assertThat(proposals.findByIdAndUserId(pressed.id(), USER_ID).orElseThrow())
+                .satisfies(card -> {
+                    assertThat(card.status()).isEqualTo(ProposalStatus.ACCEPTED);
+                    assertThat(card.inviteAnswer()).as("처리한 카드는 누른 답을 남긴다").isEqualTo("DECLINE");
+                });
+    }
+
+    /** AI가 답을 확신하지 못했고 버튼도 오지 않았으면 답하지 않는다 — 카드는 대기로 남는다. */
+    @Test
+    void answeringAnInviteWithoutAnyAnswerIsRefused() {
+        ScheduleProposal card = proposals.save(answering(List.of(UUID.randomUUID()), List.of(), null));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, card.id(), ScheduleAcceptChoices.none()))
+                .isInstanceOf(
+                        com.jaeychoi.omnime.domain.interpretation.proposal.exception.InviteAnswerMissingException
+                                .class);
+        assertThat(answered).isEmpty();
+        assertThat(proposals.findByIdAndUserId(card.id(), USER_ID).orElseThrow().status())
+                .isEqualTo(ProposalStatus.PENDING);
+    }
+
+    /** 고르기 카드는 후보에서 고른 요청에 답한다. 고르지 않으면 대상을 모른다. */
+    @Test
+    void aPickingCardAnswersThePickedInvite() {
+        UUID run = UUID.randomUUID();
+        UUID party = UUID.randomUUID();
+        ScheduleProposal card = proposals.save(answering(List.of(), List.of(run, party), "JOIN"));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, card.id(), ScheduleAcceptChoices.none()))
+                .isInstanceOf(ScheduleProposalTargetUnknownException.class);
+        acceptScheduleProposal.accept(USER_ID, card.id(), answeringWith(null, List.of(party)));
+
+        assertThat(answered).containsExactly(party + "=JOIN");
     }
 
     @Test
@@ -1048,6 +1104,26 @@ class AcceptScheduleProposalTest {
                 List.of(),
                 draft,
                 InterpretationTrace.unknown());
+    }
+
+    private static ScheduleProposal answering(List<UUID> targets, List<UUID> candidates, String answer) {
+        return ScheduleProposal.answeringInvite(
+                USER_ID,
+                null,
+                targets,
+                candidates,
+                answer,
+                targets.isEmpty() ? ProposalReviewReason.TARGET_AMBIGUOUS : ProposalReviewReason.AUTOMATION_MODE,
+                0.95,
+                "토요일 러닝 갈게",
+                new ScheduleDraft(
+                        "한강 10km", START_AT, null, null, null, null, false, null, null, null, null, null, null, null,
+                        null),
+                null);
+    }
+
+    private static ScheduleAcceptChoices answeringWith(String answer, List<UUID> targets) {
+        return new ScheduleAcceptChoices(null, List.of(), targets, List.of(), false, null, Map.of(), answer);
     }
 
     private static ScheduleProposal pending(OffsetDateTime startAt) {
