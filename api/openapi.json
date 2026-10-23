@@ -14291,6 +14291,38 @@
           }
         }
       },
+      "AskedTeamSettingsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "applyOpen" : {
+            "type" : "boolean"
+          },
+          "audience" : {
+            "type" : "string"
+          },
+          "categoryType" : {
+            "type" : "string"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MemberRef"
+            }
+          },
+          "participantsCanEdit" : {
+            "type" : "boolean"
+          },
+          "sendable" : {
+            "type" : "boolean"
+          },
+          "unmatchedNames" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
       "AuthorizationResponse" : {
         "type" : "object",
         "properties" : {
@@ -17616,6 +17648,18 @@
             "enum" : [ "GOOGLE", "APPLE", "KAKAO" ]
           },
           "timezone" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MemberRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
             "type" : "string"
           }
         }
@@ -21737,6 +21781,9 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "settings" : {
+            "$ref" : "#/components/schemas/AskedTeamSettingsResponse"
           }
         }
       },

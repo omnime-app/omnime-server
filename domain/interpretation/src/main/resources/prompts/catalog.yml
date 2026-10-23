@@ -38,6 +38,13 @@ prompts:
     values: [maxChanges, tomorrow, plus2, fri, offset]
   # 유형 전용 추가 지시문(2026-10-16 재구조화 4단계). 길 고르기가 유형을 확신할 때만 쓰고, 유형은 서버가 그 값으로 덮어쓴다.
   # 공통 줄은 create/의 조각. 시험 엣지 43건 두 번 41/43 — 지금 create와 같음(m2b-*), 입력 1,372 → 302~591토큰.
+  # @으로 고른 모임의 새 일정에만 만들기 지시문 뒤에 붙는다 — 함께할 멤버·신청 받기·참여자 편집. 이름은 서버가 멤버에 맞춘다.
+  # 실측(2026-10-23, study/team-actions-bench): 팀 칸 19/20 × 2. 개인 만들기 지시문은 이 조각과 상관없이 그대로다.
+  create-team:
+    version: create-team-2026-10-23
+    schema: 1
+    text: create/team.txt
+    values: [sun, fri, offset]
   create-plain:
     version: create-plain-2026-10-16
     schema: 1

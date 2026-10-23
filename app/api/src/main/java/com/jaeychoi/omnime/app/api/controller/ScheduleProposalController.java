@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -107,7 +108,9 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         Map<UUID, UUID> recommended = categoryRecommender.byProposal(userId, found);
         // AI 대화에서 모임을 골라 요청한 제안은 개인 목록에 있지만 모임 제안 카드로 그려야 한다.
         Map<UUID, TeamTagResponse> askedTeams = askedTeamTags.of(userId, found);
+        Set<UUID> recalled = askedTeamTags.recalled(userId, found);
         List<ScheduleProposalResponse> personal = found.stream()
+                .filter(proposal -> !recalled.contains(proposal.id()))
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
                         sourceAssets.getOrDefault(proposal.id(), List.of()),

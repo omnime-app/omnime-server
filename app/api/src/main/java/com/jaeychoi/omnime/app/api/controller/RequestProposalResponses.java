@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -55,8 +56,10 @@ class RequestProposalResponses {
         Map<UUID, ProposalRequestState> requestStates = requests.requestStatesByProposal(userId, all);
         Map<UUID, UUID> recommended = categoryRecommender.byProposal(userId, all);
         Map<UUID, ScheduleProposalResponse.TeamTagResponse> teams = askedTeamTags.of(userId, all);
+        Set<UUID> recalled = askedTeamTags.recalled(userId, all);
         return proposals.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, request -> request.getValue().stream()
+                        .filter(proposal -> !recalled.contains(proposal.id()))
                         .map(proposal -> ScheduleProposalResponse.from(
                                 proposal,
                                 sourceAssets.getOrDefault(proposal.id(), List.of()),

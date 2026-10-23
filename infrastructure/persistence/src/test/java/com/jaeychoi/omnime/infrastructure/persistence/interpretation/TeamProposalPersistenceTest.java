@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.AskedTeamSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalTeam;
@@ -105,6 +106,42 @@ class TeamProposalPersistenceTest {
                     assertThat(found.team()).isEqualTo(ProposalTeam.of(teamId, "slack", "C1", "general"));
                     assertThat(found.userId()).isEqualTo(connectorId);
                 });
+    }
+
+    /**
+     * AI 대화에서 고른 모임의 설정은 제안 줄에 봉인돼 남고 그대로 읽힌다 — 못 맞춘 이름은 사용자가 말한 것이라 평문으로 남지 않는다.
+     */
+    @Test
+    void keepsTheAskedTeamSettingsSealedOnTheRow() {
+        UUID invited = UUID.randomUUID();
+        AskedTeamSettings settings = new AskedTeamSettings("TODO", false, List.of(invited), List.of("철수"), true, true);
+        ScheduleProposal saved = proposals.save(ScheduleProposal.pending(
+                        memberId,
+                        null,
+                        ProposalType.CREATE,
+                        null,
+                        null,
+                        null,
+                        0.9,
+                        false,
+                        "회비",
+                        List.of(),
+                        new ScheduleDraft(
+                                "회비", START_AT, null, null, null, null, null, null, null, null, null, null, null, null,
+                                null),
+                        InterpretationTrace.unknown())
+                .forTeam(ProposalTeam.asked(teamId, settings)));
+
+        assertThat(proposals.findByUserIdAndStatus(memberId, ProposalStatus.PENDING))
+                .singleElement()
+                .satisfies(found -> {
+                    assertThat(found.id()).isEqualTo(saved.id());
+                    assertThat(found.team().asked()).isTrue();
+                    assertThat(found.team().settings()).isEqualTo(settings);
+                });
+        byte[] sealed = jdbc.queryForObject(
+                "SELECT asked_team_settings_enc FROM interpretations WHERE id = ?", byte[].class, saved.id());
+        assertThat(new String(sealed, java.nio.charset.StandardCharsets.UTF_8)).doesNotContain("철수");
     }
 
     /** 모임 제안의 user_id는 연동한 모임장이다. 개인 조회에 잡히면 모임장이 개인 경로로 모임 제안을 처리할 수 있다. */

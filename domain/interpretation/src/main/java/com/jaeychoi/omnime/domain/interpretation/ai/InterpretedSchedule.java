@@ -205,7 +205,7 @@ record InterpretedSchedule(
     }
 
     private static final InterpretedNewSchedule EMPTY_SCHEDULE = new InterpretedNewSchedule(
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     /** 생성이 함께 말한 하위 작업. 생성이 아니면 비어 있다. */
     List<String> newScheduleSteps() {

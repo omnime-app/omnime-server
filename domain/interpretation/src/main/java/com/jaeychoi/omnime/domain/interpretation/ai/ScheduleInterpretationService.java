@@ -6,9 +6,11 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -20,6 +22,7 @@ import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItem;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItemKind;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.AskedTeamSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
@@ -153,6 +156,9 @@ public class ScheduleInterpretationService {
     /** 모임 연동에서 온 요청의 중복은 그 모임의 모임 일정과 견준다(2026-10-05). */
     private final TeamDuplicateLookup teamDuplicates;
 
+    /** AI 대화에서 고른 모임의 멤버 — 모임 조각에 이름을 주고, 읽은 이름을 사람에 맞춘다. */
+    private final AskedTeamMembers askedTeamMembers;
+
     /** 모임 일정을 모르는 조립(시험). 모임 제안의 중복은 없다. */
     public ScheduleInterpretationService(
             ScheduleReader reader,
@@ -194,7 +200,8 @@ public class ScheduleInterpretationService {
                 soleCategories,
                 courses,
                 changeCheck,
-                TeamDuplicateLookup.NONE);
+                TeamDuplicateLookup.NONE,
+                AskedTeamMembers.NONE);
     }
 
     /** 변경의 애매함을 보지 않는 조립(시험). */
@@ -441,8 +448,20 @@ public class ScheduleInterpretationService {
                         .map(post -> ScheduleReader.Message.posted(
                                 post.text(), post.speaker(), referenceOf(post.sentAt(), now)))
                         .toList();
+        AskedTeams askedTeams = asked == null ? AskedTeams.none() : asked;
+        Map<UUID, List<AskedTeamMembers.Member>> askedMembers = membersOf(userId, askedTeams);
         ScheduleReader.Reading reading = reader.read(new ScheduleReader.Input(
-                userId, lastSaid, said, hint, imageUrls, automatic, earlier.block(), before, earlier.pickedNumbers()));
+                userId,
+                lastSaid,
+                said,
+                hint,
+                imageUrls,
+                automatic,
+                earlier.block(),
+                before,
+                earlier.pickedNumbers(),
+                memberNames(askedMembers),
+                askedTeams.asked() && !askedTeams.available().isEmpty()));
         InterpretedSchedules interpreted = parse(reading.json());
         // 원문은 읽은 말 전부다. 메모만 보낸 요청의 제안이 빈 원문을 들면 무엇을 보고 만들었는지 되짚을 수 없다.
         Proposing proposing = new Proposing(
@@ -458,7 +477,8 @@ public class ScheduleInterpretationService {
                 null,
                 earlier,
                 team,
-                asked == null ? AskedTeams.none() : asked);
+                askedTeams,
+                askedMembers);
         if (interpreted.view() == null) {
             Proposed proposed = propose(proposing, reading, interpreted);
             return new InterpretationAnswer(proposed.proposals(), null, proposed.dismissals());
@@ -516,7 +536,8 @@ public class ScheduleInterpretationService {
                                 scheduleId,
                                 EarlierConversation.none(),
                                 null,
-                                AskedTeams.none()),
+                                AskedTeams.none(),
+                                Map.of()),
                         reading,
                         parse(reading.json()))
                 .proposals();
@@ -543,7 +564,14 @@ public class ScheduleInterpretationService {
             UUID fixedTarget,
             EarlierConversation earlier,
             TeamRoute team,
-            AskedTeams askedTeams) {}
+            AskedTeams askedTeams,
+            /** 고른 모임마다 멤버(나·차단 빼고). 읽은 이름을 그 모임의 사람에 맞춘다. */
+            Map<UUID, List<AskedTeamMembers.Member>> askedMembers) {
+
+        Proposing {
+            askedMembers = askedMembers == null ? Map.of() : askedMembers;
+        }
+    }
 
     /**
      * 한 요청이 남긴 제안과 닫으라고 한 대기 카드. 둘 다 비면 {@link #propose}가 빈손으로 끝내므로 여기 오지 않는다(보기 곁의 빈 몫만
@@ -822,7 +850,7 @@ public class ScheduleInterpretationService {
                 if (route != null) {
                     proposal = proposal.forTeam(
                             route.asked()
-                                    ? ProposalTeam.asked(route.teamId())
+                                    ? ProposalTeam.asked(route.teamId(), askedSettings(request, route.teamId(), event))
                                     : ProposalTeam.of(
                                             route.teamId(), route.providerKey(), route.roomId(), route.roomName()));
                 }
@@ -863,6 +891,34 @@ public class ScheduleInterpretationService {
      * 개인 제안 하나({@code null})다. 모임을 골랐는데 만들 수 있는 모임이 없으면 비어 있다 — 그 새 일정은 빠진다. 변경·취소는 고른
      * 모임과 상관없이 개인 제안이다(고른 일정을 따른다, 화면 Q4).
      */
+    /** 고른 모임마다 멤버. 고르지 않았으면 비어 있다(포트를 부르지 않는다). */
+    private Map<UUID, List<AskedTeamMembers.Member>> membersOf(UUID userId, AskedTeams asked) {
+        if (!asked.asked()) {
+            return Map.of();
+        }
+        Map<UUID, List<AskedTeamMembers.Member>> members = new LinkedHashMap<>();
+        for (UUID teamId : asked.available()) {
+            members.put(teamId, askedTeamMembers.of(userId, teamId));
+        }
+        return members;
+    }
+
+    /** 모임 조각에 줄 이름 — 고른 모임들의 멤버 별명을 합친 것. */
+    private static List<String> memberNames(Map<UUID, List<AskedTeamMembers.Member>> members) {
+        Set<String> names = new LinkedHashSet<>();
+        members.values().forEach(list -> list.forEach(member -> names.add(member.nickname())));
+        return List.copyOf(names);
+    }
+
+    /** 이 모임에 만들 일정의 설정 — 읽은 것을 그 모임의 멤버에 맞춘다. */
+    private static AskedTeamSettings askedSettings(Proposing request, UUID teamId, InterpretedSchedule event) {
+        InterpretedNewSchedule schedule = event.schedule();
+        InterpretedTeamAsk ask =
+                schedule == null || schedule.team() == null ? InterpretedTeamAsk.none() : schedule.team();
+        return ask.settingsFor(
+                request.askedMembers().getOrDefault(teamId, List.of()), schedule == null ? null : schedule.kind());
+    }
+
     private static List<TeamRoute> routesFor(ProposalType type, TeamRoute room, AskedTeams asked) {
         if (room != null || type != ProposalType.CREATE || !asked.asked()) {
             return java.util.Collections.singletonList(room);

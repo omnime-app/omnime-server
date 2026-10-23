@@ -6987,7 +6987,8 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -7089,7 +7090,8 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -8687,7 +8689,8 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -9678,7 +9681,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -9830,7 +9834,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -9982,7 +9987,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -10157,7 +10163,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -10309,7 +10316,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -10461,7 +10469,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
   "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -16866,7 +16875,8 @@ AI가 찾은 일정
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
@@ -16968,7 +16978,8 @@ AI가 찾은 일정
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",

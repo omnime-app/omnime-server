@@ -350,6 +350,14 @@ class ScheduleProposalEntity {
     @Column(name = "asked_team_id")
     private UUID askedTeamId;
 
+    /**
+     * 고른 모임에 만들 일정의 설정 — 함께할 멤버·못 맞춘 이름·신청·참여자 편집·유형({@link StoredAskedTeamSettings}). 못 맞춘 이름이
+     * 사용자가 말한 것이라 봉인한다. 모임을 고른 제안에만 있다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "asked_team_settings_enc")
+    private SealedText askedTeamSettings;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -427,6 +435,8 @@ class ScheduleProposalEntity {
         boolean asked = proposal.team().asked();
         this.teamId = asked ? null : proposal.team().teamId();
         this.askedTeamId = asked ? proposal.team().teamId() : null;
+        String settings = asked ? StoredAskedTeamSettings.write(proposal.team().settings()) : null;
+        this.askedTeamSettings = settings == null ? null : SealedText.of(settings);
         this.sourceProviderKey = proposal.team().providerKey();
         this.sourceRoomId = proposal.team().roomId();
         this.sourceRoomName = proposal.team().roomName();
@@ -528,7 +538,9 @@ class ScheduleProposalEntity {
                 correctedById,
                 StoredCourseEdits.read(SealedText.textOf(courseEdits), SealedText.textOf(courseBefore)),
                 askedTeamId != null
-                        ? ProposalTeam.asked(askedTeamId).resolvedBy(resolvedBy)
+                        ? ProposalTeam.asked(
+                                        askedTeamId, StoredAskedTeamSettings.read(SealedText.textOf(askedTeamSettings)))
+                                .resolvedBy(resolvedBy)
                         : new ProposalTeam(teamId, sourceProviderKey, sourceRoomId, sourceRoomName, resolvedBy));
     }
 

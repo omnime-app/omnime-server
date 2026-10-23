@@ -280,7 +280,37 @@ public record ScheduleProposalResponse(
         ProposalSourceResponse source) {
 
     /** 모임 꼬리표. */
-    public record TeamTagResponse(UUID id, String name, String color) {}
+    /**
+     * @param settings AI 대화에서 고른 모임에 만들 일정의 설정(말에서 읽고 서버가 멤버에 맞춘 것). 모임 연동 제안·설정이 생기기 전의
+     *     제안에는 없다 — 그때 앱은 확인 시트를 연다
+     */
+    public record TeamTagResponse(UUID id, String name, String color, AskedTeamSettingsResponse settings) {
+
+        public TeamTagResponse(UUID id, String name, String color) {
+            this(id, name, color, null);
+        }
+    }
+
+    /**
+     * 카드가 그대로 보여 주고 [보내기]가 그대로 보내는 모임 설정. 본문은 받아들이기({@code POST /v1/teams/{teamId}/proposals/{id}/accept})의
+     * {@code categoryType}·{@code audience}·{@code targetUserIds}·{@code applyOpen}·{@code participantsCanEdit}로 옮기면 된다.
+     *
+     * @param audience {@code ALL} 모든 멤버 · {@code SELECTED} 고른 멤버({@code members})
+     * @param members 고른 멤버와 지금 별명. 모든 멤버면 비어 있다
+     * @param unmatchedNames 모임 멤버에 맞추지 못한 이름(말한 그대로). 있으면 {@code sendable}이 거짓 — [수정하기]에서 고른다
+     * @param sendable 카드에서 [보내기]로 그대로 보낼 수 있다
+     */
+    public record AskedTeamSettingsResponse(
+            String categoryType,
+            String audience,
+            List<MemberRef> members,
+            List<String> unmatchedNames,
+            boolean applyOpen,
+            boolean participantsCanEdit,
+            boolean sendable) {}
+
+    /** 이름은 지금 별명. 그사이 탈퇴해 이름을 모르면 빈 글이다. */
+    public record MemberRef(UUID id, String name) {}
 
     /** 모임 제안이 어느 메신저의 어느 방에서 왔는지. 방 이름은 못 찾았으면 비어 있다. */
     public record ProposalSourceResponse(String providerKey, String roomName) {}

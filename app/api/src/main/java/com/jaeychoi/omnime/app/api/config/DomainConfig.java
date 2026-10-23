@@ -7,7 +7,9 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -245,6 +247,7 @@ import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.team.DetachTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeamMembers;
 import com.jaeychoi.omnime.domain.interpretation.ai.BlockedTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
@@ -480,6 +483,8 @@ import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
+import com.jaeychoi.omnime.domain.team.TeamMember;
+import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.Teams;
 import com.jaeychoi.omnime.domain.team.block.BlockedPairTeams;
 import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
@@ -678,6 +683,7 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ProposalChangePreview proposalChangePreview,
             TeamDuplicateLookup teamDuplicateLookup,
+            AskedTeamMembers askedTeamMembers,
             PromptRegistry promptRegistry,
             ChooseRoute chooseRoute) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
@@ -716,7 +722,36 @@ public class DomainConfig {
                         interpretationTimezones,
                         proposalChangePreview),
                 // 모임 연동에서 온 요청 — 중복은 그 모임의 모임 일정과 견준다. 모임 일정은 멤버가 확인해 만든다.
-                teamDuplicateLookup);
+                teamDuplicateLookup,
+                // AI 대화에서 고른 모임의 멤버 — 모임 조각에 이름을 주고 읽은 이름을 사람에 맞춘다.
+                askedTeamMembers);
+    }
+
+    /**
+     * AI 대화에서 고른 모임의 멤버(나와 차단 사이는 빼고). 모임 일정 만들기가 같은 사람들을 빼므로 여기서도 고를 수 없다. 이름은 멤버 목록과
+     * 같은 별명이다. 그 사이 보이지 않게 된 모임은 빈 목록 — 받아들일 때 모임 일정 만들기가 404로 막는다.
+     */
+    @Bean
+    AskedTeamMembers askedTeamMembers(
+            ListTeamMembers listTeamMembers, ScheduleMembers scheduleMembers, BlockedPeople blockedPeople) {
+        return (userId, teamId) -> {
+            List<TeamMember> members;
+            try {
+                members = listTeamMembers.list(userId, teamId);
+            } catch (TeamNotFoundException hidden) {
+                return List.of();
+            }
+            Set<UUID> blocked = blockedPeople.of(userId);
+            List<UUID> others = members.stream()
+                    .map(TeamMember::userId)
+                    .filter(member -> !member.equals(userId) && !blocked.contains(member))
+                    .toList();
+            Map<UUID, String> names = scheduleMembers.nicknamesOf(others);
+            return others.stream()
+                    .filter(member -> names.get(member) != null)
+                    .map(member -> new AskedTeamMembers.Member(member, names.get(member)))
+                    .toList();
+        };
     }
 
     /** 모임 연동의 재공지 — 개인 중복 보기와 같은 창으로 그 모임의 모임 일정에서 찾는다. */
@@ -2575,8 +2610,10 @@ public class DomainConfig {
 
     /** AI 대화에서 모임을 골라 요청한 제안의 모임 꼬리표 — AI 탭 모임 제안 목록과 같은 모임 꼬리표를 쓴다. */
     @Bean
-    com.jaeychoi.omnime.app.api.controller.AskedTeamTags askedTeamTags(TeamProposalDecisions teamProposalDecisions) {
-        return new com.jaeychoi.omnime.app.api.controller.AskedTeamTags(teamProposalDecisions::activeTeamsOf);
+    com.jaeychoi.omnime.app.api.controller.AskedTeamTags askedTeamTags(
+            TeamProposalDecisions teamProposalDecisions, ScheduleMembers scheduleMembers) {
+        return new com.jaeychoi.omnime.app.api.controller.AskedTeamTags(
+                teamProposalDecisions::activeTeamsOf, scheduleMembers::nicknamesOf);
     }
 
     /** 모임의 "AI가 찾은 일정" — 보기·모임 일정으로·무시. 제안 줄을 잠가 한 번만 처리한다. */

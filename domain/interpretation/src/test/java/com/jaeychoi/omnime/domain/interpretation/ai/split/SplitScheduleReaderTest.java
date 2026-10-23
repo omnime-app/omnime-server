@@ -745,6 +745,79 @@ class SplitScheduleReaderTest {
                         "주말에 뭐 하세요", "C", NOW.withHour(9).withMinute(5))));
     }
 
+    /**
+     * @으로 모임을 고른 새 일정은 만들기 지시문 뒤에 모임 조각을 붙이고, REFERENCE에 멤버 이름 한 줄을 준다(INPUT 앞, 바뀌는 값 자리). 답의
+     * {@code team}은 일정에 실려 나간다 — 사람에 맞추는 일은 해석 서비스가 한다.
+     */
+    @Test
+    void aPickedTeamAddsTheTeamPieceAndTheMembersLine() throws Exception {
+        ScheduleReader reader = answering(
+                Map.of(
+                        AiTask.ROUTE,
+                        """
+                {"pieces":[{"job":"CREATE","text":"토요일 7시 한강 10km 민수랑만","messages":["m1"]}],"none":false}
+                """,
+                        AiTask.CREATE,
+                        """
+                {"items":[{"kind":"PLAIN","confidence":0.9,"title":"한강 10km","startAt":"2026-10-03T07:00+09:00",
+                  "endAt":"2026-10-03T08:00+09:00","team":{"with":["민수"],"apply":true}}],"truncated":false}
+                """));
+
+        ScheduleReader.Reading reading = reader.read(teamInput("@러닝 크루 토요일 7시 한강 10km 민수랑만", "민수", "김영희"));
+
+        AiRequest create = sentTo(AiTask.CREATE);
+        assertThat(create.systemPrompt()).contains("These items are for a group the user picked.");
+        assertThat(create.text()).contains("team members: 민수, 김영희\n");
+        assertThat(create.text().indexOf("team members:"))
+                .isLessThan(create.text().indexOf("INPUT"));
+        assertThat(reading.promptVersion()).contains(PromptCatalog.bundled().version("create-team"));
+        JsonNode team = JSON.readTree(reading.json())
+                .path("events")
+                .get(0)
+                .path("schedule")
+                .path("team");
+        assertThat(team.path("with").get(0).asText()).isEqualTo("민수");
+        assertThat(team.path("apply").asBoolean()).isTrue();
+    }
+
+    /** 모임을 고르지 않은 새 일정에는 아무것도 붙지 않는다 — 개인 일정의 지시문·입력은 글자 하나 다르지 않다. */
+    @Test
+    void aPersonalScheduleGetsNoTeamPiece() {
+        ScheduleReader reader = answering(
+                Map.of(
+                        AiTask.ROUTE,
+                        """
+                {"pieces":[{"job":"CREATE","text":"토요일 7시 한강 10km","messages":["m1"]}],"none":false}
+                """,
+                        AiTask.CREATE,
+                        """
+                {"items":[{"kind":"PLAIN","confidence":0.9,"title":"한강 10km","startAt":"2026-10-03T07:00+09:00"}],
+                 "truncated":false}
+                """));
+
+        ScheduleReader.Reading reading = reader.read(input("토요일 7시 한강 10km"));
+
+        AiRequest create = sentTo(AiTask.CREATE);
+        assertThat(create.systemPrompt()).doesNotContain("These items are for a group");
+        assertThat(create.text()).doesNotContain("team members:");
+        assertThat(reading.promptVersion()).doesNotContain("create-team");
+    }
+
+    private ScheduleReader.Input teamInput(String text, String... members) {
+        return new ScheduleReader.Input(
+                USER_ID,
+                NOW,
+                List.of(ScheduleReader.Message.sent(text, NOW)),
+                null,
+                List.of(),
+                false,
+                "",
+                List.of(),
+                List.of(),
+                List.of(members),
+                true);
+    }
+
     private ScheduleReader.Input input(String text) {
         return new ScheduleReader.Input(USER_ID, NOW, UserCorrection.split(text), List.of(), false);
     }

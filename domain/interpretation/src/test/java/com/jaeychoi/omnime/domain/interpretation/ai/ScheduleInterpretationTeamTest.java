@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.AskedTeamSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -51,6 +52,8 @@ class ScheduleInterpretationTeamTest {
     private final List<ScheduleProposal> personalCreated = new ArrayList<>();
     private boolean duplicateInTeam;
     private final List<String> askedCategories = new ArrayList<>();
+    private final List<ScheduleReader.Input> readInputs = new ArrayList<>();
+    private final Map<UUID, List<AskedTeamMembers.Member>> teamMembers = new java.util.HashMap<>();
 
     @Test
     void aTeamJobProposesOnlyNewSchedulesAsOneSharedTeamProposal() {
@@ -163,6 +166,116 @@ class ScheduleInterpretationTeamTest {
         assertThat(askedCategories).isEmpty();
     }
 
+    /**
+     * 모임 조각이 읽은 사람을 그 모임의 멤버에 맞춰 제안에 붙인다 — 카드가 보여 주고 [보내기]가 그대로 보낸다. 짧게 부른 이름은 별명을 품은
+     * 사람 하나에 맞고("영희" → "김영희"), 모임 조각에는 고른 모임의 멤버 이름이 간다.
+     */
+    @Test
+    void anAskedProposalCarriesTheInvitedMembersMatchedToTheTeam() {
+        UUID running = UUID.randomUUID();
+        UUID minsu = UUID.randomUUID();
+        UUID younghee = UUID.randomUUID();
+        teamMembers.put(
+                running,
+                List.of(
+                        new AskedTeamMembers.Member(minsu, "민수"),
+                        new AskedTeamMembers.Member(younghee, "김영희"),
+                        new AskedTeamMembers.Member(UUID.randomUUID(), "지수")));
+
+        ScheduleProposal proposal = asked(
+                        service(automatic(), teamEvent("PLAIN", "{\"with\":[\"민수\",\"영희\"],\"apply\":true}")),
+                        new AskedTeams(List.of(running), true))
+                .proposals()
+                .getFirst();
+
+        AskedTeamSettings settings = proposal.team().settings();
+        assertThat(settings.everyone()).isFalse();
+        assertThat(settings.memberIds()).containsExactly(minsu, younghee);
+        assertThat(settings.unmatchedNames()).isEmpty();
+        assertThat(settings.applyOpen()).isTrue();
+        assertThat(settings.participantsCanEdit()).isFalse();
+        assertThat(settings.categoryType()).isEqualTo("PLAIN");
+        assertThat(settings.sendable()).isTrue();
+        assertThat(readInputs.getFirst().forTeam()).isTrue();
+        assertThat(readInputs.getFirst().teamMembers()).containsExactly("민수", "김영희", "지수");
+    }
+
+    /** 맞추지 못한 이름은 버리지 않고 남긴다 — 카드가 [보내기]를 막고 수정하기에서 고르게 한다(설계 QA). */
+    @Test
+    void aNameThatIsNotAMemberIsKeptAsUnmatchedAndBlocksSending() {
+        UUID running = UUID.randomUUID();
+        UUID minsu = UUID.randomUUID();
+        teamMembers.put(running, List.of(new AskedTeamMembers.Member(minsu, "민수")));
+
+        AskedTeamSettings settings = asked(
+                        service(automatic(), teamEvent("PLAIN", "{\"with\":[\"민수\",\"철수\"]}")),
+                        new AskedTeams(List.of(running), true))
+                .proposals()
+                .getFirst()
+                .team()
+                .settings();
+
+        assertThat(settings.memberIds()).containsExactly(minsu);
+        assertThat(settings.unmatchedNames()).containsExactly("철수");
+        assertThat(settings.sendable()).isFalse();
+    }
+
+    /** 멤버 전원을 적어도 모든 멤버다 — 모델이 멤버 줄을 통째로 옮겨 적는 일이 있었다(실측). 이름이 없어도 모든 멤버. */
+    @Test
+    void everyMemberListedOrNoneNamedMeansTheWholeTeam() {
+        UUID running = UUID.randomUUID();
+        UUID minsu = UUID.randomUUID();
+        UUID jisu = UUID.randomUUID();
+        teamMembers.put(
+                running, List.of(new AskedTeamMembers.Member(minsu, "민수"), new AskedTeamMembers.Member(jisu, "지수")));
+
+        AskedTeamSettings listed = asked(
+                        service(automatic(), teamEvent("PLAIN", "{\"with\":[\"민수\",\"지수\"]}")),
+                        new AskedTeams(List.of(running), true))
+                .proposals()
+                .getFirst()
+                .team()
+                .settings();
+        AskedTeamSettings unnamed = asked(
+                        service(automatic(), teamEvent("TODO", null)), new AskedTeams(List.of(running), true))
+                .proposals()
+                .getFirst()
+                .team()
+                .settings();
+
+        assertThat(listed.everyone()).isTrue();
+        assertThat(listed.memberIds()).isEmpty();
+        assertThat(unnamed.everyone()).isTrue();
+        assertThat(unnamed.categoryType()).isEqualTo("TODO");
+    }
+
+    /** 기념일은 언제나 모든 멤버다(모임 일정 만들기 규칙) — 이름을 적었어도. */
+    @Test
+    void anAnniversaryIsAlwaysForTheWholeTeam() {
+        UUID running = UUID.randomUUID();
+        teamMembers.put(running, List.of(new AskedTeamMembers.Member(UUID.randomUUID(), "민수")));
+
+        AskedTeamSettings settings = asked(
+                        service(automatic(), teamEvent("ANNIVERSARY", "{\"with\":[\"민수\"]}")),
+                        new AskedTeams(List.of(running), true))
+                .proposals()
+                .getFirst()
+                .team()
+                .settings();
+
+        assertThat(settings.everyone()).isTrue();
+        assertThat(settings.categoryType()).isEqualTo("ANNIVERSARY");
+    }
+
+    /** 모임을 고르지 않은 요청에는 모임 조각이 붙지 않는다 — 개인 일정의 지시문은 그대로다. */
+    @Test
+    void aPersonalRequestDoesNotAskTheTeamPiece() {
+        asked(service(automatic(), event("CREATE", 0.95)), AskedTeams.none());
+
+        assertThat(readInputs.getFirst().forTeam()).isFalse();
+        assertThat(readInputs.getFirst().teamMembers()).isEmpty();
+    }
+
     /** 모임을 골랐는데 만들 수 있는 모임이 하나도 없으면 새 일정을 개인 일정으로 바꿔 내지 않는다. */
     @Test
     void aNewScheduleForTeamsThatAreGoneIsDropped() {
@@ -211,7 +324,10 @@ class ScheduleInterpretationTeamTest {
         };
         TeamDuplicateLookup duplicates = (teamId, origin, startAt) -> duplicateInTeam;
         return new ScheduleInterpretationService(
-                input -> new ScheduleReader.Reading(body, "model", "test"),
+                input -> {
+                    readInputs.add(input);
+                    return new ScheduleReader.Reading(body, "model", "test");
+                },
                 proposals,
                 policy,
                 personal,
@@ -242,7 +358,8 @@ class ScheduleInterpretationTeamTest {
                 },
                 ItineraryCourses.NONE,
                 TargetChangeCheck.NONE,
-                duplicates);
+                duplicates,
+                (userId, teamId) -> teamMembers.getOrDefault(teamId, List.of()));
     }
 
     private static ProposalReviewPolicy confirm() {
@@ -254,6 +371,13 @@ class ScheduleInterpretationTeamTest {
         return (userId, source, type, confidence, connectionId) -> confidence < 0.85
                 ? ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE)
                 : ProposalReview.automatic();
+    }
+
+    private static String teamEvent(String kind, String team) {
+        return ("{\"action\":\"CREATE\",\"confidence\":0.95,\"schedule\":{\"title\":\"한강 10km\","
+                        + "\"startAt\":\"2026-09-01T07:00:00+09:00\",\"endAt\":\"2026-09-01T08:00:00+09:00\",\"allDay\":false,"
+                        + "\"kind\":\"%s\"%s}}")
+                .formatted(kind, team == null ? "" : ",\"team\":" + team);
     }
 
     private static String event(String action, double confidence) {
