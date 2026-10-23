@@ -6,7 +6,9 @@ dependencies {
     // 판정용 임베딩을 서버 안에서 돌린다. 외부에 맡기면 걸러 내려는 잡담을 판정하려고 전부 밖으로
     // 보내게 되어, 저장하지 않기로 한 이유가 무너진다.
     implementation "com.microsoft.onnxruntime:onnxruntime:${onnxRuntimeVersion}"
-    implementation "ai.djl.huggingface:tokenizers:${djlVersion}"
+    // 사전은 SentencePiece 원래 형식으로 읽는다 — tokenizer.json보다 300MB 넘게 가볍다(SentencePieceTokenizer).
+    // 0.33부터 macOS(Apple Silicon)·Linux ARM 네이티브가 들어 있다.
+    implementation "ai.djl.sentencepiece:sentencepiece:${djlVersion}"
 
     implementation project(':domain:interpretation')
     implementation project(':support:common')
@@ -23,4 +25,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     // 실제 해석 경로를 한 번씩 부르는 실측(LiveFiveProbe)이 제안 저장소 대역을 쓴다.
     testImplementation testFixtures(project(':domain:interpretation'))
+    // 예전 토크나이저. 저장된 꼬리표를 뜬 그 판(0.30.0)으로 고정해, 새 토크나이저가 같은 번호를 내는지 견준다
+    // (SentencePieceTokenizerParityTest). 운영 코드는 쓰지 않는다.
+    testImplementation 'ai.djl.huggingface:tokenizers:0.30.0'
 }
