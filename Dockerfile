@@ -43,6 +43,10 @@ COPY --from=layers /build/extracted/spring-boot-loader/ ./
 COPY --from=layers /build/extracted/snapshot-dependencies/ ./
 COPY --from=layers /build/extracted/application/ ./
 
+# GC 기록을 쓸 자리. 운영은 여기에 데이터 디스크(/srv/log)를 얹는다 — 그 밖에서 띄워도 JVM이 기록 파일을
+# 열지 못해 서지 않는 일이 없게 이미지에 만들어 둔다.
+RUN mkdir -p /var/log/omnime && chown omnime /var/log/omnime
+
 USER omnime
 EXPOSE 8080
 
@@ -52,7 +56,10 @@ EXPOSE 8080
 #
 # ExitOnOutOfMemoryError를 켜는 이유는, 힙이 모자란 JVM은 살아 있어도 아무 일을 못 하면서 헬스체크만
 # 통과하기 때문이다. 죽어야 다시 뜬다.
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp"
+#
+# **GC 기록을 늘 남긴다.** 2026-10-22 배포 직후 앱이 57초 멈췄는데 GC 정지였는지 증명할 기록이 없었다. 멈춤의
+# 길이와 GC 뒤에 남는 힙(힙 상한을 정할 근거)이 여기 남는다. 10MB 다섯 개를 돌려 쓴다.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -Xlog:gc*,safepoint:file=/var/log/omnime/gc.log:time,uptime,level,tags:filecount=5,filesize=10m"
 
 # **liveness를 본다. 통합 health가 아니다.** 통합 쪽에는 DB와 Redis가 들어 있어서, Postgres가 잠깐
 # 흔들리면 멀쩡한 앱이 unhealthy가 되고 재시작 정책에 따라 죽는다. DB가 돌아오지 않은 채로 재시작해

@@ -12,6 +12,8 @@ dependencies {
     implementation project(':support:common')
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    // 모델이 준비될 때까지 readiness를 붙잡는 헬스 지표(EmbeddingWarmUp). 스타터가 아니라 본체만 — 엔드포인트는 app:api가 연다.
+    implementation 'org.springframework.boot:spring-boot-actuator'
     annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
 }
 
