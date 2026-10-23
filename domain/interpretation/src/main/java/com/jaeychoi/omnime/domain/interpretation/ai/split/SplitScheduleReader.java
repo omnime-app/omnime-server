@@ -333,7 +333,11 @@ public class SplitScheduleReader implements ScheduleReader {
     private PieceAnswer create(Calls calls, Said said, Piece piece, List<URI> photos) {
         List<Line> lines = said.linesOf(piece, !photos.isEmpty());
         boolean room = said.inRoom();
-        String input = reference(lines) + thread(room, lines, calls.previous()) + "INPUT\n"
+        // 모임 조각은 대화에서 고른 모임에만 — 메신저 방 묶음은 모임 연동이라 이 칸이 없다.
+        boolean forTeam = calls.input.forTeam() && !room;
+        String input = reference(lines)
+                + (forTeam && !calls.input.teamMembers().isEmpty() ? teamMembersLine(calls.input.teamMembers()) : "")
+                + thread(room, lines, calls.previous()) + "INPUT\n"
                 + said.pieceLine(piece, lines, photos.size());
         // 유형을 확신한 조각은 그 유형의 짧은 지시문으로(4단계). 방 묶음 · AI 가르기의 조각 · 사진만은 유형을 몰라 지금 지시문이다.
         boolean byKind = piece.kind() != null && !room;
@@ -346,15 +350,19 @@ public class SplitScheduleReader implements ScheduleReader {
                         maxSteps,
                         maxDescription,
                         maxEvents,
+                        forTeam,
                         calls.hint())
                 : SplitPrompts.create(
-                        calls.prompts, latest(lines), maxSteps, maxDescription, maxEvents, room, calls.hint());
+                        calls.prompts, latest(lines), maxSteps, maxDescription, maxEvents, room, forTeam, calls.hint());
         String version = byKind
                 ? calls.prompts.version(SplitPrompts.createKey(piece.kind()))
                         + (piece.repeats() && SplitPrompts.repeatable(piece.kind())
                                 ? "+" + calls.prompts.version("create-repeat")
                                 : "")
                 : calls.prompts.version("create");
+        if (forTeam) {
+            version += "+" + calls.prompts.version("create-team");
+        }
         JsonNode answer = calls.ask(AiTask.CREATE, system, input, photos, version);
         List<JsonNode> events = new ArrayList<>();
         for (JsonNode item : answer.path("items")) {
@@ -492,6 +500,10 @@ public class SplitScheduleReader implements ScheduleReader {
             }
         }
         String kind = item.path("kind").asText("PLAIN");
+        // 모임 조각의 답 — 함께할 멤버·신청·참여자 편집. 모임을 고르지 않았으면 오지 않는다.
+        if (item.path("team").isObject()) {
+            schedule.set("team", item.get("team"));
+        }
         if (item.hasNonNull("sinceYear")) {
             schedule.set("anniversarySinceYear", item.get("sinceYear"));
         }
@@ -742,6 +754,11 @@ public class SplitScheduleReader implements ScheduleReader {
                     .append('\n');
         }
         return reference.toString();
+    }
+
+    /** 고른 모임의 멤버 이름 한 줄(REFERENCE 안, 바뀌는 값 자리). */
+    static String teamMembersLine(List<String> members) {
+        return "team members: " + String.join(", ", members) + "\n";
     }
 
     /**

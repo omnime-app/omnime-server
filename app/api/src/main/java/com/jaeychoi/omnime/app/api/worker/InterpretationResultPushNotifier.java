@@ -277,6 +277,8 @@ public class InterpretationResultPushNotifier {
                 case CREATE -> PUT;
                 case UPDATE, ADD_STEPS, EDIT_STEPS, EDIT_COURSE -> CHANGED;
                 case CANCEL -> REMOVED;
+                    // 참여 답은 저절로 반영되지 않는다(늘 확인 받는다) — 여기 오지 않는다.
+                case ANSWER_INVITE -> CHANGED;
             };
         }
     }

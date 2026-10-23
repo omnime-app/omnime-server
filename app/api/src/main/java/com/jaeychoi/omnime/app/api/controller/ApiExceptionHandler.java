@@ -41,6 +41,12 @@ import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
 import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
+import com.jaeychoi.omnime.domain.admin.notice.image.ForeignNoticeImageException;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageLimitExceededException;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageNotFoundException;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageTooLargeException;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageUnavailableException;
+import com.jaeychoi.omnime.domain.admin.notice.image.UnsupportedNoticeImageTypeException;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportNotFoundException;
 import com.jaeychoi.omnime.domain.admin.report.ReportNotResolvableException;
 import com.jaeychoi.omnime.domain.admin.suspension.InvalidSuspensionException;
@@ -92,6 +98,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.CourseEditsNothingToApplyException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.InviteAnswerMissingException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ProposalAlreadyHandledException;
@@ -421,6 +428,40 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
+    /**
+     * 공지 사진이 잘못됐다. 모두 고쳐서 다시 보내면 통과하므로 400이고, 운영자에게 할 일을 다르게 말해야 해서 code로 가른다 — 다른 사이트
+     * 사진은 파일로 받아 올리고, 쓸 수 없는 우리 사진은 다시 올리고, 너무 많으면 뺀다.
+     */
+    @ExceptionHandler(UnsupportedNoticeImageTypeException.class)
+    ResponseEntity<ErrorResponse> handleUnsupportedNoticeImageType(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "NOTICE_IMAGE_UNSUPPORTED_TYPE");
+    }
+
+    @ExceptionHandler(NoticeImageTooLargeException.class)
+    ResponseEntity<ErrorResponse> handleNoticeImageTooLarge(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "NOTICE_IMAGE_TOO_LARGE");
+    }
+
+    @ExceptionHandler(NoticeImageLimitExceededException.class)
+    ResponseEntity<ErrorResponse> handleNoticeImageLimitExceeded(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "NOTICE_IMAGE_LIMIT_EXCEEDED");
+    }
+
+    @ExceptionHandler(ForeignNoticeImageException.class)
+    ResponseEntity<ErrorResponse> handleForeignNoticeImage(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "NOTICE_IMAGE_FOREIGN");
+    }
+
+    @ExceptionHandler(NoticeImageUnavailableException.class)
+    ResponseEntity<ErrorResponse> handleNoticeImageUnavailable(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "NOTICE_IMAGE_UNAVAILABLE");
+    }
+
+    @ExceptionHandler(NoticeImageNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleNoticeImageNotFound(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
     /** 광고성 푸시의 문구나 열쇠가 틀렸다. 고쳐서 다시 보내면 통과하므로 400이고, 어느 칸인지는 code로 가른다. */
     @ExceptionHandler(InvalidMarketingPushException.class)
     ResponseEntity<ErrorResponse> handleInvalidMarketingPush(
@@ -682,6 +723,13 @@ public class ApiExceptionHandler {
      * 고치려던 하위 작업이 지금 목록에 하나도 없다. 제안이 기다리는 동안 사용자가 그 줄을 지웠거나 이름을
      * 바꿨다. 409가 여럿이라 코드로 가른다 — 앱은 "그 하위 작업이 이미 없어요"를 띄운다.
      */
+    /** 참여 답 카드를 받아들이는데 무엇으로 답할지 없다 — 앱이 [참여]·[불참] 중 누른 것을 싣지 않았고 AI도 확신하지 못했다. */
+    @ExceptionHandler(InviteAnswerMissingException.class)
+    ResponseEntity<ErrorResponse> handleInviteAnswerMissing(
+            InviteAnswerMissingException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "INVITE_ANSWER_MISSING");
+    }
+
     @ExceptionHandler(StepEditsNothingToApplyException.class)
     ResponseEntity<ErrorResponse> handleStepEditsNothingToApply(
             StepEditsNothingToApplyException e, HttpServletRequest request) {

@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.ai;
 import java.nio.LongBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,8 +12,6 @@ import java.util.Set;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
 
-import ai.djl.huggingface.tokenizers.Encoding;
-import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer;
 import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
@@ -30,6 +29,9 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 final class LocalEmbeddingGateway implements EmbeddingGateway {
+
+    /** 모델 저장소에 함께 있는 원래 형식의 사전(5MB). 왜 이것인지는 {@link SentencePieceTokenizer}에. */
+    static final String SENTENCE_PIECE_FILE = "sentencepiece.bpe.model";
 
     private final AiProperties.Embedding properties;
 
@@ -54,23 +56,25 @@ final class LocalEmbeddingGateway implements EmbeddingGateway {
             return List.of();
         }
         Loaded model = load();
-        Encoding[] encodings = model.tokenizer.batchEncode(
-                texts.stream().map(text -> role.prefix() + text).toList());
+        long[][] encodings = texts.stream()
+                .map(text -> model.tokenizer.encode(role.prefix() + text))
+                .toArray(long[][]::new);
 
         int batch = encodings.length;
         int length = maxLength(encodings);
         long[] shape = {batch, length};
 
+        // 짧은 줄은 패딩으로 채운다. 마스크가 0인 자리는 풀링이 건너뛰므로 값은 무엇이든 되지만, 예전 토크나이저와
+        // 같은 패딩 번호를 둔다.
         long[] ids = new long[batch * length];
         long[] mask = new long[batch * length];
         long[] types = new long[batch * length];
+        Arrays.fill(ids, SentencePieceTokenizer.PAD);
         for (int row = 0; row < batch; row++) {
-            Encoding encoding = encodings[row];
-            long[] rowIds = encoding.getIds();
-            long[] rowMask = encoding.getAttentionMask();
-            for (int column = 0; column < rowIds.length && column < length; column++) {
+            long[] rowIds = encodings[row];
+            for (int column = 0; column < rowIds.length; column++) {
                 ids[row * length + column] = rowIds[column];
-                mask[row * length + column] = rowMask[column];
+                mask[row * length + column] = 1;
             }
         }
 
@@ -144,10 +148,10 @@ final class LocalEmbeddingGateway implements EmbeddingGateway {
         return List.copyOf(vector);
     }
 
-    private static int maxLength(Encoding[] encodings) {
+    private static int maxLength(long[][] encodings) {
         int length = 0;
-        for (Encoding encoding : encodings) {
-            length = Math.max(length, encoding.getIds().length);
+        for (long[] encoding : encodings) {
+            length = Math.max(length, encoding.length);
         }
         return Math.max(length, 1);
     }
@@ -164,15 +168,12 @@ final class LocalEmbeddingGateway implements EmbeddingGateway {
             Path directory = Path.of(properties.modelDir());
             Path onnx = EmbeddingModelFiles.ensure(
                     directory, properties.sourceRepository(), properties.onnxFile(), "model.onnx");
-            Path tokenizerJson = EmbeddingModelFiles.ensure(
-                    directory, properties.sourceRepository(), "tokenizer.json", "tokenizer.json");
+            Path sentencePiece = EmbeddingModelFiles.ensure(
+                    directory, properties.sourceRepository(), SENTENCE_PIECE_FILE, SENTENCE_PIECE_FILE);
 
             try {
-                Map<String, String> options = Map.of(
-                        "padding", "true",
-                        "truncation", "true",
-                        "maxLength", String.valueOf(properties.maxTokensOrDefault()));
-                HuggingFaceTokenizer tokenizer = HuggingFaceTokenizer.newInstance(tokenizerJson, options);
+                SentencePieceTokenizer tokenizer =
+                        new SentencePieceTokenizer(sentencePiece, properties.maxTokensOrDefault());
                 OrtEnvironment environment = OrtEnvironment.getEnvironment();
                 OrtSession session = environment.createSession(onnx.toString(), new OrtSession.SessionOptions());
                 loaded = new Loaded(environment, session, tokenizer);
@@ -184,5 +185,5 @@ final class LocalEmbeddingGateway implements EmbeddingGateway {
         }
     }
 
-    private record Loaded(OrtEnvironment environment, OrtSession session, HuggingFaceTokenizer tokenizer) {}
+    private record Loaded(OrtEnvironment environment, OrtSession session, SentencePieceTokenizer tokenizer) {}
 }

@@ -57,9 +57,21 @@ class SchedulePersistenceConfiguration {
                 reminders,
                 new TransactionTemplate(transactionManager),
                 afterCommit,
-                (userId, scheduleId) -> textChanges
-                        .getIfAvailable(() -> ScheduleTextChanges.NONE)
-                        .changed(userId, scheduleId),
+                new ScheduleTextChanges() {
+                    @Override
+                    public void changed(UUID userId, UUID scheduleId) {
+                        textChanges
+                                .getIfAvailable(() -> ScheduleTextChanges.NONE)
+                                .changed(userId, scheduleId);
+                    }
+
+                    @Override
+                    public void changedAll(UUID userId, Collection<UUID> scheduleIds) {
+                        textChanges
+                                .getIfAvailable(() -> ScheduleTextChanges.NONE)
+                                .changedAll(userId, scheduleIds);
+                    }
+                },
                 seriesFollowers(
                         occurrenceOverrides(overrides, schedules, reminders, transactionManager),
                         new JpaScheduleStepChecks(stepChecks, steps, schedules),

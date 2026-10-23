@@ -37,7 +37,9 @@ public record InterpretedNewSchedule(
         /** 여정의 코스. 여정(ITINERARY)일 때만 오고, 읽는 쪽이 상한에서 잘라 둔다. */
         List<InterpretedCourseStop> courseStops,
         /** 모델이 상한보다 많은 곳을 말해 읽는 쪽이 잘랐는지. */
-        Boolean courseTruncated) {
+        Boolean courseTruncated,
+        /** 모임 조각의 답. AI 대화에서 {@code @}으로 모임을 고른 새 일정에만 있고, 그 밖에는 비어 있다. */
+        InterpretedTeamAsk team) {
 
     public List<String> stepsOrEmpty() {
         return steps == null ? List.of() : steps;

@@ -44,7 +44,9 @@ public record ScheduleAcceptChoices(
          * 서버가 찾을 때 회차를 고정하지 못한 대상(사용자가 후보·검색에서 고른 일정)에 앱이 카드에 보여 준 회차의 원래
          * 날짜. 키는 대상 일정 id다. 고정한 날짜가 있는 대상에 다른 날짜가 오면 거절한다.
          */
-        Map<UUID, LocalDate> occurrenceDates) {
+        Map<UUID, LocalDate> occurrenceDates,
+        /** 참여 답 카드에서 누른 답 — {@code JOIN}·{@code DECLINE}. 비어 있으면 AI가 읽은 답이다. 그 밖의 카드에는 쓰지 않는다. */
+        String inviteAnswer) {
 
     public ScheduleAcceptChoices {
         reminderMinutesBeforeList =
@@ -77,6 +79,25 @@ public record ScheduleAcceptChoices(
     }
 
     /** 아무것도 고르지 않은 수락. 무카테고리에 알림 없는 일정은 예외 상황이 아니라 정상 상태다. */
+    public ScheduleAcceptChoices(
+            UUID categoryId,
+            List<Integer> reminderMinutesBeforeList,
+            List<UUID> targetScheduleIds,
+            List<String> stepTitles,
+            boolean checkStale,
+            OccurrenceScope occurrenceScope,
+            Map<UUID, LocalDate> occurrenceDates) {
+        this(
+                categoryId,
+                reminderMinutesBeforeList,
+                targetScheduleIds,
+                stepTitles,
+                checkStale,
+                occurrenceScope,
+                occurrenceDates,
+                null);
+    }
+
     public static ScheduleAcceptChoices none() {
         return new ScheduleAcceptChoices(null, List.of(), List.of());
     }

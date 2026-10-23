@@ -2335,6 +2335,89 @@ recipients는 수신 동의 + 마케팅 푸시 켬 + APNs 기기 있음 + 시험
 }
 ```
 
+## POST /admin/v1/notice-images
+공지 사진 올릴 자리 받기
+인증: 필요 (Bearer)
+
+공개 버킷에 사진 한 장을 올릴 주소(10분)를 준다. 받은 `uploadUrl`에 PUT한다 — 헤더 `Content-Type`은
+요청한 형식, 본문은 정확히 `sizeBytes` 바이트. 다 올리면 `/{id}/complete`를 부른다.
+형식은 JPEG·PNG·WebP만 받는다(HEIC는 관리자 페이지가 바꿔서 보낸다). 10MB까지.
+올린 사진은 공지 본문에 넣고 저장해야 공지에 묶인다. 하루가 지나도록 묶이지 않으면 지워진다.
+OPERATOR 이상.
+
+요청 본문:
+```json
+{
+  "height": "integer(int32)",
+  "mimeType": "string",
+  "sizeBytes": "integer(int64)",
+  "width": "integer(int32)"
+}
+```
+
+응답 201 (올릴 자리를 줌):
+```json
+{
+  "expiresAt": "string(date-time)",
+  "id": "string(uuid)",
+  "uploadUrl": "string(uri)"
+}
+```
+응답 400 (형식(code NOTICE_IMAGE_UNSUPPORTED_TYPE)·크기(code NOTICE_IMAGE_TOO_LARGE)·가로세로가 잘못됨):
+```json
+{
+  "expiresAt": "string(date-time)",
+  "id": "string(uuid)",
+  "uploadUrl": "string(uri)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "expiresAt": "string(date-time)",
+  "id": "string(uuid)",
+  "uploadUrl": "string(uri)"
+}
+```
+
+## POST /admin/v1/notice-images/{id}/complete
+공지 사진 다 올림
+인증: 필요 (Bearer)
+
+다 올렸다고 알린다. 응답의 `url`을 본문에 `![설명](url)`로 넣는다. 만료가 없는 공개 주소다.
+두 번 불러도 같은 답이다. OPERATOR 이상.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (다 올림으로 표시):
+```json
+{
+  "height": "integer(int32)",
+  "id": "string(uuid)",
+  "url": "string",
+  "width": "integer(int32)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "height": "integer(int32)",
+  "id": "string(uuid)",
+  "url": "string",
+  "width": "integer(int32)"
+}
+```
+응답 404 (그런 사진이 없다(정리됐거나 자리를 받지 않음)):
+```json
+{
+  "height": "integer(int32)",
+  "id": "string(uuid)",
+  "url": "string",
+  "width": "integer(int32)"
+}
+```
+
 ## GET /admin/v1/notices
 공지 목록
 인증: 필요 (Bearer)
@@ -2407,6 +2490,9 @@ recipients는 수신 동의 + 마케팅 푸시 켬 + APNs 기기 있음 + 시험
 
 **publishedAt이 곧 예약이다.** 앞으로 두면 그때까지 사용자에게 보이지 않는다 —
 사용자용 조회가 이미 `publishedAt <= now`만 주므로 별도 상태나 워커를 두지 않는다.
+본문은 마크다운이다. 본문 속 사진(`![설명](url)`)은 `/admin/v1/notice-images`로 올린 것만 되고 40장까지다 —
+다른 사이트 사진은 NOTICE_IMAGE_FOREIGN, 다 올리지 않았거나 다른 공지에 쓰인 사진은 NOTICE_IMAGE_UNAVAILABLE,
+40장을 넘으면 NOTICE_IMAGE_LIMIT_EXCEEDED. 저장하면 본문 속 사진이 이 공지에 묶인다.
 OPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.
 응답은 방금 쓴 공지의 상세다.
 
@@ -2431,7 +2517,7 @@ OPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.
   "title": "string"
 }
 ```
-응답 400 (제목·본문·발행 시각이 비었거나 제목이 200자를 넘음):
+응답 400 (제목·본문·발행 시각이 비었거나 제목이 200자를 넘음, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)):
 ```json
 {
   "content": "string",
@@ -2505,6 +2591,7 @@ VIEWER 이상이면 볼 수 있다.
 **보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때
 나중 저장이 앞의 수정을 통째로 되돌린다.
 바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.
+본문을 보내면 사진 검사는 작성과 같고, 본문에서 빠진 사진은 묶음이 풀려 하루 뒤 지워진다.
 OPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.
 
 파라미터:
@@ -2531,7 +2618,7 @@ OPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.
   "title": "string"
 }
 ```
-응답 400 (바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남):
+응답 400 (바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)):
 ```json
 {
   "content": "string",
@@ -6832,6 +6919,10 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -6900,10 +6991,11 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -6934,6 +7026,10 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -7002,10 +7098,11 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -8172,7 +8269,11 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
 공지사항 상세 조회
 인증: 불필요 (공개)
 
-발행된 공지 하나의 본문을 돌려준다.
+발행된 공지 하나. `content`는 마크다운 원문이고, 앱은 그것을 서버가 나눈 `blocks`로 그린다 —
+기기마다 마크다운을 다르게 읽지 않게 서버가 한 번만 읽는다.
+블록 `type`: `heading`(level 1·2, spans), `paragraph`(spans), `list`(ordered, start, items[].spans),
+`image`(url, width, height, alt?), `divider`. span은 `text`·`bold`·`link?`이고 줄 바꿈은 text 안의 `\n`.
+모르는 type은 건너뛴다 — 종류는 늘 수 있다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -8180,6 +8281,20 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
 응답 200 (조회 성공):
 ```json
 {
+  "blocks": [
+    {
+      "alt": "...",
+      "height": "...",
+      "items": "...",
+      "level": "...",
+      "ordered": "...",
+      "spans": "...",
+      "start": "...",
+      "type": "...",
+      "url": "...",
+      "width": "..."
+    }
+  ],
   "content": "string",
   "id": "string(uuid)",
   "pinned": "boolean",
@@ -8190,6 +8305,20 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
 응답 404 (해당 id의 발행된 공지가 없음):
 ```json
 {
+  "blocks": [
+    {
+      "alt": "...",
+      "height": "...",
+      "items": "...",
+      "level": "...",
+      "ordered": "...",
+      "spans": "...",
+      "start": "...",
+      "type": "...",
+      "url": "...",
+      "width": "..."
+    }
+  ],
   "content": "string",
   "id": "string(uuid)",
   "pinned": "boolean",
@@ -8500,6 +8629,10 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -8568,10 +8701,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -8595,6 +8729,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 {
   "categoryId": "string(uuid)",
   "checkStale": "boolean",
+  "inviteAnswer": "string",
   "occurrenceDates": {},
   "occurrenceScope": "THIS | ALL",
   "reminderMinutesBefore": [
@@ -9456,6 +9591,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -9559,10 +9704,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -9608,6 +9754,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -9711,10 +9867,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -9760,6 +9917,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -9863,10 +10030,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -9935,6 +10103,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -10038,10 +10216,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -10087,6 +10266,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -10190,10 +10379,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -10239,6 +10429,16 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
+  "inviteAnswer": "string",
+  "invites": [
+    {
+      "allDay": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "team": "...",
+      "title": "..."
+    }
+  ],
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
@@ -10342,10 +10542,11 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "team": {
     "color": "string",
     "id": "string(uuid)",
-    "name": "string"
+    "name": "string",
+    "settings": "..."
   },
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -10826,6 +11027,152 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
   "timezone": "string",
   "title": "string",
   "version": "integer(int64)"
+}
+```
+
+## POST /v1/schedules/batch
+일정 여러 개 생성
+인증: 필요 (Bearer)
+
+기기 캘린더 동기화가 일정을 묶음으로 만든다. schedules는 한 건 생성(POST /v1/schedules)의 본문과 같은 모양이고
+**최대 200개**다(넘으면 400). 형식·메모·카테고리가 틀린 항목은 저장 전에 그 항목만 거절하고,
+**남은 것은 한 번에 저장한다** — 하나가 거절돼도 나머지는 만든다.
+results는 보낸 순서대로이고, 만들었으면 schedule이, 거절됐으면 rejection(영문 사유)이 찬다.
+같은 외부 캘린더 짝으로 이미 있는 일정은 새로 만들지 않고 그것을 돌려준다 — 응답을 못 받고 다시 보내도 두 벌이 되지
+않는다. 한 묶음에 같은 짝이 두 번 오면 둘 다 같은 일정을 받는다. 저장하는 사이 다른 기기가 같은 짝을 먼저 만들면
+이 요청은 아무것도 저장하지 않고 409로 끝난다 — 다시 보내면 이미 있는 일정으로 잡힌다. 메모 규칙은 한 건 생성과
+같다(fromCalendarSync).
+
+요청 본문:
+```json
+{
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "fromCalendarSync": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "startAt": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+
+응답 200 (처리함(항목별 결과는 results)):
+```json
+{
+  "results": [
+    {
+      "rejection": "...",
+      "schedule": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/schedules/external-calendar-pairs
+외부 캘린더 짝 여러 개 적기
+인증: 필요 (Bearer)
+
+pairs(최대 200)의 일정마다 외부 캘린더 짝을 적는다. 한 건 수정(PATCH)으로 짝만 적는 것과 같다 — 읽기 전용 일정도 받고, 가져온 사본으로 적히지 않는다. 내 개인 일정은 한 번에 적고 모임·함께하는 일정은 하나씩 적는다. 다른 일정이 이미 가진 짝은 그 항목만 거절한다. results는 보낸 순서대로이고 거절된 것만 rejection이 찬다.
+
+요청 본문:
+```json
+{
+  "pairs": [
+    {
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "scheduleId": "..."
+    }
+  ]
+}
+```
+
+응답 200 (처리함(항목별 결과는 results)):
+```json
+{
+  "results": [
+    {
+      "rejection": "...",
+      "scheduleId": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/schedules/lookup
+일정 여러 개 상세 조회
+인증: 필요 (Bearer)
+
+ids(최대 200)의 상세를 메모까지 담아 돌려준다. 상세(GET /v1/schedules/{id})와 같은 모양이다. 없거나 볼 수 없는 id는 빠진다. 아무것도 바꾸지 않는다.
+
+요청 본문:
+```json
+{
+  "ids": [
+    "string(uuid)"
+  ]
+}
+```
+
+응답 200 (조회 성공):
+```json
+{
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
 }
 ```
 
@@ -16533,6 +16880,10 @@ AI가 찾은 일정
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -16601,10 +16952,11 @@ AI가 찾은 일정
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -16635,6 +16987,10 @@ AI가 찾은 일정
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "inviteAnswer": "string",
+    "invites": [
+      "..."
+    ],
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED | PICKED_GONE",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
@@ -16703,10 +17059,11 @@ AI가 찾은 일정
     "team": {
       "color": "...",
       "id": "...",
-      "name": "..."
+      "name": "...",
+      "settings": "..."
     },
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE | ANSWER_INVITE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [

@@ -1,0 +1,8 @@
+These items are for a group the user picked. Inside each item also read who is invited and how:
+"team":{"with":[str],"apply":bool,"editable":bool}
+with: only when the input says to invite certain people instead of everyone ("민수랑 지수만", "민수, 지수 불러", "민수 빼고 다" -> the rest) — names as in the members line in REFERENCE, without particles or honorifics. Omit it when the input names nobody to invite or invites everyone ("다 같이", "영희한테도 알려줘" is everyone plus 영희). Never list every member. Never the user themself. A name that is part of the occasion or the place is not an invitation ("민수 생일 파티", "지수네 집").
+apply: true only when others may ask to join ("원하는 사람은 신청", "신청 받아"); otherwise omit.
+editable: true only when the invited may edit it ("다들 고칠 수 있게", "같이 수정"); otherwise omit.
+Examples
+"@등산 모임 일요일 아침 북한산 입구, 서준이랑 철수만 불러" -> {"items":[{"kind":"PLAIN","confidence":0.9,"title":"북한산","startAt":"{sun}T09:00{offset}","endAt":"{sun}T10:00{offset}","location":"북한산 입구","team":{"with":["서준","철수"]}}],"truncated":false}
+"@독서 모임 금요일 8시 지수 송별회, 원하는 사람은 신청 받아" -> {"items":[{"kind":"PLAIN","confidence":0.9,"title":"지수 송별회","startAt":"{fri}T20:00{offset}","endAt":"{fri}T21:00{offset}","team":{"apply":true}}],"truncated":false}

@@ -7,7 +7,9 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -82,6 +84,13 @@ import com.jaeychoi.omnime.domain.admin.notice.EditNotice;
 import com.jaeychoi.omnime.domain.admin.notice.GetAdminNotice;
 import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
 import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
+import com.jaeychoi.omnime.domain.admin.notice.image.AttachNoticeImages;
+import com.jaeychoi.omnime.domain.admin.notice.image.CleanUpNoticeImages;
+import com.jaeychoi.omnime.domain.admin.notice.image.CompleteNoticeImageUpload;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageReferences;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageRepository;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageStorage;
+import com.jaeychoi.omnime.domain.admin.notice.image.RequestNoticeImageUpload;
 import com.jaeychoi.omnime.domain.admin.prompt.ActivateAiPrompt;
 import com.jaeychoi.omnime.domain.admin.prompt.AiPromptCatalog;
 import com.jaeychoi.omnime.domain.admin.prompt.ListAiPrompts;
@@ -238,6 +247,7 @@ import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.team.DetachTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeamMembers;
 import com.jaeychoi.omnime.domain.interpretation.ai.BlockedTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
@@ -245,6 +255,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
+import com.jaeychoi.omnime.domain.interpretation.ai.InviteReplies;
+import com.jaeychoi.omnime.domain.interpretation.ai.OpenInvites;
 import com.jaeychoi.omnime.domain.interpretation.ai.RecentScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
@@ -263,6 +275,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptRegistry;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersions;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ChooseRoute;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.JevInviteReplies;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
@@ -337,6 +350,8 @@ import com.jaeychoi.omnime.domain.moderation.word.BannedWords;
 import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
+import com.jaeychoi.omnime.domain.notice.NoticeBodyReader;
+import com.jaeychoi.omnime.domain.notice.NoticeImageSizes;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.notification.ActiveUserChecker;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
@@ -426,6 +441,7 @@ import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.CountOpenUpcomingTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.GlanceMyTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.list.ListAnswerableInvites;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
@@ -454,6 +470,7 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.RemindTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ViewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
@@ -461,6 +478,8 @@ import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
+import com.jaeychoi.omnime.domain.schedule.usecase.PairExternalCalendars;
+import com.jaeychoi.omnime.domain.schedule.usecase.SaveNewSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
@@ -468,6 +487,8 @@ import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
+import com.jaeychoi.omnime.domain.team.TeamMember;
+import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.Teams;
 import com.jaeychoi.omnime.domain.team.block.BlockedPairTeams;
 import com.jaeychoi.omnime.domain.team.integration.TeamIntegrations;
@@ -666,6 +687,8 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ProposalChangePreview proposalChangePreview,
             TeamDuplicateLookup teamDuplicateLookup,
+            AskedTeamMembers askedTeamMembers,
+            InviteReplies inviteReplies,
             PromptRegistry promptRegistry,
             ChooseRoute chooseRoute) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
@@ -704,7 +727,70 @@ public class DomainConfig {
                         interpretationTimezones,
                         proposalChangePreview),
                 // 모임 연동에서 온 요청 — 중복은 그 모임의 모임 일정과 견준다. 모임 일정은 멤버가 확인해 만든다.
-                teamDuplicateLookup);
+                teamDuplicateLookup,
+                // AI 대화에서 고른 모임의 멤버 — 모임 조각에 이름을 주고 읽은 이름을 사람에 맞춘다.
+                askedTeamMembers,
+                // 대화의 글이 나에게 온 참여 요청에 대한 답인가 — 열린 요청이 있을 때만 따로 먼저 묻는다.
+                inviteReplies);
+    }
+
+    /**
+     * 참여 답 판단(Jev). 길 고르기와 따로, 열린 참여 요청이 있을 때만 부른다 — 사용량 장부에 남는 것은 길 고르기와 같다.
+     */
+    @Bean
+    InviteReplies inviteReplies(
+            OpenInvites openInvites,
+            DecisionGateway decisionGateway,
+            AiUsageLedger aiUsageLedger,
+            PromptRegistry promptRegistry,
+            @Value("${interpretation.route.answer-min}") double answerMin) {
+        return new JevInviteReplies(
+                openInvites,
+                new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                promptRegistry,
+                answerMin);
+    }
+
+    /** 참여 답이 고를 요청 — 일정 도메인의 목록을 해석이 쓰는 모양으로 옮긴다. 이름을 모르는 모임은 빈 글. */
+    @Bean
+    OpenInvites openInvites(ListAnswerableInvites listAnswerableInvites) {
+        return userId -> listAnswerableInvites.list(userId).stream()
+                .map(found -> new OpenInvites.Invite(
+                        found.schedule().id(),
+                        found.schedule().title(),
+                        found.schedule().startAt(),
+                        found.schedule().allDay(),
+                        found.team().teamId(),
+                        found.team().name() == null ? "" : found.team().name(),
+                        found.team().color()))
+                .toList();
+    }
+
+    /**
+     * AI 대화에서 고른 모임의 멤버(나와 차단 사이는 빼고). 모임 일정 만들기가 같은 사람들을 빼므로 여기서도 고를 수 없다. 이름은 멤버 목록과
+     * 같은 별명이다. 그 사이 보이지 않게 된 모임은 빈 목록 — 받아들일 때 모임 일정 만들기가 404로 막는다.
+     */
+    @Bean
+    AskedTeamMembers askedTeamMembers(
+            ListTeamMembers listTeamMembers, ScheduleMembers scheduleMembers, BlockedPeople blockedPeople) {
+        return (userId, teamId) -> {
+            List<TeamMember> members;
+            try {
+                members = listTeamMembers.list(userId, teamId);
+            } catch (TeamNotFoundException hidden) {
+                return List.of();
+            }
+            Set<UUID> blocked = blockedPeople.of(userId);
+            List<UUID> others = members.stream()
+                    .map(TeamMember::userId)
+                    .filter(member -> !member.equals(userId) && !blocked.contains(member))
+                    .toList();
+            Map<UUID, String> names = scheduleMembers.nicknamesOf(others);
+            return others.stream()
+                    .filter(member -> names.get(member) != null)
+                    .map(member -> new AskedTeamMembers.Member(member, names.get(member)))
+                    .toList();
+        };
     }
 
     /** 모임 연동의 재공지 — 개인 중복 보기와 같은 창으로 그 모임의 모임 일정에서 찾는다. */
@@ -1409,6 +1495,7 @@ public class DomainConfig {
             CourseStopLimits courseStopLimits,
             TeamScheduleChanges teamScheduleChanges,
             RecordScheduleEdit recordScheduleEdit,
+            AnswerTeamInvite answerTeamInvite,
             PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -1433,7 +1520,9 @@ public class DomainConfig {
                         new TransactionTemplate(transactionManager),
                         recordScheduleEdit),
                 teamScheduleChanges,
-                recordScheduleEdit);
+                recordScheduleEdit,
+                // AI 대화의 참여 답 — 모임 화면의 참여·불참과 같은 길.
+                answerTeamInvite);
     }
 
     /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
@@ -1837,8 +1926,8 @@ public class DomainConfig {
     }
 
     @Bean
-    GetNotice getNotice(NoticeRepository notices) {
-        return new GetNotice(notices, Clock.systemUTC());
+    GetNotice getNotice(NoticeRepository notices, NoticeImageSizes imageSizes, NoticeBodyReader bodyReader) {
+        return new GetNotice(notices, imageSizes, bodyReader, Clock.systemUTC());
     }
 
     @Bean
@@ -1964,6 +2053,27 @@ public class DomainConfig {
             ItineraryCategories itineraries,
             RecordScheduleEdit recordScheduleEdit) {
         return new CreateSchedule(schedules, categories, itineraries, recordScheduleEdit);
+    }
+
+    /** 캘린더 동기화의 묶음 만들기. 확인은 트랜잭션 밖, 쓰기는 {@link SaveNewSchedules}의 트랜잭션 하나. */
+    @Bean
+    CreateSchedules createSchedules(
+            ScheduleRepository schedules,
+            ScheduleCategoryOwnership categories,
+            ItineraryCategories itineraries,
+            SaveNewSchedules saveNewSchedules) {
+        return new CreateSchedules(schedules, categories, itineraries, saveNewSchedules);
+    }
+
+    @Bean
+    SaveNewSchedules saveNewSchedules(ScheduleRepository schedules, RecordScheduleEdit recordScheduleEdit) {
+        return new SaveNewSchedules(schedules, recordScheduleEdit);
+    }
+
+    @Bean
+    PairExternalCalendars pairExternalCalendars(
+            ExternalCalendarPairs pairs, UpdateSharedSchedule updateSharedSchedule) {
+        return new PairExternalCalendars(pairs, updateSharedSchedule);
     }
 
     /**
@@ -2542,8 +2652,15 @@ public class DomainConfig {
 
     /** AI 대화에서 모임을 골라 요청한 제안의 모임 꼬리표 — AI 탭 모임 제안 목록과 같은 모임 꼬리표를 쓴다. */
     @Bean
-    com.jaeychoi.omnime.app.api.controller.AskedTeamTags askedTeamTags(TeamProposalDecisions teamProposalDecisions) {
-        return new com.jaeychoi.omnime.app.api.controller.AskedTeamTags(teamProposalDecisions::activeTeamsOf);
+    com.jaeychoi.omnime.app.api.controller.InviteCards inviteCards(OpenInvites openInvites) {
+        return new com.jaeychoi.omnime.app.api.controller.InviteCards(openInvites);
+    }
+
+    @Bean
+    com.jaeychoi.omnime.app.api.controller.AskedTeamTags askedTeamTags(
+            TeamProposalDecisions teamProposalDecisions, ScheduleMembers scheduleMembers) {
+        return new com.jaeychoi.omnime.app.api.controller.AskedTeamTags(
+                teamProposalDecisions::activeTeamsOf, scheduleMembers::nicknamesOf);
     }
 
     /** 모임의 "AI가 찾은 일정" — 보기·모임 일정으로·무시. 제안 줄을 잠가 한 번만 처리한다. */
@@ -2585,6 +2702,18 @@ public class DomainConfig {
             ScheduleMembers scheduleMembers,
             TeamDirectory teamDirectory) {
         return new ListMyTeamRequests(teamScheduleQueries, joined, teamScheduleRecords, scheduleMembers, teamDirectory);
+    }
+
+    /** AI 대화의 참여 답이 고를 요청 — 기다리는 것과 불참했지만 시작 전인 것. */
+    @Bean
+    ListAnswerableInvites listAnswerableInvites(
+            TeamScheduleQueries teamScheduleQueries,
+            JoinedScheduleQueries joined,
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleMembers scheduleMembers,
+            TeamDirectory teamDirectory) {
+        return new ListAnswerableInvites(
+                teamScheduleQueries, joined, teamScheduleRecords, scheduleMembers, teamDirectory, Clock.systemUTC());
     }
 
     /** 일정 조율(시간 투표) 알림 — 물어봄·모두 답함·불참 처리·다시 알리기·확정·취소. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다. */
@@ -3800,13 +3929,50 @@ public class DomainConfig {
 
     /** 쓰기 셋은 전부 기록을 남긴다. 사용자 전체에게 나가는 글이라 누가 언제 손댔는지가 남아야 한다. */
     @Bean
-    WriteNotice writeNotice(AdminNoticeRepository adminNotices, RecordAdminAction recordAdminAction) {
-        return new WriteNotice(adminNotices, recordAdminAction);
+    WriteNotice writeNotice(
+            AdminNoticeRepository adminNotices,
+            RecordAdminAction recordAdminAction,
+            AttachNoticeImages attachNoticeImages) {
+        return new WriteNotice(adminNotices, recordAdminAction, attachNoticeImages);
     }
 
     @Bean
-    EditNotice editNotice(AdminNoticeRepository adminNotices, RecordAdminAction recordAdminAction) {
-        return new EditNotice(adminNotices, recordAdminAction);
+    EditNotice editNotice(
+            AdminNoticeRepository adminNotices,
+            RecordAdminAction recordAdminAction,
+            AttachNoticeImages attachNoticeImages) {
+        return new EditNotice(adminNotices, recordAdminAction, attachNoticeImages);
+    }
+
+    /** 공지 사진은 프로필 사진과 같은 공개 버킷에 놓인다. 올리기 주소의 수명도 같다. */
+    @Bean
+    NoticeImageStorage noticeImageStorage(
+            AssetStorage assetStorage, @Value("${storage.upload-url-ttl}") Duration uploadUrlTtl) {
+        return new AssetBackedNoticeImageStorage(assetStorage, uploadUrlTtl);
+    }
+
+    @Bean
+    RequestNoticeImageUpload requestNoticeImageUpload(NoticeImageRepository noticeImages, NoticeImageStorage storage) {
+        return new RequestNoticeImageUpload(noticeImages, storage);
+    }
+
+    @Bean
+    CompleteNoticeImageUpload completeNoticeImageUpload(NoticeImageRepository noticeImages) {
+        return new CompleteNoticeImageUpload(noticeImages);
+    }
+
+    @Bean
+    AttachNoticeImages attachNoticeImages(
+            NoticeImageRepository noticeImages, NoticeImageReferences references, NoticeImageStorage storage) {
+        return new AttachNoticeImages(noticeImages, references, storage);
+    }
+
+    @Bean
+    CleanUpNoticeImages cleanUpNoticeImages(
+            NoticeImageRepository noticeImages,
+            NoticeImageStorage storage,
+            @Value("${admin.notice-images.retention}") Duration retention) {
+        return new CleanUpNoticeImages(noticeImages, storage, retention, Clock.systemUTC());
     }
 
     /** 되돌릴 수 없으므로 기록이 특히 중요하다. 지워진 뒤에는 그 글이 있었다는 사실을 로그만이 말한다. */

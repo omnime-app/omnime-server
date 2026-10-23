@@ -41,6 +41,8 @@ import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
+import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
@@ -94,7 +96,47 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      */
     private final RecordScheduleEdit edits;
 
+    /** AI 대화의 참여 답 — 모임 화면의 참여·불참과 같은 길. 참여 답을 모르는 조립(시험)에는 없다. */
+    private final AnswerTeamInvite answerTeamInvite;
+
     /** 수정 기록을 모르는 조립. */
+    ProposalScheduleMutator(
+            GetSchedule getSchedule,
+            UpdateSchedule updateSchedule,
+            DeleteSchedule deleteSchedule,
+            ListScheduleSteps listScheduleSteps,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ReviseOccurrence reviseOccurrence,
+            CancelOccurrence cancelOccurrence,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ResolveScheduleAccess access,
+            UpdateSharedSchedule updateShared,
+            EditSharedSchedule sharedEdits,
+            ProposalCourseEditor courseEditor,
+            TeamScheduleChanges teamChanges,
+            RecordScheduleEdit edits) {
+        this(
+                getSchedule,
+                updateSchedule,
+                deleteSchedule,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                reviseOccurrence,
+                cancelOccurrence,
+                timezones,
+                clock,
+                access,
+                updateShared,
+                sharedEdits,
+                courseEditor,
+                teamChanges,
+                edits,
+                null);
+    }
+
     ProposalScheduleMutator(
             GetSchedule getSchedule,
             UpdateSchedule updateSchedule,
@@ -469,6 +511,24 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     }
 
     /** 여정의 코스를 고친다 — {@link ProposalCourseEditor}가 한 트랜잭션에 쓴다. */
+    /**
+     * 참여 답 — 제안의 답(JOIN·DECLINE)으로 모임 일정 참여 요청에 답한다. 모임 화면과 같은 길이라 규칙도 같다: 불참은 만든 사람에게 알림,
+     * 불참 → 참여는 다시 함께, 이미 같은 답이면 그대로, 답할 수 없으면(지난 일정·나간 모임) 그 길의 예외. 없는 일정은 다른 반영처럼
+     * {@link ScheduleTargetGoneException}이다.
+     */
+    @Override
+    public UUID answerInvite(ScheduleProposal proposal, UUID targetId) {
+        if (answerTeamInvite == null) {
+            throw new UnsupportedOperationException("invite answers are not supported here");
+        }
+        try {
+            answerTeamInvite.answer(proposal.userId(), targetId, TeamScheduleAnswer.valueOf(proposal.inviteAnswer()));
+        } catch (ScheduleNotFoundException gone) {
+            throw new ScheduleTargetGoneException(targetId, gone);
+        }
+        return targetId;
+    }
+
     @Override
     public UUID editCourse(ScheduleProposal proposal, UUID targetId) {
         return courseEditor.edit(proposal, targetId);

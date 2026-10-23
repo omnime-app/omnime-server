@@ -104,4 +104,14 @@ public interface ConfirmedScheduleMutator {
     default UUID editCourse(ScheduleProposal proposal, UUID targetId) {
         throw new UnsupportedOperationException("course edits are not supported here");
     }
+
+    /**
+     * 그 모임 일정 참여 요청에 제안의 답({@code inviteAnswer}, JOIN·DECLINE)으로 답한다 — 모임 화면의 참여·불참과 같은 길이다(불참은 만든
+     * 사람에게 알림, 이미 같은 답이면 그대로). 답할 수 없는 요청이면(이미 지난 일정·나간 모임) 그 길의 예외가 그대로 올라간다.
+     *
+     * <p>기본 구현은 없다(대역) — 참여 답을 모르는 대역에는 참여 답 제안이 오지 않는다.
+     */
+    default UUID answerInvite(ScheduleProposal proposal, UUID targetId) {
+        throw new UnsupportedOperationException("invite answers are not supported here");
+    }
 }

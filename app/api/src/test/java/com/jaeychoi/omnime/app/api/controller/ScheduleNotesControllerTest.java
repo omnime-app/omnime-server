@@ -79,6 +79,8 @@ class ScheduleNotesControllerTest {
             null,
             null,
             null,
+            null,
+            null,
             access,
             new ViewSchedule(access, schedules, members, new InMemoryShareLinks(schedules, members), CLOCK),
             new UpdateSharedSchedule(

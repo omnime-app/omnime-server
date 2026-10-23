@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalResponse.TeamTagResponse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.AskedTeamSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -31,7 +32,8 @@ class AskedTeamTagsTest {
     void tagsAskedProposalsAndLeavesTheNameEmptyForATeamThatIsGone() {
         UUID running = UUID.randomUUID();
         UUID gone = UUID.randomUUID();
-        AskedTeamTags tags = new AskedTeamTags(userId -> Map.of(running, new TeamCard(running, "러닝 크루", "#FF8A00")));
+        AskedTeamTags tags = new AskedTeamTags(
+                userId -> Map.of(running, new TeamCard(running, "러닝 크루", "#FF8A00")), people -> Map.of());
         ScheduleProposal mine = proposal().forTeam(ProposalTeam.asked(running));
         ScheduleProposal left = proposal().forTeam(ProposalTeam.asked(gone));
         ScheduleProposal personal = proposal();
@@ -44,11 +46,51 @@ class AskedTeamTagsTest {
                 .doesNotContainKey(personal.id());
     }
 
+    /** 고른 멤버는 지금 별명으로, 못 맞춘 이름은 그대로 — 카드가 보여 주고, 못 맞춘 이름이 있으면 [보내기]를 막는다. */
+    @Test
+    void carriesTheAskedSettingsWithTheMembersCurrentNames() {
+        UUID running = UUID.randomUUID();
+        UUID minsu = UUID.randomUUID();
+        AskedTeamTags tags = new AskedTeamTags(
+                userId -> Map.of(running, new TeamCard(running, "러닝 크루", "#FF8A00")),
+                people -> people.contains(minsu) ? Map.of(minsu, "민수") : Map.of());
+        ScheduleProposal mine = proposal()
+                .forTeam(ProposalTeam.asked(
+                        running, new AskedTeamSettings("PLAIN", false, List.of(minsu), List.of("철수"), true, false)));
+
+        ScheduleProposalResponse.AskedTeamSettingsResponse settings =
+                tags.of(USER_ID, List.of(mine)).get(mine.id()).settings();
+
+        assertThat(settings.audience()).isEqualTo("SELECTED");
+        assertThat(settings.members()).containsExactly(new ScheduleProposalResponse.MemberRef(minsu, "민수"));
+        assertThat(settings.unmatchedNames()).containsExactly("철수");
+        assertThat(settings.applyOpen()).isTrue();
+        assertThat(settings.sendable()).isFalse();
+    }
+
+    /** 대기 중인데 더는 만들 수 없는 모임의 제안은 거둔다(Q6) — 받아들인 제안은 기록이라 남는다. */
+    @Test
+    void recallsWaitingProposalsOfATeamThatIsGone() {
+        UUID running = UUID.randomUUID();
+        UUID gone = UUID.randomUUID();
+        AskedTeamTags tags = new AskedTeamTags(
+                userId -> Map.of(running, new TeamCard(running, "러닝 크루", "#FF8A00")), people -> Map.of());
+        ScheduleProposal stays = proposal().forTeam(ProposalTeam.asked(running));
+        ScheduleProposal waiting = proposal().forTeam(ProposalTeam.asked(gone));
+        ScheduleProposal handled = proposal().forTeam(ProposalTeam.asked(gone)).accepted();
+
+        assertThat(tags.recalled(USER_ID, List.of(stays, waiting, handled))).containsExactly(waiting.id());
+    }
+
     @Test
     void doesNotLookUpTeamsWithoutAskedProposals() {
-        AskedTeamTags tags = new AskedTeamTags(userId -> {
-            throw new AssertionError("요청한 모임 제안이 없는데 모임을 읽었다");
-        });
+        AskedTeamTags tags = new AskedTeamTags(
+                userId -> {
+                    throw new AssertionError("요청한 모임 제안이 없는데 모임을 읽었다");
+                },
+                people -> {
+                    throw new AssertionError("요청한 모임 제안이 없는데 이름을 읽었다");
+                });
 
         assertThat(tags.of(USER_ID, List.of(proposal()))).isEmpty();
     }

@@ -17,3 +17,8 @@ admin:
     # 가져간 채 이만큼 결과가 없으면(가져간 서버가 죽음) 다른 회차가 다시 가져간다. 묶음 하나가 끝나는 시간보다
     # 넉넉해야 한다 — 짧으면 아직 보내는 중인 사람을 다른 서버가 가져가 원장에서 헛걸음한다.
     claim-timeout: ${ADMIN_MARKETING_PUSH_CLAIM_TIMEOUT:10m}
+  # 공지 사진(2026-10-23). 어느 공지에도 묶이지 않은 사진(올렸지만 저장 안 함·글에서 뺌·공지 삭제)을 retention이 지나면 정리 작업이
+  # 저장소와 함께 지운다. 쓰는 중인 공지의 사진이 지워지지 않게 하루를 둔다.
+  notice-images:
+    retention: ${ADMIN_NOTICE_IMAGE_RETENTION:1d}
+    cleanup-interval: ${ADMIN_NOTICE_IMAGE_CLEANUP_INTERVAL:1h}

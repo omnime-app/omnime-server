@@ -6,17 +6,23 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -64,6 +70,7 @@ import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.PairRequest;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
@@ -87,14 +94,17 @@ import com.jaeychoi.omnime.domain.schedule.team.Reconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.TeamBadge;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
+import com.jaeychoi.omnime.domain.schedule.usecase.PairExternalCalendars;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.DomainException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -107,6 +117,8 @@ public class ScheduleController implements ScheduleApiSpec {
     private static final int TOGETHER_RECENT_DAYS = 100;
 
     private final CreateSchedule createSchedule;
+    private final CreateSchedules createSchedules;
+    private final PairExternalCalendars pairExternalCalendars;
     private final ListSchedules listSchedules;
     private final ListSchedulesInRange listSchedulesInRange;
     private final SearchSchedules searchSchedules;
@@ -592,6 +604,116 @@ public class ScheduleController implements ScheduleApiSpec {
                 teams);
     }
 
+    /**
+     * 여러 개를 한 번에 만든다. 형식·메모가 틀린 항목은 여기서 그 자리만 거절하고, 남은 것은 {@link CreateSchedules}가 확인한 뒤
+     * 트랜잭션 하나에 묶어 넣는다 — 하나가 거절돼도 나머지는 남는다. 같은 외부 캘린더 짝으로 이미 있으면 그것을 돌려주므로, 응답을
+     * 못 받고 다시 보내도 두 벌이 되지 않는다. 코스를 함께 적은 항목은 코스와 한 몸이어야 해서 한 건 만들기로 따로 만든다.
+     *
+     * <p>응답은 커밋 뒤에 만든다 — 한 줄마다 조회가 여럿 붙는데, 쓰기 트랜잭션을 그만큼 붙잡을 까닭이 없다.
+     */
+    @Override
+    @PostMapping("/batch")
+    public CreateSchedulesResponse createAll(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateSchedulesRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<CreateScheduleRequest> items = request.schedules();
+        CreatedScheduleResult[] results = new CreatedScheduleResult[items.size()];
+        List<Integer> batchedAt = new ArrayList<>();
+        List<NewSchedule> batched = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            CreateScheduleRequest item = items.get(i);
+            String invalid = invalidFields(item);
+            if (invalid != null) {
+                results[i] = CreatedScheduleResult.rejected(invalid);
+                continue;
+            }
+            try {
+                NewSchedule input =
+                        item.toNewSchedule(scheduleNotes.accepted(userId, item.description(), item.fromCalendarSync()));
+                List<CourseStopDraft> courseDrafts = item.courseStopDrafts();
+                if (courseDrafts.isEmpty()) {
+                    batchedAt.add(i);
+                    batched.add(input);
+                } else {
+                    results[i] = CreatedScheduleResult.created(
+                            responseFor(userId, createItinerary.create(userId, input, courseDrafts)));
+                }
+            } catch (DomainException rejected) {
+                results[i] = CreatedScheduleResult.rejected(rejected.getMessage());
+            }
+        }
+        List<CreateSchedules.Outcome> outcomes =
+                batched.isEmpty() ? List.of() : createSchedules.createAll(userId, batched);
+        for (int k = 0; k < outcomes.size(); k++) {
+            CreateSchedules.Outcome outcome = outcomes.get(k);
+            results[batchedAt.get(k)] = outcome.schedule()
+                    .map(schedule -> CreatedScheduleResult.created(responseFor(userId, schedule)))
+                    .orElseGet(() ->
+                            CreatedScheduleResult.rejected(outcome.rejection().orElseThrow()));
+        }
+        return new CreateSchedulesResponse(List.of(results));
+    }
+
+    /** 묶음의 한 항목을 따로 잰다. 틀린 칸이 있으면 그 이름들(거절 사유), 없으면 {@code null}. */
+    private static String invalidFields(Object item) {
+        Set<String> invalid = BATCH_ITEM_VALIDATOR.validate(item).stream()
+                .map(violation -> violation.getPropertyPath().toString())
+                .collect(Collectors.toCollection(TreeSet::new));
+        return invalid.isEmpty() ? null : "invalid fields: " + String.join(", ", invalid);
+    }
+
+    /** 여러 개의 상세(메모 포함). 없거나 볼 수 없는 id는 빠진 채 돌려준다. 아무것도 바꾸지 않는다. */
+    @Override
+    @PostMapping("/lookup")
+    public LookupSchedulesResponse lookup(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody LookupSchedulesRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<ScheduleResponse> found = new ArrayList<>();
+        for (UUID id : new LinkedHashSet<>(request.ids())) {
+            try {
+                found.add(responseFor(userId, viewSchedule.view(userId, id), null));
+            } catch (DomainException unavailable) {
+                // 없거나 볼 수 없는 일정은 빠진다. 부르는 쪽은 받은 id로 가린다.
+            }
+        }
+        return new LookupSchedulesResponse(found);
+    }
+
+    /**
+     * 여러 일정에 외부 캘린더 짝을 적는다. 한 건 수정(PATCH)의 짝 적기와 결과가 같다 — 내 개인 일정은 묶어서, 모임·함께하는 일정은
+     * 하나씩({@link PairExternalCalendars}).
+     */
+    @Override
+    @PostMapping("/external-calendar-pairs")
+    public PairSchedulesResponse pairAll(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody PairSchedulesRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<SchedulePairRequest> items = request.pairs();
+        PairedScheduleResult[] results = new PairedScheduleResult[items.size()];
+        List<Integer> validAt = new ArrayList<>();
+        List<PairRequest> pairs = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            SchedulePairRequest pair = items.get(i);
+            String invalid = invalidFields(pair);
+            if (invalid != null) {
+                results[i] = new PairedScheduleResult(pair.scheduleId(), invalid);
+                continue;
+            }
+            validAt.add(i);
+            pairs.add(new PairRequest(
+                    pair.scheduleId(),
+                    new ExternalCalendarLink(pair.externalCalendarProvider(), pair.externalCalendarEventId())));
+        }
+        List<PairExternalCalendars.Outcome> outcomes =
+                pairs.isEmpty() ? List.of() : pairExternalCalendars.pairAll(userId, pairs);
+        for (int k = 0; k < outcomes.size(); k++) {
+            PairExternalCalendars.Outcome outcome = outcomes.get(k);
+            results[validAt.get(k)] = new PairedScheduleResult(
+                    outcome.scheduleId(), outcome.rejection().orElse(null));
+        }
+        return new PairSchedulesResponse(List.of(results));
+    }
+
     @Override
     @GetMapping("/{id}")
     public ScheduleResponse detail(
@@ -829,6 +951,46 @@ public class ScheduleController implements ScheduleApiSpec {
                     milestoneDays == null ? List.of() : milestoneDays);
         }
     }
+
+    /** 묶음 하나에 담는 상한. 앱 기록 묶음({@code /v1/analytics})과 같다. */
+    public static final int MAX_BATCH = 200;
+
+    /** 형식이 틀린 항목만 거절하려고 항목마다 따로 잰다 — 목록에 {@code @Valid}를 걸면 하나 때문에 요청 전체가 400이 된다. */
+    private static final Validator BATCH_ITEM_VALIDATOR =
+            Validation.buildDefaultValidatorFactory().getValidator();
+
+    public record CreateSchedulesRequest(
+            @NotNull @Size(max = MAX_BATCH) List<@NotNull CreateScheduleRequest> schedules) {}
+
+    /** 보낸 순서대로 하나씩. {@code schedule}과 {@code rejection} 가운데 하나만 찬다. */
+    public record CreateSchedulesResponse(List<CreatedScheduleResult> results) {}
+
+    public record CreatedScheduleResult(ScheduleResponse schedule, String rejection) {
+
+        static CreatedScheduleResult created(ScheduleResponse schedule) {
+            return new CreatedScheduleResult(schedule, null);
+        }
+
+        static CreatedScheduleResult rejected(String reason) {
+            return new CreatedScheduleResult(null, reason);
+        }
+    }
+
+    public record LookupSchedulesRequest(@NotNull @Size(max = MAX_BATCH) List<@NotNull UUID> ids) {}
+
+    public record LookupSchedulesResponse(List<ScheduleResponse> schedules) {}
+
+    public record PairSchedulesRequest(@NotNull @Size(max = MAX_BATCH) List<@NotNull SchedulePairRequest> pairs) {}
+
+    public record SchedulePairRequest(
+            @NotNull UUID scheduleId,
+            @NotBlank @Size(max = 32) String externalCalendarProvider,
+            @NotBlank @Size(max = 255) String externalCalendarEventId) {}
+
+    /** 보낸 순서대로 하나씩. 적었으면 {@code rejection}이 비어 있다. */
+    public record PairSchedulesResponse(List<PairedScheduleResult> results) {}
+
+    public record PairedScheduleResult(UUID scheduleId, String rejection) {}
 
     /**
      * 부분 수정이라 {@code null}은 "그대로 두기"다. 그래서 <b>제목에 {@code @NotBlank}를 걸 수

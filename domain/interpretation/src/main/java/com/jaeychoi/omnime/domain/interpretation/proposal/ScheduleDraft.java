@@ -862,6 +862,8 @@ public record ScheduleDraft(
                 // 하위 작업은 초안이 아니라 제안이 든다. 여기서 볼 것이 없고, 볼 것이 없다는 사실이
                 // 곧 성립이다 — 나눌 것이 있는지는 제안 자신이 판정한다.
             case ADD_STEPS, EDIT_STEPS, EDIT_COURSE -> true;
+                // 참여 답은 이미 있는 모임 일정을 가리킨다. 초안은 카드에 보일 제목·때일 뿐 만들 것이 아니다.
+            case ANSWER_INVITE -> true;
         };
     }
 

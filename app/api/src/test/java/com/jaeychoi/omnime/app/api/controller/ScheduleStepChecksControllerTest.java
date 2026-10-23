@@ -78,6 +78,8 @@ class ScheduleStepChecksControllerTest {
     private final ScheduleController controller = new ScheduleController(
             null,
             null,
+            null,
+            null,
             new ListSchedulesInRange(schedules),
             null,
             access,

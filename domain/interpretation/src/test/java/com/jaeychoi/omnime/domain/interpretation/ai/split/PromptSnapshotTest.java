@@ -62,7 +62,15 @@ class PromptSnapshotTest {
                 prompt("create-todo", () -> createFor("TODO", false)),
                 prompt("create-challenge", () -> createFor("CHALLENGE", false)),
                 prompt("create-anniversary", () -> createFor("ANNIVERSARY", false)),
-                prompt("create-itinerary", () -> createFor("ITINERARY", false)));
+                prompt("create-itinerary", () -> createFor("ITINERARY", false)),
+                // @으로 모임을 고른 새 일정 — 모임 조각이 HINT보다 앞이다(바뀌는 값은 맨 뒤). 잰 글(2026-10-23 v2)과 같다.
+                prompt(
+                        "create-plain-team",
+                        () -> SplitPrompts.createFor(
+                                PromptCatalog.bundled(), "PLAIN", false, MEASURED, 10, 500, 3, true, null)),
+                prompt(
+                        "create-team-hint",
+                        () -> SplitPrompts.create(PromptCatalog.bundled(), UTC, 7, 300, 5, false, true, HINT)));
     }
 
     private static String createFor(String kind, boolean repeats) {

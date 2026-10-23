@@ -114,11 +114,30 @@ final class SplitPrompts {
             int maxItems,
             boolean room,
             String hint) {
+        return create(prompts, reference, maxSteps, maxDescription, maxItems, room, false, hint);
+    }
+
+    /**
+     * @param forTeam AI 대화에서 {@code @}으로 모임을 고른 새 일정이다. 함께할 멤버·신청·참여자 편집을 읽는 조각({@code create-team})을
+     *     붙인다 — 고르지 않은 새 일정에는 붙이지 않아 글도 토큰도 그대로다. HINT보다 앞이다(바뀌는 값은 맨 뒤).
+     */
+    static String create(
+            PromptCatalog prompts,
+            ZonedDateTime reference,
+            int maxSteps,
+            int maxDescription,
+            int maxItems,
+            boolean room,
+            boolean forTeam,
+            String hint) {
         Map<String, Object> values = dates(reference);
         values.put("maxSteps", maxSteps);
         values.put("maxDescription", maxDescription);
         values.put("maxItems", maxItems);
-        return prompts.text("create", values) + (room ? prompts.text("room-create") : "") + hintSection(prompts, hint);
+        return prompts.text("create", values)
+                + (room ? prompts.text("room-create") : "")
+                + team(prompts, values, forTeam)
+                + hintSection(prompts, hint);
     }
 
     /**
@@ -134,13 +153,32 @@ final class SplitPrompts {
             int maxDescription,
             int maxItems,
             String hint) {
+        return createFor(prompts, kind, repeats, reference, maxSteps, maxDescription, maxItems, false, hint);
+    }
+
+    /** @param forTeam {@link #create(PromptCatalog, ZonedDateTime, int, int, int, boolean, boolean, String)}와 같다. */
+    static String createFor(
+            PromptCatalog prompts,
+            String kind,
+            boolean repeats,
+            ZonedDateTime reference,
+            int maxSteps,
+            int maxDescription,
+            int maxItems,
+            boolean forTeam,
+            String hint) {
         Map<String, Object> values = dates(reference);
         values.put("maxSteps", maxSteps);
         values.put("maxDescription", maxDescription);
         values.put("maxItems", maxItems);
         return prompts.text(createKey(kind), values)
                 + (repeats && repeatable(kind) ? prompts.text("create-repeat") : "")
+                + team(prompts, values, forTeam)
                 + hintSection(prompts, hint);
+    }
+
+    private static String team(PromptCatalog prompts, Map<String, Object> values, boolean forTeam) {
+        return forTeam ? prompts.text("create-team", values) : "";
     }
 
     static String createKey(String kind) {

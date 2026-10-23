@@ -330,6 +330,34 @@ class TeamScheduleListPersistenceTest {
         assertThat(queries.pendingAnswersOf(ben)).isEmpty();
     }
 
+    /**
+     * AI 대화의 참여 답이 고를 요청 — 아직 시작 전인 참여 요청 중 기다리는 것과 불참한 것("역시 갈게"), 시작이 이른 차례. 시작한 일정·답한
+     * 것·다시 묻기·숨긴 일정은 빠진다.
+     */
+    @Test
+    void answerableInvitesAreTheUpcomingPendingOrDeclinedOnes() {
+        OffsetDateTime now = MONDAY.plusDays(1);
+        Schedule started = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule later = teamSchedule(at(5), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule declined = teamSchedule(at(3), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule joined = teamSchedule(at(2), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule asked = teamSchedule(at(4), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        Schedule hidden = teamSchedule(at(6), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        records.save(TeamScheduleRequest.pending(started.id(), amy, TeamRequestKind.INVITE, null, NOW));
+        records.save(TeamScheduleRequest.pending(later.id(), amy, TeamRequestKind.INVITE, null, NOW));
+        records.save(TeamScheduleRequest.pending(declined.id(), amy, TeamRequestKind.INVITE, null, NOW)
+                .decided(TeamRequestStatus.DECLINED, amy, NOW));
+        records.save(TeamScheduleRequest.pending(joined.id(), amy, TeamRequestKind.INVITE, null, NOW)
+                .decided(TeamRequestStatus.ACCEPTED, amy, NOW));
+        records.save(TeamScheduleRequest.pending(asked.id(), amy, TeamRequestKind.RECONFIRM, null, NOW));
+        records.save(TeamScheduleRequest.pending(hidden.id(), amy, TeamRequestKind.INVITE, null, NOW));
+        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+
+        assertThat(queries.answerableInvitesOf(amy, now))
+                .extracting(TeamScheduleRequest::scheduleId)
+                .containsExactly(declined.id(), later.id());
+    }
+
     @Test
     void attachesTheTeamFieldsWithTheTypeAndReadsThemBack() {
         Schedule saved = schedules.save(Schedule.create(creator, at(0)));

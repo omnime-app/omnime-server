@@ -1997,6 +1997,105 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/admin/v1/notice-images" : {
+      "post" : {
+        "description" : "공개 버킷에 사진 한 장을 올릴 주소(10분)를 준다. 받은 `uploadUrl`에 PUT한다 — 헤더 `Content-Type`은\n요청한 형식, 본문은 정확히 `sizeBytes` 바이트. 다 올리면 `/{id}/complete`를 부른다.\n형식은 JPEG·PNG·WebP만 받는다(HEIC는 관리자 페이지가 바꿔서 보낸다). 10MB까지.\n올린 사진은 공지 본문에 넣고 저장해야 공지에 묶인다. 하루가 지나도록 묶이지 않으면 지워진다.\nOPERATOR 이상.\n",
+        "operationId" : "requestUpload",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NoticeImageUploadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageUploadResponse"
+                }
+              }
+            },
+            "description" : "올릴 자리를 줌"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageUploadResponse"
+                }
+              }
+            },
+            "description" : "형식(code NOTICE_IMAGE_UNSUPPORTED_TYPE)·크기(code NOTICE_IMAGE_TOO_LARGE)·가로세로가 잘못됨"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageUploadResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          }
+        },
+        "summary" : "공지 사진 올릴 자리 받기",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/notice-images/{id}/complete" : {
+      "post" : {
+        "description" : "다 올렸다고 알린다. 응답의 `url`을 본문에 `![설명](url)`로 넣는다. 만료가 없는 공개 주소다.\n두 번 불러도 같은 답이다. OPERATOR 이상.\n",
+        "operationId" : "complete_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageResponse"
+                }
+              }
+            },
+            "description" : "다 올림으로 표시"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageResponse"
+                }
+              }
+            },
+            "description" : "그런 사진이 없다(정리됐거나 자리를 받지 않음)"
+          }
+        },
+        "summary" : "공지 사진 다 올림",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/notices" : {
       "get" : {
         "description" : "**발행 여부를 가리지 않는다.** 사용자용 목록과 갈리는 지점이 이것이다 — 예약해 둔 글도\n나와야 고칠 수 있고, publishedAt이 앞으로면 아직 사용자에게 보이지 않는다는 뜻이다.\n고정 우선, 그다음 발행일 최신순. 본문은 실리지 않는다.\n한 페이지는 최대 100건이고 기본은 20건이다. VIEWER 이상이면 볼 수 있다.\n감사 로그를 남기지 않는다 — 공지는 원래 모두에게 공개되는 글이라 지킬 것이 없다.\n",
@@ -2056,7 +2155,7 @@
         "tags" : [ "Admin" ]
       },
       "post" : {
-        "description" : "**publishedAt이 곧 예약이다.** 앞으로 두면 그때까지 사용자에게 보이지 않는다 —\n사용자용 조회가 이미 `publishedAt <= now`만 주므로 별도 상태나 워커를 두지 않는다.\nOPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.\n응답은 방금 쓴 공지의 상세다.\n",
+        "description" : "**publishedAt이 곧 예약이다.** 앞으로 두면 그때까지 사용자에게 보이지 않는다 —\n사용자용 조회가 이미 `publishedAt <= now`만 주므로 별도 상태나 워커를 두지 않는다.\n본문은 마크다운이다. 본문 속 사진(`![설명](url)`)은 `/admin/v1/notice-images`로 올린 것만 되고 40장까지다 —\n다른 사이트 사진은 NOTICE_IMAGE_FOREIGN, 다 올리지 않았거나 다른 공지에 쓰인 사진은 NOTICE_IMAGE_UNAVAILABLE,\n40장을 넘으면 NOTICE_IMAGE_LIMIT_EXCEEDED. 저장하면 본문 속 사진이 이 공지에 묶인다.\nOPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.\n응답은 방금 쓴 공지의 상세다.\n",
         "operationId" : "write_1",
         "requestBody" : {
           "content" : {
@@ -2087,7 +2186,7 @@
                 }
               }
             },
-            "description" : "제목·본문·발행 시각이 비었거나 제목이 200자를 넘음"
+            "description" : "제목·본문·발행 시각이 비었거나 제목이 200자를 넘음, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)"
           },
           "403" : {
             "content" : {
@@ -2179,7 +2278,7 @@
         "tags" : [ "Admin" ]
       },
       "patch" : {
-        "description" : "**보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때\n나중 저장이 앞의 수정을 통째로 되돌린다.\n바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.\nOPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.\n",
+        "description" : "**보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때\n나중 저장이 앞의 수정을 통째로 되돌린다.\n바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.\n본문을 보내면 사진 검사는 작성과 같고, 본문에서 빠진 사진은 묶음이 풀려 하루 뒤 지워진다.\nOPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.\n",
         "operationId" : "edit_5",
         "parameters" : [ {
           "in" : "path",
@@ -2219,7 +2318,7 @@
                 }
               }
             },
-            "description" : "바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남"
+            "description" : "바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)"
           },
           "403" : {
             "content" : {
@@ -6764,7 +6863,7 @@
     },
     "/v1/notices/{id}" : {
       "get" : {
-        "description" : "발행된 공지 하나의 본문을 돌려준다.",
+        "description" : "발행된 공지 하나. `content`는 마크다운 원문이고, 앱은 그것을 서버가 나눈 `blocks`로 그린다 —\n기기마다 마크다운을 다르게 읽지 않게 서버가 한 번만 읽는다.\n블록 `type`: `heading`(level 1·2, spans), `paragraph`(spans), `list`(ordered, start, items[].spans),\n`image`(url, width, height, alt?), `divider`. span은 `text`·`bold`·`link?`이고 줄 바꿈은 text 안의 `\\n`.\n모르는 type은 건너뛴다 — 종류는 늘 수 있다.\n",
         "operationId" : "detail_2",
         "parameters" : [ {
           "in" : "path",
@@ -7583,6 +7682,96 @@
           }
         },
         "summary" : "일정 생성",
+        "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/batch" : {
+      "post" : {
+        "description" : "기기 캘린더 동기화가 일정을 묶음으로 만든다. schedules는 한 건 생성(POST /v1/schedules)의 본문과 같은 모양이고\n**최대 200개**다(넘으면 400). 형식·메모·카테고리가 틀린 항목은 저장 전에 그 항목만 거절하고,\n**남은 것은 한 번에 저장한다** — 하나가 거절돼도 나머지는 만든다.\nresults는 보낸 순서대로이고, 만들었으면 schedule이, 거절됐으면 rejection(영문 사유)이 찬다.\n같은 외부 캘린더 짝으로 이미 있는 일정은 새로 만들지 않고 그것을 돌려준다 — 응답을 못 받고 다시 보내도 두 벌이 되지\n않는다. 한 묶음에 같은 짝이 두 번 오면 둘 다 같은 일정을 받는다. 저장하는 사이 다른 기기가 같은 짝을 먼저 만들면\n이 요청은 아무것도 저장하지 않고 409로 끝난다 — 다시 보내면 이미 있는 일정으로 잡힌다. 메모 규칙은 한 건 생성과\n같다(fromCalendarSync).\n",
+        "operationId" : "createAll",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateSchedulesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreateSchedulesResponse"
+                }
+              }
+            },
+            "description" : "처리함(항목별 결과는 results)"
+          }
+        },
+        "summary" : "일정 여러 개 생성",
+        "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/external-calendar-pairs" : {
+      "post" : {
+        "description" : "pairs(최대 200)의 일정마다 외부 캘린더 짝을 적는다. 한 건 수정(PATCH)으로 짝만 적는 것과 같다 — 읽기 전용 일정도 받고, 가져온 사본으로 적히지 않는다. 내 개인 일정은 한 번에 적고 모임·함께하는 일정은 하나씩 적는다. 다른 일정이 이미 가진 짝은 그 항목만 거절한다. results는 보낸 순서대로이고 거절된 것만 rejection이 찬다.",
+        "operationId" : "pairAll",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PairSchedulesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PairSchedulesResponse"
+                }
+              }
+            },
+            "description" : "처리함(항목별 결과는 results)"
+          }
+        },
+        "summary" : "외부 캘린더 짝 여러 개 적기",
+        "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/lookup" : {
+      "post" : {
+        "description" : "ids(최대 200)의 상세를 메모까지 담아 돌려준다. 상세(GET /v1/schedules/{id})와 같은 모양이다. 없거나 볼 수 없는 id는 빠진다. 아무것도 바꾸지 않는다.",
+        "operationId" : "lookup",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LookupSchedulesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LookupSchedulesResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "일정 여러 개 상세 조회",
         "tags" : [ "Schedule" ]
       }
     },
@@ -12530,6 +12719,9 @@
           "checkStale" : {
             "type" : "boolean"
           },
+          "inviteAnswer" : {
+            "type" : "string"
+          },
           "occurrenceDates" : {
             "type" : "object",
             "additionalProperties" : {
@@ -14102,6 +14294,38 @@
           }
         }
       },
+      "AskedTeamSettingsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "applyOpen" : {
+            "type" : "boolean"
+          },
+          "audience" : {
+            "type" : "string"
+          },
+          "categoryType" : {
+            "type" : "string"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MemberRef"
+            }
+          },
+          "participantsCanEdit" : {
+            "type" : "boolean"
+          },
+          "sendable" : {
+            "type" : "boolean"
+          },
+          "unmatchedNames" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
       "AuthorizationResponse" : {
         "type" : "object",
         "properties" : {
@@ -15344,6 +15568,31 @@
         },
         "required" : [ "startAt", "timezone", "title" ]
       },
+      "CreateSchedulesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "schedules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CreateScheduleRequest"
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "schedules" ]
+      },
+      "CreateSchedulesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "results" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CreatedScheduleResult"
+            }
+          }
+        }
+      },
       "CreateShareLinkRequest" : {
         "type" : "object",
         "properties" : {
@@ -15628,6 +15877,17 @@
           }
         },
         "required" : [ "categoryType", "dateMode", "timezone", "title", "unit" ]
+      },
+      "CreatedScheduleResult" : {
+        "type" : "object",
+        "properties" : {
+          "rejection" : {
+            "type" : "string"
+          },
+          "schedule" : {
+            "$ref" : "#/components/schemas/ScheduleResponse"
+          }
+        }
       },
       "CurrentSettings" : {
         "type" : "object",
@@ -16908,6 +17168,28 @@
           }
         }
       },
+      "InviteRefResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "team" : {
+            "$ref" : "#/components/schemas/TeamTagResponse"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
       "JoinTeamResponse" : {
         "type" : "object",
         "properties" : {
@@ -17144,6 +17426,32 @@
         },
         "required" : [ "externalEventId", "remoteVersion", "scheduleId" ]
       },
+      "LookupSchedulesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "ids" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "ids" ]
+      },
+      "LookupSchedulesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "schedules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ScheduleResponse"
+            }
+          }
+        }
+      },
       "ManagerChoice" : {
         "type" : "object",
         "properties" : {
@@ -17365,6 +17673,18 @@
             "enum" : [ "GOOGLE", "APPLE", "KAKAO" ]
           },
           "timezone" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MemberRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
             "type" : "string"
           }
         }
@@ -17851,6 +18171,51 @@
           }
         }
       },
+      "NoticeBlockResponse" : {
+        "type" : "object",
+        "properties" : {
+          "alt" : {
+            "type" : "string"
+          },
+          "height" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NoticeListItemResponse"
+            }
+          },
+          "level" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ordered" : {
+            "type" : "boolean"
+          },
+          "spans" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NoticeSpanResponse"
+            }
+          },
+          "start" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "NoticeEditRequest" : {
         "type" : "object",
         "properties" : {
@@ -17870,6 +18235,78 @@
             "type" : "string",
             "maxLength" : 200,
             "minLength" : 1
+          }
+        }
+      },
+      "NoticeImageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "height" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "NoticeImageUploadRequest" : {
+        "type" : "object",
+        "properties" : {
+          "height" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 20000
+          },
+          "mimeType" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 20000
+          }
+        },
+        "required" : [ "mimeType" ]
+      },
+      "NoticeImageUploadResponse" : {
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "uploadUrl" : {
+            "type" : "string",
+            "format" : "uri"
+          }
+        }
+      },
+      "NoticeListItemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "spans" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NoticeSpanResponse"
+            }
           }
         }
       },
@@ -17899,6 +18336,12 @@
       "NoticeResponse" : {
         "type" : "object",
         "properties" : {
+          "blocks" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NoticeBlockResponse"
+            }
+          },
           "content" : {
             "type" : "string"
           },
@@ -17914,6 +18357,20 @@
             "format" : "date-time"
           },
           "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "NoticeSpanResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bold" : {
+            "type" : "boolean"
+          },
+          "link" : {
+            "type" : "string"
+          },
+          "text" : {
             "type" : "string"
           }
         }
@@ -18296,6 +18753,43 @@
           "totalElements" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "PairSchedulesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "pairs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SchedulePairRequest"
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "pairs" ]
+      },
+      "PairSchedulesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "results" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PairedScheduleResult"
+            }
+          }
+        }
+      },
+      "PairedScheduleResult" : {
+        "type" : "object",
+        "properties" : {
+          "rejection" : {
+            "type" : "string"
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
@@ -19384,6 +19878,26 @@
           }
         }
       },
+      "SchedulePairRequest" : {
+        "type" : "object",
+        "properties" : {
+          "externalCalendarEventId" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "externalCalendarProvider" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "externalCalendarEventId", "externalCalendarProvider", "scheduleId" ]
+      },
       "ScheduleProposalAcceptResponse" : {
         "type" : "object",
         "properties" : {
@@ -19435,6 +19949,15 @@
           "id" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "inviteAnswer" : {
+            "type" : "string"
+          },
+          "invites" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InviteRefResponse"
+            }
           },
           "notFoundReason" : {
             "type" : "string",
@@ -19552,7 +20075,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "CREATE", "UPDATE", "CANCEL", "ADD_STEPS", "EDIT_STEPS", "EDIT_COURSE" ]
+            "enum" : [ "CREATE", "UPDATE", "CANCEL", "ADD_STEPS", "EDIT_STEPS", "EDIT_COURSE", "ANSWER_INVITE" ]
           },
           "undoableUntil" : {
             "type" : "string",
@@ -21292,6 +21815,9 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "settings" : {
+            "$ref" : "#/components/schemas/AskedTeamSettingsResponse"
           }
         }
       },
