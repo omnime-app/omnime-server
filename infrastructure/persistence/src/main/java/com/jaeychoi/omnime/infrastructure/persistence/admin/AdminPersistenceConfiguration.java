@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageRepository;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportRepository;
 import com.jaeychoi.omnime.domain.admin.report.UserModerationCounts;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
@@ -60,6 +61,11 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminNoticeRepository adminNoticeRepository(JdbcTemplate jdbc) {
         return new JdbcAdminNoticeRepository(jdbc);
+    }
+
+    @Bean
+    NoticeImageRepository noticeImageRepository(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcNoticeImageRepository(jdbc);
     }
 
     /**

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +17,13 @@ import com.jaeychoi.omnime.domain.admin.AdminAuditAction;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLog;
 import com.jaeychoi.omnime.domain.admin.InMemoryAdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
+import com.jaeychoi.omnime.domain.admin.notice.image.AttachNoticeImages;
+import com.jaeychoi.omnime.domain.admin.notice.image.CompleteNoticeImageUpload;
+import com.jaeychoi.omnime.domain.admin.notice.image.FakeNoticeImageStorage;
+import com.jaeychoi.omnime.domain.admin.notice.image.InMemoryNoticeImageRepository;
+import com.jaeychoi.omnime.domain.admin.notice.image.MarkdownImageUrls;
+import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImage;
+import com.jaeychoi.omnime.domain.admin.notice.image.RequestNoticeImageUpload;
 
 /**
  * 수정의 두 축을 고정한다 — <b>보내지 않은 칸은 그대로 두는가</b>와 <b>고친 것도 남는가</b>.
@@ -32,12 +40,18 @@ class EditNoticeTest {
     private EditNotice editNotice;
     private UUID adminId;
     private UUID noticeId;
+    private InMemoryNoticeImageRepository images;
+    private FakeNoticeImageStorage storage;
+    private AttachNoticeImages attach;
 
     @BeforeEach
     void setUp() {
         notices = new InMemoryAdminNoticeRepository();
         logs = new InMemoryAdminAuditLogRepository();
-        editNotice = new EditNotice(notices, new RecordAdminAction(logs, Clock.fixed(NOW, ZoneOffset.UTC)));
+        images = new InMemoryNoticeImageRepository();
+        storage = new FakeNoticeImageStorage();
+        attach = new AttachNoticeImages(images, new MarkdownImageUrls(), storage);
+        editNotice = new EditNotice(notices, new RecordAdminAction(logs, Clock.fixed(NOW, ZoneOffset.UTC)), attach);
         adminId = UUID.randomUUID();
         noticeId = UUID.randomUUID();
         notices.store(AdminNoticeFixtures.published(noticeId, NOW));
@@ -104,5 +118,41 @@ class EditNoticeTest {
                 .isInstanceOf(AdminNoticeNotFoundException.class);
 
         assertThat(logs.appended()).isEmpty();
+    }
+
+    /** 제목만 고치는 것은 본문을 보내지 않은 것이다. 그때 사진 묶음을 "본문에 사진 없음"으로 맞추면 사진이 전부 풀려 지워진다. */
+    @Test
+    void anEditWithoutTheBodyLeavesTheImagesLinked() {
+        NoticeImage image = uploadedImage();
+        attach.attach(noticeId, List.of(image.id()));
+
+        editNotice.edit(adminId, noticeId, new NoticeEdit("고친 제목", null, null, null), "203.0.113.7");
+
+        assertThat(images.get(image.id()).noticeId()).isEqualTo(noticeId);
+    }
+
+    @Test
+    void anEditedBodyDecidesWhichImagesStay() {
+        NoticeImage kept = uploadedImage();
+        NoticeImage removed = uploadedImage();
+        NoticeImage added = uploadedImage();
+        attach.attach(noticeId, List.of(kept.id(), removed.id()));
+
+        editNotice.edit(
+                adminId,
+                noticeId,
+                new NoticeEdit(null, "![](" + kept.url() + ")\n\n![](" + added.url() + ")", null, null),
+                "203.0.113.7");
+
+        assertThat(images.get(kept.id()).noticeId()).isEqualTo(noticeId);
+        assertThat(images.get(added.id()).noticeId()).isEqualTo(noticeId);
+        assertThat(images.get(removed.id()).noticeId()).isNull();
+    }
+
+    private NoticeImage uploadedImage() {
+        UUID id = new RequestNoticeImageUpload(images, storage)
+                .request(adminId, "image/jpeg", 10, 10, 10)
+                .imageId();
+        return new CompleteNoticeImageUpload(images).complete(id);
     }
 }

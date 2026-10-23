@@ -43,6 +43,7 @@ include(
         'infrastructure:integration',
         'infrastructure:push',
         'infrastructure:holiday',
+        'infrastructure:markdown',
         'infrastructure:observability',
         'infrastructure:appstore',
         'support:common',

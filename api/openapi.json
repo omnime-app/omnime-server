@@ -1997,6 +1997,105 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/admin/v1/notice-images" : {
+      "post" : {
+        "description" : "공개 버킷에 사진 한 장을 올릴 주소(10분)를 준다. 받은 `uploadUrl`에 PUT한다 — 헤더 `Content-Type`은\n요청한 형식, 본문은 정확히 `sizeBytes` 바이트. 다 올리면 `/{id}/complete`를 부른다.\n형식은 JPEG·PNG·WebP만 받는다(HEIC는 관리자 페이지가 바꿔서 보낸다). 10MB까지.\n올린 사진은 공지 본문에 넣고 저장해야 공지에 묶인다. 하루가 지나도록 묶이지 않으면 지워진다.\nOPERATOR 이상.\n",
+        "operationId" : "requestUpload",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NoticeImageUploadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageUploadResponse"
+                }
+              }
+            },
+            "description" : "올릴 자리를 줌"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageUploadResponse"
+                }
+              }
+            },
+            "description" : "형식(code NOTICE_IMAGE_UNSUPPORTED_TYPE)·크기(code NOTICE_IMAGE_TOO_LARGE)·가로세로가 잘못됨"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageUploadResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          }
+        },
+        "summary" : "공지 사진 올릴 자리 받기",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/notice-images/{id}/complete" : {
+      "post" : {
+        "description" : "다 올렸다고 알린다. 응답의 `url`을 본문에 `![설명](url)`로 넣는다. 만료가 없는 공개 주소다.\n두 번 불러도 같은 답이다. OPERATOR 이상.\n",
+        "operationId" : "complete_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageResponse"
+                }
+              }
+            },
+            "description" : "다 올림으로 표시"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeImageResponse"
+                }
+              }
+            },
+            "description" : "그런 사진이 없다(정리됐거나 자리를 받지 않음)"
+          }
+        },
+        "summary" : "공지 사진 다 올림",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/notices" : {
       "get" : {
         "description" : "**발행 여부를 가리지 않는다.** 사용자용 목록과 갈리는 지점이 이것이다 — 예약해 둔 글도\n나와야 고칠 수 있고, publishedAt이 앞으로면 아직 사용자에게 보이지 않는다는 뜻이다.\n고정 우선, 그다음 발행일 최신순. 본문은 실리지 않는다.\n한 페이지는 최대 100건이고 기본은 20건이다. VIEWER 이상이면 볼 수 있다.\n감사 로그를 남기지 않는다 — 공지는 원래 모두에게 공개되는 글이라 지킬 것이 없다.\n",
@@ -2056,7 +2155,7 @@
         "tags" : [ "Admin" ]
       },
       "post" : {
-        "description" : "**publishedAt이 곧 예약이다.** 앞으로 두면 그때까지 사용자에게 보이지 않는다 —\n사용자용 조회가 이미 `publishedAt <= now`만 주므로 별도 상태나 워커를 두지 않는다.\nOPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.\n응답은 방금 쓴 공지의 상세다.\n",
+        "description" : "**publishedAt이 곧 예약이다.** 앞으로 두면 그때까지 사용자에게 보이지 않는다 —\n사용자용 조회가 이미 `publishedAt <= now`만 주므로 별도 상태나 워커를 두지 않는다.\n본문은 마크다운이다. 본문 속 사진(`![설명](url)`)은 `/admin/v1/notice-images`로 올린 것만 되고 40장까지다 —\n다른 사이트 사진은 NOTICE_IMAGE_FOREIGN, 다 올리지 않았거나 다른 공지에 쓰인 사진은 NOTICE_IMAGE_UNAVAILABLE,\n40장을 넘으면 NOTICE_IMAGE_LIMIT_EXCEEDED. 저장하면 본문 속 사진이 이 공지에 묶인다.\nOPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.\n응답은 방금 쓴 공지의 상세다.\n",
         "operationId" : "write_1",
         "requestBody" : {
           "content" : {
@@ -2087,7 +2186,7 @@
                 }
               }
             },
-            "description" : "제목·본문·발행 시각이 비었거나 제목이 200자를 넘음"
+            "description" : "제목·본문·발행 시각이 비었거나 제목이 200자를 넘음, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)"
           },
           "403" : {
             "content" : {
@@ -2179,7 +2278,7 @@
         "tags" : [ "Admin" ]
       },
       "patch" : {
-        "description" : "**보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때\n나중 저장이 앞의 수정을 통째로 되돌린다.\n바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.\nOPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.\n",
+        "description" : "**보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때\n나중 저장이 앞의 수정을 통째로 되돌린다.\n바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.\n본문을 보내면 사진 검사는 작성과 같고, 본문에서 빠진 사진은 묶음이 풀려 하루 뒤 지워진다.\nOPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.\n",
         "operationId" : "edit_5",
         "parameters" : [ {
           "in" : "path",
@@ -2219,7 +2318,7 @@
                 }
               }
             },
-            "description" : "바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남"
+            "description" : "바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남, 또는 본문의 사진이 잘못됨(code NOTICE_IMAGE_*)"
           },
           "403" : {
             "content" : {
@@ -6764,7 +6863,7 @@
     },
     "/v1/notices/{id}" : {
       "get" : {
-        "description" : "발행된 공지 하나의 본문을 돌려준다.",
+        "description" : "발행된 공지 하나. `content`는 마크다운 원문이고, 앱은 그것을 서버가 나눈 `blocks`로 그린다 —\n기기마다 마크다운을 다르게 읽지 않게 서버가 한 번만 읽는다.\n블록 `type`: `heading`(level 1·2, spans), `paragraph`(spans), `list`(ordered, start, items[].spans),\n`image`(url, width, height, alt?), `divider`. span은 `text`·`bold`·`link?`이고 줄 바꿈은 text 안의 `\\n`.\n모르는 type은 건너뛴다 — 종류는 늘 수 있다.\n",
         "operationId" : "detail_2",
         "parameters" : [ {
           "in" : "path",
@@ -18003,6 +18102,51 @@
           }
         }
       },
+      "NoticeBlockResponse" : {
+        "type" : "object",
+        "properties" : {
+          "alt" : {
+            "type" : "string"
+          },
+          "height" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NoticeListItemResponse"
+            }
+          },
+          "level" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ordered" : {
+            "type" : "boolean"
+          },
+          "spans" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NoticeSpanResponse"
+            }
+          },
+          "start" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "NoticeEditRequest" : {
         "type" : "object",
         "properties" : {
@@ -18022,6 +18166,78 @@
             "type" : "string",
             "maxLength" : 200,
             "minLength" : 1
+          }
+        }
+      },
+      "NoticeImageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "height" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "NoticeImageUploadRequest" : {
+        "type" : "object",
+        "properties" : {
+          "height" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 20000
+          },
+          "mimeType" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 20000
+          }
+        },
+        "required" : [ "mimeType" ]
+      },
+      "NoticeImageUploadResponse" : {
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "uploadUrl" : {
+            "type" : "string",
+            "format" : "uri"
+          }
+        }
+      },
+      "NoticeListItemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "spans" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NoticeSpanResponse"
+            }
           }
         }
       },
@@ -18051,6 +18267,12 @@
       "NoticeResponse" : {
         "type" : "object",
         "properties" : {
+          "blocks" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NoticeBlockResponse"
+            }
+          },
           "content" : {
             "type" : "string"
           },
@@ -18066,6 +18288,20 @@
             "format" : "date-time"
           },
           "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "NoticeSpanResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bold" : {
+            "type" : "boolean"
+          },
+          "link" : {
+            "type" : "string"
+          },
+          "text" : {
             "type" : "string"
           }
         }
