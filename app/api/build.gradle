@@ -80,3 +80,10 @@ tasks.named('jar') {
 bootRun {
     workingDir = rootDir
 }
+
+// **시험 JVM에 힙 1GB를 준다.** 정하지 않으면 Gradle 기본값 512MB인데, 스프링은 시험마다 띄운 컨텍스트를 한 실행 내내
+// 들고 있다(@SpringBootTest 25개). 2026-10-23에 컨텍스트가 하나 더 늘자 TeamIntegrationE2ETest가 컨텍스트를 띄우다
+// OutOfMemoryError로 떨어졌다 — 혼자 돌리면 통과하고 전체로 돌리면 실패하는, 코드가 아니라 자리의 문제였다.
+tasks.named('test') {
+    maxHeapSize = '1g'
+}
