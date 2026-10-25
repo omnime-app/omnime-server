@@ -227,13 +227,11 @@ interface ScheduleJpaRepository
      * 거르면 할 일 일정이 상한 밖으로 밀려 있을 때 하나도 남지 않는다. 목록 파라미터도 깃발로 끄고, 끈 자리에는
      * 아무도 갖지 않는 id 하나를 넣는다 — 빈 목록의 {@code IN ()}은 방언마다 다르게 풀린다.
      */
-    // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
-    // 바꾼다(calendar-tables-redesign-2026-10-26)
     String MATCHES_TARGET_REFERENCE =
             """
             s.userId = :userId
               AND s.status = 'ACTIVE'
-              AND s.source <> 'IMPORTED'
+              AND s.readOnly = false
               AND s.teamHiddenAt IS NULL
               AND (:fromUnset = TRUE
                    OR s.startAt >= :from

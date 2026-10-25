@@ -136,6 +136,13 @@ class ScheduleEntity {
     @Formula(DEVICE_PAIR + "l.origin = 'IMPORTED'" + DEVICE_PAIR_FROM)
     private Boolean externalCalendarImported;
 
+    /**
+     * 고칠 수 없는 일정(서버가 가져온 네이버 예약 등). 거르는 질의(AI 대상 찾기)가 쓴다. 지금은 출처를 따라 트리거가 채운다
+     * (V20261026_0700) — 이 엔티티는 읽기만 한다.
+     */
+    @Column(name = "read_only", insertable = false, updatable = false)
+    private boolean readOnly;
+
     @Column(nullable = false)
     private String status;
 

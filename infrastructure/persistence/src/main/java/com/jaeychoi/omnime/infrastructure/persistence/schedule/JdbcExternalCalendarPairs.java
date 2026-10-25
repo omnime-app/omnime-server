@@ -16,7 +16,6 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 
 import lombok.AccessLevel;
@@ -85,7 +84,7 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             MapSqlParameterSource params =
                     new MapSqlParameterSource().addValue("userId", userId).addValue("provider", provider);
             List<Paired> paired = jdbc.query(
-                    "SELECT s.id, l.origin = 'IMPORTED' AS imported, s.source,"
+                    "SELECT s.id, l.origin = 'IMPORTED' AS imported, s.read_only,"
                             + " EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id) AS shared"
                             + PAIRED
                             + " ORDER BY s.id FOR UPDATE OF s, l",
@@ -93,7 +92,7 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
                     (rs, row) -> new Paired(
                             rs.getObject("id", UUID.class),
                             rs.getBoolean("imported"),
-                            ScheduleSource.IMPORTED.name().equals(rs.getString("source")),
+                            rs.getBoolean("read_only"),
                             rs.getBoolean("shared")));
 
             Set<UUID> listed = Set.copyOf(importedScheduleIds);
