@@ -69,7 +69,6 @@ import com.jaeychoi.omnime.domain.category.InvalidChallengeRecurrenceException;
 import com.jaeychoi.omnime.domain.category.RecurrenceRequiredException;
 import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
-import com.jaeychoi.omnime.domain.integration.calendar.TooManyCalendarSyncLinksException;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.InvalidSyncedSchedulePairPageException;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.TooManyImportedSchedulesException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarAccountNotFoundException;
@@ -1608,7 +1607,6 @@ public class ApiExceptionHandler {
      */
     @ExceptionHandler({
         IntegrationProviderKindMismatchException.class,
-        TooManyCalendarSyncLinksException.class,
         InvalidSyncedSchedulePairPageException.class,
         TooManyImportedSchedulesException.class
     })

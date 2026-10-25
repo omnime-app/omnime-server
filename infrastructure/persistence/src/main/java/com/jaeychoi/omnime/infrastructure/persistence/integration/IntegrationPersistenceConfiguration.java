@@ -34,11 +34,11 @@ class IntegrationPersistenceConfiguration {
         return new JpaIntegrationConnectionRepository(connections);
     }
 
-    /** 저장이 유니크 키로 충돌을 판정하는 네이티브 upsert라 트랜잭션을 명시해야 한다. */
+    /** 동기화가 올린 묶음을 한 트랜잭션에 쓴다. */
     @Bean
     CalendarSyncLinkRepository calendarSyncLinkRepository(
-            CalendarSyncLinkJpaRepository links, PlatformTransactionManager transactionManager) {
-        return new JpaCalendarSyncLinkRepository(links, new TransactionTemplate(transactionManager));
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcCalendarEventLinkRepository(jdbc, new TransactionTemplate(transactionManager));
     }
 
     /** 첫 발급이 겹쳤을 때 넣기와 되읽기가 한 트랜잭션이어야 진 쪽이 이긴 값을 읽어 간다. */

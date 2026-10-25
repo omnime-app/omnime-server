@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.calendarimport;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -18,7 +19,9 @@ class CalendarImportPersistenceConfiguration {
 
     @Bean
     CalendarAccountRepository calendarAccountRepository(
-            CalendarImportAccountJpaRepository accounts, PlatformTransactionManager transactionManager) {
-        return new JpaCalendarAccountRepository(accounts, new TransactionTemplate(transactionManager));
+            CalendarConnectionAccountJpaRepository accounts,
+            NamedParameterJdbcTemplate jdbc,
+            PlatformTransactionManager transactionManager) {
+        return new JpaCalendarConnectionAccountRepository(accounts, jdbc, new TransactionTemplate(transactionManager));
     }
 }

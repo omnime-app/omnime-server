@@ -5,8 +5,7 @@ import java.util.UUID;
 
 /**
  * 가져온 이벤트를 우리 일정으로 옮긴다. 일정은 {@code domain:schedule}의 것이고 도메인 모듈끼리는 서로
- * 의존하지 않으므로, 엮는 일은 {@code app:api}가 한다({@link com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker}와
- * 같은 자리).
+ * 의존하지 않으므로, 엮는 일은 {@code app:api}가 한다.
  *
  * <p>구현은 읽기 전용 일정만 다룬다. 사용자가 만든 일정을 원본으로 덮거나 지우지 않는다.
  */

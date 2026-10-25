@@ -7,6 +7,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
+import javax.sql.DataSource;
+
 import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -54,7 +57,10 @@ class CalendarImportAccountPersistenceTest {
     }
 
     @Autowired
-    private CalendarImportAccountJpaRepository accountJpaRepository;
+    private CalendarConnectionAccountJpaRepository accountJpaRepository;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -66,7 +72,10 @@ class CalendarImportAccountPersistenceTest {
 
     @BeforeEach
     void setUp() {
-        accounts = new JpaCalendarAccountRepository(accountJpaRepository, new TransactionTemplate(transactionManager));
+        accounts = new JpaCalendarConnectionAccountRepository(
+                accountJpaRepository,
+                new NamedParameterJdbcTemplate(dataSource),
+                new TransactionTemplate(transactionManager));
     }
 
     @Test
@@ -74,7 +83,7 @@ class CalendarImportAccountPersistenceTest {
         CalendarAccount saved = accounts.save(account(insertUser()));
 
         byte[] stored = (byte[]) new TransactionTemplate(transactionManager).execute(status -> entityManager
-                .createNativeQuery("SELECT password_enc FROM calendar_import_accounts WHERE id = :id")
+                .createNativeQuery("SELECT credential_enc FROM calendar_connections WHERE id = :id")
                 .setParameter("id", saved.id())
                 .getSingleResult());
 
@@ -159,6 +168,64 @@ class CalendarImportAccountPersistenceTest {
         assertThat(accounts.findSkippedEvents(saved.id()))
                 .as("계정과 함께 사라진다(CASCADE)")
                 .isEmpty();
+    }
+
+    /**
+     * 다시 연결해 캘린더가 바뀌면 캘린더 행이 하나로 갈린다. 옛 표(calendar_import_accounts)에도 같은 계정·같은 봉투·바뀐
+     * 캘린더가 비친다 — 1.11.x 서버로 되돌려도 같은 계정을 읽는다.
+     */
+    @Test
+    void reconnectingReplacesTheCalendarAndMirrorsIntoTheOldTable() {
+        CalendarAccount saved = accounts.save(account(insertUser()));
+
+        CalendarAccount reconnected = accounts.save(saved.reconnectedWith(
+                new CalendarCredentials("omnime_user", "new-password"), new RemoteCalendar("/c2/", "예약 2"), 3, NOW));
+
+        assertThat(reconnected.calendarUrl()).isEqualTo("/c2/");
+        assertThat(reconnected.password()).isEqualTo("new-password");
+        assertThat(count("SELECT count(*) FROM calendar_connection_calendars WHERE connection_id = :id", saved.id()))
+                .isEqualTo(1);
+        assertThat(count(
+                        """
+                        SELECT count(*) FROM calendar_import_accounts a JOIN calendar_connections c ON c.id = a.id
+                         WHERE a.id = :id AND a.calendar_url = '/c2/' AND a.calendar_name = '예약 2'
+                           AND a.password_enc = c.credential_enc AND a.other_calendar_event_count = 3
+                        """,
+                        saved.id()))
+                .isEqualTo(1);
+    }
+
+    /**
+     * 끄기 API로 이 제공자를 먼저 끈 적이 있으면 같은 사람·제공자의 기기 연동 행이 있다. 연결하면 그 행을 갈아 끼우고 끄기
+     * 세대는 옮긴다 — 사람·제공자마다 연결은 하나다.
+     */
+    @Test
+    void connectingTakesOverADeviceRowAndKeepsItsGeneration() {
+        UUID userId = insertUser();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO calendar_connections (id, user_id, provider_key, reader, direction, connected_at,
+                                                          generation)
+                        VALUES (gen_random_uuid(), :id, 'naver_calendar', 'DEVICE', 'TWO_WAY', now(), 2)
+                        """)
+                .setParameter("id", userId)
+                .executeUpdate());
+
+        CalendarAccount saved = accounts.save(account(userId));
+
+        assertThat(count("SELECT count(*) FROM calendar_connections WHERE user_id = :id", userId))
+                .isEqualTo(1);
+        assertThat(count("SELECT generation FROM calendar_connections WHERE id = :id", saved.id()))
+                .isEqualTo(2);
+    }
+
+    private long count(String sql, UUID id) {
+        return ((Number) new TransactionTemplate(transactionManager).execute(status -> entityManager
+                        .createNativeQuery(sql)
+                        .setParameter("id", id)
+                        .getSingleResult()))
+                .longValue();
     }
 
     private static CalendarAccount account(UUID userId) {

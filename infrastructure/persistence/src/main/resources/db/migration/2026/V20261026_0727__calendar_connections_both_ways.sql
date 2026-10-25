@@ -15,6 +15,11 @@
 --
 -- CALENDAR-TABLES-LEGACY: 이 파일의 함수·트리거는 모두 B에서 지운다.
 
+-- 맞출 때가 된 서버 연결(네이버)을 오래 맞추지 않은 순으로 찾는다. 옛 idx_calendar_import_accounts_due와 같은 일.
+CREATE INDEX idx_calendar_connections_due
+    ON calendar_connections (last_synced_at NULLS FIRST)
+    WHERE reader = 'SERVER' AND status = 'CONNECTED';
+
 -- ── 옛 → 새: 반대 방향이 쓴 행은 건너뛴다 (본문은 V20261026_0700 그대로) ──────────────────────────
 
 CREATE OR REPLACE FUNCTION legacy_schedule_pair() RETURNS trigger

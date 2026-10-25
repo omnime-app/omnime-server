@@ -31,11 +31,11 @@
     "description" : "관리 콘솔의 앱 버전 정책",
     "name" : "Admin AppVersion"
   }, {
-    "description" : "외부 캘린더 일정과 우리 일정의 대응표",
-    "name" : "CalendarSync"
-  }, {
     "description" : "일정 카테고리 조회·생성·수정·삭제",
     "name" : "Category"
+  }, {
+    "description" : "외부 캘린더 일정과 우리 일정의 대응표",
+    "name" : "CalendarSync"
   }, {
     "description" : "고객 문의 접수",
     "name" : "Inquiry"
@@ -2206,7 +2206,7 @@
     "/admin/v1/notices/{id}" : {
       "delete" : {
         "description" : "**되돌릴 수 없다.** 지워진 뒤에는 그 글이 있었다는 사실을 감사 로그(DELETE_NOTICE) 말고는\n말할 자리가 없다. 없는 공지를 지워 달라고 하면 404다 — 조용히 성공으로 답하면 운영자는\n지웠다고 믿는데 화면에는 그대로 남아 있는 상태가 생긴다.\nOPERATOR 이상만 지울 수 있다.\n",
-        "operationId" : "delete_5",
+        "operationId" : "delete_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4699,149 +4699,9 @@
         "tags" : [ "CalendarSync" ]
       }
     },
-    "/v1/calendar-sync/links" : {
-      "delete" : {
-        "description" : "앱이 미러를 지웠을 때 남은 링크를 정리한다. 링크만 지우고 일정은 건드리지 않는다. 지울 링크는 올릴 링크와 같은 대조 한 번에서 나오므로 id를 묶음으로 받는다. 본문이 아니라 질의 문자열인 것은 DELETE 본문을 중간 경로가 실어 나른다는 보장이 없어서이고, 대신 URL 길이에 걸려 한 번에 100개까지다. 남의 링크와 없는 id는 조용히 지나가 두 번 불려도 같은 결과다.",
-        "operationId" : "delete",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "ids",
-          "required" : true,
-          "schema" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string",
-              "format" : "uuid"
-            }
-          }
-        } ],
-        "responses" : {
-          "204" : {
-            "description" : "삭제 성공"
-          },
-          "400" : {
-            "description" : "한 번에 보낼 수 있는 수(100)를 넘었다"
-          }
-        },
-        "summary" : "캘린더 동기화 링크 묶음 삭제",
-        "tags" : [ "CalendarSync" ]
-      },
-      "get" : {
-        "description" : "그 제공자의 링크 전부. 앱은 이것을 받아 외부 캘린더와 대조한다. remoteVersion은 제공자가 주는 변경 표시를 그대로 담는다 — 애플 로컬 캘린더는 변경 표시가 없어 앱이 뜬 내용 해시가, 구글·CalDAV는 etag가 들어간다. connectionId는 비어 있을 수 있고, 그것은 OAuth 연결이 없는 제공자라는 뜻이다(애플 로컬).",
-        "operationId" : "links",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "providerKey",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
-                  }
-                }
-              }
-            },
-            "description" : "조회 성공"
-          },
-          "400" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
-                  }
-                }
-              }
-            },
-            "description" : "캘린더 제공자가 아닌 providerKey"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
-                  }
-                }
-              }
-            },
-            "description" : "카탈로그에 없는 providerKey"
-          }
-        },
-        "summary" : "캘린더 동기화 링크 목록",
-        "tags" : [ "CalendarSync" ]
-      },
-      "put" : {
-        "description" : "(user, providerKey, externalEventId) 기준 upsert다. 앱이 한 번 대조하고 나서 바뀐 링크를 한꺼번에 올린다. 부분 갱신이라 받은 목록에 없는 링크는 지우지 않는다 — 대조가 3개월 창 안에서만 일어나므로 없다는 것이 지워졌다는 뜻이 아니다. 지우는 것은 DELETE가 받는다. 응답은 그 제공자의 전체 링크다. 방금 올린 것의 id를 앱이 알아야 나중에 지울 대상을 가리킬 수 있다. lastSyncedAt은 서버가 찍으므로 요청에 담지 않는다.",
-        "operationId" : "upsert",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/CalendarSyncLinkUpsertRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
-                  }
-                }
-              }
-            },
-            "description" : "저장 성공"
-          },
-          "400" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
-                  }
-                }
-              }
-            },
-            "description" : "캘린더 제공자가 아니거나, 한 번에 보낼 수 있는 수(500)를 넘었다"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
-                  }
-                }
-              }
-            },
-            "description" : "카탈로그에 없는 providerKey"
-          }
-        },
-        "summary" : "캘린더 동기화 링크 묶음 저장",
-        "tags" : [ "CalendarSync" ]
-      }
-    },
     "/v1/calendar-sync/{providerKey}/disconnect" : {
       "post" : {
-        "description" : "동기화를 끄며 서버 쪽을 동기화 전으로 되돌린다. 한 트랜잭션에서 네 가지를 한다. (1) 사용자가 소유한 그 제공자 짝 일정 중 가져온 사본(pairs의 imported=true)과 importedScheduleIds에 든 것을 지운다 — 함께하는 사람이 있어도 지우고(그 사람들의 달력에서도 사라진다), 하위 작업·체크 기록·회차 예외도 함께 사라진다. 목록의 id 중 이 사용자의 그 제공자 짝이 아닌 것(남의 일정·짝 없는 일정·다른 제공자)은 조용히 건너뛴다. 읽기 전용 일정(서버가 가져온 네이버 예약 등)은 지우지 않고 짝만 푼다. (2) 남은 짝 일정의 짝을 푼다(externalCalendar* 비움, 가져온 사본 표시도 풀림, version 증가). (3) 그 제공자의 링크(calendar_sync_links)를 지운다. (4) 끄기 세대를 1 올린다. importedScheduleIds는 끄는 기기가 옛 가져온 사본으로 가려낸 일정 id로, 최대 5000개이고 없으면 빈 배열로 읽는다. 응답의 pairedScheduleIds는 끄기 전에 그 제공자와 짝지어져 있던 일정 id 전부(지운 것과 짝만 푼 것)다 — 외부 캘린더에 남은 표식이 이 계정의 것인지 가르는 데 쓴다. 외부 캘린더 쪽 사본은 기기가 이 호출이 성공한 뒤에 지운다.",
+        "description" : "동기화를 끄며 서버 쪽을 동기화 전으로 되돌린다. 한 트랜잭션에서 네 가지를 한다. (1) 사용자가 소유한 그 제공자 짝 일정 중 가져온 사본(pairs의 imported=true)과 importedScheduleIds에 든 것을 지운다 — 함께하는 사람이 있어도 지우고(그 사람들의 달력에서도 사라진다), 하위 작업·체크 기록·회차 예외도 함께 사라진다. 목록의 id 중 이 사용자의 그 제공자 짝이 아닌 것(남의 일정·짝 없는 일정·다른 제공자)은 조용히 건너뛴다. 읽기 전용 일정(서버가 가져온 네이버 예약 등)은 지우지 않고 짝만 푼다. (2) 남은 짝 일정의 짝을 푼다(externalCalendar* 비움, 가져온 사본 표시도 풀림, version 증가). (3) 그 제공자의 서버 쪽 이음(서버가 읽는 캘린더의 것)을 지운다. (4) 끄기 세대를 1 올린다. importedScheduleIds는 끄는 기기가 옛 가져온 사본으로 가려낸 일정 id로, 최대 5000개이고 없으면 빈 배열로 읽는다. 응답의 pairedScheduleIds는 끄기 전에 그 제공자와 짝지어져 있던 일정 id 전부(지운 것과 짝만 푼 것)다 — 외부 캘린더에 남은 표식이 이 계정의 것인지 가르는 데 쓴다. 외부 캘린더 쪽 사본은 기기가 이 호출이 성공한 뒤에 지운다.",
         "operationId" : "disconnectSync",
         "parameters" : [ {
           "in" : "path",
@@ -5140,7 +5000,7 @@
     "/v1/categories/{id}" : {
       "delete" : {
         "description" : "카테고리를 지운다. 그 카테고리를 쓰던 일정은 무카테고리가 된다.",
-        "operationId" : "delete_4",
+        "operationId" : "delete_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -6686,7 +6546,7 @@
     "/v1/memos/{id}" : {
       "delete" : {
         "description" : "한도와 무관하게 언제나 지울 수 있다.",
-        "operationId" : "delete_3",
+        "operationId" : "delete_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -7991,7 +7851,7 @@
     "/v1/schedules/{id}" : {
       "delete" : {
         "description" : "일정을 지운다. readOnly 일정은 지울 수 없다 — 원본에서 지우면 다음 동기화가 따라온다. 함께 보는 일정은 소유자가 지우면 모두에게서 사라지고, 함께하는 사람이 부르면 나가기다(그 사람 달력에서만 사라진다).",
-        "operationId" : "delete_2",
+        "operationId" : "delete_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -10418,7 +10278,7 @@
     "/v1/teams/{id}" : {
       "delete" : {
         "description" : "모임장만. 바로 지우지 않고 삭제 대기(PENDING_DELETE)로 보낸다 — purgeAt(7일 뒤)까지 되살릴 수 있다. 기다리던 가입 신청은 거절로 닫힌다. 앞으로 일정이 있으면 409.",
-        "operationId" : "delete_1",
+        "operationId" : "delete",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -14820,59 +14680,6 @@
           }
         }
       },
-      "CalendarSyncLinkResponse" : {
-        "type" : "object",
-        "properties" : {
-          "connectionId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "externalCalendarId" : {
-            "type" : "string"
-          },
-          "externalEventId" : {
-            "type" : "string"
-          },
-          "id" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "lastSyncedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "providerKey" : {
-            "type" : "string"
-          },
-          "remoteUpdatedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "remoteVersion" : {
-            "type" : "string"
-          },
-          "scheduleId" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }
-      },
-      "CalendarSyncLinkUpsertRequest" : {
-        "type" : "object",
-        "properties" : {
-          "links" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/LinkRequest"
-            }
-          },
-          "providerKey" : {
-            "type" : "string",
-            "minLength" : 1
-          }
-        },
-        "required" : [ "links", "providerKey" ]
-      },
       "CalendarSyncStateResponse" : {
         "type" : "object",
         "properties" : {
@@ -17392,39 +17199,6 @@
             "type" : "boolean"
           }
         }
-      },
-      "LinkRequest" : {
-        "type" : "object",
-        "properties" : {
-          "connectionId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "externalCalendarId" : {
-            "type" : "string",
-            "maxLength" : 255,
-            "minLength" : 0
-          },
-          "externalEventId" : {
-            "type" : "string",
-            "maxLength" : 255,
-            "minLength" : 0
-          },
-          "remoteUpdatedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "remoteVersion" : {
-            "type" : "string",
-            "maxLength" : 255,
-            "minLength" : 0
-          },
-          "scheduleId" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        },
-        "required" : [ "externalEventId", "remoteVersion", "scheduleId" ]
       },
       "LookupSchedulesRequest" : {
         "type" : "object",
