@@ -242,6 +242,32 @@ class CalendarConnectionsMigrationTest {
     }
 
     @Test
+    void keepsTheDisconnectGenerationOnTheServerConnectionToo() throws SQLException {
+        try (Connection connection = connect(TRIGGERS)) {
+            UUID owner = insertUser(connection);
+            UUID account = insertAccount(connection, owner, "CONNECTED");
+
+            execute(
+                    connection,
+                    "INSERT INTO calendar_sync_states (user_id, provider_key, generation, disconnected_at) VALUES (?, ?, 1, now())",
+                    owner,
+                    NAVER);
+
+            assertThat(single(connection, "SELECT generation::text FROM calendar_connections WHERE id = ?", account))
+                    .isEqualTo("1");
+            assertThat(parityMismatches(connection)).isEmpty();
+
+            execute(connection, "UPDATE calendar_connections SET generation = 2 WHERE id = ?", account);
+            assertThat(single(
+                            connection,
+                            "SELECT generation::text FROM calendar_sync_states WHERE user_id = ? AND provider_key = 'naver_calendar'",
+                            owner))
+                    .isEqualTo("2");
+            assertThat(parityMismatches(connection)).isEmpty();
+        }
+    }
+
+    @Test
     void followsWithdrawalWhichDeletesTheSecretAndLinks() throws SQLException {
         try (Connection connection = connect(TRIGGERS)) {
             UUID owner = insertUser(connection);
@@ -319,6 +345,134 @@ class CalendarConnectionsMigrationTest {
             execute(connection, "DELETE FROM schedules WHERE id IN (?, ?)", schedule, booking);
             execute(connection, "DELETE FROM calendar_import_accounts WHERE id = ?", account);
         }
+    }
+
+    @Test
+    void writingTheDeviceConnectionAndLinksKeepsTheOldColumnsRight() throws SQLException {
+        try (Connection connection = connect(TRIGGERS)) {
+            UUID owner = insertUser(connection);
+            UUID device = UUID.randomUUID();
+            execute(
+                    connection,
+                    """
+                    INSERT INTO calendar_connections (id, user_id, provider_key, reader, direction, connected_at)
+                    VALUES (?, ?, 'apple_local', 'DEVICE', 'TWO_WAY', now())
+                    """,
+                    device,
+                    owner);
+            execute(connection, "UPDATE calendar_connections SET mark_secret = 's1' WHERE id = ?", device);
+            execute(
+                    connection,
+                    "UPDATE calendar_connections SET generation = generation + 1, disconnected_at = now() WHERE id = ?",
+                    device);
+            assertThat(single(connection, "SELECT secret FROM calendar_sync_identities WHERE user_id = ?", owner))
+                    .isEqualTo("s1");
+            assertThat(single(connection, "SELECT generation::text FROM calendar_sync_states WHERE user_id = ?", owner))
+                    .isEqualTo("1");
+
+            UUID schedule = insertSchedule(connection, owner);
+            UUID link = insertEventLink(connection, device, schedule, "EK-1", "IMPORTED", "LINKED");
+            assertThat(single(connection, "SELECT external_calendar_event_id FROM schedules WHERE id = ?", schedule))
+                    .isEqualTo("EK-1");
+            assertThat(parityMismatches(connection)).isEmpty();
+
+            execute(connection, "UPDATE calendar_event_links SET external_event_id = 'EK-2' WHERE id = ?", link);
+            assertThat(single(connection, "SELECT external_calendar_event_id FROM schedules WHERE id = ?", schedule))
+                    .isEqualTo("EK-2");
+            execute(connection, "UPDATE calendar_event_links SET origin = 'EXPORTED' WHERE id = ?", link);
+            assertThat(single(
+                            connection,
+                            "SELECT external_calendar_imported::text FROM schedules WHERE id = ?",
+                            schedule))
+                    .isEqualTo("false");
+            assertThat(parityMismatches(connection)).isEmpty();
+
+            execute(connection, "DELETE FROM calendar_event_links WHERE id = ?", link);
+            assertThat(single(connection, "SELECT external_calendar_event_id FROM schedules WHERE id = ?", schedule))
+                    .isNull();
+            execute(connection, "UPDATE calendar_connections SET mark_secret = NULL WHERE id = ?", device);
+            assertThat(single(
+                            connection, "SELECT count(*)::text FROM calendar_sync_identities WHERE user_id = ?", owner))
+                    .isEqualTo("0");
+            assertThat(parityMismatches(connection)).isEmpty();
+        }
+    }
+
+    @Test
+    void writingTheServerConnectionAndLinksKeepsTheOldTablesRight() throws SQLException {
+        try (Connection connection = connect(TRIGGERS)) {
+            UUID owner = insertUser(connection);
+            UUID server = UUID.randomUUID();
+            try (PreparedStatement statement = connection.prepareStatement(
+                    """
+                    INSERT INTO calendar_connections (id, user_id, provider_key, reader, direction, status, account_label,
+                                                      credential_kind, credential_enc, connected_at)
+                    VALUES (?, ?, 'naver_calendar', 'SERVER', 'IMPORT_ONLY', 'CONNECTED', 'minji', 'APP_PASSWORD', ?, now())
+                    """)) {
+                statement.setObject(1, server);
+                statement.setObject(2, owner);
+                statement.setBytes(3, new byte[] {1, 1, 4, 4});
+                statement.executeUpdate();
+            }
+            assertThat(single(connection, "SELECT count(*)::text FROM calendar_import_accounts WHERE id = ?", server))
+                    .isEqualTo("0");
+            execute(
+                    connection,
+                    "INSERT INTO calendar_connection_calendars (connection_id, external_calendar_id, name) VALUES (?, '/cal/', '예약')",
+                    server);
+            assertThat(single(connection, "SELECT calendar_url FROM calendar_import_accounts WHERE id = ?", server))
+                    .isEqualTo("/cal/");
+
+            UUID skipped = insertEventLink(connection, server, null, "/cal/a.ics", "IMPORTED", "SKIPPED");
+            assertThat(parityMismatches(connection)).isEmpty();
+            UUID booking = insertSchedule(connection, owner);
+            setSource(connection, booking, "IMPORTED");
+            execute(
+                    connection,
+                    "UPDATE calendar_event_links SET state = 'LINKED', schedule_id = ? WHERE id = ?",
+                    booking,
+                    skipped);
+            assertThat(single(connection, "SELECT schedule_id::text FROM calendar_sync_links WHERE id = ?", skipped))
+                    .isEqualTo(booking.toString());
+            assertThat(single(
+                            connection,
+                            "SELECT count(*)::text FROM calendar_import_skipped_events WHERE account_id = ?",
+                            server))
+                    .isEqualTo("0");
+            execute(
+                    connection,
+                    "UPDATE calendar_connections SET status = 'NEEDS_RECONNECT', last_synced_at = now() WHERE id = ?",
+                    server);
+            assertThat(parityMismatches(connection)).isEmpty();
+
+            execute(connection, "DELETE FROM calendar_connections WHERE id = ?", server);
+            assertThat(single(connection, "SELECT count(*)::text FROM calendar_import_accounts WHERE id = ?", server))
+                    .isEqualTo("0");
+            assertThat(single(connection, "SELECT count(*)::text FROM calendar_sync_links WHERE user_id = ?", owner))
+                    .isEqualTo("0");
+            execute(connection, "DELETE FROM schedules WHERE id = ?", booking);
+            assertThat(parityMismatches(connection)).isEmpty();
+        }
+    }
+
+    private static UUID insertEventLink(
+            Connection connection, UUID connectionId, UUID scheduleId, String eventId, String origin, String state)
+            throws SQLException {
+        UUID linkId = UUID.randomUUID();
+        execute(
+                connection,
+                """
+                INSERT INTO calendar_event_links (id, connection_id, schedule_id, external_event_id, origin, state,
+                                                  remote_version, last_synced_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'v1', now())
+                """,
+                linkId,
+                connectionId,
+                scheduleId,
+                eventId,
+                origin,
+                state);
+        return linkId;
     }
 
     private static List<String> parityMismatches(Connection connection) throws SQLException {

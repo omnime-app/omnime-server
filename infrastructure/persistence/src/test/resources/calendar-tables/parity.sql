@@ -110,7 +110,6 @@ WHERE NOT EXISTS (SELECT 1
                   FROM calendar_connections c
                   WHERE c.user_id = s.user_id
                     AND c.provider_key = s.provider_key
-                    AND c.reader = 'DEVICE'
                     AND c.generation = s.generation
                     AND c.disconnected_at IS NOT DISTINCT FROM s.disconnected_at)
 
@@ -125,10 +124,9 @@ WHERE NOT EXISTS (SELECT 1
                     AND c.mark_secret = i.secret)
 
 UNION ALL
-SELECT 'device connection state without old row', c.id::text
+SELECT 'connection state without old row', c.id::text
 FROM calendar_connections c
-WHERE c.reader = 'DEVICE'
-  AND (c.generation <> 0 OR c.disconnected_at IS NOT NULL)
+WHERE (c.generation <> 0 OR c.disconnected_at IS NOT NULL)
   AND NOT EXISTS (SELECT 1
                   FROM calendar_sync_states s
                   WHERE s.user_id = c.user_id AND s.provider_key = c.provider_key)
