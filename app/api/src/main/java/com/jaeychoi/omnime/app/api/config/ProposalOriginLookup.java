@@ -108,6 +108,18 @@ public class ProposalOriginLookup implements ProposalRequestLookup {
         return states;
     }
 
+    @Override
+    public Map<UUID, UUID> ownRequestIdsByProposal(UUID userId, List<ScheduleProposal> proposals) {
+        Map<UUID, UUID> ids = new LinkedHashMap<>();
+        for (ScheduleProposal proposal : proposals) {
+            // 잡은 제안을 받은 사람(모임 제안이면 연동한 사람)의 것이다. 그 사람이 아니면 묻지도 않는다.
+            if (proposal.userId().equals(userId)) {
+                findJob(proposal).ifPresent(job -> ids.put(proposal.id(), job.id()));
+            }
+        }
+        return ids;
+    }
+
     /**
      * 묶음 전체를 후보로 넘긴다. 잡은 묶음의 첫 제안만 가리키므로, 사진 한 장에서 나온 다섯 건 중
      * 셋째를 수락하면 자기 id로는 잡에 닿지 못한다.
