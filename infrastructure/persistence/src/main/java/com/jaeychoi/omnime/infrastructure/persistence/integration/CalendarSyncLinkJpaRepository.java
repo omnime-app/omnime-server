@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+// CALENDAR-TABLES-LEGACY: calendar_sync_links를 읽고 쓴다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26).
 interface CalendarSyncLinkJpaRepository extends JpaRepository<CalendarSyncLinkEntity, UUID> {
 
     List<CalendarSyncLinkEntity> findByUserIdAndProviderKeyOrderByExternalEventIdAsc(UUID userId, String providerKey);

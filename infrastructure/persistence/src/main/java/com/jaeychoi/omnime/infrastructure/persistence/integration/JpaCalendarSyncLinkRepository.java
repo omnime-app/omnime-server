@@ -16,6 +16,8 @@ import lombok.RequiredArgsConstructor;
  * 쓰기는 트랜잭션 하나 안에서 끝난다. 나뉘면 앱이 올린 묶음의 절반만 반영된 상태가 남고, 앱은 다음
  * 대조에서 그것을 "이미 맞춰진 것"으로 읽는다. 포트 구현은 {@code final}이라 {@code @Transactional}
  * 프록시를 쓸 수 없으므로 {@link TransactionTemplate}으로 명시한다.
+ *
+ * <p>CALENDAR-TABLES-LEGACY: 이음을 calendar_sync_links에 둔다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26).
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaCalendarSyncLinkRepository implements CalendarSyncLinkRepository {

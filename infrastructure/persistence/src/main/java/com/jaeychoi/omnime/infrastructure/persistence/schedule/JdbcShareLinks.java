@@ -130,6 +130,8 @@ final class JdbcShareLinks implements ShareLinks {
     @Override
     public <T> Optional<T> locked(UUID scheduleId, Function<LockedSharing, T> work) {
         return transactions.execute(status -> {
+            // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
+            // 바꾼다(calendar-tables-redesign-2026-10-26)
             List<Locked> found = jdbc.query(
                     "SELECT user_id, source FROM schedules WHERE id = :scheduleId FOR UPDATE",
                     new MapSqlParameterSource("scheduleId", scheduleId),
