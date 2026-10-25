@@ -27,4 +27,13 @@ public interface ProposalRequestLookup {
      * 없다 — 다시 보낼 수단이 없다는 뜻이고, 앱은 그때도 버튼을 그리지 않는다.
      */
     Map<UUID, ProposalRequestState> requestStatesByProposal(UUID userId, List<ScheduleProposal> proposals);
+
+    /**
+     * 모임의 "AI가 찾은 일정" 목록용 — 그 제안을 낳은 요청 id를 <b>요청한 사람(메신저를 연동한 사람)에게만</b> 준다. 기록
+     * 상세도 그 사람에게만 열리므로({@code GET /v1/schedule-interpretations/{id}/detail}) 다른 멤버에게 id를 줘도 열 수
+     * 없다. 키가 없는 제안은 요청자가 아니거나 요청을 찾지 못한 것이다.
+     */
+    default Map<UUID, UUID> ownRequestIdsByProposal(UUID userId, List<ScheduleProposal> proposals) {
+        return Map.of();
+    }
 }
