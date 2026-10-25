@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.app.api.config.TeamProposalDecisions;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalResponse.TeamTagResponse;
@@ -49,6 +52,7 @@ public class TeamProposalController implements TeamProposalApiSpec {
     private final PeoplePhotos photos;
     private final VisibleTextGuard guard;
     private final BlockLenses lenses;
+    private final ProposalRequestLookup requests;
 
     @Override
     @GetMapping
@@ -57,9 +61,16 @@ public class TeamProposalController implements TeamProposalApiSpec {
         List<ScheduleProposal> found = decisions.pending(userId, teamId);
         TeamCard card = teams.cardsOf(List.of(teamId)).get(teamId);
         TeamTagResponse tag = card == null ? null : new TeamTagResponse(card.teamId(), card.name(), card.color());
+        // 기록(요청) id는 그 요청을 보낸 사람(연동한 사람)에게만 싣는다 — 앱은 카드를 눌러 기록을 연다. 다시 보내기·새 칸은 이
+        // 목록에서 쓰지 않아 지금처럼 끈다.
+        Map<UUID, UUID> requestIds = requests.ownRequestIdsByProposal(userId, found);
         return found.stream()
-                .map(proposal ->
-                        ScheduleProposalResponse.from(proposal, List.of(), Targets.NONE, null, null, null, tag))
+                .map(proposal -> {
+                    UUID requestId = requestIds.get(proposal.id());
+                    ProposalRequestState request =
+                            requestId == null ? null : new ProposalRequestState(requestId, false, false);
+                    return ScheduleProposalResponse.from(proposal, List.of(), Targets.NONE, request, null, null, tag);
+                })
                 .toList();
     }
 

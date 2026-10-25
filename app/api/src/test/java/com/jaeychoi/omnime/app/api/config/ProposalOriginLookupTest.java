@@ -63,6 +63,24 @@ class ProposalOriginLookupTest {
         assertThat(lookup.of(proposal)).isEqualTo(new ScheduleOrigin("slack", "C1", "회식 채널", "1700000060.000200"));
     }
 
+    @Test
+    void givesTheRequestIdOnlyToWhoeverSentIt() {
+        ScheduleProposal proposal = proposals.save(proposal());
+        InterpretationJob job = jobs.save(InterpretationJob.fromRoom(
+                USER_ID,
+                "slack",
+                new RoomOrigin(CONNECTION_ID, "C1", UUID.randomUUID(), null),
+                List.of(InterpretationMessage.posted(
+                        "ㅇㅋ 금요일 7시", NOW, new RoomPost(receive("1700000000.000300"), "A"))),
+                NOW));
+        jobs.claim(job.id(), NOW);
+        jobs.finishDone(job.id(), proposal.id(), NOW);
+
+        assertThat(lookup.ownRequestIdsByProposal(USER_ID, List.of(proposal))).containsEntry(proposal.id(), job.id());
+        assertThat(lookup.ownRequestIdsByProposal(UUID.randomUUID(), List.of(proposal)))
+                .isEmpty();
+    }
+
     private UUID receive(String externalMessageId) {
         ReceivedMessage message =
                 new ReceivedMessage(UUID.randomUUID(), CONNECTION_ID, "C1", externalMessageId, "본문", 0.4f, NOW, NOW);
