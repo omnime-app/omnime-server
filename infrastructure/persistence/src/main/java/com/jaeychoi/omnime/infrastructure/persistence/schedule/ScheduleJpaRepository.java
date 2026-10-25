@@ -14,16 +14,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 interface ScheduleJpaRepository
-        extends JpaRepository<ScheduleEntity, UUID>, ScheduleSearchQueries, ScheduleBatchInserts {
+        extends JpaRepository<ScheduleEntity, UUID>, ScheduleSearchQueries, ScheduleBatchInserts, ScheduleDevicePairs {
 
     Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
-
-    Optional<ScheduleEntity> findByUserIdAndExternalCalendarProviderAndExternalCalendarEventId(
-            UUID userId, String externalCalendarProvider, String externalCalendarEventId);
-
-    /** 제공자는 부르는 쪽이 견준다 — 한 묶음에 제공자가 섞여 와도 질의는 하나다. */
-    List<ScheduleEntity> findByUserIdAndExternalCalendarEventIdIn(
-            UUID userId, Collection<String> externalCalendarEventIds);
 
     /**
      * id로 고른 그 사람의 일정. 달력 보기·AI 대상·공유 관리가 쓰는 목록 읽기라 삭제 대기 모임의 일정은 뺀다 — 모두에게 보이지

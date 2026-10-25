@@ -40,12 +40,19 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
                 """,
                 params,
                 Integer.class);
-        // CALENDAR-TABLES-LEGACY: 넘기면서 아이폰 짝 칸을 비운다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26)
+        // 넘기는 사람의 기기 짝은 받는 사람의 것이 아니다. 주인을 바꾸기 전에 푼다 — 옛 짝 칸(external_calendar_*)은 트리거가 함께
+        // 비우고, 그다음 주인을 바꿔야 옛 칸을 보는 트리거가 받는 사람에게 짝을 다시 만들지 않는다.
+        jdbc.update(
+                """
+                DELETE FROM calendar_event_links l USING calendar_connections c
+                 WHERE l.connection_id = c.id AND c.reader = 'DEVICE' AND l.schedule_id = :scheduleId
+                   AND EXISTS (SELECT 1 FROM schedules s WHERE s.id = :scheduleId AND s.user_id = :from)
+                """,
+                params);
         int moved = jdbc.update(
                 """
                 UPDATE schedules
-                   SET user_id = :to, external_calendar_provider = NULL, external_calendar_event_id = NULL,
-                       external_calendar_imported = FALSE, team_handed_over_at = :at
+                   SET user_id = :to, team_handed_over_at = :at
                  WHERE id = :scheduleId AND user_id = :from
                 """,
                 params);
