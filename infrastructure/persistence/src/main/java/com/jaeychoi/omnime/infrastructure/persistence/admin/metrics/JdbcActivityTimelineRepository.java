@@ -75,6 +75,8 @@ final class JdbcActivityTimelineRepository implements ActivityTimelineRepository
                 + " SELECT a.updated_at, 'SETTING', 'a:' || a.user_id, 'automation', a.default_mode, 0, 0"
                 + " FROM automation_settings a WHERE a.user_id = :userId"
                 + " UNION ALL"
+                // CALENDAR-TABLES-LEGACY: 네이버 연결을 calendar_import_accounts에서 읽는다 — A2에서 새 캘린더 표로 옮기고 B에서
+                // 지운다(calendar-tables-redesign-2026-10-26)
                 + " SELECT c.connected_at, 'SETTING', 'c:' || c.id, 'calendar_import', c.provider_key, 0, 0"
                 + " FROM calendar_import_accounts c WHERE c.user_id = :userId"
                 + " UNION ALL"

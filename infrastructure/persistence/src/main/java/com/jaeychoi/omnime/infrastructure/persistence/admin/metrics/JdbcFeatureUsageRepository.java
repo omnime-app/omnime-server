@@ -46,6 +46,8 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
             case SHARE_LINKS_CREATED -> "SELECT count(*) AS n, count(DISTINCT l.created_by) AS users FROM schedule_share_links l WHERE TRUE";
             case SHARE_JOINS -> "SELECT count(*) AS n, count(DISTINCT m.user_id) AS users FROM schedule_members m"
                     + " WHERE m.joined_via IS NOT NULL";
+                // CALENDAR-TABLES-LEGACY: calendar_import_accounts·calendar_sync_links를 센다 — A2에서 새 캘린더 표로 옮기고 B에서
+                // 지운다(calendar-tables-redesign-2026-10-26)
             case CALENDAR_ACCOUNTS_CONNECTED -> "SELECT count(*) AS n, count(DISTINCT c.user_id) AS users FROM calendar_import_accounts c WHERE TRUE";
             case CALENDAR_EVENTS_LINKED -> "SELECT count(*) AS n, count(DISTINCT c.user_id) AS users FROM calendar_sync_links c WHERE TRUE";
             case COURSE_STOPS_SAVED -> "SELECT count(*) AS n, count(DISTINCT s.user_id) AS users FROM schedule_course_stops cs"

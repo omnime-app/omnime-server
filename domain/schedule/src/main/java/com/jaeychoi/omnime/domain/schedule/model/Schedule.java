@@ -197,7 +197,12 @@ public record Schedule(
                 ExternalCalendarLink.none());
     }
 
-    /** 사용자 경로로 고칠 수 없는 일정인가. 원본을 외부 캘린더가 가진 일정이 그렇다. */
+    /**
+     * 사용자 경로로 고칠 수 없는 일정인가. 원본을 외부 캘린더가 가진 일정이 그렇다.
+     *
+     * <p>CALENDAR-TABLES-LEGACY: 읽기 전용을 source로 가른다 — A2에서 schedules.read_only로 바꾼다
+     * (calendar-tables-redesign-2026-10-26).
+     */
     public boolean isReadOnly() {
         return source == ScheduleSource.IMPORTED;
     }

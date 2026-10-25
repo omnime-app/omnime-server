@@ -69,6 +69,7 @@ final class IntegrationWithdrawalTeardown implements WithdrawalTeardown {
     public void tearDown(UUID userId) {
         // 가져오기 계정은 연동 행과 달리 매달린 기록이 없어 행째 지운다. 주기 워커가 탈퇴한 사람의 자격으로
         // 네이버를 계속 부르는 것도 이것으로 멈춘다.
+        // CALENDAR-TABLES-LEGACY: 탈퇴하면 옛 캘린더 표를 비운다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26)
         calendarAccounts.deleteAllByUserId(userId);
         calendarSyncLinks.deleteAllByUserId(userId);
         calendarSyncIdentities.deleteByUserId(userId);

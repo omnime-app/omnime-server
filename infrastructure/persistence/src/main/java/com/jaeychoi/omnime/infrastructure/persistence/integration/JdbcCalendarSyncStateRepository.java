@@ -20,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 끄기 세대. 올리기가 {@code ON CONFLICT … DO UPDATE … RETURNING} 한 문장이라 엔티티를 두지 않는다 — 읽고 고쳐 쓰면 두 기기가
  * 동시에 끌 때 같은 세대를 적는다.
+ *
+ * <p>CALENDAR-TABLES-LEGACY: 끄기 세대를 calendar_sync_states에 둔다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26).
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcCalendarSyncStateRepository implements CalendarSyncStateRepository {

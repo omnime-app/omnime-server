@@ -18,6 +18,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * {@link CalendarAccountRepository}의 JPA 어댑터. 쓰기는 {@link TransactionTemplate}으로 감싼다 — 이 어댑터는
  * 스프링 프록시 뒤가 아니라 도메인 포트로 노출된다.
+ *
+ * <p>CALENDAR-TABLES-LEGACY: 네이버 계정을 calendar_import_accounts에 둔다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26).
  */
 @RequiredArgsConstructor
 final class JpaCalendarAccountRepository implements CalendarAccountRepository {

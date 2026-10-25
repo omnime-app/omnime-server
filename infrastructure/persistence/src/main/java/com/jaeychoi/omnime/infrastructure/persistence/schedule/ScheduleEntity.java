@@ -109,6 +109,8 @@ class ScheduleEntity {
     @Column(name = "source_external_message_id")
     private String sourceExternalMessageId;
 
+    // CALENDAR-TABLES-LEGACY: 아이폰 짝 칸 셋(external_calendar_*) — A2에서 새 캘린더 표로 옮기고 B에서
+    // 지운다(calendar-tables-redesign-2026-10-26)
     @Column(name = "external_calendar_provider")
     private String externalCalendarProvider;
 
