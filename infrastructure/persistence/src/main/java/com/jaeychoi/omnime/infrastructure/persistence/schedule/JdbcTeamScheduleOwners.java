@@ -40,6 +40,7 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
                 """,
                 params,
                 Integer.class);
+        // CALENDAR-TABLES-LEGACY: 넘기면서 아이폰 짝 칸을 비운다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26)
         int moved = jdbc.update(
                 """
                 UPDATE schedules

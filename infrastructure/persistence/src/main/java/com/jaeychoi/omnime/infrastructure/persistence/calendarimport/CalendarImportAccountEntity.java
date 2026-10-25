@@ -22,6 +22,8 @@ import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter
  *
  * <p>{@code sync_claimed_until}은 매핑하지 않는다. 저장이 엔티티를 통째로 병합하므로 매핑하면 저장이
  * 집어 둔 표시를 지운다. 조건부 UPDATE로만 건드린다.
+ *
+ * <p>CALENDAR-TABLES-LEGACY: calendar_import_accounts를 매핑한다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26).
  */
 @Entity
 @Table(name = "calendar_import_accounts")

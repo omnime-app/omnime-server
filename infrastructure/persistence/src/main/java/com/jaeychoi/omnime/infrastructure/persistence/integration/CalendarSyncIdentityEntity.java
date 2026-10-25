@@ -16,6 +16,8 @@ import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentity;
  *
  * <p>{@code createdAt}/{@code updatedAt}은 매핑하지 않는다. DB가 채우는 감사 값이고 도메인이 쓰지
  * 않는다.
+ *
+ * <p>CALENDAR-TABLES-LEGACY: calendar_sync_identities를 매핑한다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26).
  */
 @Entity
 @Table(name = "calendar_sync_identities")

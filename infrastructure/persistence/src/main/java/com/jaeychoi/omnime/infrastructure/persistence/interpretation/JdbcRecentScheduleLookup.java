@@ -34,6 +34,8 @@ final class JdbcRecentScheduleLookup implements RecentScheduleLookup {
 
     private final JdbcTemplate jdbc;
 
+    // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
+    // 바꾼다(calendar-tables-redesign-2026-10-26)
     @Override
     public List<UUID> appliedByAiSince(UUID userId, InterpretationOrigin origin, OffsetDateTime since) {
         String room = origin == null || origin.room() == null || origin.room().isBlank() ? null : origin.room();
@@ -67,6 +69,8 @@ final class JdbcRecentScheduleLookup implements RecentScheduleLookup {
         return jdbc.query(sql.toString(), (rs, rowNumber) -> rs.getObject(1, UUID.class), arguments.toArray());
     }
 
+    // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
+    // 바꾼다(calendar-tables-redesign-2026-10-26)
     @Override
     public List<UUID> changedSince(UUID userId, OffsetDateTime since) {
         return jdbc.query(

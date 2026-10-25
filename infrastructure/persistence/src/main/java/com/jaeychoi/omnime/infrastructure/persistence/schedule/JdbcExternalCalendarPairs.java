@@ -24,6 +24,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 외부 캘린더 짝을 SQL로 읽고 푼다. 잠긴 칸(제목·설명)을 풀 일이 없고 짝 칸과 참여자 수만 보므로 엔티티를 거치지 않는다 —
  * 수천 건을 엔티티로 올리면 행마다 복호화가 따라온다.
+ *
+ * <p>CALENDAR-TABLES-LEGACY: 아이폰 짝을 schedules.external_calendar_* 칸으로 읽고 쓴다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26).
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {

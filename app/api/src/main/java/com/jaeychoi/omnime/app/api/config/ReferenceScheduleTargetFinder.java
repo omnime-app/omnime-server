@@ -274,6 +274,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         }
         List<UUID> kept = schedules.findAllByIdInAndUserId(ids, userId).stream()
                 .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
+                // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
+                // 바꾼다(calendar-tables-redesign-2026-10-26)
                 .filter(schedule -> schedule.source() != ScheduleSource.IMPORTED)
                 .filter(schedule -> reference.allDay() == null || schedule.allDay() == reference.allDay())
                 .map(Schedule::id)
@@ -375,6 +377,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         String location = loweredLocation(reference);
         Map<UUID, Schedule> byId = schedules.findAllByIdInAndUserId(scheduleIds, userId).stream()
                 .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
+                // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
+                // 바꾼다(calendar-tables-redesign-2026-10-26)
                 .filter(schedule -> schedule.source() != ScheduleSource.IMPORTED)
                 .filter(schedule -> location == null
                         || (schedule.location() != null

@@ -36,10 +36,16 @@ interface ScheduleJpaRepository
     @Query("SELECT s FROM ScheduleEntity s WHERE s.id IN :ids AND s.teamHiddenAt IS NULL")
     List<ScheduleEntity> findVisibleByIdIn(@Param("ids") Collection<UUID> ids);
 
+    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸으로 찾는다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26)
     Optional<ScheduleEntity> findFirstByUserIdAndSourceAndSourcePlatformAndSourceExternalMessageId(
             UUID userId, String source, String sourcePlatform, String sourceExternalMessageId);
 
-    /** 알림 행은 {@code schedule_reminders.schedule_id}의 ON DELETE CASCADE가 함께 지운다(V9). */
+    /**
+     * 알림 행은 {@code schedule_reminders.schedule_id}의 ON DELETE CASCADE가 함께 지운다(V9).
+     *
+     * <p>CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸으로 지운다 — A2에서 새 캘린더 표로 옮기고 B에서
+     * 지운다(calendar-tables-redesign-2026-10-26).
+     */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
@@ -228,6 +234,8 @@ interface ScheduleJpaRepository
      * 거르면 할 일 일정이 상한 밖으로 밀려 있을 때 하나도 남지 않는다. 목록 파라미터도 깃발로 끄고, 끈 자리에는
      * 아무도 갖지 않는 id 하나를 넣는다 — 빈 목록의 {@code IN ()}은 방언마다 다르게 풀린다.
      */
+    // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
+    // 바꾼다(calendar-tables-redesign-2026-10-26)
     String MATCHES_TARGET_REFERENCE =
             """
             s.userId = :userId

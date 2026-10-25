@@ -15,6 +15,8 @@ import lombok.RequiredArgsConstructor;
  * 포트 구현은 {@code final}이라 {@code @Transactional} 프록시를 쓸 수 없으므로
  * {@link TransactionTemplate}으로 명시한다. 넣기와 되읽기가 한 트랜잭션이어야 겹친 첫 요청 중 진 쪽이
  * 이긴 값을 그대로 읽어 간다.
+ *
+ * <p>CALENDAR-TABLES-LEGACY: 서명 비밀값을 calendar_sync_identities에 둔다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26).
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaCalendarSyncIdentityRepository implements CalendarSyncIdentityRepository {
