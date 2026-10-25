@@ -44,8 +44,8 @@ class IntegrationPersistenceConfiguration {
     /** 첫 발급이 겹쳤을 때 넣기와 되읽기가 한 트랜잭션이어야 진 쪽이 이긴 값을 읽어 간다. */
     @Bean
     CalendarSyncIdentityRepository calendarSyncIdentityRepository(
-            CalendarSyncIdentityJpaRepository identities, PlatformTransactionManager transactionManager) {
-        return new JpaCalendarSyncIdentityRepository(identities, new TransactionTemplate(transactionManager));
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcCalendarSyncIdentityRepository(jdbc, new TransactionTemplate(transactionManager));
     }
 
     @Bean
