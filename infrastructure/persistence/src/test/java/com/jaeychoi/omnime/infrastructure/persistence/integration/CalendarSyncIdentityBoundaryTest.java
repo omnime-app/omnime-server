@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Instant;
 import java.util.UUID;
 
+import javax.sql.DataSource;
+
 import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -51,7 +54,7 @@ class CalendarSyncIdentityBoundaryTest {
     }
 
     @Autowired
-    private CalendarSyncIdentityJpaRepository identityJpaRepository;
+    private DataSource dataSource;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -64,8 +67,8 @@ class CalendarSyncIdentityBoundaryTest {
 
     @BeforeEach
     void setUp() {
-        identities = new JpaCalendarSyncIdentityRepository(
-                identityJpaRepository, new TransactionTemplate(transactionManager));
+        identities = new JdbcCalendarSyncIdentityRepository(
+                new NamedParameterJdbcTemplate(dataSource), new TransactionTemplate(transactionManager));
         userId = insertUser(UUID.randomUUID());
     }
 
@@ -149,6 +152,35 @@ class CalendarSyncIdentityBoundaryTest {
                 .contains(base64url);
     }
 
+    /**
+     * 끄기나 짝이 먼저 연결 행을 만들었어도 비밀값은 처음 발급할 때 채운다. 채운 뒤에는 바꾸지 않고, 옛 표에도 같은 값이
+     * 비친다(1.11.x 서버로 되돌려도 같은 비밀값을 낸다).
+     */
+    @Test
+    void fillsTheSecretOnAConnectionThatAlreadyExistsAndMirrorsIt() {
+        entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO calendar_connections (id, user_id, provider_key, reader, direction, connected_at)
+                        VALUES (gen_random_uuid(), :id, 'apple_local', 'DEVICE', 'TWO_WAY', now())
+                        """)
+                .setParameter("id", userId)
+                .executeUpdate();
+
+        identities.insertIfAbsent(new CalendarSyncIdentity(userId, "first-secret"));
+        identities.insertIfAbsent(new CalendarSyncIdentity(userId, "second-secret"));
+
+        assertThat(identities.findByUserId(userId))
+                .map(CalendarSyncIdentity::secret)
+                .contains("first-secret");
+        assertThat(entityManager
+                        .createNativeQuery("SELECT secret FROM calendar_sync_identities WHERE user_id = :id")
+                        .setParameter("id", userId)
+                        .getSingleResult())
+                .isEqualTo("first-secret");
+        assertThat(identityRowsOf(userId)).isEqualTo(1);
+    }
+
     /** 길이의 하한은 이 계층이 막지 않는다. 빈 값도 컬럼은 받는다 — 막는다면 발급기 쪽이다. */
     @Test
     void storesAnEmptySecretBecauseTheFloorIsNotGuardedHere() {
@@ -193,7 +225,8 @@ class CalendarSyncIdentityBoundaryTest {
 
     private void stampUpdatedAt(Instant marker) {
         entityManager
-                .createNativeQuery("UPDATE calendar_sync_identities SET updated_at = :marker WHERE user_id = :id")
+                .createNativeQuery(
+                        "UPDATE calendar_connections SET updated_at = :marker WHERE user_id = :id AND provider_key = 'apple_local'")
                 .setParameter("marker", marker)
                 .setParameter("id", userId)
                 .executeUpdate();
@@ -202,7 +235,8 @@ class CalendarSyncIdentityBoundaryTest {
     private long rowsUpdatedAt(Instant marker) {
         return ((Number) entityManager
                         .createNativeQuery(
-                                "SELECT count(*) FROM calendar_sync_identities WHERE user_id = :id AND updated_at = :marker")
+                                "SELECT count(*) FROM calendar_connections WHERE user_id = :id AND provider_key = 'apple_local'"
+                                        + " AND updated_at = :marker")
                         .setParameter("id", userId)
                         .setParameter("marker", marker)
                         .getSingleResult())
@@ -211,7 +245,8 @@ class CalendarSyncIdentityBoundaryTest {
 
     private long identityRowsOf(UUID ownerId) {
         return ((Number) entityManager
-                        .createNativeQuery("SELECT count(*) FROM calendar_sync_identities WHERE user_id = :id")
+                        .createNativeQuery(
+                                "SELECT count(*) FROM calendar_connections WHERE user_id = :id AND provider_key = 'apple_local'")
                         .setParameter("id", ownerId)
                         .getSingleResult())
                 .longValue();

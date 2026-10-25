@@ -40,10 +40,7 @@ class JdbcScheduleMatchVectors implements ScheduleMatchVectors {
      * 대상이 될 수 있는 일정. 대상 찾기의 조회({@code ScheduleJpaRepository.MATCHES_TARGET_REFERENCE})와 같다. 삭제 대기 모임의
      * 일정은 AI에게도 보이지 않는다.
      */
-    // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
-    // 바꾼다(calendar-tables-redesign-2026-10-26)
-    private static final String TARGETABLE =
-            "s.team_hidden_at IS NULL AND s.status = 'ACTIVE' AND s.source <> 'IMPORTED' ";
+    private static final String TARGETABLE = "s.team_hidden_at IS NULL AND s.status = 'ACTIVE' AND NOT s.read_only ";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final DataCipher cipher;

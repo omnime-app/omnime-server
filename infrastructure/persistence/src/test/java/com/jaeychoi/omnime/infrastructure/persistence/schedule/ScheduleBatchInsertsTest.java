@@ -81,6 +81,13 @@ class ScheduleBatchInsertsTest {
     @BeforeEach
     void setUp() {
         transactions = new TransactionTemplate(transactionManager);
+        // 옛 짝 칸은 아무 제공자 키나 받았지만 이음 표는 제공자 목록에 있는 것만 받는다. "다른 캘린더"를 목록에 둔다.
+        jdbc.update(
+                """
+                INSERT INTO integration_providers (provider_key, display_name, kind, available, sort_order)
+                VALUES ('google_calendar', '구글 캘린더', 'CALENDAR', TRUE, 30)
+                ON CONFLICT (provider_key) DO NOTHING
+                """);
         schedules = new JpaScheduleRepository(
                 scheduleJpaRepository, reminderJpaRepository, transactions, Runnable::run, new ScheduleTextChanges() {
                     @Override

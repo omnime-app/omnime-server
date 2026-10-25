@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -84,6 +85,13 @@ class JdbcExternalCalendarPairsTest {
                 new NamedParameterJdbcTemplate(jdbc), new TransactionTemplate(transactionManager));
         owner = user();
         other = user();
+        // 옛 짝 칸은 아무 제공자 키나 받았지만 이음 표는 제공자 목록에 있는 것만 받는다. "다른 캘린더"를 목록에 둔다.
+        jdbc.update(
+                """
+                INSERT INTO integration_providers (provider_key, display_name, kind, available, sort_order)
+                VALUES ('google_calendar', '구글 캘린더', 'CALENDAR', TRUE, 30)
+                ON CONFLICT (provider_key) DO NOTHING
+                """);
     }
 
     @AfterEach
@@ -200,6 +208,56 @@ class JdbcExternalCalendarPairsTest {
     }
 
     /** 방향은 새 칸 하나에 담긴다. 저장과 읽기 어느 한쪽이 빠뜨리면 끄기가 가져온 사본을 우리 원본으로 읽고 남긴다. */
+    /**
+     * 짝을 붙이고·바꾸고·묶음으로 적고·끄기로 풀고·모임 일정을 넘기는 동안 옛 짝 칸과 이음 표가 늘 같다 — A2 동안 되돌릴 수 있어야
+     * 한다(운영 점검과 같은 대조 조회가 0행).
+     */
+    @Test
+    void keepsTheOldPairColumnsEqualToTheLinksThroughEveryWrite() {
+        Schedule imported = schedules.save(Schedule.create(owner, paired("EK-1")));
+        Schedule exported = exported("EK-2");
+        Schedule batched = schedules.save(Schedule.create(owner, unpaired()));
+        pairs.pairOwned(owner, List.of(new PairRequest(batched.id(), new ExternalCalendarLink(APPLE, "EK-3"))));
+        schedules.update(exported.id(), owner, current -> current.applying(pairing("EK-4", false)));
+        assertThat(parityMismatches()).isEmpty();
+
+        Schedule handedOver = teamSchedule(owner);
+        schedules.update(handedOver.id(), owner, current -> current.applying(pairing("EK-5", false)));
+        new JdbcTeamScheduleOwners(new NamedParameterJdbcTemplate(jdbc))
+                .handOver(handedOver.id(), owner, other, java.time.Instant.parse("2026-10-26T00:00:00Z"));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM calendar_event_links WHERE schedule_id = ?",
+                        Integer.class,
+                        handedOver.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM calendar_connections WHERE user_id = ?", Integer.class, other))
+                .as("넘겨받은 사람에게 기기 연결을 만들지 않는다")
+                .isZero();
+
+        pairs.release(owner, APPLE, List.of());
+        assertThat(exists(imported.id())).isFalse();
+        assertThat(parityMismatches()).isEmpty();
+    }
+
+    private List<String> parityMismatches() {
+        try (java.io.InputStream in = getClass().getResourceAsStream("/calendar-tables/parity.sql")) {
+            String sql = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            return jdbc.query(sql, (rs, row) -> rs.getString(1) + " " + rs.getString(2));
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 이음 표는 제공자 목록에 있는 기기 캘린더의 짝만 받는다. 모르는 제공자의 짝은 저장되지 않고 거절된다. */
+    @Test
+    void rejectsAPairWithAProviderThatIsNotInTheCatalog() {
+        assertThatThrownBy(() -> schedules.save(Schedule.create(owner, pairedWith("no_such_calendar", "X-1"))))
+                .hasMessageContaining("no_such_calendar");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM schedules WHERE user_id = ?", Integer.class, owner))
+                .isZero();
+    }
+
     @Test
     void keepsTheDirectionOfThePairThroughSaveAndUpdate() {
         Schedule imported = schedules.save(Schedule.create(owner, paired("EK-1")));

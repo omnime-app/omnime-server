@@ -7,8 +7,7 @@ import java.util.UUID;
 
 /**
  * 한 캘린더 제공자와 짝지어진 이 사용자의 일정들. 일정은 {@code domain:schedule}의 것이고 도메인 모듈끼리는 서로 의존하지
- * 않으므로 엮는 일은 {@code app:api}가 한다({@link com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker}와
- * 같은 자리).
+ * 않으므로 엮는 일은 {@code app:api}가 한다.
  *
  * <p>소유한 일정만 다룬다. 함께하는 일정의 짝은 소유자 기기의 것이라, 함께하는 사람의 동기화 끄기가 그것을 지우거나 풀면 안
  * 된다.

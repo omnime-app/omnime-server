@@ -11,6 +11,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 
+import javax.sql.DataSource;
+
 import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -56,7 +59,7 @@ class CalendarSyncIdentityPersistenceTest {
     }
 
     @Autowired
-    private CalendarSyncIdentityJpaRepository identityJpaRepository;
+    private DataSource dataSource;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -71,7 +74,7 @@ class CalendarSyncIdentityPersistenceTest {
     @BeforeEach
     void setUp() {
         transactions = new TransactionTemplate(transactionManager);
-        identities = new JpaCalendarSyncIdentityRepository(identityJpaRepository, transactions);
+        identities = new JdbcCalendarSyncIdentityRepository(new NamedParameterJdbcTemplate(dataSource), transactions);
         userId = insertUser();
     }
 

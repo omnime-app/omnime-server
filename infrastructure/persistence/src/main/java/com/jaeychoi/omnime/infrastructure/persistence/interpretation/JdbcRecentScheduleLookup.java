@@ -34,8 +34,6 @@ final class JdbcRecentScheduleLookup implements RecentScheduleLookup {
 
     private final JdbcTemplate jdbc;
 
-    // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
-    // 바꾼다(calendar-tables-redesign-2026-10-26)
     @Override
     public List<UUID> appliedByAiSince(UUID userId, InterpretationOrigin origin, OffsetDateTime since) {
         String room = origin == null || origin.room() == null || origin.room().isBlank() ? null : origin.room();
@@ -44,7 +42,7 @@ final class JdbcRecentScheduleLookup implements RecentScheduleLookup {
                 SELECT s.id FROM schedules s
                 WHERE s.user_id = ?
                   AND s.status = 'ACTIVE'
-                  AND s.source <> 'IMPORTED'
+                  AND NOT s.read_only
                   AND s.updated_at >= ?
                   AND (
                         (s.interpretation_id IS NOT NULL AND s.created_at >= ?)
@@ -69,8 +67,6 @@ final class JdbcRecentScheduleLookup implements RecentScheduleLookup {
         return jdbc.query(sql.toString(), (rs, rowNumber) -> rs.getObject(1, UUID.class), arguments.toArray());
     }
 
-    // CALENDAR-TABLES-LEGACY: 읽기 전용을 source = 'IMPORTED'로 가른다 — A2에서 schedules.read_only로
-    // 바꾼다(calendar-tables-redesign-2026-10-26)
     @Override
     public List<UUID> changedSince(UUID userId, OffsetDateTime since) {
         return jdbc.query(
@@ -78,7 +74,7 @@ final class JdbcRecentScheduleLookup implements RecentScheduleLookup {
                 SELECT s.id FROM schedules s
                 WHERE s.user_id = ?
                   AND s.status = 'ACTIVE'
-                  AND s.source <> 'IMPORTED'
+                  AND NOT s.read_only
                   AND s.updated_at >= ?
                 ORDER BY s.updated_at DESC, s.id DESC
                 LIMIT %d

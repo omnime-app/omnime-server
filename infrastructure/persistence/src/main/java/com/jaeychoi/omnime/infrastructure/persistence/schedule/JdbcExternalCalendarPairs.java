@@ -15,23 +15,35 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 외부 캘린더 짝을 SQL로 읽고 푼다. 잠긴 칸(제목·설명)을 풀 일이 없고 짝 칸과 참여자 수만 보므로 엔티티를 거치지 않는다 —
- * 수천 건을 엔티티로 올리면 행마다 복호화가 따라온다.
+ * 기기 캘린더(아이폰) 짝을 SQL로 읽고 푼다. 짝은 {@code calendar_event_links}(기기 연결의 이어진 이음)에 있다. 잠긴 칸(제목·설명)을
+ * 풀 일이 없고 짝과 참여자 수만 보므로 엔티티를 거치지 않는다 — 수천 건을 엔티티로 올리면 행마다 복호화가 따라온다.
  *
- * <p>CALENDAR-TABLES-LEGACY: 아이폰 짝을 schedules.external_calendar_* 칸으로 읽고 쓴다 — A2에서 새 캘린더 표로 옮기고 B에서 지운다(calendar-tables-redesign-2026-10-26).
+ * <p>짝을 붙이거나 풀면 일정의 {@code version}과 고친 때를 올린다 — 한 건 수정으로 짝을 적는 것과 같다(지금까지와 같음).
+ *
+ * <p>CALENDAR-TABLES-LEGACY: 옛 schedules.external_calendar_* 칸은 이음을 쓰면 트리거가 맞춘다(V20261026_0727).
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
 
     /** 한 문장에 싣는 id 수. Postgres의 바인드 변수 상한(32,767)에 한참 못 미치게 끊는다. */
     private static final int DELETE_CHUNK = 1000;
+
+    /** 그 사람·제공자의 기기 이음과 그 일정. */
+    private static final String PAIRED =
+            """
+              FROM calendar_event_links l
+              JOIN calendar_connections c ON c.id = l.connection_id
+              JOIN schedules s ON s.id = l.schedule_id
+             WHERE c.user_id = :userId AND c.provider_key = :provider AND c.reader = 'DEVICE' AND l.state = 'LINKED'
+               AND s.user_id = :userId
+            """;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -45,34 +57,26 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
                 .addValue("limit", limit);
         after.ifPresent(id -> params.addValue("after", id));
         return jdbc.query(
-                """
-                SELECT s.id, s.external_calendar_event_id, s.external_calendar_imported,
-                       EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id) AS shared
-                  FROM schedules s
-                 WHERE s.user_id = :userId
-                   AND s.external_calendar_provider = :provider
-                   AND s.external_calendar_event_id IS NOT NULL
-                   %s
-                 ORDER BY s.id
-                 LIMIT :limit
-                """
-                        .formatted(after.isPresent() ? "AND s.id > :after" : ""),
+                "SELECT s.id, l.external_event_id, l.origin = 'IMPORTED' AS imported,"
+                        + " EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id) AS shared"
+                        + PAIRED
+                        + (after.isPresent() ? " AND s.id > :after" : "")
+                        + " ORDER BY s.id LIMIT :limit",
                 params,
                 (rs, row) -> new Pair(
                         rs.getObject("id", UUID.class),
-                        rs.getString("external_calendar_event_id"),
-                        rs.getBoolean("external_calendar_imported"),
+                        rs.getString("external_event_id"),
+                        rs.getBoolean("imported"),
                         rs.getBoolean("shared")));
     }
 
     /**
-     * 짝지어진 행을 먼저 잠그고 읽는다. 잠그지 않으면 그 사이 다른 기기의 수정이 짝을 새로 붙이거나 바꿔, 센 것과 지운 것과 푼
-     * 것이 서로 어긋난다 — 응답의 {@code pairedScheduleIds}에 없는 짝이 남으면 끈 기기가 그 사본을 이 계정 것으로 알아보지
+     * 짝지어진 일정과 이음을 먼저 잠그고 읽는다. 잠그지 않으면 그 사이 다른 기기의 수정이 짝을 새로 붙이거나 바꿔, 센 것과 지운 것과
+     * 푼 것이 서로 어긋난다 — 응답의 {@code pairedScheduleIds}에 없는 짝이 남으면 끈 기기가 그 사본을 이 계정 것으로 알아보지
      * 못한다.
      *
      * <p>지우기는 한 건 삭제와 같은 문장이다({@code DELETE FROM schedules}). 딸린 표는 전부 {@code ON DELETE CASCADE}라
-     * 알림·하위 작업·체크·완료 기록·회차 예외·함께하는 사람·공유 링크·의미 벡터·링크가 함께 사라지고, 한 건 삭제도 그 밖의 정리를
-     * 하지 않는다.
+     * 알림·하위 작업·체크·완료 기록·회차 예외·함께하는 사람·공유 링크·의미 벡터·이음이 함께 사라진다.
      */
     @Override
     public Release release(UUID userId, String provider, Collection<UUID> importedScheduleIds) {
@@ -80,21 +84,15 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             MapSqlParameterSource params =
                     new MapSqlParameterSource().addValue("userId", userId).addValue("provider", provider);
             List<Paired> paired = jdbc.query(
-                    """
-                    SELECT s.id, s.external_calendar_imported, s.source,
-                           EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id) AS shared
-                      FROM schedules s
-                     WHERE s.user_id = :userId
-                       AND s.external_calendar_provider = :provider
-                       AND s.external_calendar_event_id IS NOT NULL
-                     ORDER BY s.id
-                       FOR UPDATE OF s
-                    """,
+                    "SELECT s.id, l.origin = 'IMPORTED' AS imported, s.read_only,"
+                            + " EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id) AS shared"
+                            + PAIRED
+                            + " ORDER BY s.id FOR UPDATE OF s, l",
                     params,
                     (rs, row) -> new Paired(
                             rs.getObject("id", UUID.class),
-                            rs.getBoolean("external_calendar_imported"),
-                            ScheduleSource.IMPORTED.name().equals(rs.getString("source")),
+                            rs.getBoolean("imported"),
+                            rs.getBoolean("read_only"),
                             rs.getBoolean("shared")));
 
             Set<UUID> listed = Set.copyOf(importedScheduleIds);
@@ -104,14 +102,19 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             int deleted = delete(userId, doomed.stream().map(Paired::id).toList());
             int unpaired = jdbc.update(
                     """
-                    UPDATE schedules
-                       SET external_calendar_provider = NULL,
-                           external_calendar_event_id = NULL,
-                           external_calendar_imported = FALSE,
-                           version = version + 1,
-                           updated_at = NOW()
+                    UPDATE schedules SET version = version + 1, updated_at = NOW()
                      WHERE user_id = :userId
-                       AND external_calendar_provider = :provider
+                       AND id IN (SELECT l.schedule_id FROM calendar_event_links l
+                                    JOIN calendar_connections c ON c.id = l.connection_id
+                                   WHERE c.user_id = :userId AND c.provider_key = :provider AND c.reader = 'DEVICE'
+                                     AND l.state = 'LINKED')
+                    """,
+                    params);
+            jdbc.update(
+                    """
+                    DELETE FROM calendar_event_links l USING calendar_connections c
+                     WHERE l.connection_id = c.id AND c.user_id = :userId AND c.provider_key = :provider
+                       AND c.reader = 'DEVICE' AND l.state = 'LINKED'
                     """,
                     params);
 
@@ -124,8 +127,9 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
     }
 
     /**
-     * 읽기 둘(내 개인 일정, 그 이벤트들을 지금 가진 일정)과 묶음 UPDATE 하나. 버전은 견주지 않고 올리기만 한다 — 짝 칸만 적는 문장이라
-     * 그 사이 다른 칸을 고친 수정을 덮지 않는다. 같은 짝이면 바꾸지 않는 것도 문장이 한다({@code IS DISTINCT FROM}).
+     * 읽기 둘(내 개인 일정, 그 바깥 일정들을 지금 가진 일정)과 일정마다 짝 쓰기. 버전은 견주지 않고 올리기만 한다 — 짝만 적는 일이라
+     * 그 사이 다른 칸을 고친 수정을 덮지 않는다. 같은 짝이면 바꾸지도 올리지도 않는다. 방향(가져온 사본인가)은 그 일정이 가진 것을
+     * 지킨다.
      */
     @Override
     public List<PairWrite> pairOwned(UUID userId, List<PairRequest> pairs) {
@@ -135,7 +139,7 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             return pairs.stream().map(pair -> PairWrite.NOT_OWNED).toList();
         }
         return transactions.execute(status -> {
-            // 내 일정마다 모임 일정인지. 모임 일정은 여기서 적지 않지만 그 짝도 내 행에 적혀 같은 유니크 인덱스에 걸린다.
+            // 내 일정마다 모임 일정인지. 모임 일정은 여기서 적지 않지만 그 짝도 내 이음이라 같은 유일 제약에 걸린다.
             Map<UUID, Boolean> mine = new HashMap<>();
             jdbc.query(
                     """
@@ -152,29 +156,15 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
                     rs -> {
                         mine.put(rs.getObject("id", UUID.class), rs.getBoolean("team"));
                     });
+            DevicePairSql sql = new DevicePairSql(jdbc);
             Map<List<String>, UUID> holders = new HashMap<>();
-            jdbc.query(
-                    """
-                    SELECT id, external_calendar_provider, external_calendar_event_id FROM schedules
-                     WHERE user_id = :userId AND external_calendar_event_id IN (:eventIds)
-                    """,
-                    new MapSqlParameterSource()
-                            .addValue("userId", userId)
-                            .addValue(
-                                    "eventIds",
-                                    present.stream()
-                                            .map(pair -> pair.link().eventId())
-                                            .collect(Collectors.toSet())),
-                    rs -> {
-                        holders.put(
-                                List.of(
-                                        rs.getString("external_calendar_provider"),
-                                        rs.getString("external_calendar_event_id")),
-                                rs.getObject("id", UUID.class));
-                    });
+            sql.holdersOf(
+                            userId,
+                            present.stream().map(pair -> pair.link().eventId()).collect(Collectors.toSet()))
+                    .forEach(holder -> holders.put(List.of(holder.provider(), holder.eventId()), holder.scheduleId()));
 
             List<PairWrite> written = new ArrayList<>(pairs.size());
-            Map<UUID, MapSqlParameterSource> updates = new LinkedHashMap<>();
+            Map<UUID, PairRequest> writes = new LinkedHashMap<>();
             for (PairRequest pair : pairs) {
                 Boolean team = pair.link().isPresent() ? mine.get(pair.scheduleId()) : null;
                 if (team == null) {
@@ -192,30 +182,21 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
                     written.add(PairWrite.NOT_OWNED);
                     continue;
                 }
-                updates.put(
-                        pair.scheduleId(),
-                        new MapSqlParameterSource()
-                                .addValue("userId", userId)
-                                .addValue("id", pair.scheduleId())
-                                .addValue("provider", pair.link().provider())
-                                .addValue("eventId", pair.link().eventId()));
+                writes.remove(pair.scheduleId());
+                writes.put(pair.scheduleId(), pair);
                 written.add(PairWrite.PAIRED);
             }
-            if (!updates.isEmpty()) {
-                jdbc.batchUpdate(
-                        """
-                        UPDATE schedules
-                           SET external_calendar_provider = :provider,
-                               external_calendar_event_id = :eventId,
-                               version = version + 1,
-                               updated_at = NOW()
-                         WHERE id = :id
-                           AND user_id = :userId
-                           AND (external_calendar_provider IS DISTINCT FROM :provider
-                                OR external_calendar_event_id IS DISTINCT FROM :eventId)
-                        """,
-                        updates.values().toArray(MapSqlParameterSource[]::new));
-            }
+            writes.forEach((scheduleId, pair) -> {
+                ExternalCalendarLink link = new ExternalCalendarLink(
+                        pair.link().provider(), pair.link().eventId(), sql.imported(scheduleId));
+                if (sql.sync(scheduleId, userId, link)) {
+                    jdbc.update(
+                            "UPDATE schedules SET version = version + 1, updated_at = NOW() WHERE id = :id AND user_id = :userId",
+                            new MapSqlParameterSource()
+                                    .addValue("id", scheduleId)
+                                    .addValue("userId", userId));
+                }
+            });
             return written;
         });
     }

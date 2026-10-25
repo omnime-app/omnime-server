@@ -200,8 +200,9 @@ public record Schedule(
     /**
      * 사용자 경로로 고칠 수 없는 일정인가. 원본을 외부 캘린더가 가진 일정이 그렇다.
      *
-     * <p>CALENDAR-TABLES-LEGACY: 읽기 전용을 source로 가른다 — A2에서 schedules.read_only로 바꾼다
-     * (calendar-tables-redesign-2026-10-26).
+     * <p>CALENDAR-TABLES-LEGACY: 지금은 출처(IMPORTED)로 가른다 — schedules.read_only와 같은 값이다. B에서 출처 값을
+     * CALENDAR로 정리할 때 이 판단을 read_only 칸으로 옮긴다(calendar-tables-redesign-2026-10-26). 거르는 곳은 이 메서드나
+     * read_only 칸만 본다.
      */
     public boolean isReadOnly() {
         return source == ScheduleSource.IMPORTED;
