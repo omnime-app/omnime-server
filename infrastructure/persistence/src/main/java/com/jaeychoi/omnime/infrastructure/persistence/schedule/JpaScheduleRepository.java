@@ -325,8 +325,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .toList();
     }
 
-    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 찾는다 — A2에서 새 캘린더 표로 옮기고 B에서
-    // 지운다(calendar-tables-redesign-2026-10-26)
+    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 찾는다 — 이음이 없을 때의 안전망이라 A2에서는
+    // 그대로 둔다. B에서 출처 값을 정리할 때 함께 정한다(calendar-tables-redesign-2026-10-26)
     @Override
     public Optional<Schedule> findImported(UUID userId, String platform, String externalId) {
         return schedules
@@ -335,8 +335,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .map(this::toDomainWithReminders);
     }
 
-    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 지운다 — A2에서 새 캘린더 표로 옮기고 B에서
-    // 지운다(calendar-tables-redesign-2026-10-26)
+    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 지운다 — 이음이 없을 때의 안전망이라 A2에서는
+    // 그대로 둔다. B에서 출처 값을 정리할 때 함께 정한다(calendar-tables-redesign-2026-10-26)
     @Override
     public int deleteAllImported(UUID userId, String platform) {
         return schedules.deleteAllBySource(userId, ScheduleSource.IMPORTED.name(), platform);

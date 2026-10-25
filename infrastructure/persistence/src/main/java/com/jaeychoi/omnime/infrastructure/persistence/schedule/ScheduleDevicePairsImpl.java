@@ -35,6 +35,7 @@ class ScheduleDevicePairsImpl implements ScheduleDevicePairs {
     public List<UUID> findScheduleIdsByDeviceEvents(UUID userId, Collection<String> eventIds) {
         return sql.holdersOf(userId, eventIds).stream()
                 .map(DevicePairSql.Holder::scheduleId)
+                .distinct()
                 .toList();
     }
 }

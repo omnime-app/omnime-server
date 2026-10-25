@@ -27,7 +27,8 @@
   거른다(탈퇴 막기도 숨긴 모임은 보지 않는다 — 모임장도 탈퇴할 수 있다, 2026-10-11). 모임을 읽는 새 질의(특히 `teams`를 조인하는 정기 작업)는 같은 조건을 붙인다.
 - **공유·모임 일정의 수정 기록은 고치는 길마다 남긴다**(2026-10-09, `schedule_edit_history`). 앱·AI·성격 바꾸기의 고치는 길이 `RecordScheduleEdit`으로
   감싼다 — 함께 보는 일정의 내용(제목·시각·장소·메모·반복·성격·코스·하위 작업·회차)을 바꾸는 새 길을 더하면 같이 감싼다. 체크·알림은 남기지 않는다.
-- **캘린더 연동 표를 옮기는 중이다**(2026-10-26, A1). 새 표 `calendar_connections`·`calendar_connection_calendars`·`calendar_event_links`·
-  `schedules.read_only`는 아직 아무도 읽지 않고, 옛 표(`calendar_import_*`·`calendar_sync_*`·`schedules.external_calendar_*`)에 쓰면
-  트리거(`legacy_*`)가 새 표에 비춘다 — 옛 표에 쓰는 길을 새로 더해도 따로 할 일은 없다. 옛 것을 쓰는 코드에는 `CALENDAR-TABLES-LEGACY`
-  표시가 있다. 대조는 `calendar-tables/parity.sql`(0행이어야 함), 맞추지 못한 쓰기는 `calendar_migration_drift`에 남는다.
+- **캘린더 연동 표를 옮기는 중이다**(2026-10-26, A2). 저장 어댑터는 새 표 `calendar_connections`·`calendar_connection_calendars`·
+  `calendar_event_links`를 읽고 쓴다(일정의 아이폰 짝은 `ScheduleEntity`의 하위 조회 + `DevicePairSql`). 옛 표(`calendar_import_*`·
+  `calendar_sync_*`·`schedules.external_calendar_*`)는 양쪽 트리거(`legacy_*` 옛→새, `mirror_*` 새→옛)가 같은 트랜잭션에서 맞춘다 —
+  옛 표에 직접 쓰는 새 코드를 더하지 않는다. 옛 것을 쓰는 곳에는 `CALENDAR-TABLES-LEGACY` 표시가 있다. 대조는
+  `calendar-tables/parity.sql`(0행이어야 함), 맞추지 못한 쓰기는 `calendar_migration_drift`에 남는다.

@@ -59,8 +59,15 @@ final class JdbcWithdrawnUserAnonymizer implements WithdrawnUserAnonymizer {
             jdbc.update("DELETE FROM notification_settings WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM automation_settings WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM push_device_tokens WHERE user_id = ?", userId);
-            // CALENDAR-TABLES-LEGACY: 탈퇴하면 옛 캘린더 표를 비운다 — A2에서 새 캘린더 표로 옮기고 B에서
-            // 지운다(calendar-tables-redesign-2026-10-26)
+            // 서버가 읽는 캘린더의 이음과 서명 비밀값. 기기 짝은 일정과 함께 남는다(지금까지와 같음).
+            jdbc.update(
+                    """
+                    DELETE FROM calendar_event_links l USING calendar_connections c
+                     WHERE l.connection_id = c.id AND c.user_id = ? AND c.reader = 'SERVER' AND l.state = 'LINKED'
+                    """,
+                    userId);
+            jdbc.update("UPDATE calendar_connections SET mark_secret = NULL WHERE user_id = ?", userId);
+            // CALENDAR-TABLES-LEGACY: 옛 표에 새 표와 짝 없이 남은 행도 비운다 — B에서 옛 표와 함께 지운다.
             jdbc.update("DELETE FROM calendar_sync_links WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM calendar_sync_identities WHERE user_id = ?", userId);
             jdbc.update(
