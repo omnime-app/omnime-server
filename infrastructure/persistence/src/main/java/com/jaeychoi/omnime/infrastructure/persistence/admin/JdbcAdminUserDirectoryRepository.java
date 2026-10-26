@@ -210,11 +210,15 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
                 userId);
     }
 
-    // CALENDAR-TABLES-LEGACY: calendar_sync_links에서 연동을 읽는다 — A2에서 새 캘린더 표로 옮기고 B에서
-    // 지운다(calendar-tables-redesign-2026-10-26)
+    /** 서버가 읽는 캘린더 중 이어진 일정이 있는 것. */
     private List<String> calendarSyncProvidersOf(UUID userId) {
         return jdbc.queryForList(
-                "SELECT DISTINCT provider_key FROM calendar_sync_links WHERE user_id = ? ORDER BY provider_key",
+                """
+                SELECT DISTINCT c.provider_key FROM calendar_event_links l
+                  JOIN calendar_connections c ON c.id = l.connection_id
+                 WHERE c.user_id = ? AND c.reader = 'SERVER' AND l.state = 'LINKED'
+                 ORDER BY c.provider_key
+                """,
                 String.class,
                 userId);
     }

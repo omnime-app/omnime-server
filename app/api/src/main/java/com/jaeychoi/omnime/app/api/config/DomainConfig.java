@@ -185,11 +185,7 @@ import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuth
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncSecretGenerator;
-import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
-import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
-import com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker;
-import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncStateRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.DisconnectCalendarSync;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.GetCalendarSyncState;
@@ -1696,12 +1692,6 @@ public class DomainConfig {
     @Bean
     OwnedScheduleCategoryChecker ownedScheduleCategoryChecker(ScheduleCategoryRepository categories) {
         return new OwnedScheduleCategoryChecker(categories);
-    }
-
-    /** {@code domain:integration}이 링크가 가리키는 일정을 그 사람이 볼 수 있는지(소유·함께) 확인하는 자리. */
-    @Bean
-    SyncedScheduleChecker syncedScheduleChecker(ScheduleRepository schedules, ScheduleMembers scheduleMembers) {
-        return new ReadableSyncedScheduleChecker(schedules, scheduleMembers);
     }
 
     @Bean
@@ -3354,26 +3344,6 @@ public class DomainConfig {
     GetCalendarSyncIdentity getCalendarSyncIdentity(
             CalendarSyncIdentityRepository identities, CalendarSyncSecretGenerator secrets) {
         return new GetCalendarSyncIdentity(identities, secrets);
-    }
-
-    @Bean
-    ListCalendarSyncLinks listCalendarSyncLinks(
-            IntegrationProviderRepository providers, CalendarSyncLinkRepository links) {
-        return new ListCalendarSyncLinks(providers, links);
-    }
-
-    /** {@code lastSyncedAt}은 서버 시각이다. 기기 시각을 받으면 시계가 틀어진 기기가 그것을 민다. */
-    @Bean
-    UpsertCalendarSyncLinks upsertCalendarSyncLinks(
-            IntegrationProviderRepository providers,
-            CalendarSyncLinkRepository links,
-            SyncedScheduleChecker schedules) {
-        return new UpsertCalendarSyncLinks(providers, links, schedules, Clock.systemUTC());
-    }
-
-    @Bean
-    DeleteCalendarSyncLinks deleteCalendarSyncLinks(CalendarSyncLinkRepository links) {
-        return new DeleteCalendarSyncLinks(links);
     }
 
     /** {@code domain:integration}이 캘린더 동기화를 끌 때 일정의 짝을 읽고 푸는 자리. 소유한 일정만 다룬다. */

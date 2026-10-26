@@ -148,12 +148,14 @@ final class JpaScheduleRepository implements ScheduleRepository {
             ScheduleEntity target = schedules.findById(schedule.id()).orElse(null);
             if (target == null) {
                 target = schedules.saveAndFlush(ScheduleEntity.from(schedule));
+                pairNewRow(target, schedule);
                 textChanged(schedule.userId(), target.id());
             } else {
                 boolean textChanged = textDiffers(target, schedule);
                 Schedule before = target.toDomain(List.of());
                 target.apply(schedule);
                 schedules.flush();
+                syncDevicePair(target, schedule);
                 if (textChanged) {
                     forgetMatchEmbedding(schedule.userId(), target.id());
                 }
@@ -163,6 +165,23 @@ final class JpaScheduleRepository implements ScheduleRepository {
             syncReminders(target.id(), schedule.reminderMinutesBeforeList());
             return target.toDomain(schedule.reminderMinutesBeforeList());
         });
+    }
+
+    /**
+     * 기기 캘린더(아이폰) 짝을 이음 표에 맞추고 이 엔티티에도 얹는다. 일정 행이 내보내진 뒤에 부른다 — 이음이 그 행을 가리킨다.
+     */
+    private void syncDevicePair(ScheduleEntity target, Schedule schedule) {
+        schedules.syncDevicePair(target.id(), schedule.userId(), schedule.externalCalendar());
+        target.rememberPair(schedule.externalCalendar());
+    }
+
+    /** 새 행에는 지울 옛 이음이 없다. 짝이 있을 때만 쓴다(동기화의 묶음 만들기가 200개씩 부른다). */
+    private void pairNewRow(ScheduleEntity target, Schedule schedule) {
+        if (schedule.externalCalendar().isPresent()) {
+            syncDevicePair(target, schedule);
+        } else {
+            target.rememberPair(schedule.externalCalendar());
+        }
     }
 
     /**
@@ -180,6 +199,9 @@ final class JpaScheduleRepository implements ScheduleRepository {
             List<ScheduleEntity> entities =
                     batch.stream().map(ScheduleEntity::from).toList();
             schedules.persistAll(entities);
+            for (int i = 0; i < batch.size(); i++) {
+                pairNewRow(entities.get(i), batch.get(i));
+            }
             schedules.insertReminders(batch.stream()
                     .flatMap(schedule -> Set.copyOf(schedule.reminderMinutesBeforeList()).stream()
                             .map(minutesBefore -> new ScheduleBatchInserts.ReminderRow(
@@ -220,6 +242,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
             // 버전 충돌을 알림 반영보다 **먼저** 드러낸다. 뒤로 미루면 진 요청이 알림을 건드린 뒤에야
             // 되돌려지고, 롤백이 되기는 하지만 유니크 충돌이 먼저 터져 원인이 뒤바뀐다.
             schedules.flush();
+            syncDevicePair(entity, updated);
             if (textChanged) {
                 forgetMatchEmbedding(userId, id);
             }
@@ -281,8 +304,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
             return Optional.empty();
         }
         return schedules
-                .findByUserIdAndExternalCalendarProviderAndExternalCalendarEventId(
-                        userId, link.provider(), link.eventId())
+                .findScheduleIdByDevicePair(userId, link.provider(), link.eventId())
+                .flatMap(schedules::findById)
                 .map(this::toDomainWithReminders);
     }
 
@@ -293,8 +316,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
         if (present.isEmpty()) {
             return List.of();
         }
-        List<ScheduleEntity> found = schedules.findByUserIdAndExternalCalendarEventIdIn(
-                userId, present.stream().map(ExternalCalendarLink::eventId).collect(Collectors.toSet()));
+        List<ScheduleEntity> found = schedules.findAllById(schedules.findScheduleIdsByDeviceEvents(
+                userId, present.stream().map(ExternalCalendarLink::eventId).collect(Collectors.toSet())));
         Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(found);
         return found.stream()
                 .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
@@ -302,8 +325,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .toList();
     }
 
-    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 찾는다 — A2에서 새 캘린더 표로 옮기고 B에서
-    // 지운다(calendar-tables-redesign-2026-10-26)
+    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 찾는다 — 이음이 없을 때의 안전망이라 A2에서는
+    // 그대로 둔다. B에서 출처 값을 정리할 때 함께 정한다(calendar-tables-redesign-2026-10-26)
     @Override
     public Optional<Schedule> findImported(UUID userId, String platform, String externalId) {
         return schedules
@@ -312,8 +335,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .map(this::toDomainWithReminders);
     }
 
-    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 지운다 — A2에서 새 캘린더 표로 옮기고 B에서
-    // 지운다(calendar-tables-redesign-2026-10-26)
+    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 지운다 — 이음이 없을 때의 안전망이라 A2에서는
+    // 그대로 둔다. B에서 출처 값을 정리할 때 함께 정한다(calendar-tables-redesign-2026-10-26)
     @Override
     public int deleteAllImported(UUID userId, String platform) {
         return schedules.deleteAllBySource(userId, ScheduleSource.IMPORTED.name(), platform);

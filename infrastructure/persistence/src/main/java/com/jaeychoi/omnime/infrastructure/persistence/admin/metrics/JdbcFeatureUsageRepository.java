@@ -46,10 +46,11 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
             case SHARE_LINKS_CREATED -> "SELECT count(*) AS n, count(DISTINCT l.created_by) AS users FROM schedule_share_links l WHERE TRUE";
             case SHARE_JOINS -> "SELECT count(*) AS n, count(DISTINCT m.user_id) AS users FROM schedule_members m"
                     + " WHERE m.joined_via IS NOT NULL";
-                // CALENDAR-TABLES-LEGACY: calendar_import_accounts·calendar_sync_links를 센다 — A2에서 새 캘린더 표로 옮기고 B에서
-                // 지운다(calendar-tables-redesign-2026-10-26)
-            case CALENDAR_ACCOUNTS_CONNECTED -> "SELECT count(*) AS n, count(DISTINCT c.user_id) AS users FROM calendar_import_accounts c WHERE TRUE";
-            case CALENDAR_EVENTS_LINKED -> "SELECT count(*) AS n, count(DISTINCT c.user_id) AS users FROM calendar_sync_links c WHERE TRUE";
+            case CALENDAR_ACCOUNTS_CONNECTED -> "SELECT count(*) AS n, count(DISTINCT c.user_id) AS users FROM calendar_connections c"
+                    + " WHERE c.reader = 'SERVER'";
+            case CALENDAR_EVENTS_LINKED -> "SELECT count(*) AS n, count(DISTINCT c.user_id) AS users FROM calendar_event_links l"
+                    + " JOIN calendar_connections c ON c.id = l.connection_id"
+                    + " WHERE c.reader = 'SERVER' AND l.state = 'LINKED'";
             case COURSE_STOPS_SAVED -> "SELECT count(*) AS n, count(DISTINCT s.user_id) AS users FROM schedule_course_stops cs"
                     + " JOIN schedules s ON s.id = cs.schedule_id WHERE TRUE";
             case COURSE_EDITS_REGISTERED -> "SELECT count(*) AS n, count(DISTINCT p.user_id) AS users FROM interpretations p"
@@ -67,7 +68,7 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
             case SHARE_LINKS_CREATED -> "l.created_at";
             case SHARE_JOINS -> "m.joined_at";
             case CALENDAR_ACCOUNTS_CONNECTED -> "c.connected_at";
-            case CALENDAR_EVENTS_LINKED -> "c.created_at";
+            case CALENDAR_EVENTS_LINKED -> "l.created_at";
             case COURSE_STOPS_SAVED -> "cs.created_at";
             case COURSE_EDITS_REGISTERED -> PROPOSAL.resolvedAt();
             case CHALLENGE_CHECKS -> "c.completed_at";

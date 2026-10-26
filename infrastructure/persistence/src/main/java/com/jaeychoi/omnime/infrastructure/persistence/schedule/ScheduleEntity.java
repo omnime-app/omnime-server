@@ -16,6 +16,8 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import org.hibernate.annotations.Formula;
+
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -45,6 +47,14 @@ import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter
 @Entity
 @Table(name = "schedules")
 class ScheduleEntity {
+
+    /** 기기 연결의 이어진 이음 하나에서 칸 하나를 읽는 하위 조회. 연결이 여럿이어도 같은 하나를 고른다. */
+    private static final String DEVICE_PAIR = "(SELECT ";
+
+    private static final String DEVICE_PAIR_FROM =
+            " FROM calendar_event_links l JOIN calendar_connections c ON c.id = l.connection_id"
+                    + " WHERE l.schedule_id = id AND c.reader = 'DEVICE' AND l.state = 'LINKED'"
+                    + " ORDER BY l.created_at, l.id LIMIT 1)";
 
     @Id
     private UUID id;
@@ -109,17 +119,29 @@ class ScheduleEntity {
     @Column(name = "source_external_message_id")
     private String sourceExternalMessageId;
 
-    // CALENDAR-TABLES-LEGACY: 아이폰 짝 칸 셋(external_calendar_*) — A2에서 새 캘린더 표로 옮기고 B에서
-    // 지운다(calendar-tables-redesign-2026-10-26)
-    @Column(name = "external_calendar_provider")
+    /**
+     * 기기 캘린더(아이폰)와의 짝. 이 행의 칸이 아니라 {@code calendar_event_links}(기기 연결의 이어진 이음)에서 읽고, 쓰는 일은
+     * 저장소가 이 엔티티를 저장한 뒤 이음 표에 한다({@link ScheduleDevicePairs}) — 읽기 전용이다. 같은 트랜잭션에서 방금 쓴 짝은
+     * {@link #rememberPair}로 이 인스턴스에도 얹는다(하위 조회는 읽을 때 한 번 계산된다).
+     *
+     * <p>CALENDAR-TABLES-LEGACY: 옛 칸(schedules.external_calendar_*)은 트리거가 맞춘다(V20261026_0727). B에서 지운다.
+     */
+    @Formula(DEVICE_PAIR + "c.provider_key" + DEVICE_PAIR_FROM)
     private String externalCalendarProvider;
 
-    @Column(name = "external_calendar_event_id")
+    @Formula(DEVICE_PAIR + "l.external_event_id" + DEVICE_PAIR_FROM)
     private String externalCalendarEventId;
 
-    /** 짝이 외부 원본을 가져온 사본의 것인가. 짝이 없으면 언제나 거짓이다({@code ExternalCalendarLink}). */
-    @Column(name = "external_calendar_imported", nullable = false)
-    private boolean externalCalendarImported;
+    /** 짝이 외부 원본을 가져온 사본의 것인가. 짝이 없으면 비어 있고 거짓으로 읽는다({@code ExternalCalendarLink}). */
+    @Formula(DEVICE_PAIR + "l.origin = 'IMPORTED'" + DEVICE_PAIR_FROM)
+    private Boolean externalCalendarImported;
+
+    /**
+     * 고칠 수 없는 일정(서버가 가져온 네이버 예약 등). 거르는 질의(AI 대상 찾기)가 쓴다. 지금은 출처를 따라 트리거가 채운다
+     * (V20261026_0700) — 이 엔티티는 읽기만 한다.
+     */
+    @Column(name = "read_only", insertable = false, updatable = false)
+    private boolean readOnly;
 
     @Column(nullable = false)
     private String status;
@@ -186,8 +208,6 @@ class ScheduleEntity {
             String sourceRoomId,
             String sourceChannelName,
             String sourceExternalMessageId,
-            String externalCalendarProvider,
-            String externalCalendarEventId,
             String status,
             String recurrenceRule,
             OffsetDateTime recurrenceEndAt) {
@@ -208,8 +228,6 @@ class ScheduleEntity {
         this.sourceRoomId = sourceRoomId;
         this.sourceChannelName = sourceChannelName;
         this.sourceExternalMessageId = sourceExternalMessageId;
-        this.externalCalendarProvider = externalCalendarProvider;
-        this.externalCalendarEventId = externalCalendarEventId;
         this.status = status;
         this.recurrenceRule = recurrenceRule;
         this.recurrenceEndAt = recurrenceEndAt;
@@ -238,12 +256,9 @@ class ScheduleEntity {
                 schedule.origin().roomId(),
                 schedule.origin().channelName(),
                 schedule.origin().externalMessageId(),
-                schedule.externalCalendar().provider(),
-                schedule.externalCalendar().eventId(),
                 schedule.status().name(),
                 schedule.recurrence().name(),
                 schedule.recurrenceEndAt());
-        entity.externalCalendarImported = schedule.externalCalendar().imported();
         entity.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
         entity.anniversarySinceYear = schedule.anniversarySinceYear();
         entity.milestoneDays = joinWeekdays(schedule.milestoneDays());
@@ -274,15 +289,19 @@ class ScheduleEntity {
         this.sourceRoomId = schedule.origin().roomId();
         this.sourceChannelName = schedule.origin().channelName();
         this.sourceExternalMessageId = schedule.origin().externalMessageId();
-        this.externalCalendarProvider = schedule.externalCalendar().provider();
-        this.externalCalendarEventId = schedule.externalCalendar().eventId();
-        this.externalCalendarImported = schedule.externalCalendar().imported();
         this.status = schedule.status().name();
         this.recurrenceRule = schedule.recurrence().name();
         this.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
         this.anniversarySinceYear = schedule.anniversarySinceYear();
         this.milestoneDays = joinWeekdays(schedule.milestoneDays());
         this.recurrenceEndAt = schedule.recurrenceEndAt();
+    }
+
+    /** 이 트랜잭션에서 이음 표에 방금 쓴 짝을 얹는다. 하위 조회 칸은 저장되지 않는다. */
+    void rememberPair(ExternalCalendarLink pair) {
+        this.externalCalendarProvider = pair.provider();
+        this.externalCalendarEventId = pair.eventId();
+        this.externalCalendarImported = pair.imported();
     }
 
     Schedule toDomain(List<Integer> reminderMinutesBeforeList) {
@@ -301,7 +320,10 @@ class ScheduleEntity {
                 ScheduleSource.valueOf(source),
                 interpretationId,
                 new ScheduleOrigin(sourcePlatform, sourceRoomId, sourceChannelName, sourceExternalMessageId),
-                new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId, externalCalendarImported),
+                new ExternalCalendarLink(
+                        externalCalendarProvider,
+                        externalCalendarEventId,
+                        Boolean.TRUE.equals(externalCalendarImported)),
                 ScheduleStatus.valueOf(status),
                 reminderMinutesBeforeList,
                 recurrenceRule == null ? ScheduleRecurrence.NONE : ScheduleRecurrence.valueOf(recurrenceRule),

@@ -82,6 +82,20 @@ class JdbcCalendarSyncStateRepositoryTest {
         assertThat(states.find(userId, "google_calendar")).isEmpty();
     }
 
+    /** 옛 표(calendar_sync_states)에도 같은 세대가 비친다 — 1.11.x 서버로 되돌려도 다른 기기가 끈 것을 알아본다. */
+    @Test
+    void mirrorsTheGenerationIntoTheOldTable() {
+        states.advance(userId, APPLE, FIRST);
+        states.advance(userId, APPLE, SECOND);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT generation FROM calendar_sync_states WHERE user_id = ? AND provider_key = ?",
+                        Long.class,
+                        userId,
+                        APPLE))
+                .isEqualTo(2L);
+    }
+
     /** 탈퇴가 아니라 사용자 행이 지워지면 함께 지워진다. */
     @Test
     void goesAwayWithTheUser() {

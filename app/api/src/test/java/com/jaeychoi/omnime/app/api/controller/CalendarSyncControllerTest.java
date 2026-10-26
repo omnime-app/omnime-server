@@ -1,10 +1,8 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,12 +33,10 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkDraft;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncSecretGenerator;
-import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
-import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
-import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncState;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncStateRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.DisconnectCalendarSync;
@@ -71,11 +67,6 @@ class CalendarSyncControllerTest {
 
     private final CalendarSyncController controller = new CalendarSyncController(
             new GetCalendarSyncIdentity(identities, new CountingSecrets()),
-            new ListCalendarSyncLinks(providers, links),
-            // 볼 수 있는지 확인은 ReadableSyncedScheduleChecker의 몫이다. 여기서 보는 것은 컨트롤러의 배선이다.
-            new UpsertCalendarSyncLinks(
-                    providers, links, (userId, scheduleIds) -> {}, Clock.fixed(NOW, ZoneOffset.UTC)),
-            new DeleteCalendarSyncLinks(links),
             new ListSyncedSchedulePairs(providers, pairs),
             new GetCalendarSyncState(providers, states),
             new DisconnectCalendarSync(providers, pairs, links, states, Clock.fixed(NOW, ZoneOffset.UTC)));
@@ -137,99 +128,18 @@ class CalendarSyncControllerTest {
     }
 
     /**
-     * 연결이 없는 제공자(애플 로컬)의 링크가 그대로 오간다. connectionId를 필수로 만들면 이 제공자를
-     * 아예 올릴 수 없다.
-     */
-    @Test
-    void storesALinkThatHasNoConnectionAndAnswersWithTheServerStampedSyncTime() throws Exception {
-        mockMvc.perform(put("/v1/calendar-sync/links")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(upsertBody("evt-1", "hash-1")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].externalEventId").value("evt-1"))
-                .andExpect(jsonPath("$[0].remoteVersion").value("hash-1"))
-                .andExpect(jsonPath("$[0].connectionId").doesNotExist())
-                .andExpect(jsonPath("$[0].lastSyncedAt").value(NOW.toString()));
-    }
-
-    /**
-     * 두 번째 저장이 같은 외부 일정을 갱신한다. 새 링크가 생기면 같은 일정이 두 번 미러링된 것으로
-     * 보인다.
-     */
-    @Test
-    void updatesTheLinkOfAnExternalEventItAlreadyKnows() throws Exception {
-        mockMvc.perform(put("/v1/calendar-sync/links")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(upsertBody("evt-1", "hash-1")));
-
-        mockMvc.perform(put("/v1/calendar-sync/links")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(upsertBody("evt-1", "hash-2")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].remoteVersion").value("hash-2"));
-    }
-
-    /**
-     * 부분 갱신이다. 대조는 3개월 창 안에서만 일어나므로, 이번에 올리지 않은 링크는 지워진 것이 아니라
-     * 창 밖의 것이다. 전체 교체로 두면 그 일정들이 다음에 다시 미러링된다.
-     */
-    @Test
-    void leavesLinksOutsideThisBatchAlone() throws Exception {
-        mockMvc.perform(put("/v1/calendar-sync/links")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(upsertBody("evt-old", "hash-old")));
-
-        mockMvc.perform(put("/v1/calendar-sync/links")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(upsertBody("evt-new", "hash-new")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2));
-    }
-
-    @Test
-    void listsOnlyTheLinksOfTheProviderBeingReconciled() throws Exception {
-        mockMvc.perform(put("/v1/calendar-sync/links")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(upsertBody("evt-1", "hash-1")));
-
-        mockMvc.perform(get("/v1/calendar-sync/links").param("providerKey", "apple_local"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].providerKey").value("apple_local"));
-    }
-
-    /** 지우는 것은 링크뿐이다. 삭제를 어디까지 전파할지는 제공자마다 달라 여기서 정하지 않는다. */
-    @Test
-    void deletesTheLinksTheAppNamesAndAnswersWithoutABody() throws Exception {
-        mockMvc.perform(put("/v1/calendar-sync/links")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(upsertBody("evt-1", "hash-1")));
-        UUID linkId = links.stored.values().iterator().next().id();
-
-        mockMvc.perform(delete("/v1/calendar-sync/links").param("ids", linkId.toString()))
-                .andExpect(status().isNoContent());
-
-        mockMvc.perform(get("/v1/calendar-sync/links").param("providerKey", "apple_local"))
-                .andExpect(jsonPath("$").isEmpty());
-    }
-
-    /**
      * 메신저 키를 이 엔드포인트에 보내면 400이다. 그냥 빈 목록을 주면 앱은 "아직 안 맞췄다"로 읽고
      * 모든 일정을 다시 미러링한다.
      */
     @Test
     void rejectsAProviderThatIsNotACalendar() throws Exception {
-        mockMvc.perform(get("/v1/calendar-sync/links").param("providerKey", "webex"))
-                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/calendar-sync/webex/pairs")).andExpect(status().isBadRequest());
     }
 
     /** 없는 키는 오타이거나 서버가 아직 모르는 제공자다. 자리를 틀린 것(400)과 구분한다. */
     @Test
     void answersNotFoundForAProviderThatIsNotInTheCatalog() throws Exception {
-        mockMvc.perform(get("/v1/calendar-sync/links").param("providerKey", "google_calendar"))
-                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/v1/calendar-sync/google_calendar/pairs")).andExpect(status().isNotFound());
     }
 
     /** 끄기 전에 세는 목록의 모양. 장이 더 있으면 마지막 일정 id가 커서로 나가고, 마지막 장의 커서는 null이다. */
@@ -285,9 +195,11 @@ class CalendarSyncControllerTest {
         UUID exported = new UUID(0, 2);
         pairs.stored.add(new SyncedSchedulePairs.Pair(imported, "EK-1", true, true));
         pairs.stored.add(new SyncedSchedulePairs.Pair(exported, "EK-2", false, false));
-        mockMvc.perform(put("/v1/calendar-sync/links")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(upsertBody("evt-1", "hash-1")));
+        links.upsertAll(List.of(CalendarSyncLink.of(
+                USER_ID,
+                "apple_local",
+                new CalendarSyncLinkDraft(null, null, "evt-1", SCHEDULE_ID, "hash-1", null),
+                NOW)));
 
         mockMvc.perform(
                         post("/v1/calendar-sync/apple_local/disconnect")
@@ -352,13 +264,6 @@ class CalendarSyncControllerTest {
     void rejectsTurningOffAProviderThatIsNotACalendar() throws Exception {
         mockMvc.perform(post("/v1/calendar-sync/webex/disconnect")).andExpect(status().isBadRequest());
         mockMvc.perform(get("/v1/calendar-sync/google_calendar/state")).andExpect(status().isNotFound());
-    }
-
-    private static String upsertBody(String externalEventId, String remoteVersion) {
-        return """
-                {"providerKey":"apple_local","links":[{"externalEventId":"%s","scheduleId":"%s","remoteVersion":"%s"}]}
-                """
-                .formatted(externalEventId, SCHEDULE_ID, remoteVersion);
     }
 
     private static final class FakeProviders implements IntegrationProviderRepository {
