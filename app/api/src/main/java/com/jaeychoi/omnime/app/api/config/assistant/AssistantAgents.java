@@ -1,0 +1,50 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import java.util.Set;
+
+import com.jaeychoi.omnime.domain.assistant.AgentDefinition;
+import com.jaeychoi.omnime.domain.assistant.AgentLimits;
+
+/**
+ * 운영의 에이전트들. 상한은 시작값이다 — 시험지로 정한다. 요청 하나의 최악 비용은 이 상한(반복 × (지시문 + 도구 정의 + 기억 +
+ * 결과 상한))으로 정해진다.
+ *
+ * <ul>
+ *   <li>안내: 사람의 말을 받는다. 보기 질문은 직접 답하고, 바꾸는 일은 일정 에이전트에게 맡긴다. 말로 답한다
+ *   <li>일정: 맡은 일을 찾아보고 제안으로 만든다. 안내에게 한 줄로 알린다
+ * </ul>
+ */
+public final class AssistantAgents {
+    public static final AgentDefinition SCHEDULE = new AgentDefinition(
+            "schedule",
+            "agent-schedule",
+            Set.of(
+                    "list_schedules",
+                    "search_schedules",
+                    "get_schedule",
+                    "find_free_time",
+                    "list_holidays",
+                    "propose_create",
+                    "propose_update",
+                    "propose_cancel",
+                    "propose_steps"),
+            new AgentLimits(5, 4, 8, 4000),
+            true);
+
+    public static final AgentDefinition GUIDE = new AgentDefinition(
+            "guide",
+            "agent-guide",
+            Set.of(
+                    "list_schedules",
+                    "search_schedules",
+                    "get_schedule",
+                    "find_free_time",
+                    "list_holidays",
+                    "list_teams",
+                    "list_team_members",
+                    "ask_schedule"),
+            new AgentLimits(6, 4, 10, 4000),
+            true);
+
+    private AssistantAgents() {}
+}

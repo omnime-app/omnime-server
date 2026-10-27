@@ -1,0 +1,48 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import java.time.Clock;
+
+import com.jaeychoi.omnime.domain.assistant.AgentChannel;
+import com.jaeychoi.omnime.domain.assistant.AgentModel;
+import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
+import com.jaeychoi.omnime.domain.assistant.AgentModelRequest;
+import com.jaeychoi.omnime.domain.assistant.AgentUsage;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsage;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageEntry;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageLedger;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 모델 부르기마다 사용량 장부(ai_usage_records)에 한 줄. 에이전트는 요청 하나에 여러 번 부르므로 반복마다 남는다 — 요청 하나의
+ * 실제 비용은 그 줄들의 합이다. 지시문 판은 에이전트 지시문의 판이다. 사람이 보내지 않은 길(메신저)은 자동 호출로 적는다.
+ */
+@RequiredArgsConstructor
+public final class RecordingAgentModel implements AgentModel {
+    private final AgentModel delegate;
+    private final AiUsageLedger ledger;
+    private final RegistryAgentPrompts prompts;
+    private final Clock clock;
+
+    @Override
+    public AgentModelReply next(AgentModelRequest request) {
+        AgentModelReply reply = delegate.next(request);
+        AgentUsage usage = reply.usage();
+        ledger.record(new AiUsageEntry(
+                new AiCaller(
+                        request.principal().userId(),
+                        prompts.versionOf("agent-" + request.agentKey()),
+                        request.principal().channel() == AgentChannel.MESSENGER),
+                reply.model(),
+                new AiUsage(
+                        usage.promptTokens(),
+                        usage.completionTokens(),
+                        usage.cachedTokens(),
+                        0,
+                        usage.costKnown(),
+                        usage.cost()),
+                clock.instant()));
+        return reply;
+    }
+}

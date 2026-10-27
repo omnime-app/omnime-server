@@ -61,7 +61,7 @@ class AskAgentToolTest {
         List<AgentTool> tools = new ArrayList<>(world.tools());
         tools.add(new AskAgentTool(delegate, "keeps notes", "메모 맡기는 중", runner::get));
         ToolGate gate = new ToolGate(tools, world.refs, world.visibility(), world.log::add, world.json);
-        runner.set(new AgentRunner(model, gate, key -> "prompt " + key, AgentProgress.NONE));
+        runner.set(new AgentRunner(model, gate, (key, context) -> "prompt " + key, AgentProgress.NONE));
         return runner.get();
     }
 }

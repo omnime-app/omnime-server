@@ -23,6 +23,24 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
+import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
+import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListSchedulesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListTeamMembersTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListTeamsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.LoggedToolCalls;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposalDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCancelTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeChangeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
+import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
+import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
@@ -138,6 +156,16 @@ import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
 import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
+import com.jaeychoi.omnime.domain.assistant.AgentCatalog;
+import com.jaeychoi.omnime.domain.assistant.AgentModel;
+import com.jaeychoi.omnime.domain.assistant.AgentRunner;
+import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
+import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
+import com.jaeychoi.omnime.domain.assistant.conversation.OpenConversation;
+import com.jaeychoi.omnime.domain.assistant.ref.ConversationRefs;
+import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
+import com.jaeychoi.omnime.domain.assistant.tool.AskAgentTool;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
 import com.jaeychoi.omnime.domain.billing.GetUserBillingOverview;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.PlanId;
@@ -288,6 +316,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
@@ -4404,5 +4433,97 @@ public class DomainConfig {
     @Bean
     GetModerationStats getModerationStats(ModerationStatsRepository moderationStatsRepository) {
         return new GetModerationStats(moderationStatsRepository, Clock.systemUTC());
+    }
+
+    // ── 에이전트(domain:assistant) ─────────────────────────────────────────────────────────────────────
+    // 모델은 판단만 하고 실행·권한·멈추기는 서버가 한다. 도구는 앱 화면이 쓰는 유스케이스를 같은 권한 검사로 부르고, 일정을 바꾸는
+    // 도구는 제안만 만든다. 안내 에이전트가 말을 받아 일정 에이전트에게 맡긴다(한 겹).
+
+    @Bean
+    RegistryAgentPrompts agentPrompts(PromptRegistry promptRegistry, UserTimezoneResolver interpretationTimezones) {
+        return new RegistryAgentPrompts(promptRegistry, interpretationTimezones, Clock.systemUTC());
+    }
+
+    @Bean
+    ProposalDesk agentProposalDesk(
+            ScheduleInterpretationService scheduleInterpretationService, UserTimezoneResolver interpretationTimezones) {
+        return new ProposalDesk(scheduleInterpretationService, interpretationTimezones);
+    }
+
+    @Bean
+    AgentCatalog agentCatalog() {
+        return AgentCatalog.of(AssistantAgents.GUIDE, AssistantAgents.SCHEDULE);
+    }
+
+    @Bean
+    ToolGate agentToolGate(
+            ListScheduleOccurrences listScheduleOccurrences,
+            SearchSchedules searchSchedules,
+            ViewSchedule viewSchedule,
+            ListHolidays listHolidays,
+            ListMyTeams listMyTeams,
+            AskedTeamMembers askedTeamMembers,
+            TeamDirectory teamDirectory,
+            ScheduleProposalRepository scheduleProposalRepository,
+            ConversationRefs conversationRefs,
+            ProposalDesk agentProposalDesk,
+            UserTimezoneResolver interpretationTimezones,
+            ObjectMapper objectMapper,
+            ObjectProvider<AgentRunner> agentRunner) {
+        List<AgentTool> tools = List.of(
+                new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones),
+                new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones),
+                new GetScheduleTool(viewSchedule, interpretationTimezones),
+                new FindFreeTimeTool(listScheduleOccurrences, interpretationTimezones),
+                new ListHolidaysTool(listHolidays, interpretationTimezones),
+                new ListTeamsTool(listMyTeams),
+                new ListTeamMembersTool(askedTeamMembers),
+                new ProposeCreateTool(agentProposalDesk, objectMapper),
+                new ProposeChangeTool(agentProposalDesk, objectMapper),
+                new ProposeCancelTool(agentProposalDesk, objectMapper),
+                new ProposeStepsTool(agentProposalDesk, objectMapper),
+                new AskAgentTool(
+                        AssistantAgents.SCHEDULE,
+                        "Hand a task that adds, changes, cancels or adds sub-tasks to the schedule agent. "
+                                + "It looks up the right schedule and makes proposals, then reports back in one line.",
+                        "일정 맡기는 중",
+                        agentRunner::getObject));
+        return new ToolGate(
+                tools,
+                conversationRefs,
+                AssistantVisibility.of(viewSchedule, teamDirectory, scheduleProposalRepository),
+                new LoggedToolCalls(),
+                objectMapper);
+    }
+
+    @Bean
+    AgentRunner agentRunner(
+            AgentModel agentModel,
+            AiUsageLedger aiUsageLedger,
+            RegistryAgentPrompts agentPrompts,
+            ToolGate agentToolGate,
+            InterpretationEventPublisher interpretationEventPublisher) {
+        return new AgentRunner(
+                new RecordingAgentModel(agentModel, aiUsageLedger, agentPrompts, Clock.systemUTC()),
+                agentToolGate,
+                agentPrompts,
+                (context, label) -> context.requestId()
+                        .ifPresent(jobId -> interpretationEventPublisher.publish(
+                                InterpretationEvent.progress(context.principal().userId(), jobId, label))));
+    }
+
+    @Bean
+    AnswerTurn answerTurn(
+            ConversationStore conversationStore,
+            AgentRunner agentRunner,
+            AgentCatalog agentCatalog,
+            @Value("${ai.conversation.continuation-gap}") Duration continuationGap,
+            @Value("${ai.conversation.history-chars}") int historyChars) {
+        return new AnswerTurn(
+                new OpenConversation(conversationStore, Clock.systemUTC(), continuationGap, historyChars),
+                conversationStore,
+                agentRunner,
+                agentCatalog,
+                Clock.systemUTC());
     }
 }

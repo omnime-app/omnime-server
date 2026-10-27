@@ -143,3 +143,15 @@ prompts:
   hint:
     text: shared/hint.txt
     values: [hint]
+  # 에이전트(2026-10-27). 반복마다 같은 글이 맨 앞에 가서 캐시를 탄다 — 바뀌는 값(Now)은 맨 끝 한 줄뿐이다.
+  # 답 모양이 JSON이 아니라 도구 호출과 말 답이라 schema는 에이전트 실행기와 짝이다.
+  agent-guide:
+    version: agent-guide-2026-10-27
+    schema: 1
+    text: agent/guide.txt
+    values: [today, zone]
+  agent-schedule:
+    version: agent-schedule-2026-10-27
+    schema: 1
+    text: agent/schedule.txt
+    values: [today, zone]

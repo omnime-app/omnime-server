@@ -16,7 +16,8 @@ class AgentRunnerTest {
     private final AgentDefinition agent = NotesWorld.agent("list_notes", "get_note", "propose_note");
 
     private AgentRunner runner(AgentModel model) {
-        return new AgentRunner(model, world.gate(), key -> "you keep notes", (context, label) -> progress.add(label));
+        return new AgentRunner(
+                model, world.gate(), (key, context) -> "you keep notes", (context, label) -> progress.add(label));
     }
 
     @Test

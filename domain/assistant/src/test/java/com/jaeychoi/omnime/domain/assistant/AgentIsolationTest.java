@@ -38,7 +38,8 @@ class AgentIsolationTest {
                 java.util.Set.of("list_notes", "get_note", "propose_note"),
                 new AgentLimits(20, 4, 30, 2000),
                 true);
-        AgentRunner runner = new AgentRunner(model, world.gate(), key -> "you keep notes", AgentProgress.NONE);
+        AgentRunner runner =
+                new AgentRunner(model, world.gate(), (key, context) -> "you keep notes", AgentProgress.NONE);
 
         AgentOutcome outcome = runner.run(agent, world.contextOf(world.alice), List.of(), "Bob 메모 보여 줘");
 
@@ -62,9 +63,9 @@ class AgentIsolationTest {
                 new ScriptedAgentModel().then(AgentModelReply.calls(world.call("list_notes", "{}")));
         AgentDefinition agent = NotesWorld.agent("list_notes");
 
-        new AgentRunner(aliceModel, world.gate(), key -> "", AgentProgress.NONE)
+        new AgentRunner(aliceModel, world.gate(), (key, context) -> "", AgentProgress.NONE)
                 .run(agent, world.contextOf(world.alice), List.of(), "내 메모");
-        new AgentRunner(bobModel, world.gate(), key -> "", AgentProgress.NONE)
+        new AgentRunner(bobModel, world.gate(), (key, context) -> "", AgentProgress.NONE)
                 .run(agent, world.contextOf(world.bob), List.of(), "내 메모");
 
         assertThat(aliceModel.everythingSent()).contains("Alice dentist").doesNotContain(NotesWorld.CANARY);

@@ -31,7 +31,7 @@ public final class AgentRunner {
     public AgentOutcome run(
             AgentDefinition definition, ToolContext context, List<AgentMessage> history, String userText) {
         List<ToolSpec> tools = gate.specsFor(definition);
-        String systemPrompt = prompts.textOf(definition.promptKey());
+        String systemPrompt = prompts.textOf(definition.promptKey(), context);
         AgentLimits limits = definition.limits();
 
         List<AgentMessage> messages = new ArrayList<>(history);
