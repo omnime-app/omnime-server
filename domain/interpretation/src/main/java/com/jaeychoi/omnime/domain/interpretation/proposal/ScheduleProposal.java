@@ -643,6 +643,36 @@ public record ScheduleProposal(
                 answer);
     }
 
+    /** 원문을 뺀 사본 — 모임 방 턴을 대화에 실을 때 쓴다. 방의 글은 남이 쓴 것이라 대화에는 싣지 않는다(2026-10-28 Q1). */
+    public ScheduleProposal withoutOriginalMessage() {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                null,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo,
+                correctedById,
+                courseEdits,
+                team,
+                inviteAnswer);
+    }
+
     /** 모임 제안인지. 개인 경로(수락·거절·되돌리기)는 모임 제안을 찾지 못한다. */
     public boolean ofTeam() {
         return team.present();

@@ -531,7 +531,8 @@ class AiConversationControllerTest {
                 new ListViewMatches(jobs, views, calendarLookup(), anyone -> SEOUL, CLOCK),
                 answers,
                 new com.jaeychoi.omnime.domain.assistant.action.PendingActions(
-                        actionStore, java.util.List.of(), CLOCK, java.time.Duration.ofHours(24)));
+                        actionStore, java.util.List.of(), CLOCK, java.time.Duration.ofHours(24)),
+                ConversationRooms.NONE);
         return MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()

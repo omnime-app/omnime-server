@@ -367,6 +367,19 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
      * 목록({@link InterpretationSource#userSubmittedValues})이다. 출처 목록은 도메인이 준다. 말은 페이지의
      * 잡 id 묶음 하나로 한 번에 읽는다.
      */
+    /** 차단 사이가 없으면 {@code NOT IN}이 빈 목록이 되지 않게 아무도 아닌 id 하나를 넣는다. */
+    @Override
+    public List<InterpretationJob> findTeamRoomPage(
+            Collection<UUID> teamIds, Collection<UUID> hiddenOwners, Instant since, UUID afterId, int limit) {
+        if (teamIds.isEmpty()) {
+            return List.of();
+        }
+        Collection<UUID> hidden = hiddenOwners.isEmpty() ? List.of(NOBODY) : hiddenOwners;
+        return toDomain(jobs.findTeamRoomPage(teamIds, hidden, atUtc(since), afterId, PageRequest.ofSize(limit)));
+    }
+
+    private static final UUID NOBODY = new UUID(0L, 0L);
+
     @Override
     public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
         return toDomain(jobs.findConversationPage(

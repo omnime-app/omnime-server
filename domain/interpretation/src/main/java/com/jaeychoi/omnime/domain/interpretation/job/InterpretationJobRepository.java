@@ -213,6 +213,13 @@ public interface InterpretationJobRepository {
     List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit);
 
     /**
+     * 모임 방 턴 한 페이지 — 이 모임들에 붙은 연동 방에서 온 요청 중 <b>모임 제안을 낸 것</b>(첫 제안 id가 찬 것), {@code since} 이후,
+     * 새것부터. 연동한 사람이 {@code hiddenOwners}(보는 사람과 차단 사이)이면 뺀다. 다시 보내기는 들지 않는다(2026-10-28 Q1).
+     */
+    List<InterpretationJob> findTeamRoomPage(
+            Collection<UUID> teamIds, Collection<UUID> hiddenOwners, Instant since, UUID afterId, int limit);
+
+    /**
      * 그 해석들 중 하나를 결과로 가리키는 잡. 확정된 일정이 어느 메시지에서 나왔는지 되짚을 때 쓴다.
      *
      * <p>id를 목록으로 받는 이유는 {@code interpretation_id}가 묶음의 첫 제안만 가리키기 때문이다.

@@ -88,6 +88,29 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
     List<UUID> findAlreadyRetried(@Param("userId") UUID userId, @Param("jobIds") Collection<UUID> jobIds);
 
     /**
+     * 모임 방 턴 한 페이지 — 그 모임들의 연동 방에서 온 요청 중 모임 제안을 낸 것(첫 제안 id가 찬 것). 차단 사이인 연동한 사람은
+     * 뺀다({@code :hiddenOwners}는 비지 않게 부르는 쪽이 자리표시를 넣는다). 다시 보내기는 들지 않는다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.teamId IN :teamIds
+               AND j.createdAt >= :since
+               AND j.sourceConnectionId IS NOT NULL
+               AND j.retriedFromJobId IS NULL
+               AND j.interpretationId IS NOT NULL
+               AND j.userId NOT IN :hiddenOwners
+               AND (:afterId IS NULL OR j.id < :afterId)
+             ORDER BY j.id DESC
+            """)
+    List<InterpretationJobEntity> findTeamRoomPage(
+            @Param("teamIds") Collection<UUID> teamIds,
+            @Param("hiddenOwners") Collection<UUID> hiddenOwners,
+            @Param("since") OffsetDateTime since,
+            @Param("afterId") UUID afterId,
+            Pageable page);
+
+    /**
      * AI 대화 한 페이지 — {@code since} 이후에 만든 대화 턴, 새것부터. <b>턴의 조건은 {@code InterpretationJob#inConversation}과
      * 같다</b> — 다시 보낸 것이 아니고, 메신저 메시지에서 온 것이 아니고, 분석이거나 앱 안에서 보낸 해석(옛 행은 목적이 비어
      * 있다)이다.

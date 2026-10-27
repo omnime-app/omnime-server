@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalReposi
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewReply;
 import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
 import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
 
@@ -57,15 +60,40 @@ public class ListAiConversation {
     public static final int RECENT_DAYS = 30;
 
     public CursorPage<AiConversationTurn> recent(UUID userId, String cursor) {
+        return recent(userId, cursor, RoomTurnAudience.none());
+    }
+
+    /**
+     * 내 턴과 내가 멤버인 모임 방의 턴을 한 줄로 — 둘 다 id(UUIDv7) 차례라 각자 한 페이지보다 하나 더 읽어 섞고 앞에서 자른다. 커서도
+     * 같은 id 하나다. 방 턴의 제안은 모임 제안이라 그 모임의 묶음으로 읽는다(모임 제안은 멤버 누구나 처리한다 — 지금 규칙 그대로).
+     */
+    public CursorPage<AiConversationTurn> recent(UUID userId, String cursor, RoomTurnAudience audience) {
         UUID afterId = cursor == null
                 ? null
                 : InterpretationHistoryCursor.decode(cursor).lastId();
+        Instant since = startOf(userId);
         // 한 턴 더 불러 다음 페이지가 있는지 본다. 총 개수는 세지 않는다.
-        List<InterpretationJob> found = jobs.findConversationPage(userId, startOf(userId), afterId, PAGE_SIZE + 1);
+        List<InterpretationJob> found =
+                new ArrayList<>(jobs.findConversationPage(userId, since, afterId, PAGE_SIZE + 1));
+        if (!audience.teamIds().isEmpty()) {
+            found.addAll(
+                    jobs.findTeamRoomPage(audience.teamIds(), audience.hiddenOwners(), since, afterId, PAGE_SIZE + 1));
+        }
+        found = found.stream()
+                .distinct()
+                .sorted((left, right) -> UuidV7.compare(right.id(), left.id()))
+                .toList();
         boolean hasNext = found.size() > PAGE_SIZE;
         List<InterpretationJob> page = hasNext ? found.subList(0, PAGE_SIZE) : found;
 
-        Map<UUID, List<ScheduleProposal>> proposed = requestProposals.byRequest(userId, page);
+        Map<UUID, List<ScheduleProposal>> proposed = new HashMap<>(requestProposals.byRequest(
+                userId, page.stream().filter(job -> job.roomOrigin() == null).toList()));
+        // 방 턴의 제안은 모임 제안이라 개인 조회로는 닿지 않는다 — 그 모임의 묶음 조회로 읽는다(방 턴은 한 페이지에 몇 개뿐이다).
+        page.stream()
+                .filter(job -> job.roomOrigin() != null)
+                .forEach(job -> proposed.put(
+                        job.id(),
+                        proposals.findTeamGroupMembers(job.roomOrigin().teamId(), job.interpretationId())));
         List<UUID> requestIds = page.stream().map(InterpretationJob::id).toList();
         Map<UUID, CalendarViewReply> views = requestViews.byRequest(userId, requestIds);
         Map<UUID, List<DismissedProposal>> dismissed =

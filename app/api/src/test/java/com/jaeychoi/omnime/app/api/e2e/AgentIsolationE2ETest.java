@@ -652,6 +652,67 @@ class AgentIsolationE2ETest {
     }
 
     @Test
+    @DisplayName("모임 방에서 찾은 일정은 멤버의 대화에 턴으로 — 방의 글은 싣지 않고, 처리한 멤버 이름이 붙고, 나간 멤버·차단 사이에는 없다")
+    void aRoomTurnShowsUpForTheTeamsMembersOnly() throws Exception {
+        String secret = "CANARY-room-7c1d 다음 주 월요일 10시 주간회의 확정입니다";
+        UUID team = createTeam(alice, "E2E방턴");
+        UUID carol = newUser();
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
+                team,
+                bob);
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
+                team,
+                carol);
+        jdbc.update("INSERT INTO user_blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, now())", carol, alice);
+        UUID connection = connections
+                .save(com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection.connect(
+                        alice,
+                        team,
+                        "slack",
+                        new com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity(
+                                "T7:U7", null, "Omnime"),
+                        new com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens("a", "r", null, null),
+                        java.time.Instant.now()))
+                .id();
+        try {
+            model.then(request -> calls(call(
+                            "propose_create", "{\"title\":\"주간회의\",\"start\":\"2026-11-09T10:00\",\"confidence\":90}")))
+                    .then(request -> AgentModelReply.answer(""));
+            UUID job = roomJob(connection, team, secret);
+            runInterpretationJob.run(job);
+
+            String bobs = get("/v1/ai-conversation", bob).getBody();
+            assertThat(bobs).contains("\"kind\":\"ROOM\"").contains("주간회의").contains(job.toString());
+            assertThat(bobs).as("방의 글은 싣지 않는다").doesNotContain("CANARY-room-7c1d");
+            assertThat(get("/v1/ai-conversation", carol).getBody())
+                    .as("연동한 사람과 차단 사이면 없다")
+                    .doesNotContain(job.toString());
+
+            UUID proposal =
+                    jdbc.queryForObject("SELECT id FROM interpretations WHERE team_id = ? LIMIT 1", UUID.class, team);
+            ResponseEntity<String> dismissed =
+                    post("/v1/teams/" + team + "/proposals/" + proposal + "/dismiss", bob, "");
+            assertThat(dismissed.getStatusCode().is2xxSuccessful())
+                    .as(dismissed.getBody())
+                    .isTrue();
+            String bobsName = jdbc.queryForObject("SELECT nickname FROM users WHERE id = ?", String.class, bob);
+            assertThat(get("/v1/ai-conversation", alice).getBody())
+                    .contains("\"resolvedBy\":[{\"proposalId\":\"" + proposal + "\",\"name\":\"" + bobsName + "\"}]");
+
+            jdbc.update("DELETE FROM team_members WHERE team_id = ? AND user_id = ?", team, bob);
+            assertThat(get("/v1/ai-conversation", bob).getBody())
+                    .as("나간 멤버의 대화에서는 사라진다")
+                    .doesNotContain(job.toString());
+        } finally {
+            jdbc.update("DELETE FROM integration_connections WHERE id = ?", connection);
+            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            jdbc.update("DELETE FROM users WHERE id = ?", carol);
+        }
+    }
+
+    @Test
     @DisplayName("메모의 일을 다 했다는 말은 \"이 메모 말씀이세요?\" 카드로 묻고, 누르면 그 메모만 지운다")
     void aFinishedMemoIsAskedOnACardBeforeItIsRemoved() throws Exception {
         UUID fabric = writeMemo(alice, "원단 구매");
