@@ -138,6 +138,63 @@ class SendPushNotificationTest {
                 .isTrue();
     }
 
+    /** 정지된 사람에게는 보통의 입구로 가지 않는다(기획 2026-10-08). 표도 끊지 않는다. */
+    @Test
+    void doesNotSendToASuspendedUserThroughTheUsualEntry() {
+        UUID userId = activeUser();
+        activeUsers.suspend(userId);
+
+        PushSendOutcome outcome = sender((recipient, category) -> true)
+                .send(userId, NotificationCategory.MODERATION, KEY, notification());
+
+        assertThat(outcome).isEqualTo(PushSendOutcome.SKIPPED);
+        assertThat(delivered).isEmpty();
+        assertThat(ledger.claimed(userId, KEY)).isFalse();
+    }
+
+    /** 문의 답변 알림의 입구만 정지된 사람에게도 간다(기획 2026-10-28). 수신 설정과 장부는 그대로 본다. */
+    @Test
+    void sendsToASuspendedUserOnlyThroughTheEvenIfSuspendedEntry() {
+        UUID userId = activeUser();
+        activeUsers.suspend(userId);
+        SendPushNotification send = sender((recipient, category) -> true);
+
+        PushSendOutcome first = send.sendEvenIfSuspended(userId, NotificationCategory.MODERATION, KEY, notification());
+        PushSendOutcome again = send.sendEvenIfSuspended(userId, NotificationCategory.MODERATION, KEY, notification());
+
+        assertThat(first).isEqualTo(PushSendOutcome.DELIVERED);
+        assertThat(again).as("같은 키의 두 번째는 장부가 막는다").isEqualTo(PushSendOutcome.SKIPPED);
+        assertThat(delivered).containsExactly(userId);
+    }
+
+    @Test
+    void theEvenIfSuspendedEntryStillRespectsTheSwitch() {
+        UUID userId = activeUser();
+        activeUsers.suspend(userId);
+
+        sender((recipient, category) -> false)
+                .sendEvenIfSuspended(userId, NotificationCategory.MODERATION, KEY, notification());
+
+        assertThat(delivered).isEmpty();
+        assertThat(ledger.claimed(userId, KEY)).isFalse();
+    }
+
+    /** 탈퇴한 사람·없는 사람에게는 어느 입구로도 가지 않는다. 표도 끊지 않는다. */
+    @Test
+    void neverSendsToAWithdrawnOrMissingUserEvenThroughTheEvenIfSuspendedEntry() {
+        UUID withdrawn = activeUser();
+        activeUsers.withdraw(withdrawn);
+        UUID missing = UUID.randomUUID();
+        SendPushNotification send = sender((recipient, category) -> true);
+
+        assertThat(send.sendEvenIfSuspended(withdrawn, NotificationCategory.MODERATION, KEY, notification()))
+                .isEqualTo(PushSendOutcome.SKIPPED);
+        assertThat(send.sendEvenIfSuspended(missing, NotificationCategory.MODERATION, KEY, notification()))
+                .isEqualTo(PushSendOutcome.SKIPPED);
+        assertThat(delivered).isEmpty();
+        assertThat(ledger.claimed(withdrawn, KEY)).isFalse();
+    }
+
     /** 몇 명에게 닿았는지를 세는 발송이 읽는 값. 보내지 않은 것과 보냈는데 닿지 않은 것이 갈린다. */
     @Test
     void tellsWhetherThePushWasDeliveredSkippedOrUndelivered() {

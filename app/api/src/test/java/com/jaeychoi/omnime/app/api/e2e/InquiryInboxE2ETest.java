@@ -27,7 +27,7 @@ import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
 
 /**
  * <b>문의함.</b> 실제 HTTP · 실제 Postgres로 앱에서 문의를 넣고 콘솔에서 답한 뒤 앱이 그것을 읽는다 — 내 것만 보이고, 남의 것은 404, 새것부터
- * 커서로 넘기고, 답이 오면 읽지 않은 답이 하나 늘고 상세를 열면 준다. 답이 오면 푸시가 한 번 간다. 정지된 계정도 이 길은 열려 있다.
+ * 커서로 넘기고, 답이 오면 읽지 않은 답이 하나 늘고 상세를 열면 준다. 답이 오면 푸시가 한 번 간다 — 정지된 계정에도. 정지된 계정도 이 길은 열려 있다.
  *
  * <p>응답 모양은 <b>키 목록</b>으로 본다. 앱이 이 계약에 맞춰 만들어지므로, 칸이 하나 늘거나(답한 관리자·연락처) 빠지면 여기서 깨져야 한다.
  */
@@ -206,16 +206,23 @@ class InquiryInboxE2ETest extends WithdrawE2ESupport {
         awaitStaysFalse(Duration.ofMillis(300), () -> pushes.deliveriesTo(me).size() > 1);
     }
 
-    /** 정지된 계정에는 푸시가 가지 않는다(발송의 공통 판정) — 답은 문의함의 점으로 본다. */
+    /**
+     * 정지된 계정에도 답변 알림은 한 번 간다(기획 2026-10-28) — 다른 알림은 가지 않지만, 정지 사유를 물은 사람이 답이 온 것을 알 길이 이것뿐이다.
+     * 답은 문의함의 점으로도 보인다.
+     */
     @Test
-    void aSuspendedPersonGetsNoPushButSeesTheUnreadAnswer() throws Exception {
+    void aSuspendedPersonGetsThePushOnceAndSeesTheUnreadAnswer() throws Exception {
         UUID me = user();
         String id = submit(me, "정지 사유가 궁금해요");
         suspend(me);
 
         answer(id);
 
-        awaitStaysFalse(Duration.ofMillis(300), () -> !pushes.deliveriesTo(me).isEmpty());
+        awaitUntil(Duration.ofSeconds(5), () -> !pushes.deliveriesTo(me).isEmpty());
+        awaitStaysFalse(Duration.ofMillis(300), () -> pushes.deliveriesTo(me).size() > 1);
+        assertThat(pushes.deliveriesTo(me)).singleElement().satisfies(delivery -> assertThat(
+                        delivery.notification().data())
+                .isEqualTo(Map.of("type", "inquiry_answered", "inquiryId", id)));
         assertThat(read(me, "/v1/inquiries/unread-count").get("count").asLong()).isEqualTo(1);
     }
 

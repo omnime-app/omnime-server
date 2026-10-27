@@ -18,8 +18,10 @@ import lombok.extern.slf4j.Slf4j;
  * 않는다</b> — 알림 미리보기는 잠금 화면에도 보이고, 답은 문의함에서 읽는다. 누르면 앱이 {@code inquiryId}의 상세를 연다.
  *
  * <p>갈래는 {@link NotificationCategory#MODERATION}(마스터 스위치만 따른다). <b>문의 하나에 한 번</b>이다 — 답하기가 이미 답한 문의를
- * 막고(409), 장부 키({@link NotificationKey#inquiryAnswered})가 문의 하나라 두 번째 안전망이 된다. 커밋된 뒤에 보낸다. 정지된 계정에는
- * 가지 않는다 — 발송의 공통 판정이다({@code AccountActiveUserChecker}).
+ * 막고(409), 장부 키({@link NotificationKey#inquiryAnswered})가 문의 하나라 두 번째 안전망이 된다. 커밋된 뒤에 보낸다.
+ *
+ * <p><b>정지된 계정에도 간다</b>(기획 2026-10-28) — 다른 알림은 정지된 사람에게 가지 않지만, 정지 사유를 물은 사람이 답이 온 것을 알
+ * 길이 이것뿐이다. 그래서 이 알림만 {@link SendPushNotification#sendEvenIfSuspended}로 보낸다. 없는 계정·탈퇴한 계정에는 가지 않는다.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -37,7 +39,8 @@ final class InquiryAnsweredPushes implements InquiryAnswerNotices {
                 TITLE, new QuotedTitle(title).quoted(), Map.of("type", TYPE, "inquiryId", inquiryId.toString()));
         afterCommit.run(() -> {
             try {
-                push.send(userId, NotificationCategory.MODERATION, NotificationKey.inquiryAnswered(inquiryId), notice);
+                push.sendEvenIfSuspended(
+                        userId, NotificationCategory.MODERATION, NotificationKey.inquiryAnswered(inquiryId), notice);
             } catch (RuntimeException failed) {
                 log.warn("inquiry answered push failed: inquiry={}: {}", inquiryId, failed.toString());
             }

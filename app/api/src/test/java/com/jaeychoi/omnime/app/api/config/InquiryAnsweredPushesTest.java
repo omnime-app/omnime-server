@@ -23,7 +23,10 @@ import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 
-/** 문의 답변 알림 — 문구와 탭 정보, 커밋 뒤에만, 문의 하나에 한 번, 마스터 스위치를 끈 사람에게는 보내지 않는다. */
+/**
+ * 문의 답변 알림 — 문구와 탭 정보, 커밋 뒤에만, 문의 하나에 한 번, 마스터 스위치를 끈 사람에게는 보내지 않는다. 정지된 사람에게는 가고 탈퇴한
+ * 사람에게는 가지 않는다.
+ */
 class InquiryAnsweredPushesTest {
 
     private static final Instant NOW = Instant.parse("2026-10-28T09:00:00Z");
@@ -88,6 +91,27 @@ class InquiryAnsweredPushesTest {
 
         pushes.answered(asker, inquiryId, "동기화가 멈춰요");
         pushes.answered(gone, UUID.randomUUID(), "탈퇴 전 문의");
+        commit.commit();
+
+        assertThat(sent).isEmpty();
+    }
+
+    /** 정지 사유를 물은 사람이 답이 온 것을 알 길이 이 알림뿐이라 정지된 계정에도 간다(기획 2026-10-28). */
+    @Test
+    void reachesASuspendedAsker() {
+        active.suspend(asker);
+
+        pushes.answered(asker, inquiryId, "정지 사유가 궁금해요");
+        commit.commit();
+
+        assertThat(sent).extracting(Sent::user).containsExactly(asker);
+    }
+
+    @Test
+    void skipsAWithdrawnAsker() {
+        active.withdraw(asker);
+
+        pushes.answered(asker, inquiryId, "탈퇴 전 문의");
         commit.commit();
 
         assertThat(sent).isEmpty();
