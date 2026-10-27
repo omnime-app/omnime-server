@@ -265,7 +265,11 @@ import com.jaeychoi.omnime.domain.holiday.HolidayRuleRepository;
 import com.jaeychoi.omnime.domain.holiday.HolidayYearCoverageRepository;
 import com.jaeychoi.omnime.domain.holiday.ListHolidays;
 import com.jaeychoi.omnime.domain.holiday.SyncHolidays;
+import com.jaeychoi.omnime.domain.inquiry.CountUnreadInquiryAnswers;
+import com.jaeychoi.omnime.domain.inquiry.GetMyInquiry;
+import com.jaeychoi.omnime.domain.inquiry.InquiryInbox;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
+import com.jaeychoi.omnime.domain.inquiry.ListMyInquiries;
 import com.jaeychoi.omnime.domain.inquiry.SubmitInquiry;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationStateGenerator;
@@ -1832,6 +1836,22 @@ public class DomainConfig {
     @Bean
     SubmitInquiry submitInquiry(InquiryRepository inquiries) {
         return new SubmitInquiry(inquiries);
+    }
+
+    @Bean
+    ListMyInquiries listMyInquiries(InquiryInbox inquiryInbox) {
+        return new ListMyInquiries(inquiryInbox);
+    }
+
+    /** 답이 온 문의를 열면 읽은 것으로 적는다. 그 시각의 출처가 여기다. */
+    @Bean
+    GetMyInquiry getMyInquiry(InquiryInbox inquiryInbox) {
+        return new GetMyInquiry(inquiryInbox, Clock.systemUTC());
+    }
+
+    @Bean
+    CountUnreadInquiryAnswers countUnreadInquiryAnswers(InquiryInbox inquiryInbox) {
+        return new CountUnreadInquiryAnswers(inquiryInbox);
     }
 
     /** 메모 한 장의 글자 수는 쓴 사람의 요금제로 잰다. 쓰기와 고치기가 같은 값을 본다. */

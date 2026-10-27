@@ -70,6 +70,7 @@ import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.category.InvalidChallengeRecurrenceException;
 import com.jaeychoi.omnime.domain.category.RecurrenceRequiredException;
 import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
+import com.jaeychoi.omnime.domain.inquiry.InquiryNotFoundException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.InvalidSyncedSchedulePairPageException;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.TooManyImportedSchedulesException;
@@ -655,6 +656,12 @@ public class ApiExceptionHandler {
     /** 다른 사용자의 메모를 가리킨 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
     @ExceptionHandler(MemoNotFoundException.class)
     ResponseEntity<ErrorResponse> handleMemoNotFound(MemoNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /** 내 문의가 아니거나 없다. 남의 문의가 있는지는 알려 주지 않는다. */
+    @ExceptionHandler(InquiryNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleInquiryNotFound(InquiryNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
