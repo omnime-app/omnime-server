@@ -54,6 +54,9 @@ public final class ProposeShareStopTool implements AgentTool, ActionHandler {
         if (owned.ofTeam()) {
             return ToolOutput.note("not_proposed", ShareDesk.TEAM_SCHEDULE);
         }
+        if (!owned.isShared()) {
+            return ToolOutput.note("not_proposed", "NOT_SHARING");
+        }
         ObjectNode payload =
                 json.createObjectNode().put("schedule", owned.scheduleId().toString());
         payload.putObject("shown")

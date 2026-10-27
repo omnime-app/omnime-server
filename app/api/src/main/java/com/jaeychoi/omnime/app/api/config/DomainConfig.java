@@ -2274,9 +2274,15 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             CompleteScheduleOccurrence completeScheduleOccurrence,
             UncompleteScheduleOccurrence uncompleteScheduleOccurrence,
-            TogetherChallenges together) {
+            TogetherChallenges together,
+            ScheduleCompletions completions) {
         return new CheckOccurrence(
-                schedules, occurrenceOverrides, completeScheduleOccurrence, uncompleteScheduleOccurrence, together);
+                schedules,
+                occurrenceOverrides,
+                completeScheduleOccurrence,
+                uncompleteScheduleOccurrence,
+                together,
+                completions);
     }
 
     @Bean
@@ -4464,6 +4470,8 @@ public class DomainConfig {
     @Bean
     ProposeTimePollTool proposeTimePollTool(
             AvailableTeams availableTeams,
+            TeamDirectory teamDirectory,
+            ListTeamTimePolls listTeamTimePolls,
             TeamDesk agentTeamDesk,
             AskedTeamMembers askedTeamMembers,
             CreateTimePoll createTimePoll,
@@ -4472,6 +4480,8 @@ public class DomainConfig {
             ObjectMapper objectMapper) {
         return new ProposeTimePollTool(
                 availableTeams,
+                teamDirectory,
+                listTeamTimePolls,
                 agentTeamDesk,
                 askedTeamMembers,
                 createTimePoll,
@@ -4636,7 +4646,8 @@ public class DomainConfig {
                 remindTimePoll,
                 decideTimePoll,
                 cancelTimePoll,
-                objectMapper);
+                objectMapper,
+                Clock.systemUTC());
     }
 
     @Bean

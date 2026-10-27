@@ -33,6 +33,8 @@ public final class ShareDesk {
     static final String NOT_OWNER = "NOT_SCHEDULE_OWNER";
     /** 모임 일정은 공유하지 않는다 — 사람은 모임의 요청·신청으로 들어온다. */
     static final String TEAM_SCHEDULE = "TEAM_SCHEDULE_NOT_SHAREABLE";
+    /** 요금제가 그 자리(보기만·체크만·편집)를 내어 주지 않는다 — 앱은 402 {@code SHARE_OPTION_LIMIT}이다. */
+    static final String ROLE_NOT_IN_PLAN = "SHARE_ROLE_NOT_IN_PLAN";
 
     private final GetScheduleSharing getScheduleSharing;
     private final ViewSchedule viewSchedule;
@@ -47,6 +49,17 @@ public final class ShareDesk {
     record Owned(UUID scheduleId, String title, ScheduleSharing sharing, Map<UUID, String> others) {
         boolean ofTeam() {
             return sharing.access().teamPlace().isPresent();
+        }
+
+        /** 요금제가 이 자리를 내어 주는가 — 앱의 공유 화면이 그리는 목록과 같다({@code SharingAllowance#requireRole}). */
+        boolean allows(ScheduleRole role) {
+            return sharing.allowance() != null
+                    && sharing.allowance().shareRoles().contains(role);
+        }
+
+        /** 함께하는 사람이나 켜진 링크가 있다(공유 중). 차단 사이인 사람도 센다 — 멈추기는 그 사람도 뺀다. */
+        boolean isShared() {
+            return sharing.people().size() > 1 || !sharing.links().isEmpty();
         }
     }
 

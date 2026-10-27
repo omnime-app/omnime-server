@@ -19,11 +19,13 @@ import com.jaeychoi.omnime.domain.team.InvalidTeamException;
 import com.jaeychoi.omnime.domain.team.TeamDraft;
 import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
 import com.jaeychoi.omnime.domain.team.manage.CreatedTeam;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 만들기 카드. 이름·설명·색만 받고 나머지는 앱의 기본값(비공개·모임장이 받으면·끝나는 날 없음)이다. 모임 수 한도는 누를 때 본다.
+ * 모임 만들기 카드. 이름·설명·색만 받고 나머지는 앱의 기본값(비공개·모임장이 받으면·끝나는 날 없음)이다. 모임 수 한도는 카드를 내밀기
+ * 전에 {@link CreateTeam#requireRoom}과 같은 셈으로 보고({@code TEAM_LIMIT}), 누를 때 다시 본다.
  * 이름·설명은 남에게 보이는 글이라 앱의 만들기 화면처럼 금칙어를 본다 — 남길 때 한 번, 누를 때 다시.
  */
 @RequiredArgsConstructor
@@ -69,6 +71,11 @@ public final class ProposeCreateTeamTool implements AgentTool, ActionHandler {
         }
         if (!TeamDesk.allowed(words, draft)) {
             return ToolOutput.note("not_proposed", TeamDesk.NOT_ALLOWED);
+        }
+        try {
+            createTeam.requireRoom(context.principal().userId());
+        } catch (PlanLimitExceededException full) {
+            return ToolOutput.note("not_proposed", full.limit().name());
         }
         ObjectNode payload = json.createObjectNode();
         payload.put("name", draft.name());

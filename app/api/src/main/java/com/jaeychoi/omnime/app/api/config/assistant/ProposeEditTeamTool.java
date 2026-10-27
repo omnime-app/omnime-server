@@ -66,6 +66,9 @@ public final class ProposeEditTeamTool implements AgentTool, ActionHandler {
             return ToolOutput.note("not_proposed", TeamDesk.NOT_OWNER);
         }
         Team team = owned.get();
+        if (!team.isActive()) {
+            return ToolOutput.note("not_proposed", TeamDesk.NOT_ACTIVE);
+        }
         TeamDraft draft;
         try {
             draft = new TeamDraft(

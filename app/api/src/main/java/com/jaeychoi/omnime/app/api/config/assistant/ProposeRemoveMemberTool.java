@@ -61,6 +61,9 @@ public final class ProposeRemoveMemberTool implements AgentTool, ActionHandler {
             return ToolOutput.note("not_proposed", TeamDesk.NOT_OWNER);
         }
         Team team = owned.get();
+        if (team.isPendingDelete()) {
+            return ToolOutput.note("not_proposed", TeamDesk.DELETED);
+        }
         Map<UUID, String> others = new LinkedHashMap<>();
         members.of(context.principal().userId(), team.id())
                 .forEach(member -> others.put(member.userId(), member.nickname()));

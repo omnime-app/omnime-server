@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewedSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.MyPlace;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -67,6 +68,20 @@ public final class ProposeTeamApplyTool implements AgentTool, ActionHandler {
             return ToolOutput.note("not_proposed", "NOT_A_GROUP_SCHEDULE");
         }
         boolean cancel = input.bool("cancel").orElse(false);
+        // 앱과 같은 자리 규칙(ApplyToTeamSchedule) — 신청은 신청할 수 있는 자리에서만, 거두기는 신청해 둔 자리에서만.
+        MyPlace place = viewed.access().teamPlace().get();
+        if (!cancel && place == MyPlace.APPLIED) {
+            return ToolOutput.note("not_proposed", "ALREADY_APPLIED");
+        }
+        if (!cancel && (place == MyPlace.INVITED || place == MyPlace.DECLINED)) {
+            return ToolOutput.note("not_proposed", "INVITED_ANSWER_INSTEAD");
+        }
+        if (!cancel && place != MyPlace.CAN_APPLY) {
+            return ToolOutput.note("not_proposed", "CANNOT_APPLY");
+        }
+        if (cancel && place != MyPlace.APPLIED) {
+            return ToolOutput.note("not_proposed", "NOT_APPLIED");
+        }
         String title =
                 viewed.schedule().title() == null ? "" : viewed.schedule().title();
         ObjectNode payload = json.createObjectNode()

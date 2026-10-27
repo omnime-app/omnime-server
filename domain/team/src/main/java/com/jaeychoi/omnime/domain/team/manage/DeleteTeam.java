@@ -31,6 +31,11 @@ public class DeleteTeam {
     private final TeamEvents events;
     private final Clock clock;
 
+    /** 앞으로 일정이 있어 지울 수 없는가 — AI가 카드를 내밀기 전에 같은 규칙으로 묻는다. 지울 때 잠근 뒤 다시 본다. */
+    public boolean blockedByUpcomingSchedules(UUID teamId) {
+        return !schedules.upcomingOf(teamId).isEmpty();
+    }
+
     /**
      * @return 삭제 대기가 된 모임({@link Team#purgeAt()}에 완전 삭제)
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)

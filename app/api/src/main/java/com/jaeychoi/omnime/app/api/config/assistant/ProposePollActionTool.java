@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -24,6 +25,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollView;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CancelTimePoll;
@@ -59,6 +61,7 @@ public final class ProposePollActionTool implements AgentTool, ActionHandler {
     private final DecideTimePoll decideTimePoll;
     private final CancelTimePoll cancelTimePoll;
     private final ObjectMapper json;
+    private final Clock clock;
 
     @Override
     public ToolSpec spec() {
@@ -83,6 +86,10 @@ public final class ProposePollActionTool implements AgentTool, ActionHandler {
         TimePoll poll = found.get().poll();
         if (!context.principal().userId().equals(poll.createdBy())) {
             return ToolOutput.note("not_proposed", "NOT_POLL_OWNER");
+        }
+        Optional<String> refused = refusalOf(poll, action);
+        if (refused.isPresent()) {
+            return ToolOutput.note("not_proposed", refused.get());
         }
         ObjectNode payload =
                 json.createObjectNode().put("poll", poll.id().toString()).put("action", action);
@@ -120,6 +127,30 @@ public final class ProposePollActionTool implements AgentTool, ActionHandler {
                     default -> title + "을 지워요";
                 };
         return ActionCards.offer(actions.get(), context, KIND, payload, summary);
+    }
+
+    /**
+     * 앱과 같은 상태 규칙(OwnedTimePoll) — 정한 조율은 아무것도, 마감·다시 알리기는 모으는 중일 때만(다시 알리기는 하루 한 번), 정하기는
+     * 마감한 뒤, 지우기는 모으는 중이거나 마감일 때만. 누를 때 잠근 뒤 다시 본다.
+     */
+    private Optional<String> refusalOf(TimePoll poll, String action) {
+        if (poll.status() == TimePollStatus.DECIDED) {
+            return Optional.of("POLL_ALREADY_DECIDED");
+        }
+        boolean live = poll.status() == TimePollStatus.OPEN || poll.status() == TimePollStatus.CLOSED;
+        if (!live) {
+            return Optional.of("POLL_ENDED");
+        }
+        return switch (action) {
+            case "CLOSE" -> poll.isOpen() ? Optional.empty() : Optional.of("POLL_NOT_OPEN");
+            case "REMIND" -> !poll.isOpen()
+                    ? Optional.of("POLL_NOT_OPEN")
+                    : RemindTimePoll.nextAt(poll)
+                            .filter(clock.instant()::isBefore)
+                            .map(next -> "REMINDED_WITHIN_A_DAY");
+            case "DECIDE" -> poll.isOpen() ? Optional.of("POLL_STILL_OPEN") : Optional.empty();
+            default -> Optional.empty();
+        };
     }
 
     @Override

@@ -52,6 +52,13 @@ public final class ProposeDeleteTeamTool implements AgentTool, ActionHandler {
             return ToolOutput.note("not_proposed", TeamDesk.NOT_OWNER);
         }
         Team team = owned.get();
+        if (team.isPendingDelete()) {
+            return ToolOutput.note("not_proposed", TeamDesk.DELETED);
+        }
+        // 앞으로 일정이 있으면 앱도 지우지 못한다(409) — 일정을 먼저 정리해야 한다.
+        if (deleteTeam.blockedByUpcomingSchedules(team.id())) {
+            return ToolOutput.note("not_proposed", "GROUP_HAS_UPCOMING_SCHEDULES");
+        }
         ObjectNode payload = json.createObjectNode().put("team", team.id().toString());
         payload.putObject("shown").put("teamId", team.id().toString()).put("teamName", TeamDesk.nameOf(team));
         return desk.offer(context, KIND, payload, "‘" + TeamDesk.nameOf(team) + "’ 모임을 지워요");

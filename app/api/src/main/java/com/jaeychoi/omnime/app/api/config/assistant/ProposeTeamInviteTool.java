@@ -61,6 +61,10 @@ public final class ProposeTeamInviteTool implements AgentTool, ActionHandler {
         if (owned.isEmpty()) {
             return ToolOutput.note("not_proposed", TeamDesk.NOT_OWNER);
         }
+        // 끝났거나 지운 모임의 초대는 쓸 수 없다(새로 만들기는 앱도 410).
+        if (!owned.get().isActive()) {
+            return ToolOutput.note("not_proposed", TeamDesk.NOT_ACTIVE);
+        }
         boolean renew = input.bool("renew").orElse(false);
         String name = TeamDesk.nameOf(owned.get());
         ObjectNode payload =

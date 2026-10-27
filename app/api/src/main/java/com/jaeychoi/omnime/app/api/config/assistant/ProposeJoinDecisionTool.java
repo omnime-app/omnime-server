@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.team.join.AcceptJoinRequest;
 import com.jaeychoi.omnime.domain.team.join.DeclineJoinRequest;
 import com.jaeychoi.omnime.domain.team.join.ListJoinRequests;
 import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
+import com.jaeychoi.omnime.domain.team.view.TeamDetail;
 
 import lombok.RequiredArgsConstructor;
 
@@ -65,11 +66,19 @@ public final class ProposeJoinDecisionTool implements AgentTool, ActionHandler {
         if (!decision.equals("ACCEPT") && !decision.equals("DECLINE")) {
             throw ToolRejectedException.invalidInput("decision must be ACCEPT or DECLINE");
         }
-        Optional<Team> owned = desk.owned(context, input.ref("team"));
+        Optional<TeamDetail> owned = desk.ownedDetail(context, input.ref("team"));
         if (owned.isEmpty()) {
             return ToolOutput.note("not_proposed", TeamDesk.NOT_OWNER);
         }
-        Team team = owned.get();
+        Team team = owned.get().team();
+        boolean accepting = decision.equals("ACCEPT");
+        // 받기는 앱과 같은 규칙(AcceptJoinRequest) — 진행 중인 모임, 모임장의 요금제로 잰 자리가 남아 있어야 한다. 거절은 언제나 된다.
+        if (accepting && !team.isActive()) {
+            return ToolOutput.note("not_proposed", TeamDesk.NOT_ACTIVE);
+        }
+        if (accepting && owned.get().memberCount() >= owned.get().maxMembers()) {
+            return ToolOutput.note("not_proposed", "GROUP_FULL");
+        }
         List<TeamJoinRequest> requests =
                 listJoinRequests.list(context.principal().userId(), team.id());
         Map<UUID, String> names = people.nicknamesOf(
@@ -94,7 +103,7 @@ public final class ProposeJoinDecisionTool implements AgentTool, ActionHandler {
             return ambiguous.get();
         }
         String person = byRequest.get(request.get());
-        boolean accept = decision.equals("ACCEPT");
+        boolean accept = accepting;
         ObjectNode payload = json.createObjectNode()
                 .put("team", team.id().toString())
                 .put("request", request.get().toString())

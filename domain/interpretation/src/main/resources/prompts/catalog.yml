@@ -29,7 +29,7 @@ prompts:
     text: agent/guide.txt
     values: [today, zone]
   agent-schedule:
-    version: agent-schedule-2026-10-28i
+    version: agent-schedule-2026-10-28j
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
@@ -47,7 +47,7 @@ prompts:
     text: agent/messenger.txt
     values: [today, zone]
   agent-team:
-    version: agent-team-2026-10-28e
+    version: agent-team-2026-10-28f
     schema: 1
     text: agent/team.txt
     values: [today, zone]
