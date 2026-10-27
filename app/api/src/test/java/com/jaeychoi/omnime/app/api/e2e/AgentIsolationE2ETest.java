@@ -871,6 +871,37 @@ class AgentIsolationE2ETest {
     }
 
     @Test
+    @DisplayName("하위 작업 하나만 끝냈다는 말은 그 줄을 체크하는 카드가 된다")
+    void checkingOneSubTaskAloneBecomesACard() throws Exception {
+        UUID todo = createCategory(alice, "E2E할일2", "TODO");
+        String move = createAllDaySchedule(alice, "E2E 이사 준비", todo);
+        HttpHeaders headers = bearer(alice);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        http.exchange(
+                "/v1/schedules/" + move + "/steps",
+                HttpMethod.PUT,
+                new HttpEntity<>("{\"titles\":[\"박스 사기\",\"인터넷 이전 신청\"]}", headers),
+                String.class);
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"박스 사기 끝냈어\"}")))
+                .then(request -> calls(call("search_schedules", "{\"query\":\"이사 준비\",\"period\":\"all\"}")))
+                .then(request -> calls(call(
+                        "propose_steps",
+                        "{\"schedule\":\"" + firstRefIn(request) + "\",\"check\":[\"박스 사기\"],\"confidence\":95}")))
+                .then(request -> AgentModelReply.answer("체크 제안"))
+                .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
+        String job = submit(alice, "이사 준비 박스 사기 끝냈어");
+        runInterpretationJob.run(UUID.fromString(job));
+
+        // 저장한 행이 아니라 앱이 읽는 제안으로 본다 — 행만 남고 다시 읽을 때 편집이 사라진 일이 있었다(10-28).
+        assertThat(model.everythingSent()).doesNotContain("not_proposed");
+        JsonNode cards = json.readTree(
+                get("/v1/interpretation-jobs/" + job + "/proposals", alice).getBody());
+        assertThat(cards).hasSize(1);
+        assertThat(cards.get(0).path("type").asText()).isEqualTo("EDIT_STEPS");
+        assertThat(cards.get(0).toString()).contains("박스 사기");
+    }
+
+    @Test
     @DisplayName("반영된 취소는 \"되돌려 줘\"에 되살리기 카드로 — 누르면 일정이 돌아온다. 반영되지 않은 카드는 되살리기가 없다")
     void anAppliedCancelIsRestoredOnACard() throws Exception {
         createSchedule(alice, "E2E 치과");
@@ -958,6 +989,21 @@ class AgentIsolationE2ETest {
                 owner,
                 "{\"title\":\"" + title + "\",\"startAt\":\"2026-11-04T10:00:00+09:00\","
                         + "\"endAt\":\"2026-11-04T11:00:00+09:00\",\"allDay\":false,\"timezone\":\"Asia/Seoul\","
+                        + "\"categoryId\":\"" + category + "\"}");
+        assertThat(created.getStatusCode().is2xxSuccessful())
+                .as(created.getBody())
+                .isTrue();
+        Matcher matcher = ID.matcher(created.getBody());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    private String createAllDaySchedule(UUID owner, String title, UUID category) {
+        ResponseEntity<String> created = post(
+                "/v1/schedules",
+                owner,
+                "{\"title\":\"" + title + "\",\"startAt\":\"2026-11-07T00:00:00+09:00\","
+                        + "\"endAt\":\"2026-11-08T00:00:00+09:00\",\"allDay\":true,\"timezone\":\"Asia/Seoul\","
                         + "\"categoryId\":\"" + category + "\"}");
         assertThat(created.getStatusCode().is2xxSuccessful())
                 .as(created.getBody())
