@@ -7,8 +7,11 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -93,20 +96,18 @@ class ScheduleSqlFiltersDeletedTest {
     void everyHandWrittenScheduleStatementFiltersDeletedRows() throws IOException {
         List<String> missing = new ArrayList<>();
         Set<Allowed> used = new HashSet<>();
-        for (Path source : mainSources()) {
-            String name = source.getFileName().toString();
-            String code = withoutComments(Files.readString(source));
-            Matcher matcher = TOUCHES_SCHEDULES.matcher(code);
+        for (Source source : sources()) {
+            Matcher matcher = TOUCHES_SCHEDULES.matcher(source.code());
             while (matcher.find()) {
-                String statement = statementAround(code, matcher.start());
-                if (filtersDeleted(statement, matcher.group(1))) {
+                String statement = statementAround(source.code(), matcher.start());
+                if (filtersDeleted(statement)) {
                     continue;
                 }
                 List<Allowed> allowed = ALLOWED.stream()
-                        .filter(entry -> entry.file().equals(name) && statement.contains(entry.snippet()))
+                        .filter(entry -> entry.file().equals(source.name()) && statement.contains(entry.snippet()))
                         .toList();
                 if (allowed.isEmpty()) {
-                    missing.add(name + ": " + firstLine(code, matcher.start()));
+                    missing.add(source.name() + ": " + firstLine(source.code(), matcher.start()));
                 }
                 used.addAll(allowed);
             }
@@ -120,26 +121,21 @@ class ScheduleSqlFiltersDeletedTest {
                 .isEmpty();
     }
 
-    /** 별칭이 있으면 그 별칭의 {@code deleted_at}이, 없으면 별칭 없는 {@code deleted_at}이 문장에 있다. */
-    private static boolean filtersDeleted(String statement, String alias) {
-        if (alias != null && !KEYWORDS.contains(alias.toLowerCase(java.util.Locale.ROOT))) {
-            return Pattern.compile("\\b" + Pattern.quote(alias) + "\\.deleted_at\\b")
-                    .matcher(statement)
-                    .find();
-        }
-        return BARE_DELETED_AT.matcher(statement).find();
-    }
-
-    /** 일정에 딸린 표. 지우기가 지움 표시라 줄이 남는다 — 일정 없이 읽으면 지운 일정이 새어 나간다. */
+    /** 일정에 딸린 표(와 그 엔티티). 지우기가 지움 표시라 줄이 남는다 — 일정 없이 읽으면 지운 일정이 새어 나간다. */
     private static final Pattern READS_CHILD_TABLE = Pattern.compile("(?i)(?<!delete )\\b(?:from|join)\\s+("
             + "schedule_reminders|schedule_members|schedule_member_reminders|schedule_member_checks"
             + "|schedule_member_periods|schedule_member_skips|schedule_share_links|team_schedule_requests"
-            + "|team_schedule_dismissals|team_time_polls|schedule_completions|schedule_steps|schedule_step_checks"
-            + "|schedule_course_stops|schedule_occurrence_overrides|schedule_edit_history|interpretation_targets"
-            + "|interpretation_target_candidates|calendar_event_links|calendar_sync_links)\\b");
+            + "|team_schedule_dismissals|team_time_polls|team_time_poll_[a-z_]+|schedule_completions|schedule_steps"
+            + "|schedule_step_checks|schedule_course_stops|schedule_occurrence_overrides|schedule_edit_history"
+            + "|interpretation_targets|interpretation_target_candidates|calendar_event_links|calendar_sync_links"
+            + "|schedule_match_embeddings|reports|ai_pending_actions"
+            + "|ScheduleReminderEntity|ScheduleCompletionEntity|CourseStopEntity|ScheduleStepEntity"
+            + "|ScheduleStepCheckEntity|ScheduleOccurrenceOverrideEntity|InterpretationTargetEntity"
+            + "|InterpretationTargetCandidateEntity)\\b");
 
-    /** 일정 하나(들)를 가리켜 읽는다 — 부르는 쪽이 지운 일정을 거르는 일정 읽기로 그 id를 얻었다. */
-    private static final Pattern KEYED_BY_SCHEDULE = Pattern.compile("(?i)schedule_id\\s*(=|in)\\s*\\(?\\s*[:?]");
+    /** 일정 하나(들)를 가리켜 읽는다 — 부르는 쪽이 지운 일정을 거르는 일정 읽기로 그 id를 얻었거나, 거르는 일정 질의의 하위 조회다. */
+    private static final Pattern KEYED_BY_SCHEDULE =
+            Pattern.compile("(?i)(schedule_?id\\s*(=|in)\\s*\\(?\\s*[:?]|schedule_?id\\s*=\\s*s\\.id)");
 
     /**
      * 딸린 표를 일정 id 없이 읽는 파일과 그 표, 까닭. 새 파일이 딸린 표를 사람·토큰·전체로 읽으면 일정과 이어 지운 일정을 거르거나
@@ -162,66 +158,135 @@ class ScheduleSqlFiltersDeletedTest {
                     "calendar_event_links",
                     "서버가 읽는 캘린더의 대응표 — 지운 일정을 가리키면 따라가기가 빈 값을 받아 다시 가져오기(되살리기)로 간다"),
             new Allowed("JdbcBlockPairQueries.java", "team_time_polls", "차단 정리: 정하기 전 투표"),
-            new Allowed("JdbcExternalCalendarPairs.java", "schedule_members", "PAIRED(지운 일정을 거른다)에 붙는 하위 조회"),
             new Allowed("JdbcMySharing.java", "schedule_members", "탈퇴·차단 정리는 지운 일정의 공유까지 지운다"),
             new Allowed("JdbcShareLinks.java", "schedule_members", "링크로 들어온 수 — 링크 id로 센다"),
             new Allowed(
                     "JdbcShareLinks.java",
                     "schedule_share_links",
                     "토큰·만든 사람으로 찾은 링크는 받기·미리보기가 일정을 잠그거나 읽어(지운 일정 제외) 없는 링크로 답한다"),
-            new Allowed("JdbcTeamScheduleQueries.java", "schedule_members", "보이는 자리·차단 조건 — 지운 일정을 거르는 질의에 붙는다"),
-            new Allowed("JdbcTeamScheduleQueries.java", "team_schedule_requests", "보이는 자리 조건 — 지운 일정을 거르는 질의에 붙는다"),
-            new Allowed("JdbcTeamScheduleRecords.java", "schedule_members", "TEAM_COLUMNS(지운 일정을 거른다)에 붙는 하위 조회"),
-            new Allowed("JdbcTeamScheduleRecords.java", "team_schedule_requests", "TEAM_COLUMNS에 붙는 하위 조회와 줄 id로 닫기"),
-            new Allowed("JdbcTeamScheduleRecords.java", "schedule_member_skips", "TEAM_COLUMNS(지운 일정을 거른다)에 붙는 하위 조회"),
             new Allowed(
                     "JdbcTimePolls.java",
                     "team_time_polls",
                     "정한 투표만 일정을 가리킨다 — id로 읽는 자리는 NOT_DECIDED_INTO_DELETED가, 목록은 정하기 전 투표만 싣는다"),
-            new Allowed("ScheduleEntity.java", "calendar_event_links", "그 일정 행의 기기 짝(엔티티가 지운 일정을 거른다)"));
+            new Allowed("ScheduleEntity.java", "calendar_event_links", "그 일정 행의 기기 짝(엔티티가 지운 일정을 거른다)"),
+            new Allowed("JdbcBlockPairQueries.java", "team_time_poll_members", "차단 정리: 정하기 전 투표의 사람"),
+            new Allowed(
+                    "JdbcTimePolls.java",
+                    "team_time_poll_members",
+                    "투표의 표 — 정한 투표만 일정을 가리키고, 그 투표는 id로 읽을 때 NOT_DECIDED_INTO_DELETED가 거른다"),
+            new Allowed(
+                    "JdbcTimePolls.java",
+                    "team_time_poll_cells",
+                    "투표의 표 — 정한 투표만 일정을 가리키고, 그 투표는 id로 읽을 때 NOT_DECIDED_INTO_DELETED가 거른다"),
+            new Allowed(
+                    "JdbcTimePolls.java",
+                    "team_time_poll_dates",
+                    "투표의 표 — 정한 투표만 일정을 가리키고, 그 투표는 id로 읽을 때 NOT_DECIDED_INTO_DELETED가 거른다"),
+            new Allowed(
+                    "JdbcTimePolls.java",
+                    "team_time_poll_reminders",
+                    "투표의 표 — 정한 투표만 일정을 가리키고, 그 투표는 id로 읽을 때 NOT_DECIDED_INTO_DELETED가 거른다"),
+            new Allowed("JdbcTeamMetrics.java", "reports", "신고(운영자) — 신고는 증거라 대상 일정을 지웠어도 센다"),
+            new Allowed("JdbcAdminTeamRepository.java", "reports", "신고(운영자) — 신고는 증거라 대상 일정을 지웠어도 센다"),
+            new Allowed("JdbcAdminReportRepository.java", "reports", "신고(운영자) — 신고는 증거라 대상 일정을 지웠어도 센다"),
+            new Allowed("JdbcUserModerationCounts.java", "reports", "신고(운영자) — 신고는 증거라 대상 일정을 지웠어도 센다"),
+            new Allowed("JdbcReports.java", "reports", "사람이 낸 신고 줄(쓰기·중복 확인) — 일정 내용을 싣지 않는다"));
 
     @Test
     void everyChildTableReadIsKeyedByAScheduleOrFiltersDeletedRows() throws IOException {
         List<String> missing = new ArrayList<>();
         Set<Allowed> used = new HashSet<>();
-        for (Path source : mainSources()) {
-            String name = source.getFileName().toString();
-            String code = withoutComments(Files.readString(source));
-            Matcher matcher = READS_CHILD_TABLE.matcher(code);
+        for (Source source : sources()) {
+            Matcher matcher = READS_CHILD_TABLE.matcher(source.code());
             while (matcher.find()) {
-                String statement = statementAround(code, matcher.start());
-                if (KEYED_BY_SCHEDULE.matcher(statement).find() || statement.contains("deleted_at")) {
+                String statement = statementAround(source.code(), matcher.start());
+                if (KEYED_BY_SCHEDULE.matcher(statement).find() || filtersDeleted(statement)) {
                     continue;
                 }
-                String table = matcher.group(1).toLowerCase(java.util.Locale.ROOT);
+                String table = matcher.group(1).toLowerCase(Locale.ROOT);
                 List<Allowed> allowed = CHILD_ALLOWED.stream()
-                        .filter(entry ->
-                                entry.file().equals(name) && entry.snippet().equals(table))
+                        .filter(entry -> entry.file().equals(source.name())
+                                && entry.snippet().toLowerCase(Locale.ROOT).equals(table))
                         .toList();
                 if (allowed.isEmpty()) {
-                    missing.add(name + " (" + table + "): " + firstLine(code, matcher.start()));
+                    missing.add(source.name() + " (" + table + "): " + firstLine(source.code(), matcher.start()));
                 }
                 used.addAll(allowed);
             }
         }
 
         assertThat(missing)
-                .as("딸린 표를 일정 id 없이 읽는데 지운 일정을 거르지 않는다. 일정과 이어 deleted_at을 보거나 CHILD_ALLOWED에 까닭을 적는다")
+                .as("딸린 표를 일정 id 없이 읽는데 지운 일정을 거르지 않는다. 일정과 이어 그 별칭의 deleted_at을 보거나 CHILD_ALLOWED에 까닭을 적는다")
                 .isEmpty();
         assertThat(CHILD_ALLOWED.stream().filter(entry -> !used.contains(entry)).toList())
                 .as("CHILD_ALLOWED에 적었는데 그런 읽기가 더는 없다 — 지운다")
                 .isEmpty();
     }
 
-    private static List<Path> mainSources() throws IOException {
+    /**
+     * 문장 안의 {@code schedules} 자리마다 그 별칭의 {@code deleted_at}이 있다 — 별칭마다 자리 수만큼. 별칭 없는 자리는 별칭 없는
+     * (또는 {@code schedules.}로 적은) {@code deleted_at}을 센다. 한 자리만 걸러도 통과하던 틈(같은 문장의 다른 {@code schedules s2})과
+     * 다른 표의 {@code u.deleted_at}으로 통과하던 틈을 막는다. {@code schedules}가 없는 문장은 거르지 않는 것이다.
+     */
+    private static boolean filtersDeleted(String statement) {
+        Map<String, Integer> places = new HashMap<>();
+        Matcher matcher = TOUCHES_SCHEDULES.matcher(statement);
+        while (matcher.find()) {
+            String alias = matcher.group(1);
+            String key = alias == null || KEYWORDS.contains(alias.toLowerCase(Locale.ROOT)) ? "" : alias;
+            places.merge(key, 1, Integer::sum);
+        }
+        if (places.isEmpty()) {
+            return false;
+        }
+        for (Map.Entry<String, Integer> place : places.entrySet()) {
+            Pattern filter = place.getKey().isEmpty()
+                    ? BARE_DELETED_AT
+                    : Pattern.compile("\\b" + Pattern.quote(place.getKey()) + "\\.deleted_at\\b");
+            if (count(filter, statement) < place.getValue()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int count(Pattern pattern, String text) {
+        Matcher matcher = pattern.matcher(text);
+        int found = 0;
+        while (matcher.find()) {
+            found++;
+        }
+        return found;
+    }
+
+    /** 훑을 글 — 모든 모듈의 {@code src/main/java}와, 마이그레이션 밖의 {@code src/main/resources} SQL 파일. */
+    private static List<Source> sources() throws IOException {
         Path root = repositoryRoot();
+        List<Path> paths;
         try (Stream<Path> files = Files.walk(root)) {
-            return files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> path.toString().contains("/src/main/java/"))
-                    .filter(path -> !path.toString().contains("/build/"))
+            paths = files.filter(path -> !path.toString().contains("/build/"))
+                    .filter(path -> (path.toString().endsWith(".java")
+                                    && path.toString().contains("/src/main/java/"))
+                            || (path.toString().endsWith(".sql")
+                                    && path.toString().contains("/src/main/resources/")
+                                    && !path.toString().contains("/db/migration/")))
                     .toList();
         }
+        List<Source> sources = new ArrayList<>();
+        for (Path path : paths) {
+            sources.add(new Source(path.getFileName().toString(), normalized(Files.readString(path))));
+        }
+        return sources;
     }
+
+    /** 주석을 지우고, 이어 붙인 글자({@code "FROM " + "schedules"})를 한 덩어리로 잇는다. */
+    private static String normalized(String code) {
+        return CONCATENATION.matcher(withoutComments(code)).replaceAll("");
+    }
+
+    private static final Pattern CONCATENATION = Pattern.compile("\"\\s*\\+\\s*\"");
+
+    private record Source(String name, String code) {}
 
     private static Path repositoryRoot() {
         Path here = Path.of("").toAbsolutePath();
