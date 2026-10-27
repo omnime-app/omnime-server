@@ -161,4 +161,28 @@ class AnswerTurnTest {
         assertThat(answered.answer()).isPresent();
         assertThat(appendedBy).containsExactly("schedule");
     }
+
+    /** 분석·메신저는 실행마다 따로다 — 같은 날의 앞 분석(다른 일정)이나 다른 방의 묶음이 실리지 않는다. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(
+            value = AgentChannel.class,
+            names = {"ANALYSIS", "MESSENGER"})
+    void runsOutsideTheAppConversationCarryNoEarlierLines(AgentChannel channel) {
+        model.then(AgentModelReply.answer("제안할 만한 게 없어요."));
+
+        turn((principal, key, history, text) -> TurnRouter.Route.to(key, "not-routed"))
+                .answer(
+                        channel == AgentChannel.MESSENGER
+                                ? AgentPrincipal.messenger(user, UUID.randomUUID())
+                                : AgentPrincipal.of(user, channel),
+                        SEOUL,
+                        "schedule",
+                        "ITEM 고객사 미팅",
+                        Optional.empty(),
+                        Optional.empty());
+
+        assertThat(model.requests()).singleElement().satisfies(request -> assertThat(request.messages())
+                .extracting(AgentMessage::text)
+                .doesNotContain("목요일에 뭐 있어?", "치과가 있어요."));
+    }
 }

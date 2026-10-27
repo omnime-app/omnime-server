@@ -37,6 +37,9 @@ public final class OpenConversation {
 
     public Opened open(UUID userId, AgentChannel channel, ZoneId zone) {
         Instant now = clock.instant();
+        if (!channel.continuesConversation()) {
+            return new Opened(store.start(userId, channel, now), List.of());
+        }
         AgentConversation conversation = store.latest(userId, channel)
                 .filter(latest -> continues(latest, now, zone))
                 .orElseGet(() -> store.start(userId, channel, now));
