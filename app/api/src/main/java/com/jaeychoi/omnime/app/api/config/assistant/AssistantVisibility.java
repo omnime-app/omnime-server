@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
  *   <li>초대: 그 모임 일정이 지금 보이는 것
  *   <li>제안: 내 제안
  *   <li>확인 카드: 내 카드
+ *   <li>일정 조율: 물어본 사람(앱의 조율 화면과 같은 검사)
  *   <li>보관함: 내 요청
  *   <li>메모: 내 메모(앱의 메모 보기와 같은 {@link GetMemo})
  * </ul>
@@ -42,7 +43,8 @@ public final class AssistantVisibility {
             ScheduleProposalRepository proposals,
             PendingActionStore actions,
             GetMemo memos,
-            InterpretationJobRepository jobs) {
+            InterpretationJobRepository jobs,
+            PollDesk polls) {
         EntityVisibility schedule = (principal, kind, id) -> scheduleVisible(viewSchedule, principal, id);
         return EntityVisibility.byKind(Map.<EntityKind, EntityVisibility>of(
                 AssistantKinds.SCHEDULE,
@@ -60,7 +62,9 @@ public final class AssistantVisibility {
                 (principal, kind, id) -> memoVisible(memos, principal, id),
                 AssistantKinds.HELD,
                 (principal, kind, id) ->
-                        jobs.findByIdAndUserId(id, principal.userId()).isPresent()));
+                        jobs.findByIdAndUserId(id, principal.userId()).isPresent(),
+                AssistantKinds.POLL,
+                (principal, kind, id) -> polls.visibleTo(principal.userId(), id)));
     }
 
     private static boolean scheduleVisible(ViewSchedule viewSchedule, AgentPrincipal principal, UUID scheduleId) {

@@ -12,6 +12,8 @@ public final class AssistantKinds {
     public static final EntityKind MEMO = new EntityKind("memo", "m");
     /** 보관함에 붙잡아 둔 내 요청. 보기만 한다. */
     public static final EntityKind HELD = new EntityKind("held", "h");
+    /** 모임의 일정 조율. 물어본 사람만 본다. */
+    public static final EntityKind POLL = new EntityKind("poll", "v");
     /** 확인 카드(모임 만들기 등). 사람이 누르기 전에는 아무 일도 일어나지 않았다. */
     public static final EntityKind ACTION = new EntityKind("action", "a");
 

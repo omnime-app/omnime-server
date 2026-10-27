@@ -12,7 +12,8 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  * <ul>
  *   <li>안내: 사람의 말을 받는다. 보기 질문은 직접 답하고, 바꾸는 일은 일정 에이전트에게 맡긴다. 말로 답한다
  *   <li>일정: 맡은 일을 찾아보고 제안으로 만든다. 때가 없는 일은 메모로 묻는다. 내 일정의 공유는 카드로 만든다. 안내에게 한 줄로 알린다
- *   <li>모임: 모임 일정·참여 답과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기)를 카드로 만든다. 남에게 닿거나
+ *   <li>모임: 모임 일정·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
+ *       나가기·모임장 넘기기·되살리기)를 카드로 만든다. 남에게 닿거나
  *       되돌리기 어려운 일이라 언제나 사람이 누른다
  * </ul>
  */
@@ -48,7 +49,11 @@ public final class AssistantAgents {
                     "edit_memo",
                     "get_edit_history",
                     "get_usage",
-                    "list_held_requests"),
+                    "list_held_requests",
+                    "list_time_polls",
+                    "get_time_poll",
+                    "list_team_schedules",
+                    "get_team_responses"),
             new AgentLimits(5, 4, 8, 4000),
             true);
 
@@ -72,7 +77,19 @@ public final class AssistantAgents {
                     "propose_team_invite",
                     "propose_join_decision",
                     "propose_remove_member",
-                    "propose_delete_team"),
+                    "propose_delete_team",
+                    "list_time_polls",
+                    "get_time_poll",
+                    "propose_poll_answer",
+                    "propose_poll_action",
+                    "list_team_schedules",
+                    "get_team_responses",
+                    "propose_team_apply",
+                    "propose_application_decision",
+                    "set_team_schedule_hidden",
+                    "propose_leave_team",
+                    "propose_transfer_owner",
+                    "propose_restore_team"),
             new AgentLimits(5, 4, 8, 4000),
             true);
 
@@ -122,6 +139,10 @@ public final class AssistantAgents {
                     "get_edit_history",
                     "get_usage",
                     "list_held_requests",
+                    "list_time_polls",
+                    "get_time_poll",
+                    "list_team_schedules",
+                    "get_team_responses",
                     "ask_schedule",
                     "ask_team"),
             new AgentLimits(6, 4, 10, 4000),

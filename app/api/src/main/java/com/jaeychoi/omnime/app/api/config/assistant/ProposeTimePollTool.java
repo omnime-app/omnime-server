@@ -182,7 +182,7 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
         payload.put("durationDays", days);
         payload.put("timezone", zone.getId());
         payload.put("location", input.text("location").orElse(null));
-        payload.set("myAnswer", mine.isEmpty() ? json.nullNode() : answerJson(mine));
+        payload.set("myAnswer", mine.isEmpty() ? json.nullNode() : answerJson(json, mine));
 
         Optional<String> teamName = desk.nameOf(context, teamId);
         ObjectNode shown = payload.deepCopy();
@@ -247,7 +247,7 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
     /**
      * 말한 덩어리를 칸으로. 시간대 투표는 덩어리 안의 30분 칸 중 후보 날짜·가능한 시간 안에 드는 것, 하루 종일 투표는 후보 날짜 중 말한 날.
      */
-    private static List<TimePollCell> cellsOf(
+    static List<TimePollCell> cellsOf(
             List<String> said,
             TimePollUnit unit,
             List<LocalDate> candidates,
@@ -303,7 +303,7 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
         return over == 0 && at.getSecond() == 0 ? floor : floor.plusMinutes(SLOT_MINUTES);
     }
 
-    private ObjectNode answerJson(List<TimePollCell> cells) {
+    static ObjectNode answerJson(ObjectMapper json, List<TimePollCell> cells) {
         ObjectNode answer = json.createObjectNode().put("none", false);
         ArrayNode slots = answer.putArray("slotStarts");
         ArrayNode days = answer.putArray("days");
@@ -318,7 +318,7 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
     }
 
     /** 앱의 일정 조율 만들기와 같은 모양({@code none}·{@code slotStarts}·{@code days}). 없으면 비어 있다 — 만들기가 400으로 막는다. */
-    private static TimePollReply replyOf(JsonNode answer) {
+    static TimePollReply replyOf(JsonNode answer) {
         if (answer == null || answer.isNull() || !answer.isObject()) {
             return null;
         }
