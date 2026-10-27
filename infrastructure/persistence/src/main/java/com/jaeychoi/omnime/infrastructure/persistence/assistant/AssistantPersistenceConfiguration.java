@@ -1,0 +1,25 @@
+package com.jaeychoi.omnime.infrastructure.persistence.assistant;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
+import com.jaeychoi.omnime.domain.assistant.ref.ConversationRefs;
+
+/** 에이전트 대화와 참조 표를 배선한다. */
+@Configuration
+class AssistantPersistenceConfiguration {
+
+    @Bean
+    ConversationStore conversationStore(
+            AiConversationJpaRepository conversations, AiConversationMessageJpaRepository messages, ObjectMapper json) {
+        return new JpaConversationStore(conversations, messages, json);
+    }
+
+    @Bean
+    ConversationRefs conversationRefs(JdbcTemplate jdbc) {
+        return new JdbcConversationRefs(jdbc);
+    }
+}
