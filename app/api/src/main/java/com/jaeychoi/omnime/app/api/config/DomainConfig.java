@@ -1044,20 +1044,26 @@ public class DomainConfig {
             @Value("${interpretation.max-steps}") int maxSteps,
             @Value("${interpretation.max-course-stops}") int maxCourseStops,
             PromptRegistry promptRegistry,
-            ItineraryCourses itineraryCourses) {
+            ItineraryCourses itineraryCourses,
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleMembers scheduleMembers,
+            AvailableTeams availableTeams) {
         return new AgentAnalysis(
                 new ProposalAnalyzedSchedules(
                         viewSchedule,
                         categories,
                         listScheduleSteps,
                         new PlanScheduleStepLimit(plans),
-                        itineraryCourses),
+                        itineraryCourses,
+                        teamScheduleRecords,
+                        scheduleMembers),
                 scheduleInterpretationService,
                 interpretationTimezones,
                 promptRegistry,
                 maxEvents,
                 maxSteps,
-                maxCourseStops);
+                maxCourseStops,
+                availableTeams);
     }
 
     /** 분석 요청을 받는 자리. 일정의 자리·메모 한도·해석 잡을 엮는다. */
