@@ -37,9 +37,7 @@ public record PendingAction(
         /** 확인을 받아 실행하는 중이다. 두 번 누르기를 막는 자리다. */
         RUNNING,
         DONE,
-        DECLINED,
-        /** 실행했지만 규칙에 걸렸다(그사이 모임장이 바뀌었다 등). 다시 실행하지 않는다 — 새로 말하면 새 카드다. */
-        FAILED
+        DECLINED
     }
 
     public PendingAction {

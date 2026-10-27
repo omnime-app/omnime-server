@@ -74,7 +74,7 @@ public final class ProposeTeamInviteTool implements AgentTool, ActionHandler {
     }
 
     @Override
-    public Optional<JsonNode> execute(UUID userId, JsonNode payload) {
+    public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
         UUID teamId = UUID.fromString(payload.path("team").asText());
         OwnedTeamInvite owned = payload.path("renew").asBoolean()
                 ? renewTeamInvite.renew(userId, teamId)

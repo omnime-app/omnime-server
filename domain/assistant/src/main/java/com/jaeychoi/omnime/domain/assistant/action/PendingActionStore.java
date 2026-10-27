@@ -29,6 +29,6 @@ public interface PendingActionStore {
     boolean move(
             UUID userId, UUID actionId, PendingAction.Status from, PendingAction.Status to, Instant since, Instant at);
 
-    /** 실행을 마친 일의 끝 상태와 돌려줄 것. {@code RUNNING}인 것만 바꾼다. */
+    /** 실행을 마친 일의 다음 상태(끝났으면 {@code DONE}, 걸렸으면 다시 {@code PENDING})와 돌려줄 것. {@code RUNNING}인 것만 바꾼다. */
     void finish(UUID userId, UUID actionId, PendingAction.Status status, Optional<JsonNode> result, Instant at);
 }

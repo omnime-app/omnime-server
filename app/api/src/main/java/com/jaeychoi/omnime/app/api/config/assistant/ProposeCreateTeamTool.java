@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.team.InvalidTeamException;
 import com.jaeychoi.omnime.domain.team.TeamDraft;
 import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
@@ -23,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 모임 만들기 카드. 이름·설명·색만 받고 나머지는 앱의 기본값(비공개·모임장이 받으면·끝나는 날 없음)이다. 모임 수 한도는 누를 때 본다.
+ * 이름·설명은 남에게 보이는 글이라 앱의 만들기 화면처럼 금칙어를 본다 — 남길 때 한 번, 누를 때 다시.
  */
 @RequiredArgsConstructor
 public final class ProposeCreateTeamTool implements AgentTool, ActionHandler {
@@ -40,6 +42,7 @@ public final class ProposeCreateTeamTool implements AgentTool, ActionHandler {
             "모임 만들기 준비 중");
 
     private final TeamDesk desk;
+    private final ContentFilter words;
     private final CreateTeam createTeam;
     private final ObjectMapper json;
 
@@ -59,6 +62,9 @@ public final class ProposeCreateTeamTool implements AgentTool, ActionHandler {
         } catch (InvalidTeamException wrong) {
             return ToolOutput.note("not_proposed", wrong.reason().name());
         }
+        if (!TeamDesk.allowed(words, draft)) {
+            return ToolOutput.note("not_proposed", TeamDesk.NOT_ALLOWED);
+        }
         ObjectNode payload = json.createObjectNode();
         payload.put("name", draft.name());
         payload.put("description", draft.description());
@@ -73,7 +79,7 @@ public final class ProposeCreateTeamTool implements AgentTool, ActionHandler {
     }
 
     @Override
-    public Optional<JsonNode> execute(UUID userId, JsonNode payload) {
+    public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
         CreatedTeam created = createTeam.create(
                 userId,
                 draftOf(

@@ -38,7 +38,7 @@ class PendingActionsTest {
         }
 
         @Override
-        public Optional<JsonNode> execute(UUID userId, JsonNode payload) {
+        public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
             if (refusal != null) {
                 throw refusal;
             }
@@ -78,12 +78,13 @@ class PendingActionsTest {
         UUID me = UUID.randomUUID();
         PendingAction action = offered(me);
 
-        PendingAction done = actions().confirm(me, action.id());
+        PendingAction done = actions().confirm(me, action.id(), json.createObjectNode());
 
         assertThat(done.status()).isEqualTo(PendingAction.Status.DONE);
         assertThat(done.result()).isPresent();
         assertThat(executedAs).containsExactly(me);
-        assertThatThrownBy(() -> actions().confirm(me, action.id())).isInstanceOf(PendingActionDecidedException.class);
+        assertThatThrownBy(() -> actions().confirm(me, action.id(), json.createObjectNode()))
+                .isInstanceOf(PendingActionDecidedException.class);
         assertThat(executedAs).hasSize(1);
     }
 
@@ -91,7 +92,7 @@ class PendingActionsTest {
     void someoneElsesActionIsNotFound() {
         PendingAction action = offered(UUID.randomUUID());
 
-        assertThatThrownBy(() -> actions().confirm(UUID.randomUUID(), action.id()))
+        assertThatThrownBy(() -> actions().confirm(UUID.randomUUID(), action.id(), json.createObjectNode()))
                 .isInstanceOf(PendingActionNotFoundException.class);
         assertThat(executedAs).isEmpty();
     }
@@ -102,18 +103,25 @@ class PendingActionsTest {
         PendingAction action = offered(me);
         now = NOW.plus(Duration.ofHours(25));
 
-        assertThatThrownBy(() -> actions().confirm(me, action.id())).isInstanceOf(PendingActionNotFoundException.class);
+        assertThatThrownBy(() -> actions().confirm(me, action.id(), json.createObjectNode()))
+                .isInstanceOf(PendingActionNotFoundException.class);
         assertThat(actions().pending(me)).isEmpty();
     }
 
     @Test
-    void aRefusedActionIsClosedAsFailedAndTheRefusalPassesThrough() {
+    void aRefusedActionWaitsAgainAndTheRefusalPassesThrough() {
         UUID me = UUID.randomUUID();
         PendingAction action = offered(me);
-        refusal = new IllegalStateException("not the owner any more");
+        refusal = new IllegalStateException("my answer is missing");
 
-        assertThatThrownBy(() -> actions().confirm(me, action.id())).isSameAs(refusal);
-        assertThat(store.find(me, action.id()).orElseThrow().status()).isEqualTo(PendingAction.Status.FAILED);
+        assertThatThrownBy(() -> actions().confirm(me, action.id(), json.createObjectNode()))
+                .isSameAs(refusal);
+        assertThat(store.find(me, action.id()).orElseThrow().status()).isEqualTo(PendingAction.Status.PENDING);
+
+        refusal = null;
+        assertThat(actions().confirm(me, action.id(), json.createObjectNode()).status())
+                .isEqualTo(PendingAction.Status.DONE);
+        assertThat(executedAs).containsExactly(me);
     }
 
     @Test
@@ -123,7 +131,8 @@ class PendingActionsTest {
 
         actions().decline(me, action.id());
 
-        assertThatThrownBy(() -> actions().confirm(me, action.id())).isInstanceOf(PendingActionDecidedException.class);
+        assertThatThrownBy(() -> actions().confirm(me, action.id(), json.createObjectNode()))
+                .isInstanceOf(PendingActionDecidedException.class);
         assertThat(executedAs).isEmpty();
         assertThat(actions().pending(me)).isEmpty();
     }

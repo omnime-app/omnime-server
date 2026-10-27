@@ -10,10 +10,12 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.jaeychoi.omnime.app.api.controller.spec.AiActionApiSpec;
 import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
@@ -38,8 +40,14 @@ public class AiActionController implements AiActionApiSpec {
 
     @Override
     @PostMapping("/{id}/confirm")
-    public AiActionResponse confirm(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        PendingAction done = pendingActions.confirm(AuthenticatedUserId.of(accessToken), id);
+    public AiActionResponse confirm(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @RequestBody(required = false) JsonNode input) {
+        PendingAction done = pendingActions.confirm(
+                AuthenticatedUserId.of(accessToken),
+                id,
+                input == null || !input.isObject() ? JsonNodeFactory.instance.objectNode() : input);
         return AiActionResponse.from(done, pendingActions.expiresAt(done));
     }
 
@@ -54,10 +62,10 @@ public class AiActionController implements AiActionApiSpec {
      * 확인 카드 하나.
      *
      * @param kind 무슨 일인지({@code create_team}·{@code edit_team}·{@code team_invite}·{@code join_request}·
-     *     {@code remove_member}·{@code delete_team})
+     *     {@code remove_member}·{@code delete_team}·{@code time_poll})
      * @param summary 카드에 보일 한 줄. 서버가 짓는다
      * @param details 카드가 보여 줄 값(모임 이름·색, 내보낼 사람 이름 등). 종류마다 다르다
-     * @param status {@code PENDING}·{@code RUNNING}·{@code DONE}·{@code DECLINED}·{@code FAILED}
+     * @param status {@code PENDING}·{@code RUNNING}·{@code DONE}·{@code DECLINED}
      * @param expiresAt 이때가 지나면 확인할 수 없다. 기다리는 카드는 이때 접는다
      * @param result 실행한 뒤 돌려준 것(새 모임 id, 초대 주소 등). 실행 전이면 비어 있다
      */

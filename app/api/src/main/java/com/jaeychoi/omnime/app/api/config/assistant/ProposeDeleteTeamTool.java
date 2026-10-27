@@ -58,7 +58,7 @@ public final class ProposeDeleteTeamTool implements AgentTool, ActionHandler {
     }
 
     @Override
-    public Optional<JsonNode> execute(UUID userId, JsonNode payload) {
+    public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
         deleteTeam.delete(userId, UUID.fromString(payload.path("team").asText()));
         return Optional.empty();
     }

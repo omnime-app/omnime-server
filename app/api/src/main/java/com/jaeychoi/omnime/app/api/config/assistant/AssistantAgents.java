@@ -47,6 +47,7 @@ public final class AssistantAgents {
                     "list_join_requests",
                     "propose_team_event",
                     "propose_invite_answer",
+                    "propose_time_poll",
                     "propose_create_team",
                     "propose_edit_team",
                     "propose_team_invite",

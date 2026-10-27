@@ -98,7 +98,7 @@ public final class ProposeJoinDecisionTool implements AgentTool, ActionHandler {
     }
 
     @Override
-    public Optional<JsonNode> execute(UUID userId, JsonNode payload) {
+    public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
         UUID teamId = UUID.fromString(payload.path("team").asText());
         UUID requestId = UUID.fromString(payload.path("request").asText());
         if (payload.path("accept").asBoolean()) {

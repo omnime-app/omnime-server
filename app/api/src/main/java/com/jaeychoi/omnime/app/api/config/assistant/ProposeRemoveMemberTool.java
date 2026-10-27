@@ -79,7 +79,7 @@ public final class ProposeRemoveMemberTool implements AgentTool, ActionHandler {
     }
 
     @Override
-    public Optional<JsonNode> execute(UUID userId, JsonNode payload) {
+    public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
         kickTeamMember.kick(
                 userId,
                 UUID.fromString(payload.path("team").asText()),

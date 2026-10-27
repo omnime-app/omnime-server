@@ -194,6 +194,79 @@ class AgentIsolationE2ETest {
         }
     }
 
+    @Test
+    @DisplayName("일정 조율 카드 — 말한 내 시간만 칸으로 채우고, 없으면 칠해서 보내야 하며, 걸려도 카드는 남는다")
+    void aTimePollCardTakesMyTimesFromWordsOrFromTheCard() throws Exception {
+        UUID team = createTeam(alice, "E2E조율");
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
+                team,
+                bob);
+        java.time.LocalDate day =
+                java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(3);
+        try {
+            model.then(request -> calls(call("ask_team", "{\"task\":\"저녁 언제 되는지 물어봐\"}")))
+                    .then(request -> calls(call("list_teams", "{}")))
+                    .then(request -> calls(call(
+                            "propose_time_poll",
+                            "{\"team\":\"t1\",\"title\":\"저녁 모임\",\"window_start\":\"18:00\",\"window_end\":\"22:00\","
+                                    + "\"my_times\":[\"" + day + "T19:00/21:00\"]}")))
+                    .then(request -> AgentModelReply.answer("조율 카드를 남김"))
+                    .then(request -> AgentModelReply.answer("아래 카드에서 확인하고 보내 주세요."));
+            runInterpretationJob.run(UUID.fromString(submit(alice, "E2E조율에 저녁 언제 되는지 물어봐, 나는 " + day + " 7시부터 9시 돼")));
+
+            JsonNode withMine =
+                    json.readTree(get("/v1/ai-actions", alice).getBody()).get(0);
+            assertThat(withMine.path("kind").asText()).isEqualTo("time_poll");
+            assertThat(withMine.path("details").path("needsMyAnswer").asBoolean())
+                    .isFalse();
+            assertThat(withMine.path("details").path("myAnswer").path("slotStarts"))
+                    .hasSize(4);
+            assertThat(withMine.path("details").path("rangeStart").asText())
+                    .as("날짜를 말하지 않으면 내일부터 7일")
+                    .isEqualTo(day.minusDays(2).toString());
+            assertThat(post("/v1/ai-actions/" + withMine.path("id").asText() + "/decline", alice, "")
+                            .getStatusCode())
+                    .isEqualTo(HttpStatus.NO_CONTENT);
+
+            model.reset();
+            model.then(request -> calls(call("ask_team", "{\"task\":\"저녁 언제 되는지 물어봐\"}")))
+                    .then(request -> calls(call("list_teams", "{}")))
+                    .then(
+                            request -> calls(
+                                    call(
+                                            "propose_time_poll",
+                                            "{\"team\":\"t1\",\"title\":\"저녁 모임\",\"window_start\":\"18:00\",\"window_end\":\"22:00\"}")))
+                    .then(request -> AgentModelReply.answer("조율 카드를 남김"))
+                    .then(request -> AgentModelReply.answer("아래 카드에서 내 시간을 고르고 보내 주세요."));
+            runInterpretationJob.run(UUID.fromString(submit(alice, "E2E조율에 저녁 언제 되는지 물어봐")));
+
+            JsonNode card =
+                    json.readTree(get("/v1/ai-actions", alice).getBody()).get(0);
+            assertThat(card.path("details").path("needsMyAnswer").asBoolean()).isTrue();
+            String confirm = "/v1/ai-actions/" + card.path("id").asText() + "/confirm";
+            ResponseEntity<String> refused = post(confirm, alice, "");
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(refused.getBody()).contains("TIME_POLL_CREATOR_ANSWER_REQUIRED");
+            assertThat(json.readTree(get("/v1/ai-actions", alice).getBody()))
+                    .as("걸려도 카드는 다시 기다린다")
+                    .hasSize(1);
+
+            String slot = day.atTime(19, 0)
+                    .atZone(java.time.ZoneId.of("Asia/Seoul"))
+                    .toOffsetDateTime()
+                    .toString();
+            ResponseEntity<String> sent =
+                    post(confirm, alice, "{\"myAnswer\":{\"none\":false,\"slotStarts\":[\"" + slot + "\"]}}");
+            assertThat(sent.getStatusCode()).as(sent.getBody()).isEqualTo(HttpStatus.OK);
+            assertThat(jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM team_time_polls WHERE team_id = ?", Integer.class, team))
+                    .isEqualTo(1);
+        } finally {
+            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        }
+    }
+
     private UUID createTeam(UUID owner, String name) {
         ResponseEntity<String> created = post("/v1/teams", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\"}");
         assertThat(created.getStatusCode().is2xxSuccessful())

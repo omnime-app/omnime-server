@@ -13,7 +13,9 @@ import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
+import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.team.Team;
+import com.jaeychoi.omnime.domain.team.TeamDraft;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
@@ -31,6 +33,8 @@ import lombok.RequiredArgsConstructor;
 public final class TeamDesk {
     /** 모델에게 돌려주는 까닭. 모임장이 아니면 할 수 없는 일이다. */
     static final String NOT_OWNER = "NOT_GROUP_OWNER";
+    /** 남에게 보이는 글(이름·설명·제목)에 금칙어가 있다. */
+    static final String NOT_ALLOWED = "CONTENT_NOT_ALLOWED";
 
     private final GetTeam getTeam;
     private final Supplier<PendingActions> actions;
@@ -40,6 +44,11 @@ public final class TeamDesk {
         return detail(context.principal().userId(), teamId)
                 .filter(detail -> detail.myRole() == TeamRole.OWNER)
                 .map(TeamDetail::team);
+    }
+
+    /** 보이는 모임의 이름(카드에 쓴다). */
+    Optional<String> nameOf(ToolContext context, UUID teamId) {
+        return detail(context.principal().userId(), teamId).map(detail -> nameOf(detail.team()));
     }
 
     private Optional<TeamDetail> detail(UUID userId, UUID teamId) {
@@ -58,6 +67,17 @@ public final class TeamDesk {
         fields.put("kind", kind);
         fields.put("waiting_for", "the user to confirm on the card");
         return ToolOutput.of(List.of(new ToolEntity(AssistantKinds.ACTION, action.id(), fields)));
+    }
+
+    /** 앱의 만들기·고치기 화면이 HTTP 경계에서 보는 금칙어 — 카드는 그 화면을 거치지 않으니 여기서 본다. */
+    static boolean allowed(ContentFilter words, TeamDraft draft) {
+        return words.allows(draft.name()) && (draft.description() == null || words.allows(draft.description()));
+    }
+
+    /** @throws com.jaeychoi.omnime.domain.moderation.word.ContentNotAllowedException 금칙어가 있다(앱과 같은 422) */
+    static void requireAllowed(ContentFilter words, TeamDraft draft) {
+        words.requireAllowed("name", draft.name());
+        words.requireAllowed("description", draft.description());
     }
 
     static String nameOf(Team team) {

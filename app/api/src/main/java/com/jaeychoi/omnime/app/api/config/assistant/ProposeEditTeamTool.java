@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.team.EndPolicy;
 import com.jaeychoi.omnime.domain.team.InvalidTeamException;
 import com.jaeychoi.omnime.domain.team.JoinPolicy;
@@ -27,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 모임 정보 바꾸기 카드 — 이름·설명·색. 말하지 않은 칸은 지금 값 그대로다. 카드를 남길 때의 판({@code version})으로 고치므로, 그사이
- * 앱에서 누가 고쳤으면 누를 때 앱과 같은 충돌 오류가 된다.
+ * 앱에서 누가 고쳤으면 누를 때 앱과 같은 충돌 오류가 된다. 금칙어는 앱의 고치기 화면처럼 본다.
  */
 @RequiredArgsConstructor
 public final class ProposeEditTeamTool implements AgentTool, ActionHandler {
@@ -44,6 +45,7 @@ public final class ProposeEditTeamTool implements AgentTool, ActionHandler {
             "모임 정보 바꾸기 준비 중");
 
     private final TeamDesk desk;
+    private final ContentFilter words;
     private final EditTeam editTeam;
     private final ObjectMapper json;
 
@@ -72,6 +74,9 @@ public final class ProposeEditTeamTool implements AgentTool, ActionHandler {
                     team.endPolicy());
         } catch (InvalidTeamException wrong) {
             return ToolOutput.note("not_proposed", wrong.reason().name());
+        }
+        if (!TeamDesk.allowed(words, draft)) {
+            return ToolOutput.note("not_proposed", TeamDesk.NOT_ALLOWED);
         }
         ObjectNode payload = json.createObjectNode();
         payload.put("team", team.id().toString());
@@ -107,7 +112,7 @@ public final class ProposeEditTeamTool implements AgentTool, ActionHandler {
     }
 
     @Override
-    public Optional<JsonNode> execute(UUID userId, JsonNode payload) {
+    public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
         UUID teamId = UUID.fromString(payload.path("team").asText());
         TeamDraft draft = new TeamDraft(
                 payload.path("name").asText(),
@@ -126,6 +131,7 @@ public final class ProposeEditTeamTool implements AgentTool, ActionHandler {
                 Optional.ofNullable(text(payload, "endPolicy"))
                         .map(EndPolicy::valueOf)
                         .orElse(null));
+        TeamDesk.requireAllowed(words, draft);
         editTeam.edit(userId, teamId, payload.path("version").asLong(), draft, false);
         return Optional.of(json.createObjectNode().put("teamId", teamId.toString()));
     }

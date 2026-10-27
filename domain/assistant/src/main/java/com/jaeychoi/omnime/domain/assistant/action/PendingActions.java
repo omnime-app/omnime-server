@@ -76,13 +76,16 @@ public final class PendingActions {
     }
 
     /**
-     * 확인한 사람의 권한으로 실행한다. 먼저 기다림 → 실행 중으로 옮겨 두 번 실행을 막고, 규칙에 걸리면 실패로 닫은 뒤 그 예외를 그대로
-     * 던진다.
+     * 확인한 사람의 권한으로 실행한다. 먼저 기다림 → 실행 중으로 옮겨 두 번 실행을 막는다. 규칙에 걸리면 기다림으로 되돌리고 그 예외를
+     * 그대로 던진다 — 유스케이스는 걸리면 아무것도 쓰지 않으니 다시 눌러도 안전하고, 사람이 고쳐 채운 값(내 답)으로 다시 누르거나 거절할
+     * 수 있다.
+     *
+     * @param input 사람이 카드에서 채운 값. 없으면 빈 객체
      *
      * @throws PendingActionNotFoundException 없음·남의 것·시간 지남
      * @throws PendingActionDecidedException 이미 정해졌다
      */
-    public PendingAction confirm(UUID userId, UUID actionId) {
+    public PendingAction confirm(UUID userId, UUID actionId, JsonNode input) {
         PendingAction action = waiting(userId, actionId);
         Instant now = clock.instant();
         if (!store.move(userId, actionId, PendingAction.Status.PENDING, PendingAction.Status.RUNNING, cutoff(), now)) {
@@ -91,9 +94,9 @@ public final class PendingActions {
         ActionHandler handler = handlers.get(action.kind());
         Optional<JsonNode> result;
         try {
-            result = handler.execute(userId, action.payload());
+            result = handler.execute(userId, action.payload(), input);
         } catch (RuntimeException refused) {
-            store.finish(userId, actionId, PendingAction.Status.FAILED, Optional.empty(), clock.instant());
+            store.finish(userId, actionId, PendingAction.Status.PENDING, Optional.empty(), clock.instant());
             throw refused;
         }
         Instant done = clock.instant();

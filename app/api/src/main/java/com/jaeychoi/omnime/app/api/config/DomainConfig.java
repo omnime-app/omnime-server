@@ -51,6 +51,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamEventTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamInviteTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
@@ -4516,13 +4517,14 @@ public class DomainConfig {
 
     @Bean
     ProposeCreateTeamTool proposeCreateTeamTool(
-            TeamDesk agentTeamDesk, CreateTeam createTeam, ObjectMapper objectMapper) {
-        return new ProposeCreateTeamTool(agentTeamDesk, createTeam, objectMapper);
+            TeamDesk agentTeamDesk, ContentFilter contentFilter, CreateTeam createTeam, ObjectMapper objectMapper) {
+        return new ProposeCreateTeamTool(agentTeamDesk, contentFilter, createTeam, objectMapper);
     }
 
     @Bean
-    ProposeEditTeamTool proposeEditTeamTool(TeamDesk agentTeamDesk, EditTeam editTeam, ObjectMapper objectMapper) {
-        return new ProposeEditTeamTool(agentTeamDesk, editTeam, objectMapper);
+    ProposeEditTeamTool proposeEditTeamTool(
+            TeamDesk agentTeamDesk, ContentFilter contentFilter, EditTeam editTeam, ObjectMapper objectMapper) {
+        return new ProposeEditTeamTool(agentTeamDesk, contentFilter, editTeam, objectMapper);
     }
 
     @Bean
@@ -4554,6 +4556,26 @@ public class DomainConfig {
             KickTeamMember kickTeamMember,
             ObjectMapper objectMapper) {
         return new ProposeRemoveMemberTool(agentTeamDesk, askedTeamMembers, kickTeamMember, objectMapper);
+    }
+
+    @Bean
+    ProposeTimePollTool proposeTimePollTool(
+            AvailableTeams availableTeams,
+            TeamDesk agentTeamDesk,
+            AskedTeamMembers askedTeamMembers,
+            CreateTimePoll createTimePoll,
+            ContentFilter contentFilter,
+            UserTimezoneResolver interpretationTimezones,
+            ObjectMapper objectMapper) {
+        return new ProposeTimePollTool(
+                availableTeams,
+                agentTeamDesk,
+                askedTeamMembers,
+                createTimePoll,
+                contentFilter,
+                interpretationTimezones,
+                Clock.systemUTC(),
+                objectMapper);
     }
 
     @Bean
