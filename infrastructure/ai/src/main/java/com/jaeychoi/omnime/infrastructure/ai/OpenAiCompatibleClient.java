@@ -97,10 +97,16 @@ final class OpenAiCompatibleClient implements AiGateway {
         } catch (ResourceAccessException e) {
             throw new RetryableAiException(providerName + " connection failed", e);
         } catch (RestClientResponseException e) {
+            // 제공자의 오류 본문을 예외에 싣지 않고 원인으로도 달지 않는다. 본문에는 보낸 지시문·사용자 글이 되돌아오기도 하는데,
+            // 이 예외가 잡의 last_error와 오류 알림으로 그대로 갔다(G6). 상태 코드면 원인을 가르기에 충분하다.
             if (isRetryable(e.getStatusCode())) {
-                throw new RetryableAiException(providerName + " temporarily unavailable", e);
+                throw new RetryableAiException(
+                        providerName + " temporarily unavailable: "
+                                + e.getStatusCode().value(),
+                        null);
             }
-            throw e;
+            throw new IllegalStateException(
+                    providerName + " rejected the request: " + e.getStatusCode().value());
         }
     }
 
