@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.jaeychoi.omnime.domain.assistant.tool.RunTrail;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
@@ -16,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 에이전트 반복: 모델에게 묻고, 모델이 부탁한 도구를 관문을 거쳐 실행하고, 결과를 붙여 다시 묻는다. 모델이 도구 부탁 없이
- * 답하면 끝난다.
+ * 답하면 끝난다. 끝 답은 내보내기 전에 한 번 맞춰 본다({@link AnswerCheck}).
  *
  * <p>판단은 모델이, 실행과 권한과 멈추기는 여기가 한다. 무엇을 다루는지는 모른다 — 정의와 도구가 정한다.
  */
@@ -26,10 +27,20 @@ public final class AgentRunner {
     private final ToolGate gate;
     private final AgentPrompts prompts;
     private final AgentProgress progress;
+    private final AnswerCheck check;
     private final Clock clock;
 
     public AgentRunner(AgentModel model, ToolGate gate, AgentPrompts prompts, AgentProgress progress) {
-        this(model, gate, prompts, progress, Clock.systemUTC());
+        this(model, gate, prompts, progress, AnswerCheck.NONE, Clock.systemUTC());
+    }
+
+    public AgentRunner(
+            AgentModel model, ToolGate gate, AgentPrompts prompts, AgentProgress progress, AnswerCheck check) {
+        this(model, gate, prompts, progress, check, Clock.systemUTC());
+    }
+
+    public AgentRunner(AgentModel model, ToolGate gate, AgentPrompts prompts, AgentProgress progress, Clock clock) {
+        this(model, gate, prompts, progress, AnswerCheck.NONE, clock);
     }
 
     /**
@@ -49,6 +60,8 @@ public final class AgentRunner {
         append(messages, added, AgentMessage.user(userText));
         int toolCalls = 0;
         Instant deadline = context.deadline().orElseThrow();
+        int madeBefore = context.trail().all().size();
+        boolean checked = false;
 
         for (int step = 0; step < limits.maxSteps(); step++) {
             if (!clock.instant().isBefore(deadline)) {
@@ -57,6 +70,18 @@ public final class AgentRunner {
             AgentModelReply reply = model.next(new AgentModelRequest(
                     definition.key(), systemPrompt, messages, tools, context.principal(), context.images()));
             if (!reply.hasToolCalls()) {
+                if (!checked) {
+                    checked = true;
+                    List<RunTrail.Produced> made = context.trail().all();
+                    Optional<String> correction =
+                            check.correctionOf(reply.text(), made.subList(madeBefore, made.size()));
+                    if (correction.isPresent()) {
+                        // 어긋난 답과 고칠 말은 이번 물음에만 싣고 대화에는 남기지 않는다 — 다음 턴이 틀린 답을 앞 말로 읽지 않게.
+                        messages.add(AgentMessage.assistant(reply.text(), List.of()));
+                        messages.add(AgentMessage.user(correction.get()));
+                        continue;
+                    }
+                }
                 append(messages, added, AgentMessage.assistant(reply.text(), List.of()));
                 Optional<String> answer =
                         definition.answersInWords() && !reply.text().isBlank()
