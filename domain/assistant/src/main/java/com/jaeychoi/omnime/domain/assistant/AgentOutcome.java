@@ -16,7 +16,9 @@ public record AgentOutcome(Optional<String> answer, List<AgentMessage> added, En
         /** 모델 부르기 횟수 상한에서 멈췄다. */
         STEP_LIMIT,
         /** 도구 호출 수 상한에서 멈췄다. */
-        TOOL_LIMIT
+        TOOL_LIMIT,
+        /** 시간 상한에서 멈췄다. */
+        TIME_LIMIT
     }
 
     public AgentOutcome {

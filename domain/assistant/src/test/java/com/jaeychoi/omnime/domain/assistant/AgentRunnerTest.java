@@ -92,6 +92,40 @@ class AgentRunnerTest {
     }
 
     @Test
+    void stopsBeforeTheNextModelCallOnceTimeIsUp() {
+        java.util.concurrent.atomic.AtomicReference<java.time.Instant> now =
+                new java.util.concurrent.atomic.AtomicReference<>(java.time.Instant.parse("2026-10-27T03:00:00Z"));
+        java.time.Clock clock = new java.time.Clock() {
+            @Override
+            public java.time.ZoneId getZone() {
+                return java.time.ZoneOffset.UTC;
+            }
+
+            @Override
+            public java.time.Clock withZone(java.time.ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public java.time.Instant instant() {
+                return now.get();
+            }
+        };
+        ScriptedAgentModel model = new ScriptedAgentModel()
+                .then(request -> {
+                    now.set(now.get().plusSeconds(40));
+                    return AgentModelReply.calls(world.call("list_notes", "{}"));
+                })
+                .then(AgentModelReply.answer("늦은 답"));
+        AgentRunner slow = new AgentRunner(model, world.gate(), (key, context) -> "", AgentProgress.NONE, clock);
+
+        AgentOutcome outcome = slow.run(agent, world.contextOf(world.alice), List.of(), "찾아 줘");
+
+        assertThat(outcome.ending()).isEqualTo(AgentOutcome.Ending.TIME_LIMIT);
+        assertThat(model.requests()).hasSize(1);
+    }
+
+    @Test
     void anAgentThatDoesNotAnswerInWordsKeepsNoAnswer() {
         ScriptedAgentModel model = new ScriptedAgentModel().then(AgentModelReply.answer("이 방 사람들 일정은 이래요…"));
         AgentDefinition messenger = new AgentDefinition(

@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.domain.assistant;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,12 +26,20 @@ public final class AgentRunner {
     private final ToolGate gate;
     private final AgentPrompts prompts;
     private final AgentProgress progress;
+    private final Clock clock;
+
+    public AgentRunner(AgentModel model, ToolGate gate, AgentPrompts prompts, AgentProgress progress) {
+        this(model, gate, prompts, progress, Clock.systemUTC());
+    }
 
     /**
      * @param history 이 대화의 앞 줄들. 기억 상한으로 이미 자른 것을 받는다
      */
     public AgentOutcome run(
-            AgentDefinition definition, ToolContext context, List<AgentMessage> history, String userText) {
+            AgentDefinition definition, ToolContext given, List<AgentMessage> history, String userText) {
+        // 맡긴 에이전트는 맡긴 쪽의 남은 시간 안에서 돈다 — 둘 중 이른 때에 멈춘다.
+        ToolContext context =
+                given.until(clock.instant().plus(definition.limits().maxDuration()));
         List<ToolSpec> tools = gate.specsFor(definition);
         String systemPrompt = prompts.textOf(definition.promptKey(), context);
         AgentLimits limits = definition.limits();
@@ -38,8 +48,12 @@ public final class AgentRunner {
         List<AgentMessage> added = new ArrayList<>();
         append(messages, added, AgentMessage.user(userText));
         int toolCalls = 0;
+        Instant deadline = context.deadline().orElseThrow();
 
         for (int step = 0; step < limits.maxSteps(); step++) {
+            if (!clock.instant().isBefore(deadline)) {
+                return new AgentOutcome(Optional.empty(), added, AgentOutcome.Ending.TIME_LIMIT, toolCalls);
+            }
             AgentModelReply reply = model.next(
                     new AgentModelRequest(definition.key(), systemPrompt, messages, tools, context.principal()));
             if (!reply.hasToolCalls()) {
