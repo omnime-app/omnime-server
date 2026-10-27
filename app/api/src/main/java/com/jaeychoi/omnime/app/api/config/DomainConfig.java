@@ -337,6 +337,7 @@ import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation
 import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.earlier.CreatedScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversationRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.AssistantTurns;
 import com.jaeychoi.omnime.domain.interpretation.job.AvailableTeams;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
@@ -1167,6 +1168,28 @@ public class DomainConfig {
         return new InterpretationProvenanceLookup(proposals, assets);
     }
 
+    /** 요청을 에이전트가 답한다 — AI 대화·분석·메신저 묶음. 해석 잡이 먼저 묻고, 맡지 않은 요청만 해석 길로 간다. */
+    @Bean
+    AssistantTurns assistantTurns(
+            AnswerTurn answerTurn,
+            ScheduleProposalRepository scheduleProposalRepository,
+            UserTimezoneResolver interpretationTimezones,
+            AgentAnalysis agentAnalysis,
+            ChooseRoute chooseRoute,
+            PromptRegistry promptRegistry,
+            ClaimRoomBundles claimRoomBundles,
+            InterpretationImageResolver images) {
+        return new AgentInterpretationTurns(
+                answerTurn,
+                scheduleProposalRepository,
+                interpretationTimezones,
+                agentAnalysis,
+                chooseRoute,
+                promptRegistry,
+                new RoomBundleContextLookup(claimRoomBundles),
+                images);
+    }
+
     /** AI 대화에서 고른 모임은 내가 멤버인 진행 중인 모임일 때만 모임 일정이 된다 — AI 탭의 모임 제안 목록과 같은 기준이다. 에이전트의 모임 일정 도구도 같다. */
     @Bean
     AvailableTeams availableTeams(TeamProposalDecisions teamProposalDecisions) {
@@ -1195,11 +1218,7 @@ public class DomainConfig {
             IntegrationRoomRepository integrationRooms,
             RecommendProposalCategories recommendProposalCategories,
             AvailableTeams availableTeams,
-            AnswerTurn answerTurn,
-            AgentAnalysis agentAnalysis,
-            ChooseRoute chooseRoute,
-            PromptRegistry promptRegistry,
-            ScheduleProposalRepository scheduleProposalRepository,
+            AssistantTurns assistantTurns,
             UserTimezoneResolver interpretationTimezones,
             JobAnswers jobAnswers) {
         return new RunInterpretationJob(
@@ -1221,15 +1240,7 @@ public class DomainConfig {
                 new IntegrationRoomNames(integrationRooms),
                 recommendProposalCategories,
                 availableTeams,
-                new AgentInterpretationTurns(
-                        answerTurn,
-                        scheduleProposalRepository,
-                        interpretationTimezones,
-                        agentAnalysis,
-                        chooseRoute,
-                        promptRegistry,
-                        new RoomBundleContextLookup(claimRoomBundles),
-                        images),
+                assistantTurns,
                 jobAnswers);
     }
 
