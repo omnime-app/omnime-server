@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.AgentInterpretationTurns;
 import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
+import com.jaeychoi.omnime.app.api.config.assistant.ClaimedCardCheck;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissProposalTool;
 import com.jaeychoi.omnime.app.api.config.assistant.EditMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
@@ -4732,7 +4733,8 @@ public class DomainConfig {
                 agentPrompts,
                 (context, label) -> context.requestId()
                         .ifPresent(jobId -> interpretationEventPublisher.publish(
-                                InterpretationEvent.progress(context.principal().userId(), jobId, label))));
+                                InterpretationEvent.progress(context.principal().userId(), jobId, label))),
+                new ClaimedCardCheck());
     }
 
     @Bean
