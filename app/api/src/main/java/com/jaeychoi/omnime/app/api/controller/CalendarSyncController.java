@@ -104,13 +104,17 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     }
 
     /**
-     * 비밀값만 담는다. 계정 id를 함께 내보내면 기기 캘린더에 남는 값과 대조할 수 있는 조각이 하나 더
+     * 비밀값과 캘린더 이름의 표시만 담는다. 계정 id를 함께 내보내면 기기 캘린더에 남는 값과 대조할 수 있는 조각이 하나 더
      * 늘고, 앱은 이미 자기 계정을 안다.
+     *
+     * <p>{@code previousLabels}는 이 계정이 예전에 쓰던 표시다. 지금은 늘 비어 있다 — 계정 합치기·비밀값 교체가 생기면
+     * 흡수된 표시를 여기에 실어, 앱이 그 캘린더의 미러를 지금 캘린더로 옮기게 한다. 앱이 먼저 이 칸을 읽게 해 두면 그때 앱을
+     * 다시 내지 않아도 된다.
      */
-    public record CalendarSyncIdentityResponse(String secret) {
+    public record CalendarSyncIdentityResponse(String secret, String calendarLabel, List<String> previousLabels) {
 
         static CalendarSyncIdentityResponse from(CalendarSyncIdentity identity) {
-            return new CalendarSyncIdentityResponse(identity.secret());
+            return new CalendarSyncIdentityResponse(identity.secret(), identity.calendarLabel(), List.of());
         }
     }
 
