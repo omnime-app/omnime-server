@@ -62,6 +62,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestNewTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
@@ -4410,11 +4411,13 @@ public class DomainConfig {
             ScheduleInterpretationService scheduleInterpretationService,
             UserTimezoneResolver interpretationTimezones,
             InterpretationJobRepository interpretationJobRepository,
-            IntegrationRoomRepository integrationRooms) {
+            IntegrationRoomRepository integrationRooms,
+            InterpretationImageResolver images) {
         return new ProposalDesk(
                 scheduleInterpretationService,
                 interpretationTimezones,
-                new MessengerRooms(interpretationJobRepository, new IntegrationRoomNames(integrationRooms)));
+                new MessengerRooms(interpretationJobRepository, new IntegrationRoomNames(integrationRooms)),
+                new TurnPhotos(interpretationJobRepository, images));
     }
 
     // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가

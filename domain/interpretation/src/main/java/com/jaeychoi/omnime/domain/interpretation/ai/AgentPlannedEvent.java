@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,18 +19,35 @@ import com.fasterxml.jackson.databind.JsonNode;
  * @param occurrenceFrom 반복 일정의 어느 회차인지(그날 0시). 회차를 말하지 않았으면 없다
  * @param occurrenceTo 그 회차 날의 끝(다음 날 0시)
  * @param wholeSeries 반복 일정 전부를 가리키는가
+ * @param photos 이 요청에 올린 사진 — 제안의 근거로 남는다. 부르는 쪽이 작업 행에서 푼 것이다(모델이 정하지 않는다). 없으면 비어 있다
  */
 public record AgentPlannedEvent(
         JsonNode event,
         Optional<UUID> target,
         Optional<OffsetDateTime> occurrenceFrom,
         Optional<OffsetDateTime> occurrenceTo,
-        boolean wholeSeries) {
+        boolean wholeSeries,
+        List<InterpretationImage> photos) {
     public AgentPlannedEvent {
         Objects.requireNonNull(event, "event");
         target = target == null ? Optional.empty() : target;
         occurrenceFrom = occurrenceFrom == null ? Optional.empty() : occurrenceFrom;
         occurrenceTo = occurrenceTo == null ? Optional.empty() : occurrenceTo;
+        photos = photos == null ? List.of() : List.copyOf(photos);
+    }
+
+    public AgentPlannedEvent(
+            JsonNode event,
+            Optional<UUID> target,
+            Optional<OffsetDateTime> occurrenceFrom,
+            Optional<OffsetDateTime> occurrenceTo,
+            boolean wholeSeries) {
+        this(event, target, occurrenceFrom, occurrenceTo, wholeSeries, List.of());
+    }
+
+    /** 같은 일, 이 사진들을 근거로. */
+    public AgentPlannedEvent withPhotos(List<InterpretationImage> photos) {
+        return new AgentPlannedEvent(event, target, occurrenceFrom, occurrenceTo, wholeSeries, photos);
     }
 
     public static AgentPlannedEvent creating(JsonNode event) {

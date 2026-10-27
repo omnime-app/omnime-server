@@ -152,6 +152,23 @@ class AgentProposalBridgeTest {
         assertThat(created).hasSize(1);
     }
 
+    /** 사진으로 만든 일정은 그 사진을 근거로 든다 — 사진으로 되돌아갈 수 있게(해석 길과 같다). */
+    @Test
+    void aProposalFromPhotosKeepsThemAsItsSource() throws Exception {
+        UUID photo = UUID.randomUUID();
+        AgentPlannedEvent planned = AgentPlannedEvent.creating(
+                        event("{\"action\":\"CREATE\",\"confidence\":0.92,\"schedule\":{\"title\":\"전시\","
+                                + "\"startAt\":\"2026-11-03T19:00+09:00\"}}"))
+                .withPhotos(
+                        List.of(new InterpretationImage(photo, java.net.URI.create("https://assets.example/p.jpg"))));
+
+        ScheduleProposal proposal = service()
+                .proposeForAgent(USER_ID, null, null, "(photos attached: 1)", planned, "agent:schedule", "agent")
+                .getFirst();
+
+        assertThat(proposal.sourceAssetIds()).containsExactly(photo);
+    }
+
     @Test
     void aChangeIsPinnedToTheChosenScheduleAndAlwaysAsks() throws Exception {
         UUID target = UUID.randomUUID();

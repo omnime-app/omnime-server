@@ -44,7 +44,7 @@ class TeamToolsTest {
     private final List<UUID> activeTeams = new ArrayList<>();
 
     private ToolGate gate() {
-        ProposalDesk desk = new ProposalDesk(null, userId -> ZoneId.of("Asia/Seoul"), null);
+        ProposalDesk desk = new ProposalDesk(null, userId -> ZoneId.of("Asia/Seoul"), null, null);
         return new ToolGate(
                 List.of(
                         new ProposeTeamEventTool(

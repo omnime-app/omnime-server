@@ -346,7 +346,7 @@ public class ScheduleInterpretationService {
                         userId,
                         now,
                         source,
-                        List.of(),
+                        planned.photos(),
                         null,
                         connectionId,
                         true,
