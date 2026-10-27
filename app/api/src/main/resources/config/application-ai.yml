@@ -26,8 +26,8 @@ ai:
     image-detail: ${OPENAI_IMAGE_DETAIL:low}
     connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENAI_READ_TIMEOUT:20s}
-  # AI 대화의 경계. 대화는 사용자 시간대의 오늘 0시부터인데, 자정 앞의 턴이 다음 턴과 이 간격 안이면 한 대화로 보고 그 턴까지
-  # 늘린다(어제 0시보다 앞으로는 가지 않는다). 23:50에 보낸 말에 00:05에 덧붙였는데 0시에서 자르면 앞의 말이 화면에서 사라진다.
+  # 에이전트가 앞 대화를 기억하는 범위(OpenConversation). 같은 날이거나 마지막 말에서 이 간격 안이면 같은 대화로 이어 앞 줄을 다시
+  # 보낸다. 화면의 대화 목록(최근 30일)과는 따로다 — 오래된 줄까지 보내면 비용만 는다.
   conversation:
     continuation-gap: ${AI_CONVERSATION_CONTINUATION_GAP:1h}
     # 에이전트에게 다시 보내는 앞 대화의 글자 수 상한. 사용자 말에서 시작하게 자른다(OpenConversation). 최악 비용의 한 칸이다.

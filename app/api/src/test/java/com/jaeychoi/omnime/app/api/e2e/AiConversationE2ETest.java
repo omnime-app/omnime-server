@@ -20,7 +20,7 @@ class AiConversationE2ETest extends WithdrawE2ESupport {
     private static final Pattern JOB_ID = Pattern.compile("\"jobId\":\"([^\"]+)\"");
 
     @Test
-    @DisplayName("앱에서 보낸 말은 새 턴부터 나오고, 공유하기는 대화에 들지 않는다")
+    @DisplayName("앱에서 보낸 말은 새 턴부터 나오고, 공유하기도 턴이 되며 출처가 SHARE다")
     void servesTheTurnsSentFromTheAiScreenNewestFirst() {
         UUID userId = newUser();
         try {
@@ -34,7 +34,9 @@ class AiConversationE2ETest extends WithdrawE2ESupport {
 
             assertThat(page.getStatusCode()).isEqualTo(HttpStatus.OK);
             String body = page.getBody();
-            assertThat(body).doesNotContain(share);
+            // 공유는 대화의 턴이지만(2026-10-28 Q3) 대화의 묶음에는 들지 않아 앞의 말을 기다리지 않는다.
+            assertThat(body.indexOf(share)).as(body).isGreaterThanOrEqualTo(0).isLessThan(body.indexOf(bundle));
+            assertThat(body).contains("\"kind\":\"SHARE\"").contains("\"kind\":\"APP\"");
             assertThat(body.indexOf(bundle)).as(body).isGreaterThanOrEqualTo(0).isLessThan(body.indexOf(first));
             assertThat(body)
                     .contains("\"status\":\"WAITING\"")
