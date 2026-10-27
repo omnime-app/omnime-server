@@ -61,7 +61,7 @@ class AiClientTimeoutTest {
     /** 값을 적지 않은 제공자도 제한 없이 두지 않는다. */
     @Test
     void anUnsetLimitFallsBackToADefault() {
-        AiProperties.Provider unset = new AiProperties.Provider(null, "key", "m", true, null, null, null, null);
+        AiProperties.Provider unset = new AiProperties.Provider(null, "key", "m", true, null, null, null);
 
         assertThat(unset.connectTimeoutOrDefault()).isEqualTo(Duration.ofSeconds(5));
         assertThat(unset.readTimeoutOrDefault()).isEqualTo(Duration.ofSeconds(20));
@@ -69,7 +69,7 @@ class AiClientTimeoutTest {
 
     private OpenAiCompatibleAgentModel model(String baseUrl, Duration readTimeout) {
         AiProperties.Provider provider = new AiProperties.Provider(
-                baseUrl, "key-1", "openai/gpt-4.1-mini", true, null, null, Duration.ofSeconds(1), readTimeout);
+                baseUrl, "key-1", "openai/gpt-4.1-mini", true, null, Duration.ofSeconds(1), readTimeout);
         return new OpenAiCompatibleAgentModel(
                 AiConfiguration.withTimeouts(RestClient.builder(), provider),
                 provider,

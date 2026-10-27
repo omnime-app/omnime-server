@@ -55,12 +55,20 @@ public final class ProposeEditTeamTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         Optional<Team> owned = desk.owned(context, input.ref("team"));
         if (owned.isEmpty()) {
             return ToolOutput.note("not_proposed", TeamDesk.NOT_OWNER);
         }
         Team team = owned.get();
+        if (!team.isActive()) {
+            return ToolOutput.note("not_proposed", TeamDesk.NOT_ACTIVE);
+        }
         TeamDraft draft;
         try {
             draft = new TeamDraft(

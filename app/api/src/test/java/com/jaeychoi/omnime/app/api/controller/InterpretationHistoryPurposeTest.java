@@ -122,11 +122,26 @@ class InterpretationHistoryPurposeTest {
                 .held();
 
         InterpretationController.HeldInterpretationResponse response =
-                InterpretationController.HeldInterpretationResponse.from(held);
+                InterpretationController.HeldInterpretationResponse.from(held, java.util.Map.of());
 
         assertThat(response.source()).isEqualTo(held.inputSource());
         assertThat(response.messages())
                 .containsExactly(new InterpretationMessageResponse(null, "이 시간표", 2, List.of(), List.of(), NOW));
+        assertThat(response.analysis()).as("분석이 아닌 요청").isNull();
+    }
+
+    /** 붙잡아 둔 "AI 분석"은 대상 일정을 함께 준다 — 앱이 메모 글 대신 "‘제목’ 분석"을 그린다. 볼 수 없으면 id만이다. */
+    @Test
+    void aHeldAnalysisCarriesItsSchedule() {
+        java.util.UUID schedule = java.util.UUID.randomUUID();
+        InterpretationJob held =
+                InterpretationJob.analysis(USER_ID, schedule, "보험증 챙기기", NOW).held();
+
+        InterpretationController.HeldInterpretationResponse response =
+                InterpretationController.HeldInterpretationResponse.from(held, java.util.Map.of());
+
+        assertThat(response.analysis().scheduleId()).isEqualTo(schedule);
+        assertThat(response.analysis().title()).as("지금 볼 수 없는 일정").isNull();
     }
 
     private InterpretationHistoryResponse responseOf(InterpretationJob job) {

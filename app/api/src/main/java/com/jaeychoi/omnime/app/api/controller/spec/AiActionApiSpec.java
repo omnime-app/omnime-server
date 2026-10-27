@@ -35,6 +35,11 @@ public interface AiActionApiSpec {
                     `CONTENT_NOT_ALLOWED`). 규칙에 걸리면 아무것도 바뀌지 않고 카드는 다시 기다림(`PENDING`)이다 — 고쳐 다시
                     누르거나 거절한다. 두 기기에서 함께 눌러도 한 번만 실행된다.
 
+                    **다시 눌러도 될 수 없는 까닭**(끝난·없어진 모임, 꽉 찬 모임, 마감·확정된 조율, 없어진 일정·메모, 이미 정해진 가입
+                    신청)으로 막히면 서버가 카드를 닫는다 — 오류는 그대로 돌려주고(그 일의 상태 코드·`message`), 카드는 `DECLINED` +
+                    `closedReason` `CANNOT_SUCCEED` + `closedMessage`(같은 한 줄)다. 실행하면 같은 종류·같은 대상의 다른 기다리는 카드도
+                    닫힌다(`SIBLING_DONE`). AI가 같은 대상의 새 카드를 내면 앞 카드가 닫힌다(`SUPERSEDED`, 그 턴의 `closedActions`).
+
                     본문은 카드에서 사람이 채운 값이다. 채울 것이 없는 카드는 본문 없이 부른다.
                     - `time_poll`: `{"myAnswer": {"none": false, "slotStarts": [...], "days": [...]}}` — 일정 조율 만들기의 `myAnswer`와
                       같은 모양. 카드의 `details.myAnswer`가 비어 있으면(말에 내 시간이 없었다) 칠해서 보내야 한다(없으면 400

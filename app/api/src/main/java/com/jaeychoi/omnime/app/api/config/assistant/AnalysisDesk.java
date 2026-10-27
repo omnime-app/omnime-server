@@ -20,13 +20,13 @@ import lombok.RequiredArgsConstructor;
  * 분석 도구들이 함께 쓰는 창구. <b>무엇을 분석하는지는 모델이 정하지 않는다</b> — 이 실행의 요청(작업 행)이 든 일정이고, 작업 행은 이
  * 사람의 것이며 분석 요청이어야 한다. 그래서 분석 도구에는 일정 칸이 없다.
  *
- * <p>한 번의 분석이 내미는 제안 수는 분석 길과 같은 상한({@code interpretation.max-events})이다. 지시문이 아니라 여기서 센다.
+ * <p>한 번의 분석이 내미는 제안 수는 모든 에이전트와 같은 상한({@code interpretation.max-events})이고 관문이 센다
+ * ({@link com.jaeychoi.omnime.domain.assistant.tool.ToolGate}).
  */
 @RequiredArgsConstructor
 public final class AnalysisDesk {
     private final InterpretationJobRepository jobs;
     private final AgentAnalysis analysis;
-    private final int maxSuggestions;
 
     /** 모델이 낸 제안 하나({@code type}·{@code confidence}과 그 칸). 규칙에 걸려 남는 것이 없으면 까닭을 덧말로 돌려준다. */
     ToolOutput suggest(ToolContext context, ObjectNode suggestion) {
@@ -36,9 +36,6 @@ public final class AnalysisDesk {
                 .filter(found -> found.targetScheduleId() != null);
         if (job.isEmpty()) {
             return ToolOutput.note("not_proposed", "NOT_AN_ANALYSIS");
-        }
-        if (context.trail().idsOf(AssistantKinds.PROPOSAL).size() >= maxSuggestions) {
-            return ToolOutput.note("not_proposed", "SUGGESTION_LIMIT_REACHED");
         }
         UUID scheduleId = job.get().targetScheduleId();
         String notes = job.get().messages().isEmpty()

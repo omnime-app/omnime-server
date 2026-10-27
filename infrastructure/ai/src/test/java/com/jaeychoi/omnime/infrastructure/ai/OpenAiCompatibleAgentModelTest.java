@@ -38,7 +38,7 @@ class OpenAiCompatibleAgentModelTest {
     private OpenAiCompatibleAgentModel model(List<String> models, Optional<String> effort, boolean denyDataCollection) {
         return new OpenAiCompatibleAgentModel(
                 builder,
-                new AiProperties.Provider(BASE_URL, "key-1", "openai/gpt-4.1-mini", true, null, null, null, null),
+                new AiProperties.Provider(BASE_URL, "key-1", "openai/gpt-4.1-mini", true, null, null, null),
                 "OpenRouter",
                 agent -> models,
                 agent -> 400,
@@ -98,7 +98,7 @@ class OpenAiCompatibleAgentModelTest {
     void theDirectOpenAiFallbackUsesItsOwnFieldNamesAndNoReasoning() throws Exception {
         OpenAiCompatibleAgentModel direct = OpenAiCompatibleAgentModel.openAiDirect(
                 builder,
-                new AiProperties.Provider(BASE_URL, "key-1", "gpt-6-luna", true, null, null, null, null),
+                new AiProperties.Provider(BASE_URL, "key-1", "gpt-6-luna", true, null, null, null),
                 agent -> 400,
                 json);
         server.expect(requestTo(BASE_URL + "/chat/completions"))

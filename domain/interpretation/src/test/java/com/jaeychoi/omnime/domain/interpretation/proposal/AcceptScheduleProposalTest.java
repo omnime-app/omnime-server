@@ -220,6 +220,28 @@ class AcceptScheduleProposalTest {
                 });
     }
 
+    /** 불참으로 답해도 요청은 열려 있다 — 같은 요청의 다른 답 카드는 답한 순간 닫힌다. */
+    @Test
+    void answeringAnInviteClosesTheOtherWaitingAnswersToIt() {
+        UUID run = UUID.randomUUID();
+        ScheduleProposal declined = proposals.save(answering(List.of(run), List.of(), "DECLINE"));
+        ScheduleProposal sibling = proposals.save(answering(List.of(run), List.of(), "JOIN"));
+        ScheduleProposal other = proposals.save(answering(List.of(UUID.randomUUID()), List.of(), "JOIN"));
+
+        acceptScheduleProposal.accept(USER_ID, declined.id(), ScheduleAcceptChoices.none());
+
+        assertThat(proposals
+                        .findByIdAndUserId(sibling.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.REJECTED);
+        assertThat(proposals
+                        .findByIdAndUserId(other.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.PENDING);
+    }
+
     /** AI가 답을 확신하지 못했고 버튼도 오지 않았으면 답하지 않는다 — 카드는 대기로 남는다. */
     @Test
     void answeringAnInviteWithoutAnyAnswerIsRefused() {

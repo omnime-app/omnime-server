@@ -25,7 +25,8 @@ import java.util.List;
  * @param calendarImportInterval 붙여 둔 외부 캘린더(네이버 예약)를 다시 가져오기까지의 간격
  * @param integrationPollInterval 푸시가 없는 연동(네이버 밴드)의 고른 방을 다시 읽기까지의 간격
  * @param sharing 일정 공유의 상한. 늘 <b>공유하는 사람(소유자)</b>의 요금제로 잰다
- * @param maxTeams 함께할 수 있는 모임 수(모임장·멤버인 진행·끝난 모임 + 기다리는 가입 신청). 내 요금제로 잰다
+ * @param maxTeams 함께할 수 있는 모임 수(모임장·멤버인 진행·끝난 모임 + 기다리는 가입 신청). 내 요금제로 잰다. 제한이 없으면
+ *     {@link #UNLIMITED}다
  * @param maxMembersPerTeam 모임 하나의 멤버 수(모임장 포함). 늘 <b>모임장</b>의 요금제로 잰다
  */
 public record PlanLimits(
@@ -46,6 +47,12 @@ public record PlanLimits(
         Sharing sharing,
         int maxTeams,
         int maxMembersPerTeam) {
+
+    /**
+     * 제한 없음(Plus의 모임 수, 2026-10-28). 0이나 -1이 아니라 int 최댓값인 이유는 세는 쪽(서버의 {@code count >= max}, 앱의
+     * {@code used >= maxTeams})을 그대로 둔 채 한도에 닿지 않게 하려는 것이다 — 0이면 앱이 처음부터 한도에 닿은 것으로 그린다.
+     */
+    public static final int UNLIMITED = Integer.MAX_VALUE;
 
     /**
      * 일정 공유의 상한. <b>앱은 요금제를 모른다</b> — 이 숫자는 그 일정의 공유 화면 응답에만 실려 나간다.

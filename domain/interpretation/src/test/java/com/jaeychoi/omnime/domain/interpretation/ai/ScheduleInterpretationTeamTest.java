@@ -304,6 +304,25 @@ class ScheduleInterpretationTeamTest {
         assertThat(card.targetScheduleIds()).containsExactly(invite.scheduleId());
     }
 
+    /** 같은 요청에 새 답 카드가 나오면 앞 카드는 고친 것으로 접힌다 — 두 장 다 눌러 두 번 답하지 않게. */
+    @Test
+    void aNewAnswerCardForTheSameInviteFoldsTheWaitingOne() {
+        OpenInvites.Invite invite = openInvite("토요일 러닝");
+        ScheduleInterpretationService service = service(automatic());
+
+        ScheduleProposal first =
+                service.answerInviteForAgent(CONNECTOR_ID, invite, "JOIN", 0.9, "토요일 러닝 갈게", "agent:team", "agent");
+        ScheduleProposal second =
+                service.answerInviteForAgent(CONNECTOR_ID, invite, "DECLINE", 0.9, "아니 못 가", "agent:team", "agent");
+
+        assertThat(proposals.findByIdAndUserId(first.id(), CONNECTOR_ID).orElseThrow())
+                .satisfies(folded -> {
+                    assertThat(folded.status()).isEqualTo(ProposalStatus.CORRECTED);
+                    assertThat(folded.correctedById()).isEqualTo(second.id());
+                });
+        assertThat(second.status()).isEqualTo(ProposalStatus.PENDING);
+    }
+
     /** AI 대화에서 {@code @}으로 모임을 고른 요청. */
     private List<ScheduleProposal> asked(Answering answering, AskedTeams teams) {
         return answering

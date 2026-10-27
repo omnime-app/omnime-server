@@ -96,6 +96,7 @@ public class AiConversationController implements AiConversationApiSpec {
         List<UUID> requestIds = own.stream().map(turn -> turn.request().id()).toList();
         Map<UUID, String> answers = jobAnswers.answersOf(userId, requestIds);
         Map<UUID, List<PendingAction>> actions = pendingActions.ofRequests(userId, requestIds);
+        Map<UUID, List<PendingAction>> closedActions = pendingActions.closedBy(userId, requestIds);
         Map<UUID, String> resolvers = resolverNames(page.content(), userId, hidden);
         List<AiConversationTurnResponse> content = page.content().stream()
                 .map(turn -> turn.request().roomOrigin() == null
@@ -106,6 +107,9 @@ public class AiConversationController implements AiConversationApiSpec {
                                 answers.get(turn.request().id()),
                                 actions.getOrDefault(turn.request().id(), List.of()).stream()
                                         .map(action -> AiActionResponse.from(action, pendingActions.expiresAt(action)))
+                                        .toList(),
+                                closedActions.getOrDefault(turn.request().id(), List.of()).stream()
+                                        .map(AiConversationClosedActionResponse::from)
                                         .toList())
                         : AiConversationTurnResponse.room(
                                 turn, teams.get(turn.request().roomOrigin().teamId()), resolvers))
@@ -170,6 +174,8 @@ public class AiConversationController implements AiConversationApiSpec {
      * @param answer 에이전트가 한 말 답. 에이전트가 답한 턴에만 있고, 앱이 제안 카드 위에 말풍선으로 그린다. 없으면 지금처럼 앱이
      *     값으로 문장을 만든다
      * @param actions AI가 이 턴에 남긴 확인 카드(모임 만들기 등). 상태를 가리지 않는다. 없으면 빈 배열이다
+     * @param closedActions 이 턴이 같은 대상의 새 카드를 내며 닫은 앞 턴의 확인 카드 — 앱이 "앞 카드를 닫았어요"를 그린다. 닫힌 카드는 제
+     *     턴의 {@code actions}에 {@code DECLINED}·{@code closedReason SUPERSEDED}로 남는다. 없으면 빈 배열이다
      */
     public record AiConversationTurnResponse(
             UUID requestId,
@@ -185,7 +191,8 @@ public class AiConversationController implements AiConversationApiSpec {
             String answer,
             List<AiActionResponse> actions,
             AiConversationSourceResponse source,
-            List<ResolvedByResponse> resolvedBy) {
+            List<ResolvedByResponse> resolvedBy,
+            List<AiConversationClosedActionResponse> closedActions) {
 
         /**
          * 모임 방 턴 — 방의 글은 싣지 않는다(남이 쓴 글이다). 출처 줄(모임·방)과 모임 제안만이고, 처리는 모임 제안의 길
@@ -221,7 +228,8 @@ public class AiConversationController implements AiConversationApiSpec {
                     turn.proposals().stream()
                             .filter(proposal -> resolvers.containsKey(proposal.id()))
                             .map(proposal -> new ResolvedByResponse(proposal.id(), resolvers.get(proposal.id())))
-                            .toList());
+                            .toList(),
+                    List.of());
         }
 
         static AiConversationTurnResponse from(
@@ -229,7 +237,8 @@ public class AiConversationController implements AiConversationApiSpec {
                 List<ScheduleProposalResponse> proposals,
                 Map<UUID, Schedule> analyzed,
                 String answer,
-                List<AiActionResponse> actions) {
+                List<AiActionResponse> actions,
+                List<AiConversationClosedActionResponse> closedActions) {
             InterpretationJob request = turn.request();
             AiConversationAnalysisResponse analysis = request.purpose() == InterpretationPurpose.ANALYZE
                     ? AiConversationAnalysisResponse.of(
@@ -251,7 +260,20 @@ public class AiConversationController implements AiConversationApiSpec {
                     answer,
                     actions,
                     AiConversationSourceResponse.of(request),
-                    List.of());
+                    List.of(),
+                    closedActions);
+        }
+    }
+
+    /**
+     * 이 턴이 닫은 앞 턴의 확인 카드 하나 — 같은 대상의 새 카드에 밀렸다.
+     *
+     * @param actionId 닫은 카드. 앞 턴의 {@code actions}에 같은 id가 있다(앞 턴이 이 페이지 밖일 수 있다)
+     * @param summary 닫은 카드의 한 줄
+     */
+    public record AiConversationClosedActionResponse(UUID actionId, String kind, String summary) {
+        static AiConversationClosedActionResponse from(PendingAction action) {
+            return new AiConversationClosedActionResponse(action.id(), action.kind(), action.summary());
         }
     }
 

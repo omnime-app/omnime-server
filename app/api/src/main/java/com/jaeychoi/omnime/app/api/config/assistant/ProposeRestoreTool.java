@@ -66,6 +66,11 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         Optional<UUID> proposal = input.optionalRef("proposal");
         Optional<UUID> schedule = input.optionalRef("schedule");

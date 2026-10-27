@@ -55,6 +55,11 @@ public final class ProposeShareLinkTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ScheduleRole role = ShareDesk.roleOf(input.text("role").orElse("VIEW"));
         Optional<ShareDesk.Owned> found = desk.owned(context, input.ref("schedule"));
@@ -64,6 +69,14 @@ public final class ProposeShareLinkTool implements AgentTool, ActionHandler {
         ShareDesk.Owned owned = found.get();
         if (owned.ofTeam()) {
             return ToolOutput.note("not_proposed", ShareDesk.TEAM_SCHEDULE);
+        }
+        // 앱의 링크 만들기와 같은 요금제 규칙(CreateShareLink) — 내어 줄 수 있는 자리, 이 일정에 켜 둘 수 있는 링크 수. 공유 중인 일정
+        // 수는 누를 때 본다.
+        if (!owned.allows(role)) {
+            return ToolOutput.note("not_proposed", ShareDesk.ROLE_NOT_IN_PLAN);
+        }
+        if (owned.sharing().links().size() >= owned.sharing().allowance().activeSharePerSchedule()) {
+            return ToolOutput.note("not_proposed", "SHARE_LINK_LIMIT");
         }
         ObjectNode payload = json.createObjectNode()
                 .put("schedule", owned.scheduleId().toString())

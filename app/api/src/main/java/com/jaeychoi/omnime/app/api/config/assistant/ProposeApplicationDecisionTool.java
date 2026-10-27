@@ -61,6 +61,11 @@ public final class ProposeApplicationDecisionTool implements AgentTool, ActionHa
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         String decision = input.requireText("decision").strip().toUpperCase(Locale.ROOT);
         if (!DECISIONS.contains(decision)) {

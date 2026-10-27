@@ -65,7 +65,18 @@ class PendingActionsTest {
                 return now;
             }
         };
-        return new PendingActions(store, List.of(deleteTeam), clock, Duration.ofHours(24));
+        return new PendingActions(
+                store,
+                List.of(deleteTeam),
+                clock,
+                Duration.ofHours(24),
+                failure -> failure instanceof IllegalArgumentException ? Optional.of("끝난 모임이에요.") : Optional.empty());
+    }
+
+    private PendingAction offeredFor(UUID owner, String team, UUID request) {
+        ToolContext context = ToolContext.root(AgentPrincipal.of(owner, AgentChannel.APP), UUID.randomUUID(), "team")
+                .forTurn("", Optional.empty(), Optional.of(request));
+        return actions().offer(context, "delete_team", json.createObjectNode().put("team", team), "모임을 지워요");
     }
 
     private PendingAction offered(UUID owner) {
@@ -135,5 +146,70 @@ class PendingActionsTest {
                 .isInstanceOf(PendingActionDecidedException.class);
         assertThat(executedAs).isEmpty();
         assertThat(actions().pending(me)).isEmpty();
+    }
+
+    @Test
+    void aNewCardForTheSameTargetClosesTheWaitingOneAndNamesTheTurnThatDidIt() {
+        UUID owner = UUID.randomUUID();
+        UUID firstTurn = UUID.randomUUID();
+        UUID secondTurn = UUID.randomUUID();
+        PendingAction first = offeredFor(owner, "t-1", firstTurn);
+        PendingAction other = offeredFor(owner, "t-2", firstTurn);
+
+        PendingAction second = offeredFor(owner, "t-1", secondTurn);
+
+        assertThat(store.find(owner, first.id()).orElseThrow()).satisfies(closed -> {
+            assertThat(closed.status()).isEqualTo(PendingAction.Status.DECLINED);
+            assertThat(closed.closure().orElseThrow().reason()).isEqualTo(PendingAction.Closure.Reason.SUPERSEDED);
+        });
+        assertThat(actions().pending(owner)).extracting(PendingAction::id).containsExactly(other.id(), second.id());
+        assertThat(actions().closedBy(owner, List.of(secondTurn)).get(secondTurn))
+                .extracting(PendingAction::id)
+                .containsExactly(first.id());
+    }
+
+    @Test
+    void confirmingOneCardClosesItsSiblingsAndALastingFailureClosesTheCardItself() {
+        UUID owner = UUID.randomUUID();
+        UUID turn = UUID.randomUUID();
+        PendingAction first = offeredFor(owner, "t-1", turn);
+        // 같은 대상의 형제 카드는 저장소에 직접 둔다 — 남길 때 서로 갈음하기 때문이다.
+        PendingAction sibling = new PendingAction(
+                UUID.randomUUID(),
+                owner,
+                first.conversationId(),
+                Optional.of(turn),
+                "delete_team",
+                first.payload(),
+                "모임을 지워요",
+                PendingAction.Status.PENDING,
+                NOW,
+                Optional.empty(),
+                Optional.empty());
+        store.save(sibling);
+
+        actions().confirm(owner, first.id(), json.createObjectNode());
+
+        assertThat(store.find(owner, sibling.id())
+                        .orElseThrow()
+                        .closure()
+                        .orElseThrow()
+                        .reason())
+                .isEqualTo(PendingAction.Closure.Reason.SIBLING_DONE);
+
+        PendingAction ended = offeredFor(owner, "t-9", turn);
+        refusal = new IllegalArgumentException("team ended");
+        assertThatThrownBy(() -> actions().confirm(owner, ended.id(), json.createObjectNode()))
+                .isSameAs(refusal);
+        assertThat(store.find(owner, ended.id()).orElseThrow()).satisfies(closed -> {
+            assertThat(closed.status()).isEqualTo(PendingAction.Status.DECLINED);
+            assertThat(closed.closure().orElseThrow().reason()).isEqualTo(PendingAction.Closure.Reason.CANNOT_SUCCEED);
+            assertThat(closed.closure().orElseThrow().message()).contains("끝난 모임이에요.");
+        });
+
+        PendingAction transient1 = offeredFor(owner, "t-8", turn);
+        refusal = new IllegalStateException("changed meanwhile");
+        assertThatThrownBy(() -> actions().confirm(owner, transient1.id(), json.createObjectNode()));
+        assertThat(store.find(owner, transient1.id()).orElseThrow().status()).isEqualTo(PendingAction.Status.PENDING);
     }
 }

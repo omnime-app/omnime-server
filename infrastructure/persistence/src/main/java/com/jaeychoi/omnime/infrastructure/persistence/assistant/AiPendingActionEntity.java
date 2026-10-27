@@ -57,6 +57,16 @@ class AiPendingActionEntity {
     @Column(name = "result_enc")
     private SealedText resultEnc;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "closed_reason")
+    private PendingAction.Closure.Reason closedReason;
+
+    @Column(name = "closed_by_request_id")
+    private UUID closedByRequestId;
+
+    @Column(name = "closed_message")
+    private String closedMessage;
+
     protected AiPendingActionEntity() {}
 
     AiPendingActionEntity(PendingAction action, String payload) {
@@ -109,6 +119,18 @@ class AiPendingActionEntity {
 
     Instant decidedAt() {
         return decidedAt;
+    }
+
+    PendingAction.Closure.Reason closedReason() {
+        return closedReason;
+    }
+
+    UUID closedByRequestId() {
+        return closedByRequestId;
+    }
+
+    String closedMessage() {
+        return closedMessage;
     }
 
     String result() {

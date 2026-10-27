@@ -34,6 +34,7 @@ public final class AssistantAgents {
                     "propose_steps",
                     "propose_revision",
                     "dismiss_proposal",
+                    "dismiss_card",
                     "list_memos",
                     "write_memo",
                     "propose_memo",
@@ -90,7 +91,10 @@ public final class AssistantAgents {
                     "set_team_schedule_hidden",
                     "propose_leave_team",
                     "propose_transfer_owner",
-                    "propose_restore_team"),
+                    "propose_restore_team",
+                    "propose_revision",
+                    "dismiss_proposal",
+                    "dismiss_card"),
             new AgentLimits(5, 4, 8, 4000),
             true);
 
@@ -129,6 +133,7 @@ public final class AssistantAgents {
             "agent-guide",
             Set.of(
                     "list_schedules",
+                    "show_schedules",
                     "search_schedules",
                     "get_schedule",
                     "find_free_time",
@@ -158,6 +163,7 @@ public final class AssistantAgents {
             "agent-guide",
             Set.of(
                     "list_schedules",
+                    "show_schedules",
                     "search_schedules",
                     "get_schedule",
                     "find_free_time",

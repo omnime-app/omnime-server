@@ -31,6 +31,15 @@ public class CreateTeam {
     private final Clock clock;
 
     /**
+     * 만들기 전에 한도만 본다 — AI가 카드를 내밀기 전에 같은 셈(내 모임 수)으로 묻는다. 만들 때 잠근 뒤 다시 센다.
+     *
+     * @throws PlanLimitExceededException 내 모임 수가 한도다({@code TEAM_LIMIT})
+     */
+    public void requireRoom(UUID userId) {
+        allowances.of(userId).requireRoomForAnotherTeam(teams.teamCountOf(userId));
+    }
+
+    /**
      * @throws InvalidTeamException 끝나는 날이 지났다(400)
      * @throws PlanLimitExceededException 내 모임 수가 한도다(402 {@code TEAM_LIMIT})
      */

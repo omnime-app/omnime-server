@@ -88,6 +88,11 @@ public final class ProposeChangeTool implements AgentTool {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ZoneId zone = desk.zoneOf(context);
         ObjectNode event =

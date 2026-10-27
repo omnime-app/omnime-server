@@ -40,6 +40,11 @@ public final class ProposeShareStopTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         Optional<ShareDesk.Owned> found = desk.owned(context, input.ref("schedule"));
         if (found.isEmpty()) {
@@ -48,6 +53,9 @@ public final class ProposeShareStopTool implements AgentTool, ActionHandler {
         ShareDesk.Owned owned = found.get();
         if (owned.ofTeam()) {
             return ToolOutput.note("not_proposed", ShareDesk.TEAM_SCHEDULE);
+        }
+        if (!owned.isShared()) {
+            return ToolOutput.note("not_proposed", "NOT_SHARING");
         }
         ObjectNode payload =
                 json.createObjectNode().put("schedule", owned.scheduleId().toString());

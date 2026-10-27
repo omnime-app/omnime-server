@@ -43,6 +43,11 @@ public final class ProposeShareRoleTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ScheduleRole role = ShareDesk.roleOf(input.requireText("role"));
         Optional<ShareDesk.Owned> found = desk.owned(context, input.ref("schedule"));
@@ -52,6 +57,9 @@ public final class ProposeShareRoleTool implements AgentTool, ActionHandler {
         ShareDesk.Owned owned = found.get();
         if (owned.ofTeam()) {
             return ToolOutput.note("not_proposed", ShareDesk.TEAM_SCHEDULE);
+        }
+        if (!owned.allows(role)) {
+            return ToolOutput.note("not_proposed", ShareDesk.ROLE_NOT_IN_PLAN);
         }
         Optional<UUID> member = MemberNames.match(input.requireText("name"), owned.others());
         if (member.isEmpty()) {

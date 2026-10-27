@@ -49,6 +49,11 @@ public final class ProposeMemoDoneTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         Memo memo;
         try {

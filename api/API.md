@@ -5168,6 +5168,8 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 ```json
 [
   {
+    "closedMessage": "string",
+    "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
     "createdAt": "string(date-time)",
     "details": "JsonNode",
     "expiresAt": "string(date-time)",
@@ -5190,6 +5192,11 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 `CONTENT_NOT_ALLOWED`). 규칙에 걸리면 아무것도 바뀌지 않고 카드는 다시 기다림(`PENDING`)이다 — 고쳐 다시
 누르거나 거절한다. 두 기기에서 함께 눌러도 한 번만 실행된다.
 
+**다시 눌러도 될 수 없는 까닭**(끝난·없어진 모임, 꽉 찬 모임, 마감·확정된 조율, 없어진 일정·메모, 이미 정해진 가입
+신청)으로 막히면 서버가 카드를 닫는다 — 오류는 그대로 돌려주고(그 일의 상태 코드·`message`), 카드는 `DECLINED` +
+`closedReason` `CANNOT_SUCCEED` + `closedMessage`(같은 한 줄)다. 실행하면 같은 종류·같은 대상의 다른 기다리는 카드도
+닫힌다(`SIBLING_DONE`). AI가 같은 대상의 새 카드를 내면 앞 카드가 닫힌다(`SUPERSEDED`, 그 턴의 `closedActions`).
+
 본문은 카드에서 사람이 채운 값이다. 채울 것이 없는 카드는 본문 없이 부른다.
 - `time_poll`: `{"myAnswer": {"none": false, "slotStarts": [...], "days": [...]}}` — 일정 조율 만들기의 `myAnswer`와
   같은 모양. 카드의 `details.myAnswer`가 비어 있으면(말에 내 시간이 없었다) 칠해서 보내야 한다(없으면 400
@@ -5206,6 +5213,8 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 응답 200 (실행했다. `result`에 돌려준 것):
 ```json
 {
+  "closedMessage": "string",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
   "createdAt": "string(date-time)",
   "details": "JsonNode",
   "expiresAt": "string(date-time)",
@@ -5220,6 +5229,8 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 응답 404 (없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)):
 ```json
 {
+  "closedMessage": "string",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
   "createdAt": "string(date-time)",
   "details": "JsonNode",
   "expiresAt": "string(date-time)",
@@ -5234,6 +5245,8 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 응답 409 (이미 확인·거절했거나 실행 중인 카드 (code AI_ACTION_DECIDED) · 그 밖은 그 일의 오류 코드):
 ```json
 {
+  "closedMessage": "string",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
   "createdAt": "string(date-time)",
   "details": "JsonNode",
   "expiresAt": "string(date-time)",
@@ -5304,7 +5317,10 @@ AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표�
   닫기만 한 턴은 결과 푸시를 보내지 않는다(대화 안에서 사용자가 한 일이다)
 - `actions`: AI가 이 턴에 남긴 **확인 카드**(모임 만들기·고치기, 초대 링크, 가입 받기·거절, 멤버 내보내기, 모임
   지우기). 상태를 가리지 않는다. 사용자가 누르기 전에는 아무 일도 일어나지 않았다 — 실행·거절은
-  `POST /v1/ai-actions/{id}/confirm`·`/decline`. 없으면 빈 배열이다
+  `POST /v1/ai-actions/{id}/confirm`·`/decline`. 없으면 빈 배열이다. 서버가 닫은 카드는 `DECLINED`에
+  `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`·`DISMISSED`)·`closedMessage`가 붙는다
+- `closedActions`: 이 턴이 같은 대상의 새 카드를 내거나 말로("그거 하지 마") 닫은 **앞 턴의 확인 카드** `[{actionId, kind, summary}]` —
+  "앞 카드를 닫았어요"를 그린다. 없으면 빈 배열이다
 
 **달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.
 문장("10월 6일(월) 일정은 3개예요", "비어 있어요")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도
@@ -5340,6 +5356,7 @@ NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴�
       "actions": "...",
       "analysis": "...",
       "answer": "...",
+      "closedActions": "...",
       "dismissed": "...",
       "failureReason": "...",
       "messages": "...",
@@ -5366,6 +5383,7 @@ NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴�
       "actions": "...",
       "analysis": "...",
       "answer": "...",
+      "closedActions": "...",
       "dismissed": "...",
       "failureReason": "...",
       "messages": "...",
@@ -8592,6 +8610,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 {
   "content": [
     {
+      "analysis": "...",
       "heldAt": "...",
       "jobId": "...",
       "messages": "...",

@@ -46,6 +46,11 @@ public final class ProposalDesk {
     private final MessengerRooms rooms;
     private final TurnPhotos photos;
 
+    /** 메신저 모임 방에서 온 실행인가 — 그 제안은 모임 일정과 견주므로 개인 달력의 중복을 보지 않는다. */
+    boolean fromTeamRoom(ToolContext context) {
+        return rooms.teamRouteOf(context).isPresent();
+    }
+
     ZoneId zoneOf(ToolContext context) {
         return timezones.timezoneOf(context.principal().userId());
     }

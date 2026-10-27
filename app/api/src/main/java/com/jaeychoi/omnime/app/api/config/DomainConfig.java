@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.ClaimedCardCheck;
+import com.jaeychoi.omnime.app.api.config.assistant.DismissCardTool;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissProposalTool;
 import com.jaeychoi.omnime.app.api.config.assistant.EditMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
@@ -39,6 +40,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.GetTeamResponsesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetUsageTool;
 import com.jaeychoi.omnime.app.api.config.assistant.JevTurnRouter;
+import com.jaeychoi.omnime.app.api.config.assistant.LastingActionFailures;
 import com.jaeychoi.omnime.app.api.config.assistant.ListDeletedSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHeldRequestsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
@@ -92,6 +94,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
 import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.ShowSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestNewTool;
@@ -635,6 +638,7 @@ import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsWithdraw
 import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
 import com.jaeychoi.omnime.domain.user.suspension.AccountStanding;
 import com.jaeychoi.omnime.domain.user.suspension.UserSuspensions;
+import com.jaeychoi.omnime.infrastructure.ai.AiProperties;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.QuotaPeriods;
@@ -2274,9 +2278,15 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             CompleteScheduleOccurrence completeScheduleOccurrence,
             UncompleteScheduleOccurrence uncompleteScheduleOccurrence,
-            TogetherChallenges together) {
+            TogetherChallenges together,
+            ScheduleCompletions completions) {
         return new CheckOccurrence(
-                schedules, occurrenceOverrides, completeScheduleOccurrence, uncompleteScheduleOccurrence, together);
+                schedules,
+                occurrenceOverrides,
+                completeScheduleOccurrence,
+                uncompleteScheduleOccurrence,
+                together,
+                completions);
     }
 
     @Bean
@@ -4390,7 +4400,8 @@ public class DomainConfig {
             PendingActionStore pendingActionStore,
             List<ActionHandler> actionHandlers,
             @Value("${ai.action.ttl}") Duration actionTtl) {
-        return new PendingActions(pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl);
+        return new PendingActions(
+                pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl, new LastingActionFailures());
     }
 
     /** 이름으로 사람을 고르는 모임 카드의 막이 — 말에 모임이 없고 그 사람이 내가 이끄는 모임 둘 이상에 있으면 묻게 한다. */
@@ -4464,6 +4475,8 @@ public class DomainConfig {
     @Bean
     ProposeTimePollTool proposeTimePollTool(
             AvailableTeams availableTeams,
+            TeamDirectory teamDirectory,
+            ListTeamTimePolls listTeamTimePolls,
             TeamDesk agentTeamDesk,
             AskedTeamMembers askedTeamMembers,
             CreateTimePoll createTimePoll,
@@ -4472,6 +4485,8 @@ public class DomainConfig {
             ObjectMapper objectMapper) {
         return new ProposeTimePollTool(
                 availableTeams,
+                teamDirectory,
+                listTeamTimePolls,
                 agentTeamDesk,
                 askedTeamMembers,
                 createTimePoll,
@@ -4636,7 +4651,8 @@ public class DomainConfig {
                 remindTimePoll,
                 decideTimePoll,
                 cancelTimePoll,
-                objectMapper);
+                objectMapper,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -4686,8 +4702,20 @@ public class DomainConfig {
         return new ProposeRestoreTeamTool(agentTeamDesk, restoreTeam, objectMapper);
     }
 
+    /** 에이전트마다 모델 설정(ai.agents)이 있어야 기동한다 — 빠진 에이전트가 제공자의 다른 모델로 말없이 돌던 길을 지웠다(2026-10-28). */
     @Bean
-    AgentCatalog agentCatalog() {
+    AgentCatalog agentCatalog(AiProperties aiProperties) {
+        AgentCatalog catalog = agentCatalogOf();
+        catalog.definitions().keySet().stream()
+                .filter(key -> !aiProperties.agents().containsKey(key))
+                .findFirst()
+                .ifPresent(missing -> {
+                    throw new IllegalStateException("no model settings for agent " + missing + " (ai.agents)");
+                });
+        return catalog;
+    }
+
+    private static AgentCatalog agentCatalogOf() {
         return AgentCatalog.of(
                 AssistantAgents.GUIDE,
                 AssistantAgents.GUIDE_READ_ONLY,
@@ -4741,6 +4769,9 @@ public class DomainConfig {
             DismissTeamSchedule dismissTeamSchedule,
             DeletedSchedules deletedSchedules,
             ListDeletedSchedules listDeletedSchedules,
+            ObjectProvider<PendingActions> pendingActions,
+            CalendarViewLookup calendarViewLookup,
+            CalendarViewRepository calendarViews,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         List<AgentTool> tools = new ArrayList<>(List.of(
@@ -4753,15 +4784,17 @@ public class DomainConfig {
                 new ListTeamsTool(listMyTeams),
                 new ListTeamMembersTool(askedTeamMembers),
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
-                new ProposeCreateTool(agentProposalDesk, objectMapper, maxCourseStops),
+                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops),
                 new ProposeChangeTool(
                         agentProposalDesk, objectMapper, viewSchedule, scheduleMembers, scheduleKindChanges),
                 new ProposeCancelTool(agentProposalDesk, objectMapper),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper),
                 new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops),
-                new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService),
+                new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
                 new DismissProposalTool(rejectScheduleProposal),
+                new DismissCardTool(pendingActions::getObject),
+                new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones),
                 new ListMemosTool(listMemos, interpretationTimezones),
                 new WriteMemoTool(writeMemo),
                 new ListSharingTool(agentShareDesk),
@@ -4790,7 +4823,7 @@ public class DomainConfig {
                         "일정 맡기는 중",
                         agentRunner::getObject)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
-        AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis, maxSuggestions);
+        AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis);
         tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
         tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
         tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));
@@ -4813,7 +4846,8 @@ public class DomainConfig {
                         agentPollDesk,
                         deletedSchedules),
                 new LoggedToolCalls(),
-                objectMapper);
+                objectMapper,
+                maxSuggestions);
     }
 
     @Bean

@@ -30,12 +30,17 @@ import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
  *   <li>결과를 내보내기 전에 하나하나 다시 묻는다 — 볼 수 없는 것은 빼고, 볼 수 있는 것은 참조로 바꾼다
  * </ol>
  *
+ * <p>제안·카드를 만드는 도구({@link AgentTool#proposes})는 한 응답(맡긴 에이전트까지 같은 {@link RunTrail})이 이미 상한만큼
+ * 만들었으면 실행하지 않고 {@value #PROPOSAL_LIMIT_REACHED}를 돌려준다 — 지시문이 아니라 여기서 센다(2026-10-28 사용자: 5개).
+ *
  * <p>걸리면 실행을 멈추지 않고 모델에게 짧은 오류를 돌려준다. 결과 글에 id 모양이 있으면 {@value #MASKED}로 가려 보낸다 —
  * 도구가 id를 잘못 담았어도 모델에게 가지 않고, 사람이 쓴 글(일정 제목·메모·닉네임)에 id 모양이 있어도 실행이 멈추지 않는다
  * (2026-10-28 교차 검증: 멈추면 남이 지은 모임 일정 제목 하나로 내 대화가 막혔다).
  */
 public final class ToolGate {
     static final String MASKED = "(id)";
+    /** 한 응답의 제안·카드가 상한에 닿았다. 모델은 "더 있어요"라고 말한다. */
+    public static final String PROPOSAL_LIMIT_REACHED = "PROPOSAL_LIMIT_REACHED";
 
     private static final Pattern UUID_LIKE =
             Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
@@ -45,13 +50,30 @@ public final class ToolGate {
     private final EntityVisibility visibility;
     private final ToolCallLog log;
     private final ObjectMapper json;
+    private final int maxProposals;
 
+    /** 제안 수의 상한이 없는 관문(시험). */
     public ToolGate(
             List<AgentTool> tools,
             ConversationRefs refs,
             EntityVisibility visibility,
             ToolCallLog log,
             ObjectMapper json) {
+        this(tools, refs, visibility, log, json, Integer.MAX_VALUE);
+    }
+
+    /** @param maxProposals 한 응답이 만들 수 있는 제안·카드 수 */
+    public ToolGate(
+            List<AgentTool> tools,
+            ConversationRefs refs,
+            EntityVisibility visibility,
+            ToolCallLog log,
+            ObjectMapper json,
+            int maxProposals) {
+        if (maxProposals < 1) {
+            throw new IllegalArgumentException("maxProposals must be positive");
+        }
+        this.maxProposals = maxProposals;
         this.tools = tools.stream()
                 .collect(Collectors.toUnmodifiableMap(tool -> tool.spec().name(), Function.identity()));
         this.refs = refs;
@@ -93,6 +115,9 @@ public final class ToolGate {
         }
         if (!definition.allows(call.name())) {
             return rejected(context, call, ToolCallOutcome.NOT_ALLOWED, "");
+        }
+        if (tool.proposes() && context.trail().all().size() >= maxProposals) {
+            return delivered(definition, context, call, ToolOutput.note("not_proposed", PROPOSAL_LIMIT_REACHED));
         }
         try {
             ToolInput input = inputOf(tool.spec(), call.arguments(), context);

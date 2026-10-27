@@ -16,8 +16,10 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.memo.BlankMemoTextException;
 import com.jaeychoi.omnime.domain.memo.Memo;
 import com.jaeychoi.omnime.domain.memo.WriteMemo;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -46,10 +48,23 @@ public final class ProposeMemoTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         String text = input.requireText("text").strip();
         if (text.isEmpty()) {
             return ToolOutput.note("not_proposed", "BLANK");
+        }
+        // 누를 때 막힐 한도(개수·길이)는 카드를 내밀기 전에 같은 규칙으로 본다.
+        try {
+            writeMemo.check(context.principal().userId(), text);
+        } catch (BlankMemoTextException blank) {
+            return ToolOutput.note("not_proposed", "BLANK");
+        } catch (PlanLimitExceededException full) {
+            return ToolOutput.note("not_proposed", full.limit().name());
         }
         ObjectNode payload = json.createObjectNode().put("text", text);
         payload.putObject("shown").put("text", text);

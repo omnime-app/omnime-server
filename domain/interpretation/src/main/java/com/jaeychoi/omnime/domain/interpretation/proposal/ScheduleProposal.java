@@ -674,6 +674,11 @@ public record ScheduleProposal(
     }
 
     /** 모임 제안인지. 개인 경로(수락·거절·되돌리기)는 모임 제안을 찾지 못한다. */
+    /** 이 모임 일정 참여 요청에 답하는 카드인가. */
+    public boolean answersInvite(UUID scheduleId) {
+        return type == ProposalType.ANSWER_INVITE && targetScheduleIds.contains(scheduleId);
+    }
+
     public boolean ofTeam() {
         return team.present();
     }

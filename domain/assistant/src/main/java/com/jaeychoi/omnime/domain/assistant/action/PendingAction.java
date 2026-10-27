@@ -17,6 +17,8 @@ import com.fasterxml.jackson.databind.JsonNode;
  * @param payload 실행에 쓸 값. 서버가 참조를 풀어 채운 것이고 모델의 글이 id가 될 길은 없다
  * @param summary 카드에 보일 한 줄(서버가 짓는다)
  * @param result 실행한 뒤 돌려줄 것(새 모임 id, 초대 주소 등). 실행 전이거나 돌려줄 것이 없으면 비어 있다
+ * @param closure 사람이 거절하지 않았는데 서버가 닫았으면 그 까닭. 상태는 {@link Status#DECLINED}다 — 앱은 모르는 상태를 기다림으로
+ *     읽어서 새 상태를 두지 않는다
  */
 public record PendingAction(
         UUID id,
@@ -29,7 +31,8 @@ public record PendingAction(
         Status status,
         Instant createdAt,
         Optional<Instant> decidedAt,
-        Optional<JsonNode> result) {
+        Optional<JsonNode> result,
+        Optional<Closure> closure) {
 
     public enum Status {
         /** 확인을 기다린다. */
@@ -38,6 +41,59 @@ public record PendingAction(
         RUNNING,
         DONE,
         DECLINED
+    }
+
+    /**
+     * 서버가 카드를 닫은 까닭.
+     *
+     * @param byRequestId 닫게 한 요청(턴) — 같은 대상의 새 카드를 낸 턴. 그 턴이 "앞 카드를 닫았어요"를 그린다
+     * @param message 사람에게 보일 한 줄(다시 눌러도 안 될 실패의 까닭). 그 밖에는 비어 있다
+     */
+    public record Closure(Reason reason, Optional<UUID> byRequestId, Optional<String> message) {
+        public enum Reason {
+            /** 같은 종류·같은 대상의 새 카드가 나왔다. */
+            SUPERSEDED,
+            /** 같은 대상의 다른 카드를 눌러 실행했다. */
+            SIBLING_DONE,
+            /** 눌렀지만 다시 눌러도 될 수 없는 까닭으로 막혔다(끝난 모임·마감된 조율·없어진 대상). */
+            CANNOT_SUCCEED,
+            /** 대화에서 "그거 하지 마"로 닫았다. */
+            DISMISSED
+        }
+
+        public Closure {
+            Objects.requireNonNull(reason, "reason");
+            byRequestId = byRequestId == null ? Optional.empty() : byRequestId;
+            message = message == null ? Optional.empty() : message;
+        }
+    }
+
+    /** 서버가 닫지 않은 카드. */
+    public PendingAction(
+            UUID id,
+            UUID userId,
+            UUID conversationId,
+            Optional<UUID> requestId,
+            String kind,
+            JsonNode payload,
+            String summary,
+            Status status,
+            Instant createdAt,
+            Optional<Instant> decidedAt,
+            Optional<JsonNode> result) {
+        this(
+                id,
+                userId,
+                conversationId,
+                requestId,
+                kind,
+                payload,
+                summary,
+                status,
+                createdAt,
+                decidedAt,
+                result,
+                Optional.empty());
     }
 
     public PendingAction {
@@ -52,5 +108,6 @@ public record PendingAction(
         summary = summary == null ? "" : summary;
         decidedAt = decidedAt == null ? Optional.empty() : decidedAt;
         result = result == null ? Optional.empty() : result;
+        closure = closure == null ? Optional.empty() : closure;
     }
 }

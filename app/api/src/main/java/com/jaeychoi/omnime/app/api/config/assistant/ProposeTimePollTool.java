@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -22,6 +23,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
@@ -33,13 +35,18 @@ import com.jaeychoi.omnime.domain.interpretation.job.AvailableTeams;
 import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
+import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
+import com.jaeychoi.omnime.domain.schedule.timepoll.exception.InvalidTimePollException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.NewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollDateMode;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollReply;
+import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollRow;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CreateTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ListTeamTimePolls;
 
 import lombok.RequiredArgsConstructor;
 
@@ -49,6 +56,10 @@ import lombok.RequiredArgsConstructor;
  * <p>AI는 덩어리만 읽는다 — 후보 날짜(없으면 내일부터 7일), 가능한 시간, 소요 시간, 물어볼 사람 이름, 말에 있으면 내 되는 시간. 30분 칸과
  * 사람 맞추기는 서버가 한다. <b>내 답이 말에 없으면 채우지 않는다</b> — 카드에서 직접 칠하고, 칠하기 전에는 보낼 수 없다(설계 Q2 ②).
  * 칠한 답은 확인 요청의 {@code myAnswer}로 온다.
+ *
+ * <p>카드를 내밀기 전에 만들기와 같은 규칙을 먼저 본다 — 투표 모양({@link TimePoll#create}: 28일·가능한 시간·소요·마감)과 모임이 끝나는
+ * 때. 이 모임에 남이 연 모으는 중인 조율이 있고 내가 물어본 사람이면 새로 열지 않고 그 조율을 돌려준다({@code ANSWER_OPEN_POLL}) —
+ * 답하면 될 일을 두 번 묻지 않게(2026-10-28 점검).
  */
 @RequiredArgsConstructor
 public final class ProposeTimePollTool implements AgentTool, ActionHandler {
@@ -85,6 +96,8 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
             "일정 조율 준비 중");
 
     private final AvailableTeams availableTeams;
+    private final TeamDirectory teamDirectory;
+    private final ListTeamTimePolls listTeamTimePolls;
     private final TeamDesk desk;
     private final AskedTeamMembers members;
     private final CreateTimePoll createTimePoll;
@@ -99,6 +112,11 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID userId = context.principal().userId();
         UUID teamId = input.ref("team");
@@ -108,6 +126,16 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
         String title = input.requireText("title");
         if (!words.allows(title)) {
             return ToolOutput.note("not_proposed", TeamDesk.NOT_ALLOWED);
+        }
+        Optional<TimePollRow> open = openPollToAnswer(userId, teamId);
+        if (open.isPresent()) {
+            Map<String, Object> fields = new LinkedHashMap<>();
+            fields.put("title", open.get().poll().title());
+            fields.put("status", open.get().poll().status().name());
+            return new ToolOutput(
+                    List.of(new ToolEntity(
+                            AssistantKinds.POLL, open.get().poll().id(), fields)),
+                    Map.of("not_proposed", "ANSWER_OPEN_POLL"));
         }
         String kind = input.text("kind").orElse("PLAIN");
         if (!KINDS.contains(kind)) {
@@ -183,6 +211,10 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
         payload.put("timezone", zone.getId());
         payload.put("location", input.text("location").orElse(null));
         payload.set("myAnswer", mine.isEmpty() ? json.nullNode() : answerJson(json, mine));
+        Optional<String> refused = refusalOf(userId, teamId, pollOf(payload, null));
+        if (refused.isPresent()) {
+            return ToolOutput.note("not_proposed", refused.get());
+        }
 
         Optional<String> teamName = desk.nameOf(context, teamId);
         ObjectNode shown = payload.deepCopy();
@@ -209,13 +241,19 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
         UUID teamId = UUID.fromString(payload.path("team").asText());
         String title = payload.path("title").asText();
         words.requireAllowed("title", title);
+        JsonNode answer = input.has("myAnswer") ? input.get("myAnswer") : payload.path("myAnswer");
+        TimePoll created = createTimePoll.create(userId, teamId, pollOf(payload, replyOf(answer)));
+        return Optional.of(json.createObjectNode().put("pollId", created.id().toString()));
+    }
+
+    /** 카드에 담은 값을 만들기 입력으로 — 미리 보기와 누를 때가 같은 모양을 지난다. */
+    private static NewTimePoll pollOf(JsonNode payload, TimePollReply reply) {
         List<UUID> targets = new ArrayList<>();
         payload.path("targets").forEach(id -> targets.add(UUID.fromString(id.asText())));
         List<LocalDate> dates = new ArrayList<>();
         payload.path("dates").forEach(date -> dates.add(LocalDate.parse(date.asText())));
-        JsonNode answer = input.has("myAnswer") ? input.get("myAnswer") : payload.path("myAnswer");
-        NewTimePoll poll = new NewTimePoll(
-                title,
+        return new NewTimePoll(
+                payload.path("title").asText(),
                 TeamCategoryType.valueOf(payload.path("kind").asText()),
                 TeamAudience.valueOf(payload.path("audience").asText()),
                 targets,
@@ -238,10 +276,39 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
                 text(payload, "location").orElse(null),
                 null,
                 List.of(),
-                replyOf(answer),
+                reply,
                 null);
-        TimePoll created = createTimePoll.create(userId, teamId, poll);
-        return Optional.of(json.createObjectNode().put("pollId", created.id().toString()));
+    }
+
+    /**
+     * 만들기가 막을 까닭 — 투표 모양({@link TimePoll#create}의 규칙)과 모임이 끝나는 때. 만든 사람의 답은 카드에서 칠하므로 여기서 보지
+     * 않는다.
+     */
+    private Optional<String> refusalOf(UUID userId, UUID teamId, NewTimePoll poll) {
+        TimePoll drafted;
+        try {
+            drafted = TimePoll.create(userId, teamId, poll, poll.audience(), true, clock.instant());
+        } catch (InvalidTimePollException wrong) {
+            return Optional.of(wrong.reason().name());
+        }
+        Optional<Instant> endsAt = teamDirectory.endsAtOf(teamId);
+        if (endsAt.isPresent() && drafted.lastStart().isAfter(endsAt.get())) {
+            return Optional.of("AFTER_GROUP_ENDS");
+        }
+        return Optional.empty();
+    }
+
+    /** 이 모임에 남이 연, 아직 모으는 중이고 내가 물어본 사람인 조율. */
+    private Optional<TimePollRow> openPollToAnswer(UUID userId, UUID teamId) {
+        try {
+            return listTeamTimePolls.list(userId, teamId).stream()
+                    .filter(row -> row.poll().isOpen())
+                    .filter(row -> !userId.equals(row.poll().createdBy()))
+                    .filter(row -> !row.canApply())
+                    .findFirst();
+        } catch (TeamUnavailableException hidden) {
+            return Optional.empty();
+        }
     }
 
     /**

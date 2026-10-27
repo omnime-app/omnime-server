@@ -34,7 +34,7 @@ class JevDecisionClientTest {
             MockRestServiceServer.bindTo(builder).build();
     private final JevDecisionClient client = new JevDecisionClient(
             builder,
-            new AiProperties.Provider("https://openrouter.ai/api/v1", "test-key", null, null, null, null, null, null),
+            new AiProperties.Provider("https://openrouter.ai/api/v1", "test-key", null, null, null, null, null),
             new AiProperties.Decisions(null, null, null));
 
     @Test

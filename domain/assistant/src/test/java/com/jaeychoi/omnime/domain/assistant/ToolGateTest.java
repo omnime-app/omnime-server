@@ -152,4 +152,42 @@ class ToolGateTest {
         assertThat(spec.inputSchema(world.json).toString())
                 .contains("\"additionalProperties\":false", "\"required\":[\"note\"]", "n1");
     }
+
+    @Test
+    void stopsMakingCardsOnceOneAnswerHasMadeTheLimitButKeepsReading() {
+        AgentTool proposing = new AgentTool() {
+            @Override
+            public ToolSpec spec() {
+                return new ToolSpec("propose_card", "make a card", List.of(), "카드 만드는 중");
+            }
+
+            @Override
+            public ToolOutput execute(
+                    com.jaeychoi.omnime.domain.assistant.tool.ToolInput input,
+                    com.jaeychoi.omnime.domain.assistant.tool.ToolContext context) {
+                context.trail().produced(NotesWorld.NOTE, java.util.UUID.randomUUID());
+                return ToolOutput.note("proposed", 1);
+            }
+
+            @Override
+            public boolean proposes() {
+                return true;
+            }
+        };
+        java.util.List<AgentTool> tools = new java.util.ArrayList<>(world.tools());
+        tools.add(proposing);
+        ToolGate gate = new ToolGate(tools, world.refs, (principal, kind, id) -> true, entry -> {}, world.json, 2);
+        AgentDefinition carding = NotesWorld.agent("list_notes", "propose_card");
+        var context = world.contextOf(world.alice);
+
+        gate.call(carding, context, world.call("propose_card", "{}"));
+        gate.call(carding, context, world.call("propose_card", "{}"));
+        ToolResult third = gate.call(carding, context, world.call("propose_card", "{}"));
+        ToolResult reading = gate.call(carding, context, world.call("list_notes", "{}"));
+
+        assertThat(third.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(third.content()).contains(ToolGate.PROPOSAL_LIMIT_REACHED);
+        assertThat(context.trail().all()).hasSize(2);
+        assertThat(reading.content()).contains("Alice dentist");
+    }
 }

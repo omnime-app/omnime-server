@@ -30,6 +30,10 @@ public final class TeamDesk {
     static final String NOT_OWNER = "NOT_GROUP_OWNER";
     /** 남에게 보이는 글(이름·설명·제목)에 금칙어가 있다. */
     static final String NOT_ALLOWED = "CONTENT_NOT_ALLOWED";
+    /** 끝났거나 지운(삭제 대기) 모임이라 그 일을 할 수 없다 — 앱은 410이다. */
+    static final String NOT_ACTIVE = "GROUP_NOT_ACTIVE";
+    /** 지운(삭제 대기) 모임이다. 7일 안에 되살릴 수 있다. */
+    static final String DELETED = "GROUP_IS_DELETED";
 
     private final GetTeam getTeam;
     private final Supplier<PendingActions> actions;
@@ -39,6 +43,11 @@ public final class TeamDesk {
         return detail(context.principal().userId(), teamId)
                 .filter(detail -> detail.myRole() == TeamRole.OWNER)
                 .map(TeamDetail::team);
+    }
+
+    /** 이 사람이 모임장인 모임과 그 멤버 수·자리. 보이지만 모임장이 아니면 비어 있다. */
+    Optional<TeamDetail> ownedDetail(ToolContext context, UUID teamId) {
+        return detail(context.principal().userId(), teamId).filter(detail -> detail.myRole() == TeamRole.OWNER);
     }
 
     /** 보이는 모임의 이름(카드에 쓴다). */

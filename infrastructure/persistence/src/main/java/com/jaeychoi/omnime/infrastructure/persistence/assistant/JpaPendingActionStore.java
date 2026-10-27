@@ -57,6 +57,27 @@ final class JpaPendingActionStore implements PendingActionStore {
     }
 
     @Override
+    public boolean close(
+            UUID userId, UUID actionId, PendingAction.Status from, PendingAction.Closure closure, Instant at) {
+        return actions.close(
+                        actionId,
+                        userId,
+                        from,
+                        closure.reason(),
+                        closure.byRequestId().orElse(null),
+                        closure.message().orElse(null),
+                        at)
+                == 1;
+    }
+
+    @Override
+    public List<PendingAction> closedBy(UUID userId, Collection<UUID> requestIds) {
+        return actions.findByUserIdAndClosedByRequestIdInOrderByCreatedAtAsc(userId, requestIds).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
     public void finish(UUID userId, UUID actionId, PendingAction.Status status, Optional<JsonNode> result, Instant at) {
         actions.finish(
                 actionId,
@@ -78,7 +99,12 @@ final class JpaPendingActionStore implements PendingActionStore {
                 row.status(),
                 row.createdAt(),
                 Optional.ofNullable(row.decidedAt()),
-                Optional.ofNullable(row.result()).map(this::read));
+                Optional.ofNullable(row.result()).map(this::read),
+                Optional.ofNullable(row.closedReason())
+                        .map(reason -> new PendingAction.Closure(
+                                reason,
+                                Optional.ofNullable(row.closedByRequestId()),
+                                Optional.ofNullable(row.closedMessage()))));
     }
 
     private String write(JsonNode node) {

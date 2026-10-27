@@ -68,6 +68,10 @@ public class AiActionController implements AiActionApiSpec {
      * @param status {@code PENDING}·{@code RUNNING}·{@code DONE}·{@code DECLINED}
      * @param expiresAt 이때가 지나면 확인할 수 없다. 기다리는 카드는 이때 접는다
      * @param result 실행한 뒤 돌려준 것(새 모임 id, 초대 주소 등). 실행 전이면 비어 있다
+     * @param closedReason 사람이 거절하지 않았는데 서버가 닫은 까닭({@code SUPERSEDED} 같은 대상의 새 카드가 나옴 ·
+     *     {@code SIBLING_DONE} 같은 대상의 다른 카드를 실행함 · {@code CANNOT_SUCCEED} 다시 눌러도 안 될 까닭으로 막힘 · {@code DISMISSED} 대화에서 "그거 하지 마"로 닫음). 그때 상태는
+     *     {@code DECLINED}다(옛 앱은 접힌 카드로 그린다). 서버가 닫지 않았으면 없다
+     * @param closedMessage {@code CANNOT_SUCCEED}의 한 줄("끝난 모임이에요."). 그 밖에는 없다
      */
     public record AiActionResponse(
             UUID id,
@@ -78,7 +82,9 @@ public class AiActionController implements AiActionApiSpec {
             PendingAction.Status status,
             Instant createdAt,
             Instant expiresAt,
-            JsonNode result) {
+            JsonNode result,
+            PendingAction.Closure.Reason closedReason,
+            String closedMessage) {
 
         static AiActionResponse from(PendingAction action, Instant expiresAt) {
             return new AiActionResponse(
@@ -90,7 +96,9 @@ public class AiActionController implements AiActionApiSpec {
                     action.status(),
                     action.createdAt(),
                     expiresAt,
-                    action.result().orElse(null));
+                    action.result().orElse(null),
+                    action.closure().map(PendingAction.Closure::reason).orElse(null),
+                    action.closure().flatMap(PendingAction.Closure::message).orElse(null));
         }
     }
 }

@@ -64,6 +64,11 @@ public final class ProposeCompleteTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID me = context.principal().userId();
         ViewedSchedule viewed;
@@ -85,6 +90,12 @@ public final class ProposeCompleteTool implements AgentTool, ActionHandler {
         LocalDate day =
                 ProposalDesk.dayOf(input.text("date"), "date").orElseGet(() -> LocalDate.now(timezones.timezoneOf(me)));
         boolean undo = input.bool("undo").orElse(false);
+        // 이미 원하는 상태인 회차는 카드를 내밀지 않는다(누르면 아무것도 바뀌지 않는다). 함께하는 챌린지는 사람마다라 누를 때 본다.
+        Optional<Boolean> done = checkOccurrence.doneOn(
+                viewed.access().ownerId(), viewed.schedule().id(), day, timezones.timezoneOf(me));
+        if (done.isPresent() && done.get() != undo) {
+            return ToolOutput.note("not_proposed", undo ? "NOT_DONE_THAT_DAY" : "ALREADY_DONE_THAT_DAY");
+        }
         String title =
                 viewed.schedule().title() == null ? "" : viewed.schedule().title();
         ObjectNode payload = json.createObjectNode()

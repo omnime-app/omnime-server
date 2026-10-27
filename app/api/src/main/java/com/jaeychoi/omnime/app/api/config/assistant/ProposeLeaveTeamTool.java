@@ -49,6 +49,11 @@ public final class ProposeLeaveTeamTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID teamId = input.ref("team");
         Optional<String> name = desk.nameOf(context, teamId);
