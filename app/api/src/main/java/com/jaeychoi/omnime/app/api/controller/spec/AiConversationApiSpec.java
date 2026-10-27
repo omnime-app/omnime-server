@@ -16,28 +16,27 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface AiConversationApiSpec {
 
     @Operation(
-            summary = "지금의 AI 대화",
+            summary = "AI 대화 (최근 30일, 커서 페이지)",
             description =
                     """
-                    지금의 AI 대화를 **새 턴부터** 돌려준다. 대화 표는 따로 없고 **요청 하나가 한 턴**이다.
+                    AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표는 따로 없고 **요청 하나가 한 턴**이다.
 
-                    **어디서부터가 지금의 대화인가** (부를 때마다 사용자 시간대(`timezone`)로 새로 잰다)
-                    - 기본은 오늘 0시부터다.
-                    - 자정을 넘겨 이어진 대화는 한 대화다: 오늘의 첫 턴(오늘 턴이 없으면 지금)과 **1시간 안**에 보낸 어제의 턴이 있으면
-                      그 턴부터이고, 그 앞의 턴도 같은 식으로 1시간 안이면 계속 이어 붙인다. 간격이 1시간 이상인 곳에서 끊긴다.
-                    - 어제 0시보다 앞으로는 가지 않는다.
-                    - 예(서울): 23:50·00:05 → 둘 다. 23:50만 있고 00:10에 열면 → 23:50. 22:00만 있고 00:10에 열면 → 빈 목록.
-                      21:00·23:30·00:20 → 23:30과 00:20.
-                    - 간격(1시간)은 서버 설정(`ai.conversation.continuation-gap`)이다.
-
-                    지난 대화 목록은 없다. 지난 요청은 기록(`GET /v1/interpretation-jobs`)에 있다.
+                    **범위와 페이지** (2026-10-28)
+                    - 사용자 시간대(`timezone`)로 **30일 전 0시부터** 지금까지의 턴이다. 그보다 오래된 턴은 대화에서 빠진다(요청 기록
+                      `GET /v1/interpretation-jobs`에는 남는다).
+                    - **커서 페이지다.** 첫 요청은 `cursor` 없이 — 가장 새 10턴과 `nextCursor`가 온다. 위로 올리면 받은 `nextCursor`를
+                      그대로 `cursor`로 보내 그 바로 앞의 10턴을 받는다. 커서는 마지막 턴의 id(UUIDv7)라 사이에 새 턴이 생겨도
+                      겹치거나 빠지지 않는다. 30일 끝에 닿으면 `hasNext` false, `nextCursor` null이다. 우리가 만든 커서가 아니면 400이다.
 
                     **턴이 되는 요청**: AI 화면에서 보낸 글·사진·음성·함께 고른 메모(기다리는 묶음 `WAITING`과 한도로 붙잡힌
-                    `HELD`도 든다)와 일정 화면의 ✦ AI 분석(`POST /v1/schedules/{id}/analysis`).
-                    **턴이 아닌 요청**: 공유하기, 연동 메신저, 다시 보내기(기록 화면의 일이다).
+                    `HELD`도 든다), 일정 화면의 ✦ 분석(`POST /v1/schedules/{id}/analysis`), **공유하기**(`source.kind` SHARE).
+                    **턴이 아닌 요청**: 다시 보내기(원본 턴이 대화에 있다).
 
-                    한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 답의 **문장은 싣지 않는다** — "3개를 찾았어요"·
-                    "두 말을 함께 보고"·"일정을 찾지 못했어요"는 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.
+                    - `source`: 턴이 어디서 왔는지 `{kind, teamId, teamName, providerKey, roomName}` — `kind`는 APP·SHARE·ROOM이고
+                      모임·방 칸은 ROOM 턴에만 있다. 앱은 SHARE를 "📎 공유한 글"로 줄여 그린다
+
+                    한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 에이전트가 쓴 말 답은 `answer`에 싣는다. 말 답이 없는
+                    턴(말 없이 끝난 턴·옛 턴)의 문장은 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.
 
                     - `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD
                     - `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null

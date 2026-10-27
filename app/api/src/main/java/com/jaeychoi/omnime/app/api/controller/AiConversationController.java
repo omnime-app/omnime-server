@@ -66,7 +66,7 @@ public class AiConversationController implements AiConversationApiSpec {
     public CursorPage<AiConversationTurnResponse> today(
             @AuthenticationPrincipal Jwt accessToken, @RequestParam(required = false) String cursor) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        CursorPage<AiConversationTurn> page = listAiConversation.today(userId, cursor);
+        CursorPage<AiConversationTurn> page = listAiConversation.recent(userId, cursor);
         Map<UUID, List<ScheduleProposalResponse>> proposals = proposalResponses.byRequest(
                 userId,
                 page.content().stream()
@@ -142,7 +142,8 @@ public class AiConversationController implements AiConversationApiSpec {
             AiConversationViewResponse view,
             List<AiConversationDismissedResponse> dismissed,
             String answer,
-            List<AiActionResponse> actions) {
+            List<AiActionResponse> actions,
+            AiConversationSourceResponse source) {
 
         static AiConversationTurnResponse from(
                 AiConversationTurn turn,
@@ -169,7 +170,23 @@ public class AiConversationController implements AiConversationApiSpec {
                             .map(card -> new AiConversationDismissedResponse(card.proposalId(), card.title()))
                             .toList(),
                     answer,
-                    actions);
+                    actions,
+                    AiConversationSourceResponse.of(request));
+        }
+    }
+
+    /**
+     * 턴이 어디서 왔는지 — 앱의 대화 화면(또는 ✦ 분석)·공유하기·모임 방. 앱은 공유를 "📎 공유한 글"로 줄여 그린다(2026-10-28 Q3).
+     *
+     * @param kind {@code APP}·{@code SHARE}·{@code ROOM}
+     * @param teamId·teamName·providerKey·roomName 방 턴에만 있다
+     */
+    public record AiConversationSourceResponse(
+            String kind, UUID teamId, String teamName, String providerKey, String roomName) {
+
+        static AiConversationSourceResponse of(InterpretationJob request) {
+            return new AiConversationSourceResponse(
+                    request.source().isShare() ? "SHARE" : "APP", null, null, null, null);
         }
     }
 

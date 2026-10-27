@@ -375,35 +375,11 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
         return stored.values().stream()
                 .filter(job -> job.userId().equals(userId))
-                .filter(InterpretationJob::inConversation)
+                .filter(InterpretationJob::shownInConversation)
                 .filter(job -> !job.createdAt().isBefore(since))
                 .filter(job -> afterId == null || UuidV7.compare(job.id(), afterId) < 0)
                 .sorted((left, right) -> UuidV7.compare(right.id(), left.id()))
                 .limit(limit)
-                .toList();
-    }
-
-    @Override
-    public List<InterpretationJob> findFinishedConversationTurns(UUID userId, Instant since, UUID beforeId, int limit) {
-        return stored.values().stream()
-                .filter(job -> job.userId().equals(userId))
-                .filter(InterpretationJob::inConversation)
-                .filter(job -> job.status().terminal())
-                .filter(job -> !job.createdAt().isBefore(since))
-                .filter(job -> UuidV7.compare(job.id(), beforeId) < 0)
-                .sorted((left, right) -> UuidV7.compare(right.id(), left.id()))
-                .limit(limit)
-                .toList();
-    }
-
-    @Override
-    public List<Instant> findConversationTimes(UUID userId, Instant since) {
-        return stored.values().stream()
-                .filter(job -> job.userId().equals(userId))
-                .filter(InterpretationJob::inConversation)
-                .map(InterpretationJob::createdAt)
-                .filter(createdAt -> !createdAt.isBefore(since))
-                .sorted()
                 .toList();
     }
 
