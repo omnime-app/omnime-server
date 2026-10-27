@@ -86,9 +86,10 @@ ai:
     # 요청 하나의 최악 비용(달러) — 글자 3,000자·사진 3장·앞 대화·출력 상한을 모두 채운 값(12.9원, 2026-09-28 실측
     # 토큰으로 계산). 예산은 아직 돌지 않은 요청마다 이만큼을 잡아 둔다. 지시문이 길어지면 함께 올린다.
     worst-request-usd: ${AI_BUDGET_WORST_REQUEST_USD:0.0093}
-    # 제공자가 비용을 알려 주지 않은 호출(OpenAI 직접)을 셀 때 쓰는 값(100만 토큰당 달러). 보조 모델의 값이다.
-    unreported-input-usd-per-million: ${AI_BUDGET_UNREPORTED_INPUT:0.40}
-    unreported-output-usd-per-million: ${AI_BUDGET_UNREPORTED_OUTPUT:1.60}
+    # 제공자가 비용을 알려 주지 않은 호출(OpenAI 직접)을 셀 때 쓰는 값(100만 토큰당 달러). 보조 모델 gpt-6-luna의 값이다(OpenRouter 모델
+    # 목록 2026-10-28, OpenAI 값과 같다). 보조 모델을 바꾸면 함께 바꾼다.
+    unreported-input-usd-per-million: ${AI_BUDGET_UNREPORTED_INPUT:0.10}
+    unreported-output-usd-per-million: ${AI_BUDGET_UNREPORTED_OUTPUT:0.50}
   # 선별에 쓰는 임베딩. **서버 안에서 돈다** — 제공자를 거치지 않는다. 걸러 내려는 것이 잡담인데
   # 그 잡담을 판정하겠다고 전부 외부로 보내면 저장하지 않기로 한 이유가 무너진다.
   #

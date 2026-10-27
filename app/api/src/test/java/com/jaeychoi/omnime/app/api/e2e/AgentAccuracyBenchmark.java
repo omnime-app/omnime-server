@@ -627,6 +627,24 @@ class AgentAccuracyBenchmark {
             JsonNode made = w.proposalsOf(w.chatWithPhotos("이거 일정에 넣어 줘", photo));
             return expect(made, "CREATE", p -> startsOn(p, race, 19));
         }));
+        cases.add(new Case("photo-poster-vague", "photo", w -> {
+            LocalDate race = today.plusDays(24).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            String photo = w.photo(
+                    "poster",
+                    List.of(
+                            "제5회 한강 나이트 런",
+                            "일시  " + koreanDay(race) + " 오후 7시",
+                            "장소  여의도 한강공원 이벤트광장",
+                            "참가비 3만 원 · 선착순 2,000명"));
+            String job = w.chatWithPhotos("이거 봐", photo);
+            if (expect(w.proposalsOf(job), "CREATE", p -> startsOn(p, race, 19)) == null) {
+                return null;
+            }
+            String answer = w.answerOf(job);
+            return answer.contains("나이트 런") || answer.contains("한강")
+                    ? null
+                    : "did not read the poster: " + clip(answer);
+        }));
         cases.add(new Case("photo-invite", "photo", w -> {
             LocalDate wedding = today.plusDays(40).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
             String photo = w.photo(
