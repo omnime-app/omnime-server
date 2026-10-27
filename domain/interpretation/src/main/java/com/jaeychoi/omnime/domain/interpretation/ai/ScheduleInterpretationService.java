@@ -489,6 +489,9 @@ public class ScheduleInterpretationService {
      * 에이전트가 고른 참여 요청에 답 카드 한 장. 늘 확인을 받는다 — 해석 길의 답 카드와 같다. {@code invite}는 부르는 쪽이
      * {@link OpenInvites#of}에서 이 사람 몫으로 꺼낸 것이어야 한다.
      *
+     * <p>같은 요청에 기다리는 답 카드가 있으면 새 카드가 그것을 고친 것으로 접는다({@link ProposalStatus#CORRECTED}) — 답 카드가
+     * 두 장이면 둘 다 눌러 두 번 답하게 된다(2026-10-28 점검 C).
+     *
      * @param answer {@code JOIN}·{@code DECLINE}, 모르면 {@code null}(카드가 두 버튼을 다 둔다)
      */
     public ScheduleProposal answerInviteForAgent(
@@ -499,7 +502,10 @@ public class ScheduleInterpretationService {
             String originalMessage,
             String promptVersion,
             String model) {
-        return proposals.save(ScheduleProposal.answeringInvite(
+        List<ScheduleProposal> earlier = proposals.findByUserIdAndStatus(userId, ProposalStatus.PENDING).stream()
+                .filter(pending -> pending.answersInvite(invite.scheduleId()))
+                .toList();
+        ScheduleProposal fresh = proposals.save(ScheduleProposal.answeringInvite(
                 userId,
                 null,
                 List.of(invite.scheduleId()),
@@ -510,6 +516,8 @@ public class ScheduleInterpretationService {
                 originalMessage,
                 shownDraft(invite),
                 new InterpretationTrace(promptVersion, model, null)));
+        earlier.forEach(old -> proposals.markCorrected(old.id(), userId, fresh.id()));
+        return fresh;
     }
 
     /**

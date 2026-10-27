@@ -155,7 +155,25 @@ public class AcceptScheduleProposal {
             // 자산은 제안이 만들어질 때 이미 붙었다). 여기서 save를 또 부르면 같은 값을 다시 쓴다.
             return ScheduleProposalAcceptResult.of(createOrReopen(accepted, chosen));
         }
-        return applyToEachTarget(accepted, occurrences);
+        ScheduleProposalAcceptResult result = applyToEachTarget(accepted, occurrences);
+        if (accepted.type() == ProposalType.ANSWER_INVITE) {
+            closeOtherAnswers(accepted);
+        }
+        return result;
+    }
+
+    /**
+     * 참여 요청에 답했으면 같은 요청의 다른 기다리는 답 카드를 닫는다 — 불참으로 답해도 요청은 시작 전까지 "열려" 있어 형제 카드가
+     * 남았다(2026-10-28 점검 C). 닫은 카드는 무시와 같은 상태다.
+     */
+    private void closeOtherAnswers(ScheduleProposal answered) {
+        for (UUID scheduleId : answered.targetScheduleIds()) {
+            proposals.findByUserIdAndStatus(answered.userId(), ProposalStatus.PENDING).stream()
+                    .filter(other -> !other.id().equals(answered.id()))
+                    .filter(other -> other.answersInvite(scheduleId))
+                    .forEach(other -> proposals.compareAndSetStatus(
+                            other.id(), answered.userId(), ProposalStatus.PENDING, ProposalStatus.REJECTED));
+        }
     }
 
     /**
