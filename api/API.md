@@ -5230,6 +5230,7 @@ NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴�
   "content": [
     {
       "analysis": "...",
+      "answer": "...",
       "dismissed": "...",
       "failureReason": "...",
       "messages": "...",
@@ -5252,6 +5253,7 @@ NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴�
   "content": [
     {
       "analysis": "...",
+      "answer": "...",
       "dismissed": "...",
       "failureReason": "...",
       "messages": "...",

@@ -13780,6 +13780,9 @@
           "analysis" : {
             "$ref" : "#/components/schemas/AiConversationAnalysisResponse"
           },
+          "answer" : {
+            "type" : "string"
+          },
           "dismissed" : {
             "type" : "array",
             "items" : {
