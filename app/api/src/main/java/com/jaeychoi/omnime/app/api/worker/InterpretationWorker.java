@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -50,6 +51,20 @@ public class InterpretationWorker implements SmartLifecycle {
     private final Duration shutdownTimeout;
     private final ExecutorService loop = Executors.newSingleThreadExecutor(
             runnable -> Thread.ofPlatform().name("interpretation-worker").unstarted(runnable));
+    /**
+     * 잡 하나는 가벼운 스레드 하나에서 돈다. 에이전트는 요청 하나에 모델을 여러 번 불러 몇 초씩 걸리고, 그 시간 대부분은 제공자의
+     * 답을 기다리는 시간이다 — 한 스레드로 차례로 돌리면 A가 끝날 때까지 B가 기다린다.
+     */
+    private final ExecutorService jobs = Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("interpretation-job-", 0).factory());
+    /**
+     * 동시에 도는 잡의 수. <b>자리가 날 때만 큐에서 꺼낸다</b> — 먼저 꺼내 두고 기다리게 하면 그 잡은 RUNNING도 아닌 채 이
+     * 프로세스에만 있어, 죽으면 스윕이 되찾기 전까지 사라진다. 한 사람의 대화 요청은 지금처럼 앞 요청이 끝나야 대기열에 오르므로
+     * (PromoteWaitingBundle) 동시에 도는 것은 서로 다른 사람의 요청이다.
+     */
+    private final Semaphore slots;
+
+    private final int concurrency;
 
     private volatile boolean running;
 
@@ -58,7 +73,13 @@ public class InterpretationWorker implements SmartLifecycle {
             RunInterpretationJob runInterpretationJob,
             SweepInterpretationJobs sweepInterpretationJobs,
             @Value("${omnime.worker.poll-timeout}") Duration pollTimeout,
-            @Value("${omnime.worker.shutdown-timeout}") Duration shutdownTimeout) {
+            @Value("${omnime.worker.shutdown-timeout}") Duration shutdownTimeout,
+            @Value("${omnime.worker.concurrency}") int concurrency) {
+        if (concurrency < 1) {
+            throw new IllegalArgumentException("worker concurrency must be positive");
+        }
+        this.concurrency = concurrency;
+        this.slots = new Semaphore(concurrency);
         this.queue = queue;
         this.runInterpretationJob = runInterpretationJob;
         this.sweepInterpretationJobs = sweepInterpretationJobs;
@@ -80,21 +101,28 @@ public class InterpretationWorker implements SmartLifecycle {
      * 부른다</b> — 사용자는 그만큼 더 기다리고 비용은 두 번 나간다. 배포는 이 서버에서 가장 자주
      * 일어나는 "멈춤"이라, 배포할 때마다 그 일이 생기는 셈이었다.
      *
-     * <p>기다림이 안전한 이유는 루프가 <b>한 번에 하나</b>만 집기 때문이다. {@code running}을 내리면
-     * 지금 것을 끝낸 뒤 다음을 집지 않고 빠져나온다. 큐에서 대기 중이었다면 poll 타임아웃 안에 돌아온다.
+     * <p>{@code running}을 내리면 루프는 다음을 집지 않고 빠져나오고(큐에서 대기 중이었다면 poll 타임아웃 안에), 돌고 있는 잡들은
+     * 끝날 때까지 기다린다. 둘을 합쳐 {@code shutdown-timeout} 안이다.
      */
     @Override
     public void stop() {
         running = false;
         loop.shutdown();
+        jobs.shutdown();
         try {
+            long deadline = System.nanoTime() + shutdownTimeout.toNanos();
             if (!loop.awaitTermination(shutdownTimeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                log.warn("interpretation worker did not finish within {}, interrupting", shutdownTimeout);
                 loop.shutdownNow();
+            }
+            long left = Math.max(0, deadline - System.nanoTime());
+            if (!jobs.awaitTermination(left, TimeUnit.NANOSECONDS)) {
+                log.warn("interpretation jobs did not finish within {}, interrupting", shutdownTimeout);
+                jobs.shutdownNow();
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             loop.shutdownNow();
+            jobs.shutdownNow();
         }
         log.info("interpretation worker stopped");
     }
@@ -124,9 +152,18 @@ public class InterpretationWorker implements SmartLifecycle {
 
     private void drainQueue() {
         while (running) {
+            boolean holding = false;
             try {
+                slots.acquire();
+                holding = true;
                 Optional<UUID> jobId = queue.poll(pollTimeout);
-                jobId.ifPresent(runInterpretationJob::run);
+                if (jobId.isPresent()) {
+                    jobs.execute(() -> runAndRelease(jobId.get()));
+                    holding = false;
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                running = false;
             } catch (Throwable failure) {
                 // RuntimeException만 잡으면 Error 하나에 루프가 통째로 죽는다. 임베딩 런타임처럼
                 // 네이티브를 타는 부품은 Error를 던질 수 있고, 그때 이 루프가 조용히 사라졌다.
@@ -137,8 +174,31 @@ public class InterpretationWorker implements SmartLifecycle {
                     throw fatal;
                 }
                 backOff();
+            } finally {
+                if (holding) {
+                    slots.release();
+                }
             }
         }
+    }
+
+    /** 잡 하나. 잡은 실패를 스스로 적고 끝나지만, 그 밖의 것이 새어도 자리는 돌려준다. */
+    private void runAndRelease(UUID jobId) {
+        try {
+            runInterpretationJob.run(jobId);
+        } catch (VirtualMachineError fatal) {
+            running = false;
+            throw fatal;
+        } catch (Throwable failure) {
+            log.error("interpretation job {} failed outside the job: {}", jobId, failure.toString(), failure);
+        } finally {
+            slots.release();
+        }
+    }
+
+    /** 지금 돌고 있는 잡 수. 시험과 진단이 본다. */
+    int busySlots() {
+        return concurrency - slots.availablePermits();
     }
 
     /**

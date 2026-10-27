@@ -209,3 +209,6 @@ omnime:
     # 위의 timeout-per-shutdown-phase보다 짧아야 한다 — 길면 스프링이 먼저 포기한다.
     shutdown-timeout: ${WORKER_SHUTDOWN_TIMEOUT:20s}
     batch-size: ${WORKER_BATCH_SIZE:200}
+    # 동시에 도는 잡 수(가벼운 스레드). 에이전트는 요청 하나에 모델을 여러 번 불러 몇 초씩 걸린다 — 한 스레드면 A가 끝날 때까지
+    # B가 기다린다. DB 연결 풀(기본 10)보다 작게 둔다. 같은 사람의 대화 요청은 지금처럼 차례로 돈다.
+    concurrency: ${WORKER_CONCURRENCY:4}
