@@ -61,7 +61,7 @@ class ScheduleSqlFiltersDeletedTest {
     private static final Pattern BLOCK_COMMENT = Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL);
     private static final Pattern LINE_COMMENT = Pattern.compile("(?m)^\\s*//.*$");
 
-    /** 일부러 지운 일정까지 보는 문장. {@code (파일 이름, 문장에 든 글, 까닭)}. */
+    /** 일부러 지운 일정까지 보는 문장. {@code (파일 이름, 문장에 든 글 — 딸린 표 검사에서는 표 이름, 까닭)}. */
     private static final List<Allowed> ALLOWED = List.of(
             new Allowed(
                     "JdbcTeamScheduleRecords.java", "SET team_hidden_at = :at", "모임 숨김은 지운 일정에도 건다 — 숨은 동안 되살려도 숨은 채로"),
@@ -132,6 +132,89 @@ class ScheduleSqlFiltersDeletedTest {
                     .find();
         }
         return BARE_DELETED_AT.matcher(statement).find();
+    }
+
+    /** 일정에 딸린 표. 지우기가 지움 표시라 줄이 남는다 — 일정 없이 읽으면 지운 일정이 새어 나간다. */
+    private static final Pattern READS_CHILD_TABLE = Pattern.compile("(?i)(?<!delete )\\b(?:from|join)\\s+("
+            + "schedule_reminders|schedule_members|schedule_member_reminders|schedule_member_checks"
+            + "|schedule_member_periods|schedule_member_skips|schedule_share_links|team_schedule_requests"
+            + "|team_schedule_dismissals|team_time_polls|schedule_completions|schedule_steps|schedule_step_checks"
+            + "|schedule_course_stops|schedule_occurrence_overrides|schedule_edit_history|interpretation_targets"
+            + "|interpretation_target_candidates|calendar_event_links|calendar_sync_links)\\b");
+
+    /** 일정 하나(들)를 가리켜 읽는다 — 부르는 쪽이 지운 일정을 거르는 일정 읽기로 그 id를 얻었다. */
+    private static final Pattern KEYED_BY_SCHEDULE = Pattern.compile("(?i)schedule_id\\s*(=|in)\\s*\\(?\\s*[:?]");
+
+    /**
+     * 딸린 표를 일정 id 없이 읽는 파일과 그 표, 까닭. 새 파일이 딸린 표를 사람·토큰·전체로 읽으면 일정과 이어 지운 일정을 거르거나
+     * 여기에 까닭을 적는다.
+     */
+    private static final List<Allowed> CHILD_ALLOWED = List.of(
+            new Allowed("JdbcAdminReportRepository.java", "team_time_polls", "신고된 투표 원문(관리자)"),
+            new Allowed("JdbcAdminUserDirectoryRepository.java", "calendar_event_links", "연결한 캘린더 제공자 이름(관리자)"),
+            new Allowed("JdbcFeatureUsageRepository.java", "schedule_share_links", "관리자 지표: 기능을 쓴 횟수"),
+            new Allowed("JdbcFeatureUsageRepository.java", "schedule_members", "관리자 지표: 기능을 쓴 횟수"),
+            new Allowed("JdbcFeatureUsageRepository.java", "calendar_event_links", "관리자 지표: 기능을 쓴 횟수"),
+            new Allowed("JdbcFeatureUsageRepository.java", "schedule_course_stops", "관리자 지표: 기능을 쓴 횟수"),
+            new Allowed("JdbcFeatureUsageRepository.java", "schedule_completions", "관리자 지표: 기능을 쓴 횟수"),
+            new Allowed(
+                    "JpaCalendarConnectionAccountRepository.java",
+                    "calendar_event_links",
+                    "연결의 건너뛴 이벤트(일정 없는 줄)와 연결 정리"),
+            new Allowed(
+                    "JdbcCalendarEventLinkRepository.java",
+                    "calendar_event_links",
+                    "서버가 읽는 캘린더의 대응표 — 지운 일정을 가리키면 따라가기가 빈 값을 받아 다시 가져오기(되살리기)로 간다"),
+            new Allowed("JdbcBlockPairQueries.java", "team_time_polls", "차단 정리: 정하기 전 투표"),
+            new Allowed("JdbcExternalCalendarPairs.java", "schedule_members", "PAIRED(지운 일정을 거른다)에 붙는 하위 조회"),
+            new Allowed("JdbcMySharing.java", "schedule_members", "탈퇴·차단 정리는 지운 일정의 공유까지 지운다"),
+            new Allowed("JdbcShareLinks.java", "schedule_members", "링크로 들어온 수 — 링크 id로 센다"),
+            new Allowed(
+                    "JdbcShareLinks.java",
+                    "schedule_share_links",
+                    "토큰·만든 사람으로 찾은 링크는 받기·미리보기가 일정을 잠그거나 읽어(지운 일정 제외) 없는 링크로 답한다"),
+            new Allowed("JdbcTeamScheduleQueries.java", "schedule_members", "보이는 자리·차단 조건 — 지운 일정을 거르는 질의에 붙는다"),
+            new Allowed("JdbcTeamScheduleQueries.java", "team_schedule_requests", "보이는 자리 조건 — 지운 일정을 거르는 질의에 붙는다"),
+            new Allowed("JdbcTeamScheduleRecords.java", "schedule_members", "TEAM_COLUMNS(지운 일정을 거른다)에 붙는 하위 조회"),
+            new Allowed("JdbcTeamScheduleRecords.java", "team_schedule_requests", "TEAM_COLUMNS에 붙는 하위 조회와 줄 id로 닫기"),
+            new Allowed("JdbcTeamScheduleRecords.java", "schedule_member_skips", "TEAM_COLUMNS(지운 일정을 거른다)에 붙는 하위 조회"),
+            new Allowed(
+                    "JdbcTimePolls.java",
+                    "team_time_polls",
+                    "정한 투표만 일정을 가리킨다 — id로 읽는 자리는 NOT_DECIDED_INTO_DELETED가, 목록은 정하기 전 투표만 싣는다"),
+            new Allowed("ScheduleEntity.java", "calendar_event_links", "그 일정 행의 기기 짝(엔티티가 지운 일정을 거른다)"));
+
+    @Test
+    void everyChildTableReadIsKeyedByAScheduleOrFiltersDeletedRows() throws IOException {
+        List<String> missing = new ArrayList<>();
+        Set<Allowed> used = new HashSet<>();
+        for (Path source : mainSources()) {
+            String name = source.getFileName().toString();
+            String code = withoutComments(Files.readString(source));
+            Matcher matcher = READS_CHILD_TABLE.matcher(code);
+            while (matcher.find()) {
+                String statement = statementAround(code, matcher.start());
+                if (KEYED_BY_SCHEDULE.matcher(statement).find() || statement.contains("deleted_at")) {
+                    continue;
+                }
+                String table = matcher.group(1).toLowerCase(java.util.Locale.ROOT);
+                List<Allowed> allowed = CHILD_ALLOWED.stream()
+                        .filter(entry ->
+                                entry.file().equals(name) && entry.snippet().equals(table))
+                        .toList();
+                if (allowed.isEmpty()) {
+                    missing.add(name + " (" + table + "): " + firstLine(code, matcher.start()));
+                }
+                used.addAll(allowed);
+            }
+        }
+
+        assertThat(missing)
+                .as("딸린 표를 일정 id 없이 읽는데 지운 일정을 거르지 않는다. 일정과 이어 deleted_at을 보거나 CHILD_ALLOWED에 까닭을 적는다")
+                .isEmpty();
+        assertThat(CHILD_ALLOWED.stream().filter(entry -> !used.contains(entry)).toList())
+                .as("CHILD_ALLOWED에 적었는데 그런 읽기가 더는 없다 — 지운다")
+                .isEmpty();
     }
 
     private static List<Path> mainSources() throws IOException {

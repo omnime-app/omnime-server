@@ -93,6 +93,19 @@ public interface ScheduleRepository {
     }
 
     /**
+     * 동기화가 지운({@code SYNC}) 일정 중 이 기기 캘린더 짝을 아직 가진 것을 되살려 돌려준다 — 동기화를 끄고 다시 켜 같은 이벤트를
+     * 가져오면 새 일정을 만들지 않고 같은 id로 돌아온다. 짝을 찾는 {@link #findByExternalCalendar} 앞에 부른다. 사람이 지운 일정은
+     * 짝이 풀려 있어 되살아나지 않는다 — Omnime의 지우기는 원본까지 간다.
+     */
+    List<Schedule> reviveSyncDeleted(UUID userId, Collection<ExternalCalendarLink> links);
+
+    /**
+     * 동기화가 지운, 그 외부 캘린더 이벤트에서 가져온 일정을 되살린다({@link #findImported}의 짝). 가져오기 연결을 끊었다 다시 이으면
+     * 같은 예약이 같은 id로 돌아온다. 없으면 빈 값이다.
+     */
+    Optional<Schedule> reviveImported(UUID userId, String platform, String externalId);
+
+    /**
      * 그 외부 캘린더 이벤트에서 가져온 일정. {@code platform}과 {@code externalId}는 가져올 때 {@link
      * com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin}에 적은 제공자 키와 이벤트 id다.
      *

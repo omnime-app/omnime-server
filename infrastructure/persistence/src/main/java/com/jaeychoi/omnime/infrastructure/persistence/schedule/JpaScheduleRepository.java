@@ -294,6 +294,29 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     @Override
+    public List<Schedule> reviveSyncDeleted(UUID userId, Collection<ExternalCalendarLink> links) {
+        Map<String, List<String>> byProvider = links.stream()
+                .filter(ExternalCalendarLink::isPresent)
+                .collect(Collectors.groupingBy(
+                        ExternalCalendarLink::provider,
+                        Collectors.mapping(ExternalCalendarLink::eventId, Collectors.toList())));
+        if (byProvider.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> revived = transactionTemplate.execute(status -> byProvider.entrySet().stream()
+                .flatMap(entry -> schedules.reviveDevicePaired(userId, entry.getKey(), entry.getValue()).stream())
+                .toList());
+        return revived.isEmpty() ? List.of() : findAllByIdInAndUserId(revived, userId);
+    }
+
+    @Override
+    public Optional<Schedule> reviveImported(UUID userId, String platform, String externalId) {
+        return transactionTemplate
+                .execute(status -> schedules.reviveImported(userId, platform, externalId))
+                .flatMap(id -> findByIdAndUserId(id, userId));
+    }
+
+    @Override
     public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
         if (ids.isEmpty()) {
             return List.of();

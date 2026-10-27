@@ -92,7 +92,8 @@ final class JdbcScheduleMembers implements ScheduleMembers {
 
     /**
      * 알림은 멤버 행에서 들어가 읽는다. 알림 표는 {@code (schedule_id, user_id, …)} 순이라 사람으로 바로 찾으면 표를 다
-     * 훑는다 — 멤버 표의 {@code (user_id, schedule_id)} 인덱스를 거친다.
+     * 훑는다 — 멤버 표의 {@code (user_id, schedule_id)} 인덱스를 거친다. 지운 일정의 멤버 줄은 남아 있지만 뺀다 — 함께하는 일정이
+     * 아니다.
      */
     @Override
     public List<ScheduleMember> joinedBy(UUID userId) {
@@ -103,6 +104,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 SELECT r.schedule_id, r.minutes_before
                   FROM schedule_members m
                   JOIN schedule_member_reminders r ON r.schedule_id = m.schedule_id AND r.user_id = m.user_id
+                  JOIN schedules s ON s.id = m.schedule_id AND s.deleted_at IS NULL
                  WHERE m.user_id = :userId
                  ORDER BY r.minutes_before
                 """,
@@ -113,7 +115,8 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                             .add(rs.getInt("minutes_before"));
                 });
         return jdbc.query(
-                "SELECT * FROM schedule_members WHERE user_id = :userId ORDER BY schedule_id",
+                "SELECT m.* FROM schedule_members m JOIN schedules s ON s.id = m.schedule_id AND s.deleted_at IS NULL"
+                        + " WHERE m.user_id = :userId ORDER BY m.schedule_id",
                 params,
                 (rs, rowNum) -> row(rs, reminders.getOrDefault(rs.getObject("schedule_id", UUID.class), List.of())));
     }

@@ -52,6 +52,23 @@ class SyncImportedSchedulesTest {
         assertThat(second.title()).isEqualTo("OO헤어 강남점");
     }
 
+    /** 연결을 끊었다(지움 표시) 다시 이으면 같은 예약은 같은 id로 돌아와 원본대로 맞춰진다. 두 벌이 되지 않는다. */
+    @Test
+    void reconnectingBringsBackTheSameScheduleInsteadOfAddingAnother() {
+        Schedule first = sync.create(USER, content("OO헤어"), ORIGIN);
+        sync.deleteAll(USER, "naver_calendar");
+        assertThat(schedules.findByIdAndUserId(first.id(), USER)).isEmpty();
+
+        Schedule back = sync.create(USER, content("OO헤어 강남점"), ORIGIN);
+
+        assertThat(back.id()).isEqualTo(first.id());
+        assertThat(back.title()).isEqualTo("OO헤어 강남점");
+        assertThat(schedules.findImported(USER, "naver_calendar", "uid-1"))
+                .get()
+                .extracting(Schedule::id)
+                .isEqualTo(first.id());
+    }
+
     @Test
     void userEditsAndDeletesAreRejected() {
         Schedule schedule = sync.create(USER, content("OO헤어"), ORIGIN);

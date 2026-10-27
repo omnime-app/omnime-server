@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -14,9 +15,18 @@ import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
  * 일정의 지움 표시와 되살리기 문장. 한 건 삭제({@link ScheduleSoftDeletes})·짝 끄기({@link JdbcExternalCalendarPairs})·되살리기
  * ({@link JdbcDeletedSchedules})가 같은 규칙을 쓴다.
  *
- * <p>지우면 행은 남기고 표식만 적는다 — 딸린 표의 CASCADE가 돌지 않아 멤버·공유 링크·모임 답·하위 작업이 그대로다. 캘린더 이음은
- * 푼다: 기기는 사본을 지우고, 되살리면 동기화가 다시 내보낸다(이음을 남기면 같은 바깥 일정을 다시 가져오는 새 일정이 유일 제약에
- * 걸린다). 버전과 고친 때를 올려 "방금 고친 일정"과 앱 동기화가 바뀐 것을 알게 한다.
+ * <p>지우면 행은 남기고 표식만 적는다 — 딸린 표의 CASCADE가 돌지 않아 멤버·공유 링크·모임 답·하위 작업이 그대로다. 버전과 고친
+ * 때를 올려 "방금 고친 일정"과 앱 동기화가 바뀐 것을 알게 한다.
+ *
+ * <p><b>캘린더 이음은 어떻게 지웠느냐로 갈린다.</b>
+ *
+ * <ul>
+ *   <li>사람이 지웠으면(앱·제안·모임) 푼다 — Omnime이 기본 캘린더라 지우기는 원본까지 간다(기기가 사본을 지운다). 되살리면 동기화가
+ *       다시 내보낸다. 원본 지우기가 실패해 바깥 일정이 남아 있으면 다음 가져오기는 새 일정을 만든다 — 진짜 삭제였을 때와 같다
+ *   <li>동기화가 지웠으면({@code SYNC}: 가져온 일정의 원본이 사라짐·동기화 끄기) 남긴다 — 다시 켜서 같은 바깥 일정이 오면 새로 만들지
+ *       않고 그 행을 되살린다({@link #reviveDevicePaired}). 남은 이음은 일정을 읽는 쪽이 지운 일정과 함께 거르고, 같은 바깥 일정을 살아
+ *       있는 일정에 짝지으면 그 일정으로 옮겨 간다({@link DevicePairSql#sync})
+ * </ul>
  *
  * <p>부르는 쪽이 트랜잭션을 연다 — 표시와 이음 풀기가 함께 간다.
  */
@@ -60,7 +70,7 @@ final class ScheduleDeletionSql {
                             + " RETURNING id",
                     params,
                     UUID.class);
-            if (!marked.isEmpty()) {
+            if (!marked.isEmpty() && deletion.via() != ScheduleDeletedVia.SYNC) {
                 jdbc.update(
                         "DELETE FROM calendar_event_links WHERE schedule_id IN (:ids)",
                         new MapSqlParameterSource("ids", marked));
@@ -68,6 +78,60 @@ final class ScheduleDeletionSql {
             deleted += marked.size();
         }
         return deleted;
+    }
+
+    /**
+     * 동기화가 지운 그 사람의 일정 중 이 기기 캘린더의 바깥 일정과 아직 이어진 것을 되살린다 — 동기화를 다시 켜 같은 이벤트를 가져올 때
+     * 새 일정을 만들지 않고 같은 id로 돌아오게. 사람이 지운 것은 되살리지 않는다(이음이 없다).
+     *
+     * @return 되살린 일정 id
+     */
+    List<UUID> reviveDevicePaired(UUID ownerId, String provider, Collection<String> eventIds) {
+        if (eventIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.queryForList(
+                """
+                UPDATE schedules
+                   SET deleted_at = NULL, deleted_by = NULL, deleted_via = NULL,
+                       version = version + 1, updated_at = NOW()
+                 WHERE user_id = :ownerId AND deleted_at IS NOT NULL AND deleted_via = 'SYNC'
+                   AND id IN (SELECT l.schedule_id FROM calendar_event_links l
+                                JOIN calendar_connections c ON c.id = l.connection_id
+                               WHERE c.user_id = :ownerId AND c.provider_key = :provider AND c.reader = 'DEVICE'
+                                 AND l.state = 'LINKED' AND l.external_event_id IN (:eventIds))
+                RETURNING id
+                """,
+                new MapSqlParameterSource("ownerId", ownerId)
+                        .addValue("provider", provider)
+                        .addValue("eventIds", eventIds),
+                UUID.class);
+    }
+
+    /**
+     * 동기화가 지운, 서버가 가져온 일정(네이버 예약 등) 중 그 원본 이벤트의 것을 되살린다 — 가장 늦게 지운 하나. 연결을 끊었다 다시
+     * 이으면 같은 예약이 같은 id로 돌아온다. 출처 칸(source_*)이 원본을 가리킨다.
+     */
+    Optional<UUID> reviveImported(UUID ownerId, String platform, String externalId) {
+        return jdbc
+                .queryForList(
+                        """
+                        UPDATE schedules
+                           SET deleted_at = NULL, deleted_by = NULL, deleted_via = NULL,
+                               version = version + 1, updated_at = NOW()
+                         WHERE id = (SELECT id FROM schedules
+                                      WHERE user_id = :ownerId AND source = 'IMPORTED' AND source_platform = :platform
+                                        AND source_external_message_id = :externalId
+                                        AND deleted_at IS NOT NULL AND deleted_via = 'SYNC'
+                                      ORDER BY deleted_at DESC, id DESC LIMIT 1)
+                        RETURNING id
+                        """,
+                        new MapSqlParameterSource("ownerId", ownerId)
+                                .addValue("platform", platform)
+                                .addValue("externalId", externalId),
+                        UUID.class)
+                .stream()
+                .findFirst();
     }
 
     /**

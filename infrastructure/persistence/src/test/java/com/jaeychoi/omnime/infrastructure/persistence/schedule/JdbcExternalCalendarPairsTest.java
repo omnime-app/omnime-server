@@ -339,12 +339,14 @@ class JdbcExternalCalendarPairsTest {
         assertThat(count("schedule_completions", imported.id()))
                 .as("체크 기록도 남는다")
                 .isEqualTo(1);
-        assertThat(count("calendar_event_links", imported.id())).as("짝은 풀린다").isZero();
+        assertThat(count("calendar_event_links", imported.id()))
+                .as("동기화로 지운 사본은 짝을 남긴다 — 다시 켜면 같은 id로 되살린다")
+                .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT deleted_via FROM schedules WHERE id = ?", String.class, imported.id()))
                 .isEqualTo("SYNC");
-        assertThat(schedules.save(Schedule.create(owner, paired("EK-1"))).externalCalendar())
-                .as("지운 사본이 같은 바깥 일정을 다시 가져오는 새 일정을 막지 않는다")
-                .isEqualTo(new ExternalCalendarLink(APPLE, "EK-1", true));
+        assertThat(pairs.page(owner, APPLE, Optional.empty(), 10))
+                .as("남은 짝은 앱에 보이지 않는다")
+                .isEmpty();
 
         Schedule kept = schedules.findByIdAndUserId(exported.id(), owner).orElseThrow();
         assertThat(kept.externalCalendar()).isEqualTo(ExternalCalendarLink.none());
@@ -358,6 +360,43 @@ class JdbcExternalCalendarPairsTest {
                         List.of(imported.id(), sharedImported.id(), oldCopy.id(), exported.id()).stream()
                                 .sorted()
                                 .toList());
+    }
+
+    /**
+     * 끄고 다시 켜면 같은 바깥 일정은 같은 일정으로 돌아온다(되살리기). 되살리지 않고 다른 일정에 그 짝을 적어도 막히지 않는다 — 짝이
+     * 살아 있는 일정으로 옮겨 간다. 사람이 지운 일정은 짝이 풀려 되살아나지 않는다.
+     */
+    @Test
+    void syncOffThenOnBringsTheSameCopiesBack() {
+        Schedule imported = schedules.save(Schedule.create(owner, paired("EK-1")));
+        Schedule other = schedules.save(Schedule.create(owner, paired("EK-2")));
+        Schedule removedByUser = schedules.save(Schedule.create(owner, paired("EK-3")));
+        schedules.deleteById(
+                removedByUser.id(),
+                com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion.by(
+                        owner, com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia.APP));
+        pairs.release(owner, APPLE, List.of());
+
+        List<Schedule> revived = schedules.reviveSyncDeleted(
+                owner,
+                List.of(
+                        new ExternalCalendarLink(APPLE, "EK-1"),
+                        new ExternalCalendarLink(APPLE, "EK-3"),
+                        new ExternalCalendarLink(APPLE, "EK-9")));
+
+        assertThat(revived).extracting(Schedule::id).containsExactly(imported.id());
+        assertThat(schedules.findByExternalCalendar(owner, new ExternalCalendarLink(APPLE, "EK-1")))
+                .get()
+                .extracting(Schedule::id)
+                .isEqualTo(imported.id());
+        assertThat(exists(removedByUser.id())).isFalse();
+        Schedule moved = schedules.save(Schedule.create(owner, paired("EK-2")));
+        assertThat(moved.externalCalendar()).isEqualTo(new ExternalCalendarLink(APPLE, "EK-2", true));
+        assertThat(schedules.reviveSyncDeleted(owner, List.of(new ExternalCalendarLink(APPLE, "EK-2"))))
+                .as("짝을 가져간 뒤에는 옛 사본이 되살아나지 않는다")
+                .isEmpty();
+        assertThat(exists(other.id())).isFalse();
+        assertThat(parityMismatches()).isEmpty();
     }
 
     /** 기기가 보낸 목록은 서버의 사실보다 넓어질 수 없다. 남의 일정·짝 없는 일정·다른 제공자의 짝은 그대로 둔다. */

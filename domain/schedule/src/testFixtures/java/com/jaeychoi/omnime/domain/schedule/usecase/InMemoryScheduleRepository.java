@@ -348,6 +348,37 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
         }
     }
 
+    @Override
+    public List<Schedule> reviveSyncDeleted(UUID userId, Collection<ExternalCalendarLink> links) {
+        return reviveWhere(userId, schedule -> links.stream()
+                        .anyMatch(link -> link.sameEventAs(schedule.externalCalendar())))
+                .toList();
+    }
+
+    @Override
+    public Optional<Schedule> reviveImported(UUID userId, String platform, String externalId) {
+        return reviveWhere(
+                        userId,
+                        schedule -> schedule.isReadOnly()
+                                && platform.equals(schedule.origin().platform())
+                                && externalId.equals(schedule.origin().externalMessageId()))
+                .findFirst();
+    }
+
+    /** 동기화가 지운 그 사람의 일정 중 맞는 것을 되살린다. 짝은 지울 때 그대로 남는다(실제 어댑터와 같다). */
+    private Stream<Schedule> reviveWhere(UUID userId, Predicate<Schedule> matches) {
+        List<Deleted> found = deleted.values().stream()
+                .filter(entry -> entry.schedule().userId().equals(userId))
+                .filter(entry -> entry.deletion().via() == ScheduleDeletedVia.SYNC)
+                .filter(entry -> matches.test(entry.schedule()))
+                .toList();
+        found.forEach(entry -> {
+            deleted.remove(entry.schedule().id());
+            stored.put(entry.schedule().id(), entry.schedule());
+        });
+        return found.stream().map(Deleted::schedule);
+    }
+
     /** 그 일정에 남긴 지움 표식. 지우지 않았으면 비어 있다. */
     public Optional<ScheduleDeletion> deletionOf(UUID id) {
         return Optional.ofNullable(deleted.get(id)).map(Deleted::deletion);

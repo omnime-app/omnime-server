@@ -26,10 +26,13 @@ public class SyncImportedSchedules {
 
     /**
      * 같은 이벤트로 이미 만든 일정이 있으면 새로 만들지 않고 원본대로 맞춰 돌려준다. 대응표를 적기
-     * 전에 멈춘 동기화가 남긴 일정을 여기서 다시 붙든다.
+     * 전에 멈춘 동기화가 남긴 일정을 여기서 다시 붙든다. 동기화가 지운 것(연결을 끊었다 다시 이음, 원본에서 사라졌다 돌아옴)도
+     * 되살려 같은 id로 맞춘다.
      */
     public Schedule create(UUID userId, ImportedScheduleContent content, ScheduleOrigin origin) {
-        Optional<Schedule> existing = schedules.findImported(userId, origin.platform(), origin.externalMessageId());
+        Optional<Schedule> existing = schedules
+                .findImported(userId, origin.platform(), origin.externalMessageId())
+                .or(() -> schedules.reviveImported(userId, origin.platform(), origin.externalMessageId()));
         if (existing.isPresent()) {
             Optional<Schedule> updated = update(userId, existing.get().id(), content);
             if (updated.isPresent()) {

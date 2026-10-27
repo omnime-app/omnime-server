@@ -74,8 +74,9 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
      * 푼 것이 서로 어긋난다 — 응답의 {@code pairedScheduleIds}에 없는 짝이 남으면 끈 기기가 그 사본을 이 계정 것으로 알아보지
      * 못한다.
      *
-     * <p>지우기는 한 건 삭제와 같은 지움 표시다({@link ScheduleDeletionSql}, 동기화로·끈 사람). 행이 남아 딸린 것은 그대로고
-     * 이음은 풀린다.
+     * <p>지우기는 한 건 삭제와 같은 지움 표시다({@link ScheduleDeletionSql}, 동기화로·끈 사람). 행이 남아 딸린 것은 그대로고,
+     * 지운 사본의 이음도 남긴다 — 다시 켜서 같은 이벤트가 오면 그 사본을 같은 id로 되살린다. 짝 목록·끄기는 지운 일정의 이음을 보지
+     * 않는다(앱에는 사라진 짝이다). 살아 있는 일정의 이음만 푼다.
      */
     @Override
     public Release release(UUID userId, String provider, Collection<UUID> importedScheduleIds) {
@@ -115,9 +116,10 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
                     params);
             jdbc.update(
                     """
-                    DELETE FROM calendar_event_links l USING calendar_connections c
+                    DELETE FROM calendar_event_links l USING calendar_connections c, schedules s
                      WHERE l.connection_id = c.id AND c.user_id = :userId AND c.provider_key = :provider
                        AND c.reader = 'DEVICE' AND l.state = 'LINKED'
+                       AND s.id = l.schedule_id AND s.deleted_at IS NULL
                     """,
                     params);
 

@@ -33,6 +33,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -153,6 +155,51 @@ class ScheduleSoftDeletePersistenceTest {
         assertThat(schedules.deleteAllImported(owner, "naver_calendar"))
                 .as("다시 지울 것이 없다")
                 .isZero();
+
+        assertThat(schedules.reviveImported(owner, "naver_calendar", "evt-1"))
+                .as("다시 이으면 같은 예약이 같은 id로 돌아온다")
+                .get()
+                .extracting(Schedule::id)
+                .isEqualTo(booking.id());
+        assertThat(schedules.reviveImported(owner, "naver_calendar", "evt-1")).isEmpty();
+    }
+
+    /** 정기 작업(함께하는 챌린지 저녁 알림, 시작한 모임 일정의 기다리는 요청 닫기)은 지운 일정을 집지 않는다. */
+    @Test
+    void scheduledJobsSkipADeletedSchedule() {
+        Schedule challenge = schedules.save(Schedule.create(owner, schedule("함께 달리기", List.of())));
+        UUID member = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", member, "사람-" + member);
+        try {
+            jdbc.update(
+                    "INSERT INTO schedule_member_periods (schedule_id, user_id, started_at) VALUES (?, ?, NOW())",
+                    challenge.id(),
+                    member);
+            jdbc.update(
+                    "INSERT INTO team_schedule_requests (id, schedule_id, user_id, kind, status, created_at)"
+                            + " VALUES (?, ?, ?, 'INVITE', 'PENDING', NOW())",
+                    UUID.randomUUID(),
+                    challenge.id(),
+                    member);
+            NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+            JdbcTogetherLedger ledger = new JdbcTogetherLedger(named);
+            JdbcTeamScheduleRecords records =
+                    new JdbcTeamScheduleRecords(named, new TransactionTemplate(transactionManager));
+            Instant afterStart = START_AT.plusDays(1).toInstant();
+            assertThat(ledger.ownersOfSchedulesWithOpenPeriods()).containsKey(challenge.id());
+            assertThat(records.pendingStartedBy(TeamRequestKind.INVITE, afterStart, null, 100))
+                    .extracting(TeamScheduleRequest::scheduleId)
+                    .contains(challenge.id());
+
+            schedules.deleteById(challenge.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
+
+            assertThat(ledger.ownersOfSchedulesWithOpenPeriods()).doesNotContainKey(challenge.id());
+            assertThat(records.pendingStartedBy(TeamRequestKind.INVITE, afterStart, null, 100))
+                    .extracting(TeamScheduleRequest::scheduleId)
+                    .doesNotContain(challenge.id());
+        } finally {
+            jdbc.update("DELETE FROM users WHERE id = ?", member);
+        }
     }
 
     private static NewSchedule schedule(String title, List<Integer> reminders) {
