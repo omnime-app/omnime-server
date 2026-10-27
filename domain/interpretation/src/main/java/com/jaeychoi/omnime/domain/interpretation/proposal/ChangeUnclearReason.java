@@ -4,8 +4,8 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
  * 변경이 대상에서 <b>왜 애매한지</b>. {@link ProposalReviewReason#CHANGE_UNCLEAR}일 때만 있다(2026-09-29 기획 "일정 변경 규칙 정하기").
  * 제안은 맞게 읽었는데 대상의 모양 때문에 무엇을 바라는지 둘 이상으로 읽히는 경우다 — 자동으로 넣지 않고 묻는다.
  *
- * <p>{@code reviewReason}을 쪼개지 않고 칸을 따로 두는 이유는 {@link TargetNotFoundReason}과 같다. 옛 앱은 {@code CHANGE_UNCLEAR}를 모르는
- * 확인 사유로 읽어 일반 확인 카드를 그리고, 새 앱만 이 값으로 문구를 가른다.
+ * <p>{@code reviewReason}을 쪼개지 않고 칸을 따로 두는 이유는 확인 사유 하나에 문구가 여럿이기 때문이다 — 앱은 확인 카드를 그리고 이
+ * 값으로 문구를 가른다.
  *
  * <p><b>선언 차례가 우선순위다.</b> 대상이 여럿이거나 한 대상에 둘 이상 걸리면 앞의 것 하나를 싣는다 — 사용자가 먼저 정해야 하는 것이
  * 앞이다(반영이 안 되는 것 → 범위 → 겹침 → 모양).

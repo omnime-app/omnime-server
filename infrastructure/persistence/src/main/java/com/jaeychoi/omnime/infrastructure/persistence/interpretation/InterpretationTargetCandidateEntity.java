@@ -35,20 +35,12 @@ class InterpretationTargetCandidateEntity {
     @Column(name = "score")
     private Double score;
 
-    /**
-     * 문턱에 못 미친 "비슷한 일정"인지. 고를 후보와 성격이 같아 — 서버가 점수 순으로 내민 것이다 — 행을 함께
-     * 쓰고, 차이는 문턱을 넘었는지뿐이다.
-     */
-    @Column(name = "weak", nullable = false)
-    private boolean weak;
-
     protected InterpretationTargetCandidateEntity() {}
 
-    InterpretationTargetCandidateEntity(UUID interpretationId, UUID scheduleId, short position, boolean weak) {
+    InterpretationTargetCandidateEntity(UUID interpretationId, UUID scheduleId, short position) {
         this.interpretationId = interpretationId;
         this.scheduleId = scheduleId;
         this.position = position;
-        this.weak = weak;
     }
 
     UUID interpretationId() {
@@ -57,9 +49,5 @@ class InterpretationTargetCandidateEntity {
 
     UUID scheduleId() {
         return scheduleId;
-    }
-
-    boolean weak() {
-        return weak;
     }
 }

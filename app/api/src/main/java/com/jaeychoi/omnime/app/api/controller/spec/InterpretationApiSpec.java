@@ -52,8 +52,8 @@ public interface InterpretationApiSpec {
                     두 번 고르면 400이다. 고른 것이 지금도 있는지·내가
                     볼 수 있는지는 여기서 보지 않는다. 고른 말은 기다리는 묶음에 붙지 않고 제 묶음이 된다(묶음마다 한도 한 칸).
                     대화·보관함의 messages[].mentions로 그대로 돌려준다.
-                    고른 일정은 변경·취소의 대상으로 못 박힌다(다른 일정을 찾아 대신하지 않는다 — 없으면 notFoundReason PICKED_GONE,
-                    막혔으면 blockedMatch). 고른 모임이 있으면 새 일정은 모임마다 모임 제안 하나가 된다(team 꼬리표, 요청한 사람만 본다,
+                    고른 일정은 변경·취소의 대상으로 못 박힌다(다른 일정을 찾아 대신하지 않는다 — 고칠 수 없으면 제안이 되지
+                    않는다). 고른 모임이 있으면 새 일정은 모임마다 모임 제안 하나가 된다(team 꼬리표, 요청한 사람만 본다,
                     받아들이기는 POST /v1/teams/{teamId}/proposals/{id}/accept). 고른 모임 중 지금 모임 일정을 만들 수 있는 것이 없으면
                     새 일정은 개인 일정이 되지 않고 빠진다 — 남는 것이 없으면 failureReason TEAM_UNAVAILABLE.
                     """)

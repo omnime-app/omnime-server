@@ -83,19 +83,6 @@ class CourseEditsTest {
         assertThat(atAccept.unmatched()).isEmpty();
     }
 
-    /** 곳만 말한 요청이 여정을 고를 때 — 이름이 걸리면(여럿이어도) 그 여정에 있다. 더하기만으로는 어느 여정도 가리키지 못한다. */
-    @Test
-    void pointsIntoATripThatHasTheStopEvenTwice() {
-        ItineraryCourse trip = course(cafeMorning, cafeAfternoon);
-
-        assertThat(CourseEdits.said(List.of(CourseEdit.remove(words("카페", null, null, null))))
-                        .pointsInto(trip))
-                .isTrue();
-        assertThat(CourseEdits.said(List.of(CourseEdit.add(set(DAY1, "경포대", null))))
-                        .pointsInto(trip))
-                .isFalse();
-    }
-
     private static CourseStopWords words(String title, LocalDate day, Integer tripDay, String time) {
         return new CourseStopWords(title, day, tripDay, time == null ? null : LocalTime.parse(time));
     }

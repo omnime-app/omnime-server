@@ -112,7 +112,7 @@ class AgentProposalBridgeTest {
                     return id;
                 },
                 mutations,
-                new ResolveScheduleTarget(finder, new NoEmbeddings(), Duration.ofDays(7), 0.6, 0.7, 0.1, 20, 5, 5),
+                new CheckFixedScheduleTarget(finder),
                 new DetectDuplicateSchedule(Duration.ofMinutes(10), (userId, reference, limit) -> List.of(), 10),
                 userId -> SEOUL,
                 new InMemoryScheduleStepsLookup(),

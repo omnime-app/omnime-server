@@ -666,91 +666,13 @@ class AcceptScheduleProposalTest {
         assertThat(updated).isEmpty();
     }
 
-    /**
-     * "그거 4시로"에서 서버가 최근 기록으로 짚은 일정이 틀렸다. 사용자가 다른 일정을 고르면 짚은 것 대신 그것에
-     * 반영한다 — 짚은 대상은 언제나 확인을 받는 짐작이라 "이게 아니에요"라고 할 길이 있어야 한다.
-     */
-    @Test
-    void replacesARecentPickWithTheScheduleTheUserChose() {
-        UUID recent = UUID.randomUUID();
-        UUID chosen = UUID.randomUUID();
-        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false, false));
-        ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
-
-        ScheduleProposalAcceptResult result =
-                acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(chosen));
-
-        assertThat(result.appliedScheduleIds()).containsExactly(chosen);
-        assertThat(updated).containsExactly(chosen);
-        assertThat(proposals
-                        .findByIdAndUserId(proposal.id(), USER_ID)
-                        .orElseThrow()
-                        .targetScheduleIds())
-                .containsExactly(chosen);
-    }
-
-    /** 바꿔 고른 일정을 지웠으면 되돌리기 사본도 그 일정의 것이다. 짚었던 일정은 건드리지 않았다. */
-    @Test
-    void keepsTheCopyOfTheScheduleActuallyCancelledInsteadOfTheRecentPick() {
-        UUID recent = UUID.randomUUID();
-        UUID chosen = UUID.randomUUID();
-        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false, false));
-        ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.CANCEL, recent));
-
-        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(chosen));
-
-        assertThat(cancelled).containsExactly(chosen);
-        assertThat(proposals
-                        .findByIdAndUserId(proposal.id(), USER_ID)
-                        .orElseThrow()
-                        .undo()
-                        .cancelled())
-                .extracting(copy -> copy.scheduleId())
-                .containsExactly(chosen);
-    }
-
-    /**
-     * 그사이 바뀌었는지는 찾을 때 시각을 남긴 일정만 견준다. 짚었던 일정이 옮겨졌어도 새로 고른 일정은 찾은 적이
-     * 없어 견줄 기준이 없다 — 막으면 사용자가 방금 고른 일정을 "바뀌었어요"로 되묻게 된다.
-     */
-    @Test
-    void doesNotCheckTheNewlyChosenScheduleForChanges() {
-        UUID recent = UUID.randomUUID();
-        UUID chosen = UUID.randomUUID();
-        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false, false));
-        currentTimes.put(recent, new TargetSnapshot(START_AT.plusHours(3), START_AT.plusHours(4), false));
-        currentTimes.put(chosen, new TargetSnapshot(START_AT.plusDays(2), START_AT.plusDays(2), false));
-        ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
-
-        acceptScheduleProposal.accept(
-                USER_ID, proposal.id(), new ScheduleAcceptChoices(null, List.of(), List.of(chosen), List.of(), true));
-
-        assertThat(updated).containsExactly(chosen);
-    }
-
-    /** 짚었던 일정을 그대로 골라 보내도 받는다. 그 일정은 찾을 때 시각이 있어 견준다. */
-    @Test
-    void stillChecksTheRecentPickWhenTheUserKeepsIt() {
-        UUID recent = UUID.randomUUID();
-        owned.put(recent, new ChosenTargetLookup.ChosenTarget(true, false, false));
-        currentTimes.put(recent, new TargetSnapshot(START_AT.plusHours(3), START_AT.plusHours(4), false));
-        ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
-
-        assertThatThrownBy(() -> acceptScheduleProposal.accept(
-                        USER_ID,
-                        proposal.id(),
-                        new ScheduleAcceptChoices(null, List.of(), List.of(recent), List.of(), true)))
-                .isInstanceOf(ScheduleProposalTargetChangedException.class);
-    }
-
-    /** 편집자로 함께하는 일정은 바꿔 고를 수 있지만(변경), 지우기에는 고를 수 없다 — 지우기는 소유자만이다. */
+    /** 편집자로 함께하는 일정은 고를 수 있지만(변경), 지우기에는 고를 수 없다 — 지우기는 소유자만이다. */
     @Test
     void letsAnEditorPickASharedScheduleToChangeButNotToCancel() {
-        UUID recent = UUID.randomUUID();
         UUID shared = UUID.randomUUID();
         owned.put(shared, new ChosenTargetLookup.ChosenTarget(true, false, true));
-        ScheduleProposal change = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
-        ScheduleProposal cancel = proposals.save(pickedRecently(ProposalType.CANCEL, recent));
+        ScheduleProposal change = proposals.save(proposalOf(ProposalType.UPDATE, List.of(), List.of()));
+        ScheduleProposal cancel = proposals.save(proposalOf(ProposalType.CANCEL, List.of(), List.of()));
 
         acceptScheduleProposal.accept(USER_ID, change.id(), ScheduleAcceptChoices.ofTargets(shared));
 
@@ -759,64 +681,6 @@ class AcceptScheduleProposalTest {
                         acceptScheduleProposal.accept(USER_ID, cancel.id(), ScheduleAcceptChoices.ofTargets(shared)))
                 .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
         assertThat(cancelled).isEmpty();
-    }
-
-    /** 바꿔 고를 때도 남의 일정·없는 일정·가져온 일정은 가르지 않고 거절한다. 짚은 대상은 그대로 대기다. */
-    @Test
-    void refusesToReplaceARecentPickWithAScheduleTheUserCannotWrite() {
-        UUID recent = UUID.randomUUID();
-        UUID imported = UUID.randomUUID();
-        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false, false));
-        ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.CANCEL, recent));
-
-        assertThatThrownBy(() -> acceptScheduleProposal.accept(
-                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(imported)))
-                .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
-        assertThatThrownBy(() -> acceptScheduleProposal.accept(
-                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(UUID.randomUUID())))
-                .as("남의 일정이거나 없는 일정")
-                .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
-
-        assertThat(cancelled).isEmpty();
-        assertThat(proposals.findByIdAndUserId(proposal.id(), USER_ID).orElseThrow())
-                .satisfies(found -> {
-                    assertThat(found.status()).isEqualTo(ProposalStatus.PENDING);
-                    assertThat(found.targetScheduleIds()).containsExactly(recent);
-                });
-    }
-
-    /** 하위 작업 제안에서 짚은 대상을 바꿀 때도 할 일이 아닌 일정은 까닭을 붙여 거절한다. */
-    @Test
-    void refusesToReplaceARecentPickOfAStepsProposalWithANonTodo() {
-        UUID recent = UUID.randomUUID();
-        UUID todo = UUID.randomUUID();
-        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false, false));
-        ScheduleProposal proposal = proposals.save(ScheduleProposal.pending(
-                        USER_ID,
-                        null,
-                        ProposalType.ADD_STEPS,
-                        List.of(recent),
-                        List.of(),
-                        ProposalReviewReason.AUTOMATION_MODE,
-                        0.92,
-                        false,
-                        "그거에 팀원 미팅 추가해줘",
-                        List.of(),
-                        new ScheduleDraft(
-                                "발표 준비", null, null, null, null, null, null, null, null, null, null, null, null, null,
-                                null),
-                        InterpretationTrace.unknown(),
-                        List.of("팀원 미팅"),
-                        StepEdits.none(),
-                        null,
-                        0)
-                .withTargetSearch(recentSearch(recent)));
-
-        assertThatThrownBy(() ->
-                        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(todo)))
-                .isInstanceOf(ScheduleProposalTargetNotATodoException.class);
-
-        assertThat(stepsAddedTo).isEmpty();
     }
 
     /**
@@ -850,28 +714,15 @@ class AcceptScheduleProposalTest {
         assertThat(cancelled).isEmpty();
     }
 
-    /** 비슷한 일정으로 내민 것은 이미 이 사용자의 일정으로 추려져 있다. 따로 묻지 않고 받는다. */
-    @Test
-    void acceptsAWeakCandidateItOffered() {
-        UUID weak = UUID.randomUUID();
-        ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.UPDATE, List.of(), List.of())
-                .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(weak))));
-
-        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(weak));
-
-        assertThat(updated).containsExactly(weak);
-    }
-
     /**
      * 하위 작업은 할 일 성격에서만 보인다. 할 일이 아닌 일정을 고르면 <b>분명한 까닭으로</b> 거절하고 제안은 대기
-     * 그대로다 — 앱은 종류를 할 일로 바꾼 뒤 다시 수락한다. 비슷한 일정으로 내민 것이어도 같다.
+     * 그대로다 — 앱은 종류를 할 일로 바꾼 뒤 다시 수락한다.
      */
     @Test
     void refusesToPutStepsIntoAScheduleThatIsNotATodo() {
         UUID todo = UUID.randomUUID();
         owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false, false));
-        ScheduleProposal proposal = proposals.save(steps(List.of())
-                .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NOT_A_TODO, List.of(todo))));
+        ScheduleProposal proposal = proposals.save(steps(List.of()));
 
         assertThatThrownBy(() ->
                         acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(todo)))
@@ -1016,30 +867,12 @@ class AcceptScheduleProposalTest {
                 .isFalse();
     }
 
-    /** 이름·날짜 없이 "그거"로 가리켜 서버가 최근 기록에서 짚은 대상. 찾을 때 시각도 남는다. */
-    private static ScheduleProposal pickedRecently(ProposalType type, UUID recent) {
-        return pendingOf(type, List.of(recent)).withTargetSearch(recentSearch(recent));
-    }
-
-    private static TargetSearch recentSearch(UUID recent) {
-        return new TargetSearch(
-                null,
-                null,
-                null,
-                List.of(),
-                false,
-                null,
-                Map.of(recent, new TargetSnapshot(START_AT, START_AT.plusHours(1), false)),
-                0,
-                TargetPickedBy.RECENT_AI);
-    }
-
     private static ScheduleAcceptChoices checkingStale() {
         return new ScheduleAcceptChoices(null, List.of(), List.of(), List.of(), true);
     }
 
     private static ScheduleProposal withSnapshots(ScheduleProposal proposal, Map<UUID, TargetSnapshot> snapshots) {
-        return proposal.withTargetSearch(new TargetSearch(null, null, null, List.of(), false, null, snapshots));
+        return proposal.withTargetSearch(new TargetSearch(null, snapshots));
     }
 
     private static ScheduleProposal steps(List<UUID> candidateIds) {

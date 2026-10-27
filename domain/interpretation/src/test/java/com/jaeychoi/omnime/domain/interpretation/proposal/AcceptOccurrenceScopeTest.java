@@ -395,6 +395,6 @@ class AcceptOccurrenceScopeTest {
                         List.of(),
                         draft,
                         InterpretationTrace.unknown())
-                .withTargetSearch(new TargetSearch(null, null, null, List.of(), false, null, snapshots));
+                .withTargetSearch(new TargetSearch(null, snapshots));
     }
 }

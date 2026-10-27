@@ -15,7 +15,7 @@ API 계약을 확인할 일이 있으면 추측하지 말고 사용자에게 묻
 - `.agent/architecture.md` — 모듈 의존 방향, AI 가용성 전략, 멀티모달 경계
 - `.agent/domain-rules.md` — 일정·카테고리·닉네임 규칙
 - `.agent/interpretation-rules.md` — 에이전트의 모델 부르기·장부, 제안이 되는 길, 제안 규칙의 계약
-- `.agent/target-resolution.md` — 변경·취소가 가리키는 일정 찾기
+- `.agent/target-resolution.md` — 변경·취소가 가리키는 일정 확인, 고르기, 되돌리기
 - `.agent/interpretation-jobs.md` — 해석 잡의 시간 제한, 실패 알림, 재시도
 - `.agent/auth-rules.md` — 인증, 소셜 로그인, 리프레시 토큰
 - `.agent/coding-conventions.md` — 코딩 규칙과 네이밍 표

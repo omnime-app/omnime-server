@@ -39,7 +39,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChangeCheck;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
@@ -75,7 +74,7 @@ public class ScheduleInterpretationService {
     private final ProposalReviewPolicy reviewPolicy;
     private final ConfirmedScheduleCreator schedules;
     private final ConfirmedScheduleMutator mutations;
-    private final ResolveScheduleTarget targets;
+    private final CheckFixedScheduleTarget targets;
     private final DetectDuplicateSchedule duplicates;
     private final UserTimezoneResolver timezones;
     private final ScheduleStepsLookup stepsLookup;
@@ -118,7 +117,7 @@ public class ScheduleInterpretationService {
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator schedules,
             ConfirmedScheduleMutator mutations,
-            ResolveScheduleTarget targets,
+            CheckFixedScheduleTarget targets,
             DetectDuplicateSchedule duplicates,
             UserTimezoneResolver timezones,
             ScheduleStepsLookup stepsLookup,
@@ -157,7 +156,7 @@ public class ScheduleInterpretationService {
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator schedules,
             ConfirmedScheduleMutator mutations,
-            ResolveScheduleTarget targets,
+            CheckFixedScheduleTarget targets,
             DetectDuplicateSchedule duplicates,
             UserTimezoneResolver timezones,
             ScheduleStepsLookup stepsLookup,
@@ -193,7 +192,7 @@ public class ScheduleInterpretationService {
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator schedules,
             ConfirmedScheduleMutator mutations,
-            ResolveScheduleTarget targets,
+            CheckFixedScheduleTarget targets,
             DetectDuplicateSchedule duplicates,
             UserTimezoneResolver timezones,
             ScheduleStepsLookup stepsLookup,
@@ -234,7 +233,7 @@ public class ScheduleInterpretationService {
      *
      * <ul>
      *   <li><b>대상을 찾지 않는다.</b> 변경·하위 작업은 분석한 일정 하나로 못 박는다({@link ScheduleReference#fixed}). 모델이
-     *       적은 조건은 버린다. 그 일정을 이 사람이 고칠 수 있는지는 대상 찾기가 확인한다
+     *       적은 조건은 버린다. 그 일정을 이 사람이 고칠 수 있는지는 대상 확인이 본다
      *   <li><b>언제나 확인을 받는다.</b> 사용자가 눌러 부른 것이라 이미 의사를 지났고, 나오는 것은 "이렇게 해 볼까요"다 —
      *       자동 모드여도 반영하지 않는다
      *   <li>하위 작업 고치기와 새 칸을 받는다. 분석은 그것을 그리는 새 앱만 부른다
@@ -326,17 +325,12 @@ public class ScheduleInterpretationService {
         ZonedDateTime now = clock.instant().atZone(timezones.timezoneOf(userId));
         if (planned.target().isPresent()) {
             event = event.pinnedTo(planned.referenceTo(planned.target().get()));
-            // 모델이 고른 일정을 이 사람이 고칠 수 없으면(보기만·지움·가져온 일정) 제안을 만들지 않는다. 해석 길은 여기서
-            // "찾지 못했어요, 골라 주세요" 카드를 남기지만, 에이전트는 이미 보고 골랐다 — 까닭을 돌려받아 말로 알린다.
-            ScheduleTargetResolution checked = targets.resolve(
-                    userId,
-                    event.type(),
-                    event.targetReference(),
-                    now.toOffsetDateTime(),
-                    InterpretationOrigin.of(source == null ? null : source.value(), null));
+            // 모델이 고른 일정을 이 사람이 고칠 수 없으면(보기만·지움·가져온 일정) 제안을 만들지 않는다. 에이전트는 이미 보고
+            // 골랐다 — 까닭을 돌려받아 말로 알린다.
+            ScheduleTargetResolution checked = targets.check(userId, event.type(), event.targetReference());
             if (!checked.isResolved()) {
                 throw new NoScheduleFoundException(
-                        checked.notFoundReason() == TargetNotFoundReason.NOT_A_TODO
+                        checked.notATodo()
                                 ? InterpretationFailureReason.NO_TODO_CATEGORY
                                 : InterpretationFailureReason.NOTHING_TO_CHANGE);
             }
@@ -363,9 +357,10 @@ public class ScheduleInterpretationService {
 
     /**
      * 제안 규칙의 시험 자리 — 모델 모양 그대로의 일 묶음({@code {"events":[...]}})을 규칙에 넣는다. 운영은 {@link #proposeForAgent}·
-     * {@link #proposeAnalysis}로 들어오고 둘 다 같은 규칙({@code propose})을 지난다. 대상은 일의 {@code reference}로 찾는다.
+     * {@link #proposeAnalysis}로 들어오고 둘 다 같은 규칙({@code propose})을 지난다. 대상은 일의 {@code reference}가 못 박은
+     * 일정이다(없으면 대상을 정하지 못한 제안이 된다).
      *
-     * @param room 메신저 방(대상 찾기의 가산점). 없으면 {@code null}
+     * @param room 메신저 방(같은 방의 재공지 알아보기). 없으면 {@code null}
      * @param team 모임 연동 방이면 그 모임. 없으면 {@code null}
      */
     List<ScheduleProposal> proposeReading(
@@ -562,8 +557,8 @@ public class ScheduleInterpretationService {
                 .toList();
         TeamRoute team = request.team();
         if (team != null) {
-            // **모임 연동은 새 일정만 올린다**(제안 P1, 10/05 받음). 메신저의 "회의 3시로 바꿔요" 같은 변경·취소는 대상 찾기를 모임
-            // 일정으로 새로 짜야 해서 다음에 한다 — 지금 대상 찾기는 연동한 사람의 일정을 뒤져 남의 개인 일정을 고치게 된다.
+            // **모임 연동은 새 일정만 올린다**(제안 P1, 10/05 받음). 메신저의 "회의 3시로 바꿔요" 같은 변경·취소는 대상을 모임
+            // 일정으로 새로 짜야 해서 다음에 한다 — 연동한 사람의 일정을 대상으로 삼으면 남의 개인 일정을 고치게 된다.
             events = events.stream()
                     .filter(event -> event.type() == ProposalType.CREATE)
                     .toList();
@@ -579,7 +574,7 @@ public class ScheduleInterpretationService {
         InterpretationInputKind inputKind =
                 inputImages.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         InterpretationSource origin = source != null ? source : InterpretationSource.direct(inputKind);
-        // 자동화 정책은 출처만 보고(설정이 제공자 단위다), 대상 판정은 방까지 본다. 같은 사실의 두
+        // 자동화 정책은 출처만 보고(설정이 제공자 단위다), 재공지 알아보기는 방까지 본다. 같은 사실의 두
         // 쓰임이라 값을 두 벌 만들지 않고 여기서 한 번만 엮는다.
         InterpretationOrigin requestOrigin = InterpretationOrigin.of(origin.value(), room);
         // 모델이 실제로 뭐라고 답했는지를 제안과 함께 남긴다. 없으면 잘못 읽힌 해석의 원인을 추론으로만
@@ -606,8 +601,7 @@ public class ScheduleInterpretationService {
             // 코스 고치기는 여정만 찾고, 코스에서 곳을 맞추고, 언제나 묻는다 — 길이 따로다.
             if (type == ProposalType.EDIT_COURSE) {
                 try {
-                    created.add(proposeCourseEdit(
-                            request, event, groupId, truncated, sourceAssetIds, trace, origin, requestOrigin));
+                    created.add(proposeCourseEdit(request, event, groupId, truncated, sourceAssetIds, trace, origin));
                 } catch (NoScheduleFoundException nothing) {
                     skipped = skipped == null ? nothing.reason() : skipped;
                 }
@@ -618,8 +612,8 @@ public class ScheduleInterpretationService {
                     skipped = skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped;
                     continue;
                 }
-                // 담을 곳이 없으면 대상을 찾을 까닭도 없다. 찾기(임베딩)보다 먼저 끊는다. 정해 둔 대상은 찾지 않고, 그
-                // 일정이 할 일인지는 대상을 확인할 때 소유자의 종류로 본다 — 부른 사람의 카테고리와는 상관없다.
+                // 담을 곳이 없으면 대상을 볼 까닭도 없다. 정해 둔 대상이 할 일인지는 대상을 확인할 때 소유자의 종류로 본다 —
+                // 부른 사람의 카테고리와는 상관없다.
                 ScheduleReference pinned = event.targetReference();
                 boolean fixed = pinned != null && pinned.isFixed();
                 if (!fixed && !stepsLookup.hasTodoCategory(userId)) {
@@ -627,13 +621,15 @@ public class ScheduleInterpretationService {
                     continue;
                 }
             }
-            // 변경·취소·하위 작업만 대상을 찾는다. 생성에는 가리킬 일정이 없다.
+            // 변경·취소·하위 작업만 대상을 확인한다. 생성에는 가리킬 일정이 없다.
             ScheduleReference reference = event.targetReference();
-            ScheduleTargetResolution target;
-            if (type == ProposalType.CREATE) {
-                target = ScheduleTargetResolution.notFound();
-            } else {
-                target = targets.resolve(userId, type, reference, now.toOffsetDateTime(), requestOrigin);
+            ScheduleTargetResolution target = type == ProposalType.CREATE
+                    ? ScheduleTargetResolution.notFound()
+                    : targets.check(userId, type, reference);
+            if (target.notATodo()) {
+                // 할 일 종류가 아니면 하위 작업이 보일 자리가 없다. 넣을 수 없는 제안을 내밀지 않는다.
+                skipped = skipped == null ? InterpretationFailureReason.NO_TODO_CATEGORY : skipped;
+                continue;
             }
             StepPlan steps;
             try {
@@ -668,9 +664,9 @@ public class ScheduleInterpretationService {
             for (TeamRoute route : routes) {
                 ProposalReview review =
                         reviewOf(userId, origin, requestOrigin, type, reference, target, event, connectionId, route);
-                // **새 칸을 쓰는 제안은 자동으로 반영하지 않는다**(2026-09-24 결정). 분 이동·새 제목·종류·"최근 일정"·회차 범위는
+                // **새 칸을 쓰는 제안은 자동으로 반영하지 않는다**(2026-09-24 결정). 분 이동·새 제목·종류·회차 범위는
                 // 운영에서 아직 재 보지 않은 칸이라 사용자가 한 번 보고 정한다. 이미 물을 까닭이 있으면 그대로 둔다.
-                if (!review.requiresConfirmation() && usesNewFields(type, draft, target)) {
+                if (!review.requiresConfirmation() && usesNewFields(type, draft)) {
                     review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
                 }
                 // 분석(서버가 대상을 정해 둔 요청)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다. 에이전트가 찾아보고 고른
@@ -680,7 +676,7 @@ public class ScheduleInterpretationService {
                 }
                 // 변경이 정해진 대상에서 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복에 날짜 못 박기, 회차
                 // 겹침, 기념일에 시각 — 2026-09-29 결정) 자동으로 넣지 않고 묻는다. 물을 까닭이 없거나 자동화 설정의 일반 확인뿐일 때만이다 —
-                // 더 구체적인 까닭(신뢰도·대상 찾기)을 덮으면 카드가 왜 물었는지를 잃는다. 반복 대상은 늘 일반 확인이라 그것은 덮는다.
+                // 더 구체적인 까닭(신뢰도·대상 확인)을 덮으면 카드가 왜 물었는지를 잃는다. 반복 대상은 늘 일반 확인이라 그것은 덮는다.
                 ChangeUnclearReason changeUnclear = null;
                 if (type == ProposalType.UPDATE
                         && target.isResolved()
@@ -716,21 +712,15 @@ public class ScheduleInterpretationService {
                 if (steps.reviewReason() != null && target.isResolved()) {
                     review = ProposalReview.requiring(steps.reviewReason());
                 }
-                // **생성과 같은 뜻이다.** 한 입력에서 일정이 여섯 개 나오면 다섯 개까지만 제안이 되고
-                // 잘렸다고 표시되는데, 대상을 상한까지만 잡은 변경·취소도 사용자에게는 같은 사실이다 —
-                // 내민 것이 전부가 아니다.
-                boolean cutShort = truncated || target.isTruncated();
                 ScheduleProposal proposal = ScheduleProposal.pending(
                         userId,
                         groupId,
                         type,
-                        // "내일 일정 전부 미뤄줘"처럼 한 마디가 여러 일정을 가리킬 수 있다. 그것은 애매한
-                        // 것이 아니라 정해진 것이라, 후보가 아니라 대상으로 들어온다.
                         target.scheduleIds(),
-                        target.candidateIds(),
+                        List.of(),
                         review.reason(),
                         event.confidence(),
-                        cutShort,
+                        truncated,
                         originalMessage,
                         sourceAssetIds,
                         draft,
@@ -739,10 +729,9 @@ public class ScheduleInterpretationService {
                         steps.edits(),
                         steps.room(),
                         steps.movedToNote());
-                // 어떻게 찾았는지를 남긴다. 찾다가 고장 난 제안을 AI를 다시 부르지 않고 같은 조건으로 다시
-                // 찾으려면 조건과 출처가 제안에 있어야 한다. 생성에는 찾은 것이 없다.
+                // 가리킨 조건(회차 범위)과 정할 때의 시각을 남긴다. 반영과 수락의 "그사이 바뀌었나"가 읽는다. 생성에는 없다.
                 if (type != ProposalType.CREATE && reference != null) {
-                    proposal = proposal.withTargetSearch(target.searchOf(reference, requestOrigin));
+                    proposal = proposal.withTargetSearch(target.searchOf(reference));
                 }
                 if (changeUnclear != null) {
                     proposal = proposal.withTargetSearch(proposal.targetSearch().withChangeUnclear(changeUnclear));
@@ -853,10 +842,10 @@ public class ScheduleInterpretationService {
      * 코스 고치기 한 건을 제안으로 남긴다. <b>언제나 확인을 받는다</b>(2026-09-29 결정 D12) — 자동 모드여도 반영하지 않는다.
      *
      * <ol>
-     *   <li>여정을 찾는다({@link CourseTargets}) — 여행 이름으로, 앞 턴 번호로, 이름이 없으면 곳을 가진 여정으로(D10).
-     *   <li>여정이 하나로 정해졌으면 그 코스에서 곳을 맞춘다(D11). 좁혀도 여럿이거나 없는 줄은 건너뛰고 까닭과 함께 남긴다
+     *   <li>가리킨 여정을 확인한다({@link CourseTargets}) — 분석이 열어 둔 일정이나 에이전트가 고른 일정이다.
+     *   <li>여정이 정해졌으면 그 코스에서 곳을 맞춘다(D11). 좁혀도 여럿이거나 없는 줄은 건너뛰고 까닭과 함께 남긴다
      *       ({@link ProposalReviewReason#COURSE_UNMATCHED}). 반영할 줄이 하나도 남지 않으면 제안이 되지 않는다.
-     *   <li>정하지 못했으면 말한 그대로 담고 고를 후보를 내민다. 곳은 사용자가 여정을 고른 뒤 수락하는 순간 그 코스에서 찾는다.
+     *   <li>정하지 못했으면 말한 그대로 담는다. 곳은 사용자가 여정을 고른 뒤 수락하는 순간 그 코스에서 찾는다.
      * </ol>
      *
      * <p>기간 밖의 날로 더하거나 옮기는 것도 받는다 — 새 여정의 코스와 같이 앱이 "기간 밖 코스"로 보여 준다.
@@ -870,12 +859,10 @@ public class ScheduleInterpretationService {
             boolean truncated,
             List<UUID> sourceAssetIds,
             InterpretationTrace trace,
-            InterpretationSource origin,
-            InterpretationOrigin requestOrigin) {
+            InterpretationSource origin) {
         CourseEdits said = event.courseChanges().edits();
-        UUID pointed = request.fixedTarget();
-        CourseTargets.Found found = new CourseTargets(targets, courses, targets.maximumCandidates())
-                .find(request.userId(), event.targetReference(), pointed, said, request.now(), requestOrigin);
+        CourseTargets.Found found = new CourseTargets(targets, courses)
+                .find(request.userId(), event.targetReference(), request.fixedTarget());
         ScheduleTargetResolution target = found.target();
         CourseEdits edits;
         ProposalReviewReason reason;
@@ -901,10 +888,10 @@ public class ScheduleInterpretationService {
                 groupId,
                 ProposalType.EDIT_COURSE,
                 target.scheduleIds(),
-                target.candidateIds(),
+                List.of(),
                 reason,
                 event.confidence(),
-                truncated || target.isTruncated(),
+                truncated,
                 request.originalMessage(),
                 sourceAssetIds,
                 event.toDraft(),
@@ -914,8 +901,8 @@ public class ScheduleInterpretationService {
                 null,
                 0,
                 edits);
-        // 여행 이름 없이 찾았어도 찾은 사정(찾을 때 시각)은 남긴다. 조건이 없으면 다시 찾기는 되지 않는다.
-        proposal = proposal.withTargetSearch(target.searchOf(found.reference(), requestOrigin));
+        // 정할 때의 시각을 남긴다.
+        proposal = proposal.withTargetSearch(target.searchOf(found.reference()));
         return proposals.save(proposal);
     }
 
@@ -1042,11 +1029,11 @@ public class ScheduleInterpretationService {
      * 계열을 가리킨 제안은 이미 언제나 묻는다({@link #reviewOf}). 반복하지 않는 일정에 "이번 주 것만"이 붙었다고 자동 반영을
      * 막으면 지금 되는 변경이 괜히 묻게 된다.
      */
-    private static boolean usesNewFields(ProposalType type, ScheduleDraft draft, ScheduleTargetResolution target) {
+    private static boolean usesNewFields(ProposalType type, ScheduleDraft draft) {
         if (type == ProposalType.CREATE) {
             return false;
         }
-        return (type == ProposalType.UPDATE && draft.usesNewChangeFields()) || target.pickedBy() != null;
+        return type == ProposalType.UPDATE && draft.usesNewChangeFields();
     }
 
     /** 앞뒤 공백을 떼고, 빈 줄과 같은 줄을 버리고, 한도 길이에서 자른다. */
@@ -1173,9 +1160,8 @@ public class ScheduleInterpretationService {
      * "내일 일정 전부"라면 범위가 곧 답이라는 것이었다. 그 전제는 모델이 범위를 정확히 읽을 때만
      * 성립하는데 "내일 일정 다음주로 옮겨줘"는 한국어에서 모호하고 모델은 {@code ALL}로 읽는다.
      *
-     * <p>이제 그 경우는 여기까지 오지 않는다 — {@code ResolveScheduleTarget}이 여럿에 걸리는 변경을
-     * 아예 후보로 내밀어 사용자가 고르게 한다. 이 줄은 그 앞을 지나쳐 여러 대상이 확정되는 길이
-     * 생기더라도 확인 없이 나가지 않게 받치는 자리다.
+     * <p>지금 대상은 언제나 정해 둔 일정 하나라 여럿이 확정되는 길은 없다. 이 줄은 그런 길이 생기더라도 확인 없이
+     * 나가지 않게 받치는 자리다.
      */
     private static boolean requiresHumanEyes(
             ProposalType type, ScheduleReference reference, ScheduleTargetResolution target) {

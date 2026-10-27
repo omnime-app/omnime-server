@@ -357,16 +357,7 @@ class ScheduleInterpretationTeamTest {
                 policy,
                 personal,
                 new UnusedMutations(),
-                new ResolveScheduleTarget(
-                        (userId, reference, limit) -> List.of(),
-                        new UnusedEmbeddings(),
-                        Duration.ofDays(7),
-                        0.6,
-                        0.7,
-                        0.1,
-                        20,
-                        5,
-                        5),
+                PinnedTargets.none(),
                 new DetectDuplicateSchedule(Duration.ofMinutes(10), (userId, reference, limit) -> List.of(), 10),
                 userId -> ZoneId.of("Asia/Seoul"),
                 new com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup(),
@@ -425,19 +416,6 @@ class ScheduleInterpretationTeamTest {
                         + "\"from\":\"2026-09-02T00:00:00+09:00\",\"to\":\"2026-09-03T00:00:00+09:00\"},"
                         + "\"changes\":{\"timeOfDay\":\"16:00\"}}")
                 .formatted(confidence);
-    }
-
-    private static final class UnusedEmbeddings implements EmbeddingGateway {
-
-        @Override
-        public String model() {
-            return "unused";
-        }
-
-        @Override
-        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
-            throw new AssertionError("새 일정만 다루는데 임베딩을 불렀다");
-        }
     }
 
     private static final class UnusedMutations implements ConfirmedScheduleMutator {

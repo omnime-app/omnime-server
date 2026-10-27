@@ -20,7 +20,6 @@ import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
-import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
@@ -31,8 +30,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdit;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopSet;
@@ -94,23 +91,6 @@ public record ScheduleProposalResponse(
         UUID targetScheduleId,
         List<TargetCandidateResponse> targetCandidates,
         /**
-         * 문턱에 못 미쳤지만 가장 가까웠던 일정, 점수 순 최대 몇 건. {@code notFoundReason}이
-         * {@code NO_CLOSE_MATCH}·{@code NOT_A_TODO}일 때만 차 있고 나머지에는 <b>빈 배열</b>이다. 원소 모양은
-         * {@code targetCandidates}와 같다.
-         *
-         * <p>{@code targetCandidates}와 섞지 않는 이유는 할 말이 다르기 때문이다 — 그쪽은 "이 중 하나"이고 이쪽은
-         * "이 중에 있나요"다. 수락할 때 여기서 고른 일정은 후보에서 고른 것과 똑같이 받는다.
-         */
-        List<TargetCandidateResponse> weakCandidates,
-        /**
-         * 대상을 왜 못 찾았는지. {@code reviewReason}이 {@code TARGET_NOT_FOUND}일 때만 있다. 옛 앱은
-         * {@code reviewReason}만 읽고, 새 앱이 이것으로 "새로 만들기 · 일정 고르기 · 할 일로 바꾸기 · 다시 찾기"를
-         * 가른다. 없으면(옛 제안이거나, 조건이 아무것도 가리키지 못한 경우) 고르기로 보낸다. {@code PICKED_GONE}은 AI 대화에서
-         * {@code #}으로 고른 일정이 지워졌거나 이제 볼 수 없다는 뜻이다 — 고른 것 대신 다른 일정을 찾지 않았다("선택한 일정을 찾지
-         * 못했어요"). 고른 일정이 없는 요청에는 나오지 않는다.
-         */
-        TargetNotFoundReason notFoundReason,
-        /**
          * 변경이 대상에서 왜 애매한지. {@code reviewReason}이 {@code CHANGE_UNCLEAR}일 때만 있다(그 밖에는 비어 있다). 옛 앱은
          * {@code reviewReason}만 보고 일반 확인 카드를 그리고, 새 앱이 이것으로 문구를 가른다 — {@code END_BEFORE_START}(끝이 시작보다 앞,
          * 수락해도 반영되지 않음) · {@code SERIES_DATE_FIXED}(반복 계열에 날짜를 못 박음, 범위를 보내지 않으면 이번 회차만 반영) ·
@@ -119,23 +99,6 @@ public record ScheduleProposalResponse(
          * 수락하면 무엇이 되는지는 {@code targetAfter}가 보여 준다.
          */
         ChangeUnclearReason changeUnclearReason,
-        /**
-         * 비슷한 일정({@code weakCandidates})을 <b>말한 기간 밖</b>에서 찾았는지. 말한 기간에는 아무것도 없어 앞뒤로
-         * 며칠 넓혀 봤다는 뜻이고, 그때 {@code notFoundReason}은 {@code NO_CLOSE_MATCH}다 — 앱은 "그날은 없고 가까운
-         * 날에 비슷한 일정이 있어요"라고 말한다. 넓혀 찾은 것은 대상으로 정하지 않는다. 그 밖에는 {@code false}다.
-         */
-        boolean searchWidened,
-        /**
-         * 검색어가 <b>바꿀 수 없는 일정</b>을 가리켰으면 그것. 공휴일({@code HOLIDAY})이거나 외부 캘린더에서 가져온
-         * 일정({@code IMPORTED}, {@code provider}는 출처 이름 예: "네이버 예약")이다. 둘 다 대상 후보가 아니라 찾기는
-         * 못 찾음으로 끝나는데, 사용자는 달력에서 그 일정을 보고 있다 — 앱은 "공휴일이라 변경하거나 삭제할 수 없어요"를
-         * 덧붙인다. {@code notFoundReason}이 {@code NOTHING_THERE}·{@code NO_CLOSE_MATCH}일 때만 있고 그 밖에는 비어 있다.
-         *
-         * <p>AI 대화에서 {@code #}으로 고른 일정은 찾지 않으므로 권한으로 막힌다 — {@code EDIT_NOT_ALLOWED}(만든 사람만 수정),
-         * {@code DELETE_NOT_ALLOWED}(만든 사람만 삭제), {@code TEAM_ENDED}(종료된 모임의 일정). {@code title}은 고른 일정의 제목이고
-         * {@code notFoundReason}은 {@code NOTHING_THERE}다. 셋은 고른 일정이 있는 요청에만 나온다.
-         */
-        BlockedMatchResponse blockedMatch,
         /**
          * 정해진 대상({@code targetScheduleIds}) 중 반복 계열이 있는지. 새 앱은 "이번 회차만 / 모든 회차" 선택을 붙이고, 옛
          * 앱은 "모든 회차가 함께 바뀌어요" 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
@@ -151,7 +114,7 @@ public record ScheduleProposalResponse(
          */
         OccurrenceScope occurrenceScope,
         /**
-         * {@code occurrenceScope}가 가리키는 회차의 <b>원래 날짜</b>(사용자 시간대) — 회차 예외의 키. 서버가 대상을 찾을 때
+         * {@code occurrenceScope}가 가리키는 회차의 <b>원래 날짜</b>(사용자 시간대) — 회차 예외의 키. 서버가 대상을 정할 때
          * 고정해 둔 날짜이고(읽을 때마다 다시 세지 않는다), "이번 회차만" 수락이 이 회차에 반영한다. 고정하기 전의 옛 제안은
          * 기간을 말했으면 그 안의 첫 회차, 아니면 지금 이후 다음 회차로 센다(회차 예외 반영). 대상이 반복 계열일 때만 있다.
          */
@@ -161,7 +124,7 @@ public record ScheduleProposalResponse(
          * 카드의 "바뀐 뒤" 줄은 이 값을 그대로 그린다(스스로 계산하지 않는다 — 끝·종일·시간대·여정 접기가 어긋났다, 2026-09-29).
          *
          * <p>원소는 일정({@code scheduleId})마다, 반복 계열이면 범위({@code occurrenceScope})마다 하나다. 대상({@code targetScheduleIds})과
-         * 고를 후보·비슷한 일정 모두 있다 — 사용자가 고른 일정의 바뀐 뒤도 바로 그린다. 반복 계열은 {@code ALL}(모든 회차에 반영했을 때
+         * 고를 후보 모두 있다 — 사용자가 고른 일정의 바뀐 뒤도 바로 그린다. 반복 계열은 {@code ALL}(모든 회차에 반영했을 때
          * 가리킨 회차의 모습)과 {@code THIS}(이번 회차만)가 함께 오고, 앱은 사용자가 고른 범위의 원소를 그린다. 반복이 아니면 범위가
          * 비어 있는 원소 하나다.
          *
@@ -169,13 +132,6 @@ public record ScheduleProposalResponse(
          * 종류로 옮겨 하루 종일로 접힐 때만 온다. 옛 앱은 이 칸을 모른다.
          */
         @NotNull List<TargetAfterResponse> targetAfter,
-        /**
-         * "그거·방금 만든 일정"처럼 이름도 날짜도 없이 가리킨 요청에서 서버가 대상을 <b>무엇으로 골랐는지</b>.
-         * {@code RECENT_AI}는 AI 제안이 방금(30분 안) 만들거나 바꾼 일정, {@code RECENT_EDIT}는 최근(하루 안)에 만들거나
-         * 고친 일정이다. 카드가 "방금 만든 일정" / "최근 일정"을 붙인다. 이렇게 고른 제안은 언제나 확인을 받는다. 그 밖에는
-         * 비어 있다.
-         */
-        TargetPickedBy targetPickedBy,
         /**
          * 변경이 말한 종류 이름을 사용자의 종류에서 <b>찾지 못했을 때</b> 그 이름. 그 항목만 빼고 나머지를 제안한다 — 앱은
          * "‘{이름}’ 종류를 찾지 못했어요."를 붙인다. 찾았으면 {@code proposedSchedule.newCategoryId}가 차고 이 칸은 비어 있다.
@@ -202,12 +158,6 @@ public record ScheduleProposalResponse(
         ProposalReviewReason reviewReason,
         double confidence,
         boolean truncated,
-        /**
-         * "전부" 취소가 상한에서 잘려 <b>남겨 둔 수</b>. 잘린 취소 제안에만 있고(수락한 뒤에도) 그 밖에는 비어 있다.
-         * 앱은 "남은 {N}개 불러오기"를 보여 주고 {@code POST /{id}/continue}로 다음 묶음을 새 제안으로 받는다. 조회
-         * 상한 안에서 센 수라 실제로는 더 많을 수 있다.
-         */
-        Integer remainingCount,
         /**
          * 이 제안을 만든 입력. <b>다시 보내며 덧붙인 한 줄은 여기 없다</b> — 저장된 원문에는 표식과
          * 함께 남아 있지만, 그 표식은 모델에게 하는 말이라 화면에 그대로 뜨면
@@ -481,14 +431,6 @@ public record ScheduleProposalResponse(
         }
     }
 
-    /** 바꿀 수 없는 일정 하나. {@code provider}는 가져온 일정에만 있다. */
-    public record BlockedMatchResponse(@NotNull BlockedMatch.Kind kind, @NotBlank String title, String provider) {
-
-        static BlockedMatchResponse from(BlockedMatch match) {
-            return match == null ? null : new BlockedMatchResponse(match.kind(), match.title(), match.provider());
-        }
-    }
-
     static ScheduleProposalResponse from(
             ScheduleProposal proposal, List<Asset> sourceAssets, Targets targets, ProposalRequestState request) {
         return from(proposal, sourceAssets, targets, request, null, null);
@@ -546,23 +488,13 @@ public record ScheduleProposalResponse(
                 proposal.targetScheduleIds(),
                 firstTargetOf(proposal),
                 TargetCandidateResponse.from(found.candidates()),
-                TargetCandidateResponse.from(found.weakCandidates()),
-                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
-                        ? proposal.targetSearch().notFoundReason()
-                        : null,
                 proposal.reviewReason() == ProposalReviewReason.CHANGE_UNCLEAR
                         ? proposal.targetSearch().changeUnclearReason()
-                        : null,
-                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
-                        && proposal.targetSearch().searchWidened(),
-                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
-                        ? BlockedMatchResponse.from(proposal.targetSearch().blockedMatch())
                         : null,
                 found.targetRecurring(),
                 occurrenceScopeOf(proposal, found),
                 found.targetRecurring() ? found.targetOccurrenceDate() : null,
                 TargetAfterResponse.from(found.after()),
-                proposal.targetSearch().pickedBy(),
                 proposal.type() == ProposalType.UPDATE && newFields
                         ? proposal.proposedSchedule().unmatchedCategory()
                         : null,
@@ -573,10 +505,6 @@ public record ScheduleProposalResponse(
                 proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),
-                proposal.type() == ProposalType.CANCEL
-                                && proposal.targetSearch().remainingCount() > 0
-                        ? proposal.targetSearch().remainingCount()
-                        : null,
                 said.input(),
                 said.hint(),
                 said.hint(),

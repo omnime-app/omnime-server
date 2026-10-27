@@ -101,8 +101,6 @@ class ScheduleSeriesSplitPersistenceTest {
                 scheduleJpaRepository,
                 reminderJpaRepository,
                 transactions,
-                Runnable::run,
-                (user, id) -> {},
                 SchedulePersistenceConfiguration.seriesFollowers(overrides, stepChecks));
         completions = new JpaScheduleCompletions(completionJpaRepository);
         steps = new JpaScheduleSteps(stepJpaRepository, stepCheckJpaRepository, transactions);

@@ -330,16 +330,12 @@ import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.team.DetachTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
 import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeamMembers;
-import com.jaeychoi.omnime.domain.interpretation.ai.BlockedTargetLookup;
-import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.ai.CheckFixedScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.OpenInvites;
-import com.jaeychoi.omnime.domain.interpretation.ai.RecentScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
-import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
-import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
@@ -467,7 +463,6 @@ import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.port.UnsplittableCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
@@ -738,7 +733,7 @@ public class DomainConfig {
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator confirmedSchedules,
             ConfirmedScheduleMutator confirmedScheduleMutations,
-            ResolveScheduleTarget resolveScheduleTarget,
+            CheckFixedScheduleTarget checkFixedScheduleTarget,
             DetectDuplicateSchedule detectDuplicateSchedule,
             UserTimezoneResolver interpretationTimezones,
             ScheduleStepsLookup scheduleStepsLookup,
@@ -759,7 +754,7 @@ public class DomainConfig {
                 reviewPolicy,
                 confirmedSchedules,
                 confirmedScheduleMutations,
-                resolveScheduleTarget,
+                checkFixedScheduleTarget,
                 detectDuplicateSchedule,
                 interpretationTimezones,
                 scheduleStepsLookup,
@@ -1357,26 +1352,6 @@ public class DomainConfig {
                 schedules, categories, sharedTargetSchedules, scheduleMembers::ownerCategoryTypesOf);
     }
 
-    /** 저장해 둔 조건으로 대상을 다시 찾는다. AI를 부르지 않는다. */
-    @Bean
-    ResolveProposalTargetAgain resolveProposalTargetAgain(
-            ScheduleProposalRepository proposals,
-            ResolveScheduleTarget resolveScheduleTarget,
-            UserTimezoneResolver interpretationTimezones) {
-        return new ResolveProposalTargetAgain(
-                proposals, resolveScheduleTarget, interpretationTimezones, Clock.systemUTC());
-    }
-
-    /** 잘린 "전부" 취소의 남은 것을 저장해 둔 조건으로 이어서 꺼낸다. AI를 부르지 않는다. */
-    @Bean
-    ContinueScheduleProposal continueScheduleProposal(
-            ScheduleProposalRepository proposals,
-            ResolveScheduleTarget resolveScheduleTarget,
-            UserTimezoneResolver interpretationTimezones) {
-        return new ContinueScheduleProposal(
-                proposals, resolveScheduleTarget, interpretationTimezones, Clock.systemUTC());
-    }
-
     /** 편집자로 함께하는 일정 — AI가 이름·때로 고칠 대상과, 수락할 때 다시 읽는 대상에 더한다(2026-09-28 결정). */
     @Bean
     SharedTargetSchedules sharedTargetSchedules(
@@ -1551,10 +1526,6 @@ public class DomainConfig {
             ScheduleCategoryRepository categories,
             ScheduleCompletions scheduleCompletions,
             UserTimezoneResolver interpretationTimezones,
-            ScheduleMatchVectors scheduleMatchVectors,
-            ScheduleMatchIndexer scheduleMatchIndexer,
-            EmbeddingGateway embeddings,
-            @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ResolveScheduleAccess resolveScheduleAccess,
             SharedTargetSchedules sharedTargetSchedules,
@@ -1566,10 +1537,6 @@ public class DomainConfig {
                 scheduleCompletions,
                 interpretationTimezones,
                 Clock.systemUTC(),
-                scheduleMatchVectors,
-                scheduleMatchIndexer,
-                embeddings,
-                lazyFillLimit,
                 occurrenceOverrides,
                 resolveScheduleAccess,
                 sharedTargetSchedules,
@@ -1577,89 +1544,10 @@ public class DomainConfig {
                 userId -> teamScheduleRecords.ownedOfTypes(userId, java.util.Set.of(TeamCategoryType.TODO)));
     }
 
-    /**
-     * 일정의 의미 벡터를 뜨는 자리. 저장소가 일정의 글이 바뀐 커밋 뒤에 부른다({@code ScheduleTextChanges}). 요청
-     * 스레드를 붙잡지 않게 한 줄로 따로 돌고, 줄이 차면 버린다 — 채우기 작업이 줍는다. 끄면(시험) 커밋 뒤에는 뜨지 않고
-     * 찾을 때와 채우기 작업만 뜬다.
-     */
-    @Bean(destroyMethod = "close")
-    ScheduleMatchIndexer scheduleMatchIndexer(
-            ScheduleMatchVectors scheduleMatchVectors,
-            EmbeddingGateway embeddings,
-            @Value("${interpretation.target-matching.meaning.index-on-save}") boolean indexOnSave,
-            @Value("${interpretation.target-matching.meaning.index-queue-size}") int queueSize) {
-        java.util.concurrent.Executor afterSave = indexOnSave
-                ? new java.util.concurrent.ThreadPoolExecutor(
-                        1,
-                        1,
-                        0L,
-                        java.util.concurrent.TimeUnit.MILLISECONDS,
-                        new java.util.concurrent.ArrayBlockingQueue<>(queueSize),
-                        Thread.ofPlatform()
-                                .name("schedule-match-index")
-                                .daemon(true)
-                                .factory(),
-                        new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy())
-                : command -> {};
-        return new ScheduleMatchIndexer(scheduleMatchVectors, embeddings, afterSave);
-    }
-
-    /**
-     * 변경·취소가 어느 일정을 가리키는지 정한다. 창과 두 임계값이 설정인 이유는 선별 임계값과 같다 —
-     * 실제로 흐르는 대화를 보고서야 알 수 있는 값이라 배포 없이 움직여야 한다.
-     */
+    /** 에이전트·분석이 정해 둔 대상을 이 사람이 고칠 수 있는지 본다. 찾지 않는다. */
     @Bean
-    ResolveScheduleTarget resolveScheduleTarget(
-            ScheduleTargetFinder scheduleTargetFinder,
-            EmbeddingGateway embeddings,
-            @Value("${interpretation.target-matching.proximity-window}") Duration proximityWindow,
-            @Value("${interpretation.target-matching.minimum-score}") double minimumScore,
-            @Value("${interpretation.target-matching.cancel-minimum-score}") double cancelMinimumScore,
-            @Value("${interpretation.target-matching.minimum-margin}") double minimumMargin,
-            @Value("${interpretation.target-matching.fetch-limit}") int fetchLimit,
-            @Value("${interpretation.target-matching.maximum-targets}") int maximumTargets,
-            @Value("${interpretation.target-matching.maximum-candidates}") int maximumCandidates,
-            @Value("${interpretation.target-matching.weak-candidate-floor}") double weakCandidateFloor,
-            @Value("${interpretation.target-matching.weak-candidate-count}") int weakCandidateCount,
-            @Value("${interpretation.target-matching.widen-days}") int widenDays,
-            @Value("${interpretation.target-matching.past-penalty}") double pastPenalty,
-            @Value("${interpretation.target-matching.confirm-floor}") double confirmFloor,
-            @Value("${interpretation.target-matching.meaning.scan-limit}") int meaningScanLimit,
-            @Value("${interpretation.target-matching.meaning.recall-limit}") int meaningLimit,
-            @Value("${interpretation.target-matching.recent.ai-window}") Duration recentAiWindow,
-            @Value("${interpretation.target-matching.recent.edit-window}") Duration recentEditWindow,
-            @Value("${interpretation.target-matching.relevance-floor}") double relevanceFloor,
-            BlockedTargetLookup blockedTargetLookup,
-            RecentScheduleLookup recentScheduleLookup) {
-        return new ResolveScheduleTarget(
-                scheduleTargetFinder,
-                embeddings,
-                proximityWindow,
-                minimumScore,
-                cancelMinimumScore,
-                minimumMargin,
-                fetchLimit,
-                maximumTargets,
-                maximumCandidates,
-                weakCandidateFloor,
-                weakCandidateCount,
-                widenDays,
-                pastPenalty,
-                blockedTargetLookup,
-                confirmFloor,
-                meaningScanLimit,
-                meaningLimit,
-                recentScheduleLookup,
-                recentAiWindow,
-                recentEditWindow,
-                relevanceFloor);
-    }
-
-    /** 대상을 못 찾았을 때 검색어가 공휴일이나 가져온 일정을 가리켰는지 볼 목록. */
-    @Bean
-    BlockedTargetLookup blockedTargetLookup(
-            ListHolidays listHolidays, ScheduleRepository schedules, IntegrationProviderRepository providers) {
-        return new CalendarBlockedTargetLookup(listHolidays, schedules, providers);
+    CheckFixedScheduleTarget checkFixedScheduleTarget(ScheduleTargetFinder scheduleTargetFinder) {
+        return new CheckFixedScheduleTarget(scheduleTargetFinder);
     }
 
     @Bean

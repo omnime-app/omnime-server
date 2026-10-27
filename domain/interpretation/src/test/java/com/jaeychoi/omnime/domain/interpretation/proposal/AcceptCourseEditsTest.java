@@ -89,11 +89,6 @@ class AcceptCourseEditsTest {
                     LocalDate.of(2026, 10, 4),
                     List.of(cafe)));
         }
-
-        @Override
-        public List<ItineraryCourse> ongoingOrUpcoming(UUID userId, LocalDate today) {
-            return List.of();
-        }
     };
 
     private final AcceptScheduleProposal accept = new AcceptScheduleProposal(
@@ -141,9 +136,7 @@ class AcceptCourseEditsTest {
     /** 여정을 정하지 못한 제안은 사용자가 고른 여정에 반영한다 — 곳은 반영하는 쪽이 그 코스에서 찾는다. */
     @Test
     void appliesToTheTripTheUserPicked() {
-        ScheduleProposal proposal = proposals.save(courseEdit(List.of())
-                .retargeted(
-                        List.of(), List.of(TRIP), ProposalReviewReason.TARGET_AMBIGUOUS, false, TargetSearch.none()));
+        ScheduleProposal proposal = proposals.save(courseEdit(List.of(), List.of(TRIP)));
 
         accept.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(TRIP));
 
@@ -151,13 +144,17 @@ class AcceptCourseEditsTest {
     }
 
     private ScheduleProposal courseEdit(List<UUID> targets) {
+        return courseEdit(targets, List.of());
+    }
+
+    private ScheduleProposal courseEdit(List<UUID> targets, List<UUID> candidates) {
         return ScheduleProposal.pending(
                 USER_ID,
                 null,
                 ProposalType.EDIT_COURSE,
                 targets,
-                List.of(),
-                ProposalReviewReason.AUTOMATION_MODE,
+                candidates,
+                targets.isEmpty() ? ProposalReviewReason.TARGET_AMBIGUOUS : ProposalReviewReason.AUTOMATION_MODE,
                 0.9,
                 false,
                 "안목 카페 11시로",

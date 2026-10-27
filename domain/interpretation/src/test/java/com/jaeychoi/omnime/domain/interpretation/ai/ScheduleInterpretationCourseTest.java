@@ -41,8 +41,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelled
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
- * 말로 있는 여정의 코스를 고치는 해석("강릉 여행 둘째 날 3시에 경포대 추가", "초당 순두부 빼줘"). 모델·여정·대상 찾기는 가짜이고, 보는
- * 것은 <b>모델의 답이 어떤 제안이 되는가</b>다 — 어느 여정을 가리키는지(D10), 코스의 어느 곳인지(D11), 언제나 묻는지(D12).
+ * 말로 있는 여정의 코스를 고치는 해석("강릉 여행 둘째 날 3시에 경포대 추가", "초당 순두부 빼줘"). 모델·여정·대상 확인은 가짜이고, 보는
+ * 것은 <b>모델의 답이 어떤 제안이 되는가</b>다 — 가리킨 일정이 여정인지, 코스의 어느 곳인지(D11), 언제나 묻는지(D12). 가리킨 일정은
+ * 에이전트가 골라 못 박아 온 것으로 친다({@link PinnedTargets}).
  *
  * <p>강릉 여정은 10월 3일(토) ~ 4일(일)이다.
  */
@@ -59,7 +60,7 @@ class ScheduleInterpretationCourseTest {
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final Map<UUID, ItineraryCourse> itineraries = new LinkedHashMap<>();
-    /** 여행 이름으로 찾을 때 걸리는 일정 — 여정이 아닌 것도 섞일 수 있다. */
+    /** 에이전트가 고른 일정 — 여정이 아닐 수도 있다. 비었으면 가리킨 일정이 없다. */
     private final List<ScheduleTargetCandidate> named = new ArrayList<>();
 
     private final List<String> applied = new ArrayList<>();
@@ -102,48 +103,18 @@ class ScheduleInterpretationCourseTest {
         assertThat(proposal.courseEdits().unmatched()).isEmpty();
     }
 
-    /** 여행 이름 없이 곳만 말했으면 그 곳을 코스에 가진 여정 하나가 대상이다(D10). */
+    /** 가리킨 일정이 없으면 찾지 못한 제안이다. */
     @Test
-    void findsTheOnlyTripThatHasTheStop() {
-        itinerary("제주 여행", stop("협재", DAY1, null, null));
-
-        ScheduleProposal proposal = only(interpret(course("{}", "{\"remove\":[{\"title\":\"초당 순두부\"}]}"), AUTOMATIC));
-
-        assertThat(proposal.targetScheduleIds()).containsExactly(gangneung);
-        assertThat(proposal.courseEdits().lines().getFirst().stopId()).isEqualTo(stopIdOf(gangneung, "초당 순두부"));
-        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-    }
-
-    /** 그 곳을 가진 여정이 여럿이면 고르게 한다. 곳은 여정을 고른 뒤 수락할 때 그 코스에서 찾는다. */
-    @Test
-    void letsTheUserPickWhenSeveralTripsHaveTheStop() {
-        UUID busan = itinerary("부산 여행", stop("초당 순두부", DAY1, null, null));
-
-        ScheduleProposal proposal = only(interpret(course("{}", "{\"remove\":[{\"title\":\"초당 순두부\"}]}"), AUTOMATIC));
-
-        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
-        assertThat(proposal.targetScheduleIds()).isEmpty();
-        assertThat(proposal.targetCandidateIds()).containsExactly(gangneung, busan);
-        assertThat(proposal.courseEdits().lines().getFirst().stopId())
-                .as("아직 어느 코스인지 모른다")
-                .isNull();
-        assertThat(proposal.courseEdits().awaitsMatching()).isTrue();
-    }
-
-    /** 곳을 가진 여정이 없으면 찾지 못한 제안이다 — 다른 변경의 대상 찾기와 같다. */
-    @Test
-    void saysNothingIsThereWhenNoTripHasTheStop() {
+    void saysNothingIsThereWhenNothingIsPointedAt() {
         ScheduleProposal proposal = only(interpret(course("{}", "{\"remove\":[{\"title\":\"경포대\"}]}"), AUTOMATIC));
 
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
-        assertThat(proposal.targetSearch().notFoundReason())
-                .isEqualTo(com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason.NOTHING_THERE);
+        assertThat(proposal.targetScheduleIds()).isEmpty();
     }
 
-    /** 여행 이름으로 걸린 것 중 여정이 아닌 일정은 대상도 후보도 되지 않는다. 여정 하나로 줄면 그것이다. */
+    /** 가리킨 일정이 여정이 아니면 대상이 되지 않는다 — 코스는 여정에만 있다. */
     @Test
-    void keepsOnlyItinerariesAmongTheNamedCandidates() {
-        named.add(candidateOf(gangneung));
+    void anEventThatIsNotATripIsNotATarget() {
         named.add(new ScheduleTargetCandidate(
                 UUID.randomUUID(),
                 "강릉 출장",
@@ -158,7 +129,8 @@ class ScheduleInterpretationCourseTest {
         ScheduleProposal proposal =
                 only(interpret(course("{\"query\":\"강릉\"}", "{\"remove\":[{\"title\":\"초당 순두부\"}]}"), AUTOMATIC));
 
-        assertThat(proposal.targetScheduleIds()).containsExactly(gangneung);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
+        assertThat(proposal.targetScheduleIds()).isEmpty();
     }
 
     /** 말한 날·시각으로 좁힌다. "둘째 날 카페"는 주문진 카페 하나다(D11). */
@@ -246,9 +218,7 @@ class ScheduleInterpretationCourseTest {
     }
 
     private ScheduleInterpretationService service(ProposalReviewPolicy policy) {
-        ScheduleTargetFinder finder = (userId, reference, limit) -> List.copyOf(named);
-        ResolveScheduleTarget targets =
-                new ResolveScheduleTarget(finder, new SameEmbeddings(), Duration.ofDays(7), 0.6, 0.7, 0.1, 20, 5, 5);
+        CheckFixedScheduleTarget targets = named.isEmpty() ? PinnedTargets.none() : PinnedTargets.to(named.getFirst());
         ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
             @Override
             public UUID update(ScheduleProposal proposal, UUID targetId) {
@@ -280,19 +250,7 @@ class ScheduleInterpretationCourseTest {
                 return targetId;
             }
         };
-        ItineraryCourses courses = new ItineraryCourses() {
-            @Override
-            public Optional<ItineraryCourse> courseOf(UUID userId, UUID scheduleId) {
-                return Optional.ofNullable(itineraries.get(scheduleId));
-            }
-
-            @Override
-            public List<ItineraryCourse> ongoingOrUpcoming(UUID userId, LocalDate today) {
-                return itineraries.values().stream()
-                        .filter(course -> !course.lastDay().isBefore(today))
-                        .toList();
-            }
-        };
+        ItineraryCourses courses = (userId, scheduleId) -> Optional.ofNullable(itineraries.get(scheduleId));
         return new ScheduleInterpretationService(
                 proposals,
                 policy,
@@ -362,19 +320,5 @@ class ScheduleInterpretationCourseTest {
     private static ScheduleProposal only(List<ScheduleProposal> results) {
         assertThat(results).hasSize(1);
         return results.getFirst();
-    }
-
-    /** 무엇이든 같은 방향. 여행 이름으로 찾은 후보가 하나면 질의와 완전히 닮아 대상이 된다. */
-    private static final class SameEmbeddings implements EmbeddingGateway {
-
-        @Override
-        public String model() {
-            return "same";
-        }
-
-        @Override
-        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
-            return texts.stream().map(text -> List.of(1f, 0f)).toList();
-        }
     }
 }

@@ -31,7 +31,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
@@ -59,24 +58,12 @@ class ScheduleInterpretationServiceTest {
 
     private static final String MODEL = "openai/gpt-4.1-mini";
 
-    /**
-     * 대상 찾기는 이 클래스의 관심이 아니다({@code ResolveScheduleTargetTest}가 본다). 후보가 없으면
-     * 언제나 비므로 변경·취소는 {@code TARGET_NOT_FOUND}로 남는다.
-     */
     /** 달력이 비어 있어 중복이 잡히지 않는다. 생성 경로가 이 판정에 걸리지 않는 상태다. */
     private static final DetectDuplicateSchedule NO_DUPLICATES =
             new DetectDuplicateSchedule(Duration.ofMinutes(10), (userId, reference, limit) -> List.of(), 10);
 
-    private static final ResolveScheduleTarget NO_TARGETS = new ResolveScheduleTarget(
-            (userId, reference, limit) -> List.of(),
-            new UnusedEmbeddings(),
-            Duration.ofDays(7),
-            0.6,
-            0.7,
-            0.1,
-            20,
-            5,
-            5);
+    /** 가리킨 일정이 없다. 변경·취소는 {@code TARGET_NOT_FOUND}로 남는다. */
+    private static final CheckFixedScheduleTarget NO_TARGETS = PinnedTargets.none();
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final InMemoryScheduleStepsLookup stepsLookup = new InMemoryScheduleStepsLookup();
@@ -683,7 +670,11 @@ class ScheduleInterpretationServiceTest {
     }
 
     private Answering service(
-            String answer, ProposalReviewPolicy policy, ZoneId timezone, int maxEvents, ResolveScheduleTarget targets) {
+            String answer,
+            ProposalReviewPolicy policy,
+            ZoneId timezone,
+            int maxEvents,
+            CheckFixedScheduleTarget targets) {
         return service(answer, policy, timezone, maxEvents, targets, soleCategories);
     }
 
@@ -692,7 +683,7 @@ class ScheduleInterpretationServiceTest {
             ProposalReviewPolicy policy,
             ZoneId timezone,
             int maxEvents,
-            ResolveScheduleTarget targets,
+            CheckFixedScheduleTarget targets,
             com.jaeychoi.omnime.domain.interpretation.proposal.SoleCategoryLookup soleCategories) {
         return new Answering(
                 new ScheduleInterpretationService(
@@ -864,22 +855,13 @@ class ScheduleInterpretationServiceTest {
         // 있는 일정을 고치는 제안은 종류를 새로 정하지 않는다 — 종류가 애매해도 지금처럼 반영한다.
         soleCategory = java.util.Optional.empty();
         UUID workshop = UUID.randomUUID();
-        ResolveScheduleTarget onlyTheWorkshop = new ResolveScheduleTarget(
-                (userId, reference, limit) -> List.of(new ScheduleTargetCandidate(
-                        workshop,
-                        "워크샵",
-                        null,
-                        OffsetDateTime.parse("2026-09-03T10:00:00+09:00"),
-                        InterpretationOrigin.direct(),
-                        false)),
-                new SameEmbeddings(),
-                Duration.ofDays(7),
-                0.6,
-                0.7,
-                0.1,
-                20,
-                5,
-                5);
+        CheckFixedScheduleTarget onlyTheWorkshop = PinnedTargets.to(new ScheduleTargetCandidate(
+                workshop,
+                "워크샵",
+                null,
+                OffsetDateTime.parse("2026-09-03T10:00:00+09:00"),
+                InterpretationOrigin.direct(),
+                false));
         Answering service = service(
                 answering(cancel("워크샵", "2026-09-03", 0.9)), automaticPolicy(), SEOUL, MAX_EVENTS, onlyTheWorkshop);
 
@@ -919,33 +901,6 @@ class ScheduleInterpretationServiceTest {
                         .isEqualTo(InterpretationFailureReason.TIME_UNRESOLVED));
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
                 .isEmpty();
-    }
-
-    /**
-     * <b>"내일 일정 다음주로 옮겨줘"에 내일 일정이 셋 있으면 셋 다 조용히 옮겨졌다.</b>
-     *
-     * <p>예전 규칙은 다건 변경 중 <b>검색어가 있는 것만</b> 물었다. 근거는 "내일 일정 전부"라면 범위가
-     * 곧 답이라는 것이었는데, 그 전제는 모델이 범위를 정확히 읽을 때만 성립한다. 한국어에서 저 문장은
-     * 전부인지 그중 하나인지 모호하고 모델은 {@code ALL}로 읽는다 — 그러면 확인 한 번 없이 세 건이
-     * 다음 주로 간다.
-     *
-     * <p>같은 문장을 취소로 말하면 고르는 화면이 나왔다. 그 비대칭이 사용자에게 보인 증상이다.
-     */
-    @Test
-    void anUpdateThatCouldTouchSeveralSchedulesLetsTheUserPick() {
-        Answering service = service(
-                answering(updateEverythingTomorrow(0.99)), automaticPolicy(), SEOUL, MAX_EVENTS, threeTomorrow());
-
-        ScheduleProposal proposal = only(service.propose("내일 일정 다음주로 옮겨줘"));
-
-        assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
-        assertThat(proposal.targetScheduleIds())
-                .as("대상을 확정해 두면 사용자가 뒤늦게 좁힐 길이 없다 — targeting이 선택을 거절한다")
-                .isEmpty();
-        assertThat(proposal.targetCandidateIds()).as("셋을 후보로 내밀어 고르게 한다").hasSize(3);
-        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
-        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
-        assertThat(mutated).as("고르기 전에는 아무 일정도 건드리지 않는다").isEmpty();
     }
 
     /**
@@ -991,20 +946,15 @@ class ScheduleInterpretationServiceTest {
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
     }
 
-    /**
-     * 못 찾은 제안은 <b>다시 찾을 재료와 까닭</b>을 든다. 조건이 남아 있어야 AI를 다시 부르지 않고 같은 조건으로
-     * 다시 찾을 수 있고, 까닭이 있어야 앱이 "없어요"와 "비슷한 것 중에 고르세요"를 가른다.
-     */
+    /** 대상을 정하지 못한 제안도 가리킨 조건을 든다. */
     @Test
-    void keepsTheConditionAndTheReasonOnAProposalWhoseTargetWasNotFound() {
+    void keepsTheConditionOnAProposalWhoseTargetWasNotFound() {
         Answering service = service(answering(cancel("워크샵", "2026-09-03", 0.9)), alwaysConfirm(), SEOUL);
 
         ScheduleProposal proposal = only(service.propose("워크샵 취소됐어요"));
 
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
         assertThat(proposal.targetSearch().reference().query()).isEqualTo("워크샵");
-        assertThat(proposal.targetSearch().notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
-        assertThat(proposal.targetSearch().canSearchAgain()).isTrue();
     }
 
     /** 생성에는 찾은 것이 없다. */
@@ -1025,50 +975,9 @@ class ScheduleInterpretationServiceTest {
                 .formatted(confidence);
     }
 
-    private static ResolveScheduleTarget onlyTomorrow(boolean recurring) {
-        ScheduleTargetCandidate only = new ScheduleTargetCandidate(
-                UUID.randomUUID(), "주간 회의", null, OffsetDateTime.parse("2026-09-01T10:00:00+09:00"), null, recurring);
-        return new ResolveScheduleTarget(
-                (userId, reference, limit) -> List.of(only),
-                new UnusedEmbeddings(),
-                Duration.ofDays(7),
-                0.6,
-                0.7,
-                0.1,
-                20,
-                5,
-                5);
-    }
-
-    /** 검색어 없는 "전부" 변경. 모델이 범위를 ALL로 읽은 상태를 그대로 흉내 낸다. */
-    private static String updateEverythingTomorrow(double confidence) {
-        return ("{\"action\":\"UPDATE\",\"confidence\":%s,"
-                        + "\"reference\":{\"scope\":\"ALL\","
-                        + "\"from\":\"2026-09-02T00:00:00+09:00\",\"to\":\"2026-09-03T00:00:00+09:00\"},"
-                        + "\"changes\":{\"startAt\":\"2026-09-09T10:00:00+09:00\"}}")
-                .formatted(confidence);
-    }
-
-    /** 내일 있는 일정 셋. 검색어가 없으므로 점수를 매길 것이 없고 조건을 통과한 것이 곧 대상이다. */
-    private static ResolveScheduleTarget threeTomorrow() {
-        List<ScheduleTargetCandidate> found = List.of(
-                candidateAt("팀 회의", "2026-09-02T10:00:00+09:00"),
-                candidateAt("치과 예약", "2026-09-02T14:00:00+09:00"),
-                candidateAt("저녁 약속", "2026-09-02T19:00:00+09:00"));
-        return new ResolveScheduleTarget(
-                (userId, reference, limit) -> found,
-                new UnusedEmbeddings(),
-                Duration.ofDays(7),
-                0.6,
-                0.7,
-                0.1,
-                20,
-                5,
-                5);
-    }
-
-    private static ScheduleTargetCandidate candidateAt(String title, String startAt) {
-        return new ScheduleTargetCandidate(UUID.randomUUID(), title, null, OffsetDateTime.parse(startAt), null, false);
+    private static CheckFixedScheduleTarget onlyTomorrow(boolean recurring) {
+        return PinnedTargets.to(new ScheduleTargetCandidate(
+                UUID.randomUUID(), "주간 회의", null, OffsetDateTime.parse("2026-09-01T10:00:00+09:00"), null, recurring));
     }
 
     /** AUTOMATIC 모드: 최소 신뢰도를 넘긴 생성만 확인 없이 확정한다. */
@@ -1181,33 +1090,5 @@ class ScheduleInterpretationServiceTest {
 
         assertThat(split.input()).isNull();
         assertThat(split.hint()).isEqualTo("9월 시간표야");
-    }
-
-    /** 후보가 없으면 벡터를 뜨지 않는다. 뜨려고 하면 여기서 걸린다. */
-    /** 무엇이든 같은 방향. 후보가 하나면 질의와 완전히 닮아 문턱을 넘는다. */
-    private static final class SameEmbeddings implements EmbeddingGateway {
-
-        @Override
-        public String model() {
-            return "same";
-        }
-
-        @Override
-        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
-            return texts.stream().map(text -> List.of(1f, 0f)).toList();
-        }
-    }
-
-    private static final class UnusedEmbeddings implements EmbeddingGateway {
-
-        @Override
-        public String model() {
-            return "unused";
-        }
-
-        @Override
-        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
-            throw new AssertionError("후보가 없는데 임베딩을 불렀다");
-        }
     }
 }

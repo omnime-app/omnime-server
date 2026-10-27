@@ -32,8 +32,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChangeCheck;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
@@ -95,12 +93,6 @@ class ScheduleInterpretationChangeFieldsTest {
     private final ConfirmedScheduleCreator creator = (proposal, choices) -> UUID.randomUUID();
 
     private List<ScheduleTargetCandidate> candidates = List.of(MEETING);
-
-    /** 반복 후보의 회차 — 원래 날짜로 찾는다. */
-    private final java.util.Map<java.time.LocalDate, ScheduleTargetCandidate.PointedOccurrence> occurrences =
-            new java.util.HashMap<>();
-
-    private final RecordingRecent recent = new RecordingRecent();
     private CategoryNameLookup categoryNames =
             (userId, name) -> "운동".equals(name) ? Optional.of(EXERCISE) : Optional.empty();
 
@@ -281,117 +273,6 @@ class ScheduleInterpretationChangeFieldsTest {
         assertThat(draft.timeShiftMinutes()).isEqualTo(30);
     }
 
-    // ── "그거 · 방금 만든 일정" ─────────────────────────────────────────────────
-
-    @Test
-    void picksTheScheduleAnAiProposalJustTouchedAndAsks() {
-        recent.aiApplied = List.of(TARGET);
-
-        ScheduleProposal proposal = only(interpret(updateRecent("{\"timeOfDay\":\"15:00\"}"), true));
-
-        assertThat(proposal.targetScheduleIds()).containsExactly(TARGET);
-        assertThat(proposal.targetSearch().pickedBy()).isEqualTo(TargetPickedBy.RECENT_AI);
-        assertThat(proposal.reviewReason())
-                .as("짚은 대상은 자동 모드여도 확인을 받는다")
-                .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-        assertThat(applied).isEmpty();
-        assertThat(proposal.targetSearch().reference().recent())
-                .as("다시 찾기도 같은 길로 가게 표시를 남긴다")
-                .isTrue();
-        assertThat(recent.aiSince).isEqualTo(NOW_IN_SEOUL.minusMinutes(30));
-    }
-
-    @Test
-    void fallsBackToTheMostRecentlyEditedSchedule() {
-        recent.edited = List.of(TARGET);
-
-        ScheduleProposal proposal = only(interpret(updateRecent("{\"timeOfDay\":\"15:00\"}"), true));
-
-        assertThat(proposal.targetScheduleIds()).containsExactly(TARGET);
-        assertThat(proposal.targetSearch().pickedBy()).isEqualTo(TargetPickedBy.RECENT_EDIT);
-        assertThat(recent.editSince).isEqualTo(NOW_IN_SEOUL.minusDays(1));
-    }
-
-    /**
-     * 짚은 대상이 반복 계열이고 그 창 안에 이 회차만 바꾼 회차가 있으면 그 회차를 고정한다 — "방금 옮긴 그 회의 3시로"는 다음
-     * 회차가 아니라 방금 옮긴 회차다. 변경 제안이라 지운 회차는 빼고 묻는다.
-     */
-    @Test
-    void pinsTheOccurrenceThatWasJustChanged() {
-        OffsetDateTime movedStart = OffsetDateTime.parse("2026-10-06T14:00:00+09:00");
-        candidates = List.of(new ScheduleTargetCandidate(
-                TARGET,
-                "주간 회의",
-                null,
-                OffsetDateTime.parse("2026-09-21T10:00:00+09:00"),
-                OffsetDateTime.parse("2026-09-21T11:00:00+09:00"),
-                false,
-                InterpretationOrigin.direct(),
-                true,
-                false));
-        recent.edited = List.of(TARGET);
-        recent.changedOccurrence = java.util.Optional.of(java.time.LocalDate.of(2026, 10, 5));
-        occurrences.put(
-                java.time.LocalDate.of(2026, 10, 5),
-                new ScheduleTargetCandidate.PointedOccurrence(
-                        java.time.LocalDate.of(2026, 10, 5), movedStart, movedStart.plusHours(1), false));
-
-        ScheduleProposal proposal = only(interpret(updateRecent("{\"timeOfDay\":\"15:00\"}"), true));
-
-        assertThat(proposal.targetSearch().snapshots().get(TARGET).occurrenceDate())
-                .isEqualTo(java.time.LocalDate.of(2026, 10, 5));
-        assertThat(proposal.targetSearch().snapshots().get(TARGET).occurrenceStartAt())
-                .isEqualTo(movedStart);
-        assertThat(recent.includeCancelled).as("변경 제안은 지운 회차를 가리키지 않는다").isFalse();
-    }
-
-    @Test
-    void saysNothingIsThereWhenNothingWasTouchedRecently() {
-        ScheduleProposal proposal = only(interpret(updateRecent("{\"timeOfDay\":\"15:00\"}"), true));
-
-        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
-        assertThat(proposal.targetSearch().notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
-        assertThat(proposal.targetSearch().pickedBy()).isNull();
-    }
-
-    @Test
-    void aDateWinsOverTheRecentFlag() {
-        recent.aiApplied = List.of(UUID.randomUUID());
-
-        ScheduleProposal proposal = only(interpret(
-                "{\"events\":[{\"action\":\"UPDATE\",\"confidence\":0.95,"
-                        + "\"reference\":{\"scope\":\"ONE\",\"recent\":true," + TOMORROW_RANGE + "},"
-                        + "\"changes\":{\"timeOfDay\":\"15:00\"}}]}",
-                true));
-
-        assertThat(proposal.targetScheduleIds()).containsExactly(TARGET);
-        assertThat(proposal.targetSearch().pickedBy()).isNull();
-        assertThat(recent.aiSince).as("날짜가 있으면 최근 기록을 보지 않는다").isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"\"yes\"", "1", "{}", "false"})
-    void aRecentFlagThatIsNotTrueLeavesNothingToPointAt(String written) {
-        assertThatThrownBy(() -> interpret(
-                        "{\"events\":[{\"action\":\"UPDATE\",\"confidence\":0.95,"
-                                + "\"reference\":{\"scope\":\"ONE\",\"recent\":" + written + "},"
-                                + "\"changes\":{\"timeOfDay\":\"15:00\"}}]}",
-                        true))
-                .isInstanceOf(NoScheduleFoundException.class);
-    }
-
-    @Test
-    void readsTheFlagWrittenAsText() {
-        recent.aiApplied = List.of(TARGET);
-
-        ScheduleProposal proposal = only(interpret(
-                "{\"events\":[{\"action\":\"CANCEL\",\"confidence\":0.95,"
-                        + "\"reference\":{\"scope\":\"ONE\",\"recent\":\"true\"}}]}",
-                true));
-
-        assertThat(proposal.targetSearch().pickedBy()).isEqualTo(TargetPickedBy.RECENT_AI);
-    }
-
     // ── 회차 범위 ──────────────────────────────────────────────────────────────
 
     @ParameterizedTest
@@ -559,50 +440,9 @@ class ScheduleInterpretationChangeFieldsTest {
                 new AgentReading(answer, "test-model", "test"));
     }
 
-    /** 가짜 조회 위의 실제 판정. 이름이 있으면 임베딩이 필요하므로 이름 그대로 1.0을 주는 가짜를 쓴다. */
-    private ResolveScheduleTarget resolver() {
-        ScheduleTargetFinder finder = new ScheduleTargetFinder() {
-            @Override
-            public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
-                return candidates;
-            }
-
-            @Override
-            public List<ScheduleTargetCandidate> findCandidatesByIds(
-                    UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
-                return scheduleIds.stream()
-                        .flatMap(id -> candidates.stream()
-                                .filter(candidate -> candidate.scheduleId().equals(id)))
-                        .toList();
-            }
-
-            @Override
-            public java.util.Optional<ScheduleTargetCandidate.PointedOccurrence> occurrenceOf(
-                    UUID userId, UUID scheduleId, java.time.LocalDate date) {
-                return java.util.Optional.ofNullable(occurrences.get(date));
-            }
-        };
-        return new ResolveScheduleTarget(
-                finder,
-                new SameVectorEmbeddings(),
-                Duration.ofDays(7),
-                0.6,
-                0.7,
-                0.1,
-                20,
-                5,
-                5,
-                0.35,
-                3,
-                3,
-                0.1,
-                BlockedTargetLookup.NONE,
-                0.88,
-                0,
-                0,
-                recent,
-                Duration.ofMinutes(30),
-                Duration.ofDays(1));
+    /** 에이전트가 고른 일정 — 모델이 무엇을 적었든 첫 후보를 가리킨 것으로 친다. */
+    private CheckFixedScheduleTarget resolver() {
+        return PinnedTargets.to(candidates.getFirst());
     }
 
     private static String update(String range, String changes) {
@@ -616,11 +456,6 @@ class ScheduleInterpretationChangeFieldsTest {
                 + "\"changes\":" + changes + "}]}";
     }
 
-    private static String updateRecent(String changes) {
-        return "{\"events\":[{\"action\":\"UPDATE\",\"confidence\":0.95,"
-                + "\"reference\":{\"scope\":\"ONE\",\"recent\":true},\"changes\":" + changes + "}]}";
-    }
-
     private static ScheduleTargetCandidate allDay(UUID id, String title) {
         OffsetDateTime start = OffsetDateTime.parse("2026-09-25T00:00:00+09:00");
         return new ScheduleTargetCandidate(
@@ -630,49 +465,5 @@ class ScheduleInterpretationChangeFieldsTest {
     private static ScheduleProposal only(List<ScheduleProposal> results) {
         assertThat(results).hasSize(1);
         return results.getFirst();
-    }
-
-    /** 최근 기록. 무엇을 언제부터 물었는지 남긴다. */
-    private static final class RecordingRecent implements RecentScheduleLookup {
-
-        private List<UUID> aiApplied = List.of();
-        private List<UUID> edited = List.of();
-        private java.util.Optional<java.time.LocalDate> changedOccurrence = java.util.Optional.empty();
-        private Boolean includeCancelled;
-        private OffsetDateTime aiSince;
-        private OffsetDateTime editSince;
-
-        @Override
-        public List<UUID> appliedByAiSince(UUID userId, InterpretationOrigin origin, OffsetDateTime since) {
-            aiSince = since;
-            return aiApplied;
-        }
-
-        @Override
-        public List<UUID> changedSince(UUID userId, OffsetDateTime since) {
-            editSince = since;
-            return edited;
-        }
-
-        @Override
-        public java.util.Optional<java.time.LocalDate> occurrenceChangedSince(
-                UUID userId, UUID scheduleId, OffsetDateTime since, boolean includeCancelled) {
-            this.includeCancelled = includeCancelled;
-            return changedOccurrence;
-        }
-    }
-
-    /** 모든 글에 같은 벡터 — 이름이 있는 요청에서 후보 하나가 곧장 정해지게 한다(유사도 1.0). */
-    private static final class SameVectorEmbeddings implements EmbeddingGateway {
-
-        @Override
-        public String model() {
-            return "same-vector";
-        }
-
-        @Override
-        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
-            return texts.stream().map(text -> List.of(1f, 0f)).toList();
-        }
     }
 }

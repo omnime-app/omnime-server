@@ -71,27 +71,14 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
             targets.deleteByInterpretationIdAndScheduleIdNotIn(proposal.id(), targetIds);
         }
         // 후보는 자산과 달리 <b>사라질 수 있다</b> — 사용자가 대상을 고르는 순간 남은 후보는 뜻이 없다.
-        // 고르지 않은 제안까지 매번 삭제를 내지 않도록, 대상이 정해진 저장에서만 지운다. 비슷한 일정도 같은
-        // 링크 행에 깃발로 산다.
+        // 고르지 않은 제안까지 매번 삭제를 내지 않도록, 대상이 정해진 저장에서만 지운다.
         List<UUID> candidateIds = proposal.targetCandidateIds();
-        List<UUID> weakIds = proposal.targetSearch().weakCandidateIds();
-        if (!candidateIds.isEmpty() || !weakIds.isEmpty()) {
-            targetCandidates.saveAll(candidateLinks(proposal.id(), candidateIds, weakIds));
+        if (!candidateIds.isEmpty()) {
+            targetCandidates.saveAll(candidateLinks(proposal.id(), candidateIds));
         } else if (!targetIds.isEmpty()) {
             targetCandidates.deleteByInterpretationId(proposal.id());
         }
-        return saved.toDomain(assetIds, targetIds, candidateIds, weakIds);
-    }
-
-    /**
-     * 다시 찾은 제안. 대상·후보 링크를 <b>먼저 비우고</b> 저장한다 — {@link #save}는 없는 링크만 더하므로,
-     * 어제의 후보가 오늘은 후보가 아니면 그대로 남는다.
-     */
-    @Override
-    public ScheduleProposal saveRetargeted(ScheduleProposal proposal) {
-        targets.deleteByInterpretationId(proposal.id());
-        targetCandidates.deleteByInterpretationId(proposal.id());
-        return save(proposal);
+        return saved.toDomain(assetIds, targetIds, candidateIds);
     }
 
     /**
@@ -140,12 +127,12 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
 
     @Override
     public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
-        return proposals.findByIdAndUserIdAndTeamIdIsNull(id, userId).map(entity -> {
-            List<InterpretationTargetCandidateEntity> links =
-                    targetCandidates.findByInterpretationIdOrderByPosition(id);
-            return entity.toDomain(
-                    assetIdsOf(id), targetIdsOf(id), scheduleIdsOf(links, false), scheduleIdsOf(links, true));
-        });
+        return proposals
+                .findByIdAndUserIdAndTeamIdIsNull(id, userId)
+                .map(entity -> entity.toDomain(
+                        assetIdsOf(id),
+                        targetIdsOf(id),
+                        scheduleIdsOf(targetCandidates.findByInterpretationIdOrderByPosition(id))));
     }
 
     @Override
@@ -313,14 +300,12 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         return entity.toDomain(
                 assetIds.getOrDefault(entity.id(), List.of()),
                 targetIds.getOrDefault(entity.id(), List.of()),
-                scheduleIdsOf(links, false),
-                scheduleIdsOf(links, true));
+                scheduleIdsOf(links));
     }
 
-    /** 고를 후보({@code weak = false})와 비슷한 일정({@code weak = true})을 갈라 순서대로. */
-    private static List<UUID> scheduleIdsOf(List<InterpretationTargetCandidateEntity> links, boolean weak) {
+    /** 고를 후보를 순서대로. */
+    private static List<UUID> scheduleIdsOf(List<InterpretationTargetCandidateEntity> links) {
         return links.stream()
-                .filter(link -> link.weak() == weak)
                 .map(InterpretationTargetCandidateEntity::scheduleId)
                 .toList();
     }
@@ -333,21 +318,12 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
                 .collect(Collectors.groupingBy(InterpretationTargetCandidateEntity::interpretationId));
     }
 
-    /** 후보가 먼저, 비슷한 일정이 뒤에 온다. 한 제안에 둘이 함께 차는 일은 없지만 순서는 겹치지 않게 이어 붙인다. */
     private static List<InterpretationTargetCandidateEntity> candidateLinks(
-            UUID interpretationId, List<UUID> candidateIds, List<UUID> weakIds) {
-        List<InterpretationTargetCandidateEntity> links = new java.util.ArrayList<>();
-        for (UUID scheduleId : candidateIds) {
-            links.add(
-                    new InterpretationTargetCandidateEntity(interpretationId, scheduleId, (short) links.size(), false));
-        }
-        for (UUID scheduleId : weakIds) {
-            if (!candidateIds.contains(scheduleId)) {
-                links.add(new InterpretationTargetCandidateEntity(
-                        interpretationId, scheduleId, (short) links.size(), true));
-            }
-        }
-        return links;
+            UUID interpretationId, List<UUID> candidateIds) {
+        return IntStream.range(0, candidateIds.size())
+                .mapToObj(position -> new InterpretationTargetCandidateEntity(
+                        interpretationId, candidateIds.get(position), (short) position))
+                .toList();
     }
 
     private static List<InterpretationTargetEntity> targetLinks(UUID interpretationId, List<UUID> scheduleIds) {

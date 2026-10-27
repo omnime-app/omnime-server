@@ -34,8 +34,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleMatchText;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleMatchVector;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
@@ -48,7 +46,6 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.CursorPage;
-import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
  * 모임 일정을 실제 Postgres에서 본다 — 삭제 대기 모임의 일정이 주인의 목록과 멤버의 목록 <b>둘 다</b>에서 빠지는지, 모임 칸이 주인의
@@ -82,9 +79,6 @@ class TeamSchedulePersistenceTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private DataCipher cipher;
 
     private JpaScheduleRepository schedules;
     private JdbcTeamScheduleRecords records;
@@ -182,7 +176,7 @@ class TeamSchedulePersistenceTest {
     }
 
     /**
-     * id로 고르는 읽기(달력 보기·AI 대상·공유 관리)와 AI 대상 찾기·의미 벡터도 숨긴 모임 일정을 보지 않는다 — 삭제 대기 모임의
+     * id로 고르는 읽기(달력 보기·AI 대상·공유 관리)와 AI 대상 찾기도 숨긴 모임 일정을 보지 않는다 — 삭제 대기 모임의
      * 일정은 어디에서도 보이지 않는다.
      */
     @Test
@@ -191,7 +185,6 @@ class TeamSchedulePersistenceTest {
         Schedule hidden = teamSchedule(single("숨긴 회의", MONDAY.plusHours(10)));
         hide(hidden.id());
         List<UUID> ids = List.of(shown.id(), hidden.id());
-        JdbcScheduleMatchVectors vectors = new JdbcScheduleMatchVectors(new NamedParameterJdbcTemplate(jdbc), cipher);
 
         assertThat(schedules.findAllByIdInAndUserId(ids, owner))
                 .extracting(Schedule::id)
@@ -199,12 +192,6 @@ class TeamSchedulePersistenceTest {
         assertThat(schedules.findAllByIdIn(ids)).extracting(Schedule::id).containsExactly(shown.id());
         assertThat(schedules.findTargetCandidates(owner, new ScheduleTargetQuery(null, null, null, null, MONDAY, 10)))
                 .extracting(ScheduleTargetView::id)
-                .containsExactly(shown.id());
-        assertThat(vectors.findForSchedules(ids, "model"))
-                .extracting(ScheduleMatchVector::scheduleId)
-                .containsExactly(shown.id());
-        assertThat(vectors.textsOf(owner, ids))
-                .extracting(ScheduleMatchText::scheduleId)
                 .containsExactly(shown.id());
     }
 
