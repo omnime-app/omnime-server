@@ -141,6 +141,29 @@ class AnswerTurnTest {
         assertThat(stored).extracting(AgentMessage::text).endsWith("오늘 저녁 뭐 먹지?", "일정에 관한 일을 도와드릴 수 있어요.");
     }
 
+    /** 앞문은 사진을 못 본다 — 사진이 붙은 턴은 앞문을 건너뛰고 맡긴 에이전트가 사진과 함께 받는다. */
+    @Test
+    void aTurnWithPhotosSkipsTheFrontDoor() {
+        model.then(AgentModelReply.answer("포스터의 마라톤을 제안했어요."));
+
+        AnswerTurn.Turn answered = turn((principal, key, history, text) -> {
+                    throw new AssertionError("the front door cannot see photos");
+                })
+                .answer(
+                        AgentPrincipal.of(user, AgentChannel.APP),
+                        SEOUL,
+                        "guide",
+                        "이거 봐\n(photos attached: 1)",
+                        List.of(),
+                        List.of(java.net.URI.create("data:image/png;base64,AAAA")),
+                        Optional.empty(),
+                        Optional.empty());
+
+        assertThat(answered.route()).isEqualTo("photos");
+        assertThat(model.requests()).singleElement().satisfies(request -> assertThat(request.agentKey())
+                .isEqualTo("guide"));
+    }
+
     @Test
     void aSpecialistThatTakesTheTurnDirectlyGetsTheConversationSoFar() {
         model.then(AgentModelReply.answer("목요일 치과를 10시 30분으로 바꾸는 제안을 만들었어요."));

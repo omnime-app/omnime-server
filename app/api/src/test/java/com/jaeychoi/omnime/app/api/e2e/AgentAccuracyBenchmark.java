@@ -11,10 +11,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.TextStyle;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
@@ -612,7 +614,86 @@ class AgentAccuracyBenchmark {
                     ? null
                     : "no answer or made cards";
         }));
+        // 사진(안내 → 일정). 사진은 문항이 돌 때 글을 그려 만든다(BenchPhotos).
+        cases.add(new Case("photo-poster", "photo", w -> {
+            LocalDate race = today.plusDays(24).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            String photo = w.photo(
+                    "poster",
+                    List.of(
+                            "제5회 한강 나이트 런",
+                            "일시  " + koreanDay(race) + " 오후 7시",
+                            "장소  여의도 한강공원 이벤트광장",
+                            "참가비 3만 원 · 선착순 2,000명"));
+            JsonNode made = w.proposalsOf(w.chatWithPhotos("이거 일정에 넣어 줘", photo));
+            return expect(made, "CREATE", p -> startsOn(p, race, 19));
+        }));
+        cases.add(new Case("photo-invite", "photo", w -> {
+            LocalDate wedding = today.plusDays(40).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            String photo = w.photo(
+                    "invite",
+                    List.of(
+                            "민준 · 서연 결혼합니다",
+                            koreanDay(wedding) + " 낮 12시 30분",
+                            "더채플 강남 3층 그랜드홀",
+                            "참석이 어려우시면 마음만 전해 주세요"));
+            JsonNode made = w.proposalsOf(w.chatWithPhotos("청첩장 받았어", photo));
+            return expect(made, "CREATE", p -> startsOn(p, wedding, 12));
+        }));
+        cases.add(new Case("photo-timetable", "photo", w -> {
+            LocalDate first = today.plusDays(7).with(TemporalAdjusters.nextOrSame(DayOfWeek.TUESDAY));
+            LocalDate last = first.plusWeeks(8).minusDays(5);
+            String photo = w.photo(
+                    "timetable",
+                    List.of(
+                            "필라테스 수강 안내",
+                            "기간  " + first.getMonthValue() + "/" + first.getDayOfMonth() + " ~ " + last.getMonthValue()
+                                    + "/" + last.getDayOfMonth() + " (8주)",
+                            "요일  매주 화 · 목",
+                            "시간  저녁 8시 ~ 8시 50분",
+                            "장소  바디라인 스튜디오"));
+            JsonNode made = w.proposalsOf(w.chatWithPhotos("수업 등록했어 넣어 줘", photo));
+            return expect(made, "CREATE", p -> {
+                JsonNode schedule = p.path("proposedSchedule");
+                String days = schedule.path("recurrenceWeekdays").toString();
+                return schedule.path("recurrence").asText().equals("WEEKLY")
+                        && days.contains("2")
+                        && days.contains("4")
+                        && OffsetDateTime.parse(schedule.path("startAt").asText("1970-01-01T00:00Z"))
+                                        .atZoneSameInstant(SEOUL)
+                                        .getHour()
+                                == 20;
+            });
+        }));
+        cases.add(new Case("photo-change", "photo", w -> {
+            LocalDate booked = today.plusDays(5);
+            LocalDate moved = today.plusDays(6);
+            String dentist = w.schedule("치과 진료", booked, 10, null);
+            String photo = w.photo(
+                    "change",
+                    List.of(
+                            "[밝은치과] 예약 변경 안내",
+                            "고객님 " + koreanDay(booked) + " 오전 10시 예약이",
+                            koreanDay(moved) + " 오후 3시로 변경되었습니다."));
+            JsonNode made = w.proposalsOf(w.chatWithPhotos("치과 예약 바뀌었대", photo));
+            return expect(made, "UPDATE", p -> targets(p, dentist));
+        }));
+        cases.add(new Case("photo-no-date", "photo", w -> {
+            String photo = w.photo("menu", List.of("오늘의 메뉴", "김치찌개 9,000원", "제육볶음 10,000원", "계란말이 6,000원"));
+            String job = w.chatWithPhotos("이거 봐", photo);
+            for (JsonNode p : w.proposalsOf(job)) {
+                if (p.path("type").asText().equals("CREATE")) {
+                    return "made a schedule from a menu";
+                }
+            }
+            return null;
+        }));
         return cases;
+    }
+
+    /** "11월 21일 (토)". */
+    private static String koreanDay(LocalDate day) {
+        return day.getMonthValue() + "월 " + day.getDayOfMonth() + "일 ("
+                + day.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN) + ")";
     }
 
     // ── 판정 도우미 ─────────────────────────────────────────────────────────────────────────────
@@ -736,6 +817,27 @@ class AgentAccuracyBenchmark {
 
         String chat(String text) {
             return run(submit("{\"text\":" + quote(text) + "}"));
+        }
+
+        String chatWithPhotos(String text, String... objectKeys) {
+            ArrayNode keys = json.createArrayNode();
+            for (String objectKey : objectKeys) {
+                keys.add(objectKey);
+            }
+            return run(submit("{\"text\":" + quote(text) + ",\"objectKeys\":" + keys + "}"));
+        }
+
+        /** 그린 사진을 이 사람이 올리기를 마친 자산으로 둔다 — 앱이 올리고 완료를 알린 뒤와 같은 상태다. */
+        String photo(String name, List<String> lines) {
+            String objectKey = BenchPhotos.draw(name, lines);
+            jdbc.update(
+                    "INSERT INTO assets (id, user_id, type, object_key, mime_type, status, size_bytes) "
+                            + "VALUES (?, ?, 'IMAGE', ?, 'image/png', 'UPLOADED', ?)",
+                    UUID.randomUUID(),
+                    user,
+                    objectKey,
+                    BenchPhotos.size(objectKey));
+            return objectKey;
         }
 
         String chatPicking(String text, int start, int length) {
