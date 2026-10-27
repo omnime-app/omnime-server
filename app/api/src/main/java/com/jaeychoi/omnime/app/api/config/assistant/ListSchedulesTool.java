@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.SharingBadge;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -48,6 +49,7 @@ public final class ListSchedulesTool implements AgentTool {
     private final ListScheduleOccurrences occurrences;
     private final ViewSchedule viewSchedule;
     private final UserTimezoneResolver timezones;
+    private final ScheduleMembers members;
 
     @Override
     public ToolSpec spec() {
@@ -72,6 +74,11 @@ public final class ListSchedulesTool implements AgentTool {
                 .filter(occurrence -> matches(occurrence, query))
                 .limit(MAX_ITEMS)
                 .map(occurrence -> ScheduleFields.of(occurrence, zone))
+                .toList();
+        Map<UUID, String> kinds = members.ownerCategoryTypesOf(
+                entities.stream().map(ToolEntity::id).distinct().toList());
+        entities = entities.stream()
+                .map(entity -> ScheduleFields.withKinds(entity, kinds))
                 .toList();
         Map<String, Object> notes = new LinkedHashMap<>();
         notes.put("count", entities.size());

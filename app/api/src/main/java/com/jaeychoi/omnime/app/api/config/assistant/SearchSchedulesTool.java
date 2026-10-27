@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.SharingBadge;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
@@ -44,6 +45,7 @@ public final class SearchSchedulesTool implements AgentTool {
     private final SearchSchedules searchSchedules;
     private final ViewSchedule viewSchedule;
     private final UserTimezoneResolver timezones;
+    private final ScheduleMembers members;
 
     @Override
     public ToolSpec spec() {
@@ -66,7 +68,18 @@ public final class SearchSchedulesTool implements AgentTool {
                 })
                 .map(schedule -> ScheduleFields.of(schedule, zone))
                 .toList();
-        return new ToolOutput(entities, Map.of("count", entities.size()));
+        Map<UUID, String> kinds = members.ownerCategoryTypesOf(
+                entities.stream().map(ToolEntity::id).toList());
+        entities = entities.stream()
+                .map(entity -> ScheduleFields.withKinds(entity, kinds))
+                .toList();
+        Map<String, Object> notes = new java.util.LinkedHashMap<>();
+        notes.put("count", entities.size());
+        if (entities.isEmpty() && period == SchedulePeriod.UPCOMING) {
+            // 지난 일정의 시각을 이어받으려다 앞으로의 일정만 찾고 포기했다(실측 2026-10-28) — 결과에 바로 알린다.
+            notes.put("hint", "nothing upcoming; past schedules need period all");
+        }
+        return new ToolOutput(entities, notes);
     }
 
     private static SchedulePeriod periodOf(String value) {

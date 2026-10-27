@@ -20,6 +20,7 @@ import jakarta.persistence.Table;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
 import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
@@ -825,7 +826,13 @@ class ScheduleProposalEntity {
         }
     }
 
-    private static final ObjectMapper STEPS_JSON = new ObjectMapper();
+    /**
+     * 하위 작업 편집·목록·찾던 조건을 적고 읽는다. <b>모르는 칸은 버리고 읽는다</b> — {@code StepEdits.isEmpty()}가 {@code "empty"}로 함께
+     * 적혀, 읽을 때 그 칸에 걸려 편집이 통째로 빈 것으로 읽혔다(2026-10-28 실측: "박스 사기 끝냈어"의 체크 제안이 저장 직후 사라졌다).
+     * 이미 그렇게 적힌 행도 이것으로 다시 읽힌다.
+     */
+    private static final ObjectMapper STEPS_JSON =
+            new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     private static String toJson(Object value) {
         try {

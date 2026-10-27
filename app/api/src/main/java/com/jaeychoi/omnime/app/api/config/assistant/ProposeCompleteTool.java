@@ -45,7 +45,9 @@ public final class ProposeCompleteTool implements AgentTool, ActionHandler {
             List.of(
                     ToolParam.ref("schedule", AssistantKinds.SCHEDULE, "the TODO or CHALLENGE schedule"),
                     ToolParam.optionalText("date", "which day's occurrence, YYYY-MM-DD (default today)"),
-                    ToolParam.flag("undo", "true to mark it not done again")),
+                    ToolParam.flag("undo", "true to mark it not done again"),
+                    // 제안 도구처럼 확신을 실어 오는 일이 잦다(실측 10-28: 칸이 없어 거절되자 "완료할 수 없다"고 답했다). 받기만 한다.
+                    ToolParam.optionalInteger("confidence", "0-100, ignored")),
             "완료 체크 준비 중");
 
     private final Supplier<PendingActions> actions;

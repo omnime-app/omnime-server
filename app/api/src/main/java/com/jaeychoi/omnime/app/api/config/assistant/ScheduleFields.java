@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -38,6 +39,16 @@ final class ScheduleFields {
         location(fields, schedule.location());
         fields.put("repeats", schedule.recurrence() != ScheduleRecurrence.NONE);
         return new ToolEntity(AssistantKinds.SCHEDULE, schedule.id(), fields);
+    }
+
+    /**
+     * 일정의 성격(PLAIN·TODO·CHALLENGE·ANNIVERSARY·ITINERARY)을 더한 칸. 할 일인지 알아야 완료 체크·하위 작업을 고를 수 있다 — 빠져
+     * 있어 "보고서 다 했어"에 할 일을 두고도 할 일이 아니라고 답했다(실측 2026-10-28). 성격은 주인의 종류에서 온다.
+     */
+    static ToolEntity withKinds(ToolEntity entity, Map<UUID, String> kinds) {
+        Map<String, Object> fields = new LinkedHashMap<>(entity.fields());
+        fields.put("kind", kinds.getOrDefault(entity.id(), "PLAIN"));
+        return new ToolEntity(entity.kind(), entity.id(), fields);
     }
 
     static void when(

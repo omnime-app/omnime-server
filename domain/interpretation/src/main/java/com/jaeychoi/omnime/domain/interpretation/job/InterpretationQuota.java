@@ -132,7 +132,7 @@ public class InterpretationQuota {
      * 갈릴 때 화면마다 다른 말을 하지 않는다.
      */
     public String exhaustedMessage() {
-        return "이번 달 AI 일정 변환을 모두 사용했어요";
+        return "이번 달 Omni 일정 변환을 모두 썼어요";
     }
 
     /** 화면이 "52 / 60"을 그릴 때 쓰는 값. 막는 판정과 같은 셈이어야 두 숫자가 어긋나지 않는다. */
