@@ -318,6 +318,33 @@ class AgentCardRulesE2ETest {
         assertThat(model.requests()).hasSize(2);
     }
 
+    @Test
+    @DisplayName("한 응답은 제안·카드를 다섯까지 — 여섯째부터는 만들지 않고 모델에게 상한을 알린다")
+    void oneAnswerMakesAtMostFiveProposals() {
+        List<ToolCall> six = new ArrayList<>();
+        for (int i = 1; i <= 4; i++) {
+            six.add(call(
+                    "propose_create",
+                    "{\"title\":\"E2E 상한 " + i + "\",\"start\":\"2026-11-1" + i + "T10:00\",\"confidence\":90}"));
+        }
+        List<ToolCall> more = new ArrayList<>();
+        for (int i = 5; i <= 6; i++) {
+            more.add(call(
+                    "propose_create",
+                    "{\"title\":\"E2E 상한 " + i + "\",\"start\":\"2026-11-1" + i + "T10:00\",\"confidence\":90}"));
+        }
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"여섯 개 넣어 줘\"}")))
+                .then(request -> calls(six.toArray(ToolCall[]::new)))
+                .then(request -> calls(more.toArray(ToolCall[]::new)))
+                .then(request -> AgentModelReply.answer("다섯 개만"))
+                .then(request -> AgentModelReply.answer("다섯 개를 만들었어요. 더 있어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "여섯 개 넣어 줘")));
+
+        assertThat(model.everythingSent()).contains("PROPOSAL_LIMIT_REACHED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM interpretations WHERE user_id = ?", Integer.class, alice))
+                .isEqualTo(5);
+    }
+
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
 
     /** 안내 → 모임 에이전트(모임 목록 → 주어진 호출) → 말 답. */
