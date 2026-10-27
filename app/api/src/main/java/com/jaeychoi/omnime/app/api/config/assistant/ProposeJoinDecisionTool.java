@@ -47,6 +47,7 @@ public final class ProposeJoinDecisionTool implements AgentTool, ActionHandler {
     private final DeclineJoinRequest declineJoinRequest;
     private final ScheduleMembers people;
     private final ObjectMapper json;
+    private final SeveralGroups severalGroups;
 
     @Override
     public ToolSpec spec() {
@@ -73,6 +74,19 @@ public final class ProposeJoinDecisionTool implements AgentTool, ActionHandler {
         Optional<UUID> request = MemberNames.match(input.requireText("name"), byRequest);
         if (request.isEmpty()) {
             return ToolOutput.note("not_proposed", "NO_SINGLE_REQUEST_BY_THAT_NAME");
+        }
+        UUID requester = requests.stream()
+                .filter(one -> one.id().equals(request.get()))
+                .findFirst()
+                .orElseThrow()
+                .userId();
+        Optional<ToolOutput> ambiguous = severalGroups.refusal(
+                context,
+                team,
+                teamId -> listJoinRequests.list(context.principal().userId(), teamId).stream()
+                        .anyMatch(one -> one.userId().equals(requester)));
+        if (ambiguous.isPresent()) {
+            return ambiguous.get();
         }
         String person = byRequest.get(request.get());
         boolean accept = decision.equals("ACCEPT");

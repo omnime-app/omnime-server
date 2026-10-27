@@ -42,6 +42,7 @@ public final class ProposeRemoveMemberTool implements AgentTool, ActionHandler {
     private final AskedTeamMembers members;
     private final KickTeamMember kickTeamMember;
     private final ObjectMapper json;
+    private final SeveralGroups severalGroups;
 
     @Override
     public ToolSpec spec() {
@@ -61,6 +62,13 @@ public final class ProposeRemoveMemberTool implements AgentTool, ActionHandler {
         Optional<UUID> member = MemberNames.match(input.requireText("name"), others);
         if (member.isEmpty()) {
             return ToolOutput.note("not_proposed", "NO_SINGLE_MEMBER_BY_THAT_NAME");
+        }
+        UUID picked = member.get();
+        Optional<ToolOutput> ambiguous = severalGroups.refusal(
+                context, team, teamId -> members.of(context.principal().userId(), teamId).stream()
+                        .anyMatch(one -> one.userId().equals(picked)));
+        if (ambiguous.isPresent()) {
+            return ambiguous.get();
         }
         String person = others.get(member.get());
         ObjectNode payload = json.createObjectNode()

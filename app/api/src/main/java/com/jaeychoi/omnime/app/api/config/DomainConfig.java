@@ -90,6 +90,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
 import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
@@ -592,6 +593,7 @@ import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
 import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
 import com.jaeychoi.omnime.domain.team.view.ListTeamsBlockingWithdrawal;
+import com.jaeychoi.omnime.domain.team.view.TeamDetail;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeStore;
@@ -4358,6 +4360,17 @@ public class DomainConfig {
         return new PendingActions(pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl);
     }
 
+    /** 이름으로 사람을 고르는 모임 카드의 막이 — 말에 모임이 없고 그 사람이 내가 이끄는 모임 둘 이상에 있으면 묻게 한다. */
+    @Bean
+    SeveralGroups agentSeveralGroups(ListMyTeams listMyTeams, ConversationRefs conversationRefs) {
+        return new SeveralGroups(
+                userId -> listMyTeams.list(userId).teams().stream()
+                        .filter(TeamDetail::isOwner)
+                        .map(TeamDetail::team)
+                        .toList(),
+                conversationRefs);
+    }
+
     @Bean
     TeamDesk agentTeamDesk(GetTeam getTeam, ObjectProvider<PendingActions> pendingActions) {
         return new TeamDesk(getTeam, pendingActions::getObject);
@@ -4392,9 +4405,16 @@ public class DomainConfig {
             AcceptJoinRequest acceptJoinRequest,
             DeclineJoinRequest declineJoinRequest,
             ScheduleMembers scheduleMembers,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            SeveralGroups agentSeveralGroups) {
         return new ProposeJoinDecisionTool(
-                agentTeamDesk, listJoinRequests, acceptJoinRequest, declineJoinRequest, scheduleMembers, objectMapper);
+                agentTeamDesk,
+                listJoinRequests,
+                acceptJoinRequest,
+                declineJoinRequest,
+                scheduleMembers,
+                objectMapper,
+                agentSeveralGroups);
     }
 
     @Bean
@@ -4402,8 +4422,10 @@ public class DomainConfig {
             TeamDesk agentTeamDesk,
             AskedTeamMembers askedTeamMembers,
             KickTeamMember kickTeamMember,
-            ObjectMapper objectMapper) {
-        return new ProposeRemoveMemberTool(agentTeamDesk, askedTeamMembers, kickTeamMember, objectMapper);
+            ObjectMapper objectMapper,
+            SeveralGroups agentSeveralGroups) {
+        return new ProposeRemoveMemberTool(
+                agentTeamDesk, askedTeamMembers, kickTeamMember, objectMapper, agentSeveralGroups);
     }
 
     @Bean
@@ -4619,8 +4641,10 @@ public class DomainConfig {
             TeamDesk agentTeamDesk,
             AskedTeamMembers askedTeamMembers,
             TransferTeamOwnership transferTeamOwnership,
-            ObjectMapper objectMapper) {
-        return new ProposeTransferOwnerTool(agentTeamDesk, askedTeamMembers, transferTeamOwnership, objectMapper);
+            ObjectMapper objectMapper,
+            SeveralGroups agentSeveralGroups) {
+        return new ProposeTransferOwnerTool(
+                agentTeamDesk, askedTeamMembers, transferTeamOwnership, objectMapper, agentSeveralGroups);
     }
 
     @Bean
