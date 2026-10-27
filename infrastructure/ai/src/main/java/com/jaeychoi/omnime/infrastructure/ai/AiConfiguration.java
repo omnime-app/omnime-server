@@ -2,7 +2,6 @@ package com.jaeychoi.omnime.infrastructure.ai;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.util.List;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -33,14 +32,10 @@ public class AiConfiguration {
                 properties::reasoningEffortForAgent,
                 properties.dataCollectionDenied(),
                 json);
-        OpenAiCompatibleAgentModel fallback = new OpenAiCompatibleAgentModel(
+        OpenAiCompatibleAgentModel fallback = OpenAiCompatibleAgentModel.openAiDirect(
                 withTimeouts(builder, properties.openai()),
                 properties.openai(),
-                "OpenAI",
-                agent -> List.of(properties.openai().model()),
                 agent -> properties.maxOutputTokensForAgent(agent, properties.openai()),
-                properties::reasoningEffortForAgent,
-                false,
                 json);
         return new FallbackAgentModel(primary, fallback, properties.openai().isEnabled());
     }

@@ -93,6 +93,30 @@ class OpenAiCompatibleAgentModelTest {
         server.verify();
     }
 
+    /** OpenAI 직접(보조)은 칸 이름이 다르고, 도구 호출을 받도록 추론 수준을 none으로 보낸다. 입력 저장 거부 칸은 없다. */
+    @Test
+    void theDirectOpenAiFallbackUsesItsOwnFieldNamesAndNoReasoning() throws Exception {
+        OpenAiCompatibleAgentModel direct = OpenAiCompatibleAgentModel.openAiDirect(
+                builder,
+                new AiProperties.Provider(BASE_URL, "key-1", "gpt-6-luna", true, null, null, null, null),
+                agent -> 400,
+                json);
+        server.expect(requestTo(BASE_URL + "/chat/completions"))
+                .andExpect(jsonPath("$.model").value("gpt-6-luna"))
+                .andExpect(jsonPath("$.reasoning_effort").value("none"))
+                .andExpect(jsonPath("$.reasoning").doesNotExist())
+                .andExpect(jsonPath("$.max_completion_tokens").value(400))
+                .andExpect(jsonPath("$.max_tokens").doesNotExist())
+                .andExpect(jsonPath("$.provider").doesNotExist())
+                .andRespond(withSuccess(
+                        "{\"model\":\"gpt-6-luna\",\"choices\":[{\"message\":{\"content\":\"네\"}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        direct.next(request());
+
+        server.verify();
+    }
+
     /** 사진은 이번 턴의 사람 말에만 붙는다 — 앞 턴의 말은 글 그대로다(앞 턴 사진의 주소는 이미 만료됐다). */
     @Test
     void attachesThisTurnsPhotosToTheLastUserMessageOnly() throws Exception {

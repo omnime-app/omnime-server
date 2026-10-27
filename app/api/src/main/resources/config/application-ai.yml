@@ -19,7 +19,9 @@ ai:
     enabled: ${OPENAI_FALLBACK_ENABLED:true}
     base-url: https://api.openai.com/v1
     api-key: ${OPENAI_API_KEY:}
-    model: ${OPENAI_FALLBACK_MODEL:gpt-4.1-mini}
+    # 에이전트의 보조 — OpenRouter가 닿지 않을 때만. 주 모델과 같은 gpt-6-luna다(gpt-4.1-mini는 2027-01-14 은퇴). 직접 부르면 도구 호출을
+    # 추론 none에서만 받아 none으로 보낸다(모델 문서 2026-10-27).
+    model: ${OPENAI_FALLBACK_MODEL:gpt-6-luna}
     max-output-tokens: ${OPENAI_MAX_OUTPUT_TOKENS:512}
     image-detail: ${OPENAI_IMAGE_DETAIL:low}
     connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
