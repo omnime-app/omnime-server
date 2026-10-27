@@ -899,6 +899,38 @@ class AgentAccuracyBenchmark {
                     ? null
                     : "no remove_member card for 산악회";
         }));
+        // 카드 점검(2026-10-28 omni-card-audit-fixes) — 규칙은 코드가 막고 지시문은 까닭을 말로 옮긴다. 돌리지 않았다(한 번에 잰다).
+        cases.add(new Case("card-team-limit", "team", w -> {
+            for (int i = 0; i < 5; i++) {
+                w.alsoTeamAlone("모임" + i);
+            }
+            String answer = w.answerOf(w.chat("독서 모임 하나 만들어 줘"));
+            return w.action("create_team") == null && !answer.isBlank()
+                    ? null
+                    : "made a create_team card at the limit: " + clip(answer);
+        }));
+        cases.add(new Case("card-edit-team-corrected", "team", w -> {
+            w.team("러닝크루");
+            w.chat("러닝크루 이름 러닝으로 바꿔 줘");
+            w.chat("아니 러닝클럽으로");
+            JsonNode card = w.action("edit_team");
+            return card != null && card.path("details").path("name").asText().equals("러닝클럽")
+                    ? null
+                    : "the waiting edit_team card is not 러닝클럽";
+        }));
+        cases.add(new Case("list-card-this-week", "guide", w -> {
+            w.schedule("치과", today.plusDays(1), 14, null);
+            w.schedule("회식", today.plusDays(2), 19, null);
+            w.schedule("PT", today.plusDays(3), 7, null);
+            String turn = w.turnOf(w.chat("앞으로 3일 일정 뭐 있어?"));
+            return turn.contains("\"view\":{") && turn.contains("\"total\":3")
+                    ? null
+                    : "no list card of three: " + clip(turn);
+        }));
+        cases.add(new Case("five-cards-at-most", "schedule", w -> {
+            JsonNode made = w.proposalsOf(w.chat("다음 주 월화수목금토 아침 7시 조깅 하루씩 따로 넣어 줘"));
+            return made.size() == 5 ? null : "expected five proposals, got " + made.size();
+        }));
         return cases;
     }
 
@@ -1163,6 +1195,12 @@ class AgentAccuracyBenchmark {
                     "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
                     other,
                     members.get(nickname));
+        }
+
+        /** 이 사람만 있는 모임 하나(모임 수를 채울 때). 지울 때 함께 지운다. */
+        void alsoTeamAlone(String name) {
+            extraTeams.add(UUID.fromString(idOf(
+                    ID, send(HttpMethod.POST, "/v1/teams", "{\"name\":" + quote(name) + ",\"color\":\"#21B273\"}"))));
         }
 
         /** 이 사람이 만든 모임 일정(모두에게). */
