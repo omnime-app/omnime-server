@@ -133,6 +133,7 @@ public final class AssistantAgents {
             "agent-guide",
             Set.of(
                     "list_schedules",
+                    "show_schedules",
                     "search_schedules",
                     "get_schedule",
                     "find_free_time",
@@ -162,6 +163,7 @@ public final class AssistantAgents {
             "agent-guide",
             Set.of(
                     "list_schedules",
+                    "show_schedules",
                     "search_schedules",
                     "get_schedule",
                     "find_free_time",

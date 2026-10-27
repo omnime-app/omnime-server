@@ -295,6 +295,29 @@ class AgentCardRulesE2ETest {
                 .containsEntry("closed_by_request_id", UUID.fromString(job));
     }
 
+    @Test
+    @DisplayName("일정 목록을 물으면 대화 턴에 목록 카드(앞 5줄 + 전부의 수)가 남고 나머지는 AI 없이 페이지로 읽는다")
+    void aListQuestionLeavesAListCardThatPagesWithoutAi() throws Exception {
+        for (int i = 0; i < 7; i++) {
+            createSchedule(alice, "E2E 목록 " + i, null);
+        }
+        model.then(request -> calls(call("show_schedules", "{\"from\":\"2026-11-04\",\"to\":\"2026-11-04\"}")))
+                .then(request -> AgentModelReply.answer("4일에 일정이 7개 있어요."));
+        String job = submit(alice, "4일 일정 뭐 있어?");
+        runInterpretationJob.run(UUID.fromString(job));
+
+        var turn = json.readTree(get("/v1/ai-conversation", alice).getBody())
+                .path("content")
+                .get(0);
+        assertThat(turn.path("answer").asText()).isEqualTo("4일에 일정이 7개 있어요.");
+        assertThat(turn.path("view").path("total").asInt()).isEqualTo(7);
+        assertThat(turn.path("view").path("items")).hasSize(5);
+        var page = json.readTree(
+                get("/v1/ai-conversation/" + job + "/view/items", alice).getBody());
+        assertThat(page.path("content")).hasSize(7);
+        assertThat(model.requests()).hasSize(2);
+    }
+
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
 
     /** 안내 → 모임 에이전트(모임 목록 → 주어진 호출) → 말 답. */

@@ -94,6 +94,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
 import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.ShowSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestNewTool;
@@ -4756,6 +4757,8 @@ public class DomainConfig {
             DeletedSchedules deletedSchedules,
             ListDeletedSchedules listDeletedSchedules,
             ObjectProvider<PendingActions> pendingActions,
+            CalendarViewLookup calendarViewLookup,
+            CalendarViewRepository calendarViews,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         List<AgentTool> tools = new ArrayList<>(List.of(
@@ -4778,6 +4781,7 @@ public class DomainConfig {
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
                 new DismissProposalTool(rejectScheduleProposal),
                 new DismissCardTool(pendingActions::getObject),
+                new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones),
                 new ListMemosTool(listMemos, interpretationTimezones),
                 new WriteMemoTool(writeMemo),
                 new ListSharingTool(agentShareDesk),
