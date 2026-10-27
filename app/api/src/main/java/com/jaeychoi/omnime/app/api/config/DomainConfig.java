@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
 import com.jaeychoi.omnime.app.api.config.assistant.JevTurnRouter;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListJoinRequestsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListOpenInvitesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamMembersTool;
@@ -39,13 +41,20 @@ import com.jaeychoi.omnime.app.api.config.assistant.LoggedToolCalls;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposalDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCancelTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeChangeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeDeleteTeamTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeEditTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeInviteAnswerTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeJoinDecisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamEventTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamInviteTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
@@ -165,6 +174,9 @@ import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.assistant.AgentCatalog;
 import com.jaeychoi.omnime.domain.assistant.AgentModel;
 import com.jaeychoi.omnime.domain.assistant.AgentRunner;
+import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
 import com.jaeychoi.omnime.domain.assistant.conversation.OpenConversation;
@@ -4486,6 +4498,70 @@ public class DomainConfig {
         return new ProposalDesk(scheduleInterpretationService, interpretationTimezones);
     }
 
+    // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가
+    // 곧 그 카드의 실행기라 묶음은 도구를 늦게 받는다(TeamDesk → ObjectProvider).
+
+    @Bean
+    PendingActions pendingActions(
+            PendingActionStore pendingActionStore,
+            List<ActionHandler> actionHandlers,
+            @Value("${ai.action.ttl}") Duration actionTtl) {
+        return new PendingActions(pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl);
+    }
+
+    @Bean
+    TeamDesk agentTeamDesk(GetTeam getTeam, ObjectProvider<PendingActions> pendingActions) {
+        return new TeamDesk(getTeam, pendingActions::getObject);
+    }
+
+    @Bean
+    ProposeCreateTeamTool proposeCreateTeamTool(
+            TeamDesk agentTeamDesk, CreateTeam createTeam, ObjectMapper objectMapper) {
+        return new ProposeCreateTeamTool(agentTeamDesk, createTeam, objectMapper);
+    }
+
+    @Bean
+    ProposeEditTeamTool proposeEditTeamTool(TeamDesk agentTeamDesk, EditTeam editTeam, ObjectMapper objectMapper) {
+        return new ProposeEditTeamTool(agentTeamDesk, editTeam, objectMapper);
+    }
+
+    @Bean
+    ProposeTeamInviteTool proposeTeamInviteTool(
+            TeamDesk agentTeamDesk,
+            GetTeamInvite getTeamInvite,
+            RenewTeamInvite renewTeamInvite,
+            TeamProperties teamProperties,
+            ObjectMapper objectMapper) {
+        return new ProposeTeamInviteTool(agentTeamDesk, getTeamInvite, renewTeamInvite, teamProperties, objectMapper);
+    }
+
+    @Bean
+    ProposeJoinDecisionTool proposeJoinDecisionTool(
+            TeamDesk agentTeamDesk,
+            ListJoinRequests listJoinRequests,
+            AcceptJoinRequest acceptJoinRequest,
+            DeclineJoinRequest declineJoinRequest,
+            ScheduleMembers scheduleMembers,
+            ObjectMapper objectMapper) {
+        return new ProposeJoinDecisionTool(
+                agentTeamDesk, listJoinRequests, acceptJoinRequest, declineJoinRequest, scheduleMembers, objectMapper);
+    }
+
+    @Bean
+    ProposeRemoveMemberTool proposeRemoveMemberTool(
+            TeamDesk agentTeamDesk,
+            AskedTeamMembers askedTeamMembers,
+            KickTeamMember kickTeamMember,
+            ObjectMapper objectMapper) {
+        return new ProposeRemoveMemberTool(agentTeamDesk, askedTeamMembers, kickTeamMember, objectMapper);
+    }
+
+    @Bean
+    ProposeDeleteTeamTool proposeDeleteTeamTool(
+            TeamDesk agentTeamDesk, DeleteTeam deleteTeam, ObjectMapper objectMapper) {
+        return new ProposeDeleteTeamTool(agentTeamDesk, deleteTeam, objectMapper);
+    }
+
     @Bean
     AgentCatalog agentCatalog() {
         return AgentCatalog.of(
@@ -4509,8 +4585,13 @@ public class DomainConfig {
             ScheduleInterpretationService scheduleInterpretationService,
             UserTimezoneResolver interpretationTimezones,
             ObjectMapper objectMapper,
-            ObjectProvider<AgentRunner> agentRunner) {
-        List<AgentTool> tools = List.of(
+            ObjectProvider<AgentRunner> agentRunner,
+            TeamDesk agentTeamDesk,
+            ListJoinRequests listJoinRequests,
+            ScheduleMembers scheduleMembers,
+            PendingActionStore pendingActionStore,
+            List<ActionHandler> actionHandlers) {
+        List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones),
                 new GetScheduleTool(viewSchedule, interpretationTimezones),
@@ -4536,11 +4617,17 @@ public class DomainConfig {
                         "Hand a task that adds, changes, cancels or adds sub-tasks to the schedule agent. "
                                 + "It looks up the right schedule and makes proposals, then reports back in one line.",
                         "일정 맡기는 중",
-                        agentRunner::getObject));
+                        agentRunner::getObject)));
+        tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
+        // 확인 카드를 남기는 관리 도구는 카드의 실행기이기도 하다 — 빈 하나가 두 자리에 든다.
+        actionHandlers.stream()
+                .filter(AgentTool.class::isInstance)
+                .map(AgentTool.class::cast)
+                .forEach(tools::add);
         return new ToolGate(
                 tools,
                 conversationRefs,
-                AssistantVisibility.of(viewSchedule, teamDirectory, scheduleProposalRepository),
+                AssistantVisibility.of(viewSchedule, teamDirectory, scheduleProposalRepository, pendingActionStore),
                 new LoggedToolCalls(),
                 objectMapper);
     }

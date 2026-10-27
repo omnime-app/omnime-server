@@ -156,7 +156,7 @@ prompts:
     text: agent/schedule.txt
     values: [today, zone]
   agent-team:
-    version: agent-team-2026-10-27
+    version: agent-team-2026-10-27b
     schema: 1
     text: agent/team.txt
     values: [today, zone]

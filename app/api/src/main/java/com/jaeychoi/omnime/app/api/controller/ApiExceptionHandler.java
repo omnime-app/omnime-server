@@ -59,6 +59,8 @@ import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionDecidedException;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionNotFoundException;
 import com.jaeychoi.omnime.domain.billing.grant.InvalidEntitlementGrantException;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRejectedException;
 import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
@@ -1354,6 +1356,19 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleTeamJoinRequestNotFound(
             TeamJoinRequestNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, "가입 신청을 찾지 못했어요.", request, "TEAM_JOIN_REQUEST_NOT_FOUND");
+    }
+
+    @ExceptionHandler(PendingActionNotFoundException.class)
+    ResponseEntity<ErrorResponse> handlePendingActionNotFound(
+            PendingActionNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "확인할 수 있는 시간이 지났어요.", request, "AI_ACTION_NOT_FOUND");
+    }
+
+    /** 이미 확인했거나 거절한 카드. 앱은 카드를 새로 읽는다. */
+    @ExceptionHandler(PendingActionDecidedException.class)
+    ResponseEntity<ErrorResponse> handlePendingActionDecided(
+            PendingActionDecidedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이미 처리된 요청이에요.", request, "AI_ACTION_DECIDED");
     }
 
     /** 이미 받았거나 거절했거나 취소한 신청. 앱은 목록을 새로 읽는다. */

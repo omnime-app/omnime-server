@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
@@ -23,6 +24,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
  *   <li>모임: 멤버이고, 삭제 대기가 아니거나 내가 모임장
  *   <li>초대: 그 모임 일정이 지금 보이는 것
  *   <li>제안: 내 제안
+ *   <li>확인 카드: 내 카드
  * </ul>
  */
 public final class AssistantVisibility {
@@ -30,7 +32,10 @@ public final class AssistantVisibility {
     private AssistantVisibility() {}
 
     public static EntityVisibility of(
-            ViewSchedule viewSchedule, TeamDirectory teams, ScheduleProposalRepository proposals) {
+            ViewSchedule viewSchedule,
+            TeamDirectory teams,
+            ScheduleProposalRepository proposals,
+            PendingActionStore actions) {
         EntityVisibility schedule = (principal, kind, id) -> scheduleVisible(viewSchedule, principal, id);
         return EntityVisibility.byKind(Map.<EntityKind, EntityVisibility>of(
                 AssistantKinds.SCHEDULE,
@@ -41,7 +46,9 @@ public final class AssistantVisibility {
                 (principal, kind, id) -> teamVisible(teams, principal, id),
                 AssistantKinds.PROPOSAL,
                 (principal, kind, id) ->
-                        proposals.findByIdAndUserId(id, principal.userId()).isPresent()));
+                        proposals.findByIdAndUserId(id, principal.userId()).isPresent(),
+                AssistantKinds.ACTION,
+                (principal, kind, id) -> actions.find(principal.userId(), id).isPresent()));
     }
 
     private static boolean scheduleVisible(ViewSchedule viewSchedule, AgentPrincipal principal, UUID scheduleId) {

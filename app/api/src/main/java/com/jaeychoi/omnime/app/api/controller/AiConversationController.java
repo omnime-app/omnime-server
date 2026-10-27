@@ -18,7 +18,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews;
+import com.jaeychoi.omnime.app.api.controller.AiActionController.AiActionResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.AiConversationApiSpec;
+import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.interpretation.conversation.AiConversationTurn;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
@@ -56,6 +59,7 @@ public class AiConversationController implements AiConversationApiSpec {
     private final AnalyzedScheduleViews analyzedScheduleViews;
     private final ListViewMatches listViewMatches;
     private final JobAnswers jobAnswers;
+    private final PendingActions pendingActions;
 
     @Override
     @GetMapping
@@ -75,14 +79,19 @@ public class AiConversationController implements AiConversationApiSpec {
                         .map(InterpretationJob::targetScheduleId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
-        Map<UUID, String> answers = jobAnswers.answersOf(
-                userId, page.content().stream().map(turn -> turn.request().id()).toList());
+        List<UUID> requestIds =
+                page.content().stream().map(turn -> turn.request().id()).toList();
+        Map<UUID, String> answers = jobAnswers.answersOf(userId, requestIds);
+        Map<UUID, List<PendingAction>> actions = pendingActions.ofRequests(userId, requestIds);
         List<AiConversationTurnResponse> content = page.content().stream()
                 .map(turn -> AiConversationTurnResponse.from(
                         turn,
                         proposals.get(turn.request().id()),
                         analyzed,
-                        answers.get(turn.request().id())))
+                        answers.get(turn.request().id()),
+                        actions.getOrDefault(turn.request().id(), List.of()).stream()
+                                .map(action -> AiActionResponse.from(action, pendingActions.expiresAt(action)))
+                                .toList()))
                 .toList();
         return new CursorPage<>(content, page.nextCursor(), page.hasNext());
     }
@@ -119,6 +128,7 @@ public class AiConversationController implements AiConversationApiSpec {
      *     그대로 남는다. 없으면 빈 배열이다
      * @param answer 에이전트가 한 말 답. 에이전트가 답한 턴에만 있고, 앱이 제안 카드 위에 말풍선으로 그린다. 없으면 지금처럼 앱이
      *     값으로 문장을 만든다
+     * @param actions AI가 이 턴에 남긴 확인 카드(모임 만들기 등). 상태를 가리지 않는다. 없으면 빈 배열이다
      */
     public record AiConversationTurnResponse(
             UUID requestId,
@@ -131,13 +141,15 @@ public class AiConversationController implements AiConversationApiSpec {
             List<ScheduleProposalResponse> proposals,
             AiConversationViewResponse view,
             List<AiConversationDismissedResponse> dismissed,
-            String answer) {
+            String answer,
+            List<AiActionResponse> actions) {
 
         static AiConversationTurnResponse from(
                 AiConversationTurn turn,
                 List<ScheduleProposalResponse> proposals,
                 Map<UUID, Schedule> analyzed,
-                String answer) {
+                String answer,
+                List<AiActionResponse> actions) {
             InterpretationJob request = turn.request();
             AiConversationAnalysisResponse analysis = request.purpose() == InterpretationPurpose.ANALYZE
                     ? AiConversationAnalysisResponse.of(
@@ -156,7 +168,8 @@ public class AiConversationController implements AiConversationApiSpec {
                     turn.dismissed().stream()
                             .map(card -> new AiConversationDismissedResponse(card.proposalId(), card.title()))
                             .toList(),
-                    answer);
+                    answer,
+                    actions);
         }
     }
 

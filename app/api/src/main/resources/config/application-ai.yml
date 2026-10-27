@@ -55,6 +55,9 @@ ai:
     # 에이전트 대화(줄·참조)를 두는 기간. 도구 결과에 일정 내용이 들어 있어 오래 두지 않는다(설계 Q6 추천 30일). 비용 장부는 따로 남는다.
     retention: ${AI_CONVERSATION_RETENTION:30d}
     retention-sweep: ${AI_CONVERSATION_RETENTION_SWEEP:6h}
+  # 확인 카드(모임 만들기·지우기 등)를 누를 수 있는 시간. 지나면 없는 것과 같다 — 어제 대화의 "모임 지워 줘"를 오늘 실수로 누르지 않게.
+  action:
+    ttl: ${AI_ACTION_TTL:24h}
   # 에이전트마다 모델 목록·답 길이·추론 수준(주 제공자 OpenRouter에만, 앞이 1순위). 2026-10-27 실측(18문항×3, study/2026-10-27/
   # agent-model-bench-results): gpt-6-luna 54/54·요청 하나 0.58원(Jev 앞문이면 0.38원), claude-haiku-5.5 53/54. 지금 쓰던
   # gpt-4.1-mini는 38/54·2027-01-14 은퇴, gemini-2.5-flash-lite는 12/54. 2순위를 다른 업체로 둬 한 업체가 멈춰도 넘어간다.
@@ -69,6 +72,11 @@ ai:
       models: ${AI_SCHEDULE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_SCHEDULE_MAX_OUTPUT_TOKENS:1500}
       reasoning-effort: ${AI_SCHEDULE_REASONING_EFFORT:low}
+    # 모임 에이전트는 아직 따로 재지 않았다 — 일정 에이전트와 같은 값으로 두고, 모든 에이전트를 만든 뒤 한 번에 잰다(10-27 사용자).
+    team:
+      models: ${AI_TEAM_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_TEAM_MAX_OUTPUT_TOKENS:1500}
+      reasoning-effort: ${AI_TEAM_REASONING_EFFORT:low}
   # 에이전트 요청을 입력을 저장하지 않는 끝점으로만 보낸다(OpenRouter provider.data_collection: deny, 설계 Q8). 실측에서 위 두 모델 모두
   # 이 조건으로 돌았다.
   data-collection-denied: ${AI_DATA_COLLECTION_DENIED:true}

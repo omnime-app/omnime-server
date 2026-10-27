@@ -145,6 +145,69 @@ class AgentIsolationE2ETest {
         assertThat(get("/v1/ai-conversation", alice).getBody()).contains("\"answer\":\"11월에 일정이 하나 있어요.\"");
     }
 
+    @Test
+    @DisplayName("모임 관리는 확인 카드로만 — 모임장이 아니면 카드가 없고, 남의 카드는 누를 수 없고, 누르면 누른 사람으로 한 번 실행된다")
+    void groupManagementWaitsForTheLeadersOwnConfirmation() throws Exception {
+        UUID team = createTeam(alice, "E2E러닝");
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
+                team,
+                bob);
+        try {
+            model.then(request -> calls(call("ask_team", "{\"task\":\"E2E러닝 모임 지워 줘\"}")))
+                    .then(request -> calls(call("list_teams", "{}")))
+                    .then(request -> calls(call("propose_delete_team", "{\"team\":\"t1\"}")))
+                    .then(request -> AgentModelReply.answer("모임장이 아니라 지울 수 없음"))
+                    .then(request -> AgentModelReply.answer("모임장만 모임을 지울 수 있어요."));
+            runInterpretationJob.run(UUID.fromString(submit(bob, "E2E러닝 모임 지워 줘")));
+
+            assertThat(model.everythingSent()).contains("NOT_GROUP_OWNER");
+            assertThat(jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM ai_pending_actions WHERE user_id = ?", Integer.class, bob))
+                    .isZero();
+
+            model.reset();
+            model.then(request -> calls(call("ask_team", "{\"task\":\"E2E러닝 모임 지워 줘\"}")))
+                    .then(request -> calls(call("list_teams", "{}")))
+                    .then(request -> calls(call("propose_delete_team", "{\"team\":\"t1\"}")))
+                    .then(request -> AgentModelReply.answer("지우기 카드를 남김"))
+                    .then(request -> AgentModelReply.answer("아래 카드에서 확인하면 모임을 지워요."));
+            runInterpretationJob.run(UUID.fromString(submit(alice, "E2E러닝 모임 지워 줘")));
+
+            UUID card = jdbc.queryForObject(
+                    "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'delete_team'", UUID.class, alice);
+            assertThat(teamStatus(team)).as("카드만 남았다").isEqualTo("ACTIVE");
+            assertThat(get("/v1/ai-conversation", alice).getBody()).contains("\"kind\":\"delete_team\"");
+            assertThat(get("/v1/ai-actions", bob).getBody()).isEqualTo("[]");
+
+            assertThat(post("/v1/ai-actions/" + card + "/confirm", bob, "").getStatusCode())
+                    .isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(teamStatus(team)).isEqualTo("ACTIVE");
+
+            ResponseEntity<String> confirmed = post("/v1/ai-actions/" + card + "/confirm", alice, "");
+            assertThat(confirmed.getStatusCode()).as(confirmed.getBody()).isEqualTo(HttpStatus.OK);
+            assertThat(teamStatus(team)).isEqualTo("PENDING_DELETE");
+            assertThat(post("/v1/ai-actions/" + card + "/confirm", alice, "").getStatusCode())
+                    .isEqualTo(HttpStatus.CONFLICT);
+        } finally {
+            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        }
+    }
+
+    private UUID createTeam(UUID owner, String name) {
+        ResponseEntity<String> created = post("/v1/teams", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\"}");
+        assertThat(created.getStatusCode().is2xxSuccessful())
+                .as(created.getBody())
+                .isTrue();
+        Matcher matcher = ID.matcher(created.getBody());
+        assertThat(matcher.find()).isTrue();
+        return UUID.fromString(matcher.group(1));
+    }
+
+    private String teamStatus(UUID team) {
+        return jdbc.queryForObject("SELECT status FROM teams WHERE id = ?", String.class, team);
+    }
+
     private AgentModelReply calls(ToolCall... calls) {
         return AgentModelReply.calls(calls);
     }
