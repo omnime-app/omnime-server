@@ -4774,7 +4774,7 @@ public class DomainConfig {
                 new ProposeCancelTool(agentProposalDesk, objectMapper),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper),
-                new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper),
+                new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops),
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService),
                 new DismissProposalTool(rejectScheduleProposal),
                 new ListMemosTool(listMemos, interpretationTimezones),

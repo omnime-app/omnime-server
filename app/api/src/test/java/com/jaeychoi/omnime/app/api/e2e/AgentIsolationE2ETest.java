@@ -835,6 +835,46 @@ class AgentIsolationE2ETest {
     }
 
     @Test
+    @DisplayName("모임 일정 카드에도 메모·반복·여정의 코스가 실린다 — 개인 일정 카드와 같은 칸이다")
+    void aGroupScheduleCarriesItsNotesRepeatAndCourse() throws Exception {
+        UUID team = createTeam(alice, "E2E여행");
+        try {
+            model.then(request -> calls(call("ask_team", "{\"task\":\"@E2E여행 강릉 여행, 주간 러닝\"}")))
+                    .then(request -> calls(
+                            call(
+                                    "propose_team_event",
+                                    "{\"team\":\"t1\",\"title\":\"강릉\",\"start\":\"2026-11-07T09:00\","
+                                            + "\"end\":\"2026-11-08\",\"kind\":\"ITINERARY\",\"notes\":\"회비 5만 원\","
+                                            + "\"stops\":[\"2026-11-07|10:00|안목 카페|안목\",\"||경포대|\"],"
+                                            + "\"confidence\":90}"),
+                            call(
+                                    "propose_team_event",
+                                    "{\"team\":\"t1\",\"title\":\"러닝\",\"start\":\"2026-11-05T07:00\","
+                                            + "\"kind\":\"CHALLENGE\",\"repeat\":\"WEEKLY\",\"repeat_weekdays\":[\"4\"],"
+                                            + "\"repeat_until\":\"2026-12-24\",\"confidence\":90}")))
+                    .then(request -> AgentModelReply.answer("둘을 제안함"))
+                    .then(request -> AgentModelReply.answer("두 일정을 아래 카드에서 확인해 주세요."));
+            String job = submitPicking(alice, "@E2E여행 강릉 여행, 주간 러닝", team, 0, 6);
+            runInterpretationJob.run(UUID.fromString(job));
+
+            JsonNode cards = json.readTree(
+                    get("/v1/interpretation-jobs/" + job + "/proposals", alice).getBody());
+            assertThat(cards).hasSize(2);
+            JsonNode trip = proposedTitled(cards, "강릉");
+            assertThat(trip.path("allDay").asBoolean()).isTrue();
+            assertThat(trip.path("description").asText()).isEqualTo("회비 5만 원");
+            assertThat(trip.path("courseStops")).hasSize(2);
+            assertThat(trip.path("courseStops").get(1).path("title").asText()).isEqualTo("경포대");
+            JsonNode run = proposedTitled(cards, "러닝");
+            assertThat(run.path("recurrence").asText()).isEqualTo("WEEKLY");
+            assertThat(run.path("recurrenceWeekdays").toString()).isEqualTo("[4]");
+            assertThat(run.path("recurrenceEndAt").asText()).startsWith("2026-12-24");
+        } finally {
+            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        }
+    }
+
+    @Test
     @DisplayName("일정 공유는 주인만 카드로 — 함께하는 사람은 카드가 없고, 자리 바꾸기는 이름으로 맞추고, 새 링크 주소는 모델에게 가지 않는다")
     void sharingAScheduleWaitsForTheOwnersCard() throws Exception {
         String dinner = createSchedule(alice, "E2E 저녁 모임");

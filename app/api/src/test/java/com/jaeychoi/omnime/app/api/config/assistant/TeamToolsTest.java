@@ -52,7 +52,8 @@ class TeamToolsTest {
                                 (userId, teamIds) -> teamIds.stream()
                                         .filter(activeTeams::contains)
                                         .toList(),
-                                json),
+                                json,
+                                30),
                         new ProposeInviteAnswerTool(userId -> List.copyOf(open), null)),
                 refs,
                 (principal, kind, id) -> true,

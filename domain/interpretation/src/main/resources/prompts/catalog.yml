@@ -47,7 +47,7 @@ prompts:
     text: agent/messenger.txt
     values: [today, zone]
   agent-team:
-    version: agent-team-2026-10-28b
+    version: agent-team-2026-10-28c
     schema: 1
     text: agent/team.txt
     values: [today, zone]

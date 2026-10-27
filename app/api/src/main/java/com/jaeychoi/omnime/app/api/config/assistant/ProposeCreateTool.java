@@ -11,7 +11,6 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
-import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 
 import lombok.RequiredArgsConstructor;
@@ -75,43 +74,11 @@ public final class ProposeCreateTool implements AgentTool {
         ProposalDesk.putWeekdays(input.texts("repeat_weekdays"), schedule);
         ProposalDesk.putRepeatUntil(input.text("repeat_until"), zone, schedule);
         input.integer("since_year").ifPresent(year -> schedule.put("anniversarySinceYear", year));
-        courseStops(input.texts("stops"), schedule);
+        ProposalDesk.putCourseStops(input.texts("stops"), maxCourseStops, schedule);
         List<String> steps = input.texts("steps");
         if (!steps.isEmpty()) {
             steps.forEach(schedule.putArray("steps")::add);
         }
         return desk.propose(context, event, Optional.empty(), Optional.empty(), false);
-    }
-
-    /** 코스 줄을 해석 길의 모양({@code courseStops})으로. 이름이 없으면 장소를 이름으로 쓰고, 둘 다 없는 줄은 버린다. */
-    private void courseStops(List<String> lines, ObjectNode schedule) {
-        if (lines.isEmpty()) {
-            return;
-        }
-        var stops = schedule.putArray("courseStops");
-        for (String line : lines) {
-            String[] parts = line.split("\\|", -1);
-            if (parts.length != 4) {
-                throw ToolRejectedException.invalidInput("each stop must look like day|time|name|place");
-            }
-            String title = parts[2].isBlank() ? parts[3].strip() : parts[2].strip();
-            if (title.isEmpty()) {
-                continue;
-            }
-            if (stops.size() == maxCourseStops) {
-                schedule.put("courseTruncated", true);
-                break;
-            }
-            ObjectNode stop = stops.addObject().put("title", title);
-            if (!parts[0].isBlank()) {
-                stop.put("day", parts[0].strip());
-            }
-            if (!parts[1].isBlank()) {
-                stop.put("time", parts[1].strip());
-            }
-            if (!parts[3].isBlank()) {
-                stop.put("location", parts[3].strip());
-            }
-        }
     }
 }
