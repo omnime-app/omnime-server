@@ -54,7 +54,8 @@ class TeamToolsTest {
                                         .toList(),
                                 json,
                                 30),
-                        new ProposeInviteAnswerTool(userId -> List.copyOf(open), null)),
+                        new ProposeInviteAnswerTool(
+                                userId -> List.copyOf(open), null, userId -> ZoneId.of("Asia/Seoul"))),
                 refs,
                 (principal, kind, id) -> true,
                 call -> {},
@@ -99,5 +100,26 @@ class TeamToolsTest {
                 "{\"invite\":\"%s\",\"answer\":\"MAYBE\",\"confidence\":90}".formatted(invite));
 
         assertThat(result.outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
+    }
+
+    @Test
+    void twoOpenInvitesWithTheSameNameOnTheSameDayAreListedNotAnswered() throws Exception {
+        UUID picked = UUID.randomUUID();
+        open.add(new OpenInvites.Invite(
+                picked, "토요일 러닝", OffsetDateTime.parse("2026-11-07T07:00+09:00"), false, null, "러닝크루", null));
+        open.add(new OpenInvites.Invite(
+                UUID.randomUUID(),
+                "토요일  러닝",
+                OffsetDateTime.parse("2026-11-07T09:00+09:00"),
+                false,
+                null,
+                "산악회",
+                null));
+        String invite = refs.register(conversation, me, AssistantKinds.INVITE, picked);
+
+        ToolResult result = call(
+                "propose_invite_answer", "{\"invite\":\"%s\",\"answer\":\"JOIN\",\"confidence\":90}".formatted(invite));
+
+        assertThat(result.content()).contains("SEVERAL_INVITES_MATCH", "러닝크루", "산악회");
     }
 }

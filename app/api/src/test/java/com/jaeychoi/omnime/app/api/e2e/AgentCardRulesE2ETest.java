@@ -179,6 +179,30 @@ class AgentCardRulesE2ETest {
         assertThat(pendingCards(alice)).isZero();
     }
 
+    @Test
+    @DisplayName("같은 날 같은 이름·같은 시각의 새 일정은 제안하지 않고 있는 일정을 돌려준다 — 시각이 다르면 제안한다")
+    void theSameScheduleOnTheSameDayIsNotProposedTwice() {
+        createSchedule(alice, "E2E 치과", null);
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"4일 10시 치과\"}")))
+                .then(request -> calls(
+                        call(
+                                "propose_create",
+                                "{\"title\":\"e2e  치과\",\"start\":\"2026-11-04T10:00\",\"confidence\":90}"),
+                        call(
+                                "propose_create",
+                                "{\"title\":\"E2E 치과\",\"start\":\"2026-11-04T15:00\",\"confidence\":90}")))
+                .then(request -> AgentModelReply.answer("하나는 이미 있음"))
+                .then(request -> AgentModelReply.answer("10시 치과는 이미 있어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "4일 10시 치과")));
+
+        assertThat(model.everythingSent()).contains("ALREADY_ON_THE_CALENDAR");
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM interpretations WHERE user_id = ? AND type = 'CREATE'",
+                        Integer.class,
+                        alice))
+                .isEqualTo(1);
+    }
+
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
 
     /** 안내 → 모임 에이전트(모임 목록 → 주어진 호출) → 말 답. */
