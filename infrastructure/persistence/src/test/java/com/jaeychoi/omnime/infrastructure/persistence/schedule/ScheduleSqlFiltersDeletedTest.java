@@ -90,6 +90,10 @@ class ScheduleSqlFiltersDeletedTest {
                     "count(*) AS events FROM schedules s",
                     "관리자 지표: 기간 안에 손으로 등록한 수(만든 일)"),
             new Allowed(
+                    "JdbcAdminReportRepository.java",
+                    "title_enc, location_enc, description_enc FROM schedules",
+                    "신고 원문(운영자): 신고된 일정을 주인이 지웠어도 증거로 보인다(targetDeleted로 알린다)"),
+            new Allowed(
                     "ProposalSql.java", "SELECT s.user_id, s.created_at AS at FROM schedules s", "관리자 지표: 등록 한 건마다"));
 
     @Test

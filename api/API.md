@@ -3122,6 +3122,7 @@ fields — 모임 name·description, 사용자 nickname, 모임 일정 title·lo
 {
   "fields": {},
   "reportId": "string(uuid)",
+  "targetDeleted": "boolean",
   "targetId": "string(uuid)",
   "targetType": "string"
 }
@@ -3131,6 +3132,7 @@ fields — 모임 name·description, 사용자 nickname, 모임 일정 title·lo
 {
   "fields": {},
   "reportId": "string(uuid)",
+  "targetDeleted": "boolean",
   "targetId": "string(uuid)",
   "targetType": "string"
 }
@@ -3140,6 +3142,7 @@ fields — 모임 name·description, 사용자 nickname, 모임 일정 title·lo
 {
   "fields": {},
   "reportId": "string(uuid)",
+  "targetDeleted": "boolean",
   "targetId": "string(uuid)",
   "targetType": "string"
 }
@@ -9604,7 +9607,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   ]
 }
 ```
-응답 409 (기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 되돌릴 기록을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED)):
+응답 409 (기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 되돌릴 기록을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED), 지운 모임 일정인데 모임이 끝났거나 일정 주인이 모임을 나갔다(code TEAM_SCHEDULE_NOT_RESTORABLE)):
 ```json
 {
   "schedules": [

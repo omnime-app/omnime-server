@@ -141,7 +141,16 @@ final class JdbcAdminReportRepository implements AdminReportRepository {
                         report.id(),
                         report.targetType(),
                         report.targetId(),
-                        fieldsOf(report.targetType(), report.targetId())));
+                        fieldsOf(report.targetType(), report.targetId()),
+                        "TEAM_SCHEDULE".equals(report.targetType()) && scheduleDeleted(report.targetId())));
+    }
+
+    /** 신고된 일정을 주인이 그 뒤에 지웠나. 원문은 지웠어도 보인다(증거) — 지운 일정을 읽는 이 저장소의 자리는 운영자 원문뿐이다. */
+    private boolean scheduleDeleted(UUID scheduleId) {
+        return Boolean.TRUE.equals(jdbc.query(
+                "SELECT deleted_at IS NOT NULL FROM schedules WHERE id = :id",
+                new MapSqlParameterSource("id", scheduleId),
+                rs -> rs.next() && rs.getBoolean(1)));
     }
 
     @Override
@@ -210,9 +219,7 @@ final class JdbcAdminReportRepository implements AdminReportRepository {
                 }
             });
             case "TEAM_SCHEDULE" -> jdbc.query(
-                    "SELECT title_enc, location_enc, description_enc FROM schedules WHERE id = :id AND deleted_at IS NULL",
-                    params,
-                    rs -> {
+                    "SELECT title_enc, location_enc, description_enc FROM schedules WHERE id = :id", params, rs -> {
                         put(fields, "title", rs.getBytes("title_enc"));
                         put(fields, "location", rs.getBytes("location_enc"));
                         put(fields, "description", rs.getBytes("description_enc"));
