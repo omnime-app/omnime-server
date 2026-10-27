@@ -4764,6 +4764,7 @@ public class DomainConfig {
             HeldInterpretations heldInterpretations,
             ListScheduleEditHistory listScheduleEditHistory,
             BlockedPeople blockedPeople,
+            ListScheduleSteps listScheduleSteps,
             PollDesk agentPollDesk,
             ListTeamTimePolls listTeamTimePolls,
             ListTeamSchedules listTeamSchedules,
@@ -4772,9 +4773,9 @@ public class DomainConfig {
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         List<AgentTool> tools = new ArrayList<>(List.of(
-                new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones),
-                new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones),
-                new GetScheduleTool(viewSchedule, interpretationTimezones),
+                new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
+                new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
+                new GetScheduleTool(viewSchedule, interpretationTimezones, scheduleMembers, listScheduleSteps),
                 new FindFreeTimeTool(listScheduleOccurrences, interpretationTimezones),
                 new ListHolidaysTool(listHolidays, interpretationTimezones),
                 new ListTeamsTool(listMyTeams),

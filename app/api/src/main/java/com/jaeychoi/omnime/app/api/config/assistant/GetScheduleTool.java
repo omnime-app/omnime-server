@@ -16,8 +16,10 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewedSchedule;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,12 +30,15 @@ public final class GetScheduleTool implements AgentTool {
 
     private static final ToolSpec SPEC = new ToolSpec(
             "get_schedule",
-            "Open one schedule found earlier: its description, whether the user can edit it, and how it repeats.",
+            "Open one schedule found earlier: its kind, description, sub-tasks (TODO), whether the user can edit it, "
+                    + "and how it repeats.",
             List.of(ToolParam.ref("schedule", AssistantKinds.SCHEDULE, "the schedule to open")),
             "일정 여는 중");
 
     private final ViewSchedule viewSchedule;
     private final UserTimezoneResolver timezones;
+    private final ScheduleMembers members;
+    private final ListScheduleSteps listScheduleSteps;
 
     @Override
     public ToolSpec spec() {
@@ -59,6 +64,21 @@ public final class GetScheduleTool implements AgentTool {
                     description.length() > MAX_DESCRIPTION
                             ? description.substring(0, MAX_DESCRIPTION) + "…"
                             : description);
+        }
+        String kind = members.ownerCategoryTypesOf(List.of(seen.id())).getOrDefault(seen.id(), "PLAIN");
+        fields.put("kind", kind);
+        // 하위 작업은 이름과 끝냈는지만 — 줄은 이름으로 가리켜 고친다(propose_steps). 가린 칸이면 싣지 않는다.
+        List<Map<String, Object>> steps =
+                viewed.hidden().applyToSteps(listScheduleSteps.forSchedule(seen.id())).stream()
+                        .map(step -> {
+                            Map<String, Object> line = new LinkedHashMap<>();
+                            line.put("name", step.title());
+                            line.put("done", step.doneAt() != null);
+                            return line;
+                        })
+                        .toList();
+        if (!steps.isEmpty()) {
+            fields.put("steps", steps);
         }
         fields.put("repeat", seen.recurrence().name());
         fields.put("can_edit", viewed.access().canEdit());
