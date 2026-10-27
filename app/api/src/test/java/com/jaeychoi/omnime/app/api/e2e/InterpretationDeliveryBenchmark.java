@@ -42,7 +42,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.assistant.AgentModel;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 
 /**
@@ -53,7 +53,7 @@ import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
  *
  * <p><b>AI는 대역이다.</b> 재려는 것은 모델의 속도가 아니라 결과를 나르는 길이고, 모델은 호출마다
  * 흔들려서 그 분산이 두 길의 차이를 통째로 덮는다. {@link BenchAiConfig}가 고정 지연으로 못 박고,
- * 이 시험은 시작할 때 물린 게이트웨이가 대역인지 확인한다 — 아니면 재지 않고 멈춘다.
+ * 이 시험은 시작할 때 물린 에이전트 모델이 대역인지 확인한다 — 아니면 재지 않고 멈춘다.
  *
  * <p><b>핵심 수치는 지연 자체가 아니라 전달 지체다.</b> 서버가 잡을 끝낸 시각은 DB에 남으므로,
  * "끝난 뒤 앱이 알아채기까지"를 따로 뽑을 수 있다. 그 값이 두 길이 실제로 갈리는 자리다.
@@ -92,7 +92,7 @@ class InterpretationDeliveryBenchmark {
     private TokenIssuer tokenIssuer;
 
     @Autowired
-    private AiGateway aiGateway;
+    private AgentModel agentModel;
 
     @LocalServerPort
     private int port;
@@ -102,16 +102,15 @@ class InterpretationDeliveryBenchmark {
     /**
      * 표본마다 다른 문장을 보내기 위한 씨앗.
      *
-     * <p><b>같은 문장을 두 번 보내면 두 번째는 재지 못한다.</b> 서버가 해석 응답을 10분 붙잡아 두므로
-     * (한 방에 우리 사용자가 여럿일 때 같은 모델 호출을 아끼는 자리다) 뒤에 도는 회차가 앞 회차의
-     * 답을 그대로 받아 6ms에 끝난다 — 실제로 첫 실측이 그렇게 나왔다.
+     * <p>표본끼리 같은 문장을 보내지 않는다. 예전에는 서버가 해석 응답을 붙잡아 두어 뒤 회차가 앞 회차의
+     * 답을 받아 6ms에 끝났다 — 그 붙잡기는 없어졌지만, 표본이 서로 기대지 않게 문장은 계속 가른다.
      */
     private final String run = UUID.randomUUID().toString().substring(0, 8);
 
     @Test
     @DisplayName("폴링과 SSE의 결과 전달을 같은 조건에서 재고 결과를 파일로 남긴다")
     void measureBothDeliveryPaths() throws Exception {
-        assertThat(aiGateway.getClass().getName())
+        assertThat(agentModel.getClass().getName())
                 .as("실제 제공자가 물려 있으면 재지 않는다. 이 실측은 밖으로 한 번도 나가지 않아야 한다")
                 .contains("BenchAiConfig");
 
@@ -141,7 +140,7 @@ class InterpretationDeliveryBenchmark {
         int sseCalls = BenchAiConfig.CALLS.get() - before - pollingCalls;
 
         assertThat(pollingCalls)
-                .as("표본마다 대역을 한 번씩 불러야 한다. 적으면 캐시로 끝난 표본이 섞인 것이다")
+                .as("표본마다 대역을 한 번씩 불러야 한다. 적으면 대역을 거치지 않고 끝난 표본이 섞인 것이다")
                 .isEqualTo(SAMPLES);
         assertThat(sseCalls).as("SSE 회차도 마찬가지다").isEqualTo(SAMPLES);
 

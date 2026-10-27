@@ -1,0 +1,145 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
+import com.jaeychoi.omnime.domain.interpretation.ai.AgentPlannedEvent;
+import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeams;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 제안 도구들이 함께 쓰는 창구. 모델이 준 값을 해석 결과의 모양으로 옮겨 {@link ScheduleInterpretationService#proposeForAgent}에
+ * 넘긴다 — 중복·확인 사유·신뢰도 하한·자동 반영은 거기 규칙 그대로다. 캘린더를 직접 고치지 않는다.
+ *
+ * <p>요청에 올린 사진은 제안마다 근거로 붙는다({@link TurnPhotos}).
+ *
+ * <p>메신저의 모임 방에서 온 실행이면 해석 길의 모임 연동과 같다({@link MessengerRooms}) — 새 일정만 그 모임의 제안이 된다.
+ *
+ * <p>시각은 그 사람의 시간대로 받은 "날짜T시각"을 서버가 오프셋 시각으로 바꾼다. 신뢰도는 0~100의 정수로 받는다.
+ */
+@RequiredArgsConstructor
+public final class ProposalDesk {
+
+    private final ScheduleInterpretationService interpretation;
+    private final UserTimezoneResolver timezones;
+    private final MessengerRooms rooms;
+    private final TurnPhotos photos;
+
+    ZoneId zoneOf(ToolContext context) {
+        return timezones.timezoneOf(context.principal().userId());
+    }
+
+    /** 모델이 낸 일을 제안으로. 성립하지 않으면 거절이 아니라 까닭을 덧말로 돌려준다 — 모델이 사람에게 말할 거리다. */
+    ToolOutput propose(
+            ToolContext context,
+            ObjectNode event,
+            Optional<UUID> target,
+            Optional<LocalDate> occurrence,
+            boolean wholeSeries) {
+        return propose(context, event, target, occurrence, wholeSeries, AskedTeams.none());
+    }
+
+    /** 고른 모임에 만드는 새 일정 — 모임마다 모임 일정 제안이 된다. 모임은 이 사람이 지금 모임 일정을 만들 수 있는 것으로 걸러 둔 것이다. */
+    ToolOutput proposeInTeams(ToolContext context, ObjectNode event, AskedTeams asked) {
+        return propose(context, event, Optional.empty(), Optional.empty(), false, asked);
+    }
+
+    private ToolOutput propose(
+            ToolContext context,
+            ObjectNode event,
+            Optional<UUID> target,
+            Optional<LocalDate> occurrence,
+            boolean wholeSeries,
+            AskedTeams asked) {
+        ZoneId zone = zoneOf(context);
+        AgentPlannedEvent planned = new AgentPlannedEvent(
+                        event,
+                        target,
+                        occurrence.map(day -> day.atStartOfDay(zone).toOffsetDateTime()),
+                        occurrence.map(day -> day.plusDays(1).atStartOfDay(zone).toOffsetDateTime()),
+                        wholeSeries)
+                .withPhotos(photos.of(context));
+        List<ScheduleProposal> made;
+        try {
+            made = interpretation.proposeForAgent(
+                    context.principal().userId(),
+                    context.source().map(InterpretationSource::of).orElse(null),
+                    context.principal().connectionId().orElse(null),
+                    context.turnText(),
+                    planned,
+                    "agent:" + context.agentKey(),
+                    "agent",
+                    asked,
+                    rooms.teamRouteOf(context).orElse(null));
+        } catch (NoScheduleFoundException nothing) {
+            return ToolOutput.note("not_proposed", nothing.reason().name());
+        }
+        made.forEach(proposal -> context.trail().produced(AssistantKinds.PROPOSAL, proposal.id()));
+        if (made.stream()
+                .anyMatch(proposal -> proposal.ofTeam() && !proposal.team().asked())) {
+            // 모임 연동 방의 제안은 개인 제안이 아니라 참조로 내주지 않는다(관문이 개인 것만 보인다). 만들었다는 것만 알린다 — 0건으로
+            // 보이면 모델이 실패로 읽는다(실측 10-28).
+            return ToolOutput.note("proposed", made.size());
+        }
+        return ToolOutput.of(made.stream().map(ProposalDesk::entityOf).toList());
+    }
+
+    static ToolEntity entityOf(ScheduleProposal proposal) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("type", proposal.type().name());
+        fields.put("applied", proposal.status() == ProposalStatus.ACCEPTED);
+        if (proposal.reviewReason() != null) {
+            fields.put("waiting_because", proposal.reviewReason().name());
+        }
+        return new ToolEntity(AssistantKinds.PROPOSAL, proposal.id(), fields);
+    }
+
+    static double confidenceOf(ToolInput input) {
+        long percent = input.integer("confidence").orElseThrow();
+        if (percent < 0 || percent > 100) {
+            throw ToolRejectedException.invalidInput("confidence must be 0-100");
+        }
+        return percent / 100.0;
+    }
+
+    /** "2026-11-04T19:00"(시각) 또는 "2026-11-04"(종일)을 그 사람의 시간대로. */
+    static OffsetDateTime timeOf(String value, ZoneId zone, String field) {
+        try {
+            if (value.length() <= 10) {
+                return LocalDate.parse(value).atStartOfDay(zone).toOffsetDateTime();
+            }
+            return LocalDateTime.parse(value).atZone(zone).toOffsetDateTime();
+        } catch (DateTimeParseException wrong) {
+            throw ToolRejectedException.invalidInput(field + " must look like 2026-11-04T19:00 or 2026-11-04");
+        }
+    }
+
+    static Optional<LocalDate> dayOf(Optional<String> value, String field) {
+        try {
+            return value.map(LocalDate::parse);
+        } catch (DateTimeParseException wrong) {
+            throw ToolRejectedException.invalidInput(field + " must be a date like 2026-11-04");
+        }
+    }
+}

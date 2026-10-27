@@ -21,6 +21,28 @@ public sealed interface DecisionQuestion {
             }
             options = Collections.unmodifiableMap(new LinkedHashMap<>(options));
         }
+
+        /** 질문 글 파일: 질문 글, 그다음 {@code ---} 한 줄, 그 아래 보기 한 줄씩("이름: 설명"). */
+        public static Choice parse(String text) {
+            int split = text.indexOf("\n---\n");
+            if (split < 0) {
+                throw new IllegalStateException("a choice question needs options below ---");
+            }
+            Map<String, String> options = new LinkedHashMap<>();
+            for (String line : text.substring(split + 5).split("\n")) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                int colon = line.indexOf(':');
+                if (colon <= 0) {
+                    throw new IllegalStateException("an option line needs a name: " + line);
+                }
+                options.put(
+                        line.substring(0, colon).strip(),
+                        line.substring(colon + 1).strip());
+            }
+            return new Choice(text.substring(0, split).strip(), options);
+        }
     }
 
     /** 예/아니오. 답은 "예"일 확률이다. */

@@ -10,9 +10,15 @@ import java.util.List;
  *
  * @param conditions 서버가 실제로 찾은 조건. 기간은 언제나 차 있다
  * @param total 맞은 회차 전부의 수. 줄보다 많으면 앱이 "N개 더 보기"로 같은 기간의 달력 목록을 연다
- * @param items 앞에서부터 {@link AnswerCalendarView#SHOWN}줄까지
+ * @param items 앞에서부터 {@link #SHOWN}줄까지
  */
 public record CalendarViewAnswer(ViewConditions conditions, int total, List<ViewItem> items) {
+
+    /** 답에 싣는 앞의 줄 수. 나머지는 "N개 더 보기"가 같은 조건으로 연다. */
+    public static final int SHOWN = 5;
+
+    /** 보기가 찾는 기간의 상한(날). */
+    public static final int MAX_RANGE_DAYS = 366;
 
     public CalendarViewAnswer {
         items = List.copyOf(items);

@@ -105,6 +105,14 @@ record InterpretedSchedule(
                 reference.scheduleId());
     }
 
+    /** 대상을 서버가 정한 참조로 못 박은 사본 — 회차와 "전부"는 남긴다. 생성은 그대로다. */
+    InterpretedSchedule pinnedTo(ScheduleReference fixed) {
+        if (type() == ProposalType.CREATE) {
+            return this;
+        }
+        return new InterpretedSchedule(action, confidence, schedule, fixed, changes, stepChanges, courseChanges, null);
+    }
+
     /**
      * 대상을 서버가 정한 일정 하나로 못 박은 사본. 생성은 가리킬 일정이 없어 그대로다. 모델이 적은 조건은 버린다 — 찾지
      * 않으므로 쓸 데가 없고, 남기면 저장된 조건이 실제 대상과 다른 말을 한다.

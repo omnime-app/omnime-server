@@ -9,7 +9,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
-import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.assistant.AgentModel;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
 
@@ -17,17 +18,26 @@ import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
 @EnableConfigurationProperties(AiProperties.class)
 public class AiConfiguration {
 
+    /**
+     * 에이전트의 모델 부르기. 주 제공자(OpenRouter)와 보조(OpenAI 직접), 에이전트마다 모델 목록을 따로 둔다({@code ai.agents}).
+     */
     @Bean
-    AiGateway aiGateway(RestClient.Builder builder, AiProperties properties) {
-        OpenAiCompatibleClient primary = new OpenAiCompatibleClient(
+    AgentModel agentModel(RestClient.Builder builder, AiProperties properties, ObjectMapper json) {
+        OpenAiCompatibleAgentModel primary = new OpenAiCompatibleAgentModel(
                 withTimeouts(builder, properties.openrouter()),
                 properties.openrouter(),
                 "OpenRouter",
-                task -> properties.modelsFor(task, properties.openrouter()),
-                task -> properties.maxOutputTokensFor(task, properties.openrouter()));
-        OpenAiCompatibleClient fallback =
-                new OpenAiCompatibleClient(withTimeouts(builder, properties.openai()), properties.openai(), "OpenAI");
-        return new FallbackAiGateway(primary, fallback, properties.openai().isEnabled());
+                agent -> properties.modelsForAgent(agent, properties.openrouter()),
+                agent -> properties.maxOutputTokensForAgent(agent, properties.openrouter()),
+                properties::reasoningEffortForAgent,
+                properties.dataCollectionDenied(),
+                json);
+        OpenAiCompatibleAgentModel fallback = OpenAiCompatibleAgentModel.openAiDirect(
+                withTimeouts(builder, properties.openai()),
+                properties.openai(),
+                agent -> properties.maxOutputTokensForAgent(agent, properties.openai()),
+                json);
+        return new FallbackAgentModel(primary, fallback, properties.openai().isEnabled());
     }
 
     /**

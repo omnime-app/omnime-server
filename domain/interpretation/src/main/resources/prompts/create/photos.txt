@@ -1,1 +1,0 @@
-Photos: read every event the picture shows (invitations, timetables, booking screens).

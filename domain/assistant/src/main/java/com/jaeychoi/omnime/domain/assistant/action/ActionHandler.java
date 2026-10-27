@@ -1,0 +1,24 @@
+package com.jaeychoi.omnime.domain.assistant.action;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+/**
+ * 확인 받은 일 한 종류를 실행한다. 앱 화면이 쓰는 유스케이스를 <b>확인한 사람</b>의 id로 부른다 — 권한 검사(모임장인가, 모임이 아직
+ * 있는가)는 그 유스케이스가 그때 다시 한다. 남길 때 본 것을 믿지 않는다.
+ *
+ * <p>규칙에 걸리면 그 유스케이스의 예외를 그대로 던진다. 앱의 같은 화면과 같은 오류가 된다. 앱 화면이 HTTP 경계에서 하는 검사(금칙어
+ * 등)도 여기서 한다 — 카드는 그 화면의 요청을 거치지 않는다.
+ */
+public interface ActionHandler {
+
+    String kind();
+
+    /**
+     * @param input 사람이 카드에서 채운 값(일정 조율의 내 답 등). 채울 것이 없는 카드는 빈 객체다
+     * @return 사람에게 돌려줄 것(새 모임 id 등). 없으면 비어 있다
+     */
+    Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input);
+}

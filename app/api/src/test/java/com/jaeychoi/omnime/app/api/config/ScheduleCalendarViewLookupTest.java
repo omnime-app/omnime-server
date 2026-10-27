@@ -14,13 +14,9 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
-import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarEntry;
-import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
-import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewItem;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewKind;
-import com.jaeychoi.omnime.domain.interpretation.view.ViewStatus;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -128,31 +124,6 @@ class ScheduleCalendarViewLookupTest {
                         org.assertj.core.groups.Tuple.tuple("단어 외우기", true),
                         org.assertj.core.groups.Tuple.tuple("보고서", true),
                         org.assertj.core.groups.Tuple.tuple("단어 외우기", false));
-    }
-
-    /** 조건으로 찾기까지 — 이번 주 남은 할 일은 해낸 회차를 빼고, 체크가 없는 일정도 뺀다. */
-    @Test
-    void answersRemainingTodosOfTheWeek() {
-        Schedule daily = save(ME, "단어 외우기", MONDAY.atTime(7, 0), myTodo.id(), ScheduleRecurrence.DAILY);
-        save(ME, "점심", MONDAY.atTime(12, 0), null, ScheduleRecurrence.NONE);
-        completions.complete(daily.id(), MONDAY, java.time.Instant.now());
-
-        CalendarViewAnswer answer = new AnswerCalendarView(calendar)
-                .answer(
-                        ME,
-                        new ViewConditions(
-                                MONDAY, MONDAY.plusWeeks(1), List.of(ViewKind.TODO), null, ViewStatus.OPEN, false),
-                        MONDAY.atTime(9, 0).atZone(SEOUL));
-
-        assertThat(answer.total()).isEqualTo(6);
-        assertThat(answer.items())
-                .extracting(ViewItem::occurrenceDate)
-                .containsExactly(
-                        MONDAY.plusDays(1),
-                        MONDAY.plusDays(2),
-                        MONDAY.plusDays(3),
-                        MONDAY.plusDays(4),
-                        MONDAY.plusDays(5));
     }
 
     /**

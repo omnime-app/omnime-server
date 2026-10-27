@@ -21,6 +21,7 @@ include(
         'domain:user',
         'domain:schedule',
         'domain:interpretation',
+        'domain:assistant',
         'domain:asset',
         'domain:policy',
         'domain:notice',

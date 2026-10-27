@@ -47,6 +47,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
+import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
@@ -80,6 +81,32 @@ import com.jaeychoi.omnime.support.common.UserLimit;
  * 곁가지를 페이지 전체로 한 번만 묻는지.
  */
 class AiConversationControllerTest {
+
+    private final OwnedAnswers answers = new OwnedAnswers();
+    private final com.jaeychoi.omnime.domain.assistant.InMemoryPendingActionStore actionStore =
+            new com.jaeychoi.omnime.domain.assistant.InMemoryPendingActionStore();
+
+    /** 답 표 대역 — 운영처럼 주인으로 거른다(주인은 요청 행에서). */
+    private final class OwnedAnswers implements JobAnswers {
+        private final java.util.Map<UUID, String> byJob = new java.util.LinkedHashMap<>();
+
+        @Override
+        public void save(UUID jobId, String answer) {
+            byJob.put(jobId, answer);
+        }
+
+        @Override
+        public java.util.Map<UUID, String> answersOf(UUID userId, java.util.Collection<UUID> jobIds) {
+            java.util.Map<UUID, String> found = new java.util.LinkedHashMap<>();
+            jobIds.stream()
+                    .filter(byJob::containsKey)
+                    .filter(id -> jobs.findById(id)
+                            .map(job -> job.userId().equals(userId))
+                            .orElse(false))
+                    .forEach(id -> found.put(id, byJob.get(id)));
+            return found;
+        }
+    }
 
     private static final UUID OWNER = UUID.randomUUID();
     private static final UUID EDITOR = UUID.randomUUID();
@@ -183,6 +210,51 @@ class AiConversationControllerTest {
      * 대기 중인 새 일정을 대화에서 고쳐 말하면 옛 제안은 {@code CORRECTED}로 대화에 남고 고친 제안을 가리킨다 — 앱이 옛 카드를 "고쳐졌어요"로
      * 접는다. 고친 제안은 뒤 턴의 대기 제안이다.
      */
+    /** 에이전트가 답한 턴에는 말 답이 실린다. 남의 요청의 답은 실리지 않는다 — 답 표가 주인으로 거른다. */
+    /** 에이전트가 남긴 확인 카드는 그 턴에 실린다 — 남의 카드는 같은 요청 id여도 실리지 않는다. */
+    @Test
+    void carriesTheCardsTheAgentLeftOnItsTurn() throws Exception {
+        InterpretationJob asked = jobs.save(typed(OWNER, "러닝크루 모임 만들어 줘"));
+        jobs.claim(asked.id(), NOW);
+        jobs.finishDone(asked.id(), null, NOW);
+        ObjectMapper json = new ObjectMapper();
+        for (UUID owner : List.of(OWNER, EDITOR)) {
+            actionStore.save(new com.jaeychoi.omnime.domain.assistant.action.PendingAction(
+                    UUID.randomUUID(),
+                    owner,
+                    UUID.randomUUID(),
+                    java.util.Optional.of(asked.id()),
+                    "create_team",
+                    json.createObjectNode().set("shown", json.createObjectNode().put("name", "러닝크루")),
+                    "‘러닝크루’ 모임을 만들어요",
+                    com.jaeychoi.omnime.domain.assistant.action.PendingAction.Status.PENDING,
+                    NOW,
+                    java.util.Optional.empty(),
+                    java.util.Optional.empty()));
+        }
+
+        as(OWNER)
+                .perform(get("/v1/ai-conversation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].actions.length()").value(1))
+                .andExpect(jsonPath("$.content[0].actions[0].kind").value("create_team"))
+                .andExpect(jsonPath("$.content[0].actions[0].details.name").value("러닝크루"))
+                .andExpect(jsonPath("$.content[0].actions[0].status").value("PENDING"));
+    }
+
+    @Test
+    void carriesTheAgentsWordsOnTheTurnItAnswered() throws Exception {
+        InterpretationJob asked = jobs.save(typed(OWNER, "이번 달 바빠?"));
+        jobs.claim(asked.id(), NOW);
+        jobs.finishDone(asked.id(), null, NOW);
+        answers.save(asked.id(), "10월에 일정이 23개예요.");
+
+        as(OWNER)
+                .perform(get("/v1/ai-conversation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].answer").value("10월에 일정이 23개예요."));
+    }
+
     @Test
     void showsACorrectedProposalWithTheLinkToItsCorrection() throws Exception {
         ScheduleProposal old = proposals.save(proposal(OWNER, null, false));
@@ -457,7 +529,10 @@ class AiConversationControllerTest {
                 conversation,
                 proposalResponses,
                 new AnalyzedScheduleViews(schedules, members, schedules),
-                new ListViewMatches(jobs, views, calendarLookup(), anyone -> SEOUL, CLOCK));
+                new ListViewMatches(jobs, views, calendarLookup(), anyone -> SEOUL, CLOCK),
+                answers,
+                new com.jaeychoi.omnime.domain.assistant.action.PendingActions(
+                        actionStore, java.util.List.of(), CLOCK, java.time.Duration.ofHours(24)));
         return MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()

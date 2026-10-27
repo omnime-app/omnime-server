@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,46 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.app.api.config.assistant.AgentInterpretationTurns;
+import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
+import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
+import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
+import com.jaeychoi.omnime.app.api.config.assistant.JevTurnRouter;
+import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListJoinRequestsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListOpenInvitesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListSchedulesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListTeamMembersTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListTeamsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.LoggedToolCalls;
+import com.jaeychoi.omnime.app.api.config.assistant.MessengerRooms;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposalDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCancelTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeChangeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTeamTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeDeleteTeamTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeEditTeamTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeInviteAnswerTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeJoinDecisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamEventTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamInviteTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
+import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
+import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
+import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SuggestNewTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
@@ -134,10 +175,24 @@ import com.jaeychoi.omnime.domain.appversion.ManageAppVersionPolicies;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
+import com.jaeychoi.omnime.domain.asset.AssetStatus;
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
 import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
+import com.jaeychoi.omnime.domain.assistant.AgentCatalog;
+import com.jaeychoi.omnime.domain.assistant.AgentModel;
+import com.jaeychoi.omnime.domain.assistant.AgentRunner;
+import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
+import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
+import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
+import com.jaeychoi.omnime.domain.assistant.conversation.OpenConversation;
+import com.jaeychoi.omnime.domain.assistant.ref.ConversationRefs;
+import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
+import com.jaeychoi.omnime.domain.assistant.tool.AskAgentTool;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
 import com.jaeychoi.omnime.domain.billing.GetUserBillingOverview;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.PlanId;
@@ -242,23 +297,18 @@ import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.team.DetachTeamIntegrations;
 import com.jaeychoi.omnime.domain.integration.team.IntegrationTeams;
-import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeamMembers;
 import com.jaeychoi.omnime.domain.interpretation.ai.BlockedTargetLookup;
-import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
-import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
-import com.jaeychoi.omnime.domain.interpretation.ai.InviteReplies;
 import com.jaeychoi.omnime.domain.interpretation.ai.OpenInvites;
 import com.jaeychoi.omnime.domain.interpretation.ai.RecentScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
-import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.TeamDuplicateLookup;
@@ -269,33 +319,31 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.ActivatePromptVersion
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptRegistry;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersions;
-import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
-import com.jaeychoi.omnime.domain.interpretation.ai.split.ChooseRoute;
-import com.jaeychoi.omnime.domain.interpretation.ai.split.JevInviteReplies;
-import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
-import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.AgentAnalysis;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.RoomRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudgets;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageLedger;
-import com.jaeychoi.omnime.domain.interpretation.ai.usage.RecordingAiGateway;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation;
-import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
-import com.jaeychoi.omnime.domain.interpretation.earlier.CreatedScheduleLookup;
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversationRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.AssistantTurns;
+import com.jaeychoi.omnime.domain.interpretation.job.AvailableTeams;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
+import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.domain.interpretation.job.PromoteWaitingBundle;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
@@ -318,7 +366,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
-import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewLookup;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
@@ -656,8 +703,6 @@ public class DomainConfig {
 
     @Bean
     ScheduleInterpretationService scheduleInterpretationService(
-            AiGateway aiGateway,
-            InterpretationResponseCache interpretationResponseCache,
             ScheduleProposalRepository proposals,
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator confirmedSchedules,
@@ -670,12 +715,6 @@ public class DomainConfig {
             CancelledScheduleArchive cancelledScheduleArchive,
             UndoWindow undoWindow,
             RecommendCategory recommendCategory,
-            AiUsageLedger aiUsageLedger,
-            @Value("${interpretation.max-steps}") int maxSteps,
-            @Value("${interpretation.split-max-description}") int splitMaxDescription,
-            @Value("${interpretation.max-course-stops}") int maxCourseStops,
-            CalendarViewLookup calendarViewLookup,
-            CreatedScheduleLookup createdScheduleLookup,
             ScheduleCategoryRepository scheduleCategories,
             ItineraryCourses itineraryCourses,
             ResolveScheduleAccess resolveScheduleAccess,
@@ -683,20 +722,8 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ProposalChangePreview proposalChangePreview,
             TeamDuplicateLookup teamDuplicateLookup,
-            AskedTeamMembers askedTeamMembers,
-            InviteReplies inviteReplies,
-            PromptRegistry promptRegistry,
-            ChooseRoute chooseRoute) {
-        // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
-        // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
-        // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
-        AiGateway gateway = new CachingAiGateway(
-                new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()), interpretationResponseCache);
-        // 가르기 → 할 일별 지시문으로 나눠 읽는다.
-        ScheduleReader reader = new SplitScheduleReader(
-                gateway, maxEvents, maxSteps, splitMaxDescription, maxCourseStops, promptRegistry, chooseRoute);
+            AskedTeamMembers askedTeamMembers) {
         return new ScheduleInterpretationService(
-                reader,
                 proposals,
                 reviewPolicy,
                 confirmedSchedules,
@@ -710,8 +737,6 @@ public class DomainConfig {
                 cancelledScheduleArchive,
                 undoWindow,
                 new ProposalCategoryNames(recommendCategory),
-                new AnswerCalendarView(calendarViewLookup),
-                createdScheduleLookup,
                 // 새 일정을 자동으로 넣을 종류 — 그 성격의 종류가 꼭 하나일 때만.
                 new SoleCategoryIds(scheduleCategories),
                 itineraryCourses,
@@ -724,27 +749,8 @@ public class DomainConfig {
                         proposalChangePreview),
                 // 모임 연동에서 온 요청 — 중복은 그 모임의 모임 일정과 견준다. 모임 일정은 멤버가 확인해 만든다.
                 teamDuplicateLookup,
-                // AI 대화에서 고른 모임의 멤버 — 모임 조각에 이름을 주고 읽은 이름을 사람에 맞춘다.
-                askedTeamMembers,
-                // 대화의 글이 나에게 온 참여 요청에 대한 답인가 — 열린 요청이 있을 때만 따로 먼저 묻는다.
-                inviteReplies);
-    }
-
-    /**
-     * 참여 답 판단(Jev). 길 고르기와 따로, 열린 참여 요청이 있을 때만 부른다 — 사용량 장부에 남는 것은 길 고르기와 같다.
-     */
-    @Bean
-    InviteReplies inviteReplies(
-            OpenInvites openInvites,
-            DecisionGateway decisionGateway,
-            AiUsageLedger aiUsageLedger,
-            PromptRegistry promptRegistry,
-            @Value("${interpretation.route.answer-min}") double answerMin) {
-        return new JevInviteReplies(
-                openInvites,
-                new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
-                promptRegistry,
-                answerMin);
+                // 고른 모임의 멤버 — 모임 일정에 부를 이름을 사람에 맞춘다.
+                askedTeamMembers);
     }
 
     /** 참여 답이 고를 요청 — 일정 도메인의 목록을 해석이 쓰는 모양으로 옮긴다. 이름을 모르는 모임은 빈 글. */
@@ -795,35 +801,6 @@ public class DomainConfig {
             TeamScheduleQueries teamScheduleQueries,
             @Value("${interpretation.duplicate-detection.window}") Duration window) {
         return new TeamScheduleDuplicates(teamScheduleQueries, window);
-    }
-
-    /** 수락한 새 일정 제안이 만든 일정. 링크는 일정 쪽에만 있다. */
-    @Bean
-    CreatedScheduleLookup createdScheduleLookup(ScheduleRepository schedules) {
-        return new ProposalCreatedSchedules(schedules);
-    }
-
-    /**
-     * 대화 요청이 읽힐 때 붙일 앞 턴(EARLIER). 대화 화면과 같은 경계·같은 제안 목록·같은 보기 그리기를 쓴다 — 모델이 보는 번호가 대화에
-     * 보인 번호와 같아야 한다.
-     */
-    @Bean
-    BuildEarlierConversation buildEarlierConversation(
-            InterpretationJobRepository jobs,
-            ConversationWindow conversationWindow,
-            ListRequestProposals listRequestProposals,
-            CalendarViewRepository calendarViews,
-            CalendarViewLookup calendarViewLookup,
-            CreatedScheduleLookup createdScheduleLookup,
-            UserTimezoneResolver interpretationTimezones) {
-        return new BuildEarlierConversation(
-                jobs,
-                conversationWindow,
-                listRequestProposals,
-                new ListRequestViews(calendarViews, calendarViewLookup),
-                calendarViewLookup,
-                createdScheduleLookup,
-                interpretationTimezones);
     }
 
     /**
@@ -962,9 +939,22 @@ public class DomainConfig {
             TakeMemos takeMemos,
             EnqueueInterpretation enqueueInterpretation,
             InterpretationTextLimit interpretationTextLimit,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            ViewSchedule viewSchedule,
+            TeamProposalDecisions teamProposalDecisions) {
         return new SubmitInterpretation(
-                takeMemos, enqueueInterpretation, interpretationTextLimit, new TransactionTemplate(transactionManager));
+                takeMemos,
+                enqueueInterpretation,
+                interpretationTextLimit,
+                new TransactionTemplate(transactionManager),
+                (userId, mentions) -> mentions.forEach(mention -> {
+                    // 고른 일정은 앱의 일정 상세와 같은 검사로, 모임은 내가 멤버인 진행 중인 모임인지로 본다(AI 탭 모임 목록과 같은 기준).
+                    if (mention.kind() == MessageMention.Kind.SCHEDULE) {
+                        viewSchedule.view(userId, mention.id());
+                    } else if (!teamProposalDecisions.activeTeamsOf(userId).containsKey(mention.id())) {
+                        throw new TeamNotFoundException(mention.id());
+                    }
+                }));
     }
 
     /**
@@ -1000,8 +990,11 @@ public class DomainConfig {
      */
     @Bean
     InterpretationImageResolver interpretationImageResolver(AssetRepository assets, AssetStorage assetStorage) {
+        // 내 것이고 올리기를 마친 것만 — 앱은 올린 뒤 완료를 알리고 나서 해석을 보낸다. 완료를 알리지 않은 자리는 아직 사진이
+        // 아니다(G7).
         return (userId, objectKeys) -> objectKeys.stream()
                 .map(objectKey -> assets.findByObjectKeyAndUserId(objectKey, userId)
+                        .filter(asset -> asset.status() == AssetStatus.UPLOADED)
                         .orElseThrow(AssetNotFoundException::byObjectKey))
                 .map(asset -> new InterpretationImage(
                         asset.id(),
@@ -1011,14 +1004,9 @@ public class DomainConfig {
                 .toList();
     }
 
-    /**
-     * 일정 하나 분석(✦ AI 분석). 읽는 지시문은 따로이고 제안으로 만드는 것은 해석의 뒤쪽 그대로다. 장부는
-     * 캐시 없이 건다 — 같은 일정을 다시 분석하는 것은 메모가 바뀌었기 때문이다.
-     */
+    /** 분석 에이전트가 쓰는 글·제안 — 규칙은 위 분석 길과 한 벌이다(같은 일정 읽기·같은 지시문 종류 단락·같은 옮기기). */
     @Bean
-    AnalyzeSchedule analyzeSchedule(
-            AiGateway aiGateway,
-            AiUsageLedger aiUsageLedger,
+    AgentAnalysis agentAnalysis(
             ScheduleInterpretationService scheduleInterpretationService,
             UserTimezoneResolver interpretationTimezones,
             ViewSchedule viewSchedule,
@@ -1030,21 +1018,19 @@ public class DomainConfig {
             @Value("${interpretation.max-course-stops}") int maxCourseStops,
             PromptRegistry promptRegistry,
             ItineraryCourses itineraryCourses) {
-        return new AnalyzeSchedule(
+        return new AgentAnalysis(
                 new ProposalAnalyzedSchedules(
                         viewSchedule,
                         categories,
                         listScheduleSteps,
                         new PlanScheduleStepLimit(plans),
                         itineraryCourses),
-                new ScheduleAnalysisReader(
-                        new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()),
-                        maxEvents,
-                        maxSteps,
-                        maxCourseStops,
-                        promptRegistry),
                 scheduleInterpretationService,
-                interpretationTimezones);
+                interpretationTimezones,
+                promptRegistry,
+                maxEvents,
+                maxSteps,
+                maxCourseStops);
     }
 
     /** 분석 요청을 받는 자리. 일정의 자리·메모 한도·해석 잡을 엮는다. */
@@ -1064,67 +1050,73 @@ public class DomainConfig {
         return new InterpretationProvenanceLookup(proposals, assets);
     }
 
+    /** 요청을 에이전트가 답한다 — AI 대화·분석·메신저 묶음. */
+    @Bean
+    AssistantTurns assistantTurns(
+            AnswerTurn answerTurn,
+            ScheduleProposalRepository scheduleProposalRepository,
+            UserTimezoneResolver interpretationTimezones,
+            AgentAnalysis agentAnalysis,
+            RoomRelevance roomRelevance,
+            ClaimRoomBundles claimRoomBundles,
+            InterpretationImageResolver images) {
+        return new AgentInterpretationTurns(
+                answerTurn,
+                scheduleProposalRepository,
+                interpretationTimezones,
+                agentAnalysis,
+                roomRelevance,
+                new RoomBundleContextLookup(claimRoomBundles),
+                images);
+    }
+
+    /** AI 대화에서 고른 모임은 내가 멤버인 진행 중인 모임일 때만 모임 일정이 된다 — AI 탭의 모임 제안 목록과 같은 기준이다. 에이전트의 모임 일정 도구도 같다. */
+    @Bean
+    AvailableTeams availableTeams(TeamProposalDecisions teamProposalDecisions) {
+        return (userId, teamIds) -> {
+            var active = teamProposalDecisions.activeTeamsOf(userId).keySet();
+            return teamIds.stream().filter(active::contains).toList();
+        };
+    }
+
     @Bean
     RunInterpretationJob runInterpretationJob(
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
-            InterpretationImageResolver images,
-            ScheduleInterpretationService scheduleInterpretationService,
             InterpretationEventPublisher events,
             SupersedeRetriedProposals supersedeRetriedProposals,
             @Value("${omnime.worker.max-attempts}") int maxAttempts,
-            AnalyzeSchedule analyzeSchedule,
             PromoteWaitingBundle promoteWaitingBundle,
-            CalendarViewRepository calendarViews,
-            BuildEarlierConversation buildEarlierConversation,
-            EarlierConversationRepository earlierConversations,
-            RejectScheduleProposal rejectScheduleProposal,
-            ClaimRoomBundles claimRoomBundles,
-            IntegrationRoomRepository integrationRooms,
             RecommendProposalCategories recommendProposalCategories,
-            TeamProposalDecisions teamProposalDecisions) {
+            AssistantTurns assistantTurns,
+            JobAnswers jobAnswers) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
-                images,
-                scheduleInterpretationService,
                 events,
                 supersedeRetriedProposals,
                 maxAttempts,
                 Clock.systemUTC(),
-                analyzeSchedule,
                 promoteWaitingBundle,
-                calendarViews,
-                buildEarlierConversation,
-                earlierConversations,
-                rejectScheduleProposal,
-                new RoomBundleContextLookup(claimRoomBundles),
-                new IntegrationRoomNames(integrationRooms),
                 recommendProposalCategories,
-                // AI 대화에서 고른 모임은 내가 멤버인 진행 중인 모임일 때만 모임 일정이 된다 — AI 탭의 모임 제안 목록과 같은 기준이다.
-                (userId, teamIds) -> {
-                    var active = teamProposalDecisions.activeTeamsOf(userId).keySet();
-                    return teamIds.stream().filter(active::contains).toList();
-                });
+                assistantTurns,
+                jobAnswers);
     }
 
     /**
-     * AI 가르기 앞의 길 고르기(보기 고르기 모델, 2026-10-16). 하나뿐이고 확신이 서면 가르기를 건너뛰고, 방 묶음은 잡담이라 확신하면 끝낸다. 문턱은
-     * {@code interpretation.route}에 있고 근거는 그 자리에 적었다.
+     * 메신저 방 묶음이 일정 얘기인가(Jev) — 아니라고 확신하면 메신저 에이전트를 부르지 않는다. 문턱의 근거는
+     * {@code interpretation.route.room-drop-below}에 적었다.
      */
     @Bean
-    ChooseRoute chooseRoute(
+    RoomRelevance roomRelevance(
             DecisionGateway decisionGateway,
             AiUsageLedger aiUsageLedger,
-            @Value("${interpretation.route.action-min}") double actionMin,
-            @Value("${interpretation.route.none-min}") double noneMin,
-            @Value("${interpretation.route.mixed-max}") double mixedMax,
-            @Value("${interpretation.route.earlier-min}") double earlierMin,
-            @Value("${interpretation.route.room-drop-below}") double roomDropBelow,
-            @Value("${interpretation.route.kind-min}") double kindMin) {
-        return new ChooseRoute(
+            PromptRegistry promptRegistry,
+            @Value("${interpretation.route.room-drop-below}") double roomDropBelow) {
+        return new RoomRelevance(
                 new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
-                new ChooseRoute.Thresholds(actionMin, noneMin, mixedMax, earlierMin, roomDropBelow, kindMin));
+                promptRegistry,
+                roomDropBelow);
     }
 
     /**
@@ -4404,5 +4396,237 @@ public class DomainConfig {
     @Bean
     GetModerationStats getModerationStats(ModerationStatsRepository moderationStatsRepository) {
         return new GetModerationStats(moderationStatsRepository, Clock.systemUTC());
+    }
+
+    // ── 에이전트(domain:assistant) ─────────────────────────────────────────────────────────────────────
+    // 모델은 판단만 하고 실행·권한·멈추기는 서버가 한다. 도구는 앱 화면이 쓰는 유스케이스를 같은 권한 검사로 부르고, 일정을 바꾸는
+    // 도구는 제안만 만든다. 안내 에이전트가 말을 받아 일정 에이전트에게 맡긴다(한 겹).
+
+    @Bean
+    RegistryAgentPrompts agentPrompts(PromptRegistry promptRegistry, UserTimezoneResolver interpretationTimezones) {
+        return new RegistryAgentPrompts(promptRegistry, interpretationTimezones, Clock.systemUTC());
+    }
+
+    @Bean
+    ProposalDesk agentProposalDesk(
+            ScheduleInterpretationService scheduleInterpretationService,
+            UserTimezoneResolver interpretationTimezones,
+            InterpretationJobRepository interpretationJobRepository,
+            IntegrationRoomRepository integrationRooms,
+            InterpretationImageResolver images) {
+        return new ProposalDesk(
+                scheduleInterpretationService,
+                interpretationTimezones,
+                new MessengerRooms(interpretationJobRepository, new IntegrationRoomNames(integrationRooms)),
+                new TurnPhotos(interpretationJobRepository, images));
+    }
+
+    // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가
+    // 곧 그 카드의 실행기라 묶음은 도구를 늦게 받는다(TeamDesk → ObjectProvider).
+
+    @Bean
+    PendingActions pendingActions(
+            PendingActionStore pendingActionStore,
+            List<ActionHandler> actionHandlers,
+            @Value("${ai.action.ttl}") Duration actionTtl) {
+        return new PendingActions(pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl);
+    }
+
+    @Bean
+    TeamDesk agentTeamDesk(GetTeam getTeam, ObjectProvider<PendingActions> pendingActions) {
+        return new TeamDesk(getTeam, pendingActions::getObject);
+    }
+
+    @Bean
+    ProposeCreateTeamTool proposeCreateTeamTool(
+            TeamDesk agentTeamDesk, ContentFilter contentFilter, CreateTeam createTeam, ObjectMapper objectMapper) {
+        return new ProposeCreateTeamTool(agentTeamDesk, contentFilter, createTeam, objectMapper);
+    }
+
+    @Bean
+    ProposeEditTeamTool proposeEditTeamTool(
+            TeamDesk agentTeamDesk, ContentFilter contentFilter, EditTeam editTeam, ObjectMapper objectMapper) {
+        return new ProposeEditTeamTool(agentTeamDesk, contentFilter, editTeam, objectMapper);
+    }
+
+    @Bean
+    ProposeTeamInviteTool proposeTeamInviteTool(
+            TeamDesk agentTeamDesk,
+            GetTeamInvite getTeamInvite,
+            RenewTeamInvite renewTeamInvite,
+            TeamProperties teamProperties,
+            ObjectMapper objectMapper) {
+        return new ProposeTeamInviteTool(agentTeamDesk, getTeamInvite, renewTeamInvite, teamProperties, objectMapper);
+    }
+
+    @Bean
+    ProposeJoinDecisionTool proposeJoinDecisionTool(
+            TeamDesk agentTeamDesk,
+            ListJoinRequests listJoinRequests,
+            AcceptJoinRequest acceptJoinRequest,
+            DeclineJoinRequest declineJoinRequest,
+            ScheduleMembers scheduleMembers,
+            ObjectMapper objectMapper) {
+        return new ProposeJoinDecisionTool(
+                agentTeamDesk, listJoinRequests, acceptJoinRequest, declineJoinRequest, scheduleMembers, objectMapper);
+    }
+
+    @Bean
+    ProposeRemoveMemberTool proposeRemoveMemberTool(
+            TeamDesk agentTeamDesk,
+            AskedTeamMembers askedTeamMembers,
+            KickTeamMember kickTeamMember,
+            ObjectMapper objectMapper) {
+        return new ProposeRemoveMemberTool(agentTeamDesk, askedTeamMembers, kickTeamMember, objectMapper);
+    }
+
+    @Bean
+    ProposeTimePollTool proposeTimePollTool(
+            AvailableTeams availableTeams,
+            TeamDesk agentTeamDesk,
+            AskedTeamMembers askedTeamMembers,
+            CreateTimePoll createTimePoll,
+            ContentFilter contentFilter,
+            UserTimezoneResolver interpretationTimezones,
+            ObjectMapper objectMapper) {
+        return new ProposeTimePollTool(
+                availableTeams,
+                agentTeamDesk,
+                askedTeamMembers,
+                createTimePoll,
+                contentFilter,
+                interpretationTimezones,
+                Clock.systemUTC(),
+                objectMapper);
+    }
+
+    @Bean
+    ProposeDeleteTeamTool proposeDeleteTeamTool(
+            TeamDesk agentTeamDesk, DeleteTeam deleteTeam, ObjectMapper objectMapper) {
+        return new ProposeDeleteTeamTool(agentTeamDesk, deleteTeam, objectMapper);
+    }
+
+    @Bean
+    AgentCatalog agentCatalog() {
+        return AgentCatalog.of(
+                AssistantAgents.GUIDE,
+                AssistantAgents.GUIDE_READ_ONLY,
+                AssistantAgents.SCHEDULE,
+                AssistantAgents.TEAM,
+                AssistantAgents.ANALYZE,
+                AssistantAgents.MESSENGER);
+    }
+
+    @Bean
+    ToolGate agentToolGate(
+            ListScheduleOccurrences listScheduleOccurrences,
+            SearchSchedules searchSchedules,
+            ViewSchedule viewSchedule,
+            ListHolidays listHolidays,
+            ListMyTeams listMyTeams,
+            AskedTeamMembers askedTeamMembers,
+            TeamDirectory teamDirectory,
+            ScheduleProposalRepository scheduleProposalRepository,
+            ConversationRefs conversationRefs,
+            ProposalDesk agentProposalDesk,
+            OpenInvites openInvites,
+            AvailableTeams availableTeams,
+            ScheduleInterpretationService scheduleInterpretationService,
+            UserTimezoneResolver interpretationTimezones,
+            ObjectMapper objectMapper,
+            ObjectProvider<AgentRunner> agentRunner,
+            TeamDesk agentTeamDesk,
+            ListJoinRequests listJoinRequests,
+            ScheduleMembers scheduleMembers,
+            PendingActionStore pendingActionStore,
+            List<ActionHandler> actionHandlers,
+            InterpretationJobRepository interpretationJobRepository,
+            AgentAnalysis agentAnalysis,
+            @Value("${interpretation.max-events}") int maxSuggestions) {
+        List<AgentTool> tools = new ArrayList<>(List.of(
+                new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones),
+                new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones),
+                new GetScheduleTool(viewSchedule, interpretationTimezones),
+                new FindFreeTimeTool(listScheduleOccurrences, interpretationTimezones),
+                new ListHolidaysTool(listHolidays, interpretationTimezones),
+                new ListTeamsTool(listMyTeams),
+                new ListTeamMembersTool(askedTeamMembers),
+                new ListOpenInvitesTool(openInvites, interpretationTimezones),
+                new ProposeCreateTool(agentProposalDesk, objectMapper),
+                new ProposeChangeTool(agentProposalDesk, objectMapper),
+                new ProposeCancelTool(agentProposalDesk, objectMapper),
+                new ProposeStepsTool(agentProposalDesk, objectMapper),
+                new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper),
+                new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper),
+                new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService),
+                new AskAgentTool(
+                        AssistantAgents.TEAM,
+                        "Hand group work (a new group schedule, an answer to a group invite) to the group agent. "
+                                + "It finds the group and makes cards the user sends, then reports back in one line.",
+                        "모임 일 맡기는 중",
+                        agentRunner::getObject),
+                new AskAgentTool(
+                        AssistantAgents.SCHEDULE,
+                        "Hand a task that adds, changes, cancels or adds sub-tasks to the schedule agent. "
+                                + "It looks up the right schedule and makes proposals, then reports back in one line.",
+                        "일정 맡기는 중",
+                        agentRunner::getObject)));
+        tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
+        AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis, maxSuggestions);
+        tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
+        tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
+        tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));
+        tools.add(new SuggestCourseTool(analysisDesk, objectMapper));
+        // 확인 카드를 남기는 관리 도구는 카드의 실행기이기도 하다 — 빈 하나가 두 자리에 든다.
+        actionHandlers.stream()
+                .filter(AgentTool.class::isInstance)
+                .map(AgentTool.class::cast)
+                .forEach(tools::add);
+        return new ToolGate(
+                tools,
+                conversationRefs,
+                AssistantVisibility.of(viewSchedule, teamDirectory, scheduleProposalRepository, pendingActionStore),
+                new LoggedToolCalls(),
+                objectMapper);
+    }
+
+    @Bean
+    AgentRunner agentRunner(
+            AgentModel agentModel,
+            AiUsageLedger aiUsageLedger,
+            RegistryAgentPrompts agentPrompts,
+            ToolGate agentToolGate,
+            InterpretationEventPublisher interpretationEventPublisher,
+            AgentCatalog agentCatalog) {
+        return new AgentRunner(
+                new RecordingAgentModel(agentModel, aiUsageLedger, agentPrompts, agentCatalog, Clock.systemUTC()),
+                agentToolGate,
+                agentPrompts,
+                (context, label) -> context.requestId()
+                        .ifPresent(jobId -> interpretationEventPublisher.publish(
+                                InterpretationEvent.progress(context.principal().userId(), jobId, label))));
+    }
+
+    @Bean
+    AnswerTurn answerTurn(
+            ConversationStore conversationStore,
+            AgentRunner agentRunner,
+            AgentCatalog agentCatalog,
+            @Value("${ai.conversation.continuation-gap}") Duration continuationGap,
+            @Value("${ai.conversation.history-chars}") int historyChars,
+            DecisionGateway decisionGateway,
+            AiUsageLedger aiUsageLedger,
+            PromptRegistry promptRegistry,
+            ToolGate agentToolGate) {
+        return new AnswerTurn(
+                new OpenConversation(conversationStore, Clock.systemUTC(), continuationGap, historyChars),
+                conversationStore,
+                agentRunner,
+                agentCatalog,
+                Clock.systemUTC(),
+                new JevTurnRouter(
+                        new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                        promptRegistry),
+                agentToolGate);
     }
 }

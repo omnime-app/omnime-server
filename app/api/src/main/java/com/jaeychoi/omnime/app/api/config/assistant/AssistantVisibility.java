@@ -1,0 +1,72 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
+import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
+import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
+
+/**
+ * 종류마다 "이 사람이 앱에서 볼 수 있나". 앱 화면이 쓰는 검사를 그대로 부른다 — 에이전트가 앱보다 더 보지 못하게.
+ *
+ * <ul>
+ *   <li>일정: 앱의 일정 상세와 같은 {@link ViewSchedule#view}(주인·멤버·모임 보기·차단·삭제 대기). 지금 해석 길에 없던 차단
+ *       거르기(G2)가 여기서 걸린다
+ *   <li>모임: 멤버이고, 삭제 대기가 아니거나 내가 모임장
+ *   <li>초대: 그 모임 일정이 지금 보이는 것
+ *   <li>제안: 내 제안
+ *   <li>확인 카드: 내 카드
+ * </ul>
+ */
+public final class AssistantVisibility {
+
+    private AssistantVisibility() {}
+
+    public static EntityVisibility of(
+            ViewSchedule viewSchedule,
+            TeamDirectory teams,
+            ScheduleProposalRepository proposals,
+            PendingActionStore actions) {
+        EntityVisibility schedule = (principal, kind, id) -> scheduleVisible(viewSchedule, principal, id);
+        return EntityVisibility.byKind(Map.<EntityKind, EntityVisibility>of(
+                AssistantKinds.SCHEDULE,
+                schedule,
+                AssistantKinds.INVITE,
+                schedule,
+                AssistantKinds.TEAM,
+                (principal, kind, id) -> teamVisible(teams, principal, id),
+                AssistantKinds.PROPOSAL,
+                (principal, kind, id) ->
+                        proposals.findByIdAndUserId(id, principal.userId()).isPresent(),
+                AssistantKinds.ACTION,
+                (principal, kind, id) -> actions.find(principal.userId(), id).isPresent()));
+    }
+
+    private static boolean scheduleVisible(ViewSchedule viewSchedule, AgentPrincipal principal, UUID scheduleId) {
+        try {
+            viewSchedule.view(principal.userId(), scheduleId);
+            return true;
+        } catch (ScheduleNotFoundException hidden) {
+            return false;
+        }
+    }
+
+    private static boolean teamVisible(TeamDirectory teams, AgentPrincipal principal, UUID teamId) {
+        var role = teams.roleOf(teamId, principal.userId());
+        if (role.isEmpty()) {
+            return false;
+        }
+        Optional<TeamLifecycle> status = teams.statusOf(teamId);
+        return status.isPresent()
+                && (status.get() != TeamLifecycle.PENDING_DELETE || role.get() == TeamMemberRole.OWNER);
+    }
+}

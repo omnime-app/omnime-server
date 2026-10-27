@@ -95,14 +95,14 @@ class PromptCatalogTest {
         assertThatThrownBy(() -> catalog.text("other")).hasMessageContaining("unknown prompt: other");
     }
 
-    /** 실린 목록이 읽힌다 — 지시문 여섯과 HINT. */
+    /** 실린 목록이 읽힌다 — 분석·종류·방 판정 지시문과 에이전트 지시문. 옛 해석 길의 지시문은 없다. */
     @Test
     void theBundledCatalogLoads() {
         PromptCatalog bundled = PromptCatalog.bundled();
 
-        assertThat(bundled.version("router")).isEqualTo("router-2026-10-02");
-        assertThat(bundled.version("room-router")).isEqualTo("room-2026-09-29");
-        assertThat(bundled.version("analyze")).isEqualTo("analyze-2026-10-17");
-        assertThat(bundled.text("hint", Map.of("hint", "x"))).contains("\"x\"");
+        assertThat(bundled.version("analyze")).isEqualTo("analyze-2026-10-28");
+        assertThat(bundled.version("route-relevant")).isEqualTo("route-relevant-2026-10-16");
+        assertThat(bundled.version("agent-guide")).isEqualTo("agent-guide-2026-10-28");
+        assertThatThrownBy(() -> bundled.text("router")).hasMessageContaining("unknown prompt: router");
     }
 }

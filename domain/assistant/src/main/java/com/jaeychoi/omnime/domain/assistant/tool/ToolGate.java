@@ -1,0 +1,237 @@
+package com.jaeychoi.omnime.domain.assistant.tool;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jaeychoi.omnime.domain.assistant.AgentDefinition;
+import com.jaeychoi.omnime.domain.assistant.ref.ConversationRefs;
+import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
+import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
+
+/**
+ * 모든 도구 호출이 지나는 한 곳. 모델을 믿지 않고 여기서 권한을 강제한다.
+ *
+ * <ol>
+ *   <li>이 에이전트에게 허락된 도구인가
+ *   <li>입력 모양이 맞는가 — 모르는 칸, 모양이 다른 값, id처럼 생긴 글자를 받지 않는다
+ *   <li>참조 칸을 푼다 — 이 대화에 서버가 내준 참조만, 그리고 지금도 볼 수 있는 것만
+ *   <li>도구를 실행한다
+ *   <li>결과를 내보내기 전에 하나하나 다시 묻는다 — 볼 수 없는 것은 빼고, 볼 수 있는 것은 참조로 바꾼다
+ * </ol>
+ *
+ * <p>걸리면 실행을 멈추지 않고 모델에게 짧은 오류를 돌려준다. 다만 도구가 결과에 id를 그대로 담았으면 도구의 잘못이라
+ * 실행을 멈춘다 — 조용히 넘기면 그 id가 모델에게 간다.
+ */
+public final class ToolGate {
+    private static final Pattern UUID_LIKE =
+            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
+    private final Map<String, AgentTool> tools;
+    private final ConversationRefs refs;
+    private final EntityVisibility visibility;
+    private final ToolCallLog log;
+    private final ObjectMapper json;
+
+    public ToolGate(
+            List<AgentTool> tools,
+            ConversationRefs refs,
+            EntityVisibility visibility,
+            ToolCallLog log,
+            ObjectMapper json) {
+        this.tools = tools.stream()
+                .collect(Collectors.toUnmodifiableMap(tool -> tool.spec().name(), Function.identity()));
+        this.refs = refs;
+        this.visibility = visibility;
+        this.log = log;
+        this.json = json;
+    }
+
+    /** 이 에이전트에게 보일 도구 목록. 정의에 없는 도구 이름이 있으면 조립 잘못이라 바로 실패한다. */
+    public List<ToolSpec> specsFor(AgentDefinition definition) {
+        return definition.toolNames().stream()
+                .sorted()
+                .map(name -> Optional.ofNullable(tools.get(name))
+                        .orElseThrow(() -> new IllegalStateException(
+                                "agent " + definition.key() + " lists an unregistered tool: " + name))
+                        .spec())
+                .toList();
+    }
+
+    public Optional<String> progressLabelOf(String toolName) {
+        return Optional.ofNullable(tools.get(toolName)).map(tool -> tool.spec().progressLabel());
+    }
+
+    /**
+     * 사람이 고른 것을 이 대화의 참조로 — 보이는 것일 때만. 모델이 고른 것이 아니라 사람이 앱에서 고른 것이라 도구 호출 없이 들어온다.
+     */
+    public Optional<String> introduce(ToolContext context, EntityKind kind, UUID id) {
+        if (!visibility.visibleTo(context.principal(), kind, id)) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                refs.register(context.conversationId(), context.principal().userId(), kind, id));
+    }
+
+    public ToolResult call(AgentDefinition definition, ToolContext context, ToolCall call) {
+        AgentTool tool = tools.get(call.name());
+        if (tool == null) {
+            return rejected(context, call, ToolCallOutcome.UNKNOWN_TOOL, "");
+        }
+        if (!definition.allows(call.name())) {
+            return rejected(context, call, ToolCallOutcome.NOT_ALLOWED, "");
+        }
+        try {
+            ToolInput input = inputOf(tool.spec(), call.arguments(), context);
+            ToolOutput output = tool.execute(input, context);
+            return delivered(definition, context, call, output);
+        } catch (ToolRejectedException rejection) {
+            return rejected(context, call, rejection.outcome(), rejection.detail());
+        }
+    }
+
+    private ToolInput inputOf(ToolSpec spec, JsonNode arguments, ToolContext context) {
+        if (!arguments.isObject()) {
+            throw ToolRejectedException.invalidInput("arguments must be an object");
+        }
+        ObjectNode object = (ObjectNode) arguments;
+        Map<String, ToolParam> params =
+                spec.params().stream().collect(Collectors.toMap(ToolParam::name, Function.identity()));
+        for (String name : (Iterable<String>) object::fieldNames) {
+            if (!params.containsKey(name)) {
+                throw ToolRejectedException.invalidInput("unknown field: " + name);
+            }
+        }
+        Map<String, UUID> resolved = new HashMap<>();
+        for (ToolParam param : spec.params()) {
+            JsonNode value = object.get(param.name());
+            if (value == null || value.isNull()) {
+                if (param.required()) {
+                    throw ToolRejectedException.invalidInput("missing field: " + param.name());
+                }
+                continue;
+            }
+            checkShape(param, value);
+            if (param.type() == ToolParamType.REF) {
+                resolved.put(param.name(), resolveRef(param, value.asText(), context));
+            }
+        }
+        return new ToolInput(object, resolved);
+    }
+
+    private void checkShape(ToolParam param, JsonNode value) {
+        boolean fits =
+                switch (param.type()) {
+                    case TEXT, REF -> value.isTextual();
+                    case INTEGER -> value.isIntegralNumber();
+                    case BOOLEAN -> value.isBoolean();
+                    case TEXT_LIST -> value.isArray() && allTextual((ArrayNode) value);
+                };
+        if (!fits) {
+            throw ToolRejectedException.invalidInput("wrong type: " + param.name());
+        }
+        if (containsUuid(value)) {
+            throw ToolRejectedException.invalidInput("ids are not accepted, use a ref: " + param.name());
+        }
+    }
+
+    private UUID resolveRef(ToolParam param, String ref, ToolContext context) {
+        var kind = param.refKind().orElseThrow();
+        UUID id = refs.resolve(context.conversationId(), context.principal().userId(), kind, ref)
+                .orElseThrow(ToolRejectedException::notFound);
+        if (!visibility.visibleTo(context.principal(), kind, id)) {
+            throw ToolRejectedException.notFound();
+        }
+        return id;
+    }
+
+    private ToolResult delivered(AgentDefinition definition, ToolContext context, ToolCall call, ToolOutput output) {
+        ObjectNode body = json.createObjectNode();
+        output.notes().forEach((key, value) -> body.set(key, safeValue(call.name(), value)));
+        ArrayNode items = body.putArray("items");
+        int limit = definition.limits().toolResultChars();
+        int returned = 0;
+        int dropped = 0;
+        boolean truncated = false;
+        for (ToolEntity entity : output.entities()) {
+            if (!visibility.visibleTo(context.principal(), entity.kind(), entity.id())) {
+                dropped++;
+                continue;
+            }
+            ObjectNode item = json.createObjectNode();
+            item.put("kind", entity.kind().name());
+            item.put(
+                    "ref",
+                    refs.register(context.conversationId(), context.principal().userId(), entity.kind(), entity.id()));
+            entity.fields().forEach((key, value) -> item.set(key, safeValue(call.name(), value)));
+            if (write(body).length() + write(item).length() + 1 > limit) {
+                truncated = true;
+                break;
+            }
+            items.add(item);
+            returned++;
+        }
+        if (truncated) {
+            body.put("truncated", true);
+        }
+        log.record(new ToolCallLog.Entry(
+                context.principal(), context.agentKey(), call.name(), ToolCallOutcome.OK, returned, dropped));
+        return new ToolResult(write(body), ToolCallOutcome.OK);
+    }
+
+    private JsonNode safeValue(String toolName, Object value) {
+        JsonNode node = json.valueToTree(value);
+        if (containsUuid(node)) {
+            throw new IllegalStateException("tool " + toolName + " put a raw id into its result");
+        }
+        return node;
+    }
+
+    private ToolResult rejected(ToolContext context, ToolCall call, ToolCallOutcome outcome, String detail) {
+        ObjectNode body = json.createObjectNode().put("error", outcome.modelError());
+        if (!detail.isBlank()) {
+            body.put("detail", detail);
+        }
+        log.record(new ToolCallLog.Entry(context.principal(), context.agentKey(), call.name(), outcome, 0, 0));
+        return new ToolResult(write(body), outcome);
+    }
+
+    private static boolean allTextual(ArrayNode array) {
+        for (JsonNode item : array) {
+            if (!item.isTextual()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean containsUuid(JsonNode node) {
+        if (node.isTextual()) {
+            return UUID_LIKE.matcher(node.asText()).find();
+        }
+        for (JsonNode child : node) {
+            if (containsUuid(child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String write(JsonNode node) {
+        try {
+            return json.writeValueAsString(node);
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("could not write a tool result", failure);
+        }
+    }
+}

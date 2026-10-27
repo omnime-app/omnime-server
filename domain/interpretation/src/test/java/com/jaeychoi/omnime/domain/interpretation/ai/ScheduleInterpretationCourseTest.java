@@ -20,28 +20,17 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierEntry;
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItem;
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItemKind;
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierTurn;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
-import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
-import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
-import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
-import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
-import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdit;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseUnmatched;
@@ -50,8 +39,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
-import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
-import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 
 /**
  * 말로 있는 여정의 코스를 고치는 해석("강릉 여행 둘째 날 3시에 경포대 추가", "초당 순두부 빼줘"). 모델·여정·대상 찾기는 가짜이고, 보는
@@ -243,70 +230,22 @@ class ScheduleInterpretationCourseTest {
                         new DraftCourseStop(DAY1, null, "경포대", null));
     }
 
-    /**
-     * 앞 턴의 대기 중인 새 여정을 가리켜 "경포대는 빼줘"라고 하면 찾을 확정 코스가 없다 — 초안의 코스를 고친 새 여정 제안을 내고 옛
-     * 제안은 고쳐졌다고 남긴다(대기 제안을 고치는 길과 같다).
-     */
-    @Test
-    void correctsAPendingItineraryProposalsCourse() {
-        ScheduleProposal old = proposals.save(ScheduleProposal.pending(
-                USER_ID,
-                null,
-                ProposalType.CREATE,
-                List.of(),
-                List.of(),
-                ProposalReviewReason.AUTOMATION_MODE,
-                0.9,
-                false,
-                "토요일부터 1박 2일 강릉, 경포대, 안목 카페",
-                List.of(),
-                pendingTrip(
-                        new DraftCourseStop(DAY1, null, "경포대", null),
-                        new DraftCourseStop(DAY1, LocalTime.of(10, 0), "안목 카페", "안목")),
-                InterpretationTrace.unknown(),
-                List.of(),
-                StepEdits.none(),
-                null,
-                0));
-
-        List<ScheduleProposal> made = interpret(
-                """
-                {"events":[{"action":"COURSE","confidence":0.9,"ref":1,"reference":{"scope":"ONE"},
-                            "courseChanges":{"remove":[{"title":"경포대"}],"change":[{"stop":{"title":"안목 카페"},"set":{"tripDay":2}}]}}]}
-                """,
-                AUTOMATIC,
-                earlier(new EarlierItem(1, EarlierItemKind.PROPOSAL, old.id())));
-
-        ScheduleProposal fresh = only(made);
-        assertThat(fresh.type()).isEqualTo(ProposalType.CREATE);
-        assertThat(fresh.status()).isEqualTo(ProposalStatus.PENDING);
-        assertThat(fresh.proposedSchedule().course().stops())
-                .containsExactly(new DraftCourseStop(DAY2, LocalTime.of(10, 0), "안목 카페", "안목"));
-        assertThat(proposals.findByIdAndUserId(old.id(), USER_ID).orElseThrow().status())
-                .isEqualTo(ProposalStatus.CORRECTED);
-    }
-
     private List<ScheduleProposal> interpret(String answer, ProposalReviewPolicy policy) {
-        return interpret(answer, policy, EarlierConversation.none());
-    }
-
-    private List<ScheduleProposal> interpret(String answer, ProposalReviewPolicy policy, EarlierConversation earlier) {
-        return service(answer, policy)
-                .interpret(
+        return service(policy)
+                .proposeReading(
                         USER_ID,
-                        List.of(new SentMessage("코스 고쳐줘", List.of(), NOW)),
-                        List.of(),
                         null,
                         null,
                         null,
                         true,
                         true,
-                        earlier,
-                        List.of())
-                .proposals();
+                        "코스 고쳐줘",
+                        null,
+                        null,
+                        new AgentReading(answer, "test-model", "test"));
     }
 
-    private ScheduleInterpretationService service(String answer, ProposalReviewPolicy policy) {
+    private ScheduleInterpretationService service(ProposalReviewPolicy policy) {
         ScheduleTargetFinder finder = (userId, reference, limit) -> List.copyOf(named);
         ResolveScheduleTarget targets =
                 new ResolveScheduleTarget(finder, new SameEmbeddings(), Duration.ofDays(7), 0.6, 0.7, 0.1, 20, 5, 5);
@@ -355,7 +294,6 @@ class ScheduleInterpretationCourseTest {
             }
         };
         return new ScheduleInterpretationService(
-                AnsweringReader.of(request -> new AiResponse(answer, "test-model")),
                 proposals,
                 policy,
                 (proposal, choices) -> UUID.randomUUID(),
@@ -369,8 +307,6 @@ class ScheduleInterpretationCourseTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
-                new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of(),
                 (userId, kind) -> Optional.empty(),
                 courses);
     }
@@ -421,35 +357,6 @@ class ScheduleInterpretationCourseTest {
 
     private static CourseStopLine stop(String title, LocalDate day, String time, String location) {
         return new CourseStopLine(UUID.randomUUID(), day, time == null ? null : LocalTime.parse(time), title, location);
-    }
-
-    private static ScheduleDraft pendingTrip(DraftCourseStop... stops) {
-        return new ScheduleDraft(
-                "강릉",
-                OffsetDateTime.parse("2026-10-03T00:00+09:00"),
-                null,
-                null,
-                null,
-                OffsetDateTime.parse("2026-10-05T00:00+09:00"),
-                true,
-                null,
-                null,
-                null,
-                DraftCategoryKind.ITINERARY,
-                DraftRecurrence.NONE,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                new DraftCourse(List.of(stops), false));
-    }
-
-    private static EarlierConversation earlier(EarlierItem... items) {
-        return new EarlierConversation(List.of(new EarlierTurn(
-                List.of("앞의 말"),
-                List.of(items).stream().map(item -> new EarlierEntry(item, "줄")).toList())));
     }
 
     private static ScheduleProposal only(List<ScheduleProposal> results) {

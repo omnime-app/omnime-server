@@ -9,7 +9,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageLedger;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/** 부를 때마다 사용량을 장부에 남긴다. 해석 모델의 장부({@code RecordingAiGateway})와 같은 규칙이다 — 장부가 실패해도 답은 돌려준다. */
+/** 부를 때마다 사용량을 장부에 남긴다. 장부가 실패해도 답은 돌려준다. */
 @Slf4j
 @RequiredArgsConstructor
 public class RecordingDecisionGateway implements DecisionGateway {

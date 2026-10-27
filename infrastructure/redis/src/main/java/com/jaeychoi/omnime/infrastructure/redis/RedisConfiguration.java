@@ -18,7 +18,6 @@ import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
 import com.jaeychoi.omnime.domain.integration.message.bundle.RoomBundleBin;
 import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipMemory;
-import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
@@ -52,19 +51,6 @@ public class RedisConfiguration {
     AssetReadUrlCache assetReadUrlCache(
             StringRedisTemplate redisTemplate, @Value("${storage.read-url-cache-margin}") Duration margin) {
         return new RedisAssetReadUrlCache(redisTemplate, margin, Clock.systemUTC());
-    }
-
-    /**
-     * 수명이 짧은 이유는 노리는 것이 <b>한 대화방의 형제 잡들</b>이기 때문이다. 지시문에 분 단위
-     * 기준 시각이 들어 있어 그 분이 지나면 아무도 같은 키를 만들지 못한다.
-     */
-    @Bean
-    InterpretationResponseCache interpretationResponseCache(
-            StringRedisTemplate redisTemplate,
-            ObjectMapper objectMapper,
-            DataCipher cipher,
-            @Value("${interpretation.response-cache.ttl}") Duration ttl) {
-        return new RedisInterpretationResponseCache(redisTemplate, objectMapper, cipher, ttl);
     }
 
     /**

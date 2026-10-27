@@ -102,6 +102,9 @@ public class UserEventStreams {
         if (event.interpretationId() != null) {
             data.put("interpretationId", event.interpretationId().toString());
         }
+        if (event.label() != null) {
+            data.put("label", event.label());
+        }
         return data;
     }
 

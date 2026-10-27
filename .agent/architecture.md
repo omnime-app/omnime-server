@@ -20,6 +20,13 @@ domain:*  ──X──>  infrastructure:*     금지
 도메인이 바깥 기능을 필요로 하면 인프라를 참조하는 게 아니라 **도메인에 포트를 추가**한다.
 도메인 모듈끼리도 서로 의존하지 않는다. 엮는 일은 `app:api`가 한다.
 
+## 에이전트 (`domain:assistant`, 아직 운영 경로에 없음)
+
+모델은 판단만 하고, 실행·권한·멈추기는 `AgentRunner`와 `ToolGate`가 한다. 모델을 믿지 않는다 — 신원
+(`AgentPrincipal`)은 작업 행이나 검증한 토큰으로만 만들고, 도구 입력에 id 칸을 두지 않고 참조(`s1`)만 받는다.
+결과는 내보내기 전에 `EntityVisibility`로 다시 걸러 "앱보다 더 보지 못하게" 한다. 반복과 관문은 일정을 모른다 —
+일정 밖의 일은 `EntityKind`·도구·`AgentDefinition`을 더해 붙인다.
+
 ## AI 가용성 전략
 
 ```text

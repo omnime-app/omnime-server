@@ -11,7 +11,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
@@ -40,8 +38,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
-import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
-import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 
 /**
  * 3단계(3b)에 더한 칸 — 분 단위 이동, 새 제목, 종류 이름, "그거·방금 만든 일정", 회차 범위 — 이 모델의 답에서 어떤 제안이
@@ -534,7 +530,6 @@ class ScheduleInterpretationChangeFieldsTest {
 
     private List<ScheduleProposal> interpret(String answer, boolean acceptsRenames) {
         ScheduleInterpretationService service = new ScheduleInterpretationService(
-                AnsweringReader.of(request -> new AiResponse(answer, "test-model")),
                 proposals,
                 reviewPolicy,
                 creator,
@@ -548,23 +543,20 @@ class ScheduleInterpretationChangeFieldsTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 categoryNames,
-                new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of(),
                 (userId, kind) -> java.util.Optional.empty(),
                 ItineraryCourses.NONE,
                 changeCheck);
-        return service.interpret(
-                        USER_ID,
-                        List.of(new SentMessage("입력", List.of(), NOW)),
-                        List.of(),
-                        null,
-                        null,
-                        null,
-                        false,
-                        acceptsRenames,
-                        EarlierConversation.none(),
-                        List.of())
-                .proposals();
+        return service.proposeReading(
+                USER_ID,
+                null,
+                null,
+                null,
+                false,
+                acceptsRenames,
+                "입력",
+                null,
+                null,
+                new AgentReading(answer, "test-model", "test"));
     }
 
     /** 가짜 조회 위의 실제 판정. 이름이 있으면 임베딩이 필요하므로 이름 그대로 1.0을 주는 가짜를 쓴다. */

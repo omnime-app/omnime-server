@@ -19,8 +19,8 @@ import java.util.stream.Collectors;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
-import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarEntry;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewLookup;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewItem;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewKind;
@@ -46,7 +46,7 @@ import lombok.RequiredArgsConstructor;
  * 어긋나지 않는다. 공휴일은 그 목록에 없으므로 여기에도 없다. {@code domain:interpretation}은 일정을 모르므로 둘을 함께 아는 여기서
  * 옮긴다.
  *
- * <p>달력 목록과 다른 것은 기간의 상한 하나다 — 그쪽은 92일, 보기는 {@value AnswerCalendarView#MAX_RANGE_DAYS}일이다. 상한만 다른
+ * <p>달력 목록과 다른 것은 기간의 상한 하나다 — 그쪽은 92일, 보기는 {@value CalendarViewAnswer#MAX_RANGE_DAYS}일이다. 상한만 다른
  * 인스턴스를 받는다({@link #MAX_RANGE_DAYS}).
  *
  * <ul>
@@ -64,10 +64,10 @@ import lombok.RequiredArgsConstructor;
 public final class ScheduleCalendarViewLookup implements CalendarViewLookup {
 
     /**
-     * 보기가 쓰는 회차 목록의 상한. 찾는 기간은 날짜로 {@value AnswerCalendarView#MAX_RANGE_DAYS}일이지만 유스케이스는 고정 길이(일×24시간)로
+     * 보기가 쓰는 회차 목록의 상한. 찾는 기간은 날짜로 {@value CalendarViewAnswer#MAX_RANGE_DAYS}일이지만 유스케이스는 고정 길이(일×24시간)로
      * 재므로, 서머타임이 끝나 하루가 25시간인 날을 끼면 한 시간 넘친다 — 하루를 더 둔다.
      */
-    public static final int MAX_RANGE_DAYS = AnswerCalendarView.MAX_RANGE_DAYS + 1;
+    public static final int MAX_RANGE_DAYS = CalendarViewAnswer.MAX_RANGE_DAYS + 1;
 
     private final ListScheduleOccurrences occurrences;
     private final ScheduleRepository schedules;

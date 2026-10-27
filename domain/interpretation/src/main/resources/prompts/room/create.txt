@@ -1,1 +1,0 @@
-{{include shared/thread}} Use it only to fill in the dates, names and places the input leaves out. Never add items the input does not name.

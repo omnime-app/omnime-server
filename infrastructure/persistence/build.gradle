@@ -11,6 +11,7 @@ dependencies {
     implementation project(':domain:user')
     implementation project(':domain:schedule')
     implementation project(':domain:interpretation')
+    implementation project(':domain:assistant')
     implementation project(':domain:asset')
     implementation project(':domain:inquiry')
     implementation project(':domain:category')

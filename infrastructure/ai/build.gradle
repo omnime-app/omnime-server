@@ -11,6 +11,7 @@ dependencies {
     implementation "ai.djl.sentencepiece:sentencepiece:${djlVersion}"
 
     implementation project(':domain:interpretation')
+    implementation project(':domain:assistant')
     implementation project(':support:common')
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-validation'

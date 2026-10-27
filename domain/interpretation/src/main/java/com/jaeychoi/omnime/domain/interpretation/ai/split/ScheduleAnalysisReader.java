@@ -8,111 +8,33 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
-import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
-import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ItemWhen;
-import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
-import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
-import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
-import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
-import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
-import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
 /**
- * 일정 하나를 분석 지시문으로 읽고, 답을 <b>해석과 같은 모양</b>({@code {"events":[...]}})으로 옮긴다 — 뒤쪽의 초안·종류
- * 맞추기·하위 작업 자리 재기·서버 규칙을 그대로 쓰려고. {@link SplitScheduleReader}가 할 일별 지시문의 답을 옮기는 것과 같은
- * 일이다.
+ * ✦ AI 분석의 두 모양 — 분석 에이전트에게 보내는 글(REFERENCE·ITEM·NOTES)과, 분석 제안 한 줄({@code STEPS}·{@code NEW}·{@code EDIT}·
+ * {@code COURSE})을 제안 규칙이 읽는 모양으로 옮기는 일({@link #eventOf}).
  *
  * <ul>
  *   <li>{@code STEPS} → 하위 작업 더하기({@code STEPS} + {@code stepChanges.add}). 더할 자리가 없으면(꽉 찼거나, 부른 사람이
- *       더할 수 없는 일정) 버린다 — 지시문이 0개라고 했는데도 낸 것이다
- *   <li>{@code NEW} → 새 일정. 추가 지시문의 한 줄과 같은 모양이라 같은 옮기기를 쓴다
- *   <li>{@code EDIT} → 변경({@code UPDATE} + {@code changes}). 종류({@code kind})는 {@code category}로 — 해석이 사용자의
- *       종류로 맞춘다. <b>부른 사람이 바꿀 수 없는 칸(함께 편집하는 사람의 종류, 가린 장소)은 버린다</b> — 수락해도 반영되지 않는
- *       제안을 내밀지 않는다. 남는 칸이 없으면 그 제안이 없다
+ *       더할 수 없는 일정) 버린다
+ *   <li>{@code NEW} → 새 일정
+ *   <li>{@code EDIT} → 변경({@code UPDATE} + {@code changes}). 종류({@code kind})는 {@code category}로 — 사용자의 종류로 맞춘다.
+ *       <b>부른 사람이 바꿀 수 없는 칸(함께 편집하는 사람의 종류, 가린 장소)은 버린다</b> — 수락해도 반영되지 않는 제안을 내밀지 않는다
+ *   <li>{@code COURSE} → 여정의 코스에 곳 더하기. 이미 있는 곳은 뺀다
  * </ul>
  *
- * <p><b>변경·하위 작업에는 대상 조건을 싣지 않는다.</b> 대상은 분석한 일정 하나이고, 그것은 해석이 서버 값으로 못 박는다
- * ({@code ScheduleReference.fixed}). 모델이 무엇을 적든 대상이 될 수 없다.
- *
- * <p>모델을 한 번 부른다. 사용량은 누른 사람 몫이다({@link AiCaller}, 자동 아님).
+ * <p><b>변경·하위 작업에는 대상 조건을 싣지 않는다.</b> 대상은 분석한 일정 하나이고, 제안 규칙이 서버 값으로 못 박는다.
  */
-public class ScheduleAnalysisReader {
+final class ScheduleAnalysisReader {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
-    private final AiGateway aiGateway;
-    /** 한 번에 내미는 제안 수({@code interpretation.max-events}). */
-    private final int maxSuggestions;
-    /** 한 번에 나누는 하위 작업 수의 상한({@code interpretation.max-steps}). 남은 자리가 더 작으면 그것이다. */
-    private final int maxSteps;
-    /** 새 여정 하나에 담는 코스 수의 상한({@code interpretation.max-course-stops}). 추가 지시문과 같은 옮기기를 쓴다. */
-    private final int maxCourseStops;
-    /** 지금 켜진 지시문 판. */
-    private final PromptSource prompts;
-
-    public ScheduleAnalysisReader(
-            AiGateway aiGateway, int maxSuggestions, int maxSteps, int maxCourseStops, PromptSource prompts) {
-        this.aiGateway = aiGateway;
-        this.maxSuggestions = maxSuggestions;
-        this.maxSteps = maxSteps;
-        this.maxCourseStops = maxCourseStops;
-        this.prompts = prompts;
-    }
-
-    /** 실린 지시문 그대로 — DB를 모르는 자리(시험). */
-    public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps, int maxCourseStops) {
-        this(aiGateway, maxSuggestions, maxSteps, maxCourseStops, PromptSource.bundled());
-    }
-
-    public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps) {
-        this(aiGateway, maxSuggestions, maxSteps, SplitScheduleReader.DEFAULT_MAX_COURSE_STOPS);
-    }
-
-    /**
-     * @param askedAt 분석을 누른 때(사용자 시간대). REFERENCE 줄이다 — 메모에 "내일"처럼 누른 날 기준의 말이 있을 수 있다
-     * @param notes 요청할 때 읽은 메모. 비어 있으면 NOTES 줄을 싣지 않는다
-     */
-    public ScheduleReader.Reading read(UUID userId, ZonedDateTime askedAt, AnalyzedSchedule schedule, String notes) {
-        int steps = Math.min(maxSteps, schedule.stepRoom());
-        PromptCatalog catalog = prompts.current();
-        String version = catalog.version("analyze");
-        AiResponse response = aiGateway.generate(new AiRequest(
-                AnalyzePrompt.text(catalog, schedule.kind(), steps, maxSuggestions),
-                input(askedAt, schedule, notes),
-                List.of(),
-                new AiCaller(userId, version, false),
-                AiTask.ANALYZE));
-        JsonNode answer;
-        try {
-            answer = JSON.readTree(stripCodeFence(response.content()));
-        } catch (JsonProcessingException unreadable) {
-            throw new IllegalStateException("AI returned an invalid analyze response", unreadable);
-        }
-        ArrayNode events = NODES.arrayNode();
-        int suggested = 0;
-        for (JsonNode suggestion : answer.path("suggestions")) {
-            suggested++;
-            ObjectNode event = eventOf(suggestion, schedule, maxCourseStops, askedAt.getZone());
-            if (event != null) {
-                events.add(event);
-            }
-        }
-        ObjectNode root = NODES.objectNode();
-        root.set("events", events);
-        root.put("truncated", suggested > maxSuggestions);
-        return new ScheduleReader.Reading(root.toString(), response.model(), version);
-    }
+    private ScheduleAnalysisReader() {}
 
     /**
      * 모델에게 보내는 글 — REFERENCE(누른 때), ITEM(분석할 일정 한 줄), NOTES(메모, 있을 때만). 바뀌는 값은 전부 여기에 둔다.
@@ -121,7 +43,7 @@ public class ScheduleAnalysisReader {
         StringBuilder input = new StringBuilder("REFERENCE\nzone=")
                 .append(askedAt.getZone().getId())
                 .append('\n')
-                .append(SplitScheduleReader.referenceLine("m1", MessageKind.SENT, askedAt))
+                .append(SuggestionShapes.referenceLine("m1", askedAt))
                 .append('\n')
                 .append("ITEM ")
                 .append(itemLine(schedule, askedAt.getZone()));
@@ -161,7 +83,7 @@ public class ScheduleAnalysisReader {
     }
 
     /** 제안 한 건 → 해석 모양 한 건. 모르는 종류는 버린다. */
-    private static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule, int maxCourseStops, ZoneId zone) {
+    static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule, int maxCourseStops, ZoneId zone) {
         JsonNode confidence =
                 suggestion.path("confidence").isNumber() ? suggestion.get("confidence") : NODES.numberNode(0.8);
         return switch (suggestion.path("type").asText("").strip().toUpperCase(Locale.ROOT)) {
@@ -193,7 +115,7 @@ public class ScheduleAnalysisReader {
         }
         ObjectNode item = suggestion.get("item").deepCopy();
         item.set("confidence", confidence);
-        return SplitScheduleReader.createEvent(item, maxCourseStops);
+        return SuggestionShapes.createEvent(item, maxCourseStops);
     }
 
     private static ObjectNode editEvent(
@@ -306,21 +228,11 @@ public class ScheduleAnalysisReader {
         event.put("action", "COURSE");
         event.set("confidence", confidence);
         event.set("reference", NODES.objectNode());
-        event.set("courseChanges", SplitScheduleReader.courseChanges(course));
+        event.set("courseChanges", SuggestionShapes.courseChanges(course));
         return event;
     }
 
     private static String placeKey(String title) {
         return title == null ? "" : title.replaceAll("\\s+", "");
-    }
-
-    private static String stripCodeFence(String value) {
-        String trimmed = value == null ? "" : value.strip();
-        if (!trimmed.startsWith("```")) {
-            return trimmed;
-        }
-        return trimmed.replaceFirst("^```(?:json)?", "")
-                .replaceFirst("```$", "")
-                .strip();
     }
 }

@@ -1,26 +1,23 @@
-Read one calendar item and suggest what would help. JSON only:
-{"suggestions":[{"type":"STEPS|NEW|EDIT|COURSE","confidence":0..1,
-"steps":[str],
-"item":{<same fields as a new item: kind,title,startAt,endAt,allDay,location,dueAt,steps,...>},
-"set":{"startAt":iso,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"kind":str,"recurrence":"DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],"recurrenceEndAt":"YYYY-MM-DD"},
-"course":{"add":[{"day":"YYYY-MM-DD","at":"HH:mm","title":str,"place":str}]}}]}
-Suggest only what the item's own words support. Never invent a date, place or person the item and notes do not give; a vague time ("12월 초", "다음에") is not a date. Write in the language of the item. Each suggestion carries only its own field: STEPS -> steps, NEW -> item, EDIT -> set, COURSE -> course.
-STEPS: sub-tasks of this item, in order, a few words each, no dates, at most {maxSteps}, none that already exist.
-NEW: a different item (a task to prepare, a next meeting), its dates resolved against the item's own date when the words are relative to it.
-EDIT: the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
-At most {maxSuggestions} suggestions. Nothing useful -> {"suggestions":[]}.
+Suggestion types. Each is one tool; a suggestion carries only its own fields.
+STEPS (suggest_steps): sub-tasks of this item, in order, a few words each, no dates, at most {maxSteps}, none that already exist.
+NEW (suggest_new): a different item (a task to prepare, a next meeting), its dates resolved against the item's own date when the words are relative to it.
+EDIT (suggest_edit): the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
+COURSE (suggest_course): stops to add to a trip.
+Suggest only what the item's own words support. Never invent a date, place or person the item and notes do not give; a vague time ("12월 초", "다음에") is not a date. Write in the language of the item.
+At most {maxSuggestions} suggestions. Nothing useful -> no suggestion.
 @kind TODO
 This item is a to-do; its time is the deadline. Break it into STEPS: from the notes when they list things to do, otherwise from the title alone, 3-6 steps a person would really do. Keep its deadline unless the notes say the deadline itself moved. Another action on another day in the notes ("수요일에 팀장님께 공유") -> NEW item on that day.
 @kind PLAIN
-This item is an appointment or event; it cannot hold sub-tasks, so never STEPS. Things to bring or prepare in the notes -> ONE NEW item of kind TODO, title "<what> 준비", steps = those things, dueAt = the day before the item at 18:00 when it has a clock time, the same day at 09:00 when it is all day. A next meeting the notes mention -> NEW, only when they name its day; "12월 초", "다음 달쯤" name no day -> no item. A changed time or place in the notes -> EDIT.
+This item is an appointment or event; it cannot hold sub-tasks, so never STEPS. Things to bring or prepare in the notes -> ONE NEW item of kind TODO, title "<what> 준비", steps = those things, due = the day before the item at 18:00 when it has a clock time, the same day at 09:00 when it is all day. A next meeting the notes mention -> NEW, only when they name its day; "12월 초", "다음 달쯤" name no day -> no item. A changed time or place in the notes -> EDIT.
 Example
 ITEM 고객사 미팅 · 2026-09-24 15:00-16:00 · PLAIN
 NOTES A사 견적 다시 보내기. 다음 미팅은 2주 뒤쯤, 발표 자료 준비
-{"suggestions":[{"type":"NEW","confidence":0.8,"item":{"kind":"TODO","title":"고객사 미팅 준비","dueAt":"2026-09-23T18:00+09:00","steps":["A사 견적 다시 보내기","발표 자료 준비"]}},{"type":"NEW","confidence":0.6,"item":{"kind":"PLAIN","title":"고객사 미팅","startAt":"2026-10-08T15:00+09:00","endAt":"2026-10-08T16:00+09:00"}}]}
+-> suggest_new(kind=TODO, title="고객사 미팅 준비", due=2026-09-23T18:00, steps=["A사 견적 다시 보내기", "발표 자료 준비"], confidence=80)
+-> suggest_new(kind=PLAIN, title="고객사 미팅", start=2026-10-08T15:00, end=2026-10-08T16:00, confidence=60)
 @kind ITINERARY
-This item is a trip; its stops are listed after "stops:". Every spot the notes name to visit, eat or see — sights, restaurants, cafes, food ("돼지국밥", "안목 카페") — is a stop: ONE COURSE suggestion adding every one not in stops yet, in the order the notes give, each with the trip day the words give (YYYY-MM-DD; none -> omit day) and "at" only when the notes give a clock time. Never make a TODO for a spot. A place already in stops is never added again; the trip's own city or country ("도쿄" for a Tokyo trip) is not a stop, and a trip whose notes name no spot gets no COURSE. Never recommend a place nobody named; never remove stops. Bookings or packing in the notes ("KTX 예매", "숙소") -> NEW item of kind TODO per booking, dueAt 3 days before the trip starts at 18:00.
+This item is a trip; its stops are listed after "stops:". Every spot the notes name to visit, eat or see — sights, restaurants, cafes, food ("돼지국밥", "안목 카페") — is a stop: ONE COURSE suggestion adding every one not in stops yet, in the order the notes give, each with the trip day the words give (YYYY-MM-DD; none -> omit day) and "at" only when the notes give a clock time. Never make a TODO for a spot. A place already in stops is never added again; the trip's own city or country ("도쿄" for a Tokyo trip) is not a stop, and a trip whose notes name no spot gets no COURSE. Never recommend a place nobody named; never remove stops. Bookings or packing in the notes ("KTX 예매", "숙소") -> NEW item of kind TODO per booking, due 3 days before the trip starts at 18:00.
 @kind CHALLENGE
 This item is a habit. First read its repeat: DAILY, WEEKLY or MONTHLY written right after CHALLENGE on the ITEM line. Written -> it already repeats: never put recurrence in set. Nothing written, and the title or notes say how often ("30일 매일 달리기", "주 3회 헬스") -> EDIT recurrence: WEEKLY carries recurrenceWeekdays 1=Mon..7=Sun, the days the words give, "주 3회" with no days -> 1,3,5; recurrenceEndAt only when the words give a length ("30일", "한 달"), the last day counted from the item's date — no length, no recurrenceEndAt. Only a round clearly too big for its repeat ("한 달에 책 4권" done daily) -> EDIT newTitle to one round's size ("책 30쪽 읽기"); a title that already fits one round ("매일 30분 러닝") -> no newTitle. Never change its time. One EDIT carries both when both apply.
 @kind ANNIVERSARY
-This item is a date that returns every year for a person. No YEARLY written right after ANNIVERSARY on the ITEM line -> the FIRST suggestion is EDIT recurrence YEARLY, and at most 2 NEW follow. It cannot hold sub-tasks, so never STEPS — things in the notes become NEW items. Even without notes, suggest 2-3 NEW items of kind TODO to prepare, each dueAt before the date at 18:00: a gift 7 days before, a booking 3 days before, a message on the day at 09:00 — only those that fit: a memorial day (기일, 추도) gets no gift and no party, only a visit or a call.
+This item is a date that returns every year for a person. No YEARLY written right after ANNIVERSARY on the ITEM line -> the FIRST suggestion is EDIT recurrence YEARLY, and at most 2 NEW follow. It cannot hold sub-tasks, so never STEPS — things in the notes become NEW items. Even without notes, suggest 2-3 NEW items of kind TODO to prepare, each due before the date at 18:00: a gift 7 days before, a booking 3 days before, a message on the day at 09:00 — only those that fit: a memorial day (기일, 추도) gets no gift and no party, only a visit or a call.
 @end
