@@ -46,7 +46,7 @@ import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter
  * 그 판단이 어긋난다. 원시형이면 판단이 id 기준 그대로 남는다.
  *
  * <p><b>지운 일정({@code deleted_at})은 이 엔티티로 보이지 않는다</b>({@link SQLRestriction}) — 엔티티 읽기와 JPQL이 모두 거른다.
- * 지움 칸은 매핑하지 않는다: 쓰는 일은 {@link ScheduleDeletionSql}만 한다. 손으로 쓴 SQL은 스스로 거른다(시험
+ * 지움 칸은 {@code deleted_at}만 읽기 전용으로 매핑한다: 쓰는 일은 {@link ScheduleDeletionSql}만 한다. 손으로 쓴 SQL은 스스로 거른다(시험
  * {@code ScheduleSqlFiltersDeletedTest}가 지킨다).
  */
 @Entity
@@ -177,6 +177,13 @@ class ScheduleEntity {
      */
     @Column(name = "team_hidden_at", insertable = false, updatable = false)
     private OffsetDateTime teamHiddenAt;
+
+    /**
+     * 지운 때. <b>읽기만 한다</b> — 쓰는 일은 {@link ScheduleDeletionSql}만 한다. 엔티티 읽기는 {@code @SQLRestriction}이 이미 거르고,
+     * 이 칸은 벌크 JPQL(버전 올리기)이 지운 행을 건드리지 않게 조건에 적으려고 둔다.
+     */
+    @Column(name = "deleted_at", insertable = false, updatable = false)
+    private OffsetDateTime deletedAt;
 
     @Version
     @Column(nullable = false)

@@ -7,6 +7,10 @@
 --   deleted_at   지운 때. 비어 있으면 살아 있는 일정
 --   deleted_by   지운 사람. 서버가 지웠으면(동기화) 비어 있다
 --   deleted_via  어떻게 — APP(앱의 삭제) · PROPOSAL(제안 반영) · SYNC(캘린더 동기화) · TEAM(모임을 나가며 넘길 사람이 없음)
+--
+-- 롤백: 이 칸을 모르는 옛 코드로 되돌리면 지운 일정이 전부 되살아나 보인다(옛 코드는 deleted_at을 거르지 않는다). 옛 코드를 띄우기
+-- 전에 지운 행을 먼저 진짜로 지운다 — DELETE FROM schedules WHERE deleted_at IS NOT NULL (딸린 표는 CASCADE로 함께 지워진다). 손으로
+-- 하는 단계이고 자동으로 하지 않는다.
 ALTER TABLE schedules
     ADD COLUMN deleted_at TIMESTAMPTZ,
     ADD COLUMN deleted_by UUID,

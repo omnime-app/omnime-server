@@ -399,7 +399,7 @@ interface ScheduleJpaRepository
     @Query(
             """
             UPDATE ScheduleEntity s SET s.version = s.version + 1, s.updatedAt = CURRENT_TIMESTAMP
-            WHERE s.id = :id AND s.userId = :userId AND s.version = :version
+            WHERE s.id = :id AND s.userId = :userId AND s.version = :version AND s.deletedAt IS NULL
             """)
     int bumpVersion(@Param("id") UUID id, @Param("userId") UUID userId, @Param("version") long version);
 

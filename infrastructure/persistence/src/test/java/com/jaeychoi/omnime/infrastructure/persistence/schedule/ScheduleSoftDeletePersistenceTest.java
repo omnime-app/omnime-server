@@ -115,6 +115,10 @@ class ScheduleSoftDeletePersistenceTest {
                         dentist.id()))
                 .as("이미 지운 일정을 다시 지우면 먼저 적힌 표식이 남는다")
                 .isEqualTo("APP:true");
+        long version = jdbc.queryForObject("SELECT version FROM schedules WHERE id = ?", Long.class, dentist.id());
+        assertThat(scheduleJpaRepository.bumpVersion(dentist.id(), owner, version))
+                .as("벌크 버전 올리기(회차 예외 쓰기)도 지운 일정을 건드리지 않는다")
+                .isZero();
     }
 
     @Test
