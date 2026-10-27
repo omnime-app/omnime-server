@@ -108,8 +108,9 @@ plans:
     share-roles: ${PLAN_PLUS_SHARE_ROLES:VIEWER,EDITOR,CHECKER}
     share-hide-fields: ${PLAN_PLUS_SHARE_HIDE_FIELDS:true}
     share-until-revoked: ${PLAN_PLUS_SHARE_UNTIL_REVOKED:true}
-    # 모임 한도는 결제를 낼 때 정한다. 그때까지는 무료와 같다.
-    max-teams: ${PLAN_PLUS_MAX_TEAMS:5}
+    # 모임 수는 제한 없음(2026-10-28 사용자) — 2147483647(PlanLimits.UNLIMITED)이 그 표시다. 0·-1로 적지 않는다: 세는 쪽
+    # (서버 count >= max, 앱 used >= maxTeams)이 그대로라 0이면 처음부터 한도에 닿는다. 모임당 멤버 수는 아직 정하지 않아 무료와 같다.
+    max-teams: ${PLAN_PLUS_MAX_TEAMS:2147483647}
     max-members-per-team: ${PLAN_PLUS_MAX_MEMBERS_PER_TEAM:10}
     # 6,900원에서 부가세(10%)와 애플 수수료(소규모 사업자 15%)를 뺀 5,332원의 13%. 보통 사용(300회)은 약 390원이라 메신저에
     # 약 300원이 남는다.
