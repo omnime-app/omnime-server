@@ -18963,6 +18963,9 @@
               "format" : "int32"
             }
           },
+          "settings" : {
+            "$ref" : "#/components/schemas/ProposedSettingsResponse"
+          },
           "startAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -18979,6 +18982,61 @@
           }
         },
         "required" : [ "courseStops", "kind", "recurrence", "recurrenceWeekdays" ]
+      },
+      "ProposedSettingsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "anniversarySinceYear" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "clearCategory" : {
+            "type" : "boolean"
+          },
+          "clearRecurrenceEndAt" : {
+            "type" : "boolean"
+          },
+          "color" : {
+            "type" : "string"
+          },
+          "drops" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "milestoneDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "notesAppend" : {
+            "type" : "string"
+          },
+          "notesReplace" : {
+            "type" : "string"
+          },
+          "participantsCanEdit" : {
+            "type" : "boolean"
+          },
+          "reminderMinutesBeforeList" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "teamCategoryType" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+          },
+          "timezone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "drops" ]
       },
       "PurchaseResponse" : {
         "type" : "object",

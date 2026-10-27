@@ -90,6 +90,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
 import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
@@ -592,6 +593,7 @@ import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
 import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
 import com.jaeychoi.omnime.domain.team.view.ListTeamsBlockingWithdrawal;
+import com.jaeychoi.omnime.domain.team.view.TeamDetail;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeStore;
@@ -1481,6 +1483,9 @@ public class DomainConfig {
             TeamScheduleChanges teamScheduleChanges,
             RecordScheduleEdit recordScheduleEdit,
             AnswerTeamInvite answerTeamInvite,
+            ScheduleNotes scheduleNotes,
+            ChangeTeamScheduleType changeTeamScheduleType,
+            ChangeParticipantsCanEdit changeParticipantsCanEdit,
             PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -1507,7 +1512,9 @@ public class DomainConfig {
                 teamScheduleChanges,
                 recordScheduleEdit,
                 // AI 대화의 참여 답 — 모임 화면의 참여·불참과 같은 길.
-                answerTeamInvite);
+                answerTeamInvite,
+                // 설정 중 일정 수정 밖의 길 — 메모 한도, 모임 일정의 성격·참여자 편집(앱과 같은 유스케이스).
+                new ProposalSettingWriter(scheduleNotes, changeTeamScheduleType, changeParticipantsCanEdit));
     }
 
     /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
@@ -4317,6 +4324,17 @@ public class DomainConfig {
         return new RegistryAgentPrompts(promptRegistry, interpretationTimezones, Clock.systemUTC());
     }
 
+    /** AI 변경 카드가 성격을 바꿀 때 사라지는 것 — 종류 바꾸기 확인 창과 같은 규칙. */
+    @Bean
+    ScheduleKindChanges scheduleKindChanges(
+            RecommendCategory recommendCategory,
+            ScheduleCategoryRepository scheduleCategories,
+            ScheduleSteps steps,
+            CourseStops courseStops) {
+        return new ScheduleKindChanges(
+                new ProposalCategoryNames(recommendCategory), scheduleCategories, steps, courseStops::count);
+    }
+
     @Bean
     ProposalDesk agentProposalDesk(
             ScheduleInterpretationService scheduleInterpretationService,
@@ -4340,6 +4358,17 @@ public class DomainConfig {
             List<ActionHandler> actionHandlers,
             @Value("${ai.action.ttl}") Duration actionTtl) {
         return new PendingActions(pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl);
+    }
+
+    /** 이름으로 사람을 고르는 모임 카드의 막이 — 말에 모임이 없고 그 사람이 내가 이끄는 모임 둘 이상에 있으면 묻게 한다. */
+    @Bean
+    SeveralGroups agentSeveralGroups(ListMyTeams listMyTeams, ConversationRefs conversationRefs) {
+        return new SeveralGroups(
+                userId -> listMyTeams.list(userId).teams().stream()
+                        .filter(TeamDetail::isOwner)
+                        .map(TeamDetail::team)
+                        .toList(),
+                conversationRefs);
     }
 
     @Bean
@@ -4376,9 +4405,16 @@ public class DomainConfig {
             AcceptJoinRequest acceptJoinRequest,
             DeclineJoinRequest declineJoinRequest,
             ScheduleMembers scheduleMembers,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            SeveralGroups agentSeveralGroups) {
         return new ProposeJoinDecisionTool(
-                agentTeamDesk, listJoinRequests, acceptJoinRequest, declineJoinRequest, scheduleMembers, objectMapper);
+                agentTeamDesk,
+                listJoinRequests,
+                acceptJoinRequest,
+                declineJoinRequest,
+                scheduleMembers,
+                objectMapper,
+                agentSeveralGroups);
     }
 
     @Bean
@@ -4386,8 +4422,10 @@ public class DomainConfig {
             TeamDesk agentTeamDesk,
             AskedTeamMembers askedTeamMembers,
             KickTeamMember kickTeamMember,
-            ObjectMapper objectMapper) {
-        return new ProposeRemoveMemberTool(agentTeamDesk, askedTeamMembers, kickTeamMember, objectMapper);
+            ObjectMapper objectMapper,
+            SeveralGroups agentSeveralGroups) {
+        return new ProposeRemoveMemberTool(
+                agentTeamDesk, askedTeamMembers, kickTeamMember, objectMapper, agentSeveralGroups);
     }
 
     @Bean
@@ -4603,8 +4641,10 @@ public class DomainConfig {
             TeamDesk agentTeamDesk,
             AskedTeamMembers askedTeamMembers,
             TransferTeamOwnership transferTeamOwnership,
-            ObjectMapper objectMapper) {
-        return new ProposeTransferOwnerTool(agentTeamDesk, askedTeamMembers, transferTeamOwnership, objectMapper);
+            ObjectMapper objectMapper,
+            SeveralGroups agentSeveralGroups) {
+        return new ProposeTransferOwnerTool(
+                agentTeamDesk, askedTeamMembers, transferTeamOwnership, objectMapper, agentSeveralGroups);
     }
 
     @Bean
@@ -4626,6 +4666,7 @@ public class DomainConfig {
 
     @Bean
     ToolGate agentToolGate(
+            ScheduleKindChanges scheduleKindChanges,
             ListScheduleOccurrences listScheduleOccurrences,
             SearchSchedules searchSchedules,
             ViewSchedule viewSchedule,
@@ -4680,7 +4721,8 @@ public class DomainConfig {
                 new ListTeamMembersTool(askedTeamMembers),
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
                 new ProposeCreateTool(agentProposalDesk, objectMapper, maxCourseStops),
-                new ProposeChangeTool(agentProposalDesk, objectMapper),
+                new ProposeChangeTool(
+                        agentProposalDesk, objectMapper, viewSchedule, scheduleMembers, scheduleKindChanges),
                 new ProposeCancelTool(agentProposalDesk, objectMapper),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper),

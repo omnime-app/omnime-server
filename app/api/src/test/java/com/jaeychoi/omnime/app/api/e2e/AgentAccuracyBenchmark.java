@@ -705,6 +705,200 @@ class AgentAccuracyBenchmark {
             }
             return null;
         }));
+        // 설정 바꾸기(2026-10-28 기획 "말로 일정 설정 바꾸기") — 칸마다 두 문항.
+        cases.add(new Case("settings-reminders", "schedule", w -> {
+            String dentist = w.schedule("치과 정기 검진", today.plusDays(4), 14, null);
+            JsonNode made = w.proposalsOf(w.chat("치과 하루 전이랑 1시간 전에 알려줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, dentist)
+                            && settingsOf(p)
+                                    .path("reminderMinutesBeforeList")
+                                    .toString()
+                                    .equals("[60,1440]"));
+        }));
+        cases.add(new Case("settings-reminders-off", "schedule", w -> {
+            String meeting = w.schedule("고객사 미팅", today.plusDays(3), 15, null);
+            JsonNode made = w.proposalsOf(w.chat("고객사 미팅 알림 꺼 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, meeting)
+                            && settingsOf(p)
+                                    .path("reminderMinutesBeforeList")
+                                    .toString()
+                                    .equals("[]"));
+        }));
+        cases.add(new Case("settings-notes-append", "schedule", w -> {
+            String dentist = w.schedule("치과 정기 검진", today.plusDays(4), 14, null);
+            JsonNode made = w.proposalsOf(w.chat("치과 일정에 ‘보험증 챙기기’ 적어 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, dentist)
+                            && settingsOf(p).path("notesAppend").asText().contains("보험증"));
+        }));
+        cases.add(new Case("settings-notes-replace", "schedule", w -> {
+            String meeting = w.scheduleWithNotes("고객사 미팅", today.plusDays(3), 15, null, "견적서 출력", null);
+            JsonNode made = w.proposalsOf(w.chat("고객사 미팅 메모를 ‘노트북 챙기기’로 바꿔 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, meeting)
+                            && settingsOf(p).path("notesReplace").asText().contains("노트북"));
+        }));
+        cases.add(new Case("settings-color", "schedule", w -> {
+            String gym = w.schedule("헬스", today.plusDays(2), 19, null);
+            JsonNode made = w.proposalsOf(w.chat("헬스 일정 빨간색으로 해 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, gym) && settingsOf(p).path("color").asText().equals("#E64545"));
+        }));
+        cases.add(new Case("settings-color-green", "schedule", w -> {
+            String walk = w.schedule("산책", today.plusDays(1), 8, null);
+            JsonNode made = w.proposalsOf(w.chat("산책은 초록색으로 바꿔"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, walk)
+                            && settingsOf(p).path("color").asText().equals("#21B273"));
+        }));
+        cases.add(new Case("settings-kind-todo", "schedule", w -> {
+            String report = w.schedule("보고서 정리", today.plusDays(5), null, null);
+            JsonNode made = w.proposalsOf(w.chat("보고서 정리 할 일로 바꿔 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, report)
+                            && !p.path("proposedSchedule")
+                                    .path("newCategoryId")
+                                    .asText("")
+                                    .isEmpty());
+        }));
+        cases.add(new Case("settings-kind-drops-steps", "schedule", w -> {
+            String move = w.schedule("이사 준비", today.plusDays(10), null, "TODO");
+            w.send(HttpMethod.PUT, "/v1/schedules/" + move + "/steps", "{\"titles\":[\"박스 사기\"]}");
+            JsonNode made = w.proposalsOf(w.chat("이사 준비 그냥 일반 일정으로 바꿔"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, move)
+                            && settingsOf(p).path("drops").toString().contains("STEPS"));
+        }));
+        cases.add(new Case("settings-clear-category", "schedule", w -> {
+            String report = w.schedule("보고서 마감", today.plusDays(5), null, "TODO");
+            JsonNode made = w.proposalsOf(w.chat("보고서 마감 카테고리 빼 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, report)
+                            && settingsOf(p).path("clearCategory").asBoolean());
+        }));
+        cases.add(new Case("settings-clear-category-none", "schedule", w -> {
+            String gym = w.schedule("요가", today.plusDays(2), 7, "CHALLENGE");
+            JsonNode made = w.proposalsOf(w.chat("요가는 카테고리 없이 둬"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, gym) && settingsOf(p).path("clearCategory").asBoolean());
+        }));
+        cases.add(new Case("settings-repeat-forever", "schedule", w -> {
+            String meeting = w.weekly("주간 회의", today.minusDays(7), 10);
+            JsonNode made = w.proposalsOf(w.chat("주간 회의 끝나는 날 없이 계속 반복해 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, meeting)
+                            && settingsOf(p).path("clearRecurrenceEndAt").asBoolean());
+        }));
+        cases.add(new Case("settings-repeat-forever-2", "schedule", w -> {
+            String lesson = w.weekly("기타 레슨", today.minusDays(7), 20);
+            JsonNode made = w.proposalsOf(w.chat("기타 레슨 종료일 지워 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, lesson)
+                            && settingsOf(p).path("clearRecurrenceEndAt").asBoolean());
+        }));
+        cases.add(new Case("settings-timezone", "schedule", w -> {
+            String call = w.schedule("본사 화상 회의", today.plusDays(6), 9, null);
+            JsonNode made = w.proposalsOf(w.chat("본사 화상 회의 뉴욕 시간으로 바꿔 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, call)
+                            && settingsOf(p).path("timezone").asText().equals("America/New_York"));
+        }));
+        cases.add(new Case("settings-timezone-london", "schedule", w -> {
+            String call = w.schedule("런던 지사 미팅", today.plusDays(6), 18, null);
+            JsonNode made = w.proposalsOf(w.chat("런던 지사 미팅은 런던 시간대로 해 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, call)
+                            && settingsOf(p).path("timezone").asText().equals("Europe/London"));
+        }));
+        cases.add(new Case("settings-since-year", "schedule", w -> {
+            String day = w.schedule("결혼기념일", today.plusDays(40), null, "ANNIVERSARY");
+            JsonNode made = w.proposalsOf(w.chat("결혼기념일은 2019년부터 센 거야"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, day)
+                            && settingsOf(p).path("anniversarySinceYear").asInt() == 2019);
+        }));
+        cases.add(new Case("settings-since-year-2", "schedule", w -> {
+            String day = w.schedule("엄마 생신", today.plusDays(50), null, "ANNIVERSARY");
+            JsonNode made = w.proposalsOf(w.chat("엄마 생신 1965년생이셔, 첫 해 넣어 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, day)
+                            && settingsOf(p).path("anniversarySinceYear").asInt() == 1965);
+        }));
+        cases.add(new Case("settings-editable", "team", w -> {
+            w.team("러닝크루");
+            String run = w.teamSchedule("토요일 러닝", upcoming(DayOfWeek.SATURDAY), 7);
+            JsonNode made = w.proposalsOf(w.chat("토요일 러닝 다른 사람도 고칠 수 있게 해 줘"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, run)
+                            && settingsOf(p).path("participantsCanEdit").asBoolean());
+        }));
+        cases.add(new Case("settings-editable-off", "team", w -> {
+            w.team("러닝크루");
+            String run = w.teamSchedule("일요일 등산", upcoming(DayOfWeek.SUNDAY), 8);
+            JsonNode made = w.proposalsOf(w.chat("일요일 등산은 나만 고칠 수 있게 해"));
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, run)
+                            && settingsOf(p).has("participantsCanEdit")
+                            && !settingsOf(p).path("participantsCanEdit").asBoolean());
+        }));
+        // 여러 모임에 있는 멤버 — 말에 모임이 없으면 카드 없이 어느 모임인지 묻는다.
+        cases.add(new Case("member-in-several-groups", "team", w -> {
+            w.team("러닝크루");
+            w.alsoTeam("산악회", "지수");
+            String job = w.chat("지수 내보내 줘");
+            String answer = w.answerOf(job);
+            return w.action("remove_member") == null && answer.contains("러닝크루") && answer.contains("산악회")
+                    ? null
+                    : "made a card or did not ask which group: " + clip(answer);
+        }));
+        cases.add(new Case("member-in-several-groups-named", "team", w -> {
+            w.team("러닝크루");
+            w.alsoTeam("산악회", "지수");
+            w.chat("산악회에서 지수 내보내 줘");
+            JsonNode card = w.action("remove_member");
+            return card != null
+                            && card.path("details").path("teamName").asText().equals("산악회")
+                    ? null
+                    : "no remove_member card for 산악회";
+        }));
         return cases;
     }
 
@@ -726,6 +920,10 @@ class AgentAccuracyBenchmark {
         proposals.forEach(p -> seen.add(p.path("type").asText() + "@"
                 + p.path("proposedSchedule").path("startAt").asText("")));
         return "no fitting " + type + " among " + seen;
+    }
+
+    private static JsonNode settingsOf(JsonNode proposal) {
+        return proposal.path("proposedSchedule").path("settings");
     }
 
     private static boolean startsOn(JsonNode proposal, LocalDate day, int hour) {
@@ -828,6 +1026,7 @@ class AgentAccuracyBenchmark {
         UUID team;
         UUID connection;
         final Map<String, UUID> members = new LinkedHashMap<>();
+        final List<UUID> extraTeams = new ArrayList<>();
 
         World() {
             seedDefaultCategories.seed(user);
@@ -953,6 +1152,36 @@ class AgentAccuracyBenchmark {
                         team,
                         member);
             }
+        }
+
+        /** 이 사람이 모임장인 다른 모임 하나 — 이미 있는 멤버({@code nickname})도 든다. 지울 때 함께 지운다. */
+        void alsoTeam(String name, String nickname) {
+            UUID other = UUID.fromString(idOf(
+                    ID, send(HttpMethod.POST, "/v1/teams", "{\"name\":" + quote(name) + ",\"color\":\"#21B273\"}")));
+            extraTeams.add(other);
+            jdbc.update(
+                    "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
+                    other,
+                    members.get(nickname));
+        }
+
+        /** 이 사람이 만든 모임 일정(모두에게). */
+        String teamSchedule(String title, LocalDate day, int hour) {
+            ObjectNode body = json.createObjectNode()
+                    .put("title", title)
+                    .put("timezone", "Asia/Seoul")
+                    .put(
+                            "startAt",
+                            day.atTime(hour, 0).atZone(SEOUL).toOffsetDateTime().toString())
+                    .put(
+                            "endAt",
+                            day.atTime(hour + 1, 0)
+                                    .atZone(SEOUL)
+                                    .toOffsetDateTime()
+                                    .toString())
+                    .put("allDay", false)
+                    .put("categoryType", "PLAIN");
+            return idOf(ID, send(HttpMethod.POST, "/v1/teams/" + team + "/schedules", body.toString()));
         }
 
         /** 모임과 그 모임에 붙은 메신저 연동 하나(방 C1). */
@@ -1085,6 +1314,7 @@ class AgentAccuracyBenchmark {
             if (team != null) {
                 jdbc.update("DELETE FROM teams WHERE id = ?", team);
             }
+            extraTeams.forEach(other -> jdbc.update("DELETE FROM teams WHERE id = ?", other));
             members.values().forEach(member -> jdbc.update("DELETE FROM users WHERE id = ?", member));
             jdbc.update("DELETE FROM users WHERE id = ?", user);
         }

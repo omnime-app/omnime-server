@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -194,7 +195,9 @@ record InterpretedSchedule(
                 edit.newTitle(),
                 // 종류는 이름으로 온다. 사용자 목록에서 맞추는 일은 해석이 한다 — 맞추기 전에는 "못 찾은 이름"으로
                 // 들고 있다가, 맞추면 id로 옮긴다(ScheduleDraft#withCategory).
-                edit.category());
+                edit.category(),
+                DraftCourse.none(),
+                edit.settings());
     }
 
     private static final InterpretedNewSchedule EMPTY_SCHEDULE = new InterpretedNewSchedule(

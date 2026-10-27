@@ -330,6 +330,11 @@ class ScheduleProposalEntity {
     @Column(name = "asked_team_settings_enc")
     private SealedText askedTeamSettings;
 
+    /** 변경이 함께 바꾸는 설정 — 알림·메모·색·시간대·기념일·모임 칸과 사라지는 것({@link StoredDraftSettings}). */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "proposed_settings_enc")
+    private SealedText proposedSettings;
+
     /** 참여 답 카드가 읽은 답(JOIN·DECLINE). 그 밖의 종류와 확신하지 못한 답에는 비어 있다. */
     @Column(name = "proposed_answer")
     private String proposedAnswer;
@@ -394,6 +399,8 @@ class ScheduleProposalEntity {
                 ? null
                 : SealedText.of(toJson(StoredCourseStop.of(draft.course().stops())));
         this.proposedCourseTruncated = draft.course().truncated();
+        String settings = StoredDraftSettings.write(draft.settings());
+        this.proposedSettings = settings == null ? null : SealedText.of(settings);
         String edits = StoredCourseEdits.edits(proposal.courseEdits());
         this.courseEdits = edits == null ? null : SealedText.of(edits);
         String before = StoredCourseEdits.before(proposal.courseEdits());
@@ -401,9 +408,10 @@ class ScheduleProposalEntity {
         boolean asked = proposal.team().asked();
         this.teamId = asked ? null : proposal.team().teamId();
         this.askedTeamId = asked ? proposal.team().teamId() : null;
-        String settings = asked ? StoredAskedTeamSettings.write(proposal.team().settings()) : null;
+        String teamSettings =
+                asked ? StoredAskedTeamSettings.write(proposal.team().settings()) : null;
         this.proposedAnswer = proposal.inviteAnswer();
-        this.askedTeamSettings = settings == null ? null : SealedText.of(settings);
+        this.askedTeamSettings = teamSettings == null ? null : SealedText.of(teamSettings);
         this.sourceProviderKey = proposal.team().providerKey();
         this.sourceRoomId = proposal.team().roomId();
         this.sourceRoomName = proposal.team().roomName();
@@ -487,7 +495,8 @@ class ScheduleProposalEntity {
                         SealedText.textOf(proposedNewTitleEnc),
                         SealedText.textOf(proposedCategoryMissEnc),
                         new DraftCourse(
-                                StoredCourseStop.read(SealedText.textOf(proposedCourse)), proposedCourseTruncated)),
+                                StoredCourseStop.read(SealedText.textOf(proposedCourse)), proposedCourseTruncated),
+                        StoredDraftSettings.read(SealedText.textOf(proposedSettings))),
                 splitSteps(SealedText.textOf(proposedSteps)),
                 new InterpretationTrace(promptVersion, model, SealedText.textOf(resultEnc)),
                 readStepEdits(SealedText.textOf(stepEdits)),

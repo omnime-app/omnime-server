@@ -12,6 +12,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
@@ -99,6 +100,49 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
 
     /** AI 대화의 참여 답 — 모임 화면의 참여·불참과 같은 길. 참여 답을 모르는 조립(시험)에는 없다. */
     private final AnswerTeamInvite answerTeamInvite;
+
+    /** 설정 중 일정 수정 밖의 것 — 메모 한도와 모임 일정의 성격·참여자 편집. 모르는 조립(시험)은 {@link ProposalSettingWriter#NONE}. */
+    private final ProposalSettingWriter settingWriter;
+
+    /** 설정의 다른 길을 모르는 조립. */
+    ProposalScheduleMutator(
+            GetSchedule getSchedule,
+            UpdateSchedule updateSchedule,
+            DeleteSchedule deleteSchedule,
+            ListScheduleSteps listScheduleSteps,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ReviseOccurrence reviseOccurrence,
+            CancelOccurrence cancelOccurrence,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ResolveScheduleAccess access,
+            UpdateSharedSchedule updateShared,
+            EditSharedSchedule sharedEdits,
+            ProposalCourseEditor courseEditor,
+            TeamScheduleChanges teamChanges,
+            RecordScheduleEdit edits,
+            AnswerTeamInvite answerTeamInvite) {
+        this(
+                getSchedule,
+                updateSchedule,
+                deleteSchedule,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                reviseOccurrence,
+                cancelOccurrence,
+                timezones,
+                clock,
+                access,
+                updateShared,
+                sharedEdits,
+                courseEditor,
+                teamChanges,
+                edits,
+                answerTeamInvite,
+                ProposalSettingWriter.NONE);
+    }
 
     /** 수정 기록을 모르는 조립. */
     ProposalScheduleMutator(
@@ -251,25 +295,39 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         try {
             Writer writer = writerOf(proposal, targetId);
             Schedule current = getSchedule.byIdForUser(writer.ownerId(), targetId);
-            // 날짜·시각·끝·종일은 미리 보기와 같은 계산이다(ProposalScheduleChange, ScheduleDraft#timesAfter).
-            ScheduleUpdate update = new ProposalScheduleChange(current, proposal.proposedSchedule())
-                    .seriesUpdate(timezones.timezoneOf(writer.ownerId()));
-            if (!writer.owner()) {
-                // 앱의 수정과 같은 길 — 종류(그 사람의 분류)와 가린 칸은 빼고 소유자의 일정에 적고, 마지막 수정을 남긴다.
-                return updateShared.update(proposal.userId(), targetId, update).id();
+            ScheduleDraft draft = proposal.proposedSchedule();
+            if (draft.writesSchedule()) {
+                // 날짜·시각·끝·종일은 미리 보기와 같은 계산이다(ProposalScheduleChange, ScheduleDraft#timesAfter).
+                ScheduleUpdate update =
+                        new ProposalScheduleChange(current, draft).seriesUpdate(timezones.timezoneOf(writer.ownerId()));
+                writeSeries(proposal, targetId, writer, current, update);
             }
-            Schedule after = edits.around(
-                    proposal.userId(),
-                    targetId,
-                    writer.ownerId(),
-                    () -> updateSchedule.update(
-                            proposal.userId(), targetId, writer.team() ? update.forTeamSchedule() : update));
-            if (writer.team()) {
-                teamChanges.seriesChanged(proposal.userId(), current, after);
-            }
-            return after.id();
+            settingWriter.writeTeamSettings(proposal.userId(), targetId, draft.settings());
+            return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
+        }
+    }
+
+    /**
+     * 계열에 적는다. 함께 편집하는 사람은 앱의 수정과 같은 길 — 종류(그 사람의 분류)와 가린 칸은 빼고 소유자의 일정에 적고, 알림은 그
+     * 사람의 것으로 적고, 마지막 수정을 남긴다. 메모는 앱과 같게 소유자의 요금제 한도로 잰다.
+     */
+    private void writeSeries(
+            ScheduleProposal proposal, UUID targetId, Writer writer, Schedule current, ScheduleUpdate update) {
+        settingWriter.requireNotesWithinPlan(writer.ownerId(), update.description());
+        if (!writer.owner()) {
+            updateShared.update(proposal.userId(), targetId, update);
+            return;
+        }
+        Schedule after = edits.around(
+                proposal.userId(),
+                targetId,
+                writer.ownerId(),
+                () -> updateSchedule.update(
+                        proposal.userId(), targetId, writer.team() ? update.forTeamSchedule() : update));
+        if (writer.team()) {
+            teamChanges.seriesChanged(proposal.userId(), current, after);
         }
     }
 
@@ -294,10 +352,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             }
             LocalDate date = requireDate(targetId, occurrence);
             ScheduleDraft draft = proposal.proposedSchedule();
+            DraftSettings settings = draft.settings();
             if (!draft.changesTimeOrText()) {
-                if (draft.categoryId() != null) {
+                if (draft.categoryId() != null && settings.isEmpty()) {
                     throw new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.CATEGORY_ONLY);
                 }
+                writeSettingsToSeries(proposal, targetId, writer, current);
                 return targetId;
             }
             ZoneId zone = timezones.timezoneOf(writer.ownerId());
@@ -328,12 +388,27 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                         zone,
                         ownerId -> reviseOccurrence.write(ownerId, targetId, date, change, zone));
             }
+            writeSettingsToSeries(proposal, targetId, writer, current);
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
         } catch (OccurrenceNotFoundException e) {
             throw new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.GONE);
         }
+    }
+
+    /** "이번 회차만" 변경에 함께 온 설정을 계열에 적는다 — 알림·색·메모·성격처럼 회차마다 다를 수 없는 칸이다. 설정이 없으면 하는 일이 없다. */
+    private void writeSettingsToSeries(ScheduleProposal proposal, UUID targetId, Writer writer, Schedule current) {
+        DraftSettings settings = proposal.proposedSchedule().settings();
+        if (settings.writesSchedule()) {
+            writeSeries(
+                    proposal,
+                    targetId,
+                    writer,
+                    current,
+                    new ProposalScheduleChange(current, proposal.proposedSchedule()).settingsUpdate());
+        }
+        settingWriter.writeTeamSettings(proposal.userId(), targetId, settings);
     }
 
     /**

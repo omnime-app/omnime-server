@@ -31,7 +31,7 @@ public final class GetScheduleTool implements AgentTool {
     private static final ToolSpec SPEC = new ToolSpec(
             "get_schedule",
             "Open one schedule found earlier: its kind, description, sub-tasks (TODO), whether the user can edit it, "
-                    + "and how it repeats.",
+                    + "how it repeats, and its reminders.",
             List.of(ToolParam.ref("schedule", AssistantKinds.SCHEDULE, "the schedule to open")),
             "일정 여는 중");
 
@@ -81,6 +81,8 @@ public final class GetScheduleTool implements AgentTool {
             fields.put("steps", steps);
         }
         fields.put("repeat", seen.recurrence().name());
+        // 알림은 이 사람의 것(분 전) — "하나 더"·"빼 줘"가 지금 목록을 본다.
+        fields.put("reminders", seen.reminderMinutesBeforeList());
         fields.put("can_edit", viewed.access().canEdit());
         fields.put("mine", viewed.access().isOwner());
         fields.put("people", viewed.memberCount());
