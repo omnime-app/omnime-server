@@ -1,7 +1,7 @@
 # Interpretation Rules
 
 AI 해석과 제안에 대한 규칙. 확정 일정·카테고리는 [domain-rules.md](domain-rules.md)에 있다.
-변경·취소의 대상 찾기는 [target-resolution.md](target-resolution.md), 잡의 시간 제한·실패 알림·재시도는
+변경·취소가 가리키는 일정은 [target-resolution.md](target-resolution.md), 잡의 시간 제한·실패 알림·재시도는
 [interpretation-jobs.md](interpretation-jobs.md)에 있다.
 
 ## AI 모델 부르기
@@ -49,9 +49,6 @@ AI 요청(AI 대화·✦ 분석·메신저 묶음)은 모두 에이전트가 맡
 - **`reference`는 바뀌기 전만 담는다.** `scope`(ONE|ALL) · `query` · `from`/`to` · `location` ·
   `allDay`이고 **필수는 없다.** 입력이 말해 주지 않은 것은 모델도 채우지 못하므로, 조건을 요구하면
   그런 요청이 통째로 죽는다. 성립하지 않는 것은 **범위 없는 `ALL`** 하나뿐이다("내 일정 전부").
-- **`ALL`과 `query`는 배타가 아니다.** "내일 회의 전부 취소"는 `ALL`이면서 검색어가 "회의"다.
-  임베딩을 탈지는 `scope`가 아니라 **검색어의 유무**가 정하고, `scope`는 고르는 규칙(1위 하나 vs
-  통과분 전부)에만 쓴다.
 - **`changes`는 반영하는 쪽과 같은 칸만 둔다**: `startAt` · `date` · `dateShiftDays` · `timeOfDay` ·
   `timeShiftMinutes` · `endAt` · `location` · `allDay` · `newTitle` · `category`. 초안의 `title`은 변경·취소에서
   "대상을 가리키던 이름"(`reference.query`)이라 **새 제목은 `newTitle`에 따로** 둔다 — 같은 칸이면 찾는 말이

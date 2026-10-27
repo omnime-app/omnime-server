@@ -76,21 +76,8 @@ public interface ScheduleProposalRepository {
     Map<UUID, Long> countGroupMembers(UUID userId, Collection<UUID> ids);
 
     /**
-     * 대상을 <b>다시 찾은</b> 제안을 저장한다. {@link #save}와 다른 점은 대상·후보 링크를 <b>통째로 갈아</b>
-     * 끼운다는 것이다.
-     *
-     * <p>{@link #save}는 링크가 제안이 만들어질 때 정해진다고 보고 없는 것만 더한다. 다시 찾기는 그 전제를
-     * 깨는 유일한 경로라 — 어제의 후보가 오늘은 후보가 아닐 수 있다 — 따로 둔다. 기본 구현은 링크를 따로
-     * 두지 않는 저장소(시험의 대역)를 위한 것이다.
-     */
-    default ScheduleProposal saveRetargeted(ScheduleProposal proposal) {
-        return save(proposal);
-    }
-
-    /**
      * 묶음이 없던 제안을 {@code groupId} 묶음에 넣는다. <b>이미 묶음이 있으면 건드리지 않는다</b> — 조건부 UPDATE라
-     * 동시에 온 둘이 서로 다른 묶음을 씌우지 않는다. "전부" 취소의 남은 것을 이어서 불러올 때, 혼자였던 원래 제안과
-     * 새 제안을 한 요청의 결과로 묶는 데 쓴다.
+     * 동시에 온 둘이 서로 다른 묶음을 씌우지 않는다.
      */
     void assignGroup(UUID id, UUID userId, UUID groupId);
 

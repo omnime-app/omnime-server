@@ -2,7 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.util.List;
 
-/** 벡터 둘이 얼마나 같은 쪽을 보는지. 선별 관문과 대상 찾기가 같은 자를 쓴다. */
+/** 벡터 둘이 얼마나 같은 쪽을 보는지. 메신저 선별 관문이 쓴다. */
 final class CosineSimilarity {
 
     private CosineSimilarity() {}

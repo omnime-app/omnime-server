@@ -88,8 +88,6 @@ class JdbcScheduleMembersTest {
                 scheduleJpaRepository,
                 reminderJpaRepository,
                 transactions,
-                Runnable::run,
-                (user, id) -> {},
                 SchedulePersistenceConfiguration.seriesFollowers(
                         new JpaScheduleOccurrenceOverrides(
                                 overrideJpaRepository, scheduleJpaRepository, reminderJpaRepository, transactions),

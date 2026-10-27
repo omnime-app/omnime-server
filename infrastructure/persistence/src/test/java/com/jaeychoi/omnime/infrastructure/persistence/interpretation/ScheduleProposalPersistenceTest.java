@@ -25,11 +25,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
 import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
-import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
@@ -43,8 +41,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdit;
@@ -658,21 +654,11 @@ class ScheduleProposalPersistenceTest {
                 .hasSize(1);
     }
 
-    /** 잘린 "전부" 취소가 남겨 둔 수가 오가고, 혼자였던 제안에 묶음을 씌우되 이미 있는 묶음은 건드리지 않는다. */
+    /** 혼자였던 제안에 묶음을 씌우되 이미 있는 묶음은 건드리지 않는다. */
     @Test
-    void roundTripsWhatAnEverythingCancelLeftAndGroupsItOnce() {
+    void groupsAProposalOnce() {
         UUID target = insertSchedule("회의");
-        ScheduleReference thisWeek =
-                new ScheduleReference(ReferenceScope.ALL, null, START_AT, START_AT.plusDays(7), null, null);
-        ScheduleProposal saved = proposals.save(cancelling(List.of(target))
-                .withTargetSearch(new TargetSearch(thisWeek, null, null, List.of(), false, null, Map.of(), 3)));
-
-        assertThat(proposals
-                        .findByIdAndUserId(saved.id(), userId)
-                        .orElseThrow()
-                        .targetSearch()
-                        .remainingCount())
-                .isEqualTo(3);
+        ScheduleProposal saved = proposals.save(cancelling(List.of(target)));
 
         UUID group = UUID.randomUUID();
         proposals.assignGroup(saved.id(), userId, group);
@@ -681,30 +667,6 @@ class ScheduleProposalPersistenceTest {
         assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().groupId())
                 .as("먼저 씌운 묶음이 남는다")
                 .isEqualTo(group);
-    }
-
-    /**
-     * 최근 기록에서 짚은 대상을 사용자가 다른 일정으로 바꿔 지웠다. 짚었던 일정은 달력에 그대로 있으니 링크가 남으면
-     * 기록이 지우지 않은 일정을 가리킨다.
-     */
-    @Test
-    void dropsTheLinkOfTheRecentPickTheUserReplacedInAFinishedCancel() {
-        UUID recent = insertSchedule("방금 만든 회의");
-        UUID chosen = insertSchedule("실제로 지울 회의");
-        ScheduleProposal pending = proposals.save(cancelling(List.of(recent))
-                .withTargetSearch(new TargetSearch(
-                        null, null, null, List.of(), false, null, Map.of(), 0, TargetPickedBy.RECENT_AI)));
-        ScheduleProposal retargeted = pending.targeting(List.of(chosen), List.of(chosen));
-        deleteSchedule(chosen);
-
-        proposals.save(retargeted.accepted());
-
-        assertThat(proposals
-                        .findByIdAndUserId(pending.id(), userId)
-                        .orElseThrow()
-                        .targetScheduleIds())
-                .as("지운 일정은 링크가 함께 사라졌고, 짚었던 일정은 대상이 아니다")
-                .isEmpty();
     }
 
     /** 확인을 기다리는 취소의 대상은 아직 달력에 있다. 무엇을 지울지 보여주려면 그 링크가 필요하다. */
@@ -765,42 +727,28 @@ class ScheduleProposalPersistenceTest {
                 .containsExactly(second);
     }
 
-    /**
-     * 못 찾은 까닭·다시 찾을 조건·비슷한 일정이 그대로 돌아온다. 조건은 봉인된 JSON 한 칸이고, 비슷한 일정은
-     * 고를 후보와 같은 링크 행에 깃발로 산다 — 둘이 섞여 돌아오면 앱이 "이 중 하나"와 "이 중에 있나요"를 가르지
-     * 못한다.
-     */
+    /** 가리킨 조건이 그대로 돌아온다. 조건은 봉인된 JSON 한 칸이다. */
     @Test
-    void roundTripsHowTheTargetWasSearched() {
-        UUID weak = insertSchedule("필라테스");
+    void roundTripsHowTheTargetWasPointedAt() {
         ScheduleReference reference =
                 new ScheduleReference(ReferenceScope.ONE, "PT", START_AT, START_AT.plusDays(1), "강남", false);
-        TargetSearch search = new TargetSearch(
-                reference,
-                InterpretationOrigin.of("slack", "C-TEAM"),
-                TargetNotFoundReason.NO_CLOSE_MATCH,
-                List.of(weak));
+        TargetSearch search = new TargetSearch(reference, Map.of());
 
         ScheduleProposal saved = proposals.save(mutation(List.of(), List.of()).withTargetSearch(search));
 
-        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow())
-                .satisfies(found -> {
-                    assertThat(found.targetSearch()).isEqualTo(search);
-                    assertThat(found.targetCandidateIds())
-                            .as("비슷한 일정은 고를 후보가 아니다")
-                            .isEmpty();
-                });
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().targetSearch())
+                .isEqualTo(search);
         assertThat(proposals.findByUserIdAndStatus(userId, ProposalStatus.PENDING))
                 .singleElement()
                 .extracting(ScheduleProposal::targetSearch)
                 .isEqualTo(search);
     }
 
-    /** 서버가 정해 둔 대상(분석한 일정)도 조건과 함께 오간다 — 다시 찾기가 찾지 않고 같은 일정을 보려면 있어야 한다. */
+    /** 서버가 정해 둔 대상(에이전트가 고른 일정·분석한 일정)도 조건과 함께 오간다. */
     @Test
     void roundTripsAFixedTarget() {
         UUID target = insertSchedule("고객사 미팅");
-        TargetSearch search = new TargetSearch(ScheduleReference.fixed(target), null, null, List.of());
+        TargetSearch search = new TargetSearch(ScheduleReference.fixed(target), Map.of());
 
         ScheduleProposal saved =
                 proposals.save(mutation(List.of(target), List.of()).withTargetSearch(search));
@@ -815,40 +763,6 @@ class ScheduleProposalPersistenceTest {
     }
 
     /**
-     * 넓혀 찾았는지, 바꿀 수 없는 일정을 가리켰는지, 찾을 때 시각이 한 행으로 오간다. 가져온 일정의 제목은 봉인된
-     * 칸에 산다.
-     */
-    @Test
-    void roundTripsTheWidenedSearchTheBlockedScheduleAndTheSnapshots() {
-        UUID weak = insertSchedule("발표 준비");
-        ScheduleReference reference =
-                new ScheduleReference(ReferenceScope.ONE, "발표 준비", START_AT, START_AT.plusDays(1), null, null);
-        TargetSearch search = new TargetSearch(
-                reference,
-                InterpretationOrigin.direct(),
-                TargetNotFoundReason.NO_CLOSE_MATCH,
-                List.of(weak),
-                true,
-                BlockedMatch.imported("강남 헤어살롱", "네이버 예약"),
-                Map.of(
-                        weak,
-                        new TargetSnapshot(
-                                START_AT.plusDays(2), START_AT.plusDays(2).plusHours(1), false)));
-
-        ScheduleProposal saved = proposals.save(mutation(List.of(), List.of()).withTargetSearch(search));
-
-        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().targetSearch())
-                .isEqualTo(search);
-        byte[] sealed = (byte[]) entityManager
-                .createNativeQuery("SELECT target_blocked_match_enc FROM interpretations WHERE id = :id")
-                .setParameter("id", saved.id())
-                .getSingleResult();
-        assertThat(new String(sealed, java.nio.charset.StandardCharsets.UTF_8))
-                .as("가져온 일정의 제목은 평문으로 남지 않는다")
-                .doesNotContain("헤어살롱");
-    }
-
-    /**
      * 반복 대상에서 찾을 때 고정한 회차(원래 날짜와 그 회차의 시각)가 저장된 시각과 함께 오간다. 선택 칸이라 마이그레이션이
      * 없다 — 이 칸이 없는 옛 행은 고정하지 않은 대상으로 읽힌다.
      */
@@ -856,11 +770,6 @@ class ScheduleProposalPersistenceTest {
     void roundTripsThePinnedOccurrence() {
         UUID target = insertSchedule("주간 회의");
         TargetSearch search = new TargetSearch(
-                null,
-                null,
-                null,
-                List.of(),
-                false,
                 null,
                 Map.of(
                         target,
@@ -887,7 +796,7 @@ class ScheduleProposalPersistenceTest {
     }
 
     /**
-     * 3단계의 변경 칸 — 분 이동·새 제목·맞춘 종류·못 맞춘 종류 이름 — 과 "최근 일정" 표시·회차 범위가 한 행으로 오간다.
+     * 3단계의 변경 칸 — 분 이동·새 제목·맞춘 종류·못 맞춘 종류 이름 — 과 회차 범위가 한 행으로 오간다.
      * 새 제목과 못 맞춘 이름은 사용자가 쓴 글이라 봉인된 칸에 산다.
      */
     @Test
@@ -897,18 +806,10 @@ class ScheduleProposalPersistenceTest {
         ScheduleDraft draft = new ScheduleDraft(
                 "치과", null, null, null, null, null, null, null, null, category, null, null, null, null, null, -15,
                 "스케일링", "수영");
-        ScheduleReference reference =
-                new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, true, OccurrenceScope.THIS);
-        TargetSearch search = new TargetSearch(
-                reference,
-                InterpretationOrigin.direct(),
-                null,
-                List.of(),
-                false,
-                null,
-                Map.of(),
-                0,
-                TargetPickedBy.RECENT_AI);
+        ScheduleReference reference = new ScheduleReference(
+                        ReferenceScope.ONE, null, null, null, null, null, null, OccurrenceScope.THIS)
+                .fixedTo(target);
+        TargetSearch search = new TargetSearch(reference, Map.of());
         ScheduleProposal proposal = ScheduleProposal.pending(
                         userId,
                         null,
@@ -918,7 +819,7 @@ class ScheduleProposalPersistenceTest {
                         ProposalReviewReason.AUTOMATION_MODE,
                         0.9,
                         false,
-                        "방금 만든 거 스케일링으로 바꾸고 15분 당겨줘",
+                        "치과 스케일링으로 바꾸고 15분 당겨줘",
                         List.of(),
                         draft,
                         InterpretationTrace.unknown())
@@ -938,15 +839,12 @@ class ScheduleProposalPersistenceTest {
                 .doesNotContain("스케일링");
     }
 
-    /** 변경이 대상에서 애매한 까닭(CHANGE_UNCLEAR의 changeUnclearReason)이 찾은 사정과 함께 오간다. */
+    /** 변경이 대상에서 애매한 까닭(CHANGE_UNCLEAR의 changeUnclearReason)이 가리킨 사정과 함께 오간다. */
     @Test
     void roundTripsWhyAChangeWasUnclear() {
         UUID target = insertSchedule("주간 회의");
         TargetSearch search = new TargetSearch(
-                        new ScheduleReference(ReferenceScope.ONE, "회의", null, null, null, null, null, null),
-                        InterpretationOrigin.direct(),
-                        null,
-                        List.of())
+                        new ScheduleReference(ReferenceScope.ONE, "회의", null, null, null, null, null, null), Map.of())
                 .withChangeUnclear(ChangeUnclearReason.SERIES_DATE_FIXED);
         ScheduleProposal saved = proposals.save(ScheduleProposal.pending(
                         userId,
@@ -1035,34 +933,6 @@ class ScheduleProposalPersistenceTest {
         assertThat(found.proposedSchedule().timeShiftMinutes()).isNull();
         assertThat(found.proposedSchedule().newTitle()).isNull();
         assertThat(found.proposedSchedule().unmatchedCategory()).isNull();
-        assertThat(found.targetSearch().pickedBy()).isNull();
-    }
-
-    /** 다시 찾은 결과는 링크를 통째로 갈아 끼운다. 어제의 비슷한 일정이 오늘의 후보 옆에 남으면 안 된다. */
-    @Test
-    void replacesTheLinksWhenTheTargetIsSearchedAgain() {
-        UUID weak = insertSchedule("필라테스");
-        UUID first = insertSchedule("PT 1회차");
-        UUID second = insertSchedule("PT 2회차");
-        ScheduleReference reference = new ScheduleReference(ReferenceScope.ONE, "PT", null, null, null, null);
-        ScheduleProposal saved = proposals.save(mutation(List.of(), List.of())
-                .withTargetSearch(
-                        new TargetSearch(reference, null, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(weak))));
-
-        proposals.saveRetargeted(saved.retargeted(
-                List.of(),
-                List.of(first, second),
-                ProposalReviewReason.TARGET_AMBIGUOUS,
-                false,
-                new TargetSearch(reference, null, null, List.of())));
-
-        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow())
-                .satisfies(found -> {
-                    assertThat(found.targetCandidateIds()).containsExactly(first, second);
-                    assertThat(found.targetSearch().weakCandidateIds()).isEmpty();
-                    assertThat(found.targetSearch().notFoundReason()).isNull();
-                    assertThat(found.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
-                });
     }
 
     private ScheduleProposal targeting(List<UUID> targetScheduleIds) {

@@ -85,13 +85,7 @@ class ScheduleOccurrenceOverridesPersistenceTest {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         overrides = new JpaScheduleOccurrenceOverrides(
                 overrideJpaRepository, scheduleJpaRepository, reminderJpaRepository, transactions);
-        schedules = new JpaScheduleRepository(
-                scheduleJpaRepository,
-                reminderJpaRepository,
-                transactions,
-                Runnable::run,
-                (user, schedule) -> {},
-                overrides);
+        schedules = new JpaScheduleRepository(scheduleJpaRepository, reminderJpaRepository, transactions, overrides);
         userId = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", userId, "재영-" + userId);
     }

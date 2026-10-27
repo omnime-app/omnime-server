@@ -22,11 +22,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
 import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
-import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
@@ -41,8 +39,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
@@ -151,41 +147,16 @@ class ScheduleProposalEntity {
     private SealedText stepsBefore;
 
     /**
-     * 대상을 찾은 조건과 요청의 출처. <b>다시 찾기의 재료</b>다 — 찾다가 고장 난 제안을 AI를 다시 부르지 않고
-     * 같은 조건으로 다시 찾는다. 검색어와 장소는 사용자가 쓴 글이라 봉인한다. 생성과, 이 칸이 생기기 전의
-     * 제안에는 없다.
+     * 대상을 가리킨 조건 — 정해 둔 일정과 반복 일정의 회차 범위. 옛 행의 검색어와 장소는 사용자가 쓴 글이라 봉인한다.
+     * 생성과, 이 칸이 생기기 전의 제안에는 없다.
      */
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "target_reference_enc")
     private SealedText targetReference;
 
-    /** 대상을 왜 못 찾았는지. {@code review_reason}이 {@code TARGET_NOT_FOUND}일 때만 있다. */
-    @Column(name = "target_not_found_reason")
-    private String targetNotFoundReason;
-
-    /** 비슷한 일정을 말한 기간 밖(앞뒤로 넓힌 기간)에서 찾았는지. */
-    @Column(name = "target_search_widened", nullable = false)
-    private boolean targetSearchWidened;
-
-    /**
-     * 못 찾았을 때 검색어가 가리킨 바꿀 수 없는 일정(공휴일·가져온 일정). JSON이고, 가져온 일정의 제목은 사용자 달력의
-     * 글이라 봉인한다.
-     */
-    @Convert(converter = SealedTextConverter.class)
-    @Column(name = "target_blocked_match_enc")
-    private SealedText targetBlockedMatch;
-
-    /** 찾을 때 대상·후보·비슷한 일정 각각의 시각. 수락할 때 그 사이 바뀌었는지 견준다. 시각뿐이라 봉인하지 않는다. */
+    /** 정할 때 대상·후보 각각의 시각. 수락할 때 그 사이 바뀌었는지 견준다. 시각뿐이라 봉인하지 않는다. */
     @Column(name = "target_snapshots")
     private String targetSnapshots;
-
-    /** "전부" 취소가 상한에서 잘려 남겨 둔 수. 0이면 잘리지 않았다. */
-    @Column(name = "target_remaining_count", nullable = false)
-    private int targetRemainingCount;
-
-    /** "그거·방금 만든 일정"으로 가리킨 제안에서 서버가 무엇을 보고 대상을 골랐는지. 그 밖에는 비어 있다. */
-    @Column(name = "target_picked_by")
-    private String targetPickedBy;
 
     /** 변경이 정해진 대상에서 왜 애매한지. {@code review_reason}이 {@code CHANGE_UNCLEAR}일 때만 있다. */
     @Column(name = "change_unclear_reason")
@@ -390,19 +361,9 @@ class ScheduleProposalEntity {
         this.stepsMovedToNote = proposal.stepsMovedToNote();
         this.stepsBefore = proposal.stepsBefore().isEmpty() ? null : SealedText.of(toJson(proposal.stepsBefore()));
         TargetSearch search = proposal.targetSearch();
-        this.targetReference = search.reference() == null
-                ? null
-                : SealedText.of(toJson(StoredReference.of(search.reference(), search.origin())));
-        this.targetNotFoundReason =
-                search.notFoundReason() == null ? null : search.notFoundReason().name();
-        this.targetSearchWidened = search.searchWidened();
-        this.targetBlockedMatch = search.blockedMatch() == null
-                ? null
-                : SealedText.of(toJson(StoredBlockedMatch.of(search.blockedMatch())));
+        this.targetReference =
+                search.reference() == null ? null : SealedText.of(toJson(StoredReference.of(search.reference())));
         this.targetSnapshots = search.snapshots().isEmpty() ? null : toJson(StoredSnapshot.of(search.snapshots()));
-        this.targetRemainingCount = search.remainingCount();
-        this.targetPickedBy =
-                search.pickedBy() == null ? null : search.pickedBy().name();
         this.changeUnclearReason = search.changeUnclearReason() == null
                 ? null
                 : search.changeUnclearReason().name();
@@ -489,14 +450,8 @@ class ScheduleProposalEntity {
      *
      * <p>대상이 컬럼이 아니라 링크인 이유는 <b>하나가 아니기 때문이다</b>. 한 제안이 여러 일정을 가리킬
      * 수 있고, 고른 순서를 지켜야 실패한 대상을 화면에 보이던 차례로 되짚어 줄 수 있다.
-     *
-     * <p>비슷한 일정({@code weakCandidateIds})도 후보와 같은 링크 테이블에서 깃발로 갈라 읽는다.
      */
-    ScheduleProposal toDomain(
-            List<UUID> sourceAssetIds,
-            List<UUID> targetScheduleIds,
-            List<UUID> targetCandidateIds,
-            List<UUID> weakCandidateIds) {
+    ScheduleProposal toDomain(List<UUID> sourceAssetIds, List<UUID> targetScheduleIds, List<UUID> targetCandidateIds) {
         return new ScheduleProposal(
                 id,
                 userId,
@@ -539,7 +494,7 @@ class ScheduleProposalEntity {
                 stepRoom,
                 stepsMovedToNote,
                 readStepLines(SealedText.textOf(stepsBefore)),
-                readTargetSearch(weakCandidateIds),
+                readTargetSearch(),
                 readUndo(),
                 correctedById,
                 StoredCourseEdits.read(SealedText.textOf(courseEdits), SealedText.textOf(courseBefore)),
@@ -571,35 +526,14 @@ class ScheduleProposalEntity {
                 revertedAt == null ? null : revertedAt.toInstant());
     }
 
-    private TargetSearch readTargetSearch(List<UUID> weakCandidateIds) {
+    private TargetSearch readTargetSearch() {
         StoredReference stored = readStoredReference(SealedText.textOf(targetReference));
-        TargetNotFoundReason reason = readNotFoundReason(targetNotFoundReason);
-        BlockedMatch blocked = readBlockedMatch(SealedText.textOf(targetBlockedMatch));
         Map<UUID, TargetSnapshot> snapshots = StoredSnapshot.read(targetSnapshots);
-        TargetPickedBy pickedBy = TargetPickedBy.of(targetPickedBy);
         ChangeUnclearReason unclear = readChangeUnclearReason(changeUnclearReason);
-        if (stored == null
-                && reason == null
-                && weakCandidateIds.isEmpty()
-                && !targetSearchWidened
-                && blocked == null
-                && snapshots.isEmpty()
-                && targetRemainingCount == 0
-                && pickedBy == null
-                && unclear == null) {
+        if (stored == null && snapshots.isEmpty() && unclear == null) {
             return TargetSearch.none();
         }
-        return new TargetSearch(
-                stored == null ? null : stored.reference(),
-                stored == null ? null : stored.origin(),
-                reason,
-                weakCandidateIds,
-                targetSearchWidened,
-                blocked,
-                snapshots,
-                targetRemainingCount,
-                pickedBy,
-                unclear);
+        return new TargetSearch(stored == null ? null : stored.reference(), snapshots, unclear);
     }
 
     /** 모르는 값(뒤에 생긴 까닭을 옛 서버가 읽는 경우)은 비운다 — 칸 하나로 제안 전체를 못 읽게 두지 않는다. */
@@ -719,43 +653,7 @@ class ScheduleProposalEntity {
         }
     }
 
-    /** 못 읽는 값은 없는 것으로 읽는다. 알림 한 줄 때문에 목록 조회를 500으로 만들지 않는다. */
-    private static BlockedMatch readBlockedMatch(String json) {
-        if (json == null || json.isBlank()) {
-            return null;
-        }
-        try {
-            return STEPS_JSON.readValue(json, StoredBlockedMatch.class).toDomain();
-        } catch (JsonProcessingException | IllegalArgumentException e) {
-            return null;
-        }
-    }
-
-    /** 저장하는 모양. 도메인 레코드를 그대로 쓰지 않는 이유는 {@link StoredReference}와 같다. */
-    record StoredBlockedMatch(String kind, String title, String provider) {
-
-        static StoredBlockedMatch of(BlockedMatch match) {
-            return new StoredBlockedMatch(match.kind().name(), match.title(), match.provider());
-        }
-
-        BlockedMatch toDomain() {
-            return new BlockedMatch(BlockedMatch.Kind.valueOf(kind), title, provider);
-        }
-    }
-
-    /** 열거형 밖의 값이면 까닭을 모르는 것으로 읽는다. 낱말 하나로 목록 조회를 500으로 만들지 않는다. */
-    private static TargetNotFoundReason readNotFoundReason(String stored) {
-        if (stored == null) {
-            return null;
-        }
-        try {
-            return TargetNotFoundReason.valueOf(stored);
-        } catch (IllegalArgumentException unknown) {
-            return null;
-        }
-    }
-
-    /** 못 읽는 조건은 없는 것으로 읽는다. 그 제안은 다시 찾지 못할 뿐 목록에는 그대로 나온다. */
+    /** 못 읽는 조건은 없는 것으로 읽는다. 그 제안은 회차 범위를 모를 뿐 목록에는 그대로 나온다. */
     private static StoredReference readStoredReference(String json) {
         if (json == null || json.isBlank()) {
             return null;
@@ -782,16 +680,14 @@ class ScheduleProposalEntity {
             String to,
             String location,
             Boolean allDay,
-            String originPlatform,
-            String originRoom,
-            /** "그거·방금 만든 일정"으로 가리켰는지. 다시 찾기도 같은 길(최근 기록)로 가야 한다. 옛 행에는 없다. */
+            /** "그거·방금 만든 일정"으로 가리켰는지. 옛 행에만 있다. */
             Boolean recent,
             /** 반복 일정이면 이번 회차만인지 전부인지. 옛 행과 말하지 않은 제안에는 없다. */
             String occurrenceScope,
-            /** 서버가 정해 둔 대상(분석한 일정). 다시 찾기도 찾지 않고 이 일정을 본다. 옛 행과 찾아서 정한 제안에는 없다. */
+            /** 서버가 정해 둔 대상(에이전트가 고른 일정·분석한 일정). 옛 행에는 없다. */
             UUID scheduleId) {
 
-        static StoredReference of(ScheduleReference reference, InterpretationOrigin origin) {
+        static StoredReference of(ScheduleReference reference) {
             return new StoredReference(
                     reference.scope().name(),
                     reference.query(),
@@ -799,8 +695,6 @@ class ScheduleProposalEntity {
                     reference.to() == null ? null : reference.to().toString(),
                     reference.location(),
                     reference.allDay(),
-                    origin == null ? null : origin.platform(),
-                    origin == null ? null : origin.room(),
                     reference.recent(),
                     reference.occurrenceScope() == null
                             ? null
@@ -819,10 +713,6 @@ class ScheduleProposalEntity {
                     recent,
                     OccurrenceScope.of(occurrenceScope),
                     scheduleId);
-        }
-
-        InterpretationOrigin origin() {
-            return InterpretationOrigin.of(originPlatform, originRoom);
         }
     }
 

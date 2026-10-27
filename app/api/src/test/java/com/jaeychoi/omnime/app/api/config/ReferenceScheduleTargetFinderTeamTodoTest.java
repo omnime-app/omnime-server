@@ -14,9 +14,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
-import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
-import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -33,8 +31,8 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /**
- * "할 일만" 대상 찾기가 모임 할 일도 찾는다 — 모임 일정은 종류가 없어 종류 id로는 걸리지 않으니 성격으로 더한다. 주인은 내 일정
- * 쪽에서, 참여자는 함께하는 쪽에서 찾고, "할 일 아닌 것"에는 들지 않는다. 숨긴 모임 일정은 어디에도 없다.
+ * 정해 둔 대상 확인이 모임 할 일을 할 일로 본다 — 모임 일정은 종류가 없어 종류 id로는 알 수 없으니 성격으로 본다. 주인은 내 일정
+ * 쪽에서, 참여자는 함께하는 쪽에서 읽는다.
  */
 class ReferenceScheduleTargetFinderTeamTodoTest {
 
@@ -54,10 +52,6 @@ class ReferenceScheduleTargetFinderTeamTodoTest {
             new InMemoryScheduleCompletions(),
             userId -> SEOUL,
             Clock.fixed(Instant.parse("2026-09-28T01:00:00Z"), ZoneOffset.UTC),
-            null,
-            null,
-            null,
-            0,
             new InMemoryScheduleOccurrenceOverrides(schedules),
             new ResolveScheduleAccess(members, records, teams),
             new MemberSharedTargetSchedules(members, schedules),
@@ -77,25 +71,17 @@ class ReferenceScheduleTargetFinderTeamTodoTest {
     }
 
     @Test
-    void theCreatorFindsTheTeamTodoOnlyAmongTodos() {
-        assertThat(finder.findTodoCandidates(CREATOR, thatDay(), 20))
-                .extracting(ScheduleTargetCandidate::scheduleId)
-                .containsExactly(todo.id());
-        assertThat(finder.findNonTodoCandidates(CREATOR, thatDay(), 20))
-                .extracting(ScheduleTargetCandidate::scheduleId)
-                .doesNotContain(todo.id());
+    void theCreatorSeesTheTeamTodoAsATodo() {
         assertThat(finder.findWritable(CREATOR, ScheduleReference.fixed(todo.id())))
                 .hasValueSatisfying(target -> assertThat(target.todo()).isTrue());
     }
 
     @Test
-    void aParticipantFindsTheTeamTodoAsASharedTodo() {
-        assertThat(finder.findTodoCandidates(AMY, thatDay(), 20))
-                .extracting(ScheduleTargetCandidate::scheduleId, ScheduleTargetCandidate::shared)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(todo.id(), true));
-        assertThat(finder.findNonTodoCandidates(AMY, thatDay(), 20))
-                .extracting(ScheduleTargetCandidate::scheduleId)
-                .containsExactly(meeting.id());
+    void aParticipantSeesTheTeamTodoAsASharedTodo() {
+        assertThat(finder.findWritable(AMY, ScheduleReference.fixed(todo.id()))).hasValueSatisfying(target -> {
+            assertThat(target.todo()).isTrue();
+            assertThat(target.candidate().shared()).isTrue();
+        });
     }
 
     private Schedule teamSchedule(String title, TeamCategoryType type) {
@@ -116,10 +102,5 @@ class ReferenceScheduleTargetFinderTeamTodoTest {
                         null)));
         records.attach(saved.id(), CREATOR, team, TeamAudience.ALL, true, type);
         return saved;
-    }
-
-    private static ScheduleReference thatDay() {
-        return new ScheduleReference(
-                ReferenceScope.ONE, null, START.withHour(0), START.withHour(0).plusDays(1), null, null);
     }
 }

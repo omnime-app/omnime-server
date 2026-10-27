@@ -105,18 +105,15 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTa
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ProposalAlreadyHandledException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyRevertedException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotContinuableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotEditableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotUndoableException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNothingLeftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATodoException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotSearchableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalUndoExpiredException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
@@ -765,7 +762,7 @@ public class ApiExceptionHandler {
     }
 
     /**
-     * 서버가 이미 대상을 정한 제안에 선택을 보냈거나 다시 찾으려 했다. 인박스가 두 기기에서 열려 있으면 생긴다.
+     * 서버가 이미 대상을 정한 제안에 선택을 보냈다. 인박스가 두 기기에서 열려 있으면 생긴다.
      * 409가 여럿이라 코드로 가른다 — 앱은 목록을 다시 읽어 정해진 대상을 보여 준다.
      */
     @ExceptionHandler(ScheduleProposalTargetAlreadyChosenException.class)
@@ -867,24 +864,10 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, code);
     }
 
-    /** 이어서 불러올 남은 것이 없다. 404가 여럿이라 코드로 가른다 — 앱은 이어서 불러오기 버튼을 거둔다. */
-    @ExceptionHandler(ScheduleProposalNothingLeftException.class)
-    ResponseEntity<ErrorResponse> handleScheduleProposalNothingLeft(
-            ScheduleProposalNothingLeftException e, HttpServletRequest request) {
-        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "NOTHING_LEFT");
-    }
-
-    /** 이어서 불러올 수 없는 제안이다(취소가 아니거나, 조건이 없거나, 거절·되돌린 제안). */
     @ExceptionHandler(ScheduleProposalNotEditableException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalNotEditable(
             ScheduleProposalNotEditableException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_EDITABLE");
-    }
-
-    @ExceptionHandler(ScheduleProposalNotContinuableException.class)
-    ResponseEntity<ErrorResponse> handleScheduleProposalNotContinuable(
-            ScheduleProposalNotContinuableException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_CONTINUABLE");
     }
 
     /** 되돌리기 기한이 지났다. 409가 여럿이라 코드로 가른다 — 앱은 되돌리기 줄을 거둔다. */
@@ -906,13 +889,6 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyReverted(
             ScheduleProposalAlreadyRevertedException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "ALREADY_REVERTED");
-    }
-
-    /** 다시 찾을 조건이 없는 제안이다(생성이거나 조건을 남기기 전의 제안). 앱은 다시 찾기 대신 고르기를 연다. */
-    @ExceptionHandler(ScheduleProposalTargetNotSearchableException.class)
-    ResponseEntity<ErrorResponse> handleScheduleProposalTargetNotSearchable(
-            ScheduleProposalTargetNotSearchableException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "TARGET_NOT_SEARCHABLE");
     }
 
     /**

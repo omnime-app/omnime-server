@@ -278,29 +278,9 @@ class ScheduleInterpretationStepsTest {
                 + "\"allDay\":true,\"kind\":\"TODO\",\"steps\":[" + stepsJson + "]}}],\"truncated\":false}";
     }
 
-    private static ResolveScheduleTarget oneTargetTomorrow() {
-        ScheduleTargetCandidate candidate = new ScheduleTargetCandidate(
-                TARGET, "발표 준비", null, OffsetDateTime.parse("2026-09-24T10:00:00+09:00"), null, false);
-        return new ResolveScheduleTarget(
-                (userId, reference, limit) -> List.of(candidate),
-                new EmbeddingGateway() {
-                    @Override
-                    public String model() {
-                        return "unused";
-                    }
-
-                    @Override
-                    public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
-                        throw new AssertionError("검색어가 없어 임베딩을 부르지 않는다");
-                    }
-                },
-                Duration.ofDays(7),
-                0.6,
-                0.7,
-                0.1,
-                20,
-                5,
-                5);
+    private static CheckFixedScheduleTarget oneTargetTomorrow() {
+        return PinnedTargets.to(new ScheduleTargetCandidate(
+                TARGET, "발표 준비", null, OffsetDateTime.parse("2026-09-24T10:00:00+09:00"), null, false));
     }
 
     private static List<StepLine> lines(int count) {

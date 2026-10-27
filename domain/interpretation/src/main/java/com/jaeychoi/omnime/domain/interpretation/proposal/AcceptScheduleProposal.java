@@ -338,20 +338,16 @@ public class AcceptScheduleProposal {
 
     /**
      * 내민 후보 밖에서 고른 일정 중 받아도 되는 것. 서버가 대상을 이미 정한 제안이면 묻지 않는다 — 선택
-     * 자체를 제안이 거절한다. 다만 최근 기록에서 짚은 대상은 사용자가 바꿀 수 있어서
-     * ({@link ScheduleProposal#replacesChosenTarget()}) 같은 확인을 거친다.
+     * 자체를 제안이 거절한다.
      *
      * <p><b>소유와 쓰기 가능만 본다.</b> 없는 일정·남의 일정·가져온 일정은 여기 들지 못해 제안이 "내놓지 않은
      * 일정"으로 거절한다. 셋을 가르면 남의 일정이 있는지를 알려 주게 된다.
      *
-     * <p>하위 작업 제안이면 <b>고른 것 전부</b>가 작업이어야 한다. 비슷한 일정으로 내민 것은 작업이 아닐 수 있다
-     * — 할 일 아닌 일정이 걸려 "할 일로 바꾸면 넣을 수 있어요"라고 내민 경우가 그렇다. 걸리면 제안은 대기
-     * 그대로이고, 앱은 종류를 바꾼 뒤 다시 수락한다.
+     * <p>하위 작업 제안이면 <b>고른 것 전부</b>가 작업이어야 한다. 걸리면 제안은 대기 그대로이고, 앱은 종류를 바꾼 뒤
+     * 다시 수락한다.
      */
     private List<UUID> pickableOutsideOffer(ScheduleProposal proposal, List<UUID> picked) {
-        if (picked == null
-                || picked.isEmpty()
-                || (!proposal.targetScheduleIds().isEmpty() && !proposal.replacesChosenTarget())) {
+        if (picked == null || picked.isEmpty() || !proposal.targetScheduleIds().isEmpty()) {
             return List.of();
         }
         boolean steps = proposal.type().touchesSteps();

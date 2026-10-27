@@ -41,7 +41,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 제안이 가리키거나 내민 일정을 모은다 — 고를 후보, 비슷한 일정, 그리고 대상. {@code domain:interpretation}과
+ * 제안이 가리키거나 내민 일정을 모은다 — 고를 후보와 대상. {@code domain:interpretation}과
  * {@code domain:schedule}을 엮는 자리라 {@code app:api}에 둔다 — 제안은 일정 id만 들고 있고 화면은 제목과 시각,
  * 종류가 필요하다.
  *
@@ -117,13 +117,6 @@ public class ProposalTargetCandidateLookup {
                                         completed,
                                         windowOf(proposal, zone),
                                         overrides),
-                                candidatesOf(
-                                        proposal.targetSearch().weakCandidateIds(),
-                                        byId,
-                                        kinds,
-                                        completed,
-                                        windowOf(proposal, zone),
-                                        overrides),
                                 proposal.targetScheduleIds().stream()
                                         .map(byId::get)
                                         .filter(Objects::nonNull)
@@ -133,10 +126,10 @@ public class ProposalTargetCandidateLookup {
     }
 
     /**
-     * 대기 중인 변경 제안의 <b>바뀐 뒤</b> — 대상·고를 후보·비슷한 일정마다, 반복이면 범위마다({@link ProposalChangePreview}). 반영과 같은
+     * 대기 중인 변경 제안의 <b>바뀐 뒤</b> — 대상·고를 후보마다, 반복이면 범위마다({@link ProposalChangePreview}). 반영과 같은
      * 계산이다. 이미 정해진 제안(수락·거절)에는 없다 — 지금 값에 한 번 더 얹은 모습은 아무 뜻이 없다.
      *
-     * <p>가리킨 회차는 대상이면 찾을 때 고정한 날짜(없으면 {@link #occurrenceDateOf}와 같은 규칙), 후보면 후보가 보여 주는 회차다. 날은
+     * <p>가리킨 회차는 대상이면 정할 때 고정한 날짜(없으면 {@link #occurrenceDateOf}와 같은 규칙), 후보면 후보가 보여 주는 회차다. 날은
      * 소유자의 시간대로 센다(반영과 같다). 함께 편집하는 사람의 제안은 종류를 빼고 센다 — 그 사람의 수락은 종류를 적지 않는다.
      */
     private List<ProposalChangePreview.After> afterOf(
@@ -162,7 +155,7 @@ public class ProposalTargetCandidateLookup {
         return after;
     }
 
-    /** 반복 대상의 가리킨 회차 — 찾을 때 고정한 날짜, 없으면 후보 시각과 같은 규칙으로 지금 센 회차. */
+    /** 반복 대상의 가리킨 회차 — 정할 때 고정한 날짜, 없으면 후보 시각과 같은 규칙으로 지금 센 회차. */
     private static LocalDate pointedOccurrenceOf(
             ScheduleProposal proposal, Schedule schedule, OccurrenceWindow window, OccurrenceOverrides overrides) {
         TargetSnapshot pinned = proposal.targetSearch().snapshots().get(schedule.id());
@@ -173,7 +166,7 @@ public class ProposalTargetCandidateLookup {
     }
 
     /**
-     * 정해진 대상 중 첫 반복 계열에서 <b>가리킨 회차의 원래 날짜</b>(사용자 시간대). 찾을 때 고정해 둔 날짜가 있으면 그것 —
+     * 정해진 대상 중 첫 반복 계열에서 <b>가리킨 회차의 원래 날짜</b>(사용자 시간대). 정할 때 고정해 둔 날짜가 있으면 그것 —
      * "이번 회차만" 반영이 쓰는 날짜와 같아야 한다. 고정하지 않은 옛 제안이면 후보 시각과 같은 규칙으로 지금 센다(기간을
      * 말했으면 그 안의 첫 회차, 아니면 지금 이후 다음 회차, 회차 예외 반영). 반복 대상이 없으면 비어 있다.
      */
@@ -236,10 +229,7 @@ public class ProposalTargetCandidateLookup {
     }
 
     private static Stream<UUID> idsOf(ScheduleProposal proposal) {
-        return Stream.of(
-                        proposal.targetCandidateIds(),
-                        proposal.targetSearch().weakCandidateIds(),
-                        proposal.targetScheduleIds())
+        return Stream.of(proposal.targetCandidateIds(), proposal.targetScheduleIds())
                 .flatMap(List::stream);
     }
 
@@ -279,7 +269,7 @@ public class ProposalTargetCandidateLookup {
     /** 반복 계열의 회차를 고를 기간과, 날을 셀 사용자 시간대. {@code to}가 비었으면 끝이 열려 있다. */
     record OccurrenceWindow(OffsetDateTime from, OffsetDateTime to, ZoneId zone) {}
 
-    /** 해낸 할 일 — 회차가 하나뿐인 할 일(TODO 종류)에 완료 기록이 있는 것. 대상 찾기가 낮추는 기준과 같다. */
+    /** 해낸 할 일 — 회차가 하나뿐인 할 일(TODO 종류)에 완료 기록이 있는 것. */
     private Set<UUID> completedTodos(Collection<Schedule> found, Map<UUID, CategoryType> kinds) {
         List<UUID> todos = found.stream()
                 .filter(schedule -> !recurring(schedule))
@@ -297,34 +287,28 @@ public class ProposalTargetCandidateLookup {
      * 한 제안이 가리키거나 내민 일정들.
      *
      * @param candidates 고를 후보. 서버가 하나를 정하지 못했을 때만 차 있다
-     * @param weakCandidates 문턱에 못 미친 비슷한 일정. 못 찾았을 때만 차 있다
      * @param targetRecurring 정해진 대상 중 반복 계열이 있는지. 바꾸면 모든 회차가 함께 바뀐다
      * @param targetOccurrenceDate 그 반복 대상에서 가리킨 회차의 날짜. 반복 대상이 없으면 비어 있다
      * @param after 대기 중인 변경 제안이 대상·후보마다 남길 모습. 그 밖에는 비어 있다
      */
     public record Targets(
             List<Candidate> candidates,
-            List<Candidate> weakCandidates,
             boolean targetRecurring,
             LocalDate targetOccurrenceDate,
             List<ProposalChangePreview.After> after) {
 
-        public static final Targets NONE = new Targets(List.of(), List.of(), false, null, List.of());
+        public static final Targets NONE = new Targets(List.of(), false, null, List.of());
 
         public Targets {
             after = after == null ? List.of() : List.copyOf(after);
         }
 
-        public Targets(List<Candidate> candidates, List<Candidate> weakCandidates, boolean targetRecurring) {
-            this(candidates, weakCandidates, targetRecurring, null, List.of());
+        public Targets(List<Candidate> candidates, boolean targetRecurring) {
+            this(candidates, targetRecurring, null, List.of());
         }
 
-        public Targets(
-                List<Candidate> candidates,
-                List<Candidate> weakCandidates,
-                boolean targetRecurring,
-                LocalDate targetOccurrenceDate) {
-            this(candidates, weakCandidates, targetRecurring, targetOccurrenceDate, List.of());
+        public Targets(List<Candidate> candidates, boolean targetRecurring, LocalDate targetOccurrenceDate) {
+            this(candidates, targetRecurring, targetOccurrenceDate, List.of());
         }
     }
 

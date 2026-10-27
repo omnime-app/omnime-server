@@ -34,9 +34,7 @@ import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleRespons
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalResponse.TeamTagResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
-import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
-import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -71,9 +69,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final ProposalTargetCandidateLookup targetCandidates;
     private final ProposalRequestLookup requests;
     private final ProposalCategoryRecommender categoryRecommender;
-    private final ResolveProposalTargetAgain resolveProposalTargetAgain;
     private final UndoScheduleProposal undoScheduleProposal;
-    private final ContinueScheduleProposal continueScheduleProposal;
     private final ListScheduleOccurrences listScheduleOccurrences;
     private final AcceptEditedProposal acceptEditedProposal;
     /** 고쳐서 추가할 때의 메모 길이 — 일정 만들기와 같은 요금제 한도다. */
@@ -100,7 +96,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         // 근거 자산은 목록 전체분을 한 번에 읽는다. 사진 한 장에서 나온 다섯 건이 질의 다섯 개가
         // 되지 않게 하려는 것이다.
         Map<UUID, List<Asset>> sourceAssets = provenance.assetsByProposal(userId, found);
-        // 고를 후보·비슷한 일정·대상도 목록 전체분을 한 번에 읽는다. 이유는 근거 자산과 같다.
+        // 고를 후보·대상도 목록 전체분을 한 번에 읽는다. 이유는 근거 자산과 같다.
         Map<UUID, Targets> targets = targetCandidates.targetsByProposal(userId, found);
         // 요청 상태도 목록 전체분을 한 번에 읽는다. 제안마다 "이미 다시 보냈나"를 물으면 인박스 한 번이
         // N+1이 된다 — 근거 자산·후보와 같은 이유다.
@@ -155,42 +151,6 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         });
         merged.sort(Comparator.comparing(ScheduleProposalResponse::id).reversed());
         return merged;
-    }
-
-    /**
-     * 저장해 둔 조건으로 대상을 다시 찾는다. AI를 부르지 않아 다시 보내기·사용 한도에 세지 않는다. 돌려주는
-     * 모양은 목록 한 줄과 같다 — 앱이 카드 하나를 그 자리에서 갈아 끼운다.
-     */
-    @Override
-    @PostMapping("/{id}/resolve-target")
-    public ScheduleProposalResponse resolveTarget(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        UUID userId = AuthenticatedUserId.of(accessToken);
-        return responseOf(userId, resolveProposalTargetAgain.resolve(userId, id));
-    }
-
-    /**
-     * "전부" 취소가 상한에서 잘렸을 때 남은 것의 다음 묶음을 <b>새 대기 제안</b>으로 만든다. AI를 부르지 않는다. 돌려주는
-     * 모양은 목록 한 줄과 같다 — 앱이 인박스에 카드 하나를 더한다.
-     */
-    @Override
-    @PostMapping("/{id}/continue")
-    public ScheduleProposalResponse continueCancel(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        UUID userId = AuthenticatedUserId.of(accessToken);
-        return responseOf(userId, continueScheduleProposal.next(userId, id));
-    }
-
-    /** 제안 하나를 목록 한 줄과 같은 모양으로. */
-    private ScheduleProposalResponse responseOf(UUID userId, ScheduleProposal proposal) {
-        List<ScheduleProposal> one = List.of(proposal);
-        return ScheduleProposalResponse.from(
-                proposal,
-                provenance.assetsByProposal(userId, one).getOrDefault(proposal.id(), List.of()),
-                targetCandidates.targetsByProposal(userId, one).getOrDefault(proposal.id(), Targets.NONE),
-                requests.requestStatesByProposal(userId, one).get(proposal.id()),
-                null,
-                categoryRecommender.byProposal(userId, one).get(proposal.id()),
-                askedTeamTags.of(userId, one).get(proposal.id()),
-                inviteCards.of(userId, one).get(proposal.id()));
     }
 
     @Override
@@ -299,7 +259,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
      * 필드를 보내지 않은 예전 클라이언트는 알림 없는 일정을 만든다.
      *
      * <p>{@code targetScheduleIds}는 <b>서버가 대상을 정하지 못한 변경·취소·하위 작업</b>에서 사용자가 고른
-     * 일정들이다. 여러 개를 고르면 전부에 같은 명령이 적용된다. 내민 후보·비슷한 일정이거나 사용자 본인의 쓰기
+     * 일정들이다. 여러 개를 고르면 전부에 같은 명령이 적용된다. 내민 후보이거나 사용자 본인의 쓰기
      * 가능한 일정이어야 하고, 그 밖의 id가 하나라도 섞이면 통째로 거절한다.
      *
      * <p>{@code targetScheduleId}는 그 단수판이고 <b>지금 사용자 폰에 깔린 빌드가 이것을 보낸다.</b>

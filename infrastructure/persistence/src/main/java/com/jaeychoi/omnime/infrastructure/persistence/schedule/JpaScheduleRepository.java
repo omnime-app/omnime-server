@@ -6,7 +6,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -26,9 +25,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
-import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
@@ -50,9 +47,6 @@ final class JpaScheduleRepository implements ScheduleRepository {
     private final ScheduleJpaRepository schedules;
     private final ScheduleReminderJpaRepository reminders;
     private final TransactionTemplate transactionTemplate;
-    private final AfterCommit afterCommit;
-    /** 제목·설명이 새로 생기거나 바뀐 일정을 커밋 뒤에 알린다. 의미 벡터를 새로 뜨는 쪽이 듣는다. */
-    private final ScheduleTextChanges textChanges;
 
     /**
      * 계열이 회차 예외와 얽히는 자리. 계열을 저장하며 예외를 새 규칙에 맞추고({@link #follow}), 대상 찾기에서 계열의 예외를
@@ -79,35 +73,22 @@ final class JpaScheduleRepository implements ScheduleRepository {
     /** 계열 저장을 따라가는 것들(회차 예외 정리). */
     private final SeriesOverrides seriesOverrides;
 
-    /** 글 바뀜을 듣는 쪽이 없는 저장소(시험). */
+    /** 계열 저장을 따라가는 것이 없는 저장소(시험). */
     JpaScheduleRepository(
             ScheduleJpaRepository schedules,
             ScheduleReminderJpaRepository reminders,
             TransactionTemplate transactionTemplate) {
-        this(schedules, reminders, transactionTemplate, Runnable::run, ScheduleTextChanges.NONE);
+        this(schedules, reminders, transactionTemplate, SeriesOverrides.NONE);
     }
 
     JpaScheduleRepository(
             ScheduleJpaRepository schedules,
             ScheduleReminderJpaRepository reminders,
             TransactionTemplate transactionTemplate,
-            AfterCommit afterCommit,
-            ScheduleTextChanges textChanges) {
-        this(schedules, reminders, transactionTemplate, afterCommit, textChanges, SeriesOverrides.NONE);
-    }
-
-    JpaScheduleRepository(
-            ScheduleJpaRepository schedules,
-            ScheduleReminderJpaRepository reminders,
-            TransactionTemplate transactionTemplate,
-            AfterCommit afterCommit,
-            ScheduleTextChanges textChanges,
             SeriesOverrides seriesOverrides) {
         this.schedules = schedules;
         this.reminders = reminders;
         this.transactionTemplate = transactionTemplate;
-        this.afterCommit = afterCommit;
-        this.textChanges = textChanges;
         this.seriesOverrides = seriesOverrides;
     }
 
@@ -149,16 +130,11 @@ final class JpaScheduleRepository implements ScheduleRepository {
             if (target == null) {
                 target = schedules.saveAndFlush(ScheduleEntity.from(schedule));
                 pairNewRow(target, schedule);
-                textChanged(schedule.userId(), target.id());
             } else {
-                boolean textChanged = textDiffers(target, schedule);
                 Schedule before = target.toDomain(List.of());
                 target.apply(schedule);
                 schedules.flush();
                 syncDevicePair(target, schedule);
-                if (textChanged) {
-                    forgetMatchEmbedding(schedule.userId(), target.id());
-                }
                 // 종류 성격을 바꾸며 반복을 켜고 끄는 길(ScheduleCategoryTypeChangePlan)이 여기로 온다.
                 seriesOverrides.follow(schedule.userId(), before, schedule);
             }
@@ -187,8 +163,6 @@ final class JpaScheduleRepository implements ScheduleRepository {
     /**
      * 일정 행과 알림 행을 각각 JDBC 묶음 하나로 넣는다({@link ScheduleBatchInserts}). 부르는 쪽의 트랜잭션이 있으면 그 안이다 —
      * 수정 기록의 "만들었다"가 같은 트랜잭션에 들어간다.
-     *
-     * <p>의미 벡터는 커밋 뒤에 <b>한 번에</b> 알린다. 한 건씩 알리면 듣는 쪽이 일정마다 모델을 따로 돌린다.
      */
     @Override
     public List<Schedule> insertAll(List<Schedule> batch) {
@@ -207,10 +181,6 @@ final class JpaScheduleRepository implements ScheduleRepository {
                             .map(minutesBefore -> new ScheduleBatchInserts.ReminderRow(
                                     UuidV7.generate(), schedule.id(), minutesBefore)))
                     .toList());
-            batch.stream()
-                    .collect(Collectors.groupingBy(
-                            Schedule::userId, Collectors.mapping(Schedule::id, Collectors.toList())))
-                    .forEach((userId, ids) -> afterCommit.run(() -> textChanges.changedAll(userId, ids)));
             List<Schedule> saved = new ArrayList<>(batch.size());
             for (int i = 0; i < batch.size(); i++) {
                 saved.add(entities.get(i).toDomain(batch.get(i).reminderMinutesBeforeList()));
@@ -237,40 +207,17 @@ final class JpaScheduleRepository implements ScheduleRepository {
             }
             Schedule current = toDomainWithReminders(entity);
             Schedule updated = mutation.apply(current);
-            boolean textChanged = textDiffers(entity, updated);
             entity.apply(updated);
             // 버전 충돌을 알림 반영보다 **먼저** 드러낸다. 뒤로 미루면 진 요청이 알림을 건드린 뒤에야
             // 되돌려지고, 롤백이 되기는 하지만 유니크 충돌이 먼저 터져 원인이 뒤바뀐다.
             schedules.flush();
             syncDevicePair(entity, updated);
-            if (textChanged) {
-                forgetMatchEmbedding(userId, id);
-            }
             // 회차를 정하는 칸이 바뀌었으면 회차 예외를 새 규칙에 맞춘다 — 같은 트랜잭션이다. 버전이 방금 올랐으므로
             // 그 사이 회차 하나를 고친 요청과는 한쪽이 진다.
             seriesOverrides.follow(userId, current, updated);
             syncReminders(id, updated.reminderMinutesBeforeList());
             return updated;
         }));
-    }
-
-    /** 의미 벡터가 재는 글(제목·설명)이 달라지는가. 시각·장소만 바뀐 저장은 벡터를 그대로 둔다. */
-    private static boolean textDiffers(ScheduleEntity current, Schedule next) {
-        return !Objects.equals(current.readTitle(), next.title())
-                || !Objects.equals(current.readDescription(), next.description());
-    }
-
-    /**
-     * 옛 글의 벡터를 같은 트랜잭션에서 지우고, 커밋 뒤에 새 글로 다시 뜨게 알린다. 지우는 것을 커밋 뒤로 미루지
-     * 않는 이유는 그 사이 옛 제목으로 찾히는 틈을 남기지 않기 위해서다.
-     */
-    private void forgetMatchEmbedding(UUID userId, UUID scheduleId) {
-        schedules.deleteMatchEmbedding(scheduleId);
-        textChanged(userId, scheduleId);
-    }
-
-    private void textChanged(UUID userId, UUID scheduleId) {
-        afterCommit.run(() -> textChanges.changed(userId, scheduleId));
     }
 
     /**

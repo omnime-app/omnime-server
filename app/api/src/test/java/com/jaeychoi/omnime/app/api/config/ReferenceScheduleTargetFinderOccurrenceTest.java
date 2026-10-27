@@ -47,10 +47,6 @@ class ReferenceScheduleTargetFinderOccurrenceTest {
             new InMemoryScheduleCompletions(),
             userId -> SEOUL,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            null,
-            null,
-            null,
-            0,
             overrides,
             new ResolveScheduleAccess(new InMemoryScheduleMembers(schedules)),
             SharedTargetSchedules.NONE);

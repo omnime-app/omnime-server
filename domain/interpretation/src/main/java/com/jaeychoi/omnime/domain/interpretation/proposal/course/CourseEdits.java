@@ -135,18 +135,6 @@ public record CourseEdits(List<CourseEdit> lines, List<CourseUnmatched> unmatche
         return new Corrected(new DraftCourse(kept, course.truncated()), List.copyOf(missed), changed);
     }
 
-    /**
-     * 이 여정의 코스에 가리킨 곳이 <b>있는지</b> — 여행 이름 없이 곳만 말한 요청이 여정을 고를 때 쓴다(D10). 여럿 걸려도 있는 것이다
-     * (어느 줄인지는 대상을 정한 뒤에 가린다). 가리킨 곳이 하나도 없는 고치기(더하기뿐)는 어느 여정도 가리키지 못한다.
-     */
-    public boolean pointsInto(ItineraryCourse course) {
-        return lines.stream()
-                .filter(line -> line.kind() != CourseEdit.Kind.ADD && line.said() != null)
-                .anyMatch(line -> locate(line.said().on(course.firstDay()), course.stops())
-                                .reason()
-                        != CourseUnmatched.Reason.NOT_FOUND);
-    }
-
     /** 반영하기 직전의 코스를 남긴 사본. 되돌리기의 재료다. */
     public CourseEdits withBefore(List<CourseStopLine> stops) {
         return new CourseEdits(lines, unmatched, stops);

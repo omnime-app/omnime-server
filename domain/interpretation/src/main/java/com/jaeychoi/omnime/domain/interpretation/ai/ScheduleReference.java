@@ -89,17 +89,6 @@ public record ScheduleReference(
         return new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, null, occurrenceScope, pointed);
     }
 
-    /**
-     * 대상을 가리키지 못하는 조건이면 "최근 일정"으로 바꾼 사본, 가리키면 그대로. 앞 턴 번호를 풀지 못했는데 이름·때도 없을 때 쓴다 —
-     * 번호 없는 "그거"와 같은 길이다.
-     */
-    public ScheduleReference orRecent() {
-        if (describesTarget()) {
-            return this;
-        }
-        return new ScheduleReference(ReferenceScope.ONE, null, null, null, location, allDay, true, occurrenceScope);
-    }
-
     /** 서버가 대상을 정해 두었는가. 그렇다면 찾지 않는다. */
     public boolean isFixed() {
         return scheduleId != null;
