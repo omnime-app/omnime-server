@@ -37,7 +37,7 @@
     "description" : "외부 캘린더 일정과 우리 일정의 대응표",
     "name" : "CalendarSync"
   }, {
-    "description" : "고객 문의 접수",
+    "description" : "고객 문의 접수와 문의함. 정지된 계정도 부를 수 있다",
     "name" : "Inquiry"
   }, {
     "description" : "결제 — App Store 인앱 결제로 산 구독·광고 제거",
@@ -192,7 +192,7 @@
     "/admin/v1/ai/prompts" : {
       "get" : {
         "description" : "열쇠(router·room-router·room-create·room-modify·create·modify·view·analyze)마다 지금 켜진 판과 올린 판들.\n판은 배포 때 서버가 올린다 — 새 판은 후보이고 켜기 전까지 쓰지 않는다. readable이 거짓인 판(이 서버가 답 모양을\n읽지 못함)은 켤 수 없다 — 글이 이 서버가 채우지 않는 값을 바라는 판도 켜기에서 거절된다. activatedBy가 비어 있으면 서버가 스스로 켰다(처음 배포, 또는 켜진 판을 새 서버가 읽지 못할 때).\n글은 싣지 않는다. VIEWER 이상.\n",
-        "operationId" : "list_25",
+        "operationId" : "list_26",
         "responses" : {
           "200" : {
             "content" : {
@@ -419,7 +419,7 @@
     "/admin/v1/app-versions" : {
       "get" : {
         "description" : "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.",
-        "operationId" : "list_24",
+        "operationId" : "list_25",
         "responses" : {
           "200" : {
             "content" : {
@@ -524,7 +524,7 @@
     "/admin/v1/audit-logs" : {
       "get" : {
         "description" : "최근 차례. 조건은 모두 선택 — adminId, action(AdminAuditAction 이름: VIEW_REPORT_ORIGINAL·RESOLVE_REPORT·HIDE_TEAM·\nUNHIDE_TEAM·SUSPEND_USER·UNSUSPEND_USER·VIEW_TEAM_ORIGINAL·ADD_BANNED_WORDS·REMOVE_BANNED_WORD 등), targetType·targetId,\n기간 from 이상 to 미만. page 0부터, size 기본 20·최대 50. OWNER만. 이 조회는 기록하지 않는다.\n",
-        "operationId" : "list_23",
+        "operationId" : "list_24",
         "parameters" : [ {
           "in" : "query",
           "name" : "adminId",
@@ -724,7 +724,7 @@
     "/admin/v1/banned-words" : {
       "get" : {
         "description" : "살아 있는(빼지 않은) 금칙어를 최근에 넣은 차례로. q는 낱말의 부분 일치(서버가 같은 정리를 거쳐 찾는다),\ncategory는 PROFANITY·SEXUAL·HATE·SPAM·OTHER 중 하나. page는 0부터, size는 기본 20·최대 50.\nword는 정리한 모양(글자·숫자만, 소문자)이다 — 모임 이름·설명, 닉네임, 모임 일정·일정 조율·공유 일정\n제목을 같은 정리를 거쳐 부분 일치로 막는다. 기본 낱말(createdBy가 비어 있음)은 마이그레이션이 심었다.\nVIEWER 이상.\n",
-        "operationId" : "list_10",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -1637,7 +1637,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_22",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -1691,7 +1691,7 @@
     "/admin/v1/inquiries/{id}" : {
       "get" : {
         "description" : "**이 조회는 감사 로그(VIEW_INQUIRY)를 남긴다.** 사용자가 직접 쓴 글을 연 순간이기 때문이다.\ncontactEmail은 서버가 가려서 내려보낸다(ja****@gmail.com). 원문을 주는 경로는 없다.\nansweredByEmail은 관리자 이메일이라 가리지 않는다 — 누가 답했는지를 답해야 한다.\n",
-        "operationId" : "detail_8",
+        "operationId" : "detail_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1856,7 +1856,7 @@
     "/admin/v1/marketing-pushes" : {
       "get" : {
         "description" : "새것부터 커서로 넘긴다. 한 페이지 최대 50건, 기본 20건. totalElements를 늘 채운다.\ntitle·body는 입력한 그대로, finalTitle·finalBody는 실제로 나간 문구다.\nstatus는 SENDING(아직 보내는 중) · DONE · FAILED(모두 시도했는데 한 사람에게도 닿지 않음).\ndelivered는 APNs가 받은 사람 수(사용자가 봤는지는 아님), failed는 어느 기기도 받지 않은 사람,\nskipped는 접수 뒤 동의를 끄거나 자기 시간대가 야간이 되어 보내지 않은 사람이다.\nrequestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는다.\n",
-        "operationId" : "list_9",
+        "operationId" : "list_10",
         "parameters" : [ {
           "in" : "query",
           "name" : "cursor",
@@ -2099,7 +2099,7 @@
     "/admin/v1/notices" : {
       "get" : {
         "description" : "**발행 여부를 가리지 않는다.** 사용자용 목록과 갈리는 지점이 이것이다 — 예약해 둔 글도\n나와야 고칠 수 있고, publishedAt이 앞으로면 아직 사용자에게 보이지 않는다는 뜻이다.\n고정 우선, 그다음 발행일 최신순. 본문은 실리지 않는다.\n한 페이지는 최대 100건이고 기본은 20건이다. VIEWER 이상이면 볼 수 있다.\n감사 로그를 남기지 않는다 — 공지는 원래 모두에게 공개되는 글이라 지킬 것이 없다.\n",
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -2500,7 +2500,7 @@
     "/admin/v1/reports" : {
       "get" : {
         "description" : "신고 한 건이 한 줄이다. status(PENDING·ACTIONED·DISMISSED)로 좁히고, 처리 대기는 오래 기다린 차례·그 밖은 최근 차례.\n줄마다 같은 대상의 처리 대기·전체 신고 수(sameTargetPending·sameTargetTotal), 기다린 초(waitingSeconds — 처리 대기는\n지금까지, 처리한 것은 처리까지). 대상의 이름·제목·닉네임은 가려서(maskedTarget \"●●●●\") 준다. pendingCount·\npendingTargets는 필터와 무관한 전체 처리 대기 수다(메뉴의 \"처리 대기 N\"). page 0부터, size 기본 20·최대 50. VIEWER 이상.\n",
-        "operationId" : "list_21",
+        "operationId" : "list_22",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -2602,7 +2602,7 @@
     "/admin/v1/reports/{id}" : {
       "get" : {
         "description" : "이 신고와 같은 대상의 신고 모음 — 사유별 수, 신고한 사람 수, 책임자(subjectUserId — 사용자 신고는 그 사람, 모임은 모임장,\n일정·조율은 만든 사람)의 가입일·모임 수, 대상이 속한 모임(teamId, 모임 숨김의 대상). 대상은 가려서 준다. VIEWER 이상.\n",
-        "operationId" : "detail_7",
+        "operationId" : "detail_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2806,7 +2806,7 @@
     "/admin/v1/teams" : {
       "get" : {
         "description" : "최근에 만든 차례. 모임 id(teamId)·모임장 id(ownerId)로만 찾는다 — 이름은 원문이라 검색하지 않는다. hiddenOnly=true면\n운영자가 숨긴 모임만. 이름은 가려서(●●●●) 준다. schedulesLast30Days는 최근 30일 안에 만든 모임 일정 수,\nreportCount는 모임과 그 일정·조율에 들어온 신고 수. page는 0부터, size는 기본 20·최대 50. VIEWER 이상.\n",
-        "operationId" : "list_20",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "query",
           "name" : "teamId",
@@ -2907,7 +2907,7 @@
     "/admin/v1/teams/{id}" : {
       "get" : {
         "description" : "상태(ACTIVE·ARCHIVED·PENDING_DELETE)·가입 방식·끝나는 날·모임장·멤버 수·기다리는 가입 신청·최근 30일 일정 수·일정\n조율 결정/전체·신고 수(전체·대기)·숨긴 때. 이름은 가려서 준다. VIEWER 이상, 감사 로그 없음.\n",
-        "operationId" : "detail_6",
+        "operationId" : "detail_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3071,7 +3071,7 @@
     "/admin/v1/themes" : {
       "get" : {
         "description" : "내린 것까지 모두 보여 줄 순서대로. 줄마다 글자 대비가 모자란 곳(contrastProblems)을 함께 준다. VIEWER 이상.",
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "responses" : {
           "200" : {
             "content" : {
@@ -3363,7 +3363,7 @@
     "/admin/v1/users" : {
       "get" : {
         "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.\n페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
-        "operationId" : "list_19",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -3428,7 +3428,7 @@
     "/admin/v1/users/{id}" : {
       "get" : {
         "description" : "**이 조회는 감사 로그(VIEW_USER)를 남긴다.** 남의 개인정보를 연 순간이기 때문이다.\n목록 조회는 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 정작 열람 기록이 묻힌다.\n등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.\nusage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과 같은 셈이다.\n탈퇴 유예 중인 회원이면 셀 수 없어 비어 있다.\nwithdrawalFeedback은 가장 최근 탈퇴 사유 {id, reason, hasDetail, withdrawnAt, restoredAt}이고, 사유 없이 탈퇴했거나\n탈퇴한 적이 없으면 비어 있다. \"기타\"의 글은 싣지 않는다 — GET /admin/v1/withdrawal-feedback/{id}로 읽는다.\n",
-        "operationId" : "detail_5",
+        "operationId" : "detail_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3847,7 +3847,7 @@
     "/admin/v1/withdrawal-feedback" : {
       "get" : {
         "description" : "기간 안에 사유를 남기고 탈퇴한 줄. from·to는 ISO-8601 시각이고 from은 들고 to는 들지 않는다(다른 운영 지표와 같다) —\n하루의 경계는 콘솔이 운영자 시간대로 정해 보낸다. 마지막 날까지 보려면 to에 그다음 날 0시를 보낸다. 둘 다 비우면 최근 30일,\n한쪽만 비우면 to는 지금·from은 to의 30일 전. 기간은 92일까지.\ncounts는 기간 전체의 사유별 수로 사유 다섯 개(NOT_USING·INCONVENIENT·MISSING_FEATURE·SWITCHING_APP·OTHER)가 늘 다 있고\n없는 사유는 0이다. total은 그 합이다. items는 새것부터 limit개(기본 20·최대 50) — userId는 유예가 끝나 계정이 익명화되면\n비고, restoredAt은 유예 안에 복구했을 때만 있다. <b>사용자가 쓴 글은 싣지 않는다</b> — hasDetail은 OTHER에 글을 적었는지만\n말하고, 글은 GET /admin/v1/withdrawal-feedback/{id}로 읽는다. nextCursor를 다음 요청의 cursor로 넘기고, 마지막 페이지면\n비어 있다. 사유 없이 탈퇴한 사람(1.11.0 앱)은 줄이 없다. VIEWER 이상, 감사 로그를 남기지 않는다.\n",
-        "operationId" : "list_18",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -3909,7 +3909,7 @@
     "/admin/v1/withdrawal-feedback/{id}" : {
       "get" : {
         "description" : "한 줄과 \"기타\"에 적은 글(detail, 없으면 비어 있다). VIEWER 이상, 열 때마다 감사 로그(VIEW_WITHDRAWAL_FEEDBACK, 대상 withdrawal_feedback)를 남긴다 — 사용자가 쓴 글을 읽는 유일한 자리다.",
-        "operationId" : "detail_4",
+        "operationId" : "detail_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4980,7 +4980,7 @@
     "/v1/categories" : {
       "get" : {
         "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 5개(성격마다 하나)를 포함하며, 그것은 builtIn=true로 표시된다.\nscheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라\n0이면 지워도 잃을 것이 없다는 뜻이다.\n",
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "responses" : {
           "200" : {
             "content" : {
@@ -5348,7 +5348,7 @@
     "/v1/holidays" : {
       "get" : {
         "description" : "그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.\n\n`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.\n- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.\n- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.\n- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.\n",
-        "operationId" : "list_17",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -5385,6 +5385,52 @@
       }
     },
     "/v1/inquiries" : {
+      "get" : {
+        "description" : "내가 보낸 문의, 새것부터. 본문과 답변은 싣지 않는다 — 상세에서 읽는다.\nunreadAnswer는 답이 왔는데 아직 상세를 열지 않은 문의다.\n커서는 (createdAt, id)이고 응답의 nextCursor를 그대로 다시 보낸다. 읽을 수 없는 커서는 첫 페이지다.\nlimit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.\n",
+        "operationId" : "list_6",
+        "parameters" : [ {
+          "description" : "앞 페이지의 nextCursor. 비우면 첫 페이지",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "한 페이지 크기. 기본 20, 최대 50",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageInquirySummaryResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageInquirySummaryResponse"
+                }
+              }
+            },
+            "description" : "limit이 1보다 작다"
+          }
+        },
+        "summary" : "내 문의 목록(문의함)",
+        "tags" : [ "Inquiry" ]
+      },
       "post" : {
         "description" : "사용자의 문의를 접수한다.",
         "operationId" : "submit_1",
@@ -5411,6 +5457,65 @@
           }
         },
         "summary" : "문의 접수",
+        "tags" : [ "Inquiry" ]
+      }
+    },
+    "/v1/inquiries/unread-count" : {
+      "get" : {
+        "description" : "답이 왔는데 아직 상세를 열지 않은 내 문의 수. 문의함 버튼과 설정의 문의하기 줄에 점을 켤지 정한다.",
+        "operationId" : "unreadCount",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnreadInquiryCountResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "읽지 않은 답 수",
+        "tags" : [ "Inquiry" ]
+      }
+    },
+    "/v1/inquiries/{id}" : {
+      "get" : {
+        "description" : "내 문의 하나와 그 답. 답이 온 문의를 열면 그 답을 읽은 것으로 적는다(읽지 않은 답 수에서 빠진다).\n답이 오기 전에 연 것은 읽은 것이 아니다. 답한 관리자와 답장 받을 이메일은 싣지 않는다.\n남의 문의와 없는 문의는 구분하지 않고 404다.\n",
+        "operationId" : "detail_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "그런 문의가 없거나 내 문의가 아니다"
+          }
+        },
+        "summary" : "내 문의 상세",
         "tags" : [ "Inquiry" ]
       }
     },
@@ -6783,7 +6888,7 @@
     "/v1/notices" : {
       "get" : {
         "description" : "발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.",
-        "operationId" : "list_16",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -7140,7 +7245,7 @@
     "/v1/schedule-proposals" : {
       "get" : {
         "description" : "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다. 대기 중인 변경(UPDATE) 제안은 targetAfter에 대상·고를 후보마다 반영한 뒤의 시작·끝·종일을 싣는다 — 서버가 반영과 같은 계산(일정 자신의 시간대, 종일 건너기, 여정 접기, 회차 예외)으로 센 값이라 카드는 이것을 그대로 그린다. 반복 계열은 occurrenceScope ALL(모든 회차에 반영했을 때 가리킨 회차의 모습)과 THIS(이번 회차만) 두 원소이고 occurrenceDate(바뀌기 전 원래 날짜)가 그 회차의 키다. 반영할 수 없으면 시각 대신 issue(ALL_DAY_TIME_SHIFT·END_BEFORE_START·OCCURRENCE_GONE·NOT_APPLICABLE)가 찬다. reviewReason CHANGE_UNCLEAR는 변경이 대상의 모양 때문에 애매해 물은 제안이고 까닭은 changeUnclearReason(END_BEFORE_START·SERIES_DATE_FIXED·OCCURRENCE_COLLIDES·ANNIVERSARY_TIME·MULTI_DAY_ALL_DAY_TIME·NO_TIME_GIVEN)이다 — 옛 앱은 일반 확인으로 그린다.",
-        "operationId" : "list_15",
+        "operationId" : "list_16",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -10614,7 +10719,7 @@
     "/v1/teams/{id}/join-requests" : {
       "get" : {
         "description" : "모임장만. 기다리는 신청, 신청한 차례.",
-        "operationId" : "list_14",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -11080,7 +11185,7 @@
     "/v1/teams/{teamId}/integrations" : {
       "get" : {
         "description" : "멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).",
-        "operationId" : "list_13",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "teamId",
@@ -11586,7 +11691,7 @@
     "/v1/teams/{teamId}/proposals" : {
       "get" : {
         "description" : "멤버 누구나 본다. 진행 중인 모임의 확인을 기다리는 모임 제안, 새것부터. 끝난 모임·삭제 대기 모임은 빈 목록이다. 줄은 AI 탭 제안과 같은 모양이고 team(모임 꼬리표)·source(메신저·방 이름)가 차 있다. 모임 제안은 새 일정(CREATE)만 있다.",
-        "operationId" : "list_12",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "teamId",
@@ -12054,7 +12159,7 @@
     "/v1/themes" : {
       "get" : {
         "description" : "앱의 기본 테마를 뺀 테마들을 보여 줄 순서대로 돌려준다. 글자 대비 기준을 넘지 못한 테마는 빠진다. 색은 모두 #RRGGBB. formatVersion이 앱이 아는 것보다 높으면 앱은 이 목록을 쓰지 않는다.",
-        "operationId" : "list_11",
+        "operationId" : "list_12",
         "parameters" : [ {
           "description" : "가진 목록의 ETag(따옴표 포함)",
           "in" : "header",
@@ -15864,6 +15969,27 @@
           }
         }
       },
+      "CursorPageInquirySummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InquirySummaryResponse"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "CursorPageInterpretationHistoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -16681,6 +16807,40 @@
           }
         }
       },
+      "InquiryDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string"
+          },
+          "answeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "ACCOUNT", "SCHEDULE", "AI_RESULT", "PAYMENT", "BUG", "ETC" ]
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
       "InquiryResponse" : {
         "type" : "object",
         "properties" : {
@@ -16719,6 +16879,37 @@
           }
         },
         "required" : [ "category", "content", "title" ]
+      },
+      "InquirySummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "ACCOUNT", "SCHEDULE", "AI_RESULT", "PAYMENT", "BUG", "ETC" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "unreadAnswer" : {
+            "type" : "boolean"
+          }
+        }
       },
       "InquiryUserResponse" : {
         "type" : "object",
@@ -22267,6 +22458,15 @@
           },
           "needsRecurrence" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "UnreadInquiryCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },

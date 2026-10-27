@@ -6559,6 +6559,58 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
 }
 ```
 
+## GET /v1/inquiries
+내 문의 목록(문의함)
+인증: 필요 (Bearer)
+
+내가 보낸 문의, 새것부터. 본문과 답변은 싣지 않는다 — 상세에서 읽는다.
+unreadAnswer는 답이 왔는데 아직 상세를 열지 않은 문의다.
+커서는 (createdAt, id)이고 응답의 nextCursor를 그대로 다시 보낸다. 읽을 수 없는 커서는 첫 페이지다.
+limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
+
+파라미터:
+- `cursor` (query, 선택): string
+- `limit` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "answeredAt": "...",
+      "category": "...",
+      "createdAt": "...",
+      "id": "...",
+      "status": "...",
+      "title": "...",
+      "unreadAnswer": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (limit이 1보다 작다):
+```json
+{
+  "content": [
+    {
+      "answeredAt": "...",
+      "category": "...",
+      "createdAt": "...",
+      "id": "...",
+      "status": "...",
+      "title": "...",
+      "unreadAnswer": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
 ## POST /v1/inquiries
 문의 접수
 인증: 필요 (Bearer)
@@ -6580,6 +6632,57 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
 {
   "id": "string(uuid)",
   "status": "RECEIVED | ANSWERED"
+}
+```
+
+## GET /v1/inquiries/unread-count
+읽지 않은 답 수
+인증: 필요 (Bearer)
+
+답이 왔는데 아직 상세를 열지 않은 내 문의 수. 문의함 버튼과 설정의 문의하기 줄에 점을 켤지 정한다.
+
+응답 200 (조회 성공):
+```json
+{
+  "count": "integer(int64)"
+}
+```
+
+## GET /v1/inquiries/{id}
+내 문의 상세
+인증: 필요 (Bearer)
+
+내 문의 하나와 그 답. 답이 온 문의를 열면 그 답을 읽은 것으로 적는다(읽지 않은 답 수에서 빠진다).
+답이 오기 전에 연 것은 읽은 것이 아니다. 답한 관리자와 답장 받을 이메일은 싣지 않는다.
+남의 문의와 없는 문의는 구분하지 않고 404다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string"
+}
+```
+응답 404 (그런 문의가 없거나 내 문의가 아니다):
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string"
 }
 ```
 
