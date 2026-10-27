@@ -7,6 +7,7 @@ import java.util.List;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftSettings;
 
 /**
  * 변경이 <b>바꾸려는 값</b>. 바뀐 뒤의 사실만 담는다.
@@ -61,7 +62,41 @@ public record InterpretedChanges(
         @JsonDeserialize(using = LenientFields.Text.class) String category,
         @JsonDeserialize(using = LenientFields.Text.class) String recurrence,
         List<Integer> recurrenceWeekdays,
-        OffsetDateTime recurrenceEndAt) {
+        OffsetDateTime recurrenceEndAt,
+        /** 함께 바꾸는 설정(알림·메모·색·모임 칸 …). 에이전트의 바꾸기 도구만 채운다. 비어 있으면 설정은 그대로다. */
+        DraftSettings settings) {
+
+    /** 설정 칸이 생기기 전의 모양. */
+    public InterpretedChanges(
+            OffsetDateTime startAt,
+            LocalDate date,
+            Integer dateShiftDays,
+            LocalTime timeOfDay,
+            OffsetDateTime endAt,
+            String location,
+            Boolean allDay,
+            Integer timeShiftMinutes,
+            String newTitle,
+            String category,
+            String recurrence,
+            List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt) {
+        this(
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                location,
+                allDay,
+                timeShiftMinutes,
+                newTitle,
+                category,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                null);
+    }
 
     /** 반복 칸이 생기기 전의 모양. */
     public InterpretedChanges(
@@ -115,7 +150,8 @@ public record InterpretedChanges(
                 || timeShiftMinutes != null
                 || (newTitle != null && !newTitle.isBlank())
                 || (category != null && !category.isBlank())
-                || changesRecurrence();
+                || changesRecurrence()
+                || (settings != null && !settings.isEmpty());
     }
 
     /** 새 주기를 말했는가. 반복 없음({@code NONE})과 모르는 값은 말하지 않은 것이다. */
@@ -124,12 +160,25 @@ public record InterpretedChanges(
     }
 
     /**
-     * 새 칸(분 이동·새 제목·종류·반복)을 모두 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다 — 옛 앱은 이 셋을 모르고
+     * 새 칸(분 이동·새 제목·종류·반복·설정)을 모두 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다 — 옛 앱은 이 셋을 모르고
      * "바뀌는 것 없음" 카드를 그린다. 남는 것이 없으면 {@link #changesAnything()}이 거짓이 되어 그 건은 제안이 되지 않는다.
      * 이름은 처음 제목·종류만 가릴 때 붙인 것이다(요청 표시 {@code acceptsRenames}와 짝이라 그대로 둔다).
      */
     InterpretedChanges withoutRenames() {
         return new InterpretedChanges(
-                startAt, date, dateShiftDays, timeOfDay, endAt, location, allDay, null, null, null, null, null, null);
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                location,
+                allDay,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 }

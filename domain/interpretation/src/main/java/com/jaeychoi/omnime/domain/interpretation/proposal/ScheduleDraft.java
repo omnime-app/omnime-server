@@ -60,7 +60,56 @@ public record ScheduleDraft(
          * {@link DraftCourse#none()}이다. 대화에서 고쳐 말해도({@link #correctedBy}) 그대로 옮긴다 — 날을 옮겨 기간 밖이 된 줄도
          * 버리지 않는다(앱이 "기간 밖 코스"로 보여 준다).
          */
-        DraftCourse course) {
+        DraftCourse course,
+        /**
+         * 변경이 함께 바꾸는 설정(알림·메모·색·시간대·기념일·모임 칸 …, {@link DraftSettings}). 변경에만 차고 나머지는
+         * {@link DraftSettings#none()}이다.
+         */
+        DraftSettings settings) {
+
+    /** 설정 칸이 생기기 전의 모양. */
+    public ScheduleDraft(
+            String title,
+            OffsetDateTime startAt,
+            LocalDate date,
+            Integer dateShiftDays,
+            LocalTime timeOfDay,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String location,
+            String description,
+            UUID categoryId,
+            DraftCategoryKind kind,
+            DraftRecurrence recurrence,
+            List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            Integer anniversarySinceYear,
+            Integer timeShiftMinutes,
+            String newTitle,
+            String unmatchedCategory,
+            DraftCourse course) {
+        this(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                course,
+                DraftSettings.none());
+    }
 
     /** 코스 칸이 생기기 전의 모양. 여정이 아닌 초안은 모두 이것으로 만든다. */
     public ScheduleDraft(
@@ -159,6 +208,7 @@ public record ScheduleDraft(
             recurrence = DraftRecurrence.NONE;
         }
         course = course == null || kind != DraftCategoryKind.ITINERARY ? DraftCourse.none() : course;
+        settings = settings == null ? DraftSettings.none() : settings;
         // 반복하면서 하루를 넘겨 이어지는 일정은 둘 중 하나를 잘못 읽은 것이다. 지시문이 가르는 두
         // 모양 — 반복("매주 화요일")과 기간("9/5~9/6 워크샵") — 을 한 건이 동시에 가질 수 없다.
         // WEEKLY인데 종료가 사흘 뒤면 회차가 서로 겹쳐 달력에 계속 켜져 있는 막대로 그려진다.
@@ -244,7 +294,8 @@ public record ScheduleDraft(
                 timeShiftMinutes,
                 newTitle,
                 unmatchedCategory,
-                course);
+                course,
+                settings);
     }
 
     /**
@@ -271,7 +322,8 @@ public record ScheduleDraft(
                 timeShiftMinutes,
                 newTitle,
                 matched == null ? unmatchedName : null,
-                course);
+                course,
+                settings);
     }
 
     /**
@@ -298,7 +350,8 @@ public record ScheduleDraft(
                 null,
                 newTitle,
                 unmatchedCategory,
-                course);
+                course,
+                settings);
     }
 
     /**
@@ -510,7 +563,8 @@ public record ScheduleDraft(
                 null,
                 newTitle,
                 unmatchedCategory,
-                course);
+                course,
+                settings);
     }
 
     /** 종일 일정의 새 시작으로 옮길 때 몇 날인가 — 하루(24시간)를 넘는 일정은 걸친 날 수, 그 밖에는 하루. */
@@ -585,7 +639,8 @@ public record ScheduleDraft(
                 null,
                 newTitle,
                 unmatchedCategory,
-                course);
+                course,
+                settings);
     }
 
     /** 반복 계열의 회차 하나에 둘 수 있는 변경(시각·이름·장소)이 있는가. 종류는 회차마다 둘 수 없다. */
@@ -657,12 +712,17 @@ public record ScheduleDraft(
                 null,
                 null,
                 null,
-                course);
+                course,
+                settings);
     }
 
-    /** 3단계에 더한 칸(분 이동·새 제목·종류)이나 반복을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */
+    /** 3단계에 더한 칸(분 이동·새 제목·종류)이나 반복·설정을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */
     public boolean usesNewChangeFields() {
-        return timeShiftMinutes != null || newTitle != null || categoryId != null || recurrence != DraftRecurrence.NONE;
+        return timeShiftMinutes != null
+                || newTitle != null
+                || categoryId != null
+                || recurrence != DraftRecurrence.NONE
+                || !settings.isEmpty();
     }
 
     /**
@@ -738,7 +798,8 @@ public record ScheduleDraft(
                 timeShiftMinutes,
                 newTitle,
                 unmatchedCategory,
-                course);
+                course,
+                settings);
     }
 
     /**
@@ -792,7 +853,8 @@ public record ScheduleDraft(
                 timeShiftMinutes,
                 newTitle,
                 unmatchedCategory,
-                placed);
+                placed,
+                settings);
     }
 
     /**
@@ -819,7 +881,8 @@ public record ScheduleDraft(
                 timeShiftMinutes,
                 newTitle,
                 unmatchedCategory,
-                next);
+                next,
+                settings);
     }
 
     /** 여정의 첫 날 — 시작 시각을 {@code zone}에서 읽은 날. 시작이 없으면 비어 있다. */
@@ -872,6 +935,17 @@ public record ScheduleDraft(
      * 반영하지 않는 필드를 여기서 세면 "바뀐다고 말하고 아무것도 안 바뀌는" 제안이 인박스에 남는다.
      */
     private boolean changesAField() {
+        return changesScheduleFields() || !settings.isEmpty();
+    }
+
+    /**
+     * 일정 자체(앱의 일정 수정)에 적는 칸이 있는가. 모임 칸(성격·참여자 편집)만 바꾸는 변경은 일정을 적지 않고 모임 칸만 바꾼다.
+     */
+    public boolean writesSchedule() {
+        return changesScheduleFields() || settings.writesSchedule();
+    }
+
+    private boolean changesScheduleFields() {
         return startAt != null
                 || date != null
                 || dateShiftDays != null
