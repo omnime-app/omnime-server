@@ -24,14 +24,33 @@ import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
  * @param dismissals 닫으라고 한 대기 중인 새 일정 카드(같은 사람의 것). 가리킨 차례이고 겹치지 않는다. 없으면 비어 있다
  */
 public record InterpretationAnswer(
-        List<ScheduleProposal> proposals, CalendarViewAnswer view, List<ScheduleProposal> dismissals) {
+        List<ScheduleProposal> proposals,
+        CalendarViewAnswer view,
+        List<ScheduleProposal> dismissals,
+        /** 에이전트가 한 말 답. 해석 길에는 없다 — 그쪽 문장은 앱이 값으로 만든다. */
+        String said) {
 
     public InterpretationAnswer {
         proposals = List.copyOf(proposals);
         dismissals = List.copyOf(dismissals);
-        if (proposals.isEmpty() && view == null && dismissals.isEmpty()) {
-            throw new IllegalArgumentException("an answer carries proposals, a view or cards to dismiss");
+        said = said == null || said.isBlank() ? null : said.strip();
+        if (proposals.isEmpty() && view == null && dismissals.isEmpty() && said == null) {
+            throw new IllegalArgumentException("an answer carries proposals, a view, cards to dismiss or words");
         }
+    }
+
+    public InterpretationAnswer(
+            List<ScheduleProposal> proposals, CalendarViewAnswer view, List<ScheduleProposal> dismissals) {
+        this(proposals, view, dismissals, null);
+    }
+
+    /** 에이전트의 답 — 제안과 말. */
+    public static InterpretationAnswer answering(List<ScheduleProposal> proposals, String said) {
+        return new InterpretationAnswer(proposals, null, List.of(), said);
+    }
+
+    public Optional<String> saidText() {
+        return Optional.ofNullable(said);
     }
 
     /** 제안만 낸 답(분석·일정만 말한 요청). */

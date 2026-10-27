@@ -53,6 +53,9 @@ class AssistantConversationPersistenceTest {
     private AiConversationMessageJpaRepository messageRows;
 
     @Autowired
+    private InterpretationJobAnswerJpaRepository answerRows;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     private final ObjectMapper json = new ObjectMapper();
@@ -169,6 +172,34 @@ class AssistantConversationPersistenceTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_conversation_refs", Integer.class))
                 .isZero();
         assertThat(store.latest(alice, AgentChannel.APP).orElseThrow().id()).isEqualTo(recent.id());
+    }
+
+    @Test
+    void keepsEachRequestsWordsSealedAndOnlyForItsOwner() {
+        UUID alicesJob = job(alice);
+        UUID bobsJob = job(bob);
+        JpaJobAnswers answers = new JpaJobAnswers(answerRows, jdbc);
+
+        answers.save(alicesJob, "화요일 저녁이 비어 있어요.");
+        answers.save(bobsJob, "밥의 답");
+        answers.save(alicesJob, "화요일과 목요일 저녁이 비어 있어요.");
+        answerRows.flush();
+
+        assertThat(answers.answersOf(alice, List.of(alicesJob, bobsJob)))
+                .containsExactly(java.util.Map.entry(alicesJob, "화요일과 목요일 저녁이 비어 있어요."));
+        byte[] stored = jdbc.queryForObject(
+                "SELECT answer_enc FROM interpretation_job_answers WHERE job_id = ?", byte[].class, alicesJob);
+        assertThat(new String(stored, java.nio.charset.StandardCharsets.UTF_8)).doesNotContain("화요일");
+    }
+
+    private UUID job(UUID owner) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO interpretation_jobs (id, user_id, input_source, status, created_at) VALUES (?, ?, 'text', 'RUNNING', ?)",
+                id,
+                owner,
+                java.sql.Timestamp.from(T0));
+        return id;
     }
 
     private UUID user() {

@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.AnsweringReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
@@ -91,6 +92,20 @@ class RunInterpretationJobTest {
     /** AI 대화에서 고른 모임 중 만들 수 있는 것. 시험마다 바꾼다. */
     private AvailableTeams availableTeams = AvailableTeams.NONE;
 
+    private AssistantTurns assistantTurns = AssistantTurns.NONE;
+    private final java.util.Map<UUID, String> savedAnswers = new java.util.LinkedHashMap<>();
+    private final JobAnswers jobAnswers = new JobAnswers() {
+        @Override
+        public void save(UUID jobId, String answer) {
+            savedAnswers.put(jobId, answer);
+        }
+
+        @Override
+        public java.util.Map<UUID, String> answersOf(UUID userId, java.util.Collection<UUID> jobIds) {
+            return java.util.Map.of();
+        }
+    };
+
     private RecommendProposalCategories recommendations = (userId, proposals, automatic) -> {
         recommendedFor.add(proposals.size() + " proposals, events so far " + published.size());
     };
@@ -142,6 +157,24 @@ class RunInterpretationJobTest {
         runner(SCHEDULE_JSON).run(job.id());
 
         assertThat(recommendedFor).containsExactly("1 proposals, events so far 0");
+    }
+
+    /** 에이전트가 맡은 요청은 해석 길을 타지 않는다. 말 답은 잡을 끝내기 전에 남고, 제안은 해석 길과 같은 사건으로 나간다. */
+    @Test
+    void anAgentAnsweredRequestKeepsItsWordsAndPublishesItsProposals() {
+        InterpretationJob job = pendingJob("이번 달 바빠?");
+        assistantTurns = asked -> Optional.of(InterpretationAnswer.answering(List.of(), "10월에 일정이 23개예요."));
+
+        runner("{\"events\":[{\"action\":\"CREATE\",\"schedule\":{\"title\":\"옛 길이 읽으면 안 됨\"}}]}")
+                .run(job.id());
+
+        InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
+        assertThat(finished.status()).isEqualTo(InterpretationJobStatus.DONE);
+        assertThat(finished.interpretationId()).isNull();
+        assertThat(savedAnswers).containsEntry(job.id(), "10월에 일정이 23개예요.");
+        assertThat(published)
+                .extracting(InterpretationEvent::type)
+                .containsExactly(InterpretationEventType.INTERPRETATION_COMPLETED);
     }
 
     /**
@@ -1104,6 +1137,8 @@ class RunInterpretationJobTest {
                 roomContext,
                 (connectionId, externalRoomId) -> java.util.Optional.of("general"),
                 recommendations,
-                availableTeams);
+                availableTeams,
+                assistantTurns,
+                jobAnswers);
     }
 }

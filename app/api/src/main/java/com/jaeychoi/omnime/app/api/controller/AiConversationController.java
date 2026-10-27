@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarEntry;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewReply;
 import com.jaeychoi.omnime.domain.interpretation.view.ListViewMatches;
@@ -54,6 +55,7 @@ public class AiConversationController implements AiConversationApiSpec {
     private final RequestProposalResponses proposalResponses;
     private final AnalyzedScheduleViews analyzedScheduleViews;
     private final ListViewMatches listViewMatches;
+    private final JobAnswers jobAnswers;
 
     @Override
     @GetMapping
@@ -73,9 +75,14 @@ public class AiConversationController implements AiConversationApiSpec {
                         .map(InterpretationJob::targetScheduleId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
+        Map<UUID, String> answers = jobAnswers.answersOf(
+                userId, page.content().stream().map(turn -> turn.request().id()).toList());
         List<AiConversationTurnResponse> content = page.content().stream()
                 .map(turn -> AiConversationTurnResponse.from(
-                        turn, proposals.get(turn.request().id()), analyzed))
+                        turn,
+                        proposals.get(turn.request().id()),
+                        analyzed,
+                        answers.get(turn.request().id())))
                 .toList();
         return new CursorPage<>(content, page.nextCursor(), page.hasNext());
     }
@@ -110,6 +117,8 @@ public class AiConversationController implements AiConversationApiSpec {
      * @param view 달력에 물은 말의 답. 묻지 않은 턴에는 없다
      * @param dismissed 이 턴이 "그거 넣지 마"로 닫은 앞 턴의 대기 카드. 닫은 카드는 제 턴의 {@code proposals}에 {@code REJECTED}로
      *     그대로 남는다. 없으면 빈 배열이다
+     * @param answer 에이전트가 한 말 답. 에이전트가 답한 턴에만 있고, 앱이 제안 카드 위에 말풍선으로 그린다. 없으면 지금처럼 앱이
+     *     값으로 문장을 만든다
      */
     public record AiConversationTurnResponse(
             UUID requestId,
@@ -121,10 +130,14 @@ public class AiConversationController implements AiConversationApiSpec {
             boolean truncated,
             List<ScheduleProposalResponse> proposals,
             AiConversationViewResponse view,
-            List<AiConversationDismissedResponse> dismissed) {
+            List<AiConversationDismissedResponse> dismissed,
+            String answer) {
 
         static AiConversationTurnResponse from(
-                AiConversationTurn turn, List<ScheduleProposalResponse> proposals, Map<UUID, Schedule> analyzed) {
+                AiConversationTurn turn,
+                List<ScheduleProposalResponse> proposals,
+                Map<UUID, Schedule> analyzed,
+                String answer) {
             InterpretationJob request = turn.request();
             AiConversationAnalysisResponse analysis = request.purpose() == InterpretationPurpose.ANALYZE
                     ? AiConversationAnalysisResponse.of(
@@ -142,7 +155,8 @@ public class AiConversationController implements AiConversationApiSpec {
                     turn.view() == null ? null : AiConversationViewResponse.from(turn.view()),
                     turn.dismissed().stream()
                             .map(card -> new AiConversationDismissedResponse(card.proposalId(), card.title()))
-                            .toList());
+                            .toList(),
+                    answer);
         }
     }
 

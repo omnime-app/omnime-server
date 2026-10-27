@@ -7,8 +7,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
 import com.jaeychoi.omnime.domain.assistant.ref.ConversationRefs;
+import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
 
-/** 에이전트 대화와 참조 표를 배선한다. */
+/** 에이전트 대화와 참조 표, 요청마다의 말 답을 배선한다. */
 @Configuration
 class AssistantPersistenceConfiguration {
 
@@ -21,5 +22,10 @@ class AssistantPersistenceConfiguration {
     @Bean
     ConversationRefs conversationRefs(JdbcTemplate jdbc) {
         return new JdbcConversationRefs(jdbc);
+    }
+
+    @Bean
+    JobAnswers jobAnswers(InterpretationJobAnswerJpaRepository answers, JdbcTemplate jdbc) {
+        return new JpaJobAnswers(answers, jdbc);
     }
 }

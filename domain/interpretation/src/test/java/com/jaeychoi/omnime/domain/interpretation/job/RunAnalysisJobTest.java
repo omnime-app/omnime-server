@@ -80,6 +80,8 @@ class RunAnalysisJobTest {
                 null,
                 RoomNameLookup.NONE,
                 RecommendProposalCategories.NONE,
-                AvailableTeams.NONE);
+                AvailableTeams.NONE,
+                AssistantTurns.NONE,
+                JobAnswers.NONE);
     }
 }

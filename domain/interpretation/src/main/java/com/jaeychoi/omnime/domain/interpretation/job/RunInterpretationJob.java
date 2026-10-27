@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeams;
@@ -74,6 +75,10 @@ public class RunInterpretationJob {
     private final RecommendProposalCategories categoryRecommendations;
     /** AI 대화에서 고른 모임 중 지금 모임 일정을 만들 수 있는 것. */
     private final AvailableTeams availableTeams;
+    /** 에이전트가 맡는 요청이면 그쪽이 답한다. */
+    private final AssistantTurns assistantTurns;
+    /** 에이전트의 말 답. */
+    private final JobAnswers jobAnswers;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -90,9 +95,14 @@ public class RunInterpretationJob {
             List<ScheduleProposal> dismissed = answer.dismissals().stream()
                     .filter(card -> rejectProposals.dismiss(job.userId(), card.id(), jobId))
                     .toList();
-            if (answer.proposals().isEmpty() && answer.viewAnswer().isEmpty() && dismissed.isEmpty()) {
+            if (answer.proposals().isEmpty()
+                    && answer.viewAnswer().isEmpty()
+                    && dismissed.isEmpty()
+                    && answer.saidText().isEmpty()) {
                 throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
             }
+            // 말 답도 잡을 끝내기 전에 남긴다 — 끝났다는 알림을 받은 앱이 다시 읽을 때 있어야 한다.
+            answer.saidText().ifPresent(said -> jobAnswers.save(jobId, said));
             // 보기의 답은 잡을 끝내기 전에 남긴다. 끝낸 뒤에 남기다 죽으면 DONE인 턴에 답이 없다. 남긴 뒤 끝내지 못해 다시 돌면
             // 새로 찾은 답으로 갈아 끼운다.
             answer.viewAnswer().ifPresent(view -> views.save(jobId, view));
@@ -150,6 +160,10 @@ public class RunInterpretationJob {
      * 재시도도 둘이 같다. 다른 것은 어떤 지시문으로 부르느냐뿐이다.
      */
     private InterpretationAnswer produce(InterpretationJob job) {
+        Optional<InterpretationAnswer> answeredByAgent = assistantTurns.answer(job);
+        if (answeredByAgent.isPresent()) {
+            return answeredByAgent.get();
+        }
         if (job.purpose() == InterpretationPurpose.ANALYZE) {
             // 분석은 말 하나(분석할 메모)로 만들어진다.
             String notes = job.messages().getFirst().text();

@@ -24,6 +24,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.app.api.config.assistant.AgentInterpretationTurns;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
@@ -323,6 +324,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
+import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.PromoteWaitingBundle;
@@ -1111,7 +1113,11 @@ public class DomainConfig {
             ClaimRoomBundles claimRoomBundles,
             IntegrationRoomRepository integrationRooms,
             RecommendProposalCategories recommendProposalCategories,
-            TeamProposalDecisions teamProposalDecisions) {
+            TeamProposalDecisions teamProposalDecisions,
+            AnswerTurn answerTurn,
+            ScheduleProposalRepository scheduleProposalRepository,
+            UserTimezoneResolver interpretationTimezones,
+            JobAnswers jobAnswers) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -1134,7 +1140,9 @@ public class DomainConfig {
                 (userId, teamIds) -> {
                     var active = teamProposalDecisions.activeTeamsOf(userId).keySet();
                     return teamIds.stream().filter(active::contains).toList();
-                });
+                },
+                new AgentInterpretationTurns(answerTurn, scheduleProposalRepository, interpretationTimezones),
+                jobAnswers);
     }
 
     /**
