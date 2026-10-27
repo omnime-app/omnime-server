@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.e2e;
 
 import java.util.Map;
 
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -17,6 +18,19 @@ import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsage;
  */
 @TestConfiguration
 class AgentBenchConfig {
+
+    /** 모든 모델 부르기에 발자국을 남긴다(대역이든 실제든). */
+    @Bean
+    static BeanPostProcessor tracingAgentModel() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String name) {
+                return bean instanceof AgentModel model && !(bean instanceof AgentTraces)
+                        ? new AgentTraces(model)
+                        : bean;
+            }
+        };
+    }
 
     /**
      * 마른 실측({@code omnime.bench.dry=true}) — 모델·Jev를 모두 대역으로 바꿔 돈을 쓰지 않고 장치만 돌려 본다. 판정 결과는

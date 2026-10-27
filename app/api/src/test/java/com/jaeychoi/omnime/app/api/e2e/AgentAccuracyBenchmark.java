@@ -82,6 +82,12 @@ class AgentAccuracyBenchmark {
     private static final Pattern JOB_ID = Pattern.compile("\"jobId\":\"([^\"]+)\"");
     private static final double BUDGET = Double.parseDouble(System.getProperty("omnime.bench.budget", "1.0"));
     private static final int REPS = Integer.getInteger("omnime.bench.reps", 2);
+    /** 이 문항들만 잰다(쉼표로). 비면 전부다 — 틀린 문항만 다시 볼 때 쓴다. */
+    private static final java.util.Set<String> ONLY = java.util.Arrays.stream(
+                    System.getProperty("omnime.bench.only", "").split(","))
+            .map(String::strip)
+            .filter(id -> !id.isEmpty())
+            .collect(java.util.stream.Collectors.toSet());
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -668,6 +674,9 @@ class AgentAccuracyBenchmark {
         BigDecimal spent = BigDecimal.ZERO;
         outer:
         for (Case item : cases()) {
+            if (!ONLY.isEmpty() && !ONLY.contains(item.id())) {
+                continue;
+            }
             for (int rep = 0; rep < REPS; rep++) {
                 if (spent.doubleValue() >= BUDGET) {
                     break outer;
@@ -692,6 +701,7 @@ class AgentAccuracyBenchmark {
                 row.put("costUsd", cost);
                 row.put("millis", millis);
                 row.put("calls", world.calls());
+                row.put("trace", AgentTraces.take(world.user));
                 rows.add(row);
                 System.out.printf(
                         "BENCH %-20s #%d %s %s $%s %dms%n",
