@@ -60,28 +60,6 @@ final class LenientFields {
         }
     }
 
-    /** 참·거짓. 불리언과 "true"/"false" 글만 받는다. */
-    static final class Flag extends JsonDeserializer<Boolean> {
-
-        @Override
-        public Boolean deserialize(JsonParser parser, DeserializationContext context) throws IOException {
-            JsonNode node = parser.readValueAsTree();
-            if (node.isBoolean()) {
-                return node.asBoolean();
-            }
-            if (node.isTextual()) {
-                String text = node.asText().strip();
-                if (text.equalsIgnoreCase("true")) {
-                    return true;
-                }
-                if (text.equalsIgnoreCase("false")) {
-                    return false;
-                }
-            }
-            return null;
-        }
-    }
-
     /** 이번 회차만인지 전부인지. 모르는 값은 말하지 않은 것이다. */
     static final class Scope extends JsonDeserializer<OccurrenceScope> {
 
