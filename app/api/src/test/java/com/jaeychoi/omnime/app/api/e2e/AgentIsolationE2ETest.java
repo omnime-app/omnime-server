@@ -651,6 +651,166 @@ class AgentIsolationE2ETest {
         }
     }
 
+    @Test
+    @DisplayName("메모의 일을 다 했다는 말은 \"이 메모 말씀이세요?\" 카드로 묻고, 누르면 그 메모만 지운다")
+    void aFinishedMemoIsAskedOnACardBeforeItIsRemoved() throws Exception {
+        UUID fabric = writeMemo(alice, "원단 구매");
+        UUID other = writeMemo(alice, "엄마 선물 고르기");
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"원단 샀어\"}")))
+                .then(request -> calls(call("list_memos", "{}")))
+                .then(request -> calls(call("propose_memo_done", "{\"memo\":\"" + memoRefIn(request, "원단 구매") + "\"}")))
+                .then(request -> AgentModelReply.answer("메모 확인 카드를 남김"))
+                .then(request -> AgentModelReply.answer("메모에 ‘원단 구매’가 있는데 이거 말씀하시는 게 맞나요?"));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "원단 샀어")));
+
+        UUID card = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'finish_memo'", UUID.class, alice);
+        assertThat(memoCount(alice)).as("카드만 남았다").isEqualTo(2);
+        assertThat(post("/v1/ai-actions/" + card + "/confirm", bob, "").getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        ResponseEntity<String> confirmed = post("/v1/ai-actions/" + card + "/confirm", alice, "");
+        assertThat(confirmed.getStatusCode()).as(confirmed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(jdbc.queryForList("SELECT id FROM memos WHERE user_id = ?", UUID.class, alice))
+                .containsExactly(other)
+                .doesNotContain(fabric);
+    }
+
+    @Test
+    @DisplayName("때가 없는 일은 [메모에 넣기] 카드로 묻고, \"메모해 줘\"라고 하면 바로 쓴다 — 남의 메모는 참조가 되지 않는다")
+    void workWithNoTimeIsOfferedAsAMemoAndWrittenOnlyWhenAsked() throws Exception {
+        writeMemo(bob, CANARY);
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"원단 구매\"}")))
+                .then(request -> calls(call("list_memos", "{}"), call("propose_memo", "{\"text\":\"원단 구매\"}")))
+                .then(request -> AgentModelReply.answer("메모 카드를 남김"))
+                .then(request -> AgentModelReply.answer("언제 하실지 알려 주세요. 아래에서 메모에 넣을 수도 있어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "원단 구매")));
+
+        assertThat(model.everythingSent()).doesNotContain(CANARY);
+        assertThat(memoCount(alice)).isZero();
+        UUID card = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'write_memo'", UUID.class, alice);
+        assertThat(post("/v1/ai-actions/" + card + "/confirm", alice, "").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(memoCount(alice)).isEqualTo(1);
+
+        model.reset();
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"우유 사기 메모해 줘\"}")))
+                .then(request -> calls(call("write_memo", "{\"text\":\"우유 사기\"}")))
+                .then(request -> AgentModelReply.answer("메모를 씀"))
+                .then(request -> AgentModelReply.answer("‘우유 사기’를 메모에 적었어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "우유 사기 메모해 줘")));
+
+        assertThat(memoCount(alice)).isEqualTo(2);
+        assertThat(memoCount(bob)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("\"그거 넣지 마\"는 기다리던 카드를 닫는다 — 새 일정도 다른 카드도 생기지 않는다")
+    void aWaitingCardTheUserNoLongerWantsIsClosed() throws Exception {
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"금요일 3시 미용실\"}")))
+                .then(request -> calls(
+                        call("propose_create", "{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}")))
+                .then(request -> AgentModelReply.answer("미용실 제안을 만듦"))
+                .then(request -> AgentModelReply.answer("미용실을 넣을지 아래 카드에서 확인해 주세요."));
+        String first = submit(alice, "금요일 3시 미용실");
+        runInterpretationJob.run(UUID.fromString(first));
+        UUID card = jdbc.queryForObject(
+                "SELECT interpretation_id FROM interpretation_jobs WHERE id = ?", UUID.class, UUID.fromString(first));
+
+        model.reset();
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"p1 카드 넣지 마\"}")))
+                .then(request -> calls(call("dismiss_proposal", "{\"proposal\":\"p1\"}")))
+                .then(request -> AgentModelReply.answer("카드를 닫음"))
+                .then(request -> AgentModelReply.answer("미용실은 넣지 않았어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "그거 넣지 마")));
+
+        assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, card))
+                .isEqualTo("REJECTED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM interpretations WHERE user_id = ?", Integer.class, alice))
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("새 일정 카드에 반복 요일·끝나는 날·메모, 기념일의 처음 해, 여정의 코스가 실린다")
+    void aNewScheduleCarriesItsRepeatNotesYearAndCourse() throws Exception {
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"새 일정 셋\"}")))
+                .then(request -> calls(
+                        call(
+                                "propose_create",
+                                "{\"title\":\"도자기 수업\",\"start\":\"2026-11-05T19:00\",\"repeat\":\"WEEKLY\","
+                                        + "\"repeat_weekdays\":[\"4\"],\"repeat_until\":\"2026-12-24\","
+                                        + "\"notes\":\"11/26이 8회차\",\"confidence\":90}"),
+                        call(
+                                "propose_create",
+                                "{\"title\":\"결혼기념일\",\"start\":\"2027-05-20\",\"kind\":\"ANNIVERSARY\","
+                                        + "\"since_year\":2019,\"confidence\":90}"),
+                        call(
+                                "propose_create",
+                                "{\"title\":\"강릉\",\"start\":\"2026-11-07T09:00\",\"end\":\"2026-11-08\","
+                                        + "\"kind\":\"ITINERARY\",\"stops\":[\"2026-11-07|10:00|안목 카페|안목\","
+                                        + "\"||경포대|\",\"|||\"],\"confidence\":90}")))
+                .then(request -> AgentModelReply.answer("셋을 제안함"))
+                .then(request -> AgentModelReply.answer("세 일정을 아래 카드에서 확인해 주세요."));
+        String job = submit(alice, "새 일정 셋");
+        runInterpretationJob.run(UUID.fromString(job));
+
+        JsonNode cards = json.readTree(
+                get("/v1/interpretation-jobs/" + job + "/proposals", alice).getBody());
+        assertThat(cards).hasSize(3);
+        JsonNode lesson = proposedTitled(cards, "도자기 수업");
+        assertThat(lesson.path("recurrence").asText()).isEqualTo("WEEKLY");
+        assertThat(lesson.path("recurrenceWeekdays").toString()).isEqualTo("[4]");
+        assertThat(lesson.path("recurrenceEndAt").asText()).startsWith("2026-12-24");
+        assertThat(lesson.path("description").asText()).isEqualTo("11/26이 8회차");
+        JsonNode anniversary = proposedTitled(cards, "결혼기념일");
+        assertThat(anniversary.path("recurrence").asText()).isEqualTo("YEARLY");
+        assertThat(anniversary.path("anniversarySinceYear").asInt()).isEqualTo(2019);
+        JsonNode trip = proposedTitled(cards, "강릉");
+        assertThat(trip.path("allDay").asBoolean()).isTrue();
+        assertThat(trip.path("courseStops")).hasSize(2);
+        assertThat(trip.path("courseStops").get(0).path("time").asText()).isEqualTo("10:00");
+        assertThat(trip.path("courseStops").get(1).path("title").asText()).isEqualTo("경포대");
+    }
+
+    private JsonNode proposedTitled(JsonNode cards, String title) {
+        for (JsonNode card : cards) {
+            if (title.equals(card.path("proposedSchedule").path("title").asText())) {
+                return card.path("proposedSchedule");
+            }
+        }
+        throw new AssertionError("no card titled " + title + ": " + cards);
+    }
+
+    private UUID writeMemo(UUID owner, String text) {
+        ResponseEntity<String> written = post("/v1/memos", owner, "{\"text\":\"" + text + "\"}");
+        assertThat(written.getStatusCode().is2xxSuccessful())
+                .as(written.getBody())
+                .isTrue();
+        Matcher matcher = ID.matcher(written.getBody());
+        assertThat(matcher.find()).isTrue();
+        return UUID.fromString(matcher.group(1));
+    }
+
+    private int memoCount(UUID owner) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM memos WHERE user_id = ?", Integer.class, owner);
+    }
+
+    /** 메모 목록 결과에서 그 글의 참조. */
+    private String memoRefIn(AgentModelRequest request, String text) {
+        try {
+            for (JsonNode item :
+                    json.readTree(request.messages().getLast().text()).path("items")) {
+                if (text.equals(item.path("text").asText())) {
+                    return item.path("ref").asText();
+                }
+            }
+        } catch (com.fasterxml.jackson.core.JsonProcessingException wrong) {
+            throw new IllegalStateException(wrong);
+        }
+        throw new IllegalStateException("no memo " + text);
+    }
+
     private UUID createTeam(UUID owner, String name) {
         ResponseEntity<String> created = post("/v1/teams", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\"}");
         assertThat(created.getStatusCode().is2xxSuccessful())

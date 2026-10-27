@@ -9,6 +9,8 @@ import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.memo.GetMemo;
+import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
@@ -25,6 +27,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
  *   <li>초대: 그 모임 일정이 지금 보이는 것
  *   <li>제안: 내 제안
  *   <li>확인 카드: 내 카드
+ *   <li>메모: 내 메모(앱의 메모 보기와 같은 {@link GetMemo})
  * </ul>
  */
 public final class AssistantVisibility {
@@ -35,7 +38,8 @@ public final class AssistantVisibility {
             ViewSchedule viewSchedule,
             TeamDirectory teams,
             ScheduleProposalRepository proposals,
-            PendingActionStore actions) {
+            PendingActionStore actions,
+            GetMemo memos) {
         EntityVisibility schedule = (principal, kind, id) -> scheduleVisible(viewSchedule, principal, id);
         return EntityVisibility.byKind(Map.<EntityKind, EntityVisibility>of(
                 AssistantKinds.SCHEDULE,
@@ -48,7 +52,9 @@ public final class AssistantVisibility {
                 (principal, kind, id) ->
                         proposals.findByIdAndUserId(id, principal.userId()).isPresent(),
                 AssistantKinds.ACTION,
-                (principal, kind, id) -> actions.find(principal.userId(), id).isPresent()));
+                (principal, kind, id) -> actions.find(principal.userId(), id).isPresent(),
+                AssistantKinds.MEMO,
+                (principal, kind, id) -> memoVisible(memos, principal, id)));
     }
 
     private static boolean scheduleVisible(ViewSchedule viewSchedule, AgentPrincipal principal, UUID scheduleId) {
@@ -56,6 +62,15 @@ public final class AssistantVisibility {
             viewSchedule.view(principal.userId(), scheduleId);
             return true;
         } catch (ScheduleNotFoundException hidden) {
+            return false;
+        }
+    }
+
+    private static boolean memoVisible(GetMemo memos, AgentPrincipal principal, UUID memoId) {
+        try {
+            memos.get(principal.userId(), memoId);
+            return true;
+        } catch (MemoNotFoundException hidden) {
             return false;
         }
     }

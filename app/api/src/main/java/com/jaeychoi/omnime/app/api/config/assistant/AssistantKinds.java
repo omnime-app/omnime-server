@@ -8,6 +8,8 @@ public final class AssistantKinds {
     public static final EntityKind TEAM = new EntityKind("team", "t");
     public static final EntityKind INVITE = new EntityKind("invite", "i");
     public static final EntityKind PROPOSAL = new EntityKind("proposal", "p");
+    /** 내 메모장의 메모. 나만 본다. */
+    public static final EntityKind MEMO = new EntityKind("memo", "m");
     /** 확인 카드(모임 만들기 등). 사람이 누르기 전에는 아무 일도 일어나지 않았다. */
     public static final EntityKind ACTION = new EntityKind("action", "a");
 

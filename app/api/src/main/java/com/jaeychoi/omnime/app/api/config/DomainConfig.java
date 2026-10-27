@@ -29,11 +29,13 @@ import com.jaeychoi.omnime.app.api.config.assistant.AgentInterpretationTurns;
 import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
+import com.jaeychoi.omnime.app.api.config.assistant.DismissProposalTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
 import com.jaeychoi.omnime.app.api.config.assistant.JevTurnRouter;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListJoinRequestsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListMemosTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListOpenInvitesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamMembersTool;
@@ -49,6 +51,8 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeDeleteTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeEditTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeInviteAnswerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeJoinDecisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeMemoDoneTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
@@ -64,6 +68,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.SuggestNewTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
+import com.jaeychoi.omnime.app.api.config.assistant.WriteMemoTool;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
@@ -4506,6 +4511,23 @@ public class DomainConfig {
         return new ProposeDeleteTeamTool(agentTeamDesk, deleteTeam, objectMapper);
     }
 
+    // 메모 카드 — [메모에 넣기]와 "이 메모 말씀이세요?". 메모 얘기 없이 한 말을 짐작해 메모를 바꾸지 않고 사람이 누르게 한다.
+
+    @Bean
+    ProposeMemoTool proposeMemoTool(
+            ObjectProvider<PendingActions> pendingActions, WriteMemo writeMemo, ObjectMapper objectMapper) {
+        return new ProposeMemoTool(pendingActions::getObject, writeMemo, objectMapper);
+    }
+
+    @Bean
+    ProposeMemoDoneTool proposeMemoDoneTool(
+            ObjectProvider<PendingActions> pendingActions,
+            GetMemo getMemo,
+            DeleteMemo deleteMemo,
+            ObjectMapper objectMapper) {
+        return new ProposeMemoDoneTool(pendingActions::getObject, getMemo, deleteMemo, objectMapper);
+    }
+
     @Bean
     AgentCatalog agentCatalog() {
         return AgentCatalog.of(
@@ -4542,7 +4564,12 @@ public class DomainConfig {
             List<ActionHandler> actionHandlers,
             InterpretationJobRepository interpretationJobRepository,
             AgentAnalysis agentAnalysis,
-            @Value("${interpretation.max-events}") int maxSuggestions) {
+            RejectScheduleProposal rejectScheduleProposal,
+            ListMemos listMemos,
+            WriteMemo writeMemo,
+            GetMemo getMemo,
+            @Value("${interpretation.max-events}") int maxSuggestions,
+            @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones),
@@ -4552,13 +4579,16 @@ public class DomainConfig {
                 new ListTeamsTool(listMyTeams),
                 new ListTeamMembersTool(askedTeamMembers),
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
-                new ProposeCreateTool(agentProposalDesk, objectMapper),
+                new ProposeCreateTool(agentProposalDesk, objectMapper, maxCourseStops),
                 new ProposeChangeTool(agentProposalDesk, objectMapper),
                 new ProposeCancelTool(agentProposalDesk, objectMapper),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper),
                 new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper),
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService),
+                new DismissProposalTool(rejectScheduleProposal),
+                new ListMemosTool(listMemos, interpretationTimezones),
+                new WriteMemoTool(writeMemo),
                 new AskAgentTool(
                         AssistantAgents.TEAM,
                         "Hand group work (a new group schedule, an answer to a group invite) to the group agent. "
@@ -4585,7 +4615,8 @@ public class DomainConfig {
         return new ToolGate(
                 tools,
                 conversationRefs,
-                AssistantVisibility.of(viewSchedule, teamDirectory, scheduleProposalRepository, pendingActionStore),
+                AssistantVisibility.of(
+                        viewSchedule, teamDirectory, scheduleProposalRepository, pendingActionStore, getMemo),
                 new LoggedToolCalls(),
                 objectMapper);
     }
