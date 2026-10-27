@@ -115,6 +115,7 @@ class AnswerTurnTest {
                         List.of(
                                 new Picked(team, visibleTeam, 0, 5, Optional.empty()),
                                 new Picked(team, UUID.randomUUID(), 6, 5, Optional.empty())),
+                        List.of(),
                         Optional.empty(),
                         Optional.empty());
 

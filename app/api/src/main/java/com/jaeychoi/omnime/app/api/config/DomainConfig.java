@@ -1228,7 +1228,8 @@ public class DomainConfig {
                         agentAnalysis,
                         chooseRoute,
                         promptRegistry,
-                        new RoomBundleContextLookup(claimRoomBundles)),
+                        new RoomBundleContextLookup(claimRoomBundles),
+                        images),
                 jobAnswers);
     }
 

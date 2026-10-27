@@ -93,6 +93,33 @@ class OpenAiCompatibleAgentModelTest {
         server.verify();
     }
 
+    /** 사진은 이번 턴의 사람 말에만 붙는다 — 앞 턴의 말은 글 그대로다(앞 턴 사진의 주소는 이미 만료됐다). */
+    @Test
+    void attachesThisTurnsPhotosToTheLastUserMessageOnly() throws Exception {
+        AgentModelRequest withPhoto = new AgentModelRequest(
+                "guide",
+                "you are Omnime",
+                List.of(
+                        AgentMessage.user("어제 말한 거"),
+                        AgentMessage.assistant("네.", List.of()),
+                        AgentMessage.user("이 사진 일정 넣어 줘 (사진 1장)")),
+                List.of(),
+                AgentPrincipal.of(UUID.randomUUID(), AgentChannel.APP),
+                List.of(java.net.URI.create("https://assets.example/p1.jpg")));
+        server.expect(requestTo(BASE_URL + "/chat/completions"))
+                .andExpect(jsonPath("$.messages[1].content").value("어제 말한 거"))
+                .andExpect(jsonPath("$.messages[3].content[0].text").value("이 사진 일정 넣어 줘 (사진 1장)"))
+                .andExpect(jsonPath("$.messages[3].content[1].type").value("image_url"))
+                .andExpect(jsonPath("$.messages[3].content[1].image_url.url").value("https://assets.example/p1.jpg"))
+                .andRespond(withSuccess(
+                        "{\"model\":\"model-a\",\"choices\":[{\"message\":{\"content\":\"네\"}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        model.next(withPhoto);
+
+        server.verify();
+    }
+
     /** 추론이 늘 켜진 모델(GPT-6 Luna)은 temperature를 받지 않는다 — 추론 수준만 보낸다. 입력을 저장하지 않는 끝점으로만. */
     @Test
     void sendsTheReasoningEffortInsteadOfTemperatureAndAsksForNoDataCollection() throws Exception {

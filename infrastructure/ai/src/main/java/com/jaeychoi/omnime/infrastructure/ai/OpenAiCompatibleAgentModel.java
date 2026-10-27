@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.ai;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -120,7 +121,15 @@ final class OpenAiCompatibleAgentModel implements AgentModel {
         }
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(systemOf(request.systemPrompt(), models));
-        request.messages().forEach(message -> messages.add(messageOf(message)));
+        int lastUser = -1;
+        for (int i = 0; i < request.messages().size(); i++) {
+            if (request.messages().get(i).role() == AgentMessage.Role.USER) {
+                lastUser = i;
+            }
+        }
+        for (int i = 0; i < request.messages().size(); i++) {
+            messages.add(messageOf(request.messages().get(i), i == lastUser ? request.images() : List.of()));
+        }
         body.put("messages", messages);
         if (!request.tools().isEmpty()) {
             body.put("tools", request.tools().stream().map(this::toolOf).toList());
@@ -143,12 +152,29 @@ final class OpenAiCompatibleAgentModel implements AgentModel {
                 List.of(Map.of("type", "text", "text", prompt, "cache_control", Map.of("type", "ephemeral"))));
     }
 
-    private Map<String, Object> messageOf(AgentMessage message) {
+    /**
+     * @param images 이 말에 붙일 사진 — 이번 턴의 사람 말에만 온다. 해석 길과 같은 모양·같은 {@code detail}이다(휴대폰 사진 한 장이
+     *     auto로 765토큰, low로 85토큰)
+     */
+    private Map<String, Object> messageOf(AgentMessage message, List<URI> images) {
         Map<String, Object> line = new LinkedHashMap<>();
         switch (message.role()) {
             case USER -> {
                 line.put("role", "user");
-                line.put("content", message.text());
+                if (images.isEmpty()) {
+                    line.put("content", message.text());
+                } else {
+                    List<Map<String, Object>> content = new ArrayList<>();
+                    if (!message.text().isBlank()) {
+                        content.add(Map.of("type", "text", "text", message.text()));
+                    }
+                    images.forEach(uri -> content.add(Map.of(
+                            "type",
+                            "image_url",
+                            "image_url",
+                            Map.of("url", uri.toString(), "detail", provider.imageDetailOrDefault()))));
+                    line.put("content", content);
+                }
             }
             case ASSISTANT -> {
                 line.put("role", "assistant");

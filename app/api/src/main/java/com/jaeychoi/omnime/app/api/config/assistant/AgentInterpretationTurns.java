@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
+import java.net.URI;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
 import com.jaeychoi.omnime.domain.assistant.conversation.Picked;
 import com.jaeychoi.omnime.domain.assistant.tool.RunTrail;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
@@ -27,6 +29,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.split.ChooseRoute;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.job.AssistantTurns;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
@@ -47,7 +50,8 @@ import lombok.RequiredArgsConstructor;
  * (MentionAccess), 그사이 모임을 나갔을 수 있어 턴이 시작될 때 다시 본다.
  *
  * <p>에이전트가 아직 다루지 못하는 요청은 맡지 않는다(해석 길이 답한다). 도구가 생기는 차례로 옮긴다(설계 문서 옮기는 순서):
- * 사진(모델에게 사진을 보내는 도구 없음), 메모 첨부. 상세 분석은 분석 에이전트가, 메신저 묶음은 메신저 에이전트가 맡는다.
+ * 메신저 묶음에 사진이 든 것(방 글에는 사진이 오지 않는다 — 오면 해석 길이다). 상세 분석은 분석 에이전트가, 메신저 묶음은 메신저 에이전트가
+ * 맡는다. AI 대화의 사진·메모도 맡는다 — 사진은 이번 실행의 모델 부르기에만 붙고, 메모는 적은 때와 함께 말 뒤에 싣는다.
  */
 @RequiredArgsConstructor
 public final class AgentInterpretationTurns implements AssistantTurns {
@@ -61,6 +65,7 @@ public final class AgentInterpretationTurns implements AssistantTurns {
     private final ChooseRoute chooseRoute;
     private final PromptSource prompts;
     private final RoomContextLookup roomContext;
+    private final InterpretationImageResolver images;
 
     @Override
     public Optional<InterpretationAnswer> answer(InterpretationJob job) {
@@ -73,6 +78,7 @@ public final class AgentInterpretationTurns implements AssistantTurns {
         if (!handles(job)) {
             return Optional.empty();
         }
+        ZoneId zone = timezones.timezoneOf(job.userId());
         StringBuilder text = new StringBuilder();
         List<Picked> picked = new ArrayList<>();
         for (InterpretationMessage message : job.messages()) {
@@ -80,7 +86,14 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                 text.append('\n');
             }
             int offset = text.length();
-            text.append(message.text());
+            text.append(message.text() == null ? "" : message.text());
+            // 메모는 말 뒤에, 적은 때와 함께 — 메모 속 "내일"은 메모를 적은 날 기준이다(해석 길과 같다). 말 뒤에 붙여 고른 자리가 밀리지 않게.
+            message.memos().stream()
+                    .filter(memo -> memo.text() != null && !memo.text().isBlank())
+                    .forEach(memo -> text.append("\n[memo written ")
+                            .append(WHEN.format(memo.writtenAt().atZone(zone)))
+                            .append("] ")
+                            .append(quoted(memo.text())));
             message.mentions()
                     .forEach(mention -> picked.add(new Picked(
                             mention.kind() == MessageMention.Kind.TEAM ? AssistantKinds.TEAM : AssistantKinds.SCHEDULE,
@@ -89,12 +102,25 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                             mention.length(),
                             Optional.ofNullable(mention.occurrenceDate()).map(day -> "occurrence " + day))));
         }
+        // 사진은 이번 실행에만 붙는다(읽기용 주소가 곧 만료된다). 대화 줄에는 몇 장이었는지만 남는다.
+        List<URI> photos = job.objectKeys().isEmpty()
+                ? List.of()
+                : images.resolve(job.userId(), job.objectKeys()).stream()
+                        .map(InterpretationImage::url)
+                        .toList();
+        if (!photos.isEmpty()) {
+            text.append(text.isEmpty() ? "" : "\n")
+                    .append("(photos attached: ")
+                    .append(photos.size())
+                    .append(')');
+        }
         AnswerTurn.Turn turn = answerTurn.answer(
                 AgentPrincipal.of(job.userId(), AgentChannel.APP),
-                timezones.timezoneOf(job.userId()),
+                zone,
                 AssistantAgents.GUIDE.key(),
                 text.toString(),
                 picked,
+                photos,
                 Optional.ofNullable(job.inputSource()),
                 Optional.of(job.id()));
         List<ScheduleProposal> made = proposalsOf(turn, job);
@@ -119,6 +145,7 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                 timezones.timezoneOf(job.userId()),
                 AssistantAgents.ANALYZE.key(),
                 text,
+                List.of(),
                 List.of(),
                 Optional.empty(),
                 Optional.of(job.id()));
@@ -162,6 +189,7 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                 timezones.timezoneOf(job.userId()),
                 AssistantAgents.MESSENGER.key(),
                 text,
+                List.of(),
                 List.of(),
                 Optional.ofNullable(job.inputSource()),
                 Optional.of(job.id()));
@@ -246,13 +274,14 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                                 message.text() != null && !message.text().isBlank());
     }
 
+    /** AI 대화의 요청 — 글·메모·사진 어느 하나라도 있으면 맡는다(사진만 올린 요청도 있다). */
     static boolean handles(InterpretationJob job) {
         return job.purpose() == InterpretationPurpose.INTERPRET
                 && job.roomOrigin() == null
-                && job.objectKeys().isEmpty()
-                && job.messages().stream()
-                        .allMatch(message -> message.memos().isEmpty()
-                                && message.text() != null
-                                && !message.text().isBlank());
+                && (!job.objectKeys().isEmpty()
+                        || job.messages().stream()
+                                .anyMatch(message -> (message.text() != null
+                                                && !message.text().isBlank())
+                                        || !message.memos().isEmpty()));
     }
 }

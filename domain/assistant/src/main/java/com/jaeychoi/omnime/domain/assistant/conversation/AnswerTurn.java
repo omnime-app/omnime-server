@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.assistant.conversation;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -55,15 +56,20 @@ public final class AnswerTurn {
             String text,
             Optional<String> source,
             Optional<UUID> requestId) {
-        return answer(principal, zone, agentKey, text, List.of(), source, requestId);
+        return answer(principal, zone, agentKey, text, List.of(), List.of(), source, requestId);
     }
 
+    /**
+     * @param images 이번 턴에 올린 사진(읽기용 주소). 맡긴 에이전트도 본다. 대화 줄에는 남지 않는다 — 말에 "(사진 N장)"을 적는 것은 부르는
+     *     쪽이다
+     */
     public Turn answer(
             AgentPrincipal principal,
             ZoneId zone,
             String agentKey,
             String said,
             List<Picked> picked,
+            List<URI> images,
             Optional<String> source,
             Optional<UUID> requestId) {
         OpenConversation.Opened opened = conversations.open(principal.userId(), principal.channel(), zone);
@@ -82,8 +88,9 @@ public final class AnswerTurn {
                     conversationId, Optional.of(answer), List.of(), AgentOutcome.Ending.ANSWERED, route.reason());
         }
         AgentDefinition agent = agents.require(route.agentKey());
-        ToolContext context =
-                ToolContext.root(principal, conversationId, agent.key()).forTurn(text, source, requestId);
+        ToolContext context = ToolContext.root(principal, conversationId, agent.key())
+                .forTurn(text, source, requestId)
+                .withImages(images);
         AgentOutcome outcome = runner.run(agent, context, opened.history(), text);
         store.append(conversationId, principal.userId(), agent.key(), outcome.added(), clock.instant());
         return new Turn(conversationId, outcome.answer(), context.trail().all(), outcome.ending(), route.reason());

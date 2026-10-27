@@ -520,6 +520,25 @@ class AgentIsolationE2ETest {
                 .id();
     }
 
+    @Test
+    @DisplayName("메모와 함께 보낸 말도 에이전트가 맡는다 — 메모는 적은 때와 함께 말 뒤에 실린다")
+    void aMessageWithAMemoIsAnsweredWithTheMemoAndWhenItWasWritten() throws Exception {
+        ResponseEntity<String> memo = post("/v1/memos", alice, "{\"text\":\"내일 치과 3시\"}");
+        assertThat(memo.getStatusCode()).as(memo.getBody()).isEqualTo(HttpStatus.CREATED);
+        String memoId = json.readTree(memo.getBody()).path("id").asText();
+        model.then(request -> AgentModelReply.answer("메모를 봤어요."));
+
+        ResponseEntity<String> sent =
+                post("/v1/schedule-interpretations", alice, "{\"text\":\"이거 넣어 줘\",\"memoIds\":[\"" + memoId + "\"]}");
+        assertThat(sent.getStatusCode()).as(sent.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        Matcher matcher = JOB_ID.matcher(sent.getBody());
+        assertThat(matcher.find()).isTrue();
+        runInterpretationJob.run(UUID.fromString(matcher.group(1)));
+
+        assertThat(model.everythingSent())
+                .containsPattern("이거 넣어 줘\n\\[memo written \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} \\w{3}] \"내일 치과 3시\"");
+    }
+
     private UUID createTeam(UUID owner, String name) {
         ResponseEntity<String> created = post("/v1/teams", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\"}");
         assertThat(created.getStatusCode().is2xxSuccessful())

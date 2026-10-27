@@ -54,8 +54,8 @@ public final class AgentRunner {
             if (!clock.instant().isBefore(deadline)) {
                 return new AgentOutcome(Optional.empty(), added, AgentOutcome.Ending.TIME_LIMIT, toolCalls);
             }
-            AgentModelReply reply = model.next(
-                    new AgentModelRequest(definition.key(), systemPrompt, messages, tools, context.principal()));
+            AgentModelReply reply = model.next(new AgentModelRequest(
+                    definition.key(), systemPrompt, messages, tools, context.principal(), context.images()));
             if (!reply.hasToolCalls()) {
                 append(messages, added, AgentMessage.assistant(reply.text(), List.of()));
                 Optional<String> answer =
