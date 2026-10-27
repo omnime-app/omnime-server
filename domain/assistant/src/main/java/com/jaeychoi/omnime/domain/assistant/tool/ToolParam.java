@@ -36,6 +36,14 @@ public record ToolParam(
         return new ToolParam(name, ToolParamType.INTEGER, true, description, Optional.empty());
     }
 
+    public static ToolParam optionalInteger(String name, String description) {
+        return new ToolParam(name, ToolParamType.INTEGER, false, description, Optional.empty());
+    }
+
+    public static ToolParam flag(String name, String description) {
+        return new ToolParam(name, ToolParamType.BOOLEAN, false, description, Optional.empty());
+    }
+
     public static ToolParam texts(String name, String description) {
         return new ToolParam(name, ToolParamType.TEXT_LIST, false, description, Optional.empty());
     }

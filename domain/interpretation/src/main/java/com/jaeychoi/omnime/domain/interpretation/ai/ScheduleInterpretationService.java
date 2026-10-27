@@ -562,6 +562,72 @@ public class ScheduleInterpretationService {
     }
 
     /**
+     * 에이전트의 제안 도구가 낸 일 하나를 제안으로 만든다. 해석 길과 <b>같은 규칙</b>을 지난다 — 중복 의심, 확인 사유, 조치별 신뢰도
+     * 하한과 자동화 설정, 하위 작업·코스, 종류 이름 맞추기, 자동 반영과 되돌리기 재료.
+     *
+     * <p>다른 점은 하나다. <b>대상을 찾지 않는다.</b> 모델이 도구로 일정을 보고 골랐고, 도구가 참조를 풀어 권한까지 확인한 id가
+     * 온다. 그 일정을 이 사람이 고칠 수 있는지는 대상 확인이 한 번 더 본다. 정해 둔 대상이라 바꾸기·취소는 언제나 확인을 받는다.
+     *
+     * @param originalMessage 사용자가 한 말(제안의 원문으로 남는다)
+     * @param promptVersion 어느 에이전트·지시문 판이 낸 것인지 — 제안의 근거로 남는다
+     * @throws NoScheduleFoundException 제안이 성립하지 않으면(시각을 못 풀었음, 바꿀 것이 없음, 대상이 없음) 그 까닭과 함께
+     */
+    public List<ScheduleProposal> proposeForAgent(
+            UUID userId,
+            InterpretationSource source,
+            UUID connectionId,
+            String originalMessage,
+            AgentPlannedEvent planned,
+            String promptVersion,
+            String model) {
+        InterpretedSchedule event;
+        try {
+            event = objectMapper.treeToValue(planned.event(), InterpretedSchedule.class);
+        } catch (JsonProcessingException wrongShape) {
+            throw new NoScheduleFoundException(InterpretationFailureReason.TIME_UNRESOLVED);
+        }
+        ZonedDateTime now = clock.instant().atZone(timezones.timezoneOf(userId));
+        if (planned.target().isPresent()) {
+            event = event.pinnedTo(planned.referenceTo(planned.target().get()));
+            // 모델이 고른 일정을 이 사람이 고칠 수 없으면(보기만·지움·가져온 일정) 제안을 만들지 않는다. 해석 길은 여기서
+            // "찾지 못했어요, 골라 주세요" 카드를 남기지만, 에이전트는 이미 보고 골랐다 — 까닭을 돌려받아 말로 알린다.
+            ScheduleTargetResolution checked = targets.resolve(
+                    userId,
+                    event.type(),
+                    event.targetReference(),
+                    now.toOffsetDateTime(),
+                    InterpretationOrigin.of(source == null ? null : source.value(), null));
+            if (!checked.isResolved()) {
+                throw new NoScheduleFoundException(
+                        checked.notFoundReason() == TargetNotFoundReason.NOT_A_TODO
+                                ? InterpretationFailureReason.NO_TODO_CATEGORY
+                                : InterpretationFailureReason.NOTHING_TO_CHANGE);
+            }
+        }
+        ScheduleReader.Reading reading =
+                new ScheduleReader.Reading(planned.event().toString(), model, promptVersion);
+        return propose(
+                        new Proposing(
+                                userId,
+                                now,
+                                source,
+                                List.of(),
+                                null,
+                                connectionId,
+                                true,
+                                true,
+                                originalMessage,
+                                null,
+                                EarlierConversation.none(),
+                                null,
+                                AskedTeams.none(),
+                                Map.of()),
+                        reading,
+                        new InterpretedSchedules(List.of(event), false, null))
+                .proposals();
+    }
+
+    /**
      * 한 요청을 제안으로 만드는 데 필요한 것.
      *
      * @param source 어디서 왔는지. 비어 있으면 직접 입력이고 모달리티에서 유도한다

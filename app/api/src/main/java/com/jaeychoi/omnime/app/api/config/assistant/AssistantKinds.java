@@ -7,6 +7,7 @@ public final class AssistantKinds {
     public static final EntityKind SCHEDULE = new EntityKind("schedule", "s");
     public static final EntityKind TEAM = new EntityKind("team", "t");
     public static final EntityKind INVITE = new EntityKind("invite", "i");
+    public static final EntityKind PROPOSAL = new EntityKind("proposal", "p");
 
     private AssistantKinds() {}
 }
