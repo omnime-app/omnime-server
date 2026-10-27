@@ -153,6 +153,7 @@ import com.jaeychoi.omnime.domain.appversion.ManageAppVersionPolicies;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
+import com.jaeychoi.omnime.domain.asset.AssetStatus;
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
 import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
@@ -1045,8 +1046,11 @@ public class DomainConfig {
      */
     @Bean
     InterpretationImageResolver interpretationImageResolver(AssetRepository assets, AssetStorage assetStorage) {
+        // 내 것이고 올리기를 마친 것만 — 앱은 올린 뒤 완료를 알리고 나서 해석을 보낸다. 완료를 알리지 않은 자리는 아직 사진이
+        // 아니다(G7).
         return (userId, objectKeys) -> objectKeys.stream()
                 .map(objectKey -> assets.findByObjectKeyAndUserId(objectKey, userId)
+                        .filter(asset -> asset.status() == AssetStatus.UPLOADED)
                         .orElseThrow(AssetNotFoundException::byObjectKey))
                 .map(asset -> new InterpretationImage(
                         asset.id(),
