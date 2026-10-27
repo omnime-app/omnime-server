@@ -59,6 +59,18 @@ public final class SubmitInterpretation {
     private final EnqueueInterpretation enqueueInterpretation;
     private final InterpretationTextLimit textLimit;
     private final TransactionOperations transactions;
+    /** 고른 모임·일정을 이 사람이 지금 볼 수 있는가. 받을 때 거른다 — 남의 id가 요청에 실려 남지 않게. */
+    private final MentionAccess mentionAccess;
+
+    /**
+     * 입력창에서 고른 것이 이 사람의 것인지. 볼 수 없으면 없는 것과 같은 404를 던진다(있는지 떠보지 못하게).
+     */
+    @FunctionalInterface
+    public interface MentionAccess {
+        void requireVisible(UUID userId, List<MessageMention> mentions);
+
+        MentionAccess ANY = (userId, mentions) -> {};
+    }
 
     /**
      * @param clientMessageId 앱이 이 말에 붙인 id. 없으면 같은 말을 다시 보냈는지 가리지 않는다
@@ -66,6 +78,8 @@ public final class SubmitInterpretation {
      * @throws com.jaeychoi.omnime.domain.interpretation.job.InvalidMessageMentionException 이름표가 글과 맞지 않는다(400)
      * @throws com.jaeychoi.omnime.domain.memo.MemoAlreadySentException 고른 메모 중 하나라도 메모장에 없다(409)
      * @throws com.jaeychoi.omnime.support.common.PlanLimitExceededException 글이 요금제의 글자 수를 넘는다(402)
+     * @throws com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException 고른 일정을 볼 수 없다(404)
+     * @throws com.jaeychoi.omnime.domain.team.TeamNotFoundException 고른 모임에 속해 있지 않다(404)
      */
     public InterpretationJob submit(
             UUID userId,
@@ -81,6 +95,7 @@ public final class SubmitInterpretation {
         if (received.isPresent()) {
             return received.get();
         }
+        mentionAccess.requireVisible(userId, mentions == null ? List.of() : mentions);
         List<Memo> peeked;
         try {
             peeked = takeMemos.peek(userId, memoIds);

@@ -36,6 +36,8 @@ import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
  */
 class SubmitInterpretationTest {
 
+    private final SubmitInterpretation.MentionAccess mentionAccess = SubmitInterpretation.MentionAccess.ANY;
+
     private static final Instant NOW = Instant.parse("2026-09-28T03:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
 
@@ -253,6 +255,7 @@ class SubmitInterpretationTest {
                 new TakeMemos(memos, userId -> 30),
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quota, textLimit, clock),
                 textLimit,
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction(),
+                mentionAccess);
     }
 }

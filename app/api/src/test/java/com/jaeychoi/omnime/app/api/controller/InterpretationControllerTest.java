@@ -45,6 +45,7 @@ class InterpretationControllerTest {
 
     private final InMemoryMemoRepository memos = new InMemoryMemoRepository();
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
+    private SubmitInterpretation.MentionAccess mentionAccess = SubmitInterpretation.MentionAccess.ANY;
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
 
     @Test
@@ -129,6 +130,23 @@ class InterpretationControllerTest {
                 .andExpect(jsonPath("$.status").value("WAITING"))
                 .andExpect(jsonPath("$.jobId").value(jobId));
         assertThat(queue.enqueued()).hasSize(1);
+    }
+
+    /** 볼 수 없는 일정을 고른 말은 받지 않는다 — 없는 것과 같은 404이고, 요청도 대기열도 남지 않는다. */
+    @Test
+    void refusesAMentionOfASchedulePeopleCannotSee() throws Exception {
+        UUID someoneElses = UUID.randomUUID();
+        mentionAccess = (userId, mentions) -> {
+            throw new com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException(someoneElses);
+        };
+
+        as(10).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"#회의 4시로\",\"mentions\":[{\"kind\":\"SCHEDULE\",\"id\":\"" + someoneElses
+                                + "\",\"start\":0,\"length\":3}]}"))
+                .andExpect(status().isNotFound());
+
+        assertThat(queue.enqueued()).isEmpty();
     }
 
     /** 고른 모임·일정은 글과 따로 받아 그대로 돌려준다 — 보관함이 같은 말 목록을 그린다. */
@@ -238,7 +256,8 @@ class InterpretationControllerTest {
                                 new InterpretationTextLimit(anyone -> 100_000),
                                 clock),
                         new InterpretationTextLimit(userId -> 20),
-                        TransactionOperations.withoutTransaction()),
+                        TransactionOperations.withoutTransaction(),
+                        mentionAccess),
                 new HeldInterpretations(jobs, quota, queue, Runnable::run, clock),
                 quota);
         return MockMvcBuilders.standaloneSetup(controller)

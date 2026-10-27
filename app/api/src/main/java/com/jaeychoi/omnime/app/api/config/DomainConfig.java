@@ -327,6 +327,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
 import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.domain.interpretation.job.PromoteWaitingBundle;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
@@ -993,9 +994,22 @@ public class DomainConfig {
             TakeMemos takeMemos,
             EnqueueInterpretation enqueueInterpretation,
             InterpretationTextLimit interpretationTextLimit,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            ViewSchedule viewSchedule,
+            TeamProposalDecisions teamProposalDecisions) {
         return new SubmitInterpretation(
-                takeMemos, enqueueInterpretation, interpretationTextLimit, new TransactionTemplate(transactionManager));
+                takeMemos,
+                enqueueInterpretation,
+                interpretationTextLimit,
+                new TransactionTemplate(transactionManager),
+                (userId, mentions) -> mentions.forEach(mention -> {
+                    // 고른 일정은 앱의 일정 상세와 같은 검사로, 모임은 내가 멤버인 진행 중인 모임인지로 본다(AI 탭 모임 목록과 같은 기준).
+                    if (mention.kind() == MessageMention.Kind.SCHEDULE) {
+                        viewSchedule.view(userId, mention.id());
+                    } else if (!teamProposalDecisions.activeTeamsOf(userId).containsKey(mention.id())) {
+                        throw new TeamNotFoundException(mention.id());
+                    }
+                }));
     }
 
     /**
