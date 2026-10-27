@@ -169,25 +169,9 @@ public class ChooseRoute {
         return Optional.of(new Decided(job, ref, kind, repeats, decision.model(), List.copyOf(versions)));
     }
 
-    /** 질문 글 파일: 질문 글, 그다음 {@code ---} 한 줄, 그 아래 보기 한 줄씩("이름: 설명"). */
+    /** 질문 글 파일을 보기 고르기로({@link DecisionQuestion.Choice#parse}). */
     static DecisionQuestion.Choice choiceOf(String text) {
-        int split = text.indexOf("\n---\n");
-        if (split < 0) {
-            throw new IllegalStateException("a choice question needs options below ---");
-        }
-        Map<String, String> options = new LinkedHashMap<>();
-        for (String line : text.substring(split + 5).split("\n")) {
-            if (line.isBlank()) {
-                continue;
-            }
-            int colon = line.indexOf(':');
-            if (colon <= 0) {
-                throw new IllegalStateException("an option line needs a name: " + line);
-            }
-            options.put(
-                    line.substring(0, colon).strip(), line.substring(colon + 1).strip());
-        }
-        return new DecisionQuestion.Choice(text.substring(0, split).strip(), options);
+        return DecisionQuestion.Choice.parse(text);
     }
 
     private static List<String> numbersIn(String earlier) {

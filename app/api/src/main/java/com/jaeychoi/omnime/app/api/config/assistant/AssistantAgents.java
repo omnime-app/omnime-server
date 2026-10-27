@@ -46,5 +46,23 @@ public final class AssistantAgents {
             new AgentLimits(6, 4, 10, 4000),
             true);
 
+    /**
+     * 앞문이 보기 질문으로 고른 턴의 안내 — 같은 지시문, 읽기 도구만. 맡기기·바꾸기 도구 정의가 빠져 보내는 글이 짧다. 만들거나
+     * 바꾸라는 말이 섞였으면 앞문이 이리 보내지 않는다.
+     */
+    public static final AgentDefinition GUIDE_READ_ONLY = new AgentDefinition(
+            "guide_read_only",
+            "agent-guide",
+            Set.of(
+                    "list_schedules",
+                    "search_schedules",
+                    "get_schedule",
+                    "find_free_time",
+                    "list_holidays",
+                    "list_teams",
+                    "list_team_members"),
+            new AgentLimits(6, 4, 10, 4000),
+            true);
+
     private AssistantAgents() {}
 }

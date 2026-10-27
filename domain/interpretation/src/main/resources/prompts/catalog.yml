@@ -151,7 +151,17 @@ prompts:
     text: agent/guide.txt
     values: [today, zone]
   agent-schedule:
-    version: agent-schedule-2026-10-27
+    version: agent-schedule-2026-10-27b
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
+  # 에이전트 앞문(2026-10-27). Jev가 이 턴을 누가 맡을지 고른다 — 한 건 만들기·바꾸기는 일정 에이전트로 바로, 보기 질문은 읽기
+  # 도구만 쓰는 안내로, 잡담은 정해 둔 한 줄로. 확신이 낮거나 여러 일이 섞이면 안내다. 실측 10-27: 요청 하나 0.58 → 0.38원, 54/54 그대로.
+  agent-route:
+    version: agent-route-2026-10-27
+    schema: 1
+    text: decide/agent-route.txt
+  agent-mixed:
+    version: agent-mixed-2026-10-27
+    schema: 1
+    text: decide/agent-mixed.txt

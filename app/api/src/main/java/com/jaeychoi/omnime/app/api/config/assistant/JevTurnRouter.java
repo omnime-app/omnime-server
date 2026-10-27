@@ -1,0 +1,90 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import com.jaeychoi.omnime.domain.assistant.AgentChannel;
+import com.jaeychoi.omnime.domain.assistant.AgentMessage;
+import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
+import com.jaeychoi.omnime.domain.assistant.conversation.TurnRouter;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.Decision;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionQuestion;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionRequest;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * AI 대화의 앞문 — 판정 모델(지금은 Jev)이 이 턴을 누가 맡을지 고른다. 출력이 없어 한 번에 약 0.045원이다.
+ *
+ * <ul>
+ *   <li>한 건 만들기·바꾸기, 확신 높음 → 일정 에이전트가 바로(안내 한 겹을 건너뜀)
+ *   <li>보기 질문, 확신 높음 → 읽기 도구만 쓰는 안내(도구 정의가 짧아짐)
+ *   <li>일정과 무관한 말, 확신 높음 → 정해 둔 한 줄(모델 0회)
+ *   <li>모임 일, 여러 일이 섞임, 확신 낮음, 판정 실패 → 안내(전체 도구)
+ * </ul>
+ *
+ * <p>실측(10-27, 18문항×3): gpt-6-luna 요청 하나 0.58 → 0.38원, 54/54 그대로. 판정이 늦거나 실패해도 안내로 가면 그만이라 짧은
+ * 시간 제한을 그대로 쓴다. 바꾸는 쪽은 언제나 확신이 높을 때만이다 — 틀리면 정확도를 깎는 쪽이라서.
+ */
+@Slf4j
+@RequiredArgsConstructor
+public final class JevTurnRouter implements TurnRouter {
+    static final double CONFIDENT = 0.8;
+    static final double MIXED = 0.5;
+    /** 일정과 무관한 말에 모델 없이 하는 답. 할 수 있는 일만 말한다(화면 문구 규칙). */
+    static final String OFF_TOPIC = "일정과 모임에 관한 일을 도와드릴 수 있어요.";
+
+    private final DecisionGateway decisions;
+    private final PromptSource prompts;
+
+    @Override
+    public Route route(AgentPrincipal principal, String defaultAgentKey, List<AgentMessage> history, String text) {
+        if (principal.channel() != AgentChannel.APP
+                || !AssistantAgents.GUIDE.key().equals(defaultAgentKey)) {
+            return Route.to(defaultAgentKey, "not-routed");
+        }
+        Decision decision;
+        try {
+            decision = decisions.decide(new DecisionRequest(
+                    stateOf(history, text),
+                    Map.of(
+                            "action",
+                            DecisionQuestion.Choice.parse(prompts.current().text("agent-route")),
+                            "mixed",
+                            new DecisionQuestion.YesNo(
+                                    prompts.current().text("agent-mixed").strip())),
+                    java.util.Optional.of(
+                            new AiCaller(principal.userId(), prompts.current().version("agent-route"), false))));
+        } catch (RuntimeException failed) {
+            log.warn("agent front door skipped, the guide takes the turn: {}", failed.toString());
+            return Route.to(defaultAgentKey, "front-door-failed");
+        }
+        Decision.Answer action = decision.answer("action").orElse(null);
+        double mixed = decision.answer("mixed")
+                .map(answer -> answer.yes() == null ? 1.0 : answer.yes())
+                .orElse(1.0);
+        if (action == null || action.confidence() < CONFIDENT || mixed >= MIXED) {
+            return Route.to(defaultAgentKey, "guide");
+        }
+        return switch (action.choice()) {
+            case "CREATE", "MODIFY" -> Route.to(AssistantAgents.SCHEDULE.key(), "schedule-direct");
+            case "VIEW" -> Route.to(AssistantAgents.GUIDE_READ_ONLY.key(), "guide-read-only");
+            case "NONE" -> Route.answered(defaultAgentKey, OFF_TOPIC, "fixed");
+            default -> Route.to(defaultAgentKey, "guide");
+        };
+    }
+
+    /** 앞 턴의 사람 말만 짧게 — "그거 30분 미루자"가 바꾸기인지 알려면 앞 말이 필요하다. 도구 결과는 싣지 않는다(일정 내용). */
+    private static String stateOf(List<AgentMessage> history, String text) {
+        String earlier = history.stream()
+                .filter(message -> message.role() == AgentMessage.Role.USER)
+                .map(AgentMessage::text)
+                .collect(Collectors.joining(" / "));
+        return (earlier.isBlank() ? "" : "EARLIER: " + earlier + "\n") + "INPUT: " + text;
+    }
+}

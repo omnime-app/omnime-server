@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
+import com.jaeychoi.omnime.app.api.config.assistant.JevTurnRouter;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamMembersTool;
@@ -4478,7 +4479,7 @@ public class DomainConfig {
 
     @Bean
     AgentCatalog agentCatalog() {
-        return AgentCatalog.of(AssistantAgents.GUIDE, AssistantAgents.SCHEDULE);
+        return AgentCatalog.of(AssistantAgents.GUIDE, AssistantAgents.GUIDE_READ_ONLY, AssistantAgents.SCHEDULE);
     }
 
     @Bean
@@ -4544,12 +4545,18 @@ public class DomainConfig {
             AgentRunner agentRunner,
             AgentCatalog agentCatalog,
             @Value("${ai.conversation.continuation-gap}") Duration continuationGap,
-            @Value("${ai.conversation.history-chars}") int historyChars) {
+            @Value("${ai.conversation.history-chars}") int historyChars,
+            DecisionGateway decisionGateway,
+            AiUsageLedger aiUsageLedger,
+            PromptRegistry promptRegistry) {
         return new AnswerTurn(
                 new OpenConversation(conversationStore, Clock.systemUTC(), continuationGap, historyChars),
                 conversationStore,
                 agentRunner,
                 agentCatalog,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                new JevTurnRouter(
+                        new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                        promptRegistry));
     }
 }
