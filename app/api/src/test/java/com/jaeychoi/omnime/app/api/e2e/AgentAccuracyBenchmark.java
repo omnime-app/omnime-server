@@ -69,7 +69,7 @@ import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
  * 있는 문항은 같은 입력으로 옛 길도 돌려 나란히 적는다({@link AgentBenchConfig}). 문항마다 새 사람·지어낸 달력이고, 결과는 DB와 공개 API로
  * 본다. 비용은 그 사람의 사용량 장부 합이고, 예산({@code omnime.bench.budget}, 달러)에 닿으면 멈춘다.
  *
- * <p>열쇠는 비밀 파일({@code omnime.bench.secret-file})에서 이 시험이 직접 읽는다 — 명령줄·출력에 나오지 않는다. 결과는
+ * <p>열쇠는 비밀 파일({@code omnime.bench.secret-file}, 꼭 준다)에서 이 시험이 직접 읽는다 — 명령줄·출력에 나오지 않는다. 결과는
  * {@code omnime.bench.out}(JSON)에 쓴다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -92,9 +92,12 @@ class AgentAccuracyBenchmark {
     }
 
     private static String openRouterKey() {
-        Path file = Path.of(System.getProperty(
-                "omnime.bench.secret-file",
-                System.getProperty("user.home") + "/workspace/omnime-server/secret/.env.app"));
+        String secretFile = System.getProperty("omnime.bench.secret-file");
+        if (secretFile == null || secretFile.isBlank()) {
+            throw new IllegalStateException(
+                    "set -Domnime.bench.secret-file to the env file that holds OPENROUTER_API_KEY");
+        }
+        Path file = Path.of(secretFile);
         try {
             return Files.readAllLines(file).stream()
                     .filter(line -> line.startsWith("OPENROUTER_API_KEY="))

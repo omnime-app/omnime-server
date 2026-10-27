@@ -252,10 +252,12 @@ public final class AgentInterpretationTurns implements AssistantTurns {
         }
         RoomOrigin room = job.roomOrigin();
         if (room != null && room.fromTeam()) {
-            return proposals.findPendingByTeamIds(List.of(room.teamId())).stream()
-                    .filter(proposal ->
-                            made.contains(proposal.id()) && proposal.userId().equals(job.userId()))
-                    .toList();
+            return grouped(
+                    proposals.findPendingByTeamIds(List.of(room.teamId())).stream()
+                            .filter(proposal -> made.contains(proposal.id())
+                                    && proposal.userId().equals(job.userId()))
+                            .toList(),
+                    job);
         }
         List<ScheduleProposal> found = made.stream()
                 .map(id -> proposals.findByIdAndUserId(id, job.userId()))

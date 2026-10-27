@@ -42,7 +42,7 @@ prompts:
   # 메신저 에이전트(2026-10-27). 앞의 거르기(임베딩 관문·방 묶음·Jev "일정 얘기인가")를 지난 묶음만 온다. 단톡 규칙은 옛 해석 길의 방 지시문(room/router)에서
   # 에이전트 말로 옮겼다.
   agent-messenger:
-    version: agent-messenger-2026-10-28
+    version: agent-messenger-2026-10-28b
     schema: 1
     text: agent/messenger.txt
     values: [today, zone]

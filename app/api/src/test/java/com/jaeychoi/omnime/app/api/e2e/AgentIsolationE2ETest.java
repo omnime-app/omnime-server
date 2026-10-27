@@ -609,6 +609,48 @@ class AgentIsolationE2ETest {
                 .isEqualTo(16);
     }
 
+    @Test
+    @DisplayName("메신저 묶음 하나가 두 약속을 내면 둘 다 그 모임의 제안이고 한 묶음이다 — 에이전트에게는 만든 수만 알린다")
+    void twoPlansFromOneRoomBundleBothReachTheTeam() throws Exception {
+        UUID team = createTeam(alice, "E2E두약속");
+        UUID connection = connections
+                .save(com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection.connect(
+                        alice,
+                        team,
+                        "slack",
+                        new com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity(
+                                "T8:U8", null, "Omnime"),
+                        new com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens("a", "r", null, null),
+                        java.time.Instant.now()))
+                .id();
+        try {
+            model.then(request -> calls(
+                            call(
+                                    "propose_create",
+                                    "{\"title\":\"주간회의\",\"start\":\"2026-11-09T10:00\",\"confidence\":90}"),
+                            call(
+                                    "propose_create",
+                                    "{\"title\":\"회식\",\"start\":\"2026-11-11T19:00\",\"confidence\":90}")))
+                    .then(request -> AgentModelReply.answer(""));
+            UUID job = roomJob(connection, team, "다음 주 월요일 10시 주간회의, 수요일 저녁 7시 회식 확정입니다");
+            runInterpretationJob.run(job);
+
+            assertThat(model.everythingSent()).contains("\"proposed\":1");
+            assertThat(jdbc.queryForList(
+                            "SELECT group_id FROM interpretations WHERE team_id = ? AND user_id = ?",
+                            UUID.class,
+                            team,
+                            alice))
+                    .hasSize(2)
+                    .doesNotContainNull()
+                    .containsOnly(jdbc.queryForObject(
+                            "SELECT group_id FROM interpretations WHERE team_id = ? LIMIT 1", UUID.class, team));
+        } finally {
+            jdbc.update("DELETE FROM integration_connections WHERE id = ?", connection);
+            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        }
+    }
+
     private UUID createTeam(UUID owner, String name) {
         ResponseEntity<String> created = post("/v1/teams", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\"}");
         assertThat(created.getStatusCode().is2xxSuccessful())

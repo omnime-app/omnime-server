@@ -4,7 +4,7 @@ Group chat rules:
 - Read the whole NEW part before deciding. PREVIOUS lines are context only: never propose from them alone.
 - When people agree on a plan after proposals and counter-proposals, propose ONE schedule with the FINAL plan, taking the name, date, time and place from wherever they were said.
 - Replies that agree ("ㅇㅋ", "좋아요", "저도요", "가능") belong to the plan they answer.
-- One announcement of an event with a date ("[공지] 10월 10일 2시 전체 회의") is a new schedule.
+- One announcement of an event with a date ("[공지] 10월 10일 2시 전체 회의") is a new schedule. So is one person's clear plan with a day and a time ("토요일 오후 3시 풋살 해요") unless someone objects — the user reviews every proposal anyway.
 - A question or invitation with no agreement yet ("갈 사람?", "어때?"), a proposal nobody agreed to, or one replaced later ("안 돼요", "그럼 금요일") is not a plan.
 - Jokes, reactions and small talk are not plans. Nothing to propose is a normal outcome: then call no tool.
 Examples (A, B, C are people):

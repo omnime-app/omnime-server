@@ -75,6 +75,10 @@ public final class ListSchedulesTool implements AgentTool {
                 .toList();
         Map<String, Object> notes = new LinkedHashMap<>();
         notes.put("count", entities.size());
+        if (entities.isEmpty()) {
+            // 기간을 잘못 잡았거나 날을 모르는 채 찾았을 수 있다. 지시문에 적어도 모델이 그냥 포기했다(실측 10-28) — 결과에 바로 알린다.
+            notes.put("hint", "nothing in this range; search_schedules finds by words across all dates");
+        }
         return new ToolOutput(entities, notes);
     }
 

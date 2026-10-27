@@ -96,6 +96,12 @@ public final class ProposalDesk {
             return ToolOutput.note("not_proposed", nothing.reason().name());
         }
         made.forEach(proposal -> context.trail().produced(AssistantKinds.PROPOSAL, proposal.id()));
+        if (made.stream()
+                .anyMatch(proposal -> proposal.ofTeam() && !proposal.team().asked())) {
+            // 모임 연동 방의 제안은 개인 제안이 아니라 참조로 내주지 않는다(관문이 개인 것만 보인다). 만들었다는 것만 알린다 — 0건으로
+            // 보이면 모델이 실패로 읽는다(실측 10-28).
+            return ToolOutput.note("proposed", made.size());
+        }
         return ToolOutput.of(made.stream().map(ProposalDesk::entityOf).toList());
     }
 
