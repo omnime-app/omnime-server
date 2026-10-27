@@ -259,7 +259,8 @@ class InterpretationControllerTest {
                         TransactionOperations.withoutTransaction(),
                         mentionAccess),
                 new HeldInterpretations(jobs, quota, queue, Runnable::run, clock),
-                quota);
+                quota,
+                new com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews(null, null, null));
         return MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()

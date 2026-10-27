@@ -3,7 +3,10 @@ package com.jaeychoi.omnime.app.api.controller;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -23,14 +26,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews;
 import com.jaeychoi.omnime.app.api.config.SubmitInterpretation;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationApiSpec;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
@@ -49,6 +55,7 @@ public class InterpretationController implements InterpretationApiSpec {
     private final SubmitInterpretation submitInterpretation;
     private final HeldInterpretations heldInterpretations;
     private final InterpretationQuota quota;
+    private final AnalyzedScheduleViews analyzedScheduleViews;
 
     @Override
     @PostMapping
@@ -94,8 +101,17 @@ public class InterpretationController implements InterpretationApiSpec {
             @RequestParam(required = false) Integer size) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         CursorPage<InterpretationJob> page = heldInterpretations.list(userId, cursor, size);
+        Map<UUID, Schedule> analyzed = analyzedScheduleViews.seenBy(
+                userId,
+                page.content().stream()
+                        .filter(job -> job.purpose() == InterpretationPurpose.ANALYZE)
+                        .map(InterpretationJob::targetScheduleId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet()));
         return new HeldInterpretationsResponse(
-                page.content().stream().map(HeldInterpretationResponse::from).toList(),
+                page.content().stream()
+                        .map(job -> HeldInterpretationResponse.from(job, analyzed))
+                        .toList(),
                 page.nextCursor(),
                 page.hasNext(),
                 page.totalElements().orElse(null),
@@ -156,13 +172,28 @@ public class InterpretationController implements InterpretationApiSpec {
      *
      * <p>{@code messages}는 보낸 말이다 — 보낸 차례이고 말마다 글·사진 수·함께 보낸 메모·보낸 때를 든다. 메모는 <b>보낸 순간
      * 메모장에서 빠져 여기에만 있다</b> — 붙잡아 둔 요청을 버리면 그 글도 함께 사라진다.
+     *
+     * <p>{@code analysis}는 "AI 분석" 버튼으로 보낸 요청의 대상 일정이다(대화 턴의 {@code analysis}와 같은 모양) — 앱이 메모 글 대신
+     * "‘제목’ 분석"을 그린다. 지금도 볼 수 있는 일정일 때만 제목·시각이 있고, 지웠거나 이제 볼 수 없으면 id만 있다. 분석이 아닌 요청은
+     * 없다(2026-10-28 점검 H).
      */
     public record HeldInterpretationResponse(
-            UUID jobId, String source, Instant heldAt, List<InterpretationMessageResponse> messages) {
+            UUID jobId,
+            String source,
+            Instant heldAt,
+            List<InterpretationMessageResponse> messages,
+            AiConversationController.AiConversationAnalysisResponse analysis) {
 
-        static HeldInterpretationResponse from(InterpretationJob job) {
+        static HeldInterpretationResponse from(InterpretationJob job, Map<UUID, Schedule> analyzed) {
             return new HeldInterpretationResponse(
-                    job.id(), job.inputSource(), job.createdAt(), InterpretationMessageResponse.from(job.messages()));
+                    job.id(),
+                    job.inputSource(),
+                    job.createdAt(),
+                    InterpretationMessageResponse.from(job.messages()),
+                    job.purpose() == InterpretationPurpose.ANALYZE && job.targetScheduleId() != null
+                            ? AiConversationController.AiConversationAnalysisResponse.of(
+                                    job.targetScheduleId(), analyzed.get(job.targetScheduleId()))
+                            : null);
         }
     }
 
