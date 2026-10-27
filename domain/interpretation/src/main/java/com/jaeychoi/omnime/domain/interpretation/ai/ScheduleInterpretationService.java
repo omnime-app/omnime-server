@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalTeam;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
@@ -396,6 +397,81 @@ public class ScheduleInterpretationService {
                         membersOf(userId, askedTeams)),
                 reading,
                 parse(reading.json()));
+    }
+
+    /**
+     * 아직 기다리는 새 일정 카드를 고쳐 말했다("아니 4시로") — 에이전트가 그 카드를 골랐다. 옛 초안에 변경을 얹은 <b>새 일정 제안</b>을 내고
+     * ({@link ScheduleDraft#correctedBy}, 확정 일정의 변경과 같은 시각 규칙), 옛 카드를 {@link ProposalStatus#CORRECTED}로 옮겨 새 제안을
+     * 가리키게 한다. 옛 카드의 하위 작업·근거 사진·모임은 그대로 옮긴다 — 초안은 그것들에서 나왔다. 여정 초안이면 코스를 고칠 수 있다.
+     *
+     * <p>언제나 확인을 받는다. 새 제안을 먼저 남기고 옛 카드를 옮긴다 — 그사이 사용자가 옛 카드를 수락했으면 옮기지 못하고, 새 제안은
+     * 따로 남는다(이미 달력에 오른 것을 몰래 지우지 않는다).
+     *
+     * @param pendingId 고칠 카드. 부르는 쪽이 이 대화의 참조로 푼 이 사람의 제안이다
+     * @param change 바꿀 것({@code UPDATE}의 {@code changes} 또는 {@code COURSE}의 {@code courseChanges})
+     * @throws NoScheduleFoundException 기다리는 새 일정 카드가 아니거나, 고친 초안이 일정이 되지 못하거나, 달라진 것이 없다
+     */
+    public ScheduleProposal reviseForAgent(
+            UUID userId, UUID pendingId, JsonNode change, String originalMessage, String promptVersion, String model) {
+        ScheduleProposal old = proposals
+                .findByIdAndUserId(pendingId, userId)
+                .filter(found -> found.type() == ProposalType.CREATE && found.status() == ProposalStatus.PENDING)
+                .orElseThrow(() -> new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE));
+        InterpretedSchedule edit;
+        try {
+            edit = objectMapper.treeToValue(change, InterpretedSchedule.class);
+        } catch (JsonProcessingException wrongShape) {
+            throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+        }
+        ZonedDateTime now = clock.instant().atZone(timezones.timezoneOf(userId));
+        CourseEdits unmatchedCourse = CourseEdits.none();
+        ScheduleDraft draft;
+        if (edit.type() == ProposalType.EDIT_COURSE) {
+            // 코스는 여정 초안에만 있다. 여정이 아닌 초안의 "코스"를 고칠 수는 없다.
+            ScheduleDraft before = old.proposedSchedule();
+            if (before.kind() != DraftCategoryKind.ITINERARY) {
+                throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+            }
+            CourseEdits.Corrected corrected =
+                    edit.courseChanges().edits().appliedTo(before.course(), before.firstDayIn(now.getZone()));
+            if (!corrected.changed()) {
+                throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+            }
+            draft = before.withCourse(corrected.course());
+            unmatchedCourse = new CourseEdits(List.of(), corrected.unmatched(), List.of());
+        } else {
+            draft = old.proposedSchedule()
+                    .correctedBy(edit.toDraft(), now.getZone())
+                    .startingNoEarlierThan(now.toOffsetDateTime())
+                    .endingAfterStartWhenAllDay();
+        }
+        if (!draft.describesSchedule(ProposalType.CREATE)) {
+            throw new NoScheduleFoundException(InterpretationFailureReason.TIME_UNRESOLVED);
+        }
+        ScheduleProposal fresh = ScheduleProposal.pending(
+                userId,
+                null,
+                ProposalType.CREATE,
+                List.of(),
+                List.of(),
+                ProposalReviewReason.AUTOMATION_MODE,
+                edit.confidence(),
+                false,
+                originalMessage,
+                old.sourceAssetIds(),
+                draft,
+                new InterpretationTrace(promptVersion, model, change.toString()),
+                old.proposedSteps(),
+                StepEdits.none(),
+                null,
+                old.stepsMovedToNote(),
+                unmatchedCourse);
+        if (old.team() != null) {
+            fresh = fresh.forTeam(old.team());
+        }
+        fresh = proposals.save(fresh);
+        proposals.markCorrected(old.id(), userId, fresh.id());
+        return fresh;
     }
 
     /**

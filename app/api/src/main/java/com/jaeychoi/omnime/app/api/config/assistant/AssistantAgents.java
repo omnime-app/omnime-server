@@ -29,7 +29,8 @@ public final class AssistantAgents {
                     "propose_create",
                     "propose_update",
                     "propose_cancel",
-                    "propose_steps"),
+                    "propose_steps",
+                    "propose_revision"),
             new AgentLimits(5, 4, 8, 4000),
             true);
 

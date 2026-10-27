@@ -50,6 +50,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeEditTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeInviteAnswerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeJoinDecisionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamEventTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamInviteTool;
@@ -4555,6 +4556,7 @@ public class DomainConfig {
                 new ProposeChangeTool(agentProposalDesk, objectMapper),
                 new ProposeCancelTool(agentProposalDesk, objectMapper),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
+                new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper),
                 new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper),
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService),
                 new AskAgentTool(

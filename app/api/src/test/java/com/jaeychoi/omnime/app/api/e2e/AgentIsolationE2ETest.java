@@ -569,6 +569,46 @@ class AgentIsolationE2ETest {
         assertThat(listed.toString()).contains(study);
     }
 
+    @Test
+    @DisplayName("기다리는 카드를 고쳐 말하면(\"아니 4시로\") 고친 새 카드가 나오고 옛 카드는 고쳐진 것으로 접힌다")
+    void aWaitingCardIsRevisedNotDuplicated() throws Exception {
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"금요일 3시 미용실\"}")))
+                .then(request -> calls(
+                        call("propose_create", "{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}")))
+                .then(request -> AgentModelReply.answer("미용실 제안을 만듦"))
+                .then(request -> AgentModelReply.answer("미용실을 넣을지 아래 카드에서 확인해 주세요."));
+        String first = submit(alice, "금요일 3시 미용실");
+        runInterpretationJob.run(UUID.fromString(first));
+        UUID card = jdbc.queryForObject(
+                "SELECT interpretation_id FROM interpretation_jobs WHERE id = ?", UUID.class, UUID.fromString(first));
+        assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, card))
+                .isEqualTo("PENDING");
+
+        model.reset();
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"p1 카드를 4시로\"}")))
+                .then(request -> calls(
+                        call("propose_revision", "{\"proposal\":\"p1\",\"new_time\":\"16:00\",\"confidence\":90}")))
+                .then(request -> AgentModelReply.answer("카드를 고침"))
+                .then(request -> AgentModelReply.answer("4시로 고친 카드를 만들었어요."));
+        String second = submit(alice, "아니 4시로");
+        runInterpretationJob.run(UUID.fromString(second));
+
+        UUID revised = jdbc.queryForObject(
+                "SELECT interpretation_id FROM interpretation_jobs WHERE id = ?", UUID.class, UUID.fromString(second));
+        assertThat(jdbc.queryForMap("SELECT status, corrected_by_id FROM interpretations WHERE id = ?", card))
+                .containsEntry("status", "CORRECTED")
+                .containsEntry("corrected_by_id", revised);
+        JsonNode fresh = json.readTree(get("/v1/interpretation-jobs/" + second + "/proposals", alice)
+                        .getBody())
+                .get(0);
+        assertThat(fresh.path("status").asText()).isEqualTo("PENDING");
+        assertThat(java.time.OffsetDateTime.parse(
+                                fresh.path("proposedSchedule").path("startAt").asText())
+                        .atZoneSameInstant(java.time.ZoneId.of("Asia/Seoul"))
+                        .getHour())
+                .isEqualTo(16);
+    }
+
     private UUID createTeam(UUID owner, String name) {
         ResponseEntity<String> created = post("/v1/teams", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\"}");
         assertThat(created.getStatusCode().is2xxSuccessful())
