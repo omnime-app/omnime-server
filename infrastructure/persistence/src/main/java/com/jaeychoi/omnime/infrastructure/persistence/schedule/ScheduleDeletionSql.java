@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.RestoreOutcome;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 
@@ -40,6 +41,18 @@ final class ScheduleDeletionSql {
      * {@code team_id}가 비어 개인 일정으로 되살아난다.
      */
     static final String RESTORABLE = "(deleted_via IN ('APP', 'PROPOSAL') AND deleted_team_id IS NULL)";
+
+    /**
+     * 돌아갈 모임이 있다 — 개인 일정이거나, 그 모임이 진행 중(끝남·삭제 대기·운영자 숨김이 아님)이고 주인이 아직 멤버다. 아니면
+     * 되살리지 않는다: 모임을 나간 사람의 모임 일정이나 끝난 모임의 일정이 생긴다. {@code schedules}를 별칭 없이 읽는 문장에 붙인다.
+     */
+    static final String TEAM_AVAILABLE =
+            """
+            (schedules.team_id IS NULL
+             OR EXISTS (SELECT 1 FROM teams t
+                          JOIN team_members tm ON tm.team_id = t.id AND tm.user_id = schedules.user_id
+                         WHERE t.id = schedules.team_id AND t.status = 'ACTIVE' AND t.moderated_hidden_at IS NULL))
+            """;
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -171,7 +184,7 @@ final class ScheduleDeletionSql {
      *
      * @return 되살렸거나 이미 살아 있는 그 사람의 일정이다
      */
-    boolean restore(UUID ownerId, UUID scheduleId) {
+    RestoreOutcome restore(UUID ownerId, UUID scheduleId) {
         MapSqlParameterSource params = new MapSqlParameterSource("id", scheduleId).addValue("ownerId", ownerId);
         int restored = jdbc.update(
                 """
@@ -180,13 +193,28 @@ final class ScheduleDeletionSql {
                        version = version + 1, updated_at = NOW()
                  WHERE id = :id AND user_id = :ownerId AND deleted_at IS NOT NULL AND
                 """
-                        + RESTORABLE,
+                        + RESTORABLE
+                        + " AND "
+                        + TEAM_AVAILABLE,
                 params);
-        return restored > 0
-                || Boolean.TRUE.equals(jdbc.queryForObject(
-                        "SELECT EXISTS (SELECT 1 FROM schedules WHERE id = :id AND user_id = :ownerId"
-                                + " AND deleted_at IS NULL)",
+        if (restored > 0) {
+            return RestoreOutcome.RESTORED;
+        }
+        String state = jdbc
+                .queryForList(
+                        "SELECT CASE WHEN deleted_at IS NULL THEN 'LIVE' WHEN "
+                                + RESTORABLE
+                                + " THEN 'TEAM' ELSE 'GONE' END FROM schedules"
+                                + " WHERE id = :id AND user_id = :ownerId",
                         params,
-                        Boolean.class));
+                        String.class)
+                .stream()
+                .findFirst()
+                .orElse("GONE");
+        return switch (state) {
+            case "LIVE" -> RestoreOutcome.RESTORED;
+            case "TEAM" -> RestoreOutcome.TEAM_UNAVAILABLE;
+            default -> RestoreOutcome.NOT_FOUND;
+        };
     }
 }

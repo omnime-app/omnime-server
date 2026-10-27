@@ -100,6 +100,10 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
         if (found.isEmpty()) {
             return ToolOutput.note("not_proposed", "NOT_DELETED");
         }
+        if (found.get().teamUnavailable()) {
+            // 모임이 끝났거나 주인이 모임을 나갔다 — 되살리면 끝난 모임의 일정이나 멤버가 아닌 사람의 모임 일정이 된다.
+            return ToolOutput.note("not_proposed", "TEAM_SCHEDULE_NOT_RESTORABLE");
+        }
         String title = found.get().title() == null ? "" : found.get().title();
         ObjectNode payload = json.createObjectNode().put("schedule", scheduleId.toString());
         payload.putObject("shown").put("scheduleId", scheduleId.toString()).put("title", title);

@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedule;
+import com.jaeychoi.omnime.domain.schedule.deletion.RestoreOutcome;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ImportedScheduleContent;
@@ -129,14 +130,14 @@ class ScheduleSoftDeletePersistenceTest {
             assertThat(found.via()).isEqualTo(ScheduleDeletedVia.PROPOSAL);
         });
         assertThat(deleted.find(UUID.randomUUID(), dentist.id())).as("남의 것은 없다").isEmpty();
-        assertThat(deleted.restore(UUID.randomUUID(), dentist.id())).isFalse();
+        assertThat(deleted.restore(UUID.randomUUID(), dentist.id())).isEqualTo(RestoreOutcome.NOT_FOUND);
 
-        assertThat(deleted.restore(owner, dentist.id())).isTrue();
+        assertThat(deleted.restore(owner, dentist.id())).isEqualTo(RestoreOutcome.RESTORED);
         assertThat(schedules.findByIdAndUserId(dentist.id(), owner))
                 .get()
                 .satisfies(back -> assertThat(back.reminderMinutesBeforeList()).containsExactlyInAnyOrder(10, 30));
         assertThat(deleted.recentOf(owner, Instant.now().minusSeconds(60), 10)).isEmpty();
-        assertThat(deleted.restore(owner, dentist.id())).as("이미 살아 있으면 그대로 참").isTrue();
+        assertThat(deleted.restore(owner, dentist.id())).as("이미 살아 있어도 되살린 것이다").isEqualTo(RestoreOutcome.RESTORED);
     }
 
     /** 동기화가 지운 것은 원본이 다시 가져온다 — 지운 일정 목록에도, 되살리기에도 없다. */
@@ -151,7 +152,7 @@ class ScheduleSoftDeletePersistenceTest {
 
         assertThat(schedules.findByIdAndUserId(booking.id(), owner)).isEmpty();
         assertThat(deleted.recentOf(owner, Instant.now().minusSeconds(60), 10)).isEmpty();
-        assertThat(deleted.restore(owner, booking.id())).isFalse();
+        assertThat(deleted.restore(owner, booking.id())).isEqualTo(RestoreOutcome.NOT_FOUND);
         assertThat(schedules.deleteAllImported(owner, "naver_calendar"))
                 .as("다시 지울 것이 없다")
                 .isZero();

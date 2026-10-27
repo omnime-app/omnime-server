@@ -66,6 +66,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.schedule.deletion.RestoreOutcome;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -111,7 +112,7 @@ class ScheduleProposalControllerTest {
 
         @Override
         public UUID restore(UUID userId, CancelledSchedule cancelled) {
-            assertThat(schedules.restore(userId, cancelled.scheduleId())).isTrue();
+            assertThat(schedules.restore(userId, cancelled.scheduleId())).isEqualTo(RestoreOutcome.RESTORED);
             return cancelled.scheduleId();
         }
     };

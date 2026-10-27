@@ -40,6 +40,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolResult;
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
+import com.jaeychoi.omnime.domain.schedule.deletion.RestoreOutcome;
 import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 
@@ -293,15 +294,82 @@ class ScheduleSoftDeleteE2ETest {
                     .isEqualTo(ToolCallOutcome.NOT_FOUND);
             assertThat(deletedSchedules.restore(alice, gone))
                     .as("제안 되돌리기가 쓰는 되살리기도 받지 않는다")
-                    .isFalse();
+                    .isEqualTo(RestoreOutcome.NOT_FOUND);
         }
         team = null;
     }
 
+    /**
+     * 모임을 떠나면 지운 모임 일정에서도 떼어진다 — 되살려도 떠난 사람에게 보이지 않는다. 주인이 모임을 떠났거나 모임이 끝난 모임 일정은
+     * 되살리지 않는다(지운 일정 목록에서 빠지고, 카드는 까닭을 말하고, 되살리기는 TEAM_UNAVAILABLE).
+     */
+    @Test
+    @DisplayName("모임을 떠나면 지운 모임 일정에서도 떼어지고, 돌아갈 모임이 없는 모임 일정은 되살리지 않는다")
+    void leavingATeamDetachesFromDeletedSchedulesAndBlocksRestoresWithoutATeam() throws Exception {
+        team = idOf(post("/v1/teams", alice, "{\"name\":\"떠날모임\",\"color\":\"#FF8A00\"}"));
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation)"
+                        + " VALUES (?, ?, 'MEMBER', now(), 1)",
+                team,
+                bob);
+        UUID alicesMeeting = teamSchedule(alice, MARK + " 앨리스 모임", "2026-11-07T07:00:00+09:00");
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'VIEWER', NOW())"
+                        + " ON CONFLICT DO NOTHING",
+                alicesMeeting,
+                bob);
+        UUID bobsMeeting = teamSchedule(bob, MARK + " 밥 모임", "2026-11-08T07:00:00+09:00");
+        assertThat(delete("/v1/schedules/" + alicesMeeting, alice).getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(delete("/v1/schedules/" + bobsMeeting, bob).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        ResponseEntity<String> left = post("/v1/teams/" + team + "/leave", bob, "{}");
+        assertThat(left.getStatusCode().is2xxSuccessful()).as(left.getBody()).isTrue();
+
+        assertThat(count(
+                        "SELECT COUNT(*) FROM schedule_members WHERE schedule_id = ? AND user_id = ?",
+                        alicesMeeting,
+                        bob))
+                .as("지운 일정의 멤버 줄도 지운다")
+                .isZero();
+        assertThat(deletedSchedules.restore(alice, alicesMeeting)).isEqualTo(RestoreOutcome.RESTORED);
+        assertThat(get("/v1/schedules/" + alicesMeeting, bob).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(ok(get("/v1/schedules/range?" + RANGE, bob))).doesNotContain(MARK);
+        assertThat(ok(get("/v1/me/sharing?side=RECEIVED", bob))).doesNotContain(alicesMeeting.toString());
+
+        UUID conversation =
+                conversationStore.start(bob, AgentChannel.APP, Instant.now()).id();
+        assertThat(call(bob, conversation, AssistantAgents.SCHEDULE, "list_deleted_schedules", "{}")
+                        .content())
+                .as("주인이 떠난 모임의 일정은 지운 일정 목록에 없다")
+                .doesNotContain(MARK);
+        String ref = conversationRefs.register(conversation, bob, AssistantKinds.DELETED_SCHEDULE, bobsMeeting);
+        assertThat(call(
+                                bob,
+                                conversation,
+                                AssistantAgents.SCHEDULE,
+                                "propose_restore",
+                                "{\"schedule\":\"" + ref + "\"}")
+                        .content())
+                .contains("TEAM_SCHEDULE_NOT_RESTORABLE");
+        assertThat(deletedSchedules.restore(bob, bobsMeeting)).isEqualTo(RestoreOutcome.TEAM_UNAVAILABLE);
+
+        UUID ended = teamSchedule(alice, MARK + " 끝난 모임", "2026-11-09T07:00:00+09:00");
+        assertThat(delete("/v1/schedules/" + ended, alice).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        jdbc.update("UPDATE teams SET status = 'ARCHIVED', archived_at = now() WHERE id = ?", team);
+        assertThat(deletedSchedules.restore(alice, ended)).isEqualTo(RestoreOutcome.TEAM_UNAVAILABLE);
+        assertThat(count("SELECT COUNT(*) FROM schedules WHERE id = ? AND deleted_at IS NOT NULL", ended))
+                .isEqualTo(1);
+    }
+
     private UUID teamSchedule(String title, String startAt) {
+        return teamSchedule(alice, title, startAt);
+    }
+
+    private UUID teamSchedule(UUID by, String title, String startAt) {
         return idOf(post(
                 "/v1/teams/" + team + "/schedules",
-                alice,
+                by,
                 "{\"title\":\"" + title + "\",\"startAt\":\"" + startAt + "\","
                         + "\"endAt\":\"" + startAt.replace("07:00", "08:00") + "\",\"allDay\":false,"
                         + "\"timezone\":\"Asia/Seoul\",\"categoryType\":\"PLAIN\",\"audience\":\"ALL\"}"));

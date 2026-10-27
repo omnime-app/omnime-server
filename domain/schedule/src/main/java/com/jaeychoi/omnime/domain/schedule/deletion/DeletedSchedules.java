@@ -11,14 +11,16 @@ import java.util.UUID;
  */
 public interface DeletedSchedules {
 
-    /** {@code since} 뒤에 지운 것을 최근에 지운 것부터 최대 {@code limit}개. */
+    /** {@code since} 뒤에 지운 것을 최근에 지운 것부터 최대 {@code limit}개. 되살릴 수 없는 모임 일정은 뺀다. */
     List<DeletedSchedule> recentOf(UUID ownerId, Instant since, int limit);
 
+    /** 되살릴 수 없는 모임 일정도 돌려준다({@link DeletedSchedule#teamUnavailable}) — 부르는 쪽이 까닭을 말할 수 있게. */
     Optional<DeletedSchedule> find(UUID ownerId, UUID scheduleId);
 
     /**
-     * 지움 표시를 지운다 — 같은 id로, 딸린 것(멤버·공유 링크·모임 답·하위 작업…)과 함께 돌아온다. 되살렸거나 이미 살아 있으면 참,
-     * 그 사람의 일정이 아니거나 되살릴 수 없게 지운 것이면 거짓이다. 함께하던 사람에게 알리지 않는다(기획 Q4).
+     * 지움 표시를 지운다 — 같은 id로, 딸린 것(멤버·공유 링크·모임 답·하위 작업…)과 함께 돌아온다. 이미 살아 있어도
+     * {@link RestoreOutcome#RESTORED}다. 모임 일정은 그 모임이 진행 중이고 주인이 아직 멤버일 때만 되살린다. 함께하던 사람에게 알리지
+     * 않는다(기획 Q4).
      */
-    boolean restore(UUID ownerId, UUID scheduleId);
+    RestoreOutcome restore(UUID ownerId, UUID scheduleId);
 }

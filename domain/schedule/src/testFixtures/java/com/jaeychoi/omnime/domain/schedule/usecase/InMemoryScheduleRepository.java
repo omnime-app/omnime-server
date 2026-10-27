@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedule;
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
+import com.jaeychoi.omnime.domain.schedule.deletion.RestoreOutcome;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
@@ -405,14 +406,16 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
     }
 
     @Override
-    public boolean restore(UUID ownerId, UUID scheduleId) {
+    public RestoreOutcome restore(UUID ownerId, UUID scheduleId) {
         if (find(ownerId, scheduleId).isPresent()) {
             stored.put(scheduleId, deleted.remove(scheduleId).schedule());
-            return true;
+            return RestoreOutcome.RESTORED;
         }
         return Optional.ofNullable(stored.get(scheduleId))
-                .filter(schedule -> schedule.userId().equals(ownerId))
-                .isPresent();
+                        .filter(schedule -> schedule.userId().equals(ownerId))
+                        .isPresent()
+                ? RestoreOutcome.RESTORED
+                : RestoreOutcome.NOT_FOUND;
     }
 
     private static DeletedSchedule view(Deleted entry) {
@@ -427,7 +430,8 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
                 schedule.location(),
                 schedule.recurrence() != ScheduleRecurrence.NONE,
                 entry.at(),
-                entry.deletion().via());
+                entry.deletion().via(),
+                false);
     }
 
     private CursorPage<Schedule> searchPage(

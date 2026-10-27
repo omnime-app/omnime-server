@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.exception.TeamScheduleNotRestorableException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
@@ -91,11 +92,13 @@ final class CancelledScheduleRecords implements CancelledSchedules {
         if (cancelled.copy() != null && isOccurrenceCopy(cancelled.copy())) {
             return restoreOccurrence(userId, cancelled.scheduleId(), readOccurrence(cancelled.copy()));
         }
-        if (!deleted.restore(userId, cancelled.scheduleId())) {
-            throw new ScheduleTargetGoneException(
+        return switch (deleted.restore(userId, cancelled.scheduleId())) {
+            case RESTORED -> cancelled.scheduleId();
+            case NOT_FOUND -> throw new ScheduleTargetGoneException(
                     cancelled.scheduleId(), new ScheduleNotFoundException(cancelled.scheduleId()));
-        }
-        return cancelled.scheduleId();
+                // 돌아갈 모임이 없다 — 되돌리기는 이 까닭(409 TEAM_SCHEDULE_NOT_RESTORABLE)으로 실패한다.
+            case TEAM_UNAVAILABLE -> throw new TeamScheduleNotRestorableException(cancelled.scheduleId());
+        };
     }
 
     private Schedule owned(UUID userId, UUID scheduleId) {

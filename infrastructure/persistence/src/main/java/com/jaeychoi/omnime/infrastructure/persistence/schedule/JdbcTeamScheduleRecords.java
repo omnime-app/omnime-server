@@ -126,6 +126,23 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
     }
 
     @Override
+    public List<UUID> deletedInvolving(UUID teamId, UUID userId) {
+        return jdbc.queryForList(
+                """
+                SELECT s.id FROM schedules s
+                 WHERE s.team_id = :teamId AND s.deleted_at IS NOT NULL AND s.user_id <> :userId
+                   AND (EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id AND m.user_id = :userId)
+                        OR EXISTS (SELECT 1 FROM team_schedule_requests r
+                                    WHERE r.schedule_id = s.id AND r.user_id = :userId)
+                        OR EXISTS (SELECT 1 FROM schedule_member_skips k
+                                    WHERE k.schedule_id = s.id AND k.user_id = :userId))
+                 ORDER BY s.id
+                """,
+                new MapSqlParameterSource("teamId", teamId).addValue("userId", userId),
+                UUID.class);
+    }
+
+    @Override
     public List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds) {
         if (teamIds.isEmpty()) {
             return List.of();

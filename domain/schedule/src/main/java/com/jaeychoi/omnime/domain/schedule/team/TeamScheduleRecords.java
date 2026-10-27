@@ -53,6 +53,11 @@ public interface TeamScheduleRecords {
         }
 
         @Override
+        public List<UUID> deletedInvolving(UUID teamId, UUID userId) {
+            return List.of();
+        }
+
+        @Override
         public List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds) {
             return List.of();
         }
@@ -199,6 +204,12 @@ public interface TeamScheduleRecords {
      * 일정이다.
      */
     List<ScheduleTeam> involving(UUID teamId, UUID userId);
+
+    /**
+     * 그 모임의 <b>지운</b> 일정 중 이 사람이 주인이 아니면서 걸린 것(멤버 줄·요청·빠짐). {@link #involving}은 지운 일정을 보지 않는다 —
+     * 모임을 떠날 때 이것들도 떼어 내야 되살린 일정이 떠난 사람에게 보이지 않는다.
+     */
+    List<UUID> deletedInvolving(UUID teamId, UUID userId);
 
     /**
      * 이 모임들의 일정 중 이 사람의 캘린더에 든 것 — 주인이거나 멤버다(기념일 참여자 포함, {@link MyPlace#inCalendar}). 숨긴 것은
