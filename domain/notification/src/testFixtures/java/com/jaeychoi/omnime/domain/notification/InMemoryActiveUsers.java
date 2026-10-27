@@ -13,6 +13,7 @@ import java.util.UUID;
 public final class InMemoryActiveUsers implements ActiveUserChecker {
 
     private final Set<UUID> active = new LinkedHashSet<>();
+    private final Set<UUID> suspended = new LinkedHashSet<>();
 
     /** 그 사용자를 살아 있는 것으로 둔다. 편의를 위해 자기 자신을 돌려준다. */
     public InMemoryActiveUsers with(UUID userId) {
@@ -23,11 +24,24 @@ public final class InMemoryActiveUsers implements ActiveUserChecker {
     /** 탈퇴를 흉내 낸다. */
     public void withdraw(UUID userId) {
         active.remove(userId);
+        suspended.remove(userId);
+    }
+
+    /** 정지를 흉내 낸다 — 계정은 남아 있지만 살아 있는 것으로 보지 않는다. */
+    public void suspend(UUID userId) {
+        if (active.remove(userId)) {
+            suspended.add(userId);
+        }
     }
 
     @Override
     public boolean isActive(UUID userId) {
         return active.contains(userId);
+    }
+
+    @Override
+    public boolean existsEvenIfSuspended(UUID userId) {
+        return active.contains(userId) || suspended.contains(userId);
     }
 
     /**
