@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
 
@@ -21,14 +20,12 @@ final class JpaJobAnswers implements JobAnswers {
     private final JdbcTemplate jdbc;
 
     @Override
-    @Transactional
     public void save(UUID jobId, String answer) {
         UUID owner = jdbc.queryForObject("SELECT user_id FROM interpretation_jobs WHERE id = ?", UUID.class, jobId);
         answers.save(new InterpretationJobAnswerEntity(jobId, owner, answer));
     }
 
     @Override
-    @Transactional(readOnly = true)
     public Map<UUID, String> answersOf(UUID userId, Collection<UUID> jobIds) {
         if (jobIds.isEmpty()) {
             return Map.of();

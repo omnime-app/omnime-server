@@ -3,6 +3,8 @@ package com.jaeychoi.omnime.infrastructure.persistence.assistant;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
@@ -15,8 +17,11 @@ class AssistantPersistenceConfiguration {
 
     @Bean
     ConversationStore conversationStore(
-            AiConversationJpaRepository conversations, AiConversationMessageJpaRepository messages, ObjectMapper json) {
-        return new JpaConversationStore(conversations, messages, json);
+            AiConversationJpaRepository conversations,
+            AiConversationMessageJpaRepository messages,
+            ObjectMapper json,
+            PlatformTransactionManager transactionManager) {
+        return new JpaConversationStore(conversations, messages, json, new TransactionTemplate(transactionManager));
     }
 
     @Bean

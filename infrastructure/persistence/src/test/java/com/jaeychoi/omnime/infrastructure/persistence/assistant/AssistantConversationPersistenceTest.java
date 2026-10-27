@@ -15,6 +15,8 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -58,6 +60,9 @@ class AssistantConversationPersistenceTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     private final ObjectMapper json = new ObjectMapper();
     private JpaConversationStore store;
     private JdbcConversationRefs refs;
@@ -66,7 +71,8 @@ class AssistantConversationPersistenceTest {
 
     @BeforeEach
     void setUp() {
-        store = new JpaConversationStore(conversationRows, messageRows, json);
+        store = new JpaConversationStore(
+                conversationRows, messageRows, json, new TransactionTemplate(transactionManager));
         refs = new JdbcConversationRefs(jdbc);
         alice = user();
         bob = user();

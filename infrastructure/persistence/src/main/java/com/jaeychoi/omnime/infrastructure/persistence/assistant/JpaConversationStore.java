@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,16 +24,21 @@ import com.jaeychoi.omnime.support.common.UuidV7;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
-/** 대화와 그 줄. 모든 조회·쓰기는 대화 주인으로 거른다 — 남의 대화 id를 넣으면 없는 것과 같다. */
+/**
+ * 대화와 그 줄. 모든 조회·쓰기는 대화 주인으로 거른다 — 남의 대화 id를 넣으면 없는 것과 같다.
+ *
+ * <p>포트 구현은 {@code final}이라 {@code @Transactional} 프록시를 쓸 수 없다. 줄을 붙이는 일(번호 읽기 → 줄 넣기 → 마지막 말
+ * 시각 고치기)은 한 트랜잭션이어야 하므로 {@link TransactionTemplate}으로 묶는다.
+ */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaConversationStore implements ConversationStore {
 
     private final AiConversationJpaRepository conversations;
     private final AiConversationMessageJpaRepository messages;
     private final ObjectMapper json;
+    private final TransactionTemplate transactions;
 
     @Override
-    @Transactional(readOnly = true)
     public Optional<AgentConversation> latest(UUID userId, AgentChannel channel) {
         return conversations
                 .findFirstByUserIdAndChannelOrderByLastMessageAtDesc(userId, channel)
@@ -42,7 +47,6 @@ final class JpaConversationStore implements ConversationStore {
 
     /** 바로 내보낸다 — 같은 실행 안에서 참조 표(JDBC)가 곧 이 행을 주인 확인에 쓴다. */
     @Override
-    @Transactional
     public AgentConversation start(UUID userId, AgentChannel channel, Instant at) {
         return conversations
                 .saveAndFlush(new AiConversationEntity(UuidV7.generate(), userId, channel, at))
@@ -50,8 +54,12 @@ final class JpaConversationStore implements ConversationStore {
     }
 
     @Override
-    @Transactional
     public void append(UUID conversationId, UUID ownerId, String agentKey, List<AgentMessage> lines, Instant at) {
+        transactions.executeWithoutResult(status -> appendInTransaction(conversationId, ownerId, agentKey, lines, at));
+    }
+
+    private void appendInTransaction(
+            UUID conversationId, UUID ownerId, String agentKey, List<AgentMessage> lines, Instant at) {
         Optional<AiConversationEntity> conversation = conversations.findByIdAndUserId(conversationId, ownerId);
         if (conversation.isEmpty() || lines.isEmpty()) {
             return;
@@ -72,10 +80,10 @@ final class JpaConversationStore implements ConversationStore {
         }
         messages.saveAll(rows);
         conversation.get().touch(at);
+        conversations.save(conversation.get());
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<AgentMessage> lastMessages(UUID conversationId, UUID ownerId, int limit) {
         if (conversations.findByIdAndUserId(conversationId, ownerId).isEmpty()) {
             return List.of();
@@ -89,9 +97,9 @@ final class JpaConversationStore implements ConversationStore {
     }
 
     @Override
-    @Transactional
     public int deleteInactiveSince(Instant before) {
-        return conversations.deleteInactiveSince(before);
+        Integer removed = transactions.execute(status -> conversations.deleteInactiveSince(before));
+        return removed == null ? 0 : removed;
     }
 
     private AgentMessage toDomain(AiConversationMessageEntity row) {
