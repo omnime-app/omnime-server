@@ -773,6 +773,63 @@ class AgentIsolationE2ETest {
         assertThat(trip.path("courseStops").get(1).path("title").asText()).isEqualTo("경포대");
     }
 
+    @Test
+    @DisplayName("일정 공유는 주인만 카드로 — 함께하는 사람은 카드가 없고, 자리 바꾸기는 이름으로 맞추고, 새 링크 주소는 모델에게 가지 않는다")
+    void sharingAScheduleWaitsForTheOwnersCard() throws Exception {
+        String dinner = createSchedule(alice, "E2E 저녁 모임");
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?::uuid, ?, 'VIEWER', NOW())",
+                dinner,
+                bob);
+        String bobsName = jdbc.queryForObject("SELECT nickname FROM users WHERE id = ?", String.class, bob);
+
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"저녁 모임 링크 만들어 줘\"}")))
+                .then(request -> calls(call("search_schedules", "{\"query\":\"저녁 모임\",\"period\":\"all\"}")))
+                .then(request -> calls(call("propose_share_link", "{\"schedule\":\"" + firstRefIn(request) + "\"}")))
+                .then(request -> AgentModelReply.answer("주인이 아니라 링크를 만들 수 없음"))
+                .then(request -> AgentModelReply.answer("일정 주인만 공유 링크를 만들 수 있어요."));
+        runInterpretationJob.run(UUID.fromString(submit(bob, "저녁 모임 링크 만들어 줘")));
+        assertThat(model.everythingSent()).contains("NOT_SCHEDULE_OWNER");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_pending_actions WHERE user_id = ?", Integer.class, bob))
+                .isZero();
+
+        model.reset();
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"저녁 모임 공유 바꾸기\"}")))
+                .then(request -> calls(call("search_schedules", "{\"query\":\"저녁 모임\",\"period\":\"all\"}")))
+                .then(request -> calls(call("list_sharing", "{\"schedule\":\"" + firstRefIn(request) + "\"}")))
+                .then(request -> calls(
+                        call(
+                                "propose_share_role",
+                                "{\"schedule\":\"s1\",\"name\":\"" + bobsName + "님\",\"role\":\"EDIT\"}"),
+                        call("propose_share_link", "{\"schedule\":\"s1\",\"role\":\"VIEW\"}")))
+                .then(request -> AgentModelReply.answer("카드 둘을 남김"))
+                .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "저녁 모임 공유 바꿔 줘")));
+
+        assertThat(model.everythingSent()).contains(bobsName).doesNotContain(bob.toString());
+        UUID roleCard = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'share_role'", UUID.class, alice);
+        UUID linkCard = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'share_link'", UUID.class, alice);
+        assertThat(post("/v1/ai-actions/" + roleCard + "/confirm", bob, "").getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        ResponseEntity<String> changed = post("/v1/ai-actions/" + roleCard + "/confirm", alice, "");
+        assertThat(changed.getStatusCode()).as(changed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(jdbc.queryForObject(
+                        "SELECT role FROM schedule_members WHERE schedule_id = ?::uuid AND user_id = ?",
+                        String.class,
+                        dinner,
+                        bob))
+                .isEqualTo("EDITOR");
+
+        ResponseEntity<String> linked = post("/v1/ai-actions/" + linkCard + "/confirm", alice, "");
+        assertThat(linked.getStatusCode()).as(linked.getBody()).isEqualTo(HttpStatus.OK);
+        String url = json.readTree(linked.getBody()).findValue("url").asText();
+        assertThat(url).isNotBlank();
+        assertThat(model.everythingSent()).doesNotContain(url);
+    }
+
     private JsonNode proposedTitled(JsonNode cards, String title) {
         for (JsonNode card : cards) {
             if (title.equals(card.path("proposedSchedule").path("title").asText())) {

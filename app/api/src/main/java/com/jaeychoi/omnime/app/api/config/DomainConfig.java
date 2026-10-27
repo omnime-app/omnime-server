@@ -38,6 +38,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ListJoinRequestsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListMemosTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListOpenInvitesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListSchedulesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListSharingTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamMembersTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.LoggedToolCalls;
@@ -55,6 +56,10 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeMemoDoneTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareLinkTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRemoveTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRoleTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareStopTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamEventTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamInviteTool;
@@ -62,6 +67,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestNewTool;
@@ -4528,6 +4534,47 @@ public class DomainConfig {
         return new ProposeMemoDoneTool(pendingActions::getObject, getMemo, deleteMemo, objectMapper);
     }
 
+    // 개인 일정 공유 카드 — 링크 만들기·자리 바꾸기·빼기·멈추기. 앱의 공유 화면처럼 주인만 하고, 누르면 그 사람으로 실행한다.
+
+    @Bean
+    ShareDesk agentShareDesk(
+            GetScheduleSharing getScheduleSharing,
+            ViewSchedule viewSchedule,
+            BlockedPeople blockedPeople,
+            ObjectProvider<PendingActions> pendingActions) {
+        return new ShareDesk(getScheduleSharing, viewSchedule, blockedPeople, pendingActions::getObject);
+    }
+
+    @Bean
+    ProposeShareLinkTool proposeShareLinkTool(
+            ShareDesk agentShareDesk,
+            CreateShareLink createShareLink,
+            ViewSchedule viewSchedule,
+            ContentFilter contentFilter,
+            SharingProperties sharingProperties,
+            ObjectMapper objectMapper) {
+        return new ProposeShareLinkTool(
+                agentShareDesk, createShareLink, viewSchedule, contentFilter, sharingProperties, objectMapper);
+    }
+
+    @Bean
+    ProposeShareRoleTool proposeShareRoleTool(
+            ShareDesk agentShareDesk, ManageScheduleMembers manageScheduleMembers, ObjectMapper objectMapper) {
+        return new ProposeShareRoleTool(agentShareDesk, manageScheduleMembers, objectMapper);
+    }
+
+    @Bean
+    ProposeShareRemoveTool proposeShareRemoveTool(
+            ShareDesk agentShareDesk, ManageScheduleMembers manageScheduleMembers, ObjectMapper objectMapper) {
+        return new ProposeShareRemoveTool(agentShareDesk, manageScheduleMembers, objectMapper);
+    }
+
+    @Bean
+    ProposeShareStopTool proposeShareStopTool(
+            ShareDesk agentShareDesk, StopSharing stopSharing, ObjectMapper objectMapper) {
+        return new ProposeShareStopTool(agentShareDesk, stopSharing, objectMapper);
+    }
+
     @Bean
     AgentCatalog agentCatalog() {
         return AgentCatalog.of(
@@ -4568,6 +4615,7 @@ public class DomainConfig {
             ListMemos listMemos,
             WriteMemo writeMemo,
             GetMemo getMemo,
+            ShareDesk agentShareDesk,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         List<AgentTool> tools = new ArrayList<>(List.of(
@@ -4589,6 +4637,7 @@ public class DomainConfig {
                 new DismissProposalTool(rejectScheduleProposal),
                 new ListMemosTool(listMemos, interpretationTimezones),
                 new WriteMemoTool(writeMemo),
+                new ListSharingTool(agentShareDesk),
                 new AskAgentTool(
                         AssistantAgents.TEAM,
                         "Hand group work (a new group schedule, an answer to a group invite) to the group agent. "
@@ -4597,7 +4646,8 @@ public class DomainConfig {
                         agentRunner::getObject),
                 new AskAgentTool(
                         AssistantAgents.SCHEDULE,
-                        "Hand a task that adds, changes, cancels or adds sub-tasks to the schedule agent. "
+                        "Hand a task that adds, changes, cancels or adds sub-tasks, a memo, or sharing a schedule to the "
+                                + "schedule agent. "
                                 + "It looks up the right schedule and makes proposals, then reports back in one line.",
                         "일정 맡기는 중",
                         agentRunner::getObject)));
