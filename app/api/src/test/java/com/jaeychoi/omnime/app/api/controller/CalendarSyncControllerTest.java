@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -96,6 +97,8 @@ class CalendarSyncControllerTest {
         String first = mockMvc.perform(get("/v1/calendar-sync/identity"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.secret").isString())
+                .andExpect(jsonPath("$.calendarLabel").value(matchesPattern("[0-9A-F]{6}")))
+                .andExpect(jsonPath("$.previousLabels").isEmpty())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
