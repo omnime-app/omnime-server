@@ -379,7 +379,7 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 interpretationId,
                 scheduleId);
         jdbc.update(
-                "INSERT INTO interpretation_target_candidates (interpretation_id, schedule_id, position, score) VALUES (?, ?, 0, 0.5)",
+                "INSERT INTO interpretation_target_candidates (interpretation_id, schedule_id, position) VALUES (?, ?, 0)",
                 interpretationId,
                 scheduleId);
         jdbc.update(

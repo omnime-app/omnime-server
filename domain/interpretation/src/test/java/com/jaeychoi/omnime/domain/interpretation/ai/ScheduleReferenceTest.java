@@ -28,19 +28,9 @@ class ScheduleReferenceTest {
 
     @Test
     void 이름도_기간도_없는_전부는_그대로_성립하지_않는다() {
-        ScheduleReference reference =
-                new ScheduleReference(ReferenceScope.ALL, null, null, null, null, null, null, null);
+        ScheduleReference reference = new ScheduleReference(ReferenceScope.ALL, null, null, null, null, null, null);
 
         assertThat(reference.scope()).isEqualTo(ReferenceScope.ALL);
         assertThat(reference.describesTarget()).isFalse();
-    }
-
-    @Test
-    void 이름을_말했으면_최근_표시를_지운다() {
-        ScheduleReference named = new ScheduleReference(ReferenceScope.ONE, "치과", null, null, null, null, true, null);
-        ScheduleReference pointed = new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, true, null);
-
-        assertThat(named.recent()).isNull();
-        assertThat(pointed.recent()).isTrue();
     }
 }

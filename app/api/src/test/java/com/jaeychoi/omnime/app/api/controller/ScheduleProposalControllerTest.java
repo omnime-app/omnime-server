@@ -1180,7 +1180,6 @@ class ScheduleProposalControllerTest {
                                 null,
                                 null,
                                 null,
-                                null,
                                 com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope.ALL),
                         Map.of())));
 
@@ -1254,7 +1253,6 @@ class ScheduleProposalControllerTest {
                                 new ScheduleReference(
                                         ReferenceScope.ONE,
                                         "주간 회의",
-                                        null,
                                         null,
                                         null,
                                         null,

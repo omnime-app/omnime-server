@@ -63,7 +63,6 @@ public record AgentPlannedEvent(
                 occurrenceTo.orElse(null),
                 null,
                 null,
-                null,
                 wholeSeries ? OccurrenceScope.ALL : OccurrenceScope.THIS,
                 scheduleId);
     }

@@ -27,7 +27,7 @@ class ScheduleReferenceFixedTargetTest {
         assertThat(read.query()).isEqualTo("회의");
     }
 
-    /** 정해 둔 대상은 찾을 말도 기간도 없이 대상을 가리킨다. 넓혀 다시 볼 때도 대상은 그대로다. */
+    /** 정해 둔 대상은 찾을 말도 기간도 없이 대상을 가리킨다. */
     @Test
     void aFixedTargetDescribesItsTargetWithoutWordsOrDates() {
         UUID scheduleId = UUID.randomUUID();
@@ -35,7 +35,6 @@ class ScheduleReferenceFixedTargetTest {
         ScheduleReference fixed = ScheduleReference.fixed(scheduleId);
 
         assertThat(fixed.describesTarget()).isTrue();
-        assertThat(fixed.pointsAtRecent()).isFalse();
-        assertThat(fixed.widened(3).scheduleId()).isEqualTo(scheduleId);
+        assertThat(fixed.scheduleId()).isEqualTo(scheduleId);
     }
 }

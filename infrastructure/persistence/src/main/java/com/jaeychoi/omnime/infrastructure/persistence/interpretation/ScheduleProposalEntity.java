@@ -680,8 +680,6 @@ class ScheduleProposalEntity {
             String to,
             String location,
             Boolean allDay,
-            /** "그거·방금 만든 일정"으로 가리켰는지. 옛 행에만 있다. */
-            Boolean recent,
             /** 반복 일정이면 이번 회차만인지 전부인지. 옛 행과 말하지 않은 제안에는 없다. */
             String occurrenceScope,
             /** 서버가 정해 둔 대상(에이전트가 고른 일정·분석한 일정). 옛 행에는 없다. */
@@ -695,7 +693,6 @@ class ScheduleProposalEntity {
                     reference.to() == null ? null : reference.to().toString(),
                     reference.location(),
                     reference.allDay(),
-                    reference.recent(),
                     reference.occurrenceScope() == null
                             ? null
                             : reference.occurrenceScope().name(),
@@ -710,7 +707,6 @@ class ScheduleProposalEntity {
                     to == null ? null : OffsetDateTime.parse(to),
                     location,
                     allDay,
-                    recent,
                     OccurrenceScope.of(occurrenceScope),
                     scheduleId);
         }

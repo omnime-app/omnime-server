@@ -807,7 +807,7 @@ class ScheduleProposalPersistenceTest {
                 "치과", null, null, null, null, null, null, null, null, category, null, null, null, null, null, -15,
                 "스케일링", "수영");
         ScheduleReference reference = new ScheduleReference(
-                        ReferenceScope.ONE, null, null, null, null, null, null, OccurrenceScope.THIS)
+                        ReferenceScope.ONE, null, null, null, null, null, OccurrenceScope.THIS)
                 .fixedTo(target);
         TargetSearch search = new TargetSearch(reference, Map.of());
         ScheduleProposal proposal = ScheduleProposal.pending(
@@ -844,7 +844,7 @@ class ScheduleProposalPersistenceTest {
     void roundTripsWhyAChangeWasUnclear() {
         UUID target = insertSchedule("주간 회의");
         TargetSearch search = new TargetSearch(
-                        new ScheduleReference(ReferenceScope.ONE, "회의", null, null, null, null, null, null), Map.of())
+                        new ScheduleReference(ReferenceScope.ONE, "회의", null, null, null, null, null), Map.of())
                 .withChangeUnclear(ChangeUnclearReason.SERIES_DATE_FIXED);
         ScheduleProposal saved = proposals.save(ScheduleProposal.pending(
                         userId,

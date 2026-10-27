@@ -100,7 +100,6 @@ record InterpretedSchedule(
                 reference.to(),
                 reference.location(),
                 reference.allDayFilter(changes),
-                reference.recent(),
                 reference.occurrenceScope(),
                 reference.scheduleId());
     }
