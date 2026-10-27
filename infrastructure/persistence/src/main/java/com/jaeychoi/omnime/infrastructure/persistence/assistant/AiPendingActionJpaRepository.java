@@ -39,6 +39,27 @@ interface AiPendingActionJpaRepository extends JpaRepository<AiPendingActionEnti
             @Param("since") Instant since,
             @Param("at") Instant at);
 
+    List<AiPendingActionEntity> findByUserIdAndClosedByRequestIdInOrderByCreatedAtAsc(
+            UUID userId, Collection<UUID> requestIds);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE AiPendingActionEntity a
+            SET a.status = com.jaeychoi.omnime.domain.assistant.action.PendingAction.Status.DECLINED, a.decidedAt = :at,
+                a.closedReason = :reason, a.closedByRequestId = :byRequest, a.closedMessage = :message
+            WHERE a.id = :id AND a.userId = :userId AND a.status = :from
+            """)
+    int close(
+            @Param("id") UUID id,
+            @Param("userId") UUID userId,
+            @Param("from") PendingAction.Status from,
+            @Param("reason") PendingAction.Closure.Reason reason,
+            @Param("byRequest") UUID byRequest,
+            @Param("message") String message,
+            @Param("at") Instant at);
+
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(

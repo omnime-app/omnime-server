@@ -21,4 +21,25 @@ public interface ActionHandler {
      * @return 사람에게 돌려줄 것(새 모임 id 등). 없으면 비어 있다
      */
     Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input);
+
+    /**
+     * 이 일이 가리키는 대상 — 같은 종류·같은 대상의 카드는 서로를 갈음한다(새 카드가 앞 카드를 닫고, 하나를 실행하면 나머지를 닫는다).
+     * 기본은 실행 값의 id 칸들({@link #TARGET_FIELDS})이다. 대상이 없는 일(모임 만들기·메모 쓰기)은 비어 있고 서로 갈음하지 않는다.
+     */
+    default Optional<String> targetOf(JsonNode payload) {
+        StringBuilder key = new StringBuilder();
+        for (String field : TARGET_FIELDS) {
+            if (payload.hasNonNull(field)) {
+                key.append(field)
+                        .append('=')
+                        .append(payload.get(field).asText())
+                        .append(';');
+            }
+        }
+        return key.isEmpty() ? Optional.empty() : Optional.of(key.toString());
+    }
+
+    /** 대상을 가리키는 실행 값의 칸. */
+    java.util.List<String> TARGET_FIELDS =
+            java.util.List.of("team", "poll", "schedule", "date", "request", "member", "memo", "proposal");
 }

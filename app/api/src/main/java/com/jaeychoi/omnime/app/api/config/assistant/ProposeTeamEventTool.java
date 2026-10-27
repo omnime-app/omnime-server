@@ -44,7 +44,9 @@ public final class ProposeTeamEventTool implements AgentTool {
                             "ITINERARY only: each stop as day|time|name|place, e.g. 2026-11-07|12:30|돼지국밥|서면; "
                                     + "leave unknown parts empty"),
                     ToolParam.texts("with", "member names to invite; empty means every member"),
-                    ToolParam.flag("apply", "false only if the user said others may not ask to join (default true, as in the app)"),
+                    ToolParam.flag(
+                            "apply",
+                            "false only if the user said others may not ask to join (default true, as in the app)"),
                     ToolParam.flag("editable", "participants may edit the schedule"),
                     ToolParam.integer("confidence", "0-100, how sure you are this is what the user wants")),
             "모임 일정 제안 만드는 중");

@@ -60,7 +60,10 @@ public interface AiConversationApiSpec {
                       닫기만 한 턴은 결과 푸시를 보내지 않는다(대화 안에서 사용자가 한 일이다)
                     - `actions`: AI가 이 턴에 남긴 **확인 카드**(모임 만들기·고치기, 초대 링크, 가입 받기·거절, 멤버 내보내기, 모임
                       지우기). 상태를 가리지 않는다. 사용자가 누르기 전에는 아무 일도 일어나지 않았다 — 실행·거절은
-                      `POST /v1/ai-actions/{id}/confirm`·`/decline`. 없으면 빈 배열이다
+                      `POST /v1/ai-actions/{id}/confirm`·`/decline`. 없으면 빈 배열이다. 서버가 닫은 카드는 `DECLINED`에
+                      `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`)·`closedMessage`가 붙는다
+                    - `closedActions`: 이 턴이 같은 대상의 새 카드를 내며 닫은 **앞 턴의 확인 카드** `[{actionId, kind, summary}]` —
+                      "앞 카드를 닫았어요"를 그린다. 없으면 빈 배열이다
 
                     **달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.
                     문장("10월 6일(월) 일정은 3개예요", "비어 있어요")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도

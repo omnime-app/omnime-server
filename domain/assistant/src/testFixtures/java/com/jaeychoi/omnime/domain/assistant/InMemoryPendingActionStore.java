@@ -58,6 +58,39 @@ public final class InMemoryPendingActionStore implements PendingActionStore {
     }
 
     @Override
+    public synchronized boolean close(
+            UUID userId, UUID actionId, PendingAction.Status from, PendingAction.Closure closure, Instant at) {
+        Optional<PendingAction> found = find(userId, actionId).filter(action -> action.status() == from);
+        found.ifPresent(action -> rows.put(
+                actionId,
+                new PendingAction(
+                        action.id(),
+                        action.userId(),
+                        action.conversationId(),
+                        action.requestId(),
+                        action.kind(),
+                        action.payload(),
+                        action.summary(),
+                        PendingAction.Status.DECLINED,
+                        action.createdAt(),
+                        Optional.of(at),
+                        action.result(),
+                        Optional.of(closure))));
+        return found.isPresent();
+    }
+
+    @Override
+    public synchronized List<PendingAction> closedBy(UUID userId, Collection<UUID> requestIds) {
+        return rows.values().stream()
+                .filter(action -> action.userId().equals(userId))
+                .filter(action -> action.closure()
+                        .flatMap(PendingAction.Closure::byRequestId)
+                        .filter(requestIds::contains)
+                        .isPresent())
+                .toList();
+    }
+
+    @Override
     public synchronized void finish(
             UUID userId, UUID actionId, PendingAction.Status status, Optional<JsonNode> result, Instant at) {
         find(userId, actionId)
@@ -78,6 +111,7 @@ public final class InMemoryPendingActionStore implements PendingActionStore {
                 status,
                 action.createdAt(),
                 at,
-                result);
+                result,
+                action.closure());
     }
 }

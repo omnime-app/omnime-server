@@ -203,6 +203,39 @@ class AgentCardRulesE2ETest {
                 .isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("같은 대상의 새 카드가 앞 카드를 닫고, 다시 눌러도 안 될 까닭으로 막힌 카드는 서버가 닫는다")
+    void aNewerCardClosesTheOlderOneAndALastingFailureClosesTheCard() throws Exception {
+        UUID team = createTeam(alice, "E2E갈음");
+        teamTurn(alice, "이름 E2E러닝으로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E러닝\"}"));
+        UUID first = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'edit_team'", UUID.class, alice);
+        model.reset();
+        teamTurn(alice, "아니 E2E러닝크루로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E러닝크루\"}"));
+
+        assertThat(jdbc.queryForMap("SELECT status, closed_reason FROM ai_pending_actions WHERE id = ?", first))
+                .containsEntry("status", "DECLINED")
+                .containsEntry("closed_reason", "SUPERSEDED");
+        assertThat(pendingCards(alice)).isEqualTo(1);
+        String conversation = get("/v1/ai-conversation", alice).getBody();
+        assertThat(json.readTree(conversation).path("content").toString())
+                .contains("\"closedActions\":[{\"actionId\":\"" + first + "\"")
+                .contains("\"closedReason\":\"SUPERSEDED\"");
+
+        UUID second = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND status = 'PENDING'", UUID.class, alice);
+        jdbc.update("UPDATE teams SET status = 'ARCHIVED', archived_at = now() WHERE id = ?", team);
+        ResponseEntity<String> refused = post("/v1/ai-actions/" + second + "/confirm", alice, "");
+
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.GONE);
+        assertThat(refused.getBody()).contains("끝난 모임이에요.");
+        assertThat(jdbc.queryForMap(
+                        "SELECT status, closed_reason, closed_message FROM ai_pending_actions WHERE id = ?", second))
+                .containsEntry("status", "DECLINED")
+                .containsEntry("closed_reason", "CANNOT_SUCCEED")
+                .containsEntry("closed_message", "끝난 모임이에요.");
+    }
+
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
 
     /** 안내 → 모임 에이전트(모임 목록 → 주어진 호출) → 말 답. */

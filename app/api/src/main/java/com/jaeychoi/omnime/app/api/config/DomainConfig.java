@@ -39,6 +39,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.GetTeamResponsesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetUsageTool;
 import com.jaeychoi.omnime.app.api.config.assistant.JevTurnRouter;
+import com.jaeychoi.omnime.app.api.config.assistant.LastingActionFailures;
 import com.jaeychoi.omnime.app.api.config.assistant.ListDeletedSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHeldRequestsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
@@ -4396,7 +4397,8 @@ public class DomainConfig {
             PendingActionStore pendingActionStore,
             List<ActionHandler> actionHandlers,
             @Value("${ai.action.ttl}") Duration actionTtl) {
-        return new PendingActions(pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl);
+        return new PendingActions(
+                pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl, new LastingActionFailures());
     }
 
     /** 이름으로 사람을 고르는 모임 카드의 막이 — 말에 모임이 없고 그 사람이 내가 이끄는 모임 둘 이상에 있으면 묻게 한다. */

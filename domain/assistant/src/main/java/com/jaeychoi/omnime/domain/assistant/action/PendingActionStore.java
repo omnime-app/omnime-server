@@ -29,6 +29,16 @@ public interface PendingActionStore {
     boolean move(
             UUID userId, UUID actionId, PendingAction.Status from, PendingAction.Status to, Instant since, Instant at);
 
+    /**
+     * 서버가 일을 닫는다 — 지금 {@code from}일 때만 {@link PendingAction.Status#DECLINED}로 옮기고 까닭을 함께 적는다.
+     *
+     * @return 닫았으면 참
+     */
+    boolean close(UUID userId, UUID actionId, PendingAction.Status from, PendingAction.Closure closure, Instant at);
+
+    /** 이 요청들이 닫게 한 일(같은 대상의 새 카드에 밀린 앞 카드), 남긴 차례. */
+    List<PendingAction> closedBy(UUID userId, Collection<UUID> requestIds);
+
     /** 실행을 마친 일의 다음 상태(끝났으면 {@code DONE}, 걸렸으면 다시 {@code PENDING})와 돌려줄 것. {@code RUNNING}인 것만 바꾼다. */
     void finish(UUID userId, UUID actionId, PendingAction.Status status, Optional<JsonNode> result, Instant at);
 }
