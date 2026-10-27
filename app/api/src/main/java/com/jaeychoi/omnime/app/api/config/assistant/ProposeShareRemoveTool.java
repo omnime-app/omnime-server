@@ -41,6 +41,11 @@ public final class ProposeShareRemoveTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         Optional<ShareDesk.Owned> found = desk.owned(context, input.ref("schedule"));
         if (found.isEmpty()) {

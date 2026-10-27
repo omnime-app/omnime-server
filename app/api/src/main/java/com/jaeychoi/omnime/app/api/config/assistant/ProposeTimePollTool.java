@@ -99,6 +99,11 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID userId = context.principal().userId();
         UUID teamId = input.ref("team");

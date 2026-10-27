@@ -64,6 +64,11 @@ public final class ProposeCompleteTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID me = context.principal().userId();
         ViewedSchedule viewed;

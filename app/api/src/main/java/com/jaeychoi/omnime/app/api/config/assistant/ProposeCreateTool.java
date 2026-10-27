@@ -51,6 +51,11 @@ public final class ProposeCreateTool implements AgentTool {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ZoneId zone = desk.zoneOf(context);
         String start = input.requireText("start");

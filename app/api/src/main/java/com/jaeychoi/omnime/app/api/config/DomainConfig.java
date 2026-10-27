@@ -4790,7 +4790,7 @@ public class DomainConfig {
                         "일정 맡기는 중",
                         agentRunner::getObject)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
-        AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis, maxSuggestions);
+        AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis);
         tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
         tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
         tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));
@@ -4813,7 +4813,8 @@ public class DomainConfig {
                         agentPollDesk,
                         deletedSchedules),
                 new LoggedToolCalls(),
-                objectMapper);
+                objectMapper,
+                maxSuggestions);
     }
 
     @Bean

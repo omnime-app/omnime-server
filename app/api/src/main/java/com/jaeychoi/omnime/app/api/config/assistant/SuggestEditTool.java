@@ -48,6 +48,11 @@ public final class SuggestEditTool implements AgentTool {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ZoneId zone = timezones.timezoneOf(context.principal().userId());
         ObjectNode suggestion =

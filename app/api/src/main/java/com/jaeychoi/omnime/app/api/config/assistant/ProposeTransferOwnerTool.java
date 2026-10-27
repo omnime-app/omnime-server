@@ -47,6 +47,11 @@ public final class ProposeTransferOwnerTool implements AgentTool, ActionHandler 
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         Optional<Team> owned = desk.owned(context, input.ref("team"));
         if (owned.isEmpty()) {

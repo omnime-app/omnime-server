@@ -39,6 +39,11 @@ public final class SuggestCourseTool implements AgentTool {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         List<String> stops = input.texts("stops");
         if (stops.isEmpty()) {

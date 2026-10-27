@@ -51,6 +51,11 @@ public final class ProposeTeamApplyTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ViewedSchedule viewed;
         try {

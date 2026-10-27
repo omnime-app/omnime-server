@@ -1,7 +1,8 @@
 interpretation:
   # 한 입력에서 뽑을 일정 수의 상한. 상수가 아니라 설정인 이유는 이 값이 나중에 무료/유료 경계가 되기
   # 때문이다 — 배포 없이 움직일 수 있어야 한다. 지금은 모두 free라 이 값이 곧 free의 상한이다.
-  max-events: ${INTERPRETATION_MAX_EVENTS:3}
+  # 에이전트 한 응답이 내미는 제안·확인 카드 수의 상한도 이 값이다(관문이 센다, 보기 도구는 세지 않는다). 2026-10-28 3 → 5(사용자).
+  max-events: ${INTERPRETATION_MAX_EVENTS:5}
   # 새 여정 제안 하나에 담는 코스 수. 모델이 더 말하면 앞의 것만 남기고 제안에 courseTruncated를 세운다 — 앱이 "코스가 더
   # 있었어요"라고 알린다. 확정 여정의 한도(schedule.course.max-stops)보다 작아야 수락이 한도에 걸리지 않는다.
   max-course-stops: ${INTERPRETATION_MAX_COURSE_STOPS:30}

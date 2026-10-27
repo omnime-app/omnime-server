@@ -43,6 +43,11 @@ public final class ProposeShareRoleTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ScheduleRole role = ShareDesk.roleOf(input.requireText("role"));
         Optional<ShareDesk.Owned> found = desk.owned(context, input.ref("schedule"));

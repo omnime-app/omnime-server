@@ -34,6 +34,11 @@ public final class SuggestStepsTool implements AgentTool {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         List<String> steps = input.texts("steps");
         if (steps.isEmpty()) {

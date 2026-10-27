@@ -66,6 +66,11 @@ public final class ProposePollActionTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         String action = input.requireText("action").strip().toUpperCase(Locale.ROOT);
         if (!ACTIONS.contains(action)) {

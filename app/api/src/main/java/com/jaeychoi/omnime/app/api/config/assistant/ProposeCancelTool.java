@@ -37,6 +37,11 @@ public final class ProposeCancelTool implements AgentTool {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ObjectNode event =
                 json.createObjectNode().put("action", "CANCEL").put("confidence", ProposalDesk.confidenceOf(input));

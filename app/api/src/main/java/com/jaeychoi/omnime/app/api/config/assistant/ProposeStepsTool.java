@@ -43,6 +43,11 @@ public final class ProposeStepsTool implements AgentTool {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ObjectNode event =
                 json.createObjectNode().put("action", "STEPS").put("confidence", ProposalDesk.confidenceOf(input));

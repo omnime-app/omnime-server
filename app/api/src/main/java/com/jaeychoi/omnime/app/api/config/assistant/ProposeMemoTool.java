@@ -46,6 +46,11 @@ public final class ProposeMemoTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         String text = input.requireText("text").strip();
         if (text.isEmpty()) {

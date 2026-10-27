@@ -24,18 +24,18 @@ prompts:
   # 에이전트(2026-10-27). 반복마다 같은 글이 맨 앞에 가서 캐시를 탄다 — 바뀌는 값(Now)은 맨 끝 한 줄뿐이다.
   # 답 모양이 JSON이 아니라 도구 호출과 말 답이라 schema는 에이전트 실행기와 짝이다.
   agent-guide:
-    version: agent-guide-2026-10-28g
+    version: agent-guide-2026-10-28h
     schema: 1
     text: agent/guide.txt
     values: [today, zone]
   agent-schedule:
-    version: agent-schedule-2026-10-28h
+    version: agent-schedule-2026-10-28i
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
   # ✦ AI 분석 에이전트(2026-10-27). 종류 단락은 analyze.txt의 것을 말 끝에 싣는다 — 규칙이 한 벌이다(AgentAnalysis).
   agent-analyze:
-    version: agent-analyze-2026-10-28
+    version: agent-analyze-2026-10-28b
     schema: 1
     text: agent/analyze.txt
     values: [today, zone]
@@ -47,7 +47,7 @@ prompts:
     text: agent/messenger.txt
     values: [today, zone]
   agent-team:
-    version: agent-team-2026-10-28d
+    version: agent-team-2026-10-28e
     schema: 1
     text: agent/team.txt
     values: [today, zone]

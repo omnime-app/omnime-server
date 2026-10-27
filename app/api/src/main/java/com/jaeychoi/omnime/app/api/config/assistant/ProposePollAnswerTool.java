@@ -56,6 +56,11 @@ public final class ProposePollAnswerTool implements AgentTool, ActionHandler {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         Optional<TimePollView> found = desk.view(context, input.ref("poll"));
         if (found.isEmpty()) {

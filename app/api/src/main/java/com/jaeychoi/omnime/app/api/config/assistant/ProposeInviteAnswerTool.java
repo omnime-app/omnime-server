@@ -46,6 +46,11 @@ public final class ProposeInviteAnswerTool implements AgentTool {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID userId = context.principal().userId();
         UUID scheduleId = input.ref("invite");

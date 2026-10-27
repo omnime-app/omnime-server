@@ -61,6 +61,11 @@ public final class ProposeTeamEventTool implements AgentTool {
     }
 
     @Override
+    public boolean proposes() {
+        return true;
+    }
+
+    @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID team = input.ref("team");
         List<UUID> available = availableTeams.of(context.principal().userId(), List.of(team));

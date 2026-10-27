@@ -12,4 +12,11 @@ public interface AgentTool {
     ToolSpec spec();
 
     ToolOutput execute(ToolInput input, ToolContext context);
+
+    /**
+     * 제안이나 확인 카드를 만드는 도구인가. 한 응답이 내미는 수의 상한({@link ToolGate})이 이것만 센다 — 보기 도구는 세지 않는다.
+     */
+    default boolean proposes() {
+        return false;
+    }
 }
