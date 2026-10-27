@@ -155,6 +155,12 @@ prompts:
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
+  # ✦ AI 분석 에이전트(2026-10-27). 종류 단락은 analyze.txt의 것을 말 끝에 싣는다 — 규칙이 한 벌이다(AgentAnalysis).
+  agent-analyze:
+    version: agent-analyze-2026-10-27
+    schema: 1
+    text: agent/analyze.txt
+    values: [today, zone]
   agent-team:
     version: agent-team-2026-10-27d
     schema: 1

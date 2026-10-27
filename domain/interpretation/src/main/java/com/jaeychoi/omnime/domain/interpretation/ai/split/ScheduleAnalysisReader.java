@@ -161,7 +161,7 @@ public class ScheduleAnalysisReader {
     }
 
     /** 제안 한 건 → 해석 모양 한 건. 모르는 종류는 버린다. */
-    private static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule, int maxCourseStops, ZoneId zone) {
+    static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule, int maxCourseStops, ZoneId zone) {
         JsonNode confidence =
                 suggestion.path("confidence").isNumber() ? suggestion.get("confidence") : NODES.numberNode(0.8);
         return switch (suggestion.path("type").asText("").strip().toUpperCase(Locale.ROOT)) {

@@ -91,7 +91,7 @@ public final class ProposalDesk {
         return ToolOutput.of(made.stream().map(ProposalDesk::entityOf).toList());
     }
 
-    private static ToolEntity entityOf(ScheduleProposal proposal) {
+    static ToolEntity entityOf(ScheduleProposal proposal) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("type", proposal.type().name());
         fields.put("applied", proposal.status() == ProposalStatus.ACCEPTED);

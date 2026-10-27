@@ -26,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.app.api.config.assistant.AgentInterpretationTurns;
+import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
@@ -55,6 +56,10 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SuggestNewTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
@@ -316,6 +321,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.ActivatePromptVersion
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptRegistry;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersions;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.AgentAnalysis;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ChooseRoute;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.JevInviteReplies;
@@ -1114,6 +1120,35 @@ public class DomainConfig {
                 interpretationTimezones);
     }
 
+    /** 분석 에이전트가 쓰는 글·제안 — 규칙은 위 분석 길과 한 벌이다(같은 일정 읽기·같은 지시문 종류 단락·같은 옮기기). */
+    @Bean
+    AgentAnalysis agentAnalysis(
+            ScheduleInterpretationService scheduleInterpretationService,
+            UserTimezoneResolver interpretationTimezones,
+            ViewSchedule viewSchedule,
+            ScheduleCategoryRepository categories,
+            ListScheduleSteps listScheduleSteps,
+            ResolveUserPlan plans,
+            @Value("${interpretation.max-events}") int maxEvents,
+            @Value("${interpretation.max-steps}") int maxSteps,
+            @Value("${interpretation.max-course-stops}") int maxCourseStops,
+            PromptRegistry promptRegistry,
+            ItineraryCourses itineraryCourses) {
+        return new AgentAnalysis(
+                new ProposalAnalyzedSchedules(
+                        viewSchedule,
+                        categories,
+                        listScheduleSteps,
+                        new PlanScheduleStepLimit(plans),
+                        itineraryCourses),
+                scheduleInterpretationService,
+                interpretationTimezones,
+                promptRegistry,
+                maxEvents,
+                maxSteps,
+                maxCourseStops);
+    }
+
     /** 분석 요청을 받는 자리. 일정의 자리·메모 한도·해석 잡을 엮는다. */
     @Bean
     SubmitScheduleAnalysis submitScheduleAnalysis(
@@ -1160,6 +1195,7 @@ public class DomainConfig {
             RecommendProposalCategories recommendProposalCategories,
             AvailableTeams availableTeams,
             AnswerTurn answerTurn,
+            AgentAnalysis agentAnalysis,
             ScheduleProposalRepository scheduleProposalRepository,
             UserTimezoneResolver interpretationTimezones,
             JobAnswers jobAnswers) {
@@ -1182,7 +1218,8 @@ public class DomainConfig {
                 new IntegrationRoomNames(integrationRooms),
                 recommendProposalCategories,
                 availableTeams,
-                new AgentInterpretationTurns(answerTurn, scheduleProposalRepository, interpretationTimezones),
+                new AgentInterpretationTurns(
+                        answerTurn, scheduleProposalRepository, interpretationTimezones, agentAnalysis),
                 jobAnswers);
     }
 
@@ -4587,7 +4624,11 @@ public class DomainConfig {
     @Bean
     AgentCatalog agentCatalog() {
         return AgentCatalog.of(
-                AssistantAgents.GUIDE, AssistantAgents.GUIDE_READ_ONLY, AssistantAgents.SCHEDULE, AssistantAgents.TEAM);
+                AssistantAgents.GUIDE,
+                AssistantAgents.GUIDE_READ_ONLY,
+                AssistantAgents.SCHEDULE,
+                AssistantAgents.TEAM,
+                AssistantAgents.ANALYZE);
     }
 
     @Bean
@@ -4612,7 +4653,10 @@ public class DomainConfig {
             ListJoinRequests listJoinRequests,
             ScheduleMembers scheduleMembers,
             PendingActionStore pendingActionStore,
-            List<ActionHandler> actionHandlers) {
+            List<ActionHandler> actionHandlers,
+            InterpretationJobRepository interpretationJobRepository,
+            AgentAnalysis agentAnalysis,
+            @Value("${interpretation.max-events}") int maxSuggestions) {
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones),
@@ -4641,6 +4685,11 @@ public class DomainConfig {
                         "일정 맡기는 중",
                         agentRunner::getObject)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
+        AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis, maxSuggestions);
+        tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
+        tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
+        tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));
+        tools.add(new SuggestCourseTool(analysisDesk, objectMapper));
         // 확인 카드를 남기는 관리 도구는 카드의 실행기이기도 하다 — 빈 하나가 두 자리에 든다.
         actionHandlers.stream()
                 .filter(AgentTool.class::isInstance)

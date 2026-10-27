@@ -57,6 +57,24 @@ public final class AssistantAgents {
             new AgentLimits(5, 4, 8, 4000),
             true);
 
+    /**
+     * ✦ AI 분석 — 일정 하나와 그 메모를 읽고 제안한다. 분석 도구에는 대상 칸이 없다(이 요청의 일정으로 못 박힌다). 달력은 새 일정의 날을
+     * 놓을 때 살펴볼 수 있다. 말 답은 대화의 분석 턴에 실린다.
+     */
+    public static final AgentDefinition ANALYZE = new AgentDefinition(
+            "analyze",
+            "agent-analyze",
+            Set.of(
+                    "list_schedules",
+                    "find_free_time",
+                    "list_holidays",
+                    "suggest_steps",
+                    "suggest_new",
+                    "suggest_edit",
+                    "suggest_course"),
+            new AgentLimits(5, 4, 8, 4000),
+            true);
+
     public static final AgentDefinition GUIDE = new AgentDefinition(
             "guide",
             "agent-guide",

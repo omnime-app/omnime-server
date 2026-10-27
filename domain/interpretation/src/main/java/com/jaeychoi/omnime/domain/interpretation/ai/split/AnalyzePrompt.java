@@ -49,4 +49,23 @@ final class AnalyzePrompt {
         String section = sections.getOrDefault(kind == null ? "PLAIN" : kind, sections.getOrDefault("PLAIN", ""));
         return text.substring(0, first) + section + text.substring(end + "@end\n".length());
     }
+
+    /**
+     * 그 종류 단락만(에이전트가 말의 끝에 싣는다). 지시문 머리의 JSON 모양은 에이전트에게 쓸모가 없다 — 에이전트는 도구로 낸다.
+     * 단락이 없는 판이면 빈 글이다.
+     */
+    static String section(PromptCatalog prompts, String kind, int maxSteps, int maxSuggestions) {
+        String text = prompts.text("analyze", Map.of("maxSteps", maxSteps, "maxSuggestions", maxSuggestions));
+        int first = text.indexOf("@kind ");
+        int end = text.indexOf("@end\n");
+        if (first < 0 || end < first) {
+            return "";
+        }
+        Map<String, String> sections = new HashMap<>();
+        Matcher matcher = SECTION.matcher(text.substring(first, end + "@end\n".length()));
+        while (matcher.find()) {
+            sections.put(matcher.group(1), matcher.group(2));
+        }
+        return sections.getOrDefault(kind == null ? "PLAIN" : kind, sections.getOrDefault("PLAIN", ""));
+    }
 }

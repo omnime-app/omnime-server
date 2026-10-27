@@ -309,6 +309,42 @@ class AgentIsolationE2ETest {
         return matcher.group(1);
     }
 
+    @Test
+    @DisplayName("✦ AI 분석 — 분석 에이전트가 그 일정의 종류 규칙으로 읽고, 제안은 그 일정에만 묶이며 규칙이 막은 제안(여정 아닌 일정의 코스)은 남지 않는다")
+    void theAnalysisAgentFollowsTheKindRulesAndStaysOnItsSchedule() throws Exception {
+        String meeting = createSchedule(alice, "고객사 미팅");
+        createSchedule(bob, CANARY);
+        model.then(request -> calls(
+                        call("suggest_course", "{\"stops\":[\"||한강공원|\"],\"confidence\":80}"),
+                        call(
+                                "suggest_new",
+                                "{\"kind\":\"TODO\",\"title\":\"고객사 미팅 준비\",\"due\":\"2026-11-03T18:00\","
+                                        + "\"steps\":[\"자료 출력\"],\"confidence\":80}")))
+                .then(request -> AgentModelReply.answer("미팅 준비할 일을 제안했어요. 아래 카드에서 확인해 주세요."));
+        ResponseEntity<String> asked = post("/v1/schedules/" + meeting + "/analysis", alice, "");
+        assertThat(asked.getStatusCode()).as(asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        Matcher matcher = JOB_ID.matcher(asked.getBody());
+        assertThat(matcher.find()).isTrue();
+
+        runInterpretationJob.run(UUID.fromString(matcher.group(1)));
+
+        assertThat(model.requests()).allSatisfy(request -> {
+            assertThat(request.principal().userId()).isEqualTo(alice);
+            assertThat(request.principal().channel())
+                    .isEqualTo(com.jaeychoi.omnime.domain.assistant.AgentChannel.ANALYSIS);
+        });
+        assertThat(model.everythingSent())
+                .contains("Rules for this item's kind:")
+                .contains("it cannot hold sub-tasks, so never STEPS")
+                .contains("ITEM 고객사 미팅")
+                .contains("NOTHING_TO_CHANGE")
+                .doesNotContain(CANARY);
+        assertThat(jdbc.queryForList(
+                        "SELECT type || ':' || status FROM interpretations WHERE user_id = ?", String.class, alice))
+                .containsExactly("CREATE:PENDING");
+        assertThat(get("/v1/ai-conversation", alice).getBody()).contains("미팅 준비할 일을 제안했어요.");
+    }
+
     private UUID createTeam(UUID owner, String name) {
         ResponseEntity<String> created = post("/v1/teams", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\"}");
         assertThat(created.getStatusCode().is2xxSuccessful())
