@@ -539,6 +539,36 @@ class AgentIsolationE2ETest {
                 .containsPattern("이거 넣어 줘\n\\[memo written \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} \\w{3}] \"내일 치과 3시\"");
     }
 
+    @Test
+    @DisplayName("한 턴이 낸 제안은 한 묶음이다 — 만들기와 취소를 함께 내면 요청의 제안 목록과 대화 턴에 둘 다 보인다")
+    void everyProposalOfOneTurnShowsUpOnThatTurn() throws Exception {
+        String study = createSchedule(alice, "스터디");
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"미용실 넣고 스터디 취소\"}")))
+                .then(request -> calls(call("list_schedules", "{\"from\":\"2026-11-01\",\"to\":\"2026-11-30\"}")))
+                .then(request -> calls(
+                        call("propose_create", "{\"title\":\"미용실\",\"start\":\"2026-11-05T15:00\",\"confidence\":90}"),
+                        call("propose_cancel", "{\"schedule\":\"" + firstRefIn(request) + "\",\"confidence\":90}")))
+                .then(request -> AgentModelReply.answer("미용실 추가와 스터디 취소를 제안함"))
+                .then(request -> AgentModelReply.answer("미용실을 넣고 스터디를 취소하는 제안을 만들었어요."));
+        String jobId = submit(alice, "미용실 넣고 스터디는 취소해 줘");
+
+        runInterpretationJob.run(UUID.fromString(jobId));
+
+        JsonNode listed = json.readTree(
+                get("/v1/interpretation-jobs/" + jobId + "/proposals", alice).getBody());
+        assertThat(listed)
+                .extracting(proposal -> proposal.path("type").asText())
+                .containsExactlyInAnyOrder("CREATE", "CANCEL");
+        assertThat(listed)
+                .allSatisfy(proposal ->
+                        assertThat(proposal.path("groupId").asText()).isNotBlank());
+        JsonNode turn = json.readTree(get("/v1/ai-conversation", alice).getBody())
+                .path("content")
+                .get(0);
+        assertThat(turn.path("proposals")).hasSize(2);
+        assertThat(listed.toString()).contains(study);
+    }
+
     private UUID createTeam(UUID owner, String name) {
         ResponseEntity<String> created = post("/v1/teams", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\"}");
         assertThat(created.getStatusCode().is2xxSuccessful())

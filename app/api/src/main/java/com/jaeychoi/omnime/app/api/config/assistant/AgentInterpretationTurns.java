@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -39,6 +40,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
 
@@ -258,9 +260,33 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                             made.contains(proposal.id()) && proposal.userId().equals(job.userId()))
                     .toList();
         }
-        return made.stream()
+        List<ScheduleProposal> found = made.stream()
                 .map(id -> proposals.findByIdAndUserId(id, job.userId()))
                 .flatMap(Optional::stream)
+                .toList();
+        return grouped(found, job);
+    }
+
+    /**
+     * 한 요청이 낸 제안은 한 묶음이다 — 해석 길이 한 입력의 여러 건에 묶음 id를 주는 것과 같다. 잡은 첫 제안만 가리키고, 요청의 제안 목록·대화
+     * 턴은 그 묶음으로 나머지를 찾는다. 에이전트는 도구 호출마다 따로 남기므로 턴이 끝난 뒤 묶는다(실측 10-27: 묶지 않아 "만들고 취소"의 취소
+     * 카드가 대화에 보이지 않았다). 이미 묶음이 있는 것(여러 모임에 낸 모임 일정)은 그대로 두고 그 묶음을 쓴다.
+     */
+    private List<ScheduleProposal> grouped(List<ScheduleProposal> found, InterpretationJob job) {
+        if (found.size() < 2) {
+            return found;
+        }
+        UUID group = found.stream()
+                .map(ScheduleProposal::groupId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElseGet(UuidV7::generate);
+        found.stream()
+                .filter(proposal -> proposal.groupId() == null)
+                .forEach(proposal -> proposals.assignGroup(proposal.id(), job.userId(), group));
+        return found.stream()
+                .map(proposal ->
+                        proposals.findByIdAndUserId(proposal.id(), job.userId()).orElse(proposal))
                 .toList();
     }
 
