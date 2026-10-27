@@ -142,4 +142,27 @@ public final class ProposalDesk {
             throw ToolRejectedException.invalidInput(field + " must be a date like 2026-11-04");
         }
     }
+
+    /** 반복 요일을 해석 길의 모양(1=월..7=일)으로 싣는다. 비었으면 싣지 않는다. */
+    static void putWeekdays(List<String> days, ObjectNode into) {
+        if (days.isEmpty()) {
+            return;
+        }
+        var array = into.putArray("recurrenceWeekdays");
+        for (String day : days) {
+            try {
+                array.add(Integer.parseInt(day.strip()));
+            } catch (NumberFormatException wrong) {
+                throw ToolRejectedException.invalidInput("repeat_weekdays must be numbers 1-7");
+            }
+        }
+    }
+
+    /** 반복이 끝나는 날은 그날 끝까지(그 사람의 시간대) — 그날의 회차가 든다. */
+    static void putRepeatUntil(Optional<String> day, ZoneId zone, ObjectNode into) {
+        dayOf(day, "repeat_until")
+                .ifPresent(last -> into.put(
+                        "recurrenceEndAt",
+                        last.atTime(23, 59).atZone(zone).toOffsetDateTime().toString()));
+    }
 }

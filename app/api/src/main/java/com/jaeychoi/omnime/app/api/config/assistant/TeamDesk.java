@@ -1,17 +1,12 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
-import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.team.Team;
@@ -59,14 +54,9 @@ public final class TeamDesk {
         }
     }
 
-    /** 카드를 남기고 모델에게는 "확인을 기다린다"만 알린다. 실행했다고 말할 거리를 주지 않는다. */
+    /** 카드를 남기고 모델에게는 "확인을 기다린다"만 알린다. */
     ToolOutput offer(ToolContext context, String kind, ObjectNode payload, String summary) {
-        PendingAction action = actions.get().offer(context, kind, payload, summary);
-        context.trail().produced(AssistantKinds.ACTION, action.id());
-        Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("kind", kind);
-        fields.put("waiting_for", "the user to confirm on the card");
-        return ToolOutput.of(List.of(new ToolEntity(AssistantKinds.ACTION, action.id(), fields)));
+        return ActionCards.offer(actions.get(), context, kind, payload, summary);
     }
 
     /** 앱의 만들기·고치기 화면이 HTTP 경계에서 보는 금칙어 — 카드는 그 화면을 거치지 않으니 여기서 본다. */

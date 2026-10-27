@@ -673,10 +673,9 @@ public class ScheduleInterpretationService {
                 if (!review.requiresConfirmation() && usesNewFields(type, draft, target)) {
                     review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
                 }
-                // 서버가 대상을 정해 둔 요청(분석)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다. 앞 턴 번호로 정한 대상도
-                // 아직 운영에서 재 보지 않은 길이라 보여 준다.
-                if (!review.requiresConfirmation()
-                        && (request.fixedTarget() != null || (reference != null && reference.isFixed()))) {
+                // 분석(서버가 대상을 정해 둔 요청)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다. 에이전트가 찾아보고 고른
+                // 대상은 확실한 대상으로 본다 — 자동화 설정을 따른다(2026-10-28 결정). 취소·새 칸은 위·아래 규칙대로 여전히 묻는다.
+                if (!review.requiresConfirmation() && request.fixedTarget() != null) {
                     review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
                 }
                 // 변경이 정해진 대상에서 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복에 날짜 못 박기, 회차

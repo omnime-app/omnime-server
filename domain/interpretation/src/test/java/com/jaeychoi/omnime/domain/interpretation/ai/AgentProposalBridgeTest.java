@@ -48,6 +48,7 @@ class AgentProposalBridgeTest {
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ScheduleReference> writableAsked = new ArrayList<>();
     private final List<UUID> created = new ArrayList<>();
+    private final List<UUID> updated = new ArrayList<>();
     private boolean writable = true;
 
     private final ScheduleTargetFinder finder = new ScheduleTargetFinder() {
@@ -80,7 +81,8 @@ class AgentProposalBridgeTest {
     private final ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
         @Override
         public UUID update(ScheduleProposal proposal, UUID targetId) {
-            throw new AssertionError("정해 둔 대상의 변경은 묻는다");
+            updated.add(targetId);
+            return targetId;
         }
 
         @Override
@@ -170,7 +172,7 @@ class AgentProposalBridgeTest {
     }
 
     @Test
-    void aChangeIsPinnedToTheChosenScheduleAndAlwaysAsks() throws Exception {
+    void aChangeIsPinnedToTheChosenScheduleAndFollowsAutomation() throws Exception {
         UUID target = UUID.randomUUID();
         AgentPlannedEvent planned = new AgentPlannedEvent(
                 event("{\"action\":\"UPDATE\",\"confidence\":0.99,\"changes\":{\"timeOfDay\":\"16:00\"}}"),
@@ -185,12 +187,34 @@ class AgentProposalBridgeTest {
 
         assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
         assertThat(proposal.targetScheduleIds()).containsExactly(target);
-        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.status())
+                .as("에이전트가 고른 대상은 확실한 대상이다 — 자동 모드면 바로 반영(10-28 결정)")
+                .isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(updated).containsExactly(target);
         assertThat(writableAsked).as("미리 한 번, 제안을 만들며 한 번 — 둘 다 고른 일정만 본다").allSatisfy(reference -> {
             assertThat(reference.scheduleId()).isEqualTo(target);
             assertThat(reference.occurrenceScope()).isEqualTo(OccurrenceScope.THIS);
             assertThat(reference.from()).isEqualTo(OffsetDateTime.parse("2026-11-05T00:00+09:00"));
         });
+    }
+
+    /** 새 칸(새 제목·종류·분 이동)을 쓰는 변경은 자동 모드여도 묻는다 — 그 규칙은 그대로다. */
+    @Test
+    void aRenameToTheChosenScheduleStillAsks() throws Exception {
+        UUID target = UUID.randomUUID();
+        AgentPlannedEvent planned = new AgentPlannedEvent(
+                event("{\"action\":\"UPDATE\",\"confidence\":0.99,\"changes\":{\"newTitle\":\"팀 회의\"}}"),
+                Optional.of(target),
+                Optional.empty(),
+                Optional.empty(),
+                false);
+
+        ScheduleProposal proposal = service()
+                .proposeForAgent(USER_ID, null, null, "회의 이름 팀 회의로", planned, "agent:schedule", "m")
+                .getFirst();
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(updated).isEmpty();
     }
 
     @Test
