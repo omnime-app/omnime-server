@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
@@ -623,7 +624,13 @@ public record ScheduleProposalResponse(
              */
             @NotNull List<ProposedCourseStopResponse> courseStops,
             /** 모델이 상한보다 많은 곳을 말해 앞의 것만 담았는지. 앱이 "코스가 더 있었어요"라고 알린다. */
-            boolean courseTruncated) {
+            boolean courseTruncated,
+            /**
+             * 변경({@code UPDATE})이 함께 바꾸는 설정 — 알림·메모·색·시간대·카테고리 빼기·반복 끝 지우기·기념일 칸·모임 일정의 성격과 참여자
+             * 편집, 그리고 종류를 바꿔 사라지는 것. 그런 것이 없는 제안에는 비어 있다. 새 칸이라 옛 앱은 모른다 — 카드의 "전 → 후"는 대상
+             * 일정의 지금 값과 이 값으로 그린다.
+             */
+            ProposedSettingsResponse settings) {
 
         /** {@code newFields}가 거짓이면(옛 앱이 보낸 요청) 변경 제안의 새 칸(분 이동·새 제목·종류)을 싣지 않는다. */
         static ProposedScheduleResponse from(ProposalType type, ScheduleDraft draft, boolean newFields) {
@@ -651,7 +658,62 @@ public record ScheduleProposalResponse(
                     draft.course().stops().stream()
                             .map(ProposedCourseStopResponse::of)
                             .toList(),
-                    draft.course().truncated());
+                    draft.course().truncated(),
+                    newChange ? ProposedSettingsResponse.of(draft.settings()) : null);
+        }
+    }
+
+    /**
+     * 변경이 함께 바꾸는 설정. <b>빈 칸은 "그대로"다</b> — 온 칸만 카드에 "전 → 후" 줄로 그린다. 알림·색·메모·성격처럼 회차마다 다를 수
+     * 없는 칸이라 반복 일정의 "이번 회차만"으로 받아들여도 계열 전체에 적는다.
+     *
+     * <p>{@code drops}는 종류(성격)를 바꾸면 보이지 않게 되는 것이다 — 카드가 빨간 경고 줄로 알린다. 값은 {@code STEPS}(하위 작업) ·
+     * {@code COURSE_HIDDEN}(여정 코스) · {@code RECURRENCE}(반복이 끊김) · {@code STREAK}(연속 기록) · {@code CHECK}(체크칸)이고, 앱이 모르는
+     * 값이 오면 건너뛴다. 지우는 것이 아니다 — 하위 작업은 할 일로, 코스는 여정으로 되돌리면 다시 보인다(모임 일정의 하위 작업은 메모로 옮긴다).
+     */
+    public record ProposedSettingsResponse(
+            /** 바꾼 뒤의 알림 목록(시작 몇 분 전, 음수는 종일 일정의 그날 시각). 빈 배열이면 알림을 끈다. 지금 목록에 더한 것도 합친 뒤다. */
+            List<Integer> reminderMinutesBeforeList,
+            /** 메모(일정 설명) 끝에 붙일 글. */
+            String notesAppend,
+            /** 메모를 갈아 끼울 글. {@code notesAppend}와 함께 오면 갈아 끼운 뒤 붙인다. */
+            String notesReplace,
+            /** 일정 색, {@code #RRGGBB}. */
+            String color,
+            /** 일정의 시간대(IANA 이름, {@code America/New_York}). */
+            String timezone,
+            /** 참이면 카테고리를 뺀다. 아니면 비어 있다. */
+            Boolean clearCategory,
+            /** 참이면 반복이 끝나는 날을 지운다(계속 반복). 아니면 비어 있다. */
+            Boolean clearRecurrenceEndAt,
+            /** 기념일이 처음 있었던 해. */
+            Integer anniversarySinceYear,
+            /** 기념일의 며칠째 알림(100, 1000 …). 빈 배열이면 끈다. */
+            List<Integer> milestoneDays,
+            /** 모임 일정의 새 유형({@code PLAIN}·{@code TODO}·{@code CHALLENGE}·{@code ITINERARY}). 개인 일정의 종류는 {@code newCategoryId}다. */
+            DraftCategoryKind teamCategoryType,
+            /** 모임 일정의 "참여자도 수정할 수 있어요". */
+            Boolean participantsCanEdit,
+            /** 종류를 바꾸면 보이지 않게 되는 것. 없으면 빈 배열이다. */
+            @NotNull List<String> drops) {
+
+        static ProposedSettingsResponse of(DraftSettings settings) {
+            if (settings.isEmpty() && settings.drops().isEmpty()) {
+                return null;
+            }
+            return new ProposedSettingsResponse(
+                    settings.reminders(),
+                    settings.notesAppend(),
+                    settings.notesReplace(),
+                    settings.color(),
+                    settings.timezone(),
+                    settings.clearCategory() ? true : null,
+                    settings.clearRepeatUntil() ? true : null,
+                    settings.anniversarySinceYear(),
+                    settings.milestoneDays(),
+                    settings.teamKind(),
+                    settings.participantsCanEdit(),
+                    settings.drops());
         }
     }
 

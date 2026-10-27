@@ -1481,6 +1481,9 @@ public class DomainConfig {
             TeamScheduleChanges teamScheduleChanges,
             RecordScheduleEdit recordScheduleEdit,
             AnswerTeamInvite answerTeamInvite,
+            ScheduleNotes scheduleNotes,
+            ChangeTeamScheduleType changeTeamScheduleType,
+            ChangeParticipantsCanEdit changeParticipantsCanEdit,
             PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -1507,7 +1510,9 @@ public class DomainConfig {
                 teamScheduleChanges,
                 recordScheduleEdit,
                 // AI 대화의 참여 답 — 모임 화면의 참여·불참과 같은 길.
-                answerTeamInvite);
+                answerTeamInvite,
+                // 설정 중 일정 수정 밖의 길 — 메모 한도, 모임 일정의 성격·참여자 편집(앱과 같은 유스케이스).
+                new ProposalSettingWriter(scheduleNotes, changeTeamScheduleType, changeParticipantsCanEdit));
     }
 
     /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
@@ -4317,6 +4322,17 @@ public class DomainConfig {
         return new RegistryAgentPrompts(promptRegistry, interpretationTimezones, Clock.systemUTC());
     }
 
+    /** AI 변경 카드가 성격을 바꿀 때 사라지는 것 — 종류 바꾸기 확인 창과 같은 규칙. */
+    @Bean
+    ScheduleKindChanges scheduleKindChanges(
+            RecommendCategory recommendCategory,
+            ScheduleCategoryRepository scheduleCategories,
+            ScheduleSteps steps,
+            CourseStops courseStops) {
+        return new ScheduleKindChanges(
+                new ProposalCategoryNames(recommendCategory), scheduleCategories, steps, courseStops::count);
+    }
+
     @Bean
     ProposalDesk agentProposalDesk(
             ScheduleInterpretationService scheduleInterpretationService,
@@ -4626,6 +4642,7 @@ public class DomainConfig {
 
     @Bean
     ToolGate agentToolGate(
+            ScheduleKindChanges scheduleKindChanges,
             ListScheduleOccurrences listScheduleOccurrences,
             SearchSchedules searchSchedules,
             ViewSchedule viewSchedule,
@@ -4680,7 +4697,8 @@ public class DomainConfig {
                 new ListTeamMembersTool(askedTeamMembers),
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
                 new ProposeCreateTool(agentProposalDesk, objectMapper, maxCourseStops),
-                new ProposeChangeTool(agentProposalDesk, objectMapper),
+                new ProposeChangeTool(
+                        agentProposalDesk, objectMapper, viewSchedule, scheduleMembers, scheduleKindChanges),
                 new ProposeCancelTool(agentProposalDesk, objectMapper),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper),

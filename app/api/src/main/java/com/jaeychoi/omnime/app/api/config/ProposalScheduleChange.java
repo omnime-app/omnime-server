@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
@@ -40,7 +41,8 @@ record ProposalScheduleChange(Schedule current, ScheduleDraft draft) {
 
     /**
      * 계열(그 일정)에 적을 수정. <b>바뀐 값만 얹는다</b> — 시각은 계산한 뒤의 값 그대로이고(같으면 같은 값), 제목·장소·종류는 말했을
-     * 때만 온다. 설명은 넘기지 않는다.
+     * 때만 온다. 함께 바꾸는 설정({@link DraftSettings} — 알림·메모·색·시간대·카테고리 빼기·반복 끝 지우기·기념일 칸)도 말했을 때만
+     * 온다. 메모 붙이기는 <b>지금 메모</b> 뒤에 붙인다.
      *
      * <p><b>매주 계열을 날짜째 옮기면 요일 목록도 같은 날 수만큼 옮긴다</b>(2026-09-29 결정 9) — "매주 월 회의 이틀 뒤로"가 첫 회차만
      * 수요일로 가고 나머지는 월요일에 남았다. 날은 {@code occurrenceZone}(회차 키를 세는 사용자 시간대)에서 센다. 따로 옮기거나 지운
@@ -60,22 +62,52 @@ record ProposalScheduleChange(Schedule current, ScheduleDraft draft) {
         ScheduleDraft.Times after = draft.timesAfter(
                 new ScheduleDraft.Times(current.startAt(), current.endAt(), current.allDay()), current.timezone());
         requireEndAfterStart(after);
+        DraftSettings settings = draft.settings();
         return new ScheduleUpdate(
                 draft.newTitle(),
-                null,
+                settings.notesAfter(current.description()),
                 after.startAt(),
                 after.endAt(),
                 after.allDay(),
-                null,
+                settings.timezone(),
                 draft.location(),
-                null,
+                settings.color(),
                 draft.categoryId(),
-                false,
-                null,
+                settings.clearCategory(),
+                settings.reminders(),
                 newRecurrence(),
                 newRecurrence() != null ? draft.recurrenceWeekdays() : shiftedWeekdays(after, occurrenceZone),
+                settings.anniversarySinceYear(),
+                settings.milestoneDays(),
                 newRecurrence() != null ? draft.recurrenceEndAt() : null,
-                newRecurrence() != null && draft.recurrenceEndAt() == null,
+                (newRecurrence() != null && draft.recurrenceEndAt() == null) || settings.clearRepeatUntil(),
+                null,
+                false);
+    }
+
+    /**
+     * 설정만 적는 계열 수정 — "이번 회차만" 변경에 함께 온 설정이다. 설정은 회차마다 다를 수 없어 계열에 적는다(시각·이름·장소는 그 회차에).
+     */
+    ScheduleUpdate settingsUpdate() {
+        DraftSettings settings = draft.settings();
+        return new ScheduleUpdate(
+                null,
+                settings.notesAfter(current.description()),
+                null,
+                null,
+                null,
+                settings.timezone(),
+                null,
+                settings.color(),
+                null,
+                settings.clearCategory(),
+                settings.reminders(),
+                null,
+                null,
+                settings.anniversarySinceYear(),
+                settings.milestoneDays(),
+                null,
+                settings.clearRepeatUntil(),
                 null,
                 false);
     }
