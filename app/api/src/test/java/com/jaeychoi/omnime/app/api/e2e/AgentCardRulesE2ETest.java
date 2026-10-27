@@ -236,6 +236,65 @@ class AgentCardRulesE2ETest {
                 .containsEntry("closed_message", "끝난 모임이에요.");
     }
 
+    @Test
+    @DisplayName("바꾸기 카드를 고쳐 말하면 같은 도구를 다시 불러 앞 카드를 접는다 — 고치기 도구는 그 길을 알려 준다")
+    void aChangeCardIsCorrectedByProposingAgain() {
+        createSchedule(alice, "E2E 고칠 회의", null);
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"회의 4시로\"}")))
+                .then(request -> calls(call("list_schedules", "{\"from\":\"2026-11-04\",\"to\":\"2026-11-04\"}")))
+                .then(request ->
+                        calls(call("propose_update", "{\"schedule\":\"s1\",\"new_time\":\"16:00\",\"confidence\":50}")))
+                .then(request -> AgentModelReply.answer("카드"))
+                .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
+        String first = submit(alice, "회의 4시로");
+        runInterpretationJob.run(UUID.fromString(first));
+        UUID card = jdbc.queryForObject(
+                "SELECT id FROM interpretations WHERE user_id = ? AND type = 'UPDATE'", UUID.class, alice);
+
+        model.reset();
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"p1 아니 5시로\"}")))
+                .then(request -> calls(
+                        call("propose_revision", "{\"proposal\":\"p1\",\"new_time\":\"17:00\",\"confidence\":50}"),
+                        call("list_schedules", "{\"from\":\"2026-11-04\",\"to\":\"2026-11-04\"}")))
+                .then(request ->
+                        calls(call("propose_update", "{\"schedule\":\"s1\",\"new_time\":\"17:00\",\"confidence\":50}")))
+                .then(request -> AgentModelReply.answer("고친 카드"))
+                .then(request -> AgentModelReply.answer("5시로 고친 카드를 만들었어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "아니 5시로")));
+
+        assertThat(model.everythingSent()).contains("PROPOSE_AGAIN_IN_FULL");
+        assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, card))
+                .isEqualTo("CORRECTED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM interpretations WHERE user_id = ? AND type = 'UPDATE' AND status = 'PENDING'",
+                        Integer.class,
+                        alice))
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("기다리는 확인 카드는 말로 닫는다 — 닫은 턴에 남는다")
+    void aWaitingConfirmCardIsDismissedInWords() throws Exception {
+        createTeam(alice, "E2E닫기");
+        teamTurn(alice, "이름 E2E닫힘으로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E닫힘\"}"));
+        UUID card = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'edit_team'", UUID.class, alice);
+        model.reset();
+        model.then(request -> calls(call("ask_team", "{\"task\":\"a1 그거 하지 마\"}")))
+                .then(request -> calls(call("dismiss_card", "{\"card\":\"a1\"}")))
+                .then(request -> AgentModelReply.answer("닫음"))
+                .then(request -> AgentModelReply.answer("카드를 닫았어요."));
+        String job = submit(alice, "그거 하지 마");
+        runInterpretationJob.run(UUID.fromString(job));
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT status, closed_reason, closed_by_request_id FROM ai_pending_actions WHERE id = ?",
+                        card))
+                .containsEntry("status", "DECLINED")
+                .containsEntry("closed_reason", "DISMISSED")
+                .containsEntry("closed_by_request_id", UUID.fromString(job));
+    }
+
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
 
     /** 안내 → 모임 에이전트(모임 목록 → 주어진 호출) → 말 답. */

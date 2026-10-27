@@ -192,6 +192,20 @@ public final class PendingActions {
         }
     }
 
+    /**
+     * 대화에서 "그거 하지 마"로 기다리는 카드를 닫는다 — 거절과 같은 상태이고 닫은 턴을 적는다. 그사이 정해졌으면 닫지 않고 거짓이다(사람이
+     * 누른 것이 아니라 409를 주지 않는다).
+     */
+    public boolean dismiss(UUID userId, UUID actionId, UUID requestId) {
+        return store.close(
+                userId,
+                actionId,
+                PendingAction.Status.PENDING,
+                new PendingAction.Closure(
+                        PendingAction.Closure.Reason.DISMISSED, Optional.of(requestId), Optional.empty()),
+                clock.instant());
+    }
+
     private PendingAction waiting(UUID userId, UUID actionId) {
         PendingAction action = store.find(userId, actionId)
                 .filter(found -> !found.createdAt().isBefore(cutoff()))

@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -350,7 +351,7 @@ public class ScheduleInterpretationService {
             }
         }
         AgentReading reading = new AgentReading(planned.event().toString(), model, promptVersion);
-        return propose(
+        List<ScheduleProposal> made = propose(
                 new Proposing(
                         userId,
                         now,
@@ -368,6 +369,27 @@ public class ScheduleInterpretationService {
                         null),
                 reading,
                 new InterpretedSchedules(List.of(event), false, null));
+        made.forEach(fresh -> foldEarlierCardsFor(userId, fresh));
+        return made;
+    }
+
+    /**
+     * 같은 일정을 같은 조치로 바꾸자는 앞 카드가 기다리고 있으면 새 카드가 그것을 고친 것으로 접는다({@link ProposalStatus#CORRECTED})
+     * — "4시로" 뒤 "아니 5시로"가 카드 두 장이 되어 둘 다 누르면 두 번 바뀌었다(2026-10-28 점검 C). 새 일정은 대상이 없어
+     * {@link #reviseForAgent}가 맡고, 모임 제안은 함께 보는 줄이라 건드리지 않는다.
+     */
+    private void foldEarlierCardsFor(UUID userId, ScheduleProposal fresh) {
+        if (fresh.type() == ProposalType.CREATE
+                || fresh.ofTeam()
+                || fresh.targetScheduleIds().isEmpty()) {
+            return;
+        }
+        proposals.findByUserIdAndStatus(userId, ProposalStatus.PENDING).stream()
+                .filter(old -> !old.id().equals(fresh.id()))
+                .filter(old -> !old.ofTeam())
+                .filter(old -> old.type() == fresh.type())
+                .filter(old -> Set.copyOf(old.targetScheduleIds()).equals(Set.copyOf(fresh.targetScheduleIds())))
+                .forEach(old -> proposals.markCorrected(old.id(), userId, fresh.id()));
     }
 
     /**
@@ -408,6 +430,14 @@ public class ScheduleInterpretationService {
                         null),
                 reading,
                 parse(reading.json()));
+    }
+
+    /** 이 사람의 기다리는 제안의 조치. 기다리는 것이 아니면 비어 있다 — 고치기 도구가 새 일정 카드인지 먼저 본다. */
+    public Optional<ProposalType> pendingTypeOf(UUID userId, UUID proposalId) {
+        return proposals
+                .findByIdAndUserId(proposalId, userId)
+                .filter(found -> found.status() == ProposalStatus.PENDING)
+                .map(ScheduleProposal::type);
     }
 
     /**

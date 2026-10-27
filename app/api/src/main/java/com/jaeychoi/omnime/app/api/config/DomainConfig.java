@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.ClaimedCardCheck;
+import com.jaeychoi.omnime.app.api.config.assistant.DismissCardTool;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissProposalTool;
 import com.jaeychoi.omnime.app.api.config.assistant.EditMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
@@ -4754,6 +4755,7 @@ public class DomainConfig {
             DismissTeamSchedule dismissTeamSchedule,
             DeletedSchedules deletedSchedules,
             ListDeletedSchedules listDeletedSchedules,
+            ObjectProvider<PendingActions> pendingActions,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         List<AgentTool> tools = new ArrayList<>(List.of(
@@ -4775,6 +4777,7 @@ public class DomainConfig {
                 new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops),
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
                 new DismissProposalTool(rejectScheduleProposal),
+                new DismissCardTool(pendingActions::getObject),
                 new ListMemosTool(listMemos, interpretationTimezones),
                 new WriteMemoTool(writeMemo),
                 new ListSharingTool(agentShareDesk),

@@ -4,6 +4,8 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -15,6 +17,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 
@@ -53,6 +56,19 @@ public final class ProposeRevisionTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
+        // 새 일정이 아닌 카드(바꾸기·하위 작업·코스·취소·참여 답)는 고친 값 전체로 같은 도구를 다시 부르면 서버가 앞 카드를 접는다 —
+        // 바뀌는 칸만 얹는 고치기는 새 일정 초안에만 있다.
+        Optional<ProposalType> type =
+                interpretation.pendingTypeOf(context.principal().userId(), input.ref("proposal"));
+        if (type.isPresent() && type.get() != ProposalType.CREATE) {
+            return new ToolOutput(
+                    List.of(),
+                    Map.of(
+                            "not_proposed",
+                            "PROPOSE_AGAIN_IN_FULL",
+                            "card_type",
+                            type.get().name()));
+        }
         ZoneId zone = desk.zoneOf(context);
         ObjectNode change =
                 json.createObjectNode().put("action", "UPDATE").put("confidence", ProposalDesk.confidenceOf(input));

@@ -56,7 +56,9 @@ public record PendingAction(
             /** 같은 대상의 다른 카드를 눌러 실행했다. */
             SIBLING_DONE,
             /** 눌렀지만 다시 눌러도 될 수 없는 까닭으로 막혔다(끝난 모임·마감된 조율·없어진 대상). */
-            CANNOT_SUCCEED
+            CANNOT_SUCCEED,
+            /** 대화에서 "그거 하지 마"로 닫았다. */
+            DISMISSED
         }
 
         public Closure {
