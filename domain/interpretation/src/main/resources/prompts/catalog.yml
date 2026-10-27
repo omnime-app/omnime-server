@@ -4,7 +4,7 @@
 # 글을 고치면 판 이름을 올리고 시험의 스냅숏(prompt-snapshots/)도 함께 고친다. 사용량 장부와 제안의 기록이 판으로 갈린다.
 prompts:
   analyze:
-    version: analyze-2026-10-17
+    version: analyze-2026-10-28
     schema: 1
     text: analyze.txt
     values: [maxSteps, maxSuggestions]
@@ -35,14 +35,14 @@ prompts:
     values: [today, zone]
   # ✦ AI 분석 에이전트(2026-10-27). 종류 단락은 analyze.txt의 것을 말 끝에 싣는다 — 규칙이 한 벌이다(AgentAnalysis).
   agent-analyze:
-    version: agent-analyze-2026-10-27
+    version: agent-analyze-2026-10-28
     schema: 1
     text: agent/analyze.txt
     values: [today, zone]
   # 메신저 에이전트(2026-10-27). 앞의 거르기(임베딩 관문·방 묶음·Jev "일정 얘기인가")를 지난 묶음만 온다. 단톡 규칙은 옛 해석 길의 방 지시문(room/router)에서
   # 에이전트 말로 옮겼다.
   agent-messenger:
-    version: agent-messenger-2026-10-27
+    version: agent-messenger-2026-10-28
     schema: 1
     text: agent/messenger.txt
     values: [today, zone]

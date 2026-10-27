@@ -15,8 +15,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 
 /**
- * 분석 에이전트가 말 끝에 싣는 <b>종류 단락의 완성된 글</b>이 스냅숏({@code prompt-snapshots/})과 한 글자도 다르지 않다. 스냅숏은
- * 옛 분석 지시문 전체 글(2026-10-16)에서 그 종류 단락만 떼어 낸 것이다 — 조각 하나를 고쳐 다른 종류까지 흔드는 것을 막는다.
+ * 분석 에이전트가 말 끝에 싣는 <b>규칙의 완성된 글</b>(공통 머리 + 그 종류 단락)이 스냅숏({@code prompt-snapshots/})과 한 글자도
+ * 다르지 않다 — 조각 하나를 고쳐 다른 종류까지 흔드는 것을 막는다.
  *
  * <p>글을 일부러 고쳤으면 판 이름을 올리고 스냅숏도 고친다. PR에서 스냅숏의 차이가 모델에게 가는 글의 차이다.
  */

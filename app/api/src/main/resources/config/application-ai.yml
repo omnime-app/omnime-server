@@ -62,14 +62,16 @@ ai:
       models: ${AI_TEAM_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_TEAM_MAX_OUTPUT_TOKENS:1500}
       reasoning-effort: ${AI_TEAM_REASONING_EFFORT:low}
+    # 분석·메신저는 추론을 한 칸 올린다(medium). 분석은 사람이 눌러 기다리는 일이고 메신저는 사람이 보지 않는 자동 처리라 몇 초 더 걸려도
+    # 되고, 메신저는 Jev 거르기 뒤에만 돈다. 실측으로 확인한다(10-28).
     analyze:
       models: ${AI_ANALYZE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:1500}
-      reasoning-effort: ${AI_ANALYZE_REASONING_EFFORT:low}
+      reasoning-effort: ${AI_ANALYZE_REASONING_EFFORT:medium}
     messenger:
       models: ${AI_MESSENGER_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_MESSENGER_MAX_OUTPUT_TOKENS:1500}
-      reasoning-effort: ${AI_MESSENGER_REASONING_EFFORT:low}
+      reasoning-effort: ${AI_MESSENGER_REASONING_EFFORT:medium}
   # 에이전트 요청을 입력을 저장하지 않는 끝점으로만 보낸다(OpenRouter provider.data_collection: deny, 설계 Q8). 실측에서 위 두 모델 모두
   # 이 조건으로 돌았다.
   data-collection-denied: ${AI_DATA_COLLECTION_DENIED:true}

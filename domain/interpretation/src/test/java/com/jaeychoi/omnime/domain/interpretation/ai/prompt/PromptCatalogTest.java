@@ -100,7 +100,7 @@ class PromptCatalogTest {
     void theBundledCatalogLoads() {
         PromptCatalog bundled = PromptCatalog.bundled();
 
-        assertThat(bundled.version("analyze")).isEqualTo("analyze-2026-10-17");
+        assertThat(bundled.version("analyze")).isEqualTo("analyze-2026-10-28");
         assertThat(bundled.version("route-relevant")).isEqualTo("route-relevant-2026-10-16");
         assertThat(bundled.version("agent-guide")).isEqualTo("agent-guide-2026-10-27d");
         assertThatThrownBy(() -> bundled.text("router")).hasMessageContaining("unknown prompt: router");

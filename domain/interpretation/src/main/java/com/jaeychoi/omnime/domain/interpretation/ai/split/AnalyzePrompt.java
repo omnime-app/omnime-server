@@ -21,21 +21,25 @@ final class AnalyzePrompt {
     private AnalyzePrompt() {}
 
     /**
-     * 그 종류 단락만(에이전트가 말의 끝에 싣는다). 지시문 머리의 JSON 모양은 에이전트에게 쓸모가 없다 — 에이전트는 도구로 낸다.
-     * 단락이 없는 판이면 빈 글이다.
+     * 분석 에이전트가 말 끝에 싣는 규칙 — 공통 머리(제안 종류마다 도구·상한)와 그 종류 단락. 모르는 종류는 일정(PLAIN) 단락이다.
+     *
+     * @param kind 분석할 일정의 성격({@code PLAIN} · {@code TODO} · …)
+     * @param maxSteps 더할 수 있는 하위 작업 수 — 남은 자리와 한 번에 나누는 상한 중 작은 것
+     * @param maxSuggestions 한 번에 내미는 제안 수({@code interpretation.max-events})
      */
     static String section(PromptCatalog prompts, String kind, int maxSteps, int maxSuggestions) {
         String text = prompts.text("analyze", Map.of("maxSteps", maxSteps, "maxSuggestions", maxSuggestions));
         int first = text.indexOf("@kind ");
         int end = text.indexOf("@end\n");
         if (first < 0 || end < first) {
-            return "";
+            return text;
         }
         Map<String, String> sections = new HashMap<>();
         Matcher matcher = SECTION.matcher(text.substring(first, end + "@end\n".length()));
         while (matcher.find()) {
             sections.put(matcher.group(1), matcher.group(2));
         }
-        return sections.getOrDefault(kind == null ? "PLAIN" : kind, sections.getOrDefault("PLAIN", ""));
+        String section = sections.getOrDefault(kind == null ? "PLAIN" : kind, sections.getOrDefault("PLAIN", ""));
+        return text.substring(0, first) + section;
     }
 }

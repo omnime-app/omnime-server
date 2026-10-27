@@ -1,5 +1,13 @@
-This item is an appointment or event; it cannot hold sub-tasks, so never STEPS. Things to bring or prepare in the notes -> ONE NEW item of kind TODO, title "<what> 준비", steps = those things, dueAt = the day before the item at 18:00 when it has a clock time, the same day at 09:00 when it is all day. A next meeting the notes mention -> NEW, only when they name its day; "12월 초", "다음 달쯤" name no day -> no item. A changed time or place in the notes -> EDIT.
+Suggestion types. Each is one tool; a suggestion carries only its own fields.
+STEPS (suggest_steps): sub-tasks of this item, in order, a few words each, no dates, at most 10, none that already exist.
+NEW (suggest_new): a different item (a task to prepare, a next meeting), its dates resolved against the item's own date when the words are relative to it.
+EDIT (suggest_edit): the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
+COURSE (suggest_course): stops to add to a trip.
+Suggest only what the item's own words support. Never invent a date, place or person the item and notes do not give; a vague time ("12월 초", "다음에") is not a date. Write in the language of the item.
+At most 3 suggestions. Nothing useful -> no suggestion.
+This item is an appointment or event; it cannot hold sub-tasks, so never STEPS. Things to bring or prepare in the notes -> ONE NEW item of kind TODO, title "<what> 준비", steps = those things, due = the day before the item at 18:00 when it has a clock time, the same day at 09:00 when it is all day. A next meeting the notes mention -> NEW, only when they name its day; "12월 초", "다음 달쯤" name no day -> no item. A changed time or place in the notes -> EDIT.
 Example
 ITEM 고객사 미팅 · 2026-09-24 15:00-16:00 · PLAIN
 NOTES A사 견적 다시 보내기. 다음 미팅은 2주 뒤쯤, 발표 자료 준비
-{"suggestions":[{"type":"NEW","confidence":0.8,"item":{"kind":"TODO","title":"고객사 미팅 준비","dueAt":"2026-09-23T18:00+09:00","steps":["A사 견적 다시 보내기","발표 자료 준비"]}},{"type":"NEW","confidence":0.6,"item":{"kind":"PLAIN","title":"고객사 미팅","startAt":"2026-10-08T15:00+09:00","endAt":"2026-10-08T16:00+09:00"}}]}
+-> suggest_new(kind=TODO, title="고객사 미팅 준비", due=2026-09-23T18:00, steps=["A사 견적 다시 보내기", "발표 자료 준비"], confidence=80)
+-> suggest_new(kind=PLAIN, title="고객사 미팅", start=2026-10-08T15:00, end=2026-10-08T16:00, confidence=60)

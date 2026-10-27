@@ -57,8 +57,8 @@ public final class AgentAnalysis {
         PromptCatalog catalog = prompts.current();
         String rules = AnalyzePrompt.section(
                 catalog, schedule.kind(), Math.min(maxSteps, schedule.stepRoom()), maxSuggestions);
-        return Optional.of("Rules for this item's kind:\n" + rules.strip() + "\n\n"
-                + ScheduleAnalysisReader.input(at, schedule, notes));
+        return Optional.of(
+                "Rules for this item:\n" + rules.strip() + "\n\n" + ScheduleAnalysisReader.input(at, schedule, notes));
     }
 
     /**

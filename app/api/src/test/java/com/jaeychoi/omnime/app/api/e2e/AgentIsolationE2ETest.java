@@ -334,7 +334,7 @@ class AgentIsolationE2ETest {
                     .isEqualTo(com.jaeychoi.omnime.domain.assistant.AgentChannel.ANALYSIS);
         });
         assertThat(model.everythingSent())
-                .contains("Rules for this item's kind:")
+                .contains("Rules for this item:")
                 .contains("it cannot hold sub-tasks, so never STEPS")
                 .contains("ITEM 고객사 미팅")
                 .contains("NOTHING_TO_CHANGE")
