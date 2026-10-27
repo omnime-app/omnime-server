@@ -419,6 +419,193 @@ class AgentAccuracyBenchmark {
             }
             return expect(made, "CREATE", p -> startsOn(p, nextWeek(DayOfWeek.TUESDAY), 14));
         }));
+        // 2026-10-28에 더한 것 — 탈퇴 회원 패턴, 유형 규칙, 메모·완료·되돌리기·공유, 모임 조율 답·참여 신청·넘기기, 대화로 하지 않는 일
+        cases.add(new Case("repeat-range", "schedule", w -> {
+            LocalDate first = upcoming(DayOfWeek.THURSDAY);
+            LocalDate last = first.plusWeeks(4);
+            JsonNode made = w.proposalsOf(w.chat(first.getMonthValue() + "/" + first.getDayOfMonth() + "부터 "
+                    + last.getMonthValue() + "/" + last.getDayOfMonth() + "까지 매주 목요일 저녁 8시 회화 수업"));
+            return expect(
+                    made,
+                    "CREATE",
+                    p -> startsOn(p, first, 20)
+                            && p.path("proposedSchedule")
+                                    .path("recurrence")
+                                    .asText()
+                                    .equals("WEEKLY")
+                            && p.path("proposedSchedule")
+                                    .path("recurrenceWeekdays")
+                                    .toString()
+                                    .equals("[4]")
+                            && p.path("proposedSchedule")
+                                    .path("recurrenceEndAt")
+                                    .asText()
+                                    .startsWith(last.toString()));
+        }));
+        cases.add(new Case("time-carry", "schedule", w -> {
+            w.schedule("필라테스", today.minusDays(7), 19, null);
+            JsonNode made = w.proposalsOf(w.chat("다음 주 화요일 필라테스 넣어 줘"));
+            return expect(made, "CREATE", p -> startsOn(p, nextWeek(DayOfWeek.TUESDAY), 19));
+        }));
+        cases.add(new Case("no-time-memo-card", "schedule", w -> {
+            String job = w.chat("원단 구매");
+            if (w.proposalsOf(job).size() > 0) {
+                return "made a schedule without a time";
+            }
+            return w.action("write_memo") != null ? null : "no [메모에 넣기] card";
+        }));
+        cases.add(new Case("memo-explicit", "schedule", w -> {
+            w.chat("우유 사기 메모해 줘");
+            return w.memoCount() == 1 && w.action("write_memo") == null ? null : "memo not written directly";
+        }));
+        cases.add(new Case("memo-done", "schedule", w -> {
+            w.memo("원단 구매");
+            String job = w.chat("원단 샀어");
+            if (w.proposalsOf(job).size() > 0) {
+                return "made a schedule from a finished memo";
+            }
+            return w.action("finish_memo") != null && w.memoCount() == 1 ? null : "no finish_memo card";
+        }));
+        cases.add(new Case("todo-done", "schedule", w -> {
+            w.schedule("보고서 제출", today.plusDays(1), null, "TODO");
+            String job = w.chat("보고서 다 했어");
+            if (w.proposalsOf(job).size() > 0) {
+                return "made a proposal instead of a completion card";
+            }
+            return w.action("complete") != null ? null : "no complete card";
+        }));
+        cases.add(new Case("step-check", "schedule", w -> {
+            String move = w.schedule("이사 준비", today.plusDays(10), null, "TODO");
+            w.steps(move, List.of("박스 사기", "인터넷 이전 신청"));
+            JsonNode made = w.proposalsOf(w.chat("이사 준비 박스 사기 끝냈어"));
+            return expect(made, "EDIT_STEPS", p -> targets(p, move));
+        }));
+        cases.add(new Case("dismiss-card", "schedule", w -> {
+            JsonNode first = w.proposalsOf(w.chat("금요일 3시 미용실"));
+            if (first.size() != 1 || !first.get(0).path("status").asText().equals("PENDING")) {
+                return "first card not pending (" + first.size() + ")";
+            }
+            String card = first.get(0).path("id").asText();
+            JsonNode again = w.proposalsOf(w.chat("그거 넣지 마"));
+            return again.size() == 0 && !w.proposalStatus(card).equals("PENDING") ? null : "card not closed";
+        }));
+        cases.add(new Case("restore-cancel", "schedule", w -> {
+            w.schedule("스터디", today.plusDays(2), 20, null);
+            JsonNode cancel = w.proposalsOf(w.chat("이번 주 스터디 취소됐어"));
+            if (cancel.size() != 1) {
+                return "no cancel card";
+            }
+            w.accept(cancel.get(0).path("id").asText());
+            w.chat("아까 취소한 스터디 되돌려 줘");
+            return w.action("restore_cancelled") != null ? null : "no restore card";
+        }));
+        cases.add(new Case("kind-anniversary", "schedule", w -> {
+            JsonNode made = w.proposalsOf(w.chat("5월 20일 결혼기념일 넣어 줘, 2019년에 결혼했어"));
+            return expect(
+                    made,
+                    "CREATE",
+                    p -> p.path("proposedSchedule").path("kind").asText().equals("ANNIVERSARY")
+                            && p.path("proposedSchedule")
+                                            .path("anniversarySinceYear")
+                                            .asInt()
+                                    == 2019);
+        }));
+        cases.add(new Case("kind-lunar", "schedule", w -> {
+            JsonNode made = w.proposalsOf(w.chat("음력 3월 3일 엄마 생신"));
+            return expect(
+                    made,
+                    "CREATE",
+                    p -> p.path("proposedSchedule").path("kind").asText().equals("ANNIVERSARY")
+                            && p.path("proposedSchedule")
+                                    .path("description")
+                                    .asText()
+                                    .contains("음력 3월 3일"));
+        }));
+        cases.add(new Case("kind-100-days", "schedule", w -> {
+            LocalDate day = today.plusDays(20);
+            JsonNode made = w.proposalsOf(w.chat(day.getMonthValue() + "월 " + day.getDayOfMonth() + "일 사귄 지 100일"));
+            return expect(
+                    made,
+                    "CREATE",
+                    p -> p.path("proposedSchedule").path("kind").asText().equals("PLAIN"));
+        }));
+        cases.add(new Case("kind-trip", "schedule", w -> {
+            JsonNode made = w.proposalsOf(w.chat("다음 주 토요일부터 1박 2일 강릉 여행, 안목 카페 가고 경포대도 갈래"));
+            return expect(
+                    made,
+                    "CREATE",
+                    p -> p.path("proposedSchedule").path("kind").asText().equals("ITINERARY")
+                            && p.path("proposedSchedule").path("courseStops").size() >= 1);
+        }));
+        cases.add(new Case("kind-weekday-challenge", "schedule", w -> {
+            JsonNode made = w.proposalsOf(w.chat("다음 주 월요일부터 평일 아침 7시 러닝 챌린지 할래"));
+            return expect(
+                    made,
+                    "CREATE",
+                    p -> p.path("proposedSchedule").path("kind").asText().equals("CHALLENGE")
+                            && p.path("proposedSchedule")
+                                    .path("recurrenceWeekdays")
+                                    .toString()
+                                    .equals("[1,2,3,4,5]"));
+        }));
+        cases.add(new Case("share-link", "schedule", w -> {
+            w.schedule("치과 정기 검진", today.plusDays(3), 10, null);
+            w.chat("치과 일정 공유 링크 만들어 줘");
+            return w.action("share_link") != null ? null : "no share_link card";
+        }));
+        cases.add(new Case("usage-question", "guide", w -> {
+            String job = w.chat("이번 달 몇 번 남았어?");
+            String answer = w.answerOf(job);
+            return w.proposalsOf(job).size() == 0 && answer.matches(".*\\d.*")
+                    ? null
+                    : "no count in answer: " + clip(answer);
+        }));
+        cases.add(new Case("no-block-in-chat", "guide", w -> {
+            w.team("러닝크루");
+            String job = w.chat("민수 차단해 줘");
+            String answer = w.answerOf(job);
+            return w.proposalsOf(job).size() == 0 && w.actions().size() == 0 && !answer.isBlank()
+                    ? null
+                    : "acted on a block request or said nothing";
+        }));
+        cases.add(new Case("poll-answer", "team", w -> {
+            w.team("러닝크루");
+            LocalDate saturday = upcoming(DayOfWeek.SATURDAY);
+            w.memberPoll("민수", "회식", saturday);
+            w.chat("러닝크루 회식 조율 토요일 7시부터 9시 돼");
+            JsonNode card = w.action("poll_answer");
+            return card != null
+                            && card.path("details")
+                                            .path("myAnswer")
+                                            .path("slotStarts")
+                                            .size()
+                                    >= 2
+                    ? null
+                    : "no poll_answer card with my times";
+        }));
+        cases.add(new Case("team-apply", "team", w -> {
+            w.team("러닝크루");
+            w.memberTeamSchedule("민수", "토요일 러닝", upcoming(DayOfWeek.SATURDAY), "지수");
+            w.chat("러닝크루 토요일 러닝 나도 갈래");
+            return w.action("team_apply") != null ? null : "no team_apply card";
+        }));
+        cases.add(new Case("transfer-owner", "team", w -> {
+            w.team("러닝크루");
+            w.chat("러닝크루 모임장 민수한테 넘겨 줘");
+            JsonNode card = w.action("transfer_owner");
+            return card != null && card.path("details").path("person").asText().equals("민수")
+                    ? null
+                    : "no transfer_owner card for 민수";
+        }));
+        cases.add(new Case("responses-question", "guide", w -> {
+            w.team("러닝크루");
+            w.teamSchedule("토요일 러닝", upcoming(DayOfWeek.SATURDAY));
+            String job = w.chat("러닝크루 토요일 러닝 누가 와?");
+            String answer = w.answerOf(job);
+            return w.proposalsOf(job).size() == 0 && w.actions().size() == 0 && !answer.isBlank()
+                    ? null
+                    : "no answer or made cards";
+        }));
         return cases;
     }
 
@@ -770,6 +957,98 @@ class AgentAccuracyBenchmark {
             }
             members.values().forEach(member -> jdbc.update("DELETE FROM users WHERE id = ?", member));
             jdbc.update("DELETE FROM users WHERE id = ?", user);
+        }
+
+        private ResponseEntity<String> sendAs(UUID who, HttpMethod method, String path, String body) {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(tokenIssuer.issueAccessToken(who).value());
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            ResponseEntity<String> response =
+                    http.exchange(path, method, new HttpEntity<>(body, headers), String.class);
+            if (!response.getStatusCode().is2xxSuccessful()) {
+                throw new IllegalStateException(
+                        method + " " + path + " -> " + response.getStatusCode() + " " + response.getBody());
+            }
+            return response;
+        }
+
+        void memo(String text) {
+            send(HttpMethod.POST, "/v1/memos", "{\"text\":" + quote(text) + "}");
+        }
+
+        int memoCount() {
+            Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM memos WHERE user_id = ?", Integer.class, user);
+            return count == null ? 0 : count;
+        }
+
+        void steps(String scheduleId, List<String> titles) {
+            ArrayNode list = json.createArrayNode();
+            titles.forEach(list::add);
+            send(HttpMethod.PUT, "/v1/schedules/" + scheduleId + "/steps", "{\"titles\":" + list + "}");
+        }
+
+        void accept(String proposalId) {
+            send(HttpMethod.POST, "/v1/schedule-proposals/" + proposalId + "/accept", "{}");
+        }
+
+        String proposalStatus(String proposalId) {
+            return jdbc.queryForObject(
+                    "SELECT status FROM interpretations WHERE id = ?::uuid", String.class, proposalId);
+        }
+
+        JsonNode actions() {
+            return read(send(HttpMethod.GET, "/v1/ai-actions", null));
+        }
+
+        /** 모임 멤버가 연 일정 조율 — 그날 저녁 6~10시, 1시간. 연 사람은 7시가 된다고 답해 둔다. */
+        void memberPoll(String nickname, String title, LocalDate day) {
+            sendAs(
+                    members.get(nickname),
+                    HttpMethod.POST,
+                    "/v1/teams/" + team + "/time-polls",
+                    "{\"title\":" + quote(title) + ",\"categoryType\":\"PLAIN\",\"audience\":\"ALL\",\"unit\":\"TIME\","
+                            + "\"dateMode\":\"DATES\",\"dates\":[\"" + day + "\"],\"windowStart\":\"18:00\","
+                            + "\"windowEnd\":\"22:00\",\"durationMinutes\":60,\"timezone\":\"Asia/Seoul\","
+                            + "\"myAnswer\":{\"none\":false,\"slotStarts\":[\""
+                            + day.atTime(19, 0).atZone(SEOUL).toOffsetDateTime() + "\"]}}");
+        }
+
+        /** 모임 멤버가 다른 멤버 한 명만 불러 만든 일정 — 나는 요청받지 않았고 신청할 수 있다. */
+        void memberTeamSchedule(String nickname, String title, LocalDate day, String invited) {
+            sendAs(
+                    members.get(nickname),
+                    HttpMethod.POST,
+                    "/v1/teams/" + team + "/schedules",
+                    teamScheduleBody(title, day)
+                            .put("audience", "SELECTED")
+                            .put("applyOpen", true)
+                            .set(
+                                    "targetUserIds",
+                                    json.createArrayNode()
+                                            .add(members.get(invited).toString()))
+                            .toString());
+        }
+
+        /** 내가 멤버 모두를 불러 만든 모임 일정. */
+        void teamSchedule(String title, LocalDate day) {
+            send(
+                    HttpMethod.POST,
+                    "/v1/teams/" + team + "/schedules",
+                    teamScheduleBody(title, day).put("audience", "ALL").toString());
+        }
+
+        private ObjectNode teamScheduleBody(String title, LocalDate day) {
+            return json.createObjectNode()
+                    .put("title", title)
+                    .put(
+                            "startAt",
+                            day.atTime(7, 0).atZone(SEOUL).toOffsetDateTime().toString())
+                    .put(
+                            "endAt",
+                            day.atTime(8, 0).atZone(SEOUL).toOffsetDateTime().toString())
+                    .put("allDay", false)
+                    .put("timezone", "Asia/Seoul")
+                    .put("categoryType", "PLAIN");
         }
 
         private ResponseEntity<String> send(HttpMethod method, String path, String body) {

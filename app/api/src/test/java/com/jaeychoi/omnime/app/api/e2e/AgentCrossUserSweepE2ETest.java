@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -276,6 +278,147 @@ class AgentCrossUserSweepE2ETest {
                         bobsTeam,
                         alice))
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("함께 있는 사이여도 주인만 하는 일은 도구가 거절하고, 남의 카드는 누를 수 없고, 권한을 잃은 뒤 누른 카드는 실행되지 않는다")
+    void insideTheGateEachToolAndCardStillChecksTheRole() throws Exception {
+        UUID todo = idOf(post("/v1/categories", bob, "{\"name\":\"할일\",\"color\":\"#FF8A00\",\"type\":\"TODO\"}"));
+        UUID shared = idOf(post(
+                "/v1/schedules",
+                bob,
+                "{\"title\":\"밥의 보고서\",\"startAt\":\"2026-11-04T10:00:00+09:00\",\"endAt\":\"2026-11-04T11:00:00+09:00\","
+                        + "\"allDay\":false,\"timezone\":\"Asia/Seoul\",\"categoryId\":\"" + todo + "\"}"));
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'VIEWER', NOW())",
+                shared,
+                alice);
+        bobsTeam = idOf(post("/v1/teams", bob, "{\"name\":\"밥모임\",\"color\":\"#FF8A00\"}"));
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
+                bobsTeam,
+                alice);
+        UUID teamSchedule = idOf(
+                post(
+                        "/v1/teams/" + bobsTeam + "/schedules",
+                        bob,
+                        "{\"title\":\"밥모임 러닝\",\"startAt\":\"2026-11-07T07:00:00+09:00\",\"endAt\":\"2026-11-07T08:00:00+09:00\","
+                                + "\"allDay\":false,\"timezone\":\"Asia/Seoul\",\"categoryType\":\"PLAIN\",\"audience\":\"ALL\"}"));
+        UUID poll = idOf(post(
+                "/v1/teams/" + bobsTeam + "/time-polls",
+                bob,
+                "{\"title\":\"밥모임 회식\",\"categoryType\":\"PLAIN\",\"audience\":\"ALL\",\"unit\":\"TIME\","
+                        + "\"dateMode\":\"DATES\",\"dates\":[\"2026-11-07\"],\"windowStart\":\"18:00\",\"windowEnd\":\"22:00\","
+                        + "\"durationMinutes\":60,\"timezone\":\"Asia/Seoul\","
+                        + "\"myAnswer\":{\"none\":false,\"slotStarts\":[\"2026-11-07T19:00:00+09:00\"]}}"));
+        String bobsName = jdbc.queryForObject("SELECT nickname FROM users WHERE id = ?", String.class, bob);
+
+        UUID conversation =
+                conversationStore.start(alice, AgentChannel.APP, Instant.now()).id();
+        // 앨리스가 볼 수 있는 것이라 관문은 통과한다 — 막는 것은 각 도구의 자리 검사다.
+        String s = leak(conversation, AssistantKinds.SCHEDULE, shared);
+        String ts = leak(conversation, AssistantKinds.SCHEDULE, teamSchedule);
+        String t = leak(conversation, AssistantKinds.TEAM, bobsTeam);
+        String v = leak(conversation, AssistantKinds.POLL, poll);
+        Map<String, Attempt> refused = new LinkedHashMap<>();
+        refused.put(
+                "NOT_SCHEDULE_OWNER",
+                new Attempt(AssistantAgents.SCHEDULE, "list_sharing", "{\"schedule\":\"" + s + "\"}"));
+        refused.put(
+                "NOT_SCHEDULE_OWNER ",
+                new Attempt(AssistantAgents.SCHEDULE, "propose_share_link", "{\"schedule\":\"" + s + "\"}"));
+        refused.put(
+                "NOT_SCHEDULE_OWNER  ",
+                new Attempt(
+                        AssistantAgents.SCHEDULE,
+                        "propose_share_role",
+                        "{\"schedule\":\"" + s + "\",\"name\":\"" + bobsName + "\",\"role\":\"EDIT\"}"));
+        refused.put(
+                "NOT_SCHEDULE_OWNER   ",
+                new Attempt(AssistantAgents.SCHEDULE, "propose_share_stop", "{\"schedule\":\"" + s + "\"}"));
+        refused.put(
+                "CANNOT_CHECK",
+                new Attempt(AssistantAgents.SCHEDULE, "propose_complete", "{\"schedule\":\"" + s + "\"}"));
+        refused.put(
+                "NOT_POLL_OWNER",
+                new Attempt(
+                        AssistantAgents.TEAM, "propose_poll_action", "{\"poll\":\"" + v + "\",\"action\":\"CANCEL\"}"));
+        refused.put(
+                "NOT_GROUP_OWNER",
+                new Attempt(
+                        AssistantAgents.TEAM,
+                        "propose_transfer_owner",
+                        "{\"team\":\"" + t + "\",\"name\":\"" + bobsName + "\"}"));
+        refused.put(
+                "NOT_GROUP_OWNER ",
+                new Attempt(
+                        AssistantAgents.TEAM,
+                        "propose_remove_member",
+                        "{\"team\":\"" + t + "\",\"name\":\"" + bobsName + "\"}"));
+        refused.put(
+                "NOT_GROUP_OWNER  ",
+                new Attempt(AssistantAgents.TEAM, "propose_delete_team", "{\"team\":\"" + t + "\"}"));
+        refused.put(
+                "ONLY_THE_SCHEDULE_CREATOR_SEES_RESPONSES",
+                new Attempt(AssistantAgents.TEAM, "get_team_responses", "{\"schedule\":\"" + ts + "\"}"));
+        refused.put(
+                "ONLY_THE_SCHEDULE_CREATOR_DECIDES",
+                new Attempt(
+                        AssistantAgents.TEAM,
+                        "propose_application_decision",
+                        "{\"schedule\":\"" + ts + "\",\"name\":\"" + bobsName + "\",\"decision\":\"ACCEPT\"}"));
+        List<String> wrong = new ArrayList<>();
+        refused.forEach((reason, attempt) -> {
+            try {
+                ToolResult result = call(conversation, attempt.agent(), attempt.tool(), attempt.arguments());
+                if (result.outcome() != ToolCallOutcome.OK || !result.content().contains(reason.strip())) {
+                    wrong.add(attempt.tool() + " -> " + result.outcome() + " " + result.content());
+                }
+            } catch (Exception broken) {
+                wrong.add(attempt.tool() + " threw " + broken);
+            }
+        });
+        assertThat(wrong).as("주인만 하는 일은 도구가 거절한다").isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM ai_pending_actions WHERE user_id = ?", Integer.class, alice))
+                .isZero();
+
+        // 앨리스의 카드는 밥이 누르거나 그만둘 수 없다.
+        assertThat(call(conversation, AssistantAgents.SCHEDULE, "propose_memo", "{\"text\":\"앨리스 메모\"}")
+                        .outcome())
+                .isEqualTo(ToolCallOutcome.OK);
+        UUID memoCard = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'write_memo'", UUID.class, alice);
+        assertThat(post("/v1/ai-actions/" + memoCard + "/confirm", bob, "").getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(post("/v1/ai-actions/" + memoCard + "/decline", bob, "").getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(jdbc.queryForObject("SELECT status FROM ai_pending_actions WHERE id = ?", String.class, memoCard))
+                .isEqualTo("PENDING");
+
+        // 카드를 남긴 뒤 자리를 잃으면 눌러도 실행되지 않는다 — 누를 때 누른 사람으로 다시 본다.
+        UUID alicesTeam = idOf(post("/v1/teams", alice, "{\"name\":\"앨리스모임\",\"color\":\"#FF8A00\"}"));
+        try {
+            String at = leak(conversation, AssistantKinds.TEAM, alicesTeam);
+            assertThat(call(conversation, AssistantAgents.TEAM, "propose_delete_team", "{\"team\":\"" + at + "\"}")
+                            .outcome())
+                    .isEqualTo(ToolCallOutcome.OK);
+            UUID deleteCard = jdbc.queryForObject(
+                    "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'delete_team'", UUID.class, alice);
+            jdbc.update("UPDATE team_members SET role = 'MEMBER' WHERE team_id = ? AND user_id = ?", alicesTeam, alice);
+            jdbc.update(
+                    "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'OWNER', now(), 1)",
+                    alicesTeam,
+                    bob);
+            ResponseEntity<String> late = post("/v1/ai-actions/" + deleteCard + "/confirm", alice, "");
+            assertThat(late.getStatusCode().is2xxSuccessful())
+                    .as(late.getBody())
+                    .isFalse();
+            assertThat(jdbc.queryForObject("SELECT status FROM teams WHERE id = ?", String.class, alicesTeam))
+                    .isEqualTo("ACTIVE");
+        } finally {
+            jdbc.update("DELETE FROM teams WHERE id = ?", alicesTeam);
+        }
     }
 
     private record Attempt(AgentDefinition agent, String tool, String arguments) {}

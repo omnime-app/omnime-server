@@ -30,10 +30,13 @@ import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
  *   <li>결과를 내보내기 전에 하나하나 다시 묻는다 — 볼 수 없는 것은 빼고, 볼 수 있는 것은 참조로 바꾼다
  * </ol>
  *
- * <p>걸리면 실행을 멈추지 않고 모델에게 짧은 오류를 돌려준다. 다만 도구가 결과에 id를 그대로 담았으면 도구의 잘못이라
- * 실행을 멈춘다 — 조용히 넘기면 그 id가 모델에게 간다.
+ * <p>걸리면 실행을 멈추지 않고 모델에게 짧은 오류를 돌려준다. 결과 글에 id 모양이 있으면 {@value #MASKED}로 가려 보낸다 —
+ * 도구가 id를 잘못 담았어도 모델에게 가지 않고, 사람이 쓴 글(일정 제목·메모·닉네임)에 id 모양이 있어도 실행이 멈추지 않는다
+ * (2026-10-28 교차 검증: 멈추면 남이 지은 모임 일정 제목 하나로 내 대화가 막혔다).
  */
 public final class ToolGate {
+    static final String MASKED = "(id)";
+
     private static final Pattern UUID_LIKE =
             Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
@@ -190,9 +193,26 @@ public final class ToolGate {
     }
 
     private JsonNode safeValue(String toolName, Object value) {
-        JsonNode node = json.valueToTree(value);
-        if (containsUuid(node)) {
-            throw new IllegalStateException("tool " + toolName + " put a raw id into its result");
+        return masked(json.valueToTree(value));
+    }
+
+    /** 글 속 id 모양을 가린다. 모양을 보존하려고 새 노드를 만든다(도구가 넘긴 값을 고치지 않는다). */
+    private JsonNode masked(JsonNode node) {
+        if (node.isTextual()) {
+            String text = node.asText();
+            return UUID_LIKE.matcher(text).find()
+                    ? json.getNodeFactory().textNode(UUID_LIKE.matcher(text).replaceAll(MASKED))
+                    : node;
+        }
+        if (node.isArray()) {
+            ArrayNode copy = json.createArrayNode();
+            node.forEach(child -> copy.add(masked(child)));
+            return copy;
+        }
+        if (node.isObject()) {
+            ObjectNode copy = json.createObjectNode();
+            node.properties().forEach(field -> copy.set(field.getKey(), masked(field.getValue())));
+            return copy;
         }
         return node;
     }

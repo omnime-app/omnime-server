@@ -103,16 +103,27 @@ class ToolGateTest {
     }
 
     @Test
-    void stopsWhenAToolLeaksARawIdIntoItsResult() {
+    void masksARawIdInAResultInsteadOfSendingIt() {
         AgentTool leaky = NotesWorld.tool(
                 new ToolSpec("leaky", "leaks", List.of(), "…"),
-                (input, context) -> ToolOutput.note("owner", world.bob.toString()));
+                (input, context) -> ToolOutput.note("owner", "회의 " + world.bob + " 메모"));
         ToolGate gate = world.gateWith(leaky);
 
-        assertThatThrownBy(() ->
-                        gate.call(NotesWorld.agent("leaky"), world.contextOf(world.alice), world.call("leaky", "{}")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("raw id");
+        ToolResult result =
+                gate.call(NotesWorld.agent("leaky"), world.contextOf(world.alice), world.call("leaky", "{}"));
+
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(result.content()).doesNotContain(world.bob.toString()).contains("회의 (id) 메모");
+    }
+
+    @Test
+    void aTitleThatLooksLikeAnIdDoesNotStopTheTurn() {
+        world.add(world.alice, "회의 123e4567-e89b-12d3-a456-426614174000");
+
+        ToolResult result = world.gate().call(agent, world.contextOf(world.alice), world.call("list_notes", "{}"));
+
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(result.content()).contains("회의 (id)").doesNotContain("123e4567");
     }
 
     @Test
