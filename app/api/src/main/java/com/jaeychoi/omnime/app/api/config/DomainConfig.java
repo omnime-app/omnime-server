@@ -356,7 +356,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.split.RoomRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudgets;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageLedger;
-import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.AssistantTurns;
 import com.jaeychoi.omnime.domain.interpretation.job.AvailableTeams;
@@ -1227,24 +1226,12 @@ public class DomainConfig {
         return new ListInterpretationHistory(jobs, proposals);
     }
 
-    /**
-     * 지금의 AI 대화가 시작하는 때. 오늘 0시(사용자 시간대)부터이고, 자정을 넘겨 이어진 대화는 앞의 턴과의 간격이 설정값 안인
-     * 동안 앞으로 늘린다. 해석과 같은 시간대 빈을 받는다.
-     */
-    @Bean
-    ConversationWindow conversationWindow(
-            InterpretationJobRepository jobs,
-            UserTimezoneResolver interpretationTimezones,
-            @Value("${ai.conversation.continuation-gap}") Duration continuationGap) {
-        return new ConversationWindow(jobs, interpretationTimezones, Clock.systemUTC(), continuationGap);
-    }
-
     @Bean
     ListAiConversation listAiConversation(
             InterpretationJobRepository jobs,
             ListRequestProposals listRequestProposals,
             InterpretationQuota interpretationQuota,
-            ConversationWindow conversationWindow,
+            UserTimezoneResolver interpretationTimezones,
             CalendarViewRepository calendarViews,
             CalendarViewLookup calendarViewLookup,
             ScheduleProposalRepository proposals) {
@@ -1252,7 +1239,8 @@ public class DomainConfig {
                 jobs,
                 listRequestProposals,
                 interpretationQuota,
-                conversationWindow,
+                interpretationTimezones,
+                Clock.systemUTC(),
                 new ListRequestViews(calendarViews, calendarViewLookup),
                 proposals);
     }

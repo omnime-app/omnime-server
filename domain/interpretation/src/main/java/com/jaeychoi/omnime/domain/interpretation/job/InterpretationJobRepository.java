@@ -204,30 +204,20 @@ public interface InterpretationJobRepository {
             int limit);
 
     /**
-     * AI 대화 한 페이지 — 이 사람이 {@code since} 이후에 만든 대화 턴({@link InterpretationJob#inConversation}). 새것부터.
+     * AI 대화 한 페이지 — 이 사람이 {@code since} 이후에 만든 대화 턴({@link InterpretationJob#shownInConversation}). 새것부터.
      *
-     * <p>어댑터는 이 판정을 SQL로 한다 — 턴을 가르는 조건이 {@link InterpretationJob#inConversation}과 같아야 한다.
+     * <p>어댑터는 이 판정을 SQL로 한다 — 턴을 가르는 조건이 {@link InterpretationJob#shownInConversation}과 같아야 한다.
      *
      * <p>{@code afterId}가 {@code null}이면 첫 페이지다. 정렬과 커서가 id인 이유는 {@link #findHistoryPage}와 같다.
      */
     List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit);
 
     /**
-     * 대화의 앞 턴 — 이 사람이 {@code since} 이후, {@code beforeId}보다 먼저 만든 대화 턴({@link InterpretationJob#inConversation}) 중
-     * <b>끝난 것</b>({@link InterpretationJobStatus#terminal}). 새것부터 {@code limit}개. 대화 요청을 읽을 때 앞 턴(EARLIER)을 그리는
-     * 데 쓴다 — 붙잡혔거나 기다리거나 도는 턴은 모델이 볼 답이 없다.
-     *
-     * <p>턴을 가르는 조건은 {@link #findConversationPage}와 같고, 먼저인지는 id(UUIDv7)로 본다 — 페이지 커서와 같다.
+     * 모임 방 턴 한 페이지 — 이 모임들에 붙은 연동 방에서 온 요청 중 <b>모임 제안을 낸 것</b>(첫 제안 id가 찬 것), {@code since} 이후,
+     * 새것부터. 연동한 사람이 {@code hiddenOwners}(보는 사람과 차단 사이)이면 뺀다. 다시 보내기는 들지 않는다(2026-10-28 Q1).
      */
-    List<InterpretationJob> findFinishedConversationTurns(UUID userId, Instant since, UUID beforeId, int limit);
-
-    /**
-     * 이 사람이 {@code since} 이후에 만든 대화 턴({@link InterpretationJob#inConversation})의 <b>만든 때</b>, 오래된 것부터. 대화가
-     * 어디서 시작하는지 정할 때 쓴다({@code ConversationWindow}). 잡과 말은 읽지 않는다 — 하루 남짓의 시각 몇십 개다.
-     *
-     * <p>턴을 가르는 조건은 {@link #findConversationPage}와 같다.
-     */
-    List<Instant> findConversationTimes(UUID userId, Instant since);
+    List<InterpretationJob> findTeamRoomPage(
+            Collection<UUID> teamIds, Collection<UUID> hiddenOwners, Instant since, UUID afterId, int limit);
 
     /**
      * 그 해석들 중 하나를 결과로 가리키는 잡. 확정된 일정이 어느 메시지에서 나왔는지 되짚을 때 쓴다.

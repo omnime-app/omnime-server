@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -39,7 +38,6 @@ import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
-import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.InMemoryInterpretationJobs;
@@ -506,7 +504,8 @@ class AiConversationControllerTest {
                 jobs,
                 new ListRequestProposals(jobs, proposals),
                 quota,
-                new ConversationWindow(jobs, anyone -> SEOUL, CLOCK, Duration.ofHours(1)),
+                anyone -> SEOUL,
+                CLOCK,
                 new ListRequestViews(views, calendarLookup()),
                 proposals);
         RequestProposalResponses proposalResponses = new RequestProposalResponses(
@@ -532,7 +531,8 @@ class AiConversationControllerTest {
                 new ListViewMatches(jobs, views, calendarLookup(), anyone -> SEOUL, CLOCK),
                 answers,
                 new com.jaeychoi.omnime.domain.assistant.action.PendingActions(
-                        actionStore, java.util.List.of(), CLOCK, java.time.Duration.ofHours(24)));
+                        actionStore, java.util.List.of(), CLOCK, java.time.Duration.ofHours(24)),
+                ConversationRooms.NONE);
         return MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()

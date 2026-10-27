@@ -780,18 +780,17 @@ class InterpretationResultPushNotifierTest {
         }
 
         @Override
+        public List<InterpretationJob> findTeamRoomPage(
+                java.util.Collection<UUID> teamIds,
+                java.util.Collection<UUID> hiddenOwners,
+                Instant since,
+                UUID afterId,
+                int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
-            throw unexpected();
-        }
-
-        @Override
-        public List<Instant> findConversationTimes(UUID userId, Instant since) {
-            throw unexpected();
-        }
-
-        @Override
-        public List<InterpretationJob> findFinishedConversationTurns(
-                UUID userId, Instant since, UUID beforeId, int limit) {
             throw unexpected();
         }
 
