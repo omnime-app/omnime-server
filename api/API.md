@@ -5158,7 +5158,7 @@ AI가 확인을 기다리는 일
 인증: 필요 (Bearer)
 
 AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차례. 모임 만들기·고치기, 초대 링크, 가입 받기·거절,
-멤버 내보내기, 모임 지우기처럼 되돌리기 어렵거나 남에게 닿는 일은 AI가 바로 하지 않고 이 카드를 남긴다.
+멤버 내보내기, 모임 지우기, 일정 조율처럼 되돌리기 어렵거나 남에게 닿는 일은 AI가 바로 하지 않고 이 카드를 남긴다.
 남긴 지 24시간이 지난 카드는 빠진다. 대화 턴의 `actions`에도 같은 카드가 상태를 가리지 않고 실린다.
 
 응답 200 (조회 성공):
@@ -5172,7 +5172,7 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
     "kind": "string",
     "requestId": "string(uuid)",
     "result": "JsonNode",
-    "status": "PENDING | RUNNING | DONE | DECLINED | FAILED",
+    "status": "PENDING | RUNNING | DONE | DECLINED",
     "summary": "string"
   }
 ]
@@ -5183,11 +5183,22 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 인증: 필요 (Bearer)
 
 누른 사람의 권한으로 **그때 다시 검사하고** 실행한다 — 앱의 같은 화면(모임 만들기, 가입 신청 받기 등)과 같은
-규칙과 오류 코드다(예: 모임장이 아니면 403 `TEAM_OWNER_ONLY`, 앞으로 일정이 있으면 409). 규칙에 걸리면 카드는
-`FAILED`로 닫히고 다시 누를 수 없다. 두 기기에서 함께 눌러도 한 번만 실행된다.
+규칙과 오류 코드다(예: 모임장이 아니면 403 `TEAM_OWNER_ONLY`, 앞으로 일정이 있으면 409, 금칙어면 422
+`CONTENT_NOT_ALLOWED`). 규칙에 걸리면 아무것도 바뀌지 않고 카드는 다시 기다림(`PENDING`)이다 — 고쳐 다시
+누르거나 거절한다. 두 기기에서 함께 눌러도 한 번만 실행된다.
+
+본문은 카드에서 사람이 채운 값이다. 채울 것이 없는 카드는 본문 없이 부른다.
+- `time_poll`: `{"myAnswer": {"none": false, "slotStarts": [...], "days": [...]}}` — 일정 조율 만들기의 `myAnswer`와
+  같은 모양. 카드의 `details.myAnswer`가 비어 있으면(말에 내 시간이 없었다) 칠해서 보내야 한다(없으면 400
+  `TIME_POLL_CREATOR_ANSWER_REQUIRED`). 보내면 카드의 값보다 앞선다
 
 파라미터:
 - `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+"JsonNode"
+```
 
 응답 200 (실행했다. `result`에 돌려준 것):
 ```json
@@ -5199,7 +5210,7 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
   "kind": "string",
   "requestId": "string(uuid)",
   "result": "JsonNode",
-  "status": "PENDING | RUNNING | DONE | DECLINED | FAILED",
+  "status": "PENDING | RUNNING | DONE | DECLINED",
   "summary": "string"
 }
 ```
@@ -5213,11 +5224,11 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
   "kind": "string",
   "requestId": "string(uuid)",
   "result": "JsonNode",
-  "status": "PENDING | RUNNING | DONE | DECLINED | FAILED",
+  "status": "PENDING | RUNNING | DONE | DECLINED",
   "summary": "string"
 }
 ```
-응답 409 (이미 확인·거절한 카드 (code AI_ACTION_DECIDED) · 그 밖은 그 일의 오류 코드):
+응답 409 (이미 확인·거절했거나 실행 중인 카드 (code AI_ACTION_DECIDED) · 그 밖은 그 일의 오류 코드):
 ```json
 {
   "createdAt": "string(date-time)",
@@ -5227,7 +5238,7 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
   "kind": "string",
   "requestId": "string(uuid)",
   "result": "JsonNode",
-  "status": "PENDING | RUNNING | DONE | DECLINED | FAILED",
+  "status": "PENDING | RUNNING | DONE | DECLINED",
   "summary": "string"
 }
 ```

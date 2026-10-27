@@ -68,11 +68,16 @@ ai:
       models: ${AI_GUIDE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:1500}
       reasoning-effort: ${AI_GUIDE_REASONING_EFFORT:low}
+    # 앞문이 보기 질문으로 고른 안내 — 안내와 같은 모델이다(지시문도 같다).
+    guide_read_only:
+      models: ${AI_GUIDE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:1500}
+      reasoning-effort: ${AI_GUIDE_REASONING_EFFORT:low}
     schedule:
       models: ${AI_SCHEDULE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_SCHEDULE_MAX_OUTPUT_TOKENS:1500}
       reasoning-effort: ${AI_SCHEDULE_REASONING_EFFORT:low}
-    # 모임·분석 에이전트는 아직 따로 재지 않았다 — 일정 에이전트와 같은 값으로 두고, 모든 에이전트를 만든 뒤 한 번에 잰다(10-27 사용자).
+    # 모임·분석·메신저 에이전트는 아직 따로 재지 않았다 — 일정 에이전트와 같은 값으로 두고, 모든 에이전트를 만든 뒤 한 번에 잰다(10-27 사용자).
     team:
       models: ${AI_TEAM_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_TEAM_MAX_OUTPUT_TOKENS:1500}
@@ -81,6 +86,10 @@ ai:
       models: ${AI_ANALYZE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:1500}
       reasoning-effort: ${AI_ANALYZE_REASONING_EFFORT:low}
+    messenger:
+      models: ${AI_MESSENGER_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_MESSENGER_MAX_OUTPUT_TOKENS:1500}
+      reasoning-effort: ${AI_MESSENGER_REASONING_EFFORT:low}
   # 에이전트 요청을 입력을 저장하지 않는 끝점으로만 보낸다(OpenRouter provider.data_collection: deny, 설계 Q8). 실측에서 위 두 모델 모두
   # 이 조건으로 돌았다.
   data-collection-denied: ${AI_DATA_COLLECTION_DENIED:true}

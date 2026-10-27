@@ -75,6 +75,18 @@ public final class AssistantAgents {
             new AgentLimits(5, 4, 8, 4000),
             true);
 
+    /**
+     * 메신저 묶음 — 사람이 없다. 남이 쓴 글이라 지시가 숨어 있을 수 있다: 말 답이 없고(버린다), 남에게 닿는 도구도, 모임·관리 도구도
+     * 없다. 연동은 모두 모임에 붙어 있어(2026-10-05) 해석 길의 모임 연동처럼 새 일정만 그 모임의 제안으로 올린다 — 바꾸기·취소 도구가 없다
+     * (연동한 사람의 개인 일정을 고치게 되어서). 할 수 있는 최대는 연동한 사람이 처리할 모임 제안을 만드는 것이다.
+     */
+    public static final AgentDefinition MESSENGER = new AgentDefinition(
+            "messenger",
+            "agent-messenger",
+            Set.of("list_schedules", "list_holidays", "propose_create"),
+            new AgentLimits(4, 4, 6, 4000),
+            false);
+
     public static final AgentDefinition GUIDE = new AgentDefinition(
             "guide",
             "agent-guide",

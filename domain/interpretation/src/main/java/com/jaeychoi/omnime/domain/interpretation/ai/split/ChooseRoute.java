@@ -94,7 +94,7 @@ public class ChooseRoute {
     }
 
     /** 방 묶음이 일정 얘기가 아니라고 확신하는가. 부르지 못하면 아니다(AI 가르기로 간다). */
-    boolean roomIsSmallTalk(PromptCatalog prompts, String bundle, AiCaller caller) {
+    public boolean roomIsSmallTalk(PromptCatalog prompts, String bundle, AiCaller caller) {
         try {
             String version = prompts.version("route-relevant");
             Decision decision = decisions.decide(new DecisionRequest(

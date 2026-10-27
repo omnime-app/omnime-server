@@ -597,6 +597,24 @@ public class ScheduleInterpretationService {
             String promptVersion,
             String model,
             AskedTeams asked) {
+        return proposeForAgent(
+                userId, source, connectionId, originalMessage, planned, promptVersion, model, asked, null);
+    }
+
+    /**
+     * 모임 연동 방의 묶음에서 에이전트가 낸 일. {@code team}이 있으면 해석 길의 모임 연동과 같다 — 새 일정만 그 모임의 함께 보는 제안이
+     * 되고, 바꾸기·취소는 올리지 않는다. {@code team}은 부르는 쪽이 작업 행의 방에서 만든 것이다.
+     */
+    public List<ScheduleProposal> proposeForAgent(
+            UUID userId,
+            InterpretationSource source,
+            UUID connectionId,
+            String originalMessage,
+            AgentPlannedEvent planned,
+            String promptVersion,
+            String model,
+            AskedTeams asked,
+            TeamRoute team) {
         InterpretedSchedule event;
         try {
             event = objectMapper.treeToValue(planned.event(), InterpretedSchedule.class);
@@ -636,7 +654,7 @@ public class ScheduleInterpretationService {
                                 originalMessage,
                                 null,
                                 EarlierConversation.none(),
-                                null,
+                                team,
                                 asked,
                                 membersOf(userId, asked)),
                         reading,

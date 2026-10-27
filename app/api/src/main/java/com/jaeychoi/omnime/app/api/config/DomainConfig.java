@@ -39,6 +39,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ListSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamMembersTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.LoggedToolCalls;
+import com.jaeychoi.omnime.app.api.config.assistant.MessengerRooms;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposalDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCancelTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeChangeTool;
@@ -1196,6 +1197,8 @@ public class DomainConfig {
             AvailableTeams availableTeams,
             AnswerTurn answerTurn,
             AgentAnalysis agentAnalysis,
+            ChooseRoute chooseRoute,
+            PromptRegistry promptRegistry,
             ScheduleProposalRepository scheduleProposalRepository,
             UserTimezoneResolver interpretationTimezones,
             JobAnswers jobAnswers) {
@@ -1219,7 +1222,13 @@ public class DomainConfig {
                 recommendProposalCategories,
                 availableTeams,
                 new AgentInterpretationTurns(
-                        answerTurn, scheduleProposalRepository, interpretationTimezones, agentAnalysis),
+                        answerTurn,
+                        scheduleProposalRepository,
+                        interpretationTimezones,
+                        agentAnalysis,
+                        chooseRoute,
+                        promptRegistry,
+                        new RoomBundleContextLookup(claimRoomBundles)),
                 jobAnswers);
     }
 
@@ -4532,8 +4541,14 @@ public class DomainConfig {
 
     @Bean
     ProposalDesk agentProposalDesk(
-            ScheduleInterpretationService scheduleInterpretationService, UserTimezoneResolver interpretationTimezones) {
-        return new ProposalDesk(scheduleInterpretationService, interpretationTimezones);
+            ScheduleInterpretationService scheduleInterpretationService,
+            UserTimezoneResolver interpretationTimezones,
+            InterpretationJobRepository interpretationJobRepository,
+            IntegrationRoomRepository integrationRooms) {
+        return new ProposalDesk(
+                scheduleInterpretationService,
+                interpretationTimezones,
+                new MessengerRooms(interpretationJobRepository, new IntegrationRoomNames(integrationRooms)));
     }
 
     // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가
@@ -4628,7 +4643,8 @@ public class DomainConfig {
                 AssistantAgents.GUIDE_READ_ONLY,
                 AssistantAgents.SCHEDULE,
                 AssistantAgents.TEAM,
-                AssistantAgents.ANALYZE);
+                AssistantAgents.ANALYZE,
+                AssistantAgents.MESSENGER);
     }
 
     @Bean
@@ -4709,9 +4725,10 @@ public class DomainConfig {
             AiUsageLedger aiUsageLedger,
             RegistryAgentPrompts agentPrompts,
             ToolGate agentToolGate,
-            InterpretationEventPublisher interpretationEventPublisher) {
+            InterpretationEventPublisher interpretationEventPublisher,
+            AgentCatalog agentCatalog) {
         return new AgentRunner(
-                new RecordingAgentModel(agentModel, aiUsageLedger, agentPrompts, Clock.systemUTC()),
+                new RecordingAgentModel(agentModel, aiUsageLedger, agentPrompts, agentCatalog, Clock.systemUTC()),
                 agentToolGate,
                 agentPrompts,
                 (context, label) -> context.requestId()

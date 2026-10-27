@@ -161,6 +161,13 @@ prompts:
     schema: 1
     text: agent/analyze.txt
     values: [today, zone]
+  # 메신저 에이전트(2026-10-27). 앞의 거르기(임베딩 관문·방 묶음·Jev "일정 얘기인가")를 지난 묶음만 온다. 단톡 규칙은 room/router.txt의 것을
+  # 에이전트 말로 옮겼다 — 고치면 둘을 함께 본다.
+  agent-messenger:
+    version: agent-messenger-2026-10-27
+    schema: 1
+    text: agent/messenger.txt
+    values: [today, zone]
   agent-team:
     version: agent-team-2026-10-27d
     schema: 1

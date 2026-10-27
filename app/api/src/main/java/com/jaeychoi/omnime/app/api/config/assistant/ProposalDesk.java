@@ -32,6 +32,8 @@ import lombok.RequiredArgsConstructor;
  * 제안 도구들이 함께 쓰는 창구. 모델이 준 값을 해석 결과의 모양으로 옮겨 {@link ScheduleInterpretationService#proposeForAgent}에
  * 넘긴다 — 중복·확인 사유·신뢰도 하한·자동 반영은 거기 규칙 그대로다. 캘린더를 직접 고치지 않는다.
  *
+ * <p>메신저의 모임 방에서 온 실행이면 해석 길의 모임 연동과 같다({@link MessengerRooms}) — 새 일정만 그 모임의 제안이 된다.
+ *
  * <p>시각은 그 사람의 시간대로 받은 "날짜T시각"을 서버가 오프셋 시각으로 바꾼다. 신뢰도는 0~100의 정수로 받는다.
  */
 @RequiredArgsConstructor
@@ -39,6 +41,7 @@ public final class ProposalDesk {
 
     private final ScheduleInterpretationService interpretation;
     private final UserTimezoneResolver timezones;
+    private final MessengerRooms rooms;
 
     ZoneId zoneOf(ToolContext context) {
         return timezones.timezoneOf(context.principal().userId());
@@ -83,7 +86,8 @@ public final class ProposalDesk {
                     planned,
                     "agent:" + context.agentKey(),
                     "agent",
-                    asked);
+                    asked,
+                    rooms.teamRouteOf(context).orElse(null));
         } catch (NoScheduleFoundException nothing) {
             return ToolOutput.note("not_proposed", nothing.reason().name());
         }
