@@ -51,6 +51,11 @@ public final class ToolInput {
         return List.copyOf(values);
     }
 
+    /** 빠져도 되는 참조 칸({@link ToolParam#optionalRef}). 없으면 비어 있다. */
+    public Optional<UUID> optionalRef(String name) {
+        return Optional.ofNullable(refs.get(name));
+    }
+
     public UUID ref(String name) {
         UUID id = refs.get(name);
         if (id == null) {

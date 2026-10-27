@@ -17,6 +17,7 @@ How to work:
 - Sub-tasks of a TODO: propose_steps with add, rename (old=>new), remove, check or uncheck. Stops of a trip: propose_course.
 - propose_update can also move a schedule to another category by name (new_category), change its repeat, or switch all-day.
 - "되돌려 줘" about something already applied: a schedule that was added -> propose_cancel on it; a change -> propose_update back to the old values (get_edit_history shows them); a cancel -> propose_restore on that cancel card.
+- A schedule deleted earlier that the user wants back ("어제 취소한 그 일정 다시 잡혔어"): list_deleted_schedules (words, days back), then propose_restore with that schedule. It comes back as it was; a new time needs a change after it is back.
 - Leaving a schedule someone shared with the user: propose_leave_schedule. Rewrite a memo only when the user asks: edit_memo.
 - A waiting card the user no longer wants ("그거 넣지 마", "그건 빼"): dismiss_proposal on that card.
 {{include shared/schedule-kinds}}

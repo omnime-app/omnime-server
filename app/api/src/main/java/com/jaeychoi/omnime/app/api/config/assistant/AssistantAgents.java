@@ -24,6 +24,7 @@ public final class AssistantAgents {
             Set.of(
                     "list_schedules",
                     "search_schedules",
+                    "list_deleted_schedules",
                     "get_schedule",
                     "find_free_time",
                     "list_holidays",

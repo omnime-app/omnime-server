@@ -39,6 +39,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.GetTeamResponsesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetUsageTool;
 import com.jaeychoi.omnime.app.api.config.assistant.JevTurnRouter;
+import com.jaeychoi.omnime.app.api.config.assistant.ListDeletedSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHeldRequestsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListJoinRequestsTool;
@@ -448,6 +449,8 @@ import com.jaeychoi.omnime.domain.schedule.course.DeleteCourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
+import com.jaeychoi.omnime.domain.schedule.deletion.ListDeletedSchedules;
+import com.jaeychoi.omnime.domain.schedule.deletion.RestoreSchedule;
 import com.jaeychoi.omnime.domain.schedule.history.ListScheduleEditHistory;
 import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.history.ScheduleEditHistory;
@@ -4497,9 +4500,26 @@ public class DomainConfig {
             ObjectProvider<PendingActions> pendingActions,
             ScheduleProposalRepository scheduleProposalRepository,
             UndoScheduleProposal undoScheduleProposal,
+            DeletedSchedules deletedSchedules,
+            RestoreSchedule restoreSchedule,
             ObjectMapper objectMapper) {
         return new ProposeRestoreTool(
-                pendingActions::getObject, scheduleProposalRepository, undoScheduleProposal, objectMapper);
+                pendingActions::getObject,
+                scheduleProposalRepository,
+                undoScheduleProposal,
+                deletedSchedules,
+                restoreSchedule,
+                objectMapper);
+    }
+
+    @Bean
+    RestoreSchedule restoreSchedule(DeletedSchedules deletedSchedules) {
+        return new RestoreSchedule(deletedSchedules);
+    }
+
+    @Bean
+    ListDeletedSchedules listDeletedSchedules(DeletedSchedules deletedSchedules) {
+        return new ListDeletedSchedules(deletedSchedules, Clock.systemUTC());
     }
 
     @Bean
@@ -4645,11 +4665,14 @@ public class DomainConfig {
             ListTeamSchedules listTeamSchedules,
             ViewTeamScheduleResponses viewTeamScheduleResponses,
             DismissTeamSchedule dismissTeamSchedule,
+            DeletedSchedules deletedSchedules,
+            ListDeletedSchedules listDeletedSchedules,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
+                new ListDeletedSchedulesTool(listDeletedSchedules, interpretationTimezones),
                 new GetScheduleTool(viewSchedule, interpretationTimezones, scheduleMembers, listScheduleSteps),
                 new FindFreeTimeTool(listScheduleOccurrences, interpretationTimezones),
                 new ListHolidaysTool(listHolidays, interpretationTimezones),
@@ -4712,7 +4735,8 @@ public class DomainConfig {
                         pendingActionStore,
                         getMemo,
                         interpretationJobRepository,
-                        agentPollDesk),
+                        agentPollDesk,
+                        deletedSchedules),
                 new LoggedToolCalls(),
                 objectMapper);
     }

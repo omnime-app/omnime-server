@@ -38,4 +38,5 @@ AI 요청은 에이전트가 맡는다(2026-10-27). 에이전트는 도구(기�
 취소를 반영하면(수동 수락·자동 반영 모두) 실제로 지운 일정(바꿔 고른 것이면 그것)의 기록과 기한(`undo-window`, 7일)을 제안에
 남긴다 — 일정째면 id만(지우기가 지움 표시라 행이 남는다), 이번 회차만이면 그 회차의 예외가 어땠는지(봉인). `POST
 /v1/schedule-proposals/{id}/undo`가 지움 표시를 지워 **같은 id로** 되살리고(회차는 그 모습으로 돌려놓고) 제안을 `REVERTED`로
-옮긴다. 옛 앱은 `REVERTED`를 대기로 읽으므로 응답의 `status`는 `REJECTED`로 내보내고 `revertedAt`을 싣는다.
+옮긴다. 옛 앱은 `REVERTED`를 대기로 읽으므로 응답의 `status`는 `REJECTED`로 내보내고 `revertedAt`을 싣는다. Omni는 이 카드나
+지운 일정(`list_deleted_schedules`)으로 `propose_restore`를 낸다.

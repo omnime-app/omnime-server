@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.memo.GetMemo;
 import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
@@ -23,7 +24,8 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
  *
  * <ul>
  *   <li>일정: 앱의 일정 상세와 같은 {@link ViewSchedule#view}(주인·멤버·모임 보기·차단·삭제 대기). 지금 해석 길에 없던 차단
- *       거르기(G2)가 여기서 걸린다
+ *       거르기(G2)가 여기서 걸린다. 지운 일정은 여기서 보이지 않는다
+ *   <li>지운 일정: 내가 되살릴 수 있게 지운 내 일정({@link DeletedSchedules#find})
  *   <li>모임: 멤버이고, 삭제 대기가 아니거나 내가 모임장
  *   <li>초대: 그 모임 일정이 지금 보이는 것
  *   <li>제안: 내 제안
@@ -44,11 +46,15 @@ public final class AssistantVisibility {
             PendingActionStore actions,
             GetMemo memos,
             InterpretationJobRepository jobs,
-            PollDesk polls) {
+            PollDesk polls,
+            DeletedSchedules deletedSchedules) {
         EntityVisibility schedule = (principal, kind, id) -> scheduleVisible(viewSchedule, principal, id);
         return EntityVisibility.byKind(Map.<EntityKind, EntityVisibility>of(
                 AssistantKinds.SCHEDULE,
                 schedule,
+                AssistantKinds.DELETED_SCHEDULE,
+                (principal, kind, id) ->
+                        deletedSchedules.find(principal.userId(), id).isPresent(),
                 AssistantKinds.INVITE,
                 schedule,
                 AssistantKinds.TEAM,
