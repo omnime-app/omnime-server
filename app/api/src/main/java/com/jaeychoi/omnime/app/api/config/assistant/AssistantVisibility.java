@@ -8,6 +8,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.memo.GetMemo;
 import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
@@ -27,6 +28,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
  *   <li>초대: 그 모임 일정이 지금 보이는 것
  *   <li>제안: 내 제안
  *   <li>확인 카드: 내 카드
+ *   <li>보관함: 내 요청
  *   <li>메모: 내 메모(앱의 메모 보기와 같은 {@link GetMemo})
  * </ul>
  */
@@ -39,7 +41,8 @@ public final class AssistantVisibility {
             TeamDirectory teams,
             ScheduleProposalRepository proposals,
             PendingActionStore actions,
-            GetMemo memos) {
+            GetMemo memos,
+            InterpretationJobRepository jobs) {
         EntityVisibility schedule = (principal, kind, id) -> scheduleVisible(viewSchedule, principal, id);
         return EntityVisibility.byKind(Map.<EntityKind, EntityVisibility>of(
                 AssistantKinds.SCHEDULE,
@@ -54,7 +57,10 @@ public final class AssistantVisibility {
                 AssistantKinds.ACTION,
                 (principal, kind, id) -> actions.find(principal.userId(), id).isPresent(),
                 AssistantKinds.MEMO,
-                (principal, kind, id) -> memoVisible(memos, principal, id)));
+                (principal, kind, id) -> memoVisible(memos, principal, id),
+                AssistantKinds.HELD,
+                (principal, kind, id) ->
+                        jobs.findByIdAndUserId(id, principal.userId()).isPresent()));
     }
 
     private static boolean scheduleVisible(ViewSchedule viewSchedule, AgentPrincipal principal, UUID scheduleId) {

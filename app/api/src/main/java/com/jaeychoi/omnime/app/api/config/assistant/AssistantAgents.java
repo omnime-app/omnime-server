@@ -40,7 +40,15 @@ public final class AssistantAgents {
                     "propose_share_link",
                     "propose_share_role",
                     "propose_share_remove",
-                    "propose_share_stop"),
+                    "propose_share_stop",
+                    "propose_course",
+                    "propose_complete",
+                    "propose_restore",
+                    "propose_leave_schedule",
+                    "edit_memo",
+                    "get_edit_history",
+                    "get_usage",
+                    "list_held_requests"),
             new AgentLimits(5, 4, 8, 4000),
             true);
 
@@ -111,6 +119,9 @@ public final class AssistantAgents {
                     "list_team_members",
                     "list_open_invites",
                     "list_memos",
+                    "get_edit_history",
+                    "get_usage",
+                    "list_held_requests",
                     "ask_schedule",
                     "ask_team"),
             new AgentLimits(6, 4, 10, 4000),
@@ -132,7 +143,10 @@ public final class AssistantAgents {
                     "list_teams",
                     "list_team_members",
                     "list_open_invites",
-                    "list_memos"),
+                    "list_memos",
+                    "get_edit_history",
+                    "get_usage",
+                    "list_held_requests"),
             new AgentLimits(6, 4, 10, 4000),
             true);
 

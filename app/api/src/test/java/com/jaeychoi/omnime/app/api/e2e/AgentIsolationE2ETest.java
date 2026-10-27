@@ -830,6 +830,153 @@ class AgentIsolationE2ETest {
         assertThat(model.everythingSent()).doesNotContain(url);
     }
 
+    @Test
+    @DisplayName("\"보고서 다 했어\"는 할 일 완료 카드 — 누르면 그날이 체크되고, 하위 작업 고치기는 이름으로 가리킨다")
+    void finishingATodoIsACardAndSubTasksAreEditedByName() throws Exception {
+        UUID todo = createCategory(alice, "E2E할일", "TODO");
+        String report = createSchedule(alice, "E2E 보고서", todo);
+        HttpHeaders headers = bearer(alice);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        assertThat(http.exchange(
+                                "/v1/schedules/" + report + "/steps",
+                                HttpMethod.PUT,
+                                new HttpEntity<>("{\"titles\":[\"초안\",\"검토\",\"표\"]}", headers),
+                                String.class)
+                        .getStatusCode()
+                        .is2xxSuccessful())
+                .isTrue();
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"보고서 다 했어\"}")))
+                .then(request -> calls(call("search_schedules", "{\"query\":\"보고서\",\"period\":\"all\"}")))
+                .then(request -> calls(
+                        call(
+                                "propose_complete",
+                                "{\"schedule\":\"" + firstRefIn(request) + "\",\"date\":\"2026-11-04\"}"),
+                        call(
+                                "propose_steps",
+                                "{\"schedule\":\"s1\",\"rename\":[\"초안=>초안 쓰기\"],\"remove\":[\"표\"],"
+                                        + "\"check\":[\"검토\"],\"confidence\":90}")))
+                .then(request -> AgentModelReply.answer("완료 카드와 하위 작업 제안"))
+                .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
+        String job = submit(alice, "보고서 다 했어");
+        runInterpretationJob.run(UUID.fromString(job));
+
+        UUID card = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'complete'", UUID.class, alice);
+        assertThat(completions(report)).isZero();
+        ResponseEntity<String> checked = post("/v1/ai-actions/" + card + "/confirm", alice, "");
+        assertThat(checked.getStatusCode()).as(checked.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(completions(report)).isEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT type FROM interpretations WHERE user_id = ?", String.class, alice))
+                .containsExactly("EDIT_STEPS");
+    }
+
+    @Test
+    @DisplayName("반영된 취소는 \"되돌려 줘\"에 되살리기 카드로 — 누르면 일정이 돌아온다. 반영되지 않은 카드는 되살리기가 없다")
+    void anAppliedCancelIsRestoredOnACard() throws Exception {
+        createSchedule(alice, "E2E 치과");
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"치과 취소\"}")))
+                .then(request -> calls(call("search_schedules", "{\"query\":\"치과\",\"period\":\"all\"}")))
+                .then(request -> calls(
+                        call("propose_cancel", "{\"schedule\":\"" + firstRefIn(request) + "\",\"confidence\":90}")))
+                .then(request -> calls(call("propose_restore", "{\"proposal\":\"p1\"}")))
+                .then(request -> AgentModelReply.answer("취소 카드"))
+                .then(request -> AgentModelReply.answer("치과 취소를 아래 카드에서 확인해 주세요."));
+        String first = submit(alice, "치과 취소해 줘");
+        runInterpretationJob.run(UUID.fromString(first));
+        assertThat(model.everythingSent()).contains("NOT_AN_APPLIED_CANCEL");
+        UUID cancel = jdbc.queryForObject(
+                "SELECT interpretation_id FROM interpretation_jobs WHERE id = ?", UUID.class, UUID.fromString(first));
+        ResponseEntity<String> accepted = post("/v1/schedule-proposals/" + cancel + "/accept", alice, "{}");
+        assertThat(accepted.getStatusCode().is2xxSuccessful())
+                .as(accepted.getBody())
+                .isTrue();
+        assertThat(scheduleCount(alice)).isZero();
+
+        model.reset();
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"p1 되돌려\"}")))
+                .then(request -> calls(call("propose_restore", "{\"proposal\":\"p1\"}")))
+                .then(request -> AgentModelReply.answer("되살리기 카드"))
+                .then(request -> AgentModelReply.answer("아래 카드에서 되살릴 수 있어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "아까 그거 되돌려 줘")));
+
+        UUID card = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'restore_cancelled'",
+                UUID.class,
+                alice);
+        ResponseEntity<String> restored = post("/v1/ai-actions/" + card + "/confirm", alice, "");
+        assertThat(restored.getStatusCode()).as(restored.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(scheduleCount(alice)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("공유받은 일정 나가기는 카드로, 내 일정은 나가기가 없다 — 수정 기록·남은 횟수는 바로 답한다")
+    void leavingASharedScheduleAndReadingHistoryAndUsage() throws Exception {
+        String bobs = createSchedule(bob, "E2E 밥의 스터디");
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?::uuid, ?, 'VIEWER', NOW())",
+                bobs,
+                alice);
+        createSchedule(alice, "E2E 내 스터디");
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"스터디 나가기\"}")))
+                .then(request -> calls(call("search_schedules", "{\"query\":\"스터디\",\"period\":\"all\"}")))
+                .then(request -> calls(
+                        call("propose_leave_schedule", "{\"schedule\":\"s1\"}"),
+                        call("propose_leave_schedule", "{\"schedule\":\"s2\"}"),
+                        call("get_edit_history", "{\"schedule\":\"s1\"}"),
+                        call("get_usage", "{}")))
+                .then(request -> AgentModelReply.answer("나가기 카드"))
+                .then(request -> AgentModelReply.answer("아래 카드에서 나갈 수 있어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "스터디에서 나갈래")));
+
+        assertThat(model.everythingSent()).contains("OWN_SCHEDULE_USE_CANCEL").contains("\"limit\"");
+        UUID card = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'leave_schedule'", UUID.class, alice);
+        ResponseEntity<String> left = post("/v1/ai-actions/" + card + "/confirm", alice, "");
+        assertThat(left.getStatusCode()).as(left.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_members WHERE schedule_id = ?::uuid AND user_id = ?",
+                        Integer.class,
+                        bobs,
+                        alice))
+                .isZero();
+    }
+
+    private UUID createCategory(UUID owner, String name, String type) {
+        ResponseEntity<String> created = post(
+                "/v1/categories", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\",\"type\":\"" + type + "\"}");
+        assertThat(created.getStatusCode().is2xxSuccessful())
+                .as(created.getBody())
+                .isTrue();
+        Matcher matcher = ID.matcher(created.getBody());
+        assertThat(matcher.find()).isTrue();
+        return UUID.fromString(matcher.group(1));
+    }
+
+    private String createSchedule(UUID owner, String title, UUID category) {
+        ResponseEntity<String> created = post(
+                "/v1/schedules",
+                owner,
+                "{\"title\":\"" + title + "\",\"startAt\":\"2026-11-04T10:00:00+09:00\","
+                        + "\"endAt\":\"2026-11-04T11:00:00+09:00\",\"allDay\":false,\"timezone\":\"Asia/Seoul\","
+                        + "\"categoryId\":\"" + category + "\"}");
+        assertThat(created.getStatusCode().is2xxSuccessful())
+                .as(created.getBody())
+                .isTrue();
+        Matcher matcher = ID.matcher(created.getBody());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    private int completions(String schedule) {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM schedule_completions WHERE schedule_id = ?::uuid", Integer.class, schedule);
+    }
+
+    /** 제목은 잠겨 있어 사람의 일정 수로 센다. */
+    private int scheduleCount(UUID owner) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM schedules WHERE user_id = ?", Integer.class, owner);
+    }
+
     private JsonNode proposedTitled(JsonNode cards, String title) {
         for (JsonNode card : cards) {
             if (title.equals(card.path("proposedSchedule").path("title").asText())) {

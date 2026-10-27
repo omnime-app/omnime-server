@@ -72,22 +72,8 @@ public final class ProposeCreateTool implements AgentTool {
             schedule.put("allDay", true);
         }
         input.text("repeat").ifPresent(repeat -> schedule.put("recurrence", repeat));
-        List<String> weekdays = input.texts("repeat_weekdays");
-        if (!weekdays.isEmpty()) {
-            var days = schedule.putArray("recurrenceWeekdays");
-            for (String day : weekdays) {
-                try {
-                    days.add(Integer.parseInt(day.strip()));
-                } catch (NumberFormatException wrong) {
-                    throw ToolRejectedException.invalidInput("repeat_weekdays must be numbers 1-7");
-                }
-            }
-        }
-        // 끝나는 날은 그날 끝까지(그 사람의 시간대) — 그날의 회차가 든다.
-        ProposalDesk.dayOf(input.text("repeat_until"), "repeat_until")
-                .ifPresent(day -> schedule.put(
-                        "recurrenceEndAt",
-                        day.atTime(23, 59).atZone(zone).toOffsetDateTime().toString()));
+        ProposalDesk.putWeekdays(input.texts("repeat_weekdays"), schedule);
+        ProposalDesk.putRepeatUntil(input.text("repeat_until"), zone, schedule);
         input.integer("since_year").ifPresent(year -> schedule.put("anniversarySinceYear", year));
         courseStops(input.texts("stops"), schedule);
         List<String> steps = input.texts("steps");

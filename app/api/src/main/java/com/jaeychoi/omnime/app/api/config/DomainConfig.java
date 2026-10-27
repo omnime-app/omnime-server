@@ -30,9 +30,13 @@ import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissProposalTool;
+import com.jaeychoi.omnime.app.api.config.assistant.EditMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.GetEditHistoryTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
+import com.jaeychoi.omnime.app.api.config.assistant.GetUsageTool;
 import com.jaeychoi.omnime.app.api.config.assistant.JevTurnRouter;
+import com.jaeychoi.omnime.app.api.config.assistant.ListHeldRequestsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListJoinRequestsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListMemosTool;
@@ -46,15 +50,19 @@ import com.jaeychoi.omnime.app.api.config.assistant.MessengerRooms;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposalDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCancelTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeChangeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCompleteTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeDeleteTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeEditTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeInviteAnswerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeJoinDecisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeLeaveScheduleTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeMemoDoneTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareLinkTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRemoveTool;
@@ -4575,6 +4583,47 @@ public class DomainConfig {
         return new ProposeShareStopTool(agentShareDesk, stopSharing, objectMapper);
     }
 
+    // 일정 카드 — 완료 체크·지운 일정 되살리기·공유받은 일정 나가기. 앱의 같은 버튼과 같은 유스케이스를 누른 사람으로 부른다.
+
+    @Bean
+    ProposeCompleteTool proposeCompleteTool(
+            ObjectProvider<PendingActions> pendingActions,
+            ViewSchedule viewSchedule,
+            ScheduleMembers scheduleMembers,
+            EditSharedSchedule editSharedSchedule,
+            CheckOccurrence checkOccurrence,
+            UserTimezoneResolver interpretationTimezones,
+            ObjectMapper objectMapper) {
+        return new ProposeCompleteTool(
+                pendingActions::getObject,
+                viewSchedule,
+                scheduleMembers,
+                editSharedSchedule,
+                checkOccurrence,
+                interpretationTimezones,
+                objectMapper);
+    }
+
+    @Bean
+    ProposeRestoreTool proposeRestoreTool(
+            ObjectProvider<PendingActions> pendingActions,
+            ScheduleProposalRepository scheduleProposalRepository,
+            UndoScheduleProposal undoScheduleProposal,
+            ObjectMapper objectMapper) {
+        return new ProposeRestoreTool(
+                pendingActions::getObject, scheduleProposalRepository, undoScheduleProposal, objectMapper);
+    }
+
+    @Bean
+    ProposeLeaveScheduleTool proposeLeaveScheduleTool(
+            ObjectProvider<PendingActions> pendingActions,
+            ViewSchedule viewSchedule,
+            DeleteOrLeaveSchedule deleteOrLeaveSchedule,
+            ObjectMapper objectMapper) {
+        return new ProposeLeaveScheduleTool(
+                pendingActions::getObject, viewSchedule, deleteOrLeaveSchedule, objectMapper);
+    }
+
     @Bean
     AgentCatalog agentCatalog() {
         return AgentCatalog.of(
@@ -4616,6 +4665,11 @@ public class DomainConfig {
             WriteMemo writeMemo,
             GetMemo getMemo,
             ShareDesk agentShareDesk,
+            EditMemo editMemo,
+            InterpretationQuota interpretationQuota,
+            HeldInterpretations heldInterpretations,
+            ListScheduleEditHistory listScheduleEditHistory,
+            BlockedPeople blockedPeople,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         List<AgentTool> tools = new ArrayList<>(List.of(
@@ -4638,6 +4692,12 @@ public class DomainConfig {
                 new ListMemosTool(listMemos, interpretationTimezones),
                 new WriteMemoTool(writeMemo),
                 new ListSharingTool(agentShareDesk),
+                new ProposeCourseTool(agentProposalDesk, objectMapper),
+                new EditMemoTool(editMemo),
+                new GetUsageTool(interpretationQuota, interpretationTimezones),
+                new GetEditHistoryTool(
+                        listScheduleEditHistory, scheduleMembers, blockedPeople, interpretationTimezones),
+                new ListHeldRequestsTool(heldInterpretations, interpretationTimezones),
                 new AskAgentTool(
                         AssistantAgents.TEAM,
                         "Hand group work (a new group schedule, an answer to a group invite) to the group agent. "
@@ -4666,7 +4726,12 @@ public class DomainConfig {
                 tools,
                 conversationRefs,
                 AssistantVisibility.of(
-                        viewSchedule, teamDirectory, scheduleProposalRepository, pendingActionStore, getMemo),
+                        viewSchedule,
+                        teamDirectory,
+                        scheduleProposalRepository,
+                        pendingActionStore,
+                        getMemo,
+                        interpretationJobRepository),
                 new LoggedToolCalls(),
                 objectMapper);
     }

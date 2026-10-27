@@ -19,7 +19,8 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 고르고 난 일정을 바꾸자는 제안. 대상은 앞에서 받은 참조로만 가리킨다. 정해 둔 대상이라 언제나 사람이 확인한다.
+ * 고르고 난 일정을 바꾸자는 제안. 대상은 앞에서 받은 참조로만 가리킨다. 반영은 자동화 설정을 따르고, 새 이름·새 종류는 언제나 묻는다
+ * (2026-10-28). 종류는 이름으로 받아 서버가 사용자의 종류에 맞춘다 — 못 맞추면 카드가 "‘이름’ 종류를 찾지 못했어요"라고 알린다.
  *
  * <p>반복 일정은 {@code occurrence_date}로 그 회차 하나를, {@code whole_series}로 전부를 가리킨다.
  */
@@ -39,6 +40,11 @@ public final class ProposeChangeTool implements AgentTool {
                     ToolParam.optionalText("new_date", "move to this day, keeping the time (YYYY-MM-DD)"),
                     ToolParam.optionalText("new_time", "move to this time on the same day (HH:mm)"),
                     ToolParam.optionalText("new_location", "new place"),
+                    ToolParam.optionalText("new_category", "move to the user's category with this name"),
+                    ToolParam.optionalText("all_day", "true to make it all-day, false to give it a time"),
+                    ToolParam.optionalText("repeat", "new repeat: NONE, DAILY, WEEKLY, MONTHLY, or YEARLY"),
+                    ToolParam.texts("repeat_weekdays", "WEEKLY only: days as numbers 1=Mon .. 7=Sun"),
+                    ToolParam.optionalText("repeat_until", "new last day of the repeat, 2026-12-24"),
                     ToolParam.integer("confidence", "0-100")),
             "변경 제안 만드는 중");
 
@@ -67,6 +73,11 @@ public final class ProposeChangeTool implements AgentTool {
         input.text("new_time")
                 .ifPresent(time -> changes.put("timeOfDay", timeOf(time).toString()));
         input.text("new_location").ifPresent(location -> changes.put("location", location));
+        input.text("new_category").ifPresent(category -> changes.put("category", category));
+        input.text("all_day").ifPresent(allDay -> changes.put("allDay", Boolean.parseBoolean(allDay.strip())));
+        input.text("repeat").ifPresent(repeat -> changes.put("recurrence", repeat));
+        ProposalDesk.putWeekdays(input.texts("repeat_weekdays"), changes);
+        ProposalDesk.putRepeatUntil(input.text("repeat_until"), zone, changes);
         if (changes.isEmpty()) {
             throw ToolRejectedException.invalidInput("say at least one thing to change");
         }
