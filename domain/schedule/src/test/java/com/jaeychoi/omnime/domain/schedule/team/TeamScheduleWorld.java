@@ -98,7 +98,8 @@ final class TeamScheduleWorld {
         members.teamRecords = records;
         records.memberships =
                 (scheduleId, userId) -> members.find(scheduleId, userId).isPresent();
-        records.scheduleDeleter = id -> schedules.deleteById(id, ScheduleDeletion.by(LEADER, ScheduleDeletedVia.TEAM));
+        records.scheduleDeleter =
+                id -> schedules.deleteById(id, ScheduleDeletion.by(null, ScheduleDeletedVia.TEAM_DELETED));
         members.clock = clock;
         teams.join(team, CREATOR, TeamMemberRole.MEMBER);
         teams.join(team, AMY, TeamMemberRole.MEMBER);

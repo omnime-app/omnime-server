@@ -39,6 +39,8 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolCallOutcome;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolResult;
+import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
+import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 
 /**
@@ -78,6 +80,12 @@ class ScheduleSoftDeleteE2ETest {
 
     @Autowired
     private ConversationStore conversationStore;
+
+    @Autowired
+    private AdvanceTeamLifecycle teamLifecycle;
+
+    @Autowired
+    private DeletedSchedules deletedSchedules;
 
     private final ObjectMapper json = new ObjectMapper();
     private UUID alice;
@@ -222,6 +230,81 @@ class ScheduleSoftDeleteE2ETest {
         assertThat(call(alice, conversation, AssistantAgents.SCHEDULE, "list_deleted_schedules", "{}")
                         .content())
                 .doesNotContain(MARK);
+    }
+
+    /**
+     * 모임을 완전히 지워도 모임 일정은 지움 표시로 남는다 — 모임 칸이 비어 개인 일정처럼 보일 수 있는 행이라 주인·멤버·Omni 어디에도
+     * 없고, 되살리는 길도 없다(지운 일정 목록·되살리기 카드). 그 전에 앱에서 지운 일정도 모임 id를 남기고 되살아나지 않는다.
+     */
+    @Test
+    @DisplayName("모임을 완전히 지우면 모임 일정은 지움 표시로 남고 어디에도 보이지 않으며 되살아나지 않는다")
+    void aPurgedTeamsSchedulesStayAsDeletedRowsThatNeverComeBack() throws Exception {
+        team = idOf(post("/v1/teams", alice, "{\"name\":\"없앨모임\",\"color\":\"#FF8A00\"}"));
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation)"
+                        + " VALUES (?, ?, 'MEMBER', now(), 1)",
+                team,
+                bob);
+        UUID past = teamSchedule(MARK + " 지난 모임", "2026-10-01T07:00:00+09:00");
+        UUID removedEarlier = teamSchedule(MARK + " 먼저 지운 모임", "2026-10-02T07:00:00+09:00");
+        String window = "from=2026-09-29T15:00:00Z&to=2026-10-03T15:00:00Z";
+        assertThat(ok(get("/v1/teams/" + team + "/schedules?scope=PAST", bob))).contains(MARK + " 지난 모임");
+        assertThat(get("/v1/schedules/" + past, bob).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(delete("/v1/schedules/" + removedEarlier, alice).getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+
+        assertThat(delete("/v1/teams/" + team, alice).getStatusCode()).isEqualTo(HttpStatus.OK);
+        jdbc.update("UPDATE teams SET purge_at = now() - INTERVAL '1 minute' WHERE id = ?", team);
+        teamLifecycle.purgeDue(1000);
+
+        assertThat(count("SELECT COUNT(*) FROM teams WHERE id = ?", team)).isZero();
+        assertThat(jdbc.queryForList(
+                        "SELECT deleted_via FROM schedules WHERE id IN (?, ?) AND team_id IS NULL AND deleted_team_id = ?"
+                                + " ORDER BY start_at",
+                        String.class,
+                        past,
+                        removedEarlier,
+                        team))
+                .as("행은 남고 모임은 deleted_team_id로 잇는다")
+                .containsExactly("TEAM_DELETED", "APP");
+        for (UUID viewer : new UUID[] {alice, bob}) {
+            assertThat(ok(get("/v1/schedules/range?" + window, viewer))).doesNotContain(MARK);
+            assertThat(ok(get("/v1/schedules/occurrences?" + window, viewer))).doesNotContain(MARK);
+            assertThat(ok(get("/v1/schedules/search?q=" + MARK + "&period=ALL", viewer)))
+                    .doesNotContain(MARK);
+            assertThat(get("/v1/schedules/" + past, viewer).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        }
+        UUID conversation =
+                conversationStore.start(alice, AgentChannel.APP, Instant.now()).id();
+        assertThat(agentReads(alice, conversation, null)).doesNotContain(MARK);
+        assertThat(call(alice, conversation, AssistantAgents.SCHEDULE, "list_deleted_schedules", "{}")
+                        .content())
+                .as("지운 일정 목록에도 없다")
+                .doesNotContain(MARK);
+        for (UUID gone : new UUID[] {past, removedEarlier}) {
+            String ref = conversationRefs.register(conversation, alice, AssistantKinds.DELETED_SCHEDULE, gone);
+            assertThat(call(
+                                    alice,
+                                    conversation,
+                                    AssistantAgents.SCHEDULE,
+                                    "propose_restore",
+                                    "{\"schedule\":\"" + ref + "\"}")
+                            .outcome())
+                    .isEqualTo(ToolCallOutcome.NOT_FOUND);
+            assertThat(deletedSchedules.restore(alice, gone))
+                    .as("제안 되돌리기가 쓰는 되살리기도 받지 않는다")
+                    .isFalse();
+        }
+        team = null;
+    }
+
+    private UUID teamSchedule(String title, String startAt) {
+        return idOf(post(
+                "/v1/teams/" + team + "/schedules",
+                alice,
+                "{\"title\":\"" + title + "\",\"startAt\":\"" + startAt + "\","
+                        + "\"endAt\":\"" + startAt.replace("07:00", "08:00") + "\",\"allDay\":false,"
+                        + "\"timezone\":\"Asia/Seoul\",\"categoryType\":\"PLAIN\",\"audience\":\"ALL\"}"));
     }
 
     /** 앨리스가 앱에서 보는 곳 전부를 한 글로. 일정 id만 싣는 곳(공유 목록)은 id가 실리면 표식을 둔다. */

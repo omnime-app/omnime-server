@@ -28,7 +28,7 @@ public interface CancelledSchedules {
 
     /**
      * 기록대로 되돌리고 그 일정 id를 돌려준다 — 언제나 원래 id다. 일정째 지운 것은 지움 표시를 지우고, 회차 기록은 그 계열의 회차
-     * 예외를 기록대로 돌려놓는다. 되살릴 일정이 없으면(탈퇴·모임 삭제로 진짜로 지워졌다) 실패다.
+     * 예외를 기록대로 돌려놓는다. 되살릴 일정이 없으면(탈퇴로 진짜로 지워졌거나, 모임이 완전히 지워져 되살릴 수 없다) 실패다.
      */
     UUID restore(UUID userId, CancelledSchedule cancelled);
 }

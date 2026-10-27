@@ -158,13 +158,12 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
     }
 
     /**
-     * 모임을 완전히 지울 때(삭제 대기가 끝남) 그 모임의 일정을 <b>진짜로</b> 지운다 — 지운 일정까지. 모임 행을 지우면 어차피
-     * {@code schedules.team_id}의 CASCADE가 지운다. 모임 없이 되살릴 모임 일정은 없다(삭제 대기 동안의 숨김이 그 모임의 되돌리기다).
+     * 모임을 완전히 지울 때(삭제 대기가 끝남) 그 모임의 일정을 지움 표시로 남긴다({@link ScheduleDeletionSql#purgeTeam}). 모임 행보다
+     * 먼저, 같은 트랜잭션에서 부른다. 되살리지 않는다 — 모임 없이 돌아올 모임 일정은 없다(삭제 대기 동안의 숨김이 그 모임의 되돌리기다).
      */
     @Override
     public int deleteTeam(UUID teamId) {
-        return jdbc.update(
-                "DELETE FROM schedules WHERE team_id = :teamId", new MapSqlParameterSource("teamId", teamId));
+        return new ScheduleDeletionSql(jdbc).purgeTeam(teamId);
     }
 
     @Override

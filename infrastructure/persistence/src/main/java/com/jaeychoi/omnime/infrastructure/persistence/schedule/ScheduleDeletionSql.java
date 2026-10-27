@@ -35,8 +35,11 @@ final class ScheduleDeletionSql {
     /** 한 문장에 싣는 id 수. Postgres의 바인드 변수 상한(32,767)에 한참 못 미치게 끊는다. */
     private static final int CHUNK = 1000;
 
-    /** 되살릴 수 있게 지운 것. {@link ScheduleDeletedVia#restorable}과 같다. */
-    static final String RESTORABLE = "deleted_via IN ('APP', 'PROPOSAL')";
+    /**
+     * 되살릴 수 있게 지운 것. {@link ScheduleDeletedVia#restorable}과 같고, 그 뒤 모임이 완전히 지워진 행({@code deleted_team_id})은 뺀다 —
+     * {@code team_id}가 비어 개인 일정으로 되살아난다.
+     */
+    static final String RESTORABLE = "(deleted_via IN ('APP', 'PROPOSAL') AND deleted_team_id IS NULL)";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -95,7 +98,7 @@ final class ScheduleDeletionSql {
                 UPDATE schedules
                    SET deleted_at = NULL, deleted_by = NULL, deleted_via = NULL,
                        version = version + 1, updated_at = NOW()
-                 WHERE user_id = :ownerId AND deleted_at IS NOT NULL AND deleted_via = 'SYNC'
+                 WHERE user_id = :ownerId AND deleted_at IS NOT NULL AND deleted_via = 'SYNC' AND deleted_team_id IS NULL
                    AND id IN (SELECT l.schedule_id FROM calendar_event_links l
                                 JOIN calendar_connections c ON c.id = l.connection_id
                                WHERE c.user_id = :ownerId AND c.provider_key = :provider AND c.reader = 'DEVICE'
@@ -122,7 +125,7 @@ final class ScheduleDeletionSql {
                          WHERE id = (SELECT id FROM schedules
                                       WHERE user_id = :ownerId AND source = 'IMPORTED' AND source_platform = :platform
                                         AND source_external_message_id = :externalId
-                                        AND deleted_at IS NOT NULL AND deleted_via = 'SYNC'
+                                        AND deleted_at IS NOT NULL AND deleted_via = 'SYNC' AND deleted_team_id IS NULL
                                       ORDER BY deleted_at DESC, id DESC LIMIT 1)
                         RETURNING id
                         """,
@@ -132,6 +135,35 @@ final class ScheduleDeletionSql {
                         UUID.class)
                 .stream()
                 .findFirst();
+    }
+
+    /**
+     * 모임을 완전히 지우기 직전 — 그 모임의 살아 있는 일정을 지움 표시({@code TEAM_DELETED}, 서버가 지움)로 바꾸고 이음을 푼 뒤, 이미
+     * 지운 일정까지 모두 {@code deleted_team_id}에 모임을 옮겨 적는다. 이어서 모임 행을 지우면 {@code team_id}가 비워진다(ON DELETE
+     * SET NULL) — 일정 행과 딸린 것은 남고, 분석은 {@code deleted_team_id}로 모임을 잇는다.
+     *
+     * @return 새로 지운 수
+     */
+    int purgeTeam(UUID teamId) {
+        MapSqlParameterSource params = new MapSqlParameterSource("teamId", teamId);
+        List<UUID> marked = jdbc.queryForList(
+                """
+                UPDATE schedules
+                   SET deleted_at = NOW(), deleted_via = 'TEAM_DELETED', version = version + 1, updated_at = NOW()
+                 WHERE team_id = :teamId AND deleted_at IS NULL
+                RETURNING id
+                """,
+                params,
+                UUID.class);
+        if (!marked.isEmpty()) {
+            jdbc.update(
+                    "DELETE FROM calendar_event_links WHERE schedule_id IN (:ids)",
+                    new MapSqlParameterSource("ids", marked));
+        }
+        jdbc.update(
+                "UPDATE schedules SET deleted_team_id = team_id WHERE team_id = :teamId AND deleted_at IS NOT NULL",
+                params);
+        return marked.size();
     }
 
     /**

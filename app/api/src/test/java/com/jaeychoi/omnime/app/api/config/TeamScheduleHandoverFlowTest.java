@@ -171,7 +171,8 @@ class TeamScheduleHandoverFlowTest {
         members.clock = clock;
         records.memberships =
                 (scheduleId, userId) -> members.find(scheduleId, userId).isPresent();
-        records.scheduleDeleter = id -> schedules.deleteById(id, ScheduleDeletion.by(null, ScheduleDeletedVia.TEAM));
+        records.scheduleDeleter =
+                id -> schedules.deleteById(id, ScheduleDeletion.by(null, ScheduleDeletedVia.TEAM_DELETED));
         members.nicknames.put(minji.id(), "민지");
         members.nicknames.put(hyunwoo.id(), "현우");
         members.nicknames.put(seoyeon.id(), "서연");

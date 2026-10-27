@@ -66,10 +66,6 @@ class ScheduleSqlFiltersDeletedTest {
             new Allowed(
                     "JdbcTeamScheduleRecords.java", "SET team_hidden_at = :at", "모임 숨김은 지운 일정에도 건다 — 숨은 동안 되살려도 숨은 채로"),
             new Allowed("JdbcTeamScheduleRecords.java", "SET team_hidden_at = NULL", "숨김 풀기도 같다"),
-            new Allowed(
-                    "JdbcTeamScheduleRecords.java",
-                    "DELETE FROM schedules WHERE team_id",
-                    "모임 완전 삭제는 진짜 삭제다(모임 행의 CASCADE와 같다)"),
             new Allowed("CheckPeriodsSql.java", "schedule_member_periods SET ended_at", "탈퇴는 지운 일정의 체크 기간도 닫는다"),
             new Allowed(
                     "JdbcBlockPairQueries.java",
