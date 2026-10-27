@@ -3,7 +3,8 @@ ai:
   openrouter:
     base-url: https://openrouter.ai/api/v1
     api-key: ${OPENROUTER_API_KEY:}
-    model: ${OPENROUTER_MODEL:openai/gpt-4.1-mini}
+    # 모델 목록이 없는 에이전트가 쓰는 값. 지금은 모든 에이전트에 목록이 있어 닿지 않는다(gpt-4.1-mini는 2027-01-14 은퇴라 바꿈).
+    model: ${OPENROUTER_MODEL:openai/gpt-6-luna}
     max-output-tokens: ${OPENROUTER_MAX_OUTPUT_TOKENS:512}
     image-detail: ${OPENROUTER_IMAGE_DETAIL:low}
     # 주·보조가 차례로 다 기다려도 잡 실행 제한(worker.running-timeout 60s) 안에 끝나게 잡는다.
