@@ -7,15 +7,12 @@ import java.util.Optional;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
-
 @ConfigurationProperties(prefix = "ai")
 public record AiProperties(
         String primary,
         Provider openrouter,
         Provider openai,
         Embedding embedding,
-        Map<String, Task> tasks,
         Decisions decisions,
         /** 에이전트마다 쓸 모델 목록과 답 최대 길이(열쇠는 에이전트 이름). 없는 에이전트는 {@code openrouter.model} 하나다. */
         Map<String, Task> agents,
@@ -47,7 +44,6 @@ public record AiProperties(
     }
 
     public AiProperties {
-        tasks = tasks == null ? Map.of() : Map.copyOf(tasks);
         agents = agents == null ? Map.of() : Map.copyOf(agents);
         dataCollectionDenied = dataCollectionDenied == null || dataCollectionDenied;
         decisions = decisions == null ? new Decisions(null, null, null) : decisions;
@@ -102,23 +98,6 @@ public record AiProperties(
                         || agent.reasoningEffort().isBlank()
                 ? Optional.empty()
                 : Optional.of(agent.reasoningEffort().strip());
-    }
-
-    /**
-     * 이 지시문의 답 최대 길이. 지시문마다 답의 크기가 다르다 — 가르기는 조각 몇 개(200), 추가는 여정 코스까지 셋(800).
-     * 적지 않았으면 제공자의 값.
-     */
-    public int maxOutputTokensFor(AiTask task, Provider provider) {
-        Task configured = tasks.get(task.key());
-        return configured == null || configured.maxOutputTokens() == null || configured.maxOutputTokens() <= 0
-                ? provider.maxOutputTokensOrDefault()
-                : configured.maxOutputTokens();
-    }
-
-    /** 이 지시문의 모델 목록. 적지 않았으면 제공자의 모델 하나. */
-    public List<String> modelsFor(AiTask task, Provider provider) {
-        Task configured = tasks.get(task.key());
-        return configured == null || configured.models().isEmpty() ? List.of(provider.model()) : configured.models();
     }
 
     /**

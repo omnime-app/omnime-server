@@ -9,7 +9,7 @@ ai:
     # 주·보조가 차례로 다 기다려도 잡 실행 제한(worker.running-timeout 60s) 안에 끝나게 잡는다.
     connect-timeout: ${OPENROUTER_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENROUTER_READ_TIMEOUT:20s}
-  # 보기 고르기·예/아니오 모델(TypeSafe Jev, OpenRouter의 /systemone). 주소·열쇠는 openrouter 것을 쓴다. 길 고르기·종류 추천에 쓴다.
+  # 보기 고르기·예/아니오 모델(TypeSafe Jev, OpenRouter의 /systemone). 주소·열쇠는 openrouter 것을 쓴다. 에이전트 앞문·메신저 거르기·종류 추천에 쓴다.
   # 시간 제한이 짧은 이유: 늦으면 부르는 쪽이 답 없이 지나가는 편이 사용자에게 빠르다(시험 중간값 0.44초, 2026-10-16).
   decisions:
     model: ${AI_DECISIONS_MODEL:typesafe/jev-1.13}
@@ -24,28 +24,6 @@ ai:
     image-detail: ${OPENAI_IMAGE_DETAIL:low}
     connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENAI_READ_TIMEOUT:20s}
-  # 지시문마다 쓸 모델 목록(주 제공자 OpenRouter에만). 앞이 1순위이고, 둘 이상이면 OpenRouter가 앞 모델이 실패할 때 다음으로
-  # 넘긴다. 답이 JSON이 아니어도 다음 모델로 한 번 더 부른다. 환경 변수는 쉼표로 적는다.
-  tasks:
-    # 일정을 읽는 지시문 셋. 모델은 2026-09-28 시험의 조합이다 — 가르기·변경은
-    # gemini가, 추가(사진 포함)는 gpt-4.1-mini가 나았다(15세트 96%, 서버 규칙까지 98%). 2순위는 서로 다른 쪽.
-    route:
-      models: ${AI_ROUTE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
-      max-output-tokens: ${AI_ROUTE_MAX_OUTPUT_TOKENS:200}
-    create:
-      models: ${AI_CREATE_MODELS:openai/gpt-4.1-mini,google/gemini-2.5-flash-lite}
-      max-output-tokens: ${AI_CREATE_MAX_OUTPUT_TOKENS:800}
-    modify:
-      models: ${AI_MODIFY_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
-      max-output-tokens: ${AI_MODIFY_MAX_OUTPUT_TOKENS:500}
-    # 달력에 물은 말을 찾기 조건으로 옮긴다(보기). 답은 조건 JSON 한 줄이라 짧다. 초안을 gemini-2.5-flash-lite로 시험했다.
-    view:
-      models: ${AI_VIEW_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
-      max-output-tokens: ${AI_VIEW_MAX_OUTPUT_TOKENS:150}
-    # 일정 하나 분석(✦ AI 분석). 2026-09-28 시험에서 두 모델 모두 맞혔다(2/2). 가르기·변경과 같은 순서다.
-    analyze:
-      models: ${AI_ANALYZE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
-      max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:500}
   # AI 대화의 경계. 대화는 사용자 시간대의 오늘 0시부터인데, 자정 앞의 턴이 다음 턴과 이 간격 안이면 한 대화로 보고 그 턴까지
   # 늘린다(어제 0시보다 앞으로는 가지 않는다). 23:50에 보낸 말에 00:05에 덧붙였는데 0시에서 자르면 앞의 말이 화면에서 사라진다.
   conversation:

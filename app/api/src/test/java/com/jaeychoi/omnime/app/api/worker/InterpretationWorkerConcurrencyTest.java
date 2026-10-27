@@ -49,9 +49,7 @@ class InterpretationWorkerConcurrencyTest {
         final CountDownLatch gate = new CountDownLatch(1);
 
         HeldJobs() {
-            super(
-                    null, null, null, null, null, null, 1, null, null, null, null, null, null, null, null, null, null,
-                    null, null, null);
+            super(null, null, null, null, 1, null, null, null, null, null);
         }
 
         @Override

@@ -11,13 +11,11 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -34,8 +32,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
-import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
-import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 
 /**
  * 말·글로 하위 작업을 더하고 고치는 해석. 대상 찾기와 모델은 가짜이고, 보는 것은 <b>모델의 답이 어떤 제안이
@@ -241,7 +237,6 @@ class ScheduleInterpretationStepsTest {
 
     private List<ScheduleProposal> interpret(String answer, ProposalReviewPolicy policy, boolean acceptsStepEdits) {
         ScheduleInterpretationService service = new ScheduleInterpretationService(
-                AnsweringReader.of(request -> new AiResponse(answer, "test-model")),
                 proposals,
                 policy,
                 creator,
@@ -255,21 +250,18 @@ class ScheduleInterpretationStepsTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
-                new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of(),
                 (userId, kind) -> java.util.Optional.empty());
-        return service.interpret(
-                        USER_ID,
-                        List.of(new SentMessage("입력", List.of(), NOW)),
-                        List.of(),
-                        null,
-                        null,
-                        null,
-                        acceptsStepEdits,
-                        false,
-                        EarlierConversation.none(),
-                        List.of())
-                .proposals();
+        return service.proposeReading(
+                USER_ID,
+                null,
+                null,
+                null,
+                acceptsStepEdits,
+                false,
+                "입력",
+                null,
+                null,
+                new AgentReading(answer, "test-model", "test"));
     }
 
     /** 이름 없이 "내일 일정"만 가리킨다. 내일 일정이 하나라 그것으로 정해진다. */

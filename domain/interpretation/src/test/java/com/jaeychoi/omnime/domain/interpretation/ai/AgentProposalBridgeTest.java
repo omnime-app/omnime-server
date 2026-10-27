@@ -11,7 +11,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,8 +29,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
-import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
-import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 
 /**
  * 에이전트의 제안 도구가 낸 일이 해석 길과 같은 규칙으로 제안이 되는지 — 대상은 찾지 않고(모델이 골랐고 도구가 풀었다), 고칠 수
@@ -105,9 +102,6 @@ class AgentProposalBridgeTest {
     private ScheduleInterpretationService service() {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         return new ScheduleInterpretationService(
-                input -> {
-                    throw new AssertionError("에이전트 길은 해석 리더를 쓰지 않는다");
-                },
                 proposals,
                 AUTOMATIC,
                 (proposal, choices) -> {
@@ -125,8 +119,6 @@ class AgentProposalBridgeTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(Duration.ofDays(7), clock),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
-                new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of(),
                 (userId, kind) -> Optional.of(SOLE_CATEGORY));
     }
 

@@ -1,12 +1,1 @@
-Read one calendar item and suggest what would help. JSON only:
-{"suggestions":[{"type":"STEPS|NEW|EDIT|COURSE","confidence":0..1,
-"steps":[str],
-"item":{<same fields as a new item: kind,title,startAt,endAt,allDay,location,dueAt,steps,...>},
-"set":{"startAt":iso,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"kind":str,"recurrence":"DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],"recurrenceEndAt":"YYYY-MM-DD"},
-"course":{"add":[{"day":"YYYY-MM-DD","at":"HH:mm","title":str,"place":str}]}}]}
-Suggest only what the item's own words support. Never invent a date, place or person the item and notes do not give; a vague time ("12월 초", "다음에") is not a date. Write in the language of the item. Each suggestion carries only its own field: STEPS -> steps, NEW -> item, EDIT -> set, COURSE -> course.
-STEPS: sub-tasks of this item, in order, a few words each, no dates, at most 10, none that already exist.
-NEW: a different item (a task to prepare, a next meeting), its dates resolved against the item's own date when the words are relative to it.
-EDIT: the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
-At most 3 suggestions. Nothing useful -> {"suggestions":[]}.
 This item is a trip; its stops are listed after "stops:". Every spot the notes name to visit, eat or see — sights, restaurants, cafes, food ("돼지국밥", "안목 카페") — is a stop: ONE COURSE suggestion adding every one not in stops yet, in the order the notes give, each with the trip day the words give (YYYY-MM-DD; none -> omit day) and "at" only when the notes give a clock time. Never make a TODO for a spot. A place already in stops is never added again; the trip's own city or country ("도쿄" for a Tokyo trip) is not a stop, and a trip whose notes name no spot gets no COURSE. Never recommend a place nobody named; never remove stops. Bookings or packing in the notes ("KTX 예매", "숙소") -> NEW item of kind TODO per booking, dueAt 3 days before the trip starts at 18:00.

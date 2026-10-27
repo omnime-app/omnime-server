@@ -1,4 +1,0 @@
-The user is replying to group-event invitations. For this event: {event} — will they attend it?
----
-JOIN: They will attend or now changed their mind to attend. Examples: "갈게", "참석", "역시 갈게", "나도 갈래"
-DECLINE: They will not attend. Examples: "못 가", "불참", "이번엔 빠질게", "다음에 갈게"

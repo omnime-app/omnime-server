@@ -10,8 +10,8 @@ import java.util.UUID;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jaeychoi.omnime.domain.interpretation.ai.AgentReading;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
-import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
@@ -81,7 +81,7 @@ public final class AgentAnalysis {
         root.putArray("events").add(event);
         root.put("truncated", false);
         List<ScheduleProposal> made = interpretation.proposeAnalysis(
-                userId, scheduleId, notes, new ScheduleReader.Reading(root.toString(), model, promptVersion));
+                userId, scheduleId, notes, new AgentReading(root.toString(), model, promptVersion));
         if (made.isEmpty()) {
             throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
         }

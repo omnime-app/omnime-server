@@ -1,4 +1,0 @@
-
-HINT from the user, correcting how you read this input last time:
-"{hint}"
-The HINT outranks your own reading. Where they disagree, follow the HINT.

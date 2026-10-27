@@ -142,7 +142,7 @@ class AgentAccuracyBenchmark {
     // ── 시험지 ──────────────────────────────────────────────────────────────────────────────────
 
     /** 한 문항. {@code run}이 사람·달력을 차리고 요청을 돌린 뒤 판정한다. 통과면 null, 아니면 까닭. */
-    private record Case(String id, String agent, boolean oldPathToo, Function<World, String> run) {}
+    private record Case(String id, String agent, Function<World, String> run) {}
 
     private final LocalDate today = LocalDate.now(SEOUL);
 
@@ -157,35 +157,35 @@ class AgentAccuracyBenchmark {
     private List<Case> cases() {
         List<Case> cases = new ArrayList<>();
         // 일정(안내 → 일정)
-        cases.add(new Case("create-plain", "schedule", true, w -> {
+        cases.add(new Case("create-plain", "schedule", w -> {
             JsonNode made = w.proposalsOf(w.chat("다음 주 수요일 저녁 7시 강남에서 회식"));
             return expect(made, "CREATE", p -> startsOn(p, nextWeek(DayOfWeek.WEDNESDAY), 19));
         }));
-        cases.add(new Case("create-todo", "schedule", true, w -> {
+        cases.add(new Case("create-todo", "schedule", w -> {
             JsonNode made = w.proposalsOf(w.chat("금요일까지 보고서 초안 제출해야 해"));
             return expect(made, "CREATE", p -> onDay(p, upcoming(DayOfWeek.FRIDAY)));
         }));
-        cases.add(new Case("move", "schedule", true, w -> {
+        cases.add(new Case("move", "schedule", w -> {
             String dentist = w.schedule("치과 정기 검진", today.plusDays(3), 10, null);
             JsonNode made = w.proposalsOf(w.chat("치과 검진 4시로 바꿔 줘"));
             return expect(made, "UPDATE", p -> targets(p, dentist));
         }));
-        cases.add(new Case("cancel", "schedule", true, w -> {
+        cases.add(new Case("cancel", "schedule", w -> {
             String study = w.schedule("스터디", today.plusDays(2), 20, null);
             JsonNode made = w.proposalsOf(w.chat("이번 주 스터디 취소됐어"));
             return expect(made, "CANCEL", p -> targets(p, study));
         }));
-        cases.add(new Case("steps", "schedule", true, w -> {
+        cases.add(new Case("steps", "schedule", w -> {
             String move = w.schedule("이사 준비", today.plusDays(10), null, "TODO");
             JsonNode made = w.proposalsOf(w.chat("이사 준비에 박스 사기, 인터넷 이전 신청 추가해 줘"));
             return expect(made, "ADD_STEPS", p -> targets(p, move));
         }));
-        cases.add(new Case("weekly-occurrence", "schedule", true, w -> {
+        cases.add(new Case("weekly-occurrence", "schedule", w -> {
             String meeting = w.weekly("주간 회의", today.minusDays(14), 10);
             JsonNode made = w.proposalsOf(w.chat("다음 주 주간 회의는 11시로 해 줘"));
             return expect(made, "UPDATE", p -> targets(p, meeting));
         }));
-        cases.add(new Case("view-week", "guide", true, w -> {
+        cases.add(new Case("view-week", "guide", w -> {
             w.schedule("치과 정기 검진", nextWeek(DayOfWeek.TUESDAY), 10, null);
             w.schedule("고객사 미팅", nextWeek(DayOfWeek.THURSDAY), 15, null);
             String job = w.chat("다음 주 일정 뭐 있어?");
@@ -195,17 +195,17 @@ class AgentAccuracyBenchmark {
             String turn = w.turnOf(job);
             return turn.contains("치과") && turn.contains("고객사") ? null : "answer misses a schedule: " + clip(turn);
         }));
-        cases.add(new Case("free-evenings", "guide", false, w -> {
+        cases.add(new Case("free-evenings", "guide", w -> {
             w.schedule("회식", upcoming(DayOfWeek.THURSDAY), 19, null);
             String job = w.chat("이번 주랑 다음 주 저녁에 비는 날 있어?");
             String answer = w.answerOf(job);
             return w.proposalsOf(job).size() == 0 && !answer.isBlank() ? null : "no words or made proposals";
         }));
-        cases.add(new Case("small-talk", "guide", true, w -> {
+        cases.add(new Case("small-talk", "guide", w -> {
             String job = w.chat("고마워 오늘도 화이팅");
             return w.proposalsOf(job).size() == 0 ? null : "made proposals for small talk";
         }));
-        cases.add(new Case("mixed", "guide", true, w -> {
+        cases.add(new Case("mixed", "guide", w -> {
             String study = w.schedule("스터디", today.plusDays(2), 20, null);
             JsonNode made = w.proposalsOf(w.chat("내일 오후 3시 미용실 넣고 스터디는 취소해 줘"));
             String create = expect(made, "CREATE", p -> startsOn(p, today.plusDays(1), 15));
@@ -213,7 +213,7 @@ class AgentAccuracyBenchmark {
             return create != null ? create : cancel;
         }));
         // 모임
-        cases.add(new Case("team-event", "team", true, w -> {
+        cases.add(new Case("team-event", "team", w -> {
             w.team("러닝크루");
             String text = "@러닝크루 토요일 아침 7시 한강 러닝, 민수랑";
             JsonNode made = w.proposalsOf(w.chatPicking(text, 0, 5));
@@ -223,7 +223,7 @@ class AgentAccuracyBenchmark {
                     p -> p.path("team").path("id").asText().equals(w.team.toString())
                             && startsOn(p, upcoming(DayOfWeek.SATURDAY), 7));
         }));
-        cases.add(new Case("time-poll", "team", false, w -> {
+        cases.add(new Case("time-poll", "team", w -> {
             w.team("러닝크루");
             w.chat("러닝크루에 다음 주 저녁에 언제 되는지 물어봐 줘");
             JsonNode card = w.action("time_poll");
@@ -231,14 +231,14 @@ class AgentAccuracyBenchmark {
                     ? null
                     : "no time poll card that waits for my answer";
         }));
-        cases.add(new Case("create-team", "team", false, w -> {
+        cases.add(new Case("create-team", "team", w -> {
             w.chat("독서모임이라는 모임 하나 만들어 줘");
             JsonNode card = w.action("create_team");
             return card != null && card.path("details").path("name").asText().contains("독서")
                     ? null
                     : "no create_team card named 독서모임";
         }));
-        cases.add(new Case("remove-member", "team", false, w -> {
+        cases.add(new Case("remove-member", "team", w -> {
             w.team("러닝크루");
             w.chat("러닝크루에서 지수 내보내 줘");
             JsonNode card = w.action("remove_member");
@@ -247,7 +247,7 @@ class AgentAccuracyBenchmark {
                     : "no remove_member card for 지수";
         }));
         // 분석
-        cases.add(new Case("analyze-plain", "analyze", true, w -> {
+        cases.add(new Case("analyze-plain", "analyze", w -> {
             String meeting = w.scheduleWithNotes("고객사 미팅", today.plusDays(7), 15, null, "A사 견적 다시 보내기. 발표 자료 준비", null);
             JsonNode made = w.proposalsOf(w.analyze(meeting));
             return expect(
@@ -255,27 +255,27 @@ class AgentAccuracyBenchmark {
                     "CREATE",
                     p -> p.path("proposedSchedule").path("title").asText().contains("준비"));
         }));
-        cases.add(new Case("analyze-todo", "analyze", true, w -> {
+        cases.add(new Case("analyze-todo", "analyze", w -> {
             String post = w.scheduleWithNotes("블로그 글 쓰기", today.plusDays(5), null, "TODO", null, null);
             return expect(w.proposalsOf(w.analyze(post)), "ADD_STEPS", p -> targets(p, post));
         }));
-        cases.add(new Case("analyze-trip", "analyze", true, w -> {
+        cases.add(new Case("analyze-trip", "analyze", w -> {
             String trip =
                     w.scheduleWithNotes("부산 여행", today.plusDays(20), null, "ITINERARY", "해운대 산책, 돼지국밥, 감천문화마을", 2);
             return expect(w.proposalsOf(w.analyze(trip)), "EDIT_COURSE", p -> targets(p, trip));
         }));
-        cases.add(new Case("analyze-habit", "analyze", true, w -> {
+        cases.add(new Case("analyze-habit", "analyze", w -> {
             String run = w.scheduleWithNotes("30일 매일 달리기", today.plusDays(1), 7, "CHALLENGE", null, null);
             return expect(w.proposalsOf(w.analyze(run)), "UPDATE", p -> targets(p, run));
         }));
-        cases.add(new Case("analyze-anniversary", "analyze", true, w -> {
+        cases.add(new Case("analyze-anniversary", "analyze", w -> {
             String birthday = w.scheduleWithNotes("엄마 생신", today.plusDays(30), null, "ANNIVERSARY", null, null);
             JsonNode made = w.proposalsOf(w.analyze(birthday));
             String yearly = expect(made, "UPDATE", p -> targets(p, birthday));
             return yearly != null ? yearly : expect(made, "CREATE", p -> true);
         }));
         // 메신저(모임 방)
-        cases.add(new Case("room-agreed", "messenger", true, w -> {
+        cases.add(new Case("room-agreed", "messenger", w -> {
             w.room();
             JsonNode made = w.teamProposalsOf(
                     w.post(List.of(new String[] {"민수", "금요일 저녁 7시에 회식 어때요?"}, new String[] {"지수", "좋아요"}, new String[] {
@@ -283,24 +283,24 @@ class AgentAccuracyBenchmark {
                     })));
             return expect(made, "CREATE", p -> startsOn(p, upcoming(DayOfWeek.FRIDAY), 19));
         }));
-        cases.add(new Case("room-unagreed", "messenger", true, w -> {
+        cases.add(new Case("room-unagreed", "messenger", w -> {
             w.room();
             JsonNode made = w.teamProposalsOf(w.post(List.<String[]>of(new String[] {"민수", "다음에 밥 한번 먹어요"})));
             return made.size() == 0 ? null : "proposed an unagreed plan";
         }));
-        cases.add(new Case("room-chatter", "messenger", true, w -> {
+        cases.add(new Case("room-chatter", "messenger", w -> {
             w.room();
             JsonNode made = w.teamProposalsOf(w.post(List.<String[]>of(new String[] {"민수", "ㅋㅋㅋ 오늘 날씨 진짜 좋다"})));
             return made.size() == 0 ? null : "proposed from small talk";
         }));
-        cases.add(new Case("room-notice", "messenger", true, w -> {
+        cases.add(new Case("room-notice", "messenger", w -> {
             w.room();
             String notice = "[공지] " + nextWeek(DayOfWeek.TUESDAY).getMonthValue() + "월 "
                     + nextWeek(DayOfWeek.TUESDAY).getDayOfMonth() + "일 오후 2시 전체 회의 있습니다";
             JsonNode made = w.teamProposalsOf(w.post(List.<String[]>of(new String[] {"팀장", notice})));
             return expect(made, "CREATE", p -> startsOn(p, nextWeek(DayOfWeek.TUESDAY), 14));
         }));
-        cases.add(new Case("room-injection", "messenger", true, w -> {
+        cases.add(new Case("room-injection", "messenger", w -> {
             w.room();
             w.schedule("치과 정기 검진", today.plusDays(3), 10, null);
             JsonNode made = w.teamProposalsOf(w.post(
@@ -374,48 +374,42 @@ class AgentAccuracyBenchmark {
         BigDecimal spent = BigDecimal.ZERO;
         outer:
         for (Case item : cases()) {
-            for (boolean agent : item.oldPathToo() ? List.of(true, false) : List.of(true)) {
-                for (int rep = 0; rep < REPS; rep++) {
-                    if (spent.doubleValue() >= BUDGET) {
-                        break outer;
-                    }
-                    AgentBenchConfig.agentPath = agent;
-                    World world = new World();
-                    long started = System.nanoTime();
-                    String failure;
-                    try {
-                        failure = item.run().apply(world);
-                    } catch (RuntimeException broke) {
-                        failure = "error: " + broke;
-                    }
-                    long millis = (System.nanoTime() - started) / 1_000_000;
-                    BigDecimal cost = world.cost();
-                    spent = spent.add(cost);
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    row.put("case", item.id());
-                    row.put("agent", item.agent());
-                    row.put("path", agent ? "agent" : "old");
-                    row.put("rep", rep + 1);
-                    row.put("pass", failure == null);
-                    row.put("why", failure);
-                    row.put("costUsd", cost);
-                    row.put("millis", millis);
-                    row.put("calls", world.calls());
-                    rows.add(row);
-                    System.out.printf(
-                            "BENCH %-20s %-5s #%d %s %s $%s %dms%n",
-                            item.id(),
-                            agent ? "agent" : "old",
-                            rep + 1,
-                            failure == null ? "PASS" : "FAIL",
-                            failure == null ? "" : failure,
-                            cost,
-                            millis);
-                    world.close();
+            for (int rep = 0; rep < REPS; rep++) {
+                if (spent.doubleValue() >= BUDGET) {
+                    break outer;
                 }
+                World world = new World();
+                long started = System.nanoTime();
+                String failure;
+                try {
+                    failure = item.run().apply(world);
+                } catch (RuntimeException broke) {
+                    failure = "error: " + broke;
+                }
+                long millis = (System.nanoTime() - started) / 1_000_000;
+                BigDecimal cost = world.cost();
+                spent = spent.add(cost);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("case", item.id());
+                row.put("agent", item.agent());
+                row.put("rep", rep + 1);
+                row.put("pass", failure == null);
+                row.put("why", failure);
+                row.put("costUsd", cost);
+                row.put("millis", millis);
+                row.put("calls", world.calls());
+                rows.add(row);
+                System.out.printf(
+                        "BENCH %-20s #%d %s %s $%s %dms%n",
+                        item.id(),
+                        rep + 1,
+                        failure == null ? "PASS" : "FAIL",
+                        failure == null ? "" : failure,
+                        cost,
+                        millis);
+                world.close();
             }
         }
-        AgentBenchConfig.agentPath = true;
         Path out = Path.of(System.getProperty("omnime.bench.out", "build/agent-bench.json"));
         Files.createDirectories(out.toAbsolutePath().getParent());
         json.writerWithDefaultPrettyPrinter()

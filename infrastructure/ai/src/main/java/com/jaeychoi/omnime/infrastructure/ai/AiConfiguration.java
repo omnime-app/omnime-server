@@ -12,7 +12,6 @@ import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.assistant.AgentModel;
-import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
 
@@ -20,21 +19,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
 @EnableConfigurationProperties(AiProperties.class)
 public class AiConfiguration {
 
-    @Bean
-    AiGateway aiGateway(RestClient.Builder builder, AiProperties properties) {
-        OpenAiCompatibleClient primary = new OpenAiCompatibleClient(
-                withTimeouts(builder, properties.openrouter()),
-                properties.openrouter(),
-                "OpenRouter",
-                task -> properties.modelsFor(task, properties.openrouter()),
-                task -> properties.maxOutputTokensFor(task, properties.openrouter()));
-        OpenAiCompatibleClient fallback =
-                new OpenAiCompatibleClient(withTimeouts(builder, properties.openai()), properties.openai(), "OpenAI");
-        return new FallbackAiGateway(primary, fallback, properties.openai().isEnabled());
-    }
-
     /**
-     * 에이전트의 모델 부르기. 해석 길과 같은 두 제공자·같은 시간 제한이고, 에이전트마다 모델 목록을 따로 둔다({@code ai.agents}).
+     * 에이전트의 모델 부르기. 주 제공자(OpenRouter)와 보조(OpenAI 직접), 에이전트마다 모델 목록을 따로 둔다({@code ai.agents}).
      */
     @Bean
     AgentModel agentModel(RestClient.Builder builder, AiProperties properties, ObjectMapper json) {

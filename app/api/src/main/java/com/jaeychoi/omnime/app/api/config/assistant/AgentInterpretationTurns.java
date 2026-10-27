@@ -24,10 +24,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
-import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AgentAnalysis;
-import com.jaeychoi.omnime.domain.interpretation.ai.split.ChooseRoute;
-import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.RoomRelevance;
 import com.jaeychoi.omnime.domain.interpretation.job.AssistantTurns;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
@@ -64,8 +62,7 @@ public final class AgentInterpretationTurns implements AssistantTurns {
     private final ScheduleProposalRepository proposals;
     private final UserTimezoneResolver timezones;
     private final AgentAnalysis analysis;
-    private final ChooseRoute chooseRoute;
-    private final PromptSource prompts;
+    private final RoomRelevance roomRelevance;
     private final RoomContextLookup roomContext;
     private final InterpretationImageResolver images;
 
@@ -175,7 +172,7 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                                 message.post() == null ? null : message.post().speaker()))
                         .toList(),
                 timezones.timezoneOf(job.userId()));
-        if (chooseRoute.roomIsSmallTalk(prompts.current(), bundle, new AiCaller(job.userId(), "", true))) {
+        if (roomRelevance.isSmallTalk(job.userId(), bundle)) {
             throw new NoScheduleFoundException(InterpretationFailureReason.NOT_SCHEDULE_TALK);
         }
         List<SentMessage> before = room.bundled() ? previousOf(room) : List.of();
