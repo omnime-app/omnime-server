@@ -140,6 +140,7 @@ import com.jaeychoi.omnime.domain.admin.home.HomeMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
+import com.jaeychoi.omnime.domain.admin.inquiry.InquiryAnswerNotices;
 import com.jaeychoi.omnime.domain.admin.inquiry.ListAdminInquiries;
 import com.jaeychoi.omnime.domain.admin.marketing.DeliverMarketingPushes;
 import com.jaeychoi.omnime.domain.admin.marketing.FindMarketingRecipients;
@@ -3806,10 +3807,22 @@ public class DomainConfig {
         return new GetAdminInquiry(adminInquiries, recordAdminAction);
     }
 
-    /** 콘솔이 문의를 고치는 유일한 경로라 기록기를 함께 받는다. 시각의 출처도 여기서 정해진다. */
+    /**
+     * 콘솔이 문의를 고치는 유일한 경로라 기록기를 함께 받는다. 시각의 출처도 여기서 정해진다. 답 쓰기·감사 로그가 한 트랜잭션이고(유스케이스의
+     * {@code @Transactional}) 문의한 사람에게 알림은 커밋 뒤 한 번이다.
+     */
     @Bean
-    AnswerInquiry answerInquiry(AdminInquiryRepository adminInquiries, RecordAdminAction recordAdminAction) {
-        return new AnswerInquiry(adminInquiries, recordAdminAction, Clock.systemUTC());
+    AnswerInquiry answerInquiry(
+            AdminInquiryRepository adminInquiries,
+            RecordAdminAction recordAdminAction,
+            InquiryAnswerNotices inquiryAnswerNotices) {
+        return new AnswerInquiry(adminInquiries, recordAdminAction, inquiryAnswerNotices, Clock.systemUTC());
+    }
+
+    /** 문의한 사람에게 "문의에 답변이 왔어요" — 커밋 뒤, 문의 하나에 한 번. */
+    @Bean
+    InquiryAnswerNotices inquiryAnswerNotices(SendPushNotification sendPushNotification, AfterCommit afterCommit) {
+        return new InquiryAnsweredPushes(sendPushNotification, afterCommit);
     }
 
     /**

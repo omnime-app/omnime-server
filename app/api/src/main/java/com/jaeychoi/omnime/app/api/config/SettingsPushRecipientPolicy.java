@@ -47,7 +47,7 @@ final class SettingsPushRecipientPolicy implements PushRecipientPolicy {
             case SHARED_CHALLENGE -> stored.sharedChallengeEnabled();
             case TEAM -> stored.teamEnabled();
             case MARKETING -> stored.marketingEnabled() && stored.marketingPushEnabled();
-                // 내가 보낸 신고의 처리 소식 — 내 요청에 대한 답이라 갈래 스위치가 없고 마스터만 따른다.
+                // 내가 보낸 신고의 처리 소식·문의 답변 — 내 요청에 대한 답이라 갈래 스위치가 없고 마스터만 따른다.
             case MODERATION -> true;
         };
     }

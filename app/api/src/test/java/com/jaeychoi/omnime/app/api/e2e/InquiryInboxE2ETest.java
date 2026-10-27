@@ -2,11 +2,13 @@ package com.jaeychoi.omnime.app.api.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -25,7 +27,7 @@ import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
 
 /**
  * <b>문의함.</b> 실제 HTTP · 실제 Postgres로 앱에서 문의를 넣고 콘솔에서 답한 뒤 앱이 그것을 읽는다 — 내 것만 보이고, 남의 것은 404, 새것부터
- * 커서로 넘기고, 답이 오면 읽지 않은 답이 하나 늘고 상세를 열면 준다. 정지된 계정도 이 길은 열려 있다.
+ * 커서로 넘기고, 답이 오면 읽지 않은 답이 하나 늘고 상세를 열면 준다. 답이 오면 푸시가 한 번 간다. 정지된 계정도 이 길은 열려 있다.
  *
  * <p>응답 모양은 <b>키 목록</b>으로 본다. 앱이 이 계약에 맞춰 만들어지므로, 칸이 하나 늘거나(답한 관리자·연락처) 빠지면 여기서 깨져야 한다.
  */
@@ -40,11 +42,15 @@ class InquiryInboxE2ETest extends WithdrawE2ESupport {
     @Autowired
     private AdminTokenIssuer adminTokens;
 
+    @Autowired
+    private RecordingPushGateway pushes;
+
     private String operator;
 
     @BeforeEach
     void setUp() {
         operator = admin();
+        pushes.clear();
     }
 
     /** 사람을 먼저 지운다 — 문의가 함께 사라져야 그 문의에 답한 관리자를 지울 수 있다. */
@@ -171,6 +177,46 @@ class InquiryInboxE2ETest extends WithdrawE2ESupport {
                         .get("unreadAnswer")
                         .asBoolean())
                 .isFalse();
+    }
+
+    /** 답이 적히면 문의한 사람에게 푸시가 한 번 간다. 다시 답하기는 409이고 두 번째 알림은 없다. */
+    @Test
+    void anAnswerPushesTheAskerExactlyOnce() throws Exception {
+        UUID me = user();
+        String id = submit(me, "동기화가 멈춰요");
+
+        answer(id);
+
+        awaitUntil(Duration.ofSeconds(5), () -> !pushes.deliveriesTo(me).isEmpty());
+        assertThat(pushes.deliveriesTo(me)).singleElement().satisfies(delivery -> {
+            assertThat(delivery.notification().title()).isEqualTo("문의에 답변이 왔어요");
+            assertThat(delivery.notification().body()).isEqualTo("‘동기화가 멈춰요’");
+            assertThat(delivery.notification().data()).isEqualTo(Map.of("type", "inquiry_answered", "inquiryId", id));
+        });
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM push_deliveries WHERE user_id = ? AND notification_key = ?",
+                        Long.class,
+                        me,
+                        "moderation:inquiry:" + id + ":answered"))
+                .isEqualTo(1);
+
+        ResponseEntity<String> again =
+                post("/admin/v1/inquiries/" + id + "/answer", bearer(operator), "{\"answer\":\"다시 답합니다\"}");
+        assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        awaitStaysFalse(Duration.ofMillis(300), () -> pushes.deliveriesTo(me).size() > 1);
+    }
+
+    /** 정지된 계정에는 푸시가 가지 않는다(발송의 공통 판정) — 답은 문의함의 점으로 본다. */
+    @Test
+    void aSuspendedPersonGetsNoPushButSeesTheUnreadAnswer() throws Exception {
+        UUID me = user();
+        String id = submit(me, "정지 사유가 궁금해요");
+        suspend(me);
+
+        answer(id);
+
+        awaitStaysFalse(Duration.ofMillis(300), () -> !pushes.deliveriesTo(me).isEmpty());
+        assertThat(read(me, "/v1/inquiries/unread-count").get("count").asLong()).isEqualTo(1);
     }
 
     /** 정지 사유를 묻고 답을 보는 길이라 정지 중에도 열려 있다. 다른 길은 그대로 403이다. */

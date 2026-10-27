@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +32,7 @@ class AnswerInquiryTest {
 
     private InMemoryAdminInquiryRepository inquiries;
     private InMemoryAdminAuditLogRepository logs;
+    private final List<Notice> notices = new ArrayList<>();
     private AnswerInquiry answerInquiry;
     private UUID adminId;
 
@@ -40,6 +43,7 @@ class AnswerInquiryTest {
         answerInquiry = new AnswerInquiry(
                 inquiries,
                 new RecordAdminAction(logs, Clock.fixed(NOW, ZoneOffset.UTC)),
+                (userId, inquiryId, title) -> notices.add(new Notice(userId, inquiryId, title)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
         adminId = UUID.randomUUID();
     }
@@ -55,6 +59,37 @@ class AnswerInquiryTest {
         assertThat(answered)
                 .extracting(AdminInquiryDetail::status, AdminInquiryDetail::answer, AdminInquiryDetail::answeredAt)
                 .containsExactly("ANSWERED", "앱을 최신으로 올려 주세요", NOW);
+    }
+
+    /** 답이 적히면 문의한 사람에게 한 번 알린다 — 제목을 인용하고, 그 사람에게만. */
+    @Test
+    void tellsTheAskerOnceThatTheAnswerArrived() {
+        UUID inquiryId = UUID.randomUUID();
+        AdminInquiryDetail received = AdminInquiryFixtures.received(inquiryId, NOW);
+        inquiries.store(received);
+
+        answerInquiry.answer(adminId, inquiryId, "확인했습니다", IP);
+
+        assertThat(notices).containsExactly(new Notice(received.userId(), inquiryId, "로그인이 안 됩니다"));
+    }
+
+    /** 거절한 답은 알리지 않는다 — 이미 답한 문의에 두 번째 알림이 가면 사용자는 새 답을 찾다 같은 답만 본다. */
+    @Test
+    void doesNotTellAboutARefusedAnswer() {
+        UUID answered = UUID.randomUUID();
+        inquiries.store(AdminInquiryFixtures.answered(answered, NOW.minusSeconds(7200), NOW.minusSeconds(3600)));
+        UUID raced = UUID.randomUUID();
+        inquiries.store(AdminInquiryFixtures.received(raced, NOW));
+
+        assertThatThrownBy(() -> answerInquiry.answer(adminId, answered, "다시 답합니다", IP))
+                .isInstanceOf(InquiryAlreadyAnsweredException.class);
+        assertThatThrownBy(() -> answerInquiry.answer(adminId, UUID.randomUUID(), "답합니다", IP))
+                .isInstanceOf(AdminInquiryNotFoundException.class);
+        inquiries.answeredByAnotherAdminMidway();
+        assertThatThrownBy(() -> answerInquiry.answer(adminId, raced, "제가 답하겠습니다", IP))
+                .isInstanceOf(InquiryAlreadyAnsweredException.class);
+
+        assertThat(notices).isEmpty();
     }
 
     /** 사용자에게 나가는 글이라 누가 썼는지가 남아야 한다. */
@@ -134,4 +169,6 @@ class AnswerInquiryTest {
                 .isInstanceOf(AdminInquiryNotFoundException.class);
         assertThat(logs.appended()).isEmpty();
     }
+
+    private record Notice(UUID userId, UUID inquiryId, String title) {}
 }
