@@ -17,6 +17,8 @@ import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarEntry;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewItem;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewKind;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -155,7 +157,7 @@ class ScheduleCalendarViewLookupTest {
                 weekly.id(),
                 OccurrenceOverride.of(MONDAY, at(MONDAY.atTime(17, 0)), at(MONDAY.atTime(18, 0)), false, null, null));
         overrides.given(weekly.id(), OccurrenceOverride.cancelled(MONDAY.plusWeeks(1)));
-        schedules.deleteById(gone.id());
+        schedules.deleteById(gone.id(), ScheduleDeletion.by(ME, ScheduleDeletedVia.APP));
         members.remove(left.id(), ME);
 
         Map<ViewItem, CalendarEntry> now =

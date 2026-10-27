@@ -30,7 +30,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
@@ -247,7 +247,7 @@ class ScheduleInterpretationStepsTest {
                 steps,
                 3,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new InMemoryCancelledScheduleArchive(),
+                new InMemoryCancelledSchedules(),
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 (userId, kind) -> java.util.Optional.empty());

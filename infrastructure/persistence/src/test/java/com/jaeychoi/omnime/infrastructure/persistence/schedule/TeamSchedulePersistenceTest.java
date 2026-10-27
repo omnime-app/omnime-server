@@ -31,6 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
@@ -462,12 +464,13 @@ class TeamSchedulePersistenceTest {
                     .containsExactly(elsewhere.id());
             assertThat(records.dismissedOf(List.of(meeting.id()), owner)).containsExactly(meeting.id());
 
-            schedules.deleteById(meeting.id());
+            // 지우기는 지움 표시라 관심 없음 줄이 남는다 — 되살리면 그대로 돌아온다.
+            schedules.deleteById(meeting.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
             assertThat(jdbc.queryForObject(
                             "SELECT COUNT(*) FROM team_schedule_dismissals WHERE schedule_id = ?",
                             Long.class,
                             meeting.id()))
-                    .isZero();
+                    .isEqualTo(1L);
         } finally {
             jdbc.update("DELETE FROM teams WHERE id = ?", otherTeam);
         }

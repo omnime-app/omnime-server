@@ -52,8 +52,7 @@ import lombok.RequiredArgsConstructor;
  * 어느 회차인지)를 싣는다. 종류는 <b>소유자의 종류</b>다. 함께하는 사람의 종류 칸은 그 사람의 분류일 뿐 일정의 동작을 정하지 않고,
  * 종류는 소유자만 바꾼다. 싣는 것은 제목·시각·종류뿐이라 가린 칸(메모·장소·하위 작업)은 나가지 않는다.
  *
- * <p>지워진 일정은 결과에서 빠질 뿐 오류가 아니다. 링크에 {@code ON DELETE CASCADE}가 걸려 있어 보통은
- * 링크부터 사라지지만, 사이에 지워진 경우까지 목록을 실패시킬 이유는 없다.
+ * <p>지워진 일정은 결과에서 빠질 뿐 오류가 아니다. 지움 표시라 링크는 남지만 일정 읽기가 지운 일정을 내주지 않는다.
  */
 @RequiredArgsConstructor
 public class ProposalTargetCandidateLookup {

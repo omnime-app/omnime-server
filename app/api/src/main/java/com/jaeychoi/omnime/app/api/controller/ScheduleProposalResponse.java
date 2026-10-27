@@ -150,7 +150,7 @@ public record ScheduleProposalResponse(
         Instant revertedAt,
         /**
          * 이 제안이 지운 일정을 언제까지 되돌릴 수 있는지({@code POST /{id}/undo}). <b>반영된 취소</b>이고 지운 일정의
-         * 사본이 있을 때만 있다 — 기한이 지났어도 싣는다(앱이 지금과 견준다). 되돌린 뒤·반영 전·다른 조치에는 비어 있다.
+         * 기록이 있을 때만 있다 — 기한이 지났어도 싣는다(앱이 지금과 견준다). 되돌린 뒤·반영 전·다른 조치에는 비어 있다.
          */
         Instant undoableUntil,
         /** 이 제안을 고쳐 말해 새로 생긴 제안의 id. {@code status}가 {@code CORRECTED}일 때만 있다. */

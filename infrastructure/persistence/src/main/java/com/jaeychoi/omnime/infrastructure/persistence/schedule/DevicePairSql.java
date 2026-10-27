@@ -89,6 +89,7 @@ final class DevicePairSql {
                           JOIN schedules s ON s.id = l.schedule_id
                          WHERE c.user_id = :userId AND c.provider_key = :provider AND c.reader = 'DEVICE'
                            AND l.state = 'LINKED' AND l.external_event_id = :eventId AND s.user_id = :userId
+                           AND s.deleted_at IS NULL
                         """,
                         new MapSqlParameterSource()
                                 .addValue("userId", userId)
@@ -110,7 +111,7 @@ final class DevicePairSql {
                   JOIN calendar_connections c ON c.id = l.connection_id
                   JOIN schedules s ON s.id = l.schedule_id
                  WHERE c.user_id = :userId AND c.reader = 'DEVICE' AND l.state = 'LINKED'
-                   AND l.external_event_id IN (:eventIds) AND s.user_id = :userId
+                   AND l.external_event_id IN (:eventIds) AND s.user_id = :userId AND s.deleted_at IS NULL
                 """,
                 new MapSqlParameterSource().addValue("userId", userId).addValue("eventIds", eventIds),
                 (rs, row) -> new Holder(

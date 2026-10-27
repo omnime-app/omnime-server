@@ -31,9 +31,9 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
      * 이미 지워 버린 일정을 가리키는 저장인지.
      *
      * <p>{@code interpretation_targets.schedule_id}는 <b>살아 있는 일정을 가리키는 링크</b>다 —
-     * 외래 키가 {@code ON DELETE CASCADE}라 일정이 사라지면 링크도 함께 사라진다. 그런데 취소를
-     * 수락하면 일정을 먼저 지우고 그다음 제안을 저장하므로, 링크를 다시 넣으려는 순간 방금 지운
-     * id를 되살리려 드는 셈이 되어 제약이 막는다.
+     * 외래 키가 {@code ON DELETE CASCADE}라 일정이 진짜로 사라지면(탈퇴 정리) 링크도 함께 사라진다. 지우기가 지움 표시가 된
+     * 뒤로(2026-10-28) 끝난 취소의 링크는 남아 되살리면 그대로 가리킨다 — 다시 넣지 않을 뿐이다. 진짜 삭제였을 때는 취소를
+     * 수락하면 일정을 먼저 지우고 그다음 제안을 저장해, 링크를 다시 넣으려는 순간 제약이 막았다.
      *
      * <pre>insert or update on table "interpretation_targets" violates foreign key constraint</pre>
      *

@@ -33,6 +33,8 @@ import com.jaeychoi.omnime.domain.schedule.course.CourseStopDraft;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
@@ -149,15 +151,15 @@ class CourseStopsPersistenceTest {
     }
 
     @Test
-    void deletingTheScheduleTakesTheCourseWithIt() {
+    void deletingTheScheduleKeepsTheCourseForARestore() {
         Schedule trip = schedules.save(trip());
         stops.add(trip.id(), List.of(stop(DAY1, null, "편의점", OffsetDateTime.now())));
 
-        schedules.deleteById(trip.id());
+        schedules.deleteById(trip.id(), ScheduleDeletion.by(userId, ScheduleDeletedVia.APP));
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM schedule_course_stops WHERE schedule_id = ?", Integer.class, trip.id()))
-                .isZero();
+                .isEqualTo(1);
     }
 
     /**

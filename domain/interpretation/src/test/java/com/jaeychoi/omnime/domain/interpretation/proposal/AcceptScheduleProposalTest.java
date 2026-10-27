@@ -22,7 +22,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
 
@@ -37,7 +37,7 @@ class AcceptScheduleProposalTest {
             new UndoWindow(java.time.Duration.ofDays(7), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
-    private final InMemoryCancelledScheduleArchive cancelledArchive = new InMemoryCancelledScheduleArchive();
+    private final InMemoryCancelledSchedules cancelledArchive = new InMemoryCancelledSchedules();
     private final List<ConfirmedSchedule> created = new ArrayList<>();
     private final ConfirmedScheduleCreator schedules = (proposal, choices) -> {
         created.add(new ConfirmedSchedule(proposal, choices));

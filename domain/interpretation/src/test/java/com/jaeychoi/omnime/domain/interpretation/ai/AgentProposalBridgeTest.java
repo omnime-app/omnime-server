@@ -27,7 +27,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
@@ -118,7 +118,7 @@ class AgentProposalBridgeTest {
                 new InMemoryScheduleStepsLookup(),
                 3,
                 clock,
-                new InMemoryCancelledScheduleArchive(),
+                new InMemoryCancelledSchedules(),
                 new UndoWindow(Duration.ofDays(7), clock),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 (userId, kind) -> Optional.of(SOLE_CATEGORY));

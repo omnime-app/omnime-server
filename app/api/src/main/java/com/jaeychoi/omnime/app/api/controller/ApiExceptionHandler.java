@@ -877,7 +877,7 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "UNDO_EXPIRED");
     }
 
-    /** 되돌릴 것이 없는 제안이다 — 취소가 아니거나, 반영 전이거나, 사본을 남기기 전에 반영했다. */
+    /** 되돌릴 것이 없는 제안이다 — 취소가 아니거나, 반영 전이거나, 되돌릴 기록을 남기기 전에 반영했다. */
     @ExceptionHandler(ScheduleProposalNotUndoableException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalNotUndoable(
             ScheduleProposalNotUndoableException e, HttpServletRequest request) {

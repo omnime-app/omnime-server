@@ -1,0 +1,38 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import java.util.Collection;
+import java.util.UUID;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
+
+/**
+ * {@link ScheduleSoftDeletes}. JDBC 문장이라 먼저 영속성 컨텍스트를 내보내고, 지운 뒤에는 비운다 — 같은 트랜잭션에서 읽어 둔 엔티티가
+ * 지운 일정을 다시 내주지 않게(옛 한 건 삭제의 {@code clearAutomatically}와 같다).
+ */
+class ScheduleSoftDeletesImpl implements ScheduleSoftDeletes {
+
+    private final ScheduleDeletionSql sql;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    ScheduleSoftDeletesImpl(NamedParameterJdbcTemplate jdbc) {
+        this.sql = new ScheduleDeletionSql(jdbc);
+    }
+
+    @Override
+    public int softDelete(UUID ownerId, Collection<UUID> ids, ScheduleDeletion deletion) {
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        entityManager.flush();
+        int deleted = sql.softDelete(ownerId, ids, deletion);
+        entityManager.clear();
+        return deleted;
+    }
+}

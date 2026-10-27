@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.schedule.usecase;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ImportedScheduleContent;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -58,7 +59,7 @@ public class SyncImportedSchedules {
         schedules
                 .findByIdAndUserId(id, userId)
                 .filter(Schedule::isReadOnly)
-                .ifPresent(schedule -> schedules.deleteById(schedule.id()));
+                .ifPresent(schedule -> schedules.deleteById(schedule.id(), ScheduleDeletion.bySync()));
     }
 
     /** 그 제공자에서 가져온 일정을 전부 지운다. 가져오기 연결을 끊을 때 쓴다. */

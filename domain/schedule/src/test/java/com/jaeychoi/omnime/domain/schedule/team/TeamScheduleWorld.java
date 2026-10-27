@@ -7,6 +7,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -96,7 +98,7 @@ final class TeamScheduleWorld {
         members.teamRecords = records;
         records.memberships =
                 (scheduleId, userId) -> members.find(scheduleId, userId).isPresent();
-        records.scheduleDeleter = schedules::deleteById;
+        records.scheduleDeleter = id -> schedules.deleteById(id, ScheduleDeletion.by(LEADER, ScheduleDeletedVia.TEAM));
         members.clock = clock;
         teams.join(team, CREATOR, TeamMemberRole.MEMBER);
         teams.join(team, AMY, TeamMemberRole.MEMBER);

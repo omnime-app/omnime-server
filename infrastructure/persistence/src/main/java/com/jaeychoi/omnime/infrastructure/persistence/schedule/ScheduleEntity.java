@@ -17,6 +17,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 import org.hibernate.annotations.Formula;
+import org.hibernate.annotations.SQLRestriction;
 
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -43,9 +44,14 @@ import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter
  * <p><b>{@code long}(원시형)인 것에 뜻이 있다.</b> Spring Data는 버전이 박싱 타입이면 그 값이
  * {@code null}인지로 신규 여부를 판단하는데, 이 엔티티의 id는 애플리케이션이 만들어 넣는 UUIDv7이라
  * 그 판단이 어긋난다. 원시형이면 판단이 id 기준 그대로 남는다.
+ *
+ * <p><b>지운 일정({@code deleted_at})은 이 엔티티로 보이지 않는다</b>({@link SQLRestriction}) — 엔티티 읽기와 JPQL이 모두 거른다.
+ * 지움 칸은 매핑하지 않는다: 쓰는 일은 {@link ScheduleDeletionSql}만 한다. 손으로 쓴 SQL은 스스로 거른다(시험
+ * {@code ScheduleSqlFiltersDeletedTest}가 지킨다).
  */
 @Entity
 @Table(name = "schedules")
+@SQLRestriction("deleted_at IS NULL")
 class ScheduleEntity {
 
     /** 기기 연결의 이어진 이음 하나에서 칸 하나를 읽는 하위 조회. 연결이 여럿이어도 같은 하나를 고른다. */

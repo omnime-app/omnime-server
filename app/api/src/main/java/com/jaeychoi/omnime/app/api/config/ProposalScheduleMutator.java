@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeSh
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -540,7 +541,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             requireOwnerToCancel(proposal, targetId);
             // 존재와 소유를 먼저 확인한다. 없는 일정을 지우려 하면 조용히 성공하는 대신 여기서 걸린다.
             getSchedule.byIdForUser(proposal.userId(), targetId);
-            deleteSchedule.delete(proposal.userId(), targetId);
+            deleteSchedule.delete(proposal.userId(), targetId, ScheduleDeletedVia.PROPOSAL);
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);

@@ -54,7 +54,7 @@ final class CheckPeriodsSql {
                 new MapSqlParameterSource("scheduleId", scheduleId));
     }
 
-    /** 탈퇴 — 그 사람의 기간과, 그 사람이 공유한 일정에 함께하던 사람들의 기간을 닫는다. */
+    /** 탈퇴 — 그 사람의 기간과, 그 사람이 공유한 일정(지운 일정까지)에 함께하던 사람들의 기간을 닫는다. */
     static void closeAllOf(NamedParameterJdbcTemplate jdbc, UUID userId) {
         jdbc.update(
                 """

@@ -391,7 +391,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendProposalCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewLookup;
@@ -447,6 +447,7 @@ import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.DeleteCourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
+import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
 import com.jaeychoi.omnime.domain.schedule.history.ListScheduleEditHistory;
 import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.history.ScheduleEditHistory;
@@ -739,7 +740,7 @@ public class DomainConfig {
             UserTimezoneResolver interpretationTimezones,
             ScheduleStepsLookup scheduleStepsLookup,
             @Value("${interpretation.max-events}") int maxEvents,
-            CancelledScheduleArchive cancelledScheduleArchive,
+            CancelledSchedules cancelledSchedules,
             UndoWindow undoWindow,
             RecommendCategory recommendCategory,
             ScheduleCategoryRepository scheduleCategories,
@@ -761,7 +762,7 @@ public class DomainConfig {
                 scheduleStepsLookup,
                 maxEvents,
                 Clock.systemUTC(),
-                cancelledScheduleArchive,
+                cancelledSchedules,
                 undoWindow,
                 new ProposalCategoryNames(recommendCategory),
                 // 새 일정을 자동으로 넣을 종류 — 그 성격의 종류가 꼭 하나일 때만.
@@ -1279,7 +1280,7 @@ public class DomainConfig {
             ScheduleStepsLookup scheduleStepsLookup,
             ChosenTargetLookup chosenTargetLookup,
             TargetTimesLookup targetTimesLookup,
-            CancelledScheduleArchive cancelledScheduleArchive,
+            CancelledSchedules cancelledSchedules,
             UndoWindow undoWindow,
             ItineraryCourses itineraryCourses) {
         return new AcceptScheduleProposal(
@@ -1290,35 +1291,26 @@ public class DomainConfig {
                 scheduleStepsLookup,
                 chosenTargetLookup,
                 targetTimesLookup,
-                cancelledScheduleArchive,
+                cancelledSchedules,
                 undoWindow,
                 itineraryCourses);
     }
 
-    /** 제안으로 지울 일정의 사본을 뜨고, 되돌릴 때 그것으로 다시 만든다. */
+    /** 제안으로 지울 일정을 되돌릴 수 있게 적어 두고 되돌린다 — 일정째면 같은 id로 되살리고, 이번 회차만이면 그 회차를 돌려놓는다. */
     @Bean
-    CancelledScheduleArchive cancelledScheduleArchive(
+    CancelledSchedules cancelledSchedules(
             ScheduleRepository schedules,
-            ScheduleSteps scheduleSteps,
-            ScheduleCompletions scheduleCompletions,
-            ScheduleCategoryRepository categories,
+            DeletedSchedules deletedSchedules,
             ScheduleOccurrenceOverrides occurrenceOverrides,
-            ScheduleStepChecks stepChecks,
             RestoreOccurrence restoreOccurrence,
             UserTimezoneResolver interpretationTimezones,
-            CourseStops courseStops,
             TeamScheduleChanges teamScheduleChanges) {
-        return new ScheduleCopyArchive(
+        return new CancelledScheduleRecords(
                 schedules,
-                scheduleSteps,
-                scheduleCompletions,
-                categories,
-                Clock.systemUTC(),
+                deletedSchedules,
                 occurrenceOverrides,
-                stepChecks,
                 restoreOccurrence,
                 interpretationTimezones,
-                courseStops,
                 teamScheduleChanges);
     }
 
@@ -1333,8 +1325,8 @@ public class DomainConfig {
 
     @Bean
     UndoScheduleProposal undoScheduleProposal(
-            ScheduleProposalRepository proposals, CancelledScheduleArchive cancelledScheduleArchive) {
-        return new UndoScheduleProposal(proposals, cancelledScheduleArchive, Clock.systemUTC());
+            ScheduleProposalRepository proposals, CancelledSchedules cancelledSchedules) {
+        return new UndoScheduleProposal(proposals, cancelledSchedules, Clock.systemUTC());
     }
 
     /** 수락 전에 대상의 지금 시각을 찾을 때 시각과 견주려고 읽는다. */

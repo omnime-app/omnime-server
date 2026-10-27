@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.ImportedScheduleContent;
@@ -58,7 +59,7 @@ class SyncImportedSchedulesTest {
 
         assertThatThrownBy(() -> updateSchedule.update(USER, schedule.id(), retitle))
                 .isInstanceOf(ReadOnlyScheduleException.class);
-        assertThatThrownBy(() -> deleteSchedule.delete(USER, schedule.id()))
+        assertThatThrownBy(() -> deleteSchedule.delete(USER, schedule.id(), ScheduleDeletedVia.APP))
                 .isInstanceOf(ReadOnlyScheduleException.class);
         assertThat(schedules.findByIdAndUserId(schedule.id(), USER))
                 .get()

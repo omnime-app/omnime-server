@@ -317,7 +317,7 @@ class JdbcExternalCalendarPairsTest {
     }
 
     @Test
-    void releaseDeletesImportedAndListedCopiesWithWhatHangsOnThemAndUnpairsTheRest() {
+    void releaseDeletesImportedAndListedCopiesKeepingWhatHangsOnThemAndUnpairsTheRest() {
         Schedule imported = schedules.save(Schedule.create(owner, paired("EK-1")));
         Schedule sharedImported = schedules.save(Schedule.create(owner, paired("EK-2")));
         join(sharedImported.id(), other);
@@ -327,14 +327,6 @@ class JdbcExternalCalendarPairsTest {
         jdbc.update(
                 "INSERT INTO schedule_completions (schedule_id, occurred_on) VALUES (?, DATE '2026-09-28')",
                 imported.id());
-        jdbc.update(
-                """
-                INSERT INTO calendar_sync_links (id, user_id, provider_key, external_event_id, schedule_id, remote_version, last_synced_at)
-                VALUES (?, ?, 'apple_local', 'EK-1', ?, 'v1', NOW())
-                """,
-                UUID.randomUUID(),
-                owner,
-                imported.id());
 
         Release release = pairs.release(owner, APPLE, List.of(oldCopy.id()));
 
@@ -342,12 +334,17 @@ class JdbcExternalCalendarPairsTest {
         assertThat(exists(sharedImported.id())).isFalse();
         assertThat(exists(oldCopy.id())).isFalse();
         assertThat(count("schedule_members", sharedImported.id()))
-                .as("members go with it")
-                .isZero();
+                .as("지움 표시라 멤버 줄은 남는다")
+                .isEqualTo(1);
         assertThat(count("schedule_completions", imported.id()))
-                .as("check records go with it")
-                .isZero();
-        assertThat(count("calendar_sync_links", imported.id())).isZero();
+                .as("체크 기록도 남는다")
+                .isEqualTo(1);
+        assertThat(count("calendar_event_links", imported.id())).as("짝은 풀린다").isZero();
+        assertThat(jdbc.queryForObject("SELECT deleted_via FROM schedules WHERE id = ?", String.class, imported.id()))
+                .isEqualTo("SYNC");
+        assertThat(schedules.save(Schedule.create(owner, paired("EK-1"))).externalCalendar())
+                .as("지운 사본이 같은 바깥 일정을 다시 가져오는 새 일정을 막지 않는다")
+                .isEqualTo(new ExternalCalendarLink(APPLE, "EK-1", true));
 
         Schedule kept = schedules.findByIdAndUserId(exported.id(), owner).orElseThrow();
         assertThat(kept.externalCalendar()).isEqualTo(ExternalCalendarLink.none());
@@ -447,8 +444,11 @@ class JdbcExternalCalendarPairsTest {
                 userId);
     }
 
+    /** 살아 있는 일정인가. 지운 일정은 행이 남는다. */
     private boolean exists(UUID scheduleId) {
-        return count("schedules", scheduleId) > 0;
+        return jdbc.queryForObject(
+                        "SELECT count(*) FROM schedules WHERE id = ? AND deleted_at IS NULL", Integer.class, scheduleId)
+                > 0;
     }
 
     private int count(String table, UUID scheduleId) {

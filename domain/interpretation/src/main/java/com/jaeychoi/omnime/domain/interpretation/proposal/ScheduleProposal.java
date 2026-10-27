@@ -102,7 +102,7 @@ public record ScheduleProposal(
          */
         TargetSearch targetSearch,
         /**
-         * 제안으로 지운 일정을 되돌릴 재료(사본)와 기한. 반영된 취소에만 있고 나머지는 {@link UndoRecord#none()}이다.
+         * 제안으로 지운 일정을 되돌릴 기록과 기한. 반영된 취소에만 있고 나머지는 {@link UndoRecord#none()}이다.
          */
         UndoRecord undo,
         /**
@@ -862,7 +862,7 @@ public record ScheduleProposal(
     }
 
     /**
-     * 지운 일정의 사본과 되돌리기 기한을 붙인 사본. 취소를 반영한 직후에 쓴다. 지운 것이 없으면 그대로다.
+     * 지운 일정의 기록과 되돌리기 기한을 붙인 사본. 취소를 반영한 직후에 쓴다. 지운 것이 없으면 그대로다.
      */
     public ScheduleProposal withUndo(UndoRecord record) {
         return new ScheduleProposal(

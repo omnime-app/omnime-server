@@ -15,6 +15,8 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 
@@ -32,9 +34,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
 
-    /** 한 문장에 싣는 id 수. Postgres의 바인드 변수 상한(32,767)에 한참 못 미치게 끊는다. */
-    private static final int DELETE_CHUNK = 1000;
-
     /** 그 사람·제공자의 기기 이음과 그 일정. */
     private static final String PAIRED =
             """
@@ -42,7 +41,7 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
               JOIN calendar_connections c ON c.id = l.connection_id
               JOIN schedules s ON s.id = l.schedule_id
              WHERE c.user_id = :userId AND c.provider_key = :provider AND c.reader = 'DEVICE' AND l.state = 'LINKED'
-               AND s.user_id = :userId
+               AND s.user_id = :userId AND s.deleted_at IS NULL
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -75,8 +74,8 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
      * 푼 것이 서로 어긋난다 — 응답의 {@code pairedScheduleIds}에 없는 짝이 남으면 끈 기기가 그 사본을 이 계정 것으로 알아보지
      * 못한다.
      *
-     * <p>지우기는 한 건 삭제와 같은 문장이다({@code DELETE FROM schedules}). 딸린 표는 전부 {@code ON DELETE CASCADE}라
-     * 알림·하위 작업·체크·완료 기록·회차 예외·함께하는 사람·공유 링크·의미 벡터·이음이 함께 사라진다.
+     * <p>지우기는 한 건 삭제와 같은 지움 표시다({@link ScheduleDeletionSql}, 동기화로·끈 사람). 행이 남아 딸린 것은 그대로고
+     * 이음은 풀린다.
      */
     @Override
     public Release release(UUID userId, String provider, Collection<UUID> importedScheduleIds) {
@@ -99,11 +98,15 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             List<Paired> doomed = paired.stream()
                     .filter(pair -> !pair.readOnly() && (pair.imported() || listed.contains(pair.id())))
                     .toList();
-            int deleted = delete(userId, doomed.stream().map(Paired::id).toList());
+            int deleted = new ScheduleDeletionSql(jdbc)
+                    .softDelete(
+                            userId,
+                            doomed.stream().map(Paired::id).toList(),
+                            ScheduleDeletion.by(userId, ScheduleDeletedVia.SYNC));
             int unpaired = jdbc.update(
                     """
                     UPDATE schedules SET version = version + 1, updated_at = NOW()
-                     WHERE user_id = :userId
+                     WHERE user_id = :userId AND deleted_at IS NULL
                        AND id IN (SELECT l.schedule_id FROM calendar_event_links l
                                     JOIN calendar_connections c ON c.id = l.connection_id
                                    WHERE c.user_id = :userId AND c.provider_key = :provider AND c.reader = 'DEVICE'
@@ -144,7 +147,7 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             jdbc.query(
                     """
                     SELECT id, team_id IS NOT NULL AS team FROM schedules
-                     WHERE user_id = :userId AND id IN (:ids)
+                     WHERE user_id = :userId AND id IN (:ids) AND deleted_at IS NULL
                     """,
                     new MapSqlParameterSource()
                             .addValue("userId", userId)
@@ -191,7 +194,8 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
                         pair.link().provider(), pair.link().eventId(), sql.imported(scheduleId));
                 if (sql.sync(scheduleId, userId, link)) {
                     jdbc.update(
-                            "UPDATE schedules SET version = version + 1, updated_at = NOW() WHERE id = :id AND user_id = :userId",
+                            "UPDATE schedules SET version = version + 1, updated_at = NOW()"
+                                    + " WHERE id = :id AND user_id = :userId AND deleted_at IS NULL",
                             new MapSqlParameterSource()
                                     .addValue("id", scheduleId)
                                     .addValue("userId", userId));
@@ -199,18 +203,6 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             });
             return written;
         });
-    }
-
-    private int delete(UUID userId, List<UUID> ids) {
-        int deleted = 0;
-        for (int from = 0; from < ids.size(); from += DELETE_CHUNK) {
-            deleted += jdbc.update(
-                    "DELETE FROM schedules WHERE user_id = :userId AND id IN (:ids)",
-                    new MapSqlParameterSource()
-                            .addValue("userId", userId)
-                            .addValue("ids", ids.subList(from, Math.min(from + DELETE_CHUNK, ids.size()))));
-        }
-        return deleted;
     }
 
     private record Paired(UUID id, boolean imported, boolean readOnly, boolean shared) {}

@@ -46,14 +46,14 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
                 """
                 DELETE FROM calendar_event_links l USING calendar_connections c
                  WHERE l.connection_id = c.id AND c.reader = 'DEVICE' AND l.schedule_id = :scheduleId
-                   AND EXISTS (SELECT 1 FROM schedules s WHERE s.id = :scheduleId AND s.user_id = :from)
+                   AND EXISTS (SELECT 1 FROM schedules s WHERE s.id = :scheduleId AND s.user_id = :from AND s.deleted_at IS NULL)
                 """,
                 params);
         int moved = jdbc.update(
                 """
                 UPDATE schedules
                    SET user_id = :to, team_handed_over_at = :at
-                 WHERE id = :scheduleId AND user_id = :from
+                 WHERE id = :scheduleId AND user_id = :from AND deleted_at IS NULL
                 """,
                 params);
         if (moved == 0) {

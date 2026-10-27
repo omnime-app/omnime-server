@@ -47,7 +47,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 SELECT s.user_id AS owner_id, m.role
                   FROM schedules s
                   LEFT JOIN schedule_members m ON m.schedule_id = s.id AND m.user_id = :userId
-                 WHERE s.id = :scheduleId
+                 WHERE s.id = :scheduleId AND s.deleted_at IS NULL
                 """,
                 member(scheduleId, userId),
                 (rs, rowNum) -> {
@@ -171,7 +171,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 """
                 SELECT s.id, COALESCE(s.team_category_type, c.type) AS type FROM schedules s
                   LEFT JOIN schedule_categories c ON c.id = s.category_id
-                 WHERE s.id IN (:ids) AND COALESCE(s.team_category_type, c.type) IS NOT NULL
+                 WHERE s.id IN (:ids) AND COALESCE(s.team_category_type, c.type) IS NOT NULL AND s.deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("ids", scheduleIds),
                 rs -> {
@@ -261,7 +261,8 @@ final class JdbcScheduleMembers implements ScheduleMembers {
     @Override
     public void markEdited(UUID scheduleId, UUID userId, Instant at) {
         jdbc.update(
-                "UPDATE schedules SET updated_by = :userId, content_updated_at = :at WHERE id = :scheduleId",
+                "UPDATE schedules SET updated_by = :userId, content_updated_at = :at"
+                        + " WHERE id = :scheduleId AND deleted_at IS NULL",
                 member(scheduleId, userId).addValue("at", at.atOffset(ZoneOffset.UTC)));
     }
 
@@ -272,6 +273,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                         """
                         SELECT updated_by, content_updated_at FROM schedules
                          WHERE id = :scheduleId AND updated_by IS NOT NULL AND content_updated_at IS NOT NULL
+                           AND deleted_at IS NULL
                         """,
                         new MapSqlParameterSource("scheduleId", scheduleId),
                         (rs, rowNum) -> new LastEdit(
@@ -286,7 +288,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
     public Optional<Long> versionOf(UUID scheduleId) {
         return jdbc
                 .queryForList(
-                        "SELECT version FROM schedules WHERE id = :scheduleId",
+                        "SELECT version FROM schedules WHERE id = :scheduleId AND deleted_at IS NULL",
                         new MapSqlParameterSource("scheduleId", scheduleId),
                         Long.class)
                 .stream()

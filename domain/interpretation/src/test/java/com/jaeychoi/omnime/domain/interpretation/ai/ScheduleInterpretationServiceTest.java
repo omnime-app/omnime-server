@@ -33,7 +33,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
@@ -45,7 +45,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
  */
 class ScheduleInterpretationServiceTest {
 
-    private final InMemoryCancelledScheduleArchive cancelledArchive = new InMemoryCancelledScheduleArchive();
+    private final InMemoryCancelledSchedules cancelledArchive = new InMemoryCancelledSchedules();
 
     private static final UUID USER_ID = UUID.randomUUID();
     private static final double MINIMUM_CONFIDENCE = 0.85;

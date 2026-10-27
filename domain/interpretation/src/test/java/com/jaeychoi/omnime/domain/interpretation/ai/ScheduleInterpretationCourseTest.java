@@ -37,7 +37,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseUnmatched
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
@@ -262,7 +262,7 @@ class ScheduleInterpretationCourseTest {
                 new InMemoryScheduleStepsLookup(),
                 3,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new InMemoryCancelledScheduleArchive(),
+                new InMemoryCancelledSchedules(),
                 new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 (userId, kind) -> Optional.empty(),

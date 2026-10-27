@@ -1,0 +1,162 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedule;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
+import com.jaeychoi.omnime.domain.schedule.model.ImportedScheduleContent;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
+import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
+
+/**
+ * 지움 표시를 실제 Postgres에 건다 — 지운 일정은 엔티티 읽기(한 건·기간·검색)에서 사라지고, 표식(누가·어떻게)이 남고, 되살릴 수 있게
+ * 지운 것만 지운 일정 목록에 나와 같은 id로 돌아온다.
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class ScheduleSoftDeletePersistenceTest {
+
+    private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-11-04T10:00:00+09:00");
+
+    @Container
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        POSTGRES.describeTo(registry);
+    }
+
+    @Autowired
+    private ScheduleJpaRepository scheduleJpaRepository;
+
+    @Autowired
+    private ScheduleReminderJpaRepository reminderJpaRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataCipher cipher;
+
+    private JpaScheduleRepository schedules;
+    private JdbcDeletedSchedules deleted;
+    private UUID owner;
+
+    @BeforeEach
+    void setUp() {
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        schedules = new JpaScheduleRepository(scheduleJpaRepository, reminderJpaRepository, transactions);
+        deleted = new JdbcDeletedSchedules(new NamedParameterJdbcTemplate(jdbc), transactions, cipher);
+        owner = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", owner, "사람-" + owner);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("DELETE FROM users WHERE id = ?", owner);
+    }
+
+    @Test
+    void hidesADeletedScheduleFromEveryEntityReadAndKeepsWhoAndHow() {
+        Schedule dentist = schedules.save(Schedule.create(owner, schedule("치과", List.of(10))));
+
+        schedules.deleteById(dentist.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
+        schedules.deleteById(dentist.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.PROPOSAL));
+
+        assertThat(schedules.findByIdAndUserId(dentist.id(), owner)).isEmpty();
+        assertThat(schedules.findAllByIdInAndUserId(List.of(dentist.id()), owner))
+                .isEmpty();
+        assertThat(schedules.findOverlapping(owner, START_AT.minusDays(1), START_AT.plusDays(1)))
+                .isEmpty();
+        assertThat(schedules
+                        .search(owner, new ScheduleSearchCriteria("치과", null, SchedulePeriod.ALL), START_AT, 10)
+                        .content())
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT deleted_via || ':' || (deleted_by = ?) FROM schedules WHERE id = ?",
+                        String.class,
+                        owner,
+                        dentist.id()))
+                .as("이미 지운 일정을 다시 지우면 먼저 적힌 표식이 남는다")
+                .isEqualTo("APP:true");
+    }
+
+    @Test
+    void listsAndRestoresWhatTheOwnerDeletedUnderTheSameId() {
+        Schedule dentist = schedules.save(Schedule.create(owner, schedule("치과", List.of(10, 30))));
+        schedules.deleteById(dentist.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.PROPOSAL));
+
+        List<DeletedSchedule> recent = deleted.recentOf(owner, Instant.now().minusSeconds(60), 10);
+
+        assertThat(recent).singleElement().satisfies(found -> {
+            assertThat(found.id()).isEqualTo(dentist.id());
+            assertThat(found.title()).isEqualTo("치과");
+            assertThat(found.via()).isEqualTo(ScheduleDeletedVia.PROPOSAL);
+        });
+        assertThat(deleted.find(UUID.randomUUID(), dentist.id())).as("남의 것은 없다").isEmpty();
+        assertThat(deleted.restore(UUID.randomUUID(), dentist.id())).isFalse();
+
+        assertThat(deleted.restore(owner, dentist.id())).isTrue();
+        assertThat(schedules.findByIdAndUserId(dentist.id(), owner))
+                .get()
+                .satisfies(back -> assertThat(back.reminderMinutesBeforeList()).containsExactlyInAnyOrder(10, 30));
+        assertThat(deleted.recentOf(owner, Instant.now().minusSeconds(60), 10)).isEmpty();
+        assertThat(deleted.restore(owner, dentist.id())).as("이미 살아 있으면 그대로 참").isTrue();
+    }
+
+    /** 동기화가 지운 것은 원본이 다시 가져온다 — 지운 일정 목록에도, 되살리기에도 없다. */
+    @Test
+    void neitherListsNorRestoresWhatTheSyncDeleted() {
+        Schedule booking = schedules.save(Schedule.imported(
+                owner,
+                new ImportedScheduleContent("미용실", null, START_AT, START_AT.plusHours(1), false, "Asia/Seoul", null),
+                new ScheduleOrigin("naver_calendar", null, null, "evt-1")));
+
+        assertThat(schedules.deleteAllImported(owner, "naver_calendar")).isEqualTo(1);
+
+        assertThat(schedules.findByIdAndUserId(booking.id(), owner)).isEmpty();
+        assertThat(deleted.recentOf(owner, Instant.now().minusSeconds(60), 10)).isEmpty();
+        assertThat(deleted.restore(owner, booking.id())).isFalse();
+        assertThat(schedules.deleteAllImported(owner, "naver_calendar"))
+                .as("다시 지울 것이 없다")
+                .isZero();
+    }
+
+    private static NewSchedule schedule(String title, List<Integer> reminders) {
+        return new NewSchedule(
+                title, null, START_AT, START_AT.plusHours(1), false, "Asia/Seoul", null, null, reminders);
+    }
+}

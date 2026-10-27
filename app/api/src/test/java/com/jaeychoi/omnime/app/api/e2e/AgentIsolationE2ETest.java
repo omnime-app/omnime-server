@@ -1061,7 +1061,7 @@ class AgentIsolationE2ETest {
     @Test
     @DisplayName("반영된 취소는 \"되돌려 줘\"에 되살리기 카드로 — 누르면 일정이 돌아온다. 반영되지 않은 카드는 되살리기가 없다")
     void anAppliedCancelIsRestoredOnACard() throws Exception {
-        createSchedule(alice, "E2E 치과");
+        String dentist = createSchedule(alice, "E2E 치과");
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"치과 취소\"}")))
                 .then(request -> calls(call("search_schedules", "{\"query\":\"치과\",\"period\":\"all\"}")))
                 .then(request -> calls(
@@ -1094,6 +1094,10 @@ class AgentIsolationE2ETest {
         ResponseEntity<String> restored = post("/v1/ai-actions/" + card + "/confirm", alice, "");
         assertThat(restored.getStatusCode()).as(restored.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(scheduleCount(alice)).isEqualTo(1);
+        assertThat(restored.getBody()).as("지움 표시를 지워 같은 일정으로 돌아온다").contains(dentist);
+        assertThat(jdbc.queryForObject(
+                        "SELECT deleted_at IS NULL FROM schedules WHERE id = ?::uuid", Boolean.class, dentist))
+                .isTrue();
     }
 
     @Test
@@ -1175,9 +1179,10 @@ class AgentIsolationE2ETest {
                 "SELECT COUNT(*) FROM schedule_completions WHERE schedule_id = ?::uuid", Integer.class, schedule);
     }
 
-    /** 제목은 잠겨 있어 사람의 일정 수로 센다. */
+    /** 제목은 잠겨 있어 사람의 살아 있는 일정 수로 센다. 지운 일정은 행이 남는다. */
     private int scheduleCount(UUID owner) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM schedules WHERE user_id = ?", Integer.class, owner);
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM schedules WHERE user_id = ? AND deleted_at IS NULL", Integer.class, owner);
     }
 
     @Test

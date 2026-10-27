@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
@@ -104,7 +106,7 @@ public class DetachFromTeamSchedules {
                         : Optional.<UUID>empty())
                 .or(() -> participants.stream().findFirst());
         if (manager.isEmpty()) {
-            schedules.deleteById(scheduleId);
+            schedules.deleteById(scheduleId, ScheduleDeletion.by(userId, ScheduleDeletedVia.TEAM));
             return Optional.empty();
         }
         UUID next = manager.get();

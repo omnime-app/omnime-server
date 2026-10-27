@@ -43,7 +43,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -89,8 +89,8 @@ public class ScheduleInterpretationService {
     private final int maxEvents;
 
     private final Clock clock;
-    /** 자동으로 반영한 취소도 되돌릴 수 있게 지우기 직전의 사본을 남긴다. */
-    private final CancelledScheduleArchive cancelledSchedules;
+    /** 자동으로 반영한 취소도 되돌릴 수 있게 지우기 직전에 기록을 남긴다. */
+    private final CancelledSchedules cancelledSchedules;
 
     private final UndoWindow undoWindow;
     /** 변경이 말한 종류 이름을 사용자의 종류로 맞춘다(3-3). */
@@ -123,7 +123,7 @@ public class ScheduleInterpretationService {
             ScheduleStepsLookup stepsLookup,
             int maxEvents,
             Clock clock,
-            CancelledScheduleArchive cancelledSchedules,
+            CancelledSchedules cancelledSchedules,
             UndoWindow undoWindow,
             CategoryNameLookup categoryNames,
             SoleCategoryLookup soleCategories,
@@ -162,7 +162,7 @@ public class ScheduleInterpretationService {
             ScheduleStepsLookup stepsLookup,
             int maxEvents,
             Clock clock,
-            CancelledScheduleArchive cancelledSchedules,
+            CancelledSchedules cancelledSchedules,
             UndoWindow undoWindow,
             CategoryNameLookup categoryNames,
             SoleCategoryLookup soleCategories,
@@ -198,7 +198,7 @@ public class ScheduleInterpretationService {
             ScheduleStepsLookup stepsLookup,
             int maxEvents,
             Clock clock,
-            CancelledScheduleArchive cancelledSchedules,
+            CancelledSchedules cancelledSchedules,
             UndoWindow undoWindow,
             CategoryNameLookup categoryNames,
             SoleCategoryLookup soleCategories) {
@@ -772,16 +772,16 @@ public class ScheduleInterpretationService {
                             userId, accepted.targetScheduleIds().getFirst()));
                 }
                 accepted = proposals.save(accepted);
-                // 지우기 직전의 사본. 지운 뒤에는 어디에도 없다. 반영이 끝난 뒤에 붙여 저장한다 — 먼저 저장하면 반영이
-                // 실패했을 때 지우지도 않은 일정을 "되돌릴 수 있다"고 말하게 된다.
-                List<CancelledSchedule> copies = type == ProposalType.CANCEL
+                // 되돌릴 기록. 반영이 끝난 뒤에 붙여 저장한다 — 먼저 저장하면 반영이 실패했을 때 지우지도 않은 일정을
+                // "되돌릴 수 있다"고 말하게 된다.
+                List<CancelledSchedule> records = type == ProposalType.CANCEL
                         ? accepted.targetScheduleIds().stream()
-                                .map(targetId -> cancelledSchedules.copyOf(userId, targetId))
+                                .map(targetId -> cancelledSchedules.recordOf(userId, targetId))
                                 .toList()
                         : List.of();
                 apply(accepted, soleCategory);
-                if (!copies.isEmpty()) {
-                    accepted = proposals.save(accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow())));
+                if (!records.isEmpty()) {
+                    accepted = proposals.save(accepted.withUndo(UndoRecord.of(records, undoWindow.untilFromNow())));
                 }
                 created.add(accepted);
             }

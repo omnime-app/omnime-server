@@ -210,7 +210,9 @@ final class JdbcAdminReportRepository implements AdminReportRepository {
                 }
             });
             case "TEAM_SCHEDULE" -> jdbc.query(
-                    "SELECT title_enc, location_enc, description_enc FROM schedules WHERE id = :id", params, rs -> {
+                    "SELECT title_enc, location_enc, description_enc FROM schedules WHERE id = :id AND deleted_at IS NULL",
+                    params,
+                    rs -> {
                         put(fields, "title", rs.getBytes("title_enc"));
                         put(fields, "location", rs.getBytes("location_enc"));
                         put(fields, "description", rs.getBytes("description_enc"));
