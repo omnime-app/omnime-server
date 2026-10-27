@@ -36,11 +36,12 @@ final class JdbcMySharing implements MySharing {
     private static final String OWNED_IDS =
             """
             SELECT l.schedule_id FROM schedule_share_links l
+              JOIN schedules ls ON ls.id = l.schedule_id AND ls.deleted_at IS NULL
              WHERE l.created_by = :userId AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > :now)
             UNION
             SELECT m.schedule_id FROM schedule_members m
               JOIN schedules s ON s.id = m.schedule_id
-             WHERE s.user_id = :userId AND s.team_id IS NULL
+             WHERE s.user_id = :userId AND s.team_id IS NULL AND s.deleted_at IS NULL
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -56,7 +57,7 @@ final class JdbcMySharing implements MySharing {
                        (SELECT COUNT(*) FROM schedule_share_links l
                          WHERE l.schedule_id = s.id AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > :now)) AS links
                   FROM schedules s
-                 WHERE s.id IN (%s) AND s.user_id = :userId
+                 WHERE s.id IN (%s) AND s.user_id = :userId AND s.deleted_at IS NULL
                 """
                                 .formatted(OWNED_IDS)
                         + after(after)
@@ -74,7 +75,7 @@ final class JdbcMySharing implements MySharing {
                        0 AS links
                   FROM schedule_members me
                   JOIN schedules s ON s.id = me.schedule_id
-                 WHERE me.user_id = :userId AND s.team_id IS NULL
+                 WHERE me.user_id = :userId AND s.team_id IS NULL AND s.deleted_at IS NULL
                 """
                         + after(after)
                         + " ORDER BY s.start_at, s.id LIMIT :limit",
@@ -89,11 +90,12 @@ final class JdbcMySharing implements MySharing {
                 """
                 SELECT (SELECT COUNT(*) FROM (%s) owned) AS owned,
                        (SELECT COUNT(*) FROM schedule_members rm JOIN schedules rs ON rs.id = rm.schedule_id
-                         WHERE rm.user_id = :userId AND rs.team_id IS NULL) AS received,
-                       (SELECT COUNT(*) FROM schedule_share_links
-                         WHERE created_by = :userId AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > :now)) AS links,
+                         WHERE rm.user_id = :userId AND rs.team_id IS NULL AND rs.deleted_at IS NULL) AS received,
+                       (SELECT COUNT(*) FROM schedule_share_links l JOIN schedules ls ON ls.id = l.schedule_id
+                         WHERE l.created_by = :userId AND l.revoked_at IS NULL
+                           AND (l.expires_at IS NULL OR l.expires_at > :now) AND ls.deleted_at IS NULL) AS links,
                        (SELECT COUNT(*) FROM schedule_members m JOIN schedules s ON s.id = m.schedule_id
-                         WHERE s.user_id = :userId AND s.team_id IS NULL) AS members
+                         WHERE s.user_id = :userId AND s.team_id IS NULL AND s.deleted_at IS NULL) AS members
                 """
                         .formatted(OWNED_IDS),
                 params,
@@ -111,6 +113,7 @@ final class JdbcMySharing implements MySharing {
                 new MapSqlParameterSource("userId", ownerId).addValue("now", at(now)));
     }
 
+    /** 지운 일정의 공유까지 지운다 — 탈퇴·차단 정리라 되살릴 일정에 남길 것이 없다. */
     @Override
     public void forget(UUID userId) {
         MapSqlParameterSource params = new MapSqlParameterSource("userId", userId);

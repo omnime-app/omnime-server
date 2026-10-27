@@ -30,7 +30,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
 import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
@@ -223,7 +223,7 @@ class ProposalScheduleMutatorSharedTest {
                         return Map.of();
                     }
                 },
-                new InMemoryCancelledScheduleArchive(),
+                new InMemoryCancelledSchedules(),
                 new UndoWindow(Duration.ofDays(7), CLOCK));
     }
 

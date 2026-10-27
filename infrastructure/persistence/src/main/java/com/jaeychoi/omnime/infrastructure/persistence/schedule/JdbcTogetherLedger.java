@@ -76,7 +76,7 @@ class JdbcTogetherLedger implements TogetherLedger {
                 """
                 SELECT DISTINCT p.schedule_id, s.user_id FROM schedule_member_periods p
                   JOIN schedules s ON s.id = p.schedule_id
-                 WHERE p.ended_at IS NULL
+                 WHERE p.ended_at IS NULL AND s.deleted_at IS NULL
                 """,
                 rs -> {
                     found.put(rs.getObject("schedule_id", UUID.class), rs.getObject("user_id", UUID.class));

@@ -14,6 +14,7 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
@@ -327,6 +328,16 @@ public class SchedulesWithJoined implements ScheduleRepository {
     }
 
     @Override
+    public List<Schedule> reviveSyncDeleted(UUID userId, Collection<ExternalCalendarLink> links) {
+        return owned.reviveSyncDeleted(userId, links);
+    }
+
+    @Override
+    public Optional<Schedule> reviveImported(UUID userId, String platform, String externalId) {
+        return owned.reviveImported(userId, platform, externalId);
+    }
+
+    @Override
     public int deleteAllImported(UUID userId, String platform) {
         return owned.deleteAllImported(userId, platform);
     }
@@ -347,7 +358,7 @@ public class SchedulesWithJoined implements ScheduleRepository {
     }
 
     @Override
-    public void deleteById(UUID id) {
-        owned.deleteById(id);
+    public void deleteById(UUID id, ScheduleDeletion deletion) {
+        owned.deleteById(id, deletion);
     }
 }

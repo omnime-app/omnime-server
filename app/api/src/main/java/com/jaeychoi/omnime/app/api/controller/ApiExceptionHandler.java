@@ -154,6 +154,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
+import com.jaeychoi.omnime.domain.schedule.exception.TeamScheduleNotRestorableException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceMoveTooFarException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringException;
@@ -877,7 +878,7 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "UNDO_EXPIRED");
     }
 
-    /** 되돌릴 것이 없는 제안이다 — 취소가 아니거나, 반영 전이거나, 사본을 남기기 전에 반영했다. */
+    /** 되돌릴 것이 없는 제안이다 — 취소가 아니거나, 반영 전이거나, 되돌릴 기록을 남기기 전에 반영했다. */
     @ExceptionHandler(ScheduleProposalNotUndoableException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalNotUndoable(
             ScheduleProposalNotUndoableException e, HttpServletRequest request) {
@@ -1463,6 +1464,14 @@ public class ApiExceptionHandler {
     /** @param candidates 관리자로 고를 수 있는 사람(그 일정의 참여자) */
     public record TeamScheduleHandoverDetail(
             UUID scheduleId, String title, OffsetDateTime startAt, List<UUID> candidates) {}
+
+    /** 지운 모임 일정을 되살리려 했는데 돌아갈 모임이 없다(모임이 끝났거나 일정 주인이 모임을 나갔다). */
+    @ExceptionHandler(TeamScheduleNotRestorableException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleNotRestorable(
+            TeamScheduleNotRestorableException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.CONFLICT, e, "모임이 끝났거나 모임을 나가서 이 일정은 되살릴 수 없어요.", request, "TEAM_SCHEDULE_NOT_RESTORABLE");
+    }
 
     @ExceptionHandler(ReadOnlyScheduleException.class)
     ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {

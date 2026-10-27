@@ -53,6 +53,11 @@ public interface TeamScheduleRecords {
         }
 
         @Override
+        public List<UUID> deletedInvolving(UUID teamId, UUID userId) {
+            return List.of();
+        }
+
+        @Override
         public List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds) {
             return List.of();
         }
@@ -201,6 +206,12 @@ public interface TeamScheduleRecords {
     List<ScheduleTeam> involving(UUID teamId, UUID userId);
 
     /**
+     * 그 모임의 <b>지운</b> 일정 중 이 사람이 주인이 아니면서 걸린 것(멤버 줄·요청·빠짐). {@link #involving}은 지운 일정을 보지 않는다 —
+     * 모임을 떠날 때 이것들도 떼어 내야 되살린 일정이 떠난 사람에게 보이지 않는다.
+     */
+    List<UUID> deletedInvolving(UUID teamId, UUID userId);
+
+    /**
      * 이 모임들의 일정 중 이 사람의 캘린더에 든 것 — 주인이거나 멤버다(기념일 참여자 포함, {@link MyPlace#inCalendar}). 숨긴 것은
      * 빠진다. 조회 하나로 읽는다. 내 모임 목록이 모임마다 다음 일정과 기다리는 신청을 셀 때 쓴다.
      */
@@ -212,7 +223,10 @@ public interface TeamScheduleRecords {
     /** 되살린 모임 — 그 모임 일정의 숨김을 푼다. */
     void unhideTeam(UUID teamId);
 
-    /** 완전 삭제 — 그 모임 일정을 모두 지운다(멤버·응답·빠짐·외부 캘린더 연결은 딸려 지워진다). 지운 수. */
+    /**
+     * 완전 삭제 — 모임 행을 지우기 전에 그 모임 일정을 모두 지움 표시로 남긴다({@code TEAM_DELETED}, 되살리지 않는다). 멤버·응답·빠짐은
+     * 일정 행에 걸려 남고 외부 캘린더 연결은 푼다. 새로 지운 수.
+     */
     int deleteTeam(UUID teamId);
 
     /** 이 사람이 주인인 모임 일정 중 그 성격인 것(숨긴 것 제외)의 id. 밀린 일이 할 일 성격의 모임 일정을 고를 때 쓴다. */

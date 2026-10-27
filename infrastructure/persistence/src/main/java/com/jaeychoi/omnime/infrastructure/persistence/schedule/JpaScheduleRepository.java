@@ -16,6 +16,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
@@ -286,7 +288,32 @@ final class JpaScheduleRepository implements ScheduleRepository {
     // 그대로 둔다. B에서 출처 값을 정리할 때 함께 정한다(calendar-tables-redesign-2026-10-26)
     @Override
     public int deleteAllImported(UUID userId, String platform) {
-        return schedules.deleteAllBySource(userId, ScheduleSource.IMPORTED.name(), platform);
+        List<UUID> ids = schedules.findIdsBySource(userId, ScheduleSource.IMPORTED.name(), platform);
+        return transactionTemplate.execute(
+                status -> schedules.softDelete(userId, ids, ScheduleDeletion.by(userId, ScheduleDeletedVia.SYNC)));
+    }
+
+    @Override
+    public List<Schedule> reviveSyncDeleted(UUID userId, Collection<ExternalCalendarLink> links) {
+        Map<String, List<String>> byProvider = links.stream()
+                .filter(ExternalCalendarLink::isPresent)
+                .collect(Collectors.groupingBy(
+                        ExternalCalendarLink::provider,
+                        Collectors.mapping(ExternalCalendarLink::eventId, Collectors.toList())));
+        if (byProvider.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> revived = transactionTemplate.execute(status -> byProvider.entrySet().stream()
+                .flatMap(entry -> schedules.reviveDevicePaired(userId, entry.getKey(), entry.getValue()).stream())
+                .toList());
+        return revived.isEmpty() ? List.of() : findAllByIdInAndUserId(revived, userId);
+    }
+
+    @Override
+    public Optional<Schedule> reviveImported(UUID userId, String platform, String externalId) {
+        return transactionTemplate
+                .execute(status -> schedules.reviveImported(userId, platform, externalId))
+                .flatMap(id -> findByIdAndUserId(id, userId));
     }
 
     @Override
@@ -666,10 +693,10 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     @Override
-    public void deleteById(UUID id) {
-        // schedule_reminders.schedule_id는 ON DELETE CASCADE라 별도로 지울 필요가 없다(V9).
-        // 이미 없는 행이면 0행이고, 그것을 실패로 만들지 않는 이유는 포트 쪽에 적어 뒀다.
-        schedules.deleteRow(id);
+    public void deleteById(UUID id, ScheduleDeletion deletion) {
+        // 행은 남고 지움 표시만 한다 — 알림·하위 작업·멤버는 그대로 남아 되살리면 돌아온다.
+        // 이미 지운 행이면 0행이고, 그것을 실패로 만들지 않는 이유는 포트 쪽에 적어 뒀다.
+        transactionTemplate.executeWithoutResult(status -> schedules.softDelete(null, List.of(id), deletion));
     }
 
     private CursorPage<Schedule> toCursorPage(

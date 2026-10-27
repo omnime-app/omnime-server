@@ -101,6 +101,7 @@ final class JdbcTeamMetrics implements TeamFunnelServerCounts, TeamStatsReposito
                 SELECT count(*) FROM teams t
                  WHERE t.status = 'ACTIVE' AND t.moderated_hidden_at IS NULL
                    AND EXISTS (SELECT 1 FROM schedules s WHERE s.team_id = t.id AND s.team_hidden_at IS NULL
+                                  AND s.deleted_at IS NULL
                                   AND (s.created_at >= :since OR (s.start_at >= :since AND s.start_at < :now)))
                 """
                         + owner,

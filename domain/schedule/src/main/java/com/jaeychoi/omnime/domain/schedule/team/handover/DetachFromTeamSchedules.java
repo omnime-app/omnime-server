@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
@@ -44,7 +46,7 @@ import lombok.RequiredArgsConstructor;
  *       다시 묻지 않는다) 회차별 빠짐은 지운다. 커밋 뒤 "관리자가 됐어요"가 간다.
  * </ul>
  *
- * <p><b>이 사람이 걸린 다른 일정</b> — 지난 것까지 멤버 줄을 지우고, 기다리던 요청·신청·다시 묻기와 받아들인 요청·신청을 취소로 닫고,
+ * <p><b>이 사람이 걸린 다른 일정</b> — 지난 것과 지운 것까지 멤버 줄을 지우고, 기다리던 요청·신청·다시 묻기와 받아들인 요청·신청을 취소로 닫고,
  * 회차별 빠짐을 지운다. 끝으로 기념일의 "뺐다" 표식과 그 모임 일정 전부의 관심 없음을 지운다 — 다시 들어오면 새 멤버이다. 관심
  * 없음만 둔 일정은 걸린 일정에 들지 않으므로 모임 단위로 지운다.
  */
@@ -85,6 +87,9 @@ public class DetachFromTeamSchedules {
                 return true;
             });
         }
+        // 지운 일정에서도 뗀다 — 되살리면 떠난 사람에게 다시 보이지 않게. 주인인 지운 일정은 그대로 둔다(주인이 모임에 없으면 되살리지
+        // 않는다).
+        records.deletedInvolving(teamId, userId).forEach(scheduleId -> leaveDeleted(scheduleId, userId, now));
         anniversaries.memberLeft(teamId, userId);
         records.clearDismissals(teamId, userId);
         return new DetachedSchedules(handedOver, deleted, left);
@@ -104,7 +109,7 @@ public class DetachFromTeamSchedules {
                         : Optional.<UUID>empty())
                 .or(() -> participants.stream().findFirst());
         if (manager.isEmpty()) {
-            schedules.deleteById(scheduleId);
+            schedules.deleteById(scheduleId, ScheduleDeletion.by(userId, ScheduleDeletedVia.TEAM));
             return Optional.empty();
         }
         UUID next = manager.get();
@@ -131,6 +136,19 @@ public class DetachFromTeamSchedules {
         if (removed) {
             afterLeaving.settle(locked.ownerId(), scheduleId);
         }
+    }
+
+    /** {@link #leave}와 같은 정리를 지운 일정에. 잠글 일정이 없어(지운 일정) 줄만 지우고 닫는다. 정산할 함께하기도 없다. */
+    private void leaveDeleted(UUID scheduleId, UUID userId, Instant now) {
+        members.remove(scheduleId, userId);
+        for (TeamScheduleRequest request : records.requestsOf(scheduleId, userId)) {
+            boolean open = request.status() == TeamRequestStatus.PENDING
+                    || (request.kind() != TeamRequestKind.RECONFIRM && request.status() == TeamRequestStatus.ACCEPTED);
+            if (open) {
+                records.save(request.decided(TeamRequestStatus.CANCELED, null, now));
+            }
+        }
+        records.clearSkips(scheduleId, userId);
     }
 
     private TeamScheduleSpan span(Schedule schedule) {

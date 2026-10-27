@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
@@ -92,6 +93,19 @@ public interface ScheduleRepository {
     }
 
     /**
+     * 동기화가 지운({@code SYNC}) 일정 중 이 기기 캘린더 짝을 아직 가진 것을 되살려 돌려준다 — 동기화를 끄고 다시 켜 같은 이벤트를
+     * 가져오면 새 일정을 만들지 않고 같은 id로 돌아온다. 짝을 찾는 {@link #findByExternalCalendar} 앞에 부른다. 사람이 지운 일정은
+     * 짝이 풀려 있어 되살아나지 않는다 — Omnime의 지우기는 원본까지 간다.
+     */
+    List<Schedule> reviveSyncDeleted(UUID userId, Collection<ExternalCalendarLink> links);
+
+    /**
+     * 동기화가 지운, 그 외부 캘린더 이벤트에서 가져온 일정을 되살린다({@link #findImported}의 짝). 가져오기 연결을 끊었다 다시 이으면
+     * 같은 예약이 같은 id로 돌아온다. 없으면 빈 값이다.
+     */
+    Optional<Schedule> reviveImported(UUID userId, String platform, String externalId);
+
+    /**
      * 그 외부 캘린더 이벤트에서 가져온 일정. {@code platform}과 {@code externalId}는 가져올 때 {@link
      * com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin}에 적은 제공자 키와 이벤트 id다.
      *
@@ -104,6 +118,8 @@ public interface ScheduleRepository {
     /**
      * 그 제공자에서 가져온 이 사용자의 일정을 전부 지우고 지운 수를 돌려준다. 가져오기 연결을 끊을 때
      * 쓴다 — 원본을 더는 따라가지 못하는 읽기 전용 일정은 틀린 채로 남아 사용자가 지울 수도 없다.
+     *
+     * <p>{@link #deleteById}처럼 지움 표시만 한다({@code SYNC}, 끊은 사람).
      */
     int deleteAllImported(UUID userId, String platform);
 
@@ -225,11 +241,16 @@ public interface ScheduleRepository {
     List<ScheduleTargetView> findTargetCandidates(UUID userId, ScheduleTargetQuery query);
 
     /**
-     * 소유권 확인은 호출자 책임이다. 존재를 이미 확인한 id만 넘긴다.
+     * 일정을 지운다 — 행은 남기고 지움 표시({@code deleted_at}·누가·어떻게)만 한다. 지운 일정은 어느 읽기에도 나오지 않고, 딸린 것
+     * (멤버·공유 링크·모임 답·하위 작업…)은 그대로 남아 되살리면 같은 id로 돌아온다
+     * ({@link com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules}). 기기 캘린더와의 짝은 푼다 — 기기는 사본을 지우고,
+     * 되살리면 동기화가 다시 내보낸다.
      *
-     * <p><b>이미 없는 행을 지우는 것은 실패가 아니다.</b> 확인과 삭제 사이에 다른 요청이 같은 일정을
+     * <p>소유권 확인은 호출자 책임이다. 존재를 이미 확인한 id만 넘긴다.
+     *
+     * <p><b>이미 없는(지운) 행을 지우는 것은 실패가 아니다.</b> 확인과 삭제 사이에 다른 요청이 같은 일정을
      * 지웠다면 부르는 쪽이 바라던 상태는 이미 이루어진 것이다. 끊기는 회선에서 같은 DELETE를 다시
-     * 보내는 것이 정상 사용이므로, 여기서 충돌을 만들면 앱은 "지워졌는데 실패했다"를 받는다.
+     * 보내는 것이 정상 사용이므로, 여기서 충돌을 만들면 앱은 "지워졌는데 실패했다"를 받는다. 먼저 적힌 표식이 남는다.
      */
-    void deleteById(UUID id);
+    void deleteById(UUID id, ScheduleDeletion deletion);
 }

@@ -26,7 +26,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopWords
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.CourseEditsNothingToApplyException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
@@ -99,7 +99,7 @@ class AcceptCourseEditsTest {
             new InMemoryScheduleStepsLookup(),
             (userId, scheduleIds) -> Map.of(),
             (userId, scheduleIds) -> Map.of(),
-            new InMemoryCancelledScheduleArchive(),
+            new InMemoryCancelledSchedules(),
             new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
             courses);
 

@@ -61,6 +61,8 @@ import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
 import com.jaeychoi.omnime.domain.interpretation.view.ListViewMatches;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewItem;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
@@ -338,7 +340,7 @@ class AiConversationControllerTest {
     @Test
     void leavesTheTitleEmptyOnceTheAnalyzedScheduleIsDeleted() throws Exception {
         jobs.save(InterpretationJob.analysis(OWNER, meeting.id(), "메모", NOW));
-        schedules.deleteById(meeting.id());
+        schedules.deleteById(meeting.id(), ScheduleDeletion.by(OWNER, ScheduleDeletedVia.APP));
 
         as(OWNER)
                 .perform(get("/v1/ai-conversation"))
@@ -364,7 +366,7 @@ class AiConversationControllerTest {
         jobs.finishDone(asked.id(), null, NOW);
         views.save(asked.id(), answer(7, report.id(), lunch.id(), meeting.id()));
         completions.complete(report.id(), java.time.LocalDate.of(2026, 9, 29), NOW);
-        schedules.deleteById(lunch.id());
+        schedules.deleteById(lunch.id(), ScheduleDeletion.by(OWNER, ScheduleDeletedVia.APP));
         schedules.update(
                 meeting.id(),
                 OWNER,

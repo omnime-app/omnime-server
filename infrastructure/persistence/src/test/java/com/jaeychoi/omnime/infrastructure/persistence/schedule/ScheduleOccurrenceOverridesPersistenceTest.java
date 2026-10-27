@@ -30,6 +30,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -142,7 +144,7 @@ class ScheduleOccurrenceOverridesPersistenceTest {
     }
 
     @Test
-    void deletingTheSeriesDeletesItsOverrides() {
+    void deletingTheSeriesKeepsItsOverridesForARestore() {
         Schedule weekly = schedules.save(weeklyMeeting(List.of()));
         overrides.write(
                 weekly.id(),
@@ -150,13 +152,13 @@ class ScheduleOccurrenceOverridesPersistenceTest {
                 LocalDate.of(2026, 9, 28),
                 (schedule, current) -> Optional.of(OccurrenceOverride.cancelled(LocalDate.of(2026, 9, 28))));
 
-        schedules.deleteById(weekly.id());
+        schedules.deleteById(weekly.id(), ScheduleDeletion.by(userId, ScheduleDeletedVia.APP));
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM schedule_occurrence_overrides WHERE schedule_id = ?",
                         Integer.class,
                         weekly.id()))
-                .isZero();
+                .isEqualTo(1);
     }
 
     /** OVR-05. 끝난 계열의 마지막 회차를 끝 뒤로 옮기면 계열의 칸은 기간 밖인데도 그 기간의 조회가 계열을 데려온다. */

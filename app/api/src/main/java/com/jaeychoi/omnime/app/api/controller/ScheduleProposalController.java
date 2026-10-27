@@ -220,7 +220,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     }
 
     /**
-     * 제안으로 지운 일정을 되돌린다. 지운 일정을 사본으로 <b>새로 만들어</b> 돌려준다 — id가 바뀐다. 외부 캘린더로
+     * 제안으로 지운 일정을 되돌린다. 지움 표시를 지워 <b>같은 id로</b> 돌려준다 — 공유·모임·수정 기록이 붙은 채다. 외부 캘린더로
      * 내보내는 일은 앱의 동기화가 다시 한다.
      */
     @Override
@@ -313,7 +313,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     public record ScheduleProposalAcceptResponse(
             List<ScheduleResponse> schedules, List<FailedTargetResponse> failures) {}
 
-    /** 되돌리기의 결과. 되살린 일정들이고, 지운 순서 그대로다. 새 id를 갖는다. */
+    /** 되돌리기의 결과. 되살린 일정들이고, 지운 순서 그대로다. 지운 그 id다. */
     public record ScheduleProposalUndoResponse(List<ScheduleResponse> schedules) {}
 
     /** {@code reason}은 사용자에게 그대로 보여 줄 한 줄이다. 예외 이름이나 스택은 담지 않는다. */

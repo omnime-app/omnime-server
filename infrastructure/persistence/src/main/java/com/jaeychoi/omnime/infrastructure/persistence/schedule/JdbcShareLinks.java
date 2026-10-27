@@ -131,7 +131,7 @@ final class JdbcShareLinks implements ShareLinks {
     public <T> Optional<T> locked(UUID scheduleId, Function<LockedSharing, T> work) {
         return transactions.execute(status -> {
             List<Locked> found = jdbc.query(
-                    "SELECT user_id, read_only FROM schedules WHERE id = :scheduleId FOR UPDATE",
+                    "SELECT user_id, read_only FROM schedules WHERE id = :scheduleId AND deleted_at IS NULL FOR UPDATE",
                     new MapSqlParameterSource("scheduleId", scheduleId),
                     (rs, rowNum) ->
                             new Locked(scheduleId, rs.getObject("user_id", UUID.class), rs.getBoolean("read_only")));
@@ -262,12 +262,13 @@ final class JdbcShareLinks implements ShareLinks {
                     """
                     SELECT COUNT(*) FROM (
                         SELECT l.schedule_id FROM schedule_share_links l
+                          JOIN schedules ls ON ls.id = l.schedule_id AND ls.deleted_at IS NULL
                          WHERE l.created_by = :ownerId AND l.revoked_at IS NULL
                            AND (l.expires_at IS NULL OR l.expires_at > :now)
                         UNION
                         SELECT m.schedule_id FROM schedule_members m
                           JOIN schedules s ON s.id = m.schedule_id
-                         WHERE s.user_id = :ownerId AND s.team_id IS NULL
+                         WHERE s.user_id = :ownerId AND s.team_id IS NULL AND s.deleted_at IS NULL
                     ) shared
                     """,
                     params,

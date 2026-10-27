@@ -29,11 +29,13 @@ final class JdbcUserEncounters implements UserEncounters {
                                  JOIN team_members m ON m.team_id = r.team_id AND m.role = 'OWNER'
                                 WHERE (r.user_id = :a AND m.user_id = :b) OR (r.user_id = :b AND m.user_id = :a))
                     OR EXISTS (SELECT 1 FROM schedules s JOIN schedule_members m ON m.schedule_id = s.id
-                                WHERE (s.user_id = :a AND m.user_id = :b) OR (s.user_id = :b AND m.user_id = :a))
+                                WHERE s.deleted_at IS NULL
+                                  AND ((s.user_id = :a AND m.user_id = :b) OR (s.user_id = :b AND m.user_id = :a)))
                     OR EXISTS (SELECT 1 FROM schedule_members x JOIN schedule_members y ON y.schedule_id = x.schedule_id
                                 WHERE x.user_id = :a AND y.user_id = :b)
                     OR EXISTS (SELECT 1 FROM schedules s JOIN team_schedule_requests r ON r.schedule_id = s.id
-                                WHERE (s.user_id = :a AND r.user_id = :b) OR (s.user_id = :b AND r.user_id = :a))
+                                WHERE s.deleted_at IS NULL
+                                  AND ((s.user_id = :a AND r.user_id = :b) OR (s.user_id = :b AND r.user_id = :a)))
                     OR EXISTS (SELECT 1 FROM team_time_poll_members x JOIN team_time_poll_members y ON y.poll_id = x.poll_id
                                 WHERE x.user_id = :a AND y.user_id = :b)
                     OR EXISTS (SELECT 1 FROM user_blocks

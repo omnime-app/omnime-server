@@ -77,6 +77,90 @@ class CalendarSyncDisconnectE2ETest extends WithdrawE2ESupport {
         }
     }
 
+    /**
+     * 끄고 다시 켜면 같은 바깥 일정은 같은 일정으로 돌아온다 — 끈 동안에는 어디에도 없고, 다시 가져와도 두 벌이 되지 않는다(한 건·묶음
+     * 모두). 사람이 Omnime에서 지운 일정은 되살아나지 않는다 — 지우기는 원본까지 가고, 원본이 남아 다시 오면 새 일정이 된다(진짜
+     * 삭제였을 때와 같다).
+     */
+    @Test
+    @DisplayName("끄고 다시 켜면 가져온 일정이 같은 id로 돌아오고 두 벌이 되지 않는다")
+    void turningSyncBackOnBringsTheSameSchedulesBack() {
+        UUID owner = newUser();
+        try {
+            HttpHeaders auth = bearer(accessTokenFor(owner));
+            String single = create(
+                    auth, "\"externalCalendarProvider\":\"apple_local\",\"externalCalendarEventId\":\"EK-ON-1\"");
+            String batched = create(
+                    auth, "\"externalCalendarProvider\":\"apple_local\",\"externalCalendarEventId\":\"EK-ON-2\"");
+            String removedByUser = create(
+                    auth, "\"externalCalendarProvider\":\"apple_local\",\"externalCalendarEventId\":\"EK-ON-3\"");
+            assertThat(http.exchange(
+                                    "/v1/schedules/" + removedByUser,
+                                    HttpMethod.DELETE,
+                                    new HttpEntity<>(auth),
+                                    String.class)
+                            .getStatusCode())
+                    .isEqualTo(HttpStatus.NO_CONTENT);
+
+            ResponseEntity<String> off =
+                    post("/v1/calendar-sync/apple_local/disconnect", auth, "{\"importedScheduleIds\":[]}");
+            assertThat(off.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(get("/v1/schedules/" + single, auth).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(get("/v1/schedules/range?from=2026-09-30T15:00:00Z&to=2026-10-02T15:00:00Z", auth)
+                            .getBody())
+                    .doesNotContain(single)
+                    .doesNotContain(batched);
+            assertThat(JsonPath.<List<Object>>read(
+                            get("/v1/calendar-sync/apple_local/pairs", auth).getBody(), "$.items"))
+                    .isEmpty();
+
+            ResponseEntity<String> again = post(
+                    "/v1/schedules",
+                    auth,
+                    """
+                    {"title":"병원","startAt":"2026-10-01T09:00:00+09:00","endAt":"2026-10-01T10:00:00+09:00",
+                     "allDay":false,"timezone":"Asia/Seoul",
+                     "externalCalendarProvider":"apple_local","externalCalendarEventId":"EK-ON-1"}
+                    """);
+            assertThat(again.getStatusCode().is2xxSuccessful())
+                    .as(again.getBody())
+                    .isTrue();
+            assertThat(JsonPath.<String>read(again.getBody(), "$.id")).isEqualTo(single);
+            ResponseEntity<String> batch = post(
+                    "/v1/schedules/batch",
+                    auth,
+                    """
+                    {"schedules":[
+                     {"title":"병원","startAt":"2026-10-01T09:00:00+09:00","endAt":"2026-10-01T10:00:00+09:00",
+                      "allDay":false,"timezone":"Asia/Seoul",
+                      "externalCalendarProvider":"apple_local","externalCalendarEventId":"EK-ON-2"},
+                     {"title":"병원","startAt":"2026-10-01T09:00:00+09:00","endAt":"2026-10-01T10:00:00+09:00",
+                      "allDay":false,"timezone":"Asia/Seoul",
+                      "externalCalendarProvider":"apple_local","externalCalendarEventId":"EK-ON-3"}]}
+                    """);
+            assertThat(batch.getStatusCode().is2xxSuccessful())
+                    .as(batch.getBody())
+                    .isTrue();
+            List<String> ids = JsonPath.read(batch.getBody(), "$.results[*].schedule.id");
+            assertThat(ids.get(0)).isEqualTo(batched);
+            assertThat(ids.get(1)).as("사람이 지운 일정은 되살리지 않는다").isNotEqualTo(removedByUser);
+
+            assertThat(JsonPath.<List<String>>read(
+                            get("/v1/calendar-sync/apple_local/pairs", auth).getBody(), "$.items[*].scheduleId"))
+                    .containsExactlyInAnyOrder(single, batched, ids.get(1));
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM schedules WHERE user_id = ? AND deleted_at IS NULL",
+                            Integer.class,
+                            owner))
+                    .isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM schedules WHERE user_id = ?", Integer.class, owner))
+                    .as("되살린 것은 새 행이 아니다 — 지운 채 남은 것은 사람이 지운 하나뿐")
+                    .isEqualTo(4);
+        } finally {
+            purge(owner);
+        }
+    }
+
     private String create(HttpHeaders auth, String pairFields) {
         String extra = pairFields.isEmpty() ? "" : "," + pairFields;
         ResponseEntity<String> created = post(

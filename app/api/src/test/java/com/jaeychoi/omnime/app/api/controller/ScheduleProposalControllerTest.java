@@ -62,10 +62,13 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.category.InMemoryRecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.schedule.deletion.RestoreOutcome;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -97,36 +100,20 @@ class ScheduleProposalControllerTest {
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
 
     /**
-     * 지운 일정의 사본. 사본은 일정 그대로 붙잡아 두고, 되살리면 새 id로 다시 저장한다. 실제 사본 뜨기·되살리기는
-     * ScheduleCopyArchiveTest가 본다. 여기서는 HTTP 경계만 본다.
+     * 지운 일정의 기록. 지우기는 대역 저장소의 지움 표시고, 되살리면 같은 id로 돌아온다. 실제 기록·되살리기는
+     * CancelledScheduleRecordsTest가 본다. 여기서는 HTTP 경계만 본다.
      */
-    private final Map<UUID, Schedule> copies = new java.util.HashMap<>();
-
-    private final CancelledScheduleArchive cancelledArchive = new CancelledScheduleArchive() {
+    private final CancelledSchedules cancelledArchive = new CancelledSchedules() {
         @Override
-        public CancelledSchedule copyOf(UUID userId, UUID scheduleId) {
-            Schedule schedule = schedules.findByIdAndUserId(scheduleId, userId).orElseThrow();
-            copies.put(scheduleId, schedule);
-            return new CancelledSchedule(scheduleId, scheduleId.toString());
+        public CancelledSchedule recordOf(UUID userId, UUID scheduleId) {
+            schedules.findByIdAndUserId(scheduleId, userId).orElseThrow();
+            return CancelledSchedule.whole(scheduleId);
         }
 
         @Override
         public UUID restore(UUID userId, CancelledSchedule cancelled) {
-            Schedule gone = copies.get(cancelled.scheduleId());
-            return schedules
-                    .save(Schedule.create(
-                            userId,
-                            new NewSchedule(
-                                    gone.title(),
-                                    gone.description(),
-                                    gone.startAt(),
-                                    gone.endAt(),
-                                    gone.allDay(),
-                                    gone.timezone().getId(),
-                                    gone.location(),
-                                    null,
-                                    List.of())))
-                    .id();
+            assertThat(schedules.restore(userId, cancelled.scheduleId())).isEqualTo(RestoreOutcome.RESTORED);
+            return cancelled.scheduleId();
         }
     };
 
@@ -176,7 +163,7 @@ class ScheduleProposalControllerTest {
         @Override
         public UUID cancel(ScheduleProposal proposal, UUID targetId) {
             mutated.add(targetId);
-            schedules.deleteById(targetId);
+            schedules.deleteById(targetId, ScheduleDeletion.by(proposal.userId(), ScheduleDeletedVia.PROPOSAL));
             return targetId;
         }
 
@@ -920,7 +907,7 @@ class ScheduleProposalControllerTest {
     }
 
     /**
-     * 취소를 수락하면 되돌릴 기한이 실리고, 되돌리면 지운 일정이 새 id로 돌아온다. 되돌린 제안은 옛 앱이 모르는
+     * 취소를 수락하면 되돌릴 기한이 실리고, 되돌리면 지운 일정이 같은 id로 돌아온다. 되돌린 제안은 옛 앱이 모르는
      * REVERTED 대신 REJECTED + revertedAt으로 나간다.
      */
     @Test
@@ -940,8 +927,7 @@ class ScheduleProposalControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.schedules.length()").value(1))
                 .andExpect(jsonPath("$.schedules[0].title").value("주간 회의"))
-                .andExpect(jsonPath("$.schedules[0].id")
-                        .value(org.hamcrest.Matchers.not(meeting.id().toString())));
+                .andExpect(jsonPath("$.schedules[0].id").value(meeting.id().toString()));
 
         mockMvc.perform(get("/v1/schedule-proposals").param("status", "REVERTED"))
                 .andExpect(status().isOk())

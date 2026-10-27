@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
 import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
@@ -109,7 +110,8 @@ public class DeleteOrLeaveSchedule {
     }
 
     /**
-     * 주인의 삭제. 모임 일정이면 지우기 전의 참여자와 제목을 잡아 두었다가 "일정이 삭제됐어요"를 알린다 — 지운 뒤에는 읽을 곳이 없다.
+     * 주인의 삭제. 모임 일정이면 지우기 전의 참여자와 제목을 잡아 두었다가 "일정이 삭제됐어요"를 알린다 — 지운 일정은 어느 읽기에도
+     * 나오지 않는다.
      */
     private void deleteOwned(UUID userId, ScheduleAccess granted) {
         UUID scheduleId = granted.scheduleId();
@@ -120,7 +122,9 @@ public class DeleteOrLeaveSchedule {
                         .map(ScheduleMember::userId)
                         .toList()
                 : List.of();
-        String title = deleteSchedule.delete(userId, scheduleId).title();
+        String title = deleteSchedule
+                .delete(userId, scheduleId, ScheduleDeletedVia.APP)
+                .title();
         team.ifPresent(found -> teamEvents.deleted(found, title, userId, joined, clock.instant()));
     }
 

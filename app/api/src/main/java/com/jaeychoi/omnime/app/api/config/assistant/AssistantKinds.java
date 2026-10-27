@@ -5,6 +5,9 @@ import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
 /** 이 서버의 도구가 다루는 종류. 종류마다 {@link AssistantVisibility}에 "누가 볼 수 있나"가 함께 있다. */
 public final class AssistantKinds {
     public static final EntityKind SCHEDULE = new EntityKind("schedule", "s");
+    /** 내가 지운 내 일정. 되살리기 카드만 받는다 — 일정 도구는 지운 일정을 보지 못한다. */
+    public static final EntityKind DELETED_SCHEDULE = new EntityKind("deleted_schedule", "d");
+
     public static final EntityKind TEAM = new EntityKind("team", "t");
     public static final EntityKind INVITE = new EntityKind("invite", "i");
     public static final EntityKind PROPOSAL = new EntityKind("proposal", "p");

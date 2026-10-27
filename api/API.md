@@ -3122,6 +3122,7 @@ fields — 모임 name·description, 사용자 nickname, 모임 일정 title·lo
 {
   "fields": {},
   "reportId": "string(uuid)",
+  "targetDeleted": "boolean",
   "targetId": "string(uuid)",
   "targetType": "string"
 }
@@ -3131,6 +3132,7 @@ fields — 모임 name·description, 사용자 nickname, 모임 일정 title·lo
 {
   "fields": {},
   "reportId": "string(uuid)",
+  "targetDeleted": "boolean",
   "targetId": "string(uuid)",
   "targetType": "string"
 }
@@ -3140,6 +3142,7 @@ fields — 모임 name·description, 사용자 nickname, 모임 일정 title·lo
 {
   "fields": {},
   "reportId": "string(uuid)",
+  "targetDeleted": "boolean",
   "targetId": "string(uuid)",
   "targetType": "string"
 }
@@ -6043,7 +6046,7 @@ App Store 거래 등록
 캘린더 동기화 끄기(옮긴 일정 삭제)
 인증: 필요 (Bearer)
 
-동기화를 끄며 서버 쪽을 동기화 전으로 되돌린다. 한 트랜잭션에서 네 가지를 한다. (1) 사용자가 소유한 그 제공자 짝 일정 중 가져온 사본(pairs의 imported=true)과 importedScheduleIds에 든 것을 지운다 — 함께하는 사람이 있어도 지우고(그 사람들의 달력에서도 사라진다), 하위 작업·체크 기록·회차 예외도 함께 사라진다. 목록의 id 중 이 사용자의 그 제공자 짝이 아닌 것(남의 일정·짝 없는 일정·다른 제공자)은 조용히 건너뛴다. 읽기 전용 일정(서버가 가져온 네이버 예약 등)은 지우지 않고 짝만 푼다. (2) 남은 짝 일정의 짝을 푼다(externalCalendar* 비움, 가져온 사본 표시도 풀림, version 증가). (3) 그 제공자의 서버 쪽 이음(서버가 읽는 캘린더의 것)을 지운다. (4) 끄기 세대를 1 올린다. importedScheduleIds는 끄는 기기가 옛 가져온 사본으로 가려낸 일정 id로, 최대 5000개이고 없으면 빈 배열로 읽는다. 응답의 pairedScheduleIds는 끄기 전에 그 제공자와 짝지어져 있던 일정 id 전부(지운 것과 짝만 푼 것)다 — 외부 캘린더에 남은 표식이 이 계정의 것인지 가르는 데 쓴다. 외부 캘린더 쪽 사본은 기기가 이 호출이 성공한 뒤에 지운다.
+동기화를 끄며 서버 쪽을 동기화 전으로 되돌린다. 한 트랜잭션에서 네 가지를 한다. (1) 사용자가 소유한 그 제공자 짝 일정 중 가져온 사본(pairs의 imported=true)과 importedScheduleIds에 든 것을 지운다 — 함께하는 사람이 있어도 지우고(그 사람들의 달력에서도 사라진다), 하위 작업·체크 기록·회차 예외도 함께 보이지 않는다. 목록의 id 중 이 사용자의 그 제공자 짝이 아닌 것(남의 일정·짝 없는 일정·다른 제공자)은 조용히 건너뛴다. 읽기 전용 일정(서버가 가져온 네이버 예약 등)은 지우지 않고 짝만 푼다. (2) 남은 짝 일정의 짝을 푼다(externalCalendar* 비움, 가져온 사본 표시도 풀림, version 증가). (3) 그 제공자의 서버 쪽 이음(서버가 읽는 캘린더의 것)을 지운다. (4) 끄기 세대를 1 올린다. importedScheduleIds는 끄는 기기가 옛 가져온 사본으로 가려낸 일정 id로, 최대 5000개이고 없으면 빈 배열로 읽는다. 응답의 pairedScheduleIds는 끄기 전에 그 제공자와 짝지어져 있던 일정 id 전부(지운 것과 짝만 푼 것)다 — 외부 캘린더에 남은 표식이 이 계정의 것인지 가르는 데 쓴다. 외부 캘린더 쪽 사본은 기기가 이 호출이 성공한 뒤에 지운다.
 
 파라미터:
 - `providerKey` (path, 필수): string
@@ -9509,7 +9512,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 제안으로 지운 일정 되돌리기
 인증: 필요 (Bearer)
 
-반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 반영할 때 남긴 사본으로 새로 만들고(이번 회차만 지운 것이면 그 계열의 그 회차를 지우기 전 모습으로 돌려놓고 원래 id를 돌려준다), 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 되살린 일정은 새 id를 갖고, 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.
+반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 같은 id로 되살리고(지움 표시를 지운다 — 공유·모임·수정 기록이 붙은 채 돌아온다. 이번 회차만 지운 것이면 그 계열의 그 회차를 지우기 전 모습으로 돌려놓는다), 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -9604,7 +9607,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   ]
 }
 ```
-응답 409 (기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 사본을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED)):
+응답 409 (기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 되돌릴 기록을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED), 지운 모임 일정인데 모임이 끝났거나 일정 주인이 모임을 나갔다(code TEAM_SCHEDULE_NOT_RESTORABLE)):
 ```json
 {
   "schedules": [

@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.usecase;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,6 +18,11 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedule;
+import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
+import com.jaeychoi.omnime.domain.schedule.deletion.RestoreOutcome;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
@@ -38,7 +44,7 @@ import com.jaeychoi.omnime.support.common.CursorPage;
  * startAt ASC, id ASC} 정렬, 커서 튜플 비교, {@code limit+1}로 다음 페이지 존재 여부 판단, {@code
  * COALESCE(endAt, startAt)}로 진행/겹침 판정, 반복 계열의 기간 포함 판정 — 을 그대로 흉내낸다.
  */
-public final class InMemoryScheduleRepository implements ScheduleRepository, JoinedScheduleQueries {
+public final class InMemoryScheduleRepository implements ScheduleRepository, JoinedScheduleQueries, DeletedSchedules {
 
     @Override
     public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
@@ -50,6 +56,11 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
 
     private final Set<UUID> completed = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Schedule> stored = new ConcurrentHashMap<>();
+
+    /** 지움 표시가 있는 일정 — 실제 어댑터처럼 어느 읽기에도 나오지 않고, {@link #restore}로 같은 모습 그대로 돌아온다. */
+    private final Map<UUID, Deleted> deleted = new ConcurrentHashMap<>();
+
+    private record Deleted(Schedule schedule, ScheduleDeletion deletion, Instant at) {}
 
     private final List<Schedule> saved = new ArrayList<>();
 
@@ -185,7 +196,7 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
                 .filter(schedule -> platform.equals(schedule.origin().platform()))
                 .map(Schedule::id)
                 .toList();
-        doomed.forEach(stored::remove);
+        doomed.forEach(id -> deleteById(id, ScheduleDeletion.by(userId, ScheduleDeletedVia.SYNC)));
         return doomed.size();
     }
 
@@ -331,8 +342,96 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
     }
 
     @Override
-    public void deleteById(UUID id) {
-        stored.remove(id);
+    public void deleteById(UUID id, ScheduleDeletion deletion) {
+        Schedule removed = stored.remove(id);
+        if (removed != null) {
+            deleted.put(id, new Deleted(removed, deletion, Instant.now()));
+        }
+    }
+
+    @Override
+    public List<Schedule> reviveSyncDeleted(UUID userId, Collection<ExternalCalendarLink> links) {
+        return reviveWhere(userId, schedule -> links.stream()
+                        .anyMatch(link -> link.sameEventAs(schedule.externalCalendar())))
+                .toList();
+    }
+
+    @Override
+    public Optional<Schedule> reviveImported(UUID userId, String platform, String externalId) {
+        return reviveWhere(
+                        userId,
+                        schedule -> schedule.isReadOnly()
+                                && platform.equals(schedule.origin().platform())
+                                && externalId.equals(schedule.origin().externalMessageId()))
+                .findFirst();
+    }
+
+    /** 동기화가 지운 그 사람의 일정 중 맞는 것을 되살린다. 짝은 지울 때 그대로 남는다(실제 어댑터와 같다). */
+    private Stream<Schedule> reviveWhere(UUID userId, Predicate<Schedule> matches) {
+        List<Deleted> found = deleted.values().stream()
+                .filter(entry -> entry.schedule().userId().equals(userId))
+                .filter(entry -> entry.deletion().via() == ScheduleDeletedVia.SYNC)
+                .filter(entry -> matches.test(entry.schedule()))
+                .toList();
+        found.forEach(entry -> {
+            deleted.remove(entry.schedule().id());
+            stored.put(entry.schedule().id(), entry.schedule());
+        });
+        return found.stream().map(Deleted::schedule);
+    }
+
+    /** 그 일정에 남긴 지움 표식. 지우지 않았으면 비어 있다. */
+    public Optional<ScheduleDeletion> deletionOf(UUID id) {
+        return Optional.ofNullable(deleted.get(id)).map(Deleted::deletion);
+    }
+
+    @Override
+    public List<DeletedSchedule> recentOf(UUID ownerId, Instant since, int limit) {
+        return deleted.values().stream()
+                .filter(entry -> entry.schedule().userId().equals(ownerId))
+                .filter(entry -> entry.deletion().via().restorable())
+                .filter(entry -> entry.at().isAfter(since))
+                .sorted(Comparator.comparing(Deleted::at).reversed())
+                .limit(limit)
+                .map(InMemoryScheduleRepository::view)
+                .toList();
+    }
+
+    @Override
+    public Optional<DeletedSchedule> find(UUID ownerId, UUID scheduleId) {
+        return Optional.ofNullable(deleted.get(scheduleId))
+                .filter(entry -> entry.schedule().userId().equals(ownerId))
+                .filter(entry -> entry.deletion().via().restorable())
+                .map(InMemoryScheduleRepository::view);
+    }
+
+    @Override
+    public RestoreOutcome restore(UUID ownerId, UUID scheduleId) {
+        if (find(ownerId, scheduleId).isPresent()) {
+            stored.put(scheduleId, deleted.remove(scheduleId).schedule());
+            return RestoreOutcome.RESTORED;
+        }
+        return Optional.ofNullable(stored.get(scheduleId))
+                        .filter(schedule -> schedule.userId().equals(ownerId))
+                        .isPresent()
+                ? RestoreOutcome.RESTORED
+                : RestoreOutcome.NOT_FOUND;
+    }
+
+    private static DeletedSchedule view(Deleted entry) {
+        Schedule schedule = entry.schedule();
+        return new DeletedSchedule(
+                schedule.id(),
+                schedule.userId(),
+                schedule.title(),
+                schedule.startAt(),
+                schedule.endAt(),
+                schedule.allDay(),
+                schedule.location(),
+                schedule.recurrence() != ScheduleRecurrence.NONE,
+                entry.at(),
+                entry.deletion().via(),
+                false);
     }
 
     private CursorPage<Schedule> searchPage(

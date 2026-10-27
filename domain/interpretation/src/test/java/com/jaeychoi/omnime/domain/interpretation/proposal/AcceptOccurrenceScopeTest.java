@@ -19,7 +19,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTa
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
@@ -97,18 +97,18 @@ class AcceptOccurrenceScopeTest {
 
     private record DomainFailure(OccurrenceTargetException.Kind kind) {}
 
-    /** 뜬 사본의 종류 — 계열 사본인지 회차 사본인지. */
+    /** 남긴 기록의 종류 — 일정째 기록인지 회차 사본인지. */
     private final List<String> copies = new ArrayList<>();
 
-    private final CancelledScheduleArchive archive = new CancelledScheduleArchive() {
+    private final CancelledSchedules archive = new CancelledSchedules() {
         @Override
-        public CancelledSchedule copyOf(UUID userId, UUID scheduleId) {
+        public CancelledSchedule recordOf(UUID userId, UUID scheduleId) {
             copies.add("series");
-            return new CancelledSchedule(scheduleId, "{}");
+            return CancelledSchedule.whole(scheduleId);
         }
 
         @Override
-        public CancelledSchedule copyOfOccurrence(UUID userId, UUID scheduleId, LocalDate occurrenceDate) {
+        public CancelledSchedule recordOfOccurrence(UUID userId, UUID scheduleId, LocalDate occurrenceDate) {
             copies.add("occurrence " + occurrenceDate);
             return new CancelledSchedule(scheduleId, "{\"kind\":\"occurrence\"}");
         }

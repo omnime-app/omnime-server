@@ -79,13 +79,13 @@ public interface ScheduleProposalApiSpec {
     @Operation(
             summary = "제안으로 지운 일정 되돌리기",
             description =
-                    "반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 반영할 때 남긴 사본으로 새로 만들고(이번 회차만 지운 것이면 그 계열의 그 회차를 지우기 전 모습으로 돌려놓고 원래 id를 돌려준다), 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 되살린 일정은 새 id를 갖고, 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.")
+                    "반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 같은 id로 되살리고(지움 표시를 지운다 — 공유·모임·수정 기록이 붙은 채 돌아온다. 이번 회차만 지운 것이면 그 계열의 그 회차를 지우기 전 모습으로 돌려놓는다), 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.")
     @ApiResponse(responseCode = "200", description = "되살린 일정들(schedules)")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 제안이거나 존재하지 않음")
     @ApiResponse(
             responseCode = "409",
             description =
-                    "기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 사본을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED)")
+                    "기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 되돌릴 기록을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED), 지운 모임 일정인데 모임이 끝났거나 일정 주인이 모임을 나갔다(code TEAM_SCHEDULE_NOT_RESTORABLE)")
     ScheduleProposalUndoResponse undo(Jwt accessToken, UUID id);
 
     @Operation(summary = "제안 거절", description = "제안을 REJECTED로 바꾼다. 일정은 만들지 않는다.")

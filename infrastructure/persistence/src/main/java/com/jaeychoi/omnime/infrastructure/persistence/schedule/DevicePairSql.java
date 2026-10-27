@@ -48,6 +48,14 @@ final class DevicePairSql {
                 .addValue("eventId", pair.eventId())
                 .addValue("origin", pair.imported() ? "IMPORTED" : "EXPORTED")
                 .addValue("id", UuidV7.generate());
+        // 동기화가 지운 일정에 남은 같은 바깥 일정의 이음은 이 일정으로 옮겨 온다 — 살아 있는 일정이 그 바깥 일정을 가진다.
+        jdbc.update(
+                """
+                DELETE FROM calendar_event_links l USING schedules s
+                 WHERE l.schedule_id = s.id AND s.deleted_at IS NOT NULL
+                   AND l.connection_id = :connection AND l.external_event_id = :eventId
+                """,
+                params);
         int dropped = jdbc.update(
                 """
                 DELETE FROM calendar_event_links l USING calendar_connections c
@@ -89,6 +97,7 @@ final class DevicePairSql {
                           JOIN schedules s ON s.id = l.schedule_id
                          WHERE c.user_id = :userId AND c.provider_key = :provider AND c.reader = 'DEVICE'
                            AND l.state = 'LINKED' AND l.external_event_id = :eventId AND s.user_id = :userId
+                           AND s.deleted_at IS NULL
                         """,
                         new MapSqlParameterSource()
                                 .addValue("userId", userId)
@@ -110,7 +119,7 @@ final class DevicePairSql {
                   JOIN calendar_connections c ON c.id = l.connection_id
                   JOIN schedules s ON s.id = l.schedule_id
                  WHERE c.user_id = :userId AND c.reader = 'DEVICE' AND l.state = 'LINKED'
-                   AND l.external_event_id IN (:eventIds) AND s.user_id = :userId
+                   AND l.external_event_id IN (:eventIds) AND s.user_id = :userId AND s.deleted_at IS NULL
                 """,
                 new MapSqlParameterSource().addValue("userId", userId).addValue("eventIds", eventIds),
                 (rs, row) -> new Holder(

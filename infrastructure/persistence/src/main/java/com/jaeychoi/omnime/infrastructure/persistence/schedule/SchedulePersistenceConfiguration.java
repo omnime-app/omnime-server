@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.block.BlockPairQueries;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
+import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
@@ -187,6 +188,12 @@ class SchedulePersistenceConfiguration {
     TimePolls timePolls(
             NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
         return new JdbcTimePolls(jdbc, new TransactionTemplate(transactionManager), cipher);
+    }
+
+    @Bean
+    DeletedSchedules deletedSchedules(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
+        return new JdbcDeletedSchedules(jdbc, new TransactionTemplate(transactionManager), cipher);
     }
 
     @Bean

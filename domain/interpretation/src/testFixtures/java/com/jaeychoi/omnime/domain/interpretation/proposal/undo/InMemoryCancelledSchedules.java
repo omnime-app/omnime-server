@@ -9,21 +9,21 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 
 /**
- * 시험용 사본 보관소. 사본은 {@code "copy:<id>"}이고, 되살리면 새 id를 내며 무엇을 되살렸는지 붙잡아 둔다.
- * {@link #forget}으로 사본을 뜰 수 없는 일정(이미 지워진 것)을 흉내 낸다.
+ * 시험용 지운 일정 기록. 일정째 기록만 내고, 되살리면 같은 id를 돌려주며 무엇을 되살렸는지 붙잡아 둔다.
+ * {@link #forget}으로 기록할 수 없는 일정(이미 지워진 것)을 흉내 낸다.
  */
-public final class InMemoryCancelledScheduleArchive implements CancelledScheduleArchive {
+public final class InMemoryCancelledSchedules implements CancelledSchedules {
 
     private final Set<UUID> gone = new HashSet<>();
     private final List<CancelledSchedule> restored = new ArrayList<>();
     private int failuresLeft;
 
     @Override
-    public CancelledSchedule copyOf(UUID userId, UUID scheduleId) {
+    public CancelledSchedule recordOf(UUID userId, UUID scheduleId) {
         if (gone.contains(scheduleId)) {
             throw new ScheduleTargetGoneException(scheduleId, new IllegalStateException("deleted"));
         }
-        return new CancelledSchedule(scheduleId, "copy:" + scheduleId);
+        return CancelledSchedule.whole(scheduleId);
     }
 
     @Override
@@ -33,7 +33,7 @@ public final class InMemoryCancelledScheduleArchive implements CancelledSchedule
             throw new IllegalStateException("could not restore " + cancelled.scheduleId());
         }
         restored.add(cancelled);
-        return UUID.randomUUID();
+        return cancelled.scheduleId();
     }
 
     public void forget(UUID scheduleId) {

@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.schedule.usecase;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ImportedScheduleContent;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -25,10 +26,13 @@ public class SyncImportedSchedules {
 
     /**
      * 같은 이벤트로 이미 만든 일정이 있으면 새로 만들지 않고 원본대로 맞춰 돌려준다. 대응표를 적기
-     * 전에 멈춘 동기화가 남긴 일정을 여기서 다시 붙든다.
+     * 전에 멈춘 동기화가 남긴 일정을 여기서 다시 붙든다. 동기화가 지운 것(연결을 끊었다 다시 이음, 원본에서 사라졌다 돌아옴)도
+     * 되살려 같은 id로 맞춘다.
      */
     public Schedule create(UUID userId, ImportedScheduleContent content, ScheduleOrigin origin) {
-        Optional<Schedule> existing = schedules.findImported(userId, origin.platform(), origin.externalMessageId());
+        Optional<Schedule> existing = schedules
+                .findImported(userId, origin.platform(), origin.externalMessageId())
+                .or(() -> schedules.reviveImported(userId, origin.platform(), origin.externalMessageId()));
         if (existing.isPresent()) {
             Optional<Schedule> updated = update(userId, existing.get().id(), content);
             if (updated.isPresent()) {
@@ -58,7 +62,7 @@ public class SyncImportedSchedules {
         schedules
                 .findByIdAndUserId(id, userId)
                 .filter(Schedule::isReadOnly)
-                .ifPresent(schedule -> schedules.deleteById(schedule.id()));
+                .ifPresent(schedule -> schedules.deleteById(schedule.id(), ScheduleDeletion.bySync()));
     }
 
     /** 그 제공자에서 가져온 일정을 전부 지운다. 가져오기 연결을 끊을 때 쓴다. */

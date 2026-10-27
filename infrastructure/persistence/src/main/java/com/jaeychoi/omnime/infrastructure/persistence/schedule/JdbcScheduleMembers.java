@@ -47,7 +47,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 SELECT s.user_id AS owner_id, m.role
                   FROM schedules s
                   LEFT JOIN schedule_members m ON m.schedule_id = s.id AND m.user_id = :userId
-                 WHERE s.id = :scheduleId
+                 WHERE s.id = :scheduleId AND s.deleted_at IS NULL
                 """,
                 member(scheduleId, userId),
                 (rs, rowNum) -> {
@@ -92,7 +92,8 @@ final class JdbcScheduleMembers implements ScheduleMembers {
 
     /**
      * 알림은 멤버 행에서 들어가 읽는다. 알림 표는 {@code (schedule_id, user_id, …)} 순이라 사람으로 바로 찾으면 표를 다
-     * 훑는다 — 멤버 표의 {@code (user_id, schedule_id)} 인덱스를 거친다.
+     * 훑는다 — 멤버 표의 {@code (user_id, schedule_id)} 인덱스를 거친다. 지운 일정의 멤버 줄은 남아 있지만 뺀다 — 함께하는 일정이
+     * 아니다.
      */
     @Override
     public List<ScheduleMember> joinedBy(UUID userId) {
@@ -103,6 +104,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 SELECT r.schedule_id, r.minutes_before
                   FROM schedule_members m
                   JOIN schedule_member_reminders r ON r.schedule_id = m.schedule_id AND r.user_id = m.user_id
+                  JOIN schedules s ON s.id = m.schedule_id AND s.deleted_at IS NULL
                  WHERE m.user_id = :userId
                  ORDER BY r.minutes_before
                 """,
@@ -113,7 +115,8 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                             .add(rs.getInt("minutes_before"));
                 });
         return jdbc.query(
-                "SELECT * FROM schedule_members WHERE user_id = :userId ORDER BY schedule_id",
+                "SELECT m.* FROM schedule_members m JOIN schedules s ON s.id = m.schedule_id AND s.deleted_at IS NULL"
+                        + " WHERE m.user_id = :userId ORDER BY m.schedule_id",
                 params,
                 (rs, rowNum) -> row(rs, reminders.getOrDefault(rs.getObject("schedule_id", UUID.class), List.of())));
     }
@@ -171,7 +174,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 """
                 SELECT s.id, COALESCE(s.team_category_type, c.type) AS type FROM schedules s
                   LEFT JOIN schedule_categories c ON c.id = s.category_id
-                 WHERE s.id IN (:ids) AND COALESCE(s.team_category_type, c.type) IS NOT NULL
+                 WHERE s.id IN (:ids) AND COALESCE(s.team_category_type, c.type) IS NOT NULL AND s.deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("ids", scheduleIds),
                 rs -> {
@@ -261,7 +264,8 @@ final class JdbcScheduleMembers implements ScheduleMembers {
     @Override
     public void markEdited(UUID scheduleId, UUID userId, Instant at) {
         jdbc.update(
-                "UPDATE schedules SET updated_by = :userId, content_updated_at = :at WHERE id = :scheduleId",
+                "UPDATE schedules SET updated_by = :userId, content_updated_at = :at"
+                        + " WHERE id = :scheduleId AND deleted_at IS NULL",
                 member(scheduleId, userId).addValue("at", at.atOffset(ZoneOffset.UTC)));
     }
 
@@ -272,6 +276,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                         """
                         SELECT updated_by, content_updated_at FROM schedules
                          WHERE id = :scheduleId AND updated_by IS NOT NULL AND content_updated_at IS NOT NULL
+                           AND deleted_at IS NULL
                         """,
                         new MapSqlParameterSource("scheduleId", scheduleId),
                         (rs, rowNum) -> new LastEdit(
@@ -286,7 +291,7 @@ final class JdbcScheduleMembers implements ScheduleMembers {
     public Optional<Long> versionOf(UUID scheduleId) {
         return jdbc
                 .queryForList(
-                        "SELECT version FROM schedules WHERE id = :scheduleId",
+                        "SELECT version FROM schedules WHERE id = :scheduleId AND deleted_at IS NULL",
                         new MapSqlParameterSource("scheduleId", scheduleId),
                         Long.class)
                 .stream()

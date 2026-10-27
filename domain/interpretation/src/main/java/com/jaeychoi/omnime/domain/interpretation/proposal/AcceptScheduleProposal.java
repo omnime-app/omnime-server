@@ -23,7 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
@@ -59,7 +59,7 @@ public class AcceptScheduleProposal {
     private final ScheduleStepsLookup steps;
     private final ChosenTargetLookup chosenTargets;
     private final TargetTimesLookup targetTimes;
-    private final CancelledScheduleArchive cancelledSchedules;
+    private final CancelledSchedules cancelledSchedules;
     private final UndoWindow undoWindow;
     /** 코스 고치기를 반영하기 직전의 코스를 읽는다. 되돌리기의 재료다. */
     private final ItineraryCourses courses;
@@ -73,7 +73,7 @@ public class AcceptScheduleProposal {
             ScheduleStepsLookup steps,
             ChosenTargetLookup chosenTargets,
             TargetTimesLookup targetTimes,
-            CancelledScheduleArchive cancelledSchedules,
+            CancelledSchedules cancelledSchedules,
             UndoWindow undoWindow) {
         this(
                 proposals,
@@ -291,7 +291,7 @@ public class AcceptScheduleProposal {
             ScheduleProposal accepted, Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrences) {
         List<UUID> applied = new ArrayList<>();
         List<FailedScheduleTarget> failures = new ArrayList<>();
-        List<CancelledSchedule> copies = new ArrayList<>();
+        List<CancelledSchedule> records = new ArrayList<>();
         DomainException firstFailure = null;
         for (UUID targetId : accepted.targetScheduleIds()) {
             try {
@@ -307,16 +307,16 @@ public class AcceptScheduleProposal {
                                     .map(ItineraryCourse::stops)
                                     .orElse(List.of())));
                 }
-                // 지우기 직전의 사본을 뜬다. 지운 뒤에는 어디에도 없다. 지우기가 실패하면 버린다. 이번 회차만 지우면 그
-                // 회차의 예외가 어땠는지만 남긴다.
+                // 되돌릴 기록을 지우기 직전에 남긴다(일정째면 id, 이번 회차만이면 그 회차의 예외가 어땠는지). 지우기가
+                // 실패하면 버린다.
                 ConfirmedScheduleMutator.Occurrence occurrence =
                         occurrences.getOrDefault(targetId, ConfirmedScheduleMutator.Occurrence.series());
-                CancelledSchedule copy = accepted.type() == ProposalType.CANCEL
-                        ? copyBeforeCancel(accepted.userId(), targetId, occurrence)
+                CancelledSchedule record = accepted.type() == ProposalType.CANCEL
+                        ? undoRecordBeforeCancel(accepted.userId(), targetId, occurrence)
                         : null;
                 applied.add(applyTo(accepted, targetId, occurrence));
-                if (copy != null) {
-                    copies.add(copy);
+                if (record != null) {
+                    records.add(record);
                 }
             } catch (DomainException e) {
                 // 도메인이 알아본 거절만 건너뛴다. 그 밖의 오류는 우리 쪽 결함이라 삼키지 않고 올린다.
@@ -329,8 +329,8 @@ public class AcceptScheduleProposal {
                     accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
             throw firstFailure;
         }
-        if (!copies.isEmpty()) {
-            accepted = accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow()));
+        if (!records.isEmpty()) {
+            accepted = accepted.withUndo(UndoRecord.of(records, undoWindow.untilFromNow()));
         }
         proposals.save(accepted);
         return new ScheduleProposalAcceptResult(applied, failures);
@@ -378,11 +378,11 @@ public class AcceptScheduleProposal {
                 .toList();
     }
 
-    private CancelledSchedule copyBeforeCancel(
+    private CancelledSchedule undoRecordBeforeCancel(
             UUID userId, UUID targetId, ConfirmedScheduleMutator.Occurrence occurrence) {
         return occurrence.thisOnly() && occurrence.date() != null
-                ? cancelledSchedules.copyOfOccurrence(userId, targetId, occurrence.date())
-                : cancelledSchedules.copyOf(userId, targetId);
+                ? cancelledSchedules.recordOfOccurrence(userId, targetId, occurrence.date())
+                : cancelledSchedules.recordOf(userId, targetId);
     }
 
     /**

@@ -51,4 +51,9 @@ public record ToolParam(
     public static ToolParam ref(String name, EntityKind kind, String description) {
         return new ToolParam(name, ToolParamType.REF, true, description, Optional.of(kind));
     }
+
+    /** 둘 중 하나를 받는 도구처럼 빠져도 되는 참조. 있으면 관문이 같은 검사로 푼다. */
+    public static ToolParam optionalRef(String name, EntityKind kind, String description) {
+        return new ToolParam(name, ToolParamType.REF, false, description, Optional.of(kind));
+    }
 }
