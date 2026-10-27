@@ -74,12 +74,14 @@ class AnswerTurnTest {
         }
     };
 
+    private final UUID visibleTeam = UUID.randomUUID();
+
     private AnswerTurn turn(TurnRouter router) {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         ToolGate gate = new ToolGate(
                 List.of(),
                 new InMemoryConversationRefs(),
-                (p, k, id) -> false,
+                (p, k, id) -> id.equals(visibleTeam),
                 entry -> {},
                 new com.fasterxml.jackson.databind.ObjectMapper());
         return new AnswerTurn(
@@ -88,7 +90,36 @@ class AnswerTurnTest {
                 new AgentRunner(model, gate, (key, context) -> "prompt " + key, AgentProgress.NONE),
                 AgentCatalog.of(guide, schedule),
                 clock,
-                router);
+                router,
+                gate);
+    }
+
+    /** 사람이 고른 것은 보이는 것만 참조가 되어 그 자리 뒤에 붙는다 — 남의 모임은 흔적도 없다. 앞문도 붙인 글을 본다. */
+    @Test
+    void picksTheUserCanSeeBecomeRefsInPlace() {
+        com.jaeychoi.omnime.domain.assistant.ref.EntityKind team =
+                new com.jaeychoi.omnime.domain.assistant.ref.EntityKind("team", "t");
+        java.util.concurrent.atomic.AtomicReference<String> routed =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        String said = "@러닝크루 @남의모임 토요일 러닝";
+
+        turn((principal, key, history, text) -> {
+                    routed.set(text);
+                    return TurnRouter.Route.answered(key, "아래 카드에서 확인해 주세요.", "fixed");
+                })
+                .answer(
+                        AgentPrincipal.of(user, AgentChannel.APP),
+                        SEOUL,
+                        "guide",
+                        said,
+                        List.of(
+                                new Picked(team, visibleTeam, 0, 5, Optional.empty()),
+                                new Picked(team, UUID.randomUUID(), 6, 5, Optional.empty())),
+                        Optional.empty(),
+                        Optional.empty());
+
+        assertThat(routed.get()).isEqualTo("@러닝크루[t1] @남의모임 토요일 러닝");
+        assertThat(stored).extracting(AgentMessage::text).contains("@러닝크루[t1] @남의모임 토요일 러닝");
     }
 
     @Test

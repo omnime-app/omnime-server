@@ -267,6 +267,48 @@ class AgentIsolationE2ETest {
         }
     }
 
+    @Test
+    @DisplayName("@모임으로 고른 것은 턴이 시작될 때 볼 수 있을 때만 참조가 된다 — 그사이 나간 모임은 흔적도 없다")
+    void aPickedGroupBecomesARefOnlyWhileTheUserCanSeeIt() throws Exception {
+        UUID team = createTeam(alice, "E2E고름");
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
+                team,
+                bob);
+        try {
+            model.then(request -> AgentModelReply.answer("확인했어요."));
+            String mine = submitPicking(alice, "@E2E고름 토요일 러닝", team, 0, 6);
+            runInterpretationJob.run(UUID.fromString(mine));
+            assertThat(model.everythingSent()).contains("@E2E고름[t1] 토요일 러닝");
+
+            model.reset();
+            model.then(request -> calls(call("list_team_members", "{\"team\":\"t1\"}")))
+                    .then(request -> AgentModelReply.answer("찾지 못했어요."));
+            String bobs = submitPicking(bob, "@E2E고름 토요일 러닝", team, 0, 6);
+            jdbc.update("DELETE FROM team_members WHERE team_id = ? AND user_id = ?", team, bob);
+            runInterpretationJob.run(UUID.fromString(bobs));
+
+            assertThat(model.everythingSent())
+                    .contains("@E2E고름 토요일 러닝")
+                    .doesNotContain("@E2E고름[t1]")
+                    .contains("NOT_FOUND");
+        } finally {
+            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        }
+    }
+
+    private String submitPicking(UUID user, String text, UUID team, int start, int length) {
+        ResponseEntity<String> sent = post(
+                "/v1/schedule-interpretations",
+                user,
+                "{\"text\":\"" + text + "\",\"mentions\":[{\"kind\":\"TEAM\",\"id\":\"" + team + "\",\"start\":" + start
+                        + ",\"length\":" + length + "}]}");
+        assertThat(sent.getStatusCode()).as(sent.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        Matcher matcher = JOB_ID.matcher(sent.getBody());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
     private UUID createTeam(UUID owner, String name) {
         ResponseEntity<String> created = post("/v1/teams", owner, "{\"name\":\"" + name + "\",\"color\":\"#FF8A00\"}");
         assertThat(created.getStatusCode().is2xxSuccessful())

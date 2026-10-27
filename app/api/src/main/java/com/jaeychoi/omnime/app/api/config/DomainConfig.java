@@ -4679,7 +4679,8 @@ public class DomainConfig {
             @Value("${ai.conversation.history-chars}") int historyChars,
             DecisionGateway decisionGateway,
             AiUsageLedger aiUsageLedger,
-            PromptRegistry promptRegistry) {
+            PromptRegistry promptRegistry,
+            ToolGate agentToolGate) {
         return new AnswerTurn(
                 new OpenConversation(conversationStore, Clock.systemUTC(), continuationGap, historyChars),
                 conversationStore,
@@ -4688,6 +4689,7 @@ public class DomainConfig {
                 Clock.systemUTC(),
                 new JevTurnRouter(
                         new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
-                        promptRegistry));
+                        promptRegistry),
+                agentToolGate);
     }
 }

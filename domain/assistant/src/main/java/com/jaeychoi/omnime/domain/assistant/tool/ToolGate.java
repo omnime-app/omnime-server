@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.AgentDefinition;
 import com.jaeychoi.omnime.domain.assistant.ref.ConversationRefs;
+import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
 
 /**
@@ -69,6 +70,17 @@ public final class ToolGate {
 
     public Optional<String> progressLabelOf(String toolName) {
         return Optional.ofNullable(tools.get(toolName)).map(tool -> tool.spec().progressLabel());
+    }
+
+    /**
+     * 사람이 고른 것을 이 대화의 참조로 — 보이는 것일 때만. 모델이 고른 것이 아니라 사람이 앱에서 고른 것이라 도구 호출 없이 들어온다.
+     */
+    public Optional<String> introduce(ToolContext context, EntityKind kind, UUID id) {
+        if (!visibility.visibleTo(context.principal(), kind, id)) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                refs.register(context.conversationId(), context.principal().userId(), kind, id));
     }
 
     public ToolResult call(AgentDefinition definition, ToolContext context, ToolCall call) {
