@@ -40,7 +40,7 @@ final class ScheduleFields {
         return new ToolEntity(AssistantKinds.SCHEDULE, schedule.id(), fields);
     }
 
-    private static void when(
+    static void when(
             Map<String, Object> fields, OffsetDateTime start, OffsetDateTime end, boolean allDay, ZoneId zone) {
         if (start == null) {
             return;

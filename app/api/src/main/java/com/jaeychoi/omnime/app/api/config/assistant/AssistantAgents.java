@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  * <ul>
  *   <li>안내: 사람의 말을 받는다. 보기 질문은 직접 답하고, 바꾸는 일은 일정 에이전트에게 맡긴다. 말로 답한다
  *   <li>일정: 맡은 일을 찾아보고 제안으로 만든다. 안내에게 한 줄로 알린다
+ *   <li>모임: 모임 일정과 참여 답을 카드로 만든다. 남에게 닿는 일이라 언제나 사람이 보낸다
  * </ul>
  */
 public final class AssistantAgents {
@@ -31,6 +32,22 @@ public final class AssistantAgents {
             new AgentLimits(5, 4, 8, 4000),
             true);
 
+    public static final AgentDefinition TEAM = new AgentDefinition(
+            "team",
+            "agent-team",
+            Set.of(
+                    "list_teams",
+                    "list_team_members",
+                    "list_open_invites",
+                    "list_schedules",
+                    "search_schedules",
+                    "find_free_time",
+                    "list_holidays",
+                    "propose_team_event",
+                    "propose_invite_answer"),
+            new AgentLimits(5, 4, 8, 4000),
+            true);
+
     public static final AgentDefinition GUIDE = new AgentDefinition(
             "guide",
             "agent-guide",
@@ -42,7 +59,9 @@ public final class AssistantAgents {
                     "list_holidays",
                     "list_teams",
                     "list_team_members",
-                    "ask_schedule"),
+                    "list_open_invites",
+                    "ask_schedule",
+                    "ask_team"),
             new AgentLimits(6, 4, 10, 4000),
             true);
 
@@ -60,7 +79,8 @@ public final class AssistantAgents {
                     "find_free_time",
                     "list_holidays",
                     "list_teams",
-                    "list_team_members"),
+                    "list_team_members",
+                    "list_open_invites"),
             new AgentLimits(6, 4, 10, 4000),
             true);
 

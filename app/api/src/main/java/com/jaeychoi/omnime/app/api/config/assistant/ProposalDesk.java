@@ -18,6 +18,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.interpretation.ai.AgentPlannedEvent;
+import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeams;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
@@ -50,6 +51,21 @@ public final class ProposalDesk {
             Optional<UUID> target,
             Optional<LocalDate> occurrence,
             boolean wholeSeries) {
+        return propose(context, event, target, occurrence, wholeSeries, AskedTeams.none());
+    }
+
+    /** 고른 모임에 만드는 새 일정 — 모임마다 모임 일정 제안이 된다. 모임은 이 사람이 지금 모임 일정을 만들 수 있는 것으로 걸러 둔 것이다. */
+    ToolOutput proposeInTeams(ToolContext context, ObjectNode event, AskedTeams asked) {
+        return propose(context, event, Optional.empty(), Optional.empty(), false, asked);
+    }
+
+    private ToolOutput propose(
+            ToolContext context,
+            ObjectNode event,
+            Optional<UUID> target,
+            Optional<LocalDate> occurrence,
+            boolean wholeSeries,
+            AskedTeams asked) {
         ZoneId zone = zoneOf(context);
         AgentPlannedEvent planned = new AgentPlannedEvent(
                 event,
@@ -66,7 +82,8 @@ public final class ProposalDesk {
                     context.turnText(),
                     planned,
                     "agent:" + context.agentKey(),
-                    "agent");
+                    "agent",
+                    asked);
         } catch (NoScheduleFoundException nothing) {
             return ToolOutput.note("not_proposed", nothing.reason().name());
         }

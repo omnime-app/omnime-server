@@ -360,6 +360,51 @@ class ScheduleInterpretationTeamTest {
         assertThat(askedReplies).containsExactly("@러닝 크루 @독서 모임 내일 9시 회의");
     }
 
+    /** 에이전트가 고른 모임에 만든 새 일정도 {@code @}모임과 같은 카드다 — 멤버를 맞추고, 자동이어도 [보내기]를 기다린다. */
+    @Test
+    void anAgentTeamEventIsTheSameCardAsAnAskedOne() throws Exception {
+        UUID running = UUID.randomUUID();
+        UUID minsu = UUID.randomUUID();
+        teamMembers.put(
+                running,
+                List.of(
+                        new AskedTeamMembers.Member(minsu, "민수"),
+                        new AskedTeamMembers.Member(UUID.randomUUID(), "지수")));
+
+        List<ScheduleProposal> made = service(automatic())
+                .proposeForAgent(
+                        CONNECTOR_ID,
+                        null,
+                        null,
+                        "러닝크루에 토요일 7시 한강 10km, 민수랑",
+                        AgentPlannedEvent.creating(new com.fasterxml.jackson.databind.ObjectMapper()
+                                .readTree(teamEvent("PLAIN", "{\"with\":[\"민수\"]}"))),
+                        "agent:team",
+                        "agent",
+                        new AskedTeams(List.of(running), true));
+
+        assertThat(made).singleElement().satisfies(proposal -> {
+            assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+            assertThat(proposal.team().teamId()).isEqualTo(running);
+            assertThat(proposal.team().settings().memberIds()).containsExactly(minsu);
+        });
+        assertThat(personalCreated).isEmpty();
+        assertThat(readInputs).as("에이전트 길은 해석 리더를 쓰지 않는다").isEmpty();
+    }
+
+    /** 에이전트가 고른 참여 요청의 답 카드 — 늘 확인을 받는다. */
+    @Test
+    void anAgentInviteAnswerIsAPendingCardForThatInvite() {
+        OpenInvites.Invite invite = openInvite("토요일 러닝");
+
+        ScheduleProposal card = service(automatic())
+                .answerInviteForAgent(CONNECTOR_ID, invite, "JOIN", 0.9, "토요일 러닝 갈게", "agent:team", "agent");
+
+        assertThat(card.type()).isEqualTo(ProposalType.ANSWER_INVITE);
+        assertThat(card.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(card.targetScheduleIds()).containsExactly(invite.scheduleId());
+    }
+
     private InterpretationAnswer asked(ScheduleInterpretationService service, AskedTeams teams) {
         return service.interpret(
                 CONNECTOR_ID,

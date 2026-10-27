@@ -23,9 +23,10 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <ul>
  *   <li>한 건 만들기·바꾸기, 확신 높음 → 일정 에이전트가 바로(안내 한 겹을 건너뜀)
+ *   <li>모임 일, 확신 높음 → 모임 에이전트가 바로
  *   <li>보기 질문, 확신 높음 → 읽기 도구만 쓰는 안내(도구 정의가 짧아짐)
  *   <li>일정과 무관한 말, 확신 높음 → 정해 둔 한 줄(모델 0회)
- *   <li>모임 일, 여러 일이 섞임, 확신 낮음, 판정 실패 → 안내(전체 도구)
+ *   <li>여러 일이 섞임, 확신 낮음, 판정 실패 → 안내(전체 도구)
  * </ul>
  *
  * <p>실측(10-27, 18문항×3): gpt-6-luna 요청 하나 0.58 → 0.38원, 54/54 그대로. 판정이 늦거나 실패해도 안내로 가면 그만이라 짧은
@@ -73,6 +74,7 @@ public final class JevTurnRouter implements TurnRouter {
         }
         return switch (action.choice()) {
             case "CREATE", "MODIFY" -> Route.to(AssistantAgents.SCHEDULE.key(), "schedule-direct");
+            case "GROUP" -> Route.to(AssistantAgents.TEAM.key(), "team-direct");
             case "VIEW" -> Route.to(AssistantAgents.GUIDE_READ_ONLY.key(), "guide-read-only");
             case "NONE" -> Route.answered(defaultAgentKey, OFF_TOPIC, "fixed");
             default -> Route.to(defaultAgentKey, "guide");

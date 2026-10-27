@@ -56,6 +56,11 @@ class JevTurnRouterTest {
     }
 
     @Test
+    void groupWorkGoesStraightToTheTeamAgent() {
+        assertThat(route(router("GROUP", 0.95, 0.0), "@러닝크루 토요일 러닝").agentKey()).isEqualTo("team");
+    }
+
+    @Test
     void aQuestionGoesToTheGuideWithReadingToolsOnly() {
         assertThat(route(router("VIEW", 0.9, 0.0), "이번 주 바빠?").agentKey()).isEqualTo("guide_read_only");
     }
@@ -68,11 +73,11 @@ class JevTurnRouterTest {
     }
 
     @Test
-    void lowConfidenceMixedRequestsGroupsAndFailuresAllGoToTheGuide() {
+    void lowConfidenceMixedRequestsAndFailuresAllGoToTheGuide() {
         assertThat(route(router("MODIFY", 0.6, 0.0), "음 그거").agentKey()).isEqualTo("guide");
         assertThat(route(router("CREATE", 0.95, 0.8), "치과 넣고 회의 취소해").agentKey())
                 .isEqualTo("guide");
-        assertThat(route(router("GROUP", 0.95, 0.0), "@러닝크루 토요일 러닝").agentKey()).isEqualTo("guide");
+        assertThat(route(router("GROUP", 0.6, 0.0), "모임 그거").agentKey()).isEqualTo("guide");
         JevTurnRouter failing = new JevTurnRouter(
                 request -> {
                     throw new IllegalStateException("decision timed out");

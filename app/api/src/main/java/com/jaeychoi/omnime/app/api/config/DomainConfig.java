@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
 import com.jaeychoi.omnime.app.api.config.assistant.JevTurnRouter;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ListOpenInvitesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamMembersTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamsTool;
@@ -39,7 +40,9 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposalDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCancelTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeChangeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeInviteAnswerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamEventTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
@@ -314,6 +317,7 @@ import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation
 import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.earlier.CreatedScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversationRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.AvailableTeams;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationHistoryEntry;
@@ -1114,6 +1118,15 @@ public class DomainConfig {
         return new InterpretationProvenanceLookup(proposals, assets);
     }
 
+    /** AI 대화에서 고른 모임은 내가 멤버인 진행 중인 모임일 때만 모임 일정이 된다 — AI 탭의 모임 제안 목록과 같은 기준이다. 에이전트의 모임 일정 도구도 같다. */
+    @Bean
+    AvailableTeams availableTeams(TeamProposalDecisions teamProposalDecisions) {
+        return (userId, teamIds) -> {
+            var active = teamProposalDecisions.activeTeamsOf(userId).keySet();
+            return teamIds.stream().filter(active::contains).toList();
+        };
+    }
+
     @Bean
     RunInterpretationJob runInterpretationJob(
             InterpretationJobRepository jobs,
@@ -1132,7 +1145,7 @@ public class DomainConfig {
             ClaimRoomBundles claimRoomBundles,
             IntegrationRoomRepository integrationRooms,
             RecommendProposalCategories recommendProposalCategories,
-            TeamProposalDecisions teamProposalDecisions,
+            AvailableTeams availableTeams,
             AnswerTurn answerTurn,
             ScheduleProposalRepository scheduleProposalRepository,
             UserTimezoneResolver interpretationTimezones,
@@ -1155,11 +1168,7 @@ public class DomainConfig {
                 new RoomBundleContextLookup(claimRoomBundles),
                 new IntegrationRoomNames(integrationRooms),
                 recommendProposalCategories,
-                // AI 대화에서 고른 모임은 내가 멤버인 진행 중인 모임일 때만 모임 일정이 된다 — AI 탭의 모임 제안 목록과 같은 기준이다.
-                (userId, teamIds) -> {
-                    var active = teamProposalDecisions.activeTeamsOf(userId).keySet();
-                    return teamIds.stream().filter(active::contains).toList();
-                },
+                availableTeams,
                 new AgentInterpretationTurns(answerTurn, scheduleProposalRepository, interpretationTimezones),
                 jobAnswers);
     }
@@ -4479,7 +4488,8 @@ public class DomainConfig {
 
     @Bean
     AgentCatalog agentCatalog() {
-        return AgentCatalog.of(AssistantAgents.GUIDE, AssistantAgents.GUIDE_READ_ONLY, AssistantAgents.SCHEDULE);
+        return AgentCatalog.of(
+                AssistantAgents.GUIDE, AssistantAgents.GUIDE_READ_ONLY, AssistantAgents.SCHEDULE, AssistantAgents.TEAM);
     }
 
     @Bean
@@ -4494,6 +4504,9 @@ public class DomainConfig {
             ScheduleProposalRepository scheduleProposalRepository,
             ConversationRefs conversationRefs,
             ProposalDesk agentProposalDesk,
+            OpenInvites openInvites,
+            AvailableTeams availableTeams,
+            ScheduleInterpretationService scheduleInterpretationService,
             UserTimezoneResolver interpretationTimezones,
             ObjectMapper objectMapper,
             ObjectProvider<AgentRunner> agentRunner) {
@@ -4505,10 +4518,19 @@ public class DomainConfig {
                 new ListHolidaysTool(listHolidays, interpretationTimezones),
                 new ListTeamsTool(listMyTeams),
                 new ListTeamMembersTool(askedTeamMembers),
+                new ListOpenInvitesTool(openInvites, interpretationTimezones),
                 new ProposeCreateTool(agentProposalDesk, objectMapper),
                 new ProposeChangeTool(agentProposalDesk, objectMapper),
                 new ProposeCancelTool(agentProposalDesk, objectMapper),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
+                new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper),
+                new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService),
+                new AskAgentTool(
+                        AssistantAgents.TEAM,
+                        "Hand group work (a new group schedule, an answer to a group invite) to the group agent. "
+                                + "It finds the group and makes cards the user sends, then reports back in one line.",
+                        "모임 일 맡기는 중",
+                        agentRunner::getObject),
                 new AskAgentTool(
                         AssistantAgents.SCHEDULE,
                         "Hand a task that adds, changes, cancels or adds sub-tasks to the schedule agent. "

@@ -13,7 +13,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 class AgentPromptTextTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"agent-guide", "agent-schedule"})
+    @ValueSource(strings = {"agent-guide", "agent-schedule", "agent-team"})
     void onlyTheLastLineChangesPerRequest(String key) {
         String monday =
                 PromptCatalog.bundled().text(key, Map.of("today", "2026-11-02 (Mon) 09:00", "zone", "Asia/Seoul"));

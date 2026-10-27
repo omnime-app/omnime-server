@@ -580,6 +580,23 @@ public class ScheduleInterpretationService {
             AgentPlannedEvent planned,
             String promptVersion,
             String model) {
+        return proposeForAgent(
+                userId, source, connectionId, originalMessage, planned, promptVersion, model, AskedTeams.none());
+    }
+
+    /**
+     * 모임 일정까지 받는 에이전트 제안. 새 일정은 {@code asked}의 모임마다 모임 일정 제안이 된다 — {@code @}모임 요청과 같은 규칙(멤버
+     * 맞추기·설정·[보내기])이다. {@code asked}는 부르는 쪽이 이 사람이 지금 모임 일정을 만들 수 있는 모임으로 걸러 둔 것이다.
+     */
+    public List<ScheduleProposal> proposeForAgent(
+            UUID userId,
+            InterpretationSource source,
+            UUID connectionId,
+            String originalMessage,
+            AgentPlannedEvent planned,
+            String promptVersion,
+            String model,
+            AskedTeams asked) {
         InterpretedSchedule event;
         try {
             event = objectMapper.treeToValue(planned.event(), InterpretedSchedule.class);
@@ -620,11 +637,38 @@ public class ScheduleInterpretationService {
                                 null,
                                 EarlierConversation.none(),
                                 null,
-                                AskedTeams.none(),
-                                Map.of()),
+                                asked,
+                                membersOf(userId, asked)),
                         reading,
                         new InterpretedSchedules(List.of(event), false, null))
                 .proposals();
+    }
+
+    /**
+     * 에이전트가 고른 참여 요청에 답 카드 한 장. 늘 확인을 받는다 — 해석 길의 답 카드와 같다. {@code invite}는 부르는 쪽이
+     * {@link OpenInvites#of}에서 이 사람 몫으로 꺼낸 것이어야 한다.
+     *
+     * @param answer {@code JOIN}·{@code DECLINE}, 모르면 {@code null}(카드가 두 버튼을 다 둔다)
+     */
+    public ScheduleProposal answerInviteForAgent(
+            UUID userId,
+            OpenInvites.Invite invite,
+            String answer,
+            double confidence,
+            String originalMessage,
+            String promptVersion,
+            String model) {
+        return proposals.save(ScheduleProposal.answeringInvite(
+                userId,
+                null,
+                List.of(invite.scheduleId()),
+                List.of(),
+                answer,
+                ProposalReviewReason.AUTOMATION_MODE,
+                confidence,
+                originalMessage,
+                shownDraft(invite),
+                new InterpretationTrace(promptVersion, model, null)));
     }
 
     /**
