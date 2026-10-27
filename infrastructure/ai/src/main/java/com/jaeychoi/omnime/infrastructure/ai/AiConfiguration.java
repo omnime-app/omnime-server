@@ -27,15 +27,15 @@ public class AiConfiguration {
                 withTimeouts(builder, properties.openrouter()),
                 properties.openrouter(),
                 "OpenRouter",
-                agent -> properties.modelsForAgent(agent, properties.openrouter()),
-                agent -> properties.maxOutputTokensForAgent(agent, properties.openrouter()),
+                properties::modelsForAgent,
+                properties::maxOutputTokensForAgent,
                 properties::reasoningEffortForAgent,
                 properties.dataCollectionDenied(),
                 json);
         OpenAiCompatibleAgentModel fallback = OpenAiCompatibleAgentModel.openAiDirect(
                 withTimeouts(builder, properties.openai()),
                 properties.openai(),
-                agent -> properties.maxOutputTokensForAgent(agent, properties.openai()),
+                properties::maxOutputTokensForAgent,
                 json);
         return new FallbackAgentModel(primary, fallback, properties.openai().isEnabled());
     }

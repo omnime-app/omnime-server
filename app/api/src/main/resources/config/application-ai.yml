@@ -1,11 +1,7 @@
 ai:
-  primary: openrouter
   openrouter:
     base-url: https://openrouter.ai/api/v1
     api-key: ${OPENROUTER_API_KEY:}
-    # 모델 목록이 없는 에이전트가 쓰는 값. 지금은 모든 에이전트에 목록이 있어 닿지 않는다(gpt-4.1-mini는 2027-01-14 은퇴라 바꿈).
-    model: ${OPENROUTER_MODEL:openai/gpt-6-luna}
-    max-output-tokens: ${OPENROUTER_MAX_OUTPUT_TOKENS:512}
     image-detail: ${OPENROUTER_IMAGE_DETAIL:low}
     # 주·보조가 차례로 다 기다려도 잡 실행 제한(worker.running-timeout 60s) 안에 끝나게 잡는다.
     connect-timeout: ${OPENROUTER_CONNECT_TIMEOUT:5s}
@@ -23,7 +19,6 @@ ai:
     # 에이전트의 보조 — OpenRouter가 닿지 않을 때만. 주 모델과 같은 gpt-6-luna다(gpt-4.1-mini는 2027-01-14 은퇴). 직접 부르면 도구 호출을
     # 추론 none에서만 받아 none으로 보낸다(모델 문서 2026-10-27).
     model: ${OPENAI_FALLBACK_MODEL:gpt-6-luna}
-    max-output-tokens: ${OPENAI_MAX_OUTPUT_TOKENS:512}
     image-detail: ${OPENAI_IMAGE_DETAIL:low}
     connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENAI_READ_TIMEOUT:20s}
@@ -43,35 +38,36 @@ ai:
   # agent-model-bench-results): gpt-6-luna 54/54·요청 하나 0.58원(Jev 앞문이면 0.38원), claude-haiku-5.5 53/54. 지금 쓰던
   # gpt-4.1-mini는 38/54·2027-01-14 은퇴, gemini-2.5-flash-lite는 12/54. 2순위를 다른 업체로 둬 한 업체가 멈춰도 넘어간다.
   # 추론 수준을 적으면 temperature를 보내지 않는다 — 두 모델 모두 추론이 늘 켜져 있고 temperature를 받지 않는다.
-  # 답 길이에는 추론 토큰이 든다.
+  # 답 길이(max-output-tokens)에는 추론 토큰이 들고, 쓰는 양이 아니라 예약하는 상한이다 — 8000은 안전 상한이다(2026-10-28 1500 → 8000,
+  # 사용자). 실제로 쓰는 양은 장부(ai_usage_records)에 남는다. 모델·답 길이가 빠진 에이전트는 기동하지 않는다(제공자 기본값이 없다).
   agents:
     guide:
       models: ${AI_GUIDE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
-      max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:1500}
+      max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:8000}
       reasoning-effort: ${AI_GUIDE_REASONING_EFFORT:low}
     # 앞문이 보기 질문으로 고른 안내 — 안내와 같은 모델이다(지시문도 같다).
     guide_read_only:
       models: ${AI_GUIDE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
-      max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:1500}
+      max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:8000}
       reasoning-effort: ${AI_GUIDE_REASONING_EFFORT:low}
     schedule:
       models: ${AI_SCHEDULE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
-      max-output-tokens: ${AI_SCHEDULE_MAX_OUTPUT_TOKENS:1500}
+      max-output-tokens: ${AI_SCHEDULE_MAX_OUTPUT_TOKENS:8000}
       reasoning-effort: ${AI_SCHEDULE_REASONING_EFFORT:low}
     # 모임·분석·메신저 에이전트는 아직 따로 재지 않았다 — 일정 에이전트와 같은 값으로 두고, 모든 에이전트를 만든 뒤 한 번에 잰다(10-27 사용자).
     team:
       models: ${AI_TEAM_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
-      max-output-tokens: ${AI_TEAM_MAX_OUTPUT_TOKENS:1500}
+      max-output-tokens: ${AI_TEAM_MAX_OUTPUT_TOKENS:8000}
       reasoning-effort: ${AI_TEAM_REASONING_EFFORT:low}
     # 분석·메신저는 추론을 한 칸 올린다(medium). 분석은 사람이 눌러 기다리는 일이고 메신저는 사람이 보지 않는 자동 처리라 몇 초 더 걸려도
     # 되고, 메신저는 Jev 거르기 뒤에만 돈다. 실측으로 확인한다(10-28).
     analyze:
       models: ${AI_ANALYZE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
-      max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:1500}
+      max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:8000}
       reasoning-effort: ${AI_ANALYZE_REASONING_EFFORT:medium}
     messenger:
       models: ${AI_MESSENGER_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
-      max-output-tokens: ${AI_MESSENGER_MAX_OUTPUT_TOKENS:1500}
+      max-output-tokens: ${AI_MESSENGER_MAX_OUTPUT_TOKENS:8000}
       reasoning-effort: ${AI_MESSENGER_REASONING_EFFORT:medium}
   # 에이전트 요청을 입력을 저장하지 않는 끝점으로만 보낸다(OpenRouter provider.data_collection: deny, 설계 Q8). 실측에서 위 두 모델 모두
   # 이 조건으로 돌았다.
@@ -105,7 +101,6 @@ ai:
     # 판정이라 그 차이를 살 이유가 없다 — 실측 분리도 충분하다.
     onnx-file: ${EMBEDDING_ONNX_FILE:onnx/model_qint8_avx512_vnni.onnx}
     model-dir: ${EMBEDDING_MODEL_DIR:${user.home}/.omnime/models/multilingual-e5-small}
-    dimensions: ${EMBEDDING_DIMENSIONS:384}
     max-tokens: ${EMBEDDING_MAX_TOKENS:256}
     # 기동 직후에 모델을 미리 올린다. 끄면 사용자의 첫 변경·취소 요청이 그 값(십수 초)을 낸다.
     # model-dir가 배포 사이에 남는 자리를 가리키면 이 준비는 두 번째 기동부터 1초 아래로 떨어진다.

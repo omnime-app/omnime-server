@@ -638,6 +638,7 @@ import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsWithdraw
 import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
 import com.jaeychoi.omnime.domain.user.suspension.AccountStanding;
 import com.jaeychoi.omnime.domain.user.suspension.UserSuspensions;
+import com.jaeychoi.omnime.infrastructure.ai.AiProperties;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.QuotaPeriods;
@@ -4701,8 +4702,20 @@ public class DomainConfig {
         return new ProposeRestoreTeamTool(agentTeamDesk, restoreTeam, objectMapper);
     }
 
+    /** 에이전트마다 모델 설정(ai.agents)이 있어야 기동한다 — 빠진 에이전트가 제공자의 다른 모델로 말없이 돌던 길을 지웠다(2026-10-28). */
     @Bean
-    AgentCatalog agentCatalog() {
+    AgentCatalog agentCatalog(AiProperties aiProperties) {
+        AgentCatalog catalog = agentCatalogOf();
+        catalog.definitions().keySet().stream()
+                .filter(key -> !aiProperties.agents().containsKey(key))
+                .findFirst()
+                .ifPresent(missing -> {
+                    throw new IllegalStateException("no model settings for agent " + missing + " (ai.agents)");
+                });
+        return catalog;
+    }
+
+    private static AgentCatalog agentCatalogOf() {
         return AgentCatalog.of(
                 AssistantAgents.GUIDE,
                 AssistantAgents.GUIDE_READ_ONLY,

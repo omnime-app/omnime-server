@@ -59,5 +59,3 @@ ai:
   openai:
     enabled: false
     api-key: ""
-  embedding:
-    warm-up-on-start: false

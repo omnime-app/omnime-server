@@ -408,7 +408,7 @@ class AgentIsolationE2ETest {
     private com.jaeychoi.omnime.infrastructure.ai.AiProperties aiProperties;
 
     @Test
-    @DisplayName("모든 에이전트는 제 모델 설정이 있다 — 없으면 말없이 제공자의 기본 모델로 떨어진다")
+    @DisplayName("모든 에이전트는 제 모델 설정이 있다 — 없으면 기동하지 않는다")
     void everyAgentHasItsOwnModelSettings() {
         assertThat(aiProperties.agents().keySet())
                 .containsAll(agentCatalog.definitions().keySet());
