@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.ai;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.List;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -9,6 +10,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.assistant.AgentModel;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
@@ -28,6 +31,28 @@ public class AiConfiguration {
         OpenAiCompatibleClient fallback =
                 new OpenAiCompatibleClient(withTimeouts(builder, properties.openai()), properties.openai(), "OpenAI");
         return new FallbackAiGateway(primary, fallback, properties.openai().isEnabled());
+    }
+
+    /**
+     * 에이전트의 모델 부르기. 해석 길과 같은 두 제공자·같은 시간 제한이고, 에이전트마다 모델 목록을 따로 둔다({@code ai.agents}).
+     */
+    @Bean
+    AgentModel agentModel(RestClient.Builder builder, AiProperties properties, ObjectMapper json) {
+        OpenAiCompatibleAgentModel primary = new OpenAiCompatibleAgentModel(
+                withTimeouts(builder, properties.openrouter()),
+                properties.openrouter(),
+                "OpenRouter",
+                agent -> properties.modelsForAgent(agent, properties.openrouter()),
+                agent -> properties.maxOutputTokensForAgent(agent, properties.openrouter()),
+                json);
+        OpenAiCompatibleAgentModel fallback = new OpenAiCompatibleAgentModel(
+                withTimeouts(builder, properties.openai()),
+                properties.openai(),
+                "OpenAI",
+                agent -> List.of(properties.openai().model()),
+                agent -> properties.maxOutputTokensForAgent(agent, properties.openai()),
+                json);
+        return new FallbackAgentModel(primary, fallback, properties.openai().isEnabled());
     }
 
     /**

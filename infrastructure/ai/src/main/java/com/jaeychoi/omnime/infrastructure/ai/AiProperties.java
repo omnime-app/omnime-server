@@ -15,7 +15,9 @@ public record AiProperties(
         Provider openai,
         Embedding embedding,
         Map<String, Task> tasks,
-        Decisions decisions) {
+        Decisions decisions,
+        /** 에이전트마다 쓸 모델 목록과 답 최대 길이(열쇠는 에이전트 이름). 없는 에이전트는 {@code openrouter.model} 하나다. */
+        Map<String, Task> agents) {
 
     /**
      * 지시문마다 쓸 모델 목록. <b>주 제공자(OpenRouter)에만 쓴다</b> — 목록이 둘 이상이면 {@code models}로 보내 앞 모델이
@@ -35,6 +37,7 @@ public record AiProperties(
 
     public AiProperties {
         tasks = tasks == null ? Map.of() : Map.copyOf(tasks);
+        agents = agents == null ? Map.of() : Map.copyOf(agents);
         decisions = decisions == null ? new Decisions(null, null, null) : decisions;
     }
 
@@ -71,6 +74,18 @@ public record AiProperties(
      * 이 지시문의 답 최대 길이. 지시문마다 답의 크기가 다르다 — 가르기는 조각 몇 개(200), 추가는 여정 코스까지 셋(800).
      * 적지 않았으면 제공자의 값.
      */
+    public List<String> modelsForAgent(String agentKey, Provider provider) {
+        Task agent = agents.get(agentKey);
+        return agent == null || agent.models().isEmpty() ? List.of(provider.model()) : agent.models();
+    }
+
+    public int maxOutputTokensForAgent(String agentKey, Provider provider) {
+        Task agent = agents.get(agentKey);
+        return agent == null || agent.maxOutputTokens() == null
+                ? provider.maxOutputTokensOrDefault()
+                : agent.maxOutputTokens();
+    }
+
     public int maxOutputTokensFor(AiTask task, Provider provider) {
         Task configured = tasks.get(task.key());
         return configured == null || configured.maxOutputTokens() == null || configured.maxOutputTokens() <= 0
