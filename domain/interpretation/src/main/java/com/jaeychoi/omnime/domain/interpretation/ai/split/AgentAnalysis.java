@@ -11,10 +11,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.interpretation.ai.AgentReading;
+import com.jaeychoi.omnime.domain.interpretation.ai.AnalyzedTeam;
+import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeams;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
+import com.jaeychoi.omnime.domain.interpretation.job.AvailableTeams;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
@@ -41,6 +44,8 @@ public final class AgentAnalysis {
     private final int maxSuggestions;
     private final int maxSteps;
     private final int maxCourseStops;
+    /** 분석한 일정이 모임 일정이면, 그 모임에 지금 새 일정을 만들 수 있는지(멤버이고 진행 중). */
+    private final AvailableTeams availableTeams;
 
     /**
      * 에이전트에게 보낼 글. 일정이 없거나 고칠 수 없으면 비어 있다(모델을 부르지 않는다).
@@ -80,8 +85,12 @@ public final class AgentAnalysis {
         ObjectNode root = NODES.objectNode();
         root.putArray("events").add(event);
         root.put("truncated", false);
+        AnalyzedTeam team = schedule.team();
+        AskedTeams asked = team == null
+                ? AskedTeams.none()
+                : new AskedTeams(availableTeams.of(userId, List.of(team.teamId())), true);
         List<ScheduleProposal> made = interpretation.proposeAnalysis(
-                userId, scheduleId, notes, new AgentReading(root.toString(), model, promptVersion));
+                userId, scheduleId, notes, new AgentReading(root.toString(), model, promptVersion), team, asked);
         if (made.isEmpty()) {
             throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
         }

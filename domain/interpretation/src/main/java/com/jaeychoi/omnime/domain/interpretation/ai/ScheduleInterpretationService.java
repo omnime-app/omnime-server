@@ -242,6 +242,19 @@ public class ScheduleInterpretationService {
      * @param notes 분석한 메모(제안의 원문으로 남는다). 비어 있을 수 있다
      */
     public List<ScheduleProposal> proposeAnalysis(UUID userId, UUID scheduleId, String notes, AgentReading reading) {
+        return proposeAnalysis(userId, scheduleId, notes, reading, null, AskedTeams.none());
+    }
+
+    /**
+     * 모임 일정의 분석 — 새 일정은 그 모임의 일정 제안이 되고 설정은 분석한 일정의 것을 잇는다({@link AnalyzedTeam}). 고치기·하위
+     * 작업·코스는 분석한 일정 그대로다.
+     *
+     * @param team 분석한 일정의 모임. 개인 일정이면 {@code null}
+     * @param asked 그 모임 중 지금 이 사람이 일정을 만들 수 있는 것. 끝났거나 나갔으면 비어 있고, 그때 새 일정은 내지 않는다(개인 일정으로
+     *     바꾸지 않는다)
+     */
+    public List<ScheduleProposal> proposeAnalysis(
+            UUID userId, UUID scheduleId, String notes, AgentReading reading, AnalyzedTeam team, AskedTeams asked) {
         // 분석은 달력에 묻지 않는다 — 분석 지시문의 답에는 보기가 없다. 앞 턴이 없으니 닫을 카드도 없다.
         return propose(
                 new Proposing(
@@ -256,8 +269,9 @@ public class ScheduleInterpretationService {
                         notes,
                         scheduleId,
                         null,
-                        AskedTeams.none(),
-                        Map.of()),
+                        asked,
+                        membersOf(userId, asked),
+                        team),
                 reading,
                 parse(reading.json()));
     }
@@ -350,7 +364,8 @@ public class ScheduleInterpretationService {
                         null,
                         team,
                         asked,
-                        membersOf(userId, asked)),
+                        membersOf(userId, asked),
+                        null),
                 reading,
                 new InterpretedSchedules(List.of(event), false, null));
     }
@@ -389,7 +404,8 @@ public class ScheduleInterpretationService {
                         null,
                         team,
                         askedTeams,
-                        membersOf(userId, askedTeams)),
+                        membersOf(userId, askedTeams),
+                        null),
                 reading,
                 parse(reading.json()));
     }
@@ -518,7 +534,9 @@ public class ScheduleInterpretationService {
             TeamRoute team,
             AskedTeams askedTeams,
             /** 고른 모임마다 멤버(나·차단 빼고). 읽은 이름을 그 모임의 사람에 맞춘다. */
-            Map<UUID, List<AskedTeamMembers.Member>> askedMembers) {
+            Map<UUID, List<AskedTeamMembers.Member>> askedMembers,
+            /** 분석한 모임 일정 — 있으면 새 일정의 모임 설정을 이름이 아니라 이것에서 잇는다. */
+            AnalyzedTeam analyzedTeam) {
 
         Proposing {
             askedMembers = askedMembers == null ? Map.of() : askedMembers;
@@ -825,10 +843,13 @@ public class ScheduleInterpretationService {
     /** 이 모임에 만들 일정의 설정 — 읽은 것을 그 모임의 멤버에 맞춘다. */
     private static AskedTeamSettings askedSettings(Proposing request, UUID teamId, InterpretedSchedule event) {
         InterpretedNewSchedule schedule = event.schedule();
+        List<AskedTeamMembers.Member> members = request.askedMembers().getOrDefault(teamId, List.of());
+        if (request.analyzedTeam() != null) {
+            return request.analyzedTeam().settingsFor(schedule == null ? null : schedule.kind(), members);
+        }
         InterpretedTeamAsk ask =
                 schedule == null || schedule.team() == null ? InterpretedTeamAsk.none() : schedule.team();
-        return ask.settingsFor(
-                request.askedMembers().getOrDefault(teamId, List.of()), schedule == null ? null : schedule.kind());
+        return ask.settingsFor(members, schedule == null ? null : schedule.kind());
     }
 
     private static List<TeamRoute> routesFor(ProposalType type, TeamRoute room, AskedTeams asked) {

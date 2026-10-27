@@ -345,6 +345,62 @@ class AgentIsolationE2ETest {
         assertThat(get("/v1/ai-conversation", alice).getBody()).contains("미팅 준비할 일을 제안했어요.");
     }
 
+    @Test
+    @DisplayName("모임 일정을 분석하면 새 일정은 그 모임의 일정 카드가 된다 — 참여자·참여자 수정 허용을 잇고, 개인 일정 분석은 그대로 개인이다")
+    void aGroupSchedulesAnalysisSuggestsAGroupSchedule() throws Exception {
+        UUID team = createTeam(alice, "E2E분석");
+        UUID carol = newUser();
+        addMember(team, bob);
+        addMember(team, carol);
+        try {
+            ResponseEntity<String> created = post(
+                    "/v1/teams/" + team + "/schedules",
+                    alice,
+                    "{\"title\":\"주간 회의\",\"startAt\":\"2026-11-04T10:00:00+09:00\","
+                            + "\"endAt\":\"2026-11-04T11:00:00+09:00\",\"allDay\":false,\"timezone\":\"Asia/Seoul\","
+                            + "\"categoryType\":\"PLAIN\",\"audience\":\"SELECTED\",\"targetUserIds\":[\"" + bob
+                            + "\"],\"participantsCanEdit\":true}");
+            assertThat(created.getStatusCode().is2xxSuccessful())
+                    .as(created.getBody())
+                    .isTrue();
+            UUID meeting = jdbc.queryForObject(
+                    "SELECT id FROM schedules WHERE team_id = ? AND user_id = ?", UUID.class, team, alice);
+
+            model.then(request -> calls(call(
+                            "suggest_new",
+                            "{\"kind\":\"TODO\",\"title\":\"회의 자료 준비\",\"due\":\"2026-11-03T18:00\","
+                                    + "\"confidence\":80}")))
+                    .then(request -> AgentModelReply.answer("회의 자료 준비를 제안했어요. 아래 카드에서 확인해 주세요."));
+            ResponseEntity<String> asked = post("/v1/schedules/" + meeting + "/analysis", alice, "");
+            assertThat(asked.getStatusCode()).as(asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+            Matcher matcher = JOB_ID.matcher(asked.getBody());
+            assertThat(matcher.find()).isTrue();
+            runInterpretationJob.run(UUID.fromString(matcher.group(1)));
+
+            JsonNode cards = json.readTree(get("/v1/interpretation-jobs/" + matcher.group(1) + "/proposals", alice)
+                    .getBody());
+            assertThat(cards).hasSize(1);
+            JsonNode tag = cards.get(0).path("team");
+            assertThat(tag.path("id").asText()).isEqualTo(team.toString());
+            JsonNode settings = tag.path("settings");
+            assertThat(settings.path("audience").asText()).isEqualTo("SELECTED");
+            assertThat(settings.path("members"))
+                    .extracting(member -> member.path("id").asText())
+                    .containsExactly(bob.toString());
+            assertThat(settings.path("participantsCanEdit").asBoolean()).isTrue();
+            assertThat(settings.path("categoryType").asText()).isEqualTo("TODO");
+            assertThat(jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM schedules WHERE user_id = ? AND team_id IS NULL",
+                            Integer.class,
+                            alice))
+                    .as("개인 일정은 생기지 않았다")
+                    .isZero();
+        } finally {
+            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            jdbc.update("DELETE FROM users WHERE id = ?", carol);
+        }
+    }
+
     @Autowired
     private com.jaeychoi.omnime.domain.assistant.AgentCatalog agentCatalog;
 
