@@ -55,15 +55,23 @@ ai:
     # 에이전트 대화(줄·참조)를 두는 기간. 도구 결과에 일정 내용이 들어 있어 오래 두지 않는다(설계 Q6 추천 30일). 비용 장부는 따로 남는다.
     retention: ${AI_CONVERSATION_RETENTION:30d}
     retention-sweep: ${AI_CONVERSATION_RETENTION_SWEEP:6h}
-  # 에이전트마다 모델 목록과 답 길이(주 제공자 OpenRouter에만, 앞이 1순위). 도구 호출을 잘하는 모델을 시험지로 고를 때까지의 시작값이다
-  # — gpt-4.1 계열은 2027-01-14에 은퇴한다.
+  # 에이전트마다 모델 목록·답 길이·추론 수준(주 제공자 OpenRouter에만, 앞이 1순위). 2026-10-27 실측(18문항×3, study/2026-10-27/
+  # agent-model-bench-results): gpt-6-luna 54/54·요청 하나 0.58원(Jev 앞문이면 0.38원), claude-haiku-5.5 53/54. 지금 쓰던
+  # gpt-4.1-mini는 38/54·2027-01-14 은퇴, gemini-2.5-flash-lite는 12/54. 2순위를 다른 업체로 둬 한 업체가 멈춰도 넘어간다.
+  # 추론 수준을 적으면 temperature를 보내지 않는다 — 두 모델 모두 추론이 늘 켜져 있고 temperature를 받지 않는다.
+  # 답 길이에는 추론 토큰이 든다.
   agents:
     guide:
-      models: ${AI_GUIDE_MODELS:openai/gpt-4.1-mini,google/gemini-2.5-flash-lite}
-      max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:400}
+      models: ${AI_GUIDE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:1500}
+      reasoning-effort: ${AI_GUIDE_REASONING_EFFORT:low}
     schedule:
-      models: ${AI_SCHEDULE_MODELS:openai/gpt-4.1-mini,google/gemini-2.5-flash-lite}
-      max-output-tokens: ${AI_SCHEDULE_MAX_OUTPUT_TOKENS:600}
+      models: ${AI_SCHEDULE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_SCHEDULE_MAX_OUTPUT_TOKENS:1500}
+      reasoning-effort: ${AI_SCHEDULE_REASONING_EFFORT:low}
+  # 에이전트 요청을 입력을 저장하지 않는 끝점으로만 보낸다(OpenRouter provider.data_collection: deny, 설계 Q8). 실측에서 위 두 모델 모두
+  # 이 조건으로 돌았다.
+  data-collection-denied: ${AI_DATA_COLLECTION_DENIED:true}
   # 한 달 AI 비용 예산의 계산 값. 사람마다의 예산(원)은 요금제 설정(plans.*.monthly-ai-budget-krw)에 있다.
   budget:
     # **지금은 끈다**(2026-09-28 결정). 초기에는 메신저 분석도 제한 없이 돌리고, 사용량 장부(ai_usage_records)에서 비용이

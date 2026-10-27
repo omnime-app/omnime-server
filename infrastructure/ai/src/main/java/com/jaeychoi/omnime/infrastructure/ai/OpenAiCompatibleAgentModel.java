@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 import org.springframework.http.HttpStatusCode;
@@ -46,6 +47,10 @@ final class OpenAiCompatibleAgentModel implements AgentModel {
     private final String providerName;
     private final Function<String, List<String>> modelsFor;
     private final Function<String, Integer> maxOutputTokensFor;
+    private final Function<String, Optional<String>> reasoningEffortFor;
+    /** OpenRouter에만 — 입력을 저장하지 않는 끝점으로만 보낸다. OpenAI 직접은 이 칸을 모른다. */
+    private final boolean dataCollectionDenied;
+
     private final ObjectMapper json;
 
     OpenAiCompatibleAgentModel(
@@ -54,12 +59,16 @@ final class OpenAiCompatibleAgentModel implements AgentModel {
             String providerName,
             Function<String, List<String>> modelsFor,
             Function<String, Integer> maxOutputTokensFor,
+            Function<String, Optional<String>> reasoningEffortFor,
+            boolean dataCollectionDenied,
             ObjectMapper json) {
         this.client = builder.baseUrl(provider.baseUrl()).build();
         this.provider = provider;
         this.providerName = providerName;
         this.modelsFor = modelsFor;
         this.maxOutputTokensFor = maxOutputTokensFor;
+        this.reasoningEffortFor = reasoningEffortFor;
+        this.dataCollectionDenied = dataCollectionDenied;
         this.json = json;
     }
 
@@ -98,16 +107,40 @@ final class OpenAiCompatibleAgentModel implements AgentModel {
         } else {
             body.put("model", models.getFirst());
         }
-        body.put("temperature", 0);
+        // 추론이 늘 켜진 모델(GPT-6·Claude 5.5)은 temperature를 받지 않는다. 추론 수준을 정한 에이전트는 그것만 보낸다.
+        Optional<String> effort = reasoningEffortFor.apply(request.agentKey());
+        if (effort.isPresent()) {
+            body.put("reasoning", Map.of("effort", effort.get()));
+        } else {
+            body.put("temperature", 0);
+        }
         body.put("max_tokens", maxOutputTokensFor.apply(request.agentKey()));
+        if (dataCollectionDenied) {
+            body.put("provider", Map.of("data_collection", "deny"));
+        }
         List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", request.systemPrompt()));
+        messages.add(systemOf(request.systemPrompt(), models));
         request.messages().forEach(message -> messages.add(messageOf(message)));
         body.put("messages", messages);
         if (!request.tools().isEmpty()) {
             body.put("tools", request.tools().stream().map(this::toolOf).toList());
         }
         return body;
+    }
+
+    /**
+     * Anthropic 모델은 캐시할 자리를 직접 표시해야 캐시가 붙는다(실측: 표시 전 0%, 뒤 87%). 지시문 끝에 표시를 단다 — 지시문과 그
+     * 앞의 도구 정의가 캐시된다. 목록에 Anthropic이 없으면 지금처럼 글 그대로다(다른 제공자는 앞부분을 알아서 캐시한다).
+     */
+    private static Map<String, Object> systemOf(String prompt, List<String> models) {
+        if (models.stream().noneMatch(model -> model.startsWith("anthropic/"))) {
+            return Map.of("role", "system", "content", prompt);
+        }
+        return Map.of(
+                "role",
+                "system",
+                "content",
+                List.of(Map.of("type", "text", "text", prompt, "cache_control", Map.of("type", "ephemeral"))));
     }
 
     private Map<String, Object> messageOf(AgentMessage message) {

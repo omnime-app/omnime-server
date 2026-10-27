@@ -8,6 +8,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -32,13 +33,19 @@ class OpenAiCompatibleAgentModelTest {
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server =
             MockRestServiceServer.bindTo(builder).build();
-    private final OpenAiCompatibleAgentModel model = new OpenAiCompatibleAgentModel(
-            builder,
-            new AiProperties.Provider(BASE_URL, "key-1", "openai/gpt-4.1-mini", true, null, null, null, null),
-            "OpenRouter",
-            agent -> List.of("model-a", "model-b"),
-            agent -> 400,
-            json);
+    private final OpenAiCompatibleAgentModel model = model(List.of("model-a", "model-b"), Optional.empty(), false);
+
+    private OpenAiCompatibleAgentModel model(List<String> models, Optional<String> effort, boolean denyDataCollection) {
+        return new OpenAiCompatibleAgentModel(
+                builder,
+                new AiProperties.Provider(BASE_URL, "key-1", "openai/gpt-4.1-mini", true, null, null, null, null),
+                "OpenRouter",
+                agent -> models,
+                agent -> 400,
+                agent -> effort,
+                denyDataCollection,
+                json);
+    }
 
     private AgentModelRequest request() throws Exception {
         ToolCall call = new ToolCall(
@@ -59,6 +66,8 @@ class OpenAiCompatibleAgentModelTest {
         server.expect(requestTo(BASE_URL + "/chat/completions"))
                 .andExpect(jsonPath("$.models[0]").value("model-a"))
                 .andExpect(jsonPath("$.max_tokens").value(400))
+                .andExpect(jsonPath("$.temperature").value(0))
+                .andExpect(jsonPath("$.provider").doesNotExist())
                 .andExpect(jsonPath("$.messages[0].role").value("system"))
                 .andExpect(jsonPath("$.messages[1].content").value("다음 주 저녁 비어?"))
                 .andExpect(jsonPath("$.messages[2].tool_calls[0].function.name").value("list_schedules"))
@@ -81,6 +90,42 @@ class OpenAiCompatibleAgentModelTest {
         assertThat(reply.text()).isEqualTo("화요일이 비어 있어요.");
         assertThat(reply.usage().cachedTokens()).isEqualTo(800);
         assertThat(reply.usage().costKnown()).isTrue();
+        server.verify();
+    }
+
+    /** 추론이 늘 켜진 모델(GPT-6 Luna)은 temperature를 받지 않는다 — 추론 수준만 보낸다. 입력을 저장하지 않는 끝점으로만. */
+    @Test
+    void sendsTheReasoningEffortInsteadOfTemperatureAndAsksForNoDataCollection() throws Exception {
+        OpenAiCompatibleAgentModel luna = model(List.of("openai/gpt-6-luna"), Optional.of("low"), true);
+        server.expect(requestTo(BASE_URL + "/chat/completions"))
+                .andExpect(jsonPath("$.model").value("openai/gpt-6-luna"))
+                .andExpect(jsonPath("$.reasoning.effort").value("low"))
+                .andExpect(jsonPath("$.temperature").doesNotExist())
+                .andExpect(jsonPath("$.provider.data_collection").value("deny"))
+                .andExpect(jsonPath("$.messages[0].content").value("you are Omnime"))
+                .andRespond(
+                        withSuccess("{\"choices\":[{\"message\":{\"content\":\"네\"}}]}", MediaType.APPLICATION_JSON));
+
+        luna.next(request());
+
+        server.verify();
+    }
+
+    /** Anthropic 모델이 목록에 있으면 지시문 끝에 캐시 표시를 단다 — 없으면 캐시가 붙지 않는다(실측 0% → 87%). */
+    @Test
+    void marksThePromptForCachingWhenAnAnthropicModelMayAnswer() throws Exception {
+        OpenAiCompatibleAgentModel withFallback =
+                model(List.of("openai/gpt-6-luna", "anthropic/claude-haiku-5.5"), Optional.of("low"), true);
+        server.expect(requestTo(BASE_URL + "/chat/completions"))
+                .andExpect(jsonPath("$.models[1]").value("anthropic/claude-haiku-5.5"))
+                .andExpect(jsonPath("$.messages[0].content[0].text").value("you are Omnime"))
+                .andExpect(
+                        jsonPath("$.messages[0].content[0].cache_control.type").value("ephemeral"))
+                .andRespond(
+                        withSuccess("{\"choices\":[{\"message\":{\"content\":\"네\"}}]}", MediaType.APPLICATION_JSON));
+
+        withFallback.next(request());
+
         server.verify();
     }
 

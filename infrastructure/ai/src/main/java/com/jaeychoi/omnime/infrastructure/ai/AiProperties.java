@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.ai;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -17,14 +18,24 @@ public record AiProperties(
         Map<String, Task> tasks,
         Decisions decisions,
         /** 에이전트마다 쓸 모델 목록과 답 최대 길이(열쇠는 에이전트 이름). 없는 에이전트는 {@code openrouter.model} 하나다. */
-        Map<String, Task> agents) {
+        Map<String, Task> agents,
+        /**
+         * 에이전트 요청을 입력을 저장하지 않는 끝점으로만 보내는가(OpenRouter {@code provider.data_collection: deny}). 도구 결과에
+         * 일정 내용이 실린다. 기본은 켬.
+         */
+        Boolean dataCollectionDenied) {
 
     /**
      * 지시문마다 쓸 모델 목록. <b>주 제공자(OpenRouter)에만 쓴다</b> — 목록이 둘 이상이면 {@code models}로 보내 앞 모델이
      * 실패하면 OpenRouter가 다음으로 넘긴다(문서 <i>Model Fallbacks</i>). 보조 제공자(OpenAI 직접)는 자기 모델 하나다.
      * 목록이 없는 지시문은 {@code openrouter.model} 하나를 쓴다.
      */
-    public record Task(List<String> models, Integer maxOutputTokens) {
+    /**
+     * @param reasoningEffort 추론 수준(OpenRouter {@code reasoning.effort}: minimal·low·medium·high). 에이전트에만 쓴다. 적으면
+     *     {@code temperature}를 보내지 않는다 — 추론이 늘 켜진 모델(GPT-6·Claude 5.5)은 받지 않는다. 비우면 지금처럼
+     *     {@code temperature 0}이고 추론 설정은 보내지 않는다(꺼져 있던 생각을 켜는 모델이 있다)
+     */
+    public record Task(List<String> models, Integer maxOutputTokens, String reasoningEffort) {
         public Task {
             models = models == null
                     ? List.of()
@@ -38,6 +49,7 @@ public record AiProperties(
     public AiProperties {
         tasks = tasks == null ? Map.of() : Map.copyOf(tasks);
         agents = agents == null ? Map.of() : Map.copyOf(agents);
+        dataCollectionDenied = dataCollectionDenied == null || dataCollectionDenied;
         decisions = decisions == null ? new Decisions(null, null, null) : decisions;
     }
 
@@ -70,10 +82,7 @@ public record AiProperties(
         }
     }
 
-    /**
-     * 이 지시문의 답 최대 길이. 지시문마다 답의 크기가 다르다 — 가르기는 조각 몇 개(200), 추가는 여정 코스까지 셋(800).
-     * 적지 않았으면 제공자의 값.
-     */
+    /** 이 에이전트의 모델 목록. 적지 않았으면 제공자의 모델 하나. */
     public List<String> modelsForAgent(String agentKey, Provider provider) {
         Task agent = agents.get(agentKey);
         return agent == null || agent.models().isEmpty() ? List.of(provider.model()) : agent.models();
@@ -86,6 +95,19 @@ public record AiProperties(
                 : agent.maxOutputTokens();
     }
 
+    public Optional<String> reasoningEffortForAgent(String agentKey) {
+        Task agent = agents.get(agentKey);
+        return agent == null
+                        || agent.reasoningEffort() == null
+                        || agent.reasoningEffort().isBlank()
+                ? Optional.empty()
+                : Optional.of(agent.reasoningEffort().strip());
+    }
+
+    /**
+     * 이 지시문의 답 최대 길이. 지시문마다 답의 크기가 다르다 — 가르기는 조각 몇 개(200), 추가는 여정 코스까지 셋(800).
+     * 적지 않았으면 제공자의 값.
+     */
     public int maxOutputTokensFor(AiTask task, Provider provider) {
         Task configured = tasks.get(task.key());
         return configured == null || configured.maxOutputTokens() == null || configured.maxOutputTokens() <= 0
