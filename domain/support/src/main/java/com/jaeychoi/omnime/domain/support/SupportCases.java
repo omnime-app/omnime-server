@@ -1,0 +1,30 @@
+package com.jaeychoi.omnime.domain.support;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 건 저장소. <b>상태 바꾸기는 전부 조건부 쓰기다</b> — 지금 상태와 버전이 맞을 때만 바꾸고, 바꾼 줄이 없으면 {@code false}다. 두 운영자가
+ * 같이 누르거나 콘솔과 운영 채널이 겹쳐도 한쪽만 된다.
+ */
+public interface SupportCases {
+
+    Optional<SupportCase> find(UUID id);
+
+    /** {@code from}·{@code expectedVersion}일 때만 {@code to}로 바꾸고 버전을 하나 올린다. */
+    boolean transition(UUID id, CaseState from, int expectedVersion, CaseState to);
+
+    /** 실행 중({@link CaseState#DECIDING})인 건을 닫는다. */
+    boolean close(UUID id, CaseState to, CaseDecision decision, UUID operatorId, Instant at);
+
+    /** 실행이 실패했을 때 {@link CaseState#DECIDING}을 기다림으로 되돌린다. 버전은 그대로라 같은 버튼을 다시 누를 수 있다. */
+    boolean revertToAwaiting(UUID id);
+
+    /**
+     * 중간 안내 한 통을 적는다. 건이 열려 있고 지금까지 보낸 수가 {@code max}보다 적을 때만 적는다 — 셈과 쓰기가 한 조건이다.
+     *
+     * @return 적었으면 true
+     */
+    boolean recordProgressNote(UUID caseId, String body, UUID operatorId, Instant at, int max);
+}

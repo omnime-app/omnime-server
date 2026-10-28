@@ -27,6 +27,12 @@ domain:*  ──X──>  infrastructure:*     금지
 결과는 내보내기 전에 `EntityVisibility`로 다시 걸러 "앱보다 더 보지 못하게" 한다. 반복과 관문은 일정을 모른다 —
 일정 밖의 일은 `EntityKind`·도구·`AgentDefinition`을 더해 붙인다.
 
+## 문의·신고 운영 (`domain:support`)
+
+건 하나(`SupportCase`)에 마지막 답은 하나이고, 상태 바꾸기는 전부 조건부 쓰기다. 사용자에게 가는 글은 모두
+`ReplyGuard` 한 문을 지난다 — 다른 회원 정보·서버 안쪽·서버 정보는 무슨 말을 들어도 나가지 않는다. 신고자에게 가는 말은
+`ReplyTemplates`로만 만든다. 운영 채널 이름은 어댑터에만 있다.
+
 ## AI 가용성 전략
 
 ```text

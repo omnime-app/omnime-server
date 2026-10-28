@@ -36,6 +36,7 @@ include(
         'domain:memo',
         'domain:team',
         'domain:moderation',
+        'domain:support',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',
