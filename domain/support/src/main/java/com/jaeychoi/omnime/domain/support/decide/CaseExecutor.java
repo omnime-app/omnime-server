@@ -20,6 +20,9 @@ public interface CaseExecutor {
      */
     void resolveReport(SupportCase supportCase, Operator operator, ReportAction action, Optional<Integer> suspendDays);
 
+    /** 분류 에이전트가 허락된 종류에 바로 답한다. 관리자가 없다. */
+    void answerAutomatically(SupportCase supportCase, String text);
+
     /** 마지막 답 전의 중간 안내를 보낸다 — 문의는 문의한 사람에게, 신고는 신고한 사람마다. */
     void sendProgressNote(SupportCase supportCase, String text);
 }

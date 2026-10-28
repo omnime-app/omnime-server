@@ -584,6 +584,10 @@ import com.jaeychoi.omnime.domain.support.reply.KnownNames;
 import com.jaeychoi.omnime.domain.support.reply.ReplyGuard;
 import com.jaeychoi.omnime.domain.support.reply.ReplyTemplates;
 import com.jaeychoi.omnime.domain.support.reply.ReporterMessages;
+import com.jaeychoi.omnime.domain.support.triage.AutoReplyPolicy;
+import com.jaeychoi.omnime.domain.support.triage.CaseTriager;
+import com.jaeychoi.omnime.domain.support.triage.TriageSettings;
+import com.jaeychoi.omnime.domain.support.triage.TriageSupportCase;
 import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
@@ -1893,6 +1897,32 @@ public class DomainConfig {
             SendPushNotification sendPushNotification) {
         return new SupportCaseExecutor(
                 answerInquiry, resolveReport, caseRecipients, sendPushNotification, Clock.systemUTC());
+    }
+
+    /** 분류 에이전트가 붙기 전에는 늘 "판단하지 못했다"를 돌려준다 — 건은 정해진 말만 단 채 사람에게 간다. */
+    @Bean
+    CaseTriager caseTriager() {
+        return new NoCaseTriager();
+    }
+
+    @Bean
+    TriageSupportCase triageSupportCase(
+            SupportCases supportCases,
+            CaseTriager caseTriager,
+            SupportCaseExecutor supportCaseExecutor,
+            ReplyGuard replyGuard,
+            ReplyTemplates replyTemplates,
+            SupportProperties support) {
+        TriageSettings settings = support.toTriageSettings();
+        return new TriageSupportCase(
+                supportCases,
+                caseTriager,
+                new AutoReplyPolicy(settings),
+                supportCaseExecutor,
+                replyGuard,
+                replyTemplates,
+                settings,
+                Clock.systemUTC());
     }
 
     @Bean

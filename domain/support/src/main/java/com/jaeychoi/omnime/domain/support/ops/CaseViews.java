@@ -55,12 +55,18 @@ public class CaseViews {
         List<Draft> drafts = new ArrayList<>();
         supportCase.replyOnConfirm().ifPresent(text -> drafts.add(new Draft("사용자에게 보낼 말 · [확인]", text)));
         supportCase.replyOnDismiss().ifPresent(text -> drafts.add(new Draft("사용자에게 보낼 말 · [무시]", text)));
+        List<Draft> shown = supportCase.state() == CaseState.AUTO_REPLIED
+                ? supportCase
+                        .replyOnConfirm()
+                        .map(text -> List.of(new Draft("보낸 답", text)))
+                        .orElse(List.of())
+                : supportCase.state().closed() ? List.of() : drafts;
         return new OpsCaseView(
                 closedTitle(supportCase, title),
                 supportCase.state().closed() ? Tone.DONE : Tone.WAITING,
                 body,
                 fields,
-                supportCase.state().closed() ? List.of() : drafts,
+                shown,
                 buttons(supportCase),
                 footer(supportCase));
     }

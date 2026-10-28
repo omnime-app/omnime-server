@@ -105,7 +105,7 @@ final class JdbcSupportCases implements SupportCases {
                 UPDATE support_cases SET ops_post_attempted_at = :at
                  WHERE id IN (
                        SELECT id FROM support_cases
-                        WHERE state = 'AWAITING' AND ops_post_attempted_at IS NULL
+                        WHERE state IN ('AWAITING', 'AUTO_REPLIED') AND ops_post_attempted_at IS NULL
                         ORDER BY created_at
                         LIMIT :limit
                         FOR UPDATE SKIP LOCKED)
@@ -131,6 +131,90 @@ final class JdbcSupportCases implements SupportCases {
                         String.class)
                 .stream()
                 .findFirst();
+    }
+
+    @Override
+    public List<SupportCase> claimForTriage(int limit, Instant at, Instant staleBefore) {
+        return jdbc.query(
+                """
+                UPDATE support_cases SET triage_started_at = :at, triage_attempts = triage_attempts + 1
+                 WHERE id IN (
+                       SELECT id FROM support_cases
+                        WHERE state = 'TRIAGING' AND (triage_started_at IS NULL OR triage_started_at < :stale)
+                        ORDER BY created_at
+                        LIMIT :limit
+                        FOR UPDATE SKIP LOCKED)
+                RETURNING *
+                """,
+                new MapSqlParameterSource("at", at.atOffset(ZoneOffset.UTC))
+                        .addValue("stale", staleBefore.atOffset(ZoneOffset.UTC))
+                        .addValue("limit", limit),
+                (rs, i) -> row(rs));
+    }
+
+    @Override
+    public int triageAttempts(UUID caseId) {
+        Integer attempts = jdbc.queryForObject(
+                "SELECT triage_attempts FROM support_cases WHERE id = :id",
+                new MapSqlParameterSource("id", caseId),
+                Integer.class);
+        return attempts == null ? 0 : attempts;
+    }
+
+    @Override
+    public boolean completeTriage(
+            UUID caseId,
+            CaseState to,
+            CaseTopic topic,
+            Optional<String> opsReason,
+            Optional<CaseProposal> proposal,
+            Optional<String> replyOnConfirm,
+            Optional<String> replyOnDismiss,
+            Instant at) {
+        MapSqlParameterSource params = new MapSqlParameterSource("id", caseId)
+                .addValue("to", to.name())
+                .addValue("topic", topic.name())
+                .addValue("reason", opsReason.orElse(null))
+                .addValue(
+                        "kind",
+                        proposal.map(p -> p instanceof CaseProposal.SendReply ? "SEND_REPLY" : "RESOLVE")
+                                .orElse(null))
+                .addValue(
+                        "action",
+                        proposal.filter(CaseProposal.Resolve.class::isInstance)
+                                .map(p -> ((CaseProposal.Resolve) p).action().name())
+                                .orElse(null))
+                .addValue(
+                        "days",
+                        proposal.filter(CaseProposal.Resolve.class::isInstance)
+                                .flatMap(p -> ((CaseProposal.Resolve) p).suspendDays())
+                                .orElse(null))
+                .addValue("confirm", replyOnConfirm.orElse(null))
+                .addValue("dismiss", replyOnDismiss.orElse(null))
+                .addValue("at", at.atOffset(ZoneOffset.UTC));
+        return jdbc.update(
+                        """
+                        UPDATE support_cases
+                           SET state = :to, topic = :topic, ops_reason = :reason,
+                               proposal_kind = :kind, proposal_action = :action, proposal_suspend_days = :days,
+                               reply_on_confirm = :confirm, reply_on_dismiss = :dismiss,
+                               version = version + 1, updated_at = :at
+                         WHERE id = :id AND state = 'TRIAGING'
+                        """,
+                        params)
+                == 1;
+    }
+
+    @Override
+    public int autoRepliesSince(UUID ownerId, Instant since) {
+        Integer count = jdbc.queryForObject(
+                """
+                SELECT count(*) FROM support_cases
+                 WHERE owner_id = :owner AND state = 'AUTO_REPLIED' AND updated_at >= :since
+                """,
+                new MapSqlParameterSource("owner", ownerId).addValue("since", since.atOffset(ZoneOffset.UTC)),
+                Integer.class);
+        return count == null ? 0 : count;
     }
 
     @Override
