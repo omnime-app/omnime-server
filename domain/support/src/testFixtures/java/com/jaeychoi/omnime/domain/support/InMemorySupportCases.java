@@ -8,7 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** 조건부 쓰기와 유니크 색인을 흉내 낸 저장소. */
-public final class InMemorySupportCases implements SupportCases {
+public class InMemorySupportCases implements SupportCases {
 
     private final Map<UUID, SupportCase> rows = new ConcurrentHashMap<>();
 
@@ -127,6 +127,54 @@ public final class InMemorySupportCases implements SupportCases {
                         proposal,
                         replyOnConfirm,
                         replyOnDismiss,
+                        row.progressNotes(),
+                        row.decidedBy(),
+                        row.decision(),
+                        row.decidedAt(),
+                        row.createdAt()));
+        return true;
+    }
+
+    public final Map<UUID, com.jaeychoi.omnime.domain.support.investigate.Investigation> investigations =
+            new ConcurrentHashMap<>();
+
+    @Override
+    public synchronized List<SupportCase> claimForInvestigation(int limit, Instant at, Instant staleBefore) {
+        return rows.values().stream()
+                .filter(row -> row.state() == CaseState.INVESTIGATING)
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public void recordInvestigation(
+            UUID caseId, com.jaeychoi.omnime.domain.support.investigate.Investigation result, Instant at) {
+        investigations.put(caseId, result);
+    }
+
+    @Override
+    public synchronized boolean finishInvestigation(UUID caseId, Optional<String> replyOnConfirm, Instant at) {
+        SupportCase row = rows.get(caseId);
+        if (row == null || row.state() != CaseState.INVESTIGATING) {
+            return false;
+        }
+        rows.put(
+                caseId,
+                new SupportCase(
+                        row.id(),
+                        row.kind(),
+                        row.inquiryId(),
+                        row.target(),
+                        row.ownerId(),
+                        CaseState.AWAITING,
+                        row.version() + 1,
+                        row.topic(),
+                        row.opsReason(),
+                        replyOnConfirm.isPresent() && row.kind() == CaseKind.INQUIRY
+                                ? Optional.of(new CaseProposal.SendReply())
+                                : row.proposal(),
+                        replyOnConfirm,
+                        row.replyOnDismiss(),
                         row.progressNotes(),
                         row.decidedBy(),
                         row.decision(),

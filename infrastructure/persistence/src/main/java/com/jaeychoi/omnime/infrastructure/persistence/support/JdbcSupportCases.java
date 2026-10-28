@@ -35,6 +35,10 @@ final class JdbcSupportCases implements SupportCases {
 
     private static final String OPEN_STATES = "('TRIAGING', 'AWAITING', 'DECIDING', 'INVESTIGATING')";
 
+    /** 조사 결과를 적을 때만 쓴다 — 글·목록뿐이라 모듈이 필요 없다. */
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
     private final NamedParameterJdbcTemplate jdbc;
 
     @Override
@@ -202,6 +206,71 @@ final class JdbcSupportCases implements SupportCases {
                          WHERE id = :id AND state = 'TRIAGING'
                         """,
                         params)
+                == 1;
+    }
+
+    @Override
+    public List<SupportCase> claimForInvestigation(int limit, Instant at, Instant staleBefore) {
+        return jdbc.query(
+                """
+                UPDATE support_cases SET investigation_started_at = :at
+                 WHERE id IN (
+                       SELECT id FROM support_cases
+                        WHERE state = 'INVESTIGATING' AND (investigation_started_at IS NULL OR investigation_started_at < :stale)
+                        ORDER BY updated_at
+                        LIMIT :limit
+                        FOR UPDATE SKIP LOCKED)
+                RETURNING *
+                """,
+                new MapSqlParameterSource("at", at.atOffset(ZoneOffset.UTC))
+                        .addValue("stale", staleBefore.atOffset(ZoneOffset.UTC))
+                        .addValue("limit", limit),
+                (rs, i) -> row(rs));
+    }
+
+    @Override
+    public void recordInvestigation(
+            UUID caseId, com.jaeychoi.omnime.domain.support.investigate.Investigation result, Instant at) {
+        String body;
+        try {
+            body = JSON.writeValueAsString(java.util.Map.of(
+                    "findings", result.findings(),
+                    "gaps", result.gaps(),
+                    "evidence",
+                            result.evidence().stream()
+                                    .map(e -> java.util.Map.of("id", e.id(), "source", e.source(), "text", e.text()))
+                                    .toList(),
+                    "dropped", result.droppedUnsupported()));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        jdbc.update(
+                """
+                INSERT INTO support_investigations (id, case_id, outcome, guidance, result, created_at)
+                VALUES (:id, :case, :outcome, :guidance, CAST(:result AS jsonb), :at)
+                """,
+                new MapSqlParameterSource("id", UuidV7.generate(at))
+                        .addValue("case", caseId)
+                        .addValue("outcome", result.outcome().name())
+                        .addValue("guidance", result.guidance().name())
+                        .addValue("result", body)
+                        .addValue("at", at.atOffset(ZoneOffset.UTC)));
+    }
+
+    @Override
+    public boolean finishInvestigation(UUID caseId, Optional<String> replyOnConfirm, Instant at) {
+        return jdbc.update(
+                        """
+                        UPDATE support_cases
+                           SET state = 'AWAITING', version = version + 1, updated_at = :at, investigation_started_at = NULL,
+                               reply_on_confirm = COALESCE(:confirm, reply_on_confirm),
+                               proposal_kind = CASE WHEN kind = 'INQUIRY' AND COALESCE(:confirm, reply_on_confirm) IS NOT NULL
+                                                    THEN 'SEND_REPLY' ELSE proposal_kind END
+                         WHERE id = :id AND state = 'INVESTIGATING'
+                        """,
+                        new MapSqlParameterSource("id", caseId)
+                                .addValue("confirm", replyOnConfirm.orElse(null))
+                                .addValue("at", at.atOffset(ZoneOffset.UTC)))
                 == 1;
     }
 

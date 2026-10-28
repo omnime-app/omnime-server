@@ -46,6 +46,29 @@ public final class ReplyTemplates {
         return wrap("기다리시게 해 드려 죄송합니다.", "보내 주신 내용은 운영자가 지금 확인하고 있습니다. 확인을 마치면 이곳으로 답을 드리겠습니다.", "더 믿고 쓰실 수 있는");
     }
 
+    /** 조사가 근거로 받친 안내. 조사 결과의 글은 쓰지 않고 이 코드값에 미리 써 둔 문장만 쓴다(기획 0절 ②). */
+    public String guidance(com.jaeychoi.omnime.domain.support.investigate.UserGuidance guidance) {
+        return switch (guidance) {
+            case RECONNECT_CALENDAR -> wrap(
+                    "다른 캘린더의 일정이 제때 들어오지 않아 많이 불편하셨을 것 같습니다.",
+                    "살펴보니 다른 캘린더와의 연결이 끊겨 있었습니다. 설정 › 동기화 › 캘린더에서 다시 연결해 주시면 일정이 다시 들어옵니다.",
+                    "더 믿고 쓰실 수 있는");
+            case RECONNECT_MESSENGER -> wrap(
+                    "메신저 대화에서 일정을 찾지 못해 불편하셨을 것 같습니다.",
+                    "살펴보니 메신저 연동이 끊겨 있었습니다. 설정 › 연동하기에서 다시 연결해 주시면 대화에서 일정을 다시 찾습니다.",
+                    "더 믿고 쓰실 수 있는");
+            case CHECK_NOTIFICATIONS -> wrap(
+                    "알림을 받지 못해 일정을 놓치실까 걱정되셨을 것 같습니다.",
+                    "휴대폰 설정 › Omnime › 알림이 켜져 있는지, 그리고 앱의 설정 › 알림이 켜져 있는지 확인해 주시면 알림을 다시 받으실 수 있습니다.",
+                    "더 믿고 쓰실 수 있는");
+            case UPDATE_APP -> wrap(
+                    "쓰시는 중에 막혀서 많이 불편하셨을 것 같습니다.",
+                    "App Store에서 Omnime를 최신 버전으로 업데이트해 주시면 이 부분이 정상적으로 동작합니다.",
+                    "더 믿고 쓰실 수 있는");
+            case NONE -> throw new IllegalArgumentException("no guidance to write");
+        };
+    }
+
     /** 신고 [확인] 때 신고한 사람에게. 상대에게 무엇을 했는지는 쓰지 않는다. */
     public String reporterOnConfirm(ReportAction action) {
         if (action == ReportAction.NONE) {

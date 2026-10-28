@@ -77,6 +77,19 @@ public interface SupportCases {
             Optional<String> replyOnDismiss,
             Instant at);
 
+    /** 조사할 건을 집는다 — 조사 중이고, 아무도 집지 않았거나 {@code staleBefore}보다 먼저 집혀 멈춘 것. */
+    List<SupportCase> claimForInvestigation(int limit, Instant at, Instant staleBefore);
+
+    /** 조사 결과를 남긴다(콘솔에서도 본다). */
+    void recordInvestigation(
+            UUID caseId, com.jaeychoi.omnime.domain.support.investigate.Investigation result, Instant at);
+
+    /**
+     * 조사를 마치고 기다림으로 돌린다(버전 +1 — 조사 전의 버튼은 낡는다). 문의의 [확인] 말이 조사로 바뀌었으면 함께 바꾸고, [확인]을 실행할
+     * 제안도 단다. 조사 중일 때만 바뀐다.
+     */
+    boolean finishInvestigation(UUID caseId, Optional<String> replyOnConfirm, Instant at);
+
     /** 이 사람에게 {@code since} 뒤로 자동 답한 수. */
     int autoRepliesSince(UUID ownerId, Instant since);
 }

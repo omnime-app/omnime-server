@@ -46,6 +46,40 @@ final class DiscordOpsChannel implements OpsChannel {
         }
     }
 
+    /**
+     * 메시지 아래 스레드를 열고(이미 있으면 Discord가 거절하므로 그때는 그 스레드에 바로 쓴다) 거기에 올린다. Discord에서 메시지에서 연
+     * 스레드의 id는 그 메시지 id와 같다.
+     */
+    @Override
+    public void thread(String messageRef, OpsCaseView view) {
+        int split = messageRef.indexOf(':');
+        if (split <= 0) {
+            return;
+        }
+        String channel = messageRef.substring(0, split);
+        String message = messageRef.substring(split + 1);
+        try {
+            api.post()
+                    .uri("/channels/{channel}/messages/{message}/threads", channel, message)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(java.util.Map.of("name", "조사", "auto_archive_duration", 1440))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException alreadyOpen) {
+            // 이미 열려 있으면 그대로 쓴다.
+        }
+        try {
+            api.post()
+                    .uri("/channels/{thread}/messages", message)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(DiscordMessages.of(view))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException failed) {
+            log.warn("ops thread post failed: {}", failed.getClass().getSimpleName());
+        }
+    }
+
     @Override
     public void update(String messageRef, OpsCaseView view) {
         int split = messageRef.indexOf(':');

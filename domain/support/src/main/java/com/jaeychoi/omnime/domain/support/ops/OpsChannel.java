@@ -12,4 +12,7 @@ public interface OpsChannel {
 
     /** 올린 메시지를 고친다(처리한 뒤 버튼을 거두는 등). 실패해도 건의 상태는 그대로다. */
     void update(String messageRef, OpsCaseView view);
+
+    /** 올린 메시지 아래 스레드에 덧붙인다(조사 결과). 스레드가 없으면 연다. 실패해도 건의 상태는 그대로다. */
+    void thread(String messageRef, OpsCaseView view);
 }

@@ -22,6 +22,9 @@ final class DisabledOps implements OpsChannel, OpsInteractionGateway {
     public void update(String messageRef, OpsCaseView view) {}
 
     @Override
+    public void thread(String messageRef, OpsCaseView view) {}
+
+    @Override
     public OpsInbound parse(byte[] body, Map<String, String> headers) {
         throw new OpsSignatureException("ops channel is not configured");
     }

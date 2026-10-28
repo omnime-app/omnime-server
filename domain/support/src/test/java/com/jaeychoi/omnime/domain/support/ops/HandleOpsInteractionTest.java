@@ -198,5 +198,8 @@ class HandleOpsInteractionTest {
         public void update(String messageRef, OpsCaseView view) {
             updates.add(view);
         }
+
+        @Override
+        public void thread(String messageRef, OpsCaseView view) {}
     }
 }

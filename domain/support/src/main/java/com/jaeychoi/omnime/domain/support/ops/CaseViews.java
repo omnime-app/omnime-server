@@ -96,6 +96,44 @@ public class CaseViews {
                 footer(supportCase));
     }
 
+    /** 조사 결과 — 운영자만 본다. 확인된 것(근거 번호와 함께)·확인하지 못한 것·근거. 버튼은 원래 메시지에 있다. */
+    public OpsCaseView investigation(com.jaeychoi.omnime.domain.support.investigate.Investigation result) {
+        var outcome = result.outcome() == com.jaeychoi.omnime.domain.support.investigate.Investigation.Outcome.CONFIRMED
+                ? "확인된 것 " + result.findings().size() + " · 확인하지 못한 것 "
+                        + result.gaps().size()
+                : "근거가 모자라 결론을 내리지 않았어요";
+        StringBuilder body = new StringBuilder();
+        if (!result.findings().isEmpty()) {
+            body.append("확인된 것\n");
+            result.findings().forEach(finding -> body.append("[")
+                    .append(String.join(",", finding.evidenceIds()))
+                    .append("] ")
+                    .append(finding.statement())
+                    .append("\n"));
+        }
+        if (!result.gaps().isEmpty()) {
+            body.append("\n확인하지 못한 것\n");
+            result.gaps().forEach(gap -> body.append("· ").append(gap).append("\n"));
+        }
+        if (result.droppedUnsupported() > 0) {
+            body.append("\n근거가 없어 뺀 줄 ").append(result.droppedUnsupported()).append("개");
+        }
+        List<Field> fields = result.evidence().stream()
+                .limit(12)
+                .map(evidence -> new Field(
+                        evidence.id() + " · " + evidence.source()
+                                + evidence.at()
+                                        .map(at -> " · " + WHEN.format(at))
+                                        .orElse(""),
+                        OpsMasking.mask(evidence.text())))
+                .toList();
+        Optional<String> footer = result.guidance() == com.jaeychoi.omnime.domain.support.investigate.UserGuidance.NONE
+                ? Optional.of("사용자 안내 없음 — [확인] 말은 그대로예요")
+                : Optional.of("사용자 안내: " + result.guidance().name() + " — [확인] 말을 바꿨어요");
+        return new OpsCaseView(
+                "조사 결과 — " + outcome, Tone.WAITING, body.toString(), fields, List.of(), List.of(), footer);
+    }
+
     private List<Button> buttons(SupportCase supportCase) {
         if (supportCase.state() != CaseState.AWAITING) {
             return List.of();

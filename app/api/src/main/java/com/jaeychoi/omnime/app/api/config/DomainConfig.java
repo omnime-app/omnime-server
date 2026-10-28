@@ -103,6 +103,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
 import com.jaeychoi.omnime.app.api.config.assistant.WriteMemoTool;
+import com.jaeychoi.omnime.app.api.config.support.NoCaseInvestigator;
 import com.jaeychoi.omnime.app.api.config.support.SupportTriageAgents;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
@@ -576,6 +577,9 @@ import com.jaeychoi.omnime.domain.support.decide.CaseRecipients;
 import com.jaeychoi.omnime.domain.support.decide.DecideSupportCase;
 import com.jaeychoi.omnime.domain.support.decide.Operators;
 import com.jaeychoi.omnime.domain.support.intake.OpenSupportCase;
+import com.jaeychoi.omnime.domain.support.investigate.CaseInvestigator;
+import com.jaeychoi.omnime.domain.support.investigate.EvidenceCheck;
+import com.jaeychoi.omnime.domain.support.investigate.InvestigateSupportCase;
 import com.jaeychoi.omnime.domain.support.ops.CaseDetails;
 import com.jaeychoi.omnime.domain.support.ops.CaseViews;
 import com.jaeychoi.omnime.domain.support.ops.HandleOpsInteraction;
@@ -1952,6 +1956,33 @@ public class DomainConfig {
                 replyGuard,
                 replyTemplates,
                 settings,
+                Clock.systemUTC());
+    }
+
+    /** 조사 에이전트가 붙기 전에는 늘 "조사하지 못했어요"로 돌아온다. */
+    @Bean
+    CaseInvestigator caseInvestigator() {
+        return new NoCaseInvestigator();
+    }
+
+    @Bean
+    InvestigateSupportCase investigateSupportCase(
+            SupportCases supportCases,
+            CaseInvestigator caseInvestigator,
+            ReplyTemplates replyTemplates,
+            ReplyGuard replyGuard,
+            CaseViews caseViews,
+            OpsChannel opsChannel,
+            PostSupportCase postSupportCase) {
+        return new InvestigateSupportCase(
+                supportCases,
+                caseInvestigator,
+                new EvidenceCheck(),
+                replyTemplates,
+                replyGuard,
+                caseViews,
+                opsChannel,
+                postSupportCase,
                 Clock.systemUTC());
     }
 
