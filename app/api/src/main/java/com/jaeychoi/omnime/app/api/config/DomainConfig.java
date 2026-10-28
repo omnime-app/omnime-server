@@ -570,7 +570,14 @@ import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.support.SupportCases;
+import com.jaeychoi.omnime.domain.support.decide.CaseRecipients;
+import com.jaeychoi.omnime.domain.support.decide.DecideSupportCase;
+import com.jaeychoi.omnime.domain.support.decide.Operators;
 import com.jaeychoi.omnime.domain.support.intake.OpenSupportCase;
+import com.jaeychoi.omnime.domain.support.reply.KnownNames;
+import com.jaeychoi.omnime.domain.support.reply.ReplyGuard;
+import com.jaeychoi.omnime.domain.support.reply.ReplyTemplates;
+import com.jaeychoi.omnime.domain.support.reply.ReporterMessages;
 import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
@@ -1852,6 +1859,45 @@ public class DomainConfig {
     @Bean
     SupportIntakes supportIntakes(OpenSupportCase openSupportCase) {
         return new SupportIntakes(openSupportCase);
+    }
+
+    @Bean
+    ReplyTemplates replyTemplates() {
+        return new ReplyTemplates();
+    }
+
+    /** 사용자에게 가는 글이 지나는 하나뿐인 문. */
+    @Bean
+    ReplyGuard replyGuard(SupportProperties support, KnownNames knownNames) {
+        return new ReplyGuard(support.toGuardSettings(), knownNames);
+    }
+
+    @Bean
+    SupportAwareNotices supportAwareNotices(
+            SupportCases supportCases, ReporterMessages reporterMessages, ReplyTemplates replyTemplates) {
+        return new SupportAwareNotices(supportCases, reporterMessages, replyTemplates, Clock.systemUTC());
+    }
+
+    @Bean
+    SupportCaseExecutor supportCaseExecutor(
+            AnswerInquiry answerInquiry,
+            ResolveReport resolveReport,
+            CaseRecipients caseRecipients,
+            SendPushNotification sendPushNotification) {
+        return new SupportCaseExecutor(
+                answerInquiry, resolveReport, caseRecipients, sendPushNotification, Clock.systemUTC());
+    }
+
+    /** 운영 채널의 버튼 하나. 끝점은 운영 채널 어댑터와 함께 붙는다. */
+    @Bean
+    DecideSupportCase decideSupportCase(
+            SupportCases supportCases,
+            Operators operators,
+            SupportCaseExecutor supportCaseExecutor,
+            ReplyGuard replyGuard,
+            ReplyTemplates replyTemplates) {
+        return new DecideSupportCase(
+                supportCases, operators, supportCaseExecutor, replyGuard, replyTemplates, Clock.systemUTC());
     }
 
     @Bean
@@ -3847,8 +3893,11 @@ public class DomainConfig {
 
     /** 문의한 사람에게 "문의에 답변이 왔어요" — 커밋 뒤, 문의 하나에 한 번. */
     @Bean
-    InquiryAnswerNotices inquiryAnswerNotices(SendPushNotification sendPushNotification, AfterCommit afterCommit) {
-        return new InquiryAnsweredPushes(sendPushNotification, afterCommit);
+    InquiryAnswerNotices inquiryAnswerNotices(
+            SendPushNotification sendPushNotification,
+            AfterCommit afterCommit,
+            SupportAwareNotices supportAwareNotices) {
+        return supportAwareNotices.around(new InquiryAnsweredPushes(sendPushNotification, afterCommit));
     }
 
     /**
@@ -4318,8 +4367,11 @@ public class DomainConfig {
 
     /** 신고한 사람에게 "신고를 처리했어요." — 커밋 뒤, 한 사람에게 한 번. */
     @Bean
-    ReporterNotices reporterNotices(SendPushNotification sendPushNotification, AfterCommit afterCommit) {
-        return new ReportResolvedPushes(sendPushNotification, afterCommit);
+    ReporterNotices reporterNotices(
+            SendPushNotification sendPushNotification,
+            AfterCommit afterCommit,
+            SupportAwareNotices supportAwareNotices) {
+        return supportAwareNotices.around(new ReportResolvedPushes(sendPushNotification, afterCommit));
     }
 
     @Bean

@@ -146,14 +146,12 @@ class DecideSupportCaseTest {
     }
 
     @Test
-    void confirmingAReportRunsTheStoredActionWithTheTemplatedMessage() {
+    void confirmingAReportRunsTheStoredAction() {
         SupportCase report = cases.put(reportCase());
 
         decide.decide(press(report, CaseDecision.CONFIRM));
 
         assertThat(executor.reports).containsExactly(ReportAction.HIDE_TEAM);
-        assertThat(executor.reporterMessages.getFirst())
-                .isEqualTo(new ReplyTemplates().reporterOnConfirm(ReportAction.HIDE_TEAM));
     }
 
     @Test
@@ -235,7 +233,6 @@ class DecideSupportCaseTest {
     private static final class RecordingExecutor implements CaseExecutor {
         final List<String> answers = new ArrayList<>();
         final List<ReportAction> reports = new ArrayList<>();
-        final List<String> reporterMessages = new ArrayList<>();
         final List<String> progressNotes = new ArrayList<>();
         boolean failNext;
         /** 첫 누름의 실행 도중에 두 번째 누름이 들어온 순간을 만든다. */
@@ -255,13 +252,8 @@ class DecideSupportCaseTest {
 
         @Override
         public void resolveReport(
-                SupportCase supportCase,
-                Operator operator,
-                ReportAction action,
-                Optional<Integer> suspendDays,
-                String reporterMessage) {
+                SupportCase supportCase, Operator operator, ReportAction action, Optional<Integer> suspendDays) {
             reports.add(action);
-            reporterMessages.add(reporterMessage);
         }
 
         @Override
