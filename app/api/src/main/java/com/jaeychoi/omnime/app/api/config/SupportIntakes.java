@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.Clock;
+
 import com.jaeychoi.omnime.domain.inquiry.Inquiry;
 import com.jaeychoi.omnime.domain.inquiry.InquiryIntake;
 import com.jaeychoi.omnime.domain.moderation.report.Report;
@@ -7,7 +9,6 @@ import com.jaeychoi.omnime.domain.moderation.report.ReportIntake;
 import com.jaeychoi.omnime.domain.support.intake.NewInquiry;
 import com.jaeychoi.omnime.domain.support.intake.NewReport;
 import com.jaeychoi.omnime.domain.support.intake.OpenSupportCase;
-import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 final class SupportIntakes {
 
     private final OpenSupportCase open;
+    /** 문의는 접수와 같은 요청 안에서 건을 연다 — 지금이 곧 접수한 때다. 문의 id는 무작위 UUID라 때를 담지 않는다. */
+    private final Clock clock;
 
     InquiryIntake inquiries() {
         return inquiry -> {
@@ -42,9 +45,8 @@ final class SupportIntakes {
         };
     }
 
-    private static NewInquiry newInquiry(Inquiry inquiry) {
-        return new NewInquiry(
-                inquiry.id(), inquiry.userId(), inquiry.category().name(), UuidV7.timestampOf(inquiry.id()));
+    private NewInquiry newInquiry(Inquiry inquiry) {
+        return new NewInquiry(inquiry.id(), inquiry.userId(), inquiry.category().name(), clock.instant());
     }
 
     private static NewReport newReport(Report report) {
