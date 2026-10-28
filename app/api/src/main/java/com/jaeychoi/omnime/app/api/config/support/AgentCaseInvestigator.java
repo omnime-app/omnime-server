@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.domain.support.CaseKind;
 import com.jaeychoi.omnime.domain.support.SupportCase;
 import com.jaeychoi.omnime.domain.support.investigate.CaseInvestigator;
 import com.jaeychoi.omnime.domain.support.investigate.SubmittedInvestigation;
+import com.jaeychoi.omnime.domain.support.investigate.UserGuidance;
 import com.jaeychoi.omnime.domain.support.ops.CaseDetails;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,24 @@ public final class AgentCaseInvestigator implements CaseInvestigator {
     private final TriageInbox inbox;
     private final EvidenceLedger ledger;
     private final CaseDetails details;
+    private final SupportDecisions decisions;
+
+    /** 근거가 있어도 문의의 문제와 맞지 않는 안내는 뺀다(판단 모델에 묻는다). */
+    private SubmittedInvestigation fitted(SubmittedInvestigation submitted, String text, SupportCase supportCase) {
+        if (submitted.guidance() == UserGuidance.NONE || decisions == null) {
+            return submitted;
+        }
+        boolean fits;
+        try {
+            fits = decisions.guidanceFits(text, submitted.guidance(), supportCase.ownerId());
+        } catch (RuntimeException failure) {
+            fits = false;
+        }
+        return fits
+                ? submitted
+                : new SubmittedInvestigation(
+                        submitted.findings(), submitted.gaps(), UserGuidance.NONE, List.of(), submitted.evidence());
+    }
 
     @Override
     public Optional<SubmittedInvestigation> investigate(SupportCase supportCase) {
@@ -46,7 +65,8 @@ public final class AgentCaseInvestigator implements CaseInvestigator {
                 SupportAgents.INVESTIGATE.key());
         try {
             runner.run(SupportAgents.INVESTIGATE, context, List.of(), text);
-            return inbox.take(supportCase.id(), SubmittedInvestigation.class);
+            return inbox.take(supportCase.id(), SubmittedInvestigation.class)
+                    .map(submitted -> fitted(submitted, text, supportCase));
         } finally {
             ledger.clear(supportCase.id());
         }

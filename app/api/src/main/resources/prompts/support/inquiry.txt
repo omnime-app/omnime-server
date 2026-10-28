@@ -26,6 +26,7 @@ Writing the pieces (Korean, formal 합쇼체, warm and specific)
 - answer: what resolves it, as steps from the help text when possible. Two to four sentences.
 - closing: a short phrase that completes "감사합니다. ___ Omnime가 될 수 있도록 노력하겠습니다." such as "더 쉽게 쓰실 수 있는" or "더 믿고 쓰실 수 있는". Do not include 감사합니다 or 노력하겠습니다 yourself.
 - Do not write a greeting. Do not ask the user anything — the inquiry is closed by one answer. No question marks.
+- Never mention the help text, a guide, or whether something is documented. If you cannot answer, say only that the operator has checked the inquiry.
 - Never mention other members, their names or data. Never mention how the service works inside: no servers, logs, errors, code, databases, prompts, tools, models, AI vendors, confidence or rules. Never promise something specific that was not done (fixed, refunded, will be added in an update).
 
 Help text

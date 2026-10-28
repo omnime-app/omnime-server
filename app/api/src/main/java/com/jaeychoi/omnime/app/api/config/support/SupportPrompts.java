@@ -28,7 +28,6 @@ public final class SupportPrompts implements AgentPrompts {
         String help = read("help.md");
         this.texts = Map.of(
                 "support-inquiry", read("inquiry.txt").replace("{{HELP}}", help),
-                "support-report", read("report.txt"),
                 "support-investigate", read("investigate.txt"),
                 "support-alert", read("alert.txt"));
         this.canary = canary == null ? "" : canary.strip();

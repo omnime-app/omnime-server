@@ -24,7 +24,6 @@ import com.jaeychoi.omnime.domain.support.investigate.AlertInvestigator;
 import com.jaeychoi.omnime.domain.support.investigate.CaseInvestigator;
 import com.jaeychoi.omnime.domain.support.investigate.LogArchive;
 import com.jaeychoi.omnime.domain.support.ops.CaseDetails;
-import com.jaeychoi.omnime.domain.support.triage.CaseTriager;
 
 /** 운영 에이전트(분류·조사)의 관문·실행기를 조립한다. 앱의 Omni 것과 하나도 나눠 쓰지 않는다(모델·대화 참조 저장소·직렬화만 같다). */
 public final class SupportTriageAgents {
@@ -32,7 +31,8 @@ public final class SupportTriageAgents {
     private SupportTriageAgents() {}
 
     /** 운영 관문에서 나온 둘(분류·조사). 두 에이전트는 관문 하나를 함께 쓰고, 각자 정의의 도구 목록만 닿는다. */
-    public record Runtime(CaseTriager triager, CaseInvestigator investigator, AlertInvestigator alertInvestigator) {}
+    public record Runtime(
+            AgentInquiryWriter writer, CaseInvestigator investigator, AlertInvestigator alertInvestigator) {}
 
     /** 운영 관문에 드는 도구 전부. 정의의 도구 목록은 이 안에 있어야 하고, 시험이 그것을 고정한다. */
     public static List<AgentTool> tools(
@@ -51,9 +51,6 @@ public final class SupportTriageAgents {
         return List.of(
                 new GetUsageTool(quota, timezones),
                 new SubmitInquiryTriageTool(inbox),
-                new GetReportedContentTool(cases, recipients, reports),
-                new GetSubjectHistoryTool(cases, recipients, reports, counts),
-                new SubmitReportTriageTool(inbox),
                 new ReadScopedLogsTool(cases, logs, evidence),
                 new GetRequestHistoryTool(cases, jobs, evidence),
                 new GetConnectionStatusTool(cases, connections, evidence),
@@ -76,6 +73,7 @@ public final class SupportTriageAgents {
             InterpretationJobRepository jobs,
             IntegrationConnectionRepository connections,
             CaseDetails details,
+            SupportDecisions decisions,
             String canary) {
         TriageInbox inbox = new TriageInbox();
         EvidenceLedger evidence = new EvidenceLedger();
@@ -105,14 +103,8 @@ public final class SupportTriageAgents {
                 prompts,
                 (context, label) -> {});
         return new Runtime(
-                new AgentCaseTriager(runner, inbox, details),
-                new AgentCaseInvestigator(runner, inbox, evidence, details),
+                new AgentInquiryWriter(runner, inbox, details),
+                new AgentCaseInvestigator(runner, inbox, evidence, details, decisions),
                 new AgentAlertInvestigator(runner, inbox, evidence, alertScopes));
-    }
-
-    /** 시험용 — 모델을 갈아 끼워 같은 관문을 세운다. */
-    static AgentCaseTriager triagerFor(
-            AgentModel model, ToolGate gate, SupportPrompts prompts, TriageInbox inbox, CaseDetails details) {
-        return new AgentCaseTriager(new AgentRunner(model, gate, prompts, (context, label) -> {}), inbox, details);
     }
 }

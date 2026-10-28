@@ -33,11 +33,9 @@ final class SupportUsageRecording implements AgentModel {
             return reply;
         }
         AgentUsage usage = reply.usage();
-        String promptKey = request.agentKey().equals(SupportAgents.REPORT.key())
-                ? SupportAgents.REPORT.promptKey()
-                : request.agentKey().equals(SupportAgents.INVESTIGATE.key())
-                        ? SupportAgents.INVESTIGATE.promptKey()
-                        : SupportAgents.INQUIRY.promptKey();
+        String promptKey = request.agentKey().equals(SupportAgents.INVESTIGATE.key())
+                ? SupportAgents.INVESTIGATE.promptKey()
+                : SupportAgents.INQUIRY.promptKey();
         ledger.record(new AiUsageEntry(
                 new AiCaller(request.principal().userId(), prompts.versionOf(promptKey), true),
                 reply.model(),

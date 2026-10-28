@@ -120,7 +120,8 @@ class AgentCaseInvestigatorTest {
                     public Optional<CaseDetails.Report> report(SupportCase.ReportTarget target) {
                         return Optional.empty();
                     }
-                });
+                },
+                null);
 
         Optional<SubmittedInvestigation> submitted = investigator.investigate(opened);
         Investigation result = new EvidenceCheck().verify(submitted.orElseThrow());

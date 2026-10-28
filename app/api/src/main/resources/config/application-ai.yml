@@ -77,10 +77,6 @@ ai:
       models: ${AI_SUPPORT_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_SUPPORT_MAX_OUTPUT_TOKENS:4000}
       reasoning-effort: ${AI_SUPPORT_REASONING_EFFORT:medium}
-    support_report:
-      models: ${AI_SUPPORT_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
-      max-output-tokens: ${AI_SUPPORT_MAX_OUTPUT_TOKENS:4000}
-      reasoning-effort: ${AI_SUPPORT_REASONING_EFFORT:medium}
     support_investigate:
       models: ${AI_SUPPORT_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_SUPPORT_MAX_OUTPUT_TOKENS:4000}

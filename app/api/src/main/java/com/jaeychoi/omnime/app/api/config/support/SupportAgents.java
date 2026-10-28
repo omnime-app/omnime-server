@@ -12,7 +12,6 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  *
  * <ul>
  *   <li>문의: 문의한 사람 본인의 사용량만 볼 수 있다. 도움말은 지시문에 있다
- *   <li>신고: 신고된 칸과 책임자의 신고·차단 수만 본다. 사용자에게 갈 글을 쓰는 칸이 아예 없다
  * </ul>
  */
 public final class SupportAgents {
@@ -24,13 +23,6 @@ public final class SupportAgents {
             "support-inquiry",
             Set.of(INQUIRY_TOOLS_GET_USAGE, SubmitInquiryTriageTool.NAME),
             new AgentLimits(4, 2, 4, 2000, Duration.ofSeconds(30)),
-            false);
-
-    public static final AgentDefinition REPORT = new AgentDefinition(
-            "support_report",
-            "support-report",
-            Set.of(GetReportedContentTool.NAME, GetSubjectHistoryTool.NAME, SubmitReportTriageTool.NAME),
-            new AgentLimits(4, 3, 5, 3000, Duration.ofSeconds(30)),
             false);
 
     /**
