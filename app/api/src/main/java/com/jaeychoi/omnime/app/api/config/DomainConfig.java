@@ -103,6 +103,8 @@ import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
 import com.jaeychoi.omnime.app.api.config.assistant.WriteMemoTool;
+import com.jaeychoi.omnime.app.api.config.support.RoutedCaseTriager;
+import com.jaeychoi.omnime.app.api.config.support.SupportDecisions;
 import com.jaeychoi.omnime.app.api.config.support.SupportTriageAgents;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
@@ -1927,6 +1929,7 @@ public class DomainConfig {
             InterpretationJobRepository interpretationJobRepository,
             IntegrationConnectionRepository integrationConnectionRepository,
             CaseDetails caseDetails,
+            SupportDecisions supportDecisions,
             SupportProperties support) {
         return SupportTriageAgents.runtime(
                 agentModel,
@@ -1943,12 +1946,31 @@ public class DomainConfig {
                 interpretationJobRepository,
                 integrationConnectionRepository,
                 caseDetails,
+                supportDecisions,
                 support.guard().promptCanary());
     }
 
     @Bean
-    CaseTriager caseTriager(SupportTriageAgents.Runtime supportAgents) {
-        return supportAgents.triager();
+    CaseTriager caseTriager(
+            SupportTriageAgents.Runtime supportAgents,
+            SupportDecisions supportDecisions,
+            CaseDetails caseDetails,
+            CaseRecipients caseRecipients,
+            AdminReportRepository adminReportRepository,
+            UserModerationCounts userModerationCounts) {
+        return new RoutedCaseTriager(
+                supportDecisions,
+                supportAgents.writer(),
+                caseDetails,
+                caseRecipients,
+                adminReportRepository,
+                userModerationCounts);
+    }
+
+    /** 문의·신고에서 고르기만 하는 자리 — 판단 모델. 사용량은 건 주인 몫으로 남는다. */
+    @Bean
+    SupportDecisions supportDecisions(DecisionGateway decisionGateway, AiUsageLedger aiUsageLedger) {
+        return new SupportDecisions(new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()));
     }
 
     @Bean

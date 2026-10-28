@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.LoggedToolCalls;
 import com.jaeychoi.omnime.domain.assistant.AgentChannel;
 import com.jaeychoi.omnime.domain.assistant.AgentDefinition;
 import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
+import com.jaeychoi.omnime.domain.assistant.AgentRunner;
 import com.jaeychoi.omnime.domain.assistant.InMemoryConversationRefs;
 import com.jaeychoi.omnime.domain.assistant.ScriptedAgentModel;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
@@ -52,8 +53,6 @@ class SupportTriageAgentsTest {
             "get_connection_status",
             "submit_investigation",
             "read_alert_logs",
-            "get_reported_content",
-            "get_subject_history",
             "submit_report_triage");
 
     private final ObjectMapper json = new ObjectMapper();
@@ -82,30 +81,17 @@ class SupportTriageAgentsTest {
     @Test
     void eachAgentReachesOnlyItsOwnTools() {
         assertThat(SupportAgents.INQUIRY.toolNames()).containsExactlyInAnyOrder("get_usage", "submit_inquiry_triage");
-        assertThat(SupportAgents.REPORT.toolNames())
-                .containsExactlyInAnyOrder("get_reported_content", "get_subject_history", "submit_report_triage");
         assertThat(SupportAgents.INVESTIGATE.toolNames())
                 .containsExactlyInAnyOrder(
                         "read_scoped_logs", "get_request_history", "get_connection_status", "submit_investigation");
         assertThat(SUPPORT_TOOL_NAMES)
                 .containsAll(SupportAgents.INQUIRY.toolNames())
-                .containsAll(SupportAgents.REPORT.toolNames())
                 .containsAll(SupportAgents.INVESTIGATE.toolNames());
         assertThat(SupportAgents.INVESTIGATE.answersInWords()).isFalse();
         assertThat(SupportAgents.ALERT.toolNames())
                 .containsExactlyInAnyOrder("read_alert_logs", "submit_investigation");
         assertThat(SUPPORT_TOOL_NAMES).containsAll(SupportAgents.ALERT.toolNames());
         assertThat(SupportAgents.INQUIRY.answersInWords()).isFalse();
-        assertThat(SupportAgents.REPORT.answersInWords()).isFalse();
-    }
-
-    @Test
-    void theReportAgentHasNowhereToWriteWordsForUsers() {
-        ToolSpec submit = new SubmitReportTriageTool(new TriageInbox()).spec();
-
-        assertThat(submit.params())
-                .extracting(param -> param.name())
-                .containsExactlyInAnyOrder("action", "suspend_days", "ops_reason");
     }
 
     @Test
@@ -132,9 +118,10 @@ class SupportTriageAgentsTest {
                 new LoggedToolCalls(),
                 json);
         SupportPrompts prompts = new SupportPrompts("zq-canary", Clock.fixed(NOW, ZoneOffset.UTC));
-        AgentCaseTriager triager = SupportTriageAgents.triagerFor(model, gate, prompts, inbox, details());
+        AgentInquiryWriter triager =
+                new AgentInquiryWriter(new AgentRunner(model, gate, prompts, (context, label) -> {}), inbox, details());
 
-        Optional<InquiryTriage> triage = triager.triageInquiry(inquiryCase());
+        Optional<InquiryTriage> triage = triager.write(inquiryCase());
 
         assertThat(triage).hasValueSatisfying(result -> {
             assertThat(result.topic()).isEqualTo(CaseTopic.MY_STATUS);
@@ -165,10 +152,13 @@ class SupportTriageAgentsTest {
                 (principal, kind, entityId) -> false,
                 new LoggedToolCalls(),
                 json);
-        AgentCaseTriager triager = SupportTriageAgents.triagerFor(
-                model, gate, new SupportPrompts("", Clock.fixed(NOW, ZoneOffset.UTC)), inbox, details());
+        AgentInquiryWriter triager = new AgentInquiryWriter(
+                new AgentRunner(
+                        model, gate, new SupportPrompts("", Clock.fixed(NOW, ZoneOffset.UTC)), (context, label) -> {}),
+                inbox,
+                details());
 
-        assertThat(triager.triageInquiry(inquiryCase())).isEmpty();
+        assertThat(triager.write(inquiryCase())).isEmpty();
     }
 
     private SupportCase inquiryCase() {

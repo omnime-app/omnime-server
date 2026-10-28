@@ -91,6 +91,11 @@ public class TriageSupportCase {
             return;
         }
         String dismissal = templates.dismiss(topic);
+        if (triage.answer() == null || triage.answer().isBlank()) {
+            // 답을 쓰지 않는 종류다(분류만 했다). 정해진 말을 단 채 사람에게.
+            toPerson(supportCase, topic, reason(triage, ""), Optional.empty(), dismissal);
+            return;
+        }
         Optional<String> framed = frame.wrap(triage.empathy(), triage.answer(), triage.closing());
         if (framed.isEmpty()) {
             toPerson(supportCase, topic, reason(triage, "초안이 답 틀에 맞지 않아 뺐어요"), Optional.empty(), dismissal);
