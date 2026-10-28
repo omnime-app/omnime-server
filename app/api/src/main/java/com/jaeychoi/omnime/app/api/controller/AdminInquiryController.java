@@ -26,6 +26,8 @@ import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquirySummary;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.ListAdminInquiries;
+import com.jaeychoi.omnime.domain.admin.ops.AdminSupportCase;
+import com.jaeychoi.omnime.domain.admin.ops.GetAdminSupportCase;
 import com.jaeychoi.omnime.domain.inquiry.InquiryCategory;
 import com.jaeychoi.omnime.domain.inquiry.InquiryStatus;
 import com.jaeychoi.omnime.support.common.CursorPage;
@@ -53,6 +55,7 @@ public class AdminInquiryController implements AdminInquiryApiSpec {
     private final ListAdminInquiries listAdminInquiries;
     private final GetAdminInquiry getAdminInquiry;
     private final AnswerInquiry answerInquiry;
+    private final GetAdminSupportCase getAdminSupportCase;
 
     /**
      * {@code status}를 열거로 받는다. 문자열로 받으면 오타가 "맞는 것이 하나도 없는 빈 목록"으로
@@ -85,6 +88,14 @@ public class AdminInquiryController implements AdminInquiryApiSpec {
         authorize.require(adminId, AdminRole.VIEWER);
 
         return AdminInquiryDetailResponse.from(getAdminInquiry.byId(adminId, id, ClientIp.of(request)));
+    }
+
+    /** 이 문의의 운영 건. 등급은 상세와 같다(VIEWER 이상). 건이 없으면 404 — 콘솔은 칸을 그리지 않는다. */
+    @Override
+    @GetMapping("/{id}/support-case")
+    public AdminSupportCase supportCase(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
+        authorize.require(adminId(admin), AdminRole.VIEWER);
+        return getAdminSupportCase.ofInquiry(id);
     }
 
     /** 답변은 한 번뿐이다. 이미 답한 문의는 409로 돌아간다. */

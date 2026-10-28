@@ -6,7 +6,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-class InMemoryAdminRepository implements AdminRepository {
+/** 관리자 계정을 읽는 유스케이스가 여러 패키지에 있어 공개해 둔다. 시험 전용이다. */
+public class InMemoryAdminRepository implements AdminRepository {
 
     private final Map<UUID, Admin> stored = new LinkedHashMap<>();
 

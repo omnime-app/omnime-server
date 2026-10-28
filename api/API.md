@@ -2022,6 +2022,164 @@ OPERATOR 이상만 답할 수 있다. 감사 로그(ANSWER_INQUIRY)를 남긴다
 }
 ```
 
+## GET /admin/v1/inquiries/{id}/support-case
+문의의 운영 건
+인증: 필요 (Bearer)
+
+이 문의에 열린 문의·신고 운영 건(문의 하나에 건 하나). 건이 없으면(운영 스위치가 꺼졌던 때의 문의, 없는 문의) 404
+SUPPORT_CASE_NOT_FOUND — 콘솔은 칸을 그리지 않는다. VIEWER 이상(문의 상세와 같다).
+칸은 표에 있는 것뿐이다(분류의 확신도는 저장하지 않아 없다) — kind(INQUIRY·REPORT), state(TRIAGING·AUTO_REPLIED·
+AWAITING·DECIDING·INVESTIGATING·CONFIRMED·DISMISSED), topic, opsReason(Omni의 판단 까닭), proposal(kind SEND_REPLY·RESOLVE,
+action SUSPEND_USER·HIDE_TEAM·NONE, suspendDays), replyOnConfirm·replyOnDismiss(버튼마다 나갈 글), progressNotes(보낸
+중간 안내와 보낸 관리자), decision(누른 버튼 CONFIRM·DISMISS·REPLY, 누른 관리자, 때 — 닫히지 않았거나 자동 답이면 null),
+investigations(조사마다 outcome CONFIRMED·INCONCLUSIVE, guidance 코드, findings와 받치는 근거 번호, gaps, 서버가 번호를
+매긴 evidence, 남긴 때). 운영 채널의 토큰·메시지 자리는 싣지 않는다. 감사 로그는 남기지 않는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "createdAt": "string(date-time)",
+  "decision": {
+    "decidedAt": "string(date-time)",
+    "decidedByEmail": "string",
+    "decidedById": "string(uuid)",
+    "decision": "string"
+  },
+  "id": "string(uuid)",
+  "inquiryId": "string(uuid)",
+  "investigations": [
+    {
+      "createdAt": "...",
+      "droppedUnsupported": "...",
+      "evidence": "...",
+      "findings": "...",
+      "gaps": "...",
+      "guidance": "...",
+      "outcome": "..."
+    }
+  ],
+  "kind": "string",
+  "opsReason": "string",
+  "progressNotes": [
+    {
+      "body": "...",
+      "createdAt": "...",
+      "sentByEmail": "...",
+      "sentById": "..."
+    }
+  ],
+  "proposal": {
+    "action": "string",
+    "kind": "string",
+    "suspendDays": "integer(int32)"
+  },
+  "replyOnConfirm": "string",
+  "replyOnDismiss": "string",
+  "state": "string",
+  "targetId": "string(uuid)",
+  "targetType": "string",
+  "topic": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 403 (정지된 계정):
+```json
+{
+  "createdAt": "string(date-time)",
+  "decision": {
+    "decidedAt": "string(date-time)",
+    "decidedByEmail": "string",
+    "decidedById": "string(uuid)",
+    "decision": "string"
+  },
+  "id": "string(uuid)",
+  "inquiryId": "string(uuid)",
+  "investigations": [
+    {
+      "createdAt": "...",
+      "droppedUnsupported": "...",
+      "evidence": "...",
+      "findings": "...",
+      "gaps": "...",
+      "guidance": "...",
+      "outcome": "..."
+    }
+  ],
+  "kind": "string",
+  "opsReason": "string",
+  "progressNotes": [
+    {
+      "body": "...",
+      "createdAt": "...",
+      "sentByEmail": "...",
+      "sentById": "..."
+    }
+  ],
+  "proposal": {
+    "action": "string",
+    "kind": "string",
+    "suspendDays": "integer(int32)"
+  },
+  "replyOnConfirm": "string",
+  "replyOnDismiss": "string",
+  "state": "string",
+  "targetId": "string(uuid)",
+  "targetType": "string",
+  "topic": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 404 (운영 건이 없다(SUPPORT_CASE_NOT_FOUND)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "decision": {
+    "decidedAt": "string(date-time)",
+    "decidedByEmail": "string",
+    "decidedById": "string(uuid)",
+    "decision": "string"
+  },
+  "id": "string(uuid)",
+  "inquiryId": "string(uuid)",
+  "investigations": [
+    {
+      "createdAt": "...",
+      "droppedUnsupported": "...",
+      "evidence": "...",
+      "findings": "...",
+      "gaps": "...",
+      "guidance": "...",
+      "outcome": "..."
+    }
+  ],
+  "kind": "string",
+  "opsReason": "string",
+  "progressNotes": [
+    {
+      "body": "...",
+      "createdAt": "...",
+      "sentByEmail": "...",
+      "sentById": "..."
+    }
+  ],
+  "proposal": {
+    "action": "string",
+    "kind": "string",
+    "suspendDays": "integer(int32)"
+  },
+  "replyOnConfirm": "string",
+  "replyOnDismiss": "string",
+  "state": "string",
+  "targetId": "string(uuid)",
+  "targetType": "string",
+  "topic": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+
 ## GET /admin/v1/interpretation/quality
 해석 품질
 인증: 필요 (Bearer)
@@ -2668,6 +2826,121 @@ OPERATOR 이상만 지울 수 있다.
 응답 403: 정지된 계정이거나 등급이 모자람(VIEWER는 지울 수 없다)
 응답 404: 그런 공지가 없다
 
+## GET /admin/v1/ops/operators
+운영 채널 짝 목록
+인증: 필요 (Bearer)
+
+활성 OPERATOR·OWNER 관리자 전부(이메일 차례)와 운영 채널(Discord) 사용자 id. 짝이 없으면 channelUserRef·linkedAt이
+null이다. 버튼 권한은 짝 + 그때의 등급·상태로 판단하므로 VIEWER·정지된 관리자는 실리지 않는다. OPERATOR 이상.
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "adminId": "string(uuid)",
+    "channelUserRef": "string",
+    "email": "string",
+    "linkedAt": "string(date-time)",
+    "role": "VIEWER | OPERATOR | OWNER"
+  }
+]
+```
+응답 403 (VIEWER는 볼 수 없다):
+```json
+[
+  {
+    "adminId": "string(uuid)",
+    "channelUserRef": "string",
+    "email": "string",
+    "linkedAt": "string(date-time)",
+    "role": "VIEWER | OPERATOR | OWNER"
+  }
+]
+```
+
+## PUT /admin/v1/ops/operators/{adminId}
+운영 채널 짝 맺기
+인증: 필요 (Bearer)
+
+관리자 adminId에게 운영 채널 사용자 id(channelUserRef, 17~20자리 숫자)를 짝짓는다. 관리자 하나에 짝 하나라 이미 있으면 바꾼다.
+같은 id로 다시 맺으면 그대로다(linkedAt도). 그 id가 이미 다른 관리자의 짝이면 409 OPS_CHANNEL_USER_TAKEN — 먼저 그
+관리자의 짝을 푼다. 응답은 맺은 뒤의 그 관리자 줄. OPERATOR 이상, 감사 로그 LINK_OPS_OPERATOR(detail에 id).
+
+파라미터:
+- `adminId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "channelUserRef": "string"
+}
+```
+
+응답 200 (맺음 — 그 관리자의 줄):
+```json
+{
+  "adminId": "string(uuid)",
+  "channelUserRef": "string",
+  "email": "string",
+  "linkedAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+응답 400 (id가 17~20자리 숫자가 아니다(OPS_CHANNEL_USER_INVALID), 활성 OPERATOR·OWNER가 아니다(OPS_ADMIN_NOT_ELIGIBLE)):
+```json
+{
+  "adminId": "string(uuid)",
+  "channelUserRef": "string",
+  "email": "string",
+  "linkedAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+응답 403 (VIEWER는 맺을 수 없다):
+```json
+{
+  "adminId": "string(uuid)",
+  "channelUserRef": "string",
+  "email": "string",
+  "linkedAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+응답 404 (그런 관리자가 없다(ADMIN_NOT_FOUND)):
+```json
+{
+  "adminId": "string(uuid)",
+  "channelUserRef": "string",
+  "email": "string",
+  "linkedAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+응답 409 (이미 다른 관리자의 짝이다(OPS_CHANNEL_USER_TAKEN)):
+```json
+{
+  "adminId": "string(uuid)",
+  "channelUserRef": "string",
+  "email": "string",
+  "linkedAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+
+## DELETE /admin/v1/ops/operators/{adminId}
+운영 채널 짝 풀기
+인증: 필요 (Bearer)
+
+관리자 adminId의 짝을 푼다. 그 뒤 그 운영 채널 사용자의 버튼은 아무것도 하지 않는다. 등급·상태를 보지 않으므로 정지·강등된
+관리자의 짝도 풀린다. 짝이 없으면 404 OPS_OPERATOR_NOT_LINKED. OPERATOR 이상, 감사 로그 UNLINK_OPS_OPERATOR.
+
+파라미터:
+- `adminId` (path, 필수): string(uuid)
+
+응답 204: 풀었음
+응답 403: VIEWER는 풀 수 없다
+응답 404: 짝이 없다(OPS_OPERATOR_NOT_LINKED)
+
 ## GET /admin/v1/registrations/ai
 일정 등록 › AI로 등록
 인증: 필요 (Bearer)
@@ -3276,6 +3549,166 @@ RESOLVE_REPORT(+ 조치의 SUSPEND_USER·HIDE_TEAM).
     "targetType": "string",
     "teamId": "string(uuid)"
   }
+}
+```
+
+## GET /admin/v1/reports/{id}/support-case
+신고의 운영 건
+인증: 필요 (Bearer)
+
+신고는 같은 대상끼리 건 하나로 모인다. 처리 대기인 신고는 그 대상의 열린 건, 처리한 신고는 그 대상의 닫힌 건 가운데 이 신고가
+기다리던 동안 살아 있던 것(처리한 때보다 먼저 열렸고 신고가 들어온 뒤 닫힌 것) 중 닫힌 때가 처리한 때에 가장 가까운 것 — 이
+신고를 닫은 건이다. 맞는 건이 없으면(운영 스위치가 꺼졌던 때, 없는 신고) 404 SUPPORT_CASE_NOT_FOUND. VIEWER 이상(신고
+상세와 같다).
+칸은 표에 있는 것뿐이다(분류의 확신도는 저장하지 않아 없다) — kind(INQUIRY·REPORT), state(TRIAGING·AUTO_REPLIED·
+AWAITING·DECIDING·INVESTIGATING·CONFIRMED·DISMISSED), topic, opsReason(Omni의 판단 까닭), proposal(kind SEND_REPLY·RESOLVE,
+action SUSPEND_USER·HIDE_TEAM·NONE, suspendDays), replyOnConfirm·replyOnDismiss(버튼마다 나갈 글), progressNotes(보낸
+중간 안내와 보낸 관리자), decision(누른 버튼 CONFIRM·DISMISS·REPLY, 누른 관리자, 때 — 닫히지 않았거나 자동 답이면 null),
+investigations(조사마다 outcome CONFIRMED·INCONCLUSIVE, guidance 코드, findings와 받치는 근거 번호, gaps, 서버가 번호를
+매긴 evidence, 남긴 때). 운영 채널의 토큰·메시지 자리는 싣지 않는다. 감사 로그는 남기지 않는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "createdAt": "string(date-time)",
+  "decision": {
+    "decidedAt": "string(date-time)",
+    "decidedByEmail": "string",
+    "decidedById": "string(uuid)",
+    "decision": "string"
+  },
+  "id": "string(uuid)",
+  "inquiryId": "string(uuid)",
+  "investigations": [
+    {
+      "createdAt": "...",
+      "droppedUnsupported": "...",
+      "evidence": "...",
+      "findings": "...",
+      "gaps": "...",
+      "guidance": "...",
+      "outcome": "..."
+    }
+  ],
+  "kind": "string",
+  "opsReason": "string",
+  "progressNotes": [
+    {
+      "body": "...",
+      "createdAt": "...",
+      "sentByEmail": "...",
+      "sentById": "..."
+    }
+  ],
+  "proposal": {
+    "action": "string",
+    "kind": "string",
+    "suspendDays": "integer(int32)"
+  },
+  "replyOnConfirm": "string",
+  "replyOnDismiss": "string",
+  "state": "string",
+  "targetId": "string(uuid)",
+  "targetType": "string",
+  "topic": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 403 (정지된 계정):
+```json
+{
+  "createdAt": "string(date-time)",
+  "decision": {
+    "decidedAt": "string(date-time)",
+    "decidedByEmail": "string",
+    "decidedById": "string(uuid)",
+    "decision": "string"
+  },
+  "id": "string(uuid)",
+  "inquiryId": "string(uuid)",
+  "investigations": [
+    {
+      "createdAt": "...",
+      "droppedUnsupported": "...",
+      "evidence": "...",
+      "findings": "...",
+      "gaps": "...",
+      "guidance": "...",
+      "outcome": "..."
+    }
+  ],
+  "kind": "string",
+  "opsReason": "string",
+  "progressNotes": [
+    {
+      "body": "...",
+      "createdAt": "...",
+      "sentByEmail": "...",
+      "sentById": "..."
+    }
+  ],
+  "proposal": {
+    "action": "string",
+    "kind": "string",
+    "suspendDays": "integer(int32)"
+  },
+  "replyOnConfirm": "string",
+  "replyOnDismiss": "string",
+  "state": "string",
+  "targetId": "string(uuid)",
+  "targetType": "string",
+  "topic": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 404 (운영 건이 없다(SUPPORT_CASE_NOT_FOUND)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "decision": {
+    "decidedAt": "string(date-time)",
+    "decidedByEmail": "string",
+    "decidedById": "string(uuid)",
+    "decision": "string"
+  },
+  "id": "string(uuid)",
+  "inquiryId": "string(uuid)",
+  "investigations": [
+    {
+      "createdAt": "...",
+      "droppedUnsupported": "...",
+      "evidence": "...",
+      "findings": "...",
+      "gaps": "...",
+      "guidance": "...",
+      "outcome": "..."
+    }
+  ],
+  "kind": "string",
+  "opsReason": "string",
+  "progressNotes": [
+    {
+      "body": "...",
+      "createdAt": "...",
+      "sentByEmail": "...",
+      "sentById": "..."
+    }
+  ],
+  "proposal": {
+    "action": "string",
+    "kind": "string",
+    "suspendDays": "integer(int32)"
+  },
+  "replyOnConfirm": "string",
+  "replyOnDismiss": "string",
+  "state": "string",
+  "targetId": "string(uuid)",
+  "targetType": "string",
+  "topic": "string",
+  "updatedAt": "string(date-time)"
 }
 ```
 

@@ -175,6 +175,12 @@ import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageReferences;
 import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageRepository;
 import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageStorage;
 import com.jaeychoi.omnime.domain.admin.notice.image.RequestNoticeImageUpload;
+import com.jaeychoi.omnime.domain.admin.ops.AdminSupportCaseRepository;
+import com.jaeychoi.omnime.domain.admin.ops.GetAdminSupportCase;
+import com.jaeychoi.omnime.domain.admin.ops.LinkOpsOperator;
+import com.jaeychoi.omnime.domain.admin.ops.ListOpsOperators;
+import com.jaeychoi.omnime.domain.admin.ops.OpsOperatorLinks;
+import com.jaeychoi.omnime.domain.admin.ops.UnlinkOpsOperator;
 import com.jaeychoi.omnime.domain.admin.prompt.ActivateAiPrompt;
 import com.jaeychoi.omnime.domain.admin.prompt.AiPromptCatalog;
 import com.jaeychoi.omnime.domain.admin.prompt.ListAiPrompts;
@@ -4602,6 +4608,28 @@ public class DomainConfig {
                 reporterNotices,
                 recordAdminAction,
                 Clock.systemUTC());
+    }
+
+    @Bean
+    ListOpsOperators listOpsOperators(OpsOperatorLinks opsOperatorLinks) {
+        return new ListOpsOperators(opsOperatorLinks);
+    }
+
+    /** 운영 채널 짝 맺기 — 짝과 감사 로그가 한 트랜잭션이다. */
+    @Bean
+    LinkOpsOperator linkOpsOperator(
+            AdminRepository adminRepository, OpsOperatorLinks opsOperatorLinks, RecordAdminAction recordAdminAction) {
+        return new LinkOpsOperator(adminRepository, opsOperatorLinks, recordAdminAction, Clock.systemUTC());
+    }
+
+    @Bean
+    UnlinkOpsOperator unlinkOpsOperator(OpsOperatorLinks opsOperatorLinks, RecordAdminAction recordAdminAction) {
+        return new UnlinkOpsOperator(opsOperatorLinks, recordAdminAction);
+    }
+
+    @Bean
+    GetAdminSupportCase getAdminSupportCase(AdminSupportCaseRepository adminSupportCaseRepository) {
+        return new GetAdminSupportCase(adminSupportCaseRepository);
     }
 
     @Bean

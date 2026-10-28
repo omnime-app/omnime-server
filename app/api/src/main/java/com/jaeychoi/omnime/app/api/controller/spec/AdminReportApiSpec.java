@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.AdminReportController.ResolveRequest;
 import com.jaeychoi.omnime.app.api.controller.AdminReportController.ResolveResponse;
+import com.jaeychoi.omnime.domain.admin.ops.AdminSupportCase;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportDetail;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportOriginal;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportPage;
@@ -44,6 +45,26 @@ public interface AdminReportApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "그런 신고가 없다(REPORT_NOT_FOUND)")
     AdminReportDetail detail(Jwt admin, UUID id);
+
+    @Operation(
+            summary = "신고의 운영 건",
+            description =
+                    """
+                    신고는 같은 대상끼리 건 하나로 모인다. 처리 대기인 신고는 그 대상의 열린 건, 처리한 신고는 그 대상의 닫힌 건 가운데 이 신고가
+                    기다리던 동안 살아 있던 것(처리한 때보다 먼저 열렸고 신고가 들어온 뒤 닫힌 것) 중 닫힌 때가 처리한 때에 가장 가까운 것 — 이
+                    신고를 닫은 건이다. 맞는 건이 없으면(운영 스위치가 꺼졌던 때, 없는 신고) 404 SUPPORT_CASE_NOT_FOUND. VIEWER 이상(신고
+                    상세와 같다).
+                    칸은 표에 있는 것뿐이다(분류의 확신도는 저장하지 않아 없다) — kind(INQUIRY·REPORT), state(TRIAGING·AUTO_REPLIED·
+                    AWAITING·DECIDING·INVESTIGATING·CONFIRMED·DISMISSED), topic, opsReason(Omni의 판단 까닭), proposal(kind SEND_REPLY·RESOLVE,
+                    action SUSPEND_USER·HIDE_TEAM·NONE, suspendDays), replyOnConfirm·replyOnDismiss(버튼마다 나갈 글), progressNotes(보낸
+                    중간 안내와 보낸 관리자), decision(누른 버튼 CONFIRM·DISMISS·REPLY, 누른 관리자, 때 — 닫히지 않았거나 자동 답이면 null),
+                    investigations(조사마다 outcome CONFIRMED·INCONCLUSIVE, guidance 코드, findings와 받치는 근거 번호, gaps, 서버가 번호를
+                    매긴 evidence, 남긴 때). 운영 채널의 토큰·메시지 자리는 싣지 않는다. 감사 로그는 남기지 않는다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "403", description = "정지된 계정")
+    @ApiResponse(responseCode = "404", description = "운영 건이 없다(SUPPORT_CASE_NOT_FOUND)")
+    AdminSupportCase supportCase(Jwt admin, UUID id);
 
     @Operation(
             summary = "신고 대상 원문 보기",

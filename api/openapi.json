@@ -195,7 +195,7 @@
     "/admin/v1/ai/prompts" : {
       "get" : {
         "description" : "열쇠(router·room-router·room-create·room-modify·create·modify·view·analyze)마다 지금 켜진 판과 올린 판들.\n판은 배포 때 서버가 올린다 — 새 판은 후보이고 켜기 전까지 쓰지 않는다. readable이 거짓인 판(이 서버가 답 모양을\n읽지 못함)은 켤 수 없다 — 글이 이 서버가 채우지 않는 값을 바라는 판도 켜기에서 거절된다. activatedBy가 비어 있으면 서버가 스스로 켰다(처음 배포, 또는 켜진 판을 새 서버가 읽지 못할 때).\n글은 싣지 않는다. VIEWER 이상.\n",
-        "operationId" : "list_27",
+        "operationId" : "list_28",
         "responses" : {
           "200" : {
             "content" : {
@@ -422,7 +422,7 @@
     "/admin/v1/app-versions" : {
       "get" : {
         "description" : "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.",
-        "operationId" : "list_26",
+        "operationId" : "list_27",
         "responses" : {
           "200" : {
             "content" : {
@@ -527,7 +527,7 @@
     "/admin/v1/audit-logs" : {
       "get" : {
         "description" : "최근 차례. 조건은 모두 선택 — adminId, action(AdminAuditAction 이름: VIEW_REPORT_ORIGINAL·RESOLVE_REPORT·HIDE_TEAM·\nUNHIDE_TEAM·SUSPEND_USER·UNSUSPEND_USER·VIEW_TEAM_ORIGINAL·ADD_BANNED_WORDS·REMOVE_BANNED_WORD 등), targetType·targetId,\n기간 from 이상 to 미만. page 0부터, size 기본 20·최대 50. OWNER만. 이 조회는 기록하지 않는다.\n",
-        "operationId" : "list_25",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "query",
           "name" : "adminId",
@@ -1640,7 +1640,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_24",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -1806,6 +1806,55 @@
           }
         },
         "summary" : "문의 답변",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/inquiries/{id}/support-case" : {
+      "get" : {
+        "description" : "이 문의에 열린 문의·신고 운영 건(문의 하나에 건 하나). 건이 없으면(운영 스위치가 꺼졌던 때의 문의, 없는 문의) 404\nSUPPORT_CASE_NOT_FOUND — 콘솔은 칸을 그리지 않는다. VIEWER 이상(문의 상세와 같다).\n칸은 표에 있는 것뿐이다(분류의 확신도는 저장하지 않아 없다) — kind(INQUIRY·REPORT), state(TRIAGING·AUTO_REPLIED·\nAWAITING·DECIDING·INVESTIGATING·CONFIRMED·DISMISSED), topic, opsReason(Omni의 판단 까닭), proposal(kind SEND_REPLY·RESOLVE,\naction SUSPEND_USER·HIDE_TEAM·NONE, suspendDays), replyOnConfirm·replyOnDismiss(버튼마다 나갈 글), progressNotes(보낸\n중간 안내와 보낸 관리자), decision(누른 버튼 CONFIRM·DISMISS·REPLY, 누른 관리자, 때 — 닫히지 않았거나 자동 답이면 null),\ninvestigations(조사마다 outcome CONFIRMED·INCONCLUSIVE, guidance 코드, findings와 받치는 근거 번호, gaps, 서버가 번호를\n매긴 evidence, 남긴 때). 운영 채널의 토큰·메시지 자리는 싣지 않는다. 감사 로그는 남기지 않는다.\n",
+        "operationId" : "supportCase_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "정지된 계정"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "운영 건이 없다(SUPPORT_CASE_NOT_FOUND)"
+          }
+        },
+        "summary" : "문의의 운영 건",
         "tags" : [ "Admin" ]
       }
     },
@@ -2348,6 +2397,147 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/admin/v1/ops/operators" : {
+      "get" : {
+        "description" : "활성 OPERATOR·OWNER 관리자 전부(이메일 차례)와 운영 채널(Discord) 사용자 id. 짝이 없으면 channelUserRef·linkedAt이\nnull이다. 버튼 권한은 짝 + 그때의 등급·상태로 판단하므로 VIEWER·정지된 관리자는 실리지 않는다. OPERATOR 이상.\n",
+        "operationId" : "list_24",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/OpsOperatorLink"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/OpsOperatorLink"
+                  }
+                }
+              }
+            },
+            "description" : "VIEWER는 볼 수 없다"
+          }
+        },
+        "summary" : "운영 채널 짝 목록",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/ops/operators/{adminId}" : {
+      "delete" : {
+        "description" : "관리자 adminId의 짝을 푼다. 그 뒤 그 운영 채널 사용자의 버튼은 아무것도 하지 않는다. 등급·상태를 보지 않으므로 정지·강등된\n관리자의 짝도 풀린다. 짝이 없으면 404 OPS_OPERATOR_NOT_LINKED. OPERATOR 이상, 감사 로그 UNLINK_OPS_OPERATOR.\n",
+        "operationId" : "unlink",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adminId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "풀었음"
+          },
+          "403" : {
+            "description" : "VIEWER는 풀 수 없다"
+          },
+          "404" : {
+            "description" : "짝이 없다(OPS_OPERATOR_NOT_LINKED)"
+          }
+        },
+        "summary" : "운영 채널 짝 풀기",
+        "tags" : [ "Admin" ]
+      },
+      "put" : {
+        "description" : "관리자 adminId에게 운영 채널 사용자 id(channelUserRef, 17~20자리 숫자)를 짝짓는다. 관리자 하나에 짝 하나라 이미 있으면 바꾼다.\n같은 id로 다시 맺으면 그대로다(linkedAt도). 그 id가 이미 다른 관리자의 짝이면 409 OPS_CHANNEL_USER_TAKEN — 먼저 그\n관리자의 짝을 푼다. 응답은 맺은 뒤의 그 관리자 줄. OPERATOR 이상, 감사 로그 LINK_OPS_OPERATOR(detail에 id).\n",
+        "operationId" : "link",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adminId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "맺음 — 그 관리자의 줄"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "id가 17~20자리 숫자가 아니다(OPS_CHANNEL_USER_INVALID), 활성 OPERATOR·OWNER가 아니다(OPS_ADMIN_NOT_ELIGIBLE)"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "VIEWER는 맺을 수 없다"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "그런 관리자가 없다(ADMIN_NOT_FOUND)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "이미 다른 관리자의 짝이다(OPS_CHANNEL_USER_TAKEN)"
+          }
+        },
+        "summary" : "운영 채널 짝 맺기",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/registrations/ai" : {
       "get" : {
         "description" : "steps는 visited(ai_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.\n단계마다 users(사람 수)·events(건수)·rate(앞 단계 사람 수 대비 이 단계 사람 수, 첫 단계와 앞 단계가 0명이면 null)를\n준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·\nAI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,\nwindow=7d는 기간 안 첫 방문 뒤 7일 안의 요청을 그 방문의 요청으로 센다. found는 그 요청 가운데 제안을 하나 이상\n남긴 것(다시 보내기가 남긴 것 포함), registered는 그 제안 가운데 캘린더에 들어간 것(수락·자동 반영·고쳐서 추가),\nreturned는 첫 요청 뒤 7일 안에 다른 요청을 또 보낸 사람이다. entry를 주면 그 들어온 곳의 방문만 센다.\nentries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sources는 기간 안의 모든 요청을 보낸 방식\n(text·image·voice·share·memo·analysis·messenger)별로 결과(found·noSchedule·failed·held·answered·inProgress)와\n등록률(registered/proposals)로 나눈 것이고 messenger는 사용자 퍼널에 들어가지 않는다. outcomes는 사용자가 보낸\n요청이 남긴 제안의 등록 결과 [tapped, automatic, edited, rejected, pending]다.\n",
@@ -2756,6 +2946,55 @@
           }
         },
         "summary" : "신고 처리",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/reports/{id}/support-case" : {
+      "get" : {
+        "description" : "신고는 같은 대상끼리 건 하나로 모인다. 처리 대기인 신고는 그 대상의 열린 건, 처리한 신고는 그 대상의 닫힌 건 가운데 이 신고가\n기다리던 동안 살아 있던 것(처리한 때보다 먼저 열렸고 신고가 들어온 뒤 닫힌 것) 중 닫힌 때가 처리한 때에 가장 가까운 것 — 이\n신고를 닫은 건이다. 맞는 건이 없으면(운영 스위치가 꺼졌던 때, 없는 신고) 404 SUPPORT_CASE_NOT_FOUND. VIEWER 이상(신고\n상세와 같다).\n칸은 표에 있는 것뿐이다(분류의 확신도는 저장하지 않아 없다) — kind(INQUIRY·REPORT), state(TRIAGING·AUTO_REPLIED·\nAWAITING·DECIDING·INVESTIGATING·CONFIRMED·DISMISSED), topic, opsReason(Omni의 판단 까닭), proposal(kind SEND_REPLY·RESOLVE,\naction SUSPEND_USER·HIDE_TEAM·NONE, suspendDays), replyOnConfirm·replyOnDismiss(버튼마다 나갈 글), progressNotes(보낸\n중간 안내와 보낸 관리자), decision(누른 버튼 CONFIRM·DISMISS·REPLY, 누른 관리자, 때 — 닫히지 않았거나 자동 답이면 null),\ninvestigations(조사마다 outcome CONFIRMED·INCONCLUSIVE, guidance 코드, findings와 받치는 근거 번호, gaps, 서버가 번호를\n매긴 evidence, 남긴 때). 운영 채널의 토큰·메시지 자리는 싣지 않는다. 감사 로그는 남기지 않는다.\n",
+        "operationId" : "supportCase",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "정지된 계정"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "운영 건이 없다(SUPPORT_CASE_NOT_FOUND)"
+          }
+        },
+        "summary" : "신고의 운영 건",
         "tags" : [ "Admin" ]
       }
     },
@@ -13595,6 +13834,70 @@
         },
         "required" : [ "email", "password" ]
       },
+      "AdminSupportCase" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "decision" : {
+            "$ref" : "#/components/schemas/Decision"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "inquiryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "investigations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Investigation"
+            }
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "opsReason" : {
+            "type" : "string"
+          },
+          "progressNotes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProgressNote"
+            }
+          },
+          "proposal" : {
+            "$ref" : "#/components/schemas/Proposal"
+          },
+          "replyOnConfirm" : {
+            "type" : "string"
+          },
+          "replyOnDismiss" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "targetType" : {
+            "type" : "string"
+          },
+          "topic" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "AdminTeamDetail" : {
         "type" : "object",
         "properties" : {
@@ -16283,6 +16586,25 @@
           }
         }
       },
+      "Decision" : {
+        "type" : "object",
+        "properties" : {
+          "decidedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "decidedByEmail" : {
+            "type" : "string"
+          },
+          "decidedById" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "decision" : {
+            "type" : "string"
+          }
+        }
+      },
       "DeletedOnLeaveResponse" : {
         "type" : "object",
         "properties" : {
@@ -16606,6 +16928,20 @@
           }
         }
       },
+      "Evidence" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
       "ExcludedMemberResponse" : {
         "type" : "object",
         "properties" : {
@@ -16697,6 +17033,20 @@
           },
           "window" : {
             "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
+      "Finding" : {
+        "type" : "object",
+        "properties" : {
+          "evidenceIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "statement" : {
+            "type" : "string"
           }
         }
       },
@@ -17454,6 +17804,43 @@
           }
         }
       },
+      "Investigation" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "droppedUnsupported" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "evidence" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Evidence"
+            }
+          },
+          "findings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Finding"
+            }
+          },
+          "gaps" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "guidance" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "type" : "string"
+          }
+        }
+      },
       "InviteKeyRequest" : {
         "type" : "object",
         "properties" : {
@@ -17694,6 +18081,15 @@
             "type" : "boolean"
           }
         }
+      },
+      "LinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "channelUserRef" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "channelUserRef" ]
       },
       "LookupSchedulesRequest" : {
         "type" : "object",
@@ -18870,6 +19266,29 @@
           }
         }
       },
+      "OpsOperatorLink" : {
+        "type" : "object",
+        "properties" : {
+          "adminId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "channelUserRef" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "linkedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "VIEWER", "OPERATOR", "OWNER" ]
+          }
+        }
+      },
       "OverdueScheduleResponse" : {
         "type" : "object",
         "properties" : {
@@ -19196,6 +19615,25 @@
           }
         }
       },
+      "ProgressNote" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "sentByEmail" : {
+            "type" : "string"
+          },
+          "sentById" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "PromptModelCost" : {
         "type" : "object",
         "properties" : {
@@ -19242,6 +19680,21 @@
           },
           "value" : {
             "type" : "string"
+          }
+        }
+      },
+      "Proposal" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "suspendDays" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
