@@ -103,6 +103,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
 import com.jaeychoi.omnime.app.api.config.assistant.WriteMemoTool;
+import com.jaeychoi.omnime.app.api.config.support.SupportTriageAgents;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
@@ -185,6 +186,7 @@ import com.jaeychoi.omnime.domain.admin.report.ListAdminReports;
 import com.jaeychoi.omnime.domain.admin.report.ModerationStatsRepository;
 import com.jaeychoi.omnime.domain.admin.report.ReporterNotices;
 import com.jaeychoi.omnime.domain.admin.report.ResolveReport;
+import com.jaeychoi.omnime.domain.admin.report.UserModerationCounts;
 import com.jaeychoi.omnime.domain.admin.screentime.GetScreenTime;
 import com.jaeychoi.omnime.domain.admin.screentime.ScreenTimeRepository;
 import com.jaeychoi.omnime.domain.admin.settings.GetBehaviorSettings;
@@ -1899,10 +1901,38 @@ public class DomainConfig {
                 answerInquiry, resolveReport, caseRecipients, sendPushNotification, Clock.systemUTC());
     }
 
-    /** 분류 에이전트가 붙기 전에는 늘 "판단하지 못했다"를 돌려준다 — 건은 정해진 말만 단 채 사람에게 간다. */
+    /**
+     * 문의·신고 분류 에이전트. 앱의 Omni와 <b>다른 관문</b>을 따로 세운다 — 이 관문에는 분류 도구만 있어, 모델이 Omni의 도구 이름을
+     * 대도 없는 도구다. 분류 도구는 참조를 만들지 않으므로 보이는 것 검사는 모두 거절한다. 관문과 실행기는 빈으로 내놓지 않는다(앱의 것과
+     * 섞이지 않게).
+     */
     @Bean
-    CaseTriager caseTriager() {
-        return new NoCaseTriager();
+    CaseTriager caseTriager(
+            AgentModel agentModel,
+            AiUsageLedger aiUsageLedger,
+            ConversationRefs conversationRefs,
+            ObjectMapper objectMapper,
+            InterpretationQuota interpretationQuota,
+            UserTimezoneResolver interpretationTimezones,
+            SupportCases supportCases,
+            CaseRecipients caseRecipients,
+            AdminReportRepository adminReportRepository,
+            UserModerationCounts userModerationCounts,
+            CaseDetails caseDetails,
+            SupportProperties support) {
+        return SupportTriageAgents.triager(
+                agentModel,
+                aiUsageLedger,
+                conversationRefs,
+                objectMapper,
+                interpretationQuota,
+                interpretationTimezones,
+                supportCases,
+                caseRecipients,
+                adminReportRepository,
+                userModerationCounts,
+                caseDetails,
+                support.guard().promptCanary());
     }
 
     @Bean
