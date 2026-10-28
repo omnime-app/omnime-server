@@ -36,16 +36,42 @@ public class AnswerInquiry {
 
     @Transactional
     public AdminInquiryDetail answer(UUID adminId, UUID inquiryId, String answer, String ip) {
+        return answer(adminId, inquiryId, answer, ip, InquiryAnswerOrigin.CONSOLE);
+    }
+
+    /** 운영 채널의 버튼으로 답한다. 콘솔과 같고, 어디서 답했는지만 다르게 남는다. */
+    @Transactional
+    public AdminInquiryDetail answer(
+            UUID adminId, UUID inquiryId, String answer, String ip, InquiryAnswerOrigin origin) {
+        if (origin == InquiryAnswerOrigin.AUTO) {
+            throw new IllegalArgumentException("an automatic answer has no admin; use answerAutomatically");
+        }
+        return write(adminId, inquiryId, answer, ip, origin);
+    }
+
+    /**
+     * 분류 에이전트가 허락된 종류(쓰는 법·내 상태)에 바로 답한다. 관리자가 없으므로 관리자 감사 로그는 남지 않는다 — 무엇을 왜 보냈는지는
+     * 운영 건과 운영 채널의 보고에 남는다. 한 번만 답하는 규칙과 알림은 같다.
+     */
+    @Transactional
+    public AdminInquiryDetail answerAutomatically(UUID inquiryId, String answer) {
+        return write(null, inquiryId, answer, null, InquiryAnswerOrigin.AUTO);
+    }
+
+    private AdminInquiryDetail write(
+            UUID adminId, UUID inquiryId, String answer, String ip, InquiryAnswerOrigin origin) {
         AdminInquiryDetail before =
                 inquiries.findDetail(inquiryId).orElseThrow(() -> new AdminInquiryNotFoundException(inquiryId));
         if (before.answer() != null) {
             throw new InquiryAlreadyAnsweredException(inquiryId);
         }
-        if (!inquiries.answerIfUnanswered(inquiryId, answer, adminId, clock.instant())) {
+        if (!inquiries.answerIfUnanswered(inquiryId, answer, adminId, clock.instant(), origin)) {
             // 읽고 쓰는 사이에 다른 관리자가 먼저 답했다. 결과는 같으므로 같은 예외로 답한다.
             throw new InquiryAlreadyAnsweredException(inquiryId);
         }
-        audit.record(adminId, AdminAuditAction.ANSWER_INQUIRY, GetAdminInquiry.TARGET_TYPE, inquiryId, ip);
+        if (adminId != null) {
+            audit.record(adminId, AdminAuditAction.ANSWER_INQUIRY, GetAdminInquiry.TARGET_TYPE, inquiryId, ip);
+        }
         AdminInquiryDetail after =
                 inquiries.findDetail(inquiryId).orElseThrow(() -> new AdminInquiryNotFoundException(inquiryId));
         notices.answered(after.userId(), inquiryId, after.title());

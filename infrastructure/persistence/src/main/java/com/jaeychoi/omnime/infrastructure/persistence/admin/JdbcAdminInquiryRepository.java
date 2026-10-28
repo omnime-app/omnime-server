@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.admin.directory.MaskedEmail;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryDetail;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquirySummary;
+import com.jaeychoi.omnime.domain.admin.inquiry.InquiryAnswerOrigin;
 import com.jaeychoi.omnime.domain.inquiry.InquiryStatus;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -100,17 +101,19 @@ final class JdbcAdminInquiryRepository implements AdminInquiryRepository {
      * 관리자가 답할 수 있고, 그러면 먼저 나간 답이 조용히 덮인다.
      */
     @Override
-    public boolean answerIfUnanswered(UUID inquiryId, String answer, UUID answeredBy, Instant answeredAt) {
+    public boolean answerIfUnanswered(
+            UUID inquiryId, String answer, UUID answeredBy, Instant answeredAt, InquiryAnswerOrigin origin) {
         int updated = jdbc.update(
                 """
                 UPDATE inquiries
-                   SET answer = ?, answered_by = ?, answered_at = ?, status = ?
+                   SET answer = ?, answered_by = ?, answered_at = ?, status = ?, answered_via = ?
                  WHERE id = ? AND answer IS NULL
                 """,
                 answer,
                 answeredBy,
                 Timestamp.from(answeredAt),
                 InquiryStatus.ANSWERED.name(),
+                origin.name(),
                 inquiryId);
         return updated == 1;
     }

@@ -234,6 +234,68 @@ class SupportOpsPersistenceTest {
                 .isEmpty();
     }
 
+    @Test
+    void claimsTriageOncePerWindowAndCompletesOnlyWhileTriaging() {
+        UUID owner = user("분류받을사람");
+        JdbcSupportCases cases = new JdbcSupportCases(named);
+        SupportCase opened = inquiryCase(inquiry(owner), owner, CaseState.TRIAGING);
+        cases.open(opened);
+
+        assertThat(cases.claimForTriage(5, NOW, NOW.minusSeconds(180)))
+                .extracting(SupportCase::id)
+                .contains(opened.id());
+        assertThat(cases.claimForTriage(5, NOW, NOW.minusSeconds(180)))
+                .extracting(SupportCase::id)
+                .doesNotContain(opened.id());
+        assertThat(cases.claimForTriage(5, NOW.plusSeconds(600), NOW.plusSeconds(420)))
+                .extracting(SupportCase::id)
+                .contains(opened.id());
+        assertThat(cases.triageAttempts(opened.id())).isEqualTo(2);
+
+        assertThat(cases.completeTriage(
+                        opened.id(),
+                        CaseState.AUTO_REPLIED,
+                        CaseTopic.HOW_TO,
+                        Optional.of("까닭"),
+                        Optional.of(new com.jaeychoi.omnime.domain.support.CaseProposal.SendReply()),
+                        Optional.of("보낸 답"),
+                        Optional.of("무시 말"),
+                        NOW))
+                .isTrue();
+        assertThat(cases.completeTriage(
+                        opened.id(),
+                        CaseState.AWAITING,
+                        CaseTopic.BUG,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        NOW))
+                .isFalse();
+        SupportCase after = cases.find(opened.id()).orElseThrow();
+        assertThat(after.state()).isEqualTo(CaseState.AUTO_REPLIED);
+        assertThat(after.replyOnConfirm()).contains("보낸 답");
+        assertThat(cases.autoRepliesSince(owner, NOW.minusSeconds(60))).isEqualTo(1);
+    }
+
+    @Test
+    void anAutomaticAnswerHasNoAdminButEveryOtherAnswerDoes() {
+        UUID owner = user("자동답받을사람");
+        UUID auto = inquiry(owner);
+        UUID consoleless = inquiry(owner);
+
+        jdbc.update(
+                "UPDATE inquiries SET answer = '답', answered_at = now(), status = 'ANSWERED', answered_via = 'AUTO' WHERE id = ?",
+                auto);
+        assertThat(jdbc.queryForObject("SELECT answered_by FROM inquiries WHERE id = ?", UUID.class, auto))
+                .isNull();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE inquiries SET answer = '답', answered_at = now(), status = 'ANSWERED', answered_via = 'OPS' WHERE id = ?",
+                        consoleless))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
     private UUID user(String nickname) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, nickname);
@@ -282,7 +344,7 @@ class SupportOpsPersistenceTest {
 
     private void answer(UUID inquiry, UUID admin) {
         jdbc.update(
-                "UPDATE inquiries SET answer = '답', answered_by = ?, answered_at = now(), status = 'ANSWERED' WHERE id = ?",
+                "UPDATE inquiries SET answer = '답', answered_by = ?, answered_at = now(), status = 'ANSWERED', answered_via = 'CONSOLE' WHERE id = ?",
                 admin,
                 inquiry);
     }

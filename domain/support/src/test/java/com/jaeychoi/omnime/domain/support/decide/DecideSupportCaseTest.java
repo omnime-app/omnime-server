@@ -257,6 +257,9 @@ class DecideSupportCaseTest {
         }
 
         @Override
+        public void answerAutomatically(SupportCase supportCase, String text) {}
+
+        @Override
         public void sendProgressNote(SupportCase supportCase, String text) {
             progressNotes.add(text);
         }

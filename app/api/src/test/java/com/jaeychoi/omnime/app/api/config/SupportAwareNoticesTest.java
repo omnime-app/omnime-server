@@ -126,6 +126,34 @@ class SupportAwareNoticesTest {
         }
 
         @Override
+        public List<SupportCase> claimForTriage(int limit, Instant at, Instant staleBefore) {
+            return List.of();
+        }
+
+        @Override
+        public int triageAttempts(UUID caseId) {
+            return 0;
+        }
+
+        @Override
+        public boolean completeTriage(
+                UUID caseId,
+                CaseState to,
+                com.jaeychoi.omnime.domain.support.CaseTopic topic,
+                Optional<String> opsReason,
+                Optional<com.jaeychoi.omnime.domain.support.CaseProposal> proposal,
+                Optional<String> replyOnConfirm,
+                Optional<String> replyOnDismiss,
+                Instant at) {
+            return false;
+        }
+
+        @Override
+        public int autoRepliesSince(UUID ownerId, Instant since) {
+            return 0;
+        }
+
+        @Override
         public List<SupportCase> claimUnposted(int limit, Instant at) {
             return List.of();
         }

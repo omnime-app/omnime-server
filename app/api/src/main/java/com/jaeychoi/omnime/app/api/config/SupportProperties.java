@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
@@ -7,6 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import com.jaeychoi.omnime.domain.support.SupportSettings;
 import com.jaeychoi.omnime.domain.support.reply.GuardSettings;
+import com.jaeychoi.omnime.domain.support.triage.TriageSettings;
 
 /**
  * 문의·신고 운영 설정({@code support}).
@@ -19,7 +21,25 @@ import com.jaeychoi.omnime.domain.support.reply.GuardSettings;
  */
 @ConfigurationProperties(prefix = "support")
 public record SupportProperties(
-        boolean enabled, int inquiryDailyLimit, boolean triageEnabled, boolean investigationEnabled, Guard guard) {
+        boolean enabled,
+        int inquiryDailyLimit,
+        boolean triageEnabled,
+        boolean investigationEnabled,
+        AutoReply autoReply,
+        Duration triageStaleAfter,
+        Guard guard) {
+
+    /**
+     * @param enabled 끄면 자동 답 없이 모든 건이 사람에게 간다
+     * @param minConfidence 자동 답에 필요한 확신(0~100)
+     * @param perUserPerDay 한 사람에게 하루에 보낼 수 있는 자동 답 수
+     */
+    public record AutoReply(boolean enabled, int minConfidence, int perUserPerDay) {}
+
+    TriageSettings toTriageSettings() {
+        return new TriageSettings(
+                autoReply.enabled(), autoReply.minConfidence(), autoReply.perUserPerDay(), triageStaleAfter);
+    }
 
     /**
      * @param promptCanary 지시문 끝에 붙이는 뜻 없는 글자(비밀값). 사용자 글에 나오면 지시문이 샌 것이다

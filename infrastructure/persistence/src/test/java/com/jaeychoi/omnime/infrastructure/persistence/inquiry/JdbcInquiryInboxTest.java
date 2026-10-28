@@ -188,7 +188,7 @@ class JdbcInquiryInboxTest {
 
     private void answer(UUID inquiryId) {
         jdbc.update(
-                "UPDATE inquiries SET answer = '업데이트해 주세요', answered_by = ?, answered_at = ?, status = 'ANSWERED'"
+                "UPDATE inquiries SET answer = '업데이트해 주세요', answered_by = ?, answered_at = ?, status = 'ANSWERED', answered_via = 'CONSOLE'"
                         + " WHERE id = ?",
                 adminId,
                 Timestamp.from(NOW.plusSeconds(5)),

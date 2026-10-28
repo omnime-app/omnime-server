@@ -67,7 +67,8 @@ class InMemoryAdminInquiryRepository implements AdminInquiryRepository {
     }
 
     @Override
-    public boolean answerIfUnanswered(UUID inquiryId, String answer, UUID answeredBy, Instant answeredAt) {
+    public boolean answerIfUnanswered(
+            UUID inquiryId, String answer, UUID answeredBy, Instant answeredAt, InquiryAnswerOrigin origin) {
         AdminInquiryDetail before = stored.get(inquiryId);
         if (before == null || before.answer() != null || answeredByAnotherAdminMidway) {
             return false;
@@ -84,7 +85,7 @@ class InMemoryAdminInquiryRepository implements AdminInquiryRepository {
                         before.createdAt(),
                         answer,
                         answeredAt,
-                        "operator@omnime.test",
+                        answeredBy == null ? null : "operator@omnime.test",
                         before.userId(),
                         before.userNickname()));
         return true;

@@ -81,6 +81,67 @@ public final class InMemorySupportCases implements SupportCases {
         return Optional.ofNullable(opsMessages.get(caseId));
     }
 
+    private final Map<UUID, Integer> attempts = new ConcurrentHashMap<>();
+
+    @Override
+    public synchronized List<SupportCase> claimForTriage(int limit, Instant at, Instant staleBefore) {
+        List<SupportCase> claimed = rows.values().stream()
+                .filter(row -> row.state() == CaseState.TRIAGING)
+                .limit(limit)
+                .toList();
+        claimed.forEach(row -> attempts.merge(row.id(), 1, Integer::sum));
+        return claimed;
+    }
+
+    @Override
+    public int triageAttempts(UUID caseId) {
+        return attempts.getOrDefault(caseId, 0);
+    }
+
+    @Override
+    public synchronized boolean completeTriage(
+            UUID caseId,
+            CaseState to,
+            CaseTopic topic,
+            Optional<String> opsReason,
+            Optional<CaseProposal> proposal,
+            Optional<String> replyOnConfirm,
+            Optional<String> replyOnDismiss,
+            Instant at) {
+        SupportCase row = rows.get(caseId);
+        if (row == null || row.state() != CaseState.TRIAGING) {
+            return false;
+        }
+        rows.put(
+                caseId,
+                new SupportCase(
+                        row.id(),
+                        row.kind(),
+                        row.inquiryId(),
+                        row.target(),
+                        row.ownerId(),
+                        to,
+                        row.version() + 1,
+                        topic,
+                        opsReason,
+                        proposal,
+                        replyOnConfirm,
+                        replyOnDismiss,
+                        row.progressNotes(),
+                        row.decidedBy(),
+                        row.decision(),
+                        row.decidedAt(),
+                        row.createdAt()));
+        return true;
+    }
+
+    @Override
+    public int autoRepliesSince(UUID ownerId, Instant since) {
+        return (int) rows.values().stream()
+                .filter(row -> row.ownerId().equals(ownerId) && row.state() == CaseState.AUTO_REPLIED)
+                .count();
+    }
+
     @Override
     public boolean closeForAnsweredInquiry(UUID inquiryId, Instant at) {
         return false;

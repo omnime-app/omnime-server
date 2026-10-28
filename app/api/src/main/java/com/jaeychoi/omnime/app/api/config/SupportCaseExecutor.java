@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
+import com.jaeychoi.omnime.domain.admin.inquiry.InquiryAnswerOrigin;
 import com.jaeychoi.omnime.domain.admin.report.ReportResolution;
 import com.jaeychoi.omnime.domain.admin.report.ResolveReport;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
@@ -47,7 +48,13 @@ final class SupportCaseExecutor implements CaseExecutor {
     @Override
     public void answerInquiry(SupportCase supportCase, Operator operator, String text) {
         UUID inquiryId = supportCase.inquiryId().orElseThrow(() -> new IllegalArgumentException("not an inquiry case"));
-        answerInquiry.answer(operator.adminId(), inquiryId, text, OPS_ORIGIN);
+        answerInquiry.answer(operator.adminId(), inquiryId, text, OPS_ORIGIN, InquiryAnswerOrigin.OPS);
+    }
+
+    @Override
+    public void answerAutomatically(SupportCase supportCase, String text) {
+        UUID inquiryId = supportCase.inquiryId().orElseThrow(() -> new IllegalArgumentException("not an inquiry case"));
+        answerInquiry.answerAutomatically(inquiryId, text);
     }
 
     @Override

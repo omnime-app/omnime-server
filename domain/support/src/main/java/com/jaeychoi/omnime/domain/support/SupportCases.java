@@ -57,4 +57,26 @@ public interface SupportCases {
     void recordOpsMessage(UUID caseId, String messageRef);
 
     Optional<String> opsMessage(UUID caseId);
+
+    /**
+     * 분류할 건을 집는다 — 분류 중이고, 아무도 집지 않았거나 {@code staleBefore}보다 먼저 집혀 멈춘 것. 집는 순간 집은 때와 횟수를 적는다.
+     */
+    List<SupportCase> claimForTriage(int limit, Instant at, Instant staleBefore);
+
+    /** 이 건을 지금까지 집은 횟수. */
+    int triageAttempts(UUID caseId);
+
+    /** 분류를 마친다. 분류 중일 때만 바뀐다 — 그 사이 콘솔에서 답했으면 아무것도 하지 않는다. */
+    boolean completeTriage(
+            UUID caseId,
+            CaseState to,
+            CaseTopic topic,
+            Optional<String> opsReason,
+            Optional<CaseProposal> proposal,
+            Optional<String> replyOnConfirm,
+            Optional<String> replyOnDismiss,
+            Instant at);
+
+    /** 이 사람에게 {@code since} 뒤로 자동 답한 수. */
+    int autoRepliesSince(UUID ownerId, Instant since);
 }

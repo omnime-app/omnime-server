@@ -57,6 +57,9 @@ class HandleOpsInteractionTest {
                         Optional<Integer> suspendDays) {}
 
                 @Override
+                public void answerAutomatically(SupportCase supportCase, String text) {}
+
+                @Override
                 public void sendProgressNote(SupportCase supportCase, String text) {}
             },
             new ReplyGuard(new GuardSettings("", Set.of(), Set.of()), userId -> Set.of()),
