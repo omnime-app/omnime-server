@@ -1,0 +1,10 @@
+# 운영 채널(지금은 Discord) — 문의·신고 건을 올리고 버튼을 받는다. 키에 채널 이름을 넣지 않는다: 채널을 바꿔도 비밀값 이름은
+# 그대로이고 바뀌는 것은 infrastructure:ops의 어댑터다. 값이 없으면 꺼진 구현이 올라가 기동은 막지 않는다.
+ops:
+  # 운영 봇 토큰. 메시지를 올리고 고친다.
+  bot-token: ${OPS_BOT_TOKEN:}
+  # 버튼 요청의 서명을 확인할 공개 키(16진수 64자). 없으면 모든 버튼 요청이 401이다.
+  public-key: ${OPS_BOT_PUBLIC_KEY:}
+  inquiry-channel-id: ${OPS_INQUIRY_CHANNEL_ID:}
+  report-channel-id: ${OPS_REPORT_CHANNEL_ID:}
+  api-base-url: https://discord.com/api/v10

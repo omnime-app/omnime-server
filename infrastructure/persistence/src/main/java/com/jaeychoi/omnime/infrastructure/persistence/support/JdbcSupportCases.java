@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -95,6 +96,41 @@ final class JdbcSupportCases implements SupportCases {
                 new MapSqlParameterSource("owner", ownerId).addValue("since", since.atOffset(ZoneOffset.UTC)),
                 Integer.class);
         return count == null ? 0 : count;
+    }
+
+    @Override
+    public List<SupportCase> claimUnposted(int limit, Instant at) {
+        return jdbc.query(
+                """
+                UPDATE support_cases SET ops_post_attempted_at = :at
+                 WHERE id IN (
+                       SELECT id FROM support_cases
+                        WHERE state = 'AWAITING' AND ops_post_attempted_at IS NULL
+                        ORDER BY created_at
+                        LIMIT :limit
+                        FOR UPDATE SKIP LOCKED)
+                RETURNING *
+                """,
+                new MapSqlParameterSource("at", at.atOffset(ZoneOffset.UTC)).addValue("limit", limit),
+                (rs, i) -> row(rs));
+    }
+
+    @Override
+    public void recordOpsMessage(UUID caseId, String messageRef) {
+        jdbc.update(
+                "UPDATE support_cases SET ops_message_ref = :ref WHERE id = :id AND ops_post_attempted_at IS NOT NULL",
+                new MapSqlParameterSource("id", caseId).addValue("ref", messageRef));
+    }
+
+    @Override
+    public Optional<String> opsMessage(UUID caseId) {
+        return jdbc
+                .queryForList(
+                        "SELECT ops_message_ref FROM support_cases WHERE id = :id AND ops_message_ref IS NOT NULL",
+                        new MapSqlParameterSource("id", caseId),
+                        String.class)
+                .stream()
+                .findFirst();
     }
 
     @Override

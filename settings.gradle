@@ -48,6 +48,7 @@ include(
         'infrastructure:markdown',
         'infrastructure:observability',
         'infrastructure:appstore',
+        'infrastructure:ops',
         'support:common',
         'support:test'
 )

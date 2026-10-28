@@ -574,6 +574,12 @@ import com.jaeychoi.omnime.domain.support.decide.CaseRecipients;
 import com.jaeychoi.omnime.domain.support.decide.DecideSupportCase;
 import com.jaeychoi.omnime.domain.support.decide.Operators;
 import com.jaeychoi.omnime.domain.support.intake.OpenSupportCase;
+import com.jaeychoi.omnime.domain.support.ops.CaseDetails;
+import com.jaeychoi.omnime.domain.support.ops.CaseViews;
+import com.jaeychoi.omnime.domain.support.ops.HandleOpsInteraction;
+import com.jaeychoi.omnime.domain.support.ops.OpsChannel;
+import com.jaeychoi.omnime.domain.support.ops.OpsInteractionGateway;
+import com.jaeychoi.omnime.domain.support.ops.PostSupportCase;
 import com.jaeychoi.omnime.domain.support.reply.KnownNames;
 import com.jaeychoi.omnime.domain.support.reply.ReplyGuard;
 import com.jaeychoi.omnime.domain.support.reply.ReplyTemplates;
@@ -1852,8 +1858,9 @@ public class DomainConfig {
 
     /** 문의·신고 접수에서 운영 건을 연다. 스위치({@code support.enabled})가 꺼져 있으면 아무것도 하지 않는다. */
     @Bean
-    OpenSupportCase openSupportCase(SupportCases supportCases, SupportProperties support) {
-        return new OpenSupportCase(supportCases, support.toSettings());
+    OpenSupportCase openSupportCase(
+            SupportCases supportCases, SupportProperties support, ReplyTemplates replyTemplates) {
+        return new OpenSupportCase(supportCases, support.toSettings(), replyTemplates);
     }
 
     @Bean
@@ -1888,7 +1895,37 @@ public class DomainConfig {
                 answerInquiry, resolveReport, caseRecipients, sendPushNotification, Clock.systemUTC());
     }
 
-    /** 운영 채널의 버튼 하나. 끝점은 운영 채널 어댑터와 함께 붙는다. */
+    @Bean
+    CaseViews caseViews(SupportProperties support) {
+        return new CaseViews(support.toSettings());
+    }
+
+    /** 사람을 기다리는 건을 운영 채널에 올리고, 버튼 뒤에 메시지를 고친다. */
+    @Bean
+    PostSupportCase postSupportCase(
+            SupportCases supportCases, CaseDetails caseDetails, CaseViews caseViews, OpsChannel opsChannel) {
+        return new PostSupportCase(supportCases, caseDetails, caseViews, opsChannel, Clock.systemUTC());
+    }
+
+    @Bean
+    HandleOpsInteraction handleOpsInteraction(
+            OpsInteractionGateway opsInteractionGateway,
+            SupportCases supportCases,
+            DecideSupportCase decideSupportCase,
+            PostSupportCase postSupportCase,
+            ReplyTemplates replyTemplates) {
+        return new HandleOpsInteraction(
+                opsInteractionGateway, supportCases, decideSupportCase, postSupportCase, replyTemplates);
+    }
+
+    /** 운영 채널의 버튼을 응답 뒤에 실행한다. 사람이 누르는 일이라 드물고, 하나하나 가벼운 스레드에서 돈다. */
+    @Bean
+    java.util.concurrent.Executor opsExecutor() {
+        return java.util.concurrent.Executors.newThreadPerTaskExecutor(
+                Thread.ofVirtual().name("ops-interaction-", 0).factory());
+    }
+
+    /** 운영 채널의 버튼 하나. */
     @Bean
     DecideSupportCase decideSupportCase(
             SupportCases supportCases,
