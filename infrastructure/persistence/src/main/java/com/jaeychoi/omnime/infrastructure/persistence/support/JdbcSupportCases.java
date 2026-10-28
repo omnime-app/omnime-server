@@ -98,6 +98,38 @@ final class JdbcSupportCases implements SupportCases {
     }
 
     @Override
+    public boolean closeForAnsweredInquiry(UUID inquiryId, Instant at) {
+        return jdbc.update(
+                        """
+                        UPDATE support_cases c
+                           SET state = 'CONFIRMED', decision = 'REPLY', decided_by = i.answered_by, decided_at = :at,
+                               version = c.version + 1, updated_at = :at
+                          FROM inquiries i
+                         WHERE c.inquiry_id = :inquiry AND i.id = c.inquiry_id AND i.answered_by IS NOT NULL
+                           AND c.state IN ('TRIAGING', 'AWAITING', 'INVESTIGATING')
+                        """,
+                        new MapSqlParameterSource("inquiry", inquiryId).addValue("at", at.atOffset(ZoneOffset.UTC)))
+                == 1;
+    }
+
+    @Override
+    public boolean closeForResolvedReport(UUID reportId, Instant at) {
+        return jdbc.update(
+                        """
+                        UPDATE support_cases c
+                           SET state = CASE WHEN r.resolution = 'NONE' THEN 'DISMISSED' ELSE 'CONFIRMED' END,
+                               decision = CASE WHEN r.resolution = 'NONE' THEN 'DISMISS' ELSE 'CONFIRM' END,
+                               decided_by = r.resolved_by, decided_at = :at, version = c.version + 1, updated_at = :at
+                          FROM reports r
+                         WHERE r.id = :report AND r.resolved_by IS NOT NULL
+                           AND c.kind = 'REPORT' AND c.target_type = r.target_type AND c.target_id = r.target_id
+                           AND c.state IN ('TRIAGING', 'AWAITING', 'INVESTIGATING')
+                        """,
+                        new MapSqlParameterSource("report", reportId).addValue("at", at.atOffset(ZoneOffset.UTC)))
+                == 1;
+    }
+
+    @Override
     public boolean transition(UUID id, CaseState from, int expectedVersion, CaseState to) {
         return jdbc.update(
                         """

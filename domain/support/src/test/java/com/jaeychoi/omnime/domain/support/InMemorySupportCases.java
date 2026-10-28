@@ -59,6 +59,16 @@ public final class InMemorySupportCases implements SupportCases {
     }
 
     @Override
+    public boolean closeForAnsweredInquiry(UUID inquiryId, Instant at) {
+        return false;
+    }
+
+    @Override
+    public boolean closeForResolvedReport(UUID reportId, Instant at) {
+        return false;
+    }
+
+    @Override
     public synchronized boolean transition(UUID id, CaseState from, int expectedVersion, CaseState to) {
         SupportCase row = rows.get(id);
         if (row == null || row.state() != from || row.version() != expectedVersion) {

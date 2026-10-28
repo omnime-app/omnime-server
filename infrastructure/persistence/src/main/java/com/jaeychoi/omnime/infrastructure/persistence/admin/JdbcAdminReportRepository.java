@@ -186,7 +186,8 @@ final class JdbcAdminReportRepository implements AdminReportRepository {
                         .addValue("at", at.atOffset(ZoneOffset.UTC))
                         .addValue("type", targetType)
                         .addValue("target", targetId),
-                (rs, i) -> new ClosedReport(rs.getObject("id", UUID.class), rs.getObject("reporter_id", UUID.class)));
+                (rs, i) -> new ClosedReport(
+                        rs.getObject("id", UUID.class), rs.getObject("reporter_id", UUID.class), resolution));
     }
 
     private Map<String, Long> reasonsOf(String type, UUID targetId) {

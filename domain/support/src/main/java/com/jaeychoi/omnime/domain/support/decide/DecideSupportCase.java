@@ -93,14 +93,13 @@ public class DecideSupportCase {
         if (!(proposal instanceof CaseProposal.Resolve resolve)) {
             return new Decision.NotApplicable("a report can only confirm a resolution");
         }
-        String message = templates.reporterOnConfirm(resolve.action());
         return run(
                 supportCase,
                 operator,
                 CaseDecision.CONFIRM,
                 CaseState.CONFIRMED,
-                Optional.of(message),
-                () -> executor.resolveReport(supportCase, operator, resolve.action(), resolve.suspendDays(), message));
+                Optional.empty(),
+                () -> executor.resolveReport(supportCase, operator, resolve.action(), resolve.suspendDays()));
     }
 
     private Decision dismiss(SupportCase supportCase, Operator operator) {
@@ -114,14 +113,13 @@ public class DecideSupportCase {
                     Optional.of(text),
                     () -> executor.answerInquiry(supportCase, operator, text));
         }
-        String message = templates.reporterOnDismiss();
         return run(
                 supportCase,
                 operator,
                 CaseDecision.DISMISS,
                 CaseState.DISMISSED,
-                Optional.of(message),
-                () -> executor.resolveReport(supportCase, operator, ReportAction.NONE, Optional.empty(), message));
+                Optional.empty(),
+                () -> executor.resolveReport(supportCase, operator, ReportAction.NONE, Optional.empty()));
     }
 
     private Decision reply(SupportCase supportCase, Operator operator, OpsInteraction interaction) {

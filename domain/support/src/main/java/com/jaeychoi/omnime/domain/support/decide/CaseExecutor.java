@@ -14,13 +14,11 @@ public interface CaseExecutor {
     /** 문의에 마지막 답을 적고 문의한 사람에게 알린다. */
     void answerInquiry(SupportCase supportCase, Operator operator, String text);
 
-    /** 신고를 처리하고 같은 대상의 기다리던 신고를 모두 닫은 뒤, 신고한 사람마다 {@code reporterMessage}를 보낸다. */
-    void resolveReport(
-            SupportCase supportCase,
-            Operator operator,
-            ReportAction action,
-            Optional<Integer> suspendDays,
-            String reporterMessage);
+    /**
+     * 신고를 처리하고 같은 대상의 기다리던 신고를 모두 닫는다. 신고한 사람에게 남길 말은 처리 쪽이 조치에 맞는 정해진 말로 남긴다 — 콘솔에서
+     * 처리해도 같은 말이 남는다.
+     */
+    void resolveReport(SupportCase supportCase, Operator operator, ReportAction action, Optional<Integer> suspendDays);
 
     /** 마지막 답 전의 중간 안내를 보낸다 — 문의는 문의한 사람에게, 신고는 신고한 사람마다. */
     void sendProgressNote(SupportCase supportCase, String text);

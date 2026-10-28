@@ -21,6 +21,15 @@ public interface SupportCases {
     /** 이 사람이 {@code since} 뒤로 연 문의 건 수. 하루 상한을 셀 때 쓴다. */
     int inquiriesOpenedSince(UUID ownerId, Instant since);
 
+    /**
+     * 콘솔에서 이 문의에 답했으면 열린 건을 닫는다 — 같은 트랜잭션에서 문의 행에 적힌 답한 관리자로. 운영 채널의 버튼으로 답하는 중(실행 중)인
+     * 건은 건드리지 않는다. 그쪽은 버튼이 닫는다.
+     */
+    boolean closeForAnsweredInquiry(UUID inquiryId, Instant at);
+
+    /** 콘솔에서 이 신고(와 같은 대상의 신고)를 처리했으면 열린 건을 닫는다. 실행 중인 건은 건드리지 않는다. */
+    boolean closeForResolvedReport(UUID reportId, Instant at);
+
     /** {@code from}·{@code expectedVersion}일 때만 {@code to}로 바꾸고 버전을 하나 올린다. */
     boolean transition(UUID id, CaseState from, int expectedVersion, CaseState to);
 

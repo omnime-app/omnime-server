@@ -7,3 +7,26 @@ support:
   # 한 사람이 하루에 에이전트에게 맡길 수 있는 문의 수. 넘는 문의도 건은 열되 에이전트를 부르지 않고 바로 사람에게 간다 —
   # 같은 사람이 문의를 쏟아 AI 비용을 쓰게 하지 않는다.
   inquiry-daily-limit: 10
+  # 사용자에게 가는 글이 지나는 나가는 문 검사(ReplyGuard). 걸리면 그 글은 보내지 않고 정해진 기본 말로 갈음한다.
+  guard:
+    # 지시문 끝에 붙여 두는 뜻 없는 글자. 사용자 글에 나오면 지시문이 샌 것이다. 저장소에 적으면 카나리아가 아니므로 비밀값으로만 넣는다.
+    prompt-canary: ${SUPPORT_PROMPT_CANARY:}
+    # 사용자에게 우리가 무슨 모델·업체를 쓰는지 말하지 않는다(서버 정보). 낱말 경계로 대소문자 없이 본다.
+    vendor-words:
+      - OpenRouter
+      - OpenAI
+      - ChatGPT
+      - GPT
+      - Anthropic
+      - Claude
+      - Gemini
+      - Google AI
+      - Mistral
+      - Llama
+      - Cohere
+      - Perplexity
+      - Jev
+    # 사용자 글에 실어도 되는 주소. 그 밖의 주소는 서버 정보로 보고 막는다.
+    allowed-hosts:
+      - omnime.p-e.kr
+      - apps.apple.com
