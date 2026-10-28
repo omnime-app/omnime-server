@@ -1888,7 +1888,7 @@ public class DomainConfig {
 
     @Bean
     SupportIntakes supportIntakes(OpenSupportCase openSupportCase) {
-        return new SupportIntakes(openSupportCase);
+        return new SupportIntakes(openSupportCase, Clock.systemUTC());
     }
 
     @Bean

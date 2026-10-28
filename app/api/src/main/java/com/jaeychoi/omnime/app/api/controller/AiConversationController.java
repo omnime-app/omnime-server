@@ -240,10 +240,12 @@ public class AiConversationController implements AiConversationApiSpec {
                 List<AiActionResponse> actions,
                 List<AiConversationClosedActionResponse> closedActions) {
             InterpretationJob request = turn.request();
-            AiConversationAnalysisResponse analysis = request.purpose() == InterpretationPurpose.ANALYZE
-                    ? AiConversationAnalysisResponse.of(
-                            request.targetScheduleId(), analyzed.get(request.targetScheduleId()))
-                    : null;
+            // 일정 없이 시작한 분석 턴도 있다(대상 칸이 비어 있다). Map.of는 null 키를 물으면 던진다.
+            AiConversationAnalysisResponse analysis =
+                    request.purpose() == InterpretationPurpose.ANALYZE && request.targetScheduleId() != null
+                            ? AiConversationAnalysisResponse.of(
+                                    request.targetScheduleId(), analyzed.get(request.targetScheduleId()))
+                            : null;
             return new AiConversationTurnResponse(
                     request.id(),
                     request.status(),
