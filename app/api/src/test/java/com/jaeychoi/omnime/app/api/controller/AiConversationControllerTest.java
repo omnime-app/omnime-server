@@ -351,6 +351,17 @@ class AiConversationControllerTest {
                 .andExpect(jsonPath("$.content[0].analysis.startAt").value(nullValue()));
     }
 
+    /** 대상 일정 칸이 빈 분석 턴도 대화 목록을 깨지 않는다 — 비어 있으면 분석 칸을 싣지 않는다(2026-10-29 운영 NPE). */
+    @Test
+    void servesAnAnalysisTurnWithoutATargetSchedule() throws Exception {
+        jobs.save(InterpretationJob.analysis(OWNER, null, "메모", NOW));
+
+        as(OWNER)
+                .perform(get("/v1/ai-conversation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].analysis").value(nullValue()));
+    }
+
     /**
      * 달력에 물은 턴은 답을 싣는다 — 찾은 조건과 맞은 수, 줄은 <b>지금</b> 값으로 부른 사람이 보는 모습이다. 지운 일정의 줄은 빠지되
      * 남은 줄의 번호는 그대로다. 보기만 물은 턴은 제안 없이 DONE이다.
