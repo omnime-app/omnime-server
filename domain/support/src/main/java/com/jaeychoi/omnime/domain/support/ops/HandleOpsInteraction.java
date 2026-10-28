@@ -33,6 +33,7 @@ public class HandleOpsInteraction {
     private final DecideSupportCase decide;
     private final PostSupportCase post;
     private final ReplyTemplates templates;
+    private final com.jaeychoi.omnime.domain.support.investigate.InvestigateAlert investigateAlert;
 
     /** 바로 돌려줄 응답과, 뒤에서 할 일이 있는가. */
     public record Response(String body, boolean completeLater) {}
@@ -42,6 +43,7 @@ public class HandleOpsInteraction {
             case OpsInbound.Ping ping -> new Response(gateway.pong(), false);
             case OpsInbound.Unknown unknown -> new Response(gateway.notice("이 요청은 다루지 않아요."), false);
             case OpsInbound.Pressed pressed -> pressed(pressed);
+            case OpsInbound.AlertPressed alert -> new Response(gateway.deferred(), true);
         };
     }
 
@@ -85,7 +87,16 @@ public class HandleOpsInteraction {
                 .orElseGet(() -> templates.dismiss(supportCase.topic())));
     }
 
-    public void complete(OpsInbound.Pressed pressed) {
+    /** "처리 중"을 돌려준 요청을 뒤에서 마친다. */
+    public void complete(OpsInbound inbound) {
+        switch (inbound) {
+            case OpsInbound.Pressed pressed -> complete(pressed);
+            case OpsInbound.AlertPressed alert -> gateway.reply(alert.replyRef(), investigateAlert.investigate(alert));
+            default -> {}
+        }
+    }
+
+    private void complete(OpsInbound.Pressed pressed) {
         Decision decision = decide.decide(new OpsInteraction(
                 pressed.button().caseId(),
                 pressed.decision(),

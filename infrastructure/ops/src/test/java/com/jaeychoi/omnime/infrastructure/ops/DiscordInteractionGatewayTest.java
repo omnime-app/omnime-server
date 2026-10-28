@@ -57,6 +57,19 @@ class DiscordInteractionGatewayTest {
     }
 
     @Test
+    void readsAnAlertsInvestigateButtonWithTheMessageItSitsOn() {
+        OpsInbound inbound = parse(
+                """
+                {"type":3,"application_id":"app","token":"tok","channel_id":"55","message":{"id":"66"},
+                 "member":{"user":{"id":"42"}},"data":{"custom_id":"a:0123456789ab:1761641640:a1b2c3d4"}}""");
+
+        assertThat(inbound).isInstanceOf(OpsInbound.AlertPressed.class);
+        OpsInbound.AlertPressed alert = (OpsInbound.AlertPressed) inbound;
+        assertThat(alert.messageRef()).isEqualTo("55:66");
+        assertThat(alert.alert().requestId()).contains("a1b2c3d4");
+    }
+
+    @Test
     void ignoresButtonsItDidNotMakeAndUnknownKinds() {
         assertThat(parse("{\"type\":3,\"member\":{\"user\":{\"id\":\"42\"}},\"data\":{\"custom_id\":\"other\"}}"))
                 .isInstanceOf(OpsInbound.Unknown.class);

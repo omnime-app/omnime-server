@@ -170,6 +170,33 @@ class ErrorAlertAppenderTest {
                 .contains("ERROR · " + WORKER_LOGGER);
     }
 
+    /** 운영 봇 설정이 있으면 [조사] 버튼을 단다. 글자 모양은 운영 쪽 해석(ButtonIds.alert)과 같다. */
+    @Test
+    void addsAnInvestigateButtonWhenSentThroughTheOpsBot() {
+        RecordingWebhookSender channel = new RecordingWebhookSender();
+        ErrorAlertAppender appender = appender(channel, null, configured -> {
+            configured.setChannelId("123");
+            configured.setBotToken("token");
+        });
+
+        appender.doAppend(
+                event(Level.ERROR, WORKER_LOGGER, "worker loop failed", Map.of("requestId", "a1b2c3d4"), null));
+
+        assertThat(channel.bodies().getFirst())
+                .containsPattern("\"custom_id\":\"a:[0-9a-f]{12}:\\d+:a1b2c3d4\"")
+                .contains("\"label\":\"조사\"");
+    }
+
+    @Test
+    void sendsNoButtonThroughAWebhook() {
+        RecordingWebhookSender channel = new RecordingWebhookSender();
+        ErrorAlertAppender appender = appender(channel, WEBHOOK_URL);
+
+        appender.doAppend(errorEvent("worker loop failed"));
+
+        assertThat(channel.bodies().getFirst()).doesNotContain("custom_id");
+    }
+
     /** MDC는 누구나 아무 키나 넣는 자리다. 통째로 옮기면 언젠가 사용자 입력이 바깥 채널로 새어 나간다. */
     @Test
     void leavesMdcEntriesItWasNotToldToCarryBehind() {

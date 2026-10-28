@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.support.SupportCases;
 import com.jaeychoi.omnime.domain.support.decide.CaseRecipients;
+import com.jaeychoi.omnime.domain.support.investigate.AlertInvestigator;
 import com.jaeychoi.omnime.domain.support.investigate.CaseInvestigator;
 import com.jaeychoi.omnime.domain.support.investigate.LogArchive;
 import com.jaeychoi.omnime.domain.support.ops.CaseDetails;
@@ -31,7 +32,7 @@ public final class SupportTriageAgents {
     private SupportTriageAgents() {}
 
     /** 운영 관문에서 나온 둘(분류·조사). 두 에이전트는 관문 하나를 함께 쓰고, 각자 정의의 도구 목록만 닿는다. */
-    public record Runtime(CaseTriager triager, CaseInvestigator investigator) {}
+    public record Runtime(CaseTriager triager, CaseInvestigator investigator, AlertInvestigator alertInvestigator) {}
 
     /** 운영 관문에 드는 도구 전부. 정의의 도구 목록은 이 안에 있어야 하고, 시험이 그것을 고정한다. */
     public static List<AgentTool> tools(
@@ -45,7 +46,8 @@ public final class SupportTriageAgents {
             UserModerationCounts counts,
             LogArchive logs,
             InterpretationJobRepository jobs,
-            IntegrationConnectionRepository connections) {
+            IntegrationConnectionRepository connections,
+            AlertScopes alertScopes) {
         return List.of(
                 new GetUsageTool(quota, timezones),
                 new SubmitInquiryTriageTool(inbox),
@@ -55,7 +57,8 @@ public final class SupportTriageAgents {
                 new ReadScopedLogsTool(cases, logs, evidence),
                 new GetRequestHistoryTool(cases, jobs, evidence),
                 new GetConnectionStatusTool(cases, connections, evidence),
-                new SubmitInvestigationTool(inbox, evidence));
+                new SubmitInvestigationTool(inbox, evidence),
+                new ReadAlertLogsTool(alertScopes, logs, evidence));
     }
 
     public static Runtime runtime(
@@ -76,9 +79,22 @@ public final class SupportTriageAgents {
             String canary) {
         TriageInbox inbox = new TriageInbox();
         EvidenceLedger evidence = new EvidenceLedger();
+        AlertScopes alertScopes = new AlertScopes();
         SupportPrompts prompts = new SupportPrompts(canary, Clock.systemUTC());
         ToolGate gate = new ToolGate(
-                tools(inbox, evidence, quota, timezones, cases, recipients, reports, counts, logs, jobs, connections),
+                tools(
+                        inbox,
+                        evidence,
+                        quota,
+                        timezones,
+                        cases,
+                        recipients,
+                        reports,
+                        counts,
+                        logs,
+                        jobs,
+                        connections,
+                        alertScopes),
                 refs,
                 (principal, kind, entityId) -> false,
                 new LoggedToolCalls(),
@@ -90,7 +106,8 @@ public final class SupportTriageAgents {
                 (context, label) -> {});
         return new Runtime(
                 new AgentCaseTriager(runner, inbox, details),
-                new AgentCaseInvestigator(runner, inbox, evidence, details));
+                new AgentCaseInvestigator(runner, inbox, evidence, details),
+                new AgentAlertInvestigator(runner, inbox, evidence, alertScopes));
     }
 
     /** 시험용 — 모델을 갈아 끼워 같은 관문을 세운다. */

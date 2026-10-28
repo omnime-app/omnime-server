@@ -28,6 +28,10 @@ final class SupportUsageRecording implements AgentModel {
     @Override
     public AgentModelReply next(AgentModelRequest request) {
         AgentModelReply reply = delegate.next(request);
+        if (request.principal().userId().equals(AgentAlertInvestigator.OPS)) {
+            // 에러 알림 조사는 사람 몫이 아니다. 장부는 사용자 표를 가리키므로 적지 않는다.
+            return reply;
+        }
         AgentUsage usage = reply.usage();
         String promptKey = request.agentKey().equals(SupportAgents.REPORT.key())
                 ? SupportAgents.REPORT.promptKey()

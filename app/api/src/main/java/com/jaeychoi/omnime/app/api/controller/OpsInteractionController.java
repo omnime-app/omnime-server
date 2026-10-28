@@ -41,8 +41,8 @@ public class OpsInteractionController implements OpsInteractionApiSpec {
             return ResponseEntity.status(401).build();
         }
         HandleOpsInteraction.Response response = handle.respond(inbound);
-        if (response.completeLater() && inbound instanceof OpsInbound.Pressed pressed) {
-            opsExecutor.execute(() -> handle.complete(pressed));
+        if (response.completeLater()) {
+            opsExecutor.execute(() -> handle.complete(inbound));
         }
         return ResponseEntity.ok(response.body());
     }

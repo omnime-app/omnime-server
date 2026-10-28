@@ -65,11 +65,19 @@ class AgentCaseInvestigatorTest {
                 Optional.empty(),
                 Optional.empty(),
                 NOW));
-        LogArchive logs = (userId, from, to, max) -> {
-            askedFor.add(userId);
-            windows.add(new Instant[] {from, to});
-            return List.of(new LogArchive.LogLine(
-                    NOW.minusSeconds(3600), "ERROR", "r1", "calendar token refresh failed: invalid_grant"));
+        LogArchive logs = new LogArchive() {
+            @Override
+            public List<LogArchive.LogLine> read(UUID userId, Instant from, Instant to, int max) {
+                askedFor.add(userId);
+                windows.add(new Instant[] {from, to});
+                return List.of(new LogArchive.LogLine(
+                        NOW.minusSeconds(3600), "ERROR", "r1", "calendar token refresh failed: invalid_grant"));
+            }
+
+            @Override
+            public List<LogArchive.LogLine> readAround(Optional<String> requestId, Instant from, Instant to, int max) {
+                throw new AssertionError("a case investigation never reads around an alert");
+            }
         };
         TriageInbox inbox = new TriageInbox();
         EvidenceLedger ledger = new EvidenceLedger();

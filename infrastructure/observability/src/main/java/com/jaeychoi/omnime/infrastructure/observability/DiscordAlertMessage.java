@@ -53,6 +53,14 @@ record DiscordAlertMessage(
     private static final String FENCE = "```";
 
     String render(ILoggingEvent event, int suppressed) throws JsonProcessingException {
+        return render(event, suppressed, java.util.Optional.empty());
+    }
+
+    /**
+     * @param investigateButton 운영 봇으로 보낼 때 다는 [조사] 버튼의 글자. 웹훅은 누를 수 있는 버튼을 달 수 없어 비어 있다
+     */
+    String render(ILoggingEvent event, int suppressed, java.util.Optional<String> investigateButton)
+            throws JsonProcessingException {
         Map<String, String> context = event.getMDCPropertyMap();
         String logger = event.getLoggerName();
 
@@ -74,6 +82,17 @@ record DiscordAlertMessage(
         if (suppressed > 0) {
             addField(fields, "지난 알림 뒤 눌린 수", String.valueOf(suppressed));
         }
+        investigateButton.ifPresent(id -> {
+            ObjectNode button = json.createObjectNode();
+            button.put("type", 2);
+            button.put("style", 2);
+            button.put("label", "조사");
+            button.put("custom_id", id);
+            ObjectNode row = json.createObjectNode();
+            row.put("type", 1);
+            row.putArray("components").add(button);
+            payload.putArray("components").add(row);
+        });
         return json.writeValueAsString(payload);
     }
 

@@ -23,6 +23,8 @@ alert:
   # webhook-url이 비어 있으면 이 값과 무관하게 통째로 꺼진다. 값이 없는 것이 기본이다.
   enabled: ${ALERT_ENABLED:true}
   webhook-url: ${ALERT_WEBHOOK_URL:}
+  # 서버 에러 방의 id. 운영 봇 토큰(ops.bot-token)과 함께 있으면 웹훅 대신 봇으로 보내고 [조사] 버튼을 단다. 없으면 웹훅으로 버튼 없이.
+  channel-id: ${ALERT_CHANNEL_ID:}
   # 같은 에러를 다시 알리기까지 기다리는 시간. 워커 루프가 백오프하며 실패를 반복하는 동안에도
   # 채널이 읽을 수 있게 남는 값이다. logback appender가 직접 읽으므로 Spring의 5m 표기가 아니라
   # 초로 적는다.

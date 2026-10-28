@@ -48,5 +48,13 @@ public final class SupportAgents {
             new AgentLimits(6, 3, 8, 6000, Duration.ofSeconds(45)),
             false);
 
+    /** 서버 에러 알림 조사: 그 무렵의 서버 기록만. 사용자가 없고 사용자에게 갈 글도 없다. */
+    public static final AgentDefinition ALERT = new AgentDefinition(
+            "support_alert",
+            "support-alert",
+            Set.of(ReadAlertLogsTool.NAME, SubmitInvestigationTool.NAME),
+            new AgentLimits(4, 2, 4, 6000, Duration.ofSeconds(45)),
+            false);
+
     private SupportAgents() {}
 }

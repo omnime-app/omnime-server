@@ -15,6 +15,34 @@ public final class ButtonIds {
 
     public record Pressed(UUID caseId, CaseDecision decision, int version, boolean modal) {}
 
+    /**
+     * 서버 에러 알림의 [조사]. {@code a:<지문 12자>:<초>:<요청 id 또는 ->}. 만드는 쪽은 에러 알림(logback appender)이라 이 클래스를 모른다
+     * — 모양은 시험이 같은 글자로 고정한다.
+     */
+    public record AlertButton(String fingerprint, java.time.Instant at, Optional<String> requestId) {}
+
+    public static String alert(String fingerprint, long epochSecond, Optional<String> requestId) {
+        return "a:" + fingerprint + ":" + epochSecond + ":" + requestId.orElse("-");
+    }
+
+    public static Optional<AlertButton> parseAlert(String id) {
+        if (id == null || !id.startsWith("a:")) {
+            return Optional.empty();
+        }
+        String[] parts = id.split(":", 4);
+        if (parts.length != 4 || !parts[1].matches("[0-9a-f]{12}") || !parts[3].matches("[A-Za-z0-9_-]{1,40}")) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new AlertButton(
+                    parts[1],
+                    java.time.Instant.ofEpochSecond(Long.parseLong(parts[2])),
+                    parts[3].equals("-") ? Optional.empty() : Optional.of(parts[3])));
+        } catch (NumberFormatException malformed) {
+            return Optional.empty();
+        }
+    }
+
     public static String button(UUID caseId, CaseDecision decision, int version) {
         return "b:" + caseId + ":" + decision.name() + ":" + version;
     }

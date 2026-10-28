@@ -27,6 +27,14 @@ public sealed interface OpsInbound {
         }
     }
 
+    /**
+     * 서버 에러 알림의 [조사]를 눌렀다.
+     *
+     * @param messageRef 그 알림 메시지의 자리 — 조사 결과를 그 아래 스레드에 단다
+     */
+    record AlertPressed(ButtonIds.AlertButton alert, String channelUserRef, String replyRef, String messageRef)
+            implements OpsInbound {}
+
     /** 이 서버가 다루지 않는 요청이다. */
     record Unknown() implements OpsInbound {}
 }
