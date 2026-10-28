@@ -73,6 +73,9 @@
     "description" : "모임 가입 신청 — 받기·거절·취소",
     "name" : "Team join requests"
   }, {
+    "description" : "운영 채널의 버튼·창 수신",
+    "name" : "Ops"
+  }, {
     "description" : "서버가 외부 캘린더에서 한 방향으로 가져오는 계정 (네이버 예약)",
     "name" : "CalendarImport"
   }, {
@@ -6973,6 +6976,46 @@
         "security" : [ ],
         "summary" : "공지사항 상세 조회",
         "tags" : [ "Notice" ]
+      }
+    },
+    "/v1/ops/interactions" : {
+      "post" : {
+        "description" : "운영 채널(지금은 Discord)이 직접 부르는 주소다. 앱은 부르지 않는다. 로그인 토큰이 없으므로 신원은 서명(Ed25519, 시각 + 본문 원문)으로만 서고, 누른 사람은 운영자 짝으로만 믿는다. 몇 초 안에 응답해야 하므로 바로 \"처리 중\"이나 창을 돌려주고, 실행 결과는 누른 사람에게만 보이는 한 줄로 뒤이어 간다.",
+        "operationId" : "interact",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "받았다. 채널이 기대하는 응답 본문이 실린다"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "서명이 서지 않았다. 사유는 알려 주지 않는다"
+          }
+        },
+        "summary" : "운영 채널 상호작용 수신",
+        "tags" : [ "Ops" ]
       }
     },
     "/v1/policies/{type}" : {

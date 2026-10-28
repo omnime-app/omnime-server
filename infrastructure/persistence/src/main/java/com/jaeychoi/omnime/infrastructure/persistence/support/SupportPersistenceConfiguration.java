@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import com.jaeychoi.omnime.domain.support.SupportCases;
 import com.jaeychoi.omnime.domain.support.decide.CaseRecipients;
 import com.jaeychoi.omnime.domain.support.decide.Operators;
+import com.jaeychoi.omnime.domain.support.ops.CaseDetails;
 import com.jaeychoi.omnime.domain.support.reply.KnownNames;
 import com.jaeychoi.omnime.domain.support.reply.ReporterMessages;
 
@@ -32,6 +33,11 @@ class SupportPersistenceConfiguration {
     @Bean
     CaseRecipients caseRecipients(NamedParameterJdbcTemplate jdbc) {
         return new JdbcCaseRecipients(jdbc);
+    }
+
+    @Bean
+    CaseDetails caseDetails(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcCaseDetails(jdbc);
     }
 
     @Bean

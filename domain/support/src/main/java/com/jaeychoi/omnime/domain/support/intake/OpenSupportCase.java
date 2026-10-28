@@ -9,6 +9,7 @@ import com.jaeychoi.omnime.domain.support.CaseTopic;
 import com.jaeychoi.omnime.domain.support.SupportCase;
 import com.jaeychoi.omnime.domain.support.SupportCases;
 import com.jaeychoi.omnime.domain.support.SupportSettings;
+import com.jaeychoi.omnime.domain.support.reply.ReplyTemplates;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ import lombok.RequiredArgsConstructor;
  *   <li>스위치가 꺼져 있으면 아무것도 하지 않는다. 접수 자체는 그대로 된다
  *   <li>문의: 하루 상한을 넘었으면 에이전트를 부르지 않고 바로 사람에게(기다림). 사용자가 고른 종류로 첫 분류를 정해 둔다
  *   <li>신고: 같은 대상의 열린 건이 있으면 새 건을 만들지 않는다 — 운영자는 대상 하나에 버튼 하나를 본다
+ *   <li>분류 에이전트가 꺼져 있으면 바로 사람에게(기다림) — 문의에는 종류별 [무시] 말을 달아 둔다
  * </ul>
  */
 @RequiredArgsConstructor
@@ -29,6 +31,7 @@ public class OpenSupportCase {
 
     private final SupportCases cases;
     private final SupportSettings settings;
+    private final ReplyTemplates templates;
 
     /** @return 새로 연 건. 껐거나 이미 있으면 비어 있다 */
     public Optional<SupportCase> forInquiry(NewInquiry inquiry) {
@@ -37,7 +40,9 @@ public class OpenSupportCase {
         }
         int today = cases.inquiriesOpenedSince(
                 inquiry.userId(), inquiry.receivedAt().minus(DAY));
-        CaseState first = today >= settings.inquiryDailyLimit() ? CaseState.AWAITING : CaseState.TRIAGING;
+        boolean toPerson = !settings.triageEnabled() || today >= settings.inquiryDailyLimit();
+        CaseState first = toPerson ? CaseState.AWAITING : CaseState.TRIAGING;
+        CaseTopic topic = topicOf(inquiry.category());
         SupportCase opened = new SupportCase(
                 UuidV7.generate(inquiry.receivedAt()),
                 CaseKind.INQUIRY,
@@ -46,11 +51,11 @@ public class OpenSupportCase {
                 inquiry.userId(),
                 first,
                 0,
-                topicOf(inquiry.category()),
+                topic,
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                Optional.empty(),
+                toPerson ? Optional.of(templates.dismiss(topic)) : Optional.empty(),
                 0,
                 Optional.empty(),
                 Optional.empty(),
@@ -74,7 +79,7 @@ public class OpenSupportCase {
                 Optional.empty(),
                 Optional.of(target),
                 report.reporterId(),
-                CaseState.TRIAGING,
+                settings.triageEnabled() ? CaseState.TRIAGING : CaseState.AWAITING,
                 0,
                 CaseTopic.REPORT,
                 Optional.empty(),

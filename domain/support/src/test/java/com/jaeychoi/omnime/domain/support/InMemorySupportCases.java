@@ -58,6 +58,29 @@ public final class InMemorySupportCases implements SupportCases {
                 .count();
     }
 
+    private final Map<UUID, String> opsMessages = new ConcurrentHashMap<>();
+    private final java.util.Set<UUID> attempted = ConcurrentHashMap.newKeySet();
+
+    @Override
+    public synchronized List<SupportCase> claimUnposted(int limit, Instant at) {
+        List<SupportCase> claimed = rows.values().stream()
+                .filter(row -> row.state() == CaseState.AWAITING && !attempted.contains(row.id()))
+                .limit(limit)
+                .toList();
+        claimed.forEach(row -> attempted.add(row.id()));
+        return claimed;
+    }
+
+    @Override
+    public void recordOpsMessage(UUID caseId, String messageRef) {
+        opsMessages.put(caseId, messageRef);
+    }
+
+    @Override
+    public Optional<String> opsMessage(UUID caseId) {
+        return Optional.ofNullable(opsMessages.get(caseId));
+    }
+
     @Override
     public boolean closeForAnsweredInquiry(UUID inquiryId, Instant at) {
         return false;

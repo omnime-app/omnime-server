@@ -126,6 +126,19 @@ class SupportAwareNoticesTest {
         }
 
         @Override
+        public List<SupportCase> claimUnposted(int limit, Instant at) {
+            return List.of();
+        }
+
+        @Override
+        public void recordOpsMessage(UUID caseId, String messageRef) {}
+
+        @Override
+        public Optional<String> opsMessage(UUID caseId) {
+            return Optional.empty();
+        }
+
+        @Override
         public boolean recordProgressNote(UUID caseId, String body, UUID operatorId, Instant at, int max) {
             return false;
         }

@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.support.CaseState;
 import com.jaeychoi.omnime.domain.support.CaseTopic;
 import com.jaeychoi.omnime.domain.support.InMemorySupportCases;
 import com.jaeychoi.omnime.domain.support.SupportSettings;
+import com.jaeychoi.omnime.domain.support.reply.ReplyTemplates;
 
 /** 접수에서 건을 연다 — 스위치, 하루 상한, 같은 대상 신고 묶기, 사용자가 고른 종류. */
 class OpenSupportCaseTest {
@@ -20,11 +21,13 @@ class OpenSupportCaseTest {
     private static final UUID USER = UUID.randomUUID();
 
     private final InMemorySupportCases cases = new InMemorySupportCases();
-    private final OpenSupportCase open = new OpenSupportCase(cases, new SupportSettings(true, 2));
+    private final OpenSupportCase open =
+            new OpenSupportCase(cases, new SupportSettings(true, 2, true, false), new ReplyTemplates());
 
     @Test
     void doesNothingWhileSwitchedOff() {
-        OpenSupportCase off = new OpenSupportCase(cases, new SupportSettings(false, 2));
+        OpenSupportCase off =
+                new OpenSupportCase(cases, new SupportSettings(false, 2, true, false), new ReplyTemplates());
 
         assertThat(off.forInquiry(inquiry(NOW, "BUG"))).isEmpty();
         assertThat(off.forReport(report("TEAM", UUID.randomUUID()))).isEmpty();
@@ -65,6 +68,21 @@ class OpenSupportCaseTest {
         assertThat(open.forReport(report("TEAM", team))).isEmpty();
         assertThat(open.forReport(report("TEAM", UUID.randomUUID()))).isPresent();
         assertThat(cases.all()).hasSize(2);
+    }
+
+    @Test
+    void withoutTriageEveryCaseGoesStraightToAPersonWithTheTemplatedDismissal() {
+        OpenSupportCase noTriage =
+                new OpenSupportCase(cases, new SupportSettings(true, 2, false, false), new ReplyTemplates());
+
+        assertThat(noTriage.forInquiry(inquiry(NOW, "BUG")).orElseThrow())
+                .satisfies(opened -> assertThat(opened.state()).isEqualTo(CaseState.AWAITING))
+                .satisfies(opened ->
+                        assertThat(opened.replyOnDismiss()).contains(new ReplyTemplates().dismiss(CaseTopic.BUG)));
+        assertThat(noTriage.forReport(report("TEAM", UUID.randomUUID()))
+                        .orElseThrow()
+                        .state())
+                .isEqualTo(CaseState.AWAITING);
     }
 
     private static NewInquiry inquiry(Instant at, String category) {

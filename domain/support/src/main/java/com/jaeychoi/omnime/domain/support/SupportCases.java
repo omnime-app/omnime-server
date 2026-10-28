@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.support;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -45,4 +46,15 @@ public interface SupportCases {
      * @return 적었으면 true
      */
     boolean recordProgressNote(UUID caseId, String body, UUID operatorId, Instant at, int max);
+
+    /**
+     * 운영 채널에 아직 올리지 않은 기다림 건을 집어 간다. 집는 순간 올리기를 시도했다고 적는다 — <b>한 번만 올린다</b>. 실패해도 다시 올리지
+     * 않고(같은 알림 두 번 금지), 콘솔 목록에 남는다.
+     */
+    List<SupportCase> claimUnposted(int limit, Instant at);
+
+    /** 운영 채널에 올린 메시지의 자리. */
+    void recordOpsMessage(UUID caseId, String messageRef);
+
+    Optional<String> opsMessage(UUID caseId);
 }

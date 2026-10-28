@@ -196,6 +196,44 @@ class SupportOpsPersistenceTest {
         assertThat(cases.find(opened.id()).orElseThrow().state()).isEqualTo(CaseState.DISMISSED);
     }
 
+    @Test
+    void claimsEachWaitingCaseOnceForPostingAndRemembersWhereItWent() {
+        UUID owner = user("올릴문의");
+        JdbcSupportCases cases = new JdbcSupportCases(named);
+        SupportCase waiting = inquiryCase(inquiry(owner), owner, CaseState.AWAITING);
+        SupportCase triaging = inquiryCase(inquiry(owner), owner, CaseState.TRIAGING);
+        cases.open(waiting);
+        cases.open(triaging);
+
+        assertThat(cases.claimUnposted(10, NOW))
+                .extracting(SupportCase::id)
+                .contains(waiting.id())
+                .doesNotContain(triaging.id());
+        assertThat(cases.claimUnposted(10, NOW)).extracting(SupportCase::id).doesNotContain(waiting.id());
+
+        cases.recordOpsMessage(waiting.id(), "123:456");
+        assertThat(cases.opsMessage(waiting.id())).contains("123:456");
+        assertThat(cases.opsMessage(triaging.id())).isEmpty();
+    }
+
+    @Test
+    void showsTheInquiryAndOnlyCountsOfAReport() {
+        UUID owner = user("내용볼사람");
+        UUID inquiryId = inquiry(owner);
+        UUID target = UUID.randomUUID();
+        UUID subject = user("신고대상3");
+        report(user("신고자A"), target, subject, NOW.minusSeconds(60));
+        report(user("신고자B"), target, subject, NOW);
+        JdbcCaseDetails details = new JdbcCaseDetails(named);
+
+        assertThat(details.inquiry(inquiryId).orElseThrow().title()).isEqualTo("제목");
+        assertThat(details.report(new SupportCase.ReportTarget("TEAM", target)).orElseThrow())
+                .satisfies(report -> assertThat(report.reasons()).containsEntry("SPAM", 2L))
+                .satisfies(report -> assertThat(report.reporters()).isEqualTo(2));
+        assertThat(details.report(new SupportCase.ReportTarget("TEAM", UUID.randomUUID())))
+                .isEmpty();
+    }
+
     private UUID user(String nickname) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, nickname);
