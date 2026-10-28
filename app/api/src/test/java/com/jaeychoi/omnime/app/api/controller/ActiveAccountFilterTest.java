@@ -126,14 +126,16 @@ class ActiveAccountFilterTest {
         assertThat(response.getContentAsString()).contains("\"suspendedUntil\":null");
     }
 
-    /** 계정을 지우고, 로그아웃하고, 운영자에게 문의하는 길은 정지 중에도 열려 있다. */
+    /** 계정을 지우고, 로그아웃하고, 운영자에게 문의하고, 내 신고를 읽는 길은 정지 중에도 열려 있다. */
     @Test
     void letsASuspendedAccountWithdrawLogOutAndContactUs() throws Exception {
         authenticateAs(SUSPENDED.toString());
         for (MockHttpServletRequest open : List.of(
                 new MockHttpServletRequest("DELETE", "/v1/me"),
                 new MockHttpServletRequest("DELETE", "/v1/me/device-tokens"),
-                new MockHttpServletRequest("POST", "/v1/inquiries"))) {
+                new MockHttpServletRequest("POST", "/v1/inquiries"),
+                new MockHttpServletRequest("GET", "/v1/reports"),
+                new MockHttpServletRequest("GET", "/v1/reports/unread-count"))) {
             MockFilterChain chain = new MockFilterChain();
 
             filter.doFilter(open, new MockHttpServletResponse(), chain);

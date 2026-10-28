@@ -433,6 +433,10 @@ import com.jaeychoi.omnime.domain.moderation.report.ReportTargets;
 import com.jaeychoi.omnime.domain.moderation.report.Reports;
 import com.jaeychoi.omnime.domain.moderation.report.SubmitReport;
 import com.jaeychoi.omnime.domain.moderation.report.UserEncounters;
+import com.jaeychoi.omnime.domain.moderation.report.inbox.CountUnreadReports;
+import com.jaeychoi.omnime.domain.moderation.report.inbox.GetMyReport;
+import com.jaeychoi.omnime.domain.moderation.report.inbox.ListMyReports;
+import com.jaeychoi.omnime.domain.moderation.report.inbox.ReportInbox;
 import com.jaeychoi.omnime.domain.moderation.word.BannedWords;
 import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
@@ -4521,6 +4525,22 @@ public class DomainConfig {
     @Bean
     SubmitReport submitReport(Reports reports, ReportTargets reportTargets, SupportIntakes supportIntakes) {
         return new SubmitReport(reports, reportTargets, Clock.systemUTC(), supportIntakes.reports());
+    }
+
+    @Bean
+    ListMyReports listMyReports(ReportInbox reportInbox) {
+        return new ListMyReports(reportInbox);
+    }
+
+    /** 내 신고를 열면 읽은 것으로 적는다. 그 시각의 출처가 여기다. */
+    @Bean
+    GetMyReport getMyReport(ReportInbox reportInbox) {
+        return new GetMyReport(reportInbox, Clock.systemUTC());
+    }
+
+    @Bean
+    CountUnreadReports countUnreadReports(ReportInbox reportInbox) {
+        return new CountUnreadReports(reportInbox);
     }
 
     @Bean

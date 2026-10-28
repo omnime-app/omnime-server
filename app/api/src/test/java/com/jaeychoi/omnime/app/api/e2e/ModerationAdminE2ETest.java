@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -118,9 +119,11 @@ class ModerationAdminE2ETest extends WithdrawE2ESupport {
                         .isNull())
                 .isTrue();
         awaitUntil(Duration.ofSeconds(5), () -> !pushes.deliveriesTo(reporter).isEmpty());
-        assertThat(pushes.deliveriesTo(reporter)).singleElement().satisfies(delivery -> assertThat(
-                        delivery.notification().body())
-                .isEqualTo("신고를 처리했어요."));
+        assertThat(pushes.deliveriesTo(reporter)).singleElement().satisfies(delivery -> {
+            assertThat(delivery.notification().body()).isEqualTo("신고를 처리했어요.");
+            assertThat(delivery.notification().data())
+                    .isEqualTo(Map.of("type", "report_resolved", "reportId", reportId));
+        });
 
         ResponseEntity<String> again =
                 adminPost("/admin/v1/reports/" + reportId + "/resolve", operator, "{\"action\": \"NONE\"}");

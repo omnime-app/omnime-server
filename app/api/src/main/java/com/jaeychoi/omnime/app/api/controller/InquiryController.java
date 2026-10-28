@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -27,6 +28,7 @@ import com.jaeychoi.omnime.domain.inquiry.GetMyInquiry;
 import com.jaeychoi.omnime.domain.inquiry.Inquiry;
 import com.jaeychoi.omnime.domain.inquiry.InquiryCategory;
 import com.jaeychoi.omnime.domain.inquiry.InquiryDetail;
+import com.jaeychoi.omnime.domain.inquiry.InquiryNote;
 import com.jaeychoi.omnime.domain.inquiry.InquiryStatus;
 import com.jaeychoi.omnime.domain.inquiry.InquirySummary;
 import com.jaeychoi.omnime.domain.inquiry.ListMyInquiries;
@@ -100,7 +102,10 @@ public class InquiryController implements InquiryApiSpec {
 
     public record InquiryResponse(UUID id, InquiryStatus status) {}
 
-    /** 문의함 한 줄. 본문·답변은 상세에만 있다. {@code answeredAt}은 답이 없으면 {@code null}. */
+    /**
+     * 문의함 한 줄. 본문·답변은 상세에만 있다. {@code answeredAt}은 답이 없으면 {@code null}. {@code unreadAnswer}는 답이나 중간 안내가
+     * 마지막으로 연 뒤에 왔다는 뜻이다 — 이름은 답만 보던 때의 것이고 앱 1.12.0이 이 이름으로 읽는다.
+     */
     public record InquirySummaryResponse(
             UUID id,
             InquiryCategory category,
@@ -122,7 +127,12 @@ public class InquiryController implements InquiryApiSpec {
         }
     }
 
-    /** 내 문의 하나. 답한 관리자와 답장 받을 이메일은 싣지 않는다. {@code answer}·{@code answeredAt}은 답이 없으면 {@code null}. */
+    /**
+     * 내 문의 하나. 답한 관리자와 답장 받을 이메일은 싣지 않는다. {@code answer}·{@code answeredAt}은 답이 없으면 {@code null}.
+     *
+     * @param notes 답 전에 받은 중간 안내, 오래된 것부터. 없으면 빈 배열
+     * @param answeredDirectly 사람을 거치지 않고 바로 답했다. 답이 없으면 {@code false}
+     */
     public record InquiryDetailResponse(
             UUID id,
             InquiryCategory category,
@@ -131,7 +141,9 @@ public class InquiryController implements InquiryApiSpec {
             InquiryStatus status,
             Instant createdAt,
             String answer,
-            Instant answeredAt) {
+            Instant answeredAt,
+            List<InquiryNoteResponse> notes,
+            boolean answeredDirectly) {
 
         static InquiryDetailResponse from(InquiryDetail detail) {
             return new InquiryDetailResponse(
@@ -142,7 +154,17 @@ public class InquiryController implements InquiryApiSpec {
                     detail.status(),
                     detail.createdAt(),
                     detail.answer(),
-                    detail.answeredAt());
+                    detail.answeredAt(),
+                    detail.notes().stream().map(InquiryNoteResponse::from).toList(),
+                    detail.answeredDirectly());
+        }
+    }
+
+    /** 중간 안내 한 줄. 이름에 {@code Inquiry}를 붙인 까닭은 {@link InquirySubmitRequest}와 같다(신고의 안내와 겹치지 않게). */
+    public record InquiryNoteResponse(String body, Instant createdAt) {
+
+        static InquiryNoteResponse from(InquiryNote note) {
+            return new InquiryNoteResponse(note.body(), note.createdAt());
         }
     }
 
