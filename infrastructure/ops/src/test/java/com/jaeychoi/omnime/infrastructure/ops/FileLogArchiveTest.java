@@ -56,6 +56,29 @@ class FileLogArchiveTest {
     }
 
     @Test
+    void readsAroundAnAlertByRequestOrByWarningsWhenThereIsNoRequest() throws IOException {
+        Files.writeString(
+                dir.resolve("omnime.log"),
+                String.join(
+                        "\n",
+                        line("2026-10-28 09:14:00.000", "INFO", "r1", ME, "start"),
+                        line("2026-10-28 09:14:01.000", "ERROR", "r1", ME, "boom"),
+                        line("2026-10-28 09:14:02.000", "ERROR", "r2", OTHER, "other boom"),
+                        line("2026-10-28 09:14:03.000", "INFO", "-", OTHER, "quiet")),
+                StandardCharsets.UTF_8);
+        FileLogArchive archive = new FileLogArchive(dir, "omnime", ZONE);
+        Instant from = Instant.parse("2026-10-28T00:00:00Z");
+        Instant to = Instant.parse("2026-10-28T01:00:00Z");
+
+        assertThat(archive.readAround(java.util.Optional.of("r1"), from, to, 10))
+                .extracting(LogArchive.LogLine::text)
+                .containsExactly("start", "boom");
+        assertThat(archive.readAround(java.util.Optional.empty(), from, to, 10))
+                .extracting(LogArchive.LogLine::text)
+                .containsExactly("boom", "other boom");
+    }
+
+    @Test
     void stopsAtTheLineLimitAndIsEmptyWithoutFiles() throws IOException {
         StringBuilder many = new StringBuilder();
         for (int i = 0; i < 20; i++) {

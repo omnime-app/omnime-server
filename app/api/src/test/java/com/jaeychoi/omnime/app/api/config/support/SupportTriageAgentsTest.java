@@ -51,6 +51,7 @@ class SupportTriageAgentsTest {
             "get_request_history",
             "get_connection_status",
             "submit_investigation",
+            "read_alert_logs",
             "get_reported_content",
             "get_subject_history",
             "submit_report_triage");
@@ -91,6 +92,9 @@ class SupportTriageAgentsTest {
                 .containsAll(SupportAgents.REPORT.toolNames())
                 .containsAll(SupportAgents.INVESTIGATE.toolNames());
         assertThat(SupportAgents.INVESTIGATE.answersInWords()).isFalse();
+        assertThat(SupportAgents.ALERT.toolNames())
+                .containsExactlyInAnyOrder("read_alert_logs", "submit_investigation");
+        assertThat(SUPPORT_TOOL_NAMES).containsAll(SupportAgents.ALERT.toolNames());
         assertThat(SupportAgents.INQUIRY.answersInWords()).isFalse();
         assertThat(SupportAgents.REPORT.answersInWords()).isFalse();
     }

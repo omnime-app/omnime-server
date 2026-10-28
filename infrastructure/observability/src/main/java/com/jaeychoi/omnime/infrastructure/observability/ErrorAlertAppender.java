@@ -67,6 +67,10 @@ public final class ErrorAlertAppender extends UnsynchronizedAppenderBase<ILoggin
 
     private boolean enabled = true;
     private String webhookUrl;
+    private String channelId;
+    private String botToken;
+    private String apiBaseUrl = "https://discord.com/api/v10";
+    private boolean viaBot;
     private String applicationName = "omnime";
     private String environmentName = "unknown";
     private String instanceId;
@@ -101,11 +105,15 @@ public final class ErrorAlertAppender extends UnsynchronizedAppenderBase<ILoggin
             addInfo("error alerting is disabled by configuration");
             return;
         }
-        if (webhookUrl == null || webhookUrl.isBlank()) {
-            addInfo("error alerting is off: no webhook URL configured");
+        // 운영 봇 설정이 있으면 봇으로 보내고 [조사] 버튼을 단다. 없으면 웹훅으로 버튼 없이 — 봇이 준비되기 전에도 알림은 끊기지 않는다.
+        viaBot = present(channelId) && present(botToken);
+        if (!viaBot && !present(webhookUrl)) {
+            addInfo("error alerting is off: no channel or webhook URL configured");
             return;
         }
-        sender = injectedSender != null ? injectedSender : new HttpWebhookSender(webhookUrl);
+        sender = injectedSender != null
+                ? injectedSender
+                : viaBot ? new BotChannelSender(apiBaseUrl, botToken, channelId) : new HttpWebhookSender(webhookUrl);
         executor = injectedExecutor != null ? injectedExecutor : startOwnExecutor();
         throttle =
                 new AlertThrottle(Duration.ofSeconds(suppressionWindowSeconds), maxAlertsPerMinute, Clock.systemUTC());
@@ -152,7 +160,10 @@ public final class ErrorAlertAppender extends UnsynchronizedAppenderBase<ILoggin
         }
         String body;
         try {
-            body = message.render(event, verdict.suppressed());
+            body = message.render(
+                    event,
+                    verdict.suppressed(),
+                    viaBot ? java.util.Optional.of(investigateButton(event)) : java.util.Optional.empty());
         } catch (IOException | RuntimeException failure) {
             addWarn("could not render an error alert", failure);
             return;
@@ -176,6 +187,32 @@ public final class ErrorAlertAppender extends UnsynchronizedAppenderBase<ILoggin
         } finally {
             DISPATCHING.remove();
         }
+    }
+
+    /**
+     * [조사] 버튼의 글자 {@code a:<지문 12자>:<초>:<요청 id>}. 조사는 이것만으로 범위를 정한다 — 이 appender는 Spring 밖이라 DB에
+     * 남길 수 없다. 모양은 {@code ButtonIds.alert}와 같아야 한다(시험이 같은 글자로 고정).
+     */
+    static String investigateButton(ILoggingEvent event) {
+        String requestId = event.getMDCPropertyMap().getOrDefault("requestId", "-");
+        if (requestId == null || requestId.isBlank() || requestId.contains(":") || requestId.length() > 40) {
+            requestId = "-";
+        }
+        return "a:" + shortFingerprint(fingerprintOf(event)) + ":" + (event.getTimeStamp() / 1000) + ":" + requestId;
+    }
+
+    private static String shortFingerprint(String fingerprint) {
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(fingerprint.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(hash).substring(0, 12);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static boolean present(String value) {
+        return value != null && !value.isBlank();
     }
 
     private static String fingerprintOf(ILoggingEvent event) {
@@ -229,6 +266,20 @@ public final class ErrorAlertAppender extends UnsynchronizedAppenderBase<ILoggin
 
     public void setWebhookUrl(String webhookUrl) {
         this.webhookUrl = webhookUrl;
+    }
+
+    public void setChannelId(String channelId) {
+        this.channelId = channelId;
+    }
+
+    public void setBotToken(String botToken) {
+        this.botToken = botToken;
+    }
+
+    public void setApiBaseUrl(String apiBaseUrl) {
+        if (present(apiBaseUrl)) {
+            this.apiBaseUrl = apiBaseUrl;
+        }
     }
 
     public void setApplicationName(String applicationName) {

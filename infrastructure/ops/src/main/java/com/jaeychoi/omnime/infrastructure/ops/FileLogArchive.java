@@ -58,7 +58,29 @@ final class FileLogArchive implements LogArchive {
             if (found.size() >= maxLines) {
                 break;
             }
-            readFile(file, user, from, to, maxLines, found);
+            readFile(file, matcher -> user.equals(matcher.group(4)), from, to, maxLines, found);
+        }
+        found.sort((a, b) -> a.at().compareTo(b.at()));
+        return found.size() <= maxLines ? found : found.subList(0, maxLines);
+    }
+
+    @Override
+    public List<LogLine> readAround(java.util.Optional<String> requestId, Instant from, Instant to, int maxLines) {
+        List<LogLine> found = new ArrayList<>();
+        for (Path file : filesFor(from, to)) {
+            if (found.size() >= maxLines) {
+                break;
+            }
+            readFile(
+                    file,
+                    matcher -> requestId
+                            .map(id -> id.equals(matcher.group(3)))
+                            .orElseGet(() -> matcher.group(2).equals("ERROR")
+                                    || matcher.group(2).equals("WARN")),
+                    from,
+                    to,
+                    maxLines,
+                    found);
         }
         found.sort((a, b) -> a.at().compareTo(b.at()));
         return found.size() <= maxLines ? found : found.subList(0, maxLines);
@@ -96,7 +118,13 @@ final class FileLogArchive implements LogArchive {
         return files;
     }
 
-    private void readFile(Path file, String user, Instant from, Instant to, int maxLines, List<LogLine> found) {
+    private void readFile(
+            Path file,
+            java.util.function.Predicate<Matcher> wanted,
+            Instant from,
+            Instant to,
+            int maxLines,
+            List<LogLine> found) {
         try (InputStream raw = Files.newInputStream(file);
                 InputStream in = file.getFileName().toString().endsWith(".gz") ? new GZIPInputStream(raw) : raw;
                 BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
@@ -114,7 +142,7 @@ final class FileLogArchive implements LogArchive {
                             return;
                         }
                     }
-                    if (!user.equals(matcher.group(4))) {
+                    if (!wanted.test(matcher)) {
                         continue;
                     }
                     Instant at = LocalDateTime.parse(matcher.group(1), STAMP)

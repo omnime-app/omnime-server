@@ -57,12 +57,23 @@ final class DiscordInteractionGateway implements OpsInteractionGateway {
         if (type != 3 && type != 5) {
             return new OpsInbound.Unknown();
         }
-        Optional<ButtonIds.Pressed> pressed =
-                ButtonIds.parse(root.path("data").path("custom_id").asText(null));
+        String customId = root.path("data").path("custom_id").asText(null);
         String user = root.path("member")
                 .path("user")
                 .path("id")
                 .asText(root.path("user").path("id").asText(""));
+        Optional<ButtonIds.AlertButton> alert = type == 3 ? ButtonIds.parseAlert(customId) : Optional.empty();
+        if (alert.isPresent() && !user.isBlank()) {
+            String messageRef = root.path("channel_id").asText() + ":"
+                    + root.path("message").path("id").asText();
+            return new OpsInbound.AlertPressed(
+                    alert.get(),
+                    user,
+                    root.path("application_id").asText() + ":"
+                            + root.path("token").asText(),
+                    messageRef);
+        }
+        Optional<ButtonIds.Pressed> pressed = ButtonIds.parse(customId);
         if (pressed.isEmpty() || user.isBlank()) {
             return new OpsInbound.Unknown();
         }

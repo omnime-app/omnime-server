@@ -29,7 +29,8 @@ public final class SupportPrompts implements AgentPrompts {
         this.texts = Map.of(
                 "support-inquiry", read("inquiry.txt").replace("{{HELP}}", help),
                 "support-report", read("report.txt"),
-                "support-investigate", read("investigate.txt"));
+                "support-investigate", read("investigate.txt"),
+                "support-alert", read("alert.txt"));
         this.canary = canary == null ? "" : canary.strip();
         this.clock = clock;
     }

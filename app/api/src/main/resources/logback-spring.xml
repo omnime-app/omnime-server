@@ -33,6 +33,9 @@
     <springProperty scope="context" name="ALERT_MAX_PER_MINUTE" source="alert.max-alerts-per-minute"
                     defaultValue="12"/>
     <springProperty scope="context" name="ALERT_INSTANCE_ID" source="alert.instance-id" defaultValue=""/>
+    <springProperty scope="context" name="ALERT_CHANNEL_ID" source="alert.channel-id" defaultValue=""/>
+    <springProperty scope="context" name="OPS_BOT_TOKEN" source="ops.bot-token" defaultValue=""/>
+    <springProperty scope="context" name="OPS_API_BASE_URL" source="ops.api-base-url" defaultValue=""/>
 
     <!-- 상관 id를 모든 줄에 싣는다. 워커 루프처럼 요청 밖에서 나는 줄은 '-'가 된다. -->
     <property name="OMNIME_CONSOLE_PATTERN"
@@ -56,6 +59,9 @@
     <appender name="ALERT" class="com.jaeychoi.omnime.infrastructure.observability.ErrorAlertAppender">
         <enabled>${ALERT_ENABLED}</enabled>
         <webhookUrl>${ALERT_WEBHOOK_URL}</webhookUrl>
+        <channelId>${ALERT_CHANNEL_ID}</channelId>
+        <botToken>${OPS_BOT_TOKEN}</botToken>
+        <apiBaseUrl>${OPS_API_BASE_URL}</apiBaseUrl>
         <applicationName>${APPLICATION_NAME}</applicationName>
         <environmentName>${ACTIVE_PROFILES}</environmentName>
         <instanceId>${ALERT_INSTANCE_ID}</instanceId>

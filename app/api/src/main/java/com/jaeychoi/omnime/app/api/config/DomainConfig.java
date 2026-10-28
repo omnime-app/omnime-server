@@ -578,6 +578,7 @@ import com.jaeychoi.omnime.domain.support.decide.Operators;
 import com.jaeychoi.omnime.domain.support.intake.OpenSupportCase;
 import com.jaeychoi.omnime.domain.support.investigate.CaseInvestigator;
 import com.jaeychoi.omnime.domain.support.investigate.EvidenceCheck;
+import com.jaeychoi.omnime.domain.support.investigate.InvestigateAlert;
 import com.jaeychoi.omnime.domain.support.investigate.InvestigateSupportCase;
 import com.jaeychoi.omnime.domain.support.investigate.LogArchive;
 import com.jaeychoi.omnime.domain.support.ops.CaseDetails;
@@ -2014,9 +2015,31 @@ public class DomainConfig {
             SupportCases supportCases,
             DecideSupportCase decideSupportCase,
             PostSupportCase postSupportCase,
-            ReplyTemplates replyTemplates) {
+            ReplyTemplates replyTemplates,
+            InvestigateAlert investigateAlert) {
         return new HandleOpsInteraction(
-                opsInteractionGateway, supportCases, decideSupportCase, postSupportCase, replyTemplates);
+                opsInteractionGateway,
+                supportCases,
+                decideSupportCase,
+                postSupportCase,
+                replyTemplates,
+                investigateAlert);
+    }
+
+    /** 서버 에러 알림의 [조사]. 운영자만, 같은 에러는 한 시간에 한 번, 결과는 그 알림 아래 스레드에. */
+    @Bean
+    InvestigateAlert investigateAlert(
+            Operators operators,
+            SupportTriageAgents.Runtime supportAgents,
+            CaseViews caseViews,
+            OpsChannel opsChannel) {
+        return new InvestigateAlert(
+                operators,
+                supportAgents.alertInvestigator(),
+                new EvidenceCheck(),
+                caseViews,
+                opsChannel,
+                Clock.systemUTC());
     }
 
     /** 운영 채널의 버튼을 응답 뒤에 실행한다. 사람이 누르는 일이라 드물고, 하나하나 가벼운 스레드에서 돈다. */

@@ -81,7 +81,19 @@ class HandleOpsInteractionTest {
             new CaseViews(new SupportSettings(true, 10, false, false)),
             channel,
             Clock.fixed(NOW, ZoneOffset.UTC));
-    private final HandleOpsInteraction handle = new HandleOpsInteraction(gateway, cases, decide, post, templates);
+    private final HandleOpsInteraction handle = new HandleOpsInteraction(
+            gateway,
+            cases,
+            decide,
+            post,
+            templates,
+            new com.jaeychoi.omnime.domain.support.investigate.InvestigateAlert(
+                    ref -> Optional.empty(),
+                    alert -> Optional.empty(),
+                    new com.jaeychoi.omnime.domain.support.investigate.EvidenceCheck(),
+                    new CaseViews(new SupportSettings(true, 10, false, false)),
+                    channel,
+                    Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @Test
     void answersAPingRightAway() {
