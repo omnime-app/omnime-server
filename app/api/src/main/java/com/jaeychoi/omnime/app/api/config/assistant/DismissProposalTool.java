@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
@@ -16,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 아직 기다리는 카드를 닫는다("그거 넣지 마", "아니 그거 말고") — 사용자가 카드의 "무시"를 누른 것과 같다. 닫은 턴이 함께 적혀 대화의 그
  * 턴에 "‘미용실’을 넣지 않았어요"가 그려진다. 카드는 이 대화에서 내준 참조(p1)로만 가리키고, 그사이 정해진 카드는 닫지 않는다
- * ({@code ALREADY_DECIDED}) — 이미 넣은 일정을 지우려면 {@code propose_cancel}이다.
+ * — 이미 넣은 카드면 까닭과 그 카드가 만든 일정을 돌려준다({@link SettledCards}). 넣은 일정을 지우려면 그 일정으로 {@code propose_cancel}이다.
  */
 @RequiredArgsConstructor
 public final class DismissProposalTool implements AgentTool {
@@ -28,6 +29,7 @@ public final class DismissProposalTool implements AgentTool {
             "카드 닫는 중");
 
     private final RejectScheduleProposal rejectProposals;
+    private final SettledCards settled;
 
     @Override
     public ToolSpec spec() {
@@ -37,6 +39,10 @@ public final class DismissProposalTool implements AgentTool {
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID card = input.ref("proposal");
+        Optional<ToolOutput> notWaiting = settled.outcomeOf(context, card, "not_dismissed");
+        if (notWaiting.isPresent()) {
+            return notWaiting.get();
+        }
         UUID request = context.requestId().orElse(null);
         boolean closed =
                 request != null && rejectProposals.dismiss(context.principal().userId(), card, request);

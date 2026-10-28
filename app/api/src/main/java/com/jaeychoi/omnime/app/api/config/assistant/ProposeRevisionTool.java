@@ -25,8 +25,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 아직 기다리는 새 일정 카드를 고쳐 말한 것("아니 4시로", "장소는 홍대로") — 그 카드를 고친 새 카드를 내고 옛 카드는 고쳐진 것으로 접는다.
- * 카드는 이 대화에서 내준 참조(p1)로만 가리킨다 — 남의 카드나 이미 정한 카드는 {@code not_proposed}다. 이미 달력에 들어간 일정을 고치는 것은
- * {@code propose_update}다.
+ * 카드는 이 대화에서 내준 참조(p1)로만 가리킨다 — 남의 카드는 {@code not_proposed}다. 이미 넣은 카드면 실패만 돌려주지 않고 까닭과 그
+ * 카드가 만든 일정을 돌려준다({@link SettledCards}) — 모델은 그 일정으로 {@code propose_update}를 부른다.
  */
 @RequiredArgsConstructor
 public final class ProposeRevisionTool implements AgentTool {
@@ -48,6 +48,7 @@ public final class ProposeRevisionTool implements AgentTool {
     private final ScheduleInterpretationService interpretation;
     private final ProposalDesk desk;
     private final ObjectMapper json;
+    private final SettledCards settled;
 
     @Override
     public ToolSpec spec() {
@@ -56,6 +57,10 @@ public final class ProposeRevisionTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
+        Optional<ToolOutput> notWaiting = settled.outcomeOf(context, input.ref("proposal"), "not_proposed");
+        if (notWaiting.isPresent()) {
+            return notWaiting.get();
+        }
         // 새 일정이 아닌 카드(바꾸기·하위 작업·코스·취소·참여 답)는 고친 값 전체로 같은 도구를 다시 부르면 서버가 앞 카드를 접는다 —
         // 바뀌는 칸만 얹는 고치기는 새 일정 초안에만 있다.
         Optional<ProposalType> type =

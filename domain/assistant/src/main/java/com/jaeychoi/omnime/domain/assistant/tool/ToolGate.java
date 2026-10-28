@@ -18,6 +18,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentDefinition;
 import com.jaeychoi.omnime.domain.assistant.ref.ConversationRefs;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
+import com.jaeychoi.omnime.domain.assistant.ref.RefAlias;
 
 /**
  * 모든 도구 호출이 지나는 한 곳. 모델을 믿지 않고 여기서 권한을 강제한다.
@@ -36,6 +37,8 @@ import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
  * <p>걸리면 실행을 멈추지 않고 모델에게 짧은 오류를 돌려준다. 결과 글에 id 모양이 있으면 {@value #MASKED}로 가려 보낸다 —
  * 도구가 id를 잘못 담았어도 모델에게 가지 않고, 사람이 쓴 글(일정 제목·메모·닉네임)에 id 모양이 있어도 실행이 멈추지 않는다
  * (2026-10-28 교차 검증: 멈추면 남이 지은 모임 일정 제목 하나로 내 대화가 막혔다).
+ *
+ * <p>참조 칸에 다른 종류의 참조가 오면 등록된 {@link RefAlias}로만 읽는다 — 넣은 카드(p1)를 일정 칸에 대면 그 카드가 만든 일정이다.
  */
 public final class ToolGate {
     static final String MASKED = "(id)";
@@ -51,6 +54,7 @@ public final class ToolGate {
     private final ToolCallLog log;
     private final ObjectMapper json;
     private final int maxProposals;
+    private final List<RefAlias> aliases;
 
     /** 제안 수의 상한이 없는 관문(시험). */
     public ToolGate(
@@ -70,10 +74,23 @@ public final class ToolGate {
             ToolCallLog log,
             ObjectMapper json,
             int maxProposals) {
+        this(tools, refs, visibility, log, json, maxProposals, List.of());
+    }
+
+    /** @param aliases 참조 칸이 받아 줄 다른 종류의 참조 */
+    public ToolGate(
+            List<AgentTool> tools,
+            ConversationRefs refs,
+            EntityVisibility visibility,
+            ToolCallLog log,
+            ObjectMapper json,
+            int maxProposals,
+            List<RefAlias> aliases) {
         if (maxProposals < 1) {
             throw new IllegalArgumentException("maxProposals must be positive");
         }
         this.maxProposals = maxProposals;
+        this.aliases = List.copyOf(aliases);
         this.tools = tools.stream()
                 .collect(Collectors.toUnmodifiableMap(tool -> tool.spec().name(), Function.identity()));
         this.refs = refs;
@@ -176,11 +193,29 @@ public final class ToolGate {
     private UUID resolveRef(ToolParam param, String ref, ToolContext context) {
         var kind = param.refKind().orElseThrow();
         UUID id = refs.resolve(context.conversationId(), context.principal().userId(), kind, ref)
+                .or(() -> aliased(kind, ref, context))
                 .orElseThrow(ToolRejectedException::notFound);
         if (!visibility.visibleTo(context.principal(), kind, id)) {
             throw ToolRejectedException.notFound();
         }
         return id;
+    }
+
+    /** 이 칸의 종류로 읽는 다른 종류의 참조. 그 참조도 이 대화에 내준 것이고 지금 보일 때만이다. */
+    private Optional<UUID> aliased(EntityKind kind, String ref, ToolContext context) {
+        for (RefAlias alias : aliases) {
+            if (!alias.to().equals(kind)) {
+                continue;
+            }
+            Optional<UUID> found = refs.resolve(
+                            context.conversationId(), context.principal().userId(), alias.from(), ref)
+                    .filter(id -> visibility.visibleTo(context.principal(), alias.from(), id))
+                    .flatMap(id -> alias.lookup().of(context.principal(), id));
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
     }
 
     private ToolResult delivered(AgentDefinition definition, ToolContext context, ToolCall call, ToolOutput output) {

@@ -4,9 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
+import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
+import com.jaeychoi.omnime.domain.assistant.ref.RefAlias;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCallOutcome;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
@@ -29,6 +35,45 @@ class ToolGateTest {
             assertThat(entry.returned()).isEqualTo(2);
             assertThat(entry.dropped()).isEqualTo(1);
         });
+    }
+
+    /**
+     * 사람은 카드와 일정을 가르지 않는다 — 넣은 카드(x1)를 일정 칸에 대면 그 카드가 만든 것으로 읽는다. 이 대화에 내준 참조이고 둘 다 보일
+     * 때만이다(2026-10-28 실기기: 넣은 카드를 두고 "지워줘").
+     */
+    @Test
+    void aRefOfAnotherKindIsReadThroughARegisteredAliasOnlyWhenBothAreVisible() {
+        EntityKind draft = new EntityKind("draft", "x");
+        UUID mine = world.add(world.alice, "Alice dentist").id();
+        UUID aliceDraft = UUID.randomUUID();
+        UUID pointsAtBob = UUID.randomUUID();
+        UUID hiddenDraft = UUID.randomUUID();
+        Map<UUID, UUID> madeBy = Map.of(aliceDraft, mine, pointsAtBob, world.bobsNoteId(), hiddenDraft, mine);
+        EntityVisibility visibility = EntityVisibility.byKind(
+                Map.of(NotesWorld.NOTE, world.visibility(), draft, (principal, kind, id) -> !id.equals(hiddenDraft)));
+        ToolGate gate = new ToolGate(
+                world.tools(),
+                world.refs,
+                visibility,
+                world.log::add,
+                world.json,
+                5,
+                List.of(new RefAlias(draft, NotesWorld.NOTE, (principal, id) -> Optional.ofNullable(madeBy.get(id)))));
+        String own = world.refs.register(world.conversation, world.alice, draft, aliceDraft);
+        String bobs = world.refs.register(world.conversation, world.alice, draft, pointsAtBob);
+        String hidden = world.refs.register(world.conversation, world.alice, draft, hiddenDraft);
+
+        ToolResult read =
+                gate.call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"" + own + "\"}"));
+        ToolResult bobsNote =
+                gate.call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"" + bobs + "\"}"));
+        ToolResult unseen =
+                gate.call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"" + hidden + "\"}"));
+
+        assertThat(read.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(read.content()).contains("Alice dentist");
+        assertThat(bobsNote.content()).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+        assertThat(unseen.content()).isEqualTo("{\"error\":\"NOT_FOUND\"}");
     }
 
     @Test
