@@ -1215,8 +1215,10 @@ class AgentAccuracyBenchmark {
             return run(idOf(JOB_ID, asked));
         }
 
+        /** 앱처럼 새 칸을 받는다고 알린다(앱의 `acceptsRenames = true`). 빠지면 변경 카드의 새 칸(종류 등)이 가려져 채점이 틀린다. */
         private String submit(String body) {
-            return idOf(JOB_ID, send(HttpMethod.POST, "/v1/schedule-interpretations", body));
+            String asApp = body.substring(0, body.length() - 1) + ",\"acceptsRenames\":true}";
+            return idOf(JOB_ID, send(HttpMethod.POST, "/v1/schedule-interpretations", asApp));
         }
 
         private String run(String jobId) {
