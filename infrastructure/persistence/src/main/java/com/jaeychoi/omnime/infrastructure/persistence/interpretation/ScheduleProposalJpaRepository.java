@@ -97,14 +97,17 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             """)
     List<Object[]> findDismissedBy(@Param("userId") UUID userId, @Param("requestIds") Collection<UUID> requestIds);
 
-    /** 묶음이 없는 제안에만 묶음을 씌운다. 조건부라 동시에 온 둘이 서로 다른 묶음을 씌우지 않는다. */
+    /**
+     * 묶음이 없는 제안에만 묶음을 씌운다. 조건부라 동시에 온 둘이 서로 다른 묶음을 씌우지 않는다. 모임 연동 방의 제안도 그 주인(연동한
+     * 사람)이면 묶는다 — 한 묶음에서 나온 모임 제안들이 한 요청의 것으로 보이게(에이전트가 도구 호출마다 따로 남긴다).
+     */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             """
             UPDATE ScheduleProposalEntity p
                SET p.groupId = :groupId
-             WHERE p.id = :id AND p.userId = :userId AND p.teamId IS NULL AND p.groupId IS NULL
+             WHERE p.id = :id AND p.userId = :userId AND p.groupId IS NULL
             """)
     int assignGroupIfAbsent(@Param("id") UUID id, @Param("userId") UUID userId, @Param("groupId") UUID groupId);
 

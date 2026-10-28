@@ -20,42 +20,30 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierEntry;
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItem;
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItemKind;
-import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierTurn;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
-import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
-import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
-import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
-import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
-import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdit;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseUnmatched;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
-import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
-import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 
 /**
- * 말로 있는 여정의 코스를 고치는 해석("강릉 여행 둘째 날 3시에 경포대 추가", "초당 순두부 빼줘"). 모델·여정·대상 찾기는 가짜이고, 보는
- * 것은 <b>모델의 답이 어떤 제안이 되는가</b>다 — 어느 여정을 가리키는지(D10), 코스의 어느 곳인지(D11), 언제나 묻는지(D12).
+ * 말로 있는 여정의 코스를 고치는 해석("강릉 여행 둘째 날 3시에 경포대 추가", "초당 순두부 빼줘"). 모델·여정·대상 확인은 가짜이고, 보는
+ * 것은 <b>모델의 답이 어떤 제안이 되는가</b>다 — 가리킨 일정이 여정인지, 코스의 어느 곳인지(D11), 언제나 묻는지(D12). 가리킨 일정은
+ * 에이전트가 골라 못 박아 온 것으로 친다({@link PinnedTargets}).
  *
  * <p>강릉 여정은 10월 3일(토) ~ 4일(일)이다.
  */
@@ -72,7 +60,7 @@ class ScheduleInterpretationCourseTest {
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final Map<UUID, ItineraryCourse> itineraries = new LinkedHashMap<>();
-    /** 여행 이름으로 찾을 때 걸리는 일정 — 여정이 아닌 것도 섞일 수 있다. */
+    /** 에이전트가 고른 일정 — 여정이 아닐 수도 있다. 비었으면 가리킨 일정이 없다. */
     private final List<ScheduleTargetCandidate> named = new ArrayList<>();
 
     private final List<String> applied = new ArrayList<>();
@@ -115,48 +103,18 @@ class ScheduleInterpretationCourseTest {
         assertThat(proposal.courseEdits().unmatched()).isEmpty();
     }
 
-    /** 여행 이름 없이 곳만 말했으면 그 곳을 코스에 가진 여정 하나가 대상이다(D10). */
+    /** 가리킨 일정이 없으면 찾지 못한 제안이다. */
     @Test
-    void findsTheOnlyTripThatHasTheStop() {
-        itinerary("제주 여행", stop("협재", DAY1, null, null));
-
-        ScheduleProposal proposal = only(interpret(course("{}", "{\"remove\":[{\"title\":\"초당 순두부\"}]}"), AUTOMATIC));
-
-        assertThat(proposal.targetScheduleIds()).containsExactly(gangneung);
-        assertThat(proposal.courseEdits().lines().getFirst().stopId()).isEqualTo(stopIdOf(gangneung, "초당 순두부"));
-        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-    }
-
-    /** 그 곳을 가진 여정이 여럿이면 고르게 한다. 곳은 여정을 고른 뒤 수락할 때 그 코스에서 찾는다. */
-    @Test
-    void letsTheUserPickWhenSeveralTripsHaveTheStop() {
-        UUID busan = itinerary("부산 여행", stop("초당 순두부", DAY1, null, null));
-
-        ScheduleProposal proposal = only(interpret(course("{}", "{\"remove\":[{\"title\":\"초당 순두부\"}]}"), AUTOMATIC));
-
-        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
-        assertThat(proposal.targetScheduleIds()).isEmpty();
-        assertThat(proposal.targetCandidateIds()).containsExactly(gangneung, busan);
-        assertThat(proposal.courseEdits().lines().getFirst().stopId())
-                .as("아직 어느 코스인지 모른다")
-                .isNull();
-        assertThat(proposal.courseEdits().awaitsMatching()).isTrue();
-    }
-
-    /** 곳을 가진 여정이 없으면 찾지 못한 제안이다 — 다른 변경의 대상 찾기와 같다. */
-    @Test
-    void saysNothingIsThereWhenNoTripHasTheStop() {
+    void saysNothingIsThereWhenNothingIsPointedAt() {
         ScheduleProposal proposal = only(interpret(course("{}", "{\"remove\":[{\"title\":\"경포대\"}]}"), AUTOMATIC));
 
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
-        assertThat(proposal.targetSearch().notFoundReason())
-                .isEqualTo(com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason.NOTHING_THERE);
+        assertThat(proposal.targetScheduleIds()).isEmpty();
     }
 
-    /** 여행 이름으로 걸린 것 중 여정이 아닌 일정은 대상도 후보도 되지 않는다. 여정 하나로 줄면 그것이다. */
+    /** 가리킨 일정이 여정이 아니면 대상이 되지 않는다 — 코스는 여정에만 있다. */
     @Test
-    void keepsOnlyItinerariesAmongTheNamedCandidates() {
-        named.add(candidateOf(gangneung));
+    void anEventThatIsNotATripIsNotATarget() {
         named.add(new ScheduleTargetCandidate(
                 UUID.randomUUID(),
                 "강릉 출장",
@@ -171,7 +129,8 @@ class ScheduleInterpretationCourseTest {
         ScheduleProposal proposal =
                 only(interpret(course("{\"query\":\"강릉\"}", "{\"remove\":[{\"title\":\"초당 순두부\"}]}"), AUTOMATIC));
 
-        assertThat(proposal.targetScheduleIds()).containsExactly(gangneung);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
+        assertThat(proposal.targetScheduleIds()).isEmpty();
     }
 
     /** 말한 날·시각으로 좁힌다. "둘째 날 카페"는 주문진 카페 하나다(D11). */
@@ -243,73 +202,23 @@ class ScheduleInterpretationCourseTest {
                         new DraftCourseStop(DAY1, null, "경포대", null));
     }
 
-    /**
-     * 앞 턴의 대기 중인 새 여정을 가리켜 "경포대는 빼줘"라고 하면 찾을 확정 코스가 없다 — 초안의 코스를 고친 새 여정 제안을 내고 옛
-     * 제안은 고쳐졌다고 남긴다(대기 제안을 고치는 길과 같다).
-     */
-    @Test
-    void correctsAPendingItineraryProposalsCourse() {
-        ScheduleProposal old = proposals.save(ScheduleProposal.pending(
-                USER_ID,
-                null,
-                ProposalType.CREATE,
-                List.of(),
-                List.of(),
-                ProposalReviewReason.AUTOMATION_MODE,
-                0.9,
-                false,
-                "토요일부터 1박 2일 강릉, 경포대, 안목 카페",
-                List.of(),
-                pendingTrip(
-                        new DraftCourseStop(DAY1, null, "경포대", null),
-                        new DraftCourseStop(DAY1, LocalTime.of(10, 0), "안목 카페", "안목")),
-                InterpretationTrace.unknown(),
-                List.of(),
-                StepEdits.none(),
-                null,
-                0));
-
-        List<ScheduleProposal> made = interpret(
-                """
-                {"events":[{"action":"COURSE","confidence":0.9,"ref":1,"reference":{"scope":"ONE"},
-                            "courseChanges":{"remove":[{"title":"경포대"}],"change":[{"stop":{"title":"안목 카페"},"set":{"tripDay":2}}]}}]}
-                """,
-                AUTOMATIC,
-                earlier(new EarlierItem(1, EarlierItemKind.PROPOSAL, old.id())));
-
-        ScheduleProposal fresh = only(made);
-        assertThat(fresh.type()).isEqualTo(ProposalType.CREATE);
-        assertThat(fresh.status()).isEqualTo(ProposalStatus.PENDING);
-        assertThat(fresh.proposedSchedule().course().stops())
-                .containsExactly(new DraftCourseStop(DAY2, LocalTime.of(10, 0), "안목 카페", "안목"));
-        assertThat(proposals.findByIdAndUserId(old.id(), USER_ID).orElseThrow().status())
-                .isEqualTo(ProposalStatus.CORRECTED);
-    }
-
     private List<ScheduleProposal> interpret(String answer, ProposalReviewPolicy policy) {
-        return interpret(answer, policy, EarlierConversation.none());
-    }
-
-    private List<ScheduleProposal> interpret(String answer, ProposalReviewPolicy policy, EarlierConversation earlier) {
-        return service(answer, policy)
-                .interpret(
+        return service(policy)
+                .proposeReading(
                         USER_ID,
-                        List.of(new SentMessage("코스 고쳐줘", List.of(), NOW)),
-                        List.of(),
                         null,
                         null,
                         null,
                         true,
                         true,
-                        earlier,
-                        List.of())
-                .proposals();
+                        "코스 고쳐줘",
+                        null,
+                        null,
+                        new AgentReading(answer, "test-model", "test"));
     }
 
-    private ScheduleInterpretationService service(String answer, ProposalReviewPolicy policy) {
-        ScheduleTargetFinder finder = (userId, reference, limit) -> List.copyOf(named);
-        ResolveScheduleTarget targets =
-                new ResolveScheduleTarget(finder, new SameEmbeddings(), Duration.ofDays(7), 0.6, 0.7, 0.1, 20, 5, 5);
+    private ScheduleInterpretationService service(ProposalReviewPolicy policy) {
+        CheckFixedScheduleTarget targets = named.isEmpty() ? PinnedTargets.none() : PinnedTargets.to(named.getFirst());
         ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
             @Override
             public UUID update(ScheduleProposal proposal, UUID targetId) {
@@ -341,21 +250,8 @@ class ScheduleInterpretationCourseTest {
                 return targetId;
             }
         };
-        ItineraryCourses courses = new ItineraryCourses() {
-            @Override
-            public Optional<ItineraryCourse> courseOf(UUID userId, UUID scheduleId) {
-                return Optional.ofNullable(itineraries.get(scheduleId));
-            }
-
-            @Override
-            public List<ItineraryCourse> ongoingOrUpcoming(UUID userId, LocalDate today) {
-                return itineraries.values().stream()
-                        .filter(course -> !course.lastDay().isBefore(today))
-                        .toList();
-            }
-        };
+        ItineraryCourses courses = (userId, scheduleId) -> Optional.ofNullable(itineraries.get(scheduleId));
         return new ScheduleInterpretationService(
-                AnsweringReader.of(request -> new AiResponse(answer, "test-model")),
                 proposals,
                 policy,
                 (proposal, choices) -> UUID.randomUUID(),
@@ -366,11 +262,9 @@ class ScheduleInterpretationCourseTest {
                 new InMemoryScheduleStepsLookup(),
                 3,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new InMemoryCancelledScheduleArchive(),
+                new InMemoryCancelledSchedules(),
                 new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
-                new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of(),
                 (userId, kind) -> Optional.empty(),
                 courses);
     }
@@ -423,51 +317,8 @@ class ScheduleInterpretationCourseTest {
         return new CourseStopLine(UUID.randomUUID(), day, time == null ? null : LocalTime.parse(time), title, location);
     }
 
-    private static ScheduleDraft pendingTrip(DraftCourseStop... stops) {
-        return new ScheduleDraft(
-                "강릉",
-                OffsetDateTime.parse("2026-10-03T00:00+09:00"),
-                null,
-                null,
-                null,
-                OffsetDateTime.parse("2026-10-05T00:00+09:00"),
-                true,
-                null,
-                null,
-                null,
-                DraftCategoryKind.ITINERARY,
-                DraftRecurrence.NONE,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                new DraftCourse(List.of(stops), false));
-    }
-
-    private static EarlierConversation earlier(EarlierItem... items) {
-        return new EarlierConversation(List.of(new EarlierTurn(
-                List.of("앞의 말"),
-                List.of(items).stream().map(item -> new EarlierEntry(item, "줄")).toList())));
-    }
-
     private static ScheduleProposal only(List<ScheduleProposal> results) {
         assertThat(results).hasSize(1);
         return results.getFirst();
-    }
-
-    /** 무엇이든 같은 방향. 여행 이름으로 찾은 후보가 하나면 질의와 완전히 닮아 대상이 된다. */
-    private static final class SameEmbeddings implements EmbeddingGateway {
-
-        @Override
-        public String model() {
-            return "same";
-        }
-
-        @Override
-        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
-            return texts.stream().map(text -> List.of(1f, 0f)).toList();
-        }
     }
 }

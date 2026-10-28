@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
@@ -54,7 +56,7 @@ class AnalyzedScheduleViewsTest {
 
     @Test
     void leavesOutAScheduleThatIsGoneOrNeverVisible() {
-        schedules.deleteById(meeting.id());
+        schedules.deleteById(meeting.id(), ScheduleDeletion.by(OWNER, ScheduleDeletedVia.APP));
 
         assertThat(titles(OWNER, List.of(meeting.id()))).isEmpty();
         assertThat(titles(EDITOR, List.of(meeting.id()))).isEmpty();

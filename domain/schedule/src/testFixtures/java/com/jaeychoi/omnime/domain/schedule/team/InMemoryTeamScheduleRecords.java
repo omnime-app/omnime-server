@@ -139,6 +139,12 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
                 .toList();
     }
 
+    /** 이 대역은 지운 일정을 모른다(일정 저장소의 대역이 지움을 든다). */
+    @Override
+    public List<UUID> deletedInvolving(UUID teamId, UUID userId) {
+        return List.of();
+    }
+
     @Override
     public List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds) {
         return teams.values().stream()

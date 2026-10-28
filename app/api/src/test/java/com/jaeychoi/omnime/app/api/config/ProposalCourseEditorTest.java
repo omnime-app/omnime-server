@@ -26,7 +26,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdit;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopSet;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopWords;
-import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.CourseEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.schedule.course.AddCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStop;
@@ -133,31 +132,6 @@ class ProposalCourseEditorTest {
         members.changeRole(trip.id(), EDITOR, ScheduleRole.VIEWER);
         assertThatThrownBy(() -> editor.edit(proposal(EDITOR, CourseEdit.remove(words("안목"))), trip.id()))
                 .isInstanceOf(SchedulePermissionDeniedException.class);
-    }
-
-    /**
-     * 곳만 말한 요청이 고르는 여정 — 진행 중이거나 다가올 것, 함께 편집하는 것 포함. 지난 여정·보기만 가능한 여정·여정이 아닌 일정은 없다.
-     */
-    @Test
-    void listsOngoingAndUpcomingTripsTheUserCanEdit() {
-        Schedule past =
-                schedules.save(Schedule.create(OWNER, schedule("지난 여행", TRIP_CATEGORY, "2026-09-01", "2026-09-03"))
-                        .asItinerary());
-        Schedule viewed =
-                schedules.save(Schedule.create(OWNER, schedule("보기만", TRIP_CATEGORY, "2026-10-10", "2026-10-11"))
-                        .asItinerary());
-        members.join(trip.id(), EDITOR, ScheduleRole.EDITOR);
-        members.join(viewed.id(), EDITOR, ScheduleRole.VIEWER);
-
-        assertThat(courses.ongoingOrUpcoming(OWNER, LocalDate.of(2026, 9, 28)))
-                .extracting(ItineraryCourse::scheduleId)
-                .containsExactlyInAnyOrder(trip.id(), viewed.id())
-                .doesNotContain(past.id());
-        List<ItineraryCourse> shared = courses.ongoingOrUpcoming(EDITOR, LocalDate.of(2026, 9, 28));
-        assertThat(shared).extracting(ItineraryCourse::scheduleId).containsExactly(trip.id());
-        assertThat(shared.getFirst().stops()).hasSize(2);
-        assertThat(shared.getFirst().firstDay()).isEqualTo(DAY1);
-        assertThat(shared.getFirst().lastDay()).isEqualTo(DAY2);
     }
 
     private ScheduleProposal proposal(UUID userId, CourseEdit... lines) {

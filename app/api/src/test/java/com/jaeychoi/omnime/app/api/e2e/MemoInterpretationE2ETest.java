@@ -169,7 +169,11 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
                         }
                     };
             SubmitInterpretation submit = new SubmitInterpretation(
-                    takeMemos, failingAfterSave, textLimit, new TransactionTemplate(transactionManager));
+                    takeMemos,
+                    failingAfterSave,
+                    textLimit,
+                    new TransactionTemplate(transactionManager),
+                    SubmitInterpretation.MentionAccess.ANY);
 
             assertThatThrownBy(() -> submit.submit(
                             userId,

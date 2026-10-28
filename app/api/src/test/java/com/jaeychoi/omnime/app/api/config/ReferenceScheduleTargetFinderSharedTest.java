@@ -53,10 +53,6 @@ class ReferenceScheduleTargetFinderSharedTest {
             new InMemoryScheduleCompletions(),
             userId -> SEOUL,
             Clock.fixed(Instant.parse("2026-09-28T01:00:00Z"), ZoneOffset.UTC),
-            null,
-            null,
-            null,
-            0,
             new InMemoryScheduleOccurrenceOverrides(schedules),
             new ResolveScheduleAccess(members),
             new MemberSharedTargetSchedules(members, schedules));
@@ -86,12 +82,10 @@ class ReferenceScheduleTargetFinderSharedTest {
     /** 할 일인지는 소유자 종류다 — 편집자에게 할 일 카테고리가 하나도 없어도 소유자의 할 일은 할 일이다. */
     @Test
     void readsWhetherItIsATodoFromTheOwnersKind() {
-        assertThat(finder.findTodoCandidates(EDITOR, thatDay(null), 20))
-                .extracting(ScheduleTargetCandidate::scheduleId)
-                .containsExactly(report.id());
-        assertThat(finder.findNonTodoCandidates(EDITOR, thatDay(null), 20))
-                .extracting(ScheduleTargetCandidate::scheduleId)
-                .containsExactly(meeting.id());
+        assertThat(finder.findWritable(EDITOR, ScheduleReference.fixed(report.id())))
+                .hasValueSatisfying(target -> assertThat(target.todo()).isTrue());
+        assertThat(finder.findWritable(EDITOR, ScheduleReference.fixed(meeting.id())))
+                .hasValueSatisfying(target -> assertThat(target.todo()).isFalse());
     }
 
     @Test

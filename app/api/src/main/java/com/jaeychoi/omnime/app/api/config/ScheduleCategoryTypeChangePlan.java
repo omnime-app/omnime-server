@@ -175,6 +175,12 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
     }
 
     private Set<CategoryTypeLoss> losses(CategoryType from, CategoryType to, List<Schedule> affected) {
+        return lossesOf(from, to, affected, courseCount);
+    }
+
+    /** 성격을 바꾸면 보이지 않게 되는 것 — 종류 바꾸기 확인 창과 AI 변경 카드({@link ScheduleKindChanges})가 같은 규칙을 쓴다. */
+    static Set<CategoryTypeLoss> lossesOf(
+            CategoryType from, CategoryType to, List<Schedule> affected, ToIntFunction<UUID> courseCount) {
         Set<CategoryTypeLoss> loses = EnumSet.noneOf(CategoryTypeLoss.class);
         if (from == CategoryType.TODO) {
             loses.add(CategoryTypeLoss.STEPS);

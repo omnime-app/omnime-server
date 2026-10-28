@@ -66,6 +66,17 @@ class InterpretationImageResolverTest {
                 .hasMessageNotContaining(strangers.objectKey());
     }
 
+    /** 완료를 알리지 않은 자리는 아직 사진이 아니다 — 내 것이어도 해석에 쓰지 않는다. */
+    @Test
+    void refusesAnUploadThatWasNeverCompleted() {
+        UUID id = UUID.randomUUID();
+        Asset pending = assets.save(
+                Asset.pending(id, USER_ID, AssetType.IMAGE, USER_ID + "/" + id + ".jpg", "image/jpeg", 2048));
+
+        assertThatThrownBy(() -> resolver.resolve(USER_ID, List.of(pending.objectKey())))
+                .isInstanceOf(AssetNotFoundException.class);
+    }
+
     @Test
     void refusesAnObjectKeyThatDoesNotExist() {
         assertThatThrownBy(() -> resolver.resolve(USER_ID, List.of("../../etc/passwd")))
@@ -74,7 +85,8 @@ class InterpretationImageResolverTest {
 
     private static Asset image(UUID ownerId) {
         UUID id = UUID.randomUUID();
-        return Asset.pending(id, ownerId, AssetType.IMAGE, ownerId + "/" + id + ".jpg", "image/jpeg", 2048);
+        return Asset.pending(id, ownerId, AssetType.IMAGE, ownerId + "/" + id + ".jpg", "image/jpeg", 2048)
+                .markUploaded();
     }
 
     private static final class StubStorage implements AssetStorage {

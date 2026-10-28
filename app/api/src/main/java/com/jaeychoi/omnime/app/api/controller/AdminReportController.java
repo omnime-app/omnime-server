@@ -26,6 +26,8 @@ import com.jaeychoi.omnime.domain.admin.AdminPageRequest;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
+import com.jaeychoi.omnime.domain.admin.ops.AdminSupportCase;
+import com.jaeychoi.omnime.domain.admin.ops.GetAdminSupportCase;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportDetail;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportOriginal;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportPage;
@@ -52,6 +54,7 @@ public class AdminReportController implements AdminReportApiSpec {
     private final GetAdminReport getAdminReport;
     private final ResolveReport resolveReport;
     private final GetModerationStats getModerationStats;
+    private final GetAdminSupportCase getAdminSupportCase;
     private final Clock clock;
 
     @Override
@@ -82,6 +85,14 @@ public class AdminReportController implements AdminReportApiSpec {
     public AdminReportDetail detail(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
         authorize.require(adminId(admin), AdminRole.VIEWER);
         return getAdminReport.detail(id);
+    }
+
+    /** 이 신고의 운영 건 — 처리 대기면 대상의 열린 건, 처리했으면 그 신고를 닫은 건. 등급은 상세와 같다(VIEWER 이상). */
+    @Override
+    @GetMapping("/{id}/support-case")
+    public AdminSupportCase supportCase(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
+        authorize.require(adminId(admin), AdminRole.VIEWER);
+        return getAdminSupportCase.ofReport(id);
     }
 
     @Override

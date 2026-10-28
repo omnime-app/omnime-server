@@ -47,6 +47,11 @@ import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageNotFoundExceptio
 import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageTooLargeException;
 import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageUnavailableException;
 import com.jaeychoi.omnime.domain.admin.notice.image.UnsupportedNoticeImageTypeException;
+import com.jaeychoi.omnime.domain.admin.ops.AdminSupportCaseNotFoundException;
+import com.jaeychoi.omnime.domain.admin.ops.InvalidOpsOperatorException;
+import com.jaeychoi.omnime.domain.admin.ops.OpsAdminNotFoundException;
+import com.jaeychoi.omnime.domain.admin.ops.OpsChannelUserTakenException;
+import com.jaeychoi.omnime.domain.admin.ops.OpsOperatorNotLinkedException;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportNotFoundException;
 import com.jaeychoi.omnime.domain.admin.report.ReportNotResolvableException;
 import com.jaeychoi.omnime.domain.admin.suspension.InvalidSuspensionException;
@@ -59,6 +64,8 @@ import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionDecidedException;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionNotFoundException;
 import com.jaeychoi.omnime.domain.billing.grant.InvalidEntitlementGrantException;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRejectedException;
 import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
@@ -68,6 +75,7 @@ import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.category.InvalidChallengeRecurrenceException;
 import com.jaeychoi.omnime.domain.category.RecurrenceRequiredException;
 import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
+import com.jaeychoi.omnime.domain.inquiry.InquiryNotFoundException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.InvalidSyncedSchedulePairPageException;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.TooManyImportedSchedulesException;
@@ -103,18 +111,15 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTa
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ProposalAlreadyHandledException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyRevertedException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotContinuableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotEditableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotUndoableException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNothingLeftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATodoException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotSearchableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalUndoExpiredException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
@@ -129,6 +134,7 @@ import com.jaeychoi.omnime.domain.moderation.block.BlockTargetNotFoundException;
 import com.jaeychoi.omnime.domain.moderation.block.InvalidBlockException;
 import com.jaeychoi.omnime.domain.moderation.report.OwnReportTargetException;
 import com.jaeychoi.omnime.domain.moderation.report.ReportTargetNotFoundException;
+import com.jaeychoi.omnime.domain.moderation.report.inbox.ReportNotFoundException;
 import com.jaeychoi.omnime.domain.moderation.word.ContentNotAllowedException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
@@ -155,6 +161,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
+import com.jaeychoi.omnime.domain.schedule.exception.TeamScheduleNotRestorableException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceMoveTooFarException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringException;
@@ -658,6 +665,12 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
+    /** 내 문의가 아니거나 없다. 남의 문의가 있는지는 알려 주지 않는다. */
+    @ExceptionHandler(InquiryNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleInquiryNotFound(InquiryNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
     /**
      * AI에 보내려던 메모가 이미 메모장에 없다 — 다른 기기에서 먼저 보냈거나 두 번 눌렀다. 아무것도 빼지 않았고 한도도 깎지 않았다.
      * 409가 여럿이라 코드로 가른다 — 앱은 메모장을 새로 고치고 "이미 보낸 메모예요"를 띄운다.
@@ -763,7 +776,7 @@ public class ApiExceptionHandler {
     }
 
     /**
-     * 서버가 이미 대상을 정한 제안에 선택을 보냈거나 다시 찾으려 했다. 인박스가 두 기기에서 열려 있으면 생긴다.
+     * 서버가 이미 대상을 정한 제안에 선택을 보냈다. 인박스가 두 기기에서 열려 있으면 생긴다.
      * 409가 여럿이라 코드로 가른다 — 앱은 목록을 다시 읽어 정해진 대상을 보여 준다.
      */
     @ExceptionHandler(ScheduleProposalTargetAlreadyChosenException.class)
@@ -865,24 +878,10 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, code);
     }
 
-    /** 이어서 불러올 남은 것이 없다. 404가 여럿이라 코드로 가른다 — 앱은 이어서 불러오기 버튼을 거둔다. */
-    @ExceptionHandler(ScheduleProposalNothingLeftException.class)
-    ResponseEntity<ErrorResponse> handleScheduleProposalNothingLeft(
-            ScheduleProposalNothingLeftException e, HttpServletRequest request) {
-        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "NOTHING_LEFT");
-    }
-
-    /** 이어서 불러올 수 없는 제안이다(취소가 아니거나, 조건이 없거나, 거절·되돌린 제안). */
     @ExceptionHandler(ScheduleProposalNotEditableException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalNotEditable(
             ScheduleProposalNotEditableException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_EDITABLE");
-    }
-
-    @ExceptionHandler(ScheduleProposalNotContinuableException.class)
-    ResponseEntity<ErrorResponse> handleScheduleProposalNotContinuable(
-            ScheduleProposalNotContinuableException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_CONTINUABLE");
     }
 
     /** 되돌리기 기한이 지났다. 409가 여럿이라 코드로 가른다 — 앱은 되돌리기 줄을 거둔다. */
@@ -892,7 +891,7 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "UNDO_EXPIRED");
     }
 
-    /** 되돌릴 것이 없는 제안이다 — 취소가 아니거나, 반영 전이거나, 사본을 남기기 전에 반영했다. */
+    /** 되돌릴 것이 없는 제안이다 — 취소가 아니거나, 반영 전이거나, 되돌릴 기록을 남기기 전에 반영했다. */
     @ExceptionHandler(ScheduleProposalNotUndoableException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalNotUndoable(
             ScheduleProposalNotUndoableException e, HttpServletRequest request) {
@@ -904,13 +903,6 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyReverted(
             ScheduleProposalAlreadyRevertedException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "ALREADY_REVERTED");
-    }
-
-    /** 다시 찾을 조건이 없는 제안이다(생성이거나 조건을 남기기 전의 제안). 앱은 다시 찾기 대신 고르기를 연다. */
-    @ExceptionHandler(ScheduleProposalTargetNotSearchableException.class)
-    ResponseEntity<ErrorResponse> handleScheduleProposalTargetNotSearchable(
-            ScheduleProposalTargetNotSearchableException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "TARGET_NOT_SEARCHABLE");
     }
 
     /**
@@ -1356,6 +1348,19 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, "가입 신청을 찾지 못했어요.", request, "TEAM_JOIN_REQUEST_NOT_FOUND");
     }
 
+    @ExceptionHandler(PendingActionNotFoundException.class)
+    ResponseEntity<ErrorResponse> handlePendingActionNotFound(
+            PendingActionNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "확인할 수 있는 시간이 지났어요.", request, "AI_ACTION_NOT_FOUND");
+    }
+
+    /** 이미 확인했거나 거절한 카드. 앱은 카드를 새로 읽는다. */
+    @ExceptionHandler(PendingActionDecidedException.class)
+    ResponseEntity<ErrorResponse> handlePendingActionDecided(
+            PendingActionDecidedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이미 처리된 요청이에요.", request, "AI_ACTION_DECIDED");
+    }
+
     /** 이미 받았거나 거절했거나 취소한 신청. 앱은 목록을 새로 읽는다. */
     @ExceptionHandler(TeamJoinRequestDecidedException.class)
     ResponseEntity<ErrorResponse> handleTeamJoinRequestDecided(
@@ -1472,6 +1477,14 @@ public class ApiExceptionHandler {
     /** @param candidates 관리자로 고를 수 있는 사람(그 일정의 참여자) */
     public record TeamScheduleHandoverDetail(
             UUID scheduleId, String title, OffsetDateTime startAt, List<UUID> candidates) {}
+
+    /** 지운 모임 일정을 되살리려 했는데 돌아갈 모임이 없다(모임이 끝났거나 일정 주인이 모임을 나갔다). */
+    @ExceptionHandler(TeamScheduleNotRestorableException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleNotRestorable(
+            TeamScheduleNotRestorableException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.CONFLICT, e, "모임이 끝났거나 모임을 나가서 이 일정은 되살릴 수 없어요.", request, "TEAM_SCHEDULE_NOT_RESTORABLE");
+    }
 
     @ExceptionHandler(ReadOnlyScheduleException.class)
     ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {
@@ -1756,6 +1769,12 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.FORBIDDEN, e, "차단한 사용자가 만든 모임이에요. 차단을 풀어야 참여할 수 있어요.", request, "TEAM_OWNER_BLOCKED");
     }
 
+    /** 내 신고가 아니거나 없다. 남의 신고가 있는지는 알려 주지 않는다. */
+    @ExceptionHandler(ReportNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleReportNotFound(ReportNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
     @ExceptionHandler(ReportTargetNotFoundException.class)
     ResponseEntity<ErrorResponse> handleReportTargetNotFound(
             ReportTargetNotFoundException e, HttpServletRequest request) {
@@ -1776,6 +1795,38 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleAdminReportNotFound(
             AdminReportNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "REPORT_NOT_FOUND");
+    }
+
+    /** 운영 채널 짝을 맺을 수 없다 — id 모양({@code OPS_CHANNEL_USER_INVALID})이거나 맺을 수 없는 관리자({@code OPS_ADMIN_NOT_ELIGIBLE}). */
+    @ExceptionHandler(InvalidOpsOperatorException.class)
+    ResponseEntity<ErrorResponse> handleInvalidOpsOperator(InvalidOpsOperatorException e, HttpServletRequest request) {
+        String code = e.reason() == InvalidOpsOperatorException.Reason.CHANNEL_USER_REF
+                ? "OPS_CHANNEL_USER_INVALID"
+                : "OPS_ADMIN_NOT_ELIGIBLE";
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, code);
+    }
+
+    @ExceptionHandler(OpsAdminNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleOpsAdminNotFound(OpsAdminNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "ADMIN_NOT_FOUND");
+    }
+
+    @ExceptionHandler(OpsChannelUserTakenException.class)
+    ResponseEntity<ErrorResponse> handleOpsChannelUserTaken(
+            OpsChannelUserTakenException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "OPS_CHANNEL_USER_TAKEN");
+    }
+
+    @ExceptionHandler(OpsOperatorNotLinkedException.class)
+    ResponseEntity<ErrorResponse> handleOpsOperatorNotLinked(
+            OpsOperatorNotLinkedException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "OPS_OPERATOR_NOT_LINKED");
+    }
+
+    @ExceptionHandler(AdminSupportCaseNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminSupportCaseNotFound(
+            AdminSupportCaseNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "SUPPORT_CASE_NOT_FOUND");
     }
 
     @ExceptionHandler(ReportNotResolvableException.class)

@@ -22,6 +22,8 @@ spring:
       - classpath:config/application-plan.yml
       - classpath:config/application-team.yml
       - classpath:config/application-moderation.yml
+      - classpath:config/application-support.yml
+      - classpath:config/application-ops.yml
       - classpath:config/application-billing.yml
       - classpath:config/application-push.yml
       - classpath:config/application-holiday.yml

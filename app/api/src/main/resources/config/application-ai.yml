@@ -1,15 +1,12 @@
 ai:
-  primary: openrouter
   openrouter:
     base-url: https://openrouter.ai/api/v1
     api-key: ${OPENROUTER_API_KEY:}
-    model: ${OPENROUTER_MODEL:openai/gpt-4.1-mini}
-    max-output-tokens: ${OPENROUTER_MAX_OUTPUT_TOKENS:512}
     image-detail: ${OPENROUTER_IMAGE_DETAIL:low}
     # 주·보조가 차례로 다 기다려도 잡 실행 제한(worker.running-timeout 60s) 안에 끝나게 잡는다.
     connect-timeout: ${OPENROUTER_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENROUTER_READ_TIMEOUT:20s}
-  # 보기 고르기·예/아니오 모델(TypeSafe Jev, OpenRouter의 /systemone). 주소·열쇠는 openrouter 것을 쓴다. 길 고르기·종류 추천에 쓴다.
+  # 보기 고르기·예/아니오 모델(TypeSafe Jev, OpenRouter의 /systemone). 주소·열쇠는 openrouter 것을 쓴다. 에이전트 앞문·메신저 거르기·종류 추천에 쓴다.
   # 시간 제한이 짧은 이유: 늦으면 부르는 쪽이 답 없이 지나가는 편이 사용자에게 빠르다(시험 중간값 0.44초, 2026-10-16).
   decisions:
     model: ${AI_DECISIONS_MODEL:typesafe/jev-1.13}
@@ -19,37 +16,78 @@ ai:
     enabled: ${OPENAI_FALLBACK_ENABLED:true}
     base-url: https://api.openai.com/v1
     api-key: ${OPENAI_API_KEY:}
-    model: ${OPENAI_FALLBACK_MODEL:gpt-4.1-mini}
-    max-output-tokens: ${OPENAI_MAX_OUTPUT_TOKENS:512}
+    # 에이전트의 보조 — OpenRouter가 닿지 않을 때만. 주 모델과 같은 gpt-6-luna다(gpt-4.1-mini는 2027-01-14 은퇴). 직접 부르면 도구 호출을
+    # 추론 none에서만 받아 none으로 보낸다(모델 문서 2026-10-27).
+    model: ${OPENAI_FALLBACK_MODEL:gpt-6-luna}
     image-detail: ${OPENAI_IMAGE_DETAIL:low}
     connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENAI_READ_TIMEOUT:20s}
-  # 지시문마다 쓸 모델 목록(주 제공자 OpenRouter에만). 앞이 1순위이고, 둘 이상이면 OpenRouter가 앞 모델이 실패할 때 다음으로
-  # 넘긴다. 답이 JSON이 아니어도 다음 모델로 한 번 더 부른다. 환경 변수는 쉼표로 적는다.
-  tasks:
-    # 일정을 읽는 지시문 셋. 모델은 2026-09-28 시험의 조합이다 — 가르기·변경은
-    # gemini가, 추가(사진 포함)는 gpt-4.1-mini가 나았다(15세트 96%, 서버 규칙까지 98%). 2순위는 서로 다른 쪽.
-    route:
-      models: ${AI_ROUTE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
-      max-output-tokens: ${AI_ROUTE_MAX_OUTPUT_TOKENS:200}
-    create:
-      models: ${AI_CREATE_MODELS:openai/gpt-4.1-mini,google/gemini-2.5-flash-lite}
-      max-output-tokens: ${AI_CREATE_MAX_OUTPUT_TOKENS:800}
-    modify:
-      models: ${AI_MODIFY_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
-      max-output-tokens: ${AI_MODIFY_MAX_OUTPUT_TOKENS:500}
-    # 달력에 물은 말을 찾기 조건으로 옮긴다(보기). 답은 조건 JSON 한 줄이라 짧다. 초안을 gemini-2.5-flash-lite로 시험했다.
-    view:
-      models: ${AI_VIEW_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
-      max-output-tokens: ${AI_VIEW_MAX_OUTPUT_TOKENS:150}
-    # 일정 하나 분석(✦ AI 분석). 2026-09-28 시험에서 두 모델 모두 맞혔다(2/2). 가르기·변경과 같은 순서다.
-    analyze:
-      models: ${AI_ANALYZE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
-      max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:500}
-  # AI 대화의 경계. 대화는 사용자 시간대의 오늘 0시부터인데, 자정 앞의 턴이 다음 턴과 이 간격 안이면 한 대화로 보고 그 턴까지
-  # 늘린다(어제 0시보다 앞으로는 가지 않는다). 23:50에 보낸 말에 00:05에 덧붙였는데 0시에서 자르면 앞의 말이 화면에서 사라진다.
+  # 에이전트가 앞 대화를 기억하는 범위(OpenConversation). 같은 날이거나 마지막 말에서 이 간격 안이면 같은 대화로 이어 앞 줄을 다시
+  # 보낸다. 화면의 대화 목록(최근 30일)과는 따로다 — 오래된 줄까지 보내면 비용만 는다.
   conversation:
     continuation-gap: ${AI_CONVERSATION_CONTINUATION_GAP:1h}
+    # 에이전트에게 다시 보내는 앞 대화의 글자 수 상한. 사용자 말에서 시작하게 자른다(OpenConversation). 최악 비용의 한 칸이다.
+    history-chars: ${AI_CONVERSATION_HISTORY_CHARS:6000}
+    # 앞 턴의 도구 결과 하나를 다시 보낼 때의 글자 수(ToolResultCompaction). 일정 목록 하나가 수천 자라 그대로 보내면 위 상한이 차서 앞의
+    # 사람 말이 먼저 빠진다(2026-10-28). 도구 이름·까닭 코드·참조와 이름·날짜만 남긴다. 사람 말·Omni 답은 줄이지 않는다.
+    history-tool-result-chars: ${AI_CONVERSATION_HISTORY_TOOL_RESULT_CHARS:300}
+    # 에이전트 대화(줄·참조)를 두는 기간. 도구 결과에 일정 내용이 들어 있어 오래 두지 않는다(설계 Q6 추천 30일). 비용 장부는 따로 남는다.
+    retention: ${AI_CONVERSATION_RETENTION:30d}
+    retention-sweep: ${AI_CONVERSATION_RETENTION_SWEEP:6h}
+  # 확인 카드(모임 만들기·지우기 등)를 누를 수 있는 시간. 지나면 없는 것과 같다 — 어제 대화의 "모임 지워 줘"를 오늘 실수로 누르지 않게.
+  action:
+    ttl: ${AI_ACTION_TTL:24h}
+  # 에이전트마다 모델 목록·답 길이·추론 수준(주 제공자 OpenRouter에만, 앞이 1순위). 2026-10-27 실측(18문항×3, study/2026-10-27/
+  # agent-model-bench-results): gpt-6-luna 54/54·요청 하나 0.58원(Jev 앞문이면 0.38원), claude-haiku-5.5 53/54. 지금 쓰던
+  # gpt-4.1-mini는 38/54·2027-01-14 은퇴, gemini-2.5-flash-lite는 12/54. 2순위를 다른 업체로 둬 한 업체가 멈춰도 넘어간다.
+  # 추론 수준을 적으면 temperature를 보내지 않는다 — 두 모델 모두 추론이 늘 켜져 있고 temperature를 받지 않는다.
+  # 답 길이(max-output-tokens)에는 추론 토큰이 들고, 쓰는 양이 아니라 예약하는 상한이다 — 8000은 안전 상한이다(2026-10-28 1500 → 8000,
+  # 사용자). 실제로 쓰는 양은 장부(ai_usage_records)에 남는다. 모델·답 길이가 빠진 에이전트는 기동하지 않는다(제공자 기본값이 없다).
+  agents:
+    guide:
+      models: ${AI_GUIDE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:8000}
+      reasoning-effort: ${AI_GUIDE_REASONING_EFFORT:low}
+    # 앞문이 보기 질문으로 고른 안내 — 안내와 같은 모델이다(지시문도 같다).
+    guide_read_only:
+      models: ${AI_GUIDE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_GUIDE_MAX_OUTPUT_TOKENS:8000}
+      reasoning-effort: ${AI_GUIDE_REASONING_EFFORT:low}
+    schedule:
+      models: ${AI_SCHEDULE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_SCHEDULE_MAX_OUTPUT_TOKENS:8000}
+      reasoning-effort: ${AI_SCHEDULE_REASONING_EFFORT:low}
+    # 모임·분석·메신저 에이전트는 아직 따로 재지 않았다 — 일정 에이전트와 같은 값으로 두고, 모든 에이전트를 만든 뒤 한 번에 잰다(10-27 사용자).
+    team:
+      models: ${AI_TEAM_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_TEAM_MAX_OUTPUT_TOKENS:8000}
+      reasoning-effort: ${AI_TEAM_REASONING_EFFORT:low}
+    # 분석·메신저는 추론을 한 칸 올린다(medium). 분석은 사람이 눌러 기다리는 일이고 메신저는 사람이 보지 않는 자동 처리라 몇 초 더 걸려도
+    # 되고, 메신저는 Jev 거르기 뒤에만 돈다. 실측으로 확인한다(10-28).
+    analyze:
+      models: ${AI_ANALYZE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:8000}
+      reasoning-effort: ${AI_ANALYZE_REASONING_EFFORT:medium}
+    messenger:
+      models: ${AI_MESSENGER_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_MESSENGER_MAX_OUTPUT_TOKENS:8000}
+      reasoning-effort: ${AI_MESSENGER_REASONING_EFFORT:medium}
+    # 문의·신고 분류(운영). 사람이 기다리지 않는 뒤의 일이라 추론을 한 칸 올린다. 앱의 Omni와 다른 관문으로만 돈다.
+    support_inquiry:
+      models: ${AI_SUPPORT_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_SUPPORT_MAX_OUTPUT_TOKENS:4000}
+      reasoning-effort: ${AI_SUPPORT_REASONING_EFFORT:medium}
+    support_investigate:
+      models: ${AI_SUPPORT_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_SUPPORT_MAX_OUTPUT_TOKENS:4000}
+      reasoning-effort: ${AI_SUPPORT_REASONING_EFFORT:medium}
+    support_alert:
+      models: ${AI_SUPPORT_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
+      max-output-tokens: ${AI_SUPPORT_MAX_OUTPUT_TOKENS:4000}
+      reasoning-effort: ${AI_SUPPORT_REASONING_EFFORT:medium}
+  # 에이전트 요청을 입력을 저장하지 않는 끝점으로만 보낸다(OpenRouter provider.data_collection: deny, 설계 Q8). 실측에서 위 두 모델 모두
+  # 이 조건으로 돌았다.
+  data-collection-denied: ${AI_DATA_COLLECTION_DENIED:true}
   # 한 달 AI 비용 예산의 계산 값. 사람마다의 예산(원)은 요금제 설정(plans.*.monthly-ai-budget-krw)에 있다.
   budget:
     # **지금은 끈다**(2026-09-28 결정). 초기에는 메신저 분석도 제한 없이 돌리고, 사용량 장부(ai_usage_records)에서 비용이
@@ -60,9 +98,10 @@ ai:
     # 요청 하나의 최악 비용(달러) — 글자 3,000자·사진 3장·앞 대화·출력 상한을 모두 채운 값(12.9원, 2026-09-28 실측
     # 토큰으로 계산). 예산은 아직 돌지 않은 요청마다 이만큼을 잡아 둔다. 지시문이 길어지면 함께 올린다.
     worst-request-usd: ${AI_BUDGET_WORST_REQUEST_USD:0.0093}
-    # 제공자가 비용을 알려 주지 않은 호출(OpenAI 직접)을 셀 때 쓰는 값(100만 토큰당 달러). 보조 모델의 값이다.
-    unreported-input-usd-per-million: ${AI_BUDGET_UNREPORTED_INPUT:0.40}
-    unreported-output-usd-per-million: ${AI_BUDGET_UNREPORTED_OUTPUT:1.60}
+    # 제공자가 비용을 알려 주지 않은 호출(OpenAI 직접)을 셀 때 쓰는 값(100만 토큰당 달러). 보조 모델 gpt-6-luna의 값이다(OpenRouter 모델
+    # 목록 2026-10-28, OpenAI 값과 같다). 보조 모델을 바꾸면 함께 바꾼다.
+    unreported-input-usd-per-million: ${AI_BUDGET_UNREPORTED_INPUT:0.10}
+    unreported-output-usd-per-million: ${AI_BUDGET_UNREPORTED_OUTPUT:0.50}
   # 선별에 쓰는 임베딩. **서버 안에서 돈다** — 제공자를 거치지 않는다. 걸러 내려는 것이 잡담인데
   # 그 잡담을 판정하겠다고 전부 외부로 보내면 저장하지 않기로 한 이유가 무너진다.
   #
@@ -78,7 +117,6 @@ ai:
     # 판정이라 그 차이를 살 이유가 없다 — 실측 분리도 충분하다.
     onnx-file: ${EMBEDDING_ONNX_FILE:onnx/model_qint8_avx512_vnni.onnx}
     model-dir: ${EMBEDDING_MODEL_DIR:${user.home}/.omnime/models/multilingual-e5-small}
-    dimensions: ${EMBEDDING_DIMENSIONS:384}
     max-tokens: ${EMBEDDING_MAX_TOKENS:256}
     # 기동 직후에 모델을 미리 올린다. 끄면 사용자의 첫 변경·취소 요청이 그 값(십수 초)을 낸다.
     # model-dir가 배포 사이에 남는 자리를 가리키면 이 준비는 두 번째 기동부터 1초 아래로 떨어진다.

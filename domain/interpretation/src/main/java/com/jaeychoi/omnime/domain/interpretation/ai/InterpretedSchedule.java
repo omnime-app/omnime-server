@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -32,7 +33,7 @@ record InterpretedSchedule(
         InterpretedCourseChanges courseChanges,
         /**
          * 대화의 앞 턴(EARLIER)에서 가리킨 번호. 변경 지시문이 {@code target.ref}로 답한 것이다. 무엇을 가리키는지는 해석 서비스가
-         * 모델이 본 번호 표로 풀고, 풀고 나면 비운다({@link #unnumbered}). 번호가 없으면 비어 있다.
+         * 모델이 본 번호 표로 풀고, 풀고 나면 비운다. 번호가 없으면 비어 있다.
          */
         Integer ref) {
 
@@ -100,9 +101,16 @@ record InterpretedSchedule(
                 reference.to(),
                 reference.location(),
                 reference.allDayFilter(changes),
-                reference.recent(),
                 reference.occurrenceScope(),
                 reference.scheduleId());
+    }
+
+    /** 대상을 서버가 정한 참조로 못 박은 사본 — 회차와 "전부"는 남긴다. 생성은 그대로다. */
+    InterpretedSchedule pinnedTo(ScheduleReference fixed) {
+        if (type() == ProposalType.CREATE) {
+            return this;
+        }
+        return new InterpretedSchedule(action, confidence, schedule, fixed, changes, stepChanges, courseChanges, null);
     }
 
     /**
@@ -122,23 +130,6 @@ record InterpretedSchedule(
                 stepChanges,
                 courseChanges,
                 null);
-    }
-
-    /**
-     * 번호를 푼 뒤의 사본 — 번호를 비우고, 남은 조건이 대상을 가리키지 못하면 "최근 일정"으로 둔다. 번호와 함께 온 이름·때는 그대로라,
-     * 번호가 가리킨 것을 쓸 수 없을 때(없는 번호, 이제 고칠 수 없는 일정) 그것으로 찾는다. 이름도 때도 없으면 지금 "그거"와 같다.
-     */
-    InterpretedSchedule unnumbered() {
-        // 코스 고치기는 "최근 일정"으로 가지 않는다 — 곳 이름이 있으니 그 곳을 가진 여정을 찾는다(D10).
-        if (type() == ProposalType.EDIT_COURSE) {
-            return new InterpretedSchedule(
-                    action, confidence, schedule, reference, changes, stepChanges, courseChanges, null);
-        }
-        ScheduleReference fallback = reference == null
-                ? new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, true, null)
-                : reference.orRecent();
-        return new InterpretedSchedule(
-                action, confidence, schedule, fallback, changes, stepChanges, courseChanges, null);
     }
 
     /** 새 칸(분 이동·새 제목·종류)을 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다. */
@@ -204,7 +195,9 @@ record InterpretedSchedule(
                 edit.newTitle(),
                 // 종류는 이름으로 온다. 사용자 목록에서 맞추는 일은 해석이 한다 — 맞추기 전에는 "못 찾은 이름"으로
                 // 들고 있다가, 맞추면 id로 옮긴다(ScheduleDraft#withCategory).
-                edit.category());
+                edit.category(),
+                DraftCourse.none(),
+                edit.settings());
     }
 
     private static final InterpretedNewSchedule EMPTY_SCHEDULE = new InterpretedNewSchedule(

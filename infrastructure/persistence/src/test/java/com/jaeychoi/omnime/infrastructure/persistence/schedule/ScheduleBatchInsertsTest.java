@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,7 +33,6 @@ import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -73,7 +71,6 @@ class ScheduleBatchInsertsTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    private final List<Collection<UUID>> announced = new ArrayList<>();
     private TransactionTemplate transactions;
     private JpaScheduleRepository schedules;
     private UUID owner;
@@ -88,18 +85,7 @@ class ScheduleBatchInsertsTest {
                 VALUES ('google_calendar', '구글 캘린더', 'CALENDAR', TRUE, 30)
                 ON CONFLICT (provider_key) DO NOTHING
                 """);
-        schedules = new JpaScheduleRepository(
-                scheduleJpaRepository, reminderJpaRepository, transactions, Runnable::run, new ScheduleTextChanges() {
-                    @Override
-                    public void changed(UUID userId, UUID scheduleId) {
-                        announced.add(List.of(scheduleId));
-                    }
-
-                    @Override
-                    public void changedAll(UUID userId, Collection<UUID> scheduleIds) {
-                        announced.add(List.copyOf(scheduleIds));
-                    }
-                });
+        schedules = new JpaScheduleRepository(scheduleJpaRepository, reminderJpaRepository, transactions);
         owner = user();
     }
 
@@ -136,7 +122,6 @@ class ScheduleBatchInsertsTest {
                         .orElseThrow()
                         .reminderMinutesBeforeList())
                 .containsExactlyInAnyOrder(10, 30);
-        assertThat(announced).as("의미 벡터는 한 번에 알린다").containsExactly(ids(batch));
     }
 
     /** 수정 기록의 "만들었다"가 같은 트랜잭션에 들어갈 수 있는 것은 부르는 쪽 트랜잭션에 합류하기 때문이다. */

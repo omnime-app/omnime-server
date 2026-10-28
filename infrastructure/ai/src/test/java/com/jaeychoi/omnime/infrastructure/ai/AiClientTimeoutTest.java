@@ -10,16 +10,22 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
-import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.assistant.AgentChannel;
+import com.jaeychoi.omnime.domain.assistant.AgentMessage;
+import com.jaeychoi.omnime.domain.assistant.AgentModelRequest;
+import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
 import com.sun.net.httpserver.HttpServer;
 
 /**
- * 제공자가 답을 붙들 때 해석 워커가 함께 멈추지 않는지. 이 기계 안에서만 도는 서버에 건다 — 늦게 답하는
+ * 제공자가 답을 붙들 때 에이전트(해석 워커)가 함께 멈추지 않는지. 이 기계 안에서만 도는 서버에 건다 — 늦게 답하는
  * 제공자를 흉내 내려면 실제 소켓이 있어야 읽기 제한이 걸린다.
  */
 class AiClientTimeoutTest {
@@ -37,38 +43,51 @@ class AiClientTimeoutTest {
     @Test
     void givesUpOnAProviderThatHoldsTheAnswerAndLetsTheFallbackTakeOver() throws Exception {
         String baseUrl = providerAnsweringAfter(Duration.ofSeconds(2));
-        OpenAiCompatibleClient client = client(baseUrl, Duration.ofMillis(200));
+        OpenAiCompatibleAgentModel model = model(baseUrl, Duration.ofMillis(200));
 
         long started = System.nanoTime();
-        assertThatThrownBy(() -> client.generate(new AiRequest("system", "내일 3시 미팅", List.of())))
-                .isInstanceOf(RetryableAiException.class);
+        assertThatThrownBy(() -> model.next(request())).isInstanceOf(RetryableAiException.class);
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
     }
 
     @Test
     void answersNormallyWithinTheLimit() throws Exception {
         String baseUrl = providerAnsweringAfter(Duration.ZERO);
-        OpenAiCompatibleClient client = client(baseUrl, Duration.ofSeconds(5));
+        OpenAiCompatibleAgentModel model = model(baseUrl, Duration.ofSeconds(5));
 
-        assertThat(client.generate(new AiRequest("system", "내일 3시 미팅", List.of()))
-                        .content())
-                .isEqualTo("{}");
+        assertThat(model.next(request()).text()).isEqualTo("{}");
     }
 
     /** 값을 적지 않은 제공자도 제한 없이 두지 않는다. */
     @Test
     void anUnsetLimitFallsBackToADefault() {
-        AiProperties.Provider unset = new AiProperties.Provider(null, "key", "m", true, null, null, null, null);
+        AiProperties.Provider unset = new AiProperties.Provider(null, "key", "m", true, null, null, null);
 
         assertThat(unset.connectTimeoutOrDefault()).isEqualTo(Duration.ofSeconds(5));
         assertThat(unset.readTimeoutOrDefault()).isEqualTo(Duration.ofSeconds(20));
     }
 
-    private OpenAiCompatibleClient client(String baseUrl, Duration readTimeout) {
+    private OpenAiCompatibleAgentModel model(String baseUrl, Duration readTimeout) {
         AiProperties.Provider provider = new AiProperties.Provider(
-                baseUrl, "key-1", "openai/gpt-4.1-mini", true, null, null, Duration.ofSeconds(1), readTimeout);
-        return new OpenAiCompatibleClient(
-                AiConfiguration.withTimeouts(RestClient.builder(), provider), provider, "Provider");
+                baseUrl, "key-1", "openai/gpt-4.1-mini", true, null, Duration.ofSeconds(1), readTimeout);
+        return new OpenAiCompatibleAgentModel(
+                AiConfiguration.withTimeouts(RestClient.builder(), provider),
+                provider,
+                "Provider",
+                agent -> List.of(provider.model()),
+                agent -> 400,
+                agent -> Optional.empty(),
+                false,
+                new ObjectMapper());
+    }
+
+    private static AgentModelRequest request() {
+        return new AgentModelRequest(
+                "guide",
+                "system",
+                List.of(AgentMessage.user("내일 3시 미팅")),
+                List.of(),
+                AgentPrincipal.of(UUID.randomUUID(), AgentChannel.APP));
     }
 
     private String providerAnsweringAfter(Duration delay) throws Exception {

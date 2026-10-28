@@ -31,11 +31,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleMatchText;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleMatchVector;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
@@ -48,7 +48,6 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.CursorPage;
-import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
  * 모임 일정을 실제 Postgres에서 본다 — 삭제 대기 모임의 일정이 주인의 목록과 멤버의 목록 <b>둘 다</b>에서 빠지는지, 모임 칸이 주인의
@@ -82,9 +81,6 @@ class TeamSchedulePersistenceTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private DataCipher cipher;
 
     private JpaScheduleRepository schedules;
     private JdbcTeamScheduleRecords records;
@@ -182,7 +178,7 @@ class TeamSchedulePersistenceTest {
     }
 
     /**
-     * id로 고르는 읽기(달력 보기·AI 대상·공유 관리)와 AI 대상 찾기·의미 벡터도 숨긴 모임 일정을 보지 않는다 — 삭제 대기 모임의
+     * id로 고르는 읽기(달력 보기·AI 대상·공유 관리)와 AI 대상 찾기도 숨긴 모임 일정을 보지 않는다 — 삭제 대기 모임의
      * 일정은 어디에서도 보이지 않는다.
      */
     @Test
@@ -191,7 +187,6 @@ class TeamSchedulePersistenceTest {
         Schedule hidden = teamSchedule(single("숨긴 회의", MONDAY.plusHours(10)));
         hide(hidden.id());
         List<UUID> ids = List.of(shown.id(), hidden.id());
-        JdbcScheduleMatchVectors vectors = new JdbcScheduleMatchVectors(new NamedParameterJdbcTemplate(jdbc), cipher);
 
         assertThat(schedules.findAllByIdInAndUserId(ids, owner))
                 .extracting(Schedule::id)
@@ -199,12 +194,6 @@ class TeamSchedulePersistenceTest {
         assertThat(schedules.findAllByIdIn(ids)).extracting(Schedule::id).containsExactly(shown.id());
         assertThat(schedules.findTargetCandidates(owner, new ScheduleTargetQuery(null, null, null, null, MONDAY, 10)))
                 .extracting(ScheduleTargetView::id)
-                .containsExactly(shown.id());
-        assertThat(vectors.findForSchedules(ids, "model"))
-                .extracting(ScheduleMatchVector::scheduleId)
-                .containsExactly(shown.id());
-        assertThat(vectors.textsOf(owner, ids))
-                .extracting(ScheduleMatchText::scheduleId)
                 .containsExactly(shown.id());
     }
 
@@ -261,21 +250,48 @@ class TeamSchedulePersistenceTest {
         assertThat(records.skipsOf(meeting.id(), member)).containsExactly(date);
     }
 
+    /**
+     * 모임 행을 지워도(정리 작업 없이 바로 지워도) 모임 일정은 지움 표시로 남는다 — 모임 칸은 비고 모임은 deleted_team_id로 잇는다.
+     * 일정에 걸린 참여 요청·빠짐은 남는다. 정리 작업({@code deleteTeam})을 거치면 먼저 표시하고 새로 지운 수를 돌려준다.
+     */
     @Test
-    void deletingTheTeamDeletesItsSchedulesAndTheirRecords() {
+    void deletingTheTeamKeepsItsSchedulesAsDeletedRows() {
         Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
         records.save(TeamScheduleRequest.pending(meeting.id(), member, TeamRequestKind.INVITE, null, NOW));
         records.skip(meeting.id(), member, LocalDate.parse("2026-10-12"));
 
+        assertThat(records.deleteTeam(team)).isEqualTo(1);
+        assertThat(records.deleteTeam(team)).as("이미 표시했다").isZero();
         jdbc.update("DELETE FROM teams WHERE id = ?", team);
 
         assertThat(schedules.findByIdAndUserId(meeting.id(), owner)).isEmpty();
         assertThat(jdbc.queryForObject(
+                        "SELECT deleted_via || ':' || (team_id IS NULL) || ':' || (deleted_team_id = ?) FROM schedules WHERE id = ?",
+                        String.class,
+                        team,
+                        meeting.id()))
+                .isEqualTo("TEAM_DELETED:true:true");
+        assertThat(jdbc.queryForObject(
                         "SELECT COUNT(*) FROM team_schedule_requests WHERE schedule_id = ?", Long.class, meeting.id()))
-                .isZero();
+                .isEqualTo(1L);
         assertThat(jdbc.queryForObject(
                         "SELECT COUNT(*) FROM schedule_member_skips WHERE schedule_id = ?", Long.class, meeting.id()))
-                .isZero();
+                .isEqualTo(1L);
+    }
+
+    /** 정리 작업을 거치지 않고 모임 행을 바로 지워도 트리거가 같은 표시를 한다. */
+    @Test
+    void deletingTheTeamRowDirectlyStillMarksItsSchedules() {
+        Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
+
+        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT deleted_via || ':' || (deleted_team_id = ?) FROM schedules WHERE id = ?",
+                        String.class,
+                        team,
+                        meeting.id()))
+                .isEqualTo("TEAM_DELETED:true");
     }
 
     // ---- 일정의 모임 칸 CHECK ----
@@ -475,12 +491,13 @@ class TeamSchedulePersistenceTest {
                     .containsExactly(elsewhere.id());
             assertThat(records.dismissedOf(List.of(meeting.id()), owner)).containsExactly(meeting.id());
 
-            schedules.deleteById(meeting.id());
+            // 지우기는 지움 표시라 관심 없음 줄이 남는다 — 되살리면 그대로 돌아온다.
+            schedules.deleteById(meeting.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
             assertThat(jdbc.queryForObject(
                             "SELECT COUNT(*) FROM team_schedule_dismissals WHERE schedule_id = ?",
                             Long.class,
                             meeting.id()))
-                    .isZero();
+                    .isEqualTo(1L);
         } finally {
             jdbc.update("DELETE FROM teams WHERE id = ?", otherTeam);
         }

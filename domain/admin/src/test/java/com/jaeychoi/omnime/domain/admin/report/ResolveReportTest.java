@@ -86,12 +86,12 @@ class ResolveReportTest {
                 for (UUID id : List.of(FIRST, SECOND)) {
                     if (status.get(id).equals("PENDING")) {
                         status.put(id, resolution.closedStatus());
-                        closed.add(new ClosedReport(id, id.equals(FIRST) ? REPORTER_A : REPORTER_B));
+                        closed.add(new ClosedReport(id, id.equals(FIRST) ? REPORTER_A : REPORTER_B, resolution));
                     }
                 }
             } else if (status.get(USER_REPORT).equals("PENDING")) {
                 status.put(USER_REPORT, resolution.closedStatus());
-                closed.add(new ClosedReport(USER_REPORT, REPORTER_A));
+                closed.add(new ClosedReport(USER_REPORT, REPORTER_A, resolution));
             }
             return closed;
         }

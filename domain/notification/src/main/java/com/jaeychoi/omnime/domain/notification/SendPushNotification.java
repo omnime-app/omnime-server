@@ -90,6 +90,25 @@ public class SendPushNotification {
         if (!users.isActive(userId)) {
             return PushSendOutcome.SKIPPED;
         }
+        return deliver(userId, category, deliveryKey, notification);
+    }
+
+    /**
+     * <b>정지된 사람에게도 보내는 단 하나의 입구</b> — 문의 답변 알림({@code InquiryAnsweredPushes})만 쓴다. 정지 사유를 물은 사람이 답이
+     * 온 것을 알 길이 이 알림뿐이라서다(기획 2026-10-28). 다른 발송은 그대로 {@link #send}로 정지된 사람을 건너뛴다.
+     *
+     * <p>없는 계정·탈퇴한 계정은 여기서도 가장 먼저 거른다. 수신 설정·장부·게이트웨이는 {@link #send}와 같다.
+     */
+    public PushSendOutcome sendEvenIfSuspended(
+            UUID userId, NotificationCategory category, NotificationKey deliveryKey, PushNotification notification) {
+        if (!users.existsEvenIfSuspended(userId)) {
+            return PushSendOutcome.SKIPPED;
+        }
+        return deliver(userId, category, deliveryKey, notification);
+    }
+
+    private PushSendOutcome deliver(
+            UUID userId, NotificationCategory category, NotificationKey deliveryKey, PushNotification notification) {
         if (!recipients.acceptsPush(userId, category)) {
             return PushSendOutcome.SKIPPED;
         }

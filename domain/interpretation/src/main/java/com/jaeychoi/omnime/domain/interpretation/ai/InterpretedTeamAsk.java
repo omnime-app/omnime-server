@@ -14,7 +14,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.AskedTeamSettings;
  * 한다({@link com.jaeychoi.omnime.domain.interpretation.proposal.AskedTeamSettings}).
  *
  * @param with 부를 사람 이름. 비어 있으면 모든 멤버
- * @param apply 다른 멤버가 참여 신청을 할 수 있다
+ * @param apply 다른 멤버가 참여 신청을 할 수 있다. 말하지 않았으면 켬 — 앱의 새 모임 일정 기본값과 같다(2026-10-28 점검 E)
  * @param editable 참여자도 일정을 고칠 수 있다
  */
 public record InterpretedTeamAsk(List<String> with, Boolean apply, Boolean editable) {
@@ -48,7 +48,7 @@ public record InterpretedTeamAsk(List<String> with, Boolean apply, Boolean edita
      */
     public AskedTeamSettings settingsFor(List<AskedTeamMembers.Member> members, String kind) {
         String type = kind != null && TEAM_TYPES.contains(kind) ? kind : "PLAIN";
-        boolean applyOpen = Boolean.TRUE.equals(apply);
+        boolean applyOpen = !Boolean.FALSE.equals(apply);
         boolean participantsCanEdit = Boolean.TRUE.equals(editable);
         if (with.isEmpty() || "ANNIVERSARY".equals(type)) {
             return new AskedTeamSettings(type, true, List.of(), List.of(), applyOpen, participantsCanEdit);

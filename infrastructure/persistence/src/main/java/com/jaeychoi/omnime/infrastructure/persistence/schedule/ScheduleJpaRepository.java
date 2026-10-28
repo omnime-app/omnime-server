@@ -14,7 +14,11 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 interface ScheduleJpaRepository
-        extends JpaRepository<ScheduleEntity, UUID>, ScheduleSearchQueries, ScheduleBatchInserts, ScheduleDevicePairs {
+        extends JpaRepository<ScheduleEntity, UUID>,
+                ScheduleSearchQueries,
+                ScheduleBatchInserts,
+                ScheduleDevicePairs,
+                ScheduleSoftDeletes {
 
     Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
 
@@ -35,16 +39,14 @@ interface ScheduleJpaRepository
             UUID userId, String source, String sourcePlatform, String sourceExternalMessageId);
 
     /**
-     * 알림 행은 {@code schedule_reminders.schedule_id}의 ON DELETE CASCADE가 함께 지운다(V9).
+     * 그 제공자에서 가져온 일정. 가져오기 연결을 끊을 때 이것들을 지운다(지움 표시).
      *
-     * <p>CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 지운다 — B에서 출처 값을 정리할 때 함께
+     * <p>CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 찾는다 — B에서 출처 값을 정리할 때 함께
      * 정한다(calendar-tables-redesign-2026-10-26).
      */
-    @Transactional
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-            "DELETE FROM ScheduleEntity s WHERE s.userId = :userId AND s.source = :source AND s.sourcePlatform = :platform")
-    int deleteAllBySource(
+            "SELECT s.id FROM ScheduleEntity s WHERE s.userId = :userId AND s.source = :source AND s.sourcePlatform = :platform")
+    List<UUID> findIdsBySource(
             @Param("userId") UUID userId, @Param("source") String source, @Param("platform") String platform);
 
     @Query(
@@ -307,32 +309,6 @@ interface ScheduleJpaRepository
             Pageable pageable);
 
     /**
-     * 행 하나를 지운다. <b>없으면 아무 일도 일어나지 않고, 그것이 실패가 아니다.</b>
-     *
-     * <p>{@code CrudRepository.delete}는 엔티티를 읽어 지우므로 그 사이에 남이 먼저 지우면
-     * {@code StaleStateException}이 된다. 삭제는 두 번 불려도 같은 결과여야 하는 요청이고 —— 회선이
-     * 끊긴 기기는 같은 DELETE를 다시 보낸다 —— 그때 409를 돌려주는 것은 "이미 원하던 상태"에
-     * 실패를 붙이는 일이다. 조건부 삭제 한 문장이면 경합 자체가 사라진다.
-     *
-     * <p>{@code schedule_reminders}와 {@code calendar_sync_links}는 DB의 {@code ON DELETE CASCADE}가
-     * 따라 지운다. 벌크 삭제라 JPA가 연관을 훑지 않는다는 사실과 무관하게 성립한다.
-     */
-    @Transactional
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("DELETE FROM ScheduleEntity s WHERE s.id = :id")
-    int deleteRow(@Param("id") UUID id);
-
-    /**
-     * 제목·설명이 바뀐 일정의 의미 벡터를 지운다. 옛 글의 벡터가 남으면 "PT"로 고친 일정이 여전히 "필라테스"로
-     * 찾힌다. 벡터 표는 엔티티에 매이지 않아(다시 뜨는 일이 일정 버전을 건드리지 않게) 네이티브로 지운다.
-     *
-     * <p>영속성 컨텍스트를 비우지 않는다 — 부르는 쪽이 같은 트랜잭션에서 방금 고친 엔티티를 계속 쓴다.
-     */
-    @Modifying
-    @Query(value = "DELETE FROM schedule_match_embeddings WHERE schedule_id = :id", nativeQuery = true)
-    int deleteMatchEmbedding(@Param("id") UUID id);
-
-    /**
      * 마감이 지났는데 아직 체크하지 않은 일정.
      *
      * <p><b>반복하는 일정은 뺀다.</b> 반복의 지난 회차는 오늘로 넘어오지 않는다 — 그래서 회차가 하나뿐이고,
@@ -423,7 +399,7 @@ interface ScheduleJpaRepository
     @Query(
             """
             UPDATE ScheduleEntity s SET s.version = s.version + 1, s.updatedAt = CURRENT_TIMESTAMP
-            WHERE s.id = :id AND s.userId = :userId AND s.version = :version
+            WHERE s.id = :id AND s.userId = :userId AND s.version = :version AND s.deletedAt IS NULL
             """)
     int bumpVersion(@Param("id") UUID id, @Param("userId") UUID userId, @Param("version") long version);
 

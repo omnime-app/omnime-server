@@ -372,10 +372,13 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
 
     /** 어댑터는 SQL로 가르고, 여기는 도메인의 판정 그 자체를 쓴다. 둘이 같은지는 Postgres 시험이 본다. */
     @Override
-    public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
+    public List<InterpretationJob> findTeamRoomPage(
+            Collection<UUID> teamIds, Collection<UUID> hiddenOwners, Instant since, UUID afterId, int limit) {
         return stored.values().stream()
-                .filter(job -> job.userId().equals(userId))
-                .filter(InterpretationJob::inConversation)
+                .filter(job -> job.roomOrigin() != null
+                        && teamIds.contains(job.roomOrigin().teamId()))
+                .filter(job -> job.retriedFromJobId() == null && job.interpretationId() != null)
+                .filter(job -> !hiddenOwners.contains(job.userId()))
                 .filter(job -> !job.createdAt().isBefore(since))
                 .filter(job -> afterId == null || UuidV7.compare(job.id(), afterId) < 0)
                 .sorted((left, right) -> UuidV7.compare(right.id(), left.id()))
@@ -384,26 +387,14 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     }
 
     @Override
-    public List<InterpretationJob> findFinishedConversationTurns(UUID userId, Instant since, UUID beforeId, int limit) {
+    public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
         return stored.values().stream()
                 .filter(job -> job.userId().equals(userId))
-                .filter(InterpretationJob::inConversation)
-                .filter(job -> job.status().terminal())
+                .filter(InterpretationJob::shownInConversation)
                 .filter(job -> !job.createdAt().isBefore(since))
-                .filter(job -> UuidV7.compare(job.id(), beforeId) < 0)
+                .filter(job -> afterId == null || UuidV7.compare(job.id(), afterId) < 0)
                 .sorted((left, right) -> UuidV7.compare(right.id(), left.id()))
                 .limit(limit)
-                .toList();
-    }
-
-    @Override
-    public List<Instant> findConversationTimes(UUID userId, Instant since) {
-        return stored.values().stream()
-                .filter(job -> job.userId().equals(userId))
-                .filter(InterpretationJob::inConversation)
-                .map(InterpretationJob::createdAt)
-                .filter(createdAt -> !createdAt.isBefore(since))
-                .sorted()
                 .toList();
     }
 

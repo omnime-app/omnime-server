@@ -1,12 +1,7 @@
 package com.jaeychoi.omnime.app.api.config;
 
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopLine;
@@ -19,9 +14,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
-import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
-import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 
 import lombok.RequiredArgsConstructor;
@@ -55,31 +48,6 @@ final class ProposalItineraryCourses implements ItineraryCourses {
     @Override
     public Optional<ItineraryCourse> courseOf(UUID userId, UUID scheduleId) {
         return itineraryOf(userId, scheduleId).map(schedule -> courseOf(schedule, courseStops.of(schedule.id())));
-    }
-
-    /** 가진 여정과 함께 편집하는 여정 중 마지막 날이 오늘 이후인 것. 코스는 한 번에 읽는다. */
-    @Override
-    public List<ItineraryCourse> ongoingOrUpcoming(UUID userId, LocalDate today) {
-        List<Schedule> found = new ArrayList<>();
-        for (UUID categoryId : itineraries.idsFor(userId)) {
-            found.addAll(schedules.findAllByCategoryId(userId, categoryId));
-        }
-        Set<UUID> teamItineraries = teamRecords.ownedOfTypes(userId, Set.of(TeamCategoryType.ITINERARY));
-        if (!teamItineraries.isEmpty()) {
-            found.addAll(schedules.findAllByIdInAndUserId(teamItineraries, userId));
-        }
-        for (ScheduleMember member : teamRecords.grantedRoles(members.joinedBy(userId))) {
-            if (member.role().canEdit()) {
-                itineraryOf(userId, member.scheduleId()).ifPresent(found::add);
-            }
-        }
-        List<Schedule> current = found.stream()
-                .filter(schedule -> !ItineraryDays.of(schedule).last().isBefore(today))
-                .toList();
-        Map<UUID, List<CourseStop>> courses = courseStops.of(idsOf(current));
-        return current.stream()
-                .map(schedule -> courseOf(schedule, courses.getOrDefault(schedule.id(), List.of())))
-                .toList();
     }
 
     /** 부른 사람이 코스를 고칠 수 있는 여정. 소유자의 일정을 소유자의 종류로 본다. */
@@ -116,9 +84,5 @@ final class ProposalItineraryCourses implements ItineraryCourses {
                         .map(stop ->
                                 new CourseStopLine(stop.id(), stop.day(), stop.time(), stop.title(), stop.location()))
                         .toList());
-    }
-
-    private static Collection<UUID> idsOf(List<Schedule> found) {
-        return found.stream().map(Schedule::id).distinct().toList();
     }
 }

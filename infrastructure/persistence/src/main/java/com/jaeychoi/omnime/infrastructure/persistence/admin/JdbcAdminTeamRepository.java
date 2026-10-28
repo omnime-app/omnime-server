@@ -63,7 +63,7 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
                 SELECT t.id, t.name_enc, t.status, t.created_at, t.moderated_hidden_at,
                        (SELECT m.user_id FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER') AS owner_id,
                        (SELECT count(*) FROM team_members m WHERE m.team_id = t.id) AS member_count,
-                       (SELECT count(*) FROM schedules s WHERE s.team_id = t.id AND s.created_at >= :recent) AS recent,
+                       (SELECT count(*) FROM schedules s WHERE s.team_id = t.id AND s.created_at >= :recent AND s.deleted_at IS NULL) AS recent,
                 """
                         + REPORTS
                         + " AS report_count FROM teams t"
@@ -93,7 +93,7 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
                                (SELECT count(*) FROM team_members m WHERE m.team_id = t.id) AS member_count,
                                (SELECT count(*) FROM team_join_requests j WHERE j.team_id = t.id AND j.status = 'PENDING')
                                    AS pending_requests,
-                               (SELECT count(*) FROM schedules s WHERE s.team_id = t.id AND s.created_at >= :recent)
+                               (SELECT count(*) FROM schedules s WHERE s.team_id = t.id AND s.created_at >= :recent AND s.deleted_at IS NULL)
                                    AS recent,
                                (SELECT count(*) FROM team_time_polls p WHERE p.team_id = t.id AND p.status = 'DECIDED')
                                    AS polls_decided,

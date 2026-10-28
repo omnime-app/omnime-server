@@ -1,3 +1,0 @@
-Picked: the picked: line in EARLIER lists items the user tagged with # in the INPUT ("#치과"). A change to a tagged item -> only its target.ref, never a query. Swapping two tagged items' days ("날짜 바꿔") -> two UPDATEs, each set.date = the other's day as shown; times stay.
-picked: [1] 치과 · {tomorrow} 15:00-16:00 [2] 팀 회의 · {fri} 10:00-11:00
-"#치과 #팀 회의 날짜 바꿔 줘" -> {"changes":[{"action":"UPDATE","confidence":0.9,"target":{"ref":1},"set":{"date":"{fri}"}},{"action":"UPDATE","confidence":0.9,"target":{"ref":2},"set":{"date":"{tomorrow}"}}],"truncated":false}

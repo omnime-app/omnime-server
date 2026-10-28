@@ -336,6 +336,18 @@ public record InterpretationJob(
      * <p>저장소가 같은 판정을 SQL로 한 번 더 한다({@link InterpretationJobRepository#findConversationPage}). 여기를 고치면
      * 거기도 함께 고친다.
      */
+    /**
+     * AI 대화 화면에 턴으로 보이는가 — {@link #inConversation}(대화 화면에서 보낸 것·분석)에 <b>공유하기</b>를 더한 것(2026-10-28,
+     * 기획 Q3). 공유는 묶음({@link #inConversation})에는 들지 않는다 — 공유를 읽는 동안 대화의 말이 기다리지 않는다.
+     */
+    public boolean shownInConversation() {
+        return inConversation()
+                || (retriedFromJobId == null
+                        && roomOrigin == null
+                        && purpose == InterpretationPurpose.INTERPRET
+                        && source().isShare());
+    }
+
     public boolean inConversation() {
         return retriedFromJobId == null
                 && roomOrigin == null

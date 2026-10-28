@@ -55,6 +55,13 @@ final class JdbcTimePolls implements TimePolls {
     private static final String NOT_IN_HIDDEN_TEAM =
             " AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.id = p.team_id AND t.moderated_hidden_at IS NOT NULL)";
 
+    /**
+     * 정한 일정을 지운 투표는 없는 투표다 — 지우기가 진짜 삭제였을 때 CASCADE로 함께 사라지던 것과 같게. 일정을 되살리면 돌아온다.
+     * 목록은 정한 투표를 싣지 않아 id로 읽는 자리만 거른다.
+     */
+    private static final String NOT_DECIDED_INTO_DELETED =
+            " AND NOT EXISTS (SELECT 1 FROM schedules s WHERE s.id = p.schedule_id AND s.deleted_at IS NOT NULL)";
+
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final DataCipher cipher;
@@ -130,12 +137,17 @@ final class JdbcTimePolls implements TimePolls {
 
     @Override
     public Optional<TimePoll> find(UUID pollId) {
-        return one("SELECT * FROM team_time_polls p WHERE id = :id" + NOT_IN_HIDDEN_TEAM, pollId);
+        return one(
+                "SELECT * FROM team_time_polls p WHERE id = :id" + NOT_IN_HIDDEN_TEAM + NOT_DECIDED_INTO_DELETED,
+                pollId);
     }
 
     @Override
     public Optional<TimePoll> lock(UUID pollId) {
-        return one("SELECT * FROM team_time_polls p WHERE id = :id" + NOT_IN_HIDDEN_TEAM + " FOR UPDATE", pollId);
+        return one(
+                "SELECT * FROM team_time_polls p WHERE id = :id" + NOT_IN_HIDDEN_TEAM + NOT_DECIDED_INTO_DELETED
+                        + " FOR UPDATE OF p",
+                pollId);
     }
 
     @Override

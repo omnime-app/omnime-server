@@ -41,7 +41,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
 
     private static final String TEAM_COLUMNS =
             "SELECT id, user_id, team_id, team_audience, team_apply_open, team_hidden_at, team_category_type,"
-                    + " team_handed_over_at, team_participants_can_edit FROM schedules";
+                    + " team_handed_over_at, team_participants_can_edit FROM schedules s WHERE s.deleted_at IS NULL";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -50,7 +50,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
     public Optional<ScheduleTeam> teamOf(UUID scheduleId) {
         return jdbc
                 .query(
-                        TEAM_COLUMNS + " WHERE id = :id AND team_id IS NOT NULL",
+                        TEAM_COLUMNS + " AND id = :id AND team_id IS NOT NULL",
                         new MapSqlParameterSource("id", scheduleId),
                         (rs, rowNum) -> team(rs))
                 .stream()
@@ -64,7 +64,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
             return teams;
         }
         jdbc.query(
-                TEAM_COLUMNS + " WHERE id IN (:ids) AND team_id IS NOT NULL",
+                TEAM_COLUMNS + " AND id IN (:ids) AND team_id IS NOT NULL",
                 new MapSqlParameterSource("ids", scheduleIds),
                 rs -> {
                     ScheduleTeam team = team(rs);
@@ -80,7 +80,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 UPDATE schedules
                    SET team_id = :teamId, team_audience = :audience, team_apply_open = :applyOpen,
                        team_category_type = :categoryType, team_participants_can_edit = :participantsCanEdit
-                 WHERE id = :id
+                 WHERE id = :id AND deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("id", team.scheduleId())
                         .addValue("teamId", team.teamId())
@@ -93,7 +93,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
     @Override
     public List<ScheduleTeam> ofTeam(UUID teamId, TeamCategoryType type) {
         return jdbc.query(
-                TEAM_COLUMNS + " WHERE team_id = :teamId AND team_category_type = :type ORDER BY start_at, id",
+                TEAM_COLUMNS + " AND team_id = :teamId AND team_category_type = :type ORDER BY start_at, id",
                 new MapSqlParameterSource("teamId", teamId).addValue("type", type.name()),
                 (rs, rowNum) -> team(rs));
     }
@@ -101,7 +101,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
     @Override
     public List<ScheduleTeam> ofTeam(UUID teamId) {
         return jdbc.query(
-                TEAM_COLUMNS + " WHERE team_id = :teamId ORDER BY start_at, id",
+                TEAM_COLUMNS + " AND team_id = :teamId ORDER BY start_at, id",
                 new MapSqlParameterSource("teamId", teamId),
                 (rs, rowNum) -> team(rs));
     }
@@ -111,7 +111,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
         return jdbc.query(
                 TEAM_COLUMNS
                         + """
-                         s WHERE s.team_id = :teamId
+                         AND s.team_id = :teamId
                            AND (s.user_id = :userId
                                 OR EXISTS (SELECT 1 FROM schedule_members m
                                             WHERE m.schedule_id = s.id AND m.user_id = :userId)
@@ -126,6 +126,23 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
     }
 
     @Override
+    public List<UUID> deletedInvolving(UUID teamId, UUID userId) {
+        return jdbc.queryForList(
+                """
+                SELECT s.id FROM schedules s
+                 WHERE s.team_id = :teamId AND s.deleted_at IS NOT NULL AND s.user_id <> :userId
+                   AND (EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id AND m.user_id = :userId)
+                        OR EXISTS (SELECT 1 FROM team_schedule_requests r
+                                    WHERE r.schedule_id = s.id AND r.user_id = :userId)
+                        OR EXISTS (SELECT 1 FROM schedule_member_skips k
+                                    WHERE k.schedule_id = s.id AND k.user_id = :userId))
+                 ORDER BY s.id
+                """,
+                new MapSqlParameterSource("teamId", teamId).addValue("userId", userId),
+                UUID.class);
+    }
+
+    @Override
     public List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds) {
         if (teamIds.isEmpty()) {
             return List.of();
@@ -133,7 +150,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
         return jdbc.query(
                 TEAM_COLUMNS
                         + """
-                         s WHERE s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL
+                         AND s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL
                            AND (s.user_id = :userId
                                 OR EXISTS (SELECT 1 FROM schedule_members m
                                             WHERE m.schedule_id = s.id AND m.user_id = :userId))
@@ -142,6 +159,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 (rs, rowNum) -> team(rs));
     }
 
+    /** 지운 일정에도 건다 — 모임이 숨은 동안 되살려도 숨은 채로 돌아오게. 풀기도 같다. */
     @Override
     public void hideTeam(UUID teamId, Instant at) {
         jdbc.update(
@@ -156,10 +174,13 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 new MapSqlParameterSource("teamId", teamId));
     }
 
+    /**
+     * 모임을 완전히 지울 때(삭제 대기가 끝남) 그 모임의 일정을 지움 표시로 남긴다({@link ScheduleDeletionSql#purgeTeam}). 모임 행보다
+     * 먼저, 같은 트랜잭션에서 부른다. 되살리지 않는다 — 모임 없이 돌아올 모임 일정은 없다(삭제 대기 동안의 숨김이 그 모임의 되돌리기다).
+     */
     @Override
     public int deleteTeam(UUID teamId) {
-        return jdbc.update(
-                "DELETE FROM schedules WHERE team_id = :teamId", new MapSqlParameterSource("teamId", teamId));
+        return new ScheduleDeletionSql(jdbc).purgeTeam(teamId);
     }
 
     @Override
@@ -171,7 +192,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 """
                 SELECT id FROM schedules
                  WHERE user_id = :ownerId AND team_id IS NOT NULL AND team_hidden_at IS NULL
-                   AND team_category_type IN (:types)
+                   AND team_category_type IN (:types) AND deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("ownerId", ownerId)
                         .addValue("types", types.stream().map(Enum::name).toList()),
@@ -399,6 +420,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                            team_participants_can_edit = source.team_participants_can_edit
                       FROM schedules AS source
                      WHERE tail.id = :to AND source.id = :from AND source.team_id IS NOT NULL
+                       AND tail.deleted_at IS NULL AND source.deleted_at IS NULL
                     """,
                     params);
             List<TeamScheduleRequest> copied = jdbc.query(
@@ -461,7 +483,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 """
                 SELECT r.* FROM team_schedule_requests r
                   JOIN schedules s ON s.id = r.schedule_id
-                 WHERE r.status = 'PENDING' AND r.kind = :kind AND s.start_at <= :at
+                 WHERE r.status = 'PENDING' AND r.kind = :kind AND s.start_at <= :at AND s.deleted_at IS NULL
                 """
                         + cursor
                         + " ORDER BY r.id LIMIT :limit",

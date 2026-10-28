@@ -119,8 +119,9 @@ class ScheduleEditHistoryE2ETest extends BlockBoundaryE2ESupport {
         }
     }
 
+    /** 지우기는 지움 표시라 기록은 남고(되살리면 돌아온다) 함께한 사람도 더는 읽지 못한다. */
     @Test
-    void deletingTheScheduleDeletesItsHistory() throws Exception {
+    void deletingTheScheduleKeepsItsHistoryOutOfReach() throws Exception {
         UUID owner = person("지울 사람");
         UUID editor = person("함께한 사람");
         String id = personalSchedule(owner, "지울 일정");
@@ -130,7 +131,11 @@ class ScheduleEditHistoryE2ETest extends BlockBoundaryE2ESupport {
 
         assertThat(delete("/v1/schedules/" + id, as(owner)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 
-        assertThat(rowsOf(id)).isZero();
+        assertThat(rowsOf(id)).isEqualTo(2);
+        assertThat(get("/v1/schedules/" + id + "/edit-history", as(editor)).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get("/v1/schedules/" + id + "/edit-history", as(owner)).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     private void patched(UUID userId, String id, String body) {

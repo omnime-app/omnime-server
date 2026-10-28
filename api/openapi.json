@@ -28,6 +28,9 @@
     "description" : "이용약관·개인정보 처리방침 문서 조회",
     "name" : "Policy"
   }, {
+    "description" : "신고와 내 신고 보기(문의·신고함)",
+    "name" : "Reports"
+  }, {
     "description" : "관리 콘솔의 앱 버전 정책",
     "name" : "Admin AppVersion"
   }, {
@@ -37,7 +40,7 @@
     "description" : "외부 캘린더 일정과 우리 일정의 대응표",
     "name" : "CalendarSync"
   }, {
-    "description" : "고객 문의 접수",
+    "description" : "고객 문의 접수와 문의함. 정지된 계정도 부를 수 있다",
     "name" : "Inquiry"
   }, {
     "description" : "결제 — App Store 인앱 결제로 산 구독·광고 제거",
@@ -73,6 +76,9 @@
     "description" : "모임 가입 신청 — 받기·거절·취소",
     "name" : "Team join requests"
   }, {
+    "description" : "운영 채널의 버튼·창 수신",
+    "name" : "Ops"
+  }, {
     "description" : "서버가 외부 캘린더에서 한 방향으로 가져오는 계정 (네이버 예약)",
     "name" : "CalendarImport"
   }, {
@@ -90,9 +96,6 @@
   }, {
     "description" : "AI Inbox. AI가 찾아낸 일정 제안 조회·수락·거절",
     "name" : "ScheduleProposal"
-  }, {
-    "description" : "신고",
-    "name" : "Reports"
   }, {
     "description" : "모임 일정 조율(시간 정하기) — 멤버의 가능한 시간 모으기: 만들기·모임별 목록·상세·답하기·참여 신청·지금 마감·마감 시각 바꾸기·다시 알리기·정하기·취소",
     "name" : "Team time polls"
@@ -192,7 +195,7 @@
     "/admin/v1/ai/prompts" : {
       "get" : {
         "description" : "열쇠(router·room-router·room-create·room-modify·create·modify·view·analyze)마다 지금 켜진 판과 올린 판들.\n판은 배포 때 서버가 올린다 — 새 판은 후보이고 켜기 전까지 쓰지 않는다. readable이 거짓인 판(이 서버가 답 모양을\n읽지 못함)은 켤 수 없다 — 글이 이 서버가 채우지 않는 값을 바라는 판도 켜기에서 거절된다. activatedBy가 비어 있으면 서버가 스스로 켰다(처음 배포, 또는 켜진 판을 새 서버가 읽지 못할 때).\n글은 싣지 않는다. VIEWER 이상.\n",
-        "operationId" : "list_25",
+        "operationId" : "list_28",
         "responses" : {
           "200" : {
             "content" : {
@@ -419,7 +422,7 @@
     "/admin/v1/app-versions" : {
       "get" : {
         "description" : "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.",
-        "operationId" : "list_24",
+        "operationId" : "list_27",
         "responses" : {
           "200" : {
             "content" : {
@@ -524,7 +527,7 @@
     "/admin/v1/audit-logs" : {
       "get" : {
         "description" : "최근 차례. 조건은 모두 선택 — adminId, action(AdminAuditAction 이름: VIEW_REPORT_ORIGINAL·RESOLVE_REPORT·HIDE_TEAM·\nUNHIDE_TEAM·SUSPEND_USER·UNSUSPEND_USER·VIEW_TEAM_ORIGINAL·ADD_BANNED_WORDS·REMOVE_BANNED_WORD 등), targetType·targetId,\n기간 from 이상 to 미만. page 0부터, size 기본 20·최대 50. OWNER만. 이 조회는 기록하지 않는다.\n",
-        "operationId" : "list_23",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "query",
           "name" : "adminId",
@@ -724,7 +727,7 @@
     "/admin/v1/banned-words" : {
       "get" : {
         "description" : "살아 있는(빼지 않은) 금칙어를 최근에 넣은 차례로. q는 낱말의 부분 일치(서버가 같은 정리를 거쳐 찾는다),\ncategory는 PROFANITY·SEXUAL·HATE·SPAM·OTHER 중 하나. page는 0부터, size는 기본 20·최대 50.\nword는 정리한 모양(글자·숫자만, 소문자)이다 — 모임 이름·설명, 닉네임, 모임 일정·일정 조율·공유 일정\n제목을 같은 정리를 거쳐 부분 일치로 막는다. 기본 낱말(createdBy가 비어 있음)은 마이그레이션이 심었다.\nVIEWER 이상.\n",
-        "operationId" : "list_10",
+        "operationId" : "list_12",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -1637,7 +1640,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_22",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -1691,7 +1694,7 @@
     "/admin/v1/inquiries/{id}" : {
       "get" : {
         "description" : "**이 조회는 감사 로그(VIEW_INQUIRY)를 남긴다.** 사용자가 직접 쓴 글을 연 순간이기 때문이다.\ncontactEmail은 서버가 가려서 내려보낸다(ja****@gmail.com). 원문을 주는 경로는 없다.\nansweredByEmail은 관리자 이메일이라 가리지 않는다 — 누가 답했는지를 답해야 한다.\n",
-        "operationId" : "detail_8",
+        "operationId" : "detail_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1806,6 +1809,55 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/admin/v1/inquiries/{id}/support-case" : {
+      "get" : {
+        "description" : "이 문의에 열린 문의·신고 운영 건(문의 하나에 건 하나). 건이 없으면(운영 스위치가 꺼졌던 때의 문의, 없는 문의) 404\nSUPPORT_CASE_NOT_FOUND — 콘솔은 칸을 그리지 않는다. VIEWER 이상(문의 상세와 같다).\n칸은 표에 있는 것뿐이다(분류의 확신도는 저장하지 않아 없다) — kind(INQUIRY·REPORT), state(TRIAGING·AUTO_REPLIED·\nAWAITING·DECIDING·INVESTIGATING·CONFIRMED·DISMISSED), topic, opsReason(Omni의 판단 까닭), proposal(kind SEND_REPLY·RESOLVE,\naction SUSPEND_USER·HIDE_TEAM·NONE, suspendDays), replyOnConfirm·replyOnDismiss(버튼마다 나갈 글), progressNotes(보낸\n중간 안내와 보낸 관리자), decision(누른 버튼 CONFIRM·DISMISS·REPLY, 누른 관리자, 때 — 닫히지 않았거나 자동 답이면 null),\ninvestigations(조사마다 outcome CONFIRMED·INCONCLUSIVE, guidance 코드, findings와 받치는 근거 번호, gaps, 서버가 번호를\n매긴 evidence, 남긴 때). 운영 채널의 토큰·메시지 자리는 싣지 않는다. 감사 로그는 남기지 않는다.\n",
+        "operationId" : "supportCase_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "정지된 계정"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "운영 건이 없다(SUPPORT_CASE_NOT_FOUND)"
+          }
+        },
+        "summary" : "문의의 운영 건",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/interpretation/quality" : {
       "get" : {
         "description" : "입력 출처별 결과 분포, confidence 히스토그램(0.1 간격 열 칸), 검토 사유,\n처리 시간 p50/p95, 재시도율, 잘림 비율, 모델·프롬프트 버전별 성적.\nNO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실패가 아니다.\nbyKind는 기간 안에 만들어진 제안의 조치(CREATE·UPDATE·CANCEL·ADD_STEPS·EDIT_STEPS·EDIT_COURSE)별\n[total, registered, rejected, pending, registeredRate, rejectedRate]다 — 고쳐져 바뀐 제안과 다시 보내기가 거둔\n제안은 뺀다.\n",
@@ -1856,7 +1908,7 @@
     "/admin/v1/marketing-pushes" : {
       "get" : {
         "description" : "새것부터 커서로 넘긴다. 한 페이지 최대 50건, 기본 20건. totalElements를 늘 채운다.\ntitle·body는 입력한 그대로, finalTitle·finalBody는 실제로 나간 문구다.\nstatus는 SENDING(아직 보내는 중) · DONE · FAILED(모두 시도했는데 한 사람에게도 닿지 않음).\ndelivered는 APNs가 받은 사람 수(사용자가 봤는지는 아님), failed는 어느 기기도 받지 않은 사람,\nskipped는 접수 뒤 동의를 끄거나 자기 시간대가 야간이 되어 보내지 않은 사람이다.\nrequestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는다.\n",
-        "operationId" : "list_9",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "query",
           "name" : "cursor",
@@ -2099,7 +2151,7 @@
     "/admin/v1/notices" : {
       "get" : {
         "description" : "**발행 여부를 가리지 않는다.** 사용자용 목록과 갈리는 지점이 이것이다 — 예약해 둔 글도\n나와야 고칠 수 있고, publishedAt이 앞으로면 아직 사용자에게 보이지 않는다는 뜻이다.\n고정 우선, 그다음 발행일 최신순. 본문은 실리지 않는다.\n한 페이지는 최대 100건이고 기본은 20건이다. VIEWER 이상이면 볼 수 있다.\n감사 로그를 남기지 않는다 — 공지는 원래 모두에게 공개되는 글이라 지킬 것이 없다.\n",
-        "operationId" : "list_8",
+        "operationId" : "list_10",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -2345,6 +2397,147 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/admin/v1/ops/operators" : {
+      "get" : {
+        "description" : "활성 OPERATOR·OWNER 관리자 전부(이메일 차례)와 운영 채널(Discord) 사용자 id. 짝이 없으면 channelUserRef·linkedAt이\nnull이다. 버튼 권한은 짝 + 그때의 등급·상태로 판단하므로 VIEWER·정지된 관리자는 실리지 않는다. OPERATOR 이상.\n",
+        "operationId" : "list_24",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/OpsOperatorLink"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/OpsOperatorLink"
+                  }
+                }
+              }
+            },
+            "description" : "VIEWER는 볼 수 없다"
+          }
+        },
+        "summary" : "운영 채널 짝 목록",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/ops/operators/{adminId}" : {
+      "delete" : {
+        "description" : "관리자 adminId의 짝을 푼다. 그 뒤 그 운영 채널 사용자의 버튼은 아무것도 하지 않는다. 등급·상태를 보지 않으므로 정지·강등된\n관리자의 짝도 풀린다. 짝이 없으면 404 OPS_OPERATOR_NOT_LINKED. OPERATOR 이상, 감사 로그 UNLINK_OPS_OPERATOR.\n",
+        "operationId" : "unlink",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adminId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "풀었음"
+          },
+          "403" : {
+            "description" : "VIEWER는 풀 수 없다"
+          },
+          "404" : {
+            "description" : "짝이 없다(OPS_OPERATOR_NOT_LINKED)"
+          }
+        },
+        "summary" : "운영 채널 짝 풀기",
+        "tags" : [ "Admin" ]
+      },
+      "put" : {
+        "description" : "관리자 adminId에게 운영 채널 사용자 id(channelUserRef, 17~20자리 숫자)를 짝짓는다. 관리자 하나에 짝 하나라 이미 있으면 바꾼다.\n같은 id로 다시 맺으면 그대로다(linkedAt도). 그 id가 이미 다른 관리자의 짝이면 409 OPS_CHANNEL_USER_TAKEN — 먼저 그\n관리자의 짝을 푼다. 응답은 맺은 뒤의 그 관리자 줄. OPERATOR 이상, 감사 로그 LINK_OPS_OPERATOR(detail에 id).\n",
+        "operationId" : "link",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adminId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "맺음 — 그 관리자의 줄"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "id가 17~20자리 숫자가 아니다(OPS_CHANNEL_USER_INVALID), 활성 OPERATOR·OWNER가 아니다(OPS_ADMIN_NOT_ELIGIBLE)"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "VIEWER는 맺을 수 없다"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "그런 관리자가 없다(ADMIN_NOT_FOUND)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsOperatorLink"
+                }
+              }
+            },
+            "description" : "이미 다른 관리자의 짝이다(OPS_CHANNEL_USER_TAKEN)"
+          }
+        },
+        "summary" : "운영 채널 짝 맺기",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/registrations/ai" : {
       "get" : {
         "description" : "steps는 visited(ai_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.\n단계마다 users(사람 수)·events(건수)·rate(앞 단계 사람 수 대비 이 단계 사람 수, 첫 단계와 앞 단계가 0명이면 null)를\n준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·\nAI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,\nwindow=7d는 기간 안 첫 방문 뒤 7일 안의 요청을 그 방문의 요청으로 센다. found는 그 요청 가운데 제안을 하나 이상\n남긴 것(다시 보내기가 남긴 것 포함), registered는 그 제안 가운데 캘린더에 들어간 것(수락·자동 반영·고쳐서 추가),\nreturned는 첫 요청 뒤 7일 안에 다른 요청을 또 보낸 사람이다. entry를 주면 그 들어온 곳의 방문만 센다.\nentries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sources는 기간 안의 모든 요청을 보낸 방식\n(text·image·voice·share·memo·analysis·messenger)별로 결과(found·noSchedule·failed·held·answered·inProgress)와\n등록률(registered/proposals)로 나눈 것이고 messenger는 사용자 퍼널에 들어가지 않는다. outcomes는 사용자가 보낸\n요청이 남긴 제안의 등록 결과 [tapped, automatic, edited, rejected, pending]다.\n",
@@ -2500,7 +2693,7 @@
     "/admin/v1/reports" : {
       "get" : {
         "description" : "신고 한 건이 한 줄이다. status(PENDING·ACTIONED·DISMISSED)로 좁히고, 처리 대기는 오래 기다린 차례·그 밖은 최근 차례.\n줄마다 같은 대상의 처리 대기·전체 신고 수(sameTargetPending·sameTargetTotal), 기다린 초(waitingSeconds — 처리 대기는\n지금까지, 처리한 것은 처리까지). 대상의 이름·제목·닉네임은 가려서(maskedTarget \"●●●●\") 준다. pendingCount·\npendingTargets는 필터와 무관한 전체 처리 대기 수다(메뉴의 \"처리 대기 N\"). page 0부터, size 기본 20·최대 50. VIEWER 이상.\n",
-        "operationId" : "list_21",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -2602,7 +2795,7 @@
     "/admin/v1/reports/{id}" : {
       "get" : {
         "description" : "이 신고와 같은 대상의 신고 모음 — 사유별 수, 신고한 사람 수, 책임자(subjectUserId — 사용자 신고는 그 사람, 모임은 모임장,\n일정·조율은 만든 사람)의 가입일·모임 수, 대상이 속한 모임(teamId, 모임 숨김의 대상). 대상은 가려서 준다. VIEWER 이상.\n",
-        "operationId" : "detail_7",
+        "operationId" : "detail_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2756,6 +2949,55 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/admin/v1/reports/{id}/support-case" : {
+      "get" : {
+        "description" : "신고는 같은 대상끼리 건 하나로 모인다. 처리 대기인 신고는 그 대상의 열린 건, 처리한 신고는 그 대상의 닫힌 건 가운데 이 신고가\n기다리던 동안 살아 있던 것(처리한 때보다 먼저 열렸고 신고가 들어온 뒤 닫힌 것) 중 닫힌 때가 처리한 때에 가장 가까운 것 — 이\n신고를 닫은 건이다. 맞는 건이 없으면(운영 스위치가 꺼졌던 때, 없는 신고) 404 SUPPORT_CASE_NOT_FOUND. VIEWER 이상(신고\n상세와 같다).\n칸은 표에 있는 것뿐이다(분류의 확신도는 저장하지 않아 없다) — kind(INQUIRY·REPORT), state(TRIAGING·AUTO_REPLIED·\nAWAITING·DECIDING·INVESTIGATING·CONFIRMED·DISMISSED), topic, opsReason(Omni의 판단 까닭), proposal(kind SEND_REPLY·RESOLVE,\naction SUSPEND_USER·HIDE_TEAM·NONE, suspendDays), replyOnConfirm·replyOnDismiss(버튼마다 나갈 글), progressNotes(보낸\n중간 안내와 보낸 관리자), decision(누른 버튼 CONFIRM·DISMISS·REPLY, 누른 관리자, 때 — 닫히지 않았거나 자동 답이면 null),\ninvestigations(조사마다 outcome CONFIRMED·INCONCLUSIVE, guidance 코드, findings와 받치는 근거 번호, gaps, 서버가 번호를\n매긴 evidence, 남긴 때). 운영 채널의 토큰·메시지 자리는 싣지 않는다. 감사 로그는 남기지 않는다.\n",
+        "operationId" : "supportCase",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "정지된 계정"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSupportCase"
+                }
+              }
+            },
+            "description" : "운영 건이 없다(SUPPORT_CASE_NOT_FOUND)"
+          }
+        },
+        "summary" : "신고의 운영 건",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/screening" : {
       "get" : {
         "description" : "선별 상태 분포와 relevance_score 히스토그램(0.05 간격, 통과·탈락을 같은 칸에서 함께 센다).\nwastedRate는 선별을 통과했는데 NO_SCHEDULE로 끝난 비율 — 임계값을 옮길 근거다.\n",
@@ -2806,7 +3048,7 @@
     "/admin/v1/teams" : {
       "get" : {
         "description" : "최근에 만든 차례. 모임 id(teamId)·모임장 id(ownerId)로만 찾는다 — 이름은 원문이라 검색하지 않는다. hiddenOnly=true면\n운영자가 숨긴 모임만. 이름은 가려서(●●●●) 준다. schedulesLast30Days는 최근 30일 안에 만든 모임 일정 수,\nreportCount는 모임과 그 일정·조율에 들어온 신고 수. page는 0부터, size는 기본 20·최대 50. VIEWER 이상.\n",
-        "operationId" : "list_20",
+        "operationId" : "list_22",
         "parameters" : [ {
           "in" : "query",
           "name" : "teamId",
@@ -2907,7 +3149,7 @@
     "/admin/v1/teams/{id}" : {
       "get" : {
         "description" : "상태(ACTIVE·ARCHIVED·PENDING_DELETE)·가입 방식·끝나는 날·모임장·멤버 수·기다리는 가입 신청·최근 30일 일정 수·일정\n조율 결정/전체·신고 수(전체·대기)·숨긴 때. 이름은 가려서 준다. VIEWER 이상, 감사 로그 없음.\n",
-        "operationId" : "detail_6",
+        "operationId" : "detail_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3071,7 +3313,7 @@
     "/admin/v1/themes" : {
       "get" : {
         "description" : "내린 것까지 모두 보여 줄 순서대로. 줄마다 글자 대비가 모자란 곳(contrastProblems)을 함께 준다. VIEWER 이상.",
-        "operationId" : "list_7",
+        "operationId" : "list_9",
         "responses" : {
           "200" : {
             "content" : {
@@ -3363,7 +3605,7 @@
     "/admin/v1/users" : {
       "get" : {
         "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.\n페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
-        "operationId" : "list_19",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -3428,7 +3670,7 @@
     "/admin/v1/users/{id}" : {
       "get" : {
         "description" : "**이 조회는 감사 로그(VIEW_USER)를 남긴다.** 남의 개인정보를 연 순간이기 때문이다.\n목록 조회는 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 정작 열람 기록이 묻힌다.\n등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.\nusage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과 같은 셈이다.\n탈퇴 유예 중인 회원이면 셀 수 없어 비어 있다.\nwithdrawalFeedback은 가장 최근 탈퇴 사유 {id, reason, hasDetail, withdrawnAt, restoredAt}이고, 사유 없이 탈퇴했거나\n탈퇴한 적이 없으면 비어 있다. \"기타\"의 글은 싣지 않는다 — GET /admin/v1/withdrawal-feedback/{id}로 읽는다.\n",
-        "operationId" : "detail_5",
+        "operationId" : "detail_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3847,7 +4089,7 @@
     "/admin/v1/withdrawal-feedback" : {
       "get" : {
         "description" : "기간 안에 사유를 남기고 탈퇴한 줄. from·to는 ISO-8601 시각이고 from은 들고 to는 들지 않는다(다른 운영 지표와 같다) —\n하루의 경계는 콘솔이 운영자 시간대로 정해 보낸다. 마지막 날까지 보려면 to에 그다음 날 0시를 보낸다. 둘 다 비우면 최근 30일,\n한쪽만 비우면 to는 지금·from은 to의 30일 전. 기간은 92일까지.\ncounts는 기간 전체의 사유별 수로 사유 다섯 개(NOT_USING·INCONVENIENT·MISSING_FEATURE·SWITCHING_APP·OTHER)가 늘 다 있고\n없는 사유는 0이다. total은 그 합이다. items는 새것부터 limit개(기본 20·최대 50) — userId는 유예가 끝나 계정이 익명화되면\n비고, restoredAt은 유예 안에 복구했을 때만 있다. <b>사용자가 쓴 글은 싣지 않는다</b> — hasDetail은 OTHER에 글을 적었는지만\n말하고, 글은 GET /admin/v1/withdrawal-feedback/{id}로 읽는다. nextCursor를 다음 요청의 cursor로 넘기고, 마지막 페이지면\n비어 있다. 사유 없이 탈퇴한 사람(1.11.0 앱)은 줄이 없다. VIEWER 이상, 감사 로그를 남기지 않는다.\n",
-        "operationId" : "list_18",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -3909,7 +4151,7 @@
     "/admin/v1/withdrawal-feedback/{id}" : {
       "get" : {
         "description" : "한 줄과 \"기타\"에 적은 글(detail, 없으면 비어 있다). VIEWER 이상, 열 때마다 감사 로그(VIEW_WITHDRAWAL_FEEDBACK, 대상 withdrawal_feedback)를 남긴다 — 사용자가 쓴 글을 읽는 유일한 자리다.",
-        "operationId" : "detail_4",
+        "operationId" : "detail_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3945,9 +4187,118 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/v1/ai-actions" : {
+      "get" : {
+        "description" : "AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차례. 모임 만들기·고치기, 초대 링크, 가입 받기·거절,\n멤버 내보내기, 모임 지우기, 일정 조율처럼 되돌리기 어렵거나 남에게 닿는 일은 AI가 바로 하지 않고 이 카드를 남긴다.\n남긴 지 24시간이 지난 카드는 빠진다. 대화 턴의 `actions`에도 같은 카드가 상태를 가리지 않고 실린다.\n",
+        "operationId" : "pending",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AiActionResponse"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "AI가 확인을 기다리는 일",
+        "tags" : [ "Interpretation" ]
+      }
+    },
+    "/v1/ai-actions/{id}/confirm" : {
+      "post" : {
+        "description" : "누른 사람의 권한으로 **그때 다시 검사하고** 실행한다 — 앱의 같은 화면(모임 만들기, 가입 신청 받기 등)과 같은\n규칙과 오류 코드다(예: 모임장이 아니면 403 `TEAM_OWNER_ONLY`, 앞으로 일정이 있으면 409, 금칙어면 422\n`CONTENT_NOT_ALLOWED`). 규칙에 걸리면 아무것도 바뀌지 않고 카드는 다시 기다림(`PENDING`)이다 — 고쳐 다시\n누르거나 거절한다. 두 기기에서 함께 눌러도 한 번만 실행된다.\n\n**다시 눌러도 될 수 없는 까닭**(끝난·없어진 모임, 꽉 찬 모임, 마감·확정된 조율, 없어진 일정·메모, 이미 정해진 가입\n신청)으로 막히면 서버가 카드를 닫는다 — 오류는 그대로 돌려주고(그 일의 상태 코드·`message`), 카드는 `DECLINED` +\n`closedReason` `CANNOT_SUCCEED` + `closedMessage`(같은 한 줄)다. 실행하면 같은 종류·같은 대상의 다른 기다리는 카드도\n닫힌다(`SIBLING_DONE`). AI가 같은 대상의 새 카드를 내면 앞 카드가 닫힌다(`SUPERSEDED`, 그 턴의 `closedActions`).\n\n본문은 카드에서 사람이 채운 값이다. 채울 것이 없는 카드는 본문 없이 부른다.\n- `time_poll`: `{\"myAnswer\": {\"none\": false, \"slotStarts\": [...], \"days\": [...]}}` — 일정 조율 만들기의 `myAnswer`와\n  같은 모양. 카드의 `details.myAnswer`가 비어 있으면(말에 내 시간이 없었다) 칠해서 보내야 한다(없으면 400\n  `TIME_POLL_CREATOR_ANSWER_REQUIRED`). 보내면 카드의 값보다 앞선다\n",
+        "operationId" : "confirm",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JsonNode"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiActionResponse"
+                }
+              }
+            },
+            "description" : "실행했다. `result`에 돌려준 것"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiActionResponse"
+                }
+              }
+            },
+            "description" : "없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiActionResponse"
+                }
+              }
+            },
+            "description" : "이미 확인·거절했거나 실행 중인 카드 (code AI_ACTION_DECIDED) · 그 밖은 그 일의 오류 코드"
+          }
+        },
+        "summary" : "확인 카드 실행",
+        "tags" : [ "Interpretation" ]
+      }
+    },
+    "/v1/ai-actions/{id}/decline" : {
+      "post" : {
+        "description" : "실행하지 않고 닫는다.",
+        "operationId" : "decline_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "닫았다"
+          },
+          "404" : {
+            "description" : "없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)"
+          },
+          "409" : {
+            "description" : "이미 확인·거절한 카드 (code AI_ACTION_DECIDED)"
+          }
+        },
+        "summary" : "확인 카드 거절",
+        "tags" : [ "Interpretation" ]
+      }
+    },
     "/v1/ai-conversation" : {
       "get" : {
-        "description" : "지금의 AI 대화를 **새 턴부터** 돌려준다. 대화 표는 따로 없고 **요청 하나가 한 턴**이다.\n\n**어디서부터가 지금의 대화인가** (부를 때마다 사용자 시간대(`timezone`)로 새로 잰다)\n- 기본은 오늘 0시부터다.\n- 자정을 넘겨 이어진 대화는 한 대화다: 오늘의 첫 턴(오늘 턴이 없으면 지금)과 **1시간 안**에 보낸 어제의 턴이 있으면\n  그 턴부터이고, 그 앞의 턴도 같은 식으로 1시간 안이면 계속 이어 붙인다. 간격이 1시간 이상인 곳에서 끊긴다.\n- 어제 0시보다 앞으로는 가지 않는다.\n- 예(서울): 23:50·00:05 → 둘 다. 23:50만 있고 00:10에 열면 → 23:50. 22:00만 있고 00:10에 열면 → 빈 목록.\n  21:00·23:30·00:20 → 23:30과 00:20.\n- 간격(1시간)은 서버 설정(`ai.conversation.continuation-gap`)이다.\n\n지난 대화 목록은 없다. 지난 요청은 기록(`GET /v1/interpretation-jobs`)에 있다.\n\n**턴이 되는 요청**: AI 화면에서 보낸 글·사진·음성·함께 고른 메모(기다리는 묶음 `WAITING`과 한도로 붙잡힌\n`HELD`도 든다)와 일정 화면의 ✦ AI 분석(`POST /v1/schedules/{id}/analysis`).\n**턴이 아닌 요청**: 공유하기, 연동 메신저, 다시 보내기(기록 화면의 일이다).\n\n한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 답의 **문장은 싣지 않는다** — \"3개를 찾았어요\"·\n\"두 말을 함께 보고\"·\"일정을 찾지 못했어요\"는 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.\n\n- `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD\n- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null\n- `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다\n- `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는\n  사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다\n- `truncated`: 답이 찾은 것이 내민 제안보다 많았다\n- `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —\n  모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다. 앞 턴의 대기 중인 새 일정을 고쳐 말하면(\"아니\n  4시로\") 고친 제안은 새 턴의 것이고, 앞 턴의 옛 제안은 `status` CORRECTED에 `correctedById`로 그것을 가리킨다 —\n  \"고쳐졌어요\"로 접는다\n- `view`: 달력에 물은 말(\"10월 6일 일정 뭐 있어?\", \"이번 주 남은 할 일\", \"다음 치과 언제야?\")의 답. 묻지 않은\n  턴에는 null이다. 아래에 따로 적는다\n- `dismissed`: 이 턴이 닫은 앞 턴의 **대기 중인 새 일정 카드** `[{proposalId, title}]`. 없으면 빈 배열이다.\n  \"그거 넣지 마\"·\"치과는 취소\"가 앞 턴 번호로 아직 넣지 않은 카드를 가리키면, 사용자가 그 카드의 \"무시\"를 누른\n  것과 같게 **묻지 않고 바로** 닫는다 — 앞 턴의 그 제안은 `status` REJECTED로 그대로 남고, 이 턴에 \"‘치과’를\n  넣지 않았어요\"를 그린다(`title`은 닫은 초안의 제목, 없으면 null). 닫기만 한 턴도 `status`가 DONE이고\n  `proposals`·`view`가 비어 있다 — NO_SCHEDULE이 아니다. 닫기와 추가·변경을 섞어 말하면 함께 든다.\n  그사이 그 카드를 수락했으면 닫지 않고 만들어진 일정의 취소 제안(확인 대기)을 내고, 이미 무시·고쳐진 카드면\n  번호를 버리고 이름·때로 찾는다. 닫을 카드가 그사이 정해져 아무것도 하지 않았으면 NO_SCHEDULE(NOTHING_TO_CHANGE)이다.\n  닫기만 한 턴은 결과 푸시를 보내지 않는다(대화 안에서 사용자가 한 일이다)\n\n**달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.\n문장(\"10월 6일(월) 일정은 3개예요\", \"비어 있어요\")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도\n그대로, 더 깎지 않는다). 보기만 물은 턴은 맞은 일정이 없어도 `status`가 DONE이고 `proposals`가 비어 있다 —\nNO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴에 `view`와 `proposals`가 함께 있다.\n- `from`·`to`: 서버가 **실제로 찾은** 기간. 사용자 시간대의 날짜이고 반열린 구간 [from, to)다(하루면 to는 다음 날).\n  기간을 말하지 않았으면 오늘 하루, 최대 366일이다. 앱의 \"N개 더 보기\"는 AI를 다시 부르지 않고\n  `GET /v1/ai-conversation/{requestId}/view/items`로 연다 — 서버가 이 기간과 아래 조건을 다시 적용한다\n- `kinds`: 거른 성격(PLAIN · TODO · CHALLENGE · ANNIVERSARY · ITINERARY). 빈 배열이면 전부이고 종류 없는 일정도 든다.\n  성격은 보는 사람이 보는 종류의 것이다 — 내 일정은 내 종류, 함께하는 일정은 소유자 종류\n- `query`: 제목에 든 말(대소문자를 가리지 않는 부분 일치). 없으면 null\n- `status`: OPEN(남은 것) · DONE(끝낸 것) · null. 값이 있으면 체크가 붙는 성격(TODO · CHALLENGE)만 든다\n- `next`: \"다음 ~ 언제야\" — 지금부터 366일 안에서 처음 맞는 회차 하나다(지금 진행 중인 회차도 든다). `total`은 1이나 0\n- `total`: 맞은 회차 전부의 수. `items`보다 많으면 \"N개 더 보기\"\n- `items`: 앞의 **5개**, 회차 시작 순. 내 일정과 함께하는 일정(보기만 하는 자리도)이 들고, 반복 일정은 회차마다\n  한 줄이다 — 달력과 같다. 값은 **지금** 값이다(부른 사람이 보는 모습, 옮긴 회차는 옮긴 시각, 이 회차만 바꾼\n  이름). `number`는 답을 낸 때의 차례(1부터)이고 **줄의 일정이 지워지거나 이제 볼 수 없거나 그 회차가 지워지면\n  그 줄만 빠지고 남은 줄의 번호는 그대로다** — \"2번 4시로\"가 계속 같은 일정을 가리킨다.\n  `occurrenceDate`는 회차가 여럿인 일정(반복·며칠째 기념일)의 **원래 날짜**(완료·편집의 키)이고 그 밖에는 null.\n  `endAt`은 끝이 없는 일정이면 null. `categoryKind`는 보는 사람이 보는 성격(없으면 null).\n  `done`은 TODO · CHALLENGE에서만 true/false(달력의 체크와 같은 완료 기록)이고 그 밖에는 null\n\n한 페이지는 10턴이다. `nextCursor`를 `cursor`로 넘겨 더 오래된 턴을 받는다. 총 개수는 세지 않는다.\n",
+        "description" : "AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표는 따로 없고 **요청 하나가 한 턴**이다.\n\n**범위와 페이지** (2026-10-28)\n- 사용자 시간대(`timezone`)로 **30일 전 0시부터** 지금까지의 턴이다. 그보다 오래된 턴은 대화에서 빠진다(요청 기록\n  `GET /v1/interpretation-jobs`에는 남는다).\n- **커서 페이지다.** 첫 요청은 `cursor` 없이 — 가장 새 10턴과 `nextCursor`가 온다. 위로 올리면 받은 `nextCursor`를\n  그대로 `cursor`로 보내 그 바로 앞의 10턴을 받는다. 커서는 마지막 턴의 id(UUIDv7)라 사이에 새 턴이 생겨도\n  겹치거나 빠지지 않는다. 30일 끝에 닿으면 `hasNext` false, `nextCursor` null이다. 우리가 만든 커서가 아니면 400이다.\n\n**턴이 되는 요청**: AI 화면에서 보낸 글·사진·음성·함께 고른 메모(기다리는 묶음 `WAITING`과 한도로 붙잡힌\n`HELD`도 든다), 일정 화면의 ✦ 분석(`POST /v1/schedules/{id}/analysis`), **공유하기**(`source.kind` SHARE).\n**턴이 아닌 요청**: 다시 보내기(원본 턴이 대화에 있다).\n\n- `source`: 턴이 어디서 왔는지 `{kind, teamId, teamName, providerKey, roomName}` — `kind`는 APP·SHARE·ROOM이고\n  모임·방 칸은 ROOM 턴에만 있다. 앱은 SHARE를 \"📎 공유한 글\"로 줄여 그린다\n\n한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 에이전트가 쓴 말 답은 `answer`에 싣는다. 말 답이 없는\n턴(말 없이 끝난 턴·옛 턴)의 문장은 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.\n\n- `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD\n- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null\n- `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다\n- `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는\n  사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다\n- `truncated`: 답이 찾은 것이 내민 제안보다 많았다\n- `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —\n  모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다. 앞 턴의 대기 중인 새 일정을 고쳐 말하면(\"아니\n  4시로\") 고친 제안은 새 턴의 것이고, 앞 턴의 옛 제안은 `status` CORRECTED에 `correctedById`로 그것을 가리킨다 —\n  \"고쳐졌어요\"로 접는다\n- `view`: 달력에 물은 말(\"10월 6일 일정 뭐 있어?\", \"이번 주 남은 할 일\", \"다음 치과 언제야?\")의 답. 묻지 않은\n  턴에는 null이다. 아래에 따로 적는다\n- `dismissed`: 이 턴이 닫은 앞 턴의 **대기 중인 새 일정 카드** `[{proposalId, title}]`. 없으면 빈 배열이다.\n  \"그거 넣지 마\"·\"치과는 취소\"가 앞 턴 번호로 아직 넣지 않은 카드를 가리키면, 사용자가 그 카드의 \"무시\"를 누른\n  것과 같게 **묻지 않고 바로** 닫는다 — 앞 턴의 그 제안은 `status` REJECTED로 그대로 남고, 이 턴에 \"‘치과’를\n  넣지 않았어요\"를 그린다(`title`은 닫은 초안의 제목, 없으면 null). 닫기만 한 턴도 `status`가 DONE이고\n  `proposals`·`view`가 비어 있다 — NO_SCHEDULE이 아니다. 닫기와 추가·변경을 섞어 말하면 함께 든다.\n  그사이 그 카드를 수락했으면 닫지 않고 만들어진 일정의 취소 제안(확인 대기)을 내고, 이미 무시·고쳐진 카드면\n  번호를 버리고 이름·때로 찾는다. 닫을 카드가 그사이 정해져 아무것도 하지 않았으면 NO_SCHEDULE(NOTHING_TO_CHANGE)이다.\n  닫기만 한 턴은 결과 푸시를 보내지 않는다(대화 안에서 사용자가 한 일이다)\n- `actions`: AI가 이 턴에 남긴 **확인 카드**(모임 만들기·고치기, 초대 링크, 가입 받기·거절, 멤버 내보내기, 모임\n  지우기). 상태를 가리지 않는다. 사용자가 누르기 전에는 아무 일도 일어나지 않았다 — 실행·거절은\n  `POST /v1/ai-actions/{id}/confirm`·`/decline`. 없으면 빈 배열이다. 서버가 닫은 카드는 `DECLINED`에\n  `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`·`DISMISSED`)·`closedMessage`가 붙는다\n- `closedActions`: 이 턴이 같은 대상의 새 카드를 내거나 말로(\"그거 하지 마\") 닫은 **앞 턴의 확인 카드** `[{actionId, kind, summary}]` —\n  \"앞 카드를 닫았어요\"를 그린다. 없으면 빈 배열이다\n\n**달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.\n문장(\"10월 6일(월) 일정은 3개예요\", \"비어 있어요\")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도\n그대로, 더 깎지 않는다). 보기만 물은 턴은 맞은 일정이 없어도 `status`가 DONE이고 `proposals`가 비어 있다 —\nNO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴에 `view`와 `proposals`가 함께 있다.\n- `from`·`to`: 서버가 **실제로 찾은** 기간. 사용자 시간대의 날짜이고 반열린 구간 [from, to)다(하루면 to는 다음 날).\n  기간을 말하지 않았으면 오늘 하루, 최대 366일이다. 앱의 \"N개 더 보기\"는 AI를 다시 부르지 않고\n  `GET /v1/ai-conversation/{requestId}/view/items`로 연다 — 서버가 이 기간과 아래 조건을 다시 적용한다\n- `kinds`: 거른 성격(PLAIN · TODO · CHALLENGE · ANNIVERSARY · ITINERARY). 빈 배열이면 전부이고 종류 없는 일정도 든다.\n  성격은 보는 사람이 보는 종류의 것이다 — 내 일정은 내 종류, 함께하는 일정은 소유자 종류\n- `query`: 제목에 든 말(대소문자를 가리지 않는 부분 일치). 없으면 null\n- `status`: OPEN(남은 것) · DONE(끝낸 것) · null. 값이 있으면 체크가 붙는 성격(TODO · CHALLENGE)만 든다\n- `next`: \"다음 ~ 언제야\" — 지금부터 366일 안에서 처음 맞는 회차 하나다(지금 진행 중인 회차도 든다). `total`은 1이나 0\n- `total`: 맞은 회차 전부의 수. `items`보다 많으면 \"N개 더 보기\"\n- `items`: 앞의 **5개**, 회차 시작 순. 내 일정과 함께하는 일정(보기만 하는 자리도)이 들고, 반복 일정은 회차마다\n  한 줄이다 — 달력과 같다. 값은 **지금** 값이다(부른 사람이 보는 모습, 옮긴 회차는 옮긴 시각, 이 회차만 바꾼\n  이름). `number`는 답을 낸 때의 차례(1부터)이고 **줄의 일정이 지워지거나 이제 볼 수 없거나 그 회차가 지워지면\n  그 줄만 빠지고 남은 줄의 번호는 그대로다** — \"2번 4시로\"가 계속 같은 일정을 가리킨다.\n  `occurrenceDate`는 회차가 여럿인 일정(반복·며칠째 기념일)의 **원래 날짜**(완료·편집의 키)이고 그 밖에는 null.\n  `endAt`은 끝이 없는 일정이면 null. `categoryKind`는 보는 사람이 보는 성격(없으면 null).\n  `done`은 TODO · CHALLENGE에서만 true/false(달력의 체크와 같은 완료 기록)이고 그 밖에는 null\n\n한 페이지는 10턴이다. `nextCursor`를 `cursor`로 넘겨 더 오래된 턴을 받는다. 총 개수는 세지 않는다.\n",
         "operationId" : "today",
         "parameters" : [ {
           "in" : "query",
@@ -3979,7 +4330,7 @@
             "description" : "우리가 만든 형식이 아닌 커서"
           }
         },
-        "summary" : "지금의 AI 대화",
+        "summary" : "AI 대화 (최근 30일, 커서 페이지)",
         "tags" : [ "Interpretation" ]
       }
     },
@@ -4701,7 +5052,7 @@
     },
     "/v1/calendar-sync/{providerKey}/disconnect" : {
       "post" : {
-        "description" : "동기화를 끄며 서버 쪽을 동기화 전으로 되돌린다. 한 트랜잭션에서 네 가지를 한다. (1) 사용자가 소유한 그 제공자 짝 일정 중 가져온 사본(pairs의 imported=true)과 importedScheduleIds에 든 것을 지운다 — 함께하는 사람이 있어도 지우고(그 사람들의 달력에서도 사라진다), 하위 작업·체크 기록·회차 예외도 함께 사라진다. 목록의 id 중 이 사용자의 그 제공자 짝이 아닌 것(남의 일정·짝 없는 일정·다른 제공자)은 조용히 건너뛴다. 읽기 전용 일정(서버가 가져온 네이버 예약 등)은 지우지 않고 짝만 푼다. (2) 남은 짝 일정의 짝을 푼다(externalCalendar* 비움, 가져온 사본 표시도 풀림, version 증가). (3) 그 제공자의 서버 쪽 이음(서버가 읽는 캘린더의 것)을 지운다. (4) 끄기 세대를 1 올린다. importedScheduleIds는 끄는 기기가 옛 가져온 사본으로 가려낸 일정 id로, 최대 5000개이고 없으면 빈 배열로 읽는다. 응답의 pairedScheduleIds는 끄기 전에 그 제공자와 짝지어져 있던 일정 id 전부(지운 것과 짝만 푼 것)다 — 외부 캘린더에 남은 표식이 이 계정의 것인지 가르는 데 쓴다. 외부 캘린더 쪽 사본은 기기가 이 호출이 성공한 뒤에 지운다.",
+        "description" : "동기화를 끄며 서버 쪽을 동기화 전으로 되돌린다. 한 트랜잭션에서 네 가지를 한다. (1) 사용자가 소유한 그 제공자 짝 일정 중 가져온 사본(pairs의 imported=true)과 importedScheduleIds에 든 것을 지운다 — 함께하는 사람이 있어도 지우고(그 사람들의 달력에서도 사라진다), 하위 작업·체크 기록·회차 예외도 함께 보이지 않는다. 목록의 id 중 이 사용자의 그 제공자 짝이 아닌 것(남의 일정·짝 없는 일정·다른 제공자)은 조용히 건너뛴다. 읽기 전용 일정(서버가 가져온 네이버 예약 등)은 지우지 않고 짝만 푼다. (2) 남은 짝 일정의 짝을 푼다(externalCalendar* 비움, 가져온 사본 표시도 풀림, version 증가). (3) 그 제공자의 서버 쪽 이음(서버가 읽는 캘린더의 것)을 지운다. (4) 끄기 세대를 1 올린다. importedScheduleIds는 끄는 기기가 옛 가져온 사본으로 가려낸 일정 id로, 최대 5000개이고 없으면 빈 배열로 읽는다. 응답의 pairedScheduleIds는 끄기 전에 그 제공자와 짝지어져 있던 일정 id 전부(지운 것과 짝만 푼 것)다 — 외부 캘린더에 남은 표식이 이 계정의 것인지 가르는 데 쓴다. 외부 캘린더 쪽 사본은 기기가 이 호출이 성공한 뒤에 지운다.",
         "operationId" : "disconnectSync",
         "parameters" : [ {
           "in" : "path",
@@ -4871,7 +5222,7 @@
     "/v1/categories" : {
       "get" : {
         "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 5개(성격마다 하나)를 포함하며, 그것은 builtIn=true로 표시된다.\nscheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라\n0이면 지워도 잃을 것이 없다는 뜻이다.\n",
-        "operationId" : "list_6",
+        "operationId" : "list_8",
         "responses" : {
           "200" : {
             "content" : {
@@ -5239,7 +5590,7 @@
     "/v1/holidays" : {
       "get" : {
         "description" : "그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.\n\n`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.\n- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.\n- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.\n- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.\n",
-        "operationId" : "list_17",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -5276,6 +5627,52 @@
       }
     },
     "/v1/inquiries" : {
+      "get" : {
+        "description" : "내가 보낸 문의, 새것부터. 본문과 답변은 싣지 않는다 — 상세에서 읽는다.\nunreadAnswer는 마지막으로 상세를 연 뒤에 답이나 중간 안내가 온 문의다(이름은 답만 보던 때의 것이다).\n커서는 (createdAt, id)이고 응답의 nextCursor를 그대로 다시 보낸다. 읽을 수 없는 커서는 첫 페이지다.\nlimit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.\n",
+        "operationId" : "list_7",
+        "parameters" : [ {
+          "description" : "앞 페이지의 nextCursor. 비우면 첫 페이지",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "한 페이지 크기. 기본 20, 최대 50",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageInquirySummaryResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageInquirySummaryResponse"
+                }
+              }
+            },
+            "description" : "limit이 1보다 작다"
+          }
+        },
+        "summary" : "내 문의 목록(문의함)",
+        "tags" : [ "Inquiry" ]
+      },
       "post" : {
         "description" : "사용자의 문의를 접수한다.",
         "operationId" : "submit_1",
@@ -5302,6 +5699,65 @@
           }
         },
         "summary" : "문의 접수",
+        "tags" : [ "Inquiry" ]
+      }
+    },
+    "/v1/inquiries/unread-count" : {
+      "get" : {
+        "description" : "마지막으로 상세를 연 뒤에 답이나 중간 안내가 온 내 문의 수. 문의함 버튼과 설정의 문의하기 줄에 점을 켤지 정한다.",
+        "operationId" : "unreadCount_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnreadInquiryCountResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "읽지 않은 답 수",
+        "tags" : [ "Inquiry" ]
+      }
+    },
+    "/v1/inquiries/{id}" : {
+      "get" : {
+        "description" : "내 문의 하나와 그 답, 답 전에 받은 중간 안내(notes, 오래된 것부터). 열면 그때까지 온 답과 안내를 읽은 것으로\n적는다(읽지 않은 답 수에서 빠진다) — 답이 오기 전에 열어도 적고, 그 뒤에 온 안내나 답은 다시 읽지 않은 것이다.\nansweredDirectly는 사람을 거치지 않고 바로 답한 것이다(답이 없으면 false).\n답한 관리자·안내를 보낸 관리자와 답장 받을 이메일은 싣지 않는다. 남의 문의와 없는 문의는 구분하지 않고 404다.\n",
+        "operationId" : "detail_5",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "그런 문의가 없거나 내 문의가 아니다"
+          }
+        },
+        "summary" : "내 문의 상세",
         "tags" : [ "Inquiry" ]
       }
     },
@@ -5550,7 +6006,7 @@
     "/v1/interpretation-jobs/{id}/detail" : {
       "get" : {
         "description" : "기록 목록의 한 줄과 같은 것을 id 하나로 돌려준다. 목록을 거치지 않고 상세를 여는 길이다 — 제안 카드처럼 requestId만 들고 있는 자리에서 같은 화면을 세울 수 있어야 한다.\nGET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태와 결과 id만 돌려준다.\n무엇이 만들어졌는지는 여기에도 싣지 않는다. GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.\n",
-        "operationId" : "detail_3",
+        "operationId" : "detail_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -5796,7 +6252,7 @@
     "/v1/me/blocks" : {
       "get" : {
         "description" : "설정 › 차단한 사용자. 내가 차단한 사람만, 최근에 차단한 차례다. 나를 차단한 사람은 알려 주지 않는다.\n비어 있으면 앱은 \"차단한 사용자가 없어요\"를 보인다.\n",
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "responses" : {
           "200" : {
             "content" : {
@@ -6424,7 +6880,7 @@
     "/v1/memos" : {
       "get" : {
         "description" : "쓴 시각(writtenAt)이 늦은 것부터. 고친 메모는 고친 시각으로 바뀌어 맨 위로 온다.\n다음 페이지는 받은 nextCursor를 그대로 돌려준다. 커서는 마지막 줄의 쓴 시각과 id를 들고 있어, 넘기는 사이에\n메모를 고쳐도 뒤 페이지가 겹치거나 빠지지 않는다(고친 메모는 처음부터 다시 읽을 때 맨 위에 보인다).\ntotalElements는 첫 페이지에만 있고 뒷 페이지에서는 null이다.\n",
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "parameters" : [ {
           "description" : "이전 응답의 nextCursor. 없으면 처음부터",
           "in" : "query",
@@ -6674,7 +7130,7 @@
     "/v1/notices" : {
       "get" : {
         "description" : "발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.",
-        "operationId" : "list_16",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -6724,7 +7180,7 @@
     "/v1/notices/{id}" : {
       "get" : {
         "description" : "발행된 공지 하나. `content`는 마크다운 원문이고, 앱은 그것을 서버가 나눈 `blocks`로 그린다 —\n기기마다 마크다운을 다르게 읽지 않게 서버가 한 번만 읽는다.\n블록 `type`: `heading`(level 1·2, spans), `paragraph`(spans), `list`(ordered, start, items[].spans),\n`image`(url, width, height, alt?), `divider`. span은 `text`·`bold`·`link?`이고 줄 바꿈은 text 안의 `\\n`.\n모르는 type은 건너뛴다 — 종류는 늘 수 있다.\n",
-        "operationId" : "detail_2",
+        "operationId" : "detail_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -6759,6 +7215,46 @@
         "security" : [ ],
         "summary" : "공지사항 상세 조회",
         "tags" : [ "Notice" ]
+      }
+    },
+    "/v1/ops/interactions" : {
+      "post" : {
+        "description" : "운영 채널(지금은 Discord)이 직접 부르는 주소다. 앱은 부르지 않는다. 로그인 토큰이 없으므로 신원은 서명(Ed25519, 시각 + 본문 원문)으로만 서고, 누른 사람은 운영자 짝으로만 믿는다. 몇 초 안에 응답해야 하므로 바로 \"처리 중\"이나 창을 돌려주고, 실행 결과는 누른 사람에게만 보이는 한 줄로 뒤이어 간다.",
+        "operationId" : "interact",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "받았다. 채널이 기대하는 응답 본문이 실린다"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "서명이 서지 않았다. 사유는 알려 주지 않는다"
+          }
+        },
+        "summary" : "운영 채널 상호작용 수신",
+        "tags" : [ "Ops" ]
       }
     },
     "/v1/policies/{type}" : {
@@ -6801,6 +7297,52 @@
       }
     },
     "/v1/reports" : {
+      "get" : {
+        "description" : "내가 한 신고, 새것부터. 무엇을 신고했는지는 종류(targetType)만 싣는다 — 대상 id·이름은 없다.\nstatus는 RECEIVED(처리 전)·ANSWERED(처리함) 둘뿐이다. 어떻게 처리했는지(정지·숨김·문제 없음)는 알리지 않는다.\nansweredAt은 처리한 때(처리 전이면 null). unread는 마지막으로 상세를 연 뒤에 처리되었거나 중간 안내가 온 신고다.\n커서는 (createdAt, id)이고 응답의 nextCursor를 그대로 다시 보낸다. 읽을 수 없는 커서는 첫 페이지다.\nlimit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.\n",
+        "operationId" : "list_4",
+        "parameters" : [ {
+          "description" : "앞 페이지의 nextCursor. 비우면 첫 페이지",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "한 페이지 크기. 기본 20, 최대 50",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageReportSummaryResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageReportSummaryResponse"
+                }
+              }
+            },
+            "description" : "limit이 1보다 작다"
+          }
+        },
+        "summary" : "내 신고 목록(문의·신고함)",
+        "tags" : [ "Reports" ]
+      },
       "post" : {
         "description" : "모임(TEAM)·사용자(USER)·모임 일정(TEAM_SCHEDULE, 공유 일정 포함)·일정 조율(TIME_POLL)을 신고한다. 내가 볼 수 있는\n것만 신고할 수 있다 — 모임은 멤버·가입 신청 중이거나 초대 미리보기(inviteToken 또는 inviteCode를 함께 보낸다),\n사용자는 같은 모임·일정·조율에서 마주쳤거나 내가 차단한 사람이거나 그 사람이 모임장인 초대를 열었을 때, 일정·조율은\n상세를 열 수 있을 때. 나 자신·내 모임·내가 만든 일정·조율은 신고할 수 없다. 같은 대상을 24시간 안에 다시 신고하면\n새로 접수하지 않고 처음 신고를 200(merged=true)으로 돌려준다 — 운영팀이 처리를 끝낸 신고에는 묶지 않고 새로 접수한다. 신고한 사실은 상대에게 알리지 않는다. 운영팀이 처리하면\n\"신고를 처리했어요\" 푸시가 간다(무엇을 했는지는 말하지 않는다). 차단은 따로(POST /v1/me/blocks) 부른다.\n",
         "operationId" : "submit",
@@ -6860,9 +7402,68 @@
         "tags" : [ "Reports" ]
       }
     },
+    "/v1/reports/unread-count" : {
+      "get" : {
+        "description" : "마지막으로 상세를 연 뒤에 처리되었거나 중간 안내가 온 내 신고 수. 문의·신고함에 점을 켤지 정한다.",
+        "operationId" : "unreadCount",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnreadReportCountResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "읽지 않은 신고 수",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/v1/reports/{id}" : {
+      "get" : {
+        "description" : "내 신고 하나와 처리 전에 받은 중간 안내(notes, 오래된 것부터), 처리하며 남긴 말(answer, 처리 전이면 null).\n열면 그때까지 온 안내와 처리 결과를 읽은 것으로 적는다 — 그 뒤에 온 것은 다시 읽지 않은 것이다.\n대상 id·이름, 처리한 조치, 처리한 운영자는 싣지 않는다. 남의 신고와 없는 신고는 구분하지 않고 404다.\n푸시 report_progress·report_resolved의 data.reportId가 이 id다.\n",
+        "operationId" : "detail_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReportDetailResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReportDetailResponse"
+                }
+              }
+            },
+            "description" : "그런 신고가 없거나 내 신고가 아니다"
+          }
+        },
+        "summary" : "내 신고 상세",
+        "tags" : [ "Reports" ]
+      }
+    },
     "/v1/schedule-interpretations" : {
       "post" : {
-        "description" : "텍스트·이미지 객체 키·메모장 메모에서 일정 초안을 추출하도록 해석 잡을 만들어 대기열에 싣는다. 셋은 각각 선택이지만 적어도 하나는 있어야 한다.\n응답은 즉시 돌아오고 해석은 워커가 뒤에서 처리한다. 결과는 GET /v1/interpretation-jobs/{id}로 조회한다.\n이미지는 읽기 주소가 아니라 POST /v1/assets/upload-url이 돌려준 objectKey로 넘긴다 — 읽기 주소는 만료되므로 재시도 시점에 이미 죽어 있을 수 있다.\n\n**memoIds**: 함께 보낼 메모장 메모(중복은 한 번으로, 최대 limits.maxMemos개). **보내면 메모장에서 빠진다** —\n한도를 다 써서 402로 붙잡혀도 마찬가지이고, 그 글은 보관함(held)의 messages[].memos에 남는다. 하나라도 메모장에 없으면\n(다른 기기에서 먼저 보냄·두 번 누름) 아무것도 빼지 않고 409 MEMO_ALREADY_SENT이며 한도도 깎지 않는다.\n메모는 적은 때(writtenAt)를 기준으로 읽힌다 — 9월 20일에 적은 \"내일\"은 9월 21일이다.\n\n**글자 수**: 적은 text와 고른 메모의 글을 합쳐(UTF-16 단위) limits.maxInterpretationTextLength를 넘으면\n402 INTERPRETATION_TEXT_LIMIT다. 메모를 빼기 전에 잰다. source=voice면 받아쓴 text는 세지 않는다(앱이\nlimits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.\n\n**clientMessageId**(선택): 앱이 보내기 전에 만든 UUID. 응답을 못 받아 같은 말을 같은 id로 다시 보내면 새 요청을\n만들지 않고 처음 요청을 그대로 돌려준다(202, 같은 jobId) — 한도를 다시 깎지 않고, 이미 빠진 메모 때문에 409가\n나지도 않고, 글자 수도 다시 재지 않는다. 처음 요청이 보관함에 붙잡혔다면 다시 보낸 요청도 같은 402다.\n동시에 두 번 보내도 요청은 하나다.\n\n**AI가 앞의 요청을 읽는 중이면 줄을 선다**: 앱 안에서 보낸 말(source 없음·voice)은 한 사람씩 하나씩, 보낸 차례로\n읽힌다. 앞의 요청이 아직 대기·실행 중이면 이 말은 곧바로 읽히지 않고 기다리는 묶음에 모인다 — 응답의 status가\nWAITING이고 jobId는 그 묶음이다. 이미 기다리는 묶음이 있으면 거기 붙고(같은 jobId, 한도를 깎지 않는다), 없으면\n새 묶음이 생기며 그때 한도 한 칸을 깎는다(없으면 402로 보관함에 붙잡는다). 붙이면 묶음의 글자 수가\nlimits.maxInterpretationTextLength를 넘거나 문(글·사진과 voice)이 다르면 새 묶음이 된다. 앞의 요청이 끝나면\n가장 먼저 생긴 묶음이 PENDING이 되어 묶음째 한 번에 읽힌다(모델 호출 한 번). 한가하면 기다리지 않고 곧바로\nPENDING이다. 공유하기(source=share)는 줄을 서지 않는다.\n\n**mentions**(선택): AI 대화 입력창에서 @로 고른 모임(kind=TEAM)·#으로 고른 일정(kind=SCHEDULE). 글은 친 그대로\n보내고 이름표가 text의 어느 자리인지(start·length, UTF-16)만 싣는다. 반복 일정의 한 회차면 occurrenceDate. 모임·일정은\n종류마다 5개까지(한 일정을 여러 모임에, \"#일정1 #일정2 날짜 바꿔 줘\")이고, 글 밖을 가리키거나 서로 겹치거나 같은 것을\n두 번 고르면 400이다. 고른 것이 지금도 있는지·내가\n볼 수 있는지는 여기서 보지 않는다. 고른 말은 기다리는 묶음에 붙지 않고 제 묶음이 된다(묶음마다 한도 한 칸).\n대화·보관함의 messages[].mentions로 그대로 돌려준다.\n고른 일정은 변경·취소의 대상으로 못 박힌다(다른 일정을 찾아 대신하지 않는다 — 없으면 notFoundReason PICKED_GONE,\n막혔으면 blockedMatch). 고른 모임이 있으면 새 일정은 모임마다 모임 제안 하나가 된다(team 꼬리표, 요청한 사람만 본다,\n받아들이기는 POST /v1/teams/{teamId}/proposals/{id}/accept). 고른 모임 중 지금 모임 일정을 만들 수 있는 것이 없으면\n새 일정은 개인 일정이 되지 않고 빠진다 — 남는 것이 없으면 failureReason TEAM_UNAVAILABLE.\n",
+        "description" : "텍스트·이미지 객체 키·메모장 메모에서 일정 초안을 추출하도록 해석 잡을 만들어 대기열에 싣는다. 셋은 각각 선택이지만 적어도 하나는 있어야 한다.\n응답은 즉시 돌아오고 해석은 워커가 뒤에서 처리한다. 결과는 GET /v1/interpretation-jobs/{id}로 조회한다.\n이미지는 읽기 주소가 아니라 POST /v1/assets/upload-url이 돌려준 objectKey로 넘긴다 — 읽기 주소는 만료되므로 재시도 시점에 이미 죽어 있을 수 있다.\n\n**memoIds**: 함께 보낼 메모장 메모(중복은 한 번으로, 최대 limits.maxMemos개). **보내면 메모장에서 빠진다** —\n한도를 다 써서 402로 붙잡혀도 마찬가지이고, 그 글은 보관함(held)의 messages[].memos에 남는다. 하나라도 메모장에 없으면\n(다른 기기에서 먼저 보냄·두 번 누름) 아무것도 빼지 않고 409 MEMO_ALREADY_SENT이며 한도도 깎지 않는다.\n메모는 적은 때(writtenAt)를 기준으로 읽힌다 — 9월 20일에 적은 \"내일\"은 9월 21일이다.\n\n**글자 수**: 적은 text와 고른 메모의 글을 합쳐(UTF-16 단위) limits.maxInterpretationTextLength를 넘으면\n402 INTERPRETATION_TEXT_LIMIT다. 메모를 빼기 전에 잰다. source=voice면 받아쓴 text는 세지 않는다(앱이\nlimits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.\n\n**clientMessageId**(선택): 앱이 보내기 전에 만든 UUID. 응답을 못 받아 같은 말을 같은 id로 다시 보내면 새 요청을\n만들지 않고 처음 요청을 그대로 돌려준다(202, 같은 jobId) — 한도를 다시 깎지 않고, 이미 빠진 메모 때문에 409가\n나지도 않고, 글자 수도 다시 재지 않는다. 처음 요청이 보관함에 붙잡혔다면 다시 보낸 요청도 같은 402다.\n동시에 두 번 보내도 요청은 하나다.\n\n**AI가 앞의 요청을 읽는 중이면 줄을 선다**: 앱 안에서 보낸 말(source 없음·voice)은 한 사람씩 하나씩, 보낸 차례로\n읽힌다. 앞의 요청이 아직 대기·실행 중이면 이 말은 곧바로 읽히지 않고 기다리는 묶음에 모인다 — 응답의 status가\nWAITING이고 jobId는 그 묶음이다. 이미 기다리는 묶음이 있으면 거기 붙고(같은 jobId, 한도를 깎지 않는다), 없으면\n새 묶음이 생기며 그때 한도 한 칸을 깎는다(없으면 402로 보관함에 붙잡는다). 붙이면 묶음의 글자 수가\nlimits.maxInterpretationTextLength를 넘거나 문(글·사진과 voice)이 다르면 새 묶음이 된다. 앞의 요청이 끝나면\n가장 먼저 생긴 묶음이 PENDING이 되어 묶음째 한 번에 읽힌다(모델 호출 한 번). 한가하면 기다리지 않고 곧바로\nPENDING이다. 공유하기(source=share)는 줄을 서지 않는다.\n\n**mentions**(선택): AI 대화 입력창에서 @로 고른 모임(kind=TEAM)·#으로 고른 일정(kind=SCHEDULE). 글은 친 그대로\n보내고 이름표가 text의 어느 자리인지(start·length, UTF-16)만 싣는다. 반복 일정의 한 회차면 occurrenceDate. 모임·일정은\n종류마다 5개까지(한 일정을 여러 모임에, \"#일정1 #일정2 날짜 바꿔 줘\")이고, 글 밖을 가리키거나 서로 겹치거나 같은 것을\n두 번 고르면 400이다. 고른 것이 지금도 있는지·내가\n볼 수 있는지는 여기서 보지 않는다. 고른 말은 기다리는 묶음에 붙지 않고 제 묶음이 된다(묶음마다 한도 한 칸).\n대화·보관함의 messages[].mentions로 그대로 돌려준다.\n고른 일정은 변경·취소의 대상으로 못 박힌다(다른 일정을 찾아 대신하지 않는다 — 고칠 수 없으면 제안이 되지\n않는다). 고른 모임이 있으면 새 일정은 모임마다 모임 제안 하나가 된다(team 꼬리표, 요청한 사람만 본다,\n받아들이기는 POST /v1/teams/{teamId}/proposals/{id}/accept). 고른 모임 중 지금 모임 일정을 만들 수 있는 것이 없으면\n새 일정은 개인 일정이 되지 않고 빠진다 — 남는 것이 없으면 failureReason TEAM_UNAVAILABLE.\n",
         "operationId" : "interpret",
         "requestBody" : {
           "content" : {
@@ -7030,8 +7631,8 @@
     },
     "/v1/schedule-proposals" : {
       "get" : {
-        "description" : "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다. 대기 중인 변경(UPDATE) 제안은 targetAfter에 대상·고를 후보·비슷한 일정마다 반영한 뒤의 시작·끝·종일을 싣는다 — 서버가 반영과 같은 계산(일정 자신의 시간대, 종일 건너기, 여정 접기, 회차 예외)으로 센 값이라 카드는 이것을 그대로 그린다. 반복 계열은 occurrenceScope ALL(모든 회차에 반영했을 때 가리킨 회차의 모습)과 THIS(이번 회차만) 두 원소이고 occurrenceDate(바뀌기 전 원래 날짜)가 그 회차의 키다. 반영할 수 없으면 시각 대신 issue(ALL_DAY_TIME_SHIFT·END_BEFORE_START·OCCURRENCE_GONE·NOT_APPLICABLE)가 찬다. reviewReason CHANGE_UNCLEAR는 변경이 대상의 모양 때문에 애매해 물은 제안이고 까닭은 changeUnclearReason(END_BEFORE_START·SERIES_DATE_FIXED·OCCURRENCE_COLLIDES·ANNIVERSARY_TIME·MULTI_DAY_ALL_DAY_TIME·NO_TIME_GIVEN)이다 — 옛 앱은 일반 확인으로 그린다.",
-        "operationId" : "list_15",
+        "description" : "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다. 대기 중인 변경(UPDATE) 제안은 targetAfter에 대상·고를 후보마다 반영한 뒤의 시작·끝·종일을 싣는다 — 서버가 반영과 같은 계산(일정 자신의 시간대, 종일 건너기, 여정 접기, 회차 예외)으로 센 값이라 카드는 이것을 그대로 그린다. 반복 계열은 occurrenceScope ALL(모든 회차에 반영했을 때 가리킨 회차의 모습)과 THIS(이번 회차만) 두 원소이고 occurrenceDate(바뀌기 전 원래 날짜)가 그 회차의 키다. 반영할 수 없으면 시각 대신 issue(ALL_DAY_TIME_SHIFT·END_BEFORE_START·OCCURRENCE_GONE·NOT_APPLICABLE)가 찬다. reviewReason CHANGE_UNCLEAR는 변경이 대상의 모양 때문에 애매해 물은 제안이고 까닭은 changeUnclearReason(END_BEFORE_START·SERIES_DATE_FIXED·OCCURRENCE_COLLIDES·ANNIVERSARY_TIME·MULTI_DAY_ALL_DAY_TIME·NO_TIME_GIVEN)이다 — 옛 앱은 일반 확인으로 그린다.",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -7063,7 +7664,7 @@
     },
     "/v1/schedule-proposals/{id}/accept" : {
       "post" : {
-        "description" : "제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates·weakCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409(code TARGET_ALREADY_CHOSEN)다. 단 targetPickedBy가 있는 제안(\"그거·방금 만든 일정\"으로 가리켜 서버가 최근 기록에서 짚은 대상)은 예외로, 보낸 선택이 짚은 대상을 대신한다 — 고를 수 있는 일정은 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)이고 그 밖의 id는 409, 하위 작업 제안이면 할 일 종류여야 한다(422 TARGET_NOT_A_TODO). 하위 작업 제안에 할 일(TODO) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TODO)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 할 일로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다. checkStale을 true로 보내면(새 앱) 대상의 지금 시각이 찾을 때와 다를 때 반영하지 않고 409(code TARGET_CHANGED, details에 [{scheduleId, before{startAt,endAt,allDay}, now{…}}])로 알린다 — 제안은 PENDING으로 남고, 확인 뒤 checkStale 없이(또는 false로) 다시 보낸다. 보내지 않으면 지금처럼 반영된다. 반복 대상의 변경·취소는 occurrenceScope로 범위를 고른다(새 앱 1.8.0~): THIS면 그 회차 하나에만 반영한다 — 취소는 그 회차만 지우고(이미 지운 회차면 성공), 변경은 그 회차만 옮기거나(기준은 그 회차의 지금 시각) 이 회차만의 이름·장소를 둔다. 종류는 회차마다 둘 수 없어 다른 칸과 함께 오면 빼고 반영하고 종류만 온 변경이면 그 대상은 실패다. 회차는 서버가 찾을 때 고정한 날짜(응답의 occurrenceDate)이고, 고정하지 못한 대상(후보·검색에서 고른 일정)은 occurrenceDates{대상 id: 원래 날짜}로 보낸다 — 고정한 날짜와 다르면 409 OCCURRENCE_MISMATCH. 날짜를 보내지 않으면 서버가 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음 회차(회차 예외 반영)로 정한다. 보낸 날짜가 언제나 이긴다. occurrenceScope가 없으면(옛 앱) ALL, 즉 계열 전체다 — 단 reviewReason CHANGE_UNCLEAR·changeUnclearReason SERIES_DATE_FIXED(반복 계열에 날짜를 못 박은 변경)는 없으면 THIS다(계열 전체로 옮기면 앞 회차가 사라진다). 계열 전체로 옮기려면 ALL을 보낸다 — 매주 계열을 날짜째 옮기면 요일과 따로 바꾼 회차도 같은 날 수만큼 옮겨 간다. 이번 회차부터 뒤로만(\"여기부터\") 바꾸는 범위는 없다. 반복이 아닌 대상에는 THIS가 와도 그 일정에 반영한다. THIS에 checkStale을 보내면 회차 단위로 견준다(details에 occurrenceDate, 그 회차가 지워졌으면 now 없이 occurrenceCancelled=true, 취소 제안이면 묻지 않고 성공). THIS로 지운 회차는 7일 되돌리기로 지우기 전 모습(없음·옮김·이름)으로 돌아간다.",
+        "description" : "제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409(code TARGET_ALREADY_CHOSEN)다. 하위 작업 제안에 할 일(TODO) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TODO)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 할 일로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다. checkStale을 true로 보내면(새 앱) 대상의 지금 시각이 찾을 때와 다를 때 반영하지 않고 409(code TARGET_CHANGED, details에 [{scheduleId, before{startAt,endAt,allDay}, now{…}}])로 알린다 — 제안은 PENDING으로 남고, 확인 뒤 checkStale 없이(또는 false로) 다시 보낸다. 보내지 않으면 지금처럼 반영된다. 반복 대상의 변경·취소는 occurrenceScope로 범위를 고른다(새 앱 1.8.0~): THIS면 그 회차 하나에만 반영한다 — 취소는 그 회차만 지우고(이미 지운 회차면 성공), 변경은 그 회차만 옮기거나(기준은 그 회차의 지금 시각) 이 회차만의 이름·장소를 둔다. 종류는 회차마다 둘 수 없어 다른 칸과 함께 오면 빼고 반영하고 종류만 온 변경이면 그 대상은 실패다. 회차는 서버가 찾을 때 고정한 날짜(응답의 occurrenceDate)이고, 고정하지 못한 대상(후보·검색에서 고른 일정)은 occurrenceDates{대상 id: 원래 날짜}로 보낸다 — 고정한 날짜와 다르면 409 OCCURRENCE_MISMATCH. 날짜를 보내지 않으면 서버가 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음 회차(회차 예외 반영)로 정한다. 보낸 날짜가 언제나 이긴다. occurrenceScope가 없으면(옛 앱) ALL, 즉 계열 전체다 — 단 reviewReason CHANGE_UNCLEAR·changeUnclearReason SERIES_DATE_FIXED(반복 계열에 날짜를 못 박은 변경)는 없으면 THIS다(계열 전체로 옮기면 앞 회차가 사라진다). 계열 전체로 옮기려면 ALL을 보낸다 — 매주 계열을 날짜째 옮기면 요일과 따로 바꾼 회차도 같은 날 수만큼 옮겨 간다. 이번 회차부터 뒤로만(\"여기부터\") 바꾸는 범위는 없다. 반복이 아닌 대상에는 THIS가 와도 그 일정에 반영한다. THIS에 checkStale을 보내면 회차 단위로 견준다(details에 occurrenceDate, 그 회차가 지워졌으면 now 없이 occurrenceCancelled=true, 취소 제안이면 묻지 않고 성공). THIS로 지운 회차는 7일 되돌리기로 지우기 전 모습(없음·옮김·이름)으로 돌아간다.",
         "operationId" : "accept_3",
         "parameters" : [ {
           "in" : "path",
@@ -7112,7 +7713,7 @@
                 }
               }
             },
-            "description" : "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 고를 수 없는 대상을 골랐거나, 서버가 이미 정한 대상에 선택을 보냈거나(code TARGET_ALREADY_CHOSEN — targetPickedBy가 있는 제안은 제외), 대상을 정하지 못한 변경·취소. checkStale을 보냈고 그사이 대상이 바뀌었다(code TARGET_CHANGED, details). occurrenceDates가 서버가 고정한 회차와 다르다(code OCCURRENCE_MISMATCH)"
+            "description" : "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 고를 수 없는 대상을 골랐거나, 서버가 이미 정한 대상에 선택을 보냈거나(code TARGET_ALREADY_CHOSEN), 대상을 정하지 못한 변경·취소. checkStale을 보냈고 그사이 대상이 바뀌었다(code TARGET_CHANGED, details). occurrenceDates가 서버가 고정한 회차와 다르다(code OCCURRENCE_MISMATCH)"
           },
           "422" : {
             "content" : {
@@ -7287,55 +7888,6 @@
         "tags" : [ "ScheduleProposal" ]
       }
     },
-    "/v1/schedule-proposals/{id}/continue" : {
-      "post" : {
-        "description" : "remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조건으로 다시 찾되, 같은 묶음의 제안들이 이미 가리킨 일정은 빼고 다음 묶음(최대 5건)을 새 대기 제안으로 만든다. 새 제안은 같은 묶음(groupId)에 들고 reviewReason은 AUTOMATION_MODE다 — 자동 반영하지 않는다. AI를 부르지 않으므로 다시 보내기 횟수와 사용 한도에 세지 않는다. 본문은 없다. 돌려주는 모양은 목록 한 줄과 같다. 새 제안도 잘렸으면 그 remainingCount가 찬다.",
-        "operationId" : "continueCancel",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ScheduleProposalResponse"
-                }
-              }
-            },
-            "description" : "새 대기 제안"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ScheduleProposalResponse"
-                }
-              }
-            },
-            "description" : "다른 사용자의 제안이거나 존재하지 않음. 남은 것이 없다(code NOTHING_LEFT — 잘리지 않았거나 그 사이 모두 처리됐다)"
-          },
-          "409" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ScheduleProposalResponse"
-                }
-              }
-            },
-            "description" : "이어서 불러올 수 없는 제안(code NOT_CONTINUABLE) — 취소가 아니거나, 조건을 남기기 전의 제안이거나, 거절·되돌린 제안"
-          }
-        },
-        "summary" : "잘린 \"전부\" 취소의 남은 것 이어서 불러오기",
-        "tags" : [ "ScheduleProposal" ]
-      }
-    },
     "/v1/schedule-proposals/{id}/reject" : {
       "post" : {
         "description" : "제안을 REJECTED로 바꾼다. 일정은 만들지 않는다.",
@@ -7364,58 +7916,9 @@
         "tags" : [ "ScheduleProposal" ]
       }
     },
-    "/v1/schedule-proposals/{id}/resolve-target" : {
-      "post" : {
-        "description" : "대기 중인 변경·취소·하위 작업 제안의 대상을 해석할 때 저장해 둔 조건으로 다시 찾는다. AI를 다시 부르지 않으므로 다시 보내기 횟수와 사용 한도에 세지 않는다. 본문은 없다. 결과로 제안의 targetScheduleIds·targetCandidates·weakCandidates·reviewReason·notFoundReason이 갈리고, 갱신된 제안을 목록과 같은 모양으로 돌려준다. 대상을 정했더라도 반영하지 않는다 — reviewReason은 AUTOMATION_MODE이고 사용자가 수락한다. 주로 notFoundReason이 LOOKUP_FAILED(찾는 도중 고장)일 때 쓴다.",
-        "operationId" : "resolveTarget",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ScheduleProposalResponse"
-                }
-              }
-            },
-            "description" : "다시 찾았다. 찾지 못했어도 200이고 그 까닭이 notFoundReason에 있다"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ScheduleProposalResponse"
-                }
-              }
-            },
-            "description" : "다른 사용자의 제안이거나 존재하지 않음"
-          },
-          "409" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ScheduleProposalResponse"
-                }
-              }
-            },
-            "description" : "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 서버가 이미 대상을 정한 제안(code TARGET_ALREADY_CHOSEN), 생성 제안이거나 조건을 남기기 전에 만들어진 제안(code TARGET_NOT_SEARCHABLE)"
-          }
-        },
-        "summary" : "대상 다시 찾기",
-        "tags" : [ "ScheduleProposal" ]
-      }
-    },
     "/v1/schedule-proposals/{id}/undo" : {
       "post" : {
-        "description" : "반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 반영할 때 남긴 사본으로 새로 만들고(이번 회차만 지운 것이면 그 계열의 그 회차를 지우기 전 모습으로 돌려놓고 원래 id를 돌려준다), 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 되살린 일정은 새 id를 갖고, 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.",
+        "description" : "반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 같은 id로 되살리고(지움 표시를 지운다 — 공유·모임·수정 기록이 붙은 채 돌아온다. 이번 회차만 지운 것이면 그 계열의 그 회차를 지우기 전 모습으로 돌려놓는다), 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.",
         "operationId" : "undo",
         "parameters" : [ {
           "in" : "path",
@@ -7455,7 +7958,7 @@
                 }
               }
             },
-            "description" : "기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 사본을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED)"
+            "description" : "기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 되돌릴 기록을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED), 지운 모임 일정인데 모임이 끝났거나 일정 주인이 모임을 나갔다(code TEAM_SCHEDULE_NOT_RESTORABLE)"
           }
         },
         "summary" : "제안으로 지운 일정 되돌리기",
@@ -10603,7 +11106,7 @@
     "/v1/teams/{id}/join-requests" : {
       "get" : {
         "description" : "모임장만. 기다리는 신청, 신청한 차례.",
-        "operationId" : "list_14",
+        "operationId" : "list_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -11069,7 +11572,7 @@
     "/v1/teams/{teamId}/integrations" : {
       "get" : {
         "description" : "멤버 누구나 본다(무엇을 읽고 있는지 모임이 알아야 한다). 끝난 모임은 연동이 해제돼 빈 목록이다. 삭제 대기 모임은 모임장만 보고 paused=true다(대화를 읽지 않는다).",
-        "operationId" : "list_13",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "teamId",
@@ -11575,7 +12078,7 @@
     "/v1/teams/{teamId}/proposals" : {
       "get" : {
         "description" : "멤버 누구나 본다. 진행 중인 모임의 확인을 기다리는 모임 제안, 새것부터. 끝난 모임·삭제 대기 모임은 빈 목록이다. 줄은 AI 탭 제안과 같은 모양이고 team(모임 꼬리표)·source(메신저·방 이름)가 차 있다. 모임 제안은 새 일정(CREATE)만 있다.",
-        "operationId" : "list_12",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "teamId",
@@ -12043,7 +12546,7 @@
     "/v1/themes" : {
       "get" : {
         "description" : "앱의 기본 테마를 뺀 테마들을 보여 줄 순서대로 돌려준다. 글자 대비 기준을 넘지 못한 테마는 빠진다. 색은 모두 #RRGGBB. formatVersion이 앱이 아는 것보다 높으면 앱은 이 목록을 쓰지 않는다.",
-        "operationId" : "list_11",
+        "operationId" : "list_13",
         "parameters" : [ {
           "description" : "가진 목록의 ETag(따옴표 포함)",
           "in" : "header",
@@ -13216,6 +13719,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "targetDeleted" : {
+            "type" : "boolean"
+          },
           "targetId" : {
             "type" : "string",
             "format" : "uuid"
@@ -13327,6 +13833,70 @@
           }
         },
         "required" : [ "email", "password" ]
+      },
+      "AdminSupportCase" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "decision" : {
+            "$ref" : "#/components/schemas/Decision"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "inquiryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "investigations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Investigation"
+            }
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "opsReason" : {
+            "type" : "string"
+          },
+          "progressNotes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProgressNote"
+            }
+          },
+          "proposal" : {
+            "$ref" : "#/components/schemas/Proposal"
+          },
+          "replyOnConfirm" : {
+            "type" : "string"
+          },
+          "replyOnDismiss" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "targetType" : {
+            "type" : "string"
+          },
+          "topic" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
       },
       "AdminTeamDetail" : {
         "type" : "object",
@@ -13743,6 +14313,50 @@
           }
         }
       },
+      "AiActionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "closedMessage" : {
+            "type" : "string"
+          },
+          "closedReason" : {
+            "type" : "string",
+            "enum" : [ "SUPERSEDED", "SIBLING_DONE", "CANNOT_SUCCEED", "DISMISSED" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "details" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "requestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "result" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "RUNNING", "DONE", "DECLINED" ]
+          },
+          "summary" : {
+            "type" : "string"
+          }
+        }
+      },
       "AiConversationAnalysisResponse" : {
         "type" : "object",
         "properties" : {
@@ -13762,6 +14376,21 @@
           }
         }
       },
+      "AiConversationClosedActionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "actionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          }
+        }
+      },
       "AiConversationDismissedResponse" : {
         "type" : "object",
         "properties" : {
@@ -13774,11 +14403,47 @@
           }
         }
       },
+      "AiConversationSourceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "providerKey" : {
+            "type" : "string"
+          },
+          "roomName" : {
+            "type" : "string"
+          },
+          "teamId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "teamName" : {
+            "type" : "string"
+          }
+        }
+      },
       "AiConversationTurnResponse" : {
         "type" : "object",
         "properties" : {
+          "actions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AiActionResponse"
+            }
+          },
           "analysis" : {
             "$ref" : "#/components/schemas/AiConversationAnalysisResponse"
+          },
+          "answer" : {
+            "type" : "string"
+          },
+          "closedActions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AiConversationClosedActionResponse"
+            }
           },
           "dismissed" : {
             "type" : "array",
@@ -13809,6 +14474,15 @@
           "resetsAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "resolvedBy" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ResolvedByResponse"
+            }
+          },
+          "source" : {
+            "$ref" : "#/components/schemas/AiConversationSourceResponse"
           },
           "status" : {
             "type" : "string",
@@ -14526,23 +15200,6 @@
             "format" : "uuid"
           }
         }
-      },
-      "BlockedMatchResponse" : {
-        "type" : "object",
-        "properties" : {
-          "kind" : {
-            "type" : "string",
-            "enum" : [ "HOLIDAY", "IMPORTED", "EDIT_NOT_ALLOWED", "DELETE_NOT_ALLOWED", "TEAM_ENDED" ]
-          },
-          "provider" : {
-            "type" : "string"
-          },
-          "title" : {
-            "type" : "string",
-            "minLength" : 1
-          }
-        },
-        "required" : [ "kind", "title" ]
       },
       "BlockedUserResponse" : {
         "type" : "object",
@@ -15791,6 +16448,27 @@
           }
         }
       },
+      "CursorPageInquirySummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InquirySummaryResponse"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "CursorPageInterpretationHistoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -15819,6 +16497,27 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/MarketingPushResponse"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "CursorPageReportSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportSummaryResponse"
             }
           },
           "hasNext" : {
@@ -15884,6 +16583,25 @@
           "startDay" : {
             "type" : "string",
             "format" : "date"
+          }
+        }
+      },
+      "Decision" : {
+        "type" : "object",
+        "properties" : {
+          "decidedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "decidedByEmail" : {
+            "type" : "string"
+          },
+          "decidedById" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "decision" : {
+            "type" : "string"
           }
         }
       },
@@ -16210,6 +16928,20 @@
           }
         }
       },
+      "Evidence" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
       "ExcludedMemberResponse" : {
         "type" : "object",
         "properties" : {
@@ -16301,6 +17033,20 @@
           },
           "window" : {
             "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
+      "Finding" : {
+        "type" : "object",
+        "properties" : {
+          "evidenceIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "statement" : {
+            "type" : "string"
           }
         }
       },
@@ -16399,6 +17145,9 @@
       "HeldInterpretationResponse" : {
         "type" : "object",
         "properties" : {
+          "analysis" : {
+            "$ref" : "#/components/schemas/AiConversationAnalysisResponse"
+          },
           "heldAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -16608,6 +17357,61 @@
           }
         }
       },
+      "InquiryDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string"
+          },
+          "answeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "answeredDirectly" : {
+            "type" : "boolean"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "ACCOUNT", "SCHEDULE", "AI_RESULT", "PAYMENT", "BUG", "ETC" ]
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "notes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InquiryNoteResponse"
+            }
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "InquiryNoteResponse" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "InquiryResponse" : {
         "type" : "object",
         "properties" : {
@@ -16646,6 +17450,37 @@
           }
         },
         "required" : [ "category", "content", "title" ]
+      },
+      "InquirySummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "ACCOUNT", "SCHEDULE", "AI_RESULT", "PAYMENT", "BUG", "ETC" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "unreadAnswer" : {
+            "type" : "boolean"
+          }
+        }
       },
       "InquiryUserResponse" : {
         "type" : "object",
@@ -16969,6 +17804,43 @@
           }
         }
       },
+      "Investigation" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "droppedUnsupported" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "evidence" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Evidence"
+            }
+          },
+          "findings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Finding"
+            }
+          },
+          "gaps" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "guidance" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "type" : "string"
+          }
+        }
+      },
       "InviteKeyRequest" : {
         "type" : "object",
         "properties" : {
@@ -17022,6 +17894,7 @@
           }
         }
       },
+      "JsonNode" : { },
       "LabelCount" : {
         "type" : "object",
         "properties" : {
@@ -17208,6 +18081,15 @@
             "type" : "boolean"
           }
         }
+      },
+      "LinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "channelUserRef" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "channelUserRef" ]
       },
       "LookupSchedulesRequest" : {
         "type" : "object",
@@ -18384,6 +19266,29 @@
           }
         }
       },
+      "OpsOperatorLink" : {
+        "type" : "object",
+        "properties" : {
+          "adminId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "channelUserRef" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "linkedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "VIEWER", "OPERATOR", "OWNER" ]
+          }
+        }
+      },
       "OverdueScheduleResponse" : {
         "type" : "object",
         "properties" : {
@@ -18710,6 +19615,25 @@
           }
         }
       },
+      "ProgressNote" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "sentByEmail" : {
+            "type" : "string"
+          },
+          "sentById" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "PromptModelCost" : {
         "type" : "object",
         "properties" : {
@@ -18756,6 +19680,21 @@
           },
           "value" : {
             "type" : "string"
+          }
+        }
+      },
+      "Proposal" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "suspendDays" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -18889,6 +19828,9 @@
               "format" : "int32"
             }
           },
+          "settings" : {
+            "$ref" : "#/components/schemas/ProposedSettingsResponse"
+          },
           "startAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -18905,6 +19847,61 @@
           }
         },
         "required" : [ "courseStops", "kind", "recurrence", "recurrenceWeekdays" ]
+      },
+      "ProposedSettingsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "anniversarySinceYear" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "clearCategory" : {
+            "type" : "boolean"
+          },
+          "clearRecurrenceEndAt" : {
+            "type" : "boolean"
+          },
+          "color" : {
+            "type" : "string"
+          },
+          "drops" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "milestoneDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "notesAppend" : {
+            "type" : "string"
+          },
+          "notesReplace" : {
+            "type" : "string"
+          },
+          "participantsCanEdit" : {
+            "type" : "boolean"
+          },
+          "reminderMinutesBeforeList" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "teamCategoryType" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+          },
+          "timezone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "drops" ]
       },
       "PurchaseResponse" : {
         "type" : "object",
@@ -19109,6 +20106,56 @@
         },
         "required" : [ "titles" ]
       },
+      "ReportDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string"
+          },
+          "answeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "notes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportNoteResponse"
+            }
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "SPAM", "HARASSMENT", "SEXUAL_OR_OFFENSIVE", "IMPERSONATION", "OTHER" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          },
+          "targetType" : {
+            "type" : "string",
+            "enum" : [ "TEAM", "USER", "TEAM_SCHEDULE", "TIME_POLL" ]
+          }
+        }
+      },
+      "ReportNoteResponse" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "ReportRequest" : {
         "type" : "object",
         "properties" : {
@@ -19150,6 +20197,38 @@
           "reportId" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }
+      },
+      "ReportSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "SPAM", "HARASSMENT", "SEXUAL_OR_OFFENSIVE", "IMPERSONATION", "OTHER" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          },
+          "targetType" : {
+            "type" : "string",
+            "enum" : [ "TEAM", "USER", "TEAM_SCHEDULE", "TIME_POLL" ]
+          },
+          "unread" : {
+            "type" : "boolean"
           }
         }
       },
@@ -19245,6 +20324,18 @@
           },
           "report" : {
             "$ref" : "#/components/schemas/AdminReportDetail"
+          }
+        }
+      },
+      "ResolvedByResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "proposalId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
@@ -19701,9 +20792,6 @@
       "ScheduleProposalResponse" : {
         "type" : "object",
         "properties" : {
-          "blockedMatch" : {
-            "$ref" : "#/components/schemas/BlockedMatchResponse"
-          },
           "categoryNotFound" : {
             "type" : "string"
           },
@@ -19742,10 +20830,6 @@
               "$ref" : "#/components/schemas/InviteRefResponse"
             }
           },
-          "notFoundReason" : {
-            "type" : "string",
-            "enum" : [ "NOTHING_THERE", "NO_CLOSE_MATCH", "NOT_A_TODO", "LOOKUP_FAILED", "PICKED_GONE" ]
-          },
           "occurrenceDate" : {
             "type" : "string",
             "format" : "date"
@@ -19770,10 +20854,6 @@
             "type" : "string",
             "format" : "uuid"
           },
-          "remainingCount" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
           "requestId" : {
             "type" : "string",
             "format" : "uuid"
@@ -19792,9 +20872,6 @@
           "scheduleId" : {
             "type" : "string",
             "format" : "uuid"
-          },
-          "searchWidened" : {
-            "type" : "boolean"
           },
           "source" : {
             "$ref" : "#/components/schemas/ProposalSourceResponse"
@@ -19832,10 +20909,6 @@
               "$ref" : "#/components/schemas/TargetCandidateResponse"
             }
           },
-          "targetPickedBy" : {
-            "type" : "string",
-            "enum" : [ "RECENT_AI", "RECENT_EDIT" ]
-          },
           "targetRecurring" : {
             "type" : "boolean"
           },
@@ -19866,12 +20939,6 @@
           },
           "userCorrection" : {
             "type" : "string"
-          },
-          "weakCandidates" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/TargetCandidateResponse"
-            }
           }
         },
         "required" : [ "courseEdits", "proposedSteps", "stepEdits", "targetAfter" ]
@@ -22147,6 +23214,24 @@
           },
           "needsRecurrence" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "UnreadInquiryCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "UnreadReportCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },

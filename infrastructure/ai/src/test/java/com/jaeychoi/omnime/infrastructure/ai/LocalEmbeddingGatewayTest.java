@@ -22,7 +22,6 @@ class LocalEmbeddingGatewayTest {
             System.getProperty("user.home") + "/.omnime/models/multilingual-e5-small",
             "intfloat/multilingual-e5-small",
             "onnx/model_qint8_avx512_vnni.onnx",
-            384,
             256,
             false));
 

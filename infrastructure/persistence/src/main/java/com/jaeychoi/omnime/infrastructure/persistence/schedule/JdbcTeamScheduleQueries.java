@@ -101,6 +101,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
         }
         return jdbc.queryForList(
                 "SELECT s.id FROM schedules s WHERE s.team_id = :teamId AND s.team_hidden_at IS NULL"
+                        + " AND s.deleted_at IS NULL"
                         + VISIBLE
                         + (upcoming ? UPCOMING : PAST)
                         + cursor
@@ -117,6 +118,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                 SELECT s.id FROM team_schedule_dismissals d
                   JOIN schedules s ON s.id = d.schedule_id
                  WHERE d.user_id = :viewer AND s.team_id = :teamId AND s.team_hidden_at IS NULL
+                   AND s.deleted_at IS NULL
                 """
                         + BLOCK_HIDDEN
                         + UPCOMING,
@@ -135,7 +137,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
         jdbc.query(
                 """
                 SELECT s.team_id, COUNT(*) AS upcoming FROM schedules s
-                 WHERE s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL
+                 WHERE s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL AND s.deleted_at IS NULL
                    AND s.team_audience = 'ALL' AND s.status <> 'CANCELLED'
                 """
                         + UPCOMING
@@ -154,7 +156,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                 SELECT r.* FROM team_schedule_requests r
                   JOIN schedules s ON s.id = r.schedule_id
                  WHERE r.user_id = :userId AND r.status = 'PENDING' AND r.kind IN ('INVITE', 'RECONFIRM')
-                   AND s.team_id IS NOT NULL AND s.team_hidden_at IS NULL
+                   AND s.team_id IS NOT NULL AND s.team_hidden_at IS NULL AND s.deleted_at IS NULL
                  ORDER BY r.created_at, r.id
                 """,
                 new MapSqlParameterSource("userId", userId),
@@ -169,7 +171,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                   JOIN schedules s ON s.id = r.schedule_id
                  WHERE r.user_id = :userId AND r.kind = 'INVITE'
                    AND r.status IN ('PENDING', 'DECLINED') AND s.start_at > :now
-                   AND s.team_id IS NOT NULL AND s.team_hidden_at IS NULL
+                   AND s.team_id IS NOT NULL AND s.team_hidden_at IS NULL AND s.deleted_at IS NULL
                  ORDER BY s.start_at, r.id
                 """,
                 new MapSqlParameterSource("userId", userId).addValue("now", utc(now)),
@@ -204,7 +206,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                 """
                 SELECT EXISTS (
                     SELECT 1 FROM schedules s
-                     WHERE s.team_id = :teamId
+                     WHERE s.team_id = :teamId AND s.deleted_at IS NULL
                        AND LOWER(s.source_platform) = LOWER(:platform)
                        AND LOWER(s.source_room_id) = LOWER(:roomId)
                        AND s.start_at BETWEEN :from AND :to)

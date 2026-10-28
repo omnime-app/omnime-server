@@ -119,6 +119,8 @@ public class CreateSchedules {
         if (links.isEmpty()) {
             return Map.of();
         }
+        // 동기화를 끄며 지운 사본은 되살려 같은 일정으로 받는다(CreateSchedule#create와 같다).
+        schedules.reviveSyncDeleted(userId, links);
         Map<ExternalCalendarLink, Schedule> paired = new HashMap<>();
         for (Schedule schedule : schedules.findAllByExternalCalendar(userId, links)) {
             paired.putIfAbsent(schedule.externalCalendar().withImported(false), schedule);

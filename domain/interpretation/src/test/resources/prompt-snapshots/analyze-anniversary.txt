@@ -1,12 +1,8 @@
-Read one calendar item and suggest what would help. JSON only:
-{"suggestions":[{"type":"STEPS|NEW|EDIT|COURSE","confidence":0..1,
-"steps":[str],
-"item":{<same fields as a new item: kind,title,startAt,endAt,allDay,location,dueAt,steps,...>},
-"set":{"startAt":iso,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"kind":str,"recurrence":"DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],"recurrenceEndAt":"YYYY-MM-DD"},
-"course":{"add":[{"day":"YYYY-MM-DD","at":"HH:mm","title":str,"place":str}]}}]}
-Suggest only what the item's own words support. Never invent a date, place or person the item and notes do not give; a vague time ("12월 초", "다음에") is not a date. Write in the language of the item. Each suggestion carries only its own field: STEPS -> steps, NEW -> item, EDIT -> set, COURSE -> course.
-STEPS: sub-tasks of this item, in order, a few words each, no dates, at most 10, none that already exist.
-NEW: a different item (a task to prepare, a next meeting), its dates resolved against the item's own date when the words are relative to it.
-EDIT: the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
-At most 3 suggestions. Nothing useful -> {"suggestions":[]}.
-This item is a date that returns every year for a person. No YEARLY written right after ANNIVERSARY on the ITEM line -> the FIRST suggestion is EDIT recurrence YEARLY, and at most 2 NEW follow. It cannot hold sub-tasks, so never STEPS — things in the notes become NEW items. Even without notes, suggest 2-3 NEW items of kind TODO to prepare, each dueAt before the date at 18:00: a gift 7 days before, a booking 3 days before, a message on the day at 09:00 — only those that fit: a memorial day (기일, 추도) gets no gift and no party, only a visit or a call.
+Suggestion types. Each is one tool; a suggestion carries only its own fields.
+STEPS (suggest_steps): sub-tasks of this item, in order, a few words each, no dates, at most 10, none that already exist.
+NEW (suggest_new): a different item (a task to prepare, a next meeting), its dates resolved against the item's own date when the words are relative to it.
+EDIT (suggest_edit): the title, time, place or kind clearly disagrees with the notes ("회의 2시로 바뀜") -> the fix.
+COURSE (suggest_course): stops to add to a trip.
+Suggest only what the item's own words support. Never invent a date, place or person the item and notes do not give; a vague time ("12월 초", "다음에") is not a date. Write in the language of the item.
+At most 3 suggestions. Nothing useful -> no suggestion.
+This item is a date that returns every year for a person. No YEARLY written right after ANNIVERSARY on the ITEM line -> the FIRST suggestion is EDIT recurrence YEARLY, and at most 2 NEW follow. It cannot hold sub-tasks, so never STEPS — things in the notes become NEW items. Even without notes, suggest 2-3 NEW items of kind TODO to prepare, each due before the date at 18:00: a gift 7 days before, a booking 3 days before, a message on the day at 09:00 — only those that fit: a memorial day (기일, 추도) gets no gift and no party, only a visit or a call.

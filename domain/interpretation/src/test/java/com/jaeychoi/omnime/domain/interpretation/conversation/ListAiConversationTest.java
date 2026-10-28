@@ -77,34 +77,25 @@ class ListAiConversationTest {
             jobs,
             new ListRequestProposals(jobs, proposals),
             quota,
-            new ConversationWindow(jobs, userId -> SEOUL, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofHours(1)),
+            userId -> SEOUL,
+            Clock.fixed(NOW, ZoneOffset.UTC),
             new ListRequestViews(views, calendar),
             proposals);
 
     /**
-     * 대화는 서울의 오늘 0시부터다 — UTC로는 전날 15:00Z라 UTC 날짜로 자르면 아홉 시간이 어긋난다. 어제 밤 9시의 말은 오늘 0시의
-     * 말과 세 시간 떨어져 있어 다른 대화다. 어디까지 늘리는지는 {@link ConversationWindowTest}가 본다.
+     * 대화는 서울로 30일 전 0시부터다 — UTC로는 그 전날 15:00Z라 UTC 날짜로 자르면 아홉 시간이 어긋난다. 정각은 들고 1초 앞은 빠진다.
      */
     @Test
-    void showsOnlyTheCurrentConversationInTheUsersTimezone() {
-        jobs.save(typed("어제 밤", TODAY_START.minus(Duration.ofHours(3))));
-        InterpretationJob midnight = jobs.save(typed("자정", TODAY_START));
+    void showsTheLastThirtyDaysInTheUsersTimezone() {
+        Instant thirtyDaysAgo = TODAY_START.minus(Duration.ofDays(ListAiConversation.RECENT_DAYS));
+        jobs.save(typed("31일 전", thirtyDaysAgo.minusSeconds(1)));
+        InterpretationJob edge = jobs.save(typed("30일 전 0시", thirtyDaysAgo));
+        InterpretationJob yesterday = jobs.save(typed("어제", TODAY_START.minus(Duration.ofHours(3))));
         InterpretationJob noon = jobs.save(typed("점심", NOW));
 
-        assertThat(conversation.today(USER_ID, null).content())
+        assertThat(conversation.recent(USER_ID, null).content())
                 .extracting(turn -> turn.request().id())
-                .containsExactly(noon.id(), midnight.id());
-    }
-
-    /** 자정을 넘겨 이어진 대화는 한 대화다 — 어제 23:50의 말이 오늘 00:05의 말과 함께 나온다. */
-    @Test
-    void keepsAChatThatRanAcrossMidnightTogether() {
-        InterpretationJob beforeMidnight = jobs.save(typed("23:50", TODAY_START.minus(Duration.ofMinutes(10))));
-        InterpretationJob afterMidnight = jobs.save(typed("00:05", TODAY_START.plus(Duration.ofMinutes(5))));
-
-        assertThat(conversation.today(USER_ID, null).content())
-                .extracting(turn -> turn.request().id())
-                .containsExactly(afterMidnight.id(), beforeMidnight.id());
+                .containsExactly(noon.id(), yesterday.id(), edge.id());
     }
 
     @Test
@@ -113,8 +104,8 @@ class ListAiConversationTest {
                 .mapToObj(index -> jobs.save(typed("말 " + index, NOW)).id())
                 .toList();
 
-        CursorPage<AiConversationTurn> first = conversation.today(USER_ID, null);
-        CursorPage<AiConversationTurn> second = conversation.today(USER_ID, first.nextCursor());
+        CursorPage<AiConversationTurn> first = conversation.recent(USER_ID, null);
+        CursorPage<AiConversationTurn> second = conversation.recent(USER_ID, first.nextCursor());
 
         assertThat(first.content()).hasSize(ListAiConversation.PAGE_SIZE);
         assertThat(first.hasNext()).isTrue();
@@ -126,7 +117,7 @@ class ListAiConversationTest {
 
     @Test
     void refusesACursorItDidNotMake() {
-        assertThatThrownBy(() -> conversation.today(USER_ID, "not-a-cursor"))
+        assertThatThrownBy(() -> conversation.recent(USER_ID, "not-a-cursor"))
                 .isInstanceOf(InvalidInterpretationHistoryCursorException.class);
     }
 
@@ -157,31 +148,30 @@ class ListAiConversationTest {
         turns.forEach(jobs::save);
 
         assertThat(turns).allMatch(InterpretationJob::inConversation);
-        assertThat(conversation.today(USER_ID, null).content())
+        assertThat(conversation.recent(USER_ID, null).content())
                 .extracting(turn -> turn.request().id())
                 .containsExactlyInAnyOrderElementsOf(
                         turns.stream().map(InterpretationJob::id).toList());
     }
 
-    /** 공유하기·메신저·다시 보내기는 기록 화면의 것이다. */
+    /** 공유하기는 대화의 턴이다(2026-10-28 Q3). 메신저·다시 보내기는 기록 화면의 것이다. */
     @Test
-    void leavesOutSharesMessengerAndRetries() {
+    void includesSharesButLeavesOutMessengerAndRetries() {
         InterpretationJob original = jobs.save(typed("원본", NOW));
-        List<InterpretationJob> others = List.of(
-                sent(
-                        InterpretationEntryPoint.SHARE,
-                        new InterpretationMessage(null, "공유", List.of(), List.of(), NOW, null)),
-                RoomJobs.single(USER_ID, "slack", "단톡방", NOW),
-                InterpretationJob.retryOf(original, "보충", NOW));
+        InterpretationJob shared = jobs.save(sent(
+                InterpretationEntryPoint.SHARE,
+                new InterpretationMessage(null, "공유", List.of(), List.of(), NOW, null)));
+        List<InterpretationJob> others =
+                List.of(RoomJobs.single(USER_ID, "slack", "단톡방", NOW), InterpretationJob.retryOf(original, "보충", NOW));
         others.forEach(jobs::save);
 
-        assertThat(others).noneMatch(InterpretationJob::inConversation);
-        assertThat(conversation.today(USER_ID, null).content())
+        assertThat(shared.inConversation()).as("공유는 대화의 묶음에는 들지 않는다").isFalse();
+        assertThat(others).noneMatch(InterpretationJob::shownInConversation);
+        assertThat(conversation.recent(USER_ID, null).content())
                 .extracting(turn -> turn.request().id())
-                .containsExactly(original.id());
+                .containsExactlyInAnyOrder(original.id(), shared.id());
     }
 
-    /** 앞의 것을 읽는 동안 보낸 말은 한 턴에 보낸 차례로 모인다. */
     @Test
     void carriesEveryMessageOfABundleInTheOrderSent() {
         InterpretationJob bundle = jobs.save(typed("내일 3시 회의", NOW)
@@ -204,7 +194,7 @@ class ListAiConversationTest {
         InterpretationJob held = jobs.save(typed("붙잡힌 것", NOW).held());
         InterpretationJob sentLater = jobs.save(typed("보낸 것", NOW));
 
-        List<AiConversationTurn> turns = conversation.today(USER_ID, null).content();
+        List<AiConversationTurn> turns = conversation.recent(USER_ID, null).content();
 
         assertThat(turns).extracting(turn -> turn.request().id()).containsExactly(sentLater.id(), held.id());
         assertThat(turns.getLast().resetsAt()).isEqualTo(quota.resetsAt(USER_ID));
@@ -261,7 +251,7 @@ class ListAiConversationTest {
         ScheduleProposal single = stored.save(proposal(null, false));
         done(typed("한 건", NOW), single.id());
 
-        List<AiConversationTurn> turns = conversation.today(USER_ID, null).content();
+        List<AiConversationTurn> turns = conversation.recent(USER_ID, null).content();
 
         assertThat(proposals.groupMemberReads).isEqualTo(1);
         assertThat(turns.getFirst().proposals())
@@ -317,7 +307,7 @@ class ListAiConversationTest {
         ScheduleProposal single = stored.save(proposal(null, false));
         done(typed("한 건", NOW), single.id());
 
-        List<AiConversationTurn> turns = conversation.today(USER_ID, null).content();
+        List<AiConversationTurn> turns = conversation.recent(USER_ID, null).content();
 
         assertThat(views.reads()).hasSize(1);
         assertThat(calendar.rendered()).singleElement().satisfies(items -> assertThat(items)
@@ -341,7 +331,7 @@ class ListAiConversationTest {
         stored.markDismissed(dentist.id(), USER_ID, dropped.id());
         done(typed("아무 말", NOW), null);
 
-        List<AiConversationTurn> turns = conversation.today(USER_ID, null).content();
+        List<AiConversationTurn> turns = conversation.recent(USER_ID, null).content();
 
         assertThat(proposals.dismissedReads).isEqualTo(1);
         AiConversationTurn dismissing = turns.stream()
@@ -368,11 +358,11 @@ class ListAiConversationTest {
                 false,
                 false));
 
-        assertThat(conversation.today(USER_ID, null).content()).isEmpty();
+        assertThat(conversation.recent(USER_ID, null).content()).isEmpty();
     }
 
     private AiConversationTurn onlyTurn() {
-        List<AiConversationTurn> turns = conversation.today(USER_ID, null).content();
+        List<AiConversationTurn> turns = conversation.recent(USER_ID, null).content();
         assertThat(turns).hasSize(1);
         return turns.getFirst();
     }

@@ -1,0 +1,182 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import java.util.Set;
+
+import com.jaeychoi.omnime.domain.assistant.AgentDefinition;
+import com.jaeychoi.omnime.domain.assistant.AgentLimits;
+
+/**
+ * 운영의 에이전트들. 상한은 시작값이다 — 시험지로 정한다. 요청 하나의 최악 비용은 이 상한(반복 × (지시문 + 도구 정의 + 기억 +
+ * 결과 상한))으로 정해진다.
+ *
+ * <ul>
+ *   <li>안내: 사람의 말을 받는다. 보기 질문은 직접 답하고, 바꾸는 일은 일정 에이전트에게 맡긴다. 말로 답한다
+ *   <li>일정: 맡은 일을 찾아보고 제안으로 만든다. 때가 없는 일은 메모로 묻는다. 내 일정의 공유는 카드로 만든다. 안내에게 한 줄로 알린다
+ *   <li>모임: 모임 일정·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
+ *       나가기·모임장 넘기기·되살리기)를 카드로 만든다. 남에게 닿거나
+ *       되돌리기 어려운 일이라 언제나 사람이 누른다
+ * </ul>
+ */
+public final class AssistantAgents {
+    public static final AgentDefinition SCHEDULE = new AgentDefinition(
+            "schedule",
+            "agent-schedule",
+            Set.of(
+                    "list_schedules",
+                    "search_schedules",
+                    "list_deleted_schedules",
+                    "get_schedule",
+                    "find_free_time",
+                    "list_holidays",
+                    "propose_create",
+                    "propose_update",
+                    "propose_cancel",
+                    "propose_steps",
+                    "propose_revision",
+                    "dismiss_proposal",
+                    "dismiss_card",
+                    "list_memos",
+                    "write_memo",
+                    "propose_memo",
+                    "propose_memo_done",
+                    "list_sharing",
+                    "propose_share_link",
+                    "propose_share_role",
+                    "propose_share_remove",
+                    "propose_share_stop",
+                    "propose_course",
+                    "propose_complete",
+                    "propose_restore",
+                    "propose_leave_schedule",
+                    "edit_memo",
+                    "get_edit_history",
+                    "get_usage",
+                    "list_held_requests",
+                    "list_time_polls",
+                    "get_time_poll",
+                    "list_team_schedules",
+                    "get_team_responses"),
+            new AgentLimits(5, 4, 8, 4000),
+            true);
+
+    public static final AgentDefinition TEAM = new AgentDefinition(
+            "team",
+            "agent-team",
+            Set.of(
+                    "list_teams",
+                    "list_team_members",
+                    "list_open_invites",
+                    "list_schedules",
+                    "search_schedules",
+                    "find_free_time",
+                    "list_holidays",
+                    "list_join_requests",
+                    "propose_team_event",
+                    "propose_invite_answer",
+                    "propose_time_poll",
+                    "propose_create_team",
+                    "propose_edit_team",
+                    "propose_team_invite",
+                    "propose_join_decision",
+                    "propose_remove_member",
+                    "propose_delete_team",
+                    "list_time_polls",
+                    "get_time_poll",
+                    "propose_poll_answer",
+                    "propose_poll_action",
+                    "list_team_schedules",
+                    "get_team_responses",
+                    "propose_team_apply",
+                    "propose_application_decision",
+                    "set_team_schedule_hidden",
+                    "propose_leave_team",
+                    "propose_transfer_owner",
+                    "propose_restore_team",
+                    "propose_revision",
+                    "dismiss_proposal",
+                    "dismiss_card"),
+            new AgentLimits(5, 4, 8, 4000),
+            true);
+
+    /**
+     * ✦ AI 분석 — 일정 하나와 그 메모를 읽고 제안한다. 분석 도구에는 대상 칸이 없다(이 요청의 일정으로 못 박힌다). 달력은 새 일정의 날을
+     * 놓을 때 살펴볼 수 있다. 말 답은 대화의 분석 턴에 실린다.
+     */
+    public static final AgentDefinition ANALYZE = new AgentDefinition(
+            "analyze",
+            "agent-analyze",
+            Set.of(
+                    "list_schedules",
+                    "find_free_time",
+                    "list_holidays",
+                    "suggest_steps",
+                    "suggest_new",
+                    "suggest_edit",
+                    "suggest_course"),
+            new AgentLimits(5, 4, 8, 4000),
+            true);
+
+    /**
+     * 메신저 묶음 — 사람이 없다. 남이 쓴 글이라 지시가 숨어 있을 수 있다: 말 답이 없고(버린다), 남에게 닿는 도구도, 모임·관리 도구도
+     * 없다. 연동은 모두 모임에 붙어 있어(2026-10-05) 해석 길의 모임 연동처럼 새 일정만 그 모임의 제안으로 올린다 — 바꾸기·취소 도구가 없다
+     * (연동한 사람의 개인 일정을 고치게 되어서). 할 수 있는 최대는 연동한 사람이 처리할 모임 제안을 만드는 것이다.
+     */
+    public static final AgentDefinition MESSENGER = new AgentDefinition(
+            "messenger",
+            "agent-messenger",
+            Set.of("list_schedules", "list_holidays", "propose_create"),
+            new AgentLimits(4, 4, 6, 4000),
+            false);
+
+    public static final AgentDefinition GUIDE = new AgentDefinition(
+            "guide",
+            "agent-guide",
+            Set.of(
+                    "list_schedules",
+                    "show_schedules",
+                    "search_schedules",
+                    "get_schedule",
+                    "find_free_time",
+                    "list_holidays",
+                    "list_teams",
+                    "list_team_members",
+                    "list_open_invites",
+                    "list_memos",
+                    "get_edit_history",
+                    "get_usage",
+                    "list_held_requests",
+                    "list_time_polls",
+                    "get_time_poll",
+                    "list_team_schedules",
+                    "get_team_responses",
+                    "ask_schedule",
+                    "ask_team"),
+            new AgentLimits(6, 4, 10, 4000),
+            true);
+
+    /**
+     * 앞문이 보기 질문으로 고른 턴의 안내 — 같은 지시문, 읽기 도구만. 맡기기·바꾸기 도구 정의가 빠져 보내는 글이 짧다. 만들거나
+     * 바꾸라는 말이 섞였으면 앞문이 이리 보내지 않는다.
+     */
+    public static final AgentDefinition GUIDE_READ_ONLY = new AgentDefinition(
+            "guide_read_only",
+            "agent-guide",
+            Set.of(
+                    "list_schedules",
+                    "show_schedules",
+                    "search_schedules",
+                    "get_schedule",
+                    "find_free_time",
+                    "list_holidays",
+                    "list_teams",
+                    "list_team_members",
+                    "list_open_invites",
+                    "list_memos",
+                    "get_edit_history",
+                    "get_usage",
+                    "list_held_requests"),
+            new AgentLimits(6, 4, 10, 4000),
+            true);
+
+    private AssistantAgents() {}
+}

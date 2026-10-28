@@ -1,0 +1,91 @@
+package com.jaeychoi.omnime.domain.assistant.tool;
+
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
+
+/**
+ * 도구 호출 하나가 누구의 어느 대화에서 왔나. 서버가 만든다 — 모델 입력에서 오지 않는다.
+ *
+ * @param depth 맡기기의 깊이. 안내 에이전트가 0, 그가 맡긴 전문 에이전트가 1
+ * @param turnText 이번 턴에 사람이 한 말. 제안의 원문으로 남는다(맡긴 에이전트가 받은 일 글이 아니라)
+ * @param source 들어온 출처 값(공유하기·음성·메신저 제공자). 자동화 설정이 출처 단위라 제안이 쓴다
+ * @param trail 이 실행이 만든 것
+ * @param requestId 이 턴을 낳은 요청(작업) — 진행 알림이 앱의 어느 말풍선 것인지 가리킨다. 시험에는 없다
+ * @param deadline 이 실행이 멈춰야 하는 때. 맡긴 에이전트는 맡긴 쪽의 남은 시간 안에서 돈다
+ * @param images 이번 턴에 사람이 올린 사진(읽기용 주소). 맡긴 에이전트도 같은 사진을 본다. 대화에는 남기지 않는다 — 주소가 곧 만료된다
+ */
+public record ToolContext(
+        AgentPrincipal principal,
+        UUID conversationId,
+        String agentKey,
+        int depth,
+        String turnText,
+        Optional<String> source,
+        RunTrail trail,
+        Optional<UUID> requestId,
+        Optional<Instant> deadline,
+        List<URI> images) {
+    public ToolContext {
+        Objects.requireNonNull(principal, "principal");
+        Objects.requireNonNull(conversationId, "conversationId");
+        Objects.requireNonNull(agentKey, "agentKey");
+        turnText = turnText == null ? "" : turnText;
+        source = source == null ? Optional.empty() : source;
+        trail = trail == null ? new RunTrail() : trail;
+        requestId = requestId == null ? Optional.empty() : requestId;
+        deadline = deadline == null ? Optional.empty() : deadline;
+        images = images == null ? List.of() : List.copyOf(images);
+    }
+
+    public static ToolContext root(AgentPrincipal principal, UUID conversationId, String agentKey) {
+        return new ToolContext(
+                principal,
+                conversationId,
+                agentKey,
+                0,
+                "",
+                Optional.empty(),
+                new RunTrail(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of());
+    }
+
+    public ToolContext forTurn(String turnText, Optional<String> source, Optional<UUID> requestId) {
+        return new ToolContext(
+                principal, conversationId, agentKey, depth, turnText, source, trail, requestId, deadline, images);
+    }
+
+    /** 이번 턴의 사진. */
+    public ToolContext withImages(List<URI> images) {
+        return new ToolContext(
+                principal, conversationId, agentKey, depth, turnText, source, trail, requestId, deadline, images);
+    }
+
+    /** 더 이른 때로만 당긴다. */
+    public ToolContext until(Instant until) {
+        Instant earlier = deadline.filter(current -> current.isBefore(until)).orElse(until);
+        return new ToolContext(
+                principal,
+                conversationId,
+                agentKey,
+                depth,
+                turnText,
+                source,
+                trail,
+                requestId,
+                Optional.of(earlier),
+                images);
+    }
+
+    public ToolContext delegatedTo(String agentKey) {
+        return new ToolContext(
+                principal, conversationId, agentKey, depth + 1, turnText, source, trail, requestId, deadline, images);
+    }
+}

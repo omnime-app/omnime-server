@@ -1,0 +1,58 @@
+package com.jaeychoi.omnime.app.api.controller.spec;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.jwt.Jwt;
+
+import com.jaeychoi.omnime.app.api.controller.AiActionController.AiActionResponse;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+@Tag(name = "Interpretation", description = "텍스트·이미지에서 일정 초안을 추출하는 AI 해석")
+public interface AiActionApiSpec {
+
+    @Operation(
+            summary = "AI가 확인을 기다리는 일",
+            description =
+                    """
+                    AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차례. 모임 만들기·고치기, 초대 링크, 가입 받기·거절,
+                    멤버 내보내기, 모임 지우기, 일정 조율처럼 되돌리기 어렵거나 남에게 닿는 일은 AI가 바로 하지 않고 이 카드를 남긴다.
+                    남긴 지 24시간이 지난 카드는 빠진다. 대화 턴의 `actions`에도 같은 카드가 상태를 가리지 않고 실린다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    List<AiActionResponse> pending(Jwt accessToken);
+
+    @Operation(
+            summary = "확인 카드 실행",
+            description =
+                    """
+                    누른 사람의 권한으로 **그때 다시 검사하고** 실행한다 — 앱의 같은 화면(모임 만들기, 가입 신청 받기 등)과 같은
+                    규칙과 오류 코드다(예: 모임장이 아니면 403 `TEAM_OWNER_ONLY`, 앞으로 일정이 있으면 409, 금칙어면 422
+                    `CONTENT_NOT_ALLOWED`). 규칙에 걸리면 아무것도 바뀌지 않고 카드는 다시 기다림(`PENDING`)이다 — 고쳐 다시
+                    누르거나 거절한다. 두 기기에서 함께 눌러도 한 번만 실행된다.
+
+                    **다시 눌러도 될 수 없는 까닭**(끝난·없어진 모임, 꽉 찬 모임, 마감·확정된 조율, 없어진 일정·메모, 이미 정해진 가입
+                    신청)으로 막히면 서버가 카드를 닫는다 — 오류는 그대로 돌려주고(그 일의 상태 코드·`message`), 카드는 `DECLINED` +
+                    `closedReason` `CANNOT_SUCCEED` + `closedMessage`(같은 한 줄)다. 실행하면 같은 종류·같은 대상의 다른 기다리는 카드도
+                    닫힌다(`SIBLING_DONE`). AI가 같은 대상의 새 카드를 내면 앞 카드가 닫힌다(`SUPERSEDED`, 그 턴의 `closedActions`).
+
+                    본문은 카드에서 사람이 채운 값이다. 채울 것이 없는 카드는 본문 없이 부른다.
+                    - `time_poll`: `{"myAnswer": {"none": false, "slotStarts": [...], "days": [...]}}` — 일정 조율 만들기의 `myAnswer`와
+                      같은 모양. 카드의 `details.myAnswer`가 비어 있으면(말에 내 시간이 없었다) 칠해서 보내야 한다(없으면 400
+                      `TIME_POLL_CREATOR_ANSWER_REQUIRED`). 보내면 카드의 값보다 앞선다
+                    """)
+    @ApiResponse(responseCode = "200", description = "실행했다. `result`에 돌려준 것")
+    @ApiResponse(responseCode = "404", description = "없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)")
+    @ApiResponse(responseCode = "409", description = "이미 확인·거절했거나 실행 중인 카드 (code AI_ACTION_DECIDED) · 그 밖은 그 일의 오류 코드")
+    AiActionResponse confirm(Jwt accessToken, UUID id, com.fasterxml.jackson.databind.JsonNode input);
+
+    @Operation(summary = "확인 카드 거절", description = "실행하지 않고 닫는다.")
+    @ApiResponse(responseCode = "204", description = "닫았다")
+    @ApiResponse(responseCode = "404", description = "없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)")
+    @ApiResponse(responseCode = "409", description = "이미 확인·거절한 카드 (code AI_ACTION_DECIDED)")
+    ResponseEntity<Void> decline(Jwt accessToken, UUID id);
+}

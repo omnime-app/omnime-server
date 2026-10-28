@@ -26,9 +26,6 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
  * @param to 그 기간의 끝
  * @param location 장소로 대상을 가리킬 때만. 점수가 아니라 필터다
  * @param allDay 종일 여부로 좁힐 때만. 위와 같이 필터다
- * @param recent 이름도 날짜도 없이 "그거·방금 만든 일정"으로 가리켰다(3-6). 어느 일정인지는 서버가 최근 기록에서
- *     고른다 — 다른 일정의 제목을 모델에게 보내지 않는다. 이름이나 날짜가 함께 오면 그쪽이 이긴다({@link
- *     #pointsAtRecent()})
  * @param occurrenceScope 반복 일정이면 이번 회차만인지 전부인지(3-7). 말하지 않았으면 비어 있다
  * @param scheduleId <b>서버가 정해 둔 대상</b>. 있으면 찾지 않고 그 일정 하나다(쓸 수 있는지는 확인한다). 사용자가 일정을 열어
  *     놓고 부른 분석이 그렇고, 앞 대화 번호(EARLIER)로 가리킨 말도 같은 길을 쓴다. <b>모델의 답에서는 절대 오지 않는다</b> —
@@ -41,7 +38,6 @@ public record ScheduleReference(
         OffsetDateTime to,
         String location,
         Boolean allDay,
-        @JsonDeserialize(using = LenientFields.Flag.class) Boolean recent,
         @JsonDeserialize(using = LenientFields.Scope.class) OccurrenceScope occurrenceScope,
         @JsonIgnore UUID scheduleId) {
 
@@ -49,9 +45,6 @@ public record ScheduleReference(
         scope = scope == null ? ReferenceScope.ONE : scope;
         query = blankToNull(query);
         location = blankToNull(location);
-        // 이름을 말했으면 "그거"가 아니다. 모델이 둘을 함께 채우기도 한다("치과를 스케일링으로…" → query와 recent,
-        // 실측 2026-09-24). 찾는 쪽은 이름을 먼저 보지만, 저장된 조건에 둘이 함께 남지 않게 여기서 끊는다.
-        recent = Boolean.TRUE.equals(recent) && query == null ? Boolean.TRUE : null;
         // **이름은 있고 기간이 없는 "전부"는 한 건으로 읽는다.** 범위 없는 전부는 "내 일정 전부"라 성립하지 않아
         // 제안이 통째로 죽는데, 모델은 이름 속의 "주간"·"매주"를 전부로 읽기도 한다("주간 회의 30분 뒤로" →
         // ALL, 실측 2026-09-24). 이름으로 찾아 여럿이면 고르게 하는 편이 막다른 길보다 낫다.
@@ -68,9 +61,8 @@ public record ScheduleReference(
             OffsetDateTime to,
             String location,
             Boolean allDay,
-            Boolean recent,
             OccurrenceScope occurrenceScope) {
-        this(scope, query, from, to, location, allDay, recent, occurrenceScope, null);
+        this(scope, query, from, to, location, allDay, occurrenceScope, null);
     }
 
     /**
@@ -78,7 +70,7 @@ public record ScheduleReference(
      * 본다.
      */
     public static ScheduleReference fixed(UUID scheduleId) {
-        return new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, null, null, scheduleId);
+        return new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, null, scheduleId);
     }
 
     /**
@@ -86,18 +78,7 @@ public record ScheduleReference(
      * 쓴다 — "2번 이번만 11시로"의 "이번만"은 번호가 가리킨 일정에도 그대로다.
      */
     public ScheduleReference fixedTo(UUID pointed) {
-        return new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, null, occurrenceScope, pointed);
-    }
-
-    /**
-     * 대상을 가리키지 못하는 조건이면 "최근 일정"으로 바꾼 사본, 가리키면 그대로. 앞 턴 번호를 풀지 못했는데 이름·때도 없을 때 쓴다 —
-     * 번호 없는 "그거"와 같은 길이다.
-     */
-    public ScheduleReference orRecent() {
-        if (describesTarget()) {
-            return this;
-        }
-        return new ScheduleReference(ReferenceScope.ONE, null, null, null, location, allDay, true, occurrenceScope);
+        return new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, occurrenceScope, pointed);
     }
 
     /** 서버가 대상을 정해 두었는가. 그렇다면 찾지 않는다. */
@@ -105,7 +86,7 @@ public record ScheduleReference(
         return scheduleId != null;
     }
 
-    /** "최근 일정"·회차 범위 칸이 생기기 전의 모양. */
+    /** 회차 범위 없는 조건. */
     public ScheduleReference(
             ReferenceScope scope,
             String query,
@@ -113,15 +94,7 @@ public record ScheduleReference(
             OffsetDateTime to,
             String location,
             Boolean allDay) {
-        this(scope, query, from, to, location, allDay, null, null);
-    }
-
-    /**
-     * 최근 일정으로 찾을지. 모델이 {@code recent}를 세웠고 <b>이름도 날짜도 없을 때만</b>이다 — 이름이나 날짜가
-     * 있으면 그것이 더 굳은 단서라 평소대로 찾는다("방금 만든 회의 취소"는 "회의"로 찾는다).
-     */
-    public boolean pointsAtRecent() {
-        return Boolean.TRUE.equals(recent) && query == null && !hasRange();
+        this(scope, query, from, to, location, allDay, null);
     }
 
     /**
@@ -134,7 +107,7 @@ public record ScheduleReference(
      * 조회해 봐야 알 수 있으므로 여기서 버리지 않는다.
      */
     public boolean describesTarget() {
-        if (isFixed() || pointsAtRecent()) {
+        if (isFixed()) {
             return true;
         }
         if (hasRange()) {
@@ -145,23 +118,6 @@ public record ScheduleReference(
 
     public boolean hasRange() {
         return from != null || to != null;
-    }
-
-    /**
-     * 기간을 앞뒤로 {@code days}일씩 넓힌 조건. 말한 기간 안에 아무것도 없을 때 한 번 더 보는 데 쓴다 — "내일 발표
-     * 준비"라고 했는데 실제로는 모레인 경우다. 말하지 않은 쪽 끝은 그대로 비워 둔다.
-     */
-    public ScheduleReference widened(int days) {
-        return new ScheduleReference(
-                scope,
-                query,
-                from == null ? null : from.minusDays(days),
-                to == null ? null : to.plusDays(days),
-                location,
-                allDay,
-                recent,
-                occurrenceScope,
-                scheduleId);
     }
 
     /**

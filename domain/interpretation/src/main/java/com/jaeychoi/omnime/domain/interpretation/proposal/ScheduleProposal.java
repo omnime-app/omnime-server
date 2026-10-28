@@ -97,12 +97,12 @@ public record ScheduleProposal(
         int stepsMovedToNote,
         List<StepLine> stepsBefore,
         /**
-         * 대상을 어떻게 찾았는지 — 다시 찾을 조건, 못 찾은 까닭, 비슷했던 일정. 생성에는 비어 있다
+         * 대상을 어떻게 가리켰는지 — 가리킨 조건, 정할 때의 시각, 변경이 애매한 까닭. 생성에는 비어 있다
          * ({@link TargetSearch#none()}).
          */
         TargetSearch targetSearch,
         /**
-         * 제안으로 지운 일정을 되돌릴 재료(사본)와 기한. 반영된 취소에만 있고 나머지는 {@link UndoRecord#none()}이다.
+         * 제안으로 지운 일정을 되돌릴 기록과 기한. 반영된 취소에만 있고 나머지는 {@link UndoRecord#none()}이다.
          */
         UndoRecord undo,
         /**
@@ -643,7 +643,42 @@ public record ScheduleProposal(
                 answer);
     }
 
+    /** 원문을 뺀 사본 — 모임 방 턴을 대화에 실을 때 쓴다. 방의 글은 남이 쓴 것이라 대화에는 싣지 않는다(2026-10-28 Q1). */
+    public ScheduleProposal withoutOriginalMessage() {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                null,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo,
+                correctedById,
+                courseEdits,
+                team,
+                inviteAnswer);
+    }
+
     /** 모임 제안인지. 개인 경로(수락·거절·되돌리기)는 모임 제안을 찾지 못한다. */
+    /** 이 모임 일정 참여 요청에 답하는 카드인가. */
+    public boolean answersInvite(UUID scheduleId) {
+        return type == ProposalType.ANSWER_INVITE && targetScheduleIds.contains(scheduleId);
+    }
+
     public boolean ofTeam() {
         return team.present();
     }
@@ -655,9 +690,7 @@ public record ScheduleProposal(
      * <p><b>여러 개를 고를 수 있다.</b> 고른 대상 전부에 같은 명령이 적용된다.
      *
      * <p>이미 대상이 정해진 제안에는 쓰지 않는다 — 고를 이유가 없었던 것을 뒤늦게 바꾸는 길이 되면,
-     * 사용자가 본 화면과 실제로 반영되는 일정이 어긋날 수 있다. <b>예외는 "그거·방금 만든 일정"으로 서버가 짚은
-     * 대상</b>이다({@link #replacesChosenTarget()}) — 사용자가 이름을 대지 않아 서버가 짐작한 것이라, 틀렸으면
-     * 사용자가 다른 일정으로 바꿀 수 있어야 한다. 그때 고른 것이 짚은 대상을 <b>대신한다</b>.
+     * 사용자가 본 화면과 실제로 반영되는 일정이 어긋날 수 있다.
      *
      * <p>내놓지 않은 일정은 하나라도 섞여 있으면 통째로 거절한다. 걸러 내고 나머지만 반영하면 사용자가
      * 무엇이 반영됐는지 모른 채 화면을 떠나게 되고, 남의 일정 id를 실어 보내는 시도가 조용히 지나간다.
@@ -672,8 +705,8 @@ public record ScheduleProposal(
      * 갈 곳이 없으면 카드는 막다른 길이 된다.
      *
      * <p>{@code alsoPickable}은 <b>이 사용자의 쓰기 가능한 일정인지 이미 확인한 id</b>여야 한다. 그 확인은
-     * 이 레코드가 할 수 없어 부르는 쪽({@link AcceptScheduleProposal})이 한다. 내놓은 후보와 비슷한 일정은
-     * 처음부터 이 사용자의 일정으로만 추려졌으므로 따로 확인하지 않는다.
+     * 이 레코드가 할 수 없어 부르는 쪽({@link AcceptScheduleProposal})이 한다. 내놓은 후보는 처음부터 이 사용자의
+     * 일정으로만 추려졌으므로 따로 확인하지 않는다.
      */
     public ScheduleProposal targeting(List<UUID> chosen, java.util.Collection<UUID> alsoPickable) {
         // 고른 것이 없으면 고를 것이 없었던 제안이다. 서버가 이미 대상을 정한 제안도 여기로 오므로
@@ -681,7 +714,7 @@ public record ScheduleProposal(
         if (chosen == null || chosen.isEmpty()) {
             return this;
         }
-        if (!targetScheduleIds.isEmpty() && !replacesChosenTarget()) {
+        if (!targetScheduleIds.isEmpty()) {
             throw new ScheduleProposalTargetAlreadyChosenException(id);
         }
         chosen.stream()
@@ -710,7 +743,7 @@ public record ScheduleProposal(
                 stepRoom,
                 stepsMovedToNote,
                 stepsBefore,
-                targetSearch.withoutWeakCandidates(),
+                targetSearch,
                 undo,
                 correctedById,
                 courseEdits,
@@ -718,24 +751,12 @@ public record ScheduleProposal(
                 inviteAnswer);
     }
 
-    /**
-     * 서버가 정한 대상을 사용자가 <b>다른 일정으로 바꿀 수 있는지</b>. 최근 기록에서 짚은 대상({@code pickedBy})만
-     * 그렇다 — 언제나 확인을 받는 대상이고, 확인하는 사람이 "이게 아니에요"라고 할 길이 있어야 한다. 조건으로 찾아
-     * 정한 대상은 지금처럼 바꿀 수 없다.
-     *
-     * <p>바꿀 때 받는 일정은 <b>내민 것이 없으므로</b> 전부 {@code alsoPickable}이어야 한다(본인의 쓰기 가능한 일정).
-     */
-    public boolean replacesChosenTarget() {
-        return !targetScheduleIds.isEmpty() && targetSearch.pickedBy() != null;
-    }
-
-    /** 서버가 내민 일정인지 — 고를 후보이거나, 문턱에 못 미친 비슷한 일정이거나. */
+    /** 서버가 내민 고를 후보인지. */
     public boolean offers(UUID scheduleId) {
-        return targetCandidateIds.contains(scheduleId)
-                || targetSearch.weakCandidateIds().contains(scheduleId);
+        return targetCandidateIds.contains(scheduleId);
     }
 
-    /** 대상을 어떻게 찾았는지를 붙인 사본. 해석이 제안을 만든 직후에 쓴다. */
+    /** 대상을 어떻게 가리켰는지를 붙인 사본. 제안을 만든 직후에 쓴다. */
     public ScheduleProposal withTargetSearch(TargetSearch search) {
         return new ScheduleProposal(
                 id,
@@ -748,45 +769,6 @@ public record ScheduleProposal(
                 reviewReason,
                 confidence,
                 truncated,
-                originalMessage,
-                sourceAssetIds,
-                proposedSchedule,
-                proposedSteps,
-                trace,
-                stepEdits,
-                stepRoom,
-                stepsMovedToNote,
-                stepsBefore,
-                search,
-                undo,
-                correctedById,
-                courseEdits,
-                team,
-                inviteAnswer);
-    }
-
-    /**
-     * 같은 조건으로 <b>다시 찾은</b> 결과를 얹은 사본. 대상·후보·묻는 이유·찾은 사정이 통째로 갈린다.
-     *
-     * <p>잘렸는지는 합친다. 입력에 일정이 상한보다 많았다는 사실은 다시 찾는다고 사라지지 않는다.
-     */
-    public ScheduleProposal retargeted(
-            List<UUID> targets,
-            List<UUID> candidates,
-            ProposalReviewReason reason,
-            boolean targetTruncated,
-            TargetSearch search) {
-        return new ScheduleProposal(
-                id,
-                userId,
-                groupId,
-                type,
-                targets,
-                candidates,
-                status,
-                reason,
-                confidence,
-                truncated || targetTruncated,
                 originalMessage,
                 sourceAssetIds,
                 proposedSchedule,
@@ -885,7 +867,7 @@ public record ScheduleProposal(
     }
 
     /**
-     * 지운 일정의 사본과 되돌리기 기한을 붙인 사본. 취소를 반영한 직후에 쓴다. 지운 것이 없으면 그대로다.
+     * 지운 일정의 기록과 되돌리기 기한을 붙인 사본. 취소를 반영한 직후에 쓴다. 지운 것이 없으면 그대로다.
      */
     public ScheduleProposal withUndo(UndoRecord record) {
         return new ScheduleProposal(

@@ -3,9 +3,11 @@ package com.jaeychoi.omnime.app.api.controller;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -18,13 +20,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews;
+import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
+import com.jaeychoi.omnime.app.api.controller.AiActionController.AiActionResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleProposalResponse.TeamTagResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.AiConversationApiSpec;
+import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.interpretation.conversation.AiConversationTurn;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation;
+import com.jaeychoi.omnime.domain.interpretation.conversation.RoomTurnAudience;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarEntry;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewReply;
 import com.jaeychoi.omnime.domain.interpretation.view.ListViewMatches;
@@ -33,6 +43,7 @@ import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewKind;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewStatus;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
@@ -54,30 +65,80 @@ public class AiConversationController implements AiConversationApiSpec {
     private final RequestProposalResponses proposalResponses;
     private final AnalyzedScheduleViews analyzedScheduleViews;
     private final ListViewMatches listViewMatches;
+    private final JobAnswers jobAnswers;
+    private final PendingActions pendingActions;
+    private final ConversationRooms rooms;
 
     @Override
     @GetMapping
     public CursorPage<AiConversationTurnResponse> today(
             @AuthenticationPrincipal Jwt accessToken, @RequestParam(required = false) String cursor) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        CursorPage<AiConversationTurn> page = listAiConversation.today(userId, cursor);
+        // 모임 방 턴은 진행 중인 모임의 멤버에게, 연동한 사람과 차단 사이가 아닐 때만(2026-10-28 Q1).
+        Map<UUID, TeamCard> teams = rooms.teamsOf(userId);
+        Set<UUID> hidden = teams.isEmpty() ? Set.of() : rooms.hiddenFrom(userId);
+        CursorPage<AiConversationTurn> page =
+                listAiConversation.recent(userId, cursor, new RoomTurnAudience(teams.keySet(), hidden));
+        List<AiConversationTurn> own = page.content().stream()
+                .filter(turn -> turn.request().roomOrigin() == null)
+                .toList();
         Map<UUID, List<ScheduleProposalResponse>> proposals = proposalResponses.byRequest(
                 userId,
-                page.content().stream()
-                        .collect(Collectors.toMap(turn -> turn.request().id(), AiConversationTurn::proposals)));
+                own.stream().collect(Collectors.toMap(turn -> turn.request().id(), AiConversationTurn::proposals)));
         Map<UUID, Schedule> analyzed = analyzedScheduleViews.seenBy(
                 userId,
-                page.content().stream()
+                own.stream()
                         .map(AiConversationTurn::request)
                         .filter(request -> request.purpose() == InterpretationPurpose.ANALYZE)
                         .map(InterpretationJob::targetScheduleId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
+        List<UUID> requestIds = own.stream().map(turn -> turn.request().id()).toList();
+        Map<UUID, String> answers = jobAnswers.answersOf(userId, requestIds);
+        Map<UUID, List<PendingAction>> actions = pendingActions.ofRequests(userId, requestIds);
+        Map<UUID, List<PendingAction>> closedActions = pendingActions.closedBy(userId, requestIds);
+        Map<UUID, String> resolvers = resolverNames(page.content(), userId, hidden);
         List<AiConversationTurnResponse> content = page.content().stream()
-                .map(turn -> AiConversationTurnResponse.from(
-                        turn, proposals.get(turn.request().id()), analyzed))
+                .map(turn -> turn.request().roomOrigin() == null
+                        ? AiConversationTurnResponse.from(
+                                turn,
+                                proposals.get(turn.request().id()),
+                                analyzed,
+                                answers.get(turn.request().id()),
+                                actions.getOrDefault(turn.request().id(), List.of()).stream()
+                                        .map(action -> AiActionResponse.from(action, pendingActions.expiresAt(action)))
+                                        .toList(),
+                                closedActions.getOrDefault(turn.request().id(), List.of()).stream()
+                                        .map(AiConversationClosedActionResponse::from)
+                                        .toList())
+                        : AiConversationTurnResponse.room(
+                                turn, teams.get(turn.request().roomOrigin().teamId()), resolvers))
                 .toList();
         return new CursorPage<>(content, page.nextCursor(), page.hasNext());
+    }
+
+    /** 방 턴의 모임 제안을 처리한 멤버의 이름. 나와 차단 사이면 싣지 않는다(앱은 "멤버가 …"로 그린다). */
+    private Map<UUID, String> resolverNames(List<AiConversationTurn> turns, UUID userId, Set<UUID> hidden) {
+        Map<UUID, UUID> resolvedBy = new HashMap<>();
+        turns.stream()
+                .filter(turn -> turn.request().roomOrigin() != null)
+                .flatMap(turn -> turn.proposals().stream())
+                .filter(proposal -> proposal.team().resolvedBy() != null)
+                .filter(proposal -> !hidden.contains(proposal.team().resolvedBy()))
+                .forEach(proposal ->
+                        resolvedBy.put(proposal.id(), proposal.team().resolvedBy()));
+        if (resolvedBy.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> names = rooms.namesOf(Set.copyOf(resolvedBy.values()));
+        Map<UUID, String> byProposal = new HashMap<>();
+        resolvedBy.forEach((proposalId, member) -> {
+            String name = names.get(member);
+            if (name != null) {
+                byProposal.put(proposalId, name);
+            }
+        });
+        return byProposal;
     }
 
     @Override
@@ -110,6 +171,11 @@ public class AiConversationController implements AiConversationApiSpec {
      * @param view 달력에 물은 말의 답. 묻지 않은 턴에는 없다
      * @param dismissed 이 턴이 "그거 넣지 마"로 닫은 앞 턴의 대기 카드. 닫은 카드는 제 턴의 {@code proposals}에 {@code REJECTED}로
      *     그대로 남는다. 없으면 빈 배열이다
+     * @param answer 에이전트가 한 말 답. 에이전트가 답한 턴에만 있고, 앱이 제안 카드 위에 말풍선으로 그린다. 없으면 지금처럼 앱이
+     *     값으로 문장을 만든다
+     * @param actions AI가 이 턴에 남긴 확인 카드(모임 만들기 등). 상태를 가리지 않는다. 없으면 빈 배열이다
+     * @param closedActions 이 턴이 같은 대상의 새 카드를 내며 닫은 앞 턴의 확인 카드 — 앱이 "앞 카드를 닫았어요"를 그린다. 닫힌 카드는 제
+     *     턴의 {@code actions}에 {@code DECLINED}·{@code closedReason SUPERSEDED}로 남는다. 없으면 빈 배열이다
      */
     public record AiConversationTurnResponse(
             UUID requestId,
@@ -121,10 +187,58 @@ public class AiConversationController implements AiConversationApiSpec {
             boolean truncated,
             List<ScheduleProposalResponse> proposals,
             AiConversationViewResponse view,
-            List<AiConversationDismissedResponse> dismissed) {
+            List<AiConversationDismissedResponse> dismissed,
+            String answer,
+            List<AiActionResponse> actions,
+            AiConversationSourceResponse source,
+            List<ResolvedByResponse> resolvedBy,
+            List<AiConversationClosedActionResponse> closedActions) {
+
+        /**
+         * 모임 방 턴 — 방의 글은 싣지 않는다(남이 쓴 글이다). 출처 줄(모임·방)과 모임 제안만이고, 처리는 모임 제안의 길
+         * ({@code /v1/teams/{teamId}/proposals/{id}/accept·dismiss})이다. 누가 처리했으면 그 이름을 싣는다.
+         */
+        static AiConversationTurnResponse room(AiConversationTurn turn, TeamCard team, Map<UUID, String> resolvers) {
+            InterpretationJob request = turn.request();
+            TeamTagResponse tag = team == null ? null : new TeamTagResponse(team.teamId(), team.name(), team.color());
+            ScheduleProposal first =
+                    turn.proposals().isEmpty() ? null : turn.proposals().getFirst();
+            return new AiConversationTurnResponse(
+                    request.id(),
+                    request.status(),
+                    request.failureReason(),
+                    null,
+                    List.of(),
+                    null,
+                    turn.truncated(),
+                    turn.proposals().stream()
+                            .map(proposal -> ScheduleProposalResponse.from(
+                                    proposal.withoutOriginalMessage(), List.of(), Targets.NONE, null, null, null, tag))
+                            .toList(),
+                    null,
+                    List.of(),
+                    null,
+                    List.of(),
+                    new AiConversationSourceResponse(
+                            "ROOM",
+                            team == null ? request.roomOrigin().teamId() : team.teamId(),
+                            team == null ? null : team.name(),
+                            first == null ? null : first.team().providerKey(),
+                            first == null ? null : first.team().roomName()),
+                    turn.proposals().stream()
+                            .filter(proposal -> resolvers.containsKey(proposal.id()))
+                            .map(proposal -> new ResolvedByResponse(proposal.id(), resolvers.get(proposal.id())))
+                            .toList(),
+                    List.of());
+        }
 
         static AiConversationTurnResponse from(
-                AiConversationTurn turn, List<ScheduleProposalResponse> proposals, Map<UUID, Schedule> analyzed) {
+                AiConversationTurn turn,
+                List<ScheduleProposalResponse> proposals,
+                Map<UUID, Schedule> analyzed,
+                String answer,
+                List<AiActionResponse> actions,
+                List<AiConversationClosedActionResponse> closedActions) {
             InterpretationJob request = turn.request();
             AiConversationAnalysisResponse analysis = request.purpose() == InterpretationPurpose.ANALYZE
                     ? AiConversationAnalysisResponse.of(
@@ -142,7 +256,42 @@ public class AiConversationController implements AiConversationApiSpec {
                     turn.view() == null ? null : AiConversationViewResponse.from(turn.view()),
                     turn.dismissed().stream()
                             .map(card -> new AiConversationDismissedResponse(card.proposalId(), card.title()))
-                            .toList());
+                            .toList(),
+                    answer,
+                    actions,
+                    AiConversationSourceResponse.of(request),
+                    List.of(),
+                    closedActions);
+        }
+    }
+
+    /**
+     * 이 턴이 닫은 앞 턴의 확인 카드 하나 — 같은 대상의 새 카드에 밀렸다.
+     *
+     * @param actionId 닫은 카드. 앞 턴의 {@code actions}에 같은 id가 있다(앞 턴이 이 페이지 밖일 수 있다)
+     * @param summary 닫은 카드의 한 줄
+     */
+    public record AiConversationClosedActionResponse(UUID actionId, String kind, String summary) {
+        static AiConversationClosedActionResponse from(PendingAction action) {
+            return new AiConversationClosedActionResponse(action.id(), action.kind(), action.summary());
+        }
+    }
+
+    /** 모임 제안을 처리한 멤버. */
+    public record ResolvedByResponse(UUID proposalId, String name) {}
+
+    /**
+     * 턴이 어디서 왔는지 — 앱의 대화 화면(또는 ✦ 분석)·공유하기·모임 방. 앱은 공유를 "📎 공유한 글"로 줄여 그린다(2026-10-28 Q3).
+     *
+     * @param kind {@code APP}·{@code SHARE}·{@code ROOM}
+     * @param teamId·teamName·providerKey·roomName 방 턴에만 있다
+     */
+    public record AiConversationSourceResponse(
+            String kind, UUID teamId, String teamName, String providerKey, String roomName) {
+
+        static AiConversationSourceResponse of(InterpretationJob request) {
+            return new AiConversationSourceResponse(
+                    request.source().isShare() ? "SHARE" : "APP", null, null, null, null);
         }
     }
 

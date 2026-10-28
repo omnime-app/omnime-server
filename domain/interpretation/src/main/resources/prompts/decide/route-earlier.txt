@@ -1,3 +1,0 @@
-EARLIER lists numbered items from the previous turn. Which numbered item does the INPUT point at ("그거", "2번", "아니 4시로")? NONE when it names a different item.
----
-NONE: It does not point at a numbered item.

@@ -4,7 +4,6 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -13,15 +12,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.block.BlockPairQueries;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
+import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
 import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
@@ -33,7 +31,6 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
-import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /** {@code domain:schedule}이 선언한 포트의 JPA 어댑터를 배선한다. */
@@ -45,33 +42,14 @@ class SchedulePersistenceConfiguration {
             ScheduleJpaRepository schedules,
             ScheduleReminderJpaRepository reminders,
             PlatformTransactionManager transactionManager,
-            AfterCommit afterCommit,
-            ObjectProvider<ScheduleTextChanges> textChanges,
             ScheduleOccurrenceOverrideJpaRepository overrides,
             ScheduleStepCheckJpaRepository stepChecks,
             ScheduleStepJpaRepository steps,
             CourseStopJpaRepository courseStops) {
-        // 듣는 쪽은 부를 때 찾는다. 듣는 쪽(app:api)이 이 저장소보다 늦게 만들어져도, 아예 없어도 된다.
         return new JpaScheduleRepository(
                 schedules,
                 reminders,
                 new TransactionTemplate(transactionManager),
-                afterCommit,
-                new ScheduleTextChanges() {
-                    @Override
-                    public void changed(UUID userId, UUID scheduleId) {
-                        textChanges
-                                .getIfAvailable(() -> ScheduleTextChanges.NONE)
-                                .changed(userId, scheduleId);
-                    }
-
-                    @Override
-                    public void changedAll(UUID userId, Collection<UUID> scheduleIds) {
-                        textChanges
-                                .getIfAvailable(() -> ScheduleTextChanges.NONE)
-                                .changedAll(userId, scheduleIds);
-                    }
-                },
                 seriesFollowers(
                         occurrenceOverrides(overrides, schedules, reminders, transactionManager),
                         new JpaScheduleStepChecks(stepChecks, steps, schedules),
@@ -213,6 +191,12 @@ class SchedulePersistenceConfiguration {
     }
 
     @Bean
+    DeletedSchedules deletedSchedules(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
+        return new JdbcDeletedSchedules(jdbc, new TransactionTemplate(transactionManager), cipher);
+    }
+
+    @Bean
     ShareLinks shareLinks(
             NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
         return new JdbcShareLinks(jdbc, new TransactionTemplate(transactionManager), cipher);
@@ -228,11 +212,6 @@ class SchedulePersistenceConfiguration {
     ExternalCalendarPairs externalCalendarPairs(
             NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         return new JdbcExternalCalendarPairs(jdbc, new TransactionTemplate(transactionManager));
-    }
-
-    @Bean
-    ScheduleMatchVectors scheduleMatchVectors(NamedParameterJdbcTemplate jdbc, DataCipher cipher) {
-        return new JdbcScheduleMatchVectors(jdbc, cipher);
     }
 
     @Bean

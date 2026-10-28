@@ -8,6 +8,7 @@ dependencies {
     implementation project(':domain:user')
     implementation project(':domain:schedule')
     implementation project(':domain:interpretation')
+    implementation project(':domain:assistant')
     implementation project(':domain:asset')
     implementation project(':domain:policy')
     implementation project(':domain:notice')
@@ -22,6 +23,7 @@ dependencies {
     implementation project(':domain:memo')
     implementation project(':domain:team')
     implementation project(':domain:moderation')
+    implementation project(':domain:support')
 
     implementation project(':infrastructure:persistence')
     implementation project(':infrastructure:ai')
@@ -32,6 +34,7 @@ dependencies {
     implementation project(':infrastructure:push')
     implementation project(':infrastructure:appstore')
     implementation project(':infrastructure:holiday')
+    implementation project(':infrastructure:ops')
     implementation project(':infrastructure:markdown')
     // 이 모듈의 빈을 배선하지 않는다. logback-spring.xml이 클래스 이름으로 appender를 만들 뿐이라
     // 필요한 것은 런타임 클래스패스 하나다.
@@ -57,12 +60,14 @@ dependencies {
     testImplementation testFixtures(project(':domain:category'))
     testImplementation testFixtures(project(':domain:notification'))
     testImplementation testFixtures(project(':domain:interpretation'))
+    testImplementation testFixtures(project(':domain:assistant'))
     testImplementation testFixtures(project(':domain:integration'))
     testImplementation testFixtures(project(':domain:user'))
     testImplementation testFixtures(project(':domain:billing'))
     testImplementation testFixtures(project(':domain:memo'))
     testImplementation testFixtures(project(':domain:team'))
     testImplementation testFixtures(project(':domain:moderation'))
+    testImplementation testFixtures(project(':domain:support'))
     // E2E가 자기 Postgres를 띄운다. 이미지와 마이그레이션 위치는 그것을 소유한 모듈에서 가져온다.
     testImplementation testFixtures(project(':infrastructure:persistence'))
 }
@@ -86,4 +91,6 @@ bootRun {
 // OutOfMemoryError로 떨어졌다 — 혼자 돌리면 통과하고 전체로 돌리면 실패하는, 코드가 아니라 자리의 문제였다.
 tasks.named('test') {
     maxHeapSize = '1g'
+    // 실측(omnime.bench.*)은 -D로 켠다. 평소에는 넘길 값이 없어 실측 시험이 돌지 않는다(@EnabledIfSystemProperty).
+    System.properties.findAll { it.key.toString().startsWith('omnime.bench.') }.each { systemProperty it.key, it.value }
 }

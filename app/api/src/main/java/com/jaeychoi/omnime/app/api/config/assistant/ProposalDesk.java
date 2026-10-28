@@ -1,0 +1,205 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
+import com.jaeychoi.omnime.domain.interpretation.ai.AgentPlannedEvent;
+import com.jaeychoi.omnime.domain.interpretation.ai.AskedTeams;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 제안 도구들이 함께 쓰는 창구. 모델이 준 값을 해석 결과의 모양으로 옮겨 {@link ScheduleInterpretationService#proposeForAgent}에
+ * 넘긴다 — 중복·확인 사유·신뢰도 하한·자동 반영은 거기 규칙 그대로다. 캘린더를 직접 고치지 않는다.
+ *
+ * <p>요청에 올린 사진은 제안마다 근거로 붙는다({@link TurnPhotos}).
+ *
+ * <p>메신저의 모임 방에서 온 실행이면 해석 길의 모임 연동과 같다({@link MessengerRooms}) — 새 일정만 그 모임의 제안이 된다.
+ *
+ * <p>시각은 그 사람의 시간대로 받은 "날짜T시각"을 서버가 오프셋 시각으로 바꾼다. 신뢰도는 0~100의 정수로 받는다.
+ */
+@RequiredArgsConstructor
+public final class ProposalDesk {
+
+    private final ScheduleInterpretationService interpretation;
+    private final UserTimezoneResolver timezones;
+    private final MessengerRooms rooms;
+    private final TurnPhotos photos;
+
+    /** 메신저 모임 방에서 온 실행인가 — 그 제안은 모임 일정과 견주므로 개인 달력의 중복을 보지 않는다. */
+    boolean fromTeamRoom(ToolContext context) {
+        return rooms.teamRouteOf(context).isPresent();
+    }
+
+    ZoneId zoneOf(ToolContext context) {
+        return timezones.timezoneOf(context.principal().userId());
+    }
+
+    /** 모델이 낸 일을 제안으로. 성립하지 않으면 거절이 아니라 까닭을 덧말로 돌려준다 — 모델이 사람에게 말할 거리다. */
+    ToolOutput propose(
+            ToolContext context,
+            ObjectNode event,
+            Optional<UUID> target,
+            Optional<LocalDate> occurrence,
+            boolean wholeSeries) {
+        return propose(context, event, target, occurrence, wholeSeries, AskedTeams.none());
+    }
+
+    /** 고른 모임에 만드는 새 일정 — 모임마다 모임 일정 제안이 된다. 모임은 이 사람이 지금 모임 일정을 만들 수 있는 것으로 걸러 둔 것이다. */
+    ToolOutput proposeInTeams(ToolContext context, ObjectNode event, AskedTeams asked) {
+        return propose(context, event, Optional.empty(), Optional.empty(), false, asked);
+    }
+
+    private ToolOutput propose(
+            ToolContext context,
+            ObjectNode event,
+            Optional<UUID> target,
+            Optional<LocalDate> occurrence,
+            boolean wholeSeries,
+            AskedTeams asked) {
+        ZoneId zone = zoneOf(context);
+        AgentPlannedEvent planned = new AgentPlannedEvent(
+                        event,
+                        target,
+                        occurrence.map(day -> day.atStartOfDay(zone).toOffsetDateTime()),
+                        occurrence.map(day -> day.plusDays(1).atStartOfDay(zone).toOffsetDateTime()),
+                        wholeSeries)
+                .withPhotos(photos.of(context));
+        List<ScheduleProposal> made;
+        try {
+            made = interpretation.proposeForAgent(
+                    context.principal().userId(),
+                    context.source().map(InterpretationSource::of).orElse(null),
+                    context.principal().connectionId().orElse(null),
+                    context.turnText(),
+                    planned,
+                    "agent:" + context.agentKey(),
+                    "agent",
+                    asked,
+                    rooms.teamRouteOf(context).orElse(null));
+        } catch (NoScheduleFoundException nothing) {
+            return ToolOutput.note("not_proposed", nothing.reason().name());
+        }
+        made.forEach(proposal -> context.trail().produced(AssistantKinds.PROPOSAL, proposal.id()));
+        if (made.stream()
+                .anyMatch(proposal -> proposal.ofTeam() && !proposal.team().asked())) {
+            // 모임 연동 방의 제안은 개인 제안이 아니라 참조로 내주지 않는다(관문이 개인 것만 보인다). 만들었다는 것만 알린다 — 0건으로
+            // 보이면 모델이 실패로 읽는다(실측 10-28).
+            return ToolOutput.note("proposed", made.size());
+        }
+        return ToolOutput.of(made.stream().map(ProposalDesk::entityOf).toList());
+    }
+
+    static ToolEntity entityOf(ScheduleProposal proposal) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("type", proposal.type().name());
+        fields.put("applied", proposal.status() == ProposalStatus.ACCEPTED);
+        if (proposal.reviewReason() != null) {
+            fields.put("waiting_because", proposal.reviewReason().name());
+        }
+        return new ToolEntity(AssistantKinds.PROPOSAL, proposal.id(), fields);
+    }
+
+    static double confidenceOf(ToolInput input) {
+        long percent = input.integer("confidence").orElseThrow();
+        if (percent < 0 || percent > 100) {
+            throw ToolRejectedException.invalidInput("confidence must be 0-100");
+        }
+        return percent / 100.0;
+    }
+
+    /** "2026-11-04T19:00"(시각) 또는 "2026-11-04"(종일)을 그 사람의 시간대로. */
+    static OffsetDateTime timeOf(String value, ZoneId zone, String field) {
+        try {
+            if (value.length() <= 10) {
+                return LocalDate.parse(value).atStartOfDay(zone).toOffsetDateTime();
+            }
+            return LocalDateTime.parse(value).atZone(zone).toOffsetDateTime();
+        } catch (DateTimeParseException wrong) {
+            throw ToolRejectedException.invalidInput(field + " must look like 2026-11-04T19:00 or 2026-11-04");
+        }
+    }
+
+    static Optional<LocalDate> dayOf(Optional<String> value, String field) {
+        try {
+            return value.map(LocalDate::parse);
+        } catch (DateTimeParseException wrong) {
+            throw ToolRejectedException.invalidInput(field + " must be a date like 2026-11-04");
+        }
+    }
+
+    /** 반복 요일을 해석 길의 모양(1=월..7=일)으로 싣는다. 비었으면 싣지 않는다. */
+    static void putWeekdays(List<String> days, ObjectNode into) {
+        if (days.isEmpty()) {
+            return;
+        }
+        var array = into.putArray("recurrenceWeekdays");
+        for (String day : days) {
+            try {
+                array.add(Integer.parseInt(day.strip()));
+            } catch (NumberFormatException wrong) {
+                throw ToolRejectedException.invalidInput("repeat_weekdays must be numbers 1-7");
+            }
+        }
+    }
+
+    /** 반복이 끝나는 날은 그날 끝까지(그 사람의 시간대) — 그날의 회차가 든다. */
+    static void putRepeatUntil(Optional<String> day, ZoneId zone, ObjectNode into) {
+        dayOf(day, "repeat_until")
+                .ifPresent(last -> into.put(
+                        "recurrenceEndAt",
+                        last.atTime(23, 59).atZone(zone).toOffsetDateTime().toString()));
+    }
+
+    /** 코스 줄을 해석 길의 모양({@code courseStops})으로. 이름이 없으면 장소를 이름으로 쓰고, 둘 다 없는 줄은 버린다. */
+    static void putCourseStops(List<String> lines, int maxCourseStops, ObjectNode schedule) {
+        if (lines.isEmpty()) {
+            return;
+        }
+        var stops = schedule.putArray("courseStops");
+        for (String line : lines) {
+            String[] parts = line.split("\\|", -1);
+            if (parts.length != 4) {
+                throw ToolRejectedException.invalidInput("each stop must look like day|time|name|place");
+            }
+            String title = parts[2].isBlank() ? parts[3].strip() : parts[2].strip();
+            if (title.isEmpty()) {
+                continue;
+            }
+            if (stops.size() == maxCourseStops) {
+                schedule.put("courseTruncated", true);
+                break;
+            }
+            ObjectNode stop = stops.addObject().put("title", title);
+            if (!parts[0].isBlank()) {
+                stop.put("day", parts[0].strip());
+            }
+            if (!parts[1].isBlank()) {
+                stop.put("time", parts[1].strip());
+            }
+            if (!parts[3].isBlank()) {
+                stop.put("location", parts[3].strip());
+            }
+        }
+    }
+}

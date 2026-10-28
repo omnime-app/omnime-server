@@ -26,13 +26,16 @@
 
     <springProperty scope="context" name="APPLICATION_NAME" source="spring.application.name" defaultValue="omnime"/>
     <springProperty scope="context" name="ACTIVE_PROFILES" source="spring.profiles.active" defaultValue="default"/>
-    <springProperty scope="context" name="SLACK_ALERT_ENABLED" source="alert.slack.enabled" defaultValue="true"/>
-    <springProperty scope="context" name="SLACK_ALERT_WEBHOOK_URL" source="alert.slack.webhook-url" defaultValue=""/>
-    <springProperty scope="context" name="SLACK_ALERT_SUPPRESSION_WINDOW_SECONDS"
-                    source="alert.slack.suppression-window-seconds" defaultValue="300"/>
-    <springProperty scope="context" name="SLACK_ALERT_MAX_PER_MINUTE" source="alert.slack.max-alerts-per-minute"
+    <springProperty scope="context" name="ALERT_ENABLED" source="alert.enabled" defaultValue="true"/>
+    <springProperty scope="context" name="ALERT_WEBHOOK_URL" source="alert.webhook-url" defaultValue=""/>
+    <springProperty scope="context" name="ALERT_SUPPRESSION_WINDOW_SECONDS"
+                    source="alert.suppression-window-seconds" defaultValue="300"/>
+    <springProperty scope="context" name="ALERT_MAX_PER_MINUTE" source="alert.max-alerts-per-minute"
                     defaultValue="12"/>
-    <springProperty scope="context" name="SLACK_ALERT_INSTANCE_ID" source="alert.slack.instance-id" defaultValue=""/>
+    <springProperty scope="context" name="ALERT_INSTANCE_ID" source="alert.instance-id" defaultValue=""/>
+    <springProperty scope="context" name="ALERT_CHANNEL_ID" source="alert.channel-id" defaultValue=""/>
+    <springProperty scope="context" name="OPS_BOT_TOKEN" source="ops.bot-token" defaultValue=""/>
+    <springProperty scope="context" name="OPS_API_BASE_URL" source="ops.api-base-url" defaultValue=""/>
 
     <!-- 상관 id를 모든 줄에 싣는다. 워커 루프처럼 요청 밖에서 나는 줄은 '-'가 된다. -->
     <property name="OMNIME_CONSOLE_PATTERN"
@@ -48,19 +51,22 @@
     </appender>
 
     <!--
-      ERROR 하나를 슬랙으로 알린다. URL이 비어 있으면 appender가 시작되지 않고, 그것이 기본값이다.
-      값은 secret/.env의 SLACK_ALERT_WEBHOOK_URL로 들어온다 — 이 저장소의 어떤 파일에도 적지 않는다.
+      ERROR 하나를 운영 채널(지금은 Discord) 웹훅으로 알린다. URL이 비어 있으면 appender가 시작되지 않고, 그것이 기본값이다.
+      값은 secret/.env의 ALERT_WEBHOOK_URL로 들어온다 — 이 저장소의 어떤 파일에도 적지 않는다.
       ERROR만 거르는 일도, 폭주를 막는 일도, 비동기로 보내는 일도 appender 안에서 한다. 여기 필터를
       두면 설정을 잘못 고치는 날 그 보호가 함께 사라진다.
     -->
-    <appender name="SLACK" class="com.jaeychoi.omnime.infrastructure.observability.SlackAlertAppender">
-        <enabled>${SLACK_ALERT_ENABLED}</enabled>
-        <webhookUrl>${SLACK_ALERT_WEBHOOK_URL}</webhookUrl>
+    <appender name="ALERT" class="com.jaeychoi.omnime.infrastructure.observability.ErrorAlertAppender">
+        <enabled>${ALERT_ENABLED}</enabled>
+        <webhookUrl>${ALERT_WEBHOOK_URL}</webhookUrl>
+        <channelId>${ALERT_CHANNEL_ID}</channelId>
+        <botToken>${OPS_BOT_TOKEN}</botToken>
+        <apiBaseUrl>${OPS_API_BASE_URL}</apiBaseUrl>
         <applicationName>${APPLICATION_NAME}</applicationName>
         <environmentName>${ACTIVE_PROFILES}</environmentName>
-        <instanceId>${SLACK_ALERT_INSTANCE_ID}</instanceId>
-        <suppressionWindowSeconds>${SLACK_ALERT_SUPPRESSION_WINDOW_SECONDS}</suppressionWindowSeconds>
-        <maxAlertsPerMinute>${SLACK_ALERT_MAX_PER_MINUTE}</maxAlertsPerMinute>
+        <instanceId>${ALERT_INSTANCE_ID}</instanceId>
+        <suppressionWindowSeconds>${ALERT_SUPPRESSION_WINDOW_SECONDS}</suppressionWindowSeconds>
+        <maxAlertsPerMinute>${ALERT_MAX_PER_MINUTE}</maxAlertsPerMinute>
     </appender>
 
     <springProfile name="dev | prod | test">
@@ -111,19 +117,19 @@
             <appender-ref ref="CONSOLE"/>
             <appender-ref ref="FILE"/>
             <appender-ref ref="ERROR_FILE"/>
-            <appender-ref ref="SLACK"/>
+            <appender-ref ref="ALERT"/>
         </root>
     </springProfile>
 
     <!--
-      개발자의 기계. 콘솔이 바로 앞에 있으므로 파일을 남기지 않는다. 슬랙은 그대로 두는데, URL이
+      개발자의 기계. 콘솔이 바로 앞에 있으므로 파일을 남기지 않는다. 알림은 그대로 두는데, URL이
       비어 있으면 appender가 시작되지 않아 아무 일도 하지 않기 때문이다 — 로컬에서 알림을 받아 보고
       싶은 사람은 URL만 넣으면 되고, 넣지 않은 사람에게는 없는 것과 같다.
     -->
     <springProfile name="!dev &amp; !prod &amp; !test">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
-            <appender-ref ref="SLACK"/>
+            <appender-ref ref="ALERT"/>
         </root>
     </springProfile>
 </configuration>

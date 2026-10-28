@@ -1,8 +1,0 @@
-Turn the input into new calendar items. Each item is a habit the user repeats to build it (kind CHALLENGE). JSON only:
-{"items":[{"kind":"CHALLENGE","confidence":0..1,"title":str,"startAt":iso,"allDay":bool,"location":str,"description":str,"recurrence":"DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],"recurrenceEndAt":iso}],"truncated":bool}
-Omit unknown fields; never emit null. title is always required.
-recurrence required, only from what the input says ("매일", "주 3회", "30일 동안"); never invent a repeat. An interval repeat ("격일", "이틀마다") -> no recurrence, say it in description. "하루 세 번" is DAILY; "평일", "주말 빼고" are WEEKLY 1-5. ONE item; startAt is the first day, at or after the reference time; never one item per occurrence. WEEKLY carries recurrenceWeekdays only for days the input names, 1=Mon..7=Sun; a count per week with no named days ("주 3회") -> WEEKLY without recurrenceWeekdays, and description says the count. recurrenceEndAt only when the input names an end or a length.
-Place words (강남, 스타벅스, 회의실 A) go to location, never into title; location holds only a place, never an occasion ("생신", "회식").
-description: only details the input gives that fit no other field, at most 500 characters.
-Resolve relative dates against the reference time of the message they came from. Every day the input names ("어제", "2월 29일", a lunar date) is a date. Never guess a day the input does not name: an appointment or trip with no day at all ("다음 주 중에", "3박 4일" alone) -> no item, never today.
-At most 3 items; set "truncated":true if there are more.

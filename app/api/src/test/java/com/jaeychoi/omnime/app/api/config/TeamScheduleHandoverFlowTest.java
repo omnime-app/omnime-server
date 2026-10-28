@@ -21,6 +21,8 @@ import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -169,7 +171,8 @@ class TeamScheduleHandoverFlowTest {
         members.clock = clock;
         records.memberships =
                 (scheduleId, userId) -> members.find(scheduleId, userId).isPresent();
-        records.scheduleDeleter = schedules::deleteById;
+        records.scheduleDeleter =
+                id -> schedules.deleteById(id, ScheduleDeletion.by(null, ScheduleDeletedVia.TEAM_DELETED));
         members.nicknames.put(minji.id(), "민지");
         members.nicknames.put(hyunwoo.id(), "현우");
         members.nicknames.put(seoyeon.id(), "서연");

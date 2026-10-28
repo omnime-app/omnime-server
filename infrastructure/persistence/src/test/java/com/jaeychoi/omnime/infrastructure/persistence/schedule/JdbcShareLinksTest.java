@@ -33,6 +33,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
@@ -227,14 +229,16 @@ class JdbcShareLinksTest {
         assertThat(memberCount(meeting.id())).isZero();
     }
 
+    /** 지운 일정의 링크는 줄이 남지만 들어갈 일정이 없다(잠글 일정이 없어 받기가 "없는 링크"다). 되살리면 그 링크가 다시 열린다. */
     @Test
-    void goesWithTheScheduleWhenItIsDeleted() {
+    void leadsNowhereWhileTheScheduleIsDeleted() {
         Schedule meeting = meeting();
         IssuedShareLink issued = create(allowance(3)).create(owner, meeting.id(), ScheduleRole.EDITOR, null);
 
-        schedules.deleteById(meeting.id());
+        schedules.deleteById(meeting.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
 
-        assertThat(links.findByTokenHash(ShareLinkTokens.hash(issued.token()))).isEmpty();
+        assertThat(links.findByTokenHash(ShareLinkTokens.hash(issued.token()))).isPresent();
+        assertThat(links.locked(meeting.id(), locked -> true)).isEmpty();
     }
 
     /** 인원 2명짜리 링크에 다섯이 한꺼번에 눌러도 둘만 들어온다. 일정 자리가 남아 있어도 링크 인원이 먼저 막는다. */

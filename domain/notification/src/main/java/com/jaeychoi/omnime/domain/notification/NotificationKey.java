@@ -167,6 +167,22 @@ public record NotificationKey(String value) {
     }
 
     /**
+     * 문의 하나에 답이 왔다는 소식 한 통. <b>문의가 단위다</b> — 문의 하나에는 답이 한 번만 달리므로(다시 답하기는 409) 한 번뿐이다. 답하기를
+     * 두 번 눌러도, 커밋 뒤 일이 두 번 돌아도 여기서 막힌다.
+     */
+    public static NotificationKey inquiryAnswered(UUID inquiryId) {
+        return new NotificationKey(join(NotificationCategory.MODERATION, "inquiry", inquiryId.toString(), "answered"));
+    }
+
+    /**
+     * 문의·신고 건 하나의 중간 안내 한 통. 건마다 몇 번째 안내인지가 단위다 — 같은 안내를 두 번 보내지 않고, 다음 안내는 막지 않는다.
+     */
+    public static NotificationKey supportProgress(UUID caseId, int ordinal) {
+        return new NotificationKey(join(
+                NotificationCategory.MODERATION, "support", caseId.toString(), "progress", Integer.toString(ordinal)));
+    }
+
+    /**
      * 갈래 접두사를 붙이는 자리는 여기 하나다. 팩터리마다 이어 붙이면 어느 하나에서 접두사가 빠져도
      * 컴파일은 그대로 된다.
      *

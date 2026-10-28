@@ -20,6 +20,9 @@ import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.jaeychoi.omnime.domain.assistant.InMemoryPendingActionStore;
+import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
@@ -33,6 +36,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
@@ -78,6 +82,8 @@ class InterpretationResultPushNotifierTest {
     private final StubSubscriber subscriber = new StubSubscriber();
     private final InMemoryCalendarViews views = new InMemoryCalendarViews();
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
+    private final InMemoryPendingActionStore actions = new InMemoryPendingActionStore();
+    private final Map<UUID, String> answers = new java.util.HashMap<>();
 
     private static final UUID TEAM_ID = UUID.fromString("3c4d5e6f-7081-4c9d-8e1f-3a4b5c6d7e8f");
     private static final UUID MEMBER_ID = UUID.fromString("4d5e6f70-8192-4dae-9f20-4b5c6d7e8f90");
@@ -95,7 +101,21 @@ class InterpretationResultPushNotifierTest {
                         new ListRequestProposals(jobs, proposals),
                         proposals,
                         teamDirectory(),
-                        new SlackOnly())
+                        new SlackOnly(),
+                        new JobAnswers() {
+                            @Override
+                            public void save(UUID jobId, String answer) {
+                                answers.put(jobId, answer);
+                            }
+
+                            @Override
+                            public Map<UUID, String> answersOf(UUID userId, Collection<UUID> jobIds) {
+                                return jobIds.stream()
+                                        .filter(answers::containsKey)
+                                        .collect(java.util.stream.Collectors.toMap(id -> id, answers::get));
+                            }
+                        },
+                        actions)
                 .start();
     }
 
@@ -289,6 +309,142 @@ class InterpretationResultPushNotifierTest {
         completed(job("text", InterpretationJobStatus.DONE, null));
 
         assertThat(sent).isEmpty();
+    }
+
+    /** 말로만 답한 턴 — 대화를 떠난 사람에게 답이 왔다고 알린다. 본문은 답의 첫 줄이다(2026-10-28 실기기: 알림이 없었다). */
+    @Test
+    void tellsTheAnswerWhenOmniOnlyAnsweredInWords() {
+        answers.put(JOB_ID, "다음 주 화요일 저녁이 비어 있어요.\n수요일은 회의가 있어요.");
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(asked).containsExactly(NotificationCategory.REQUESTED_ANALYSIS);
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(tuple("Omni가 답했어요", "다음 주 화요일 저녁이 비어 있어요."));
+    }
+
+    @Test
+    void cutsALongAnswerAtSixtyCharacters() {
+        answers.put(JOB_ID, "가".repeat(80));
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent).singleElement().satisfies(push -> assertThat(push.body())
+                .isEqualTo("가".repeat(60) + "…"));
+    }
+
+    @Test
+    void asksToReadTheAnswerWhenItsFirstLineIsBlank() {
+        assertThat(InterpretationResultPushNotifier.firstLineOf("   \n  ")).isEqualTo("답을 확인해 주세요.");
+        assertThat(InterpretationResultPushNotifier.firstLineOf("😀".repeat(61)))
+                .isEqualTo("😀".repeat(60) + "…");
+    }
+
+    /** 확인 카드만 남긴 턴은 할 일이 있다 — 말 답이 함께 있어도 카드를 말한다. 여럿이면 개수. */
+    @Test
+    void tellsThereIsSomethingToConfirmWhenOmniLeftConfirmCards() {
+        answers.put(JOB_ID, "모임을 만들까요?");
+        actions.save(card(JOB_ID, PendingAction.Status.PENDING));
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(tuple("Omni가 답했어요", "확인할 일이 있어요. 눌러서 확인해 주세요."));
+    }
+
+    @Test
+    void countsTheConfirmCardsWhenThereAreSeveral() {
+        actions.save(card(JOB_ID, PendingAction.Status.PENDING));
+        actions.save(card(JOB_ID, PendingAction.Status.PENDING));
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent).extracting(PushNotification::body).containsExactly("확인할 일이 2개 있어요. 눌러서 확인해 주세요.");
+    }
+
+    /** "그거 넣지 마"로 카드를 닫은 턴은 말 답이 있어도 조용하다 — 사용자가 대화 안에서 직접 한 일이다. 확인 카드를 닫은 것도 같다. */
+    @Test
+    void staysQuietWhenTheTurnOnlyClosedCardsEvenWithAnAnswer() {
+        ScheduleProposal waiting = proposals.save(pending(ProposalType.CREATE, "미용실"));
+        proposals.markDismissed(waiting.id(), USER_ID, JOB_ID);
+        answers.put(JOB_ID, "‘미용실’을 넣지 않았어요.");
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent).isEmpty();
+    }
+
+    @Test
+    void staysQuietWhenTheTurnOnlyClosedAConfirmCard() {
+        PendingAction earlier = card(UUID.randomUUID(), PendingAction.Status.PENDING);
+        actions.save(earlier);
+        actions.close(
+                USER_ID,
+                earlier.id(),
+                PendingAction.Status.PENDING,
+                new PendingAction.Closure(
+                        PendingAction.Closure.Reason.DISMISSED, Optional.of(JOB_ID), Optional.empty()),
+                NOW);
+        answers.put(JOB_ID, "카드를 닫았어요.");
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent).isEmpty();
+    }
+
+    /** 달력에 물은 말의 답은 지금 문구 그대로다 — 말 답이 함께 있어도. */
+    @Test
+    void keepsTheViewCopyWhenTheTurnAnsweredWithAList() {
+        views.save(JOB_ID, emptyViewAnswer());
+        answers.put(JOB_ID, "이번 주에 일정이 없어요.");
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(tuple("분석이 끝났어요", "물어보신 일정을 찾아봤어요."));
+    }
+
+    /** 제안을 낸 턴은 말 답이 있어도 제안의 문구 그대로다. */
+    @Test
+    void keepsTheProposalCopyWhenTheTurnProposedSomething() {
+        answers.put(JOB_ID, "치과를 제안했어요.");
+        requestWith(pending(ProposalType.CREATE, "치과"));
+
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(tuple("일정을 찾았어요", "확인하고 넣을 것을 골라 주세요."));
+    }
+
+    /** 말로 답한 턴도 잡이 단위다 — 같은 잡의 완료가 다시 와도 한 번만 간다. */
+    @Test
+    void sendsAnAnswerOnlyOnceForTheSameJob() {
+        answers.put(JOB_ID, "비어 있어요.");
+        jobs.stored = job("text", InterpretationJobStatus.DONE, null);
+
+        subscriber.emit(event(InterpretationEventType.INTERPRETATION_COMPLETED, null));
+        subscriber.emit(event(InterpretationEventType.INTERPRETATION_COMPLETED, null));
+
+        assertThat(sent).hasSize(1);
+    }
+
+    /** 메신저 방에서 온 잡은 말 답이 있어도 지금 그대로 알리지 않는다. */
+    @Test
+    void staysQuietForAMessengerJobEvenWithAnAnswer() {
+        answers.put(JOB_ID, "일정 얘기가 아니에요.");
+        completed(job("slack", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent).isEmpty();
+    }
+
+    private static PendingAction card(UUID requestId, PendingAction.Status status) {
+        return new PendingAction(
+                UUID.randomUUID(),
+                USER_ID,
+                UUID.randomUUID(),
+                Optional.of(requestId),
+                "create_team",
+                JsonNodeFactory.instance.objectNode(),
+                "모임 만들기",
+                status,
+                NOW,
+                Optional.empty(),
+                Optional.empty());
     }
 
     /** 전부 확인을 기다리면(수동 모드 포함) 사용자가 할 일이 있다 — 고르라고 말한다. */
@@ -780,18 +936,17 @@ class InterpretationResultPushNotifierTest {
         }
 
         @Override
+        public List<InterpretationJob> findTeamRoomPage(
+                java.util.Collection<UUID> teamIds,
+                java.util.Collection<UUID> hiddenOwners,
+                Instant since,
+                UUID afterId,
+                int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
-            throw unexpected();
-        }
-
-        @Override
-        public List<Instant> findConversationTimes(UUID userId, Instant since) {
-            throw unexpected();
-        }
-
-        @Override
-        public List<InterpretationJob> findFinishedConversationTurns(
-                UUID userId, Instant since, UUID beforeId, int limit) {
             throw unexpected();
         }
 

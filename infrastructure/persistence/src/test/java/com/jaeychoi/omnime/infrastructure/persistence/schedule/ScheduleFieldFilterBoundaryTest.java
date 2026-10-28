@@ -23,6 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidReminderOffsetException;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -402,17 +404,15 @@ class ScheduleFieldFilterBoundaryTest {
                 .isInstanceOf(InvalidReminderOffsetException.class);
     }
 
-    /** 일정을 지우면 알림도 함께 사라져야 한다. 남으면 없는 일정의 알림이 울린다. */
+    /** 일정을 지우면 보이지 않고, 알림 줄은 남는다 — 지움 표시라 되살리면 알림까지 돌아온다(알림은 앱이 일정 목록으로 건다). */
     @Test
-    void deletesTheRemindersAlongWithTheSchedule() {
+    void hidesTheScheduleAndKeepsItsRemindersWhenDeleted() {
         Schedule saved = schedules.save(Schedule.create(userId, reminding(List.of(10, 30))));
 
-        schedules.deleteById(saved.id());
+        schedules.deleteById(saved.id(), ScheduleDeletion.by(userId, ScheduleDeletedVia.APP));
 
         assertThat(schedules.findByIdAndUserId(saved.id(), userId)).isEmpty();
-        assertThat(reminderJpaRepository.findByScheduleId(saved.id()))
-                .as("schedule_reminders는 ON DELETE CASCADE다")
-                .isEmpty();
+        assertThat(reminderJpaRepository.findByScheduleId(saved.id())).hasSize(2);
     }
 
     @Test

@@ -113,20 +113,17 @@ class InterpretationConversationPageTest {
 
             assertThat(!jobs.findConversationPage(userId, SINCE, null, 10).isEmpty())
                     .as("page: %s / %s / %s", saved.inputSource(), saved.purpose(), saved.status())
-                    .isEqualTo(saved.inConversation());
-            assertThat(!jobs.findConversationTimes(userId, SINCE).isEmpty())
-                    .as("times: %s / %s / %s", saved.inputSource(), saved.purpose(), saved.status())
-                    .isEqualTo(saved.inConversation());
+                    .isEqualTo(saved.shownInConversation());
         }
-        assertThat(kinds.stream().map(kind -> kind.apply(scheduleOwner)).filter(InterpretationJob::inConversation))
-                .as("일곱은 턴이고 셋은 아니다")
-                .hasSize(7);
+        assertThat(kinds.stream().map(kind -> kind.apply(scheduleOwner)).filter(InterpretationJob::shownInConversation))
+                .as("여덟은 턴이고(공유하기 포함, 2026-10-28) 메신저는 아니다")
+                .hasSize(8);
 
         UUID retrying = insertUser();
         InterpretationJob original = jobs.save(
                 typed(retrying, InterpretationEntryPoint.DIRECT, "원본", NOW).held());
         InterpretationJob retry = jobs.save(InterpretationJob.retryOf(original, "보충", NOW));
-        assertThat(retry.inConversation()).isFalse();
+        assertThat(retry.shownInConversation()).isFalse();
         assertThat(jobs.findConversationPage(retrying, SINCE, null, 10))
                 .extracting(InterpretationJob::id)
                 .as("다시 보내기는 턴이 아니다")
@@ -148,9 +145,9 @@ class InterpretationConversationPageTest {
                 .containsExactly(old.id());
     }
 
-    /** {@code since} 정각은 들고 그 1초 앞은 빠진다. 만든 때 목록은 오래된 것부터다. */
+    /** {@code since} 정각은 들고 그 1초 앞은 빠진다. */
     @Test
-    void cutsAtSinceAndListsTimesOldestFirst() {
+    void cutsAtSince() {
         UUID userId = insertUser();
         jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "앞", SINCE.minusSeconds(1)));
         InterpretationJob atSince = jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "정각", SINCE));
@@ -159,7 +156,6 @@ class InterpretationConversationPageTest {
         assertThat(jobs.findConversationPage(userId, SINCE, null, 10))
                 .extracting(InterpretationJob::id)
                 .containsExactly(later.id(), atSince.id());
-        assertThat(jobs.findConversationTimes(userId, SINCE)).containsExactly(SINCE, NOW);
     }
 
     /** 새것부터 id 커서로 자른다. 말도 함께 온다. */
@@ -180,42 +176,6 @@ class InterpretationConversationPageTest {
         assertThat(first.getFirst().messages())
                 .extracting(InterpretationMessage::text)
                 .containsExactly("말 4");
-    }
-
-    /**
-     * 대화의 앞 턴 — 읽는 요청보다 먼저 만든 턴 중 끝난 것(DONE·NO_SCHEDULE·FAILED)만, 새것부터 상한까지. 붙잡힌 것·기다리는 것·대기는
-     * 빠지고, 읽는 요청 자신과 그 뒤의 턴도 빠진다. 턴이 아닌 요청(메신저)도 빠진다.
-     */
-    @Test
-    void listsTheFinishedTurnsBeforeTheRequestNewestFirst() {
-        UUID userId = insertUser();
-        InterpretationJob done = finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "끝남", NOW)), "DONE");
-        jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "붙잡힘", NOW).held());
-        InterpretationJob nothing =
-                finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "빈손", NOW)), "NO_SCHEDULE");
-        finished(jobs.save(new MessengerRows(entityManager, transactions).newBundleJob(userId, "단톡방", NOW)), "DONE");
-        InterpretationJob failed =
-                finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "실패", NOW)), "FAILED");
-        InterpretationJob reading = jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "읽는 것", NOW));
-        finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "뒤의 것", NOW)), "DONE");
-
-        assertThat(jobs.findFinishedConversationTurns(userId, SINCE, reading.id(), 3))
-                .extracting(InterpretationJob::id)
-                .containsExactly(failed.id(), nothing.id(), done.id());
-        assertThat(jobs.findFinishedConversationTurns(userId, SINCE, reading.id(), 2))
-                .extracting(InterpretationJob::id)
-                .containsExactly(failed.id(), nothing.id());
-        assertThat(jobs.findFinishedConversationTurns(userId, NOW.plusSeconds(1), reading.id(), 3))
-                .isEmpty();
-    }
-
-    private InterpretationJob finished(InterpretationJob job, String status) {
-        transactions.executeWithoutResult(tx -> entityManager
-                .createNativeQuery("UPDATE interpretation_jobs SET status = :status WHERE id = :id")
-                .setParameter("status", status)
-                .setParameter("id", job.id())
-                .executeUpdate());
-        return job;
     }
 
     private static InterpretationJob typed(UUID userId, InterpretationEntryPoint entryPoint, String text, Instant at) {

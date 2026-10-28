@@ -10,7 +10,9 @@ public enum InterpretationEventType {
     /** 확인이 필요한 제안이 AI Inbox에 쌓였다. */
     PROPOSAL_CREATED("proposal.created"),
     /** 자동 확정이 허용되어 일정이 바로 만들어졌다. */
-    SCHEDULE_CONFIRMED("schedule.confirmed");
+    SCHEDULE_CONFIRMED("schedule.confirmed"),
+    /** 에이전트가 도구를 쓰기 시작했다. 앱이 "○○ 보는 중"을 그린다. */
+    AGENT_PROGRESS("agent.progress");
 
     private final String wireName;
 

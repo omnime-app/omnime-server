@@ -1,12 +1,15 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
+import com.jaeychoi.omnime.domain.interpretation.ai.AnalyzedTeam;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzedSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzedScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopLine;
@@ -16,11 +19,16 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewedSchedule;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepLimit;
+import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 
 import lombok.RequiredArgsConstructor;
 
@@ -41,6 +49,10 @@ final class ProposalAnalyzedSchedules implements AnalyzedScheduleLookup {
     private final ScheduleStepLimit stepLimit;
     /** 여정이면 지금 코스 — 분석이 있는 곳을 다시 내밀지 않게 모델에게 보여 준다. */
     private final ItineraryCourses courses;
+    /** 모임 일정이면 그 모임·대상·참여자 수정 허용 — 분석의 새 일정이 이 모임의 것이 된다. */
+    private final TeamScheduleRecords teamRecords;
+
+    private final ScheduleMembers members;
 
     @Override
     public Optional<AnalyzedSchedule> find(UUID userId, UUID scheduleId) {
@@ -73,7 +85,28 @@ final class ProposalAnalyzedSchedules implements AnalyzedScheduleLookup {
                 stepsWritable(viewed, ownerId) ? stepLimit.maxStepsFor(ownerId) - steps.size() : 0,
                 viewed.access().isOwner(),
                 !viewed.hidden().hides(HiddenField.LOCATION),
-                stopsOf(userId, scheduleId, kindOf(viewed, ownerId))));
+                stopsOf(userId, scheduleId, kindOf(viewed, ownerId)),
+                teamOf(scheduleId).orElse(null)));
+    }
+
+    /**
+     * 모임 일정이면 그 모임 쪽 사실. 멤버 모두에게 간 일정이 아니면 참여자를 함께 싣는다 — 이미 참여한 사람(멤버 줄)과 아직 답하지 않은
+     * 초대받은 사람이다. 고른 사람은 답하기 전까지 초대 줄로만 있어 멤버 줄만 보면 빠진다. 거절·취소한 사람은 넣지 않는다.
+     */
+    private Optional<AnalyzedTeam> teamOf(UUID scheduleId) {
+        return teamRecords.teamOf(scheduleId).map(team -> {
+            boolean everyone = team.audience() == TeamAudience.ALL;
+            if (everyone) {
+                return new AnalyzedTeam(team.teamId(), true, List.of(), team.participantsCanEdit());
+            }
+            Set<UUID> participants = new LinkedHashSet<>();
+            members.membersOf(scheduleId).forEach(member -> participants.add(member.userId()));
+            teamRecords.requestsFor(scheduleId).stream()
+                    .filter(request ->
+                            request.kind() == TeamRequestKind.INVITE && request.status() == TeamRequestStatus.PENDING)
+                    .forEach(request -> participants.add(request.userId()));
+            return new AnalyzedTeam(team.teamId(), false, List.copyOf(participants), team.participantsCanEdit());
+        });
     }
 
     /** 여정이면 코스의 곳 이름, 차례대로. 여정이 아니거나 코스를 고칠 수 없으면 비어 있다({@code null}) — 코스 제안을 내밀지 않는다. */

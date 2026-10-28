@@ -51,10 +51,6 @@ class ReferenceScheduleTargetFinderFixedTest {
             new InMemoryScheduleCompletions(),
             userId -> SEOUL,
             Clock.fixed(Instant.parse("2026-09-28T01:00:00Z"), ZoneOffset.UTC),
-            null,
-            null,
-            null,
-            0,
             new InMemoryScheduleOccurrenceOverrides(schedules),
             new ResolveScheduleAccess(members),
             new MemberSharedTargetSchedules(members, schedules));

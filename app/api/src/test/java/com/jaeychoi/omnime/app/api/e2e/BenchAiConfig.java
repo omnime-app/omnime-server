@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.app.api.e2e;
 
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -8,10 +10,16 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
-import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
-import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.assistant.AgentMessage;
+import com.jaeychoi.omnime.domain.assistant.AgentModel;
+import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.Decision;
+import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsage;
 
 /**
  * 실측이 재려는 것은 <b>결과를 앱까지 나르는 길</b>이지 모델의 속도가 아니다. 그래서 AI를 대역으로
@@ -36,35 +44,50 @@ class BenchAiConfig {
     static final long AI_MAX_LATENCY_MILLIS = Long.getLong("omnime.bench.ai.max", 2_000);
 
     /**
-     * 모델이 답했다고 치는 본문. 생성 하나짜리라 대상 찾기(임베딩)를 타지 않는다 — 재는 것이
-     * 전달 경로라 해석 안에서 갈래가 늘어날 이유가 없다.
-     */
-    private static final String CANNED_RESPONSE =
-            """
-            {"events":[{"action":"CREATE","confidence":0.95,
-              "schedule":{"title":"실측용 회의","startAt":"2026-11-12T15:00:00+09:00",
-                          "endAt":"2026-11-12T16:00:00+09:00","allDay":false,
-                          "location":"회의실 A"}}],
-             "truncated":false}
-            """;
-
-    /**
      * 대역이 실제로 몇 번 불렸는지 센다.
      *
-     * <p><b>이 수가 표본 수와 같아야 실측이 성립한다.</b> 서버는 같은 지시문·같은 입력의 답을 10분
-     * 붙잡아 두므로, 문장이 겹치면 뒤 회차가 앞 회차의 답을 그대로 받아 밀리초에 끝난다 — 그러면
-     * 재고 있는 것이 전달 경로가 아니라 캐시가 된다. 실제로 첫 실측이 그렇게 나왔다.
+     * <p><b>이 수가 표본 수와 같아야 실측이 성립한다.</b> 대역을 거치지 않고 끝난 표본이 있으면 그 표본은
+     * 지연을 물지 않아 밀리초에 끝난다 — 그러면 재고 있는 것이 전달 경로가 아니다.
      */
     static final AtomicInteger CALLS = new AtomicInteger();
 
+    /**
+     * 에이전트 모델 대역. 앞문({@link #benchDecisionGateway()})이 일정 에이전트로 곧장 보내므로 한 표본에 두 번 불린다 — 처음에
+     * 지연을 물고 새 일정 하나(확신 0.95)를 {@code propose_create}로 내밀고, 도구 결과가 돌아오면 말로 끝낸다. 지연과 셈은 처음
+     * 한 번에만 건다(한 표본 = 한 번).
+     */
     @Bean
     @Primary
-    AiGateway benchAiGateway() {
+    AgentModel benchAgentModel() {
+        ObjectMapper json = new ObjectMapper();
         return request -> {
+            if (request.messages().getLast().role() == AgentMessage.Role.TOOL) {
+                return AgentModelReply.answer("실측용 회의를 제안했어요.");
+            }
             CALLS.incrementAndGet();
             sleep();
-            return new AiResponse(CANNED_RESPONSE, "bench-stub");
+            return AgentModelReply.calls(new ToolCall(
+                    UUID.randomUUID().toString(),
+                    "propose_create",
+                    json.createObjectNode()
+                            .put("title", "실측용 회의")
+                            .put("start", "2026-11-12T15:00")
+                            .put("end", "2026-11-12T16:00")
+                            .put("location", "회의실 A")
+                            .put("confidence", 95)));
         };
+    }
+
+    /** 앞문(Jev) 대역 — 늘 "추가"라고 확신해 일정 에이전트로 곧장 보낸다. 밖으로 나가지 않게, 그리고 갈래가 하나로 고정되게. */
+    @Bean
+    @Primary
+    DecisionGateway benchDecisionGateway() {
+        return request -> new Decision(
+                Map.of(
+                        "action", new Decision.Answer("CREATE", 0.95, null),
+                        "mixed", new Decision.Answer(null, 0, 0.0)),
+                "bench-stub",
+                AiUsage.unreported());
     }
 
     /**

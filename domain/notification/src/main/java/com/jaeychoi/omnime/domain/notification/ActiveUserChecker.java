@@ -3,7 +3,8 @@ package com.jaeychoi.omnime.domain.notification;
 import java.util.UUID;
 
 /**
- * 그 사용자가 아직 있는지. 없는 계정이거나 탈퇴한 계정이면 아니다.
+ * 그 사용자가 아직 있는지. 없는 계정이거나 탈퇴한 계정이면 아니다. 정지된 계정도 아니다 — 단 하나의 예외는
+ * {@link #existsEvenIfSuspended}다.
  *
  * <p>사용자는 {@code domain:user}의 것이고 이 모듈은 그 모듈을 알지 못한다. 엮는 일은
  * {@code app:api}가 한다 —— {@link PushRecipientPolicy}와 같은 이유의 포트다.
@@ -27,4 +28,11 @@ public interface ActiveUserChecker {
      * 엔드포인트들이 같은 토큰에 404를 주는 규칙을 그대로 따른다.
      */
     void requireActive(UUID userId);
+
+    /**
+     * 정지는 보지 않고 없는 계정·탈퇴한 계정만 거른다. <b>정지된 사람에게도 가야 하는 단 하나의 발송</b>인 문의 답변 알림만
+     * 쓴다({@link SendPushNotification#sendEvenIfSuspended}) — 정지 사유를 물은 사람이 답이 온 것을 알 길이 그것뿐이다(기획
+     * 2026-10-28). 다른 자리는 {@link #isActive}를 쓴다.
+     */
+    boolean existsEvenIfSuspended(UUID userId);
 }

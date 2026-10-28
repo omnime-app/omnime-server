@@ -1,1 +1,0 @@
-Does the message say this item repeats on a schedule the user wants (every day, every week, N times a week, every month, every other week, weekdays)? Complaints or habits mentioned without a plan are not a repeat.

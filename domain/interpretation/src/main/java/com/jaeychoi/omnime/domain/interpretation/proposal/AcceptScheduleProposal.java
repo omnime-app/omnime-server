@@ -23,7 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
-import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
@@ -59,7 +59,7 @@ public class AcceptScheduleProposal {
     private final ScheduleStepsLookup steps;
     private final ChosenTargetLookup chosenTargets;
     private final TargetTimesLookup targetTimes;
-    private final CancelledScheduleArchive cancelledSchedules;
+    private final CancelledSchedules cancelledSchedules;
     private final UndoWindow undoWindow;
     /** 코스 고치기를 반영하기 직전의 코스를 읽는다. 되돌리기의 재료다. */
     private final ItineraryCourses courses;
@@ -73,7 +73,7 @@ public class AcceptScheduleProposal {
             ScheduleStepsLookup steps,
             ChosenTargetLookup chosenTargets,
             TargetTimesLookup targetTimes,
-            CancelledScheduleArchive cancelledSchedules,
+            CancelledSchedules cancelledSchedules,
             UndoWindow undoWindow) {
         this(
                 proposals,
@@ -155,7 +155,25 @@ public class AcceptScheduleProposal {
             // 자산은 제안이 만들어질 때 이미 붙었다). 여기서 save를 또 부르면 같은 값을 다시 쓴다.
             return ScheduleProposalAcceptResult.of(createOrReopen(accepted, chosen));
         }
-        return applyToEachTarget(accepted, occurrences);
+        ScheduleProposalAcceptResult result = applyToEachTarget(accepted, occurrences);
+        if (accepted.type() == ProposalType.ANSWER_INVITE) {
+            closeOtherAnswers(accepted);
+        }
+        return result;
+    }
+
+    /**
+     * 참여 요청에 답했으면 같은 요청의 다른 기다리는 답 카드를 닫는다 — 불참으로 답해도 요청은 시작 전까지 "열려" 있어 형제 카드가
+     * 남았다(2026-10-28 점검 C). 닫은 카드는 무시와 같은 상태다.
+     */
+    private void closeOtherAnswers(ScheduleProposal answered) {
+        for (UUID scheduleId : answered.targetScheduleIds()) {
+            proposals.findByUserIdAndStatus(answered.userId(), ProposalStatus.PENDING).stream()
+                    .filter(other -> !other.id().equals(answered.id()))
+                    .filter(other -> other.answersInvite(scheduleId))
+                    .forEach(other -> proposals.compareAndSetStatus(
+                            other.id(), answered.userId(), ProposalStatus.PENDING, ProposalStatus.REJECTED));
+        }
     }
 
     /**
@@ -291,7 +309,7 @@ public class AcceptScheduleProposal {
             ScheduleProposal accepted, Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrences) {
         List<UUID> applied = new ArrayList<>();
         List<FailedScheduleTarget> failures = new ArrayList<>();
-        List<CancelledSchedule> copies = new ArrayList<>();
+        List<CancelledSchedule> records = new ArrayList<>();
         DomainException firstFailure = null;
         for (UUID targetId : accepted.targetScheduleIds()) {
             try {
@@ -307,16 +325,16 @@ public class AcceptScheduleProposal {
                                     .map(ItineraryCourse::stops)
                                     .orElse(List.of())));
                 }
-                // 지우기 직전의 사본을 뜬다. 지운 뒤에는 어디에도 없다. 지우기가 실패하면 버린다. 이번 회차만 지우면 그
-                // 회차의 예외가 어땠는지만 남긴다.
+                // 되돌릴 기록을 지우기 직전에 남긴다(일정째면 id, 이번 회차만이면 그 회차의 예외가 어땠는지). 지우기가
+                // 실패하면 버린다.
                 ConfirmedScheduleMutator.Occurrence occurrence =
                         occurrences.getOrDefault(targetId, ConfirmedScheduleMutator.Occurrence.series());
-                CancelledSchedule copy = accepted.type() == ProposalType.CANCEL
-                        ? copyBeforeCancel(accepted.userId(), targetId, occurrence)
+                CancelledSchedule record = accepted.type() == ProposalType.CANCEL
+                        ? undoRecordBeforeCancel(accepted.userId(), targetId, occurrence)
                         : null;
                 applied.add(applyTo(accepted, targetId, occurrence));
-                if (copy != null) {
-                    copies.add(copy);
+                if (record != null) {
+                    records.add(record);
                 }
             } catch (DomainException e) {
                 // 도메인이 알아본 거절만 건너뛴다. 그 밖의 오류는 우리 쪽 결함이라 삼키지 않고 올린다.
@@ -329,8 +347,8 @@ public class AcceptScheduleProposal {
                     accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
             throw firstFailure;
         }
-        if (!copies.isEmpty()) {
-            accepted = accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow()));
+        if (!records.isEmpty()) {
+            accepted = accepted.withUndo(UndoRecord.of(records, undoWindow.untilFromNow()));
         }
         proposals.save(accepted);
         return new ScheduleProposalAcceptResult(applied, failures);
@@ -338,20 +356,16 @@ public class AcceptScheduleProposal {
 
     /**
      * 내민 후보 밖에서 고른 일정 중 받아도 되는 것. 서버가 대상을 이미 정한 제안이면 묻지 않는다 — 선택
-     * 자체를 제안이 거절한다. 다만 최근 기록에서 짚은 대상은 사용자가 바꿀 수 있어서
-     * ({@link ScheduleProposal#replacesChosenTarget()}) 같은 확인을 거친다.
+     * 자체를 제안이 거절한다.
      *
      * <p><b>소유와 쓰기 가능만 본다.</b> 없는 일정·남의 일정·가져온 일정은 여기 들지 못해 제안이 "내놓지 않은
      * 일정"으로 거절한다. 셋을 가르면 남의 일정이 있는지를 알려 주게 된다.
      *
-     * <p>하위 작업 제안이면 <b>고른 것 전부</b>가 작업이어야 한다. 비슷한 일정으로 내민 것은 작업이 아닐 수 있다
-     * — 할 일 아닌 일정이 걸려 "할 일로 바꾸면 넣을 수 있어요"라고 내민 경우가 그렇다. 걸리면 제안은 대기
-     * 그대로이고, 앱은 종류를 바꾼 뒤 다시 수락한다.
+     * <p>하위 작업 제안이면 <b>고른 것 전부</b>가 작업이어야 한다. 걸리면 제안은 대기 그대로이고, 앱은 종류를 바꾼 뒤
+     * 다시 수락한다.
      */
     private List<UUID> pickableOutsideOffer(ScheduleProposal proposal, List<UUID> picked) {
-        if (picked == null
-                || picked.isEmpty()
-                || (!proposal.targetScheduleIds().isEmpty() && !proposal.replacesChosenTarget())) {
+        if (picked == null || picked.isEmpty() || !proposal.targetScheduleIds().isEmpty()) {
             return List.of();
         }
         boolean steps = proposal.type().touchesSteps();
@@ -382,11 +396,11 @@ public class AcceptScheduleProposal {
                 .toList();
     }
 
-    private CancelledSchedule copyBeforeCancel(
+    private CancelledSchedule undoRecordBeforeCancel(
             UUID userId, UUID targetId, ConfirmedScheduleMutator.Occurrence occurrence) {
         return occurrence.thisOnly() && occurrence.date() != null
-                ? cancelledSchedules.copyOfOccurrence(userId, targetId, occurrence.date())
-                : cancelledSchedules.copyOf(userId, targetId);
+                ? cancelledSchedules.recordOfOccurrence(userId, targetId, occurrence.date())
+                : cancelledSchedules.recordOf(userId, targetId);
     }
 
     /**

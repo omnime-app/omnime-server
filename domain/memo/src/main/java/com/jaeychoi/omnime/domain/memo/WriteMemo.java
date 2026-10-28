@@ -27,6 +27,20 @@ public class WriteMemo {
     private final Clock clock;
 
     /**
+     * 쓰기 전에 같은 규칙(글·길이·개수)만 본다 — AI가 [메모에 넣기] 카드를 내밀기 전에 묻는다. 쓸 때 개수를 저장과 한 번에 다시 센다.
+     *
+     * @throws BlankMemoTextException 글이 비어 있다
+     * @throws PlanLimitExceededException 글이 길거나({@code MEMO_LENGTH_LIMIT}) 자리가 없다({@code MEMO_COUNT_LIMIT})
+     */
+    public void check(UUID userId, String text) {
+        memoText.accepted(userId, text);
+        int limit = maxMemos.of(userId);
+        if (memos.countByUserId(userId) >= limit) {
+            throw new PlanLimitExceededException(PlanLimit.MEMO_COUNT_LIMIT, "메모는 %d개까지 남길 수 있어요.".formatted(limit));
+        }
+    }
+
+    /**
      * @throws BlankMemoTextException 글이 비어 있다(400)
      * @throws PlanLimitExceededException 글이 길거나({@code MEMO_LENGTH_LIMIT}) 자리가 없다({@code MEMO_COUNT_LIMIT}), 402
      */

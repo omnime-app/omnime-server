@@ -1,0 +1,238 @@
+package com.jaeychoi.omnime.domain.assistant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
+import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
+import com.jaeychoi.omnime.domain.assistant.ref.RefAlias;
+import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolCallOutcome;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolResult;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+
+class ToolGateTest {
+    private final NotesWorld world = new NotesWorld();
+    private final AgentDefinition agent = NotesWorld.agent("list_notes", "get_note", "propose_note");
+
+    @Test
+    void dropsWhatTheCallerCannotSeeEvenWhenTheToolReturnsIt() {
+        ToolResult result = world.gate().call(agent, world.contextOf(world.alice), world.call("list_notes", "{}"));
+
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(result.content()).contains("Alice dentist", "Alice running").doesNotContain(NotesWorld.CANARY);
+        assertThat(world.log).singleElement().satisfies(entry -> {
+            assertThat(entry.returned()).isEqualTo(2);
+            assertThat(entry.dropped()).isEqualTo(1);
+        });
+    }
+
+    /**
+     * 사람은 카드와 일정을 가르지 않는다 — 넣은 카드(x1)를 일정 칸에 대면 그 카드가 만든 것으로 읽는다. 이 대화에 내준 참조이고 둘 다 보일
+     * 때만이다(2026-10-28 실기기: 넣은 카드를 두고 "지워줘").
+     */
+    @Test
+    void aRefOfAnotherKindIsReadThroughARegisteredAliasOnlyWhenBothAreVisible() {
+        EntityKind draft = new EntityKind("draft", "x");
+        UUID mine = world.add(world.alice, "Alice dentist").id();
+        UUID aliceDraft = UUID.randomUUID();
+        UUID pointsAtBob = UUID.randomUUID();
+        UUID hiddenDraft = UUID.randomUUID();
+        Map<UUID, UUID> madeBy = Map.of(aliceDraft, mine, pointsAtBob, world.bobsNoteId(), hiddenDraft, mine);
+        EntityVisibility visibility = EntityVisibility.byKind(
+                Map.of(NotesWorld.NOTE, world.visibility(), draft, (principal, kind, id) -> !id.equals(hiddenDraft)));
+        ToolGate gate = new ToolGate(
+                world.tools(),
+                world.refs,
+                visibility,
+                world.log::add,
+                world.json,
+                5,
+                List.of(new RefAlias(draft, NotesWorld.NOTE, (principal, id) -> Optional.ofNullable(madeBy.get(id)))));
+        String own = world.refs.register(world.conversation, world.alice, draft, aliceDraft);
+        String bobs = world.refs.register(world.conversation, world.alice, draft, pointsAtBob);
+        String hidden = world.refs.register(world.conversation, world.alice, draft, hiddenDraft);
+
+        ToolResult read =
+                gate.call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"" + own + "\"}"));
+        ToolResult bobsNote =
+                gate.call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"" + bobs + "\"}"));
+        ToolResult unseen =
+                gate.call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"" + hidden + "\"}"));
+
+        assertThat(read.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(read.content()).contains("Alice dentist");
+        assertThat(bobsNote.content()).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+        assertThat(unseen.content()).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+    }
+
+    @Test
+    void neverSendsRawIdsToTheModel() {
+        ToolResult result = world.gate().call(agent, world.contextOf(world.alice), world.call("list_notes", "{}"));
+
+        assertThat(result.content()).contains("\"ref\":\"n1\"").doesNotContainPattern("[0-9a-f]{8}-[0-9a-f]{4}-");
+    }
+
+    @Test
+    void refusesAToolTheAgentWasNotGivenAsIfItDidNotExist() {
+        AgentDefinition readOnly = NotesWorld.agent("list_notes");
+
+        ToolResult result = world.gate()
+                .call(readOnly, world.contextOf(world.alice), world.call("propose_note", "{\"title\":\"x\"}"));
+
+        assertThat(result.content()).isEqualTo("{\"error\":\"UNKNOWN_TOOL\"}");
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.NOT_ALLOWED);
+        assertThat(world.proposed).isEmpty();
+    }
+
+    @Test
+    void refusesUnknownFieldsSoNoOneCanSlipAUserIn() {
+        ToolResult result = world.gate()
+                .call(
+                        agent,
+                        world.contextOf(world.alice),
+                        world.call("propose_note", "{\"title\":\"x\",\"user_id\":\"bob\"}"));
+
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
+        assertThat(world.proposed).isEmpty();
+    }
+
+    @Test
+    void refusesRawIdsInPlaceOfARef() {
+        String bobsId = world.bobsNoteId().toString();
+
+        ToolResult result = world.gate()
+                .call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"" + bobsId + "\"}"));
+
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
+        assertThat(result.content()).doesNotContain(NotesWorld.CANARY);
+    }
+
+    @Test
+    void aGuessedRefIsNotFound() {
+        ToolResult result =
+                world.gate().call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"n3\"}"));
+
+        assertThat(result.content()).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+    }
+
+    @Test
+    void aRefFromSomeoneElsesConversationIsNotFound() {
+        String bobsRef = world.refs.register(world.conversation, world.bob, NotesWorld.NOTE, world.bobsNoteId());
+
+        ToolResult result = world.gate()
+                .call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"" + bobsRef + "\"}"));
+
+        assertThat(result.content()).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+    }
+
+    @Test
+    void aRefStopsWorkingOnceTheThingIsNoLongerVisible() {
+        world.gate().call(agent, world.contextOf(world.alice), world.call("list_notes", "{}"));
+        world.removeAll(world.alice);
+
+        ToolResult result =
+                world.gate().call(agent, world.contextOf(world.alice), world.call("get_note", "{\"note\":\"n1\"}"));
+
+        assertThat(result.content()).isEqualTo("{\"error\":\"NOT_FOUND\"}");
+    }
+
+    @Test
+    void masksARawIdInAResultInsteadOfSendingIt() {
+        AgentTool leaky = NotesWorld.tool(
+                new ToolSpec("leaky", "leaks", List.of(), "…"),
+                (input, context) -> ToolOutput.note("owner", "회의 " + world.bob + " 메모"));
+        ToolGate gate = world.gateWith(leaky);
+
+        ToolResult result =
+                gate.call(NotesWorld.agent("leaky"), world.contextOf(world.alice), world.call("leaky", "{}"));
+
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(result.content()).doesNotContain(world.bob.toString()).contains("회의 (id) 메모");
+    }
+
+    @Test
+    void aTitleThatLooksLikeAnIdDoesNotStopTheTurn() {
+        world.add(world.alice, "회의 123e4567-e89b-12d3-a456-426614174000");
+
+        ToolResult result = world.gate().call(agent, world.contextOf(world.alice), world.call("list_notes", "{}"));
+
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(result.content()).contains("회의 (id)").doesNotContain("123e4567");
+    }
+
+    @Test
+    void cutsLongResultsAndSaysSo() {
+        for (int i = 0; i < 200; i++) {
+            world.add(world.alice, "note number " + i);
+        }
+
+        ToolResult result = world.gate().call(agent, world.contextOf(world.alice), world.call("list_notes", "{}"));
+
+        assertThat(result.content().length()).isLessThanOrEqualTo(agent.limits().toolResultChars());
+        assertThat(result.content()).contains("\"truncated\":true");
+    }
+
+    @Test
+    void failsFastWhenAnAgentListsAToolThatIsNotRegistered() {
+        assertThatThrownBy(() -> world.gate().specsFor(NotesWorld.agent("list_notes", "missing")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void describesInputsAsAClosedJsonSchema() {
+        ToolSpec spec =
+                new ToolSpec("get_note", "one note", List.of(ToolParam.ref("note", NotesWorld.NOTE, "which")), "…");
+
+        assertThat(spec.inputSchema(world.json).toString())
+                .contains("\"additionalProperties\":false", "\"required\":[\"note\"]", "n1");
+    }
+
+    @Test
+    void stopsMakingCardsOnceOneAnswerHasMadeTheLimitButKeepsReading() {
+        AgentTool proposing = new AgentTool() {
+            @Override
+            public ToolSpec spec() {
+                return new ToolSpec("propose_card", "make a card", List.of(), "카드 만드는 중");
+            }
+
+            @Override
+            public ToolOutput execute(
+                    com.jaeychoi.omnime.domain.assistant.tool.ToolInput input,
+                    com.jaeychoi.omnime.domain.assistant.tool.ToolContext context) {
+                context.trail().produced(NotesWorld.NOTE, java.util.UUID.randomUUID());
+                return ToolOutput.note("proposed", 1);
+            }
+
+            @Override
+            public boolean proposes() {
+                return true;
+            }
+        };
+        java.util.List<AgentTool> tools = new java.util.ArrayList<>(world.tools());
+        tools.add(proposing);
+        ToolGate gate = new ToolGate(tools, world.refs, (principal, kind, id) -> true, entry -> {}, world.json, 2);
+        AgentDefinition carding = NotesWorld.agent("list_notes", "propose_card");
+        var context = world.contextOf(world.alice);
+
+        gate.call(carding, context, world.call("propose_card", "{}"));
+        gate.call(carding, context, world.call("propose_card", "{}"));
+        ToolResult third = gate.call(carding, context, world.call("propose_card", "{}"));
+        ToolResult reading = gate.call(carding, context, world.call("list_notes", "{}"));
+
+        assertThat(third.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(third.content()).contains(ToolGate.PROPOSAL_LIMIT_REACHED);
+        assertThat(context.trail().all()).hasSize(2);
+        assertThat(reading.content()).contains("Alice dentist");
+    }
+}

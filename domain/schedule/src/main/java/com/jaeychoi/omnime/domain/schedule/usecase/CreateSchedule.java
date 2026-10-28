@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.usecase;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -51,12 +52,17 @@ public class CreateSchedule {
      * 남는다. 409로 막는 것으로는 부족하다 — 클라이언트가 이미 만들어진 일정의 id를 알 길이 없어
      * 다음 대조에서도 같은 자리에 걸린다.
      *
+     * <p>동기화가 지운 사본({@code SYNC}, 동기화를 껐다 켜기)도 같은 일정이다 — 되살려 돌려준다. 사람이 지운 일정은 짝이 풀려 있어
+     * 새로 만든다(진짜 삭제였을 때와 같다).
+     *
      * <p>기존 일정의 내용을 요청대로 덮지는 않는다. 재시도인지 사용자가 그 사이 고친 것인지 여기서는
      * 가를 수 없고, 고친 쪽을 지우는 것이 더 나쁘다. 내용은 뒤이은 수정 요청이 맞춘다.
      */
     public Schedule create(UUID userId, NewSchedule input) {
         requireOwnedCategory(userId, input);
         if (input.externalCalendar().isPresent()) {
+            // 동기화를 끄며 지운 사본이면 그 행이 같은 id로 돌아와 아래에서 그대로 찾힌다.
+            schedules.reviveSyncDeleted(userId, List.of(input.externalCalendar()));
             Optional<Schedule> paired = schedules.findByExternalCalendar(userId, input.externalCalendar());
             if (paired.isPresent()) {
                 return paired.get();

@@ -72,7 +72,7 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
             LEFT JOIN LATERAL (
                 SELECT count(*) AS schedule_count
                 FROM schedules s
-                WHERE s.user_id = u.id
+                WHERE s.user_id = u.id AND s.deleted_at IS NULL
             ) activity ON TRUE
             LEFT JOIN LATERAL (
                 SELECT max(e.received_at) AS last_active_at
@@ -230,7 +230,7 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
     private AdminUserCounts countsOf(UUID userId) {
         return jdbc.queryForObject(
                 """
-                SELECT (SELECT count(*) FROM schedules WHERE user_id = ?) AS schedules,
+                SELECT (SELECT count(*) FROM schedules WHERE user_id = ? AND deleted_at IS NULL) AS schedules,
                        (SELECT count(*) FROM interpretations WHERE user_id = ? AND status = 'PENDING')
                            AS pending_proposals,
                        (SELECT count(*) FROM interpretation_jobs

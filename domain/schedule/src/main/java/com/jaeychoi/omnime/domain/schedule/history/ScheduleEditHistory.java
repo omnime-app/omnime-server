@@ -4,7 +4,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 일정의 수정 기록을 두는 곳. 기록은 일정이 있는 동안 남고 일정과 함께 지워진다(저장소의 외래 키가 한다).
+ * 일정의 수정 기록을 두는 곳. 기록은 일정을 지워도 남아(지움 표시) 되살리면 돌아오고, 탈퇴 정리로 일정과 함께 지워진다(저장소의
+ * 외래 키가 한다).
  */
 public interface ScheduleEditHistory {
 

@@ -246,7 +246,7 @@ class ProposalScheduleMutatorOccurrenceTest {
                         null);
         return proposal(ProposalType.CANCEL, draft(null, null, null, null, null))
                 .withTargetSearch(new com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch(
-                        reference, null, null, List.of(), false, null, java.util.Map.of()));
+                        reference, java.util.Map.of()));
     }
 
     private ScheduleOccurrences occurrences(Schedule schedule) {

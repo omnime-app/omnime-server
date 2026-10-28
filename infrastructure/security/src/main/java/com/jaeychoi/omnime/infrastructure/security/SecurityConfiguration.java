@@ -71,6 +71,10 @@ public class SecurityConfiguration {
                         // 신원은 제공자별 서명 검증으로만 선다.
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/v1/integrations/*/events")
                         .permitAll()
+                        // 운영 채널의 버튼·창. 채널은 우리 토큰을 갖고 오지 않는다 — 본문이 Ed25519로 서명돼 있고, 서명이 서지 않으면
+                        // 아무것도 하지 않는다. 누른 사람은 운영자 짝으로만 믿는다.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/v1/ops/interactions")
+                        .permitAll()
                         // Apple 서버 알림. Apple은 우리 토큰을 갖고 오지 않는다 — 대신 본문 전체가 Apple 인증서로
                         // 서명돼 있고, 서명을 검증하지 못하면 아무것도 반영하지 않는다.
                         .requestMatchers(

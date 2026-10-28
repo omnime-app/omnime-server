@@ -49,4 +49,23 @@ class SubmitInquiryTest {
 
         assertThat(first.id()).isNotEqualTo(second.id());
     }
+
+    /** 저장된 문의를 운영 쪽에 넘긴다 — 저장보다 먼저 넘기면 운영 건이 없는 문의를 가리킨다. */
+    @Test
+    void handsTheSavedInquiryToTheSupportIntake() {
+        List<Inquiry> handed = new ArrayList<>();
+        SubmitInquiry withIntake = new SubmitInquiry(
+                inquiry -> {
+                    saved.add(inquiry);
+                    return inquiry;
+                },
+                inquiry -> {
+                    assertThat(saved).contains(inquiry);
+                    handed.add(inquiry);
+                });
+
+        Inquiry inquiry = withIntake.submit(UUID.randomUUID(), InquiryCategory.BUG, "제목", "내용", null);
+
+        assertThat(handed).containsExactly(inquiry);
+    }
 }

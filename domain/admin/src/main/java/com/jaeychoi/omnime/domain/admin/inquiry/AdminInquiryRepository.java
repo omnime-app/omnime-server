@@ -34,5 +34,13 @@ public interface AdminInquiryRepository {
      * 때문이다. 그 창을 애플리케이션이 막을 방법이 없고, 놓치면 <b>먼저 나간 답이 조용히 덮인다</b> —
      * 사용자는 이미 그 답을 받았는데 콘솔에는 다른 답이 남는다.
      */
-    boolean answerIfUnanswered(UUID inquiryId, String answer, UUID answeredBy, Instant answeredAt);
+    default boolean answerIfUnanswered(UUID inquiryId, String answer, UUID answeredBy, Instant answeredAt) {
+        return answerIfUnanswered(inquiryId, answer, answeredBy, answeredAt, InquiryAnswerOrigin.CONSOLE);
+    }
+
+    /**
+     * @param answeredBy 답한 관리자. 자동 답({@link InquiryAnswerOrigin#AUTO})이면 비어 있다
+     */
+    boolean answerIfUnanswered(
+            UUID inquiryId, String answer, UUID answeredBy, Instant answeredAt, InquiryAnswerOrigin origin);
 }

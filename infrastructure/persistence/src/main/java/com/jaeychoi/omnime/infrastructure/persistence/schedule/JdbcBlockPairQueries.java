@@ -26,12 +26,14 @@ final class JdbcBlockPairQueries implements BlockPairQueries {
                 SELECT s.id FROM schedules s
                   JOIN schedule_members m ON m.schedule_id = s.id AND m.user_id = :member
                  WHERE s.user_id = :owner AND s.team_hidden_at IS NULL AND s.status <> 'CANCELLED'
+                   AND s.deleted_at IS NULL
                  ORDER BY s.start_at, s.id
                 """,
                 new MapSqlParameterSource("owner", owner).addValue("member", member),
                 UUID.class);
     }
 
+    /** 지운 일정의 요청도 닫는다 — 되살려도 차단한 사이의 기다리는 요청이 돌아오지 않게. */
     @Override
     public int closePendingRequestsBetween(UUID a, UUID b, Instant at) {
         return jdbc.update(

@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -102,6 +103,7 @@ class ModerationAdminE2ETest extends WithdrawE2ESupport {
         JsonNode original = json.readTree(adminGet("/admin/v1/reports/" + reportId + "/original", operator)
                 .getBody());
         assertThat(original.at("/fields/nickname").asText()).startsWith("e2e-");
+        assertThat(original.get("targetDeleted").asBoolean()).isFalse();
 
         ResponseEntity<String> resolved =
                 adminPost("/admin/v1/reports/" + reportId + "/resolve", operator, "{\"action\": \"SUSPEND_USER\"}");
@@ -117,9 +119,11 @@ class ModerationAdminE2ETest extends WithdrawE2ESupport {
                         .isNull())
                 .isTrue();
         awaitUntil(Duration.ofSeconds(5), () -> !pushes.deliveriesTo(reporter).isEmpty());
-        assertThat(pushes.deliveriesTo(reporter)).singleElement().satisfies(delivery -> assertThat(
-                        delivery.notification().body())
-                .isEqualTo("신고를 처리했어요."));
+        assertThat(pushes.deliveriesTo(reporter)).singleElement().satisfies(delivery -> {
+            assertThat(delivery.notification().body()).isEqualTo("신고를 처리했어요.");
+            assertThat(delivery.notification().data())
+                    .isEqualTo(Map.of("type", "report_resolved", "reportId", reportId));
+        });
 
         ResponseEntity<String> again =
                 adminPost("/admin/v1/reports/" + reportId + "/resolve", operator, "{\"action\": \"NONE\"}");
@@ -141,6 +145,49 @@ class ModerationAdminE2ETest extends WithdrawE2ESupport {
                 adminGet("/admin/v1/audit-logs?targetId=" + bully, owner).getBody());
         assertThat(audit.get("content").findValuesAsText("action")).contains("SUSPEND_USER", "UNSUSPEND_USER");
         assertThat(adminGet("/admin/v1/audit-logs", operator).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    /** 신고된 모임 일정을 주인이 지워도 운영자의 원문 보기에는 증거로 남고, 지웠다고 알린다. 앱에서는 사라진다. */
+    @Test
+    void aReportedScheduleDeletedByItsOwnerStaysVisibleAsEvidence() throws Exception {
+        UUID leader = user();
+        UUID member = user();
+        JsonNode created = createTeam(leader, "증거 모임");
+        String team = created.at("/team/id").asText();
+        join(member, created);
+        String schedule = json.readTree(post(
+                                "/v1/teams/" + team + "/schedules",
+                                bearer(accessTokenFor(leader)),
+                                "{\"title\": \"지울 연습\", \"startAt\": \"" + LATER + "\", \"endAt\": \""
+                                        + LATER.plusHours(1) + "\", \"timezone\": \"Asia/Seoul\","
+                                        + " \"categoryType\": \"PLAIN\"}")
+                        .getBody())
+                .get("id")
+                .asText();
+        String reportId = json.readTree(post(
+                                "/v1/reports",
+                                bearer(accessTokenFor(member)),
+                                "{\"targetType\": \"TEAM_SCHEDULE\", \"targetId\": \"" + schedule
+                                        + "\", \"reason\": \"SPAM\"}")
+                        .getBody())
+                .get("reportId")
+                .asText();
+
+        assertThat(http.exchange(
+                                "/v1/schedules/" + schedule,
+                                HttpMethod.DELETE,
+                                new HttpEntity<>(bearer(accessTokenFor(leader))),
+                                String.class)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+
+        JsonNode original = json.readTree(adminGet("/admin/v1/reports/" + reportId + "/original", operator)
+                .getBody());
+        assertThat(original.at("/fields/title").asText()).isEqualTo("지울 연습");
+        assertThat(original.get("targetDeleted").asBoolean()).isTrue();
+        assertThat(get("/v1/schedules/" + schedule, bearer(accessTokenFor(member)))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test

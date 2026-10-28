@@ -25,6 +25,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
@@ -88,8 +90,6 @@ class JdbcScheduleMembersTest {
                 scheduleJpaRepository,
                 reminderJpaRepository,
                 transactions,
-                Runnable::run,
-                (user, id) -> {},
                 SchedulePersistenceConfiguration.seriesFollowers(
                         new JpaScheduleOccurrenceOverrides(
                                 overrideJpaRepository, scheduleJpaRepository, reminderJpaRepository, transactions),
@@ -199,15 +199,17 @@ class JdbcScheduleMembersTest {
                 .isZero();
     }
 
-    /** 소유자가 일정을 지우면 함께하는 사람도 사라진다. */
+    /** 소유자가 일정을 지우면 함께하는 사람에게서도 사라진다. 멤버 줄은 남아 되살리면 그대로 함께한다. */
     @Test
-    void forgetsTheMembersWhenTheScheduleIsDeleted() {
+    void closesTheScheduleToItsMembersWhenDeletedButKeepsTheirRows() {
         Schedule meeting = meeting();
         join(meeting.id(), viewer, "VIEWER");
 
-        schedules.deleteById(meeting.id());
+        schedules.deleteById(meeting.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
 
-        assertThat(members.find(meeting.id(), viewer)).isEmpty();
+        assertThat(members.accessOf(meeting.id(), viewer)).isEmpty();
+        assertThat(members.accessOf(meeting.id(), owner)).isEmpty();
+        assertThat(members.find(meeting.id(), viewer)).isPresent();
     }
 
     /** 받은 사람에게는 소유자 종류의 성격만 간다. 종류가 없는 일정은 결과에 없다. */
