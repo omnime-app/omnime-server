@@ -40,6 +40,7 @@ public record Schedule(
         String color,
         UUID categoryId,
         ScheduleSource source,
+        boolean readOnly,
         UUID interpretationId,
         ScheduleOrigin origin,
         ExternalCalendarLink externalCalendar,
@@ -146,17 +147,20 @@ public record Schedule(
 
     /**
      * 사용자 경로(앱)로 만든 일정. <b>짝을 싣고 만들어지면 외부 캘린더에서 가져온 사본으로 적는다</b>
-     * ({@link ExternalCalendarLink#imported()}). 캘린더 동기화는 외부 원본을 가져올 때만 만들기 요청에 짝을 싣고,
-     * 우리 일정을 내보낸 짝은 나중에 수정으로 붙인다 — 그래서 "만들 때 짝이 있었다"가 곧 "가져왔다"다.
+     * ({@link ExternalCalendarLink#imported()}) — 출처도 {@link ScheduleSource#CALENDAR}다. 캘린더 동기화는 외부 원본을 가져올
+     * 때만 만들기 요청에 짝을 싣고, 우리 일정을 내보낸 짝은 나중에 수정으로 붙인다 — 그래서 "만들 때 짝이 있었다"가 곧
+     * "가져왔다"다. 아이폰 캘린더는 양쪽으로 맞추므로 가져온 일정도 고칠 수 있다(읽기 전용이 아니다).
      */
     public static Schedule create(UUID userId, NewSchedule input) {
+        ExternalCalendarLink pair = input.externalCalendar().withImported(true);
         return create(
                 userId,
                 input,
-                ScheduleSource.MANUAL,
+                pair.isPresent() ? ScheduleSource.CALENDAR : ScheduleSource.MANUAL,
+                false,
                 null,
                 ScheduleOrigin.none(),
-                input.externalCalendar().withImported(true));
+                pair);
     }
 
     /**
@@ -167,13 +171,14 @@ public record Schedule(
      */
     public static Schedule createFromInterpretation(
             UUID userId, NewSchedule input, UUID interpretationId, ScheduleOrigin origin) {
-        return create(userId, input, ScheduleSource.AI, interpretationId, origin, input.externalCalendar());
+        return create(userId, input, ScheduleSource.AI, false, interpretationId, origin, input.externalCalendar());
     }
 
     /**
-     * 외부 캘린더에서 가져온 일정. 출처는 {@link ScheduleSource#IMPORTED}이고 {@code origin}이 어느
-     * 캘린더의 어느 이벤트인지를 든다 — 메신저에서 온 일정이 어느 대화의 어느 메시지인지를 드는 것과
-     * 같은 자리다. 서버만 채우는 값이라는 점도 같다.
+     * 서버가 바깥 캘린더(네이버 예약 등)에서 한 방향으로 가져온 일정. 출처는 {@link ScheduleSource#CALENDAR}이고 <b>읽기 전용</b>이다
+     * — 원본이 바뀌면 따라 바뀌고 원본이 사라지면 함께 사라진다. {@code origin}이 어느 캘린더의 어느 이벤트인지를 든다(제공자 키·캘린더
+     * 주소·캘린더 이름·이벤트 id). 저장소는 이것을 일정의 출처 칸이 아니라 캘린더 이음({@code calendar_event_links})에 적고 거기서
+     * 다시 읽는다 — 출처 칸(source_*)은 메신저 전용이다.
      *
      * <p>{@code externalCalendar}는 비워 둔다. 그 칸은 이 일정을 <b>기기 캘린더로 내보낸</b> 짝이 쓴다.
      * 가져온 원본을 거기 적으면 애플 캘린더 동기화가 이 일정을 내보내고도 짝을 적을 자리가 없다.
@@ -191,21 +196,20 @@ public record Schedule(
                         content.location(),
                         null,
                         List.of()),
-                ScheduleSource.IMPORTED,
+                ScheduleSource.CALENDAR,
+                true,
                 null,
                 origin,
                 ExternalCalendarLink.none());
     }
 
     /**
-     * 사용자 경로로 고칠 수 없는 일정인가. 원본을 외부 캘린더가 가진 일정이 그렇다.
-     *
-     * <p>CALENDAR-TABLES-LEGACY: 지금은 출처(IMPORTED)로 가른다 — schedules.read_only와 같은 값이다. B에서 출처 값을
-     * CALENDAR로 정리할 때 이 판단을 read_only 칸으로 옮긴다(calendar-tables-redesign-2026-10-26). 거르는 곳은 이 메서드나
-     * read_only 칸만 본다.
+     * 사용자 경로로 고칠 수 없는 일정인가. 한 방향으로만 가져오는 연결(네이버 예약)에서 온 일정이 그렇다 — 가져올 때 정해져
+     * {@code schedules.read_only}에 적히고 바뀌지 않는다. 거르는 곳(AI 대상 찾기 등)은 이 값이나 그 칸만 본다. 출처가
+     * {@link ScheduleSource#CALENDAR}여도 아이폰에서 가져온 일정은 고칠 수 있다.
      */
     public boolean isReadOnly() {
-        return source == ScheduleSource.IMPORTED;
+        return readOnly;
     }
 
     /**
@@ -228,6 +232,7 @@ public record Schedule(
                 color,
                 categoryId,
                 source,
+                readOnly,
                 interpretationId,
                 origin,
                 externalCalendar,
@@ -244,6 +249,7 @@ public record Schedule(
             UUID userId,
             NewSchedule input,
             ScheduleSource source,
+            boolean readOnly,
             UUID interpretationId,
             ScheduleOrigin origin,
             ExternalCalendarLink externalCalendar) {
@@ -263,6 +269,7 @@ public record Schedule(
                 input.color(),
                 input.categoryId(),
                 source,
+                readOnly,
                 interpretationId,
                 origin == null ? ScheduleOrigin.none() : origin,
                 externalCalendar,
@@ -322,6 +329,7 @@ public record Schedule(
                 newColor,
                 newCategoryId,
                 source,
+                readOnly,
                 interpretationId,
                 origin,
                 newExternalCalendar,
@@ -374,6 +382,7 @@ public record Schedule(
                 color,
                 categoryId,
                 source,
+                readOnly,
                 interpretationId,
                 origin,
                 externalCalendar,

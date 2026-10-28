@@ -67,9 +67,6 @@ final class JdbcWithdrawnUserAnonymizer implements WithdrawnUserAnonymizer {
                     """,
                     userId);
             jdbc.update("UPDATE calendar_connections SET mark_secret = NULL WHERE user_id = ?", userId);
-            // CALENDAR-TABLES-LEGACY: 옛 표에 새 표와 짝 없이 남은 행도 비운다 — B에서 옛 표와 함께 지운다.
-            jdbc.update("DELETE FROM calendar_sync_links WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM calendar_sync_identities WHERE user_id = ?", userId);
             jdbc.update(
                     "DELETE FROM integration_message_subscriptions WHERE connection_id IN (" + CONNECTIONS_OF_USER
                             + ")",

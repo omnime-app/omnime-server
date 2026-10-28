@@ -2,7 +2,6 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -122,32 +121,6 @@ final class ScheduleDeletionSql {
                         .addValue("provider", provider)
                         .addValue("eventIds", eventIds),
                 UUID.class);
-    }
-
-    /**
-     * 동기화가 지운, 서버가 가져온 일정(네이버 예약 등) 중 그 원본 이벤트의 것을 되살린다 — 가장 늦게 지운 하나. 연결을 끊었다 다시
-     * 이으면 같은 예약이 같은 id로 돌아온다. 출처 칸(source_*)이 원본을 가리킨다.
-     */
-    Optional<UUID> reviveImported(UUID ownerId, String platform, String externalId) {
-        return jdbc
-                .queryForList(
-                        """
-                        UPDATE schedules
-                           SET deleted_at = NULL, deleted_by = NULL, deleted_via = NULL,
-                               version = version + 1, updated_at = NOW()
-                         WHERE id = (SELECT id FROM schedules
-                                      WHERE user_id = :ownerId AND source = 'IMPORTED' AND source_platform = :platform
-                                        AND source_external_message_id = :externalId
-                                        AND deleted_at IS NOT NULL AND deleted_via = 'SYNC' AND deleted_team_id IS NULL
-                                      ORDER BY deleted_at DESC, id DESC LIMIT 1)
-                        RETURNING id
-                        """,
-                        new MapSqlParameterSource("ownerId", ownerId)
-                                .addValue("platform", platform)
-                                .addValue("externalId", externalId),
-                        UUID.class)
-                .stream()
-                .findFirst();
     }
 
     /**

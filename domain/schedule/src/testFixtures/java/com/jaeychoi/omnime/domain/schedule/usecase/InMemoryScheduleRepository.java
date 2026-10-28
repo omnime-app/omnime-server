@@ -356,16 +356,6 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
                 .toList();
     }
 
-    @Override
-    public Optional<Schedule> reviveImported(UUID userId, String platform, String externalId) {
-        return reviveWhere(
-                        userId,
-                        schedule -> schedule.isReadOnly()
-                                && platform.equals(schedule.origin().platform())
-                                && externalId.equals(schedule.origin().externalMessageId()))
-                .findFirst();
-    }
-
     /** 동기화가 지운 그 사람의 일정 중 맞는 것을 되살린다. 짝은 지울 때 그대로 남는다(실제 어댑터와 같다). */
     private Stream<Schedule> reviveWhere(UUID userId, Predicate<Schedule> matches) {
         List<Deleted> found = deleted.values().stream()

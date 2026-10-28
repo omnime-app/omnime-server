@@ -190,6 +190,7 @@ class OccurrenceOverrideFixtureTest {
                 created.color(),
                 created.categoryId(),
                 created.source(),
+                created.readOnly(),
                 created.interpretationId(),
                 created.origin(),
                 created.externalCalendar(),

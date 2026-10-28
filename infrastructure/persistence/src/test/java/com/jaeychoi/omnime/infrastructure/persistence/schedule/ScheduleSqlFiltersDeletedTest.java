@@ -131,7 +131,7 @@ class ScheduleSqlFiltersDeletedTest {
             + "|schedule_member_periods|schedule_member_skips|schedule_share_links|team_schedule_requests"
             + "|team_schedule_dismissals|team_time_polls|team_time_poll_[a-z_]+|schedule_completions|schedule_steps"
             + "|schedule_step_checks|schedule_course_stops|schedule_occurrence_overrides|schedule_edit_history"
-            + "|interpretation_targets|interpretation_target_candidates|calendar_event_links|calendar_sync_links"
+            + "|interpretation_targets|interpretation_target_candidates|calendar_event_links"
             + "|schedule_match_embeddings|reports|ai_pending_actions"
             + "|ScheduleReminderEntity|ScheduleCompletionEntity|CourseStopEntity|ScheduleStepEntity"
             + "|ScheduleStepCheckEntity|ScheduleOccurrenceOverrideEntity|InterpretationTargetEntity"

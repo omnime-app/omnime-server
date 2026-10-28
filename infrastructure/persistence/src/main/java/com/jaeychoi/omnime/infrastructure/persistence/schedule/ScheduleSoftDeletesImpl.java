@@ -2,7 +2,6 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -43,11 +42,5 @@ class ScheduleSoftDeletesImpl implements ScheduleSoftDeletes {
     public List<UUID> reviveDevicePaired(UUID ownerId, String provider, Collection<String> eventIds) {
         entityManager.flush();
         return sql.reviveDevicePaired(ownerId, provider, eventIds);
-    }
-
-    @Override
-    public Optional<UUID> reviveImported(UUID ownerId, String platform, String externalId) {
-        entityManager.flush();
-        return sql.reviveImported(ownerId, platform, externalId);
     }
 }

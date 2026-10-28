@@ -194,6 +194,7 @@ class ScheduleSeriesSplitPersistenceTest {
                 null,
                 null,
                 stale.source(),
+                stale.readOnly(),
                 null,
                 stale.origin(),
                 stale.externalCalendar(),

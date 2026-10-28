@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 
 /**
@@ -42,6 +43,32 @@ class CreateScheduleExternalCalendarTest {
 
         assertEquals("apple", created.externalCalendar().provider());
         assertEquals("ext-1", created.externalCalendar().eventId());
+    }
+
+    /** 짝을 싣고 만들어진 일정은 바깥 캘린더에서 가져온 것이다. 아이폰 캘린더는 양쪽으로 맞추므로 고칠 수 있다. */
+    @Test
+    void anImportedScheduleIsFromTheCalendarButStaysEditable() {
+        UUID userId = UUID.randomUUID();
+
+        Schedule imported = createSchedule.create(userId, importedFrom("apple", "ext-1"));
+        Schedule handMade = createSchedule.create(userId, importedFrom(null, null));
+
+        assertEquals(ScheduleSource.CALENDAR, imported.source());
+        assertTrue(imported.externalCalendar().imported());
+        assertFalse(imported.isReadOnly());
+        assertEquals(ScheduleSource.MANUAL, handMade.source());
+    }
+
+    /** 짝을 풀어도 출처는 남는다 — 어디서 왔는지는 사라지지 않는다. */
+    @Test
+    void unpairingKeepsTheCalendarSource() {
+        UUID userId = UUID.randomUUID();
+        Schedule imported = createSchedule.create(userId, importedFrom("apple", "ext-1"));
+
+        Schedule unpaired = imported.applying(clearingPair());
+
+        assertEquals(ScheduleSource.CALENDAR, unpaired.source());
+        assertFalse(unpaired.externalCalendar().isPresent());
     }
 
     @Test
@@ -207,6 +234,12 @@ class CreateScheduleExternalCalendarTest {
 
     private static NewSchedule unpaired() {
         return new NewSchedule("회의", null, START_AT, START_AT.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+    }
+
+    private static ScheduleUpdate clearingPair() {
+        return new ScheduleUpdate(
+                null, null, null, null, null, null, null, null, null, false, null, null, null, null, null, null, false,
+                null, true);
     }
 
     private NewSchedule importedFrom(String provider, String eventId) {

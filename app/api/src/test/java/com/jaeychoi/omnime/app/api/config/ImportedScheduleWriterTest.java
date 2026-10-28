@@ -35,7 +35,7 @@ class ImportedScheduleWriterTest {
         UUID id = writer.create(USER, event("uid-1", "OO헤어", "Asia/Seoul"), ORIGIN);
 
         Schedule schedule = schedules.findByIdAndUserId(id, USER).orElseThrow();
-        assertThat(schedule.source()).isEqualTo(ScheduleSource.IMPORTED);
+        assertThat(schedule.source()).isEqualTo(ScheduleSource.CALENDAR);
         assertThat(schedule.origin().platform()).isEqualTo("naver_calendar");
         assertThat(schedule.origin().roomId()).isEqualTo("/c/booking/");
         assertThat(schedule.origin().channelName()).isEqualTo("네이버 예약");

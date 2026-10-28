@@ -23,8 +23,6 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>세대는 그 사람의 그 제공자 연결({@code calendar_connections}) 행에 있다. 연결 행이 없으면 끌 때 기기 연동으로 만든다 —
  * 짝이나 비밀값이 먼저 만들었으면 그 행을 쓴다. 한 번도 끈 적 없으면(세대 0) 없는 것으로 답한다.
- *
- * <p>CALENDAR-TABLES-LEGACY: 옛 calendar_sync_states는 트리거가 맞춘다(V20261026_0727). B에서 그 트리거와 함께 지운다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcCalendarSyncStateRepository implements CalendarSyncStateRepository {

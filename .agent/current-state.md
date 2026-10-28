@@ -27,8 +27,8 @@
   거른다(탈퇴 막기도 숨긴 모임은 보지 않는다 — 모임장도 탈퇴할 수 있다, 2026-10-11). 모임을 읽는 새 질의(특히 `teams`를 조인하는 정기 작업)는 같은 조건을 붙인다.
 - **공유·모임 일정의 수정 기록은 고치는 길마다 남긴다**(2026-10-09, `schedule_edit_history`). 앱·AI·성격 바꾸기의 고치는 길이 `RecordScheduleEdit`으로
   감싼다 — 함께 보는 일정의 내용(제목·시각·장소·메모·반복·성격·코스·하위 작업·회차)을 바꾸는 새 길을 더하면 같이 감싼다. 체크·알림은 남기지 않는다.
-- **캘린더 연동 표를 옮기는 중이다**(2026-10-26, A2). 저장 어댑터는 새 표 `calendar_connections`·`calendar_connection_calendars`·
-  `calendar_event_links`를 읽고 쓴다(일정의 아이폰 짝은 `ScheduleEntity`의 하위 조회 + `DevicePairSql`). 옛 표(`calendar_import_*`·
-  `calendar_sync_*`·`schedules.external_calendar_*`)는 양쪽 트리거(`legacy_*` 옛→새, `mirror_*` 새→옛)가 같은 트랜잭션에서 맞춘다 —
-  옛 표에 직접 쓰는 새 코드를 더하지 않는다. 옛 것을 쓰는 곳에는 `CALENDAR-TABLES-LEGACY` 표시가 있다. 대조는
-  `calendar-tables/parity.sql`(0행이어야 함), 맞추지 못한 쓰기는 `calendar_migration_drift`에 남는다.
+- **캘린더 연동은 새 표 셋이다**(2026-10-29, 배포 B로 옮기기 끝). `calendar_connections`(사람 × 연동, reader DEVICE/SERVER)·
+  `calendar_connection_calendars`·`calendar_event_links`(우리 일정 ↔ 바깥 일정, origin IMPORTED/EXPORTED, state LINKED/SKIPPED).
+  바깥 캘린더에서 온 일정은 출처 `CALENDAR`이고, 고칠 수 없는지는 `schedules.read_only`(네이버처럼 한 방향 연결만 참)가 말한다 —
+  거르는 새 질의는 출처가 아니라 `read_only`를 본다. 서버가 가져온 일정의 원본은 이음에 있고 출처 칸(source_*)은 메신저 전용이다.
+  앱 1.12.0이 `source=IMPORTED`를 읽어 응답만 그렇게 싣는다(`ScheduleController.ScheduleResponse.wireSource`).

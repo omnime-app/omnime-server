@@ -170,12 +170,9 @@ class CalendarImportAccountPersistenceTest {
                 .isEmpty();
     }
 
-    /**
-     * 다시 연결해 캘린더가 바뀌면 캘린더 행이 하나로 갈린다. 옛 표(calendar_import_accounts)에도 같은 계정·같은 봉투·바뀐
-     * 캘린더가 비친다 — 1.11.x 서버로 되돌려도 같은 계정을 읽는다.
-     */
+    /** 다시 연결해 캘린더가 바뀌면 캘린더 행이 하나로 갈린다. */
     @Test
-    void reconnectingReplacesTheCalendarAndMirrorsIntoTheOldTable() {
+    void reconnectingReplacesTheCalendar() {
         CalendarAccount saved = accounts.save(account(insertUser()));
 
         CalendarAccount reconnected = accounts.save(saved.reconnectedWith(
@@ -185,14 +182,7 @@ class CalendarImportAccountPersistenceTest {
         assertThat(reconnected.password()).isEqualTo("new-password");
         assertThat(count("SELECT count(*) FROM calendar_connection_calendars WHERE connection_id = :id", saved.id()))
                 .isEqualTo(1);
-        assertThat(count(
-                        """
-                        SELECT count(*) FROM calendar_import_accounts a JOIN calendar_connections c ON c.id = a.id
-                         WHERE a.id = :id AND a.calendar_url = '/c2/' AND a.calendar_name = '예약 2'
-                           AND a.password_enc = c.credential_enc AND a.other_calendar_event_count = 3
-                        """,
-                        saved.id()))
-                .isEqualTo(1);
+        assertThat(reconnected.calendarName()).isEqualTo("예약 2");
     }
 
     /**

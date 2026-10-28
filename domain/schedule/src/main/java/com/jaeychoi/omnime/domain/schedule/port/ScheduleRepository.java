@@ -100,24 +100,19 @@ public interface ScheduleRepository {
     List<Schedule> reviveSyncDeleted(UUID userId, Collection<ExternalCalendarLink> links);
 
     /**
-     * 동기화가 지운, 그 외부 캘린더 이벤트에서 가져온 일정을 되살린다({@link #findImported}의 짝). 가져오기 연결을 끊었다 다시 이으면
-     * 같은 예약이 같은 id로 돌아온다. 없으면 빈 값이다.
-     */
-    Optional<Schedule> reviveImported(UUID userId, String platform, String externalId);
-
-    /**
-     * 그 외부 캘린더 이벤트에서 가져온 일정. {@code platform}과 {@code externalId}는 가져올 때 {@link
-     * com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin}에 적은 제공자 키와 이벤트 id다.
+     * 그 외부 캘린더 이벤트에서 가져온 살아 있는 일정. {@code platform}과 {@code externalId}는 가져올 때 {@link
+     * com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin}에 적은 제공자 키와 이벤트 id다 — 저장소는 그것을 캘린더 이음에
+     * 적는다({@link #save}가 가져온 일정을 만들 때 같은 트랜잭션에서).
      *
-     * <p>가져오기의 짝은 동기화 쪽 대응표가 들고 있다. 이 조회는 그 대응표를 적기 전에 멈춘 동기화가
-     * 남긴 일정을 다시 찾는 데 쓴다 — 못 찾으면 다음 동기화가 같은 예약을 한 벌 더 만들고, 사용자는
-     * 읽기 전용이라 그것을 지울 수도 없다.
+     * <p>동기화 쪽 대응표를 적기 전에 멈춘 동기화가 남긴 일정을 다시 찾는 데 쓴다 — 못 찾으면 다음 동기화가 같은 예약을 한 벌 더
+     * 만들고, 사용자는 읽기 전용이라 그것을 지울 수도 없다.
      */
     Optional<Schedule> findImported(UUID userId, String platform, String externalId);
 
     /**
      * 그 제공자에서 가져온 이 사용자의 일정을 전부 지우고 지운 수를 돌려준다. 가져오기 연결을 끊을 때
-     * 쓴다 — 원본을 더는 따라가지 못하는 읽기 전용 일정은 틀린 채로 남아 사용자가 지울 수도 없다.
+     * 쓴다 — 원본을 더는 따라가지 못하는 읽기 전용 일정은 틀린 채로 남아 사용자가 지울 수도 없다. 이음이 이미 없는(연결을 먼저
+     * 지웠거나 이음을 적지 못한) 읽기 전용 가져온 일정도 함께 지운다 — 따라갈 원본이 없는 일정이다.
      *
      * <p>{@link #deleteById}처럼 지움 표시만 한다({@code SYNC}, 끊은 사람).
      */
@@ -231,7 +226,7 @@ public interface ScheduleRepository {
      * <p><b>반복 계열은 거리를 재지 않고 먼저 남긴다.</b> {@code startAt}이 첫 회차라 오래된 계열일수록
      * 멀어지는데, 계열이 살아 있다면 앵커 날짜에도 회차가 있다.
      *
-     * <p><b>읽기 전용 일정({@link com.jaeychoi.omnime.domain.schedule.model.ScheduleSource#IMPORTED})은
+     * <p><b>읽기 전용 일정({@link com.jaeychoi.omnime.domain.schedule.model.Schedule#isReadOnly()})은
      * 후보가 아니다.</b> 변경·취소 제안은 사용자가 수락하면 그 일정을 고치는데, 읽기 전용 일정은 고칠 수
      * 없다. 후보로 내밀면 "그 예약 미뤄 줘"가 네이버 예약을 가리키고, 수락하는 순간 실패한다.
      *

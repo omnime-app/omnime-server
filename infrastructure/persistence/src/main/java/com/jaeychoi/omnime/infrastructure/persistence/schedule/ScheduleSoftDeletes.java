@@ -2,7 +2,6 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
@@ -18,7 +17,4 @@ interface ScheduleSoftDeletes {
 
     /** {@link ScheduleDeletionSql#reviveDevicePaired}. */
     List<UUID> reviveDevicePaired(UUID ownerId, String provider, Collection<String> eventIds);
-
-    /** {@link ScheduleDeletionSql#reviveImported}. */
-    Optional<UUID> reviveImported(UUID ownerId, String platform, String externalId);
 }

@@ -27,8 +27,6 @@ import lombok.RequiredArgsConstructor;
  * <p>{@code connectionId}(OAuth 연결)와 {@code remoteUpdatedAt}은 담지 않는다 — 쓰는 제공자가 없어 늘 비어 있었다.
  *
  * <p>쓰기는 트랜잭션 하나 안에서 끝난다. 나뉘면 동기화가 올린 묶음의 절반만 반영된 상태가 남는다.
- *
- * <p>CALENDAR-TABLES-LEGACY: 옛 calendar_sync_links는 트리거가 맞춘다(V20261026_0727). B에서 그 트리거와 함께 지운다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcCalendarEventLinkRepository implements CalendarSyncLinkRepository {
@@ -108,44 +106,24 @@ final class JdbcCalendarEventLinkRepository implements CalendarSyncLinkRepositor
                 new MapSqlParameterSource().addValue("userId", userId).addValue("ids", ids)));
     }
 
-    /**
-     * 그 제공자의 이음을 버린다(끄기·연결 끊기).
-     *
-     * <p>CALENDAR-TABLES-LEGACY: 옛 calendar_sync_links에 새 표와 짝이 없는 행이 남아 있어도(옛 경로로 들어온 것) 함께
-     * 지운다 — 지금까지 이 호출이 그 표를 사람·제공자 단위로 비웠다. B에서 옛 표와 함께 지운다.
-     */
+    /** 그 제공자의 이음을 버린다(끄기·연결 끊기). */
     @Override
     public void deleteAllByUserIdAndProviderKey(UUID userId, String providerKey) {
-        MapSqlParameterSource owner =
-                new MapSqlParameterSource().addValue("userId", userId).addValue("providerKey", providerKey);
-        transactions.executeWithoutResult(status -> {
-            jdbc.update(
-                    "DELETE FROM calendar_event_links WHERE state = 'LINKED' AND connection_id IN (" + SERVER_CONNECTION
-                            + ")",
-                    owner);
-            jdbc.update(
-                    "DELETE FROM calendar_sync_links WHERE user_id = :userId AND provider_key = :providerKey", owner);
-        });
+        jdbc.update(
+                "DELETE FROM calendar_event_links WHERE state = 'LINKED' AND connection_id IN (" + SERVER_CONNECTION
+                        + ")",
+                new MapSqlParameterSource().addValue("userId", userId).addValue("providerKey", providerKey));
     }
 
-    /**
-     * 탈퇴 정리. 그 사람의 이음을 통째로 버린다.
-     *
-     * <p>CALENDAR-TABLES-LEGACY: 옛 calendar_sync_links에 남은 그 사람의 행도 함께 지운다 — 탈퇴는 살아 있는 장치를 하나도
-     * 남기지 않는다. B에서 옛 표와 함께 지운다.
-     */
+    /** 탈퇴 정리. 그 사람의 이음을 통째로 버린다. */
     @Override
     public void deleteAllByUserId(UUID userId) {
-        MapSqlParameterSource owner = new MapSqlParameterSource("userId", userId);
-        transactions.executeWithoutResult(status -> {
-            jdbc.update(
-                    """
-                    DELETE FROM calendar_event_links l USING calendar_connections c
-                     WHERE l.connection_id = c.id AND c.user_id = :userId AND c.reader = 'SERVER' AND l.state = 'LINKED'
-                    """,
-                    owner);
-            jdbc.update("DELETE FROM calendar_sync_links WHERE user_id = :userId", owner);
-        });
+        jdbc.update(
+                """
+                DELETE FROM calendar_event_links l USING calendar_connections c
+                 WHERE l.connection_id = c.id AND c.user_id = :userId AND c.reader = 'SERVER' AND l.state = 'LINKED'
+                """,
+                new MapSqlParameterSource("userId", userId));
     }
 
     private static CalendarSyncLink toLink(ResultSet rs) throws SQLException {

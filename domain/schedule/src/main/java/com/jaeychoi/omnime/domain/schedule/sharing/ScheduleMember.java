@@ -60,6 +60,7 @@ public record ScheduleMember(
                 schedule.color(),
                 null,
                 schedule.source(),
+                schedule.readOnly(),
                 schedule.interpretationId(),
                 schedule.origin(),
                 ExternalCalendarLink.none(),

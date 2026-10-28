@@ -160,13 +160,9 @@ class ScheduleSoftDeletePersistenceTest {
         assertThat(schedules.deleteAllImported(owner, "naver_calendar"))
                 .as("다시 지울 것이 없다")
                 .isZero();
-
-        assertThat(schedules.reviveImported(owner, "naver_calendar", "evt-1"))
-                .as("다시 이으면 같은 예약이 같은 id로 돌아온다")
-                .get()
-                .extracting(Schedule::id)
-                .isEqualTo(booking.id());
-        assertThat(schedules.reviveImported(owner, "naver_calendar", "evt-1")).isEmpty();
+        assertThat(schedules.findImported(owner, "naver_calendar", "evt-1"))
+                .as("지운 예약은 다시 찾지 않는다 — 다시 이으면 새 일정으로 온다")
+                .isEmpty();
     }
 
     /** 정기 작업(함께하는 챌린지 저녁 알림, 시작한 모임 일정의 기다리는 요청 닫기)은 지운 일정을 집지 않는다. */

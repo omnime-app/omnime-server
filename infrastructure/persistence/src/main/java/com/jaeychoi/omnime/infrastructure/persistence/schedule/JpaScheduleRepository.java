@@ -153,12 +153,19 @@ final class JpaScheduleRepository implements ScheduleRepository {
         target.rememberPair(schedule.externalCalendar());
     }
 
-    /** 새 행에는 지울 옛 이음이 없다. 짝이 있을 때만 쓴다(동기화의 묶음 만들기가 200개씩 부른다). */
+    /**
+     * 새 행에는 지울 옛 이음이 없다. 짝이 있을 때만 쓴다(동기화의 묶음 만들기가 200개씩 부른다). 서버가 가져온 일정이면 그 원본
+     * 이벤트와의 이음도 같은 트랜잭션에서 적는다({@link ScheduleImportLinks}).
+     */
     private void pairNewRow(ScheduleEntity target, Schedule schedule) {
         if (schedule.externalCalendar().isPresent()) {
             syncDevicePair(target, schedule);
         } else {
             target.rememberPair(schedule.externalCalendar());
+        }
+        if (schedule.source() == ScheduleSource.CALENDAR && schedule.origin().isPresent()) {
+            schedules.linkImported(target.id(), schedule.userId(), schedule.origin());
+            target.rememberImport(schedule.origin());
         }
     }
 
@@ -274,23 +281,20 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .toList();
     }
 
-    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 찾는다 — 이음이 없을 때의 안전망이라 A2에서는
-    // 그대로 둔다. B에서 출처 값을 정리할 때 함께 정한다(calendar-tables-redesign-2026-10-26)
     @Override
     public Optional<Schedule> findImported(UUID userId, String platform, String externalId) {
         return schedules
-                .findFirstByUserIdAndSourceAndSourcePlatformAndSourceExternalMessageId(
-                        userId, ScheduleSource.IMPORTED.name(), platform, externalId)
+                .findImportedScheduleId(userId, platform, externalId)
+                .flatMap(schedules::findById)
                 .map(this::toDomainWithReminders);
     }
 
-    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 지운다 — 이음이 없을 때의 안전망이라 A2에서는
-    // 그대로 둔다. B에서 출처 값을 정리할 때 함께 정한다(calendar-tables-redesign-2026-10-26)
     @Override
     public int deleteAllImported(UUID userId, String platform) {
-        List<UUID> ids = schedules.findIdsBySource(userId, ScheduleSource.IMPORTED.name(), platform);
-        return transactionTemplate.execute(
-                status -> schedules.softDelete(userId, ids, ScheduleDeletion.by(userId, ScheduleDeletedVia.SYNC)));
+        return transactionTemplate.execute(status -> schedules.softDelete(
+                userId,
+                schedules.findImportedScheduleIds(userId, platform),
+                ScheduleDeletion.by(userId, ScheduleDeletedVia.SYNC)));
     }
 
     @Override
@@ -307,13 +311,6 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .flatMap(entry -> schedules.reviveDevicePaired(userId, entry.getKey(), entry.getValue()).stream())
                 .toList());
         return revived.isEmpty() ? List.of() : findAllByIdInAndUserId(revived, userId);
-    }
-
-    @Override
-    public Optional<Schedule> reviveImported(UUID userId, String platform, String externalId) {
-        return transactionTemplate
-                .execute(status -> schedules.reviveImported(userId, platform, externalId))
-                .flatMap(id -> findByIdAndUserId(id, userId));
     }
 
     @Override

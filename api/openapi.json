@@ -4916,7 +4916,7 @@
         "tags" : [ "CalendarImport" ]
       },
       "put" : {
-        "description" : "아이디와 애플리케이션 비밀번호로 연결하고 곧바로 한 번 가져온다. 이미 연결돼 있으면 자격을 갈아 끼운다(재연결). 가져온 일정은 readOnly이고 source는 IMPORTED, sourcePlatform은 제공자 키, sourceChannelName은 캘린더 이름이다. 첫 가져오기가 네이버에 닿지 못해도 연결은 성공이다.",
+        "description" : "아이디와 애플리케이션 비밀번호로 연결하고 곧바로 한 번 가져온다. 이미 연결돼 있으면 자격을 갈아 끼운다(재연결). 가져온 일정은 readOnly이고 응답의 source는 IMPORTED(저장된 출처는 CALENDAR), sourcePlatform은 제공자 키, sourceChannelName은 캘린더 이름이다 — 둘 다 캘린더 이음에서 읽는다. 첫 가져오기가 네이버에 닿지 못해도 연결은 성공이다.",
         "operationId" : "connect",
         "parameters" : [ {
           "in" : "path",
@@ -8010,7 +8010,7 @@
         "tags" : [ "Schedule" ]
       },
       "post" : {
-        "description" : "확정 일정을 만든다.\nrecurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).\n**비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.\n외부 캘린더 짝(externalCalendarProvider·externalCalendarEventId 둘 다)을 실어 **새로 만들어지면**\n그 일정은 외부 캘린더에서 가져온 사본으로 적힌다(GET /v1/calendar-sync/{providerKey}/pairs의 imported=true).\n같은 짝으로 이미 있는 일정이 있으면 새로 만들지 않고 그것을 돌려주며, 그때는 가져온 사본인지를 바꾸지 않는다.\n수정(PATCH)으로 붙는 짝은 가져온 사본으로 적히지 않고, clearExternalCalendar=true로 짝을 비우면 함께 풀린다.\n\n**메모(description) 글자 수는 소유자의 요금제로 막는다**(`/me/plan`의 `limits.maxNotesLength` — 무료 500·Plus 1,500,\nJava 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`다. 기기 캘린더 동기화가 보내는 요청은\n`fromCalendarSync: true`를 싣는다 — 그때는 한도와 상관없이 받고, 20,000자를 넘는 부분만 잘라 저장한다.\n",
+        "description" : "확정 일정을 만든다.\nrecurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).\n**비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.\n외부 캘린더 짝(externalCalendarProvider·externalCalendarEventId 둘 다)을 실어 **새로 만들어지면**\n그 일정은 외부 캘린더에서 가져온 사본으로 적히고 출처(source)는 CALENDAR다(GET /v1/calendar-sync/{providerKey}/pairs의\nimported=true). 아이폰 캘린더는 양쪽으로 맞추므로 readOnly는 거짓이다. 짝을 풀어도 출처는 CALENDAR로 남는다.\n같은 짝으로 이미 있는 일정이 있으면 새로 만들지 않고 그것을 돌려주며, 그때는 가져온 사본인지를 바꾸지 않는다.\n수정(PATCH)으로 붙는 짝은 가져온 사본으로 적히지 않고, clearExternalCalendar=true로 짝을 비우면 함께 풀린다.\n\n**메모(description) 글자 수는 소유자의 요금제로 막는다**(`/me/plan`의 `limits.maxNotesLength` — 무료 500·Plus 1,500,\nJava 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`다. 기기 캘린더 동기화가 보내는 요청은\n`fromCalendarSync: true`를 싣는다 — 그때는 한도와 상관없이 받고, 20,000자를 넘는 부분만 잘라 저장한다.\n",
         "operationId" : "create_3",
         "requestBody" : {
           "content" : {
