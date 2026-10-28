@@ -13,6 +13,8 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Component;
 
 import com.jaeychoi.omnime.app.api.config.QuotedTitle;
+import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
@@ -22,6 +24,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.job.JobAnswers;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
@@ -68,6 +71,9 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @RequiredArgsConstructor
 public class InterpretationResultPushNotifier {
+    private static final String ANSWERED_TITLE = "Omni가 답했어요";
+    /** 말 답을 알림에 싣는 길이. 잠긴 화면 두 줄 남짓이다. */
+    private static final int ANSWER_PREVIEW_LENGTH = 60;
 
     private final InterpretationEventSubscriber events;
     private final InterpretationJobRepository jobs;
@@ -82,6 +88,10 @@ public class InterpretationResultPushNotifier {
     private final TeamDirectory teams;
     /** 메신저 이름(카드와 같은 "Slack"). */
     private final IntegrationProviderRepository providers;
+    /** Omni의 말 답 — 제안 없이 말로만 답한 턴. */
+    private final JobAnswers answers;
+    /** Omni가 남긴 확인 카드(모임 만들기 등)와 이 턴이 닫은 앞 카드. */
+    private final PendingActionStore actions;
 
     @PostConstruct
     void start() {
@@ -201,13 +211,13 @@ public class InterpretationResultPushNotifier {
         if (job.purpose() == InterpretationPurpose.ANALYZE) {
             return analysisCopyFor(job);
         }
-        // 제안도 보기의 답도 없는 DONE은 대화에서 대기 카드를 닫기만 한 턴이다("그거 넣지 마"). 사용자가 대화 안에서 직접 한 일이라
-        // 알릴 것이 없다 — 보기의 답 문구("물어보신 일정을 찾아봤어요")를 보내면 묻지도 않은 것을 찾았다고 말한다. 끝난 상태만으로는 셋을
-        // 가를 수 없어 보기의 답이 남았는지를 읽는다. 답은 잡을 끝내기 전에 남으므로 완료 사건이 나갈 때 이미 있다.
+        // 제안도 보기의 답도 없는 DONE은 Omni가 말이나 확인 카드로 답한 턴이다 — 사용자가 대화를 떠났으면 답이 왔다는 것을 알린다
+        // ({@link #answeredCopyFor}). 보기의 답 문구("물어보신 일정을 찾아봤어요")를 보내면 묻지도 않은 것을 찾았다고 말한다. 답·카드·보기는
+        // 잡을 끝내기 전에 남으므로 완료 사건이 나갈 때 이미 있다.
         if (job.status() == InterpretationJobStatus.DONE
                 && job.interpretationId() == null
                 && !views.answered(job.id())) {
-            return Optional.empty();
+            return answeredCopyFor(job);
         }
         return switch (job.status()) {
                 // 제안 없이 끝난 DONE은 달력에 물은 말의 답뿐이다(맞은 일정이 없어도 답이다). "일정을 찾았어요"라고 하면 0개일 때 틀린
@@ -218,6 +228,53 @@ public class InterpretationResultPushNotifier {
             case FAILED -> Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
             case PENDING, RUNNING, HELD, WAITING -> Optional.empty();
         };
+    }
+
+    /**
+     * 제안 없이 Omni가 답한 턴의 알림(2026-10-28 실기기: 대화를 떠난 사이 말로만 답한 턴·확인 카드만 남긴 턴은 알림이 없었다). 제목은 "Omni가
+     * 답했어요"다.
+     *
+     * <ul>
+     *   <li>확인 카드를 남겼으면 할 일이 있다 — "확인할 일이 있어요."(여럿이면 개수). 말 답이 함께 있어도 카드가 먼저다
+     *   <li>카드 없이 앞 카드를 닫기만 한 턴("그거 넣지 마")은 알리지 않는다 — 사용자가 대화 안에서 직접 한 일이다
+     *   <li>말로만 답했으면 답의 첫 줄(60자에서 자르고 "…"). 잠긴 화면에 뜨는 정도는 제안 제목을 싣는 다른 알림과 같다. 답이 비었으면
+     *       "답을 확인해 주세요."
+     * </ul>
+     */
+    private Optional<Copy> answeredCopyFor(InterpretationJob job) {
+        List<UUID> request = List.of(job.id());
+        long cards = actions.ofRequests(job.userId(), request).stream()
+                .filter(action -> action.status() == PendingAction.Status.PENDING)
+                .count();
+        if (cards > 0) {
+            return Optional.of(new Copy(
+                    ANSWERED_TITLE,
+                    cards == 1 ? "확인할 일이 있어요. 눌러서 확인해 주세요." : "확인할 일이 " + cards + "개 있어요. 눌러서 확인해 주세요."));
+        }
+        boolean closedCards = !proposals.findDismissedBy(job.userId(), request).isEmpty()
+                || !actions.closedBy(job.userId(), request).isEmpty();
+        if (closedCards) {
+            return Optional.empty();
+        }
+        Optional<String> said =
+                Optional.ofNullable(answers.answersOf(job.userId(), request).get(job.id()));
+        if (said.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Copy(ANSWERED_TITLE, firstLineOf(said.get())));
+    }
+
+    /** 답의 첫 줄. 길면 자르고 말줄임표를 붙인다. 글자는 코드 포인트로 센다 — 이모지를 반으로 가르지 않는다. */
+    static String firstLineOf(String answer) {
+        String line = answer.strip().lines().findFirst().orElse("").strip();
+        if (line.isEmpty()) {
+            return "답을 확인해 주세요.";
+        }
+        if (line.codePointCount(0, line.length()) <= ANSWER_PREVIEW_LENGTH) {
+            return line;
+        }
+        return line.substring(0, line.offsetByCodePoints(0, ANSWER_PREVIEW_LENGTH))
+                        .stripTrailing() + "…";
     }
 
     /**
