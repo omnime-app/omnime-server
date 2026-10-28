@@ -38,7 +38,8 @@ class OpenConversationTest {
         }
 
         @Override
-        public void append(UUID conversationId, UUID ownerId, String agentKey, List<AgentMessage> messages, Instant at) {}
+        public void append(
+                UUID conversationId, UUID ownerId, String agentKey, List<AgentMessage> messages, Instant at) {}
 
         @Override
         public List<AgentMessage> lastMessages(UUID conversationId, UUID ownerId, int limit) {
@@ -52,7 +53,12 @@ class OpenConversationTest {
     };
 
     private OpenConversation at(String instant, int historyChars) {
-        return new OpenConversation(store, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), Duration.ofHours(1), historyChars);
+        return new OpenConversation(
+                store,
+                Clock.fixed(Instant.parse(instant), ZoneOffset.UTC),
+                Duration.ofHours(1),
+                historyChars,
+                new ToolResultCompaction(300));
     }
 
     private void lastSpokeAt(String instant) {
@@ -103,6 +109,49 @@ class OpenConversationTest {
                 AgentMessage.assistant("둘째 답", List.of())));
 
         var opened = at("2026-10-27T03:10:00Z", 40).open(user, AgentChannel.APP, SEOUL);
+
+        assertThat(opened.history()).extracting(AgentMessage::text).containsExactly("둘째 말", "둘째 답");
+    }
+
+    @Test
+    void aLongEarlierToolResultIsCountedShortSoTheEarlierUserTurnStays() {
+        lastSpokeAt("2026-10-27T03:00:00Z");
+        String longResult = "{\"count\":40,\"items\":["
+                + "{\"kind\":\"schedule\",\"ref\":\"s1\",\"title\":\"치과\",\"location\":\"강남역 3번 출구 앞 건물 5층\"},"
+                        .repeat(40)
+                + "{\"kind\":\"schedule\",\"ref\":\"s2\",\"title\":\"회의\"}]}";
+        stored.addAll(List.of(
+                AgentMessage.user("첫 말"),
+                AgentMessage.assistant("", List.of(new ToolCall("c1", "list_schedules", null))),
+                AgentMessage.toolResult("c1", longResult),
+                AgentMessage.assistant("첫 답", List.of()),
+                AgentMessage.user("둘째 말"),
+                AgentMessage.assistant("둘째 답", List.of())));
+
+        var opened = at("2026-10-27T03:10:00Z", 600).open(user, AgentChannel.APP, SEOUL);
+
+        assertThat(longResult.length()).isGreaterThan(600);
+        assertThat(opened.history()).hasSize(6);
+        assertThat(opened.history().getFirst().text()).isEqualTo("첫 말");
+        assertThat(opened.history().get(2).text()).hasSizeLessThanOrEqualTo(300).contains("s1");
+        assertThat(opened.history().get(2).toolCallId()).contains("c1");
+    }
+
+    @Test
+    void toolCallArgumentsCountAgainstTheBudget() {
+        lastSpokeAt("2026-10-27T03:00:00Z");
+        var arguments = new com.fasterxml.jackson.databind.ObjectMapper()
+                .createObjectNode()
+                .put("text", "인자 ".repeat(30));
+        stored.addAll(List.of(
+                AgentMessage.user("첫 말"),
+                AgentMessage.assistant("", List.of(new ToolCall("c1", "propose_memo", arguments))),
+                AgentMessage.toolResult("c1", "{\"items\":[]}"),
+                AgentMessage.assistant("첫 답", List.of()),
+                AgentMessage.user("둘째 말"),
+                AgentMessage.assistant("둘째 답", List.of())));
+
+        var opened = at("2026-10-27T03:10:00Z", 60).open(user, AgentChannel.APP, SEOUL);
 
         assertThat(opened.history()).extracting(AgentMessage::text).containsExactly("둘째 말", "둘째 답");
     }

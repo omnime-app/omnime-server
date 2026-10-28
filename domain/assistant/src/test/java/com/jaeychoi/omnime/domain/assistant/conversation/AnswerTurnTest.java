@@ -85,7 +85,7 @@ class AnswerTurnTest {
                 entry -> {},
                 new com.fasterxml.jackson.databind.ObjectMapper());
         return new AnswerTurn(
-                new OpenConversation(store, clock, Duration.ofHours(1), 6000),
+                new OpenConversation(store, clock, Duration.ofHours(1), 6000, new ToolResultCompaction(300)),
                 store,
                 new AgentRunner(model, gate, (key, context) -> "prompt " + key, AgentProgress.NONE),
                 AgentCatalog.of(guide, schedule),

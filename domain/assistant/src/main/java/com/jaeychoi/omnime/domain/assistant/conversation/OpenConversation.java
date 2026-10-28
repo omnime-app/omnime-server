@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.assistant.AgentChannel;
 import com.jaeychoi.omnime.domain.assistant.AgentMessage;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,6 +23,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>앞 줄은 글자 수 상한으로 자르되 <b>사용자 말에서 시작</b>하게 자른다. 도구 호출과 그 결과 사이를 끊으면
  * 짝을 잃은 결과가 남아 모델 API가 거절한다.
+ *
+ * <p>자르기 전에 앞 턴의 도구 결과를 줄인다({@link ToolResultCompaction}). 상한은 줄인 글로 센다 — 긴 도구 결과 하나가 상한을 채워 앞의 사람
+ * 말을 밀어내지 않게. 도구 호출의 인자도 모델에게 가므로 함께 센다.
  */
 @RequiredArgsConstructor
 public final class OpenConversation {
@@ -32,6 +36,7 @@ public final class OpenConversation {
     private final Clock clock;
     private final Duration continuationGap;
     private final int historyChars;
+    private final ToolResultCompaction compaction;
 
     public record Opened(AgentConversation conversation, List<AgentMessage> history) {}
 
@@ -43,7 +48,8 @@ public final class OpenConversation {
         AgentConversation conversation = store.latest(userId, channel)
                 .filter(latest -> continues(latest, now, zone))
                 .orElseGet(() -> store.start(userId, channel, now));
-        return new Opened(conversation, clip(store.lastMessages(conversation.id(), userId, READ_LIMIT)));
+        return new Opened(
+                conversation, clip(compaction.compact(store.lastMessages(conversation.id(), userId, READ_LIMIT))));
     }
 
     private boolean continues(AgentConversation latest, Instant now, ZoneId zone) {
@@ -56,7 +62,7 @@ public final class OpenConversation {
         int used = 0;
         int start = messages.size();
         for (int i = messages.size() - 1; i >= 0; i--) {
-            used += messages.get(i).text().length();
+            used += sizeOf(messages.get(i));
             if (used > historyChars) {
                 break;
             }
@@ -65,5 +71,13 @@ public final class OpenConversation {
             }
         }
         return List.copyOf(new ArrayList<>(messages.subList(start, messages.size())));
+    }
+
+    private static int sizeOf(AgentMessage message) {
+        int size = message.text().length();
+        for (ToolCall call : message.toolCalls()) {
+            size += call.name().length() + call.arguments().toString().length();
+        }
+        return size;
     }
 }
