@@ -569,6 +569,8 @@ import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+import com.jaeychoi.omnime.domain.support.SupportCases;
+import com.jaeychoi.omnime.domain.support.intake.OpenSupportCase;
 import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
@@ -651,7 +653,8 @@ import com.jaeychoi.omnime.support.common.UserLimit;
     PlanProperties.class,
     BillingProperties.class,
     SharingProperties.class,
-    TeamProperties.class
+    TeamProperties.class,
+    SupportProperties.class
 })
 public class DomainConfig {
 
@@ -1840,9 +1843,20 @@ public class DomainConfig {
         return new GetNotice(notices, imageSizes, bodyReader, Clock.systemUTC());
     }
 
+    /** 문의·신고 접수에서 운영 건을 연다. 스위치({@code support.enabled})가 꺼져 있으면 아무것도 하지 않는다. */
     @Bean
-    SubmitInquiry submitInquiry(InquiryRepository inquiries) {
-        return new SubmitInquiry(inquiries);
+    OpenSupportCase openSupportCase(SupportCases supportCases, SupportProperties support) {
+        return new OpenSupportCase(supportCases, support.toSettings());
+    }
+
+    @Bean
+    SupportIntakes supportIntakes(OpenSupportCase openSupportCase) {
+        return new SupportIntakes(openSupportCase);
+    }
+
+    @Bean
+    SubmitInquiry submitInquiry(InquiryRepository inquiries, SupportIntakes supportIntakes) {
+        return new SubmitInquiry(inquiries, supportIntakes.inquiries());
     }
 
     @Bean
@@ -4273,8 +4287,8 @@ public class DomainConfig {
 
     /** 신고하기 — 볼 수 있는 남의 것만, 같은 대상을 24시간 안에 다시 신고하면 처음 줄로 합친다. */
     @Bean
-    SubmitReport submitReport(Reports reports, ReportTargets reportTargets) {
-        return new SubmitReport(reports, reportTargets, Clock.systemUTC());
+    SubmitReport submitReport(Reports reports, ReportTargets reportTargets, SupportIntakes supportIntakes) {
+        return new SubmitReport(reports, reportTargets, Clock.systemUTC(), supportIntakes.reports());
     }
 
     @Bean

@@ -91,6 +91,18 @@ class SubmitReportTest {
         assertThat(reports.all()).isEmpty();
     }
 
+    /** 새 줄만 운영 쪽에 넘긴다. 24시간 안의 같은 신고로 합쳐진 것은 새 일이 아니다. */
+    @Test
+    void handsOnlyNewRowsToTheSupportIntake() {
+        java.util.List<Report> handed = new java.util.ArrayList<>();
+        SubmitReport withIntake = new SubmitReport(reports, visibleTeam, Clock.fixed(NOW, ZoneOffset.UTC), handed::add);
+
+        withIntake.submit(REPORTER, ReportTargetType.TEAM, TEAM, ReportReason.SPAM, null, null);
+        withIntake.submit(REPORTER, ReportTargetType.TEAM, TEAM, ReportReason.HARASSMENT, null, null);
+
+        assertThat(handed).hasSize(1);
+    }
+
     private SubmittedReport submitAt(Instant at, UUID reporter, UUID target, ReportReason reason) {
         return new SubmitReport(reports, visibleTeam, Clock.fixed(at, ZoneOffset.UTC))
                 .submit(reporter, ReportTargetType.TEAM, target, reason, null, null);

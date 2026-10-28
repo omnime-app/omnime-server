@@ -21,6 +21,11 @@ public class SubmitReport {
     private final Reports reports;
     private final ReportTargets targets;
     private final Clock clock;
+    private final ReportIntake intake;
+
+    public SubmitReport(Reports reports, ReportTargets targets, Clock clock) {
+        this(reports, targets, clock, ReportIntake.NONE);
+    }
 
     /**
      * @throws ReportTargetNotFoundException 없거나 보이지 않는 대상이다(404)
@@ -45,6 +50,7 @@ public class SubmitReport {
         }
         Report report = Report.submitted(reporterId, type, targetId, target, reason, now);
         reports.add(report);
+        intake.received(report);
         return new SubmittedReport(report, false);
     }
 }

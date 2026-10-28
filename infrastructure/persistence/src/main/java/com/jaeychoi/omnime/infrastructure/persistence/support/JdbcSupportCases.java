@@ -1,0 +1,203 @@
+package com.jaeychoi.omnime.infrastructure.persistence.support;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import com.jaeychoi.omnime.domain.support.CaseDecision;
+import com.jaeychoi.omnime.domain.support.CaseKind;
+import com.jaeychoi.omnime.domain.support.CaseProposal;
+import com.jaeychoi.omnime.domain.support.CaseState;
+import com.jaeychoi.omnime.domain.support.CaseTopic;
+import com.jaeychoi.omnime.domain.support.ReportAction;
+import com.jaeychoi.omnime.domain.support.SupportCase;
+import com.jaeychoi.omnime.domain.support.SupportCases;
+import com.jaeychoi.omnime.support.common.UuidV7;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 건 표. 상태를 바꾸는 쓰기는 전부 {@code WHERE state = … AND version = …}가 붙은 한 문장이고, 바뀐 줄 수로 이겼는지 안다.
+ * 중간 안내는 셈 올리기와 줄 넣기를 한 문장(CTE)으로 해서 상한을 넘을 틈이 없다.
+ */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+final class JdbcSupportCases implements SupportCases {
+
+    private static final String OPEN_STATES = "('TRIAGING', 'AWAITING', 'DECIDING', 'INVESTIGATING')";
+
+    private final NamedParameterJdbcTemplate jdbc;
+
+    @Override
+    public Optional<SupportCase> find(UUID id) {
+        return jdbc
+                .query(
+                        "SELECT * FROM support_cases WHERE id = :id",
+                        new MapSqlParameterSource("id", id),
+                        (rs, i) -> row(rs))
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public boolean open(SupportCase supportCase) {
+        MapSqlParameterSource params = new MapSqlParameterSource("id", supportCase.id())
+                .addValue("kind", supportCase.kind().name())
+                .addValue("inquiry", supportCase.inquiryId().orElse(null))
+                .addValue(
+                        "targetType",
+                        supportCase.target().map(SupportCase.ReportTarget::type).orElse(null))
+                .addValue(
+                        "targetId",
+                        supportCase.target().map(SupportCase.ReportTarget::id).orElse(null))
+                .addValue("owner", supportCase.ownerId())
+                .addValue("state", supportCase.state().name())
+                .addValue("topic", supportCase.topic().name())
+                .addValue("at", supportCase.createdAt().atOffset(ZoneOffset.UTC));
+        try {
+            jdbc.update(
+                    """
+                    INSERT INTO support_cases
+                        (id, kind, inquiry_id, target_type, target_id, owner_id, state, version, topic, created_at, updated_at)
+                    VALUES (:id, :kind, :inquiry, :targetType, :targetId, :owner, :state, 0, :topic, :at, :at)
+                    """,
+                    params);
+            return true;
+        } catch (DuplicateKeyException alreadyOpen) {
+            return false;
+        }
+    }
+
+    @Override
+    public Optional<SupportCase> findOpenReport(SupportCase.ReportTarget target) {
+        return jdbc
+                .query(
+                        "SELECT * FROM support_cases WHERE kind = 'REPORT' AND target_type = :type AND target_id = :target"
+                                + " AND state IN " + OPEN_STATES,
+                        new MapSqlParameterSource("type", target.type()).addValue("target", target.id()),
+                        (rs, i) -> row(rs))
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public int inquiriesOpenedSince(UUID ownerId, Instant since) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM support_cases WHERE kind = 'INQUIRY' AND owner_id = :owner AND created_at >= :since",
+                new MapSqlParameterSource("owner", ownerId).addValue("since", since.atOffset(ZoneOffset.UTC)),
+                Integer.class);
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public boolean transition(UUID id, CaseState from, int expectedVersion, CaseState to) {
+        return jdbc.update(
+                        """
+                        UPDATE support_cases SET state = :to, version = version + 1, updated_at = now()
+                         WHERE id = :id AND state = :from AND version = :version
+                        """,
+                        new MapSqlParameterSource("id", id)
+                                .addValue("from", from.name())
+                                .addValue("to", to.name())
+                                .addValue("version", expectedVersion))
+                == 1;
+    }
+
+    @Override
+    public boolean close(UUID id, CaseState to, CaseDecision decision, UUID operatorId, Instant at) {
+        if (!to.closed()) {
+            throw new IllegalArgumentException("close needs a closed state: " + to);
+        }
+        return jdbc.update(
+                        """
+                        UPDATE support_cases
+                           SET state = :to, decision = :decision, decided_by = :operator, decided_at = :at, updated_at = :at
+                         WHERE id = :id AND state = 'DECIDING'
+                        """,
+                        new MapSqlParameterSource("id", id)
+                                .addValue("to", to.name())
+                                .addValue("decision", decision.name())
+                                .addValue("operator", operatorId)
+                                .addValue("at", at.atOffset(ZoneOffset.UTC)))
+                == 1;
+    }
+
+    @Override
+    public boolean revertToAwaiting(UUID id) {
+        return jdbc.update(
+                        """
+                        UPDATE support_cases SET state = 'AWAITING', version = version - 1, updated_at = now()
+                         WHERE id = :id AND state = 'DECIDING'
+                        """,
+                        new MapSqlParameterSource("id", id))
+                == 1;
+    }
+
+    @Override
+    public boolean recordProgressNote(UUID caseId, String body, UUID operatorId, Instant at, int max) {
+        return jdbc.update(
+                        """
+                        WITH bumped AS (
+                            UPDATE support_cases SET progress_notes = progress_notes + 1, updated_at = :at
+                             WHERE id = :id AND state IN ('AWAITING', 'INVESTIGATING') AND progress_notes < :max
+                            RETURNING id
+                        )
+                        INSERT INTO support_progress_notes (id, case_id, body, sent_by, created_at)
+                        SELECT :note, id, :body, :operator, :at FROM bumped
+                        """,
+                        new MapSqlParameterSource("id", caseId)
+                                .addValue("note", UuidV7.generate(at))
+                                .addValue("body", body)
+                                .addValue("operator", operatorId)
+                                .addValue("at", at.atOffset(ZoneOffset.UTC))
+                                .addValue("max", max))
+                == 1;
+    }
+
+    private static SupportCase row(ResultSet rs) throws SQLException {
+        String targetType = rs.getString("target_type");
+        return new SupportCase(
+                rs.getObject("id", UUID.class),
+                CaseKind.valueOf(rs.getString("kind")),
+                Optional.ofNullable(rs.getObject("inquiry_id", UUID.class)),
+                targetType == null
+                        ? Optional.empty()
+                        : Optional.of(new SupportCase.ReportTarget(targetType, rs.getObject("target_id", UUID.class))),
+                rs.getObject("owner_id", UUID.class),
+                CaseState.valueOf(rs.getString("state")),
+                rs.getInt("version"),
+                CaseTopic.parse(rs.getString("topic")),
+                Optional.ofNullable(rs.getString("ops_reason")),
+                proposal(rs),
+                Optional.ofNullable(rs.getString("reply_on_confirm")),
+                Optional.ofNullable(rs.getString("reply_on_dismiss")),
+                rs.getInt("progress_notes"),
+                Optional.ofNullable(rs.getObject("decided_by", UUID.class)),
+                Optional.ofNullable(rs.getString("decision")).map(CaseDecision::valueOf),
+                Optional.ofNullable(rs.getObject("decided_at", OffsetDateTime.class))
+                        .map(OffsetDateTime::toInstant),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant());
+    }
+
+    private static Optional<CaseProposal> proposal(ResultSet rs) throws SQLException {
+        String kind = rs.getString("proposal_kind");
+        if (kind == null) {
+            return Optional.empty();
+        }
+        if ("SEND_REPLY".equals(kind)) {
+            return Optional.of(new CaseProposal.SendReply());
+        }
+        int days = rs.getInt("proposal_suspend_days");
+        Optional<Integer> suspendDays = rs.wasNull() ? Optional.empty() : Optional.of(days);
+        return Optional.of(
+                new CaseProposal.Resolve(ReportAction.valueOf(rs.getString("proposal_action")), suspendDays));
+    }
+}
