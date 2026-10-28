@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.ops;
 
+import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 
@@ -7,7 +8,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -62,9 +63,13 @@ public class OpsConfiguration {
         return new FileLogArchive(java.nio.file.Path.of(dir), application, java.time.ZoneId.systemDefault());
     }
 
-    private static RestClient.Builder client(RestClient.Builder builder, OpsProperties properties) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(CONNECT_TIMEOUT);
+    /**
+     * JDK HttpClient로 보낸다. 상호작용의 뒤늦은 한 줄과 카드 고치기가 PATCH인데, {@code SimpleClientHttpRequestFactory}가 쓰는
+     * HttpURLConnection은 PATCH를 보내지 못한다 — 운영에서 버튼을 누르면 "생각 중"이 끝나지 않았다(2026-10-29).
+     */
+    static RestClient.Builder client(RestClient.Builder builder, OpsProperties properties) {
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
         requestFactory.setReadTimeout(READ_TIMEOUT);
         return builder.clone().baseUrl(properties.apiBaseUrl()).requestFactory(requestFactory);
     }
