@@ -627,12 +627,16 @@ public record ScheduleProposalResponse(
             boolean courseTruncated,
             /**
              * 변경({@code UPDATE})이 함께 바꾸는 설정 — 알림·메모·색·시간대·카테고리 빼기·반복 끝 지우기·기념일 칸·모임 일정의 성격과 참여자
-             * 편집, 그리고 종류를 바꿔 사라지는 것. 그런 것이 없는 제안에는 비어 있다. 새 칸이라 옛 앱은 모른다 — 카드의 "전 → 후"는 대상
-             * 일정의 지금 값과 이 값으로 그린다.
+             * 편집, 그리고 종류를 바꿔 사라지는 것. 그런 것이 없는 제안에는 비어 있다. 요청의 {@code acceptsRenames}와 상관없이 온다 — 더한 칸이라
+             * 옛 앱은 모르는 칸으로 건너뛴다. 카드의 "전 → 후"는 대상 일정의 지금 값과 이 값으로 그린다.
              */
             ProposedSettingsResponse settings) {
 
-        /** {@code newFields}가 거짓이면(옛 앱이 보낸 요청) 변경 제안의 새 칸(분 이동·새 제목·종류)을 싣지 않는다. */
+        /**
+         * {@code newFields}가 거짓이면(옛 앱이 보낸 요청) 변경 제안의 새 칸(분 이동·새 제목·종류)을 싣지 않는다. 설정({@code settings})은
+         * 이 표시와 상관없이 싣는다 — 에이전트가 낸 설정 바꾸기는 요청의 표시를 보지 않고 만들어지고, 그 칸만 가리면 새 앱이 "바뀌는 것
+         * 없음" 카드를 그린다(2026-10-28 실측: 설정 문항 18건이 모두 빈 카드).
+         */
         static ProposedScheduleResponse from(ProposalType type, ScheduleDraft draft, boolean newFields) {
             boolean change = type == ProposalType.UPDATE;
             boolean newChange = change && newFields;
@@ -659,7 +663,7 @@ public record ScheduleProposalResponse(
                             .map(ProposedCourseStopResponse::of)
                             .toList(),
                     draft.course().truncated(),
-                    newChange ? ProposedSettingsResponse.of(draft.settings()) : null);
+                    change ? ProposedSettingsResponse.of(draft.settings()) : null);
         }
     }
 

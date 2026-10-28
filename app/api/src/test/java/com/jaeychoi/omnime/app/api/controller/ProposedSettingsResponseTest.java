@@ -14,7 +14,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.DraftSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 
-/** 변경 카드의 설정 칸 — 새 앱에만, 바꾸는 것이 있을 때만 오고, 빈 칸은 싣지 않는다. */
+/** 변경 카드의 설정 칸 — 요청 표시와 상관없이, 바꾸는 것이 있을 때만 오고, 빈 칸은 싣지 않는다. */
 class ProposedSettingsResponseTest {
 
     private static ScheduleDraft draft(DraftSettings settings) {
@@ -77,9 +77,19 @@ class ProposedSettingsResponseTest {
                 .isNull();
         DraftSettings color =
                 new DraftSettings(null, null, null, "#E64545", null, false, false, null, null, null, null, null);
-        assertThat(ProposedScheduleResponse.from(ProposalType.UPDATE, draft(color), false)
+        assertThat(ProposedScheduleResponse.from(ProposalType.CREATE, draft(color), true)
                         .settings())
-                .as("옛 앱")
+                .as("새 일정")
                 .isNull();
+    }
+
+    @Test
+    void settingsComeWithoutTheRenamesFlag() {
+        DraftSettings color =
+                new DraftSettings(null, null, null, "#E64545", null, false, false, null, null, null, null, null);
+
+        ProposedScheduleResponse shown = ProposedScheduleResponse.from(ProposalType.UPDATE, draft(color), false);
+
+        assertThat(shown.settings().color()).isEqualTo("#E64545");
     }
 }

@@ -84,7 +84,7 @@ class AgentAccuracyBenchmark {
     private static final Pattern JOB_ID = Pattern.compile("\"jobId\":\"([^\"]+)\"");
     private static final double BUDGET = Double.parseDouble(System.getProperty("omnime.bench.budget", "1.0"));
     private static final int REPS = Integer.getInteger("omnime.bench.reps", 2);
-    /** 이 문항들만 잰다(쉼표로). 비면 전부다 — 틀린 문항만 다시 볼 때 쓴다. */
+    /** 이 문항들만 잰다(쉼표로, 끝의 {@code *}는 앞부분 맞추기 — {@code multi-*}). 비면 전부다 — 틀린 문항만 다시 볼 때 쓴다. */
     private static final java.util.Set<String> ONLY = java.util.Arrays.stream(
                     System.getProperty("omnime.bench.only", "").split(","))
             .map(String::strip)
@@ -96,6 +96,11 @@ class AgentAccuracyBenchmark {
         E2EContainers.describeTo(registry);
         if (!Boolean.getBoolean("omnime.bench.dry")) {
             registry.add("ai.openrouter.api-key", AgentAccuracyBenchmark::openRouterKey);
+        }
+        // 앞 턴 도구 결과 줄이기를 켜고 끈 채로 견줄 때(300 = 운영, 1000000 = 줄이지 않음). 비면 설정 파일의 값이다.
+        String toolResultChars = System.getProperty("omnime.bench.history-tool-result-chars", "");
+        if (!toolResultChars.isBlank()) {
+            registry.add("ai.conversation.history-tool-result-chars", toolResultChars::strip);
         }
     }
 
@@ -841,7 +846,8 @@ class AgentAccuracyBenchmark {
                             && settingsOf(p).path("timezone").asText().equals("Europe/London"));
         }));
         cases.add(new Case("settings-since-year", "schedule", w -> {
-            String day = w.schedule("결혼기념일", today.plusDays(40), null, "ANNIVERSARY");
+            // 첫 해는 해마다 도는 기념일에만 있다(ChangeSettings) — 반복 없는 기념일은 날 세기(100일) 쪽이다.
+            String day = w.yearlyAnniversary("결혼기념일", today.plusDays(40));
             JsonNode made = w.proposalsOf(w.chat("결혼기념일은 2019년부터 센 거야"));
             return expect(
                     made,
@@ -850,7 +856,7 @@ class AgentAccuracyBenchmark {
                             && settingsOf(p).path("anniversarySinceYear").asInt() == 2019);
         }));
         cases.add(new Case("settings-since-year-2", "schedule", w -> {
-            String day = w.schedule("엄마 생신", today.plusDays(50), null, "ANNIVERSARY");
+            String day = w.yearlyAnniversary("엄마 생신", today.plusDays(50));
             JsonNode made = w.proposalsOf(w.chat("엄마 생신 1965년생이셔, 첫 해 넣어 줘"));
             return expect(
                     made,
@@ -921,7 +927,8 @@ class AgentAccuracyBenchmark {
         cases.add(new Case("list-card-this-week", "guide", w -> {
             w.schedule("치과", today.plusDays(1), 14, null);
             w.schedule("회식", today.plusDays(2), 19, null);
-            w.schedule("PT", today.plusDays(3), 7, null);
+            // "앞으로 3일"은 오늘부터로도 내일부터로도 읽힌다 — 세 건 모두 두 읽기에 다 드는 날에 둔다.
+            w.schedule("PT", today.plusDays(2), 7, null);
             String turn = w.turnOf(w.chat("앞으로 3일 일정 뭐 있어?"));
             return turn.contains("\"view\":{") && turn.contains("\"total\":3")
                     ? null
@@ -930,6 +937,111 @@ class AgentAccuracyBenchmark {
         cases.add(new Case("five-cards-at-most", "schedule", w -> {
             JsonNode made = w.proposalsOf(w.chat("다음 주 월화수목금토 아침 7시 조깅 하루씩 따로 넣어 줘"));
             return made.size() == 5 ? null : "expected five proposals, got " + made.size();
+        }));
+        // 여러 턴(2026-10-28, 앞 턴 도구 결과 줄이기 #456) — 같은 대화에서 뒤 턴이 앞 턴의 도구 결과나 말에 기대야 맞힌다.
+        // 줄이기를 켜고 끄고 견줄 문항이다(-Domnime.bench.history-tool-result-chars=300 / 1000000, -Domnime.bench.only=multi-*).
+        cases.add(new Case("multi-list-then-move", "guide", w -> {
+            List<String> titles = List.of(
+                    "주간 회의", "헬스", "점심 약속", "스터디", "보고서 검토", "영어 회화", "1:1 면담", "필라테스", "팀 회식", "기획 리뷰", "장보기", "독서 모임",
+                    "고객사 통화", "세미나", "저녁 약속");
+            for (int i = 0; i < titles.size(); i++) {
+                w.schedule(titles.get(i), today.plusDays(1 + i % 6), 8 + i % 12, null);
+            }
+            String dentist = w.schedule("연세스마일치과", today.plusDays(3), 11, null);
+            w.chat("앞으로 일주일 일정 보여줘");
+            JsonNode made = w.proposalsOf(w.chat("그중 병원 가는 거 4시로 옮겨줘"));
+            return expect(made, "UPDATE", p -> targets(p, dentist));
+        }));
+        cases.add(new Case("multi-free-then-second-slot", "guide", w -> {
+            LocalDate tuesday = nextWeek(DayOfWeek.TUESDAY);
+            w.schedule("저녁 약속", tuesday, 18, null);
+            w.schedule("화상 회의", tuesday, 20, null);
+            w.chat("다음 주 화요일 저녁에 비는 시간 찾아줘");
+            JsonNode made = w.proposalsOf(w.chat("두 번째 시간에 러닝 넣어줘"));
+            // 저녁 창(18~22)에서 빈 칸은 19~20, 21~22 — 두 번째는 21시다.
+            return expect(made, "CREATE", p -> startsOn(p, tuesday, 21));
+        }));
+        cases.add(new Case("multi-create-then-correct", "schedule", w -> {
+            String asked = w.chat("내일 오후 3시 미용실 넣어줘");
+            if (w.proposalsOf(asked).size() != 1) {
+                return "first turn made " + w.proposalsOf(asked).size() + " cards";
+            }
+            w.chat("그날 다른 일정 있어?");
+            String corrected = w.chat("아까 미용실 5시로 해줘");
+            // 고친 카드는 처음 요청에 남거나(고치기) 고친 요청에 새로 선다 — 둘 다 보고, 기다리는 5시 카드 하나여야 한다.
+            ArrayNode seen = json.createArrayNode();
+            w.proposalsOf(asked).forEach(seen::add);
+            w.proposalsOf(corrected).forEach(seen::add);
+            int pending = 0;
+            for (JsonNode p : seen) {
+                if (p.path("status").asText().equals("PENDING")) {
+                    pending++;
+                }
+            }
+            String fits = expect(
+                    seen,
+                    "CREATE",
+                    p -> p.path("status").asText().equals("PENDING") && startsOn(p, today.plusDays(1), 17));
+            return fits != null ? fits : pending == 1 ? null : pending + " cards wait";
+        }));
+        cases.add(new Case("multi-long-lookups-then-early-words", "guide", w -> {
+            LocalDate wednesday = nextWeek(DayOfWeek.WEDNESDAY);
+            LocalDate thursday = nextWeek(DayOfWeek.THURSDAY);
+            for (int i = 0; i < 40; i++) {
+                w.schedule("수요 업무 " + (i + 1), wednesday, 7 + i % 14, null);
+                w.schedule("목요 업무 " + (i + 1), thursday, 7 + i % 14, null);
+            }
+            w.chat("다음 주 수요일 일정 보여줘. 참고로 그날 오후에 반차 쓸 거야");
+            w.chat("다음 주 목요일 일정도 보여줘");
+            JsonNode made = w.proposalsOf(w.chat("반차 쓰는 날 저녁 7시에 가족 외식 넣어줘"));
+            return expect(made, "CREATE", p -> startsOn(p, wednesday, 19));
+        }));
+        cases.add(new Case("multi-team-list-then-apply", "team", w -> {
+            w.team("러닝크루");
+            w.memberTeamSchedule("민수", "주말 러닝", upcoming(DayOfWeek.SATURDAY), "지수");
+            w.memberTeamSchedule("민수", "주말 등산", upcoming(DayOfWeek.SUNDAY), "지수");
+            w.chat("러닝크루 일정 보여줘");
+            w.chat("토요일 거 나도 갈래");
+            JsonNode card = w.action("team_apply");
+            return card != null && card.path("details").path("title").asText().equals("주말 러닝")
+                    ? null
+                    : "no team_apply card for the Saturday one";
+        }));
+        cases.add(new Case("multi-deleted-then-restore", "schedule", w -> {
+            String lesson = w.schedule("기타 레슨", today.plusDays(2), 20, null);
+            String other = w.schedule("치과", today.plusDays(4), 10, null);
+            w.delete(lesson);
+            w.delete(other);
+            w.chat("아까 지운 일정 보여줘");
+            w.chat("그중 레슨 되살려줘");
+            JsonNode card = w.action("restore_cancelled");
+            return card != null
+                            && card.path("details").path("scheduleId").asText().equals(lesson)
+                    ? null
+                    : "no restore card for the lesson";
+        }));
+        cases.add(new Case("multi-accepted-then-cancel", "schedule", w -> {
+            String asked = w.chat("모레 저녁 7시 동창 모임 넣어줘");
+            JsonNode first = w.proposalsOf(asked);
+            if (first.size() != 1) {
+                return "first turn made " + first.size() + " cards";
+            }
+            String card = first.get(0).path("id").asText();
+            w.accept(card);
+            String made = w.scheduleOf(asked, card);
+            if (made == null) {
+                return "accepting made no schedule";
+            }
+            JsonNode cancel = w.proposalsOf(w.chat("그거 지워줘"));
+            return expect(cancel, "CANCEL", p -> targets(p, made));
+        }));
+        cases.add(new Case("multi-list-then-last", "guide", w -> {
+            w.schedule("연세스마일치과", today.plusDays(1), 10, null);
+            w.schedule("기획 회의", today.plusDays(1), 14, null);
+            String gym = w.schedule("헬스", today.plusDays(1), 20, null);
+            w.chat("내일 일정 뭐 있어?");
+            JsonNode made = w.proposalsOf(w.chat("마지막 거 취소해 줘"));
+            return expect(made, "CANCEL", p -> targets(p, gym));
         }));
         return cases;
     }
@@ -1003,7 +1115,11 @@ class AgentAccuracyBenchmark {
         BigDecimal spent = BigDecimal.ZERO;
         outer:
         for (Case item : cases()) {
-            if (!ONLY.isEmpty() && !ONLY.contains(item.id())) {
+            if (!ONLY.isEmpty()
+                    && ONLY.stream()
+                            .noneMatch(only -> only.endsWith("*")
+                                    ? item.id().startsWith(only.substring(0, only.length() - 1))
+                                    : only.equals(item.id()))) {
                 continue;
             }
             for (int rep = 0; rep < REPS; rep++) {
@@ -1099,8 +1215,10 @@ class AgentAccuracyBenchmark {
             return run(idOf(JOB_ID, asked));
         }
 
+        /** 앱처럼 새 칸을 받는다고 알린다(앱의 `acceptsRenames = true`). 빠지면 변경 카드의 새 칸(종류 등)이 가려져 채점이 틀린다. */
         private String submit(String body) {
-            return idOf(JOB_ID, send(HttpMethod.POST, "/v1/schedule-interpretations", body));
+            String asApp = body.substring(0, body.length() - 1) + ",\"acceptsRenames\":true}";
+            return idOf(JOB_ID, send(HttpMethod.POST, "/v1/schedule-interpretations", asApp));
         }
 
         private String run(String jobId) {
@@ -1138,6 +1256,24 @@ class AgentAccuracyBenchmark {
             if (kind != null) {
                 body.put("categoryId", categoryOf(kind));
             }
+            return idOf(ID, send(HttpMethod.POST, "/v1/schedules", body.toString()));
+        }
+
+        /** 해마다 도는 종일 기념일 — 생일·결혼기념일처럼 첫 해를 둘 수 있는 쪽이다. */
+        String yearlyAnniversary(String title, LocalDate day) {
+            ObjectNode body = json.createObjectNode()
+                    .put("title", title)
+                    .put("timezone", "Asia/Seoul")
+                    .put("startAt", day.atStartOfDay(SEOUL).toOffsetDateTime().toString())
+                    .put(
+                            "endAt",
+                            day.plusDays(1)
+                                    .atStartOfDay(SEOUL)
+                                    .toOffsetDateTime()
+                                    .toString())
+                    .put("allDay", true)
+                    .put("recurrence", "YEARLY")
+                    .put("categoryId", categoryOf("ANNIVERSARY"));
             return idOf(ID, send(HttpMethod.POST, "/v1/schedules", body.toString()));
         }
 
@@ -1383,6 +1519,21 @@ class AgentAccuracyBenchmark {
             ArrayNode list = json.createArrayNode();
             titles.forEach(list::add);
             send(HttpMethod.PUT, "/v1/schedules/" + scheduleId + "/steps", "{\"titles\":" + list + "}");
+        }
+
+        void delete(String scheduleId) {
+            send(HttpMethod.DELETE, "/v1/schedules/" + scheduleId, null);
+        }
+
+        /** 받아들인 제안이 만든 일정(제안 응답의 {@code scheduleId}). 없으면 null. */
+        String scheduleOf(String jobId, String proposalId) {
+            for (JsonNode proposal : proposalsOf(jobId)) {
+                if (proposal.path("id").asText().equals(proposalId)
+                        && !proposal.path("scheduleId").asText("").isEmpty()) {
+                    return proposal.path("scheduleId").asText();
+                }
+            }
+            return null;
         }
 
         void accept(String proposalId) {
