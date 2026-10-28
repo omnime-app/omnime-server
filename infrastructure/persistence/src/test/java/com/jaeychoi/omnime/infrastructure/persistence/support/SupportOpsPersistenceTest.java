@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.support;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -294,6 +295,47 @@ class SupportOpsPersistenceTest {
                         "UPDATE inquiries SET answer = '답', answered_at = now(), status = 'ANSWERED', answered_via = 'OPS' WHERE id = ?",
                         consoleless))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void investigatesOnceRecordsTheResultAndReturnsTheCaseWithANewVersion() {
+        UUID owner = user("조사받을사람");
+        JdbcSupportCases cases = new JdbcSupportCases(named);
+        SupportCase opened = inquiryCase(inquiry(owner), owner, CaseState.INVESTIGATING);
+        cases.open(opened);
+
+        assertThat(cases.claimForInvestigation(5, NOW, NOW.minusSeconds(300)))
+                .extracting(SupportCase::id)
+                .contains(opened.id());
+        assertThat(cases.claimForInvestigation(5, NOW, NOW.minusSeconds(300)))
+                .extracting(SupportCase::id)
+                .doesNotContain(opened.id());
+
+        cases.recordInvestigation(
+                opened.id(),
+                new com.jaeychoi.omnime.domain.support.investigate.Investigation(
+                        com.jaeychoi.omnime.domain.support.investigate.Investigation.Outcome.CONFIRMED,
+                        List.of(new com.jaeychoi.omnime.domain.support.investigate.Investigation.Finding(
+                                List.of("e1"), "연결이 끊겼다")),
+                        List.of(),
+                        List.of(new com.jaeychoi.omnime.domain.support.investigate.Evidence(
+                                "e1", "connections", Optional.empty(), "x")),
+                        0,
+                        com.jaeychoi.omnime.domain.support.investigate.UserGuidance.RECONNECT_CALENDAR),
+                NOW);
+        assertThat(cases.finishInvestigation(opened.id(), Optional.of("안내 말"), NOW))
+                .isTrue();
+        assertThat(cases.finishInvestigation(opened.id(), Optional.of("다시"), NOW))
+                .isFalse();
+
+        SupportCase after = cases.find(opened.id()).orElseThrow();
+        assertThat(after.state()).isEqualTo(CaseState.AWAITING);
+        assertThat(after.version()).isEqualTo(1);
+        assertThat(after.replyOnConfirm()).contains("안내 말");
+        assertThat(after.proposal()).isPresent();
+        assertThat(jdbc.queryForObject(
+                        "SELECT guidance FROM support_investigations WHERE case_id = ?", String.class, opened.id()))
+                .isEqualTo("RECONNECT_CALENDAR");
     }
 
     private UUID user(String nickname) {

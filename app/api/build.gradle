@@ -67,6 +67,7 @@ dependencies {
     testImplementation testFixtures(project(':domain:memo'))
     testImplementation testFixtures(project(':domain:team'))
     testImplementation testFixtures(project(':domain:moderation'))
+    testImplementation testFixtures(project(':domain:support'))
     // E2E가 자기 Postgres를 띄운다. 이미지와 마이그레이션 위치는 그것을 소유한 모듈에서 가져온다.
     testImplementation testFixtures(project(':infrastructure:persistence'))
 }
