@@ -6,11 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-/** 답이 온 문의를 열면 읽은 것이고, 답이 오기 전에 연 것은 읽은 것이 아니다. 남의 문의는 없는 것과 같다. */
+/** 문의를 열면 그때까지 온 답과 중간 안내를 읽은 것이다 — 답이 오기 전에 열어도 적는다. 남의 문의는 없는 것과 같다. */
 class GetMyInquiryTest {
 
     private static final Instant NOW = Instant.parse("2026-10-28T09:00:00Z");
@@ -21,7 +22,7 @@ class GetMyInquiryTest {
     private final UUID me = UUID.randomUUID();
 
     @Test
-    void openingAnAnsweredInquiryMarksTheAnswerSeen() {
+    void openingAnAnsweredInquiryMarksItSeen() {
         InquiryDetail answered = answered(UUID.randomUUID());
         inbox.store(me, answered);
         assertThat(unread.count(me)).isEqualTo(1);
@@ -29,29 +30,54 @@ class GetMyInquiryTest {
         InquiryDetail opened = getMyInquiry.open(me, answered.id());
 
         assertThat(opened.answer()).isEqualTo("업데이트해 주세요");
-        assertThat(inbox.seenMarks()).containsExactly(answered.id());
+        assertThat(inbox.seenAt(answered.id())).contains(NOW);
+        assertThat(unread.count(me)).isZero();
+    }
+
+    /** 답 전에 연 것도 적는다 — 그때까지 온 중간 안내를 읽은 것이다. 답이 오는 것은 그 뒤라 다시 점이 켜진다. */
+    @Test
+    void openingAnUnansweredInquiryMarksItSeenToo() {
+        InquiryDetail received = received(UUID.randomUUID(), List.of(new InquiryNote("확인 중이에요", NOW.minusSeconds(60))));
+        inbox.store(me, received);
+        assertThat(unread.count(me)).isEqualTo(1);
+
+        getMyInquiry.open(me, received.id());
+
+        assertThat(inbox.seenMarks()).containsExactly(received.id());
         assertThat(unread.count(me)).isZero();
     }
 
     @Test
-    void openingAnUnansweredInquiryDoesNotCountAsReadingTheLaterAnswer() {
-        InquiryDetail received = received(UUID.randomUUID());
-        inbox.store(me, received);
+    void everyOpenIsRecorded() {
+        InquiryDetail answered = answered(UUID.randomUUID());
+        inbox.store(me, answered);
 
-        getMyInquiry.open(me, received.id());
+        getMyInquiry.open(me, answered.id());
+        getMyInquiry.open(me, answered.id());
 
-        assertThat(inbox.seenMarks()).isEmpty();
+        assertThat(inbox.seenMarks()).containsExactly(answered.id(), answered.id());
     }
 
     @Test
-    void openingAnAlreadySeenAnswerDoesNotWriteAgain() {
-        InquiryDetail answered = answered(UUID.randomUUID());
+    void theDetailCarriesNotesAndWhetherItWasAnsweredDirectly() {
+        InquiryNote note = new InquiryNote("확인 중이에요", NOW.minusSeconds(5000));
+        InquiryDetail answered = new InquiryDetail(
+                UUID.randomUUID(),
+                InquiryCategory.BUG,
+                "동기화가 멈춰요",
+                "어제부터요",
+                InquiryStatus.ANSWERED,
+                NOW.minusSeconds(7200),
+                "업데이트해 주세요",
+                NOW.minusSeconds(3600),
+                List.of(note),
+                true);
         inbox.store(me, answered);
-        getMyInquiry.open(me, answered.id());
 
-        getMyInquiry.open(me, answered.id());
+        InquiryDetail opened = getMyInquiry.open(me, answered.id());
 
-        assertThat(inbox.seenMarks()).containsExactly(answered.id());
+        assertThat(opened.notes()).containsExactly(note);
+        assertThat(opened.answeredDirectly()).isTrue();
     }
 
     @Test
@@ -70,9 +96,9 @@ class GetMyInquiryTest {
         assertThatThrownBy(() -> getMyInquiry.open(me, UUID.randomUUID())).isInstanceOf(InquiryNotFoundException.class);
     }
 
-    private static InquiryDetail received(UUID id) {
+    private static InquiryDetail received(UUID id, List<InquiryNote> notes) {
         return new InquiryDetail(
-                id, InquiryCategory.BUG, "동기화가 멈춰요", "어제부터요", InquiryStatus.RECEIVED, NOW, null, null, null);
+                id, InquiryCategory.BUG, "동기화가 멈춰요", "어제부터요", InquiryStatus.RECEIVED, NOW, null, null, notes, false);
     }
 
     private static InquiryDetail answered(UUID id) {
@@ -85,6 +111,7 @@ class GetMyInquiryTest {
                 NOW.minusSeconds(7200),
                 "업데이트해 주세요",
                 NOW.minusSeconds(3600),
-                null);
+                List.of(),
+                false);
     }
 }

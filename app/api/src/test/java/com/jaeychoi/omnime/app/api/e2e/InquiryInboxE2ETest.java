@@ -27,7 +27,7 @@ import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
 
 /**
  * <b>문의함.</b> 실제 HTTP · 실제 Postgres로 앱에서 문의를 넣고 콘솔에서 답한 뒤 앱이 그것을 읽는다 — 내 것만 보이고, 남의 것은 404, 새것부터
- * 커서로 넘기고, 답이 오면 읽지 않은 답이 하나 늘고 상세를 열면 준다. 답이 오면 푸시가 한 번 간다 — 정지된 계정에도. 정지된 계정도 이 길은 열려 있다.
+ * 커서로 넘기고, 답이나 중간 안내가 오면 읽지 않은 답이 하나 늘고 상세를 열면 준다. 답이 오면 푸시가 한 번 간다 — 정지된 계정에도. 정지된 계정도 이 길은 열려 있다.
  *
  * <p>응답 모양은 <b>키 목록</b>으로 본다. 앱이 이 계약에 맞춰 만들어지므로, 칸이 하나 늘거나(답한 관리자·연락처) 빠지면 여기서 깨져야 한다.
  */
@@ -142,8 +142,20 @@ class InquiryInboxE2ETest extends WithdrawE2ESupport {
 
         assertThat(fieldNames(detail))
                 .containsExactlyInAnyOrder(
-                        "id", "category", "title", "content", "status", "createdAt", "answer", "answeredAt");
+                        "id",
+                        "category",
+                        "title",
+                        "content",
+                        "status",
+                        "createdAt",
+                        "answer",
+                        "answeredAt",
+                        "notes",
+                        "answeredDirectly");
         assertThat(detail.get("status").asText()).isEqualTo("RECEIVED");
+        assertThat(detail.get("notes").isArray()).isTrue();
+        assertThat(detail.get("notes")).isEmpty();
+        assertThat(detail.get("answeredDirectly").asBoolean()).isFalse();
         assertThat(detail.get("content").asText()).isEqualTo("본문입니다");
         assertThat(detail.get("answer").isNull()).isTrue();
         assertThat(detail.get("answeredAt").isNull()).isTrue();
@@ -169,6 +181,7 @@ class InquiryInboxE2ETest extends WithdrawE2ESupport {
 
         assertThat(detail.get("answer").asText()).isEqualTo(ANSWER);
         assertThat(detail.hasNonNull("answeredAt")).isTrue();
+        assertThat(detail.get("answeredDirectly").asBoolean()).isFalse();
         assertThat(detail.toString()).doesNotContain("@omnime.test").doesNotContain("me@example.com");
         assertThat(read(me, "/v1/inquiries/unread-count").get("count").asLong()).isZero();
         assertThat(read(me, "/v1/inquiries")
@@ -177,6 +190,38 @@ class InquiryInboxE2ETest extends WithdrawE2ESupport {
                         .get("unreadAnswer")
                         .asBoolean())
                 .isFalse();
+    }
+
+    /** 중간 안내도 읽지 않은 것이다 — 열면 읽은 것이고(시각은 서버 시계로 맞춘다 — 컨테이너 시계와 어긋나지 않게), 안내는 상세에 오래된 것부터 실린다. 보낸 관리자는 실리지 않는다. */
+    @Test
+    void aProgressNoteIsUnreadUntilOpenedAndShowsInTheDetail() throws Exception {
+        UUID me = user();
+        String id = submit(me, "동기화가 멈춰요");
+        UUID caseId = caseOf(id, me);
+        UUID sender = admins.getFirst();
+        jdbc.update(
+                "INSERT INTO support_progress_notes (id, case_id, body, sent_by, created_at) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(),
+                caseId,
+                "확인하고 있어요",
+                sender,
+                OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(1));
+
+        assertThat(read(me, "/v1/inquiries/unread-count").get("count").asLong()).isEqualTo(1);
+        assertThat(read(me, "/v1/inquiries")
+                        .get("content")
+                        .get(0)
+                        .get("unreadAnswer")
+                        .asBoolean())
+                .isTrue();
+        JsonNode detail = read(me, "/v1/inquiries/" + id);
+
+        assertThat(detail.get("notes")).singleElement().satisfies(note -> {
+            assertThat(fieldNames(note)).containsExactlyInAnyOrder("body", "createdAt");
+            assertThat(note.get("body").asText()).isEqualTo("확인하고 있어요");
+        });
+        assertThat(detail.toString()).doesNotContain(sender.toString());
+        assertThat(read(me, "/v1/inquiries/unread-count").get("count").asLong()).isZero();
     }
 
     /** 답이 적히면 문의한 사람에게 푸시가 한 번 간다. 다시 답하기는 409이고 두 번째 알림은 없다. */
@@ -274,6 +319,25 @@ class InquiryInboxE2ETest extends WithdrawE2ESupport {
         ResponseEntity<String> answered = post(
                 "/admin/v1/inquiries/" + inquiryId + "/answer", bearer(operator), "{\"answer\":\"" + ANSWER + "\"}");
         assertThat(answered.getStatusCode()).as(answered.getBody()).isEqualTo(HttpStatus.OK);
+    }
+
+    /** 접수가 연 운영 건. 분류가 아직 열지 않았으면 시험이 연다. */
+    private UUID caseOf(String inquiryId, UUID owner) {
+        List<UUID> opened =
+                jdbc.queryForList("SELECT id FROM support_cases WHERE inquiry_id = ?::uuid", UUID.class, inquiryId);
+        if (!opened.isEmpty()) {
+            return opened.getFirst();
+        }
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO support_cases (id, kind, inquiry_id, owner_id, state, topic, created_at, updated_at)
+                VALUES (?, 'INQUIRY', ?::uuid, ?, 'AWAITING', 'BUG', now(), now())
+                """,
+                id,
+                inquiryId,
+                owner);
+        return id;
     }
 
     private void suspend(UUID userId) {

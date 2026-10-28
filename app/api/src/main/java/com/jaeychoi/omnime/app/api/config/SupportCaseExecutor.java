@@ -3,7 +3,6 @@ package com.jaeychoi.omnime.app.api.config;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +21,7 @@ import com.jaeychoi.omnime.domain.support.SupportCase;
 import com.jaeychoi.omnime.domain.support.decide.CaseExecutor;
 import com.jaeychoi.omnime.domain.support.decide.CaseRecipients;
 import com.jaeychoi.omnime.domain.support.decide.Operator;
+import com.jaeychoi.omnime.domain.support.decide.PendingReporter;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -72,8 +72,11 @@ final class SupportCaseExecutor implements CaseExecutor {
     }
 
     /**
-     * 중간 안내는 알림 한 통이다. 본문은 문의 제목 인용뿐이고 안내 글 자체는 싣지 않는다 — 잠금 화면에도 보인다. 안내 글은 건에 남는다. 정지된
-     * 계정에도 간다(문의 답 알림과 같은 까닭).
+     * 중간 안내는 알림 한 통이다. 본문은 문의 제목 인용뿐이고 안내 글 자체는 싣지 않는다 — 잠금 화면에도 보인다. 안내 글은 건에 남는다. 문의는
+     * 정지된 계정에도 간다(문의 답 알림과 같은 까닭).
+     *
+     * <p>신고는 기다리는 신고자마다 <b>그 사람의 첫 신고 id</b>를 실어 따로 만든다 — 앱이 문의·신고함의 그 줄을 연다. 남의 신고 id는 싣지
+     * 않는다.
      */
     @Override
     public void sendProgressNote(SupportCase supportCase, String text) {
@@ -89,10 +92,16 @@ final class SupportCaseExecutor implements CaseExecutor {
                     push.sendEvenIfSuspended(supportCase.ownerId(), NotificationCategory.MODERATION, key, notice));
             return;
         }
-        List<UUID> reporters = recipients.pendingReporters(supportCase.target().orElseThrow());
-        PushNotification notice = new PushNotification(REPORT_PROGRESS_TITLE, "", Map.of("type", "report_progress"));
-        reporters.forEach(
-                reporter -> sendQuietly(() -> push.send(reporter, NotificationCategory.MODERATION, key, notice)));
+        for (PendingReporter reporter :
+                recipients.pendingReporters(supportCase.target().orElseThrow())) {
+            Map<String, String> data = Map.of(
+                    "type",
+                    "report_progress",
+                    "reportId",
+                    reporter.firstReportId().toString());
+            PushNotification notice = new PushNotification(REPORT_PROGRESS_TITLE, "", data);
+            sendQuietly(() -> push.send(reporter.reporterId(), NotificationCategory.MODERATION, key, notice));
+        }
     }
 
     private static ReportResolution resolutionOf(ReportAction action) {

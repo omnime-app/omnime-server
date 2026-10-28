@@ -6582,7 +6582,7 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
 인증: 필요 (Bearer)
 
 내가 보낸 문의, 새것부터. 본문과 답변은 싣지 않는다 — 상세에서 읽는다.
-unreadAnswer는 답이 왔는데 아직 상세를 열지 않은 문의다.
+unreadAnswer는 마지막으로 상세를 연 뒤에 답이나 중간 안내가 온 문의다(이름은 답만 보던 때의 것이다).
 커서는 (createdAt, id)이고 응답의 nextCursor를 그대로 다시 보낸다. 읽을 수 없는 커서는 첫 페이지다.
 limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 
@@ -6657,7 +6657,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 읽지 않은 답 수
 인증: 필요 (Bearer)
 
-답이 왔는데 아직 상세를 열지 않은 내 문의 수. 문의함 버튼과 설정의 문의하기 줄에 점을 켤지 정한다.
+마지막으로 상세를 연 뒤에 답이나 중간 안내가 온 내 문의 수. 문의함 버튼과 설정의 문의하기 줄에 점을 켤지 정한다.
 
 응답 200 (조회 성공):
 ```json
@@ -6670,9 +6670,10 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 내 문의 상세
 인증: 필요 (Bearer)
 
-내 문의 하나와 그 답. 답이 온 문의를 열면 그 답을 읽은 것으로 적는다(읽지 않은 답 수에서 빠진다).
-답이 오기 전에 연 것은 읽은 것이 아니다. 답한 관리자와 답장 받을 이메일은 싣지 않는다.
-남의 문의와 없는 문의는 구분하지 않고 404다.
+내 문의 하나와 그 답, 답 전에 받은 중간 안내(notes, 오래된 것부터). 열면 그때까지 온 답과 안내를 읽은 것으로
+적는다(읽지 않은 답 수에서 빠진다) — 답이 오기 전에 열어도 적고, 그 뒤에 온 안내나 답은 다시 읽지 않은 것이다.
+answeredDirectly는 사람을 거치지 않고 바로 답한 것이다(답이 없으면 false).
+답한 관리자·안내를 보낸 관리자와 답장 받을 이메일은 싣지 않는다. 남의 문의와 없는 문의는 구분하지 않고 404다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -6682,10 +6683,17 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 {
   "answer": "string",
   "answeredAt": "string(date-time)",
+  "answeredDirectly": "boolean",
   "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
   "content": "string",
   "createdAt": "string(date-time)",
   "id": "string(uuid)",
+  "notes": [
+    {
+      "body": "...",
+      "createdAt": "..."
+    }
+  ],
   "status": "RECEIVED | ANSWERED",
   "title": "string"
 }
@@ -6695,10 +6703,17 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 {
   "answer": "string",
   "answeredAt": "string(date-time)",
+  "answeredDirectly": "boolean",
   "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
   "content": "string",
   "createdAt": "string(date-time)",
   "id": "string(uuid)",
+  "notes": [
+    {
+      "body": "...",
+      "createdAt": "..."
+    }
+  ],
   "status": "RECEIVED | ANSWERED",
   "title": "string"
 }
@@ -8454,6 +8469,59 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
 }
 ```
 
+## GET /v1/reports
+내 신고 목록(문의·신고함)
+인증: 필요 (Bearer)
+
+내가 한 신고, 새것부터. 무엇을 신고했는지는 종류(targetType)만 싣는다 — 대상 id·이름은 없다.
+status는 RECEIVED(처리 전)·ANSWERED(처리함) 둘뿐이다. 어떻게 처리했는지(정지·숨김·문제 없음)는 알리지 않는다.
+answeredAt은 처리한 때(처리 전이면 null). unread는 마지막으로 상세를 연 뒤에 처리되었거나 중간 안내가 온 신고다.
+커서는 (createdAt, id)이고 응답의 nextCursor를 그대로 다시 보낸다. 읽을 수 없는 커서는 첫 페이지다.
+limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
+
+파라미터:
+- `cursor` (query, 선택): string
+- `limit` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "answeredAt": "...",
+      "createdAt": "...",
+      "id": "...",
+      "reason": "...",
+      "status": "...",
+      "targetType": "...",
+      "unread": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (limit이 1보다 작다):
+```json
+{
+  "content": [
+    {
+      "answeredAt": "...",
+      "createdAt": "...",
+      "id": "...",
+      "reason": "...",
+      "status": "...",
+      "targetType": "...",
+      "unread": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
 ## POST /v1/reports
 신고하기
 인증: 필요 (Bearer)
@@ -8506,6 +8574,68 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
   "createdAt": "string(date-time)",
   "merged": "boolean",
   "reportId": "string(uuid)"
+}
+```
+
+## GET /v1/reports/unread-count
+읽지 않은 신고 수
+인증: 필요 (Bearer)
+
+마지막으로 상세를 연 뒤에 처리되었거나 중간 안내가 온 내 신고 수. 문의·신고함에 점을 켤지 정한다.
+
+응답 200 (조회 성공):
+```json
+{
+  "count": "integer(int64)"
+}
+```
+
+## GET /v1/reports/{id}
+내 신고 상세
+인증: 필요 (Bearer)
+
+내 신고 하나와 처리 전에 받은 중간 안내(notes, 오래된 것부터), 처리하며 남긴 말(answer, 처리 전이면 null).
+열면 그때까지 온 안내와 처리 결과를 읽은 것으로 적는다 — 그 뒤에 온 것은 다시 읽지 않은 것이다.
+대상 id·이름, 처리한 조치, 처리한 운영자는 싣지 않는다. 남의 신고와 없는 신고는 구분하지 않고 404다.
+푸시 report_progress·report_resolved의 data.reportId가 이 id다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "notes": [
+    {
+      "body": "...",
+      "createdAt": "..."
+    }
+  ],
+  "reason": "SPAM | HARASSMENT | SEXUAL_OR_OFFENSIVE | IMPERSONATION | OTHER",
+  "status": "RECEIVED | ANSWERED",
+  "targetType": "TEAM | USER | TEAM_SCHEDULE | TIME_POLL"
+}
+```
+응답 404 (그런 신고가 없거나 내 신고가 아니다):
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "notes": [
+    {
+      "body": "...",
+      "createdAt": "..."
+    }
+  ],
+  "reason": "SPAM | HARASSMENT | SEXUAL_OR_OFFENSIVE | IMPERSONATION | OTHER",
+  "status": "RECEIVED | ANSWERED",
+  "targetType": "TEAM | USER | TEAM_SCHEDULE | TIME_POLL"
 }
 ```
 

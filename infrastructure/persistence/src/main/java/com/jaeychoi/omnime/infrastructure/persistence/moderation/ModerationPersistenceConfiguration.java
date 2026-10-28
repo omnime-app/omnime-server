@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import com.jaeychoi.omnime.domain.moderation.block.UserBlocks;
 import com.jaeychoi.omnime.domain.moderation.report.Reports;
 import com.jaeychoi.omnime.domain.moderation.report.UserEncounters;
+import com.jaeychoi.omnime.domain.moderation.report.inbox.ReportInbox;
 import com.jaeychoi.omnime.domain.moderation.word.BannedWords;
 import com.jaeychoi.omnime.domain.notification.PushSenderBlocks;
 import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
@@ -47,6 +48,11 @@ class ModerationPersistenceConfiguration {
     @Bean
     Reports reports(NamedParameterJdbcTemplate jdbc) {
         return new JdbcReports(jdbc);
+    }
+
+    @Bean
+    ReportInbox reportInbox(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcReportInbox(jdbc);
     }
 
     @Bean

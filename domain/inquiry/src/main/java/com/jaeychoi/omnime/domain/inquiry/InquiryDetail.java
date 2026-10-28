@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.inquiry;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -8,7 +9,8 @@ import java.util.UUID;
  * 까닭이 없다. 처음부터 읽지 않으면 위쪽에서 흘릴 자리도 없다.
  *
  * @param answer 아직 답이 없으면 {@code null}
- * @param answerSeenAt 답을 처음 열어 본 때. 답이 없거나 아직 열지 않았으면 {@code null}이다(응답에는 싣지 않는다)
+ * @param notes 답 전에 받은 중간 안내, 오래된 것부터. 없으면 빈 목록
+ * @param answeredDirectly 사람을 거치지 않고 바로 답했다(자동 답). 답이 없으면 {@code false}
  */
 public record InquiryDetail(
         UUID id,
@@ -19,10 +21,10 @@ public record InquiryDetail(
         Instant createdAt,
         String answer,
         Instant answeredAt,
-        Instant answerSeenAt) {
+        List<InquiryNote> notes,
+        boolean answeredDirectly) {
 
-    /** 답이 왔는데 아직 열어 보지 않았다. 이 상세를 여는 것이 곧 읽은 것이다. */
-    public boolean answerUnseen() {
-        return status == InquiryStatus.ANSWERED && answerSeenAt == null;
+    public InquiryDetail {
+        notes = notes == null ? List.of() : List.copyOf(notes);
     }
 }

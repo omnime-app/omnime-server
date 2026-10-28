@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.support.CaseState;
 import com.jaeychoi.omnime.domain.support.CaseTopic;
 import com.jaeychoi.omnime.domain.support.SupportCase;
 import com.jaeychoi.omnime.domain.support.decide.Operator;
+import com.jaeychoi.omnime.domain.support.decide.PendingReporter;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -126,11 +127,12 @@ class SupportOpsPersistenceTest {
         UUID second = user("신고2");
         UUID r1 = report(first, target, subject, NOW.minusSeconds(30));
         report(first, target, subject, NOW.minusSeconds(20));
-        report(second, target, subject, NOW.minusSeconds(10));
+        UUID r3 = report(second, target, subject, NOW.minusSeconds(10));
         JdbcCaseRecipients recipients = new JdbcCaseRecipients(named);
         SupportCase.ReportTarget key = new SupportCase.ReportTarget("TEAM", target);
 
-        assertThat(recipients.pendingReporters(key)).containsExactly(first, second);
+        assertThat(recipients.pendingReporters(key))
+                .containsExactly(new PendingReporter(first, r1), new PendingReporter(second, r3));
         assertThat(recipients.anyPendingReport(key)).contains(r1);
 
         JdbcReporterMessages messages = new JdbcReporterMessages(named);

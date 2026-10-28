@@ -197,7 +197,11 @@ class ScheduleSqlFiltersDeletedTest {
             new Allowed("JdbcReports.java", "reports", "사람이 낸 신고 줄(쓰기·중복 확인) — 일정 내용을 싣지 않는다"),
             new Allowed("JdbcCaseRecipients.java", "reports", "신고 운영 — 신고는 증거라 대상 일정을 지웠어도 신고한 사람에게 답한다"),
             new Allowed("JdbcSupportCases.java", "reports", "신고 운영 — 콘솔에서 처리한 신고의 건을 닫는다(일정 내용을 읽지 않는다)"),
-            new Allowed("JdbcCaseDetails.java", "reports", "신고 운영 — 운영 채널에 사유별 수만 보인다(일정 내용을 읽지 않는다)"));
+            new Allowed("JdbcCaseDetails.java", "reports", "신고 운영 — 운영 채널에 사유별 수만 보인다(일정 내용을 읽지 않는다)"),
+            new Allowed(
+                    "JdbcReportInbox.java",
+                    "reports",
+                    "내 신고(신고한 사람) — 대상 종류만 읽고 일정 id·내용은 읽지 않는다. 대상을 지웠어도 내가 한 신고와 받은 답은 보인다"));
 
     @Test
     void everyChildTableReadIsKeyedByAScheduleOrFiltersDeletedRows() throws IOException {

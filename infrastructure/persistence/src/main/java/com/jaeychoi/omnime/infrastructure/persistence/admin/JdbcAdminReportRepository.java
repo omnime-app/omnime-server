@@ -171,14 +171,21 @@ final class JdbcAdminReportRepository implements AdminReportRepository {
                 .findFirst();
     }
 
+    /**
+     * 닫은 신고를 접수한 차례로 돌려준다({@code RETURNING}은 차례를 정하지 않는다). 신고한 사람마다 맨 앞의 것이 그 사람의 첫 신고다 — 알림의
+     * 장부 키와 앱이 열 신고가 이것이다.
+     */
     @Override
     public List<ClosedReport> closePending(
             String targetType, UUID targetId, ReportResolution resolution, UUID adminId, Instant at) {
         return jdbc.query(
                 """
-                UPDATE reports SET status = :status, resolution = :resolution, resolved_by = :admin, resolved_at = :at
-                 WHERE target_type = :type AND target_id = :target AND status = 'PENDING'
-                RETURNING id, reporter_id, created_at
+                WITH closed AS (
+                    UPDATE reports SET status = :status, resolution = :resolution, resolved_by = :admin, resolved_at = :at
+                     WHERE target_type = :type AND target_id = :target AND status = 'PENDING'
+                    RETURNING id, reporter_id, created_at
+                )
+                SELECT id, reporter_id FROM closed ORDER BY created_at, id
                 """,
                 new MapSqlParameterSource("status", resolution.closedStatus())
                         .addValue("resolution", resolution.name())

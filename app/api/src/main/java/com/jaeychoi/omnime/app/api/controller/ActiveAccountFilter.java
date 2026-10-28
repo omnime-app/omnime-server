@@ -74,13 +74,17 @@ public class ActiveAccountFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    /** 정지 중에도 열어 두는 길 — 탈퇴, 기기 토큰 지우기(로그아웃), 문의하기. */
+    /**
+     * 정지 중에도 열어 두는 길 — 탈퇴, 기기 토큰 지우기(로그아웃), 문의하기, 내 신고 읽기. 정지 화면의 문의·신고함이 [신고] 칸을 그린다. 새
+     * 신고는 막은 채로 둔다.
+     */
     private static boolean openWhileSuspended(HttpServletRequest request) {
         String method = request.getMethod();
         String path = request.getRequestURI();
         return ("DELETE".equals(method) && ("/v1/me".equals(path) || "/v1/me/device-tokens".equals(path)))
                 || path.equals("/v1/inquiries")
-                || path.startsWith("/v1/inquiries/");
+                || path.startsWith("/v1/inquiries/")
+                || ("GET".equals(method) && (path.equals("/v1/reports") || path.startsWith("/v1/reports/")));
     }
 
     private static UUID userIdOf(JwtAuthenticationToken token) {
