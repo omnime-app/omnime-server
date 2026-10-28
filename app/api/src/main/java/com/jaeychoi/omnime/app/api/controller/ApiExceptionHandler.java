@@ -47,6 +47,11 @@ import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageNotFoundExceptio
 import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageTooLargeException;
 import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImageUnavailableException;
 import com.jaeychoi.omnime.domain.admin.notice.image.UnsupportedNoticeImageTypeException;
+import com.jaeychoi.omnime.domain.admin.ops.AdminSupportCaseNotFoundException;
+import com.jaeychoi.omnime.domain.admin.ops.InvalidOpsOperatorException;
+import com.jaeychoi.omnime.domain.admin.ops.OpsAdminNotFoundException;
+import com.jaeychoi.omnime.domain.admin.ops.OpsChannelUserTakenException;
+import com.jaeychoi.omnime.domain.admin.ops.OpsOperatorNotLinkedException;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportNotFoundException;
 import com.jaeychoi.omnime.domain.admin.report.ReportNotResolvableException;
 import com.jaeychoi.omnime.domain.admin.suspension.InvalidSuspensionException;
@@ -1790,6 +1795,38 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleAdminReportNotFound(
             AdminReportNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "REPORT_NOT_FOUND");
+    }
+
+    /** 운영 채널 짝을 맺을 수 없다 — id 모양({@code OPS_CHANNEL_USER_INVALID})이거나 맺을 수 없는 관리자({@code OPS_ADMIN_NOT_ELIGIBLE}). */
+    @ExceptionHandler(InvalidOpsOperatorException.class)
+    ResponseEntity<ErrorResponse> handleInvalidOpsOperator(InvalidOpsOperatorException e, HttpServletRequest request) {
+        String code = e.reason() == InvalidOpsOperatorException.Reason.CHANNEL_USER_REF
+                ? "OPS_CHANNEL_USER_INVALID"
+                : "OPS_ADMIN_NOT_ELIGIBLE";
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, code);
+    }
+
+    @ExceptionHandler(OpsAdminNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleOpsAdminNotFound(OpsAdminNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "ADMIN_NOT_FOUND");
+    }
+
+    @ExceptionHandler(OpsChannelUserTakenException.class)
+    ResponseEntity<ErrorResponse> handleOpsChannelUserTaken(
+            OpsChannelUserTakenException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "OPS_CHANNEL_USER_TAKEN");
+    }
+
+    @ExceptionHandler(OpsOperatorNotLinkedException.class)
+    ResponseEntity<ErrorResponse> handleOpsOperatorNotLinked(
+            OpsOperatorNotLinkedException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "OPS_OPERATOR_NOT_LINKED");
+    }
+
+    @ExceptionHandler(AdminSupportCaseNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminSupportCaseNotFound(
+            AdminSupportCaseNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "SUPPORT_CASE_NOT_FOUND");
     }
 
     @ExceptionHandler(ReportNotResolvableException.class)

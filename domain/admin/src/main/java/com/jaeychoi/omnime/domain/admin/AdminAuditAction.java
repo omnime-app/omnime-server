@@ -68,5 +68,12 @@ public enum AdminAuditAction {
     /** AI 지시문 판을 켰다. 그 뒤 모든 사용자의 해석·분석이 그 판의 글로 모델에게 간다. 대상은 켠 기록 id, 열쇠와 판은 detail에. */
     ACTIVATE_AI_PROMPT,
     /** AI 지시문을 바로 앞 판으로 되돌렸다. 대상은 켠 기록 id, 열쇠와 되돌아간 판은 detail에. */
-    ROLL_BACK_AI_PROMPT
+    ROLL_BACK_AI_PROMPT,
+    /**
+     * 관리자에게 운영 채널 사용자를 짝지었다(바꾼 것 포함). 그 사람이 운영 채널에서 누른 버튼이 이 관리자 이름으로 실행되기 시작한다. 대상은 짝지은
+     * 관리자, 운영 채널 사용자 id는 detail에.
+     */
+    LINK_OPS_OPERATOR,
+    /** 관리자의 운영 채널 짝을 풀었다. 대상은 그 관리자, 풀어낸 운영 채널 사용자 id는 detail에. */
+    UNLINK_OPS_OPERATOR
 }
