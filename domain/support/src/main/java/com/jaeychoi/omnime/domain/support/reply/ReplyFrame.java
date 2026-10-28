@@ -7,10 +7,15 @@ import java.util.Optional;
  *
  * <pre>
  * 안녕하세요. Omnime 운영자입니다.        ← 틀
+ *
  * {공감}
+ *
  * {답}
+ *
  * 감사합니다. {가운데 말} Omnime가 될 수 있도록 노력하겠습니다.   ← 틀
  * </pre>
+ *
+ * <p>조각 사이는 빈 줄 하나다 — 앱 문의·신고함에서 한 덩어리로 붙어 읽기 어려웠다(2026-10-28 사용자).
  *
  * <p>자동 답도 같은 이름·같은 인사다(기획 Q4, 2026-10-28). <b>문의는 답 한 번으로 닫히므로 되묻지 않는다</b> — 조각에 물음표가 있으면
  * 틀을 씌우지 않고 비어 있는 결과를 돌려준다. 부르는 쪽은 기본 말로 갈음한다.
@@ -18,6 +23,8 @@ import java.util.Optional;
 public final class ReplyFrame {
 
     public static final String HELLO = "안녕하세요. Omnime 운영자입니다.";
+
+    static final String PARAGRAPH = "\n\n";
 
     static final int MAX_EMPATHY = 300;
     static final int MAX_ANSWER = 1200;
@@ -31,7 +38,7 @@ public final class ReplyFrame {
             return Optional.empty();
         }
         return Optional.of(
-                HELLO + "\n" + e.get() + "\n" + a.get() + "\n" + "감사합니다. " + c.get() + " Omnime가 될 수 있도록 노력하겠습니다.");
+                String.join(PARAGRAPH, HELLO, e.get(), a.get(), "감사합니다. " + c.get() + " Omnime가 될 수 있도록 노력하겠습니다."));
     }
 
     /** 비었거나, 길거나, 되묻거나, 틀의 말을 스스로 다시 쓴 조각은 받지 않는다. */

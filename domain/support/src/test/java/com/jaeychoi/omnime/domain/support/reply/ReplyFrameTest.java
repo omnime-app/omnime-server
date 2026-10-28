@@ -10,13 +10,13 @@ class ReplyFrameTest {
     private final ReplyFrame frame = new ReplyFrame();
 
     @Test
-    void wrapsThePiecesWithTheFixedGreetingAndClosing() {
+    void wrapsThePiecesAsParagraphsWithTheFixedGreetingAndClosing() {
         String reply =
                 frame.wrap("많이 불편하셨을 것 같습니다.", "다시 연결을 눌러 주세요.", "더 믿고 쓰실 수 있는").orElseThrow();
 
         assertThat(reply)
-                .startsWith("안녕하세요. Omnime 운영자입니다.\n")
-                .endsWith("감사합니다. 더 믿고 쓰실 수 있는 Omnime가 될 수 있도록 노력하겠습니다.");
+                .isEqualTo("안녕하세요. Omnime 운영자입니다.\n\n많이 불편하셨을 것 같습니다.\n\n다시 연결을 눌러 주세요.\n\n"
+                        + "감사합니다. 더 믿고 쓰실 수 있는 Omnime가 될 수 있도록 노력하겠습니다.");
     }
 
     @Test
