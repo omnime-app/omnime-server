@@ -1,0 +1,140 @@
+package com.jaeychoi.omnime.domain.support;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** 조건부 쓰기와 유니크 색인을 흉내 낸 저장소. */
+public final class InMemorySupportCases implements SupportCases {
+
+    private final Map<UUID, SupportCase> rows = new ConcurrentHashMap<>();
+
+    public SupportCase put(SupportCase supportCase) {
+        rows.put(supportCase.id(), supportCase);
+        return supportCase;
+    }
+
+    public List<SupportCase> all() {
+        return List.copyOf(rows.values());
+    }
+
+    @Override
+    public Optional<SupportCase> find(UUID id) {
+        return Optional.ofNullable(rows.get(id));
+    }
+
+    @Override
+    public synchronized boolean open(SupportCase supportCase) {
+        boolean duplicate = rows.values().stream()
+                .anyMatch(row ->
+                        (supportCase.inquiryId().isPresent() && row.inquiryId().equals(supportCase.inquiryId()))
+                                || (supportCase.target().isPresent()
+                                        && row.target().equals(supportCase.target())
+                                        && !row.state().closed()));
+        if (duplicate) {
+            return false;
+        }
+        rows.put(supportCase.id(), supportCase);
+        return true;
+    }
+
+    @Override
+    public Optional<SupportCase> findOpenReport(SupportCase.ReportTarget target) {
+        return rows.values().stream()
+                .filter(row ->
+                        row.target().equals(Optional.of(target)) && !row.state().closed())
+                .findFirst();
+    }
+
+    @Override
+    public int inquiriesOpenedSince(UUID ownerId, Instant since) {
+        return (int) rows.values().stream()
+                .filter(row -> row.kind() == CaseKind.INQUIRY
+                        && row.ownerId().equals(ownerId)
+                        && !row.createdAt().isBefore(since))
+                .count();
+    }
+
+    @Override
+    public synchronized boolean transition(UUID id, CaseState from, int expectedVersion, CaseState to) {
+        SupportCase row = rows.get(id);
+        if (row == null || row.state() != from || row.version() != expectedVersion) {
+            return false;
+        }
+        rows.put(id, with(row, to, row.version() + 1, row.progressNotes()));
+        return true;
+    }
+
+    @Override
+    public synchronized boolean close(UUID id, CaseState to, CaseDecision decision, UUID operatorId, Instant at) {
+        SupportCase row = rows.get(id);
+        if (row == null || row.state() != CaseState.DECIDING) {
+            return false;
+        }
+        rows.put(
+                id,
+                new SupportCase(
+                        row.id(),
+                        row.kind(),
+                        row.inquiryId(),
+                        row.target(),
+                        row.ownerId(),
+                        to,
+                        row.version(),
+                        row.topic(),
+                        row.opsReason(),
+                        row.proposal(),
+                        row.replyOnConfirm(),
+                        row.replyOnDismiss(),
+                        row.progressNotes(),
+                        Optional.of(operatorId),
+                        Optional.of(decision),
+                        Optional.of(at),
+                        row.createdAt()));
+        return true;
+    }
+
+    @Override
+    public synchronized boolean revertToAwaiting(UUID id) {
+        SupportCase row = rows.get(id);
+        if (row == null || row.state() != CaseState.DECIDING) {
+            return false;
+        }
+        rows.put(id, with(row, CaseState.AWAITING, row.version() - 1, row.progressNotes()));
+        return true;
+    }
+
+    @Override
+    public synchronized boolean recordProgressNote(UUID caseId, String body, UUID operatorId, Instant at, int max) {
+        SupportCase row = rows.get(caseId);
+        if (row == null || !row.state().acceptsProgressNote() || row.progressNotes() >= max) {
+            return false;
+        }
+        rows.put(caseId, with(row, row.state(), row.version(), row.progressNotes() + 1));
+        return true;
+    }
+
+    private static SupportCase with(SupportCase row, CaseState state, int version, int notes) {
+        return new SupportCase(
+                row.id(),
+                row.kind(),
+                row.inquiryId(),
+                row.target(),
+                row.ownerId(),
+                state,
+                version,
+                row.topic(),
+                row.opsReason(),
+                row.proposal(),
+                row.replyOnConfirm(),
+                row.replyOnDismiss(),
+                notes,
+                row.decidedBy(),
+                row.decision(),
+                row.decidedAt(),
+                row.createdAt());
+    }
+}

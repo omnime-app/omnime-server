@@ -20,9 +20,9 @@ import com.jaeychoi.omnime.domain.support.CaseKind;
 import com.jaeychoi.omnime.domain.support.CaseProposal;
 import com.jaeychoi.omnime.domain.support.CaseState;
 import com.jaeychoi.omnime.domain.support.CaseTopic;
+import com.jaeychoi.omnime.domain.support.InMemorySupportCases;
 import com.jaeychoi.omnime.domain.support.ReportAction;
 import com.jaeychoi.omnime.domain.support.SupportCase;
-import com.jaeychoi.omnime.domain.support.SupportCases;
 import com.jaeychoi.omnime.domain.support.reply.GuardSettings;
 import com.jaeychoi.omnime.domain.support.reply.ReplyGuard;
 import com.jaeychoi.omnime.domain.support.reply.ReplyTemplates;
@@ -36,7 +36,7 @@ class DecideSupportCaseTest {
     private static final UUID OWNER = UUID.randomUUID();
     private static final String CONFIRM_TEXT = "안녕하세요. Omnime 운영자입니다.\n공감\n답\n감사합니다. 더 좋은 Omnime가 될 수 있도록 노력하겠습니다.";
 
-    private final InMemoryCases cases = new InMemoryCases();
+    private final InMemorySupportCases cases = new InMemorySupportCases();
     private final RecordingExecutor executor = new RecordingExecutor();
     private final Map<String, Operator> operators = new ConcurrentHashMap<>(Map.of(
             OPERATOR_REF, new Operator(ADMIN, "지민", true), "viewer", new Operator(UUID.randomUUID(), "보기만", false)));
@@ -230,101 +230,6 @@ class DecideSupportCaseTest {
                 Optional.empty(),
                 Optional.empty(),
                 NOW);
-    }
-
-    /** 조건부 쓰기를 흉내 낸다. */
-    private static final class InMemoryCases implements SupportCases {
-        private final Map<UUID, SupportCase> rows = new ConcurrentHashMap<>();
-
-        SupportCase put(SupportCase supportCase) {
-            rows.put(supportCase.id(), supportCase);
-            return supportCase;
-        }
-
-        @Override
-        public Optional<SupportCase> find(UUID id) {
-            return Optional.ofNullable(rows.get(id));
-        }
-
-        @Override
-        public synchronized boolean transition(UUID id, CaseState from, int expectedVersion, CaseState to) {
-            SupportCase row = rows.get(id);
-            if (row == null || row.state() != from || row.version() != expectedVersion) {
-                return false;
-            }
-            rows.put(id, with(row, to, row.version() + 1, row.progressNotes()));
-            return true;
-        }
-
-        @Override
-        public synchronized boolean close(UUID id, CaseState to, CaseDecision decision, UUID operatorId, Instant at) {
-            SupportCase row = rows.get(id);
-            if (row == null || row.state() != CaseState.DECIDING) {
-                return false;
-            }
-            rows.put(
-                    id,
-                    new SupportCase(
-                            row.id(),
-                            row.kind(),
-                            row.inquiryId(),
-                            row.target(),
-                            row.ownerId(),
-                            to,
-                            row.version(),
-                            row.topic(),
-                            row.opsReason(),
-                            row.proposal(),
-                            row.replyOnConfirm(),
-                            row.replyOnDismiss(),
-                            row.progressNotes(),
-                            Optional.of(operatorId),
-                            Optional.of(decision),
-                            Optional.of(at),
-                            row.createdAt()));
-            return true;
-        }
-
-        @Override
-        public synchronized boolean revertToAwaiting(UUID id) {
-            SupportCase row = rows.get(id);
-            if (row == null || row.state() != CaseState.DECIDING) {
-                return false;
-            }
-            rows.put(id, with(row, CaseState.AWAITING, row.version() - 1, row.progressNotes()));
-            return true;
-        }
-
-        @Override
-        public synchronized boolean recordProgressNote(UUID caseId, String body, UUID operatorId, Instant at, int max) {
-            SupportCase row = rows.get(caseId);
-            if (row == null || !row.state().acceptsProgressNote() || row.progressNotes() >= max) {
-                return false;
-            }
-            rows.put(caseId, with(row, row.state(), row.version(), row.progressNotes() + 1));
-            return true;
-        }
-
-        private static SupportCase with(SupportCase row, CaseState state, int version, int notes) {
-            return new SupportCase(
-                    row.id(),
-                    row.kind(),
-                    row.inquiryId(),
-                    row.target(),
-                    row.ownerId(),
-                    state,
-                    version,
-                    row.topic(),
-                    row.opsReason(),
-                    row.proposal(),
-                    row.replyOnConfirm(),
-                    row.replyOnDismiss(),
-                    notes,
-                    row.decidedBy(),
-                    row.decision(),
-                    row.decidedAt(),
-                    row.createdAt());
-        }
     }
 
     private static final class RecordingExecutor implements CaseExecutor {

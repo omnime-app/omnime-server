@@ -26,6 +26,7 @@ dependencies {
     implementation project(':domain:memo')
     implementation project(':domain:team')
     implementation project(':domain:moderation')
+    implementation project(':domain:support')
     implementation project(':support:common')
 
     api 'org.springframework.boot:spring-boot-starter-data-jpa'

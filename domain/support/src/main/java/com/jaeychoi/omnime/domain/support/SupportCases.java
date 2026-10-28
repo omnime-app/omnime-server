@@ -12,6 +12,15 @@ public interface SupportCases {
 
     Optional<SupportCase> find(UUID id);
 
+    /** 새 건을 넣는다. 같은 문의의 건, 같은 대상의 열린 신고 건이 이미 있으면 넣지 않고 {@code false}다(유니크 색인). */
+    boolean open(SupportCase supportCase);
+
+    /** 이 대상의 열린 신고 건. 같은 대상의 신고는 건 하나로 모은다. */
+    Optional<SupportCase> findOpenReport(SupportCase.ReportTarget target);
+
+    /** 이 사람이 {@code since} 뒤로 연 문의 건 수. 하루 상한을 셀 때 쓴다. */
+    int inquiriesOpenedSince(UUID ownerId, Instant since);
+
     /** {@code from}·{@code expectedVersion}일 때만 {@code to}로 바꾸고 버전을 하나 올린다. */
     boolean transition(UUID id, CaseState from, int expectedVersion, CaseState to);
 

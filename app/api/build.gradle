@@ -23,6 +23,7 @@ dependencies {
     implementation project(':domain:memo')
     implementation project(':domain:team')
     implementation project(':domain:moderation')
+    implementation project(':domain:support')
 
     implementation project(':infrastructure:persistence')
     implementation project(':infrastructure:ai')
