@@ -20,7 +20,8 @@ import ch.qos.logback.core.UnsynchronizedAppenderBase;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * {@code ERROR} 로그를 슬랙 incoming webhook으로 흘려보낸다.
+ * {@code ERROR} 로그를 운영 채널의 웹훅으로 흘려보낸다. 본문 모양은 {@link DiscordAlertMessage}가 정한다 — 채널 이름은
+ * 그 어댑터에만 있고 이 클래스·설정 키는 모른다.
  *
  * <p><b>왜 appender인가.</b> 이 서버는 간헐적으로 뜨고 로그를 사람이 들여다보지 않는다. 워커 루프가
  * 조용히 죽거나 연동이 깨져도 알 방법이 없다는 것이 실제 문제다. Spring 이벤트나 AOP로 잡으면
@@ -42,7 +43,7 @@ import lombok.extern.slf4j.Slf4j;
  * </ol>
  *
  * <p><b>전송은 로깅 스레드가 하지 않는다.</b> 동기로 HTTP를 때리면 그 로그를 부른 요청이나 워커가
- * 슬랙이 느린 만큼 함께 느려진다. 본문 조립까지만 로깅 스레드에서 하고(그래야 재사용되는
+ * 채널이 느린 만큼 함께 느려진다. 본문 조립까지만 로깅 스레드에서 하고(그래야 재사용되는
  * {@code LoggingEvent}를 안전하게 읽는다) 발송은 전용 스레드 하나에 맡긴다. 큐가 차면 <b>버린다</b> —
  * 알림을 보내려다 애플리케이션을 세우는 것은 앞뒤가 바뀐 일이다.
  *
@@ -52,9 +53,9 @@ import lombok.extern.slf4j.Slf4j;
  * 생성자를 가진다. 인프라 구현을 package-private으로 두는 규칙의 예외이며, 나머지는 규칙대로다.
  */
 @Slf4j
-public final class SlackAlertAppender extends UnsynchronizedAppenderBase<ILoggingEvent> {
+public final class ErrorAlertAppender extends UnsynchronizedAppenderBase<ILoggingEvent> {
 
-    private static final String SELF_PACKAGE = SlackAlertAppender.class.getPackageName();
+    private static final String SELF_PACKAGE = ErrorAlertAppender.class.getPackageName();
 
     /** 메시지에 섞인 식별자·숫자를 지워, 같은 사건의 반복을 하나로 본다. */
     private static final Pattern IDENTIFIER =
@@ -74,22 +75,22 @@ public final class SlackAlertAppender extends UnsynchronizedAppenderBase<ILoggin
     private int queueCapacity = 64;
     private int stackFrames = 12;
 
-    private final SlackWebhookSender injectedSender;
+    private final WebhookSender injectedSender;
     private final Executor injectedExecutor;
 
-    private SlackWebhookSender sender;
+    private WebhookSender sender;
     private Executor executor;
     private ThreadPoolExecutor ownedExecutor;
     private AlertThrottle throttle;
-    private SlackAlertMessage message;
+    private DiscordAlertMessage message;
 
     /** Logback이 부르는 생성자. */
-    public SlackAlertAppender() {
+    public ErrorAlertAppender() {
         this(null, null);
     }
 
-    /** 테스트가 실제 슬랙과 실제 스레드 없이 이 appender를 세울 때 쓴다. */
-    SlackAlertAppender(SlackWebhookSender sender, Executor executor) {
+    /** 테스트가 실제 채널과 실제 스레드 없이 이 appender를 세울 때 쓴다. */
+    ErrorAlertAppender(WebhookSender sender, Executor executor) {
         this.injectedSender = sender;
         this.injectedExecutor = executor;
     }
@@ -97,18 +98,18 @@ public final class SlackAlertAppender extends UnsynchronizedAppenderBase<ILoggin
     @Override
     public void start() {
         if (!enabled) {
-            addInfo("Slack alerting is disabled by configuration");
+            addInfo("error alerting is disabled by configuration");
             return;
         }
         if (webhookUrl == null || webhookUrl.isBlank()) {
-            addInfo("Slack alerting is off: no webhook URL configured");
+            addInfo("error alerting is off: no webhook URL configured");
             return;
         }
-        sender = injectedSender != null ? injectedSender : new HttpSlackWebhookSender(webhookUrl);
+        sender = injectedSender != null ? injectedSender : new HttpWebhookSender(webhookUrl);
         executor = injectedExecutor != null ? injectedExecutor : startOwnExecutor();
         throttle =
                 new AlertThrottle(Duration.ofSeconds(suppressionWindowSeconds), maxAlertsPerMinute, Clock.systemUTC());
-        message = new SlackAlertMessage(
+        message = new DiscordAlertMessage(
                 orElse(applicationName, "omnime"),
                 orElse(environmentName, "unknown"),
                 orElse(instanceId, hostName()),
@@ -153,7 +154,7 @@ public final class SlackAlertAppender extends UnsynchronizedAppenderBase<ILoggin
         try {
             body = message.render(event, verdict.suppressed());
         } catch (IOException | RuntimeException failure) {
-            addWarn("could not render a slack alert", failure);
+            addWarn("could not render an error alert", failure);
             return;
         }
         executor.execute(() -> dispatch(body));
@@ -171,7 +172,7 @@ public final class SlackAlertAppender extends UnsynchronizedAppenderBase<ILoggin
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException failure) {
-            log.warn("slack alert delivery failed: {}", failure.toString());
+            log.warn("error alert delivery failed: {}", failure.toString());
         } finally {
             DISPATCHING.remove();
         }
@@ -197,7 +198,7 @@ public final class SlackAlertAppender extends UnsynchronizedAppenderBase<ILoggin
                 TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(queueCapacity),
                 runnable -> {
-                    Thread thread = new Thread(runnable, "slack-alert");
+                    Thread thread = new Thread(runnable, "error-alert");
                     thread.setDaemon(true);
                     return thread;
                 },
