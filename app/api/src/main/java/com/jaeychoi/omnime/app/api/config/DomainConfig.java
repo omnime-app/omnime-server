@@ -92,6 +92,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SettledCards;
 import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
 import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.ShowSchedulesTool;
@@ -4772,8 +4773,12 @@ public class DomainConfig {
             ObjectProvider<PendingActions> pendingActions,
             CalendarViewLookup calendarViewLookup,
             CalendarViewRepository calendarViews,
+            ScheduleRepository scheduleRepository,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
+        // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
+        SettledCards settledCards =
+                new SettledCards(scheduleProposalRepository, scheduleRepository, viewSchedule, interpretationTimezones);
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
@@ -4789,10 +4794,10 @@ public class DomainConfig {
                         agentProposalDesk, objectMapper, viewSchedule, scheduleMembers, scheduleKindChanges),
                 new ProposeCancelTool(agentProposalDesk, objectMapper),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
-                new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper),
+                new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper, settledCards),
                 new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops),
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
-                new DismissProposalTool(rejectScheduleProposal),
+                new DismissProposalTool(rejectScheduleProposal, settledCards),
                 new DismissCardTool(pendingActions::getObject),
                 new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones),
                 new ListMemosTool(listMemos, interpretationTimezones),
@@ -4847,7 +4852,8 @@ public class DomainConfig {
                         deletedSchedules),
                 new LoggedToolCalls(),
                 objectMapper,
-                maxSuggestions);
+                maxSuggestions,
+                List.of(settledCards.cardAsSchedule()));
     }
 
     @Bean
