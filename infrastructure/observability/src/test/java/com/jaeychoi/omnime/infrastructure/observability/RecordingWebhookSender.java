@@ -4,18 +4,18 @@ import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** 실제 슬랙 대신 세우는 가짜 웹훅. 무엇을 보내려 했는지를 본문 그대로 들여다본다. */
-final class RecordingSlackWebhookSender implements SlackWebhookSender {
+/** 실제 채널 대신 세우는 가짜 웹훅. 무엇을 보내려 했는지를 본문 그대로 들여다본다. */
+final class RecordingWebhookSender implements WebhookSender {
 
     private final List<String> bodies = new CopyOnWriteArrayList<>();
     private final IOException failure;
     private Runnable beforeSend = () -> {};
 
-    RecordingSlackWebhookSender() {
+    RecordingWebhookSender() {
         this(null);
     }
 
-    RecordingSlackWebhookSender(IOException failure) {
+    RecordingWebhookSender(IOException failure) {
         this.failure = failure;
     }
 

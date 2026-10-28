@@ -17,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 요청 하나에 식별자를 붙이고, 끝났을 때 한 줄로 남긴다. 슬랙 알림과 파일 로그와 클라이언트가 받은
+ * 요청 하나에 식별자를 붙이고, 끝났을 때 한 줄로 남긴다. 운영 채널 알림과 파일 로그와 클라이언트가 받은
  * 응답을 <b>같은 id</b>로 이을 수 있게 하는 것이 이 필터의 목적이다 — 알림에 찍힌 id를 파일에서
  * 그대로 grep하면 그 요청이 남긴 모든 줄이 나온다.
  *
@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
  * 헤더도 싣지 않는다. {@code Authorization}·{@code Cookie}·소셜 {@code id_token}이 거기 있어서
  * "민감한 것만 골라 빼는" 방식은 한 번 빠뜨리는 날 그대로 유출이 된다.
  *
- * <p>5xx는 {@code WARN}으로 남긴다. 같은 실패를 {@code ERROR}로 한 번 더 부르면 슬랙에 같은 사건이
+ * <p>5xx는 {@code WARN}으로 남긴다. 같은 실패를 {@code ERROR}로 한 번 더 부르면 운영 채널에 같은 사건이
  * 두 통 간다 — 예외 자체는 이미 그것을 던진 자리에서 남는다.
  *
  * <p>{@code MaintenanceFilter}가 {@code HIGHEST_PRECEDENCE}에 있어 이 필터는 그 바로 안이다.
@@ -40,7 +40,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class RequestTraceFilter extends OncePerRequestFilter {
 
-    /** 이 요청을 가리키는 상관 id. 파일 로그 패턴과 슬랙 알림이 같은 키를 읽는다. */
+    /** 이 요청을 가리키는 상관 id. 파일 로그 패턴과 운영 채널 알림이 같은 키를 읽는다. */
     public static final String REQUEST_ID_KEY = "requestId";
 
     /** 인증이 끝난 뒤 {@link AuthenticatedUserFilter}가 채운다. */

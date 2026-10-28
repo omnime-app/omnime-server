@@ -111,7 +111,7 @@ class RequestTraceFilterTest {
     }
 
     @Test
-    void raisesAServerErrorToWarnSoItLandsInTheErrorFileWithoutPagingSlackTwice() throws Exception {
+    void raisesAServerErrorToWarnSoItLandsInTheErrorFileWithoutAlertingTwice() throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         response.setStatus(503);
 
