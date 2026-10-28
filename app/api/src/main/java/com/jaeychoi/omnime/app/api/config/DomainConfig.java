@@ -229,6 +229,7 @@ import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
 import com.jaeychoi.omnime.domain.assistant.conversation.OpenConversation;
+import com.jaeychoi.omnime.domain.assistant.conversation.ToolResultCompaction;
 import com.jaeychoi.omnime.domain.assistant.ref.ConversationRefs;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.AskAgentTool;
@@ -4881,12 +4882,18 @@ public class DomainConfig {
             AgentCatalog agentCatalog,
             @Value("${ai.conversation.continuation-gap}") Duration continuationGap,
             @Value("${ai.conversation.history-chars}") int historyChars,
+            @Value("${ai.conversation.history-tool-result-chars}") int historyToolResultChars,
             DecisionGateway decisionGateway,
             AiUsageLedger aiUsageLedger,
             PromptRegistry promptRegistry,
             ToolGate agentToolGate) {
         return new AnswerTurn(
-                new OpenConversation(conversationStore, Clock.systemUTC(), continuationGap, historyChars),
+                new OpenConversation(
+                        conversationStore,
+                        Clock.systemUTC(),
+                        continuationGap,
+                        historyChars,
+                        new ToolResultCompaction(historyToolResultChars)),
                 conversationStore,
                 agentRunner,
                 agentCatalog,
