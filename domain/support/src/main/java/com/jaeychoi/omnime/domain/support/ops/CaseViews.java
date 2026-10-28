@@ -155,7 +155,8 @@ public class CaseViews {
                             supportCase, CaseDecision.CONFIRM, version, "확인 · " + actionLabel(resolve), Style.DANGER)));
             buttons.add(button(supportCase, CaseDecision.DISMISS, version, "무시(문제 없음)", Style.SECONDARY));
         }
-        if (settings.investigationEnabled()) {
+        // 조사는 문의한 사람의 기록을 본다 — 신고는 신고한 사람의 기록이 아니라 신고된 글이 근거라 [조사]를 달지 않는다.
+        if (settings.investigationEnabled() && supportCase.kind() == CaseKind.INQUIRY) {
             buttons.add(button(supportCase, CaseDecision.INVESTIGATE, version, "조사", Style.SECONDARY));
         }
         buttons.add(button(supportCase, CaseDecision.PROGRESS_NOTE, version, "중간 안내", Style.SECONDARY));
