@@ -11,6 +11,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.support.investigate.LogArchive;
 import com.jaeychoi.omnime.domain.support.ops.OpsChannel;
 import com.jaeychoi.omnime.domain.support.ops.OpsInteractionGateway;
 
@@ -50,6 +51,15 @@ public class OpsConfiguration {
                 new Ed25519Signatures(properties.publicKey(), Clock.systemUTC()),
                 client(builder, properties).build(),
                 json);
+    }
+
+    /** 이 서버의 로그 파일. 자리는 로깅 설정과 같다(LOG_DIR). */
+    @Bean
+    LogArchive logArchive(
+            @org.springframework.beans.factory.annotation.Value("${logging.file.path:logs}") String dir,
+            @org.springframework.beans.factory.annotation.Value("${spring.application.name:omnime}")
+                    String application) {
+        return new FileLogArchive(java.nio.file.Path.of(dir), application, java.time.ZoneId.systemDefault());
     }
 
     private static RestClient.Builder client(RestClient.Builder builder, OpsProperties properties) {

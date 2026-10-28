@@ -103,7 +103,6 @@ import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
 import com.jaeychoi.omnime.app.api.config.assistant.WriteMemoTool;
-import com.jaeychoi.omnime.app.api.config.support.NoCaseInvestigator;
 import com.jaeychoi.omnime.app.api.config.support.SupportTriageAgents;
 import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
@@ -580,6 +579,7 @@ import com.jaeychoi.omnime.domain.support.intake.OpenSupportCase;
 import com.jaeychoi.omnime.domain.support.investigate.CaseInvestigator;
 import com.jaeychoi.omnime.domain.support.investigate.EvidenceCheck;
 import com.jaeychoi.omnime.domain.support.investigate.InvestigateSupportCase;
+import com.jaeychoi.omnime.domain.support.investigate.LogArchive;
 import com.jaeychoi.omnime.domain.support.ops.CaseDetails;
 import com.jaeychoi.omnime.domain.support.ops.CaseViews;
 import com.jaeychoi.omnime.domain.support.ops.HandleOpsInteraction;
@@ -1911,7 +1911,7 @@ public class DomainConfig {
      * 섞이지 않게).
      */
     @Bean
-    CaseTriager caseTriager(
+    SupportTriageAgents.Runtime supportAgents(
             AgentModel agentModel,
             AiUsageLedger aiUsageLedger,
             ConversationRefs conversationRefs,
@@ -1922,9 +1922,12 @@ public class DomainConfig {
             CaseRecipients caseRecipients,
             AdminReportRepository adminReportRepository,
             UserModerationCounts userModerationCounts,
+            LogArchive logArchive,
+            InterpretationJobRepository interpretationJobRepository,
+            IntegrationConnectionRepository integrationConnectionRepository,
             CaseDetails caseDetails,
             SupportProperties support) {
-        return SupportTriageAgents.triager(
+        return SupportTriageAgents.runtime(
                 agentModel,
                 aiUsageLedger,
                 conversationRefs,
@@ -1935,8 +1938,16 @@ public class DomainConfig {
                 caseRecipients,
                 adminReportRepository,
                 userModerationCounts,
+                logArchive,
+                interpretationJobRepository,
+                integrationConnectionRepository,
                 caseDetails,
                 support.guard().promptCanary());
+    }
+
+    @Bean
+    CaseTriager caseTriager(SupportTriageAgents.Runtime supportAgents) {
+        return supportAgents.triager();
     }
 
     @Bean
@@ -1959,10 +1970,9 @@ public class DomainConfig {
                 Clock.systemUTC());
     }
 
-    /** 조사 에이전트가 붙기 전에는 늘 "조사하지 못했어요"로 돌아온다. */
     @Bean
-    CaseInvestigator caseInvestigator() {
-        return new NoCaseInvestigator();
+    CaseInvestigator caseInvestigator(SupportTriageAgents.Runtime supportAgents) {
+        return supportAgents.investigator();
     }
 
     @Bean

@@ -47,6 +47,10 @@ class SupportTriageAgentsTest {
     private static final Set<String> SUPPORT_TOOL_NAMES = Set.of(
             "get_usage",
             "submit_inquiry_triage",
+            "read_scoped_logs",
+            "get_request_history",
+            "get_connection_status",
+            "submit_investigation",
             "get_reported_content",
             "get_subject_history",
             "submit_report_triage");
@@ -79,9 +83,14 @@ class SupportTriageAgentsTest {
         assertThat(SupportAgents.INQUIRY.toolNames()).containsExactlyInAnyOrder("get_usage", "submit_inquiry_triage");
         assertThat(SupportAgents.REPORT.toolNames())
                 .containsExactlyInAnyOrder("get_reported_content", "get_subject_history", "submit_report_triage");
+        assertThat(SupportAgents.INVESTIGATE.toolNames())
+                .containsExactlyInAnyOrder(
+                        "read_scoped_logs", "get_request_history", "get_connection_status", "submit_investigation");
         assertThat(SUPPORT_TOOL_NAMES)
                 .containsAll(SupportAgents.INQUIRY.toolNames())
-                .containsAll(SupportAgents.REPORT.toolNames());
+                .containsAll(SupportAgents.REPORT.toolNames())
+                .containsAll(SupportAgents.INVESTIGATE.toolNames());
+        assertThat(SupportAgents.INVESTIGATE.answersInWords()).isFalse();
         assertThat(SupportAgents.INQUIRY.answersInWords()).isFalse();
         assertThat(SupportAgents.REPORT.answersInWords()).isFalse();
     }

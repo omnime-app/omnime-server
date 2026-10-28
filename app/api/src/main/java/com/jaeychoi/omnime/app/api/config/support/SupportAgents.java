@@ -33,5 +33,20 @@ public final class SupportAgents {
             new AgentLimits(4, 3, 5, 3000, Duration.ofSeconds(30)),
             false);
 
+    /**
+     * 조사: 문의한 사람의 서버 기록·Omni 요청 상태·메신저 연동 상태만 본다. 범위(사람·시간 창·줄 수)는 서버가 정하고 도구에 넓힐 칸이 없다.
+     * 결과는 근거 번호를 단 것만 남는다.
+     */
+    public static final AgentDefinition INVESTIGATE = new AgentDefinition(
+            "support_investigate",
+            "support-investigate",
+            Set.of(
+                    ReadScopedLogsTool.NAME,
+                    GetRequestHistoryTool.NAME,
+                    GetConnectionStatusTool.NAME,
+                    SubmitInvestigationTool.NAME),
+            new AgentLimits(6, 3, 8, 6000, Duration.ofSeconds(45)),
+            false);
+
     private SupportAgents() {}
 }
