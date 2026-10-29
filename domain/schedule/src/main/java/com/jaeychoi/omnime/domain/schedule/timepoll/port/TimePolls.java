@@ -43,7 +43,8 @@ public interface TimePolls {
     /**
      * 한 사람의 답을 통째로 갈아 끼운다 — 그 사람의 칸을 지우고 {@code cells}를 넣고 답 상태·답한 때를 적는다. 물어본 사람이어야 한다.
      *
-     * @param answer {@link TimePollAnswer#AVAILABLE}이면 칸이 있고, {@link TimePollAnswer#NONE}이면 칸이 없다
+     * @param answer {@link TimePollAnswer#AVAILABLE}이면 칸이 있고, {@link TimePollAnswer#NONE}이면 칸이 없다.
+     *     {@link TimePollAnswer#PENDING}이면 답을 거둔다 — 칸이 없고 답한 때를 비운다(바로 보낸 답의 되돌리기)
      */
     void answer(UUID pollId, UUID userId, TimePollAnswer answer, Set<TimePollCell> cells, Instant at);
 

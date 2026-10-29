@@ -159,6 +159,22 @@ class TimePollPersistenceTest {
         assertThat(polls.pendingFor(member)).isEmpty();
     }
 
+    /** 답을 거두면(PENDING) 칸도 답한 때도 없다 — 바로 보낸 답의 되돌리기가 이 길로 처음 답을 지운다. */
+    @Test
+    void withdrawsAnAnswerBackToPending() {
+        TimePoll poll = stored(TimePollDateMode.DATES);
+        polls.answer(poll.id(), member, TimePollAnswer.AVAILABLE, Set.of(slot(OCT_15, 18, 0)), NOW);
+
+        polls.answer(poll.id(), member, TimePollAnswer.PENDING, Set.of(), NOW.plusSeconds(60));
+
+        assertThat(polls.cellsOf(poll.id())).doesNotContainKey(member);
+        assertThat(polls.membersOf(poll.id()))
+                .filteredOn(asked -> asked.userId().equals(member))
+                .extracting(TimePollMember::answer, TimePollMember::answeredAt)
+                .containsExactly(tuple(TimePollAnswer.PENDING, null));
+        assertThat(polls.pendingFor(member)).extracting(TimePoll::id).contains(poll.id());
+    }
+
     @Test
     void storesDayCellsForADayPoll() {
         TimePoll poll = save(draft(TimePollDateMode.RANGE, TimePollUnit.DAY));
