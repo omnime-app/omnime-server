@@ -22,6 +22,8 @@ public interface AiActionApiSpec {
                     AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차례. 모임 만들기·고치기, 초대 링크, 가입 받기·거절,
                     멤버 내보내기, 모임 지우기, 일정 조율처럼 되돌리기 어렵거나 남에게 닿는 일은 AI가 바로 하지 않고 이 카드를 남긴다.
                     남긴 지 24시간이 지난 카드는 빠진다. 대화 턴의 `actions`에도 같은 카드가 상태를 가리지 않고 실린다.
+                    자동 모드에서 AI가 바로 한 일(`autoApplied` 참, 처음부터 `DONE`)은 기다리는 것이 아니라 여기 없고 대화 턴의 `actions`에만
+                    있다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     List<AiActionResponse> pending(Jwt accessToken);
@@ -53,6 +55,28 @@ public interface AiActionApiSpec {
     @ApiResponse(responseCode = "404", description = "없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)")
     @ApiResponse(responseCode = "409", description = "이미 확인·거절했거나 실행 중인 카드 (code AI_ACTION_DECIDED) · 그 밖은 그 일의 오류 코드")
     AiActionResponse confirm(Jwt accessToken, UUID id, com.fasterxml.jackson.databind.JsonNode input);
+
+    @Operation(
+            summary = "AI가 바로 한 일 되돌리기",
+            description =
+                    """
+                    자동 모드에서 AI가 카드를 기다리지 않고 바로 한 일(`autoApplied` 참)을 되돌린다 — 응답의 `undoable`이 참인
+                    카드만 된다. 되돌리는 처리는 앱의 같은 화면과 같다: 완료 체크 ↔ 체크 풀기, 지운 일정 되살리기 → 다시 지우기,
+                    일정 조율 답 → 앞의 답(처음 답이었으면 답을 거둔다), 새 모임 → 지우기(7일 삭제 대기, 그사이 멤버가 들었거나 가입
+                    신청이 왔으면 안 된다). 메모 지우기·취소 제안 되돌리기는 되돌리는 길이 없어 `undoable`이 거짓이다.
+                    기한은 `undoableUntil`(한 때 + 7일, `interpretation.undo-window`)이다. 두 기기에서 함께 눌러도 한 번만 된다.
+                    규칙에 걸리면(그사이 마감된 조율 409 등 그 일의 오류) 아무것도 바뀌지 않고 다시 누를 수 있다. 본문은 없다.
+
+                    AI가 바로 반영한 **일정 제안**(새 일정·바꾸기·지우기)은 이 카드가 아니라 제안이다 — 지운 일정의 되돌리기는
+                    `POST /v1/schedule-proposals/{id}/undo`다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "되돌렸다. `undoneAt`이 차고 `undoable`은 거짓")
+    @ApiResponse(responseCode = "404", description = "없거나 남의 것 (code AI_ACTION_NOT_FOUND)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "바로 한 일이 아니거나 되돌리는 길이 없거나 그사이 남에게 닿게 됨 (code NOT_UNDOABLE) · 기한 지남 (code"
+                    + " UNDO_EXPIRED) · 이미 되돌림 (code ALREADY_REVERTED) · 그 밖은 그 일의 오류 코드")
+    AiActionResponse undo(Jwt accessToken, UUID id);
 
     @Operation(summary = "확인 카드 거절", description = "실행하지 않고 닫는다.")
     @ApiResponse(responseCode = "204", description = "닫았다")

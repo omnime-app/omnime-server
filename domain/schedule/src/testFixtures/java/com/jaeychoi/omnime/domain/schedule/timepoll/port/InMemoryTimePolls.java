@@ -85,7 +85,9 @@ public final class InMemoryTimePolls implements TimePolls {
             throw new IllegalStateException("not asked: " + userId);
         }
         TimePollMember before = asked.get(index);
-        asked.set(index, new TimePollMember(userId, before.joinedVia(), answer, at));
+        asked.set(
+                index,
+                new TimePollMember(userId, before.joinedVia(), answer, answer == TimePollAnswer.PENDING ? null : at));
         cells.computeIfAbsent(pollId, id -> new HashMap<>()).put(userId, new LinkedHashSet<>(painted));
     }
 

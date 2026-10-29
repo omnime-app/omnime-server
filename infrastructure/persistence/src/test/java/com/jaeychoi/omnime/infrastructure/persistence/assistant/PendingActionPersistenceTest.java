@@ -136,6 +136,71 @@ class PendingActionPersistenceTest {
         assertThat(done.payload().get("team").asText()).isEqualTo("비밀모임-payload");
     }
 
+    /** 바로 한 일은 끝난 모습으로 한 번에 들어가고, 되돌릴 재료는 잠긴다. 되돌린 것은 주인만, 한 번만 적힌다. */
+    @Test
+    void keepsAnAutoAppliedActionWithItsSealedUndoAndMarksTheUndoOnce() {
+        PendingAction action = new PendingAction(
+                UUID.randomUUID(),
+                alice,
+                conversation,
+                Optional.empty(),
+                "poll_answer",
+                json.createObjectNode().put("poll", "p-1"),
+                "일정 조율에 답했어요",
+                PendingAction.Status.DONE,
+                T0,
+                Optional.of(T0),
+                Optional.of(json.createObjectNode().put("teamId", "t-1")),
+                Optional.empty(),
+                Optional.of(new PendingAction.Automatic(
+                        Optional.of(json.createObjectNode().put("before", "비밀답-undo")), Optional.empty())));
+        store.save(action);
+        rows.flush();
+
+        PendingAction read = store.find(alice, action.id()).orElseThrow();
+        assertThat(read.status()).isEqualTo(PendingAction.Status.DONE);
+        assertThat(read.decidedAt()).contains(T0);
+        assertThat(read.result().orElseThrow().get("teamId").asText()).isEqualTo("t-1");
+        assertThat(read.automatic()
+                        .orElseThrow()
+                        .undo()
+                        .orElseThrow()
+                        .get("before")
+                        .asText())
+                .isEqualTo("비밀답-undo");
+        assertThat(store.pending(alice, T0.minusSeconds(1))).isEmpty();
+        String raw = jdbc.queryForObject(
+                "SELECT encode(undo_enc, 'escape') FROM ai_pending_actions WHERE id = ?", String.class, action.id());
+        assertThat(raw).doesNotContain("비밀답");
+
+        assertThat(store.markUndone(bob, action.id(), T0.plusSeconds(5))).isFalse();
+        assertThat(store.markUndone(alice, action.id(), T0.plusSeconds(5))).isTrue();
+        assertThat(store.markUndone(alice, action.id(), T0.plusSeconds(6))).isFalse();
+        assertThat(store.find(alice, action.id())
+                        .orElseThrow()
+                        .automatic()
+                        .orElseThrow()
+                        .undoneAt())
+                .contains(T0.plusSeconds(5));
+
+        store.clearUndone(alice, action.id());
+        assertThat(store.find(alice, action.id())
+                        .orElseThrow()
+                        .automatic()
+                        .orElseThrow()
+                        .undoneAt())
+                .isEmpty();
+    }
+
+    /** 사람이 누른 카드는 되돌린 것으로 적히지 않는다. */
+    @Test
+    void doesNotMarkAConfirmedCardAsUndone() {
+        PendingAction action = offered();
+
+        assertThat(store.find(alice, action.id()).orElseThrow().autoApplied()).isFalse();
+        assertThat(store.markUndone(alice, action.id(), T0)).isFalse();
+    }
+
     private UUID user() {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, "t" + id);

@@ -9,19 +9,17 @@ package com.jaeychoi.omnime.domain.user.automation;
  * 그래서 조치별 하한을 여기에 둔다 — 사용자가 최소 신뢰도를 낮춰 두었더라도 자동 반영은 이 선
  * 아래로 내려가지 않는다({@link AutomationSettings#meetsMinimumConfidence}).
  *
- * <p><b>취소는 어느 모드에서도 자동으로 반영하지 않는다</b>({@link #appliesAutomatically()}). 잘못 지운
- * 일정은 달력에서 그냥 사라져, 사용자는 틀렸다는 것을 알아챌 계기가 없다. 지운 일정을 되돌리는 길(7일)이
- * 있지만 되돌리기는 <b>알아챈 사람만</b> 쓸 수 있다 — 모르는 사이에 지워진 일정에는 소용이 없다.
+ * <p><b>취소도 자동 모드에서는 하한(0.95)을 넘으면 바로 반영한다</b>(2026-10-29 사용자 결정 "삭제도 자동"). 예전에는 어느
+ * 모드에서도 묻었다 — 잘못 지운 일정은 달력에서 그냥 사라져 알아챌 계기가 없다는 까닭이었다. 지금은 사람이 대화에서 시킨 지우기라
+ * 바로 한 일이 "지웠어요" 카드로 대화에 남고 [되돌리기](7일)가 붙는다. 사람이 없는 메신저에서 온 취소는 여전히 묻는다(그 판정은
+ * 출처를 아는 쪽이 한다). 여러 건·"전부" 취소를 묻는 것도 해석이 그대로 둔다.
  */
 public enum ScheduleActionType {
     /** 사용자가 정한 값을 그대로 쓴다. 되돌리는 비용이 가장 싸다. */
     CREATE(0.0, true),
     UPDATE(0.90, true),
-    /**
-     * 늘 묻는다. 하한을 그대로 두는 이유는 물은 까닭을 가르기 위해서다 — 하한 미달이면 신뢰도 때문에,
-     * 넘으면 이 조치라서 물은 것이다.
-     */
-    CANCEL(0.95, false);
+    /** 틀렸을 때 잃는 것이 가장 크다 — 가장 높은 하한을 둔다. */
+    CANCEL(0.95, true);
 
     private final double confidenceFloor;
     private final boolean appliesAutomatically;

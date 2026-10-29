@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.AgentInterpretationTurns;
 import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
+import com.jaeychoi.omnime.app.api.config.assistant.AutoApply;
 import com.jaeychoi.omnime.app.api.config.assistant.ClaimedCardCheck;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissCardTool;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissProposalTool;
@@ -569,6 +570,7 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.DecideTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ListMyTimePollRequests;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ListTeamTimePolls;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.RemindTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.RestoreTimePollAnswer;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ViewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
@@ -2931,6 +2933,11 @@ public class DomainConfig {
         return new AnswerTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
     }
 
+    @Bean
+    RestoreTimePollAnswer restoreTimePollAnswer(TimePolls timePolls) {
+        return new RestoreTimePollAnswer(timePolls, Clock.systemUTC());
+    }
+
     /** 지금 마감. 투표 행을 잠그고 마감한 뒤 고르지 않은 사람에게 알린다. */
     @Bean
     CloseTimePoll closeTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
@@ -4697,13 +4704,26 @@ public class DomainConfig {
     // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가
     // 곧 그 카드의 실행기라 묶음은 도구를 늦게 받는다(TeamDesk → ObjectProvider).
 
+    /** 바로 한 일의 되돌리기 기한은 제안 되돌리기와 같은 값이다(interpretation.undo-window, 기본 7일). */
     @Bean
     PendingActions pendingActions(
             PendingActionStore pendingActionStore,
             List<ActionHandler> actionHandlers,
-            @Value("${ai.action.ttl}") Duration actionTtl) {
+            @Value("${ai.action.ttl}") Duration actionTtl,
+            @Value("${interpretation.undo-window}") Duration undoWindow) {
         return new PendingActions(
-                pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl, new LastingActionFailures());
+                pendingActionStore,
+                actionHandlers,
+                Clock.systemUTC(),
+                actionTtl,
+                new LastingActionFailures(),
+                undoWindow);
+    }
+
+    /** 확인 카드 대신 바로 해도 되는 일의 표와 가름 — 일정 제안과 같은 자동화 설정을 읽는다. */
+    @Bean
+    AutoApply agentAutoApply(GetAutomationSettings getAutomationSettings) {
+        return new AutoApply(getAutomationSettings);
     }
 
     /** 이름으로 사람을 고르는 모임 카드의 막이 — 말에 모임이 없고 그 사람이 내가 이끄는 모임 둘 이상에 있으면 묻게 한다. */
@@ -4724,8 +4744,14 @@ public class DomainConfig {
 
     @Bean
     ProposeCreateTeamTool proposeCreateTeamTool(
-            TeamDesk agentTeamDesk, ContentFilter contentFilter, CreateTeam createTeam, ObjectMapper objectMapper) {
-        return new ProposeCreateTeamTool(agentTeamDesk, contentFilter, createTeam, objectMapper);
+            TeamDesk agentTeamDesk,
+            ContentFilter contentFilter,
+            CreateTeam createTeam,
+            DeleteTeam deleteTeam,
+            ObjectMapper objectMapper,
+            AutoApply agentAutoApply) {
+        return new ProposeCreateTeamTool(
+                agentTeamDesk, contentFilter, createTeam, deleteTeam, objectMapper, agentAutoApply);
     }
 
     @Bean
@@ -4848,8 +4874,9 @@ public class DomainConfig {
             ObjectProvider<PendingActions> pendingActions,
             GetMemo getMemo,
             DeleteMemo deleteMemo,
-            ObjectMapper objectMapper) {
-        return new ProposeMemoDoneTool(pendingActions::getObject, getMemo, deleteMemo, objectMapper);
+            ObjectMapper objectMapper,
+            AutoApply agentAutoApply) {
+        return new ProposeMemoDoneTool(pendingActions::getObject, getMemo, deleteMemo, objectMapper, agentAutoApply);
     }
 
     // 개인 일정 공유 카드 — 링크 만들기·자리 바꾸기·빼기·멈추기. 앱의 공유 화면처럼 주인만 하고, 누르면 그 사람으로 실행한다.
@@ -4903,7 +4930,8 @@ public class DomainConfig {
             EditSharedSchedule editSharedSchedule,
             CheckOccurrence checkOccurrence,
             UserTimezoneResolver interpretationTimezones,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            AutoApply agentAutoApply) {
         return new ProposeCompleteTool(
                 pendingActions::getObject,
                 viewSchedule,
@@ -4911,7 +4939,8 @@ public class DomainConfig {
                 editSharedSchedule,
                 checkOccurrence,
                 interpretationTimezones,
-                objectMapper);
+                objectMapper,
+                agentAutoApply);
     }
 
     @Bean
@@ -4921,14 +4950,18 @@ public class DomainConfig {
             UndoScheduleProposal undoScheduleProposal,
             DeletedSchedules deletedSchedules,
             RestoreSchedule restoreSchedule,
-            ObjectMapper objectMapper) {
+            DeleteOrLeaveSchedule deleteOrLeaveSchedule,
+            ObjectMapper objectMapper,
+            AutoApply agentAutoApply) {
         return new ProposeRestoreTool(
                 pendingActions::getObject,
                 scheduleProposalRepository,
                 undoScheduleProposal,
                 deletedSchedules,
                 restoreSchedule,
-                objectMapper);
+                deleteOrLeaveSchedule,
+                objectMapper,
+                agentAutoApply);
     }
 
     @Bean
@@ -4964,8 +4997,16 @@ public class DomainConfig {
             ObjectProvider<PendingActions> pendingActions,
             PollDesk agentPollDesk,
             AnswerTimePoll answerTimePoll,
-            ObjectMapper objectMapper) {
-        return new ProposePollAnswerTool(pendingActions::getObject, agentPollDesk, answerTimePoll, objectMapper);
+            RestoreTimePollAnswer restoreTimePollAnswer,
+            ObjectMapper objectMapper,
+            AutoApply agentAutoApply) {
+        return new ProposePollAnswerTool(
+                pendingActions::getObject,
+                agentPollDesk,
+                answerTimePoll,
+                restoreTimePollAnswer,
+                objectMapper,
+                agentAutoApply);
     }
 
     @Bean

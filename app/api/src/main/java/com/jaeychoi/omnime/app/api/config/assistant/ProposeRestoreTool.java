@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoSchedulePropo
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedule;
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
 import com.jaeychoi.omnime.domain.schedule.deletion.RestoreSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 
 import lombok.RequiredArgsConstructor;
 
@@ -38,6 +39,10 @@ import lombok.RequiredArgsConstructor;
  * </ul>
  *
  * <p>새로 넣은 일정을 되돌리는 것은 취소 제안, 바꾼 것을 되돌리는 것은 바꾸기 제안이다(지시문).
+ *
+ * <p>자동 모드에서 확신이 하한을 넘으면 카드 없이 바로 되살린다({@link AutoApply}). 지운 일정을 되살린 것은 앱의 삭제와 같은
+ * {@link DeleteOrLeaveSchedule}로 다시 지워 되돌린다. 취소 제안을 되돌린 것은 되돌리기가 없다 — 그 제안은 이미 되돌린 상태라 다시
+ * 지우면 제안과 일정이 어긋난다.
  */
 @RequiredArgsConstructor
 public final class ProposeRestoreTool implements AgentTool, ActionHandler {
@@ -45,12 +50,14 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
 
     private static final ToolSpec SPEC = new ToolSpec(
             "propose_restore",
-            "Propose bringing back a deleted schedule: give either an applied cancel card (proposal) or a deleted"
-                    + " schedule from list_deleted_schedules (schedule). The user confirms it on a card.",
+            "Bring back a deleted schedule: give either an applied cancel card (proposal) or a deleted schedule from"
+                    + " list_deleted_schedules (schedule). Applied right away when the user's settings allow it;"
+                    + " otherwise the user confirms it on a card.",
             List.of(
                     ToolParam.optionalRef("proposal", AssistantKinds.PROPOSAL, "the applied cancel card"),
                     ToolParam.optionalRef(
-                            "schedule", AssistantKinds.DELETED_SCHEDULE, "a deleted schedule to bring back")),
+                            "schedule", AssistantKinds.DELETED_SCHEDULE, "a deleted schedule to bring back"),
+                    AutoApply.CONFIDENCE),
             "되살리기 준비 중");
 
     private final Supplier<PendingActions> actions;
@@ -58,7 +65,9 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
     private final UndoScheduleProposal undoScheduleProposal;
     private final DeletedSchedules deletedSchedules;
     private final RestoreSchedule restoreSchedule;
+    private final DeleteOrLeaveSchedule deleteOrLeaveSchedule;
     private final ObjectMapper json;
+    private final AutoApply autoApply;
 
     @Override
     public ToolSpec spec() {
@@ -77,10 +86,13 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
         if (proposal.isPresent() == schedule.isPresent()) {
             throw ToolRejectedException.invalidInput("give either proposal or schedule");
         }
-        return proposal.isPresent() ? offerUndo(proposal.get(), context) : offerRestore(schedule.get(), context);
+        Optional<Double> confidence = AutoApply.confidenceOf(input);
+        return proposal.isPresent()
+                ? offerUndo(proposal.get(), context, confidence)
+                : offerRestore(schedule.get(), context, confidence);
     }
 
-    private ToolOutput offerUndo(UUID proposalId, ToolContext context) {
+    private ToolOutput offerUndo(UUID proposalId, ToolContext context, Optional<Double> confidence) {
         Optional<ScheduleProposal> found =
                 proposals.findByIdAndUserId(proposalId, context.principal().userId());
         if (found.isEmpty()
@@ -95,11 +107,12 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
                         : cancel.proposedSchedule().title();
         ObjectNode payload = json.createObjectNode().put("proposal", cancel.id().toString());
         payload.putObject("shown").put("proposalId", cancel.id().toString()).put("title", title);
-        return ActionCards.offer(actions.get(), context, KIND, payload, summaryOf(title));
+        return autoApply.offer(
+                actions.get(), context, KIND, payload, summaryOf(title), doneSummaryOf(title), confidence);
     }
 
     /** 관문이 이미 "되살릴 수 있게 지운 내 일정"인지 보았다. 그사이 되살아났으면 카드를 만들지 않는다. */
-    private ToolOutput offerRestore(UUID scheduleId, ToolContext context) {
+    private ToolOutput offerRestore(UUID scheduleId, ToolContext context, Optional<Double> confidence) {
         Optional<DeletedSchedule> found =
                 deletedSchedules.find(context.principal().userId(), scheduleId);
         if (found.isEmpty()) {
@@ -112,11 +125,16 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
         String title = found.get().title() == null ? "" : found.get().title();
         ObjectNode payload = json.createObjectNode().put("schedule", scheduleId.toString());
         payload.putObject("shown").put("scheduleId", scheduleId.toString()).put("title", title);
-        return ActionCards.offer(actions.get(), context, KIND, payload, summaryOf(title));
+        return autoApply.offer(
+                actions.get(), context, KIND, payload, summaryOf(title), doneSummaryOf(title), confidence);
     }
 
     private static String summaryOf(String title) {
         return title.isBlank() ? "지운 일정을 되살려요" : "지운 ‘" + ActionCards.clipped(title) + "’ 일정을 되살려요";
+    }
+
+    private static String doneSummaryOf(String title) {
+        return title.isBlank() ? "지운 일정을 되살렸어요" : "지운 ‘" + ActionCards.clipped(title) + "’ 일정을 되살렸어요";
     }
 
     @Override
@@ -135,5 +153,17 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
         var ids = result.putArray("scheduleIds");
         restored.forEach(id -> ids.add(id.toString()));
         return Optional.of(result);
+    }
+
+    /** 지운 일정을 되살린 것만 되돌린다(다시 지운다). 취소 제안의 되돌리기는 되돌리기가 없다. */
+    @Override
+    public Optional<JsonNode> undoOf(UUID userId, JsonNode payload) {
+        return payload.hasNonNull("schedule") ? Optional.of(json.createObjectNode()) : Optional.empty();
+    }
+
+    @Override
+    public void undo(UUID userId, JsonNode payload, JsonNode undo, Optional<JsonNode> result) {
+        deleteOrLeaveSchedule.delete(
+                userId, UUID.fromString(payload.path("schedule").asText()));
     }
 }

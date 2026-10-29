@@ -652,9 +652,9 @@ public class ScheduleInterpretationService {
         InterpretationFailureReason skipped = null;
         for (InterpretedSchedule event : events) {
             // 조치는 모델이 답한다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기 때문이다 —
-            // 취소는 자동 모드에서도 묻고, 변경은 생성보다 높은 신뢰도를 넘어야 자동으로 넘어간다.
+            // 변경은 생성보다, 취소는 변경보다 높은 신뢰도를 넘어야 자동으로 넘어가고 메신저의 취소는 언제나 묻는다.
             ProposalType type = event.type();
-            // 코스 고치기는 여정만 찾고, 코스에서 곳을 맞추고, 언제나 묻는다 — 길이 따로다.
+            // 코스 고치기는 여정만 찾고, 코스에서 곳을 맞춘다 — 길이 따로다. 반영 규칙은 변경과 같다.
             if (type == ProposalType.EDIT_COURSE) {
                 try {
                     created.add(proposeCourseEdit(request, event, groupId, truncated, sourceAssetIds, trace, origin));
@@ -898,7 +898,8 @@ public class ScheduleInterpretationService {
     }
 
     /**
-     * 코스 고치기 한 건을 제안으로 남긴다. <b>언제나 확인을 받는다</b>(2026-09-29 결정 D12) — 자동 모드여도 반영하지 않는다.
+     * 코스 고치기 한 건을 제안으로 남기거나 반영한다. <b>변경과 같은 규칙이다</b>(2026-10-29 사용자 결정, D12를 걷었다) — 자동 모드에서
+     * 확신이 변경의 하한을 넘고 곳을 모두 맞췄으면 바로 반영한다. 분석(서버가 정한 대상)·반복 계열은 변경처럼 묻는다.
      *
      * <ol>
      *   <li>가리킨 여정을 확인한다({@link CourseTargets}) — 분석이 열어 둔 일정이나 에이전트가 고른 일정이다.
@@ -933,14 +934,20 @@ public class ScheduleInterpretationService {
             if (!edits.unmatched().isEmpty()) {
                 reason = ProposalReviewReason.COURSE_UNMATCHED;
             } else {
-                // 신뢰도가 모자라면 그 까닭을 남긴다. 넘었어도 묻는다 — 까닭은 자동화 모드다.
                 ProposalReview review = reviewPolicy.review(
                         request.userId(), origin, ProposalType.EDIT_COURSE, event.confidence(), request.connectionId());
-                reason = review.requiresConfirmation() ? review.reason() : ProposalReviewReason.AUTOMATION_MODE;
+                reason = review.reason();
+                // 변경과 같다 — 분석이 연 일정과 반복 계열은 자동으로 반영하지 않는다.
+                if (!review.requiresConfirmation() && (request.fixedTarget() != null || target.recurring())) {
+                    reason = ProposalReviewReason.AUTOMATION_MODE;
+                }
             }
         } else {
             edits = said;
-            reason = target.unresolvedReason();
+            // 코스를 읽지 못했으면 맞춘 곳이 없다 — 반영하지 않는다.
+            reason = target.unresolvedReason() == null
+                    ? ProposalReviewReason.TARGET_NOT_FOUND
+                    : target.unresolvedReason();
         }
         ScheduleProposal proposal = ScheduleProposal.pending(
                 request.userId(),
@@ -962,7 +969,12 @@ public class ScheduleInterpretationService {
                 edits);
         // 정할 때의 시각을 남긴다.
         proposal = proposal.withTargetSearch(target.searchOf(found.reference()));
-        return proposals.save(proposal);
+        if (reason != null) {
+            return proposals.save(proposal);
+        }
+        ScheduleProposal accepted = proposals.save(proposal.accepted());
+        apply(accepted, null);
+        return accepted;
     }
 
     /**
@@ -1259,7 +1271,7 @@ public class ScheduleInterpretationService {
                 case CANCEL -> mutations.cancel(accepted, targetId);
                 case ADD_STEPS -> mutations.addSteps(accepted, targetId);
                 case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
-                    // 코스 고치기는 언제나 묻는다(proposeCourseEdit). 여기 오지 않지만 반영하는 길은 수락과 같다.
+                    // 코스 고치기는 변경의 규칙으로 여기 온다(proposeCourseEdit). 반영하는 길은 수락과 같다.
                 case EDIT_COURSE -> mutations.editCourse(accepted, targetId);
             }
         }

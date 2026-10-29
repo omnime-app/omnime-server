@@ -44,3 +44,10 @@ AI 요청은 에이전트가 맡는다(2026-10-27). 에이전트는 도구(기�
 /v1/schedule-proposals/{id}/undo`가 지움 표시를 지워 **같은 id로** 되살리고(회차는 그 모습으로 돌려놓고) 제안을 `REVERTED`로
 옮긴다. 옛 앱은 `REVERTED`를 대기로 읽으므로 응답의 `status`는 `REJECTED`로 내보내고 `revertedAt`을 싣는다. Omni는 이 카드나
 지운 일정(`list_deleted_schedules`)으로 `propose_restore`를 낸다.
+
+## Omni가 바로 한 일(2026-10-29)
+
+확인 카드 중 나에게만 닿는 것은 자동 모드에서 확신이 하한을 넘으면 바로 한다 — 표는 코드 한 곳(`AutoApply.FLOORS`)이고 여기 없는
+카드는 언제나 카드다. 앱의 대화만, 모델이 확신을 냈을 때만이다. 조율 답은 마지막 답이거나 말이 흐릿하면 늘 카드
+(`PollAnswerClarity`). 바로 한 카드는 처음부터 `DONE` + `autoApplied`이고, 실행기가 재료를 준 것만 `POST /v1/ai-actions/{id}/undo`로
+한 번 되돌린다(기한은 위의 `undo-window`, 오류 코드도 제안 되돌리기와 같다). 바로 반영된 일정 제안의 되돌리기는 위 제안의 길이다.
