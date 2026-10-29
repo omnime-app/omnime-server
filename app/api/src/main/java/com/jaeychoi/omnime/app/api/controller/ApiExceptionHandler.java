@@ -99,6 +99,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotReada
 import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
+import com.jaeychoi.omnime.domain.interpretation.job.InvalidDeviceContextException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidMessageMentionException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
@@ -918,6 +919,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidMessageMentionException.class)
     ResponseEntity<ErrorResponse> handleInvalidMessageMention(
             InvalidMessageMentionException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /** 보낸 말의 기기 문맥이 앱이 고를 수 있는 값 밖이다. 앱이 잘못 만든 요청이라 코드를 붙이지 않는다. */
+    @ExceptionHandler(InvalidDeviceContextException.class)
+    ResponseEntity<ErrorResponse> handleInvalidDeviceContext(
+            InvalidDeviceContextException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 

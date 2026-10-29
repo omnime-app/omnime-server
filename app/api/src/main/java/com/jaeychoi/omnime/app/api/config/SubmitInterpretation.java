@@ -8,6 +8,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
+import com.jaeychoi.omnime.domain.interpretation.job.DeviceContext;
 import com.jaeychoi.omnime.domain.interpretation.job.DuplicateInterpretationMessageException;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
@@ -91,6 +92,35 @@ public final class SubmitInterpretation {
             List<MessageMention> mentions,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
+        return submit(
+                userId,
+                entryPoint,
+                clientMessageId,
+                text,
+                objectKeys,
+                memoIds,
+                mentions,
+                Optional.empty(),
+                acceptsStepEdits,
+                acceptsRenames);
+    }
+
+    /**
+     * 기기 문맥을 실은 말. 나머지는 위와 같다.
+     *
+     * @param device 앱이 이 말과 함께 실은 기기 문맥. 싣지 않았으면 비어 있다
+     */
+    public InterpretationJob submit(
+            UUID userId,
+            InterpretationEntryPoint entryPoint,
+            UUID clientMessageId,
+            String text,
+            List<String> objectKeys,
+            List<UUID> memoIds,
+            List<MessageMention> mentions,
+            Optional<DeviceContext> device,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
         Optional<InterpretationJob> received = enqueueInterpretation.findSubmitted(userId, clientMessageId);
         if (received.isPresent()) {
             return received.get();
@@ -122,6 +152,7 @@ public final class SubmitInterpretation {
                         objectKeys,
                         memos,
                         mentions,
+                        device,
                         acceptsStepEdits,
                         acceptsRenames);
             });
