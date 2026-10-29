@@ -32,7 +32,8 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
      *
      * <p>{@code interpretation_targets.schedule_id}는 <b>살아 있는 일정을 가리키는 링크</b>다 —
      * 외래 키가 {@code ON DELETE CASCADE}라 일정이 진짜로 사라지면(탈퇴 정리) 링크도 함께 사라진다. 지우기가 지움 표시가 된
-     * 뒤로(2026-10-28) 끝난 취소의 링크는 남아 되살리면 그대로 가리킨다 — 다시 넣지 않을 뿐이다. 진짜 삭제였을 때는 취소를
+     * 뒤로(2026-10-28) 끝난 취소의 링크는 남아 되살리면 그대로 가리킨다 — 지우고 다시 넣지 않고, 없는 링크만 행이 남아 있을 때
+     * 넣는다(자동 모드에서 바로 지운 취소, 2026-10-29). 진짜 삭제였을 때는 취소를
      * 수락하면 일정을 먼저 지우고 그다음 제안을 저장해, 링크를 다시 넣으려는 순간 제약이 막았다.
      *
      * <pre>insert or update on table "interpretation_targets" violates foreign key constraint</pre>
@@ -67,8 +68,12 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
             targets.deleteByInterpretationId(proposal.id());
             targets.saveAll(targetLinks(proposal.id(), targetIds));
         } else if (!targetIds.isEmpty()) {
-            // 끝난 취소는 다시 넣지 못하지만, 사용자가 바꿔 고른 탓에 대상이 아니게 된 링크는 치운다.
+            // 끝난 취소는 지우고 다시 넣지 않는다. 사용자가 바꿔 고른 탓에 대상이 아니게 된 링크는 치우고, 처음 저장이 곧 끝난 취소인
+            // 것(자동 모드에서 바로 지움)은 없는 링크를 일정 행이 남아 있을 때만 넣는다.
             targets.deleteByInterpretationIdAndScheduleIdNotIn(proposal.id(), targetIds);
+            for (int position = 0; position < targetIds.size(); position++) {
+                targets.linkIfScheduleRemains(proposal.id(), targetIds.get(position), (short) position);
+            }
         }
         // 후보는 자산과 달리 <b>사라질 수 있다</b> — 사용자가 대상을 고르는 순간 남은 후보는 뜻이 없다.
         // 고르지 않은 제안까지 매번 삭제를 내지 않도록, 대상이 정해진 저장에서만 지운다.

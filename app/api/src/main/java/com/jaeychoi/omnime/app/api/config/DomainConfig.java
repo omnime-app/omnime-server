@@ -5190,6 +5190,7 @@ public class DomainConfig {
             CalendarViewRepository calendarViews,
             ScheduleRepository scheduleRepository,
             SettingsDesk agentSettingsDesk,
+            ResolveScheduleAccess resolveScheduleAccess,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
@@ -5208,7 +5209,7 @@ public class DomainConfig {
                 new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops),
                 new ProposeChangeTool(
                         agentProposalDesk, objectMapper, viewSchedule, scheduleMembers, scheduleKindChanges),
-                new ProposeCancelTool(agentProposalDesk, objectMapper),
+                new ProposeCancelTool(agentProposalDesk, objectMapper, resolveScheduleAccess),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper, settledCards),
                 new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops),
