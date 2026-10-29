@@ -945,6 +945,18 @@ public record ScheduleDraft(
         return changesScheduleFields() || settings.writesSchedule();
     }
 
+    /**
+     * 그 사람의 알림만 바꾸는 변경인가({@link DraftSettings#changesOnlyReminders}). 모임 일정의 참여자는 편집 자리가 없어도 이것은 한다 —
+     * 앱의 수정이 알림을 멤버 줄에 적는 것과 같다(2026-10-29 결정).
+     */
+    public boolean changesOnlyReminders() {
+        return !changesScheduleFields()
+                && (recurrenceWeekdays == null || recurrenceWeekdays.isEmpty())
+                && recurrenceEndAt == null
+                && unmatchedCategory == null
+                && settings.changesOnlyReminders();
+    }
+
     private boolean changesScheduleFields() {
         return startAt != null
                 || date != null

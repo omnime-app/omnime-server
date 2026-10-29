@@ -71,6 +71,24 @@ public record DraftSettings(
                 || milestoneDays != null;
     }
 
+    /**
+     * 알림만 바꾸는가. 알림은 그 사람의 것이라 모임 일정의 참여자는 "참여자도 수정할 수 있어요"가 꺼져 있어도 바꾼다 — 앱의 수정과 같다
+     * (2026-10-29 결정).
+     */
+    public boolean changesOnlyReminders() {
+        return reminders != null
+                && notesAppend == null
+                && notesReplace == null
+                && color == null
+                && timezone == null
+                && !clearCategory
+                && !clearRepeatUntil
+                && anniversarySinceYear == null
+                && milestoneDays == null
+                && teamKind == null
+                && participantsCanEdit == null;
+    }
+
     /** 메모를 바꾸는가. */
     public boolean changesNotes() {
         return notesAppend != null || notesReplace != null;

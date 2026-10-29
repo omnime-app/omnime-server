@@ -46,6 +46,17 @@ public interface ScheduleTargetFinder {
     }
 
     /**
+     * 정해 둔 대상에 <b>그 사람의 알림만</b> 바꾸려는 경우의 {@link #findWritable}. 고칠 수 있는 대상에 더해, 고칠 수 없어도 자기 알림은
+     * 바꾸는 자리(참여자 편집이 꺼진 모임 일정의 참여자, 2026-10-29 결정)도 그 일정이다 — 앱의 수정이 알림을 그 사람의 멤버 줄에 적는
+     * 것과 같다.
+     *
+     * <p>기본 구현은 {@link #findWritable}이다(시험의 가짜).
+     */
+    default Optional<WritableTarget> findForOwnReminders(UUID userId, ScheduleReference reference) {
+        return findWritable(userId, reference);
+    }
+
+    /**
      * 고칠 수 있는 정해 둔 대상.
      *
      * @param todo 성격이 할 일(TODO)인 종류에 있는가. 하위 작업은 그 성격에서만 보인다

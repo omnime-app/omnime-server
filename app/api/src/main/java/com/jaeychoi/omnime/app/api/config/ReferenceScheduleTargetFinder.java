@@ -222,9 +222,23 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      */
     @Override
     public Optional<WritableTarget> findWritable(UUID userId, ScheduleReference reference) {
+        return findFor(userId, reference, false);
+    }
+
+    /**
+     * 그 사람의 알림만 바꾸는 변경의 대상. 고칠 수 있는 대상에 더해 참여자 편집이 꺼진 모임 일정의 참여자도 그 일정이다 — 알림은 그 사람의
+     * 멤버 줄에 적는다({@link ScheduleAccess#canChangeOwnTeamReminders}, 2026-10-29 결정).
+     */
+    @Override
+    public Optional<WritableTarget> findForOwnReminders(UUID userId, ScheduleReference reference) {
+        return findFor(userId, reference, true);
+    }
+
+    private Optional<WritableTarget> findFor(UUID userId, ScheduleReference reference, boolean ownReminders) {
         UUID scheduleId = reference.scheduleId();
         Optional<ScheduleAccess> granted = accessOf(userId, scheduleId);
-        if (granted.isEmpty() || !granted.get().canEdit()) {
+        if (granted.isEmpty()
+                || !(granted.get().canEdit() || (ownReminders && granted.get().canChangeOwnTeamReminders()))) {
             return Optional.empty();
         }
         UUID ownerId = granted.get().ownerId();

@@ -36,7 +36,8 @@ final class PinnedTargets extends CheckFixedScheduleTarget {
     }
 
     @Override
-    public ScheduleTargetResolution check(UUID userId, ProposalType type, ScheduleReference reference) {
+    public ScheduleTargetResolution check(
+            UUID userId, ProposalType type, ScheduleReference reference, boolean ownRemindersOnly) {
         if (reference == null) {
             return ScheduleTargetResolution.notFound();
         }
