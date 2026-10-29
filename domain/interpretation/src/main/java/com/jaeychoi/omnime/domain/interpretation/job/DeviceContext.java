@@ -34,7 +34,7 @@ public record DeviceContext(Optional<Settings> settings) {
      *
      * @param themeId 고른 테마의 이름. 앱의 기본 테마는 {@code standard}, 나머지는 테마 목록({@code /v1/themes})의 id
      * @param textStep 글자 크기 단계. {@value #MIN_TEXT_STEP}~{@value #MAX_TEXT_STEP}
-     * @param weekStart 주 시작 요일. 월요일이나 일요일
+     * @param weekStart 주 시작 요일. 월요일·일요일·토요일(앱 외관 화면이 고르는 셋)
      * @param coloredWeekends 색을 칠하는 주말 요일. 토·일 중에서 고르고 비어 있을 수 있다
      * @param holidaysVisible 공휴일을 달력에 보이는가
      * @param timezoneFollowsDevice 시간대가 폰의 시스템 설정을 따라가는가
@@ -52,7 +52,8 @@ public record DeviceContext(Optional<Settings> settings) {
         /** 테마 이름의 길이 상한. 목록의 id는 짧은 영문이다 — 긴 글이 실려 와 저장되지 않게. */
         public static final int MAX_THEME_ID_LENGTH = 64;
 
-        public static final Set<DayOfWeek> WEEK_STARTS = EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.SUNDAY);
+        public static final Set<DayOfWeek> WEEK_STARTS =
+                EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.SUNDAY, DayOfWeek.SATURDAY);
         public static final Set<DayOfWeek> WEEKEND_DAYS = EnumSet.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY);
 
         public Settings {
@@ -69,7 +70,7 @@ public record DeviceContext(Optional<Settings> settings) {
                         "The text step must be between " + MIN_TEXT_STEP + " and " + MAX_TEXT_STEP);
             }
             if (weekStart == null || !WEEK_STARTS.contains(weekStart)) {
-                throw new InvalidDeviceContextException("The week starts on MONDAY or SUNDAY");
+                throw new InvalidDeviceContextException("The week starts on MONDAY, SUNDAY or SATURDAY");
             }
             coloredWeekends = coloredWeekends == null || coloredWeekends.isEmpty()
                     ? Set.of()

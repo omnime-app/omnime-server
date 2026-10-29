@@ -288,7 +288,7 @@ public class InterpretationController implements InterpretationApiSpec {
      *
      * @param themeId 고른 테마. 기본 테마는 {@code standard}
      * @param textStep 글자 크기 단계 0~6
-     * @param weekStart {@code MONDAY} 또는 {@code SUNDAY}
+     * @param weekStart {@code MONDAY}·{@code SUNDAY}·{@code SATURDAY}
      * @param coloredWeekends 색을 칠하는 주말 요일({@code SATURDAY}·{@code SUNDAY} 중). 없으면 빈 배열
      */
     @JsonIgnoreProperties(ignoreUnknown = true)

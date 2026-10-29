@@ -350,6 +350,14 @@ class SettingsToolsTest {
         assertThat(done.payload().at("/shown/device/weekStart").asText()).isEqualTo("SUNDAY");
     }
 
+    /** 앱 외관 화면은 월·일·토요일 시작을 고른다 — 토요일도 고를 수 있다. */
+    @Test
+    void theWeekCanStartOnSaturday() throws Exception {
+        propose("{\"week_start\":\"SATURDAY\"}");
+
+        assertThat(onlyCard().at("/device/weekStart").asText()).isEqualTo("SATURDAY");
+    }
+
     /** 같은 칸의 새 카드는 앞 카드를 닫고("다크로" → "아니 라테로"), 다른 칸의 카드는 따로 기다린다. */
     @Test
     void aNewCardForTheSameFieldsReplacesTheOldOne() throws Exception {

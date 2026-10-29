@@ -25,6 +25,9 @@ class DeviceContextTest {
         assertThat(settings("latte", 6, DayOfWeek.MONDAY, Set.of()).coloredWeekends())
                 .isEmpty();
 
+        assertThat(settings("latte", 3, DayOfWeek.SATURDAY, Set.of()).weekStart())
+                .isEqualTo(DayOfWeek.SATURDAY);
+
         assertThatThrownBy(() -> settings("", 3, DayOfWeek.MONDAY, Set.of()))
                 .isInstanceOf(InvalidDeviceContextException.class);
         assertThatThrownBy(() -> settings("a".repeat(65), 3, DayOfWeek.MONDAY, Set.of()))
