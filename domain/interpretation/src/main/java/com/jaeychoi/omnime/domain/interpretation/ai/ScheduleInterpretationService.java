@@ -652,7 +652,7 @@ public class ScheduleInterpretationService {
         InterpretationFailureReason skipped = null;
         for (InterpretedSchedule event : events) {
             // 조치는 모델이 답한다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기 때문이다 —
-            // 취소는 자동 모드에서도 묻고, 변경은 생성보다 높은 신뢰도를 넘어야 자동으로 넘어간다.
+            // 변경은 생성보다, 취소는 변경보다 높은 신뢰도를 넘어야 자동으로 넘어가고 메신저의 취소는 언제나 묻는다.
             ProposalType type = event.type();
             // 코스 고치기는 여정만 찾고, 코스에서 곳을 맞추고, 언제나 묻는다 — 길이 따로다.
             if (type == ProposalType.EDIT_COURSE) {

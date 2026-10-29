@@ -34,19 +34,21 @@ class AutomationPolicyTest {
     }
 
     /**
-     * 취소는 "모두 자동"에서도, 확신이 1.0이어도 묻는다. 잘못 지운 일정은 알아채기 어렵고, 되돌리기는
-     * 알아챈 사람만 쓸 수 있다.
+     * 취소도 자동 모드에서 하한(0.95)을 넘으면 묻지 않는다(2026-10-29 "삭제도 자동"). 바로 지운 일정은 대화에 "지웠어요" 카드와
+     * [되돌리기]로 남는다. 하한 아래면 여전히 묻는다.
      */
     @Test
-    void neverAppliesACancellationAutomatically_evenInAutomaticModeAtFullConfidence() {
-        AutomationSettings settings = new AutomationSettings(
-                USER_ID, AutomationMode.AUTOMATIC, Map.of(InputSourceKey.of("slack"), AutomationMode.AUTOMATIC), 0.5);
+    void appliesACancellationAutomaticallyOnceItPassesItsFloor() {
+        AutomationSettings settings = new AutomationSettings(USER_ID, AutomationMode.AUTOMATIC, Map.of(), 0.5);
 
         assertThat(AutomationPolicy.requiresConfirmation(
-                        settings, ScheduleActionType.CANCEL, 1.0, InputSourceKey.of("slack")))
+                        settings, ScheduleActionType.CANCEL, 0.95, InputSourceKey.direct(DirectInputKind.TEXT)))
+                .isFalse();
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        settings, ScheduleActionType.CANCEL, 0.94, InputSourceKey.direct(DirectInputKind.TEXT)))
                 .isTrue();
-        assertThat(ScheduleActionType.CANCEL.appliesAutomatically()).isFalse();
-        assertThat(ScheduleActionType.UPDATE.appliesAutomatically()).isTrue();
+        assertThat(ScheduleActionType.values())
+                .allSatisfy(type -> assertThat(type.appliesAutomatically()).isTrue());
     }
 
     /**
