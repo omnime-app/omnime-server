@@ -5634,6 +5634,10 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 - `time_poll`: `{"myAnswer": {"none": false, "slotStarts": [...], "days": [...]}}` — 일정 조율 만들기의 `myAnswer`와
   같은 모양. 카드의 `details.myAnswer`가 비어 있으면(말에 내 시간이 없었다) 칠해서 보내야 한다(없으면 400
   `TIME_POLL_CREATOR_ANSWER_REQUIRED`). 보내면 카드의 값보다 앞선다
+- `settings`(설정 바꾸기): 본문 없음. `details.device`의 기기 설정은 앱이 그 폰에서 **먼저** 바꾸고 확인을 보낸다 —
+  서버는 기기 몫을 모르고 카드를 끝냄으로만 남긴다. 계정 몫(`details.account`)은 서버가 설정 화면과 같은 처리로
+  바꾸고(이미 쓰는 이름 409·금칙어 422 `CONTENT_NOT_ALLOWED` 등 설정 화면과 같다), `result.accountChanged`가
+  거짓이면 그사이 이미 같은 값이었다. 바꾼 뒤 알림·Omni 일정 변환·시간대·프로필 화면은 다시 읽는다
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -9113,12 +9117,21 @@ PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
 받아들이기는 POST /v1/teams/{teamId}/proposals/{id}/accept). 고른 모임 중 지금 모임 일정을 만들 수 있는 것이 없으면
 새 일정은 개인 일정이 되지 않고 빠진다 — 남는 것이 없으면 failureReason TEAM_UNAVAILABLE.
 
+**device**(선택): 기기 문맥 — 기기에만 있는 지금 값. Omni가 읽고(get_settings) 바꾸는 카드(kind=settings)를 낼 때
+쓴다. 지금은 settings 한 몫: themeId(기본 테마는 standard, 64자까지)·textStep(0~6)·weekStart(MONDAY|SUNDAY)·
+coloredWeekends(SATURDAY·SUNDAY 중, 없으면 [])·holidaysVisible·timezoneFollowsDevice. settings를 보내면 여섯 칸이
+모두 있어야 하고, 고를 수 없는 값은 400이다. 모르는 칸은 버린다. 말과 함께 남아 늦게 도는 턴·재시도도 그때의 값을
+읽는다. 싣지 않으면 Omni는 기기 설정을 모른다고 답하고 기기 설정을 바꾸는 카드를 내지 않는다.
+
 요청 본문:
 ```json
 {
   "acceptsRenames": "boolean",
   "acceptsStepEdits": "boolean",
   "clientMessageId": "string(uuid)",
+  "device": {
+    "settings": "..."
+  },
   "memoIds": [
     "string(uuid)"
   ],
