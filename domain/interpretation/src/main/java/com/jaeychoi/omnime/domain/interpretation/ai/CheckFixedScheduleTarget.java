@@ -29,10 +29,21 @@ public class CheckFixedScheduleTarget {
     }
 
     public ScheduleTargetResolution check(UUID userId, ProposalType type, ScheduleReference reference) {
+        return check(userId, type, reference, false);
+    }
+
+    /**
+     * @param ownRemindersOnly 그 사람의 알림만 바꾸는 변경인가 — 그러면 고칠 수 없어도 자기 알림은 바꾸는 자리(참여자 편집이 꺼진 모임
+     *     일정의 참여자)도 대상이다({@link ScheduleTargetFinder#findForOwnReminders}, 2026-10-29 결정)
+     */
+    public ScheduleTargetResolution check(
+            UUID userId, ProposalType type, ScheduleReference reference, boolean ownRemindersOnly) {
         if (reference == null || !reference.isFixed()) {
             return ScheduleTargetResolution.notFound();
         }
-        Optional<ScheduleTargetFinder.WritableTarget> found = schedules.findWritable(userId, reference);
+        Optional<ScheduleTargetFinder.WritableTarget> found = ownRemindersOnly && type == ProposalType.UPDATE
+                ? schedules.findForOwnReminders(userId, reference)
+                : schedules.findWritable(userId, reference);
         if (type == ProposalType.CANCEL) {
             found = found.filter(target -> !target.candidate().shared());
         }

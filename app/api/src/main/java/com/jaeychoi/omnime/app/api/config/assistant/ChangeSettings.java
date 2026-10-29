@@ -92,6 +92,31 @@ final class ChangeSettings {
                     || participantsCanEdit.isPresent();
         }
 
+        /** 알림을 말했는가. */
+        boolean saysReminders() {
+            return !reminders.isEmpty() || !remindersAdd.isEmpty() || remindersOff;
+        }
+
+        /**
+         * 알림만 말했는가 — 다른 설정·종류·카테고리는 없다. 설정 밖의 칸(시각·제목 …)은 부르는 쪽이 따로 본다. 모임 일정의 참여자는 편집
+         * 자리가 없어도 자기 알림은 바꾼다(2026-10-29 결정).
+         */
+        boolean changesOnlyReminders() {
+            return saysReminders()
+                    && notesAppend.isEmpty()
+                    && notesReplace.isEmpty()
+                    && color.isEmpty()
+                    && timezone.isEmpty()
+                    && !clearCategory
+                    && !clearRepeatUntil
+                    && anniversarySinceYear.isEmpty()
+                    && milestoneDays.isEmpty()
+                    && kind.isEmpty()
+                    && participantsCanEdit.isEmpty()
+                    && category.isEmpty()
+                    && !repeatUntil;
+        }
+
         /** 성격·종류를 바꾸는가 — 사라지는 것을 셀 때다. */
         boolean changesKind() {
             return kind.isPresent() || category.isPresent();

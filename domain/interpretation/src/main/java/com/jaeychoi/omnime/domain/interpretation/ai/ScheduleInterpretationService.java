@@ -388,7 +388,8 @@ public class ScheduleInterpretationService {
             event = event.pinnedTo(planned.referenceTo(planned.target().get()));
             // 모델이 고른 일정을 이 사람이 고칠 수 없으면(보기만·지움·가져온 일정) 제안을 만들지 않는다. 에이전트는 이미 보고
             // 골랐다 — 까닭을 돌려받아 말로 알린다.
-            ScheduleTargetResolution checked = targets.check(userId, event.type(), event.targetReference());
+            ScheduleTargetResolution checked =
+                    targets.check(userId, event.type(), event.targetReference(), ownRemindersOnly(event));
             if (!checked.isResolved()) {
                 throw new NoScheduleFoundException(
                         checked.notATodo()
@@ -727,7 +728,7 @@ public class ScheduleInterpretationService {
             ScheduleReference reference = event.targetReference();
             ScheduleTargetResolution target = type == ProposalType.CREATE
                     ? ScheduleTargetResolution.notFound()
-                    : targets.check(userId, type, reference);
+                    : targets.check(userId, type, reference, ownRemindersOnly(event));
             if (target.notATodo()) {
                 // 할 일 종류가 아니면 하위 작업이 보일 자리가 없다. 넣을 수 없는 제안을 내밀지 않는다.
                 skipped = skipped == null ? InterpretationFailureReason.NO_TODO_CATEGORY : skipped;
@@ -1155,6 +1156,11 @@ public class ScheduleInterpretationService {
      * 계열을 가리킨 제안은 이미 언제나 묻는다({@link #reviewOf}). 반복하지 않는 일정에 "이번 주 것만"이 붙었다고 자동 반영을
      * 막으면 지금 되는 변경이 괜히 묻게 된다.
      */
+    /** 그 사람의 알림만 바꾸는 변경인가 — 참여자 편집이 꺼진 모임 일정의 참여자도 하는 일이다(2026-10-29 결정). */
+    private static boolean ownRemindersOnly(InterpretedSchedule event) {
+        return event.type() == ProposalType.UPDATE && event.toDraft().changesOnlyReminders();
+    }
+
     private static boolean usesNewFields(ProposalType type, ScheduleDraft draft) {
         if (type == ProposalType.CREATE) {
             return false;

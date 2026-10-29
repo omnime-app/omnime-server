@@ -42,7 +42,8 @@ import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
  * 보장: Omni의 모임 일정 바꾸기(2026-10-29 실측: 모임 에이전트에 바꿀 도구가 없어 "기능이 없어요"로 끝났다). 모임 에이전트가 일정 에이전트와 같은
  * {@code propose_update}로 카드를 만들고 — 자동 모드에 확신 95여도 언제나 묻는다 — 누가 고칠 수 있는지는 앱의 수정과 같다: 만든 사람은 늘,
  * 참여자는 "참여자도 수정할 수 있어요"가 켜졌을 때만, 참여하지 않은 멤버·모임 밖 사람은 못 하고, 참여자 편집은 만든 사람만 바꾼다. 확인할 때
- * 다시 보므로 그사이 권한이 거둬지면 아무것도 바뀌지 않는다. 모델만 대역이다.
+ * 다시 보므로 그사이 권한이 거둬지면 아무것도 바뀌지 않는다. 자기 알림은 참여자 편집이 꺼져 있어도 참여자가 바꾼다 — 앱의 수정과 같게 그 사람의
+ * 멤버 줄에만 적는다(2026-10-29 결정). 모델만 대역이다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -223,6 +224,84 @@ class AgentTeamScheduleEditE2ETest {
                 .isEqualTo("PENDING");
     }
 
+    @Test
+    @DisplayName("참여자 편집이 꺼져 있어도 참여자는 자기 알림을 카드로 바꾸고, 다른 사람의 알림과 일정의 알림은 그대로다")
+    void aParticipantChangesOwnRemindersWhenParticipantEditingIsOff() throws Exception {
+        answerJoin(carol, run);
+        List<Integer> creatorBefore = scheduleReminders(run);
+        List<Integer> carolBefore = memberReminders(run, carol);
+        automatic(bob);
+
+        String job = teamUpdateTurn(bob, "토요일 러닝 30분 전이랑 하루 전에 알려 줘", "\"reminders\":[\"30\",\"1440\"]");
+
+        JsonNode update = onlyProposal(job, bob);
+        assertThat(update.path("status").asText()).as("알림도 새 칸이라 묻는다").isEqualTo("PENDING");
+
+        ResponseEntity<String> accepted = accept(update, bob);
+
+        assertThat(accepted.getStatusCode()).as(accepted.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(memberReminders(run, bob)).containsExactly(30, 1440);
+        assertThat(memberReminders(run, carol)).as("다른 참여자의 알림").isEqualTo(carolBefore);
+        assertThat(scheduleReminders(run)).as("일정(만든 사람)의 알림").isEqualTo(creatorBefore);
+        assertThat(startHourOf(run)).isEqualTo(7);
+        assertThat(participantsCanEdit(run)).isFalse();
+    }
+
+    @Test
+    @DisplayName("참여자 편집이 꺼진 참여자가 알림과 시각을 함께 바꾸려 하면 카드가 나오지 않는다 — 알림만은 된다고 알린다")
+    void aParticipantCannotMixRemindersWithOtherChangesWhenEditingIsOff() throws Exception {
+        List<Integer> before = memberReminders(run, bob);
+
+        String job = teamUpdateTurn(bob, "토요일 러닝 9시로 바꾸고 30분 전에 알려 줘", "\"new_time\":\"09:00\",\"reminders\":[\"30\"]");
+
+        assertNothingProposed(job, bob, "ONLY_OWN_REMINDERS");
+        assertThat(memberReminders(run, bob)).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("참여하지 않은 멤버는 알림도 바꾸지 못한다")
+    void aMemberWhoDoesNotTakePartCannotChangeReminders() throws Exception {
+        String job = teamUpdateTurn(carol, "토요일 러닝 30분 전에 알려 줘", "\"reminders\":[\"30\"]");
+
+        assertNothingProposed(job, carol, "NOT_A_PARTICIPANT");
+        assertThat(memberReminders(run, carol)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("만든 사람의 알림 바꾸기는 그대로 — 카드로 일정의 알림을 바꾸고 참여자의 알림은 그대로다")
+    void theCreatorsReminderChangeIsUnchanged() throws Exception {
+        List<Integer> bobBefore = memberReminders(run, bob);
+
+        String job = teamUpdateTurn(alice, "토요일 러닝 하루 전에 알려 줘", "\"reminders\":[\"1440\"]");
+
+        JsonNode update = onlyProposal(job, alice);
+        assertThat(update.path("status").asText()).isEqualTo("PENDING");
+
+        ResponseEntity<String> accepted = accept(update, alice);
+
+        assertThat(accepted.getStatusCode()).as(accepted.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(scheduleReminders(run)).containsExactly(1440);
+        assertThat(memberReminders(run, bob)).isEqualTo(bobBefore);
+    }
+
+    @Test
+    @DisplayName("알림 카드를 받은 뒤 참여를 그만두면 확인이 거절되고 아무것도 바뀌지 않는다")
+    void confirmingOwnRemindersAfterLeavingChangesNothing() throws Exception {
+        List<Integer> creatorBefore = scheduleReminders(run);
+        String job = teamUpdateTurn(bob, "토요일 러닝 30분 전에 알려 줘", "\"reminders\":[\"30\"]");
+        JsonNode update = onlyProposal(job, bob);
+        leave(bob, run);
+
+        ResponseEntity<String> accepted = accept(update, bob);
+
+        assertThat(accepted.getStatusCode().is4xxClientError())
+                .as(accepted.getBody())
+                .isTrue();
+        assertThat(memberReminders(run, bob)).isEmpty();
+        assertThat(scheduleReminders(run)).isEqualTo(creatorBefore);
+        assertThat(onlyProposal(job, bob).path("status").asText()).isEqualTo("PENDING");
+    }
+
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
 
     /** 안내 → 모임 에이전트(모임 목록 → 모임 일정 → 첫 일정의 바꾸기, 확신 95) → 말 답. 바꾸기 도구의 결과는 {@link #toolResults}에 남는다. */
@@ -273,6 +352,24 @@ class AgentTeamScheduleEditE2ETest {
         OffsetDateTime start = jdbc.queryForObject(
                 "SELECT start_at FROM schedules WHERE id = ?", OffsetDateTime.class, UUID.fromString(schedule));
         return start.atZoneSameInstant(SEOUL).getHour();
+    }
+
+    /** 일정 자신의 알림 — 만든 사람의 것이다. */
+    private List<Integer> scheduleReminders(String schedule) {
+        return jdbc.queryForList(
+                "SELECT minutes_before FROM schedule_reminders WHERE schedule_id = ? ORDER BY minutes_before",
+                Integer.class,
+                UUID.fromString(schedule));
+    }
+
+    /** 함께하는 사람 각자의 알림. */
+    private List<Integer> memberReminders(String schedule, UUID user) {
+        return jdbc.queryForList(
+                "SELECT minutes_before FROM schedule_member_reminders WHERE schedule_id = ? AND user_id = ?"
+                        + " ORDER BY minutes_before",
+                Integer.class,
+                UUID.fromString(schedule),
+                user);
     }
 
     private boolean participantsCanEdit(String schedule) {
@@ -334,11 +431,19 @@ class AgentTeamScheduleEditE2ETest {
                 "{\"title\":\"" + title + "\",\"startAt\":\""
                         + day.atTime(7, 0).atZone(SEOUL).toOffsetDateTime()
                         + "\",\"endAt\":\"" + day.atTime(8, 0).atZone(SEOUL).toOffsetDateTime()
-                        + "\",\"allDay\":false,\"timezone\":\"Asia/Seoul\",\"categoryType\":\"PLAIN\"}");
+                        + "\",\"allDay\":false,\"timezone\":\"Asia/Seoul\",\"categoryType\":\"PLAIN\","
+                        + "\"reminderMinutesBeforeList\":[60]}");
         assertThat(created.getStatusCode().is2xxSuccessful())
                 .as(created.getBody())
                 .isTrue();
         return idIn(created.getBody());
+    }
+
+    /** 앱의 일정 삭제 — 참여자에게는 나가기다. */
+    private void leave(UUID user, String schedule) {
+        ResponseEntity<String> left = http.exchange(
+                "/v1/schedules/" + schedule, HttpMethod.DELETE, new HttpEntity<>(bearer(user)), String.class);
+        assertThat(left.getStatusCode().is2xxSuccessful()).as(left.getBody()).isTrue();
     }
 
     private void answerJoin(UUID user, String schedule) {

@@ -62,6 +62,26 @@ class InterpretedChangesSettingsTest {
         assertThat(draft.writesSchedule()).isFalse();
     }
 
+    /** 알림만 바꾸는 변경 — 참여자 편집이 꺼진 모임 일정의 참여자도 하는 일이다. 다른 칸이 하나라도 섞이면 아니다. */
+    @Test
+    void onlyARemindersChangeCountsAsOwnReminders() throws Exception {
+        assertThat(read("{\"settings\":{\"reminders\":[30]}}").toDraft().changesOnlyReminders())
+                .isTrue();
+        assertThat(read("{\"settings\":{\"reminders\":[]}}").toDraft().changesOnlyReminders())
+                .as("알림 끄기도 알림이다")
+                .isTrue();
+        assertThat(read("{\"timeOfDay\":\"09:00\",\"settings\":{\"reminders\":[30]}}")
+                        .toDraft()
+                        .changesOnlyReminders())
+                .isFalse();
+        assertThat(read("{\"settings\":{\"reminders\":[30],\"notesAppend\":\"물\"}}")
+                        .toDraft()
+                        .changesOnlyReminders())
+                .isFalse();
+        assertThat(read("{\"settings\":{\"notesAppend\":\"물\"}}").toDraft().changesOnlyReminders())
+                .isFalse();
+    }
+
     @Test
     void oldAppsGetNoSettings() throws Exception {
         InterpretedSchedule event =
