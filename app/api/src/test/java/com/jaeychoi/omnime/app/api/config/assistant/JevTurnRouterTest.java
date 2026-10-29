@@ -60,6 +60,15 @@ class JevTurnRouterTest {
         assertThat(route(router("GROUP", 0.95, 0.0), "@러닝크루 토요일 러닝").agentKey()).isEqualTo("team");
     }
 
+    /** 설정 말은 설정 카드와 일정 알림 바꾸기를 함께 든 일정 에이전트로 — "모임 알림"이어도 모임 에이전트가 아니다. */
+    @Test
+    void settingsGoStraightToTheScheduleAgent() {
+        TurnRouter.Route route = route(router("SETTINGS", 0.92, 0.0), "모임 알림 꺼 줘");
+
+        assertThat(route.agentKey()).isEqualTo("schedule");
+        assertThat(route.reason()).isEqualTo("settings-direct");
+    }
+
     @Test
     void aQuestionGoesToTheGuideWithReadingToolsOnly() {
         assertThat(route(router("VIEW", 0.9, 0.0), "이번 주 바빠?").agentKey()).isEqualTo("guide_read_only");
