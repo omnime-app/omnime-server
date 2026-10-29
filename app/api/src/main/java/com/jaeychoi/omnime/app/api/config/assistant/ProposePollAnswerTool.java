@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
+import com.jaeychoi.omnime.domain.assistant.action.ActionNoLongerReversibleException;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
@@ -16,6 +18,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollAnswerChangedException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollAnswer;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
@@ -32,8 +35,9 @@ import lombok.RequiredArgsConstructor;
  * 갈아 끼운다.
  *
  * <p>자동 모드에서 확신이 하한을 넘으면 카드 없이 바로 보낸다({@link AutoApply}). 다만 둘은 확신과 상관없이 늘 카드다 — <b>이 답이 마지막
- * 답</b>이면(답하면 조율이 마감되고 만든 사람에게 "모두 답했어요"가 가서 되돌릴 수 없다), <b>말을 칸으로 옮긴 것이 흐릿하면</b>
- * ({@link PollAnswerClarity}). 되돌리기는 앞의 답으로, 처음 답이었으면 답을 거둔다({@link RestoreTimePollAnswer}).
+ * 답</b>이면(답하면 조율이 마감되고 만든 사람에게 "모두 답했어요"가 가서 되돌릴 수 없다 — 투표를 잠근 뒤에 본다, {@link #executeNow}),
+ * <b>말을 칸으로 옮긴 것이 흐릿하면</b>({@link PollAnswerClarity}). 되돌리기는 앞의 답으로, 처음 답이었으면 답을 거둔다
+ * ({@link RestoreTimePollAnswer}) — 그사이 다시 답했으면 되돌리지 않는다.
  */
 @RequiredArgsConstructor
 public final class ProposePollAnswerTool implements AgentTool, ActionHandler {
@@ -101,19 +105,21 @@ public final class ProposePollAnswerTool implements AgentTool, ActionHandler {
         String head = "‘" + ActionCards.clipped(poll.title()) + "’ 조율에 ";
         String summary = head + (none ? "되는 때가 없다고 답해요" : "내 되는 때를 보내요");
         String doneSummary = head + (none ? "되는 때가 없다고 답했어요" : "내 되는 때를 보냈어요");
-        boolean lastAnswer = lastAnswer(found.get());
+        List<LocalDate> candidates = PollDesk.candidatesOf(poll);
         boolean unclear = !none
-                && PollAnswerClarity.unclear(context.turnText(), PollDesk.candidatesOf(poll), poll.unit(), dropped);
-        if (lastAnswer || unclear) {
+                && (PollAnswerClarity.unclear(context.turnText(), candidates, poll.unit(), dropped)
+                        || PollAnswerClarity.slotsUnclear(
+                                context.turnText(),
+                                said,
+                                candidates,
+                                poll.unit(),
+                                poll.windowStart(),
+                                poll.windowEnd()));
+        if (unclear) {
             return ActionCards.offer(actions.get(), context, KIND, payload, summary);
         }
         return autoApply.offer(
                 actions.get(), context, KIND, payload, summary, doneSummary, AutoApply.confidenceOf(input));
-    }
-
-    /** 내 답이 마지막 답인가 — 아직 고르지 않은 사람이 나뿐이다. 이미 답했으면 고쳐 내는 것이라 마지막이 아니다. */
-    static boolean lastAnswer(TimePollView view) {
-        return view.me().pending() && view.answeredCount() >= view.memberCount() - 1;
     }
 
     private static List<TimePollCell> cellsOf(List<String> said, TimePoll poll) {
@@ -138,6 +144,19 @@ public final class ProposePollAnswerTool implements AgentTool, ActionHandler {
     }
 
     /**
+     * 바로 보내는 답은 <b>마지막 답이면 보내지 않는다</b> — 마지막인지는 투표를 잠근 뒤에 본다({@link AnswerTimePoll#answerUnlessLast}). 걸리면
+     * 아무것도 쓰지 않았으니 기다리는 카드가 된다.
+     */
+    @Override
+    public Optional<JsonNode> executeNow(UUID userId, JsonNode payload) {
+        answerTimePoll.answerUnlessLast(
+                userId,
+                UUID.fromString(payload.path("poll").asText()),
+                ProposeTimePollTool.replyOf(payload.path("myAnswer")));
+        return Optional.empty();
+    }
+
+    /**
      * 보내기 직전의 내 답 — 처음이면 {@code {"before":null}}, 있으면 답 모양 그대로. 투표를 볼 수 없으면 실행도 걸리니 재료를 만들지 않는다
      * (그러면 바로 하지 않고 카드가 된다).
      */
@@ -157,12 +176,18 @@ public final class ProposePollAnswerTool implements AgentTool, ActionHandler {
         return Optional.of(undo);
     }
 
+    /** 지금 내 답이 Omni가 보낸 답일 때만 돌린다 — 그사이 다시 답했으면 그 답을 덮지 않고 되돌릴 수 없다고 답한다. */
     @Override
     public void undo(UUID userId, JsonNode payload, JsonNode undo, Optional<JsonNode> result) {
         JsonNode before = undo.path("before");
-        restoreTimePollAnswer.restore(
-                userId,
-                UUID.fromString(payload.path("poll").asText()),
-                before.isObject() ? Optional.of(ProposeTimePollTool.replyOf(before)) : Optional.empty());
+        try {
+            restoreTimePollAnswer.restore(
+                    userId,
+                    UUID.fromString(payload.path("poll").asText()),
+                    ProposeTimePollTool.replyOf(payload.path("myAnswer")),
+                    before.isObject() ? Optional.of(ProposeTimePollTool.replyOf(before)) : Optional.empty());
+        } catch (TimePollAnswerChangedException changed) {
+            throw new ActionNoLongerReversibleException("the answer was changed since");
+        }
     }
 }

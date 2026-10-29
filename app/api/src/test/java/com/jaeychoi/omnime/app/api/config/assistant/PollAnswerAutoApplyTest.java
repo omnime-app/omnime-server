@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -24,13 +25,16 @@ import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
 import com.jaeychoi.omnime.domain.assistant.InMemoryConversationRefs;
 import com.jaeychoi.omnime.domain.assistant.InMemoryPendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.action.ActionFailures;
+import com.jaeychoi.omnime.domain.assistant.action.ActionNoLongerReversibleException;
 import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolResult;
+import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollAnswerChangedException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollClosedException;
+import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollLastAnswerException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollAnswer;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
@@ -75,8 +79,14 @@ class PollAnswerAutoApplyTest {
     private final List<TimePollReply> sent = new ArrayList<>();
     private final List<Optional<TimePollReply>> restored = new ArrayList<>();
     private RuntimeException refusal;
-    /** 나 말고 아직 고르지 않은 사람 수. 0이면 내 답이 마지막이다. */
+    /** 나 말고 아직 고르지 않은 사람 수(조율 화면). 0이면 내 답이 마지막이다. */
     private int othersPending = 1;
+    /** 투표를 잠근 뒤에 본 나 말고 아직 고르지 않은 사람 수. 화면을 본 뒤 남이 답하면 화면보다 적다. */
+    private int othersPendingUnderLock = 1;
+    /** 바로 보낸 뒤 그 사람이 다시 답했다. */
+    private boolean answeredAgain;
+
+    private final List<TimePollReply> undone = new ArrayList<>();
 
     private TimePollMember mine;
     private List<TimePollCell> myCells = List.of();
@@ -104,10 +114,23 @@ class PollAnswerAutoApplyTest {
                 sent.add(reply);
                 return poll;
             }
+
+            /** 잠근 뒤의 답 상태로 마지막 답을 가른다 — 앞서 본 조율 화면과 다를 수 있다. */
+            @Override
+            public TimePoll answerUnlessLast(UUID userId, UUID pollId, TimePollReply reply) {
+                if (othersPendingUnderLock == 0) {
+                    throw new TimePollLastAnswerException(pollId);
+                }
+                return answer(userId, pollId, reply);
+            }
         };
         RestoreTimePollAnswer restore = new RestoreTimePollAnswer(null, Clock.systemUTC()) {
             @Override
-            public void restore(UUID userId, UUID pollId, Optional<TimePollReply> previous) {
+            public void restore(UUID userId, UUID pollId, TimePollReply sentReply, Optional<TimePollReply> previous) {
+                if (answeredAgain) {
+                    throw new TimePollAnswerChangedException(pollId);
+                }
+                undone.add(sentReply);
                 restored.add(previous);
             }
         };
@@ -154,11 +177,59 @@ class PollAnswerAutoApplyTest {
     @Test
     void asksWhenThisWouldBeTheLastAnswer() throws Exception {
         othersPending = 0;
+        othersPendingUnderLock = 0;
 
         PendingAction action = answered("11/7 돼", "\"2026-11-07\"", 100);
 
         assertThat(action.status()).isEqualTo(PendingAction.Status.PENDING);
         assertThat(sent).isEmpty();
+    }
+
+    /** 조율 화면을 본 뒤 남이 답해 내 답이 마지막이 되었다 — 잠근 뒤에 보고 아무것도 보내지 않은 카드가 된다. */
+    @Test
+    void asksWhenSomeoneElseAnsweredFirstAndThisBecameTheLastAnswer() throws Exception {
+        othersPending = 1;
+        othersPendingUnderLock = 0;
+
+        PendingAction action = answered("11/7 돼", "\"2026-11-07\"", 100);
+
+        assertThat(action.status()).isEqualTo(PendingAction.Status.PENDING);
+        assertThat(action.autoApplied()).isFalse();
+        assertThat(sent).isEmpty();
+    }
+
+    /** 요일은 앞 턴에 말했다("토요일 돼" → "응 보내 줘") — 이번 턴의 말이 어느 토요일인지 받쳐 주지 않는다. */
+    @Test
+    void asksWhenTheDayCameFromAnEarlierTurn() throws Exception {
+        PendingAction action = answered("응 보내 줘", "\"2026-11-07\"", 95);
+
+        assertThat(action.status()).isEqualTo(PendingAction.Status.PENDING);
+        assertThat(sent).isEmpty();
+    }
+
+    /** 같은 요일의 후보를 다 골랐으면 고를 것이 없었다. */
+    @Test
+    void sendsRightAwayWhenEveryCandidateOfThatWeekdayIsPicked() throws Exception {
+        PendingAction action = answered("다 돼", "\"2026-11-06\",\"2026-11-07\",\"2026-11-14\"", 95);
+
+        assertThat(action.status()).isEqualTo(PendingAction.Status.DONE);
+    }
+
+    /** 바로 보낸 뒤 다시 답했으면 되돌리기가 그 답을 덮지 않는다. */
+    @Test
+    void refusesToUndoWhenTheAnswerWasChangedSince() throws Exception {
+        PendingAction action = answered("11/7 돼", "\"2026-11-07\"", 95);
+        answeredAgain = true;
+
+        assertThatThrownBy(() -> actions.undo(me, action.id())).isInstanceOf(ActionNoLongerReversibleException.class);
+        assertThat(restored).isEmpty();
+        assertThat(store.find(me, action.id())
+                        .orElseThrow()
+                        .automatic()
+                        .orElseThrow()
+                        .undoneAt())
+                .as("되돌린 것으로 남지 않는다")
+                .isEmpty();
     }
 
     @Test
@@ -195,6 +266,7 @@ class PollAnswerAutoApplyTest {
         actions.undo(me, action.id());
 
         assertThat(restored).containsExactly(Optional.empty());
+        assertThat(undone).as("보낸 답이 지금 답인지 견준다").containsExactly(TimePollReply.of(List.of(TimePollCell.day(SAT))));
     }
 
     /** 앞에 답이 있었으면 그 답으로 돌린다. */

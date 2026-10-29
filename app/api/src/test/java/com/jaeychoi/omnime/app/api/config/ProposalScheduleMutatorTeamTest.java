@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,6 +29,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTarg
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
 import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
+import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -35,22 +37,27 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
+import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChangeNotices;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -187,6 +194,65 @@ class ProposalScheduleMutatorTeamTest {
         assertThatThrownBy(() -> mutator.cancel(cancelling(OWNER), meeting.id()))
                 .isInstanceOf(ScheduleTargetGoneException.class);
         assertThat(schedules.findByIdAndUserId(meeting.id(), OWNER)).isPresent();
+    }
+
+    /** 주인이 확인한 취소는 앱의 삭제와 같은 길이다 — 참여자에게 "일정이 삭제됐어요"가 간다. */
+    @Test
+    void tellsParticipantsWhenTheOwnersCancelDeletesATeamSchedule() {
+        List<List<UUID>> told = new ArrayList<>();
+        TeamScheduleEvents events = new TeamScheduleEvents() {
+            @Override
+            public void requested(ScheduleTeam team, List<TeamScheduleRequest> invites) {}
+
+            @Override
+            public void declined(ScheduleTeam team, TeamScheduleRequest answer) {}
+
+            @Override
+            public void rejoined(ScheduleTeam team, TeamScheduleRequest invite) {}
+
+            @Override
+            public void left(ScheduleTeam team, UUID userId, Instant at) {}
+
+            @Override
+            public void applied(ScheduleTeam team, TeamScheduleRequest application) {}
+
+            @Override
+            public void applicationDecided(ScheduleTeam team, TeamScheduleRequest application) {}
+
+            @Override
+            public void deleted(ScheduleTeam team, String title, UUID actor, List<UUID> joined, Instant at) {
+                told.add(joined);
+            }
+
+            @Override
+            public void managerAssigned(ScheduleTeam team, Instant at) {}
+        };
+        DeleteSchedule delete = new DeleteSchedule(schedules);
+        ProposalScheduleMutator telling = new ProposalScheduleMutator(
+                new GetSchedule(schedules),
+                updateSchedule,
+                delete,
+                new ListScheduleSteps(steps, checks),
+                replace,
+                overrides,
+                new ReviseOccurrence(overrides),
+                new CancelOccurrence(overrides),
+                userId -> ZoneId.of("Asia/Seoul"),
+                CLOCK,
+                access,
+                new UpdateSharedSchedule(access, schedules, updateSchedule, members, CLOCK, changes),
+                new EditSharedSchedule(access, members, CLOCK, records, changes),
+                null,
+                changes,
+                RecordScheduleEdit.none(),
+                null,
+                ProposalSettingWriter.NONE,
+                new DeleteOrLeaveSchedule(access, delete, members, AfterSomeoneLeft.nothing(), records, events, CLOCK));
+
+        telling.cancel(cancelling(OWNER), meeting.id());
+
+        assertThat(schedules.findByIdAndUserId(meeting.id(), OWNER)).isEmpty();
+        assertThat(told).containsExactly(List.of(EDITOR));
     }
 
     private static void assertReadOnly(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

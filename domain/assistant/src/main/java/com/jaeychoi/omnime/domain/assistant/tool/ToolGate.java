@@ -39,8 +39,14 @@ import com.jaeychoi.omnime.domain.assistant.ref.RefAlias;
  * (2026-10-28 교차 검증: 멈추면 남이 지은 모임 일정 제목 하나로 내 대화가 막혔다).
  *
  * <p>참조 칸에 다른 종류의 참조가 오면 등록된 {@link RefAlias}로만 읽는다 — 넣은 카드(p1)를 일정 칸에 대면 그 카드가 만든 일정이다.
+ *
+ * <p>제안·카드를 만드는 도구는 칸에 없어도 {@value #CONFIDENCE} 칸을 받고 버린다(2026-10-29 교차 검증). 지시문이 확신을 내라고 하니
+ * 모델이 어느 카드 도구에나 붙여 보내는데, 모르는 칸으로 걸리면 카드가 하나도 나가지 않는다. 바로 할 수 있는 도구만 그 칸을 적고 읽는다.
  */
 public final class ToolGate {
+    /** 카드 도구가 언제나 받는 확신 칸 — 적지 않은 도구는 버린다. */
+    static final String CONFIDENCE = "confidence";
+
     static final String MASKED = "(id)";
     /** 한 응답의 제안·카드가 상한에 닿았다. 모델은 "더 있어요"라고 말한다. */
     public static final String PROPOSAL_LIMIT_REACHED = "PROPOSAL_LIMIT_REACHED";
@@ -137,7 +143,7 @@ public final class ToolGate {
             return delivered(definition, context, call, ToolOutput.note("not_proposed", PROPOSAL_LIMIT_REACHED));
         }
         try {
-            ToolInput input = inputOf(tool.spec(), call.arguments(), context);
+            ToolInput input = inputOf(tool, call.arguments(), context);
             ToolOutput output = tool.execute(input, context);
             return delivered(definition, context, call, output);
         } catch (ToolRejectedException rejection) {
@@ -145,13 +151,18 @@ public final class ToolGate {
         }
     }
 
-    private ToolInput inputOf(ToolSpec spec, JsonNode arguments, ToolContext context) {
+    private ToolInput inputOf(AgentTool tool, JsonNode arguments, ToolContext context) {
         if (!arguments.isObject()) {
             throw ToolRejectedException.invalidInput("arguments must be an object");
         }
+        ToolSpec spec = tool.spec();
         ObjectNode object = (ObjectNode) arguments;
         Map<String, ToolParam> params =
                 spec.params().stream().collect(Collectors.toMap(ToolParam::name, Function.identity()));
+        if (tool.proposes() && !params.containsKey(CONFIDENCE) && object.has(CONFIDENCE)) {
+            object = object.deepCopy();
+            object.remove(CONFIDENCE);
+        }
         for (String name : (Iterable<String>) object::fieldNames) {
             if (!params.containsKey(name)) {
                 throw ToolRejectedException.invalidInput("unknown field: " + name);

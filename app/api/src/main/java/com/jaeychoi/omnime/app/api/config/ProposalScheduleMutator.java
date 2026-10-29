@@ -35,6 +35,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
@@ -103,6 +104,54 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
 
     /** 설정 중 일정 수정 밖의 것 — 메모 한도와 모임 일정의 성격·참여자 편집. 모르는 조립(시험)은 {@link ProposalSettingWriter#NONE}. */
     private final ProposalSettingWriter settingWriter;
+
+    /**
+     * 취소의 삭제 — 앱의 삭제와 같은 길이라 모임 일정이면 참여자에게 "일정이 삭제됐어요"가 간다. 모르는 조립(시험)은 비어 있고, 그러면
+     * 알림 없이 {@link DeleteSchedule}로 지운다.
+     */
+    private final DeleteOrLeaveSchedule ownerDeletes;
+
+    /** 취소의 알림을 모르는 조립. */
+    ProposalScheduleMutator(
+            GetSchedule getSchedule,
+            UpdateSchedule updateSchedule,
+            DeleteSchedule deleteSchedule,
+            ListScheduleSteps listScheduleSteps,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ReviseOccurrence reviseOccurrence,
+            CancelOccurrence cancelOccurrence,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ResolveScheduleAccess access,
+            UpdateSharedSchedule updateShared,
+            EditSharedSchedule sharedEdits,
+            ProposalCourseEditor courseEditor,
+            TeamScheduleChanges teamChanges,
+            RecordScheduleEdit edits,
+            AnswerTeamInvite answerTeamInvite,
+            ProposalSettingWriter settingWriter) {
+        this(
+                getSchedule,
+                updateSchedule,
+                deleteSchedule,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                reviseOccurrence,
+                cancelOccurrence,
+                timezones,
+                clock,
+                access,
+                updateShared,
+                sharedEdits,
+                courseEditor,
+                teamChanges,
+                edits,
+                answerTeamInvite,
+                settingWriter,
+                null);
+    }
 
     /** 설정의 다른 길을 모르는 조립. */
     ProposalScheduleMutator(
@@ -616,7 +665,11 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             requireOwnerToCancel(proposal, targetId);
             // 존재와 소유를 먼저 확인한다. 없는 일정을 지우려 하면 조용히 성공하는 대신 여기서 걸린다.
             getSchedule.byIdForUser(proposal.userId(), targetId);
-            deleteSchedule.delete(proposal.userId(), targetId, ScheduleDeletedVia.PROPOSAL);
+            if (ownerDeletes == null) {
+                deleteSchedule.delete(proposal.userId(), targetId, ScheduleDeletedVia.PROPOSAL);
+            } else {
+                ownerDeletes.deleteAsOwner(proposal.userId(), targetId, ScheduleDeletedVia.PROPOSAL);
+            }
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);

@@ -37,7 +37,7 @@ record CourseTargets(CheckFixedScheduleTarget targets, ItineraryCourses courses)
             Optional<ItineraryCourse> course =
                     courses.courseOf(userId, checked.scheduleIds().getFirst());
             if (course.isPresent()) {
-                return Found.resolved(course.get(), reference);
+                return Found.resolved(course.get(), reference, checked.reachesOthers());
             }
         }
         return new Found(ScheduleTargetResolution.notFound(), reference, null);
@@ -65,7 +65,12 @@ record CourseTargets(CheckFixedScheduleTarget targets, ItineraryCourses courses)
     record Found(ScheduleTargetResolution target, ScheduleReference reference, ItineraryCourse course) {
 
         static Found resolved(ItineraryCourse course, ScheduleReference reference) {
-            return new Found(ScheduleTargetResolution.resolved(candidateOf(course)), reference, course);
+            return resolved(course, reference, false);
+        }
+
+        /** @param reachesOthers 그 여정이 다른 사람에게도 닿는가(모임 일정·함께하는 일정) */
+        static Found resolved(ItineraryCourse course, ScheduleReference reference, boolean reachesOthers) {
+            return new Found(ScheduleTargetResolution.resolved(candidateOf(course), reachesOthers), reference, course);
         }
     }
 }

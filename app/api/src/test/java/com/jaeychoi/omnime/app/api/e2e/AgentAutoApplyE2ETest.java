@@ -120,6 +120,31 @@ class AgentAutoApplyE2ETest {
     }
 
     @Test
+    @DisplayName("바로 만든 모임에 그사이 누가 들었으면 되돌리지 않는다 — 멤버는 지우는 잠금 안에서 본다")
+    void doesNotUndoAGroupSomeoneJoinedSince() throws Exception {
+        automatic(alice);
+        teamTurn(alice, "러닝 모임 만들어 줘", call("propose_create_team", "{\"name\":\"E2E든러닝\",\"confidence\":95}"));
+        JsonNode card = onlyCardIn(get("/v1/ai-conversation", alice).getBody());
+        UUID team = UUID.fromString(card.path("result").path("teamId").asText());
+        teams.add(team);
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
+                team,
+                bob);
+
+        ResponseEntity<String> undo = post("/v1/ai-actions/" + card.path("id").asText() + "/undo", alice, "");
+
+        assertThat(undo.getStatusCode()).as(undo.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(undo.getBody()).contains("NOT_UNDOABLE");
+        assertThat(teamStatus(team)).isEqualTo("ACTIVE");
+        JsonNode after = onlyCardIn(get("/v1/ai-conversation", alice).getBody());
+        assertThat(after.path("undoneAt").isMissingNode()
+                        || after.path("undoneAt").isNull())
+                .as("되돌린 것으로 남지 않는다")
+                .isTrue();
+    }
+
+    @Test
     @DisplayName("확인 모드면 카드로 남고, 눌러 실행한 카드는 되돌리기가 없다")
     void manualModeLeavesACardAndAConfirmedCardIsNotUndoable() throws Exception {
         teamTurn(alice, "러닝 모임 만들어 줘", call("propose_create_team", "{\"name\":\"E2E확인러닝\",\"confidence\":100}"));

@@ -40,7 +40,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>새로 넣은 일정을 되돌리는 것은 취소 제안, 바꾼 것을 되돌리는 것은 바꾸기 제안이다(지시문).
  *
- * <p>자동 모드에서 확신이 하한을 넘으면 카드 없이 바로 되살린다({@link AutoApply}). 지운 일정을 되살린 것은 앱의 삭제와 같은
+ * <p>자동 모드에서 확신이 하한을 넘으면 카드 없이 바로 되살린다({@link AutoApply}). 모임 일정·함께하던 사람이 있는 일정은 언제나
+ * 카드다 — 다른 사람의 달력에도 다시 나타난다. 지운 일정을 되살린 것은 앱의 삭제와 같은
  * {@link DeleteOrLeaveSchedule}로 다시 지워 되돌린다. 취소 제안을 되돌린 것은 되돌리기가 없다 — 그 제안은 이미 되돌린 상태라 다시
  * 지우면 제안과 일정이 어긋난다.
  */
@@ -107,8 +108,10 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
                         : cancel.proposedSchedule().title();
         ObjectNode payload = json.createObjectNode().put("proposal", cancel.id().toString());
         payload.putObject("shown").put("proposalId", cancel.id().toString()).put("title", title);
-        return autoApply.offer(
-                actions.get(), context, KIND, payload, summaryOf(title), doneSummaryOf(title), confidence);
+        boolean reachesOthers = cancel.targetScheduleIds().stream()
+                .map(id -> deletedSchedules.find(context.principal().userId(), id))
+                .anyMatch(deleted -> deleted.map(DeletedSchedule::reachesOthers).orElse(false));
+        return offer(context, payload, title, confidence, reachesOthers);
     }
 
     /** 관문이 이미 "되살릴 수 있게 지운 내 일정"인지 보았다. 그사이 되살아났으면 카드를 만들지 않는다. */
@@ -125,6 +128,18 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
         String title = found.get().title() == null ? "" : found.get().title();
         ObjectNode payload = json.createObjectNode().put("schedule", scheduleId.toString());
         payload.putObject("shown").put("scheduleId", scheduleId.toString()).put("title", title);
+        return offer(context, payload, title, confidence, found.get().reachesOthers());
+    }
+
+    /**
+     * 모임 일정이나 함께하던 사람이 있는 일정은 확신과 상관없이 카드다 — 되살리면 멤버 모두의 달력에 다시 나타나고, 그 되돌리기(다시 지우기)는
+     * 멤버에게 "일정이 삭제됐어요"를 보낸다. 바로 하는 것은 나에게만 닿는 일이다(기획 2026-10-29).
+     */
+    private ToolOutput offer(
+            ToolContext context, ObjectNode payload, String title, Optional<Double> confidence, boolean reachesOthers) {
+        if (reachesOthers) {
+            return ActionCards.offer(actions.get(), context, KIND, payload, summaryOf(title));
+        }
         return autoApply.offer(
                 actions.get(), context, KIND, payload, summaryOf(title), doneSummaryOf(title), confidence);
     }

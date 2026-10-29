@@ -44,10 +44,29 @@ public class DeleteTeam {
      * @throws TeamHasUpcomingSchedulesException 앞으로 일정이 있다(409)
      */
     public Team delete(UUID userId, UUID teamId) {
+        return delete(userId, teamId, false);
+    }
+
+    /**
+     * 나만 있는 모임일 때만 지운다 — Omni가 바로 만든 모임의 되돌리기(2026-10-29). 멤버와 신청은 모임을 잠근 뒤에 본다 — 잠그기 전에 보면
+     * 그사이 든 사람의 모임을 지우게 된다.
+     *
+     * @throws TeamNotAloneException 모임장 말고 멤버가 있거나 기다리는 가입 신청이 있다
+     */
+    public Team deleteIfAlone(UUID userId, UUID teamId) {
+        return delete(userId, teamId, true);
+    }
+
+    private Team delete(UUID userId, UUID teamId, boolean onlyIfAlone) {
         Instant now = clock.instant();
         return teams.locked(teamId, List.of(), locked -> {
                     locked.requireOwner(userId);
                     locked.requireNotPendingDelete();
+                    if (onlyIfAlone
+                            && (locked.memberCount() > 1
+                                    || !locked.pendingRequests().isEmpty())) {
+                        throw new TeamNotAloneException(teamId);
+                    }
                     List<UpcomingTeamSchedule> upcoming = schedules.upcomingOf(teamId);
                     if (!upcoming.isEmpty()) {
                         throw new TeamHasUpcomingSchedulesException(teamId, upcoming);

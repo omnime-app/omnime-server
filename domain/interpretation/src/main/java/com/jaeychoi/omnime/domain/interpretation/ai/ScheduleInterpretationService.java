@@ -937,8 +937,9 @@ public class ScheduleInterpretationService {
                 ProposalReview review = reviewPolicy.review(
                         request.userId(), origin, ProposalType.EDIT_COURSE, event.confidence(), request.connectionId());
                 reason = review.reason();
-                // 변경과 같다 — 분석이 연 일정과 반복 계열은 자동으로 반영하지 않는다.
-                if (!review.requiresConfirmation() && (request.fixedTarget() != null || target.recurring())) {
+                // 변경과 같다 — 분석이 연 일정, 반복 계열, 다른 사람에게 닿는 여정은 자동으로 반영하지 않는다.
+                if (!review.requiresConfirmation()
+                        && (request.fixedTarget() != null || target.recurring() || target.reachesOthers())) {
                     reason = ProposalReviewReason.AUTOMATION_MODE;
                 }
             }
@@ -1207,6 +1208,11 @@ public class ScheduleInterpretationService {
         // 사용자에게 계열 전체로 적용하면 안 된다. 이미 물을 까닭이 있으면(신뢰도 미달 등) 그 까닭을 그대로 둔다 — 덮으면
         // 카드가 왜 물었는지를 잃는다.
         if (target.recurring() && !review.requiresConfirmation()) {
+            return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+        }
+        // **다른 사람에게 닿는 대상은 자동으로 반영하지 않는다**(기획 2026-10-29 "나에게만 닿는 일만 바로"). 모임 일정을 지우면 멤버 모두의
+        // 달력에서 사라지고, 바꾸면 멤버에게 다시 묻기가 간다. 함께하는 사람이 있는 일정·함께 편집하는 남의 일정도 같다 — 카드로 묻는다.
+        if (target.reachesOthers() && !review.requiresConfirmation()) {
             return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
         }
         // **모임 연동은 모임 일정을 저절로 만들지 않는다**(2026-10-05 사용자 결정). 확신이 높아도 "AI가 찾은 일정"으로 올리고, 멤버가
