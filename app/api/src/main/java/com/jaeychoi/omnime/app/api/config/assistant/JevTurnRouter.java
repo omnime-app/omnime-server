@@ -39,8 +39,13 @@ import lombok.extern.slf4j.Slf4j;
 public final class JevTurnRouter implements TurnRouter {
     static final double CONFIDENT = 0.8;
     static final double MIXED = 0.5;
-    /** 일정과 무관한 말에 모델 없이 하는 답. 할 수 있는 일만 말한다(화면 문구 규칙). */
-    static final String OFF_TOPIC = "일정과 모임에 관한 일을 도와드릴 수 있어요.";
+    /**
+     * 일정과 무관한 말에 모델 없이 하는 답. 할 수 있는 일만 말한다(화면 문구 규칙). "이거 어떻게 써?" 같은 앱 질문도 여기로 오므로
+     * 한 줄로 자르지 않고 할 수 있는 일과 말하는 법을 함께 보인다.
+     */
+    static final String OFF_TOPIC = "저는 일정과 모임을 돕는 Omni예요. 일정을 말하듯 적거나 사진·음성으로 보내면 일정으로 정리해 드리고, "
+            + "일정 찾기·옮기기·취소, 비는 시간 찾기, 모임 일정과 투표, 메모와 설정도 도와드릴 수 있어요. "
+            + "\"금요일 7시 회식\", \"이번 주 비는 저녁 알려 줘\"처럼 말해 보세요.";
 
     private final DecisionGateway decisions;
     private final PromptSource prompts;
