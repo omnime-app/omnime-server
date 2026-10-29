@@ -40,6 +40,15 @@ public record ScheduleAccess(
         return teamPlace.map(place -> !place.inCalendar()).orElse(false);
     }
 
+    /**
+     * 이 모임 일정에서 <b>자기 알림</b>을 바꿀 수 있나 — 만든 사람과 참여자다. "참여자도 수정할 수 있어요"가 꺼져 있어도 된다: 앱의 수정
+     * ({@link UpdateSharedSchedule})이 알림을 그 사람의 멤버 줄에 적는 자리와 같다. 요청받음·신청 가능 같은 자리({@link #isTeamVisitor})는
+     * 멤버 줄이 없어 못 하고, 끝난 모임의 일정은 보기만이다(2026-10-29 결정). 모임 일정이 아니면 아니다.
+     */
+    public boolean canChangeOwnTeamReminders() {
+        return !readOnly && teamPlace.map(MyPlace::inCalendar).orElse(false);
+    }
+
     /** @throws SchedulePermissionDeniedException 끝난 모임의 일정이다 */
     public ScheduleAccess requireWritable() {
         if (readOnly) {
