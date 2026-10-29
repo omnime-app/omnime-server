@@ -26,6 +26,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.app.api.config.TeamProperties;
+import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetReadUrlCache;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
+import com.jaeychoi.omnime.domain.asset.StubAssetStorage;
+import com.jaeychoi.omnime.domain.moderation.block.InMemoryUserBlocks;
+import com.jaeychoi.omnime.domain.moderation.block.UserBlock;
 import com.jaeychoi.omnime.domain.roster.InMemoryRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.InMemoryRosters;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
@@ -48,8 +55,11 @@ import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
 import com.jaeychoi.omnime.domain.roster.view.ViewPublishedRoster;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 
 /**
  * 근무 규칙·근무표의 HTTP 계약 — 규칙 덩어리의 모양과 기본값, 모르는 조건의 400, 근무할 멤버 상한의 문구, 직접 배정 뒤의 경고,
@@ -60,6 +70,7 @@ class RosterControllerTest {
     private static final Instant NOW = Instant.parse("2026-11-20T03:00:00Z");
     private static final UUID TEAM = UUID.randomUUID();
     private static final UUID OWNER = UUID.randomUUID();
+    private static final String TODAY = "2026-11-20";
     private static final List<UUID> PEOPLE =
             Stream.generate(UUID::randomUUID).limit(21).toList();
 
@@ -103,6 +114,17 @@ class RosterControllerTest {
             new DeleteRosterTemplate(templates, teams, clock));
     private final InMemoryRosterCalendar calendar = new InMemoryRosterCalendar();
     private final List<RosterAnnouncement> announced = new ArrayList<>();
+    private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
+    private final GetAssetReadUrl readUrls =
+            new GetAssetReadUrl(assets, new StubAssetStorage(), new InMemoryAssetReadUrlCache());
+    private final InMemoryScheduleMembers names = new InMemoryScheduleMembers(new InMemoryScheduleRepository());
+    private final TeamLookups lookups = new TeamLookups(
+            assets,
+            readUrls,
+            names,
+            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null, null),
+            new PeoplePhotos(new InMemoryUsers(), readUrls));
+    private final InMemoryUserBlocks blocks = new InMemoryUserBlocks();
     private final RosterController rosterController = new RosterController(
             new CreateRoster(rosters, templates, teams, limits, clock),
             new ViewRosters(rosters, teams, gate),
@@ -114,7 +136,9 @@ class RosterControllerTest {
             new DeleteRoster(rosters, gate, calendar, clock),
             new PublishRoster(rosters, gate, check, calendar, announced::add, clock),
             new ViewPublishedRoster(gate, clock),
-            new ListRosterCards(rosters, teams, check, clock));
+            new ListRosterCards(rosters, teams, check, clock),
+            lookups,
+            TestLenses.over(blocks));
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
     @Test
@@ -375,6 +399,147 @@ class RosterControllerTest {
                 .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
                 .andExpect(jsonPath("$.cards.length()").value(0));
         org.assertj.core.api.Assertions.assertThat(calendar.live).isEmpty();
+    }
+
+    /**
+     * 차단만으로는 근무표에서 빠지지 않는다(2026-10-30). 근무할 멤버가 보는 사람 줄에서는 차단 관계인 사람(어느 쪽이든)의 이름·사진만 빠지고
+     * 칸·근무·사람 수는 그대로다. 모임장은 차단 관계여도 이름을 본다. 차단과 상관없는 멤버는 둘 다 본다.
+     */
+    @Test
+    void aBlockHidesNamesBetweenThePairButNotFromTheOwnerOrOthers() throws Exception {
+        UUID a = PEOPLE.get(0);
+        UUID b = PEOPLE.get(1);
+        UUID c = PEOPLE.get(2);
+        names.nicknames.put(a, "민지");
+        names.nicknames.put(b, "서연");
+        names.nicknames.put(c, "하준");
+        String rosterId = publishedTodayFor(List.of(a, b, c));
+        blocks.add(new UserBlock(a, b, NOW));
+
+        // A가 B를 차단했다 — A에게 B는 이름 없이 blocked
+        as(a).perform(get("/v1/rosters/" + rosterId + "/published"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members.length()").value(8))
+                .andExpect(jsonPath("$.assignments.length()").value(3))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + b + "')].name").value((Object) null))
+                .andExpect(jsonPath("$.members[?(@.userId == '" + b + "')].blocked")
+                        .value(true))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + a + "')].name").value("민지"))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + c + "')].name").value("하준"));
+        as(a).perform(get("/v1/rosters/" + rosterId + "/day").param("date", TODAY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shifts[0].headcount").value(3))
+                .andExpect(jsonPath("$.shifts[0].people.length()").value(3))
+                .andExpect(jsonPath("$.shifts[0].people[?(@.userId == '" + b + "')].name")
+                        .value((Object) null))
+                .andExpect(jsonPath("$.shifts[0].people[?(@.userId == '" + b + "')].blocked")
+                        .value(true))
+                .andExpect(jsonPath("$.shifts[0].people[?(@.userId == '" + c + "')].name")
+                        .value("하준"));
+        as(a).perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards[0].today.shifts[0].headcount").value(3))
+                .andExpect(jsonPath("$.cards[0].today.shifts[0].people[?(@.userId == '" + b + "')].name")
+                        .value((Object) null))
+                .andExpect(jsonPath("$.cards[0].today.shifts[0].people[?(@.userId == '" + c + "')].name")
+                        .value("하준"));
+
+        // B는 A에게 차단당했다 — A는 이름 없이 보이고 blocked는 거짓(차단당한 사실을 드러내지 않는다)
+        as(b).perform(get("/v1/rosters/" + rosterId + "/published"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignments.length()").value(3))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + a + "')].name").value((Object) null))
+                .andExpect(jsonPath("$.members[?(@.userId == '" + a + "')].blocked")
+                        .value(false))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + c + "')].name").value("하준"));
+        as(b).perform(get("/v1/rosters/" + rosterId + "/day").param("date", TODAY))
+                .andExpect(jsonPath("$.shifts[0].headcount").value(3))
+                .andExpect(jsonPath("$.shifts[0].people[?(@.userId == '" + a + "')].name")
+                        .value((Object) null))
+                .andExpect(jsonPath("$.shifts[0].people[?(@.userId == '" + a + "')].blocked")
+                        .value(false));
+        as(b).perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(jsonPath("$.cards[0].today.shifts[0].headcount").value(3))
+                .andExpect(jsonPath("$.cards[0].today.shifts[0].people[?(@.userId == '" + a + "')].name")
+                        .value((Object) null));
+
+        // 모임장은 둘 다 이름으로 본다 — 게시된 표·하루·카드·다듬기 모두
+        for (MockMvc viewer : List.of(as(OWNER), as(c))) {
+            viewer.perform(get("/v1/rosters/" + rosterId + "/published"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.members[?(@.userId == '" + a + "')].name")
+                            .value("민지"))
+                    .andExpect(jsonPath("$.members[?(@.userId == '" + b + "')].name")
+                            .value("서연"))
+                    .andExpect(jsonPath("$.members[?(@.userId == '" + b + "')].blocked")
+                            .value(false));
+            viewer.perform(get("/v1/rosters/" + rosterId + "/day").param("date", TODAY))
+                    .andExpect(jsonPath("$.shifts[0].people[?(@.userId == '" + a + "')].name")
+                            .value("민지"))
+                    .andExpect(jsonPath("$.shifts[0].people[?(@.userId == '" + b + "')].name")
+                            .value("서연"));
+            viewer.perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                    .andExpect(jsonPath("$.cards[0].today.shifts[0].people[?(@.userId == '" + a + "')].name")
+                            .value("민지"))
+                    .andExpect(jsonPath("$.cards[0].today.shifts[0].people[?(@.userId == '" + b + "')].name")
+                            .value("서연"));
+        }
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + a + "')].name").value("민지"))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + b + "')].name").value("서연"));
+    }
+
+    /** 오늘(11월 20일)을 낀 근무표(근무할 멤버 여덟)에 고른 사람을 모두 오늘 오픈에 넣어 게시한다. */
+    private String publishedTodayFor(List<UUID> painted) throws Exception {
+        String templateId = createTemplate();
+        String created = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/rosters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rosterBody(templateId, PEOPLE.subList(0, 8))
+                                .replace("2026-12-01", "2026-11-16")
+                                .replace("2026-12-31", "2026-11-30")))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String rosterId = json.readTree(created).get("id").asText();
+        as(OWNER).perform(post("/v1/rosters/" + rosterId + "/start")).andExpect(status().isOk());
+        for (UUID member : painted) {
+            as(OWNER)
+                    .perform(put("/v1/rosters/" + rosterId + "/assignments")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(paint(member, TODAY)))
+                    .andExpect(status().isOk());
+        }
+        String refused = as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"timezone\": \"Asia/Seoul\"}"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        int open = json.readTree(refused).has("details")
+                ? json.readTree(refused)
+                        .get("details")
+                        .get(0)
+                        .get("openWarnings")
+                        .asInt()
+                : 0;
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"timezone\": \"Asia/Seoul\", \"confirmedOpenWarnings\": " + open + "}"))
+                .andExpect(status().isOk());
+        return rosterId;
     }
 
     private String createTemplate() throws Exception {

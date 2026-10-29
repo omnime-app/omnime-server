@@ -21,18 +21,23 @@ public class ViewPublishedRoster {
     private final RosterGate gate;
     private final Clock clock;
 
-    /** 게시된 revision의 전체 표. 근무표에서 빠진 멤버의 칸은 뺀다. */
-    public RosterSnapshot table(UUID userId, UUID rosterId) {
-        RosterSnapshot published = gate.readablePublished(userId, rosterId).snapshot();
+    /** 게시된 revision의 전체 표와 보는 자리. 근무표에서 빠진 멤버의 칸은 뺀다. */
+    public PublishedView table(UUID userId, UUID rosterId) {
+        PublishedView view = gate.readablePublished(userId, rosterId);
+        RosterSnapshot published = view.snapshot();
         PublishedShifts shifts = PublishedShifts.of(published);
-        return new RosterSnapshot(published.roster(), published.members(), published.dayDemands(), shifts.cells());
+        return new PublishedView(
+                new RosterSnapshot(published.roster(), published.members(), published.dayDemands(), shifts.cells()),
+                view.team(),
+                view.owner(),
+                view.member());
     }
 
     /** @param date 볼 날. 비면 근무하는 곳의 오늘 */
-    public TodayShifts day(UUID userId, UUID rosterId, LocalDate date) {
-        PublishedShifts shifts =
-                PublishedShifts.of(gate.readablePublished(userId, rosterId).snapshot());
-        return shifts.on(date != null ? date : shifts.today(clock.instant()));
+    public PublishedDay day(UUID userId, UUID rosterId, LocalDate date) {
+        PublishedView view = gate.readablePublished(userId, rosterId);
+        PublishedShifts shifts = PublishedShifts.of(view.snapshot());
+        return new PublishedDay(shifts.on(date != null ? date : shifts.today(clock.instant())), view.owner());
     }
 
     /** @throws RosterNotFoundException 근무할 멤버가 아니다(모임장이어도 근무하지 않으면 내 근무가 없다) */

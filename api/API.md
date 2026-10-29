@@ -9208,7 +9208,10 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
@@ -9272,7 +9275,10 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
@@ -9617,7 +9623,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 게시된 근무표의 하루 근무
 인증: 필요 (Bearer)
 
-근무 시간대마다 그날 근무하는 사람. date를 비우면 근무하는 곳(근무표 시간대)의 오늘. 보는 사람은 게시된 근무표 전체와 같다.
+근무 시간대마다 그날 근무하는 사람. date를 비우면 근무하는 곳(근무표 시간대)의 오늘. 보는 사람은 게시된 근무표 전체와 같다. 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -9786,7 +9792,10 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 응답 200 (넣은 멤버):
 ```json
 {
+  "blocked": "boolean",
   "joined": "START | ADDED_LATER",
+  "name": "string",
+  "photoUrl": "string",
   "positionIds": [
     "string"
   ],
@@ -9797,7 +9806,10 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 응답 400 (ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_INVALID_WEEKLY_MAX · ROSTER_RULES_UNKNOWN_POSITION):
 ```json
 {
+  "blocked": "boolean",
   "joined": "START | ADDED_LATER",
+  "name": "string",
+  "photoUrl": "string",
   "positionIds": [
     "string"
   ],
@@ -9808,7 +9820,10 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 응답 409 (만드는 중·다듬기가 아님 (code ROSTER_NOT_CHANGEABLE)):
 ```json
 {
+  "blocked": "boolean",
   "joined": "START | ADDED_LATER",
+  "name": "string",
+  "photoUrl": "string",
   "positionIds": [
     "string"
   ],
@@ -9960,7 +9975,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
 게시된 근무표 전체
 인증: 필요 (Bearer)
 
-게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다.
+게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다. 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -9982,7 +9997,10 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
@@ -10032,7 +10050,10 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
@@ -10082,7 +10103,10 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
@@ -10152,7 +10176,10 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
@@ -10216,7 +10243,10 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
@@ -18281,6 +18311,7 @@ AI가 찾은 일정
 근무할 멤버: 줄이 있는 근무표만 — 게시 전은 id·title·state(PREPARING)만, 신청 받기는 마감만, 게시됨은 myNext
 (지금 근무 중이면 ongoing)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.
 기간이 끝난 게시된 근무표는 목록에 없고 pastCount로만 센다. "오늘"은 근무표 시간대의 날이다.
+today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면 name·photoUrl이 비고 headcount는 그대로다 — 모임장에게는 늘 있다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -18881,7 +18912,10 @@ title 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 �
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
@@ -18945,7 +18979,10 @@ title 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 �
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
@@ -19009,7 +19046,10 @@ title 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 �
   "id": "string(uuid)",
   "members": [
     {
+      "blocked": "...",
       "joined": "...",
+      "name": "...",
+      "photoUrl": "...",
       "positionIds": "...",
       "userId": "...",
       "weeklyMaxDays": "..."

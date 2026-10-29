@@ -71,7 +71,7 @@ public class ListRosterCards {
         cards.sort(Comparator.comparing((RosterCard card) -> card.state() == RosterCardState.PUBLISHED)
                 .thenComparing(card -> card.roster().startDate())
                 .thenComparing(card -> card.roster().id()));
-        return new RosterCards(cards, past);
+        return new RosterCards(cards, past, owner);
     }
 
     private static RosterCard publishedCard(PublishedShifts shifts, UUID userId, boolean member, Instant now) {
