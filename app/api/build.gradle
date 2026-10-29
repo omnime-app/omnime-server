@@ -24,6 +24,7 @@ dependencies {
     implementation project(':domain:team')
     implementation project(':domain:moderation')
     implementation project(':domain:support')
+    implementation project(':domain:roster')
 
     implementation project(':infrastructure:persistence')
     implementation project(':infrastructure:ai')
@@ -68,6 +69,7 @@ dependencies {
     testImplementation testFixtures(project(':domain:team'))
     testImplementation testFixtures(project(':domain:moderation'))
     testImplementation testFixtures(project(':domain:support'))
+    testImplementation testFixtures(project(':domain:roster'))
     // E2E가 자기 Postgres를 띄운다. 이미지와 마이그레이션 위치는 그것을 소유한 모듈에서 가져온다.
     testImplementation testFixtures(project(':infrastructure:persistence'))
 }

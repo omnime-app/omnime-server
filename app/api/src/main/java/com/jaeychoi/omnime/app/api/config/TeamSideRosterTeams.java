@@ -1,0 +1,49 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import com.jaeychoi.omnime.domain.roster.RosterTeam;
+import com.jaeychoi.omnime.domain.roster.RosterTeams;
+import com.jaeychoi.omnime.domain.team.TeamMember;
+import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
+import com.jaeychoi.omnime.domain.team.TeamState;
+import com.jaeychoi.omnime.domain.team.Teams;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 근무표 쪽 창구 {@link RosterTeams}를 모임 저장소로 채운다. {@code domain:roster}는 모임 모듈을 모르므로 모임장 확인을
+ * {@code app:api}가 한다. 모임 쪽 예외를 그대로 던진다 — 응답 코드가 모임 화면과 같아야 한다(404 {@code TEAM_NOT_FOUND} · 403
+ * {@code TEAM_OWNER_ONLY} · 410 {@code TEAM_ENDED}).
+ */
+@RequiredArgsConstructor
+final class TeamSideRosterTeams implements RosterTeams {
+
+    private final Teams teams;
+
+    @Override
+    public RosterTeam requireOwner(UUID userId, UUID teamId) {
+        TeamState state = read(teamId);
+        state.requireOwner(userId);
+        return teamOf(state);
+    }
+
+    @Override
+    public RosterTeam requireActiveOwner(UUID userId, UUID teamId) {
+        TeamState state = read(teamId);
+        state.requireOwner(userId);
+        state.requireActive();
+        return teamOf(state);
+    }
+
+    private TeamState read(UUID teamId) {
+        return teams.read(teamId).orElseThrow(() -> new TeamNotFoundException(teamId));
+    }
+
+    private static RosterTeam teamOf(TeamState state) {
+        return new RosterTeam(
+                state.team().id(),
+                state.members().stream().map(TeamMember::userId).collect(Collectors.toSet()));
+    }
+}

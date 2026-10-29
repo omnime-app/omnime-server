@@ -145,6 +145,13 @@ import com.jaeychoi.omnime.domain.moderation.word.ContentNotAllowedException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
+import com.jaeychoi.omnime.domain.roster.RosterStateException;
+import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException;
+import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
+import com.jaeychoi.omnime.domain.roster.template.RosterTemplateNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.conflict.InconsistentRecurrenceException;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopOutOfRangeException;
@@ -1099,6 +1106,84 @@ public class ApiExceptionHandler {
                     request,
                     "SHARE_LINK_DURATION_WITH_UNTIL_REVOKED");
         };
+    }
+
+    // ---- 근무표 ----
+
+    @ExceptionHandler(RosterNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterNotFound(RosterNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "근무표를 찾지 못했어요.", request, "ROSTER_NOT_FOUND");
+    }
+
+    @ExceptionHandler(RosterTemplateNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterTemplateNotFound(
+            RosterTemplateNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "근무 규칙을 찾지 못했어요.", request, "ROSTER_TEMPLATE_NOT_FOUND");
+    }
+
+    /** 근무 규칙 덩어리가 형 검사를 통과하지 못했다. 까닭마다 코드가 다르다({@code ROSTER_RULES_<까닭>}). */
+    @ExceptionHandler(InvalidRuleBookException.class)
+    ResponseEntity<ErrorResponse> handleInvalidRuleBook(InvalidRuleBookException e, HttpServletRequest request) {
+        String message =
+                switch (e.reason()) {
+                    case UNKNOWN_CONDITION -> "알 수 없는 근무 조건이 있어요.";
+                    case NO_SHIFTS -> "근무 시간대를 하나 이상 정해 주세요.";
+                    case INVALID_TIME -> "근무 시간대의 시작과 끝을 다르게 정해 주세요.";
+                    case INVALID_BREAK -> "휴게 시간은 근무 시간보다 짧아야 해요.";
+                    case POSITION_REQUIRED -> "포지션을 골라 주세요.";
+                    case CONDITION_VALUE_OUT_OF_RANGE -> "근무 조건의 값을 다시 정해 주세요.";
+                    default -> "근무 규칙을 다시 확인해 주세요.";
+                };
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                message,
+                request,
+                "ROSTER_RULES_" + e.reason().name());
+    }
+
+    @ExceptionHandler(InvalidRosterException.class)
+    ResponseEntity<ErrorResponse> handleInvalidRoster(InvalidRosterException e, HttpServletRequest request) {
+        String limit = e.limit().map(String::valueOf).orElse("");
+        String message =
+                switch (e.reason()) {
+                    case TITLE_BLANK -> "근무표 이름을 적어 주세요.";
+                    case TITLE_TOO_LONG -> "근무표 이름은 " + Roster.MAX_TITLE_LENGTH + "자까지 적을 수 있어요.";
+                    case NAME_BLANK -> "근무 규칙 이름을 적어 주세요.";
+                    case NAME_TOO_LONG -> "근무 규칙 이름은 " + RosterTemplate.MAX_NAME_LENGTH + "자까지 적을 수 있어요.";
+                    case PERIOD_ORDER -> "종료일을 시작일과 같거나 뒤로 정해 주세요.";
+                    case PERIOD_TOO_LONG -> "근무표 기간은 " + limit + "일까지 정할 수 있어요.";
+                    case MEMBER_LIMIT -> "근무표 하나에는 최대 " + limit + "명까지 넣을 수 있어요. 홀·주방처럼 나눠서 만들 수 있어요.";
+                    case MEMBER_DAYS_LIMIT -> "근무할 멤버를 줄이거나 기간을 줄여 주세요.";
+                    case NOT_TEAM_MEMBER -> "근무표에는 모임 멤버만 넣을 수 있어요.";
+                    case DUPLICATE_MEMBER -> "같은 멤버가 두 번 들어 있어요.";
+                    case NOT_ROSTER_MEMBER -> "근무표의 근무할 멤버가 아니에요.";
+                    case INVALID_WEEKLY_MAX -> "한 주 최대 근무는 0~7일로 정해 주세요.";
+                    case DATE_OUTSIDE_PERIOD -> "근무표 기간 안의 날짜를 골라 주세요.";
+                    case INVALID_COUNT -> "인원은 0~99명으로 정해 주세요.";
+                    case DUPLICATE_CELL -> "같은 칸이 두 번 들어 있어요.";
+                    case POSITION_NOT_ALLOWED -> "이 멤버는 그 포지션을 할 수 없어요.";
+                    case REQUEST_DEADLINE_NOT_ALLOWED -> "신청 마감은 신청 받기 근무표에만 정할 수 있어요.";
+                    case TOO_MANY_CHANGES -> "한 번에 바꾸는 칸이 너무 많아요.";
+                };
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                message,
+                request,
+                "ROSTER_" + e.reason().name());
+    }
+
+    @ExceptionHandler(RosterStateException.class)
+    ResponseEntity<ErrorResponse> handleRosterState(RosterStateException e, HttpServletRequest request) {
+        String message =
+                switch (e.reason()) {
+                    case NOT_EDITING -> "다듬기 중인 근무표에서만 칸을 바꿀 수 있어요.";
+                    case NOT_CHANGEABLE -> "지금 상태의 근무표에서는 바꿀 수 없어요.";
+                    case REQUESTS_NOT_AVAILABLE -> "신청 받기 근무표는 다듬기로 시작할 수 없어요.";
+                };
+        return respond(
+                HttpStatus.CONFLICT, e, message, request, "ROSTER_" + e.reason().name());
     }
 
     // ---- 모임 ----
