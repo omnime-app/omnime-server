@@ -12,7 +12,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
@@ -114,7 +113,7 @@ public final class PendingActions {
         Optional<JsonNode> result;
         try {
             undo = handler.undoOf(userId, payload);
-            result = handler.execute(userId, payload, JsonNodeFactory.instance.objectNode());
+            result = handler.executeNow(userId, payload);
         } catch (RuntimeException refused) {
             return offer(context, kind, payload, summary);
         }

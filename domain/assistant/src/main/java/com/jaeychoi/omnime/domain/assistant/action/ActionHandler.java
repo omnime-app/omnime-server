@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 
 /**
  * 확인 받은 일 한 종류를 실행한다. 앱 화면이 쓰는 유스케이스를 <b>확인한 사람</b>의 id로 부른다 — 권한 검사(모임장인가, 모임이 아직
@@ -21,6 +22,14 @@ public interface ActionHandler {
      * @return 사람에게 돌려줄 것(새 모임 id 등). 없으면 비어 있다
      */
     Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input);
+
+    /**
+     * 사람이 누르지 않고 바로 할 때의 실행({@link PendingActions#apply}). 기본은 빈 값으로 채운 확인과 같다. 바로 해서는 안 되는 때를 실행의
+     * 잠금 안에서만 알 수 있는 일(마지막 조율 답)은 여기서 그때 걸러 던진다 — 그러면 아무것도 쓰지 않고 기다리는 카드가 된다.
+     */
+    default Optional<JsonNode> executeNow(UUID userId, JsonNode payload) {
+        return execute(userId, payload, JsonNodeFactory.instance.objectNode());
+    }
 
     /**
      * 이 일이 가리키는 대상 — 같은 종류·같은 대상의 카드는 서로를 갈음한다(새 카드가 앞 카드를 닫고, 하나를 실행하면 나머지를 닫는다).
