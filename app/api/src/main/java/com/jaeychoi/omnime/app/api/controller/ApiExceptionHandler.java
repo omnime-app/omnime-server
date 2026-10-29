@@ -121,6 +121,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotUndoableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepsChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATodoException;
@@ -901,6 +902,16 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleScheduleProposalNotUndoable(
             ScheduleProposalNotUndoableException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_UNDOABLE");
+    }
+
+    /**
+     * 제안으로 고친 하위 작업을 되돌리려는데 그 뒤에 누가 그 일정의 하위 작업을 또 고쳤다(체크 포함, 2026-10-29). 되돌리면 그 수정이
+     * 사라져 거절한다 — 앱은 문구를 띄우고 되돌리기 줄을 거둔다. 제안은 반영된 그대로다.
+     */
+    @ExceptionHandler(ScheduleProposalStepsChangedException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalStepsChanged(
+            ScheduleProposalStepsChangedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "하위 작업이 그 뒤에 바뀌어 되돌릴 수 없어요.", request, "STEPS_CHANGED");
     }
 
     /** 이미 되돌렸다. 두 기기에서 동시에 누르면 하나만 이긴다 — 앱은 목록을 다시 읽는다. */

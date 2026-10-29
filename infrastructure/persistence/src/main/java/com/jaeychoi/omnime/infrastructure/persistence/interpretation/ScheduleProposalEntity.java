@@ -42,6 +42,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.StepsUndo;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
@@ -173,6 +174,18 @@ class ScheduleProposalEntity {
 
     @Column(name = "reverted_at")
     private OffsetDateTime revertedAt;
+
+    /** 제안으로 고친 하위 작업의 일정. 반영된 하위 작업 고치기에만 있다 — 되돌리기의 재료다. */
+    @Column(name = "steps_undo_schedule_id")
+    private UUID stepsUndoScheduleId;
+
+    /** 반복 일정이면 체크를 적은 회차(원래 날짜). */
+    @Column(name = "steps_undo_occurrence")
+    private LocalDate stepsUndoOccurrence;
+
+    /** 고친 직후의 지문. 되돌리기가 지금 모습과 견준다. */
+    @Column(name = "steps_after_state")
+    private String stepsAfterState;
 
     /** 고쳐 말해 새로 생긴 제안. {@code CORRECTED}인 제안에만 있다. */
     @Column(name = "corrected_by_id")
@@ -377,6 +390,10 @@ class ScheduleProposalEntity {
         this.undoableUntil =
                 undo.undoableUntil() == null ? null : undo.undoableUntil().atOffset(ZoneOffset.UTC);
         this.revertedAt = undo.revertedAt() == null ? null : undo.revertedAt().atOffset(ZoneOffset.UTC);
+        StepsUndo steps = undo.steps();
+        this.stepsUndoScheduleId = steps == null ? null : steps.scheduleId();
+        this.stepsUndoOccurrence = steps == null ? null : steps.occurrenceDate();
+        this.stepsAfterState = steps == null ? null : steps.afterState();
         this.correctedById = proposal.correctedById();
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
@@ -526,11 +543,15 @@ class ScheduleProposalEntity {
                 copies = List.of();
             }
         }
-        if (copies.isEmpty() && undoableUntil == null && revertedAt == null) {
+        StepsUndo steps = stepsUndoScheduleId == null || stepsAfterState == null
+                ? null
+                : new StepsUndo(stepsUndoScheduleId, stepsUndoOccurrence, stepsAfterState);
+        if (copies.isEmpty() && steps == null && undoableUntil == null && revertedAt == null) {
             return UndoRecord.none();
         }
         return new UndoRecord(
                 copies,
+                steps,
                 undoableUntil == null ? null : undoableUntil.toInstant(),
                 revertedAt == null ? null : revertedAt.toInstant());
     }

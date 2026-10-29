@@ -45,6 +45,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.EditedSteps;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -111,6 +112,51 @@ public class ScheduleInterpretationService {
 
     /** AI 대화에서 고른 모임의 멤버 — 모임 조각에 이름을 주고, 읽은 이름을 사람에 맞춘다. */
     private final AskedTeamMembers askedTeamMembers;
+
+    /** 하위 작업 고치기를 잠근 채로 반영하고 앞뒤를 남긴다. 되돌리기의 재료다(2026-10-29). */
+    private final EditedSteps editedSteps;
+
+    /** 하위 작업의 앞뒤를 남기지 않는 조립(시험). 고치기 직전 목록만 남겨 자동으로 고친 하위 작업을 되돌릴 수 없다. */
+    public ScheduleInterpretationService(
+            ScheduleProposalRepository proposals,
+            ProposalReviewPolicy reviewPolicy,
+            ConfirmedScheduleCreator schedules,
+            ConfirmedScheduleMutator mutations,
+            CheckFixedScheduleTarget targets,
+            DetectDuplicateSchedule duplicates,
+            UserTimezoneResolver timezones,
+            ScheduleStepsLookup stepsLookup,
+            int maxEvents,
+            Clock clock,
+            CancelledSchedules cancelledSchedules,
+            UndoWindow undoWindow,
+            CategoryNameLookup categoryNames,
+            SoleCategoryLookup soleCategories,
+            ItineraryCourses courses,
+            TargetChangeCheck changeCheck,
+            TeamDuplicateLookup teamDuplicates,
+            AskedTeamMembers askedTeamMembers) {
+        this(
+                proposals,
+                reviewPolicy,
+                schedules,
+                mutations,
+                targets,
+                duplicates,
+                timezones,
+                stepsLookup,
+                maxEvents,
+                clock,
+                cancelledSchedules,
+                undoWindow,
+                categoryNames,
+                soleCategories,
+                courses,
+                changeCheck,
+                teamDuplicates,
+                askedTeamMembers,
+                EditedSteps.readingOnly(stepsLookup));
+    }
 
     /** 모임 일정을 모르는 조립(시험). 모임 제안의 중복은 없다. */
     public ScheduleInterpretationService(
@@ -803,13 +849,21 @@ public class ScheduleInterpretationService {
                     created.add(proposals.save(proposal));
                     continue;
                 }
-                ScheduleProposal accepted = proposal.accepted();
-                // 하위 작업을 건드리기 직전의 목록을 남긴다. 되돌리기의 재료다.
+                ScheduleProposal accepted = proposals.save(proposal.accepted());
+                // 하위 작업은 잠근 채로 고치기 직전 목록을 뜨고 반영하고 고친 뒤 모습을 뜬다. 되돌리기의 재료다.
                 if (type.touchesSteps()) {
-                    accepted = accepted.withStepsBefore(stepsLookup.stepsOf(
-                            userId, accepted.targetScheduleIds().getFirst()));
+                    ScheduleProposal editing = accepted;
+                    UUID category = soleCategory;
+                    EditedSteps.Edit edit = editedSteps.edit(
+                            editing, editing.targetScheduleIds().getFirst(), () -> apply(editing, category));
+                    accepted = accepted.withStepsBefore(edit.before());
+                    if (edit.undo().isPresent()) {
+                        accepted =
+                                accepted.withUndo(UndoRecord.ofSteps(edit.undo().get(), undoWindow.untilFromNow()));
+                    }
+                    created.add(proposals.save(accepted));
+                    continue;
                 }
-                accepted = proposals.save(accepted);
                 // 되돌릴 기록. 반영이 끝난 뒤에 붙여 저장한다 — 먼저 저장하면 반영이 실패했을 때 지우지도 않은 일정을
                 // "되돌릴 수 있다"고 말하게 된다.
                 List<CancelledSchedule> records = type == ProposalType.CANCEL
