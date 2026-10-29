@@ -379,7 +379,8 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
     public List<DeletedSchedule> recentOf(UUID ownerId, Instant since, int limit) {
         return deleted.values().stream()
                 .filter(entry -> entry.schedule().userId().equals(ownerId))
-                .filter(entry -> entry.deletion().via().restorable())
+                .filter(entry ->
+                        entry.deletion().via().restorable() && !entry.schedule().isShift())
                 .filter(entry -> entry.at().isAfter(since))
                 .sorted(Comparator.comparing(Deleted::at).reversed())
                 .limit(limit)
@@ -391,7 +392,9 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
     public Optional<DeletedSchedule> find(UUID ownerId, UUID scheduleId) {
         return Optional.ofNullable(deleted.get(scheduleId))
                 .filter(entry -> entry.schedule().userId().equals(ownerId))
-                .filter(entry -> entry.deletion().via().restorable())
+                // 근무는 근무표가 가진 것이라 되살리지 않는다 — 저장소의 RESTORABLE(roster_id IS NULL)과 같다.
+                .filter(entry ->
+                        entry.deletion().via().restorable() && !entry.schedule().isShift())
                 .map(InMemoryScheduleRepository::view);
     }
 

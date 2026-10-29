@@ -251,6 +251,7 @@ public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOver
         if (schedule.isReadOnly()) {
             throw new ReadOnlyScheduleException(schedule.id());
         }
+        schedule.requireUserWritable();
         if (schedule.recurrence() == ScheduleRecurrence.NONE) {
             throw new ScheduleNotRecurringException(schedule.id());
         }

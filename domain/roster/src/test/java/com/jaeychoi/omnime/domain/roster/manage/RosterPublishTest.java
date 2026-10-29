@@ -240,6 +240,30 @@ class RosterPublishTest {
     }
 
     @Test
+    void leavingTheTeamTakesTheMemberOffEveryRosterOfThatTeam() {
+        Roster published = lightEditing();
+        paint(published, seoyeon, DEC_5, OPEN);
+        publish(published);
+        paint(published, seoyeon, DEC_12, OPEN);
+        Roster draft = world.create.create(world.owner, world.teamId, world.lightRoster(List.of(minji, seoyeon)));
+        world.announced.clear();
+
+        assertThat(world.members.departTeam(world.teamId, seoyeon)).isEqualTo(2);
+
+        assertThat(world.calendar.of(seoyeon)).isEmpty();
+        for (Roster roster : List.of(published, draft)) {
+            assertThat(world.view.get(world.owner, roster.id()).members())
+                    .noneMatch(member -> member.userId().equals(seoyeon));
+            assertThat(world.view.get(world.owner, roster.id()).assignments())
+                    .noneMatch(cell -> cell.userId().equals(seoyeon));
+        }
+        assertThat(world.published.table(world.owner, published.id()).assignments())
+                .noneMatch(cell -> cell.userId().equals(seoyeon));
+        assertThat(world.announced).as("떠난 사람에게는 알리지 않는다").isEmpty();
+        assertThat(world.members.departTeam(world.teamId, seoyeon)).isZero();
+    }
+
+    @Test
     void aMemberWhoLeftTheTeamGetsNoShiftAndNoNotice() {
         Roster roster = lightEditing();
         paint(roster, seoyeon, DEC_5, OPEN);

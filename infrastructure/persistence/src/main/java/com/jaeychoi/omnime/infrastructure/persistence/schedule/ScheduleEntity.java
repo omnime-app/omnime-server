@@ -407,7 +407,8 @@ class ScheduleEntity {
                 recurrenceEndAt,
                 splitWeekdays(recurrenceWeekdays),
                 anniversarySinceYear,
-                splitWeekdays(milestoneDays));
+                splitWeekdays(milestoneDays),
+                rosterId);
     }
 
     /**

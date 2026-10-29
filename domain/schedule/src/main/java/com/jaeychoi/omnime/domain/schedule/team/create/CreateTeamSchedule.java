@@ -152,7 +152,13 @@ public class CreateTeamSchedule {
         }
         NewTeamSchedule input =
                 new NewTeamSchedule(schedule, TeamCategoryType.PLAIN, TeamAudience.SELECTED, List.of(), false, false);
-        return create(memberId, teamId, input, drafted -> Schedule.create(memberId, drafted), Set.of(), rosterId);
+        return create(
+                memberId,
+                teamId,
+                input,
+                drafted -> Schedule.create(memberId, drafted).asShiftOf(rosterId),
+                Set.of(),
+                rosterId);
     }
 
     /**

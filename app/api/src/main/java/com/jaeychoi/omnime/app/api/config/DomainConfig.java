@@ -2802,7 +2802,8 @@ public class DomainConfig {
             IncludeInTeamAnniversaries includeInTeamAnniversaries,
             GlanceMyTeamSchedules glanceMyTeamSchedules,
             CountOpenUpcomingTeamSchedules countOpenUpcomingTeamSchedules,
-            AdjustTimePollsToTeam adjustTimePollsToTeam) {
+            AdjustTimePollsToTeam adjustTimePollsToTeam,
+            EditRosterMembers editRosterMembers) {
         return new ScheduleSideTeamSchedules(
                 findUpcomingTeamSchedules,
                 detachFromTeamSchedules,
@@ -2810,7 +2811,8 @@ public class DomainConfig {
                 includeInTeamAnniversaries,
                 glanceMyTeamSchedules,
                 countOpenUpcomingTeamSchedules,
-                adjustTimePollsToTeam);
+                adjustTimePollsToTeam,
+                editRosterMembers);
     }
 
     /** 가입 신청 중·초대 미리보기에 싣는 모임의 앞으로 일정 수(멤버 모두에게 보낸 것만). 수만 준다. */

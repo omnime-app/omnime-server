@@ -76,10 +76,12 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
             assertThat(teamScheduleIds(viewer, idOf(team), "UPCOMING")).doesNotContain(minjiShiftId);
         }
         assertThat(code(delete("/v1/schedules/" + minjiShiftId, as(minji)))).isEqualTo("SCHEDULE_READ_ONLY");
-        assertThat(send(minji, HttpMethod.PATCH, "/v1/schedules/" + minjiShiftId, "{\"title\": \"내 맘대로\"}")
-                        .getStatusCode()
-                        .value())
-                .isEqualTo(403);
+        assertThat(code(send(minji, HttpMethod.PATCH, "/v1/schedules/" + minjiShiftId, "{\"title\": \"내 맘대로\"}")))
+                .isEqualTo("SCHEDULE_READ_ONLY");
+        ResponseEntity<String> reminded =
+                send(minji, HttpMethod.PATCH, "/v1/schedules/" + minjiShiftId, "{\"reminderMinutesBeforeList\": [60]}");
+        assertThat(reminded.getStatusCode()).as(reminded.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(json.readTree(reminded.getBody()).get("title").asText()).isEqualTo("오픈 · 바리스타");
         assertThat(status(outsider, "/v1/schedules/" + minjiShiftId)).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(status(outsider, "/v1/rosters/" + rosterId + "/published")).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(read(outsider, "/v1/teams/" + idOf(team) + "/roster-cards")
@@ -116,7 +118,43 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
     }
 
     @Test
-    void leavingTheTeamTakesTheMembersShiftsAway() throws Exception {
+    void leavingTheTeamTakesTheMemberOffItsRostersAndTheirShiftsAway() throws Exception {
+        UUID owner = person("모임장");
+        UUID minji = person("민지");
+        UUID seoyeon = person("서연");
+        JsonNode team = team(owner, "카페팀");
+        joined(minji, team);
+        joined(seoyeon, team);
+        String published = roster(owner, idOf(team), List.of(minji, seoyeon));
+        post("/v1/rosters/" + published + "/start", as(owner), "{}");
+        paint(owner, published, minji, start, "open");
+        assertThat(publish(owner, published, openWarnings(owner, published)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        paint(owner, published, minji, start.plusDays(1), "open");
+        String draft = roster(owner, idOf(team), List.of(minji, seoyeon));
+        String shiftId = onlyShift(minji).get("id").asText();
+
+        ResponseEntity<String> left = post("/v1/teams/" + idOf(team) + "/leave", as(minji), "{}");
+        assertThat(left.getStatusCode().is2xxSuccessful()).as(left.getBody()).isTrue();
+
+        assertThat(shiftsOf(minji)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT deleted_via FROM schedules WHERE id = ?::uuid", String.class, shiftId))
+                .as("앞으로 근무는 근무표가 지운다 — 근무표에서 빼는 것과 같은 길")
+                .isEqualTo("ROSTER");
+        for (String rosterId : List.of(published, draft)) {
+            JsonNode roster = read(owner, "/v1/rosters/" + rosterId);
+            assertThat(roster.get("members").toString()).doesNotContain(minji.toString());
+            assertThat(roster.get("assignments").toString()).doesNotContain(minji.toString());
+        }
+        assertThat(read(owner, "/v1/rosters/" + published + "/published")
+                        .get("members")
+                        .toString())
+                .doesNotContain(minji.toString());
+        assertThat(status(minji, "/v1/rosters/" + published + "/published")).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void kickingAMemberTakesThemOffItsRostersAndTheirShiftsAway() throws Exception {
         UUID owner = person("모임장");
         UUID minji = person("민지");
         UUID seoyeon = person("서연");
@@ -125,19 +163,23 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
         joined(seoyeon, team);
         String rosterId = roster(owner, idOf(team), List.of(minji, seoyeon));
         post("/v1/rosters/" + rosterId + "/start", as(owner), "{}");
-        paint(owner, rosterId, minji, start, "open");
+        paint(owner, rosterId, seoyeon, start, "open");
         assertThat(publish(owner, rosterId, openWarnings(owner, rosterId)).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
-        String shiftId = onlyShift(minji).get("id").asText();
+        assertThat(shiftsOf(seoyeon)).hasSize(1);
 
-        ResponseEntity<String> left = post("/v1/teams/" + idOf(team) + "/leave", as(minji), "{}");
-        assertThat(left.getStatusCode().is2xxSuccessful()).as(left.getBody()).isTrue();
+        assertThat(delete("/v1/teams/" + idOf(team) + "/members/" + seoyeon, as(owner))
+                        .getStatusCode()
+                        .is2xxSuccessful())
+                .isTrue();
 
-        assertThat(shiftsOf(minji)).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT deleted_via FROM schedules WHERE id = ?::uuid", String.class, shiftId))
-                .as("넘길 사람이 없는 모임 일정처럼 지운다 — 다른 사람에게 넘어가지 않는다")
-                .isEqualTo("TEAM");
-        assertThat(status(minji, "/v1/rosters/" + rosterId + "/published")).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(shiftsOf(seoyeon)).isEmpty();
+        assertThat(read(owner, "/v1/rosters/" + rosterId).get("members"))
+                .extracting(member -> member.get("userId").asText())
+                .containsExactly(minji.toString());
+        assertThat(read(owner, "/v1/rosters/" + rosterId + "/published").get("assignments"))
+                .as("게시된 표에서도 떠난 사람의 칸은 보이지 않는다")
+                .isEmpty();
     }
 
     @Test

@@ -9,8 +9,8 @@ import com.jaeychoi.omnime.domain.roster.publish.ShiftEntry;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
@@ -57,25 +57,18 @@ final class ScheduleSideRosterCalendar implements RosterCalendar {
                 .id());
     }
 
+    /** 근무표만 지나는 길 — 근무의 내용 막기({@code Schedule#applying})를 지나지 않고 근무를 옮긴다. */
     @Override
     public boolean update(UUID scheduleId, ShiftEntry entry) {
-        ScheduleUpdate content = new ScheduleUpdate(
-                entry.title(),
-                null,
-                entry.startAt(),
-                entry.endAt(),
-                false,
-                entry.timezone().getId(),
-                null,
-                null,
-                null,
-                false,
-                null,
-                null,
-                null,
-                false);
         return schedules
-                .update(scheduleId, entry.userId(), current -> current.applying(content))
+                .update(
+                        scheduleId,
+                        entry.userId(),
+                        current -> current.isShift()
+                                ? current.asShiftMovedTo(
+                                        entry.title(), entry.startAt(), entry.endAt(), entry.timezone())
+                                : current.requireUserWritable())
+                .filter(Schedule::isShift)
                 .isPresent();
     }
 

@@ -56,9 +56,10 @@ public class ReplaceScheduleSteps {
     private final Clock clock;
 
     public List<ScheduleStep> replace(UUID userId, UUID scheduleId, List<String> titles) {
-        if (schedules.findByIdAndUserId(scheduleId, userId).isEmpty()) {
-            throw new ScheduleNotFoundException(scheduleId);
-        }
+        schedules
+                .findByIdAndUserId(scheduleId, userId)
+                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId))
+                .requireUserWritable();
         List<ScheduleStep> existing = steps.of(scheduleId);
         checkLimits(userId, existing, titles);
 
@@ -90,7 +91,8 @@ public class ReplaceScheduleSteps {
             UUID userId, UUID scheduleId, List<Entry> entries, LocalDate occurrenceDate) {
         Schedule schedule = schedules
                 .findByIdAndUserId(scheduleId, userId)
-                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
+                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId))
+                .requireUserWritable();
         boolean perOccurrence = schedule.recurrence() != ScheduleRecurrence.NONE && occurrenceDate != null;
         List<String> titles = entries.stream().map(Entry::title).toList();
         List<ScheduleStep> existing = steps.of(scheduleId);

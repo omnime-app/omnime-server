@@ -17,6 +17,7 @@ import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
@@ -94,21 +95,41 @@ public class EditRosterMembers {
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
     }
 
+    /**
+     * 모임을 떠난 사람(나가기·내보내기·되살릴 때 빠짐·차단으로 떠남·탈퇴)을 그 모임의 근무표에서 뺀다. 모임 쪽이 모임을 잠근 트랜잭션 안에서,
+     * 모임 일정 정리보다 먼저 부른다 — 잠금 차례는 모임 → 근무표 → 일정이다. 다듬기 칸은 지우고, 게시된 근무표의 앞으로 근무는 근무표가 지운다
+     * (모임장이 빼는 것과 같다). 남은 지난 근무는 뒤이은 모임 일정 정리가 넘길 사람 없는 모임 일정으로 지운다. 떠난 사람에게는 알리지 않는다.
+     *
+     * @return 이 사람을 뺀 근무표 수
+     */
+    public int departTeam(UUID teamId, UUID userId) {
+        Instant now = clock.instant();
+        int removed = 0;
+        for (RosterSummary summary : rosters.listByTeam(teamId)) {
+            boolean left = rosters.locked(summary.roster().id(), locked -> {
+                        RosterSnapshot snapshot = locked.snapshot();
+                        if (snapshot.members().stream()
+                                .noneMatch(member -> member.userId().equals(userId))) {
+                            return false;
+                        }
+                        Roster roster = snapshot.roster();
+                        locked.removeMember(userId, roster.draftRevision(), now);
+                        if (roster.isPublished()) {
+                            removeUpcomingShifts(locked, roster, userId, userId, now);
+                        }
+                        return true;
+                    })
+                    .orElse(false);
+            removed += left ? 1 : 0;
+        }
+        return removed;
+    }
+
     private void leavePublished(
             LockedRoster locked, Roster roster, RosterTeam team, UUID actor, UUID memberId, Instant now) {
-        List<LinkedCell> mine = locked.linkedCells(roster.publishedRevision()).stream()
-                .filter(linked -> linked.cell().userId().equals(memberId))
-                .toList();
-        if (mine.isEmpty()) {
+        if (removeUpcomingShifts(locked, roster, memberId, actor, now) == 0) {
             return;
         }
-        mine.stream()
-                .filter(linked -> linked.scheduleId() != null)
-                .filter(linked -> ShiftEntry.of(roster, linked.cell(), roster.timezone())
-                        .startAt()
-                        .toInstant()
-                        .isAfter(now))
-                .forEach(linked -> calendar.remove(linked.scheduleId(), actor));
         if (!memberId.equals(actor) && team.memberIds().contains(memberId)) {
             events.announce(new RosterAnnouncement(
                     roster.id(),
@@ -118,6 +139,21 @@ public class EditRosterMembers {
                     actor,
                     List.of(new RosterNotice(memberId, RosterNotice.Kind.REMOVED, 0, List.of()))));
         }
+    }
+
+    /** 게시된 revision에서 이 사람의 앞으로 근무를 지운다. @return 게시된 revision에 있던 이 사람의 칸 수 */
+    private int removeUpcomingShifts(LockedRoster locked, Roster roster, UUID memberId, UUID by, Instant now) {
+        List<LinkedCell> mine = locked.linkedCells(roster.publishedRevision()).stream()
+                .filter(linked -> linked.cell().userId().equals(memberId))
+                .toList();
+        mine.stream()
+                .filter(linked -> linked.scheduleId() != null)
+                .filter(linked -> ShiftEntry.of(roster, linked.cell(), roster.timezone())
+                        .startAt()
+                        .toInstant()
+                        .isAfter(now))
+                .forEach(linked -> calendar.remove(linked.scheduleId(), by));
+        return mine.size();
     }
 
     /** 만드는 중·다듬기·게시 뒤 편집. */
