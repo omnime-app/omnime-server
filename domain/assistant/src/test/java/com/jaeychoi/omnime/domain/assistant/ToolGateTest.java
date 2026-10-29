@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.assistant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,7 +16,9 @@ import com.jaeychoi.omnime.domain.assistant.ref.EntityVisibility;
 import com.jaeychoi.omnime.domain.assistant.ref.RefAlias;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCallOutcome;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolResult;
@@ -105,6 +108,50 @@ class ToolGateTest {
 
         assertThat(result.outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
         assertThat(world.proposed).isEmpty();
+    }
+
+    /**
+     * 카드 도구는 칸에 없어도 확신을 받고 버린다 — 지시문이 확신을 내라고 해서 모델이 어느 카드 도구에나 붙여 보낸다(2026-10-29 교차 검증).
+     * 카드가 아닌 도구에는 여전히 모르는 칸이다.
+     */
+    @Test
+    void aCardToolTakesAndDropsAConfidenceItDoesNotList() {
+        List<ToolInput> seen = new ArrayList<>();
+        ToolSpec spec = new ToolSpec("propose_leave", "leave", List.of(ToolParam.text("title", "title")), "준비 중");
+        AgentTool card = new AgentTool() {
+            @Override
+            public ToolSpec spec() {
+                return spec;
+            }
+
+            @Override
+            public boolean proposes() {
+                return true;
+            }
+
+            @Override
+            public ToolOutput execute(ToolInput input, ToolContext context) {
+                seen.add(input);
+                return ToolOutput.note("proposed", 1);
+            }
+        };
+        AgentTool reader = NotesWorld.tool(
+                new ToolSpec("read_leave", "read", List.of(ToolParam.text("title", "title")), "읽는 중"),
+                (input, context) -> ToolOutput.note("read", 1));
+        ToolGate gate = new ToolGate(
+                List.of(card, reader), world.refs, (principal, kind, id) -> true, world.log::add, world.json);
+        AgentDefinition both = NotesWorld.agent("propose_leave", "read_leave");
+
+        ToolResult proposed = gate.call(
+                both, world.contextOf(world.alice), world.call("propose_leave", "{\"title\":\"x\",\"confidence\":90}"));
+        ToolResult read = gate.call(
+                both, world.contextOf(world.alice), world.call("read_leave", "{\"title\":\"x\",\"confidence\":90}"));
+
+        assertThat(proposed.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(seen).singleElement().satisfies(input -> assertThat(input.integer("confidence"))
+                .as("버린다 — 바로 할 수 없는 도구가 읽을 값이 아니다")
+                .isEmpty());
+        assertThat(read.outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
     }
 
     @Test
