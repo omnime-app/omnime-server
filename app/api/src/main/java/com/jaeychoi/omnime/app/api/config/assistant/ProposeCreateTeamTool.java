@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.team.TeamDraft;
 import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
 import com.jaeychoi.omnime.domain.team.manage.CreatedTeam;
 import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
+import com.jaeychoi.omnime.domain.team.manage.TeamNotAloneException;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.RequiredArgsConstructor;
@@ -132,12 +133,12 @@ public final class ProposeCreateTeamTool implements AgentTool, ActionHandler {
         UUID teamId = UUID.fromString(result.orElseThrow(() -> new IllegalStateException("created team has no id"))
                 .path("teamId")
                 .asText());
-        desk.detail(userId, teamId).ifPresent(detail -> {
-            if (detail.memberCount() > 1 || detail.pendingRequestCount() > 0) {
-                throw new ActionNoLongerReversibleException("the group has other people now");
-            }
-        });
-        deleteTeam.delete(userId, teamId);
+        try {
+            // 멤버·신청은 지우는 잠금 안에서 본다 — 밖에서 보면 그사이 든 사람의 모임을 지운다.
+            deleteTeam.deleteIfAlone(userId, teamId);
+        } catch (TeamNotAloneException notAlone) {
+            throw new ActionNoLongerReversibleException("the group has other people now");
+        }
     }
 
     private static TeamDraft draftOf(String name, String description, String color) {
