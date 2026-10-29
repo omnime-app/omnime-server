@@ -100,9 +100,11 @@ public final class PendingActions {
      * <p><b>실행이 걸리면 기다리는 카드를 남긴다</b> — 아무것도 쓰지 않은 채 걸렸으니 사람이 보고 누르거나 거절한다. 다시 눌러도 안 될
      * 까닭이면 누를 때 그 까닭으로 닫힌다.
      *
+     * @param summary 기다리는 카드의 한 줄("‘치과’를 완료로 체크해요") — 걸려 카드로 남을 때 쓴다
+     * @param doneSummary 바로 한 카드의 한 줄, 한 일을 지난 일로("‘치과’를 완료로 체크했어요")
      * @return 바로 했으면 {@code DONE}이고 {@link PendingAction#automatic()}이 찬 카드, 걸렸으면 기다리는 카드
      */
-    public PendingAction apply(ToolContext context, String kind, JsonNode payload, String summary) {
+    public PendingAction apply(ToolContext context, String kind, JsonNode payload, String summary, String doneSummary) {
         ActionHandler handler = handlers.get(kind);
         if (handler == null) {
             throw new IllegalStateException("no handler for pending action kind: " + kind);
@@ -124,7 +126,7 @@ public final class PendingActions {
                 context.requestId(),
                 kind,
                 payload,
-                summary,
+                doneSummary,
                 PendingAction.Status.DONE,
                 now,
                 Optional.of(now),

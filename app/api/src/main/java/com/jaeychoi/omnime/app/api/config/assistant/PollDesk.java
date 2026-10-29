@@ -33,6 +33,15 @@ public final class PollDesk {
         }
     }
 
+    /** 이 사람이 볼 수 있는 조율 — 카드의 실행기가 그 사람의 id로 본다. 아니면 비어 있다. */
+    Optional<TimePollView> viewAs(UUID userId, UUID pollId) {
+        try {
+            return Optional.of(viewTimePoll.view(userId, pollId, timezones.timezoneOf(userId)));
+        } catch (TimePollNotFoundException hidden) {
+            return Optional.empty();
+        }
+    }
+
     /** 참조를 남길 때의 확인 — 앱의 조율 화면을 열 수 있는 사람인가. */
     boolean visibleTo(UUID userId, UUID pollId) {
         try {

@@ -55,7 +55,21 @@ public final class TeamDesk {
         return detail(context.principal().userId(), teamId).map(detail -> nameOf(detail.team()));
     }
 
-    private Optional<TeamDetail> detail(UUID userId, UUID teamId) {
+    /**
+     * 바로 해도 되면 바로 하고, 아니면 카드를 남긴다({@link AutoApply}). 모임 관리 중 바로 할 수 있는 것은 나만 있는 새 모임뿐이다.
+     */
+    ToolOutput offerOrApply(
+            AutoApply autoApply,
+            ToolContext context,
+            String kind,
+            ObjectNode payload,
+            String summary,
+            String doneSummary,
+            Optional<Double> confidence) {
+        return autoApply.offer(actions.get(), context, kind, payload, summary, doneSummary, confidence);
+    }
+
+    Optional<TeamDetail> detail(UUID userId, UUID teamId) {
         try {
             return Optional.of(getTeam.get(userId, teamId));
         } catch (TeamNotFoundException hidden) {

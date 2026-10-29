@@ -32,6 +32,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 할 일·챌린지 완료 체크 카드("보고서 다 했어"). 회차 하나를 체크하거나 풀고, 누르면 앱의 체크와 같은 길(함께하는 일정이면 누른 사람의
  * 체크)로 적는다. 체크할 수 있는 자리인지는 그때 다시 본다. 하위 작업 체크는 {@code propose_steps}다.
+ *
+ * <p>자동 모드에서 확신이 하한을 넘으면 카드 없이 바로 체크하고({@link AutoApply}), 되돌리기는 반대 체크다.
  */
 @RequiredArgsConstructor
 public final class ProposeCompleteTool implements AgentTool, ActionHandler {
@@ -40,14 +42,13 @@ public final class ProposeCompleteTool implements AgentTool, ActionHandler {
 
     private static final ToolSpec SPEC = new ToolSpec(
             "propose_complete",
-            "Propose ticking off a TODO or CHALLENGE schedule as done for one day (or undoing that). "
-                    + "The user confirms it on a card.",
+            "Tick off a TODO or CHALLENGE schedule as done for one day (or undo that). Applied right away when the"
+                    + " user's settings allow it; otherwise the user confirms it on a card.",
             List.of(
                     ToolParam.ref("schedule", AssistantKinds.SCHEDULE, "the TODO or CHALLENGE schedule"),
                     ToolParam.optionalText("date", "which day's occurrence, YYYY-MM-DD (default today)"),
                     ToolParam.flag("undo", "true to mark it not done again"),
-                    // 제안 도구처럼 확신을 실어 오는 일이 잦다(실측 10-28: 칸이 없어 거절되자 "완료할 수 없다"고 답했다). 받기만 한다.
-                    ToolParam.optionalInteger("confidence", "0-100, ignored")),
+                    AutoApply.CONFIDENCE),
             "완료 체크 준비 중");
 
     private final Supplier<PendingActions> actions;
@@ -57,6 +58,7 @@ public final class ProposeCompleteTool implements AgentTool, ActionHandler {
     private final CheckOccurrence checkOccurrence;
     private final UserTimezoneResolver timezones;
     private final ObjectMapper json;
+    private final AutoApply autoApply;
 
     @Override
     public ToolSpec spec() {
@@ -107,9 +109,15 @@ public final class ProposeCompleteTool implements AgentTool, ActionHandler {
                 .put("title", title)
                 .put("date", day.toString())
                 .put("undo", undo);
-        String summary = "‘" + ActionCards.clipped(title) + "’ " + day.getMonthValue() + "/" + day.getDayOfMonth()
-                + (undo ? " 완료를 풀어요" : " 완료로 체크해요");
-        return ActionCards.offer(actions.get(), context, KIND, payload, summary);
+        String head = "‘" + ActionCards.clipped(title) + "’ " + day.getMonthValue() + "/" + day.getDayOfMonth();
+        return autoApply.offer(
+                actions.get(),
+                context,
+                KIND,
+                payload,
+                head + (undo ? " 완료를 풀어요" : " 완료로 체크해요"),
+                head + (undo ? " 완료를 풀었어요" : " 완료로 체크했어요"),
+                AutoApply.confidenceOf(input));
     }
 
     @Override
@@ -119,16 +127,31 @@ public final class ProposeCompleteTool implements AgentTool, ActionHandler {
 
     @Override
     public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
+        mark(userId, payload, !payload.path("undo").asBoolean());
+        return Optional.empty();
+    }
+
+    /** 되돌리기는 반대 체크다 — 재료가 필요 없다. */
+    @Override
+    public Optional<JsonNode> undoOf(UUID userId, JsonNode payload) {
+        return Optional.of(json.createObjectNode());
+    }
+
+    @Override
+    public void undo(UUID userId, JsonNode payload, JsonNode undo, Optional<JsonNode> result) {
+        mark(userId, payload, payload.path("undo").asBoolean());
+    }
+
+    private void mark(UUID userId, JsonNode payload, boolean done) {
         UUID scheduleId = UUID.fromString(payload.path("schedule").asText());
         LocalDate day = LocalDate.parse(payload.path("date").asText());
         ZoneId zone = timezones.timezoneOf(userId);
-        if (payload.path("undo").asBoolean()) {
+        if (!done) {
             editSharedSchedule.check(
                     userId, scheduleId, ownerId -> checkOccurrence.uncheck(ownerId, scheduleId, day, zone, userId));
         } else {
             editSharedSchedule.check(
                     userId, scheduleId, ownerId -> checkOccurrence.check(ownerId, scheduleId, day, zone, userId));
         }
-        return Optional.empty();
     }
 }

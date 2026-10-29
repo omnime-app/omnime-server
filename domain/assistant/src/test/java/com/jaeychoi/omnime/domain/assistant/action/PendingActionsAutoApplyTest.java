@@ -108,7 +108,13 @@ class PendingActionsAutoApplyTest {
     }
 
     private PendingAction applied(UUID owner, String kind) {
-        return actions().apply(contextOf(owner), kind, json.createObjectNode().put("schedule", "s-1"), "‘치과’를 완료했어요");
+        return actions()
+                .apply(
+                        contextOf(owner),
+                        kind,
+                        json.createObjectNode().put("schedule", "s-1"),
+                        "‘치과’를 완료로 체크해요",
+                        "‘치과’를 완료로 체크했어요");
     }
 
     @Test
@@ -120,6 +126,7 @@ class PendingActionsAutoApplyTest {
         assertThat(action.status()).isEqualTo(PendingAction.Status.DONE);
         assertThat(action.autoApplied()).isTrue();
         assertThat(action.decidedAt()).contains(NOW);
+        assertThat(action.summary()).isEqualTo("‘치과’를 완료로 체크했어요");
         assertThat(ran).containsExactly("check s-1 as " + me);
         assertThat(store.find(me, action.id())).contains(action);
         assertThat(actions().pending(me)).as("기다리는 카드가 아니다").isEmpty();
@@ -136,6 +143,7 @@ class PendingActionsAutoApplyTest {
 
         assertThat(action.status()).isEqualTo(PendingAction.Status.PENDING);
         assertThat(action.autoApplied()).isFalse();
+        assertThat(action.summary()).isEqualTo("‘치과’를 완료로 체크해요");
         assertThat(actions().undoableUntil(action)).isEmpty();
         assertThat(actions().pending(me)).extracting(PendingAction::id).containsExactly(action.id());
 
