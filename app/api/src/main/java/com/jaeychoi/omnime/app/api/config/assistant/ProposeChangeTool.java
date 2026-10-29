@@ -18,8 +18,10 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewedSchedule;
 
@@ -33,9 +35,21 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>앱 편집 화면이 고치는 설정(알림·메모·색·시간대·카테고리 빼기·반복 끝 지우기·성격·기념일·모임 일정의 참여자 편집)도 같은 카드로
  * 바꾼다({@link ChangeSettings}, 2026-10-28). 설정은 회차마다 다를 수 없어 "이번 회차만"이어도 계열에 적는다.
+ *
+ * <p><b>모임 에이전트도 이 도구로 모임 일정을 바꾼다</b>(2026-10-29 실측: 바꿀 도구가 없어 "기능이 없어요"로 끝났다). 규칙은 한 벌이다.
+ * 모임 일정은 남에게 닿아 언제나 카드이고({@code reachesOthers}), 누가 고칠 수 있는지는 앱의 수정과 같은 판단
+ * ({@link ResolveScheduleAccess} → {@link ScheduleAccess#requireEdit})으로 먼저 거른다 — 만든 사람(넘겨받은 관리자)은 늘, 참여자는
+ * "참여자도 수정할 수 있어요"가 켜졌을 때만, 참여하지 않은 멤버는 못 한다. 끝난 모임은 보기만이고, 삭제 대기 모임·나간 모임·모임 밖의
+ * 일정은 보이지 않는다. 확인할 때 반영({@code ProposalScheduleMutator})이 확인하는 사람으로 같은 판단을 다시 본다.
  */
 @RequiredArgsConstructor
 public final class ProposeChangeTool implements AgentTool {
+    /** 모임 일정에 참여하지 않는다(요청받음·신청 가능·관심 없음) — 고칠 수 없다. */
+    static final String NOT_A_PARTICIPANT = "NOT_A_PARTICIPANT";
+
+    /** 참여자인데 만든 사람이 "참여자도 수정할 수 있어요"를 꺼 두었다. */
+    static final String PARTICIPANT_EDITING_OFF = "PARTICIPANT_EDITING_OFF";
+
     private static final ToolSpec SPEC = new ToolSpec(
             "propose_update",
             "Propose changing a schedule found earlier. Give only what changes.",
@@ -81,6 +95,7 @@ public final class ProposeChangeTool implements AgentTool {
     private final ViewSchedule viewSchedule;
     private final ScheduleMembers members;
     private final ScheduleKindChanges kinds;
+    private final ResolveScheduleAccess access;
 
     @Override
     public ToolSpec spec() {
@@ -94,6 +109,10 @@ public final class ProposeChangeTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
+        Optional<String> denied = teamScheduleRefusal(context.principal().userId(), input.ref("schedule"));
+        if (denied.isPresent()) {
+            return ToolOutput.note("not_proposed", denied.get());
+        }
         ZoneId zone = desk.zoneOf(context);
         ObjectNode event =
                 json.createObjectNode().put("action", "UPDATE").put("confidence", ProposalDesk.confidenceOf(input));
@@ -130,6 +149,33 @@ public final class ProposeChangeTool implements AgentTool {
                 Optional.of(input.ref("schedule")),
                 ProposalDesk.dayOf(input.text("occurrence_date"), "occurrence_date"),
                 input.bool("whole_series").orElse(false));
+    }
+
+    /**
+     * 모임 일정을 이 사람이 고칠 수 없으면 그 까닭. 앱의 수정이 쓰는 판단 그대로다 — 따로 규칙을 두지 않는다. 볼 수 없는 일정은
+     * {@code NOT_FOUND}이고(가르지 않는다), 모임 일정이 아니면 지금처럼 제안 규칙이 가른다.
+     */
+    private Optional<String> teamScheduleRefusal(UUID userId, UUID scheduleId) {
+        ScheduleAccess granted;
+        try {
+            granted = access.of(userId, scheduleId);
+        } catch (ScheduleNotFoundException hidden) {
+            return Optional.of("NOT_FOUND");
+        }
+        if (granted.teamPlace().isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            granted.requireEdit();
+            return Optional.empty();
+        } catch (SchedulePermissionDeniedException refused) {
+            return Optional.of(
+                    switch (refused.reason()) {
+                        case READ_ONLY -> ChangeSettings.READ_ONLY;
+                        case CHECK_ONLY -> PARTICIPANT_EDITING_OFF;
+                        default -> NOT_A_PARTICIPANT;
+                    });
+        }
     }
 
     /** 설정 칸을 싣는다. 이 사람이 그 일정에서 그것을 고칠 수 없으면 까닭을 돌려준다(앱보다 더 하지 않는다). */
