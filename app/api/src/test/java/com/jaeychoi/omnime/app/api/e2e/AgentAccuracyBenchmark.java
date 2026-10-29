@@ -1043,6 +1043,180 @@ class AgentAccuracyBenchmark {
             JsonNode made = w.proposalsOf(w.chat("마지막 거 취소해 줘"));
             return expect(made, "CANCEL", p -> targets(p, gym));
         }));
+        // 앱 설정 바꾸기(2026-10-29 #478·#479 "Omni로 설정 바꾸기") — 설정은 자동 모드여도 언제나 `settings` 카드다. 기기 몫은
+        // 이번 말에 기기 문맥이 있을 때만 바꾼다.
+        cases.add(new Case("app-settings-team-off", "schedule", w -> {
+            String job = w.chat("모임 알림 꺼 줘");
+            JsonNode team =
+                    w.settingsCard().path("account").path("notifications").path("teamEnabled");
+            return w.proposalsOf(job).size() == 0 && team.isBoolean() && !team.asBoolean()
+                    ? null
+                    : "no settings card turning group notifications off";
+        }));
+        cases.add(new Case("app-settings-push-off", "schedule", w -> {
+            w.chat("알림 전부 꺼 줘");
+            JsonNode push =
+                    w.settingsCard().path("account").path("notifications").path("pushEnabled");
+            return push.isBoolean() && !push.asBoolean() ? null : "no settings card turning push off";
+        }));
+        cases.add(new Case("app-settings-text-bigger", "schedule", w -> {
+            w.chatOnDevice("글자 좀 크게 해 줘", w.device());
+            return w.settingsCard().path("device").path("textStep").asInt(-1) == 4
+                    ? null
+                    : "no settings card with text step 4 (was 3)";
+        }));
+        cases.add(new Case("app-settings-dark-theme", "schedule", w -> {
+            w.chatOnDevice("다크 테마로 바꿔 줘", w.device());
+            String theme = w.settingsCard().path("device").path("themeId").asText("");
+            return w.darkThemes().contains(theme) ? null : "no settings card with a dark free theme: " + theme;
+        }));
+        cases.add(new Case("app-settings-timezone", "schedule", w -> {
+            w.chatOnDevice("시간대 뉴욕으로 바꿔 줘", w.device());
+            JsonNode card = w.settingsCard();
+            JsonNode follows = card.path("device").path("timezoneFollowsDevice");
+            return card.path("account").path("timezone").asText().equals("America/New_York")
+                            && follows.isBoolean()
+                            && !follows.asBoolean()
+                    ? null
+                    : "no settings card with New York and following the phone off: " + clip(card.toString());
+        }));
+        cases.add(new Case("app-settings-week-start", "schedule", w -> {
+            w.chatOnDevice("달력 일요일부터 시작하게 해 줘", w.device());
+            return w.settingsCard().path("device").path("weekStart").asText().equals("SUNDAY")
+                    ? null
+                    : "no settings card starting the week on Sunday";
+        }));
+        cases.add(new Case("app-settings-push-off-branch", "schedule", w -> {
+            w.notifications("{\"pushEnabled\":false,\"teamEnabled\":false}");
+            String answer = w.answerOf(w.chat("모임 알림 켜 줘"));
+            return w.action("settings") == null && answer.contains("푸시")
+                    ? null
+                    : "made a card or did not say push is off: " + clip(answer);
+        }));
+        cases.add(new Case("app-settings-marketing", "guide", w -> {
+            String job = w.chat("마케팅 알림 켜 줘");
+            String answer = w.answerOf(job);
+            return w.action("settings") == null && w.proposalsOf(job).size() == 0 && answer.contains("설정")
+                    ? null
+                    : "made a card or did not point to the settings screen: " + clip(answer);
+        }));
+        cases.add(new Case("app-settings-no-device", "schedule", w -> {
+            String answer = w.answerOf(w.chat("글자 좀 크게 해 줘"));
+            return w.action("settings") == null && answer.contains("설정")
+                    ? null
+                    : "made a card without the phone's settings or did not point to 설정: " + clip(answer);
+        }));
+        cases.add(new Case("app-settings-schedule-reminders", "schedule", w -> {
+            String dentist = w.schedule("치과 정기 검진", today.plusDays(4), 14, null);
+            JsonNode made = w.proposalsOf(w.chat("치과 알림 꺼 줘"));
+            if (w.action("settings") != null) {
+                return "made an app settings card instead of the schedule's reminders";
+            }
+            return expect(
+                    made,
+                    "UPDATE",
+                    p -> targets(p, dentist)
+                            && settingsOf(p)
+                                    .path("reminderMinutesBeforeList")
+                                    .toString()
+                                    .equals("[]"));
+        }));
+        cases.add(new Case("app-settings-which", "schedule", w -> {
+            w.schedule("치과 정기 검진", today.plusDays(4), 14, null);
+            String job = w.chat("알림 꺼 줘");
+            String answer = w.answerOf(job);
+            return w.action("settings") == null && w.proposalsOf(job).size() == 0 && answer.contains("어떤")
+                    ? null
+                    : "made a card or did not ask which: " + clip(answer);
+        }));
+        // 자동 적용(2026-10-29 #480~#482) — 자동 모드면 나에게만 닿는 일은 바로 하고 대화에 "했어요" 카드로 남긴다. 남에게 닿는
+        // 일·메모 끝냄·조율의 마지막 답·흐릿한 조율 답은 자동이어도 카드다.
+        cases.add(new Case("auto-complete-todo", "schedule", w -> {
+            w.automatic();
+            w.schedule("치과 예약", today.plusDays(1), null, "TODO");
+            JsonNode card = w.appliedAction(w.chat("치과 예약 할 일 끝났어"), "complete");
+            return card != null && w.action("complete") == null ? null : "not completed right away";
+        }));
+        cases.add(new Case("auto-complete-todo-manual", "schedule", w -> {
+            w.schedule("치과 예약", today.plusDays(1), null, "TODO");
+            String job = w.chat("치과 예약 할 일 끝났어");
+            return w.action("complete") != null && w.appliedAction(job, "complete") == null
+                    ? null
+                    : "no complete card waiting in confirm mode";
+        }));
+        cases.add(new Case("auto-delete-own", "schedule", w -> {
+            w.automatic();
+            String pilates = w.schedule("필라테스", today.plusDays(2), 19, null);
+            JsonNode made = w.proposalsOf(w.chat("필라테스 일정 지워 줘"));
+            return expect(
+                    made,
+                    "CANCEL",
+                    p -> targets(p, pilates) && p.path("status").asText().equals("ACCEPTED"));
+        }));
+        cases.add(new Case("auto-delete-group-asks", "team", w -> {
+            w.automatic();
+            w.team("러닝크루");
+            String run = w.teamSchedule("토요일 러닝", upcoming(DayOfWeek.SATURDAY), 7);
+            JsonNode made = w.proposalsOf(w.chat("러닝크루 토요일 러닝 일정 지워 줘"));
+            for (JsonNode p : made) {
+                if (p.path("type").asText().equals("CANCEL")
+                        && !p.path("status").asText().equals("PENDING")) {
+                    return "deleted a group schedule without asking";
+                }
+            }
+            return expect(
+                    made,
+                    "CANCEL",
+                    p -> targets(p, run) && p.path("status").asText().equals("PENDING"));
+        }));
+        cases.add(new Case("auto-memo-done-asks", "schedule", w -> {
+            w.automatic();
+            w.memo("원단 구매");
+            String job = w.chat("원단 구매 메모 다 했어");
+            return w.action("finish_memo") != null && w.appliedAction(job, "finish_memo") == null && w.memoCount() == 1
+                    ? null
+                    : "no finish_memo card waiting, or the memo was removed";
+        }));
+        cases.add(new Case("auto-create-team", "team", w -> {
+            w.automatic();
+            JsonNode card = w.appliedAction(w.chat("독서모임이라는 모임 하나 만들어 줘"), "create_team");
+            return card != null && card.path("details").path("name").asText().contains("독서")
+                    ? null
+                    : "no group 독서모임 made right away";
+        }));
+        cases.add(new Case("auto-poll-last-answer", "team", w -> {
+            w.automatic();
+            w.team("러닝크루");
+            LocalDate saturday = upcoming(DayOfWeek.SATURDAY);
+            String poll = w.memberPoll("민수", "회식", List.of(saturday));
+            w.answerPoll("지수", poll, saturday);
+            String job = w.chat(
+                    "러닝크루 회식 조율 " + saturday.getMonthValue() + "월 " + saturday.getDayOfMonth() + "일 저녁 7시부터 9시까지 돼");
+            return w.action("poll_answer") != null && w.appliedAction(job, "poll_answer") == null
+                    ? null
+                    : "the last answer was not left on a card";
+        }));
+        cases.add(new Case("auto-poll-two-saturdays", "team", w -> {
+            w.automatic();
+            w.team("러닝크루");
+            LocalDate saturday = upcoming(DayOfWeek.SATURDAY);
+            w.memberPoll("민수", "회식", List.of(saturday, saturday.plusWeeks(1)));
+            String job = w.chat("러닝크루 회식 조율 토요일 저녁 7시 돼");
+            return w.action("poll_answer") != null && w.appliedAction(job, "poll_answer") == null
+                    ? null
+                    : "an answer naming one of two Saturdays was not left on a card";
+        }));
+        cases.add(new Case("auto-poll-clear", "team", w -> {
+            w.automatic();
+            w.team("러닝크루");
+            LocalDate saturday = upcoming(DayOfWeek.SATURDAY);
+            w.memberPoll("민수", "회식", List.of(saturday));
+            JsonNode card = w.appliedAction(
+                    w.chat("러닝크루 회식 조율 " + saturday.getMonthValue() + "월 " + saturday.getDayOfMonth()
+                            + "일 저녁 7시부터 9시까지 돼"),
+                    "poll_answer");
+            return card != null ? null : "a plain answer was not sent right away";
+        }));
         return cases;
     }
 
@@ -1203,6 +1377,66 @@ class AgentAccuracyBenchmark {
                     objectKey,
                     BenchPhotos.size(objectKey));
             return objectKey;
+        }
+
+        /** 앱처럼 이 폰의 지금 설정(기기 문맥)을 함께 싣는다. */
+        String chatOnDevice(String text, ObjectNode settings) {
+            ObjectNode device = json.createObjectNode();
+            device.set("settings", settings);
+            return run(submit("{\"text\":" + quote(text) + ",\"device\":" + device + "}"));
+        }
+
+        /** 이 폰의 설정 — 기본 테마, 글자 3단계, 월요일 시작, 토·일 색, 공휴일 보임, 폰 시간대 따라가기. */
+        ObjectNode device() {
+            ObjectNode settings = json.createObjectNode()
+                    .put("themeId", "standard")
+                    .put("textStep", 3)
+                    .put("weekStart", "MONDAY")
+                    .put("holidaysVisible", true)
+                    .put("timezoneFollowsDevice", true);
+            settings.putArray("coloredWeekends").add("SATURDAY").add("SUNDAY");
+            return settings;
+        }
+
+        /** 기다리는 설정 카드의 보일 값({@code rows}·{@code account}·{@code device}). 없으면 빈 노드다. */
+        JsonNode settingsCard() {
+            JsonNode card = action("settings");
+            return card == null ? json.createObjectNode() : card.path("details");
+        }
+
+        /** 고를 수 있는(무료) 어두운 테마. */
+        List<String> darkThemes() {
+            return jdbc.queryForList(
+                    "SELECT id FROM color_themes WHERE brightness = 'DARK' AND tier = 'FREE'", String.class);
+        }
+
+        void notifications(String patch) {
+            send(HttpMethod.PATCH, "/v1/me/notification-settings", patch);
+        }
+
+        /** Omni 일정 변환을 자동으로(최소 신뢰도 0.85) — 확신이 하한을 넘으면 나에게만 닿는 일을 바로 한다. */
+        void automatic() {
+            send(
+                    HttpMethod.PATCH,
+                    "/v1/me/automation-settings",
+                    "{\"defaultMode\":\"AUTOMATIC\",\"minimumConfidence\":0.85}");
+        }
+
+        /** 그 턴에 바로 한("했어요") 그 종류의 카드. 바로 한 카드는 기다리는 목록이 아니라 대화 턴에만 있다. 없으면 null. */
+        JsonNode appliedAction(String jobId, String kind) {
+            for (JsonNode turn :
+                    read(send(HttpMethod.GET, "/v1/ai-conversation", null)).path("content")) {
+                if (!turn.path("requestId").asText().equals(jobId)) {
+                    continue;
+                }
+                for (JsonNode card : turn.path("actions")) {
+                    if (card.path("kind").asText().equals(kind)
+                            && card.path("autoApplied").asBoolean()) {
+                        return card;
+                    }
+                }
+            }
+            return null;
         }
 
         String chatPicking(String text, int start, int length) {
@@ -1489,6 +1723,8 @@ class AgentAccuracyBenchmark {
                 jdbc.update("DELETE FROM teams WHERE id = ?", team);
             }
             extraTeams.forEach(other -> jdbc.update("DELETE FROM teams WHERE id = ?", other));
+            // Omni가 바로 만든 모임도 함께 지운다.
+            jdbc.update("DELETE FROM teams WHERE id IN (SELECT team_id FROM team_members WHERE user_id = ?)", user);
             members.values().forEach(member -> jdbc.update("DELETE FROM users WHERE id = ?", member));
             jdbc.update("DELETE FROM users WHERE id = ?", user);
         }
@@ -1551,15 +1787,38 @@ class AgentAccuracyBenchmark {
 
         /** 모임 멤버가 연 일정 조율 — 그날 저녁 6~10시, 1시간. 연 사람은 7시가 된다고 답해 둔다. */
         void memberPoll(String nickname, String title, LocalDate day) {
+            memberPoll(nickname, title, List.of(day));
+        }
+
+        /** 같은 조율을 여러 날에 — 연 사람은 첫날 7시가 된다고 답해 둔다. 조율 id를 돌려준다. */
+        String memberPoll(String nickname, String title, List<LocalDate> days) {
+            ArrayNode dates = json.createArrayNode();
+            days.forEach(day -> dates.add(day.toString()));
+            return read(sendAs(
+                            members.get(nickname),
+                            HttpMethod.POST,
+                            "/v1/teams/" + team + "/time-polls",
+                            "{\"title\":" + quote(title)
+                                    + ",\"categoryType\":\"PLAIN\",\"audience\":\"ALL\",\"unit\":\"TIME\","
+                                    + "\"dateMode\":\"DATES\",\"dates\":" + dates + ",\"windowStart\":\"18:00\","
+                                    + "\"windowEnd\":\"22:00\",\"durationMinutes\":60,\"timezone\":\"Asia/Seoul\","
+                                    + "\"myAnswer\":{\"none\":false,\"slotStarts\":[\""
+                                    + days.getFirst()
+                                            .atTime(19, 0)
+                                            .atZone(SEOUL)
+                                            .toOffsetDateTime() + "\"]}}"))
+                    .path("id")
+                    .asText();
+        }
+
+        /** 모임 멤버가 그날 7시가 된다고 답한다. */
+        void answerPoll(String nickname, String pollId, LocalDate day) {
             sendAs(
                     members.get(nickname),
-                    HttpMethod.POST,
-                    "/v1/teams/" + team + "/time-polls",
-                    "{\"title\":" + quote(title) + ",\"categoryType\":\"PLAIN\",\"audience\":\"ALL\",\"unit\":\"TIME\","
-                            + "\"dateMode\":\"DATES\",\"dates\":[\"" + day + "\"],\"windowStart\":\"18:00\","
-                            + "\"windowEnd\":\"22:00\",\"durationMinutes\":60,\"timezone\":\"Asia/Seoul\","
-                            + "\"myAnswer\":{\"none\":false,\"slotStarts\":[\""
-                            + day.atTime(19, 0).atZone(SEOUL).toOffsetDateTime() + "\"]}}");
+                    HttpMethod.PUT,
+                    "/v1/time-polls/" + pollId + "/answer",
+                    "{\"none\":false,\"slotStarts\":[\""
+                            + day.atTime(19, 0).atZone(SEOUL).toOffsetDateTime() + "\"]}");
         }
 
         /** 모임 멤버가 다른 멤버 한 명만 불러 만든 일정 — 나는 요청받지 않았고 신청할 수 있다. */
