@@ -5208,7 +5208,12 @@ public class DomainConfig {
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
                 new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops),
                 new ProposeChangeTool(
-                        agentProposalDesk, objectMapper, viewSchedule, scheduleMembers, scheduleKindChanges),
+                        agentProposalDesk,
+                        objectMapper,
+                        viewSchedule,
+                        scheduleMembers,
+                        scheduleKindChanges,
+                        resolveScheduleAccess),
                 new ProposeCancelTool(agentProposalDesk, objectMapper, resolveScheduleAccess),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper, settledCards),
