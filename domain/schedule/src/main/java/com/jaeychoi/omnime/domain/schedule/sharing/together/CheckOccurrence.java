@@ -70,6 +70,11 @@ public class CheckOccurrence {
                 .contains(key));
     }
 
+    /** 체크가 사람마다인가 — 함께하는 챌린지다. 아니면 한 사람의 체크가 모두의 완료다. 권한은 부르는 쪽이 이미 봤다. */
+    public boolean perPerson(UUID ownerId, UUID scheduleId) {
+        return together.isTogether(find(ownerId, scheduleId));
+    }
+
     public void check(UUID ownerId, UUID scheduleId, LocalDate date, ZoneId zone, UUID actor) {
         Schedule schedule = find(ownerId, scheduleId);
         if (together.isTogether(schedule)) {
