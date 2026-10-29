@@ -39,6 +39,25 @@ public interface ActionHandler {
         return key.isEmpty() ? Optional.empty() : Optional.of(key.toString());
     }
 
+    /**
+     * 바로 할 때 실행 직전에 부른다 — 되돌릴 재료(앞의 내 답 등). 되돌리는 길이 없는 일(메모 지우기)은 비어 있다. 실행과 같은 사람의
+     * 권한으로 읽는다. 기본은 되돌릴 수 없음이다.
+     */
+    default Optional<JsonNode> undoOf(UUID userId, JsonNode payload) {
+        return Optional.empty();
+    }
+
+    /**
+     * 바로 한 일을 되돌린다 — {@link #undoOf}가 재료를 준 일만 불린다. 앱 화면이 쓰는 유스케이스를 그 사람의 id로 부르고, 규칙에 걸리면
+     * 그 예외를 그대로 던진다(그사이 마감된 조율, 멤버가 든 모임 등).
+     *
+     * @param undo {@link #undoOf}가 준 재료
+     * @param result 실행이 돌려준 것(새 모임 id 등)
+     */
+    default void undo(UUID userId, JsonNode payload, JsonNode undo, Optional<JsonNode> result) {
+        throw new IllegalStateException("pending action kind " + kind() + " cannot be undone");
+    }
+
     /** 대상을 가리키는 실행 값의 칸. */
     java.util.List<String> TARGET_FIELDS =
             java.util.List.of("team", "poll", "schedule", "date", "request", "member", "memo", "proposal");

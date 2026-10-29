@@ -12,6 +12,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
@@ -23,6 +24,10 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>같은 종류·같은 대상({@link ActionHandler#targetOf})의 카드는 하나만 기다린다 — 새 카드가 앞 카드를 닫고("이름 ‘러닝’으로" →
  * "아니 ‘러닝크루’로"가 두 장이 되어 둘 다 누르면 두 번 바뀌던 것), 하나를 실행하면 나머지를 닫는다. 누른 카드가 다시 눌러도 될 수 없는
  * 까닭으로 막히면({@link ActionFailures}) 그 카드도 닫는다. 닫은 카드의 상태는 거절과 같다(까닭은 {@link PendingAction.Closure}).
+ *
+ * <p>자동 모드에서 확신이 하한을 넘은 일은 카드를 기다리지 않고 바로 한다({@link #apply}, 2026-10-29). 가르는 것은 부른 쪽이고, 여기는
+ * 확인과 같은 실행기를 그 사람의 id로 부를 뿐이다. 바로 한 일은 {@code undoWindow} 안에서 되돌릴 수 있다({@link #undo}) — 실행기가
+ * 재료를 준 일만.
  */
 public final class PendingActions {
     private final PendingActionStore store;
@@ -30,6 +35,7 @@ public final class PendingActions {
     private final Clock clock;
     private final Duration ttl;
     private final ActionFailures failures;
+    private final Duration undoWindow;
 
     public PendingActions(PendingActionStore store, List<ActionHandler> handlers, Clock clock, Duration ttl) {
         this(store, handlers, clock, ttl, ActionFailures.NONE);
@@ -41,7 +47,19 @@ public final class PendingActions {
             Clock clock,
             Duration ttl,
             ActionFailures failures) {
+        this(store, handlers, clock, ttl, failures, ttl);
+    }
+
+    /** @param undoWindow 바로 한 일을 되돌릴 수 있는 시간(한 때부터) */
+    public PendingActions(
+            PendingActionStore store,
+            List<ActionHandler> handlers,
+            Clock clock,
+            Duration ttl,
+            ActionFailures failures,
+            Duration undoWindow) {
         this.failures = failures;
+        this.undoWindow = undoWindow;
         this.store = store;
         this.handlers =
                 handlers.stream().collect(Collectors.toUnmodifiableMap(ActionHandler::kind, Function.identity()));
@@ -73,6 +91,112 @@ public final class PendingActions {
                 new PendingAction.Closure(
                         PendingAction.Closure.Reason.SUPERSEDED, context.requestId(), Optional.empty()));
         return action;
+    }
+
+    /**
+     * 카드를 기다리지 않고 바로 한다 — 부른 쪽이 자동 모드·확신·조치별 하한으로 가른 뒤에 부른다. 실행은 확인과 같은 실행기를 그 사람의
+     * id로 부르고(권한·한도는 그때 다시 본다), 그 직전에 되돌릴 재료를 받아 둔다. 같은 대상의 기다리는 카드는 실행한 카드처럼 닫는다.
+     *
+     * <p><b>실행이 걸리면 기다리는 카드를 남긴다</b> — 아무것도 쓰지 않은 채 걸렸으니 사람이 보고 누르거나 거절한다. 다시 눌러도 안 될
+     * 까닭이면 누를 때 그 까닭으로 닫힌다.
+     *
+     * @return 바로 했으면 {@code DONE}이고 {@link PendingAction#automatic()}이 찬 카드, 걸렸으면 기다리는 카드
+     */
+    public PendingAction apply(ToolContext context, String kind, JsonNode payload, String summary) {
+        ActionHandler handler = handlers.get(kind);
+        if (handler == null) {
+            throw new IllegalStateException("no handler for pending action kind: " + kind);
+        }
+        UUID userId = context.principal().userId();
+        Optional<JsonNode> undo;
+        Optional<JsonNode> result;
+        try {
+            undo = handler.undoOf(userId, payload);
+            result = handler.execute(userId, payload, JsonNodeFactory.instance.objectNode());
+        } catch (RuntimeException refused) {
+            return offer(context, kind, payload, summary);
+        }
+        Instant now = clock.instant();
+        PendingAction action = new PendingAction(
+                UuidV7.generate(now),
+                userId,
+                context.conversationId(),
+                context.requestId(),
+                kind,
+                payload,
+                summary,
+                PendingAction.Status.DONE,
+                now,
+                Optional.of(now),
+                result,
+                Optional.empty(),
+                Optional.of(new PendingAction.Automatic(undo, Optional.empty())));
+        store.save(action);
+        closeOthers(
+                action,
+                new PendingAction.Closure(
+                        PendingAction.Closure.Reason.SIBLING_DONE, Optional.empty(), Optional.empty()));
+        return action;
+    }
+
+    /**
+     * 바로 한 일을 되돌린다 — 그 사람의 것이고, 바로 한 일이고, 실행기가 재료를 주었고, 기한 안이고, 아직 되돌리지 않았을 때만. 먼저 되돌린
+     * 것으로 적어 두 번 되돌리기를 막고, 되돌리기가 규칙에 걸리면 지우고 그 예외를 그대로 던진다.
+     *
+     * @throws PendingActionNotFoundException 없음·남의 것
+     * @throws PendingActionNotUndoableException 사람이 눌러 실행한 카드이거나 되돌리는 길이 없는 일
+     * @throws PendingActionUndoExpiredException 기한이 지났다
+     * @throws PendingActionAlreadyUndoneException 이미 되돌렸다
+     */
+    public PendingAction undo(UUID userId, UUID actionId) {
+        PendingAction action =
+                store.find(userId, actionId).orElseThrow(() -> new PendingActionNotFoundException(actionId));
+        PendingAction.Automatic automatic =
+                action.automatic().orElseThrow(() -> new PendingActionNotUndoableException(actionId));
+        if (automatic.undoneAt().isPresent()) {
+            throw new PendingActionAlreadyUndoneException(actionId);
+        }
+        Instant until = undoableUntil(action).orElseThrow(() -> new PendingActionNotUndoableException(actionId));
+        Instant now = clock.instant();
+        if (!now.isBefore(until)) {
+            throw new PendingActionUndoExpiredException(actionId, until);
+        }
+        if (!store.markUndone(userId, actionId, now)) {
+            throw new PendingActionAlreadyUndoneException(actionId);
+        }
+        try {
+            handlers.get(action.kind())
+                    .undo(userId, action.payload(), automatic.undo().orElseThrow(), action.result());
+        } catch (RuntimeException refused) {
+            store.clearUndone(userId, actionId);
+            throw refused;
+        }
+        return new PendingAction(
+                action.id(),
+                action.userId(),
+                action.conversationId(),
+                action.requestId(),
+                action.kind(),
+                action.payload(),
+                action.summary(),
+                action.status(),
+                action.createdAt(),
+                action.decidedAt(),
+                action.result(),
+                action.closure(),
+                Optional.of(new PendingAction.Automatic(automatic.undo(), Optional.of(now))));
+    }
+
+    /**
+     * 바로 한 일을 이때까지 되돌릴 수 있다. 바로 한 일이 아니거나, 되돌리는 길이 없거나, 이미 되돌렸으면 비어 있다 — 앱은 이 값이 있을
+     * 때만 [되돌리기]를 그린다(기한이 지났는지는 앱이 이 때로 본다).
+     */
+    public Optional<Instant> undoableUntil(PendingAction action) {
+        return action.automatic()
+                .filter(PendingAction.Automatic::reversible)
+                .filter(automatic -> action.status() == PendingAction.Status.DONE)
+                .flatMap(automatic -> action.decidedAt())
+                .map(done -> done.plus(undoWindow));
     }
 
     /** 같은 종류·같은 대상의 다른 기다리는 카드를 닫는다. 대상이 없는 종류는 닫지 않는다. */
