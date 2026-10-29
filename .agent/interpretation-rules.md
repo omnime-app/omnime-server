@@ -24,7 +24,7 @@ AI 요청(AI 대화·✦ 분석·메신저 묶음)은 모두 에이전트가 맡
 에이전트의 제안 도구는 해석 결과와 같은 모양(`{"action":…,"schedule"|"changes"|…}`)을 만들어 `proposeForAgent`로 넘기고, 분석 도구는
 분석 제안 한 줄을 `ScheduleAnalysisReader.eventOf`로 옮겨 `proposeAnalysis`로 넘긴다 — 둘 다 같은 제안 규칙(`propose`)을 지난다.
 여정은 종일 여정 + 코스(`courseStops`, 날 없는 곳은 첫 날, `max-course-stops`를 넘으면 `courseTruncated`)이고, 있는 여정의 **코스
-고치기**(`EDIT_COURSE`)는 언제나 묻는다 — 곳은 이름 + 말한 날·시각으로 맞춰 못 맞춘 줄은 `courseEdits.unmatched`(`COURSE_UNMATCHED`)로 남긴다.
+고치기**(`EDIT_COURSE`)는 변경과 같은 규칙으로 자동 반영한다(2026-10-29, 곳을 다 맞췄을 때만) — 곳은 이름 + 말한 날·시각으로 맞춰 못 맞춘 줄은 `courseEdits.unmatched`(`COURSE_UNMATCHED`)로 남긴다.
 **일정 분석(`ANALYZE`)은 대상을 서버가 못 박고 언제나 묻는다.** 편집자도 부르고 수락한다(취소는 소유자만),
 같은 일정의 대기·실행 중 분석은 한도 잠금 안에서 409 `ANALYSIS_IN_PROGRESS`. 한 요청이 낸 제안은 한 묶음이다(`groupId`).
 

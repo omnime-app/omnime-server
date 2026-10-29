@@ -109,7 +109,7 @@ class AutomationProposalReviewPolicyTest {
         assertThat(manual.review(USER_ID, SLACK, ProposalType.EDIT_STEPS, 0.95, null)
                         .reason())
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-        // 코스 고치기도 변경의 문턱을 쓴다. 자동 모드여도 반영하지 않는 것은 해석이 따로 정한다(D12).
+        // 코스 고치기도 변경의 문턱을 쓴다.
         assertThat(automatic
                         .review(USER_ID, SLACK, ProposalType.EDIT_COURSE, 0.87, null)
                         .reason())
