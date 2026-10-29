@@ -70,7 +70,8 @@ public record ScheduleMember(
                 schedule.recurrenceEndAt(),
                 schedule.recurrenceWeekdays(),
                 schedule.anniversarySinceYear(),
-                schedule.milestoneDays()));
+                schedule.milestoneDays(),
+                schedule.rosterId()));
     }
 
     /** 자리만 바꾼 이 사람. */

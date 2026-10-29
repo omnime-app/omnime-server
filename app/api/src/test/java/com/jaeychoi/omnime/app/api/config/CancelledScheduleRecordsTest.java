@@ -64,6 +64,33 @@ class CancelledScheduleRecordsTest {
         assertThat(schedules.findByIdAndUserId(original.id(), USER_ID)).contains(original);
     }
 
+    /**
+     * 근무표가 만든 근무는 되돌리기로 되살리지 않는다 — 근무는 근무표가 가진 것이다. 어떤 길로 지움 표시가 남았든(옛 앱 지우기·제안) 같다.
+     */
+    @Test
+    void neverBringsBackARosterShift() {
+        Schedule shift = schedules.save(Schedule.create(
+                        USER_ID,
+                        new NewSchedule(
+                                "오픈 · 바리스타",
+                                null,
+                                START_AT,
+                                START_AT.plusHours(8),
+                                false,
+                                "Asia/Seoul",
+                                null,
+                                null,
+                                List.of()))
+                .asShiftOf(UUID.randomUUID()));
+        CancelledSchedule record = new CancelledSchedule(shift.id(), null);
+        for (ScheduleDeletedVia via : List.of(ScheduleDeletedVia.PROPOSAL, ScheduleDeletedVia.ROSTER)) {
+            schedules.deleteById(shift.id(), ScheduleDeletion.by(USER_ID, via));
+
+            assertThatThrownBy(() -> archive.restore(USER_ID, record)).isInstanceOf(ScheduleTargetGoneException.class);
+            assertThat(schedules.findByIdAndUserId(shift.id(), USER_ID)).isEmpty();
+        }
+    }
+
     /** 진짜로 지워진 일정(지움 표시 전의 사본만 남은 것)은 되살릴 행이 없다 — 그 대상만 실패한다. */
     @Test
     void cannotBringBackAScheduleThatIsGoneForGood() {

@@ -14,6 +14,13 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
+import com.jaeychoi.omnime.domain.roster.InMemoryRosters;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
+import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
+import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -64,6 +71,15 @@ class ScheduleSideTeamSchedulesTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final OffsetDateTime TOMORROW = OffsetDateTime.parse("2026-10-05T14:00:00+09:00");
 
+    /** 근무표가 없는 모임 — 떠나는 사람을 뺄 근무표가 없다. */
+    private static final EditRosterMembers NO_ROSTERS = new EditRosterMembers(
+            new InMemoryRosters(),
+            new RosterGate(new InMemoryRosters(), new FixedRosterTeams()),
+            new RosterLimits(20, 1240, 62),
+            RosterCalendar.NONE,
+            RosterEvents.NONE,
+            java.time.Clock.systemUTC());
+
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final InMemoryTeamScheduleRecords records = new InMemoryTeamScheduleRecords();
@@ -89,7 +105,8 @@ class ScheduleSideTeamSchedulesTest {
             new GlanceMyTeamSchedules(
                     records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, CLOCK),
             new CountOpenUpcomingTeamSchedules(new InMemoryTeamScheduleQueries(schedules, members, records), CLOCK),
-            new AdjustTimePollsToTeam(timePolls, TeamTimePollEvents.NONE, CLOCK));
+            new AdjustTimePollsToTeam(timePolls, TeamTimePollEvents.NONE, CLOCK),
+            NO_ROSTERS);
     private final UUID team = UUID.randomUUID();
     private final UUID creator = UUID.randomUUID();
     private final UUID amy = UUID.randomUUID();

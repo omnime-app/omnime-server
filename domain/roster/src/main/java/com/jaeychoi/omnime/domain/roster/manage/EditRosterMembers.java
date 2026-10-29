@@ -2,10 +2,13 @@ package com.jaeychoi.omnime.domain.roster.manage;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
+import com.jaeychoi.omnime.domain.roster.LinkedCell;
+import com.jaeychoi.omnime.domain.roster.LockedRoster;
 import com.jaeychoi.omnime.domain.roster.MemberJoin;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
@@ -14,8 +17,14 @@ import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
+import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
+import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.publish.RosterNotice;
+import com.jaeychoi.omnime.domain.roster.publish.ShiftEntry;
 
 import lombok.RequiredArgsConstructor;
 
@@ -31,6 +40,8 @@ public class EditRosterMembers {
     private final Rosters rosters;
     private final RosterGate gate;
     private final RosterLimits limits;
+    private final RosterCalendar calendar;
+    private final RosterEvents events;
     private final Clock clock;
 
     /** 넣거나 바꾼다. 이미 있는 멤버면 포지션·한 주 최대만 바꾸고 들어온 때는 그대로 둔다. */
@@ -58,9 +69,15 @@ public class EditRosterMembers {
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
     }
 
-    /** @throws InvalidRosterException 근무할 멤버가 아니다 */
+    /**
+     * 뺀다. 게시된 근무표면 <b>그 사람의 앞으로의 근무를 바로 캘린더에서 지우고</b> "빠졌어요"를 알린다 — 근무표에서 빠진 순간부터 근무표를
+     * 못 보는데 캘린더에만 남으면 안 된다. 지난 근무는 남긴다(그날 일했다). 알림 열쇠는 다음 게시 revision의 것이라 그 revision을 게시할 때
+     * 같은 사람에게 다시 가지 않는다.
+     *
+     * @throws InvalidRosterException 근무할 멤버가 아니다
+     */
     public void remove(UUID userId, UUID rosterId, UUID memberId) {
-        gate.writable(userId, rosterId);
+        RosterTeam team = gate.writable(userId, rosterId);
         Instant now = clock.instant();
         rosters.locked(rosterId, locked -> {
                     RosterSnapshot snapshot = locked.snapshot();
@@ -70,13 +87,80 @@ public class EditRosterMembers {
                         throw new InvalidRosterException(Reason.NOT_ROSTER_MEMBER, "not a member of this roster");
                     }
                     locked.removeMember(memberId, roster.draftRevision(), now);
+                    if (roster.isPublished()) {
+                        leavePublished(locked, roster, team, userId, memberId, now);
+                    }
                     return true;
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
     }
 
+    /**
+     * 모임을 떠난 사람(나가기·내보내기·되살릴 때 빠짐·차단으로 떠남·탈퇴)을 그 모임의 근무표에서 뺀다. 모임 쪽이 모임을 잠근 트랜잭션 안에서,
+     * 모임 일정 정리보다 먼저 부른다 — 잠금 차례는 모임 → 근무표 → 일정이다. 다듬기 칸은 지우고, 게시된 근무표의 앞으로 근무는 근무표가 지운다
+     * (모임장이 빼는 것과 같다). 남은 지난 근무는 뒤이은 모임 일정 정리가 넘길 사람 없는 모임 일정으로 지운다. 떠난 사람에게는 알리지 않는다.
+     *
+     * @return 이 사람을 뺀 근무표 수
+     */
+    public int departTeam(UUID teamId, UUID userId) {
+        Instant now = clock.instant();
+        int removed = 0;
+        for (RosterSummary summary : rosters.listByTeam(teamId)) {
+            boolean left = rosters.locked(summary.roster().id(), locked -> {
+                        RosterSnapshot snapshot = locked.snapshot();
+                        if (snapshot.members().stream()
+                                .noneMatch(member -> member.userId().equals(userId))) {
+                            return false;
+                        }
+                        Roster roster = snapshot.roster();
+                        locked.removeMember(userId, roster.draftRevision(), now);
+                        if (roster.isPublished()) {
+                            removeUpcomingShifts(locked, roster, userId, userId, now);
+                        }
+                        return true;
+                    })
+                    .orElse(false);
+            removed += left ? 1 : 0;
+        }
+        return removed;
+    }
+
+    private void leavePublished(
+            LockedRoster locked, Roster roster, RosterTeam team, UUID actor, UUID memberId, Instant now) {
+        if (removeUpcomingShifts(locked, roster, memberId, actor, now) == 0) {
+            return;
+        }
+        if (!memberId.equals(actor) && team.memberIds().contains(memberId)) {
+            events.announce(new RosterAnnouncement(
+                    roster.id(),
+                    roster.teamId(),
+                    roster.title(),
+                    roster.draftRevision(),
+                    actor,
+                    List.of(new RosterNotice(memberId, RosterNotice.Kind.REMOVED, 0, List.of()))));
+        }
+    }
+
+    /** 게시된 revision에서 이 사람의 앞으로 근무를 지운다. @return 게시된 revision에 있던 이 사람의 칸 수 */
+    private int removeUpcomingShifts(LockedRoster locked, Roster roster, UUID memberId, UUID by, Instant now) {
+        List<LinkedCell> mine = locked.linkedCells(roster.publishedRevision()).stream()
+                .filter(linked -> linked.cell().userId().equals(memberId))
+                .toList();
+        mine.stream()
+                .filter(linked -> linked.scheduleId() != null)
+                .filter(linked -> ShiftEntry.of(roster, linked.cell(), roster.timezone())
+                        .startAt()
+                        .toInstant()
+                        .isAfter(now))
+                .forEach(linked -> calendar.remove(linked.scheduleId(), by));
+        return mine.size();
+    }
+
+    /** 만드는 중·다듬기·게시 뒤 편집. */
     static Roster requireChangeable(Roster roster) {
-        if (roster.status() != RosterStatus.DRAFT && roster.status() != RosterStatus.EDITING) {
+        if (roster.status() != RosterStatus.DRAFT
+                && roster.status() != RosterStatus.EDITING
+                && roster.status() != RosterStatus.PUBLISHED) {
             throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_CHANGEABLE);
         }
         return roster;

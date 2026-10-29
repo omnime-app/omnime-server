@@ -10,6 +10,7 @@ import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.check.CellCandidates;
 import com.jaeychoi.omnime.domain.roster.check.RosterCheck;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheck;
+import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
 import com.jaeychoi.omnime.domain.roster.check.RosterRules;
 import com.jaeychoi.omnime.domain.roster.check.RosterSheet;
 
@@ -35,9 +36,22 @@ public class CheckRoster {
         return rules(userId, rosterId).precheck();
     }
 
-    /** 이미 읽은 근무표로 — 칸을 바꾼 뒤 같은 트랜잭션에서 다시 읽은 것을 검사할 때. */
-    RosterCheck warningsOf(RosterSnapshot snapshot) {
+    /** 이미 읽은 근무표로 — 칸을 바꾼 뒤 같은 트랜잭션에서 다시 읽은 것을 검사할 때, 게시 전에 다시 셀 때. */
+    public RosterCheck warningsOf(RosterSnapshot snapshot) {
         return rulesOf(snapshot).check();
+    }
+
+    /**
+     * 사전 점검이 다음 단계로 넘어가도 되는지 — 모자람이 하나라도 있으면 막는다. 다듬기 시작(직접 배정)이 부르고, 사전 점검에 기대는 다음
+     * 상태 넘김(신청 받기 시작 등)도 이것을 부른다. 앱이 버튼을 꺼 두는 것과 상관없이 서버가 같은 산수로 다시 본다.
+     *
+     * @throws RosterPrecheckFailedException 모자람이 있다(409) — 점검 결과를 그대로 든다
+     */
+    public void requirePrecheckPasses(RosterSnapshot snapshot) {
+        RosterPrecheck precheck = rulesOf(snapshot).precheck();
+        if (precheck.shortage()) {
+            throw new RosterPrecheckFailedException(snapshot.roster().id(), precheck);
+        }
     }
 
     private RosterRules rules(UUID userId, UUID rosterId) {

@@ -86,6 +86,7 @@ public class CompleteScheduleOccurrence {
     private Schedule requireOwned(UUID userId, UUID scheduleId) {
         return schedules
                 .findByIdAndUserId(scheduleId, userId)
-                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
+                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId))
+                .requireUserWritable();
     }
 }

@@ -31,6 +31,11 @@ public record QuotedTitle(String title) {
         return quoted() + (endsWithFinalConsonant() ? "이" : "가");
     }
 
+    /** 따옴표 없이 이/가를 붙인다 — "12월 근무표가", "주방 근무표 2월이". 근무표 알림이 쓴다(화면 문서의 문구 그대로). */
+    public String withSubjectParticle() {
+        return title + (endsWithFinalConsonant() ? "이" : "가");
+    }
+
     /** 따옴표로 감싸고 로/으로를 붙인다 — "‘회의실 B’로", "‘강당’으로", "‘2층 휴게실’로". 받침이 없거나 ㄹ이면 "로"다. */
     public String quotedWithDirectionParticle() {
         return quoted() + directionParticle();

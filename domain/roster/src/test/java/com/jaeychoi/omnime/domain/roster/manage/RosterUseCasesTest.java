@@ -185,7 +185,7 @@ class RosterUseCasesTest {
                 .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
                         .isEqualTo(RosterStateException.Reason.NOT_EDITING));
 
-        Roster editing = world.start.start(world.owner, draft.id());
+        Roster editing = world.seedEditing(draft);
         DayChange outsider = new DayChange(
                 world.people.get(5), RosterWorld.DEC_1, List.of(new DayChange.ShiftChoice(OPEN, BARISTA, false)));
         DayChange january = new DayChange(

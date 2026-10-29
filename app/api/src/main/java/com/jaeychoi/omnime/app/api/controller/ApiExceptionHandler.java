@@ -149,6 +149,8 @@ import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
+import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
+import com.jaeychoi.omnime.domain.roster.publish.RosterWarningsUnconfirmedException;
 import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplateNotFoundException;
@@ -1165,6 +1167,8 @@ public class ApiExceptionHandler {
                     case POSITION_NOT_ALLOWED -> "이 멤버는 그 포지션을 할 수 없어요.";
                     case REQUEST_DEADLINE_NOT_ALLOWED -> "신청 마감은 신청 받기 근무표에만 정할 수 있어요.";
                     case TOO_MANY_CHANGES -> "한 번에 바꾸는 칸이 너무 많아요.";
+                    case TIMEZONE_REQUIRED -> "처음 게시할 때는 시간대가 필요해요.";
+                    case INVALID_TIMEZONE -> "알 수 없는 시간대예요.";
                 };
         return respond(
                 HttpStatus.BAD_REQUEST,
@@ -1181,10 +1185,43 @@ public class ApiExceptionHandler {
                     case NOT_EDITING -> "다듬기 중인 근무표에서만 칸을 바꿀 수 있어요.";
                     case NOT_CHANGEABLE -> "지금 상태의 근무표에서는 바꿀 수 없어요.";
                     case REQUESTS_NOT_AVAILABLE -> "신청 받기 근무표는 다듬기로 시작할 수 없어요.";
+                    case NOT_PUBLISHABLE -> "다듬는 중인 근무표만 게시할 수 있어요.";
+                    case NOT_PUBLISHED -> "아직 게시하지 않은 근무표예요.";
                 };
         return respond(
                 HttpStatus.CONFLICT, e, message, request, "ROSTER_" + e.reason().name());
     }
+
+    /**
+     * 사전 점검에서 모자람이 나와 다듬기를 시작할 수 없다. 사전 점검({@code GET /v1/rosters/{id}/precheck})과 같은 모양의 결과를
+     * {@code details}에 하나 싣는다 — 앱이 같은 숫자를 보여 준다.
+     */
+    @ExceptionHandler(RosterPrecheckFailedException.class)
+    ResponseEntity<ErrorResponse> handleRosterPrecheckFailed(
+            RosterPrecheckFailedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "근무할 멤버가 모자라요. 사전 점검을 확인해 주세요.", request, "ROSTER_PRECHECK_FAILED");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(List.of(RosterController.RosterPrecheckResponse.from(e.precheck()))));
+    }
+
+    /** 게시 확인 창의 "규칙을 어긴 칸이 N개"가 지금과 다르다. 지금 수를 {@code details}에 싣는다({@link OpenWarningsDetail}). */
+    @ExceptionHandler(RosterWarningsUnconfirmedException.class)
+    ResponseEntity<ErrorResponse> handleRosterWarningsUnconfirmed(
+            RosterWarningsUnconfirmedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.CONFLICT,
+                e,
+                "규칙을 어긴 칸이 " + e.openWarnings() + "개 있어요. 다시 확인해 주세요.",
+                request,
+                "ROSTER_WARNINGS_UNCONFIRMED");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new OpenWarningsDetail(e.openWarnings()))));
+    }
+
+    /** @param openWarnings 지금 다듬기의 허용되지 않은 경고 수 — 이 수로 다시 확인받아 게시한다 */
+    public record OpenWarningsDetail(int openWarnings) {}
 
     // ---- 모임 ----
 

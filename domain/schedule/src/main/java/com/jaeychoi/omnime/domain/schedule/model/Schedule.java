@@ -4,6 +4,7 @@ import java.time.DateTimeException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidAnniversarySinceYearException;
@@ -26,6 +27,10 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  *
  * <p>{@code recurrence}는 규칙만 담는다. 개별 회차로 펼치는 일은 클라이언트가 하고, 서버는 계열을
  * 한 행으로 유지한다. {@code recurrenceEndAt}이 {@code null}이면 끝나지 않는 계열이다.
+ *
+ * <p>{@code rosterId}가 있으면 근무표가 만든 근무다({@code schedules.roster_id}, 근무표 서버 설계 4절 A). <b>근무는 근무표에서만
+ * 바뀐다</b> — 사람(앱)·AI가 지나는 모든 쓰기는 {@link #requireUserWritable}·{@link #applying}에서 막히고 자기 알림·외부 캘린더 짝만
+ * 받는다. 근무표는 {@link #asShiftMovedTo}로만 고친다.
  */
 public record Schedule(
         UUID id,
@@ -50,7 +55,60 @@ public record Schedule(
         OffsetDateTime recurrenceEndAt,
         List<Integer> recurrenceWeekdays,
         Integer anniversarySinceYear,
-        List<Integer> milestoneDays) {
+        List<Integer> milestoneDays,
+        UUID rosterId) {
+
+    /** 근무가 아닌 일정 — 근무표 칸이 생기기 전의 모든 길이 이 모양으로 만든다. */
+    public Schedule(
+            UUID id,
+            UUID userId,
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            ZoneId timezone,
+            String location,
+            String color,
+            UUID categoryId,
+            ScheduleSource source,
+            boolean readOnly,
+            UUID interpretationId,
+            ScheduleOrigin origin,
+            ExternalCalendarLink externalCalendar,
+            ScheduleStatus status,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays) {
+        this(
+                id,
+                userId,
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                status,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                null);
+    }
 
     /**
      * 요일을 고르지 않은 매주 반복은 <b>시작일의 요일</b>로 읽는다. 지금까지의 동작이 그것이고,
@@ -242,7 +300,8 @@ public record Schedule(
                 recurrenceEndAt,
                 recurrenceWeekdays,
                 anniversarySinceYear,
-                milestoneDays);
+                milestoneDays,
+                rosterId);
     }
 
     private static Schedule create(
@@ -316,7 +375,8 @@ public record Schedule(
         validateTimeRange(newAllDay, newStartAt, newEndAt);
         validateRecurrenceEndAt(newRecurrence, newStartAt, newRecurrenceEndAt);
 
-        return new Schedule(
+        // 근무면 내용은 그대로여야 한다 — 앱은 고치지 않은 칸도 다시 보내므로 바뀐 결과로 견준다. 자기 알림·외부 캘린더 짝만 받는다.
+        Schedule after = new Schedule(
                 id,
                 userId,
                 newTitle,
@@ -339,7 +399,113 @@ public record Schedule(
                 newRecurrenceEndAt,
                 update.recurrenceWeekdays() != null ? update.recurrenceWeekdays() : recurrenceWeekdays,
                 update.anniversarySinceYear() != null ? update.anniversarySinceYear() : anniversarySinceYear,
-                update.milestoneDays() != null ? update.milestoneDays() : milestoneDays);
+                update.milestoneDays() != null ? update.milestoneDays() : milestoneDays,
+                rosterId);
+        if (isShift() && !after.sameContentAs(this)) {
+            throw new ReadOnlyScheduleException(id);
+        }
+        return after;
+    }
+
+    /** 근무표가 만든 근무인가. */
+    public boolean isShift() {
+        return rosterId != null;
+    }
+
+    /**
+     * 사람·AI의 쓰기(내용 고치기·지우기·체크·하위 작업)가 지나는 문. 근무면 막는다 — 근무는 근무표에서만 바뀐다. 자기 알림·외부 캘린더 짝은
+     * {@link #applying}이 따로 받는다.
+     *
+     * @throws ReadOnlyScheduleException 근무다
+     */
+    public Schedule requireUserWritable() {
+        if (isShift()) {
+            throw new ReadOnlyScheduleException(id);
+        }
+        return this;
+    }
+
+    /** 이 일정을 그 근무표의 근무로 — 근무를 만들 때 한 번. */
+    public Schedule asShiftOf(UUID roster) {
+        return new Schedule(
+                id,
+                userId,
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                status,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                roster);
+    }
+
+    /** 근무표가 근무의 이름·시각을 고친다 — 근무표만 부르는 길이라 {@link #applying}의 막기를 지나지 않는다. */
+    public Schedule asShiftMovedTo(String newTitle, OffsetDateTime newStartAt, OffsetDateTime newEndAt, ZoneId zone) {
+        if (!isShift()) {
+            throw new IllegalStateException("only a shift is moved by its roster");
+        }
+        validateTimeRange(false, newStartAt, newEndAt);
+        return new Schedule(
+                id,
+                userId,
+                newTitle,
+                description,
+                newStartAt,
+                newEndAt,
+                false,
+                zone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                status,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                rosterId);
+    }
+
+    /** 사람이 보는 내용이 같은가 — 자기 알림과 외부 캘린더 짝은 내용이 아니다. */
+    private boolean sameContentAs(Schedule other) {
+        return Objects.equals(title, other.title)
+                && Objects.equals(description, other.description)
+                && Objects.equals(
+                        startAt == null ? null : startAt.toInstant(),
+                        other.startAt == null ? null : other.startAt.toInstant())
+                && Objects.equals(
+                        endAt == null ? null : endAt.toInstant(), other.endAt == null ? null : other.endAt.toInstant())
+                && allDay == other.allDay
+                && Objects.equals(timezone, other.timezone)
+                && Objects.equals(location, other.location)
+                && Objects.equals(color, other.color)
+                && Objects.equals(categoryId, other.categoryId)
+                && recurrence == other.recurrence
+                && Objects.equals(recurrenceEndAt, other.recurrenceEndAt)
+                && Objects.equals(recurrenceWeekdays, other.recurrenceWeekdays)
+                && Objects.equals(anniversarySinceYear, other.anniversarySinceYear)
+                && Objects.equals(milestoneDays, other.milestoneDays);
     }
 
     /**
@@ -392,7 +558,8 @@ public record Schedule(
                 null,
                 List.of(),
                 null,
-                List.of());
+                List.of(),
+                rosterId);
     }
 
     /**

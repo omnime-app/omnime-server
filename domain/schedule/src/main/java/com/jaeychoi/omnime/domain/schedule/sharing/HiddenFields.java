@@ -101,7 +101,8 @@ public record HiddenFields(Set<HiddenField> fields) {
                 schedule.recurrenceEndAt(),
                 schedule.recurrenceWeekdays(),
                 schedule.anniversarySinceYear(),
-                schedule.milestoneDays());
+                schedule.milestoneDays(),
+                schedule.rosterId());
     }
 
     /**

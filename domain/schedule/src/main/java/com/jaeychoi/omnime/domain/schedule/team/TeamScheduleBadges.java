@@ -11,17 +11,26 @@ import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 
-import lombok.RequiredArgsConstructor;
-
 /**
  * 일정 응답의 모임 표시({@link TeamBadge}). 목록 하나에 조회가 많아야 셋이다 — 모임 칸(일정 id로 한 번), 모임 이름·색(모임마다),
- * 내 응답 줄(일정 id로 한 번). 모임 일정이 없는 목록은 첫 조회 하나로 끝난다.
+ * 내 응답 줄(일정 id로 한 번), 근무가 있으면 근무 표시(일정 id로 한 번). 모임 일정이 없는 목록은 첫 조회 하나로 끝난다.
  */
-@RequiredArgsConstructor
 public class TeamScheduleBadges {
 
     private final TeamScheduleRecords records;
     private final TeamDirectory teams;
+    private final ScheduleShifts shifts;
+
+    public TeamScheduleBadges(TeamScheduleRecords records, TeamDirectory teams, ScheduleShifts shifts) {
+        this.records = records;
+        this.teams = teams;
+        this.shifts = shifts;
+    }
+
+    /** 근무를 모르는 조립(시험). */
+    public TeamScheduleBadges(TeamScheduleRecords records, TeamDirectory teams) {
+        this(records, teams, ScheduleShifts.NONE);
+    }
 
     /** 모임 일정이 없는 자리(시험, 모임을 모르는 조립). */
     public static TeamScheduleBadges none() {
@@ -43,6 +52,7 @@ public class TeamScheduleBadges {
         }
         Map<UUID, TeamCard> cards = cardsOf(found.values());
         Map<UUID, List<TeamScheduleRequest>> mine = records.requestsOf(found.keySet(), userId);
+        Map<UUID, ShiftBadge> shiftBadges = shiftsOf(found.values());
         Map<UUID, TeamBadge> badges = new HashMap<>();
         for (Schedule schedule : listed) {
             ScheduleTeam team = found.get(schedule.id());
@@ -55,7 +65,8 @@ public class TeamScheduleBadges {
                                 cards.get(team.teamId()),
                                 place,
                                 mine.getOrDefault(schedule.id(), List.of()),
-                                null));
+                                null,
+                                shiftBadges.get(schedule.id())));
             }
         }
         return badges;
@@ -79,7 +90,8 @@ public class TeamScheduleBadges {
                     cardsOf(List.of(team)).get(team.teamId()),
                     place.get(),
                     records.requestsOf(scheduleId, userId),
-                    pending);
+                    pending,
+                    shiftsOf(List.of(team)).get(scheduleId));
         });
     }
 
@@ -88,8 +100,22 @@ public class TeamScheduleBadges {
         return teams.cardsOf(teamIds);
     }
 
+    /** 근무인 일정만 묻는다 — 근무가 없는 목록은 조회가 늘지 않는다. */
+    private Map<UUID, ShiftBadge> shiftsOf(Collection<ScheduleTeam> found) {
+        Set<UUID> shiftIds = found.stream()
+                .filter(ScheduleTeam::isShift)
+                .map(ScheduleTeam::scheduleId)
+                .collect(Collectors.toSet());
+        return shiftIds.isEmpty() ? Map.of() : shifts.of(shiftIds);
+    }
+
     private static TeamBadge badge(
-            ScheduleTeam team, TeamCard card, MyPlace place, List<TeamScheduleRequest> mine, Integer pending) {
+            ScheduleTeam team,
+            TeamCard card,
+            MyPlace place,
+            List<TeamScheduleRequest> mine,
+            Integer pending,
+            ShiftBadge shift) {
         return new TeamBadge(
                 team.teamId(),
                 card == null ? null : card.name(),
@@ -99,6 +125,7 @@ public class TeamScheduleBadges {
                 team.categoryType(),
                 pending,
                 team.handedOver(),
-                team.participantsCanEdit());
+                team.participantsCanEdit(),
+                shift);
     }
 }

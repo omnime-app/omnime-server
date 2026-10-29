@@ -45,6 +45,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.jaeychoi.omnime.app.api.config.CreateItinerary;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
@@ -92,6 +93,7 @@ import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepProgress;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.team.Reconfirm;
+import com.jaeychoi.omnime.domain.schedule.team.ShiftBadge;
 import com.jaeychoi.omnime.domain.schedule.team.TeamBadge;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
@@ -1693,6 +1695,9 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 앱의 "만든 사람이 모임을 나가서 ‘…’ 님이 관리해요"
      * @param participantsCanEdit 참여자도 수정할 수 있다(앱의 "참여자도 수정할 수 있어요"). 거짓이면 참여자의 {@code role}은
      *     {@code CHECKER}다 — 체크·자기 알림만. 주인에게는 토글의 지금 값이다
+     * @param shift 근무표가 만든 근무면 그 근무(월 보기 약칭·상세의 "오픈 · 바리스타"). 근무가 아니면 빠진다. 근무의
+     *     {@code categoryType}은 그대로 {@code PLAIN}이라 이 칸을 모르는 앱에는 평범한 모임 일정으로 보인다. 근무는 근무표에서만 바뀐다 —
+     *     앱의 고치기·지우기는 403 {@code SCHEDULE_READ_ONLY}이고 자기 알림만 바꾼다
      */
     public record ScheduleTeamResponse(
             UUID id,
@@ -1703,7 +1708,8 @@ public class ScheduleController implements ScheduleApiSpec {
             ReconfirmResponse reconfirm,
             Integer pendingApplicationCount,
             boolean handedOver,
-            boolean participantsCanEdit) {
+            boolean participantsCanEdit,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ScheduleShiftResponse shift) {
 
         static ScheduleTeamResponse of(TeamBadge badge) {
             return badge == null
@@ -1717,7 +1723,27 @@ public class ScheduleController implements ScheduleApiSpec {
                             ReconfirmResponse.of(badge.reconfirm()),
                             badge.pendingApplications(),
                             badge.handedOver(),
-                            badge.participantsCanEdit());
+                            badge.participantsCanEdit(),
+                            ScheduleShiftResponse.of(badge.shift()));
+        }
+    }
+
+    /**
+     * 근무 표시.
+     *
+     * @param code 근무 약칭("D") — 월 보기의 날짜 아래
+     * @param name 근무 이름("오픈")
+     * @param positionName 포지션 이름("바리스타"). 포지션 없는 근무 규칙이면 빠진다
+     * @param color 근무 규칙에 적힌 색 이름. 없으면 빠진다
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ScheduleShiftResponse(UUID rosterId, String code, String name, String positionName, String color) {
+
+        static ScheduleShiftResponse of(ShiftBadge shift) {
+            return shift == null
+                    ? null
+                    : new ScheduleShiftResponse(
+                            shift.rosterId(), shift.code(), shift.name(), shift.positionName(), shift.color());
         }
     }
 

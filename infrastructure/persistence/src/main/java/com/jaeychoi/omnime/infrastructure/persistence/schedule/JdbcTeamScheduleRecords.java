@@ -41,7 +41,8 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
 
     private static final String TEAM_COLUMNS =
             "SELECT id, user_id, team_id, team_audience, team_apply_open, team_hidden_at, team_category_type,"
-                    + " team_handed_over_at, team_participants_can_edit FROM schedules s WHERE s.deleted_at IS NULL";
+                    + " team_handed_over_at, team_participants_can_edit, roster_id FROM schedules s"
+                    + " WHERE s.deleted_at IS NULL";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -79,7 +80,8 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 """
                 UPDATE schedules
                    SET team_id = :teamId, team_audience = :audience, team_apply_open = :applyOpen,
-                       team_category_type = :categoryType, team_participants_can_edit = :participantsCanEdit
+                       team_category_type = :categoryType, team_participants_can_edit = :participantsCanEdit,
+                       roster_id = :rosterId
                  WHERE id = :id AND deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("id", team.scheduleId())
@@ -87,7 +89,16 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                         .addValue("audience", team.audience().name())
                         .addValue("applyOpen", team.applyOpen())
                         .addValue("categoryType", team.categoryType().name())
-                        .addValue("participantsCanEdit", team.participantsCanEdit()));
+                        .addValue("participantsCanEdit", team.participantsCanEdit())
+                        .addValue("rosterId", team.rosterId()));
+    }
+
+    @Override
+    public List<UUID> ofRoster(UUID rosterId) {
+        return jdbc.queryForList(
+                "SELECT s.id FROM schedules s WHERE s.roster_id = :rosterId AND s.deleted_at IS NULL ORDER BY s.id",
+                new MapSqlParameterSource("rosterId", rosterId),
+                UUID.class);
     }
 
     @Override
@@ -150,7 +161,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
         return jdbc.query(
                 TEAM_COLUMNS
                         + """
-                         AND s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL
+                         AND s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL AND s.roster_id IS NULL
                            AND (s.user_id = :userId
                                 OR EXISTS (SELECT 1 FROM schedule_members m
                                             WHERE m.schedule_id = s.id AND m.user_id = :userId))
@@ -515,7 +526,8 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 hiddenAt == null ? null : hiddenAt.toInstant(),
                 TeamCategoryType.valueOf(rs.getString("team_category_type")),
                 handedOverAt == null ? null : handedOverAt.toInstant(),
-                rs.getBoolean("team_participants_can_edit"));
+                rs.getBoolean("team_participants_can_edit"),
+                rs.getObject("roster_id", UUID.class));
     }
 
     private static TeamScheduleRequest request(ResultSet rs) throws SQLException {

@@ -184,6 +184,72 @@ class ProposalScheduleMutatorTeamTest {
                 .isEmpty();
     }
 
+    /**
+     * 근무표가 만든 근무는 AI가 id를 들고 와도 고치거나 지우거나 하위 작업을 붙이지 못한다 — 후보 목록에서 빠지는 것에 기대지 않고, 쓰기의 문
+     * ({@code Schedule#applying}·{@code requireUserWritable})이 막는다. 권한 판단을 거치지 않는 유스케이스를 바로 불러도 같다.
+     */
+    @Test
+    void refusesEveryAiWriteToARosterShiftEvenWithItsId() {
+        UUID roster = UUID.randomUUID();
+        Schedule shift = schedules.save(Schedule.create(OWNER, meeting()).asShiftOf(roster));
+        records.attach(new ScheduleTeam(
+                shift.id(),
+                OWNER,
+                team,
+                TeamAudience.SELECTED,
+                false,
+                null,
+                com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType.PLAIN,
+                null,
+                false,
+                roster));
+
+        assertRefused(() -> mutator.update(renaming(OWNER, "AI가 바꾼 근무"), shift.id()));
+        assertRefused(() -> mutator.addSteps(adding(OWNER, List.of("자료 준비")), shift.id()));
+        assertRefused(() -> mutator.cancel(cancelling(OWNER), shift.id()));
+        assertRefused(() -> updateSchedule.update(
+                OWNER,
+                shift.id(),
+                new com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate(
+                        "바로 고침", null, null, null, null, null, null, null, null, false, null, null, null, false)));
+        assertRefused(() -> new DeleteSchedule(schedules)
+                .delete(OWNER, shift.id(), com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia.PROPOSAL));
+        assertRefused(() -> replace.replace(OWNER, shift.id(), List.of("바로 붙임")));
+
+        Schedule kept = schedules.findByIdAndUserId(shift.id(), OWNER).orElseThrow();
+        assertThat(kept.title()).isEqualTo("고객사 미팅");
+        assertThat(new ListScheduleSteps(steps, checks).forSchedule(shift.id())).isEmpty();
+        // 자기 알림만은 받는다 — 내용이 같고 알림만 다른 수정.
+        assertThat(updateSchedule
+                        .update(
+                                OWNER,
+                                shift.id(),
+                                new com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate(
+                                        kept.title(),
+                                        null,
+                                        kept.startAt(),
+                                        kept.endAt(),
+                                        false,
+                                        "Asia/Seoul",
+                                        null,
+                                        null,
+                                        null,
+                                        false,
+                                        List.of(30),
+                                        null,
+                                        null,
+                                        false))
+                        .reminderMinutesBeforeList())
+                .containsExactly(30);
+    }
+
+    private static void assertRefused(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOfAny(
+                        com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException.class,
+                        SchedulePermissionDeniedException.class);
+    }
+
     /** 삭제 대기 모임의 일정은 AI에게도 없는 일정이다. */
     @Test
     void treatsAHiddenTeamScheduleAsGone() {

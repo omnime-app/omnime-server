@@ -27,7 +27,8 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 일정 목록. id만 고른다 — 제목은 잠가 둔 글이라 일정 저장소가 푼다. 예정·지난 판정은 일정 검색과 같다(반복 계열은 반복 끝).
+ * 모임 일정 목록. <b>근무표가 만든 근무({@code roster_id})는 뺀다</b> — 사람마다 하나씩이라 목록을 덮고, 근무는 근무표 카드로 보인다.
+ * 서버가 빼므로 옛 앱에도 그대로다. id만 고른다 — 제목은 잠가 둔 글이라 일정 저장소가 푼다. 예정·지난 판정은 일정 검색과 같다(반복 계열은 반복 끝).
  * 모임 일정 목록은 {@code (team_id, start_at)} 색인을 탄다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -101,7 +102,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
         }
         return jdbc.queryForList(
                 "SELECT s.id FROM schedules s WHERE s.team_id = :teamId AND s.team_hidden_at IS NULL"
-                        + " AND s.deleted_at IS NULL"
+                        + " AND s.deleted_at IS NULL AND s.roster_id IS NULL"
                         + VISIBLE
                         + (upcoming ? UPCOMING : PAST)
                         + cursor
@@ -118,7 +119,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                 SELECT s.id FROM team_schedule_dismissals d
                   JOIN schedules s ON s.id = d.schedule_id
                  WHERE d.user_id = :viewer AND s.team_id = :teamId AND s.team_hidden_at IS NULL
-                   AND s.deleted_at IS NULL
+                   AND s.deleted_at IS NULL AND s.roster_id IS NULL
                 """
                         + BLOCK_HIDDEN
                         + UPCOMING,
@@ -138,7 +139,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                 """
                 SELECT s.team_id, COUNT(*) AS upcoming FROM schedules s
                  WHERE s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL AND s.deleted_at IS NULL
-                   AND s.team_audience = 'ALL' AND s.status <> 'CANCELLED'
+                   AND s.team_audience = 'ALL' AND s.status <> 'CANCELLED' AND s.roster_id IS NULL
                 """
                         + UPCOMING
                         + " GROUP BY s.team_id",

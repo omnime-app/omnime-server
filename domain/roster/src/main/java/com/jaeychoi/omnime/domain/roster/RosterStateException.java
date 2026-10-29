@@ -13,7 +13,11 @@ public class RosterStateException extends DomainException {
         /** 만드는 중·다듬기에서만 멤버·특정 날 인원을 바꾼다. */
         NOT_CHANGEABLE,
         /** 신청 받기 흐름은 아직 없다. */
-        REQUESTS_NOT_AVAILABLE
+        REQUESTS_NOT_AVAILABLE,
+        /** 다듬기(EDITING)나 게시 뒤 편집에서만 게시한다. */
+        NOT_PUBLISHABLE,
+        /** 아직 게시하지 않았다 — 게시된 표·오늘 근무·내 근무는 없다. */
+        NOT_PUBLISHED
     }
 
     private final Reason reason;

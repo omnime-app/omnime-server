@@ -51,7 +51,7 @@ public final class InMemoryTeamScheduleQueries implements TeamScheduleQueries {
                         (Schedule schedule) -> schedule.startAt().toInstant())
                 .thenComparing(Schedule::id);
         return records.allTeams().stream()
-                .filter(team -> team.teamId().equals(teamId) && !team.isHidden())
+                .filter(team -> team.teamId().equals(teamId) && !team.isHidden() && !team.isShift())
                 .filter(team -> visible(team, viewer, teamOwner))
                 .flatMap(team -> schedules.findById(team.scheduleId()).stream())
                 .filter(schedule -> upcoming == notOver(schedule, anchor))
@@ -65,7 +65,7 @@ public final class InMemoryTeamScheduleQueries implements TeamScheduleQueries {
     @Override
     public List<UUID> dismissedUpcomingIn(UUID teamId, UUID viewer, OffsetDateTime anchor) {
         return records.allTeams().stream()
-                .filter(team -> team.teamId().equals(teamId) && !team.isHidden())
+                .filter(team -> team.teamId().equals(teamId) && !team.isHidden() && !team.isShift())
                 .filter(team ->
                         !records.dismissedOf(List.of(team.scheduleId()), viewer).isEmpty())
                 .flatMap(team -> schedules.findById(team.scheduleId()).stream())

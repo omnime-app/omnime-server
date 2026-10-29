@@ -22,6 +22,7 @@ public class DeleteSchedule {
      */
     public Schedule delete(UUID userId, UUID id, ScheduleDeletedVia via) {
         Schedule current = schedules.findByIdAndUserId(id, userId).orElseThrow(() -> new ScheduleNotFoundException(id));
+        current.requireUserWritable();
         if (current.isReadOnly()) {
             throw new ReadOnlyScheduleException(id);
         }

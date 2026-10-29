@@ -12,6 +12,7 @@ import java.util.UUID;
  * @param pendingApplications 기다리는 참여 신청 수. 일정 주인의 상세에만 있다
  * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 앱의 "만든 사람이 모임을 나가서 ‘…’ 님이 관리해요"
  * @param participantsCanEdit 참여자도 내용을 고칠 수 있나({@link ScheduleTeam#participantsCanEdit})
+ * @param shift 근무표가 만든 근무면 그 근무 표시. 근무가 아니면 비어 있다
  */
 public record TeamBadge(
         UUID teamId,
@@ -22,4 +23,5 @@ public record TeamBadge(
         TeamCategoryType categoryType,
         Integer pendingApplications,
         boolean handedOver,
-        boolean participantsCanEdit) {}
+        boolean participantsCanEdit,
+        ShiftBadge shift) {}

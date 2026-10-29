@@ -39,7 +39,8 @@ final class ScheduleDeletionSql {
      * 되살릴 수 있게 지운 것. {@link ScheduleDeletedVia#restorable}과 같고, 그 뒤 모임이 완전히 지워진 행({@code deleted_team_id})은 뺀다 —
      * {@code team_id}가 비어 개인 일정으로 되살아난다.
      */
-    static final String RESTORABLE = "(deleted_via IN ('APP', 'PROPOSAL') AND deleted_team_id IS NULL)";
+    static final String RESTORABLE =
+            "(deleted_via IN ('APP', 'PROPOSAL') AND deleted_team_id IS NULL AND roster_id IS NULL)";
 
     /**
      * 돌아갈 모임이 있다 — 개인 일정이거나, 그 모임이 진행 중(끝남·삭제 대기·운영자 숨김이 아님)이고 주인이 아직 멤버다. 아니면
