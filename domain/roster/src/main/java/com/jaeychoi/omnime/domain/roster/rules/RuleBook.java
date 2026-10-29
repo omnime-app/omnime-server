@@ -146,6 +146,15 @@ public record RuleBook(
                 .orElseThrow(() -> new InvalidRuleBookException(Reason.UNKNOWN_SHIFT, "unknown shift " + shiftId));
     }
 
+    /** 그 포지션. 비어 있는 id(포지션 없는 칸)나 없는 포지션이면 비어 있다. */
+    public Optional<Position> position(String positionId) {
+        return positionId == null
+                ? Optional.empty()
+                : positions.stream()
+                        .filter(position -> position.id().equals(positionId))
+                        .findFirst();
+    }
+
     public boolean hasPositions() {
         return !positions.isEmpty();
     }

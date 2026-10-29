@@ -27,6 +27,9 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
  * <p><b>차단 관계인 사람이 만든 모임 일정은 참석자가 아니면 보이지 않는다</b>(기획 2026-10-08 S1′·S2′·N3) — 요청받음·신청 가능 같은 자리로도
  * 열리지 않고 지운 일정처럼 404다. 차단할 때 그대로 두기로 한 일정은 참석자로 남아 있으니 그대로 보인다(S3처럼 이름만 빠진다).
  *
+ * <p><b>근무표가 만든 근무도 보기만이다</b>({@link ScheduleTeam#isShift}) — 근무는 근무표에서만 바뀐다. 끝난 모임과 같은 자리라 내용
+ * 고치기·지우기·공유는 403 {@code SCHEDULE_READ_ONLY}이고 자기 알림만 바꾼다.
+ *
  * <p><b>사용자 경로(앱의 요청)만 여기를 지난다.</b> AI가 일정을 바꾸는 길은 소유자의 것만 고르므로(2026-09-25 결정)
  * 기존 유스케이스를 제 사용자 id로 그대로 부른다.
  */
@@ -97,6 +100,10 @@ public class ResolveScheduleAccess {
                 .map(stored -> owner ? stored : team.participantRole(stored))
                 .orElse(ScheduleRole.VIEWER);
         return Optional.of(new ScheduleAccess(
-                team.scheduleId(), team.ownerId(), role, status.get() == TeamLifecycle.ARCHIVED, place));
+                team.scheduleId(),
+                team.ownerId(),
+                role,
+                status.get() == TeamLifecycle.ARCHIVED || team.isShift(),
+                place));
     }
 }

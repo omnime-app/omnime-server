@@ -139,6 +139,15 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
                 .toList();
     }
 
+    /** 이 대역은 지운 일정을 모른다 — 근무표에 이어진 모임 칸 전부다. */
+    @Override
+    public List<UUID> ofRoster(UUID rosterId) {
+        return teams.values().stream()
+                .filter(team -> rosterId.equals(team.rosterId()))
+                .map(ScheduleTeam::scheduleId)
+                .toList();
+    }
+
     /** 이 대역은 지운 일정을 모른다(일정 저장소의 대역이 지움을 든다). */
     @Override
     public List<UUID> deletedInvolving(UUID teamId, UUID userId) {
@@ -148,7 +157,7 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
     @Override
     public List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds) {
         return teams.values().stream()
-                .filter(team -> teamIds.contains(team.teamId()) && !team.isHidden())
+                .filter(team -> teamIds.contains(team.teamId()) && !team.isHidden() && !team.isShift())
                 .filter(team -> team.ownerId().equals(userId) || memberships.test(team.scheduleId(), userId))
                 .toList();
     }

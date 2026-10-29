@@ -1,0 +1,76 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.notification.NotificationKey;
+import com.jaeychoi.omnime.domain.notification.PushNotification;
+import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
+import com.jaeychoi.omnime.domain.roster.publish.RosterNotice;
+import com.jaeychoi.omnime.domain.roster.publish.ShiftDayChange;
+
+/** 근무표 알림 문구(화면 5·6절)와 중복 막기 열쇠. */
+class RosterPushesTest {
+
+    private static final UUID ROSTER = UUID.fromString("00000000-0000-0000-0000-0000000000aa");
+    private static final UUID TEAM = UUID.randomUUID();
+    private static final UUID MINJI = UUID.fromString("00000000-0000-0000-0000-0000000000bb");
+
+    @Test
+    void thePublishedNoticeSaysHowManyDaysIWork() {
+        PushNotification notice = noticeOf(new RosterNotice(MINJI, RosterNotice.Kind.PUBLISHED, 20, List.of()));
+
+        assertThat(notice.title()).isEqualTo("카페팀");
+        assertThat(notice.body()).isEqualTo("카페팀 12월 근무표가 올라왔어요. 내 근무는 20일이에요.");
+        assertThat(notice.data())
+                .containsEntry("type", "roster_published")
+                .containsEntry("rosterId", ROSTER.toString())
+                .containsEntry("teamId", TEAM.toString());
+    }
+
+    @Test
+    void noShiftsMeansOnlyTheFirstSentence() {
+        assertThat(noticeOf(new RosterNotice(MINJI, RosterNotice.Kind.PUBLISHED, 0, List.of()))
+                        .body())
+                .isEqualTo("카페팀 12월 근무표가 올라왔어요.");
+    }
+
+    @Test
+    void oneChangedDayIsSpelledOutAndSeveralAreCounted() {
+        ShiftDayChange saturday = new ShiftDayChange(LocalDate.of(2026, 12, 12), List.of("오픈"), List.of("마감"));
+        ShiftDayChange dayOff = new ShiftDayChange(LocalDate.of(2026, 12, 13), List.of(), List.of("오픈"));
+
+        assertThat(noticeOf(new RosterNotice(MINJI, RosterNotice.Kind.CHANGED, 0, List.of(saturday)))
+                        .body())
+                .isEqualTo("카페팀 근무가 바뀌었어요. 12월 12일(토) 오픈 → 마감.");
+        assertThat(noticeOf(new RosterNotice(MINJI, RosterNotice.Kind.CHANGED, 0, List.of(dayOff)))
+                        .body())
+                .isEqualTo("카페팀 근무가 바뀌었어요. 12월 13일(일) 쉬는 날 → 오픈.");
+        assertThat(noticeOf(new RosterNotice(MINJI, RosterNotice.Kind.CHANGED, 0, List.of(saturday, dayOff, saturday)))
+                        .body())
+                .isEqualTo("카페팀 근무 3개가 바뀌었어요.");
+    }
+
+    @Test
+    void theRemovedNoticeSaysTheShiftsGoAway() {
+        assertThat(noticeOf(new RosterNotice(MINJI, RosterNotice.Kind.REMOVED, 0, List.of()))
+                        .body())
+                .isEqualTo("카페팀 12월 근무표에서 빠졌어요. 남은 근무가 캘린더에서 사라져요.");
+    }
+
+    @Test
+    void oneKeyPerRosterRevisionAndPerson() {
+        assertThat(NotificationKey.roster(ROSTER, 3, MINJI).value())
+                .isEqualTo("team:roster:" + ROSTER + ":rev:3:" + MINJI);
+    }
+
+    private static PushNotification noticeOf(RosterNotice notice) {
+        return RosterPushes.noticeOf(
+                new RosterAnnouncement(ROSTER, TEAM, "12월 근무표", 2, UUID.randomUUID(), List.of(notice)), "카페팀", notice);
+    }
+}

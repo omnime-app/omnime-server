@@ -2,8 +2,11 @@ package com.jaeychoi.omnime.domain.roster;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** 잠근 근무표 하나. {@link Rosters#locked} 안에서만 쓴다. 쓰기마다 근무표의 {@code updated_at}을 {@code now}로 올린다. */
@@ -28,6 +31,21 @@ public interface LockedRoster {
     int setWaived(int revision, Collection<CellKey> cells, boolean waived, Instant now);
 
     void updateStatus(RosterStatus status, Instant now);
+
+    /** 그 revision의 칸과 이어진 근무 일정. 게시된 revision을 읽어 다음 게시와 견준다. */
+    List<LinkedCell> linkedCells(int revision);
+
+    /**
+     * {@code revision}을 게시한다 — 그 revision의 칸에 근무 일정을 잇고({@code scheduleIds}에 없는 칸은 비운다), 게시 revision·상태
+     * (PUBLISHED)·시간대(처음 한 번만)를 적고, 다음 다듬기 revision({@code revision + 1})을 이 revision의 칸으로 채운다. 앞 revision의 칸은
+     * 지우지 않는다 — 게시된 revision은 남긴다.
+     */
+    void publish(int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, Instant now);
+
+    /**
+     * 아직 게시에 든 적 없는 근무할 멤버에게 처음 든 revision을 적는다. @return 이번에 처음 든 멤버 — "근무표가 올라왔어요"를 받을 사람
+     */
+    Set<UUID> markMembersPublished(int revision);
 
     /** 지움 표시. 그 뒤로 근무표는 어디에서도 보이지 않는다. */
     void softDelete(Instant now);

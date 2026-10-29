@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -17,7 +18,17 @@ import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterFixtures;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.publish.InMemoryRosterCalendar;
+import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
+import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
+import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.rules.Demand;
+import com.jaeychoi.omnime.domain.roster.rules.HolidayMode;
+import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
+import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
+import com.jaeychoi.omnime.domain.roster.view.ViewPublishedRoster;
 
 /** 근무표 유스케이스를 한 자리에 엮는다 — 모임 하나(모임장 + 멤버 24명), 카페 근무 규칙 하나. */
 final class RosterWorld {
@@ -36,13 +47,22 @@ final class RosterWorld {
     final RosterGate gate = new RosterGate(rosters, teams);
     final CheckRoster check = new CheckRoster(rosters, gate, (from, to) -> Set.of());
     final CreateRoster create = new CreateRoster(rosters, templates, teams, limits, clock);
-    final EditRosterMembers members = new EditRosterMembers(rosters, gate, limits, clock);
+    final InMemoryRosterCalendar calendar = new InMemoryRosterCalendar();
+    final List<RosterAnnouncement> announced = new ArrayList<>();
+    final RosterEvents events = announced::add;
+    final EditRosterMembers members = new EditRosterMembers(rosters, gate, limits, calendar, events, clock);
     final SetRosterDayDemand dayDemand = new SetRosterDayDemand(rosters, gate, limits, clock);
-    final StartRosterEditing start = new StartRosterEditing(rosters, gate, clock);
+    final StartRosterEditing start = new StartRosterEditing(rosters, gate, check, clock);
     final AssignRosterShifts assign = new AssignRosterShifts(rosters, gate, check, limits, clock);
-    final DeleteRoster delete = new DeleteRoster(rosters, gate, clock);
+    final DeleteRoster delete = new DeleteRoster(rosters, gate, calendar, clock);
+    final PublishRoster publish = new PublishRoster(rosters, gate, check, calendar, events, clock);
+    final ViewPublishedRoster published = new ViewPublishedRoster(gate, clock);
+    final ListRosterCards cards = new ListRosterCards(rosters, teams, check, clock);
     final ViewRosters view = new ViewRosters(rosters, teams, gate);
     final RosterTemplate template;
+
+    /** 오픈 바리스타 하루 한 명뿐인 근무 규칙(마감은 있지만 필요 인원 0) — 바리스타 둘이면 사전 점검을 지난다. */
+    final RosterTemplate light;
 
     RosterWorld() {
         people = java.util.stream.Stream.generate(UUID::randomUUID).limit(24).toList();
@@ -51,6 +71,21 @@ final class RosterWorld {
         teams.team(teamId, owner, everyone);
         template = RosterTemplate.create(teamId, owner, "카페 기본", RosterFixtures.cafe(), NOW);
         templates.insert(template);
+        light = RosterTemplate.create(
+                teamId,
+                owner,
+                "오픈만",
+                RuleBook.of(
+                        List.of(RosterFixtures.positions().getFirst()),
+                        RosterFixtures.shifts().subList(0, 2),
+                        List.of(
+                                new Demand(RosterFixtures.OPEN, RosterFixtures.BARISTA, 1, 1),
+                                new Demand(RosterFixtures.CLOSE, RosterFixtures.BARISTA, 0, 0)),
+                        HolidayMode.WEEKEND,
+                        null,
+                        List.of()),
+                NOW);
+        templates.insert(light);
     }
 
     NewRoster december(List<MemberInput> members, List<DayDemand> dayDemands) {
@@ -69,10 +104,35 @@ final class RosterWorld {
         return new MemberInput(userId, List.of(RosterFixtures.BARISTA), null);
     }
 
-    /** 바리스타 둘로 만들고 다듬기에 들어간 근무표. */
+    /**
+     * 바리스타 둘로 만들고 다듬기에 들어간 카페 근무표. 카페 규칙은 바리스타 둘로는 사전 점검을 지나지 못해 상태를 바로 심는다 — 칠하기·경고를
+     * 보는 시험이 쓴다. 사전 점검으로 다듬기를 여는 길은 {@link #lightRoster}로 본다.
+     */
     Roster editingRoster() {
         Roster roster = create.create(
                 owner, teamId, december(List.of(barista(people.get(0)), barista(people.get(1))), List.of()));
-        return start.start(owner, roster.id());
+        return seedEditing(roster);
+    }
+
+    /** 만든 근무표를 사전 점검 없이 다듬기로 둔다(시험의 심기). */
+    Roster seedEditing(Roster roster) {
+        return rosters.locked(roster.id(), locked -> {
+                    locked.updateStatus(RosterStatus.EDITING, NOW);
+                    return locked.snapshot().roster();
+                })
+                .orElseThrow();
+    }
+
+    /** 오픈만 근무 규칙에 바리스타 둘 — 사전 점검을 지나 정상 길로 다듬기를 연다. 시간대 Asia/Seoul로 게시한다. */
+    NewRoster lightRoster(List<UUID> baristas) {
+        return new NewRoster(
+                "12월 근무표",
+                DEC_1,
+                LocalDate.of(2026, 12, 31),
+                RosterMode.DIRECT,
+                light.id(),
+                null,
+                baristas.stream().map(this::barista).toList(),
+                List.of());
     }
 }

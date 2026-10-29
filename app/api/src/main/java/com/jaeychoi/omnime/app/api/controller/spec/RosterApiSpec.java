@@ -11,13 +11,19 @@ import com.jaeychoi.omnime.app.api.controller.RosterController.AssignmentsReques
 import com.jaeychoi.omnime.app.api.controller.RosterController.CellCandidatesResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterController.DayDemandBody;
 import com.jaeychoi.omnime.app.api.controller.RosterController.DayDemandRequest;
+import com.jaeychoi.omnime.app.api.controller.RosterController.MyRosterSummaryResponse;
+import com.jaeychoi.omnime.app.api.controller.RosterController.PublishedRosterResponse;
+import com.jaeychoi.omnime.app.api.controller.RosterController.RosterCardsResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterCheckResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterCreateRequest;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterMemberBody;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterMemberRequest;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterPrecheckResponse;
+import com.jaeychoi.omnime.app.api.controller.RosterController.RosterPublishRequest;
+import com.jaeychoi.omnime.app.api.controller.RosterController.RosterPublishResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterSummaryResponse;
+import com.jaeychoi.omnime.app.api.controller.RosterController.TodayShiftsResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterController.WaiverRequest;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,8 +33,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 @Tag(
         name = "Rosters",
-        description = "모임 근무표 — 만들기·근무할 멤버·특정 날 인원·직접 배정·다듬기 경고·칸 후보·사전 점검. 지금은 모임장만 쓰고 본다"
-                + "(게시 전 근무표는 모임장만 본다). 신청 받기·계산·게시는 아직 없다")
+        description = "모임 근무표 — 만들기·근무할 멤버·특정 날 인원·직접 배정·다듬기 경고·칸 후보·사전 점검·게시. 게시 전 근무표는"
+                + " 모임장만 쓰고 본다. 게시된 근무표(전체 표·오늘 근무·내 근무)는 모임장과 그 근무표의 근무할 멤버만 본다 —"
+                + " 근무하지 않는 모임 멤버에게는 없는 근무표다(404 ROSTER_NOT_FOUND). 신청 받기·계산은 아직 없다")
 public interface RosterApiSpec {
 
     String OWNER_ERRORS = " 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.";
@@ -67,18 +74,22 @@ public interface RosterApiSpec {
     @ApiResponse(responseCode = "404", description = "없거나 지운 근무표 (code ROSTER_NOT_FOUND)")
     RosterResponse getRoster(Jwt accessToken, UUID rosterId);
 
-    @Operation(summary = "근무표 지우기", description = "지움 표시만 한다. 게시 전이라 멤버 캘린더에 닿는 것이 없다." + OWNER_ERRORS)
+    @Operation(
+            summary = "근무표 지우기",
+            description = "지움 표시만 한다. 게시된 근무표면 그 근무표가 만든 근무 일정(멤버 캘린더의 근무)도 모두 함께 지움 표시한다." + OWNER_ERRORS)
     @ApiResponse(responseCode = "204", description = "지웠다")
     @ApiResponse(responseCode = "404", description = "없거나 이미 지운 근무표 (code ROSTER_NOT_FOUND)")
     ResponseEntity<Void> deleteRoster(Jwt accessToken, UUID rosterId);
 
     @Operation(
             summary = "다듬기 시작(직접 배정의 \"다음\")",
-            description = "만드는 중(DRAFT) → 다듬기(EDITING). 이미 다듬기면 그대로 돌려준다. 사전 점검의 부족은 막지 않는다(앱이 보여 준다)." + OWNER_ERRORS)
+            description = "만드는 중(DRAFT) → 다듬기(EDITING). 이미 다듬기면 그대로 돌려준다. **사전 점검에서 모자람이 하나라도 있으면"
+                    + " 막는다**(서버가 같은 산수로 다시 센다 — 앱이 버튼을 꺼 두는 것을 믿지 않는다)." + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "근무표 전체")
     @ApiResponse(
             responseCode = "409",
-            description = "신청 받기 근무표 (code ROSTER_REQUESTS_NOT_AVAILABLE) · 이미 지난 상태 (ROSTER_NOT_CHANGEABLE)")
+            description = "신청 받기 근무표 (code ROSTER_REQUESTS_NOT_AVAILABLE) · 이미 지난 상태 (ROSTER_NOT_CHANGEABLE) ·"
+                    + " 사전 점검 모자람 (ROSTER_PRECHECK_FAILED, details[0]는 GET /precheck와 같은 모양)")
     RosterResponse startRoster(Jwt accessToken, UUID rosterId);
 
     @Operation(
@@ -192,4 +203,65 @@ public interface RosterApiSpec {
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     RosterPrecheckResponse rosterPrecheck(Jwt accessToken, UUID rosterId);
+
+    @Operation(
+            summary = "근무표 게시",
+            description =
+                    """
+                    다듬기 revision(publishedRevision + 1)을 게시한다. 게시 뒤 편집도 같은 길이다 — 칸 바꾸기·멤버 넣고 빼기는 게시된
+                    근무표(PUBLISHED)에서도 되고 다음 revision에 쓰이며, 다시 게시하면 두 revision의 차이만 멤버 캘린더에 반영된다.
+                    **허용되지 않은 경고가 있으면 confirmedOpenWarnings에 확인 창이 보여 준 수를 실어야 한다** — 서버가 다시 센 수와
+                    다르면(그사이 다듬기가 바뀌었다) 409이고 details[0].openWarnings가 지금 수다. 경고가 없으면 비워도 된다.
+                    timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않는다(근무 시각을 이 시간대로 읽는다).
+                    칸 하나 = 그 멤버 한 사람만의 모임 일정(성격 PLAIN, 일정 응답의 team.shift에 근무 표시). 근무할 멤버(모임장 제외)에게
+                    한 번씩 알림이 간다 — 처음 든 멤버 "올라왔어요", 근무가 바뀐 멤버 "바뀌었어요", 빠진 멤버 "빠졌어요".
+                    """
+                            + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "게시 결과")
+    @ApiResponse(responseCode = "400", description = "ROSTER_TIMEZONE_REQUIRED · ROSTER_INVALID_TIMEZONE")
+    @ApiResponse(
+            responseCode = "409",
+            description = "다듬기·게시 뒤 편집이 아니다 (ROSTER_NOT_PUBLISHABLE) · 경고 수 확인이 없거나 다르다"
+                    + " (ROSTER_WARNINGS_UNCONFIRMED) · 근무가 모임이 끝나는 때보다 뒤 (TEAM_SCHEDULE_AFTER_END)")
+    RosterPublishResponse publishRoster(Jwt accessToken, UUID rosterId, RosterPublishRequest request);
+
+    @Operation(
+            summary = "게시된 근무표 전체",
+            description = "게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404."
+                    + " 다듬는 중인 다음 revision은 보이지 않는다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "없거나 볼 수 없는 근무표 (ROSTER_NOT_FOUND) · 모임이 보이지 않는다 (TEAM_NOT_FOUND)")
+    @ApiResponse(responseCode = "409", description = "모임장에게 아직 게시 전 (ROSTER_NOT_PUBLISHED)")
+    PublishedRosterResponse getPublishedRoster(Jwt accessToken, UUID rosterId);
+
+    @Operation(
+            summary = "게시된 근무표의 하루 근무",
+            description = "근무 시간대마다 그날 근무하는 사람. date를 비우면 근무하는 곳(근무표 시간대)의 오늘. 보는 사람은 게시된 근무표 전체와 같다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "없거나 볼 수 없는 근무표 (ROSTER_NOT_FOUND)")
+    TodayShiftsResponse getRosterDay(
+            Jwt accessToken, UUID rosterId, @Parameter(description = "볼 날(yyyy-MM-dd). 비면 오늘") LocalDate date);
+
+    @Operation(
+            summary = "내 근무 요약",
+            description =
+                    "게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수. 근무할 멤버만" + "(모임장도 근무하지 않으면 404).")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "없거나 볼 수 없는 근무표, 근무할 멤버가 아니다 (ROSTER_NOT_FOUND)")
+    MyRosterSummaryResponse getMyRosterSummary(Jwt accessToken, UUID rosterId);
+
+    @Operation(
+            summary = "모임 상세의 근무표 카드",
+            description =
+                    """
+                    이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.
+                    모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·requestDeadline,
+                    게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다.
+                    근무할 멤버: 줄이 있는 근무표만 — 게시 전은 id·title·state(PREPARING)만, 신청 받기는 마감만, 게시됨은 myNext
+                    (지금 근무 중이면 ongoing)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.
+                    기간이 끝난 게시된 근무표는 목록에 없고 pastCount로만 센다. "오늘"은 근무표 시간대의 날이다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "모임이 보이지 않는다 (TEAM_NOT_FOUND)")
+    RosterCardsResponse listRosterCards(Jwt accessToken, UUID teamId);
 }

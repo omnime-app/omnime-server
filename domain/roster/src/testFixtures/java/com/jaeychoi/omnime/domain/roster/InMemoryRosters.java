@@ -2,11 +2,14 @@ package com.jaeychoi.omnime.domain.roster;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +25,8 @@ public class InMemoryRosters implements Rosters {
     private final Map<UUID, Map<UUID, RosterMember>> members = new LinkedHashMap<>();
     private final Map<UUID, List<DayDemand>> dayDemands = new LinkedHashMap<>();
     private final Map<UUID, Map<Integer, List<RosterAssignment>>> assignments = new LinkedHashMap<>();
+    private final Map<UUID, Map<Integer, Map<CellKey, UUID>>> links = new LinkedHashMap<>();
+    private final Map<UUID, Map<UUID, Integer>> firstPublished = new LinkedHashMap<>();
 
     @Override
     public synchronized void insert(Roster roster, List<RosterMember> initialMembers, List<DayDemand> demands) {
@@ -54,6 +59,44 @@ public class InMemoryRosters implements Rosters {
     }
 
     @Override
+    public synchronized Optional<RosterSnapshot> publishedSnapshot(UUID rosterId) {
+        return find(rosterId).map(roster -> snapshotOf(roster, roster.publishedRevision()));
+    }
+
+    @Override
+    public synchronized Map<UUID, ScheduledShift> shiftsOfSchedules(Collection<UUID> scheduleIds) {
+        Map<UUID, ScheduledShift> found = new HashMap<>();
+        links.forEach((rosterId, byRevision) -> {
+            Roster roster = rosters.get(rosterId);
+            if (deleted.contains(rosterId)) {
+                return;
+            }
+            byRevision.entrySet().stream()
+                    .filter(entry -> entry.getKey() <= roster.publishedRevision())
+                    .sorted(Map.Entry.comparingByKey())
+                    .forEach(entry -> entry.getValue().forEach((key, scheduleId) -> {
+                        if (!scheduleIds.contains(scheduleId)) {
+                            return;
+                        }
+                        RosterAssignment cell = assignments.get(rosterId).get(entry.getKey()).stream()
+                                .filter(candidate -> candidate.key().equals(key))
+                                .findFirst()
+                                .orElseThrow();
+                        found.put(
+                                scheduleId,
+                                new ScheduledShift(
+                                        scheduleId,
+                                        rosterId,
+                                        roster.rules().shift(cell.shiftId()),
+                                        roster.rules()
+                                                .position(cell.positionId())
+                                                .orElse(null)));
+                    }));
+        });
+        return found;
+    }
+
+    @Override
     public synchronized <T> Optional<T> locked(UUID rosterId, Function<LockedRoster, T> work) {
         if (find(rosterId).isEmpty()) {
             return Optional.empty();
@@ -70,11 +113,15 @@ public class InMemoryRosters implements Rosters {
     }
 
     private RosterSnapshot snapshotOf(Roster roster) {
+        return snapshotOf(roster, roster.draftRevision());
+    }
+
+    private RosterSnapshot snapshotOf(Roster roster, int revision) {
         return new RosterSnapshot(
                 roster,
                 List.copyOf(members.get(roster.id()).values()),
                 List.copyOf(dayDemands.get(roster.id())),
-                List.copyOf(assignments.get(roster.id()).getOrDefault(roster.draftRevision(), List.of())));
+                List.copyOf(assignments.get(roster.id()).getOrDefault(revision, List.of())));
     }
 
     private final class Locked implements LockedRoster {
@@ -98,6 +145,7 @@ public class InMemoryRosters implements Rosters {
         @Override
         public void removeMember(UUID userId, int draftRevision, Instant now) {
             members.get(rosterId).remove(userId);
+            firstPublished.getOrDefault(rosterId, new HashMap<>()).remove(userId);
             cells(draftRevision).removeIf(cell -> cell.userId().equals(userId));
         }
 
@@ -131,6 +179,54 @@ public class InMemoryRosters implements Rosters {
         @Override
         public void updateStatus(RosterStatus status, Instant now) {
             rosters.put(rosterId, rosters.get(rosterId).withStatus(status, now));
+        }
+
+        @Override
+        public List<LinkedCell> linkedCells(int revision) {
+            Map<CellKey, UUID> linked = links.getOrDefault(rosterId, Map.of()).getOrDefault(revision, Map.of());
+            return cells(revision).stream()
+                    .map(cell -> new LinkedCell(cell, linked.get(cell.key())))
+                    .toList();
+        }
+
+        @Override
+        public void publish(int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, Instant now) {
+            links.computeIfAbsent(rosterId, any -> new HashMap<>()).put(revision, new HashMap<>(scheduleIds));
+            Roster roster = rosters.get(rosterId);
+            rosters.put(
+                    rosterId,
+                    new Roster(
+                            roster.id(),
+                            roster.teamId(),
+                            roster.title(),
+                            roster.startDate(),
+                            roster.endDate(),
+                            roster.mode(),
+                            RosterStatus.PUBLISHED,
+                            roster.requestDeadline(),
+                            roster.rules(),
+                            roster.templateId(),
+                            revision,
+                            roster.createdBy(),
+                            roster.createdAt(),
+                            now,
+                            roster.timezone() != null ? roster.timezone() : timezone));
+            List<RosterAssignment> next = cells(revision + 1);
+            next.clear();
+            next.addAll(cells(revision));
+        }
+
+        @Override
+        public Set<UUID> markMembersPublished(int revision) {
+            Map<UUID, Integer> marked = firstPublished.computeIfAbsent(rosterId, any -> new HashMap<>());
+            Set<UUID> first = new LinkedHashSet<>();
+            members.get(rosterId).keySet().forEach(userId -> {
+                if (!marked.containsKey(userId)) {
+                    marked.put(userId, revision);
+                    first.add(userId);
+                }
+            });
+            return first;
         }
 
         @Override

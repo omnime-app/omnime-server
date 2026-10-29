@@ -29,6 +29,14 @@ final class TeamSideRosterTeams implements RosterTeams {
         return teamOf(state);
     }
 
+    /** 보이는 모임의 멤버면 누구나(삭제 대기 모임은 모임장만) — 모임 화면과 같은 404. */
+    @Override
+    public RosterTeam requireMember(UUID userId, UUID teamId) {
+        TeamState state = read(teamId);
+        state.requireVisibleTo(userId);
+        return teamOf(state);
+    }
+
     @Override
     public RosterTeam requireActiveOwner(UUID userId, UUID teamId) {
         TeamState state = read(teamId);
@@ -44,6 +52,7 @@ final class TeamSideRosterTeams implements RosterTeams {
     private static RosterTeam teamOf(TeamState state) {
         return new RosterTeam(
                 state.team().id(),
+                state.ownerId(),
                 state.members().stream().map(TeamMember::userId).collect(Collectors.toSet()));
     }
 }

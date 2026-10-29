@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jaeychoi.omnime.app.api.controller.spec.RosterApiSpec;
 import com.jaeychoi.omnime.domain.roster.AssignmentOrigin;
 import com.jaeychoi.omnime.domain.roster.CellKey;
@@ -52,12 +54,22 @@ import com.jaeychoi.omnime.domain.roster.manage.NewRoster;
 import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
 import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
 import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
+import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
+import com.jaeychoi.omnime.domain.roster.publish.PublishedRoster;
+import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
+import com.jaeychoi.omnime.domain.roster.view.MyRosterSummary;
+import com.jaeychoi.omnime.domain.roster.view.NextShift;
+import com.jaeychoi.omnime.domain.roster.view.RosterCard;
+import com.jaeychoi.omnime.domain.roster.view.RosterCardState;
+import com.jaeychoi.omnime.domain.roster.view.RosterCards;
+import com.jaeychoi.omnime.domain.roster.view.TodayShifts;
+import com.jaeychoi.omnime.domain.roster.view.ViewPublishedRoster;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * 근무표 — 만들기, 근무할 멤버·특정 날 인원, 직접 배정, 다듬기 경고·칸 후보·사전 점검. 지금은 모임장만 쓰고 본다(게시 전 근무표는
- * 모임장만 본다). 신청 받기·계산·게시는 다음 단계다.
+ * 근무표 — 만들기, 근무할 멤버·특정 날 인원, 직접 배정, 다듬기 경고·칸 후보·사전 점검, 게시와 게시된 근무표 보기. 게시 전 근무표는 모임장만
+ * 쓰고 보고, 게시된 근무표는 모임장과 그 근무표의 근무할 멤버만 본다. 신청 받기·계산은 다음 단계다.
  */
 @RequiredArgsConstructor
 @RestController
@@ -71,6 +83,9 @@ public class RosterController implements RosterApiSpec {
     private final AssignRosterShifts assignRosterShifts;
     private final CheckRoster checkRoster;
     private final DeleteRoster deleteRoster;
+    private final PublishRoster publishRoster;
+    private final ViewPublishedRoster viewPublishedRoster;
+    private final ListRosterCards listRosterCards;
 
     @Override
     @GetMapping("/v1/teams/{teamId}/rosters")
@@ -204,7 +219,54 @@ public class RosterController implements RosterApiSpec {
         return RosterPrecheckResponse.from(checkRoster.precheck(AuthenticatedUserId.of(accessToken), rosterId));
     }
 
+    @Override
+    @PostMapping("/v1/rosters/{rosterId}/publish")
+    public RosterPublishResponse publishRoster(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID rosterId,
+            @RequestBody(required = false) RosterPublishRequest request) {
+        RosterPublishRequest body = request == null ? new RosterPublishRequest(null, null) : request;
+        return RosterPublishResponse.from(publishRoster.publish(
+                AuthenticatedUserId.of(accessToken), rosterId, body.timezone(), body.confirmedOpenWarnings()));
+    }
+
+    @Override
+    @GetMapping("/v1/rosters/{rosterId}/published")
+    public PublishedRosterResponse getPublishedRoster(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID rosterId) {
+        return PublishedRosterResponse.from(viewPublishedRoster.table(AuthenticatedUserId.of(accessToken), rosterId));
+    }
+
+    @Override
+    @GetMapping("/v1/rosters/{rosterId}/day")
+    public TodayShiftsResponse getRosterDay(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID rosterId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return TodayShiftsResponse.from(viewPublishedRoster.day(AuthenticatedUserId.of(accessToken), rosterId, date));
+    }
+
+    @Override
+    @GetMapping("/v1/rosters/{rosterId}/me")
+    public MyRosterSummaryResponse getMyRosterSummary(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID rosterId) {
+        return MyRosterSummaryResponse.from(viewPublishedRoster.mine(AuthenticatedUserId.of(accessToken), rosterId));
+    }
+
+    @Override
+    @GetMapping("/v1/teams/{teamId}/roster-cards")
+    public RosterCardsResponse listRosterCards(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID teamId) {
+        return RosterCardsResponse.from(listRosterCards.of(AuthenticatedUserId.of(accessToken), teamId));
+    }
+
     // ---- 요청 ----
+
+    /**
+     * @param timezone 처음 게시할 때의 시간대(IANA, 예: Asia/Seoul). 그 뒤로는 보지 않는다
+     * @param confirmedOpenWarnings 게시 확인 창이 보여 준 "규칙을 어긴 칸" 수. 허용되지 않은 경고가 있으면 반드시 — 서버가 다시 센 수와 같아야
+     *     한다
+     */
+    public record RosterPublishRequest(String timezone, Integer confirmedOpenWarnings) {}
 
     /**
      * @param mode 직접 배정(DIRECT) / 신청 받기(REQUESTS — 아직 저장만 된다)
@@ -353,7 +415,8 @@ public class RosterController implements RosterApiSpec {
             List<DayDemandBody> dayDemands,
             List<AssignmentBody> assignments,
             Instant createdAt,
-            Instant updatedAt) {
+            Instant updatedAt,
+            String timezone) {
 
         static RosterResponse from(RosterSnapshot snapshot) {
             Roster roster = snapshot.roster();
@@ -374,7 +437,216 @@ public class RosterController implements RosterApiSpec {
                     snapshot.dayDemands().stream().map(DayDemandBody::from).toList(),
                     snapshot.assignments().stream().map(AssignmentBody::from).toList(),
                     roster.createdAt(),
-                    roster.updatedAt());
+                    roster.updatedAt(),
+                    roster.timezone() == null ? null : roster.timezone().getId());
+        }
+    }
+
+    /**
+     * 게시 한 번의 결과.
+     *
+     * @param openWarnings 게시할 때 남아 있던 허용되지 않은 경고 수(확인받았다)
+     * @param createdShifts 새로 만든 근무 일정 수
+     * @param updatedShifts 이름을 고친 근무 일정 수
+     * @param removedShifts 지운 근무 일정 수
+     * @param notifiedMembers 알림을 보낼 사람 수
+     */
+    public record RosterPublishResponse(
+            UUID id,
+            RosterStatus status,
+            int publishedRevision,
+            int draftRevision,
+            String timezone,
+            int openWarnings,
+            int createdShifts,
+            int updatedShifts,
+            int removedShifts,
+            int notifiedMembers) {
+
+        static RosterPublishResponse from(PublishedRoster published) {
+            Roster roster = published.roster();
+            return new RosterPublishResponse(
+                    roster.id(),
+                    roster.status(),
+                    roster.publishedRevision(),
+                    roster.draftRevision(),
+                    roster.timezone().getId(),
+                    published.openWarnings(),
+                    published.created(),
+                    published.updated(),
+                    published.removed(),
+                    published.notified());
+        }
+    }
+
+    /** 게시된 근무표 전체 — 게시된 revision의 칸. 다듬는 중인 다음 revision은 싣지 않는다. */
+    public record PublishedRosterResponse(
+            UUID id,
+            UUID teamId,
+            String title,
+            LocalDate startDate,
+            LocalDate endDate,
+            RosterStatus status,
+            int publishedRevision,
+            String timezone,
+            RuleBookBody rules,
+            List<RosterMemberBody> members,
+            List<AssignmentBody> assignments) {
+
+        static PublishedRosterResponse from(RosterSnapshot published) {
+            Roster roster = published.roster();
+            return new PublishedRosterResponse(
+                    roster.id(),
+                    roster.teamId(),
+                    roster.title(),
+                    roster.startDate(),
+                    roster.endDate(),
+                    roster.status(),
+                    roster.publishedRevision(),
+                    roster.timezone().getId(),
+                    RuleBookBody.from(roster.rules()),
+                    published.members().stream().map(RosterMemberBody::from).toList(),
+                    published.assignments().stream().map(AssignmentBody::from).toList());
+        }
+    }
+
+    /** 하루 근무 — 근무 시간대마다 그날 근무하는 사람. 근무가 없는 근무 시간대는 빠진다. */
+    public record TodayShiftsResponse(LocalDate date, List<DayShiftBody> shifts) {
+
+        static TodayShiftsResponse from(TodayShifts today) {
+            return today == null
+                    ? null
+                    : new TodayShiftsResponse(
+                            today.date(),
+                            today.shifts().stream().map(DayShiftBody::from).toList());
+        }
+    }
+
+    /** @param headcount 그 근무의 사람 수 */
+    public record DayShiftBody(
+            String shiftId, String code, String name, String color, int headcount, List<ShiftPersonBody> people) {
+
+        static DayShiftBody from(TodayShifts.Shift shift) {
+            return new DayShiftBody(
+                    shift.shift().id(),
+                    shift.shift().code(),
+                    shift.shift().name(),
+                    shift.shift().color(),
+                    shift.headcount(),
+                    shift.people().stream()
+                            .map(cell -> new ShiftPersonBody(cell.userId(), cell.positionId()))
+                            .toList());
+        }
+    }
+
+    public record ShiftPersonBody(UUID userId, String positionId) {}
+
+    /**
+     * 내 근무 요약.
+     *
+     * @param workedMinutes 근무 시간 합계(휴게 제외)
+     * @param weekendDays 토·일 근무 날 수
+     * @param teamAverageWeekendDays 근무할 멤버 모두의 토·일 근무 날 수 평균(소수 한 자리)
+     */
+    public record MyRosterSummaryResponse(
+            int workDays,
+            int workedMinutes,
+            int weekendDays,
+            double teamAverageWeekendDays,
+            int nightShifts,
+            List<AssignmentBody> assignments) {
+
+        static MyRosterSummaryResponse from(MyRosterSummary summary) {
+            return new MyRosterSummaryResponse(
+                    summary.workDays(),
+                    summary.workedMinutes(),
+                    summary.weekendDays(),
+                    summary.teamAverageWeekendDays(),
+                    summary.nightShifts(),
+                    summary.cells().stream().map(AssignmentBody::from).toList());
+        }
+    }
+
+    /**
+     * 모임 상세의 근무표 카드들.
+     *
+     * @param pastCount 기간이 끝난 게시된 근무표 수 — "지난 근무표 N개"
+     */
+    public record RosterCardsResponse(List<RosterCardBody> cards, int pastCount) {
+
+        static RosterCardsResponse from(RosterCards cards) {
+            return new RosterCardsResponse(
+                    cards.cards().stream().map(RosterCardBody::from).toList(), cards.pastCount());
+        }
+    }
+
+    /**
+     * 근무표 카드 하나. 보는 사람과 상태에 맞는 칸만 찬다 — 근무할 멤버의 게시 전 카드(PREPARING)는 id·title·state뿐이다.
+     *
+     * @param state DRAFT·REQUESTING·CHOOSING·EDITING(모임장) / PREPARING(근무할 멤버의 게시 전) / PUBLISHED
+     * @param openWarnings 모임장의 만드는 중·다듬기 카드에만
+     * @param memberCount 모임장의 신청 받기 카드에만
+     * @param requestDeadline 신청 받기 카드에만
+     * @param today 게시된 카드의 오늘 근무
+     * @param myNext 게시된 카드이고 내가 근무할 때의 다음 근무(지금 근무 중이면 ongoing)
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record RosterCardBody(
+            UUID id,
+            String title,
+            RosterCardState state,
+            LocalDate startDate,
+            LocalDate endDate,
+            Integer openWarnings,
+            Integer memberCount,
+            Instant requestDeadline,
+            TodayShiftsResponse today,
+            NextShiftBody myNext,
+            Integer myWorkDays,
+            Integer myWeekendDays) {
+
+        static RosterCardBody from(RosterCard card) {
+            Roster roster = card.roster();
+            boolean preparing = card.state() == RosterCardState.PREPARING;
+            return new RosterCardBody(
+                    roster.id(),
+                    roster.title(),
+                    card.state(),
+                    preparing ? null : roster.startDate(),
+                    preparing ? null : roster.endDate(),
+                    card.openWarnings(),
+                    card.memberCount(),
+                    card.requestDeadline(),
+                    TodayShiftsResponse.from(card.today()),
+                    NextShiftBody.from(card.myNext()),
+                    card.myWorkDays(),
+                    card.myWeekendDays());
+        }
+    }
+
+    /** @param ongoing 지금 근무 중이다 */
+    public record NextShiftBody(
+            LocalDate date,
+            String shiftId,
+            String code,
+            String name,
+            String positionId,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean ongoing) {
+
+        static NextShiftBody from(NextShift next) {
+            return next == null
+                    ? null
+                    : new NextShiftBody(
+                            next.cell().date(),
+                            next.shift().id(),
+                            next.shift().code(),
+                            next.shift().name(),
+                            next.cell().positionId(),
+                            next.startAt(),
+                            next.endAt(),
+                            next.ongoing());
         }
     }
 

@@ -481,10 +481,15 @@ import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
 import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
 import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
+import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
+import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
+import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
 import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
+import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
+import com.jaeychoi.omnime.domain.roster.view.ViewPublishedRoster;
 import com.jaeychoi.omnime.domain.schedule.block.BlockPairQueries;
 import com.jaeychoi.omnime.domain.schedule.block.SeparateBlockedPair;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
@@ -547,6 +552,7 @@ import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
+import com.jaeychoi.omnime.domain.schedule.team.ScheduleShifts;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
@@ -3186,8 +3192,9 @@ public class DomainConfig {
     }
 
     @Bean
-    TeamScheduleBadges teamScheduleBadges(TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory) {
-        return new TeamScheduleBadges(teamScheduleRecords, teamDirectory);
+    TeamScheduleBadges teamScheduleBadges(
+            TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory, ScheduleShifts scheduleShifts) {
+        return new TeamScheduleBadges(teamScheduleRecords, teamDirectory, scheduleShifts);
     }
 
     /** 모임 일정의 "참여자도 수정할 수 있어요" 바꾸기. 주인만. */
@@ -4107,8 +4114,14 @@ public class DomainConfig {
     }
 
     @Bean
-    EditRosterMembers editRosterMembers(Rosters rosters, RosterGate rosterGate, RosterLimits rosterLimits) {
-        return new EditRosterMembers(rosters, rosterGate, rosterLimits, Clock.systemUTC());
+    EditRosterMembers editRosterMembers(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterLimits rosterLimits,
+            RosterCalendar rosterCalendar,
+            RosterEvents rosterEvents) {
+        return new EditRosterMembers(
+                rosters, rosterGate, rosterLimits, rosterCalendar, rosterEvents, Clock.systemUTC());
     }
 
     @Bean
@@ -4117,8 +4130,8 @@ public class DomainConfig {
     }
 
     @Bean
-    StartRosterEditing startRosterEditing(Rosters rosters, RosterGate rosterGate) {
-        return new StartRosterEditing(rosters, rosterGate, Clock.systemUTC());
+    StartRosterEditing startRosterEditing(Rosters rosters, RosterGate rosterGate, CheckRoster checkRoster) {
+        return new StartRosterEditing(rosters, rosterGate, checkRoster, Clock.systemUTC());
     }
 
     /** 다듬기 경고·칸 후보·사전 점검 — 풀이기 없이 코드로 답한다({@code RosterRules}). */
@@ -4134,8 +4147,54 @@ public class DomainConfig {
     }
 
     @Bean
-    DeleteRoster deleteRoster(Rosters rosters, RosterGate rosterGate) {
-        return new DeleteRoster(rosters, rosterGate, Clock.systemUTC());
+    DeleteRoster deleteRoster(Rosters rosters, RosterGate rosterGate, RosterCalendar rosterCalendar) {
+        return new DeleteRoster(rosters, rosterGate, rosterCalendar, Clock.systemUTC());
+    }
+
+    /**
+     * 근무표가 멤버 캘린더에 닿는 창구 — 배정 한 칸 = 그 멤버 한 사람만의 모임 일정(근무표 서버 설계 4절 A). 만들기는 모임 일정 만들기의 근무
+     * 길을 탄다.
+     */
+    @Bean
+    RosterCalendar rosterCalendar(
+            CreateTeamSchedule createTeamSchedule,
+            ScheduleRepository schedules,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory) {
+        return new ScheduleSideRosterCalendar(createTeamSchedule, schedules, teamScheduleRecords, teamDirectory);
+    }
+
+    /** 근무표 알림 — 게시·바뀜·빠짐. 커밋 뒤에, 한 사람에게 한 revision에 한 통. */
+    @Bean
+    RosterEvents rosterEvents(
+            SendPushNotification sendPushNotification, TeamDirectory teamDirectory, AfterCommit afterCommit) {
+        return new RosterPushes(sendPushNotification, teamDirectory, afterCommit);
+    }
+
+    /** 일정 응답의 근무 표시({@code team.shift}) — 근무 일정이 가리키는 근무표의 근무 시간대·포지션. */
+    @Bean
+    ScheduleShifts scheduleShifts(Rosters rosters) {
+        return new RosterSideScheduleShifts(rosters);
+    }
+
+    @Bean
+    PublishRoster publishRoster(
+            Rosters rosters,
+            RosterGate rosterGate,
+            CheckRoster checkRoster,
+            RosterCalendar rosterCalendar,
+            RosterEvents rosterEvents) {
+        return new PublishRoster(rosters, rosterGate, checkRoster, rosterCalendar, rosterEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    ViewPublishedRoster viewPublishedRoster(RosterGate rosterGate) {
+        return new ViewPublishedRoster(rosterGate, Clock.systemUTC());
+    }
+
+    @Bean
+    ListRosterCards listRosterCards(Rosters rosters, RosterTeams rosterTeams, CheckRoster checkRoster) {
+        return new ListRosterCards(rosters, rosterTeams, checkRoster, Clock.systemUTC());
     }
 
     /** 출처가 꺼져 있으면 무동작 구현이 올라온다. 그때 앱이 받는 것은 규칙표가 아는 양력 고정까지다. */

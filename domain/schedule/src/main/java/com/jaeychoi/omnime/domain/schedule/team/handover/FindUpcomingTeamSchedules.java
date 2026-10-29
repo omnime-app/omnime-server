@@ -35,9 +35,13 @@ public class FindUpcomingTeamSchedules {
     private final ScheduleMembers members;
     private final Clock clock;
 
-    /** 앞으로 일정, 다음 회차가 이른 차례. */
+    /**
+     * 앞으로 일정, 다음 회차가 이른 차례. 근무표가 만든 근무는 세지 않는다 — 근무는 앱에서 지울 수 없어 모임 삭제·끝나는 날을 막으면 풀
+     * 길이 없다. 근무는 근무표가 가지고 모임이 지워질 때 함께 지움 표시된다.
+     */
     public List<UpcomingSchedule> of(UUID teamId) {
-        return upcoming(records.ofTeam(teamId));
+        return upcoming(
+                records.ofTeam(teamId).stream().filter(team -> !team.isShift()).toList());
     }
 
     /**

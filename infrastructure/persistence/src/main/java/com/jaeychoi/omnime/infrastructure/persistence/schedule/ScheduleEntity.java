@@ -212,6 +212,13 @@ class ScheduleEntity {
     private OffsetDateTime teamHiddenAt;
 
     /**
+     * 근무표가 만든 근무면 그 근무표. 읽기 전용이다 — 모임 칸처럼 모임 일정 기록({@code JdbcTeamScheduleRecords})이 적고, 엔티티는 AI 대상
+     * 찾기가 근무를 거르는 데만 읽는다(근무는 근무표에서만 바뀐다).
+     */
+    @Column(name = "roster_id", insertable = false, updatable = false)
+    private UUID rosterId;
+
+    /**
      * 지운 때. <b>읽기만 한다</b> — 쓰는 일은 {@link ScheduleDeletionSql}만 한다. 엔티티 읽기는 {@code @SQLRestriction}이 이미 거르고,
      * 이 칸은 벌크 JPQL(버전 올리기)이 지운 행을 건드리지 않게 조건에 적으려고 둔다.
      */

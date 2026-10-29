@@ -105,8 +105,9 @@ public class AssignRosterShifts {
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
     }
 
+    /** 다듬기, 또는 게시 뒤 편집(게시된 근무표의 다음 revision) — 둘 다 다듬기 revision에 쓴다. */
     private static Roster requireEditing(Roster roster) {
-        if (roster.status() != RosterStatus.EDITING) {
+        if (roster.status() != RosterStatus.EDITING && roster.status() != RosterStatus.PUBLISHED) {
             throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_EDITING);
         }
         return roster;

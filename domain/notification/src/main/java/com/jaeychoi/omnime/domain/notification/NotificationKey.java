@@ -162,6 +162,20 @@ public record NotificationKey(String value) {
      * 신고 하나를 처리했다는 소식 한 통. <b>신고가 단위다</b> — 같은 신고는 다시 처리되지 않으므로 한 번뿐이고, 같은 사람이 나중에 다시
      * 신고해 또 처리되면 새 신고라 다시 간다.
      */
+    /**
+     * 근무표 한 revision이 한 사람에게 알리는 한 통 — {@code team:roster:{근무표}:rev:{revision}:{사람}}(근무표 서버 설계 6절). 게시 한 번에
+     * 한 사람에게 한 통이고, 멤버를 빼며 알린 것과 그 revision을 게시하며 알릴 것이 같은 열쇠라 두 번 가지 않는다.
+     */
+    public static NotificationKey roster(UUID rosterId, int revision, UUID userId) {
+        return new NotificationKey(join(
+                NotificationCategory.TEAM,
+                "roster",
+                rosterId.toString(),
+                "rev",
+                Integer.toString(revision),
+                userId.toString()));
+    }
+
     public static NotificationKey reportResolved(UUID reportId) {
         return new NotificationKey(join(NotificationCategory.MODERATION, "report", reportId.toString(), "resolved"));
     }

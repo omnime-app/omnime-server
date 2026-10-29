@@ -32,3 +32,5 @@
   바깥 캘린더에서 온 일정은 출처 `CALENDAR`이고, 고칠 수 없는지는 `schedules.read_only`(네이버처럼 한 방향 연결만 참)가 말한다 —
   거르는 새 질의는 출처가 아니라 `read_only`를 본다. 서버가 가져온 일정의 원본은 이음에 있고 출처 칸(source_*)은 메신저 전용이다.
   앱 1.12.0이 `source=IMPORTED`를 읽어 응답만 그렇게 싣는다(`ScheduleController.ScheduleResponse.wireSource`).
+- **근무는 근무표에서만 바뀐다**(2026-10-30, `schedules.roster_id`). 근무 일정은 모임 일정 목록·모임 상세·AI 대상 찾기에서 빠지고,
+  `ResolveScheduleAccess`가 보기만(자기 알림만)으로 둔다. 모임 일정을 고르는 새 목록 질의는 `roster_id IS NULL`을 붙인다.

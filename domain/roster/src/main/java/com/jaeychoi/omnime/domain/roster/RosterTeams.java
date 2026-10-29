@@ -11,6 +11,9 @@ public interface RosterTeams {
     /** 읽기 — 끝난 모임의 근무표도 모임장은 본다. */
     RosterTeam requireOwner(UUID userId, UUID teamId);
 
+    /** 보기 — 이 모임이 보이는 멤버(모임장 포함). 근무표마다 누가 보는지는 근무표 쪽이 한 번 더 가른다. */
+    RosterTeam requireMember(UUID userId, UUID teamId);
+
     /** 쓰기 — 진행 중인 모임의 모임장만. */
     RosterTeam requireActiveOwner(UUID userId, UUID teamId);
 }

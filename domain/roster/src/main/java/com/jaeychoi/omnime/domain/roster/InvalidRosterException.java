@@ -27,7 +27,11 @@ public class InvalidRosterException extends DomainException {
         DUPLICATE_CELL,
         POSITION_NOT_ALLOWED,
         REQUEST_DEADLINE_NOT_ALLOWED,
-        TOO_MANY_CHANGES
+        TOO_MANY_CHANGES,
+        /** 처음 게시에는 시간대가 있어야 한다. */
+        TIMEZONE_REQUIRED,
+        /** 모르는 시간대다. */
+        INVALID_TIMEZONE
     }
 
     private final Reason reason;

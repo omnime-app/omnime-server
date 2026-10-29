@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -39,9 +40,15 @@ import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
 import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
 import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
+import com.jaeychoi.omnime.domain.roster.publish.InMemoryRosterCalendar;
+import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
+import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
 import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
+import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
+import com.jaeychoi.omnime.domain.roster.view.ViewPublishedRoster;
+import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
 
 /**
@@ -64,9 +71,21 @@ class RosterControllerTest {
             if (!userId.equals(OWNER)) {
                 throw new TeamOwnerOnlyException(teamId);
             }
+            return team(teamId);
+        }
+
+        @Override
+        public RosterTeam requireMember(UUID userId, UUID teamId) {
+            if (!userId.equals(OWNER) && !PEOPLE.contains(userId)) {
+                throw new TeamNotFoundException(teamId);
+            }
+            return team(teamId);
+        }
+
+        private RosterTeam team(UUID teamId) {
             Set<UUID> members = new HashSet<>(PEOPLE);
             members.add(OWNER);
-            return new RosterTeam(teamId, members);
+            return new RosterTeam(teamId, OWNER, members);
         }
 
         @Override
@@ -82,15 +101,20 @@ class RosterControllerTest {
             new ListRosterTemplates(templates, teams),
             new SaveRosterTemplate(templates, teams, clock),
             new DeleteRosterTemplate(templates, teams, clock));
+    private final InMemoryRosterCalendar calendar = new InMemoryRosterCalendar();
+    private final List<RosterAnnouncement> announced = new ArrayList<>();
     private final RosterController rosterController = new RosterController(
             new CreateRoster(rosters, templates, teams, limits, clock),
             new ViewRosters(rosters, teams, gate),
-            new EditRosterMembers(rosters, gate, limits, clock),
+            new EditRosterMembers(rosters, gate, limits, calendar, announced::add, clock),
             new SetRosterDayDemand(rosters, gate, limits, clock),
-            new StartRosterEditing(rosters, gate, clock),
+            new StartRosterEditing(rosters, gate, check, clock),
             new AssignRosterShifts(rosters, gate, check, limits, clock),
             check,
-            new DeleteRoster(rosters, gate, clock));
+            new DeleteRoster(rosters, gate, calendar, clock),
+            new PublishRoster(rosters, gate, check, calendar, announced::add, clock),
+            new ViewPublishedRoster(gate, clock),
+            new ListRosterCards(rosters, teams, check, clock));
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
     @Test
@@ -181,6 +205,20 @@ class RosterControllerTest {
 
         as(OWNER)
                 .perform(post("/v1/rosters/" + rosterId + "/start"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_PRECHECK_FAILED"))
+                .andExpect(jsonPath("$.details[0].shortage").value(true))
+                .andExpect(jsonPath("$.details[0].weeks[0].weekStart").value("2026-11-30"));
+        for (UUID more : PEOPLE.subList(2, 4)) {
+            as(OWNER)
+                    .perform(put("/v1/rosters/" + rosterId + "/members/" + more)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"positionIds\": [\"barista\"]}"))
+                    .andExpect(status().isOk());
+        }
+
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/start"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("EDITING"));
 
@@ -222,6 +260,121 @@ class RosterControllerTest {
                 .perform(get("/v1/rosters/" + rosterId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ROSTER_NOT_FOUND"));
+    }
+
+    @Test
+    void publishesWithConfirmedWarningsAndShowsItOnlyToTheRostersMembers() throws Exception {
+        String templateId = createTemplate();
+        UUID minji = PEOPLE.get(0);
+        UUID outsider = PEOPLE.get(9);
+        String created = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/rosters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rosterBody(templateId, PEOPLE.subList(0, 4))))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String rosterId = json.readTree(created).get("id").asText();
+        as(OWNER).perform(post("/v1/rosters/" + rosterId + "/start")).andExpect(status().isOk());
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(paint(minji, "2026-12-01")))
+                .andExpect(status().isOk());
+
+        as(minji)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards[0].state").value("PREPARING"))
+                .andExpect(jsonPath("$.cards[0].title").value("12월 근무표"))
+                .andExpect(jsonPath("$.cards[0].startDate").doesNotExist())
+                .andExpect(jsonPath("$.cards[0].openWarnings").doesNotExist());
+        as(minji)
+                .perform(get("/v1/rosters/" + rosterId + "/published"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROSTER_NOT_FOUND"));
+
+        String refused = as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"timezone\": \"Asia/Seoul\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_WARNINGS_UNCONFIRMED"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        int open =
+                json.readTree(refused).get("details").get(0).get("openWarnings").asInt();
+
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"timezone\": \"Asia/Seoul\", \"confirmedOpenWarnings\": " + open + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.publishedRevision").value(1))
+                .andExpect(jsonPath("$.draftRevision").value(2))
+                .andExpect(jsonPath("$.timezone").value("Asia/Seoul"))
+                .andExpect(jsonPath("$.openWarnings").value(open))
+                .andExpect(jsonPath("$.createdShifts").value(1))
+                .andExpect(jsonPath("$.notifiedMembers").value(4));
+
+        as(minji)
+                .perform(get("/v1/rosters/" + rosterId + "/published"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignments.length()").value(1))
+                .andExpect(jsonPath("$.timezone").value("Asia/Seoul"));
+        as(minji)
+                .perform(get("/v1/rosters/" + rosterId))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
+        as(minji)
+                .perform(get("/v1/rosters/" + rosterId + "/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.workDays").value(1))
+                .andExpect(jsonPath("$.workedMinutes").value(420));
+        as(PEOPLE.get(1))
+                .perform(get("/v1/rosters/" + rosterId + "/day").param("date", "2026-12-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shifts[0].code").value("D"))
+                .andExpect(jsonPath("$.shifts[0].headcount").value(1))
+                .andExpect(jsonPath("$.shifts[0].people[0].userId").value(minji.toString()));
+        for (String path : List.of("/published", "/me", "/day")) {
+            as(outsider)
+                    .perform(get("/v1/rosters/" + rosterId + path))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("ROSTER_NOT_FOUND"));
+        }
+
+        as(OWNER)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards[0].state").value("PUBLISHED"))
+                .andExpect(jsonPath("$.cards[0].today.date").value("2026-11-20"))
+                .andExpect(jsonPath("$.cards[0].myNext").doesNotExist())
+                .andExpect(jsonPath("$.pastCount").value(0));
+        as(minji)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards[0].myNext.code").value("D"))
+                .andExpect(jsonPath("$.cards[0].myNext.date").value("2026-12-01"))
+                .andExpect(jsonPath("$.cards[0].myNext.ongoing").value(false))
+                .andExpect(jsonPath("$.cards[0].myWorkDays").value(1))
+                .andExpect(jsonPath("$.cards[0].myWeekendDays").value(0));
+        as(outsider)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards.length()").value(0));
+
+        as(OWNER)
+                .perform(delete("/v1/rosters/" + rosterId + "/members/" + minji))
+                .andExpect(status().isNoContent());
+        as(minji).perform(get("/v1/rosters/" + rosterId + "/published")).andExpect(status().isNotFound());
+        as(minji)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(jsonPath("$.cards.length()").value(0));
+        org.assertj.core.api.Assertions.assertThat(calendar.live).isEmpty();
     }
 
     private String createTemplate() throws Exception {

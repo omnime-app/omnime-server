@@ -332,6 +332,8 @@ class JdbcRostersTest {
                 rosters,
                 new RosterGate(rosters, teams),
                 new RosterLimits(3, 1240, 62),
+                com.jaeychoi.omnime.domain.roster.publish.RosterCalendar.NONE,
+                com.jaeychoi.omnime.domain.roster.publish.RosterEvents.NONE,
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         List<Callable<Object>> adds = people.subList(2, 8).stream()
