@@ -24,14 +24,17 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 지운 일정. 엔티티가 지운 행을 보지 않으므로({@code @SQLRestriction}) SQL로 읽고 잠긴 칸은 여기서 푼다. 되살릴 수 있게 지운 소유자의
- * 것만 읽는다. 돌아갈 모임이 없는 모임 일정은 목록에서 빼고, 한 건 읽기는 그 까닭을 싣는다.
+ * 것만 읽는다. 돌아갈 모임이 없는 모임 일정은 목록에서 빼고, 한 건 읽기는 그 까닭을 싣는다. 모임 일정이거나 멤버 줄이 남아 있으면
+ * 되살릴 때 다른 사람에게도 닿는다고 싣는다 — 지워도 멤버 줄은 남아 함께 돌아온다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcDeletedSchedules implements DeletedSchedules {
 
     private static final String COLUMNS =
             "SELECT id, user_id, title_enc, location_enc, start_at, end_at, all_day, recurrence_rule, deleted_at,"
-                    + " deleted_via, NOT " + ScheduleDeletionSql.TEAM_AVAILABLE + " AS team_unavailable"
+                    + " deleted_via, NOT " + ScheduleDeletionSql.TEAM_AVAILABLE + " AS team_unavailable,"
+                    + " (team_id IS NOT NULL OR EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = schedules.id))"
+                    + " AS reaches_others"
                     + " FROM schedules WHERE user_id = :ownerId AND deleted_at IS NOT NULL AND "
                     + ScheduleDeletionSql.RESTORABLE;
 
@@ -79,7 +82,8 @@ final class JdbcDeletedSchedules implements DeletedSchedules {
                 recurrence != null && !"NONE".equals(recurrence),
                 rs.getObject("deleted_at", OffsetDateTime.class).toInstant(),
                 ScheduleDeletedVia.valueOf(rs.getString("deleted_via")),
-                rs.getBoolean("team_unavailable"));
+                rs.getBoolean("team_unavailable"),
+                rs.getBoolean("reaches_others"));
     }
 
     private String open(byte[] sealed) {
