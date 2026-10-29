@@ -67,7 +67,7 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
     /** 날짜를 말하지 않은 투표는 내일부터 이만큼(설계 Q). */
     static final int DEFAULT_DAYS = 7;
 
-    private static final int SLOT_MINUTES = 30;
+    static final int SLOT_MINUTES = 30;
     private static final Set<String> KINDS = Set.of("PLAIN", "ITINERARY");
 
     private static final ToolSpec SPEC = new ToolSpec(

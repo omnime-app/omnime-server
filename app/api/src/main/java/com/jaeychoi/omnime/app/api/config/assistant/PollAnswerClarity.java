@@ -2,7 +2,10 @@ package com.jaeychoi.omnime.app.api.config.assistant;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,6 +23,16 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
  *       함께 말했으면 걸리지 않는다
  *   <li><b>때의 경계가 없다</b> — 시간대 조율에 "오후", "저녁"처럼 말하고 몇 시인지는 말하지 않았다. 모델이 경계를 지어낸 것이다
  *   <li><b>말한 때 중 후보에 들지 않는 것이 있다</b> — 모델이 옮긴 때의 일부가 칸이 되지 못했다. 남은 칸만 보내면 말한 것과 다르다
+ * </ul>
+ *
+ * <p>위의 셋은 이번 턴의 말만 본다. 그런데 답은 앞 턴의 말("토요일 돼" → "응 보내 줘")로도 지어진다. 그래서 <b>모델이 고른 칸</b>도
+ * 후보와 견준다({@link #slotsUnclear}) — 이번 턴의 말이 받쳐 주지 않으면 흐릿하다.
+ *
+ * <ul>
+ *   <li><b>같은 요일의 후보 중 일부만 골랐다</b> — 고른 날의 날짜(숫자·범위)나 주를 이번 턴에 말하지 않았다. "다 돼"처럼 그 요일을
+ *       모두 골랐으면 고를 것이 없었다
+ *   <li><b>시간대 조율에 때를 좁혔는데 이번 턴에 몇 시인지 말하지 않았다</b> — 하루 창 전체가 아닌 때를 앞 턴의 말이나 짐작으로 지었다
+ *   <li><b>말한 때가 창 밖으로 걸쳐 잘렸다</b> — "8시부터"인데 창이 9시부터다. 남은 칸만 보내면 말한 것과 다르다
  * </ul>
  */
 final class PollAnswerClarity {
@@ -97,5 +110,116 @@ final class PollAnswerClarity {
 
     static boolean timeWithoutBoundary(String said) {
         return PART_OF_DAY.matcher(said).find() && !CLOCK.matcher(said).find();
+    }
+
+    /** 주를 못 박는 말 — 그 주의 요일이면 날이 하나다. */
+    private static final Pattern PINNED_WEEK = Pattern.compile("이번\\s*주|다음\\s*주|다다음\\s*주|담주|[첫둘셋넷]째\\s*주");
+    /** 날짜 범위 — "27~29일", "27-29", "27일부터 29일". */
+    private static final Pattern DAY_RANGE =
+            Pattern.compile("(?<![0-9])([0-9]{1,2})\\s*일?\\s*(?:~|-|–|부터)\\s*([0-9]{1,2})(?![0-9])");
+    /** 숫자 하나 — 시각("3시", "14:00", "30분")은 빼고. */
+    private static final Pattern NUMBER = Pattern.compile("(?<![0-9:])([0-9]{1,2})(?![0-9:]|\\s*[시분])");
+
+    /**
+     * 모델이 고른 칸이 이번 턴의 말로 받쳐지지 않는가.
+     *
+     * @param said 이번 턴의 사람의 말
+     * @param chunks 모델이 옮긴 때({@code my_times}) — 이미 모양을 본 것
+     * @param windowStart 시간대 조율의 하루 창 시작(하루 종일 조율이면 비어 있다)
+     * @param windowEnd 하루 창 끝
+     */
+    static boolean slotsUnclear(
+            String said,
+            List<String> chunks,
+            List<LocalDate> candidates,
+            TimePollUnit unit,
+            LocalTime windowStart,
+            LocalTime windowEnd) {
+        Set<LocalDate> allowed = Set.copyOf(candidates);
+        Set<LocalDate> chosen = new HashSet<>();
+        for (String chunk : chunks) {
+            LocalDate day = LocalDate.parse(chunk.substring(0, 10));
+            if (!allowed.contains(day)) {
+                continue;
+            }
+            chosen.add(day);
+            if (unit == TimePollUnit.TIME) {
+                Span span = spanOf(chunk);
+                if (narrowed(span, windowStart, windowEnd)) {
+                    return true;
+                }
+                if (!wholeWindow(span, windowStart, windowEnd)
+                        && !CLOCK.matcher(said).find()) {
+                    return true;
+                }
+            }
+        }
+        return pickedSomeOfAWeekday(said, chosen, candidates);
+    }
+
+    /** 고른 날 중 같은 요일의 다른 후보를 두고 고른 날이 있는데, 이번 턴의 말이 그 날을 못 박지 않았다. */
+    static boolean pickedSomeOfAWeekday(String said, Set<LocalDate> chosen, List<LocalDate> candidates) {
+        if (PINNED_WEEK.matcher(said).find()) {
+            return false;
+        }
+        Set<Integer> named = namedDays(said);
+        for (LocalDate day : chosen) {
+            List<LocalDate> sameWeekday = candidates.stream()
+                    .filter(candidate -> candidate.getDayOfWeek() == day.getDayOfWeek())
+                    .toList();
+            if (sameWeekday.size() > 1 && !chosen.containsAll(sameWeekday) && !named.contains(day.getDayOfMonth())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 이번 턴에 말한 날짜의 일(日) — 숫자 하나와 범위 안의 날. */
+    private static Set<Integer> namedDays(String said) {
+        Set<Integer> days = new HashSet<>();
+        Matcher range = DAY_RANGE.matcher(said);
+        while (range.find()) {
+            int from = Integer.parseInt(range.group(1));
+            int to = Integer.parseInt(range.group(2));
+            for (int day = Math.min(from, to); day <= Math.max(from, to); day++) {
+                days.add(day);
+            }
+        }
+        Matcher number = NUMBER.matcher(said);
+        while (number.find()) {
+            days.add(Integer.parseInt(number.group(1)));
+        }
+        return days;
+    }
+
+    /** 말한 때 하나 — 끝이 자정이면 다음 날 0시. */
+    private record Span(LocalDateTime from, LocalDateTime to) {}
+
+    private static Span spanOf(String chunk) {
+        String[] parts = chunk.split("/");
+        LocalDateTime from = LocalDateTime.parse(parts[0]);
+        LocalTime to = LocalTime.parse(parts[1]);
+        return new Span(from, endOf(from.toLocalDate(), to));
+    }
+
+    private static LocalDateTime endOf(LocalDate day, LocalTime at) {
+        return at.equals(LocalTime.MIDNIGHT) ? day.plusDays(1).atStartOfDay() : day.atTime(at);
+    }
+
+    /** 창 밖으로 걸치거나 칸 경계에 맞지 않아 칸으로 옮길 때 잘린다. */
+    private static boolean narrowed(Span span, LocalTime windowStart, LocalTime windowEnd) {
+        LocalDate day = span.from().toLocalDate();
+        boolean outside =
+                span.from().isBefore(day.atTime(windowStart)) || span.to().isAfter(endOf(day, windowEnd));
+        return outside || !aligned(span.from()) || !aligned(span.to());
+    }
+
+    private static boolean wholeWindow(Span span, LocalTime windowStart, LocalTime windowEnd) {
+        LocalDate day = span.from().toLocalDate();
+        return span.from().equals(day.atTime(windowStart)) && span.to().equals(endOf(day, windowEnd));
+    }
+
+    private static boolean aligned(LocalDateTime at) {
+        return at.getMinute() % ProposeTimePollTool.SLOT_MINUTES == 0 && at.getSecond() == 0 && at.getNano() == 0;
     }
 }
