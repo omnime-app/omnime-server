@@ -221,7 +221,8 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
 
     /**
      * 제안으로 지운 일정을 되돌린다. 지움 표시를 지워 <b>같은 id로</b> 돌려준다 — 공유·모임·수정 기록이 붙은 채다. 외부 캘린더로
-     * 내보내는 일은 앱의 동기화가 다시 한다.
+     * 내보내는 일은 앱의 동기화가 다시 한다. 하위 작업 제안이면 고치기 직전 목록으로 돌려놓고 그 일정을 돌려준다 — 그 뒤에 바뀌었으면 409
+     * {@code STEPS_CHANGED}다.
      */
     @Override
     @PostMapping("/{id}/undo")

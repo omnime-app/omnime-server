@@ -30,6 +30,12 @@ interface ScheduleStepJpaRepository extends JpaRepository<ScheduleStepEntity, UU
     int setDone(
             @Param("scheduleId") UUID scheduleId, @Param("stepId") UUID stepId, @Param("doneAt") OffsetDateTime doneAt);
 
+    /** 그 일정의 하위 작업 칸을 트랜잭션이 끝날 때까지 잠근다. 메모 한도의 잠금({@code MemoJpaRepository})과 같은 꼴이다. */
+    @Query(
+            value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('schedule-steps:' || :scheduleId))) locked",
+            nativeQuery = true)
+    Integer lockSchedule(@Param("scheduleId") String scheduleId);
+
     @Query(
             """
             SELECT s.scheduleId, COUNT(s), SUM(CASE WHEN s.doneAt IS NULL THEN 0 ELSE 1 END)

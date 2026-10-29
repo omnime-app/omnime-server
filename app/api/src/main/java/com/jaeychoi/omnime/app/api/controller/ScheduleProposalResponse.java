@@ -36,6 +36,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopSet;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopWords;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseUnmatched;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 
 /**
@@ -150,8 +151,12 @@ public record ScheduleProposalResponse(
         /** 제안으로 지운 일정을 되돌린 때. 되돌린 제안에만 있다 — 이 값이 있으면 {@code status}의 REJECTED는 "되돌림"이다. */
         Instant revertedAt,
         /**
-         * 이 제안이 지운 일정을 언제까지 되돌릴 수 있는지({@code POST /{id}/undo}). <b>반영된 취소</b>이고 지운 일정의
-         * 기록이 있을 때만 있다 — 기한이 지났어도 싣는다(앱이 지금과 견준다). 되돌린 뒤·반영 전·다른 조치에는 비어 있다.
+         * 이 제안을 언제까지 되돌릴 수 있는지({@code POST /{id}/undo}). <b>반영된 취소</b>(지운 일정의 기록이 있을 때)와 <b>반영된 하위
+         * 작업 더하기·고치기</b>({@code ADD_STEPS}·{@code EDIT_STEPS}, 고친 뒤 모습을 남겼을 때 — 2026-10-29부터 반영한 것)에만 있다.
+         * 기한이 지났어도 싣는다(앱이 지금과 견준다). 되돌린 뒤·반영 전·다른 조치에는 비어 있다.
+         *
+         * <p>하위 작업은 그 뒤에 누가 그 일정의 하위 작업을 또 고쳤으면(체크 포함) 되돌리기가 409 {@code STEPS_CHANGED}로 거절된다 — 이
+         * 칸은 그것까지 미리 보지 않는다.
          */
         Instant undoableUntil,
         /** 이 제안을 고쳐 말해 새로 생긴 제안의 id. {@code status}가 {@code CORRECTED}일 때만 있다. */
@@ -549,11 +554,7 @@ public record ScheduleProposalResponse(
     }
 
     private static Instant undoableUntilOf(ScheduleProposal proposal) {
-        return proposal.type() == ProposalType.CANCEL
-                        && proposal.status() == ProposalStatus.ACCEPTED
-                        && proposal.undo().hasCopies()
-                ? proposal.undo().undoableUntil()
-                : null;
+        return UndoScheduleProposal.undoable(proposal) ? proposal.undo().undoableUntil() : null;
     }
 
     /** 옛 단수 필드를 채운다. 대상이 없으면 {@code null}이라 예전과 모양이 같다. */

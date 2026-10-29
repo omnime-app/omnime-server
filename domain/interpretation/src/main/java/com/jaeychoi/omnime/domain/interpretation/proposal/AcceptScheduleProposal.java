@@ -24,6 +24,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.EditedSteps;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.StepsUndo;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
@@ -63,6 +65,8 @@ public class AcceptScheduleProposal {
     private final UndoWindow undoWindow;
     /** 코스 고치기를 반영하기 직전의 코스를 읽는다. 되돌리기의 재료다. */
     private final ItineraryCourses courses;
+    /** 하위 작업 고치기를 잠근 채로 반영하고 앞뒤를 남긴다. 되돌리기의 재료다(2026-10-29). */
+    private final EditedSteps editedSteps;
 
     /** 코스를 모르는 조립(시험). 코스 고치기를 반영하기 직전의 코스를 남기지 못한다. */
     public AcceptScheduleProposal(
@@ -86,6 +90,32 @@ public class AcceptScheduleProposal {
                 cancelledSchedules,
                 undoWindow,
                 ItineraryCourses.NONE);
+    }
+
+    /** 하위 작업의 앞뒤를 남기지 않는 조립(시험). 고치기 직전 목록만 남겨 하위 작업 고치기를 되돌릴 수 없다. */
+    public AcceptScheduleProposal(
+            ScheduleProposalRepository proposals,
+            ScheduleCategoryChecker categories,
+            ConfirmedScheduleCreator schedules,
+            ConfirmedScheduleMutator mutations,
+            ScheduleStepsLookup steps,
+            ChosenTargetLookup chosenTargets,
+            TargetTimesLookup targetTimes,
+            CancelledSchedules cancelledSchedules,
+            UndoWindow undoWindow,
+            ItineraryCourses courses) {
+        this(
+                proposals,
+                categories,
+                schedules,
+                mutations,
+                steps,
+                chosenTargets,
+                targetTimes,
+                cancelledSchedules,
+                undoWindow,
+                courses,
+                EditedSteps.readingOnly(steps));
     }
 
     /**
@@ -310,13 +340,22 @@ public class AcceptScheduleProposal {
         List<UUID> applied = new ArrayList<>();
         List<FailedScheduleTarget> failures = new ArrayList<>();
         List<CancelledSchedule> records = new ArrayList<>();
+        StepsUndo stepsUndo = null;
         DomainException firstFailure = null;
         for (UUID targetId : accepted.targetScheduleIds()) {
             try {
-                // 하위 작업을 건드리기 직전의 목록을 남긴다. 되돌리기의 재료다 — 지운 줄과 풀린 체크는
-                // 반영한 뒤에는 어디에도 없다. 하위 작업 제안의 대상은 하나다.
+                ConfirmedScheduleMutator.Occurrence occurrence =
+                        occurrences.getOrDefault(targetId, ConfirmedScheduleMutator.Occurrence.series());
+                // 하위 작업은 잠근 채로 고치기 직전 목록을 뜨고 반영하고 고친 뒤 모습을 뜬다. 되돌리기의 재료다 — 지운 줄과
+                // 풀린 체크는 반영한 뒤에는 어디에도 없다. 하위 작업 제안의 대상은 하나다.
                 if (accepted.type().touchesSteps()) {
-                    accepted = accepted.withStepsBefore(steps.stepsOf(accepted.userId(), targetId));
+                    ScheduleProposal editing = accepted;
+                    EditedSteps.Edit edit =
+                            editedSteps.edit(editing, targetId, () -> applyTo(editing, targetId, occurrence));
+                    accepted = accepted.withStepsBefore(edit.before());
+                    stepsUndo = edit.undo().orElse(null);
+                    applied.add(targetId);
+                    continue;
                 }
                 // 코스도 같다 — 뺀 곳과 바꾸기 전의 날·시각은 반영한 뒤에는 어디에도 없다.
                 if (accepted.type().touchesCourse()) {
@@ -327,8 +366,6 @@ public class AcceptScheduleProposal {
                 }
                 // 되돌릴 기록을 지우기 직전에 남긴다(일정째면 id, 이번 회차만이면 그 회차의 예외가 어땠는지). 지우기가
                 // 실패하면 버린다.
-                ConfirmedScheduleMutator.Occurrence occurrence =
-                        occurrences.getOrDefault(targetId, ConfirmedScheduleMutator.Occurrence.series());
                 CancelledSchedule record = accepted.type() == ProposalType.CANCEL
                         ? undoRecordBeforeCancel(accepted.userId(), targetId, occurrence)
                         : null;
@@ -349,6 +386,9 @@ public class AcceptScheduleProposal {
         }
         if (!records.isEmpty()) {
             accepted = accepted.withUndo(UndoRecord.of(records, undoWindow.untilFromNow()));
+        }
+        if (stepsUndo != null) {
+            accepted = accepted.withUndo(UndoRecord.ofSteps(stepsUndo, undoWindow.untilFromNow()));
         }
         proposals.save(accepted);
         return new ScheduleProposalAcceptResult(applied, failures);

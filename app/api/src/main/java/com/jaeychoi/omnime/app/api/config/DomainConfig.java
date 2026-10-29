@@ -418,6 +418,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.EditedSteps;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewLookup;
@@ -810,7 +811,8 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ProposalChangePreview proposalChangePreview,
             TeamDuplicateLookup teamDuplicateLookup,
-            AskedTeamMembers askedTeamMembers) {
+            AskedTeamMembers askedTeamMembers,
+            EditedSteps editedSteps) {
         return new ScheduleInterpretationService(
                 proposals,
                 reviewPolicy,
@@ -838,7 +840,9 @@ public class DomainConfig {
                 // 모임 연동에서 온 요청 — 중복은 그 모임의 모임 일정과 견준다. 모임 일정은 멤버가 확인해 만든다.
                 teamDuplicateLookup,
                 // 고른 모임의 멤버 — 모임 일정에 부를 이름을 사람에 맞춘다.
-                askedTeamMembers);
+                askedTeamMembers,
+                // 자동으로 고친 하위 작업도 되돌릴 수 있게 잠근 채로 앞뒤를 남긴다.
+                editedSteps);
     }
 
     /** 참여 답이 고를 요청 — 일정 도메인의 목록을 해석이 쓰는 모양으로 옮긴다. 이름을 모르는 모임은 빈 글. */
@@ -1342,7 +1346,8 @@ public class DomainConfig {
             TargetTimesLookup targetTimesLookup,
             CancelledSchedules cancelledSchedules,
             UndoWindow undoWindow,
-            ItineraryCourses itineraryCourses) {
+            ItineraryCourses itineraryCourses,
+            EditedSteps editedSteps) {
         return new AcceptScheduleProposal(
                 proposals,
                 scheduleCategories,
@@ -1353,7 +1358,40 @@ public class DomainConfig {
                 targetTimesLookup,
                 cancelledSchedules,
                 undoWindow,
-                itineraryCourses);
+                itineraryCourses,
+                editedSteps);
+    }
+
+    /**
+     * 제안으로 고칠 하위 작업의 앞뒤를 남기고 되돌린다(2026-10-29) — 그 일정의 하위 작업을 잠근 채로, 되돌리기는 그 뒤에 바뀌지 않았을
+     * 때만.
+     */
+    @Bean
+    EditedSteps editedSteps(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleRepository schedules,
+            ScheduleSteps scheduleSteps,
+            ScheduleStepChecks scheduleStepChecks,
+            ListScheduleSteps listScheduleSteps,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            UserTimezoneResolver interpretationTimezones,
+            EditSharedSchedule editSharedSchedule,
+            RecordScheduleEdit recordScheduleEdit,
+            PlatformTransactionManager transactionManager) {
+        return new ProposalEditedSteps(
+                resolveScheduleAccess,
+                schedules,
+                scheduleSteps,
+                scheduleStepChecks,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                interpretationTimezones,
+                Clock.systemUTC(),
+                editSharedSchedule,
+                recordScheduleEdit,
+                new TransactionTemplate(transactionManager));
     }
 
     /** 제안으로 지울 일정을 되돌릴 수 있게 적어 두고 되돌린다 — 일정째면 같은 id로 되살리고, 이번 회차만이면 그 회차를 돌려놓는다. */
@@ -1385,8 +1423,8 @@ public class DomainConfig {
 
     @Bean
     UndoScheduleProposal undoScheduleProposal(
-            ScheduleProposalRepository proposals, CancelledSchedules cancelledSchedules) {
-        return new UndoScheduleProposal(proposals, cancelledSchedules, Clock.systemUTC());
+            ScheduleProposalRepository proposals, CancelledSchedules cancelledSchedules, EditedSteps editedSteps) {
+        return new UndoScheduleProposal(proposals, cancelledSchedules, editedSteps, Clock.systemUTC());
     }
 
     /** 수락 전에 대상의 지금 시각을 찾을 때 시각과 견주려고 읽는다. */
@@ -4879,9 +4917,8 @@ public class DomainConfig {
             ObjectProvider<PendingActions> pendingActions,
             GetMemo getMemo,
             DeleteMemo deleteMemo,
-            ObjectMapper objectMapper,
-            AutoApply agentAutoApply) {
-        return new ProposeMemoDoneTool(pendingActions::getObject, getMemo, deleteMemo, objectMapper, agentAutoApply);
+            ObjectMapper objectMapper) {
+        return new ProposeMemoDoneTool(pendingActions::getObject, getMemo, deleteMemo, objectMapper);
     }
 
     // 개인 일정 공유 카드 — 링크 만들기·자리 바꾸기·빼기·멈추기. 앱의 공유 화면처럼 주인만 하고, 누르면 그 사람으로 실행한다.

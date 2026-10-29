@@ -40,6 +40,7 @@ final class JpaScheduleSteps implements ScheduleSteps {
     @Override
     public void replace(UUID scheduleId, List<ScheduleStep> replacement) {
         transactionTemplate.executeWithoutResult(status -> {
+            lock(scheduleId);
             steps.deleteAllForSchedule(scheduleId);
             steps.saveAll(replacement.stream()
                     .map(step -> ScheduleStepEntity.from(scheduleId, step))
@@ -58,7 +59,17 @@ final class JpaScheduleSteps implements ScheduleSteps {
         // **엔티티가 든 타입으로 맞춰 넘긴다.** 도메인은 시점을 Instant로 말하고 컬럼은
         // OffsetDateTime으로 매핑돼 있는데, 그대로 넘기면 하이버네이트가 파라미터 타입이 다르다며
         // 질의를 거절한다 — 체크가 늘 실패하던 자리다.
-        return steps.setDone(scheduleId, stepId, doneAt == null ? null : doneAt.atOffset(ZoneOffset.UTC));
+        Integer changed = transactionTemplate.execute(status -> {
+            lock(scheduleId);
+            return steps.setDone(scheduleId, stepId, doneAt == null ? null : doneAt.atOffset(ZoneOffset.UTC));
+        });
+        return changed == null ? 0 : changed;
+    }
+
+    /** 일정마다의 자문 잠금(advisory lock) — 행을 잠그지 않아 일정 수정과 다투지 않는다. 트랜잭션이 끝나면 풀린다. */
+    @Override
+    public void lock(UUID scheduleId) {
+        steps.lockSchedule(scheduleId.toString());
     }
 
     @Override

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
@@ -624,6 +625,19 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 있으면 그것, 없으면 "지금 회차" — 사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차 — 다. 반복이 아니면 비어 있다.
      */
     private LocalDate stepOccurrenceOf(UUID ownerId, ScheduleProposal proposal, Schedule schedule) {
+        return stepOccurrenceOf(proposal, schedule, () -> {
+            ZoneId zone = timezones.timezoneOf(ownerId);
+            return occurrenceOverrides.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
+        });
+    }
+
+    /**
+     * {@link #stepOccurrenceOf(UUID, ScheduleProposal, Schedule)}의 규칙 — 하위 작업 되돌리기({@link ProposalEditedSteps})가 고치기 전
+     * 목록을 같은 회차에서 뜨려고 함께 쓴다.
+     *
+     * @param currentKey 고정한 회차가 없을 때의 "지금 회차"
+     */
+    static LocalDate stepOccurrenceOf(ScheduleProposal proposal, Schedule schedule, Supplier<LocalDate> currentKey) {
         if (schedule.recurrence() == ScheduleRecurrence.NONE) {
             return null;
         }
@@ -631,8 +645,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         if (snapshot != null && snapshot.occurrenceDate() != null) {
             return snapshot.occurrenceDate();
         }
-        ZoneId zone = timezones.timezoneOf(ownerId);
-        return occurrenceOverrides.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
+        return currentKey.get();
     }
 
     /** 여정의 코스를 고친다 — {@link ProposalCourseEditor}가 한 트랜잭션에 쓴다. */

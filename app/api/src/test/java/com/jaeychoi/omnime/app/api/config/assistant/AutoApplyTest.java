@@ -32,7 +32,10 @@ class AutoApplyTest {
     private final AutoApply autoApply = new AutoApply(new GetAutomationSettings(
             InMemoryUsers.with(new User(ME, Nickname.of("재영"), ZoneId.of("Asia/Seoul"))), stored));
 
-    /** 표는 기획 3절 그대로다. 여기 없는 종류(모임 관리·공유·초대·가입·조율 관리·모임 일정·나가기·설정)는 언제나 카드다. */
+    /**
+     * 표는 기획 3절 그대로다. 여기 없는 종류(모임 관리·공유·초대·가입·조율 관리·모임 일정·나가기·설정)는 언제나 카드다. 메모 끝냄도 언제나
+     * 카드다 — 메모는 지우면 되살릴 길이 없다(2026-10-29 사용자).
+     */
     @Test
     void theTableHoldsOnlyWhatTouchesNobodyElse() {
         assertThat(AutoApply.FLOORS)
@@ -40,8 +43,7 @@ class AutoApplyTest {
                         "complete", 0.90,
                         "restore_cancelled", 0.90,
                         "poll_answer", 0.90,
-                        "create_team", 0.90,
-                        "finish_memo", 0.95));
+                        "create_team", 0.90));
         automatic(0.5);
         for (String kind : new String[] {
             "settings",
@@ -62,7 +64,8 @@ class AutoApplyTest {
             "share_role",
             "share_remove",
             "share_stop",
-            "write_memo"
+            "write_memo",
+            "finish_memo"
         }) {
             assertThat(autoApply.allows(app(), kind, Optional.of(1.0))).as(kind).isFalse();
         }
@@ -75,8 +78,6 @@ class AutoApplyTest {
 
         assertThat(autoApply.allows(app(), "complete", Optional.of(0.90))).isTrue();
         assertThat(autoApply.allows(app(), "complete", Optional.of(0.89))).isFalse();
-        assertThat(autoApply.allows(app(), "finish_memo", Optional.of(0.94))).isFalse();
-        assertThat(autoApply.allows(app(), "finish_memo", Optional.of(0.95))).isTrue();
 
         automatic(0.97);
 

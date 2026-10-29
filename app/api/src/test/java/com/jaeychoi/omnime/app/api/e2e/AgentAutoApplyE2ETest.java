@@ -177,26 +177,32 @@ class AgentAutoApplyE2ETest {
     }
 
     @Test
-    @DisplayName("메모 끝냄은 하한 0.95를 넘으면 바로 지우지만 되돌리기는 없다")
-    void aFinishedMemoIsRemovedRightAwayWithoutUndo() throws Exception {
+    @DisplayName("메모 끝냄은 자동 모드에 확신 100이어도 언제나 카드다 — 메모는 되살릴 길이 없다")
+    void aFinishedMemoIsAlwaysACard() throws Exception {
         automatic(alice);
         writeMemo(alice, "원단 구매");
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"원단 메모 지워 줘\"}")))
                 .then(request -> calls(call("list_memos", "{}")))
                 .then(request -> calls(call(
-                        "propose_memo_done", "{\"memo\":\"" + memoRefIn(request, "원단 구매") + "\",\"confidence\":97}")))
-                .then(request -> AgentModelReply.answer("메모를 지움"))
-                .then(request -> AgentModelReply.answer("‘원단 구매’ 메모를 지웠어요."));
+                        "propose_memo_done", "{\"memo\":\"" + memoRefIn(request, "원단 구매") + "\",\"confidence\":100}")))
+                .then(request -> AgentModelReply.answer("메모 카드"))
+                .then(request -> AgentModelReply.answer("‘원단 구매’ 메모를 지울까요?"));
         runInterpretationJob.run(UUID.fromString(submit(alice, "원단 메모 지워 줘")));
 
         JsonNode card = onlyCardIn(get("/v1/ai-conversation", alice).getBody());
-        assertThat(card.path("autoApplied").asBoolean()).isTrue();
-        assertThat(card.path("undoable").asBoolean()).isFalse();
+        assertThat(card.path("kind").asText()).isEqualTo("finish_memo");
+        assertThat(card.path("status").asText()).isEqualTo("PENDING");
+        assertThat(card.path("autoApplied").asBoolean()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memos WHERE user_id = ?", Integer.class, alice))
+                .as("누르기 전에는 지우지 않는다")
+                .isOne();
+
+        ResponseEntity<String> confirmed =
+                post("/v1/ai-actions/" + card.path("id").asText() + "/confirm", alice, "");
+
+        assertThat(confirmed.getStatusCode()).as(confirmed.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memos WHERE user_id = ?", Integer.class, alice))
                 .isZero();
-        ResponseEntity<String> undo = post("/v1/ai-actions/" + card.path("id").asText() + "/undo", alice, "");
-        assertThat(undo.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(undo.getBody()).contains("NOT_UNDOABLE");
     }
 
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────

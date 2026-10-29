@@ -27,7 +27,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <ol>
  *   <li>카드 종류가 {@link #FLOORS}에 있다. 없는 종류(모임 관리·공유·초대·가입 답·조율 열기/마감/확정/다시 알림·모임 일정·나가기·
- *       설정)는 언제나 카드다 — 남에게 닿거나 되돌리기 어렵다
+ *       설정)는 언제나 카드다 — 남에게 닿거나 되돌리기 어렵다. 메모 끝냄도 언제나 카드다 — 메모는 지우면 행이 없어져(지움 표시가 없다)
+ *       되살릴 길이 없다(2026-10-29 사용자)
  *   <li>사람이 보고 있는 앱의 대화다({@link AgentChannel#APP}, 연동 없음). 메신저·분석·바깥 앱은 언제나 카드다
  *   <li>이 입력 출처의 반영 방식이 자동이다({@link AutomationSettings#modeFor}) — 일정 제안과 같은 설정이다
  *   <li>모델이 낸 확신이 {@code max(사용자 최소 신뢰도, 종류의 하한)} 이상이다. 확신을 내지 않았으면 카드다(모르면 묻는다)
@@ -46,9 +47,7 @@ public final class AutoApply {
             ProposeCompleteTool.KIND, 0.90,
             ProposeRestoreTool.KIND, 0.90,
             ProposePollAnswerTool.KIND, 0.90,
-            ProposeCreateTeamTool.KIND, 0.90,
-            // 메모는 지우면 되살리는 길이 없다(메모에는 지움 표시가 없다) — 지우기와 같은 하한을 둔다.
-            ProposeMemoDoneTool.KIND, 0.95);
+            ProposeCreateTeamTool.KIND, 0.90);
 
     /** 바로 할 수 있는 도구가 받는 확신 칸. 내지 않으면 카드다. */
     static final ToolParam CONFIDENCE = ToolParam.optionalInteger(
