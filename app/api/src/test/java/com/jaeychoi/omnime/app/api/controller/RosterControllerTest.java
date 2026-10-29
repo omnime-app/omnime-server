@@ -1,0 +1,283 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.domain.roster.InMemoryRosterTemplates;
+import com.jaeychoi.omnime.domain.roster.InMemoryRosters;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.RosterTeam;
+import com.jaeychoi.omnime.domain.roster.RosterTeams;
+import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
+import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
+import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
+import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
+import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
+import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
+import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
+import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
+import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
+import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
+
+/**
+ * 근무 규칙·근무표의 HTTP 계약 — 규칙 덩어리의 모양과 기본값, 모르는 조건의 400, 근무할 멤버 상한의 문구, 직접 배정 뒤의 경고,
+ * 칸 후보와 사전 점검의 모양. 앱이 이 본문을 그대로 디코딩한다.
+ */
+class RosterControllerTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-20T03:00:00Z");
+    private static final UUID TEAM = UUID.randomUUID();
+    private static final UUID OWNER = UUID.randomUUID();
+    private static final List<UUID> PEOPLE =
+            Stream.generate(UUID::randomUUID).limit(21).toList();
+
+    private final InMemoryRosters rosters = new InMemoryRosters();
+    private final InMemoryRosterTemplates templates = new InMemoryRosterTemplates();
+    private final RosterTeams teams = new RosterTeams() {
+        @Override
+        public RosterTeam requireOwner(UUID userId, UUID teamId) {
+            if (!userId.equals(OWNER)) {
+                throw new TeamOwnerOnlyException(teamId);
+            }
+            Set<UUID> members = new HashSet<>(PEOPLE);
+            members.add(OWNER);
+            return new RosterTeam(teamId, members);
+        }
+
+        @Override
+        public RosterTeam requireActiveOwner(UUID userId, UUID teamId) {
+            return requireOwner(userId, teamId);
+        }
+    };
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final RosterLimits limits = new RosterLimits(20, 1240, 62);
+    private final RosterGate gate = new RosterGate(rosters, teams);
+    private final CheckRoster check = new CheckRoster(rosters, gate, (from, to) -> Set.of());
+    private final RosterTemplateController templateController = new RosterTemplateController(
+            new ListRosterTemplates(templates, teams),
+            new SaveRosterTemplate(templates, teams, clock),
+            new DeleteRosterTemplate(templates, teams, clock));
+    private final RosterController rosterController = new RosterController(
+            new CreateRoster(rosters, templates, teams, limits, clock),
+            new ViewRosters(rosters, teams, gate),
+            new EditRosterMembers(rosters, gate, limits, clock),
+            new SetRosterDayDemand(rosters, gate, limits, clock),
+            new StartRosterEditing(rosters, gate, clock),
+            new AssignRosterShifts(rosters, gate, check, limits, clock),
+            check,
+            new DeleteRoster(rosters, gate, clock));
+    private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
+
+    @Test
+    void createsATemplateWithDefaultConditionsAndAnAutoNightShift() throws Exception {
+        as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/roster-templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(templateBody(null)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("카페 기본"))
+                .andExpect(jsonPath("$.rules.version").value(1))
+                .andExpect(jsonPath("$.rules.holidayMode").value("WEEKEND"))
+                .andExpect(jsonPath("$.rules.shifts[0].start").value("07:00:00"))
+                .andExpect(jsonPath("$.rules.shifts[0].night").value(false))
+                .andExpect(jsonPath("$.rules.shifts[1].night").value(true))
+                .andExpect(jsonPath("$.rules.conditions.length()").value(16))
+                .andExpect(jsonPath("$.rules.conditions[?(@.type == 'WEEKLY_MAX_DAYS')].value")
+                        .value(5));
+
+        as(OWNER)
+                .perform(get("/v1/teams/" + TEAM + "/roster-templates"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].positionCount").value(1))
+                .andExpect(jsonPath("$[0].shiftCount").value(2))
+                .andExpect(jsonPath("$[0].weekdayDailyTotal").value(2))
+                .andExpect(jsonPath("$[0].weekendDailyTotal").value(3))
+                .andExpect(jsonPath("$[0].conditionCount").value(16));
+    }
+
+    @Test
+    void refusesAnUnknownConditionWithItsOwnCode() throws Exception {
+        as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/roster-templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(templateBody("[{\"type\": \"NO_MONDAYS\", \"value\": 1, \"hard\": true}]")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_RULES_UNKNOWN_CONDITION"));
+    }
+
+    @Test
+    void onlyTheOwnerManagesTemplates() throws Exception {
+        as(PEOPLE.get(0))
+                .perform(post("/v1/teams/" + TEAM + "/roster-templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(templateBody(null)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
+    }
+
+    @Test
+    void refusesTheTwentyFirstMemberWithTheScreenCopy() throws Exception {
+        String templateId = createTemplate();
+
+        as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/rosters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rosterBody(templateId, PEOPLE)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_MEMBER_LIMIT"))
+                .andExpect(jsonPath("$.message").value("근무표 하나에는 최대 20명까지 넣을 수 있어요. 홀·주방처럼 나눠서 만들 수 있어요."));
+    }
+
+    @Test
+    void createsStartsPaintsAndChecksARoster() throws Exception {
+        String templateId = createTemplate();
+        UUID minji = PEOPLE.get(0);
+        String created = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/rosters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rosterBody(templateId, List.of(minji, PEOPLE.get(1)))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.publishedRevision").value(0))
+                .andExpect(jsonPath("$.draftRevision").value(1))
+                .andExpect(jsonPath("$.members.length()").value(2))
+                .andExpect(jsonPath("$.members[0].joined").value("START"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String rosterId = json.readTree(created).get("id").asText();
+
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(paint(minji, "2026-12-01")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_NOT_EDITING"));
+
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/start"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EDITING"));
+
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(paint(minji, "2026-12-01")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shortages[?(@.date == '2026-12-01' && @.shiftId == 'open')]")
+                        .isEmpty())
+                .andExpect(jsonPath("$.tallies[?(@.userId == '" + minji + "')].shifts")
+                        .value(1))
+                .andExpect(jsonPath("$.openWarnings").isNumber());
+
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignments[0].userId").value(minji.toString()))
+                .andExpect(jsonPath("$.assignments[0].origin").value("MANUAL"))
+                .andExpect(jsonPath("$.rules.shifts.length()").value(2));
+
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId + "/candidates")
+                        .param("date", "2026-12-02")
+                        .param("shiftId", "open")
+                        .param("positionId", "barista"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.required").value(1))
+                .andExpect(jsonPath("$.candidates[0].kind").value("CAN_ADD"));
+
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId + "/precheck"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weeks[0].weekStart").value("2026-11-30"))
+                .andExpect(jsonPath("$.nights[0].month").value("2026-12"));
+
+        as(OWNER).perform(delete("/v1/rosters/" + rosterId)).andExpect(status().isNoContent());
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROSTER_NOT_FOUND"));
+    }
+
+    private String createTemplate() throws Exception {
+        String created = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/roster-templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(templateBody(null)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return json.readTree(created).get("id").asText();
+    }
+
+    /** 바리스타 하나, 오픈 07~15 · 나이트 22~07(야간은 정하지 않음), 오픈 바리스타 평일 1·주말 2, 나이트 1·1. */
+    private static String templateBody(String conditions) {
+        return """
+                {"name": "카페 기본", "rules": {
+                  "positions": [{"id": "barista", "name": "바리스타", "shortName": "바"}],
+                  "shifts": [
+                    {"id": "open", "name": "오픈", "code": "D", "start": "07:00", "end": "15:00", "breakMinutes": 60},
+                    {"id": "night", "name": "나이트", "code": "N", "start": "22:00", "end": "07:00", "breakMinutes": 60}],
+                  "demand": [
+                    {"shiftId": "open", "positionId": "barista", "weekday": 1, "weekend": 2},
+                    {"shiftId": "night", "positionId": "barista", "weekday": 1, "weekend": 1}],
+                  "conditions": %s}}
+                """
+                .formatted(conditions == null ? "null" : conditions);
+    }
+
+    private static String rosterBody(String templateId, List<UUID> members) {
+        String memberJson = members.stream()
+                .map(id -> "{\"userId\": \"" + id + "\", \"positionIds\": [\"barista\"]}")
+                .collect(Collectors.joining(","));
+        return """
+                {"title": "12월 근무표", "startDate": "2026-12-01", "endDate": "2026-12-31", "mode": "DIRECT",
+                 "templateId": "%s", "members": [%s]}
+                """
+                .formatted(templateId, memberJson);
+    }
+
+    private static String paint(UUID userId, String date) {
+        return """
+                {"days": [{"userId": "%s", "date": "%s",
+                           "shifts": [{"shiftId": "open", "positionId": "barista"}]}]}
+                """
+                .formatted(userId, date);
+    }
+
+    private MockMvc as(UUID userId) {
+        return MockMvcBuilders.standaloneSetup(templateController, rosterController)
+                .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
+                        .findAndRegisterModules()
+                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+    }
+}

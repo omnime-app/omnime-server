@@ -1,0 +1,114 @@
+package com.jaeychoi.omnime.domain.roster.manage;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import com.jaeychoi.omnime.domain.roster.CellKey;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
+import com.jaeychoi.omnime.domain.roster.MemberDay;
+import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
+import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
+import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
+import com.jaeychoi.omnime.domain.roster.RosterStateException;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.check.RosterCheck;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 직접 배정 — 다듬기에서 칸을 칠한다. 여러 칸을 한 번에 받고, 칸마다 그 사람의 그날을 통째로 바꾼다. 쓰는 곳은 늘 다듬기 revision
+ * ({@code published_revision + 1})이고 출처는 {@code MANUAL}이다.
+ *
+ * <p>칠한 뒤의 경고를 함께 돌려준다 — 화면이 칠할 때마다 다시 검사한다.
+ *
+ * <p>할 수 없는 포지션에 넣는 칸은 받지 않는다(화면이 고를 수 없게 한다). 조건 어김은 받고 경고로 보인다.
+ */
+@RequiredArgsConstructor
+public class AssignRosterShifts {
+
+    private final Rosters rosters;
+    private final RosterGate gate;
+    private final CheckRoster checkRoster;
+    private final RosterLimits limits;
+    private final Clock clock;
+
+    public RosterCheck replaceDays(UUID userId, UUID rosterId, List<DayChange> changes) {
+        if (changes.size() > limits.maxMemberDays()) {
+            throw new InvalidRosterException(Reason.TOO_MANY_CHANGES, "too many cells in one request");
+        }
+        gate.writable(userId, rosterId);
+        Instant now = clock.instant();
+        return rosters.locked(rosterId, locked -> {
+                    RosterSnapshot snapshot = locked.snapshot();
+                    Roster roster = requireEditing(snapshot.roster());
+                    Map<UUID, RosterMember> members = snapshot.members().stream()
+                            .collect(Collectors.toMap(RosterMember::userId, Function.identity()));
+                    RosterInputs inputs = new RosterInputs(roster, limits);
+                    Set<MemberDay> days = new HashSet<>();
+                    List<RosterAssignment> cells = new ArrayList<>();
+                    for (DayChange change : changes) {
+                        RosterMember member = members.get(change.userId());
+                        if (member == null) {
+                            throw new InvalidRosterException(Reason.NOT_ROSTER_MEMBER, "not a member of this roster");
+                        }
+                        inputs.requireInPeriod(change.date());
+                        if (!days.add(new MemberDay(change.userId(), change.date()))) {
+                            throw new InvalidRosterException(Reason.DUPLICATE_CELL, "the same day appears twice");
+                        }
+                        Set<String> shiftIds = new HashSet<>();
+                        for (DayChange.ShiftChoice choice : change.shifts()) {
+                            roster.rules().shift(choice.shiftId());
+                            roster.rules().requirePosition(choice.positionId());
+                            if (!member.canDo(choice.positionId())) {
+                                throw new InvalidRosterException(
+                                        Reason.POSITION_NOT_ALLOWED, "the member cannot work this position");
+                            }
+                            if (!shiftIds.add(choice.shiftId())) {
+                                throw new InvalidRosterException(Reason.DUPLICATE_CELL, "the same shift appears twice");
+                            }
+                            cells.add(RosterAssignment.manual(
+                                            change.userId(), change.date(), choice.shiftId(), choice.positionId())
+                                    .withWaived(choice.waived()));
+                        }
+                    }
+                    locked.replaceDays(roster.draftRevision(), days, cells, now);
+                    return checkRoster.warningsOf(locked.snapshot());
+                })
+                .orElseThrow(() -> new RosterNotFoundException(rosterId));
+    }
+
+    /** 이번만 허용 — 있는 칸에 허용 표시를 붙이거나 뗀다. 없는 칸은 건너뛴다. */
+    public RosterCheck waive(UUID userId, UUID rosterId, List<CellKey> cells, boolean waived) {
+        if (cells.size() > limits.maxMemberDays()) {
+            throw new InvalidRosterException(Reason.TOO_MANY_CHANGES, "too many cells in one request");
+        }
+        gate.writable(userId, rosterId);
+        Instant now = clock.instant();
+        return rosters.locked(rosterId, locked -> {
+                    Roster roster = requireEditing(locked.snapshot().roster());
+                    locked.setWaived(roster.draftRevision(), cells, waived, now);
+                    return checkRoster.warningsOf(locked.snapshot());
+                })
+                .orElseThrow(() -> new RosterNotFoundException(rosterId));
+    }
+
+    private static Roster requireEditing(Roster roster) {
+        if (roster.status() != RosterStatus.EDITING) {
+            throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_EDITING);
+        }
+        return roster;
+    }
+}

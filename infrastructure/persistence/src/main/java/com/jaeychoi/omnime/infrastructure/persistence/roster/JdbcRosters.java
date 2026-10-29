@@ -1,0 +1,328 @@
+package com.jaeychoi.omnime.infrastructure.persistence.roster;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.jaeychoi.omnime.domain.roster.CellKey;
+import com.jaeychoi.omnime.domain.roster.DayDemand;
+import com.jaeychoi.omnime.domain.roster.LockedRoster;
+import com.jaeychoi.omnime.domain.roster.MemberDay;
+import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
+import com.jaeychoi.omnime.domain.roster.RosterMode;
+import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.RosterSummary;
+import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.support.common.UuidV7;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 근무표 저장소. 바꾸는 일은 근무표 행을 {@code SELECT … FOR UPDATE}로 잠근 한 트랜잭션 안에서 한다 — 멤버 상한을 세는 것과 넣는
+ * 것이 같은 잠금 아래 있어야 한다. 지운 근무표({@code deleted_at})는 찾기·목록·잠금 어디에서도 보이지 않는다.
+ *
+ * <p>다듬기 revision의 칸은 바로 지우고 다시 넣는다 — 칠할 때마다 바뀌는 작업물이다. 게시된 revision은 건드리지 않는다.
+ */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+final class JdbcRosters implements Rosters {
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
+    private final DataCipher cipher;
+
+    @Override
+    public void insert(Roster roster, List<RosterMember> members, List<DayDemand> dayDemands) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.update(
+                    """
+                    INSERT INTO rosters
+                        (id, team_id, title_enc, start_date, end_date, mode, status, request_deadline, rules,
+                         rules_version, template_id, published_revision, created_by, created_at, updated_at)
+                    VALUES (:id, :team, :title, :start, :end, :mode, :status, :deadline, CAST(:rules AS jsonb),
+                            :rulesVersion, :template, :published, :by, :created, :updated)
+                    """,
+                    new MapSqlParameterSource("id", roster.id())
+                            .addValue("team", roster.teamId())
+                            .addValue("title", cipher.seal(roster.title()))
+                            .addValue("start", roster.startDate())
+                            .addValue("end", roster.endDate())
+                            .addValue("mode", roster.mode().name())
+                            .addValue("status", roster.status().name())
+                            .addValue(
+                                    "deadline",
+                                    roster.requestDeadline() == null
+                                            ? null
+                                            : roster.requestDeadline().atOffset(ZoneOffset.UTC))
+                            .addValue("rules", RuleBookJson.write(roster.rules()))
+                            .addValue("rulesVersion", roster.rules().version())
+                            .addValue("template", roster.templateId())
+                            .addValue("published", roster.publishedRevision())
+                            .addValue("by", roster.createdBy())
+                            .addValue("created", roster.createdAt().atOffset(ZoneOffset.UTC))
+                            .addValue("updated", roster.updatedAt().atOffset(ZoneOffset.UTC)));
+            for (RosterMember member : members) {
+                upsertMember(roster.id(), member, roster.createdAt());
+            }
+            insertDayDemands(roster.id(), dayDemands);
+        });
+    }
+
+    @Override
+    public Optional<Roster> find(UUID rosterId) {
+        return jdbc
+                .query(
+                        "SELECT * FROM rosters WHERE id = :id AND deleted_at IS NULL",
+                        new MapSqlParameterSource("id", rosterId),
+                        (rs, i) -> roster(rs))
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public List<RosterSummary> listByTeam(UUID teamId) {
+        return jdbc.query(
+                """
+                SELECT r.*, (SELECT COUNT(*) FROM roster_members m WHERE m.roster_id = r.id) AS member_count
+                  FROM rosters r
+                 WHERE r.team_id = :team AND r.deleted_at IS NULL
+                 ORDER BY r.start_date DESC, r.id DESC
+                """,
+                new MapSqlParameterSource("team", teamId),
+                (rs, i) -> new RosterSummary(roster(rs), rs.getInt("member_count")));
+    }
+
+    @Override
+    public Optional<RosterSnapshot> snapshot(UUID rosterId) {
+        return find(rosterId).map(this::snapshotOf);
+    }
+
+    @Override
+    public <T> Optional<T> locked(UUID rosterId, Function<LockedRoster, T> work) {
+        return transactions.execute(status -> {
+            boolean found = !jdbc.queryForList(
+                            "SELECT id FROM rosters WHERE id = :id AND deleted_at IS NULL FOR UPDATE",
+                            new MapSqlParameterSource("id", rosterId),
+                            UUID.class)
+                    .isEmpty();
+            if (!found) {
+                return Optional.<T>empty();
+            }
+            return Optional.ofNullable(work.apply(new Locked(rosterId)));
+        });
+    }
+
+    private RosterSnapshot snapshotOf(Roster roster) {
+        MapSqlParameterSource params = new MapSqlParameterSource("id", roster.id());
+        List<RosterMember> members = jdbc.query(
+                "SELECT * FROM roster_members WHERE roster_id = :id ORDER BY added_at, user_id",
+                params,
+                (rs, i) -> RosterRows.member(rs));
+        List<DayDemand> dayDemands = jdbc.query(
+                "SELECT * FROM roster_day_demands WHERE roster_id = :id ORDER BY work_date, shift_id, position_id",
+                params,
+                (rs, i) -> RosterRows.dayDemand(rs));
+        List<RosterAssignment> assignments = jdbc.query(
+                """
+                SELECT * FROM roster_assignments WHERE roster_id = :id AND revision = :revision
+                 ORDER BY work_date, user_id, shift_id
+                """,
+                new MapSqlParameterSource("id", roster.id()).addValue("revision", roster.draftRevision()),
+                (rs, i) -> RosterRows.assignment(rs));
+        return new RosterSnapshot(roster, members, dayDemands, assignments);
+    }
+
+    private Roster roster(ResultSet rs) throws SQLException {
+        return new Roster(
+                rs.getObject("id", UUID.class),
+                rs.getObject("team_id", UUID.class),
+                cipher.open(rs.getBytes("title_enc")),
+                rs.getObject("start_date", LocalDate.class),
+                rs.getObject("end_date", LocalDate.class),
+                RosterMode.valueOf(rs.getString("mode")),
+                RosterStatus.valueOf(rs.getString("status")),
+                RosterRows.instant(rs, "request_deadline"),
+                RuleBookJson.read(rs.getString("rules")),
+                rs.getObject("template_id", UUID.class),
+                rs.getInt("published_revision"),
+                rs.getObject("created_by", UUID.class),
+                RosterRows.instant(rs, "created_at"),
+                RosterRows.instant(rs, "updated_at"));
+    }
+
+    private void upsertMember(UUID rosterId, RosterMember member, Instant now) {
+        jdbc.update(
+                """
+                INSERT INTO roster_members (roster_id, user_id, position_ids, weekly_max_days, joined, added_at)
+                VALUES (:roster, :user, CAST(:positions AS text[]), :weeklyMax, :joined, :now)
+                ON CONFLICT (roster_id, user_id) DO UPDATE
+                   SET position_ids = EXCLUDED.position_ids, weekly_max_days = EXCLUDED.weekly_max_days
+                """,
+                new MapSqlParameterSource("roster", rosterId)
+                        .addValue("user", member.userId())
+                        .addValue("positions", RosterRows.textArray(member.positionIds()))
+                        .addValue("weeklyMax", member.weeklyMaxDays())
+                        .addValue("joined", member.joined().name())
+                        .addValue("now", now.atOffset(ZoneOffset.UTC)));
+    }
+
+    private void insertDayDemands(UUID rosterId, List<DayDemand> entries) {
+        for (DayDemand entry : entries) {
+            jdbc.update(
+                    """
+                    INSERT INTO roster_day_demands (roster_id, work_date, shift_id, position_id, count)
+                    VALUES (:roster, :date, :shift, :position, :count)
+                    """,
+                    new MapSqlParameterSource("roster", rosterId)
+                            .addValue("date", entry.date())
+                            .addValue("shift", entry.shiftId())
+                            .addValue("position", entry.positionId())
+                            .addValue("count", entry.count()));
+        }
+    }
+
+    private final class Locked implements LockedRoster {
+
+        private final UUID rosterId;
+
+        private Locked(UUID rosterId) {
+            this.rosterId = rosterId;
+        }
+
+        @Override
+        public RosterSnapshot snapshot() {
+            Roster roster = jdbc.queryForObject(
+                    "SELECT * FROM rosters WHERE id = :id",
+                    new MapSqlParameterSource("id", rosterId),
+                    (rs, i) -> roster(rs));
+            return snapshotOf(roster);
+        }
+
+        @Override
+        public void saveMember(RosterMember member, Instant now) {
+            upsertMember(rosterId, member, now);
+            touch(now);
+        }
+
+        @Override
+        public void removeMember(UUID userId, int draftRevision, Instant now) {
+            MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId)
+                    .addValue("user", userId)
+                    .addValue("revision", draftRevision);
+            jdbc.update(
+                    "DELETE FROM roster_assignments WHERE roster_id = :roster AND user_id = :user AND revision = :revision",
+                    params);
+            jdbc.update("DELETE FROM roster_members WHERE roster_id = :roster AND user_id = :user", params);
+            touch(now);
+        }
+
+        @Override
+        public void replaceDayDemand(LocalDate date, List<DayDemand> entries, Instant now) {
+            jdbc.update(
+                    "DELETE FROM roster_day_demands WHERE roster_id = :roster AND work_date = :date",
+                    new MapSqlParameterSource("roster", rosterId).addValue("date", date));
+            insertDayDemands(rosterId, entries);
+            touch(now);
+        }
+
+        @Override
+        public void replaceDays(int revision, Collection<MemberDay> days, List<RosterAssignment> cells, Instant now) {
+            MapSqlParameterSource[] deletes = days.stream()
+                    .map(day -> new MapSqlParameterSource("roster", rosterId)
+                            .addValue("revision", revision)
+                            .addValue("user", day.userId())
+                            .addValue("date", day.date()))
+                    .toArray(MapSqlParameterSource[]::new);
+            jdbc.batchUpdate(
+                    """
+                    DELETE FROM roster_assignments
+                     WHERE roster_id = :roster AND revision = :revision AND user_id = :user AND work_date = :date
+                    """,
+                    deletes);
+            MapSqlParameterSource[] inserts = cells.stream()
+                    .map(cell -> new MapSqlParameterSource("id", UuidV7.generate())
+                            .addValue("roster", rosterId)
+                            .addValue("revision", revision)
+                            .addValue("user", cell.userId())
+                            .addValue("date", cell.date())
+                            .addValue("shift", cell.shiftId())
+                            .addValue("position", cell.positionId())
+                            .addValue("origin", cell.origin().name())
+                            .addValue("waived", cell.waived())
+                            .addValue("now", now.atOffset(ZoneOffset.UTC)))
+                    .toArray(MapSqlParameterSource[]::new);
+            jdbc.batchUpdate(
+                    """
+                    INSERT INTO roster_assignments
+                        (id, roster_id, revision, user_id, work_date, shift_id, position_id, origin, waived, created_at,
+                         updated_at)
+                    VALUES (:id, :roster, :revision, :user, :date, :shift, :position, :origin, :waived, :now, :now)
+                    """,
+                    inserts);
+            touch(now);
+        }
+
+        @Override
+        public int setWaived(int revision, Collection<CellKey> cells, boolean waived, Instant now) {
+            MapSqlParameterSource[] updates = cells.stream()
+                    .map(cell -> new MapSqlParameterSource("roster", rosterId)
+                            .addValue("revision", revision)
+                            .addValue("user", cell.userId())
+                            .addValue("date", cell.date())
+                            .addValue("shift", cell.shiftId())
+                            .addValue("waived", waived)
+                            .addValue("now", now.atOffset(ZoneOffset.UTC)))
+                    .toArray(MapSqlParameterSource[]::new);
+            int[] counts = jdbc.batchUpdate(
+                    """
+                    UPDATE roster_assignments SET waived = :waived, updated_at = :now
+                     WHERE roster_id = :roster AND revision = :revision AND user_id = :user AND work_date = :date
+                       AND shift_id = :shift
+                    """,
+                    updates);
+            touch(now);
+            int changed = 0;
+            for (int count : counts) {
+                changed += Math.max(count, 0);
+            }
+            return changed;
+        }
+
+        @Override
+        public void updateStatus(RosterStatus status, Instant now) {
+            jdbc.update(
+                    "UPDATE rosters SET status = :status, updated_at = :now WHERE id = :id",
+                    new MapSqlParameterSource("id", rosterId)
+                            .addValue("status", status.name())
+                            .addValue("now", now.atOffset(ZoneOffset.UTC)));
+        }
+
+        @Override
+        public void softDelete(Instant now) {
+            jdbc.update(
+                    "UPDATE rosters SET deleted_at = :now, updated_at = :now WHERE id = :id",
+                    new MapSqlParameterSource("id", rosterId).addValue("now", now.atOffset(ZoneOffset.UTC)));
+        }
+
+        private void touch(Instant now) {
+            jdbc.update(
+                    "UPDATE rosters SET updated_at = :now WHERE id = :id",
+                    new MapSqlParameterSource("id", rosterId).addValue("now", now.atOffset(ZoneOffset.UTC)));
+        }
+    }
+}

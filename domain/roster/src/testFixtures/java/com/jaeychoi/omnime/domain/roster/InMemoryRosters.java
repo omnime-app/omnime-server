@@ -1,0 +1,145 @@
+package com.jaeychoi.omnime.domain.roster;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+
+/** 근무표 저장소의 인메모리 대역. 잠금은 메서드 하나의 동기화로 대신한다. */
+public class InMemoryRosters implements Rosters {
+
+    private final Map<UUID, Roster> rosters = new LinkedHashMap<>();
+    private final Set<UUID> deleted = new HashSet<>();
+    private final Map<UUID, Map<UUID, RosterMember>> members = new LinkedHashMap<>();
+    private final Map<UUID, List<DayDemand>> dayDemands = new LinkedHashMap<>();
+    private final Map<UUID, Map<Integer, List<RosterAssignment>>> assignments = new LinkedHashMap<>();
+
+    @Override
+    public synchronized void insert(Roster roster, List<RosterMember> initialMembers, List<DayDemand> demands) {
+        rosters.put(roster.id(), roster);
+        Map<UUID, RosterMember> byUser = new LinkedHashMap<>();
+        initialMembers.forEach(member -> byUser.put(member.userId(), member));
+        members.put(roster.id(), byUser);
+        dayDemands.put(roster.id(), new ArrayList<>(demands));
+        assignments.put(roster.id(), new LinkedHashMap<>());
+    }
+
+    @Override
+    public synchronized Optional<Roster> find(UUID rosterId) {
+        return deleted.contains(rosterId) ? Optional.empty() : Optional.ofNullable(rosters.get(rosterId));
+    }
+
+    @Override
+    public synchronized List<RosterSummary> listByTeam(UUID teamId) {
+        return rosters.values().stream()
+                .filter(roster -> roster.teamId().equals(teamId) && !deleted.contains(roster.id()))
+                .sorted(Comparator.comparing(Roster::startDate).reversed())
+                .map(roster ->
+                        new RosterSummary(roster, members.get(roster.id()).size()))
+                .toList();
+    }
+
+    @Override
+    public synchronized Optional<RosterSnapshot> snapshot(UUID rosterId) {
+        return find(rosterId).map(this::snapshotOf);
+    }
+
+    @Override
+    public synchronized <T> Optional<T> locked(UUID rosterId, Function<LockedRoster, T> work) {
+        if (find(rosterId).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(work.apply(new Locked(rosterId)));
+    }
+
+    /** 시험이 칸을 바로 심는다. */
+    public synchronized void putAssignments(UUID rosterId, int revision, List<RosterAssignment> cells) {
+        assignments
+                .get(rosterId)
+                .computeIfAbsent(revision, any -> new ArrayList<>())
+                .addAll(cells);
+    }
+
+    private RosterSnapshot snapshotOf(Roster roster) {
+        return new RosterSnapshot(
+                roster,
+                List.copyOf(members.get(roster.id()).values()),
+                List.copyOf(dayDemands.get(roster.id())),
+                List.copyOf(assignments.get(roster.id()).getOrDefault(roster.draftRevision(), List.of())));
+    }
+
+    private final class Locked implements LockedRoster {
+
+        private final UUID rosterId;
+
+        private Locked(UUID rosterId) {
+            this.rosterId = rosterId;
+        }
+
+        @Override
+        public RosterSnapshot snapshot() {
+            return snapshotOf(rosters.get(rosterId));
+        }
+
+        @Override
+        public void saveMember(RosterMember member, Instant now) {
+            members.get(rosterId).put(member.userId(), member);
+        }
+
+        @Override
+        public void removeMember(UUID userId, int draftRevision, Instant now) {
+            members.get(rosterId).remove(userId);
+            cells(draftRevision).removeIf(cell -> cell.userId().equals(userId));
+        }
+
+        @Override
+        public void replaceDayDemand(LocalDate date, List<DayDemand> entries, Instant now) {
+            List<DayDemand> all = dayDemands.get(rosterId);
+            all.removeIf(entry -> entry.date().equals(date));
+            all.addAll(entries);
+        }
+
+        @Override
+        public void replaceDays(int revision, Collection<MemberDay> days, List<RosterAssignment> cells, Instant now) {
+            List<RosterAssignment> all = cells(revision);
+            all.removeIf(cell -> days.contains(new MemberDay(cell.userId(), cell.date())));
+            all.addAll(cells);
+        }
+
+        @Override
+        public int setWaived(int revision, Collection<CellKey> keys, boolean waived, Instant now) {
+            List<RosterAssignment> all = cells(revision);
+            int changed = 0;
+            for (int i = 0; i < all.size(); i++) {
+                if (keys.contains(all.get(i).key())) {
+                    all.set(i, all.get(i).withWaived(waived));
+                    changed++;
+                }
+            }
+            return changed;
+        }
+
+        @Override
+        public void updateStatus(RosterStatus status, Instant now) {
+            rosters.put(rosterId, rosters.get(rosterId).withStatus(status, now));
+        }
+
+        @Override
+        public void softDelete(Instant now) {
+            deleted.add(rosterId);
+        }
+
+        private List<RosterAssignment> cells(int revision) {
+            return assignments.get(rosterId).computeIfAbsent(revision, any -> new ArrayList<>());
+        }
+    }
+}

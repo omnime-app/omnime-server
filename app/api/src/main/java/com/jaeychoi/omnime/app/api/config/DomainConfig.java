@@ -468,6 +468,23 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.roster.RosterHolidays;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.RosterTeams;
+import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
+import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
+import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
+import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
+import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
+import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
+import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
+import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
+import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
+import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
 import com.jaeychoi.omnime.domain.schedule.block.BlockPairQueries;
 import com.jaeychoi.omnime.domain.schedule.block.SeparateBlockedPair;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
@@ -696,6 +713,7 @@ import com.jaeychoi.omnime.support.common.UserLimit;
     BillingProperties.class,
     SharingProperties.class,
     TeamProperties.class,
+    RosterProperties.class,
     SupportProperties.class
 })
 public class DomainConfig {
@@ -4036,6 +4054,88 @@ public class DomainConfig {
     ListHolidays listHolidays(
             HolidayRepository holidays, HolidayRuleRepository holidayRules, HolidayYearCoverageRepository coverage) {
         return new ListHolidays(holidays, holidayRules, coverage);
+    }
+
+    // ---- 근무표 ----
+
+    /** 근무표 쪽이 모임에 묻는 창구 — 모임장 확인과 지금 멤버. 근무표 도메인은 모임 도메인을 모른다. */
+    @Bean
+    RosterTeams rosterTeams(Teams teams) {
+        return new TeamSideRosterTeams(teams);
+    }
+
+    /** 필요 인원의 공휴일 인원을 고르는 공휴일 — 공휴일 모듈이 아는 날. */
+    @Bean
+    RosterHolidays rosterHolidays(ListHolidays listHolidays) {
+        return new CalendarRosterHolidays(listHolidays);
+    }
+
+    @Bean
+    RosterLimits rosterLimits(RosterProperties roster) {
+        return roster.toLimits();
+    }
+
+    @Bean
+    ListRosterTemplates listRosterTemplates(RosterTemplates rosterTemplates, RosterTeams rosterTeams) {
+        return new ListRosterTemplates(rosterTemplates, rosterTeams);
+    }
+
+    @Bean
+    SaveRosterTemplate saveRosterTemplate(RosterTemplates rosterTemplates, RosterTeams rosterTeams) {
+        return new SaveRosterTemplate(rosterTemplates, rosterTeams, Clock.systemUTC());
+    }
+
+    @Bean
+    DeleteRosterTemplate deleteRosterTemplate(RosterTemplates rosterTemplates, RosterTeams rosterTeams) {
+        return new DeleteRosterTemplate(rosterTemplates, rosterTeams, Clock.systemUTC());
+    }
+
+    @Bean
+    RosterGate rosterGate(Rosters rosters, RosterTeams rosterTeams) {
+        return new RosterGate(rosters, rosterTeams);
+    }
+
+    @Bean
+    CreateRoster createRoster(
+            Rosters rosters, RosterTemplates rosterTemplates, RosterTeams rosterTeams, RosterLimits rosterLimits) {
+        return new CreateRoster(rosters, rosterTemplates, rosterTeams, rosterLimits, Clock.systemUTC());
+    }
+
+    @Bean
+    ViewRosters viewRosters(Rosters rosters, RosterTeams rosterTeams, RosterGate rosterGate) {
+        return new ViewRosters(rosters, rosterTeams, rosterGate);
+    }
+
+    @Bean
+    EditRosterMembers editRosterMembers(Rosters rosters, RosterGate rosterGate, RosterLimits rosterLimits) {
+        return new EditRosterMembers(rosters, rosterGate, rosterLimits, Clock.systemUTC());
+    }
+
+    @Bean
+    SetRosterDayDemand setRosterDayDemand(Rosters rosters, RosterGate rosterGate, RosterLimits rosterLimits) {
+        return new SetRosterDayDemand(rosters, rosterGate, rosterLimits, Clock.systemUTC());
+    }
+
+    @Bean
+    StartRosterEditing startRosterEditing(Rosters rosters, RosterGate rosterGate) {
+        return new StartRosterEditing(rosters, rosterGate, Clock.systemUTC());
+    }
+
+    /** 다듬기 경고·칸 후보·사전 점검 — 풀이기 없이 코드로 답한다({@code RosterRules}). */
+    @Bean
+    CheckRoster checkRoster(Rosters rosters, RosterGate rosterGate, RosterHolidays rosterHolidays) {
+        return new CheckRoster(rosters, rosterGate, rosterHolidays);
+    }
+
+    @Bean
+    AssignRosterShifts assignRosterShifts(
+            Rosters rosters, RosterGate rosterGate, CheckRoster checkRoster, RosterLimits rosterLimits) {
+        return new AssignRosterShifts(rosters, rosterGate, checkRoster, rosterLimits, Clock.systemUTC());
+    }
+
+    @Bean
+    DeleteRoster deleteRoster(Rosters rosters, RosterGate rosterGate) {
+        return new DeleteRoster(rosters, rosterGate, Clock.systemUTC());
     }
 
     /** 출처가 꺼져 있으면 무동작 구현이 올라온다. 그때 앱이 받는 것은 규칙표가 아는 양력 고정까지다. */

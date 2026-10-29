@@ -1,0 +1,509 @@
+package com.jaeychoi.omnime.domain.roster.check;
+
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
+import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
+import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
+import com.jaeychoi.omnime.domain.roster.rules.Pair;
+import com.jaeychoi.omnime.domain.roster.rules.PairKind;
+import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
+import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
+
+/**
+ * 근무표의 정해진 규칙 — 풀이기 없이 코드로 답하는 셋.
+ *
+ * <ol>
+ *   <li>{@link #check()} — 다듬기 경고: 부족한 칸과 반드시 지킬 조건의 어김.
+ *   <li>{@link #candidates} — 부족 경고 시트의 사람 분류(바로 추가·맞바꾸기·조건 무시하고 추가·추가할 수 없음).
+ *   <li>{@link #precheck()} — 사전 점검의 산수(화면 4-1 ①).
+ * </ol>
+ *
+ * <p><b>반드시 지킬 조건만 경고한다.</b> 되도록(고르게·짝의 되도록)은 점수라 풀이기와 합계 숫자가 다룬다. 신청 상한 둘(휴무 희망·
+ * 안 돼요)은 신청을 받을 때 막는 것이라 여기서는 보지 않는다 — 신청이 아직 없다.
+ *
+ * <p>개인 한 주 최대는 그 멤버에게 정한 값이 있으면 그것을 반드시로 본다(조건이 꺼져 있거나 되도록이어도).
+ */
+public final class RosterRules {
+
+    private final RosterSheet sheet;
+    private final RuleBook rules;
+    private final DemandTable demand;
+    private final Map<UUID, RosterMember> members = new LinkedHashMap<>();
+    private final Set<String> openingShiftIds;
+    private final Set<String> closingShiftIds;
+
+    public RosterRules(RosterSheet sheet) {
+        this.sheet = sheet;
+        this.rules = sheet.rules();
+        this.demand = new DemandTable(rules, sheet.dayDemands(), sheet.holidays());
+        sheet.members().forEach(member -> members.put(member.userId(), member));
+        List<ShiftType> dayShifts =
+                rules.shifts().stream().filter(shift -> !shift.night()).toList();
+        Set<String> opening = edgeShifts(dayShifts, true);
+        Set<String> closing = edgeShifts(dayShifts, false);
+        boolean meaningful = dayShifts.size() > 1 && !opening.equals(closing);
+        this.openingShiftIds = meaningful ? opening : Set.of();
+        this.closingShiftIds = meaningful ? closing : Set.of();
+    }
+
+    // ---- 1. 경고 ----
+
+    public RosterCheck check() {
+        List<RosterAssignment> cells = sheet.assignments();
+        return new RosterCheck(shortages(cells), violations(cells), tallies(cells));
+    }
+
+    private List<Shortage> shortages(List<RosterAssignment> cells) {
+        Map<String, Integer> assigned = new LinkedHashMap<>();
+        for (RosterAssignment cell : cells) {
+            assigned.merge(slotKey(cell.date(), cell.shiftId(), cell.positionId()), 1, Integer::sum);
+        }
+        List<Shortage> found = new ArrayList<>();
+        for (LocalDate date : period()) {
+            for (Slot slot : demand.slots()) {
+                int required = demand.required(date, slot);
+                int have = assigned.getOrDefault(slotKey(date, slot.shiftId(), slot.positionId()), 0);
+                if (have < required) {
+                    found.add(new Shortage(date, slot.shiftId(), slot.positionId(), required, have));
+                }
+            }
+        }
+        return found;
+    }
+
+    /** 모든 근무할 멤버의 어김, 첫 날 차례. */
+    List<ConditionViolation> violations(List<RosterAssignment> cells) {
+        Map<UUID, List<RosterAssignment>> byMember = byMember(cells);
+        List<ConditionViolation> found = new ArrayList<>();
+        for (RosterMember member : members.values()) {
+            found.addAll(memberViolations(member, byMember.getOrDefault(member.userId(), List.of())));
+        }
+        for (Pair pair : hardPairs()) {
+            found.addAll(pairViolations(pair, byMember));
+        }
+        found.sort(Comparator.comparing(ConditionViolation::firstDate).thenComparing(ConditionViolation::kind));
+        return found;
+    }
+
+    /** 이 사람이 든 어김만 — 그 사람 혼자의 조건과 그 사람이 든 짝. */
+    List<ConditionViolation> violationsOf(UUID userId, List<RosterAssignment> cells) {
+        RosterMember member = members.get(userId);
+        Map<UUID, List<RosterAssignment>> byMember = byMember(cells);
+        List<ConditionViolation> found =
+                new ArrayList<>(memberViolations(member, byMember.getOrDefault(userId, List.of())));
+        for (Pair pair : hardPairs()) {
+            if (pair.involves(userId)) {
+                found.addAll(pairViolations(pair, byMember));
+            }
+        }
+        return found;
+    }
+
+    private List<ConditionViolation> memberViolations(RosterMember member, List<RosterAssignment> cells) {
+        MemberShifts shifts = new MemberShifts(
+                member.userId(),
+                cells.stream()
+                        .map(cell -> new WorkedShift(cell, rules.shift(cell.shiftId())))
+                        .toList());
+        List<ConditionViolation> found = new ArrayList<>();
+        Integer weeklyMax = member.weeklyMaxDays() != null
+                ? member.weeklyMaxDays()
+                : boxed(rules.hardValue(ConditionType.WEEKLY_MAX_DAYS));
+        if (weeklyMax != null) {
+            found.addAll(shifts.weeklyMaxDays(weeklyMax));
+        }
+        rules.hardValue(ConditionType.WEEKLY_MIN_DAYS)
+                .ifPresent(min -> found.addAll(shifts.weeklyMinDays(min, sheet.start(), sheet.end())));
+        rules.hardValue(ConditionType.MAX_CONSECUTIVE_DAYS)
+                .ifPresent(limit -> found.addAll(shifts.maxConsecutiveDays(limit)));
+        rules.hardValue(ConditionType.MIN_REST_HOURS).ifPresent(hours -> found.addAll(shifts.minRestHours(hours)));
+        rules.hardValue(ConditionType.WEEKLY_MAX_HOURS).ifPresent(hours -> found.addAll(shifts.weeklyMaxHours(hours)));
+        rules.hardValue(ConditionType.MAX_CONSECUTIVE_NIGHTS)
+                .ifPresent(limit -> found.addAll(shifts.maxConsecutiveNights(limit)));
+        rules.hardValue(ConditionType.REST_AFTER_NIGHTS)
+                .ifPresent(hours -> found.addAll(shifts.restAfterNights(hours)));
+        rules.hardValue(ConditionType.MONTHLY_MAX_NIGHTS)
+                .ifPresent(limit -> found.addAll(shifts.monthlyMaxNights(limit)));
+        if (rules.isHard(ConditionType.NO_NIGHT_OFF_DAY)) {
+            found.addAll(shifts.noNightOffDay());
+        }
+        if (rules.isHard(ConditionType.ONE_SHIFT_PER_DAY)) {
+            found.addAll(shifts.oneShiftPerDay());
+        }
+        if (rules.isHard(ConditionType.NO_CLOSE_THEN_OPEN) && !closingShiftIds.isEmpty()) {
+            found.addAll(shifts.noCloseThenOpen(closingShiftIds, openingShiftIds));
+        }
+        if (rules.hasPositions()) {
+            found.addAll(shifts.positionsNotAllowed(member::canDo));
+        }
+        return found;
+    }
+
+    /**
+     * 짝 하나. 함께 근무는 첫째가 근무한 칸마다 둘째가 같은 날 같은 근무에 있는지, 따로 근무는 둘이 같은 날 같은 근무에 함께 있는지
+     * 본다. 둘 중 하나라도 근무할 멤버가 아니면 묻지 않는다.
+     */
+    private List<ConditionViolation> pairViolations(Pair pair, Map<UUID, List<RosterAssignment>> byMember) {
+        if (!members.containsKey(pair.first()) || !members.containsKey(pair.second())) {
+            return List.of();
+        }
+        List<RosterAssignment> second = byMember.getOrDefault(pair.second(), List.of());
+        List<ConditionViolation> found = new ArrayList<>();
+        for (RosterAssignment cell : byMember.getOrDefault(pair.first(), List.of())) {
+            if (!pair.covers(cell.date())) {
+                continue;
+            }
+            List<RosterAssignment> together = second.stream()
+                    .filter(other ->
+                            other.date().equals(cell.date()) && other.shiftId().equals(cell.shiftId()))
+                    .toList();
+            List<UUID> both = List.of(pair.first(), pair.second());
+            if (pair.kind() == PairKind.TOGETHER && together.isEmpty()) {
+                found.add(ConditionViolation.of(ViolationKind.PAIR_TOGETHER, both, List.of(cell), null, null));
+            }
+            if (pair.kind() == PairKind.APART && !together.isEmpty()) {
+                List<RosterAssignment> involved = new ArrayList<>(together);
+                involved.addFirst(cell);
+                found.add(ConditionViolation.of(ViolationKind.PAIR_APART, both, involved, null, null));
+            }
+        }
+        return found;
+    }
+
+    private List<Pair> hardPairs() {
+        return rules.pairs().stream().filter(Pair::hard).toList();
+    }
+
+    private List<MemberTally> tallies(List<RosterAssignment> cells) {
+        Map<UUID, List<RosterAssignment>> byMember = byMember(cells);
+        return members.values().stream()
+                .map(member -> tally(member.userId(), byMember.getOrDefault(member.userId(), List.of())))
+                .toList();
+    }
+
+    private MemberTally tally(UUID userId, List<RosterAssignment> cells) {
+        int minutes = 0;
+        int weekend = 0;
+        int night = 0;
+        int holiday = 0;
+        for (RosterAssignment cell : cells) {
+            ShiftType shift = rules.shift(cell.shiftId());
+            minutes += shift.workedMinutes();
+            DayOfWeek day = cell.date().getDayOfWeek();
+            weekend += day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? 1 : 0;
+            night += shift.night() ? 1 : 0;
+            holiday += sheet.holidays().contains(cell.date()) ? 1 : 0;
+        }
+        int days = (int) cells.stream().map(RosterAssignment::date).distinct().count();
+        return new MemberTally(userId, cells.size(), days, minutes, weekend, night, holiday);
+    }
+
+    // ---- 2. 칸 후보 ----
+
+    /**
+     * 칸 하나에 넣을 수 있는 사람을 넷으로 가른다. 가르는 기준은 "넣으면 그 사람에게 <b>새로</b> 생기는 어김"이다 — 이미 있던 어김은
+     * 이 칸 때문이 아니다.
+     *
+     * @throws InvalidRosterException 기간 밖의 날이다
+     */
+    public CellCandidates candidates(LocalDate date, String shiftId, String positionId) {
+        if (date.isBefore(sheet.start()) || date.isAfter(sheet.end())) {
+            throw new InvalidRosterException(Reason.DATE_OUTSIDE_PERIOD, "date is outside the roster period");
+        }
+        rules.shift(shiftId);
+        rules.requirePosition(positionId);
+        List<RosterAssignment> cells = sheet.assignments();
+        int assigned = (int) cells.stream()
+                .filter(cell -> sameSlot(cell, date, shiftId, positionId))
+                .count();
+        Map<UUID, Long> shiftCounts =
+                cells.stream().collect(Collectors.groupingBy(RosterAssignment::userId, Collectors.counting()));
+
+        List<Candidate> found = new ArrayList<>();
+        for (RosterMember member : members.values()) {
+            boolean inShift = cells.stream()
+                    .anyMatch(cell -> cell.userId().equals(member.userId())
+                            && cell.date().equals(date)
+                            && cell.shiftId().equals(shiftId));
+            if (inShift) {
+                continue;
+            }
+            int count = shiftCounts.getOrDefault(member.userId(), 0L).intValue();
+            found.add(classify(
+                    member, count, cells, RosterAssignment.manual(member.userId(), date, shiftId, positionId)));
+        }
+        found.sort(Comparator.comparing(Candidate::kind).thenComparingInt(Candidate::shifts));
+        return new CellCandidates(
+                date, shiftId, positionId, demand.required(date, shiftId, positionId), assigned, found);
+    }
+
+    private Candidate classify(RosterMember member, int count, List<RosterAssignment> cells, RosterAssignment target) {
+        if (!member.canDo(target.positionId())) {
+            return new Candidate(member.userId(), CandidateKind.CANNOT, count, List.of(), null);
+        }
+        Set<ConditionViolation.Key> before = keys(violationsOf(member.userId(), cells));
+        List<ViolationKind> breaks = newKinds(member.userId(), with(cells, target), before);
+        if (breaks.isEmpty()) {
+            return new Candidate(member.userId(), CandidateKind.CAN_ADD, count, List.of(), null);
+        }
+        for (RosterAssignment current : cells) {
+            if (!current.userId().equals(member.userId()) || !current.date().equals(target.date())) {
+                continue;
+            }
+            List<RosterAssignment> moved = with(without(cells, current), target);
+            if (!newKinds(member.userId(), moved, before).isEmpty()) {
+                continue;
+            }
+            SwapMove swap = swapIfFillable(member.userId(), current, moved);
+            if (swap != null) {
+                return new Candidate(member.userId(), CandidateKind.SWAP, count, List.of(), swap);
+            }
+        }
+        return new Candidate(member.userId(), CandidateKind.IGNORE_CONDITIONS, count, breaks, null);
+    }
+
+    /** 옮겨서 빈 칸이 모자라게 되면 바로 채울 사람이 있을 때만 맞바꾸기가 된다. 모자라지 않으면 채울 사람 없이 된다. */
+    private SwapMove swapIfFillable(UUID mover, RosterAssignment freed, List<RosterAssignment> moved) {
+        int required = demand.required(freed.date(), freed.shiftId(), freed.positionId());
+        long left = moved.stream()
+                .filter(cell -> sameSlot(cell, freed.date(), freed.shiftId(), freed.positionId()))
+                .count();
+        if (left >= required) {
+            return new SwapMove(freed.shiftId(), freed.positionId(), List.of());
+        }
+        List<UUID> fillers = new ArrayList<>();
+        for (RosterMember other : members.values()) {
+            if (other.userId().equals(mover) || !other.canDo(freed.positionId())) {
+                continue;
+            }
+            boolean busy = moved.stream()
+                    .anyMatch(cell ->
+                            cell.userId().equals(other.userId()) && cell.date().equals(freed.date()));
+            if (busy) {
+                continue;
+            }
+            RosterAssignment fill =
+                    RosterAssignment.manual(other.userId(), freed.date(), freed.shiftId(), freed.positionId());
+            Set<ConditionViolation.Key> before = keys(violationsOf(other.userId(), moved));
+            if (newKinds(other.userId(), with(moved, fill), before).isEmpty()) {
+                fillers.add(other.userId());
+            }
+        }
+        return fillers.isEmpty() ? null : new SwapMove(freed.shiftId(), freed.positionId(), fillers);
+    }
+
+    private List<ViolationKind> newKinds(
+            UUID userId, List<RosterAssignment> cells, Set<ConditionViolation.Key> before) {
+        return violationsOf(userId, cells).stream()
+                .filter(violation -> !before.contains(violation.key()))
+                .map(ConditionViolation::kind)
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    // ---- 3. 사전 점검 ----
+
+    public RosterPrecheck precheck() {
+        int perDay = rules.isHard(ConditionType.ONE_SHIFT_PER_DAY)
+                ? 1
+                : rules.shifts().size();
+        List<RosterPrecheck.WeekLoad> weeks = new ArrayList<>();
+        for (List<LocalDate> week : weeks()) {
+            int required = week.stream().mapToInt(demand::requiredOn).sum();
+            int capacity = members.values().stream()
+                    .filter(this::canWorkSomewhere)
+                    .mapToInt(member -> Math.min(weeklyMaxOf(member), week.size()) * perDay)
+                    .sum();
+            weeks.add(new RosterPrecheck.WeekLoad(
+                    week.getFirst().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                    week.getFirst(),
+                    week.getLast(),
+                    required,
+                    capacity));
+        }
+        List<RosterPrecheck.PositionLoad> positions = rules.positions().stream()
+                .map(position -> positionLoad(position.id(), perDay))
+                .toList();
+        return new RosterPrecheck(weeks, positions, nightLoads());
+    }
+
+    private RosterPrecheck.PositionLoad positionLoad(String positionId, int perDay) {
+        List<RosterMember> capable = members.values().stream()
+                .filter(member -> member.canDo(positionId))
+                .toList();
+        LocalDate peakDate = sheet.start();
+        int peak = -1;
+        for (LocalDate date : period()) {
+            int need = requiredForPosition(date, positionId);
+            if (need > peak) {
+                peak = need;
+                peakDate = date;
+            }
+        }
+        LocalDate worstWeek = sheet.start();
+        int worstRequired = 0;
+        int worstCapacity = 0;
+        int worstGap = Integer.MIN_VALUE;
+        for (List<LocalDate> week : weeks()) {
+            int required = week.stream()
+                    .mapToInt(date -> requiredForPosition(date, positionId))
+                    .sum();
+            int capacity = capable.stream()
+                    .mapToInt(member -> Math.min(weeklyMaxOf(member), week.size()) * perDay)
+                    .sum();
+            if (required - capacity > worstGap) {
+                worstGap = required - capacity;
+                worstWeek = week.getFirst().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                worstRequired = required;
+                worstCapacity = capacity;
+            }
+        }
+        return new RosterPrecheck.PositionLoad(
+                positionId,
+                capable.size(),
+                peakDate,
+                Math.max(peak, 0),
+                capable.size() * perDay,
+                worstWeek,
+                worstRequired,
+                worstCapacity);
+    }
+
+    private List<RosterPrecheck.NightLoad> nightLoads() {
+        List<Slot> nightSlots = demand.slots().stream()
+                .filter(slot -> rules.shift(slot.shiftId()).night())
+                .toList();
+        if (nightSlots.isEmpty()) {
+            return List.of();
+        }
+        Map<YearMonth, List<LocalDate>> months = period().stream()
+                .collect(Collectors.groupingBy(YearMonth::from, LinkedHashMap::new, Collectors.toList()));
+        List<RosterPrecheck.NightLoad> loads = new ArrayList<>();
+        months.forEach((month, dates) -> {
+            int needed = 0;
+            Set<String> neededPositions = new HashSet<>();
+            for (LocalDate date : dates) {
+                for (Slot slot : nightSlots) {
+                    int count = demand.required(date, slot);
+                    needed += count;
+                    if (count > 0) {
+                        neededPositions.add(Objects.toString(slot.positionId(), ""));
+                    }
+                }
+            }
+            int capable = (int) members.values().stream()
+                    .filter(member -> neededPositions.stream()
+                            .anyMatch(position -> member.canDo(position.isEmpty() ? null : position)))
+                    .count();
+            int perMember =
+                    Math.min(rules.hardValue(ConditionType.MONTHLY_MAX_NIGHTS).orElse(dates.size()), dates.size());
+            loads.add(new RosterPrecheck.NightLoad(
+                    month, dates.getFirst(), dates.getLast(), needed, capable, perMember, capable * perMember));
+        });
+        return loads;
+    }
+
+    private int requiredForPosition(LocalDate date, String positionId) {
+        return demand.slots().stream()
+                .filter(slot -> positionId.equals(slot.positionId()))
+                .mapToInt(slot -> demand.required(date, slot))
+                .sum();
+    }
+
+    /** 이 사람의 한 주 최대 근무 일수 — 개인 값, 없으면 반드시 지킬 조건의 값, 그것도 없으면 7일. */
+    private int weeklyMaxOf(RosterMember member) {
+        if (member.weeklyMaxDays() != null) {
+            return member.weeklyMaxDays();
+        }
+        return rules.hardValue(ConditionType.WEEKLY_MAX_DAYS).orElse(7);
+    }
+
+    private boolean canWorkSomewhere(RosterMember member) {
+        return !rules.hasPositions() || !member.positionIds().isEmpty();
+    }
+
+    // ---- 공통 ----
+
+    private List<LocalDate> period() {
+        return sheet.start().datesUntil(sheet.end().plusDays(1)).toList();
+    }
+
+    /** 기간을 월요일 시작 주로 자른 것 — 첫 주·마지막 주는 기간 안의 날만. */
+    private List<List<LocalDate>> weeks() {
+        Map<LocalDate, List<LocalDate>> weeks = period().stream()
+                .collect(Collectors.groupingBy(
+                        date -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                        LinkedHashMap::new,
+                        Collectors.toList()));
+        return List.copyOf(weeks.values());
+    }
+
+    /** 근무 시간대 중 가장 일찍 시작하는(오픈) / 가장 늦게 끝나는(마감) 것들. 야간은 넣지 않는다. */
+    private static Set<String> edgeShifts(List<ShiftType> shifts, boolean opening) {
+        if (shifts.isEmpty()) {
+            return Set.of();
+        }
+        Comparator<ShiftType> order = opening
+                ? Comparator.comparing(ShiftType::start)
+                : Comparator.comparingInt(shift -> shift.start().toSecondOfDay() / 60 + shift.lengthMinutes());
+        ShiftType edge = opening
+                ? shifts.stream().min(order).orElseThrow()
+                : shifts.stream().max(order).orElseThrow();
+        return shifts.stream()
+                .filter(shift -> order.compare(shift, edge) == 0)
+                .map(ShiftType::id)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static Map<UUID, List<RosterAssignment>> byMember(List<RosterAssignment> cells) {
+        return cells.stream().collect(Collectors.groupingBy(RosterAssignment::userId));
+    }
+
+    private static Set<ConditionViolation.Key> keys(List<ConditionViolation> violations) {
+        return violations.stream().map(ConditionViolation::key).collect(Collectors.toSet());
+    }
+
+    private static List<RosterAssignment> with(List<RosterAssignment> cells, RosterAssignment added) {
+        List<RosterAssignment> next = new ArrayList<>(cells);
+        next.add(added);
+        return next;
+    }
+
+    private static List<RosterAssignment> without(List<RosterAssignment> cells, RosterAssignment removed) {
+        List<RosterAssignment> next = new ArrayList<>(cells);
+        next.remove(removed);
+        return next;
+    }
+
+    private static boolean sameSlot(RosterAssignment cell, LocalDate date, String shiftId, String positionId) {
+        return cell.date().equals(date)
+                && cell.shiftId().equals(shiftId)
+                && Objects.equals(cell.positionId(), positionId);
+    }
+
+    private static String slotKey(LocalDate date, String shiftId, String positionId) {
+        return date + "/" + shiftId + "/" + positionId;
+    }
+
+    private static Integer boxed(OptionalInt value) {
+        return value.isPresent() ? value.getAsInt() : null;
+    }
+}
