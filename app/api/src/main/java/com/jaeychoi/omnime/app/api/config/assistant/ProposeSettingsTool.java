@@ -88,7 +88,7 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
                     ToolParam.optionalText("name", "new display name, up to 50 characters"),
                     ToolParam.optionalText("theme", "theme id from get_settings choices"),
                     ToolParam.optionalInteger("text_step", "text size 0 (smallest) to 6 (largest)"),
-                    ToolParam.optionalText("week_start", "MONDAY or SUNDAY"),
+                    ToolParam.optionalText("week_start", "MONDAY, SUNDAY or SATURDAY"),
                     ToolParam.texts("colored_weekends", "weekend days drawn in color: SATURDAY, SUNDAY, or NONE"),
                     ToolParam.flag("holidays_visible", "show public holidays on the calendar"),
                     ToolParam.flag("timezone_follows_device", "follow the phone's time zone")),
@@ -436,7 +436,10 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
         if (value.equals("SUNDAY")) {
             return DayOfWeek.SUNDAY;
         }
-        throw ToolRejectedException.invalidInput("week_start must be MONDAY or SUNDAY");
+        if (value.equals("SATURDAY")) {
+            return DayOfWeek.SATURDAY;
+        }
+        throw ToolRejectedException.invalidInput("week_start must be MONDAY, SUNDAY or SATURDAY");
     }
 
     private static Set<DayOfWeek> weekendsOf(List<String> values) {
