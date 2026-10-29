@@ -4879,9 +4879,8 @@ public class DomainConfig {
             ObjectProvider<PendingActions> pendingActions,
             GetMemo getMemo,
             DeleteMemo deleteMemo,
-            ObjectMapper objectMapper,
-            AutoApply agentAutoApply) {
-        return new ProposeMemoDoneTool(pendingActions::getObject, getMemo, deleteMemo, objectMapper, agentAutoApply);
+            ObjectMapper objectMapper) {
+        return new ProposeMemoDoneTool(pendingActions::getObject, getMemo, deleteMemo, objectMapper);
     }
 
     // 개인 일정 공유 카드 — 링크 만들기·자리 바꾸기·빼기·멈추기. 앱의 공유 화면처럼 주인만 하고, 누르면 그 사람으로 실행한다.
