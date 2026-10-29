@@ -49,6 +49,14 @@ public interface ScheduleTargetFinder {
      * 고칠 수 있는 정해 둔 대상.
      *
      * @param todo 성격이 할 일(TODO)인 종류에 있는가. 하위 작업은 그 성격에서만 보인다
+     * @param reachesOthers 고치거나 지우면 나 말고 다른 사람에게도 닿는가 — 모임 일정, 함께하는 사람이 있는 내 일정, 함께 편집하는 남의
+     *     일정이다. 그런 대상은 자동 모드여도 바로 반영하지 않고 묻는다(기획 2026-10-29 "나에게만 닿는 일만 바로")
      */
-    record WritableTarget(ScheduleTargetCandidate candidate, boolean todo) {}
+    record WritableTarget(ScheduleTargetCandidate candidate, boolean todo, boolean reachesOthers) {
+
+        /** 다른 사람에게 닿는지는 함께 편집하는 남의 일정인지로만 아는 대상(시험의 가짜). */
+        public WritableTarget(ScheduleTargetCandidate candidate, boolean todo) {
+            this(candidate, todo, candidate.shared());
+        }
+    }
 }

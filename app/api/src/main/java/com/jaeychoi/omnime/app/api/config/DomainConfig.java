@@ -1541,6 +1541,7 @@ public class DomainConfig {
             ScheduleNotes scheduleNotes,
             ChangeTeamScheduleType changeTeamScheduleType,
             ChangeParticipantsCanEdit changeParticipantsCanEdit,
+            DeleteOrLeaveSchedule deleteOrLeaveSchedule,
             PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -1569,7 +1570,9 @@ public class DomainConfig {
                 // AI 대화의 참여 답 — 모임 화면의 참여·불참과 같은 길.
                 answerTeamInvite,
                 // 설정 중 일정 수정 밖의 길 — 메모 한도, 모임 일정의 성격·참여자 편집(앱과 같은 유스케이스).
-                new ProposalSettingWriter(scheduleNotes, changeTeamScheduleType, changeParticipantsCanEdit));
+                new ProposalSettingWriter(scheduleNotes, changeTeamScheduleType, changeParticipantsCanEdit),
+                // 취소의 삭제는 앱의 삭제와 같은 길 — 모임 일정이면 참여자에게 "일정이 삭제됐어요"가 간다.
+                deleteOrLeaveSchedule);
     }
 
     /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
@@ -1605,7 +1608,9 @@ public class DomainConfig {
                 resolveScheduleAccess,
                 sharedTargetSchedules,
                 scheduleMembers::ownerCategoryTypesOf,
-                userId -> teamScheduleRecords.ownedOfTypes(userId, java.util.Set.of(TeamCategoryType.TODO)));
+                userId -> teamScheduleRecords.ownedOfTypes(userId, java.util.Set.of(TeamCategoryType.TODO)),
+                // 함께하는 사람이 있는 일정은 고치거나 지우는 일이 그 사람들에게도 닿는다 — 자동으로 반영하지 않는다.
+                scheduleId -> !scheduleMembers.membersOf(scheduleId).isEmpty());
     }
 
     /** 에이전트·분석이 정해 둔 대상을 이 사람이 고칠 수 있는지 본다. 찾지 않는다. */

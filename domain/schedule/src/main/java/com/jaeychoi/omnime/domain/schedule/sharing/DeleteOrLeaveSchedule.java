@@ -81,10 +81,21 @@ public class DeleteOrLeaveSchedule {
         ScheduleAccess granted = access.of(userId, scheduleId);
         if (granted.isOwner()) {
             granted.requireWritable();
-            deleteOwned(userId, granted);
+            deleteOwned(userId, granted, ScheduleDeletedVia.APP);
         } else {
             leaveJoined(userId, granted, null);
         }
+    }
+
+    /**
+     * 주인만의 삭제 — AI 제안의 취소가 부른다. 앱의 삭제와 같은 길이라 모임 일정이면 참여자에게 "일정이 삭제됐어요"가 간다. 함께하는
+     * 사람이면 나가기로 바꾸지 않고 403 {@code SCHEDULE_OWNER_ONLY}다 — 취소는 소유자만이다.
+     *
+     * @param via 어디서 지웠는지(되살리기 목록에 남는다)
+     */
+    public void deleteAsOwner(UUID userId, UUID scheduleId, ScheduleDeletedVia via) {
+        ScheduleAccess granted = access.of(userId, scheduleId).requireOwner();
+        deleteOwned(userId, granted, via);
     }
 
     /** 나가기. 소유자는 나갈 수 없다(409) — 소유자에게 그것은 삭제다. */
@@ -113,7 +124,7 @@ public class DeleteOrLeaveSchedule {
      * 주인의 삭제. 모임 일정이면 지우기 전의 참여자와 제목을 잡아 두었다가 "일정이 삭제됐어요"를 알린다 — 지운 일정은 어느 읽기에도
      * 나오지 않는다.
      */
-    private void deleteOwned(UUID userId, ScheduleAccess granted) {
+    private void deleteOwned(UUID userId, ScheduleAccess granted, ScheduleDeletedVia via) {
         UUID scheduleId = granted.scheduleId();
         Optional<ScheduleTeam> team =
                 granted.teamPlace().isPresent() ? teamRecords.teamOf(scheduleId) : Optional.empty();
@@ -122,9 +133,7 @@ public class DeleteOrLeaveSchedule {
                         .map(ScheduleMember::userId)
                         .toList()
                 : List.of();
-        String title = deleteSchedule
-                .delete(userId, scheduleId, ScheduleDeletedVia.APP)
-                .title();
+        String title = deleteSchedule.delete(userId, scheduleId, via).title();
         team.ifPresent(found -> teamEvents.deleted(found, title, userId, joined, clock.instant()));
     }
 
