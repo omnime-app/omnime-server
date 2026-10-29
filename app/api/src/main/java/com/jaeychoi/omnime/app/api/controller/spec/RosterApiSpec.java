@@ -228,7 +228,8 @@ public interface RosterApiSpec {
     @Operation(
             summary = "게시된 근무표 전체",
             description = "게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404."
-                    + " 다듬는 중인 다음 revision은 보이지 않는다.")
+                    + " 다듬는 중인 다음 revision은 보이지 않는다."
+                    + " 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "없거나 볼 수 없는 근무표 (ROSTER_NOT_FOUND) · 모임이 보이지 않는다 (TEAM_NOT_FOUND)")
     @ApiResponse(responseCode = "409", description = "모임장에게 아직 게시 전 (ROSTER_NOT_PUBLISHED)")
@@ -236,7 +237,8 @@ public interface RosterApiSpec {
 
     @Operation(
             summary = "게시된 근무표의 하루 근무",
-            description = "근무 시간대마다 그날 근무하는 사람. date를 비우면 근무하는 곳(근무표 시간대)의 오늘. 보는 사람은 게시된 근무표 전체와 같다.")
+            description = "근무 시간대마다 그날 근무하는 사람. date를 비우면 근무하는 곳(근무표 시간대)의 오늘. 보는 사람은 게시된 근무표 전체와 같다."
+                    + " 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "없거나 볼 수 없는 근무표 (ROSTER_NOT_FOUND)")
     TodayShiftsResponse getRosterDay(
@@ -260,6 +262,7 @@ public interface RosterApiSpec {
                     근무할 멤버: 줄이 있는 근무표만 — 게시 전은 id·title·state(PREPARING)만, 신청 받기는 마감만, 게시됨은 myNext
                     (지금 근무 중이면 ongoing)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.
                     기간이 끝난 게시된 근무표는 목록에 없고 pastCount로만 센다. "오늘"은 근무표 시간대의 날이다.
+                    today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면 name·photoUrl이 비고 headcount는 그대로다 — 모임장에게는 늘 있다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "모임이 보이지 않는다 (TEAM_NOT_FOUND)")

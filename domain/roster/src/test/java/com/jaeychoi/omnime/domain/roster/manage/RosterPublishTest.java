@@ -257,7 +257,7 @@ class RosterPublishTest {
             assertThat(world.view.get(world.owner, roster.id()).assignments())
                     .noneMatch(cell -> cell.userId().equals(seoyeon));
         }
-        assertThat(world.published.table(world.owner, published.id()).assignments())
+        assertThat(world.published.table(world.owner, published.id()).snapshot().assignments())
                 .noneMatch(cell -> cell.userId().equals(seoyeon));
         assertThat(world.announced).as("떠난 사람에게는 알리지 않는다").isEmpty();
         assertThat(world.members.departTeam(world.teamId, seoyeon)).isZero();
@@ -299,7 +299,7 @@ class RosterPublishTest {
                 .singleElement()
                 .satisfies(cell -> assertThat(cell.date()).isEqualTo(RosterWorld.DEC_1));
         paint(roster, minji, DEC_2, OPEN);
-        assertThat(world.published.table(world.owner, roster.id()).assignments())
+        assertThat(world.published.table(world.owner, roster.id()).snapshot().assignments())
                 .hasSize(1);
         assertThat(world.view.get(world.owner, roster.id()).assignments()).hasSize(2);
     }
@@ -317,8 +317,9 @@ class RosterPublishTest {
                         .isEqualTo(RosterStateException.Reason.NOT_PUBLISHED));
         publish(roster);
 
-        assertThat(world.published.table(minji, roster.id()).assignments()).hasSize(1);
-        assertThat(world.published.table(world.owner, roster.id()).assignments())
+        assertThat(world.published.table(minji, roster.id()).snapshot().assignments())
+                .hasSize(1);
+        assertThat(world.published.table(world.owner, roster.id()).snapshot().assignments())
                 .hasSize(1);
         assertThatThrownBy(() -> world.published.table(outsider, roster.id()))
                 .isInstanceOf(RosterNotFoundException.class);
@@ -362,7 +363,8 @@ class RosterPublishTest {
         paint(roster, seoyeon, RosterWorld.DEC_1, CLOSE);
         publish(roster);
 
-        TodayShifts today = world.published.day(seoyeon, roster.id(), RosterWorld.DEC_1);
+        TodayShifts today =
+                world.published.day(seoyeon, roster.id(), RosterWorld.DEC_1).today();
 
         assertThat(today.shifts())
                 .extracting(shift -> shift.shift().id(), TodayShifts.Shift::headcount)

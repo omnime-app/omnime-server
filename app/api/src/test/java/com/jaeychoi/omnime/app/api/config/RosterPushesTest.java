@@ -63,6 +63,24 @@ class RosterPushesTest {
                 .isEqualTo("카페팀 12월 근무표에서 빠졌어요. 남은 근무가 캘린더에서 사라져요.");
     }
 
+    /**
+     * 근무표 알림은 받는 사람 자신의 근무만 말한다 — 다른 멤버를 이름으로도 id로도 싣지 않는다. 그래서 차단 관계인 두 사람이 같은 근무표에
+     * 있어도 서로의 알림에 상대가 드러나지 않는다(2026-10-30). 모임장이 보낸 알림은 {@code sendFrom}이 차단 관계면 거른다.
+     */
+    @Test
+    void aNoticeNeverNamesAnotherMember() {
+        UUID seoyeon = UUID.fromString("00000000-0000-0000-0000-0000000000cc");
+        ShiftDayChange swapped = new ShiftDayChange(LocalDate.of(2026, 12, 12), List.of("오픈"), List.of("마감"));
+        for (RosterNotice.Kind kind : RosterNotice.Kind.values()) {
+            PushNotification notice = noticeOf(new RosterNotice(MINJI, kind, 3, List.of(swapped)));
+
+            assertThat(notice.data()).containsOnlyKeys("type", "rosterId", "teamId");
+            assertThat(notice.title() + notice.body() + notice.data())
+                    .doesNotContain(seoyeon.toString())
+                    .doesNotContain(MINJI.toString());
+        }
+    }
+
     @Test
     void oneKeyPerRosterRevisionAndPerson() {
         assertThat(NotificationKey.roster(ROSTER, 3, MINJI).value())
