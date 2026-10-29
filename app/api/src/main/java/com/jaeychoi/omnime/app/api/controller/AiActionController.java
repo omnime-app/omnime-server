@@ -62,7 +62,8 @@ public class AiActionController implements AiActionApiSpec {
      * 확인 카드 하나.
      *
      * @param kind 무슨 일인지({@code create_team}·{@code edit_team}·{@code team_invite}·{@code join_request}·
-     *     {@code remove_member}·{@code delete_team}·{@code time_poll})
+     *     {@code remove_member}·{@code delete_team}·{@code time_poll}·{@code settings} 등). {@code settings}(설정 바꾸기)는
+     *     {@code details.device}의 기기 설정을 앱이 그 폰에서 먼저 바꾼 뒤 확인을 보낸다 — 서버는 계정 몫만 바꾼다
      * @param summary 카드에 보일 한 줄. 서버가 짓는다
      * @param details 카드가 보여 줄 값(모임 이름·색, 내보낼 사람 이름 등). 종류마다 다르다
      * @param status {@code PENDING}·{@code RUNNING}·{@code DONE}·{@code DECLINED}

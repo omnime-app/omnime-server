@@ -44,6 +44,10 @@ public interface AiActionApiSpec {
                     - `time_poll`: `{"myAnswer": {"none": false, "slotStarts": [...], "days": [...]}}` — 일정 조율 만들기의 `myAnswer`와
                       같은 모양. 카드의 `details.myAnswer`가 비어 있으면(말에 내 시간이 없었다) 칠해서 보내야 한다(없으면 400
                       `TIME_POLL_CREATOR_ANSWER_REQUIRED`). 보내면 카드의 값보다 앞선다
+                    - `settings`(설정 바꾸기): 본문 없음. `details.device`의 기기 설정은 앱이 그 폰에서 **먼저** 바꾸고 확인을 보낸다 —
+                      서버는 기기 몫을 모르고 카드를 끝냄으로만 남긴다. 계정 몫(`details.account`)은 서버가 설정 화면과 같은 처리로
+                      바꾸고(이미 쓰는 이름 409·금칙어 422 `CONTENT_NOT_ALLOWED` 등 설정 화면과 같다), `result.accountChanged`가
+                      거짓이면 그사이 이미 같은 값이었다. 바꾼 뒤 알림·Omni 일정 변환·시간대·프로필 화면은 다시 읽는다
                     """)
     @ApiResponse(responseCode = "200", description = "실행했다. `result`에 돌려준 것")
     @ApiResponse(responseCode = "404", description = "없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)")
