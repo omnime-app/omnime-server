@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 interface InterpretationTargetJpaRepository extends JpaRepository<InterpretationTargetEntity, InterpretationTargetId> {
@@ -31,4 +34,24 @@ interface InterpretationTargetJpaRepository extends JpaRepository<Interpretation
      */
     @Transactional
     void deleteByInterpretationIdAndScheduleIdNotIn(UUID interpretationId, Collection<UUID> scheduleIds);
+
+    /**
+     * 끝난 취소의 링크를 <b>없을 때만, 일정 행이 남아 있을 때만</b> 넣는다. 자동 모드에서 바로 지운 취소는 처음 저장될 때 이미 끝난
+     * 취소라 링크가 들어갈 때가 없었다(2026-10-29 실측: 앱이 무엇을 지웠는지 그리지 못하고 되돌리기도 대상이 없었다). 지우기는 지움
+     * 표시라 행이 남지만, 진짜로 사라진 일정(탈퇴 정리)은 외래 키가 막으므로 넣지 않는다.
+     */
+    @Modifying
+    @Transactional
+    @Query(
+            value =
+                    """
+                    INSERT INTO interpretation_targets (interpretation_id, schedule_id, position)
+                    SELECT :interpretationId, s.id, :position FROM schedules s WHERE s.id = :scheduleId
+                    ON CONFLICT DO NOTHING
+                    """,
+            nativeQuery = true)
+    int linkIfScheduleRemains(
+            @Param("interpretationId") UUID interpretationId,
+            @Param("scheduleId") UUID scheduleId,
+            @Param("position") short position);
 }
