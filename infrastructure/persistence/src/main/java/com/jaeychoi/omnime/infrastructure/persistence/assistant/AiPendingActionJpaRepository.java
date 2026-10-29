@@ -64,6 +64,25 @@ interface AiPendingActionJpaRepository extends JpaRepository<AiPendingActionEnti
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             """
+            UPDATE AiPendingActionEntity a SET a.undoneAt = :at
+            WHERE a.id = :id AND a.userId = :userId AND a.autoApplied = true AND a.undoneAt IS NULL
+              AND a.status = com.jaeychoi.omnime.domain.assistant.action.PendingAction.Status.DONE
+            """)
+    int markUndone(@Param("id") UUID id, @Param("userId") UUID userId, @Param("at") Instant at);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE AiPendingActionEntity a SET a.undoneAt = NULL
+            WHERE a.id = :id AND a.userId = :userId AND a.autoApplied = true
+            """)
+    int clearUndone(@Param("id") UUID id, @Param("userId") UUID userId);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
             UPDATE AiPendingActionEntity a SET a.status = :status, a.decidedAt = :at, a.resultEnc = :result
             WHERE a.id = :id AND a.userId = :userId AND a.status = com.jaeychoi.omnime.domain.assistant.action.PendingAction.Status.RUNNING
             """)

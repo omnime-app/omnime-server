@@ -25,7 +25,14 @@ final class JpaPendingActionStore implements PendingActionStore {
 
     @Override
     public void save(PendingAction action) {
-        actions.save(new AiPendingActionEntity(action, write(action.payload())));
+        actions.save(new AiPendingActionEntity(
+                action,
+                write(action.payload()),
+                action.result().map(this::write).orElse(null),
+                action.automatic()
+                        .flatMap(PendingAction.Automatic::undo)
+                        .map(this::write)
+                        .orElse(null)));
     }
 
     @Override
@@ -78,6 +85,16 @@ final class JpaPendingActionStore implements PendingActionStore {
     }
 
     @Override
+    public boolean markUndone(UUID userId, UUID actionId, Instant at) {
+        return actions.markUndone(actionId, userId, at) == 1;
+    }
+
+    @Override
+    public void clearUndone(UUID userId, UUID actionId) {
+        actions.clearUndone(actionId, userId);
+    }
+
+    @Override
     public void finish(UUID userId, UUID actionId, PendingAction.Status status, Optional<JsonNode> result, Instant at) {
         actions.finish(
                 actionId,
@@ -104,7 +121,11 @@ final class JpaPendingActionStore implements PendingActionStore {
                         .map(reason -> new PendingAction.Closure(
                                 reason,
                                 Optional.ofNullable(row.closedByRequestId()),
-                                Optional.ofNullable(row.closedMessage()))));
+                                Optional.ofNullable(row.closedMessage()))),
+                row.autoApplied()
+                        ? Optional.of(new PendingAction.Automatic(
+                                Optional.ofNullable(row.undo()).map(this::read), Optional.ofNullable(row.undoneAt())))
+                        : Optional.empty());
     }
 
     private String write(JsonNode node) {

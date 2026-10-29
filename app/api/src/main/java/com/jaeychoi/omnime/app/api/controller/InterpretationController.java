@@ -1,14 +1,20 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -26,10 +32,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews;
 import com.jaeychoi.omnime.app.api.config.SubmitInterpretation;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationApiSpec;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.job.DeviceContext;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
@@ -70,6 +78,7 @@ public class InterpretationController implements InterpretationApiSpec {
                 request.objectKeys(),
                 request.memoIds(),
                 MentionRequest.toDomain(request.mentions()),
+                DeviceRequest.toDomain(request.device()),
                 Boolean.TRUE.equals(request.acceptsStepEdits()),
                 Boolean.TRUE.equals(request.acceptsRenames()));
         if (job.status() == InterpretationJobStatus.HELD) {
@@ -237,6 +246,9 @@ public class InterpretationController implements InterpretationApiSpec {
      * <p>{@code mentions}는 AI 대화 입력창에서 {@code @}로 고른 모임·{@code #}으로 고른 일정이다({@link MessageMention}). 글은
      * 친 그대로({@code "@러닝 크루 토요일 7시"}) 보내고 이름표의 자리만 따로 싣는다. 모임·일정은 종류마다 다섯까지(한 일정을 여러
      * 모임에, 일정 둘의 날짜 바꾸기)이고, 글 밖을 가리키거나 겹치거나 같은 것을 두 번 고르면 400이다. 고른 말은 기다리는 묶음에 붙지 않고 제 묶음이 된다.
+     *
+     * <p>{@code device}는 기기 문맥이다({@link DeviceContext}) — Omni가 기기에만 있는 설정을 읽고 바꾸는 카드를 낼 수 있게 앱이 지금
+     * 값을 싣는다. 말과 함께 남는다. 고를 수 없는 값(글자 크기 7, 주 시작 화요일)은 400이고, 모르는 칸은 버린다.
      */
     public record InterpretationRequest(
             UUID clientMessageId,
@@ -246,7 +258,48 @@ public class InterpretationController implements InterpretationApiSpec {
             Boolean acceptsStepEdits,
             Boolean acceptsRenames,
             List<UUID> memoIds,
-            @Valid @Size(max = 2 * MessageMention.MAX_PER_KIND) List<@NotNull MentionRequest> mentions) {}
+            @Valid @Size(max = 2 * MessageMention.MAX_PER_KIND) List<@NotNull MentionRequest> mentions,
+            @Valid DeviceRequest device) {}
+
+    /**
+     * 기기 문맥. 지금은 화면 설정 한 몫이고, 보고 있는 화면 몫이 같은 자리에 더해진다. 모르는 칸은 버린다 — 새 몫을 먼저 싣는 앱이 400을
+     * 받지 않게(전역 설정과 상관없이).
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record DeviceRequest(@Valid DeviceSettingsRequest settings) {
+
+        static Optional<DeviceContext> toDomain(DeviceRequest device) {
+            if (device == null || device.settings() == null) {
+                return Optional.empty();
+            }
+            DeviceSettingsRequest settings = device.settings();
+            return Optional.of(DeviceContext.of(new DeviceContext.Settings(
+                    settings.themeId(),
+                    settings.textStep(),
+                    settings.weekStart(),
+                    settings.coloredWeekends() == null ? Set.of() : Set.copyOf(settings.coloredWeekends()),
+                    settings.holidaysVisible(),
+                    settings.timezoneFollowsDevice())));
+        }
+    }
+
+    /**
+     * 기기의 화면 설정 — 앱 설정 화면의 값 그대로. 칸은 모두 있어야 한다.
+     *
+     * @param themeId 고른 테마. 기본 테마는 {@code standard}
+     * @param textStep 글자 크기 단계 0~6
+     * @param weekStart {@code MONDAY}·{@code SUNDAY}·{@code SATURDAY}
+     * @param coloredWeekends 색을 칠하는 주말 요일({@code SATURDAY}·{@code SUNDAY} 중). 없으면 빈 배열
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record DeviceSettingsRequest(
+            @NotBlank @Size(max = DeviceContext.Settings.MAX_THEME_ID_LENGTH) String themeId,
+            @NotNull @Min(DeviceContext.Settings.MIN_TEXT_STEP) @Max(DeviceContext.Settings.MAX_TEXT_STEP)
+                    Integer textStep,
+            @NotNull DayOfWeek weekStart,
+            @NotNull @Size(max = 2) List<@NotNull DayOfWeek> coloredWeekends,
+            @NotNull Boolean holidaysVisible,
+            @NotNull Boolean timezoneFollowsDevice) {}
 
     /**
      * 고른 것 하나. {@code start}·{@code length}는 {@code text}의 UTF-16 자리다. {@code occurrenceDate}는 반복 일정의 한

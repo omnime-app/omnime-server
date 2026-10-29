@@ -7,9 +7,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -23,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.SubmitInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
+import com.jaeychoi.omnime.domain.interpretation.job.DeviceContext;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.InMemoryInterpretationJobs;
@@ -197,6 +201,49 @@ class InterpretationControllerTest {
                         .content("{\"text\":\"@민수\",\"mentions\":[{\"kind\":\"PERSON\",\"id\":\"" + teamId
                                 + "\",\"start\":0,\"length\":3}]}"))
                 .andExpect(status().isBadRequest());
+
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
+    /** 앱이 실은 기기 문맥은 말과 함께 남는다 — 늦게 도는 턴이 그때의 기기 설정을 읽는다. 모르는 칸(다음 앱의 화면 몫 등)은 버린다. */
+    @Test
+    void keepsTheDeviceContextOfAMessageAndIgnoresUnknownFields() throws Exception {
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"글자 좀 크게\",\"device\":{\"settings\":{\"themeId\":\"latte\","
+                                + "\"textStep\":3,\"weekStart\":\"SUNDAY\",\"coloredWeekends\":[\"SUNDAY\"],"
+                                + "\"holidaysVisible\":true,\"timezoneFollowsDevice\":false,\"sparkle\":1},"
+                                + "\"screen\":{\"tab\":\"calendar\"}}}"))
+                .andExpect(status().isAccepted());
+
+        DeviceContext.Settings settings = jobs.findById(queue.enqueued().getFirst())
+                .orElseThrow()
+                .messages()
+                .getFirst()
+                .device()
+                .flatMap(DeviceContext::settings)
+                .orElseThrow();
+        assertThat(settings)
+                .isEqualTo(new DeviceContext.Settings(
+                        "latte", 3, DayOfWeek.SUNDAY, Set.of(DayOfWeek.SUNDAY), true, false));
+    }
+
+    /** 앱이 고를 수 없는 기기 값은 400이고 요청을 남기지 않는다 — 글자 크기 7, 주 시작 화요일, 금요일 주말 색, 빠진 칸. */
+    @Test
+    void refusesADeviceContextTheAppCannotPickWith400() throws Exception {
+        String good = "\"themeId\":\"standard\",\"textStep\":3,\"weekStart\":\"MONDAY\",\"coloredWeekends\":[],"
+                + "\"holidaysVisible\":true,\"timezoneFollowsDevice\":true";
+        for (String wrong : List.of(
+                good.replace("\"textStep\":3", "\"textStep\":7"),
+                good.replace("\"MONDAY\"", "\"TUESDAY\""),
+                good.replace("\"coloredWeekends\":[]", "\"coloredWeekends\":[\"FRIDAY\"]"),
+                good.replace("\"themeId\":\"standard\"", "\"themeId\":\"" + "a".repeat(65) + "\""),
+                good.replace(",\"holidaysVisible\":true", ""))) {
+            as(60).perform(post("/v1/schedule-interpretations")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"테마 바꿔\",\"device\":{\"settings\":{" + wrong + "}}}"))
+                    .andExpect(status().isBadRequest());
+        }
 
         assertThat(queue.enqueued()).isEmpty();
     }

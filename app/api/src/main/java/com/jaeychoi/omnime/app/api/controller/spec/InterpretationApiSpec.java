@@ -56,6 +56,12 @@ public interface InterpretationApiSpec {
                     않는다). 고른 모임이 있으면 새 일정은 모임마다 모임 제안 하나가 된다(team 꼬리표, 요청한 사람만 본다,
                     받아들이기는 POST /v1/teams/{teamId}/proposals/{id}/accept). 고른 모임 중 지금 모임 일정을 만들 수 있는 것이 없으면
                     새 일정은 개인 일정이 되지 않고 빠진다 — 남는 것이 없으면 failureReason TEAM_UNAVAILABLE.
+
+                    **device**(선택): 기기 문맥 — 기기에만 있는 지금 값. Omni가 읽고(get_settings) 바꾸는 카드(kind=settings)를 낼 때
+                    쓴다. 지금은 settings 한 몫: themeId(기본 테마는 standard, 64자까지)·textStep(0~6)·weekStart(MONDAY|SUNDAY|SATURDAY)·
+                    coloredWeekends(SATURDAY·SUNDAY 중, 없으면 [])·holidaysVisible·timezoneFollowsDevice. settings를 보내면 여섯 칸이
+                    모두 있어야 하고, 고를 수 없는 값은 400이다. 모르는 칸은 버린다. 말과 함께 남아 늦게 도는 턴·재시도도 그때의 값을
+                    읽는다. 싣지 않으면 Omni는 기기 설정을 모른다고 답하고 기기 설정을 바꾸는 카드를 내지 않는다.
                     """)
     @ApiResponse(responseCode = "202", description = "해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)")
     @ApiResponse(

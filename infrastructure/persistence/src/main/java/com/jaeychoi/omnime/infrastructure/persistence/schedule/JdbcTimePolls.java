@@ -211,7 +211,8 @@ final class JdbcTimePolls implements TimePolls {
                     new MapSqlParameterSource("pollId", pollId)
                             .addValue("userId", userId)
                             .addValue("answer", answer.name())
-                            .addValue("at", at(at)));
+                            // 답을 거두면(PENDING) 답한 때도 비운다 — 고르지 않은 사람에게는 답한 때가 없다.
+                            .addValue("at", answer == TimePollAnswer.PENDING ? null : at(at)));
             if (updated == 0) {
                 throw new IllegalStateException("user " + userId + " was not asked in time poll " + pollId);
             }

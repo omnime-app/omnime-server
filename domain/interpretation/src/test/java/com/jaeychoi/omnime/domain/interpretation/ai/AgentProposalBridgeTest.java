@@ -50,6 +50,8 @@ class AgentProposalBridgeTest {
     private final List<UUID> created = new ArrayList<>();
     private final List<UUID> updated = new ArrayList<>();
     private boolean writable = true;
+    /** 고른 일정이 다른 사람에게도 닿는다(모임 일정·함께하는 일정). */
+    private boolean reachesOthers;
 
     private final ScheduleTargetFinder finder = new ScheduleTargetFinder() {
         @Override
@@ -74,7 +76,8 @@ class AgentProposalBridgeTest {
                             null,
                             false,
                             false),
-                    false));
+                    false,
+                    reachesOthers));
         }
     };
 
@@ -199,6 +202,46 @@ class AgentProposalBridgeTest {
     }
 
     /** 새 칸(새 제목·종류·분 이동)을 쓰는 변경은 자동 모드여도 묻는다 — 그 규칙은 그대로다. */
+    /** 모임 일정·함께하는 사람이 있는 일정을 바꾸면 그 사람들에게도 닿는다 — 확신이 높아도 자동으로 반영하지 않고 묻는다. */
+    @Test
+    void aChangeToAScheduleThatReachesOthersAsks() throws Exception {
+        reachesOthers = true;
+        UUID target = UUID.randomUUID();
+        AgentPlannedEvent planned = new AgentPlannedEvent(
+                event("{\"action\":\"UPDATE\",\"confidence\":0.99,\"changes\":{\"timeOfDay\":\"16:00\"}}"),
+                Optional.of(target),
+                Optional.empty(),
+                Optional.empty(),
+                false);
+
+        ScheduleProposal proposal = service()
+                .proposeForAgent(USER_ID, null, null, "목요일 회의 4시로", planned, "agent:schedule@1", "m")
+                .getFirst();
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(updated).isEmpty();
+    }
+
+    /** 모임 일정을 지우면 멤버 모두의 달력에서 사라진다 — 확신이 1이어도 카드로 묻는다. */
+    @Test
+    void aCancelOfAScheduleThatReachesOthersAsks() throws Exception {
+        reachesOthers = true;
+        UUID target = UUID.randomUUID();
+        AgentPlannedEvent planned = new AgentPlannedEvent(
+                event("{\"action\":\"CANCEL\",\"confidence\":1.0}"),
+                Optional.of(target),
+                Optional.empty(),
+                Optional.empty(),
+                false);
+
+        ScheduleProposal proposal = service()
+                .proposeForAgent(USER_ID, null, null, "모임 회의 취소해 줘", planned, "agent:schedule@1", "m")
+                .getFirst();
+
+        assertThat(proposal.type()).isEqualTo(ProposalType.CANCEL);
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+    }
+
     @Test
     void aRenameToTheChosenScheduleStillAsks() throws Exception {
         UUID target = UUID.randomUUID();

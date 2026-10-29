@@ -26,7 +26,7 @@ import com.jaeychoi.omnime.domain.user.automation.InMemoryAutomationSettings;
  * 한다.
  *
  * <p>조치를 함께 넘기는 것도 여기서 고정한다. 예전에는 이 어댑터가 {@code CREATE}를 박아 넘겨, 조치별
- * 규칙(취소는 늘 확인, 변경은 더 높은 하한)이 동작할 수 없었다.
+ * 규칙(변경·취소는 더 높은 하한, 메신저의 취소는 늘 확인)이 동작할 수 없었다.
  */
 class AutomationProposalReviewPolicyTest {
 
@@ -109,7 +109,7 @@ class AutomationProposalReviewPolicyTest {
         assertThat(manual.review(USER_ID, SLACK, ProposalType.EDIT_STEPS, 0.95, null)
                         .reason())
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-        // 코스 고치기도 변경의 문턱을 쓴다. 자동 모드여도 반영하지 않는 것은 해석이 따로 정한다(D12).
+        // 코스 고치기도 변경의 문턱을 쓴다.
         assertThat(automatic
                         .review(USER_ID, SLACK, ProposalType.EDIT_COURSE, 0.87, null)
                         .reason())
@@ -117,18 +117,35 @@ class AutomationProposalReviewPolicyTest {
     }
 
     /**
-     * 취소는 자동 모드에서 하한(0.95)을 넘어도 묻고, 까닭은 모드({@code AUTOMATION_MODE})다 — 옛 앱이 이미 아는
-     * 값이라 새 까닭을 만들지 않는다. 하한 미달이면 신뢰도가 먼저다. 변경은 그대로 자동이다.
+     * 앱에서 시킨 취소는 자동 모드에서 하한(0.95)을 넘으면 바로 반영한다(2026-10-29 "삭제도 자동"). 하한 미달이면 신뢰도가 까닭이다.
      */
     @Test
-    void asksForEveryCancellationEvenInAutomaticMode() {
+    void appliesAnInAppCancellationAutomaticallyOncePastTheFloor() {
         AutomationProposalReviewPolicy policy = policyFor(settings(AutomationMode.AUTOMATIC, 0.85));
+        InterpretationSource text = InterpretationSource.of("text");
 
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 0.99, null)
+        assertThat(policy.review(USER_ID, text, ProposalType.CANCEL, 0.99, null).requiresConfirmation())
+                .isFalse();
+        assertThat(policy.review(USER_ID, text, ProposalType.CANCEL, 0.9, null).reason())
+                .isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+        assertThat(policy.review(USER_ID, InterpretationSource.of("voice"), ProposalType.CANCEL, 0.99, null)
+                        .requiresConfirmation())
+                .isFalse();
+    }
+
+    /**
+     * 메신저에서 온 취소는 자동 모드·확신 1.0이어도 묻는다 — 사람이 없는 단톡의 말이 내 일정을 지우면 알아챌 사람이 없다. 연동 줄이
+     * 있든 없든 같고, 까닭은 옛 앱이 아는 모드({@code AUTOMATION_MODE})다. 변경은 그대로 출처의 모드를 따른다.
+     */
+    @Test
+    void messengerCannotCancelAutomatically() {
+        AutomationProposalReviewPolicy policy = policyFor(settings(AutomationMode.AUTOMATIC, 0.5));
+
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 1.0, null).reason())
+                .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 1.0, UUID.randomUUID())
                         .reason())
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 0.9, null).reason())
-                .isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
         assertThat(policy.review(USER_ID, SLACK, ProposalType.UPDATE, 0.99, null)
                         .requiresConfirmation())
                 .isFalse();

@@ -1,0 +1,149 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.ZoneId;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.assistant.AgentChannel;
+import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
+import com.jaeychoi.omnime.domain.user.account.Nickname;
+import com.jaeychoi.omnime.domain.user.account.User;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
+import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
+import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.InMemoryAutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
+
+/**
+ * 카드 대신 바로 하는 일의 표와 가름 — 표에 있는 종류만, 앱의 대화에서만, 그 출처가 자동 모드일 때만, 확신이 {@code max(사용자 값, 하한)}
+ * 이상일 때만. 확신을 내지 않으면 카드다.
+ */
+class AutoApplyTest {
+    private static final UUID ME = UUID.randomUUID();
+
+    private final InMemoryAutomationSettings stored = new InMemoryAutomationSettings();
+    private final AutoApply autoApply = new AutoApply(new GetAutomationSettings(
+            InMemoryUsers.with(new User(ME, Nickname.of("재영"), ZoneId.of("Asia/Seoul"))), stored));
+
+    /**
+     * 표는 기획 3절 그대로다. 여기 없는 종류(모임 관리·공유·초대·가입·조율 관리·모임 일정·나가기·설정)는 언제나 카드다. 메모 끝냄도 언제나
+     * 카드다 — 메모는 지우면 되살릴 길이 없다(2026-10-29 사용자).
+     */
+    @Test
+    void theTableHoldsOnlyWhatTouchesNobodyElse() {
+        assertThat(AutoApply.FLOORS)
+                .containsExactlyInAnyOrderEntriesOf(Map.of(
+                        "complete", 0.90,
+                        "restore_cancelled", 0.90,
+                        "poll_answer", 0.90,
+                        "create_team", 0.90));
+        automatic(0.5);
+        for (String kind : new String[] {
+            "settings",
+            "delete_team",
+            "edit_team",
+            "restore_team",
+            "transfer_owner",
+            "team_invite",
+            "join_request",
+            "remove_member",
+            "team_application",
+            "team_apply",
+            "time_poll",
+            "poll_action",
+            "leave_team",
+            "leave_schedule",
+            "share_link",
+            "share_role",
+            "share_remove",
+            "share_stop",
+            "write_memo",
+            "finish_memo"
+        }) {
+            assertThat(autoApply.allows(app(), kind, Optional.of(1.0))).as(kind).isFalse();
+        }
+    }
+
+    /** 문턱은 사용자 값과 종류의 하한 중 높은 쪽이다. */
+    @Test
+    void theBarIsTheHigherOfTheUsersMinimumAndTheFloor() {
+        automatic(0.85);
+
+        assertThat(autoApply.allows(app(), "complete", Optional.of(0.90))).isTrue();
+        assertThat(autoApply.allows(app(), "complete", Optional.of(0.89))).isFalse();
+
+        automatic(0.97);
+
+        assertThat(autoApply.allows(app(), "complete", Optional.of(0.96)))
+                .as("사용자 값이 더 높으면 그것")
+                .isFalse();
+        assertThat(autoApply.allows(app(), "complete", Optional.of(0.97))).isTrue();
+    }
+
+    @Test
+    void manualModeNeverApplies() {
+        stored.save(new AutomationSettings(ME, AutomationMode.MANUAL, Map.of(), 0.5));
+
+        assertThat(autoApply.allows(app(), "complete", Optional.of(1.0))).isFalse();
+    }
+
+    /** 출처마다 둔 재정의를 따른다 — 일정 제안과 같은 설정이다. */
+    @Test
+    void followsTheModeOfThisInputSource() {
+        stored.save(new AutomationSettings(
+                ME, AutomationMode.AUTOMATIC, Map.of(InputSourceKey.of("voice"), AutomationMode.MANUAL), 0.5));
+
+        assertThat(autoApply.allows(app(), "complete", Optional.of(1.0))).isTrue();
+        assertThat(autoApply.allows(
+                        ToolContext.root(AgentPrincipal.of(ME, AgentChannel.APP), UUID.randomUUID(), "schedule")
+                                .forTurn("치과 다 했어", Optional.of("voice"), Optional.empty()),
+                        "complete",
+                        Optional.of(1.0)))
+                .isFalse();
+    }
+
+    /** 확신을 내지 않으면 카드다 — 모르면 묻는다. */
+    @Test
+    void noConfidenceMeansACard() {
+        automatic(0.5);
+
+        assertThat(autoApply.allows(app(), "complete", Optional.empty())).isFalse();
+    }
+
+    /** 사람이 보고 있는 앱의 대화만이다. 메신저·분석·바깥 앱은 카드다. */
+    @Test
+    void onlyTheAppConversationApplies() {
+        automatic(0.5);
+
+        assertThat(autoApply.allows(
+                        ToolContext.root(
+                                AgentPrincipal.messenger(ME, UUID.randomUUID()), UUID.randomUUID(), "messenger"),
+                        "complete",
+                        Optional.of(1.0)))
+                .isFalse();
+        for (AgentChannel channel : new AgentChannel[] {AgentChannel.ANALYSIS, AgentChannel.EXTERNAL_MCP}) {
+            assertThat(autoApply.allows(
+                            ToolContext.root(AgentPrincipal.of(ME, channel), UUID.randomUUID(), "schedule"),
+                            "complete",
+                            Optional.of(1.0)))
+                    .as("%s", channel)
+                    .isFalse();
+        }
+    }
+
+    private void automatic(double minimumConfidence) {
+        stored.save(new AutomationSettings(ME, AutomationMode.AUTOMATIC, Map.of(), minimumConfidence));
+    }
+
+    private static ToolContext app() {
+        return ToolContext.root(AgentPrincipal.of(ME, AgentChannel.APP), UUID.randomUUID(), "schedule")
+                .forTurn("치과 다 했어", Optional.of("text"), Optional.empty());
+    }
+}

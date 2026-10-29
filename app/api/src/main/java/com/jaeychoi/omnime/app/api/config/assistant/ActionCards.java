@@ -32,11 +32,23 @@ final class ActionCards {
      */
     static ToolOutput offer(
             PendingActions actions, ToolContext context, String kind, ObjectNode payload, String summary) {
-        PendingAction action = actions.offer(context, kind, payload, summary);
+        return outputOf(actions, context, actions.offer(context, kind, payload, summary));
+    }
+
+    /**
+     * 남긴 카드를 모델에게 알린다. 기다리는 카드면 "확인을 기다린다"만, 바로 한 일({@link AutoApply})이면 했다는 것과 되돌릴 수 있는지만
+     * 싣는다 — 모델이 "했어요"와 "카드에서 확인해 주세요"를 가를 수 있게.
+     */
+    static ToolOutput outputOf(PendingActions actions, ToolContext context, PendingAction action) {
         context.trail().produced(AssistantKinds.ACTION, action.id());
         Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("kind", kind);
-        fields.put("waiting_for", "the user to confirm on the card");
+        fields.put("kind", action.kind());
+        if (action.autoApplied()) {
+            fields.put("applied", true);
+            fields.put("undoable", actions.undoableUntil(action).isPresent());
+        } else {
+            fields.put("waiting_for", "the user to confirm on the card");
+        }
         return ToolOutput.of(List.of(new ToolEntity(AssistantKinds.ACTION, action.id(), fields)));
     }
 }

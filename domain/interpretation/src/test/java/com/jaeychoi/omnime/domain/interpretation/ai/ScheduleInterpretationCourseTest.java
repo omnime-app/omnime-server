@@ -42,7 +42,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
  * 말로 있는 여정의 코스를 고치는 해석("강릉 여행 둘째 날 3시에 경포대 추가", "초당 순두부 빼줘"). 모델·여정·대상 확인은 가짜이고, 보는
- * 것은 <b>모델의 답이 어떤 제안이 되는가</b>다 — 가리킨 일정이 여정인지, 코스의 어느 곳인지(D11), 언제나 묻는지(D12). 가리킨 일정은
+ * 것은 <b>모델의 답이 어떤 제안이 되는가</b>다 — 가리킨 일정이 여정인지, 코스의 어느 곳인지(D11), 언제 바로 반영하는지(변경과 같다,
+ * 2026-10-29). 가리킨 일정은
  * 에이전트가 골라 못 박아 온 것으로 친다({@link PinnedTargets}).
  *
  * <p>강릉 여정은 10월 3일(토) ~ 4일(일)이다.
@@ -71,9 +72,12 @@ class ScheduleInterpretationCourseTest {
             stop("초당 순두부", DAY2, null, "초당"),
             stop("주문진 카페", DAY2, "15:00", null));
 
-    /** 여행 이름을 말했으면 그 여정의 코스에서 곳을 찾아, 전·후를 담은 줄로 낸다. 자동 모드여도 묻는다(D12). */
+    /**
+     * 여행 이름을 말했으면 그 여정의 코스에서 곳을 찾아, 전·후를 담은 줄로 낸다. 자동 모드에서 곳을 모두 맞췄으면 변경처럼 바로
+     * 반영한다(2026-10-29, D12를 걷었다).
+     */
     @Test
-    void editsTheNamedTripsCourseAndAlwaysAsks() {
+    void editsTheNamedTripsCourseAndAppliesItInAutomaticMode() {
         named.add(candidateOf(gangneung));
 
         ScheduleProposal proposal = only(interpret(
@@ -85,10 +89,10 @@ class ScheduleInterpretationCourseTest {
                 AUTOMATIC));
 
         assertThat(proposal.type()).isEqualTo(ProposalType.EDIT_COURSE);
-        assertThat(proposal.status()).as("코스 고치기는 자동으로 반영하지 않는다").isEqualTo(ProposalStatus.PENDING);
-        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(proposal.reviewReason()).isNull();
         assertThat(proposal.targetScheduleIds()).containsExactly(gangneung);
-        assertThat(applied).isEmpty();
+        assertThat(applied).containsExactly("editCourse");
         List<CourseEdit> lines = proposal.courseEdits().lines();
         assertThat(lines)
                 .extracting(CourseEdit::kind)
@@ -101,6 +105,21 @@ class ScheduleInterpretationCourseTest {
         assertThat(lines.get(1).after()).isEqualTo(new DraftCourseStop(DAY1, LocalTime.of(11, 0), "안목 카페", "안목"));
         assertThat(lines.get(2).stopId()).isEqualTo(stopIdOf(gangneung, "초당 순두부"));
         assertThat(proposal.courseEdits().unmatched()).isEmpty();
+    }
+
+    /** 확인 모드·확신 미달이면 묻는다 — 변경과 같은 까닭을 남긴다. */
+    @Test
+    void asksLikeAChangeWhenTheSettingsAsk() {
+        named.add(candidateOf(gangneung));
+
+        ScheduleProposal proposal = only(interpret(
+                course("{\"query\":\"강릉 여행\"}", "{\"remove\":[{\"title\":\"초당 순두부\"}]}"),
+                (userId, source, type, confidence, connectionId) ->
+                        ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE)));
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+        assertThat(applied).isEmpty();
     }
 
     /** 가리킨 일정이 없으면 찾지 못한 제안이다. */

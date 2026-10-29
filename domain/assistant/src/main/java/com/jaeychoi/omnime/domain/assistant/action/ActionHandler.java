@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 
 /**
  * 확인 받은 일 한 종류를 실행한다. 앱 화면이 쓰는 유스케이스를 <b>확인한 사람</b>의 id로 부른다 — 권한 검사(모임장인가, 모임이 아직
@@ -23,6 +24,14 @@ public interface ActionHandler {
     Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input);
 
     /**
+     * 사람이 누르지 않고 바로 할 때의 실행({@link PendingActions#apply}). 기본은 빈 값으로 채운 확인과 같다. 바로 해서는 안 되는 때를 실행의
+     * 잠금 안에서만 알 수 있는 일(마지막 조율 답)은 여기서 그때 걸러 던진다 — 그러면 아무것도 쓰지 않고 기다리는 카드가 된다.
+     */
+    default Optional<JsonNode> executeNow(UUID userId, JsonNode payload) {
+        return execute(userId, payload, JsonNodeFactory.instance.objectNode());
+    }
+
+    /**
      * 이 일이 가리키는 대상 — 같은 종류·같은 대상의 카드는 서로를 갈음한다(새 카드가 앞 카드를 닫고, 하나를 실행하면 나머지를 닫는다).
      * 기본은 실행 값의 id 칸들({@link #TARGET_FIELDS})이다. 대상이 없는 일(모임 만들기·메모 쓰기)은 비어 있고 서로 갈음하지 않는다.
      */
@@ -37,6 +46,25 @@ public interface ActionHandler {
             }
         }
         return key.isEmpty() ? Optional.empty() : Optional.of(key.toString());
+    }
+
+    /**
+     * 바로 할 때 실행 직전에 부른다 — 되돌릴 재료(앞의 내 답 등). 되돌리는 길이 없는 일(메모 지우기)은 비어 있다. 실행과 같은 사람의
+     * 권한으로 읽는다. 기본은 되돌릴 수 없음이다.
+     */
+    default Optional<JsonNode> undoOf(UUID userId, JsonNode payload) {
+        return Optional.empty();
+    }
+
+    /**
+     * 바로 한 일을 되돌린다 — {@link #undoOf}가 재료를 준 일만 불린다. 앱 화면이 쓰는 유스케이스를 그 사람의 id로 부르고, 규칙에 걸리면
+     * 그 예외를 그대로 던진다(그사이 마감된 조율, 멤버가 든 모임 등).
+     *
+     * @param undo {@link #undoOf}가 준 재료
+     * @param result 실행이 돌려준 것(새 모임 id 등)
+     */
+    default void undo(UUID userId, JsonNode payload, JsonNode undo, Optional<JsonNode> result) {
+        throw new IllegalStateException("pending action kind " + kind() + " cannot be undone");
     }
 
     /** 대상을 가리키는 실행 값의 칸. */

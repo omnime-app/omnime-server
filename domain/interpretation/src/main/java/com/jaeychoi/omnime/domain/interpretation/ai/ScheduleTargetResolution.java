@@ -20,27 +20,40 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
  *
  * <p>{@code recurring}은 대상이 <b>반복 계열</b>인지다. 계열을 바꾸면 모든 회차가 함께 바뀌므로 그런 제안은 자동으로 반영하지
  * 않는다. {@code snapshots}는 정할 때 대상의 시각이다 — 수락할 때 그 사이 바뀌었는지 본다.
+ *
+ * <p>{@code reachesOthers}는 대상을 고치거나 지우면 <b>다른 사람에게도 닿는지</b>다(모임 일정, 함께하는 사람이 있는 일정, 함께 편집하는
+ * 남의 일정). 그런 제안도 자동으로 반영하지 않는다 — 바로 하는 것은 나에게만 닿는 일이다(기획 2026-10-29).
  */
 public record ScheduleTargetResolution(
-        List<UUID> scheduleIds, boolean recurring, Map<UUID, TargetSnapshot> snapshots, boolean notATodo) {
+        List<UUID> scheduleIds,
+        boolean recurring,
+        Map<UUID, TargetSnapshot> snapshots,
+        boolean notATodo,
+        boolean reachesOthers) {
 
     private static final ScheduleTargetResolution NOT_FOUND =
-            new ScheduleTargetResolution(List.of(), false, Map.of(), false);
+            new ScheduleTargetResolution(List.of(), false, Map.of(), false, false);
 
     private static final ScheduleTargetResolution NOT_A_TODO =
-            new ScheduleTargetResolution(List.of(), false, Map.of(), true);
+            new ScheduleTargetResolution(List.of(), false, Map.of(), true, false);
 
     public ScheduleTargetResolution {
         scheduleIds = scheduleIds == null ? List.of() : List.copyOf(scheduleIds);
         snapshots = snapshots == null ? Map.of() : Map.copyOf(snapshots);
     }
 
+    /** 나에게만 닿는 대상. */
     static ScheduleTargetResolution resolved(ScheduleTargetCandidate target) {
+        return resolved(target, target.shared());
+    }
+
+    static ScheduleTargetResolution resolved(ScheduleTargetCandidate target, boolean reachesOthers) {
         return new ScheduleTargetResolution(
                 List.of(target.scheduleId()),
                 target.recurring(),
                 Map.of(target.scheduleId(), target.snapshot()),
-                false);
+                false,
+                reachesOthers);
     }
 
     public static ScheduleTargetResolution notFound() {

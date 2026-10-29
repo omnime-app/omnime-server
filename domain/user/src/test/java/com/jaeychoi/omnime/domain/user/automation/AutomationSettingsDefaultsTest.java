@@ -77,9 +77,9 @@ class AutomationSettingsDefaultsTest {
                 .isEqualTo(AutomationMode.MANUAL);
     }
 
-    /** 기본값에서도 취소는 확인을 받는다. 확신이 1.0이어도 같다. */
+    /** 기본값(확인 모드)에서는 취소도 확인을 받는다. 확신이 1.0이어도 같다. */
     @Test
-    @DisplayName("기본값에서도 취소는 묻는다")
+    @DisplayName("기본값에서는 취소도 묻는다")
     void defaultsStillAskBeforeCancelling() {
         AutomationSettings defaults = AutomationSettings.defaults(USER);
 

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.team.join.JoinRequestStatus;
 import com.jaeychoi.omnime.domain.team.manage.RestoredTeam;
 import com.jaeychoi.omnime.domain.team.manage.TeamHasUpcomingSchedulesException;
+import com.jaeychoi.omnime.domain.team.manage.TeamNotAloneException;
 import com.jaeychoi.omnime.domain.team.manage.TeamNotRestorableException;
 import com.jaeychoi.omnime.domain.team.schedule.RecordingTeamSchedules.Detached;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
@@ -35,6 +36,27 @@ class DeleteAndRestoreTeamTest {
                         TeamHasUpcomingSchedulesException.class,
                         failure -> assertThat(failure.schedules()).containsExactly(retro));
         assertThat(world.teams.team(team).status()).isEqualTo(TeamStatus.ACTIVE);
+    }
+
+    /** 나만 있는 모임일 때만 지우는 삭제 — Omni가 바로 만든 모임의 되돌리기. 멤버·신청은 잠근 뒤에 본다. */
+    @Test
+    void deletingIfAloneRefusesOnceSomeoneJoinedOrAsked() {
+        UUID joined = world.team(owner, JoinPolicy.AUTO).team().id();
+        world.joinWithToken(member, joined);
+        UUID asked = world.team(owner, JoinPolicy.APPROVAL).team().id();
+        world.joinWithToken(UUID.randomUUID(), asked);
+
+        assertThatThrownBy(() -> world.delete.deleteIfAlone(owner, joined)).isInstanceOf(TeamNotAloneException.class);
+        assertThatThrownBy(() -> world.delete.deleteIfAlone(owner, asked)).isInstanceOf(TeamNotAloneException.class);
+        assertThat(world.teams.team(joined).status()).isEqualTo(TeamStatus.ACTIVE);
+        assertThat(world.teams.team(asked).status()).isEqualTo(TeamStatus.ACTIVE);
+    }
+
+    @Test
+    void deletingIfAloneDeletesATeamOfOne() {
+        UUID team = world.team(owner, JoinPolicy.AUTO).team().id();
+
+        assertThat(world.delete.deleteIfAlone(owner, team).status()).isEqualTo(TeamStatus.PENDING_DELETE);
     }
 
     @Test

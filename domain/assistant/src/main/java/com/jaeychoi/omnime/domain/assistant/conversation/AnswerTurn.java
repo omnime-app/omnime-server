@@ -17,6 +17,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentRunner;
 import com.jaeychoi.omnime.domain.assistant.tool.RunTrail;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
+import com.jaeychoi.omnime.domain.assistant.tool.TurnDevice;
 
 import lombok.RequiredArgsConstructor;
 
@@ -72,6 +73,23 @@ public final class AnswerTurn {
             List<URI> images,
             Optional<String> source,
             Optional<UUID> requestId) {
+        return answer(principal, zone, agentKey, said, picked, images, Optional.empty(), source, requestId);
+    }
+
+    /**
+     * @param device 이번 턴에 앱이 실은 기기 문맥. 도구가 읽는다(기기 설정 보기·바꾸기 카드). 대화 줄에는 남지 않는다 — 말과 함께
+     *     요청에 남아 있다
+     */
+    public Turn answer(
+            AgentPrincipal principal,
+            ZoneId zone,
+            String agentKey,
+            String said,
+            List<Picked> picked,
+            List<URI> images,
+            Optional<TurnDevice> device,
+            Optional<String> source,
+            Optional<UUID> requestId) {
         OpenConversation.Opened opened = conversations.open(principal.userId(), principal.channel(), zone);
         UUID conversationId = opened.conversation().id();
         String text = marked(ToolContext.root(principal, conversationId, agentKey), said, picked);
@@ -94,7 +112,8 @@ public final class AnswerTurn {
         AgentDefinition agent = agents.require(route.agentKey());
         ToolContext context = ToolContext.root(principal, conversationId, agent.key())
                 .forTurn(text, source, requestId)
-                .withImages(images);
+                .withImages(images)
+                .withDevice(device);
         AgentOutcome outcome = runner.run(agent, context, opened.history(), text);
         store.append(conversationId, principal.userId(), agent.key(), outcome.added(), clock.instant());
         return new Turn(conversationId, outcome.answer(), context.trail().all(), outcome.ending(), route.reason());

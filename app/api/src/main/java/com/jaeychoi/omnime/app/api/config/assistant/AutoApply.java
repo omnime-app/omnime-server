@@ -1,0 +1,112 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import java.util.Map;
+import java.util.Optional;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jaeychoi.omnime.domain.assistant.AgentChannel;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
+import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
+import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 확인 카드 대신 바로 해도 되는 일의 표와 그 가름(기획 2026-10-29 "Omni 자동 적용 범위" 3절). <b>표는 여기 한 곳이다</b> — 지시문은
+ * 모델에게 확신을 내라고만 하고, 무엇을 바로 할지는 이 코드가 정한다.
+ *
+ * <p>바로 하는 조건은 넷 다다.
+ *
+ * <ol>
+ *   <li>카드 종류가 {@link #FLOORS}에 있다. 없는 종류(모임 관리·공유·초대·가입 답·조율 열기/마감/확정/다시 알림·모임 일정·나가기·
+ *       설정)는 언제나 카드다 — 남에게 닿거나 되돌리기 어렵다. 메모 끝냄도 언제나 카드다 — 메모는 지우면 행이 없어져(지움 표시가 없다)
+ *       되살릴 길이 없다(2026-10-29 사용자)
+ *   <li>사람이 보고 있는 앱의 대화다({@link AgentChannel#APP}, 연동 없음). 메신저·분석·바깥 앱은 언제나 카드다
+ *   <li>이 입력 출처의 반영 방식이 자동이다({@link AutomationSettings#modeFor}) — 일정 제안과 같은 설정이다
+ *   <li>모델이 낸 확신이 {@code max(사용자 최소 신뢰도, 종류의 하한)} 이상이다. 확신을 내지 않았으면 카드다(모르면 묻는다)
+ * </ol>
+ *
+ * <p>일정 제안이 되는 도구(새 일정·바꾸기·코스·지우기·하위 작업)는 이 표를 지나지 않는다 — 제안 규칙이 같은 설정으로
+ * {@code ScheduleActionType}의 하한(새 일정은 사용자 값, 바꾸기·코스·하위 작업 0.90, 지우기 0.95)으로 가른다.
+ *
+ * <p>바로 하기로 했어도 실행이 걸리면 기다리는 카드가 된다({@link PendingActions#apply}).
+ */
+@RequiredArgsConstructor
+public final class AutoApply {
+
+    /** 바로 해도 되는 카드 종류와 그 하한(0~1). 여기 없는 종류는 언제나 카드다. */
+    static final Map<String, Double> FLOORS = Map.of(
+            ProposeCompleteTool.KIND, 0.90,
+            ProposeRestoreTool.KIND, 0.90,
+            ProposePollAnswerTool.KIND, 0.90,
+            ProposeCreateTeamTool.KIND, 0.90);
+
+    /** 바로 할 수 있는 도구가 받는 확신 칸. 내지 않으면 카드다. */
+    static final ToolParam CONFIDENCE = ToolParam.optionalInteger(
+            "confidence",
+            "0-100: how sure you are the user's words point at this target and ask for this change; leave out if unsure");
+
+    private final GetAutomationSettings settings;
+
+    /** 모델이 낸 확신(0~100)을 0~1로. 내지 않았으면 비어 있다. */
+    static Optional<Double> confidenceOf(ToolInput input) {
+        Optional<Long> percent = input.integer("confidence");
+        if (percent.isPresent() && (percent.get() < 0 || percent.get() > 100)) {
+            throw ToolRejectedException.invalidInput("confidence must be 0-100");
+        }
+        return percent.map(value -> value / 100.0);
+    }
+
+    /** 이 카드를 기다리지 않고 바로 해도 되는가. */
+    boolean allows(ToolContext context, String kind, Optional<Double> confidence) {
+        Double floor = FLOORS.get(kind);
+        if (floor == null || confidence.isEmpty()) {
+            return false;
+        }
+        if (context.principal().channel() != AgentChannel.APP
+                || context.principal().connectionId().isPresent()) {
+            return false;
+        }
+        AutomationSettings mine = settings.settingsFor(context.principal().userId());
+        if (mine.modeFor(sourceKeyOf(context)) != AutomationMode.AUTOMATIC) {
+            return false;
+        }
+        return confidence.get() >= Math.max(mine.minimumConfidence(), floor);
+    }
+
+    /**
+     * 바로 해도 되면 바로 하고, 아니면 카드를 남긴다. 모델에게는 바로 했는지와 되돌릴 수 있는지만 알린다.
+     *
+     * @param summary 기다리는 카드의 한 줄
+     * @param doneSummary 바로 한 카드의 한 줄(지난 일로)
+     */
+    ToolOutput offer(
+            PendingActions actions,
+            ToolContext context,
+            String kind,
+            ObjectNode payload,
+            String summary,
+            String doneSummary,
+            Optional<Double> confidence) {
+        if (!allows(context, kind, confidence)) {
+            return ActionCards.offer(actions, context, kind, payload, summary);
+        }
+        return ActionCards.outputOf(actions, context, actions.apply(context, kind, payload, summary, doneSummary));
+    }
+
+    /** 제안 규칙과 같은 출처 키 — 출처가 없는 턴은 앱에서 적은 글이다. */
+    private static InputSourceKey sourceKeyOf(ToolContext context) {
+        return InputSourceKey.of(context.source()
+                .map(InterpretationSource::of)
+                .orElse(InterpretationSource.of("text"))
+                .value());
+    }
+}

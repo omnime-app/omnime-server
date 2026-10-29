@@ -45,6 +45,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.EditedSteps;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -111,6 +112,51 @@ public class ScheduleInterpretationService {
 
     /** AI 대화에서 고른 모임의 멤버 — 모임 조각에 이름을 주고, 읽은 이름을 사람에 맞춘다. */
     private final AskedTeamMembers askedTeamMembers;
+
+    /** 하위 작업 고치기를 잠근 채로 반영하고 앞뒤를 남긴다. 되돌리기의 재료다(2026-10-29). */
+    private final EditedSteps editedSteps;
+
+    /** 하위 작업의 앞뒤를 남기지 않는 조립(시험). 고치기 직전 목록만 남겨 자동으로 고친 하위 작업을 되돌릴 수 없다. */
+    public ScheduleInterpretationService(
+            ScheduleProposalRepository proposals,
+            ProposalReviewPolicy reviewPolicy,
+            ConfirmedScheduleCreator schedules,
+            ConfirmedScheduleMutator mutations,
+            CheckFixedScheduleTarget targets,
+            DetectDuplicateSchedule duplicates,
+            UserTimezoneResolver timezones,
+            ScheduleStepsLookup stepsLookup,
+            int maxEvents,
+            Clock clock,
+            CancelledSchedules cancelledSchedules,
+            UndoWindow undoWindow,
+            CategoryNameLookup categoryNames,
+            SoleCategoryLookup soleCategories,
+            ItineraryCourses courses,
+            TargetChangeCheck changeCheck,
+            TeamDuplicateLookup teamDuplicates,
+            AskedTeamMembers askedTeamMembers) {
+        this(
+                proposals,
+                reviewPolicy,
+                schedules,
+                mutations,
+                targets,
+                duplicates,
+                timezones,
+                stepsLookup,
+                maxEvents,
+                clock,
+                cancelledSchedules,
+                undoWindow,
+                categoryNames,
+                soleCategories,
+                courses,
+                changeCheck,
+                teamDuplicates,
+                askedTeamMembers,
+                EditedSteps.readingOnly(stepsLookup));
+    }
 
     /** 모임 일정을 모르는 조립(시험). 모임 제안의 중복은 없다. */
     public ScheduleInterpretationService(
@@ -652,9 +698,9 @@ public class ScheduleInterpretationService {
         InterpretationFailureReason skipped = null;
         for (InterpretedSchedule event : events) {
             // 조치는 모델이 답한다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기 때문이다 —
-            // 취소는 자동 모드에서도 묻고, 변경은 생성보다 높은 신뢰도를 넘어야 자동으로 넘어간다.
+            // 변경은 생성보다, 취소는 변경보다 높은 신뢰도를 넘어야 자동으로 넘어가고 메신저의 취소는 언제나 묻는다.
             ProposalType type = event.type();
-            // 코스 고치기는 여정만 찾고, 코스에서 곳을 맞추고, 언제나 묻는다 — 길이 따로다.
+            // 코스 고치기는 여정만 찾고, 코스에서 곳을 맞춘다 — 길이 따로다. 반영 규칙은 변경과 같다.
             if (type == ProposalType.EDIT_COURSE) {
                 try {
                     created.add(proposeCourseEdit(request, event, groupId, truncated, sourceAssetIds, trace, origin));
@@ -803,13 +849,21 @@ public class ScheduleInterpretationService {
                     created.add(proposals.save(proposal));
                     continue;
                 }
-                ScheduleProposal accepted = proposal.accepted();
-                // 하위 작업을 건드리기 직전의 목록을 남긴다. 되돌리기의 재료다.
+                ScheduleProposal accepted = proposals.save(proposal.accepted());
+                // 하위 작업은 잠근 채로 고치기 직전 목록을 뜨고 반영하고 고친 뒤 모습을 뜬다. 되돌리기의 재료다.
                 if (type.touchesSteps()) {
-                    accepted = accepted.withStepsBefore(stepsLookup.stepsOf(
-                            userId, accepted.targetScheduleIds().getFirst()));
+                    ScheduleProposal editing = accepted;
+                    UUID category = soleCategory;
+                    EditedSteps.Edit edit = editedSteps.edit(
+                            editing, editing.targetScheduleIds().getFirst(), () -> apply(editing, category));
+                    accepted = accepted.withStepsBefore(edit.before());
+                    if (edit.undo().isPresent()) {
+                        accepted =
+                                accepted.withUndo(UndoRecord.ofSteps(edit.undo().get(), undoWindow.untilFromNow()));
+                    }
+                    created.add(proposals.save(accepted));
+                    continue;
                 }
-                accepted = proposals.save(accepted);
                 // 되돌릴 기록. 반영이 끝난 뒤에 붙여 저장한다 — 먼저 저장하면 반영이 실패했을 때 지우지도 않은 일정을
                 // "되돌릴 수 있다"고 말하게 된다.
                 List<CancelledSchedule> records = type == ProposalType.CANCEL
@@ -898,7 +952,8 @@ public class ScheduleInterpretationService {
     }
 
     /**
-     * 코스 고치기 한 건을 제안으로 남긴다. <b>언제나 확인을 받는다</b>(2026-09-29 결정 D12) — 자동 모드여도 반영하지 않는다.
+     * 코스 고치기 한 건을 제안으로 남기거나 반영한다. <b>변경과 같은 규칙이다</b>(2026-10-29 사용자 결정, D12를 걷었다) — 자동 모드에서
+     * 확신이 변경의 하한을 넘고 곳을 모두 맞췄으면 바로 반영한다. 분석(서버가 정한 대상)·반복 계열은 변경처럼 묻는다.
      *
      * <ol>
      *   <li>가리킨 여정을 확인한다({@link CourseTargets}) — 분석이 열어 둔 일정이나 에이전트가 고른 일정이다.
@@ -933,14 +988,21 @@ public class ScheduleInterpretationService {
             if (!edits.unmatched().isEmpty()) {
                 reason = ProposalReviewReason.COURSE_UNMATCHED;
             } else {
-                // 신뢰도가 모자라면 그 까닭을 남긴다. 넘었어도 묻는다 — 까닭은 자동화 모드다.
                 ProposalReview review = reviewPolicy.review(
                         request.userId(), origin, ProposalType.EDIT_COURSE, event.confidence(), request.connectionId());
-                reason = review.requiresConfirmation() ? review.reason() : ProposalReviewReason.AUTOMATION_MODE;
+                reason = review.reason();
+                // 변경과 같다 — 분석이 연 일정, 반복 계열, 다른 사람에게 닿는 여정은 자동으로 반영하지 않는다.
+                if (!review.requiresConfirmation()
+                        && (request.fixedTarget() != null || target.recurring() || target.reachesOthers())) {
+                    reason = ProposalReviewReason.AUTOMATION_MODE;
+                }
             }
         } else {
             edits = said;
-            reason = target.unresolvedReason();
+            // 코스를 읽지 못했으면 맞춘 곳이 없다 — 반영하지 않는다.
+            reason = target.unresolvedReason() == null
+                    ? ProposalReviewReason.TARGET_NOT_FOUND
+                    : target.unresolvedReason();
         }
         ScheduleProposal proposal = ScheduleProposal.pending(
                 request.userId(),
@@ -962,7 +1024,12 @@ public class ScheduleInterpretationService {
                 edits);
         // 정할 때의 시각을 남긴다.
         proposal = proposal.withTargetSearch(target.searchOf(found.reference()));
-        return proposals.save(proposal);
+        if (reason != null) {
+            return proposals.save(proposal);
+        }
+        ScheduleProposal accepted = proposals.save(proposal.accepted());
+        apply(accepted, null);
+        return accepted;
     }
 
     /**
@@ -1197,6 +1264,11 @@ public class ScheduleInterpretationService {
         if (target.recurring() && !review.requiresConfirmation()) {
             return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
         }
+        // **다른 사람에게 닿는 대상은 자동으로 반영하지 않는다**(기획 2026-10-29 "나에게만 닿는 일만 바로"). 모임 일정을 지우면 멤버 모두의
+        // 달력에서 사라지고, 바꾸면 멤버에게 다시 묻기가 간다. 함께하는 사람이 있는 일정·함께 편집하는 남의 일정도 같다 — 카드로 묻는다.
+        if (target.reachesOthers() && !review.requiresConfirmation()) {
+            return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+        }
         // **모임 연동은 모임 일정을 저절로 만들지 않는다**(2026-10-05 사용자 결정). 확신이 높아도 "AI가 찾은 일정"으로 올리고, 멤버가
         // 확인 시트에서 종류와 함께할 멤버를 골라 만든다. 이미 물을 까닭이 있으면(신뢰도 미달 등) 그 까닭을 그대로 둔다.
         if (team != null && !review.requiresConfirmation()) {
@@ -1259,7 +1331,7 @@ public class ScheduleInterpretationService {
                 case CANCEL -> mutations.cancel(accepted, targetId);
                 case ADD_STEPS -> mutations.addSteps(accepted, targetId);
                 case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
-                    // 코스 고치기는 언제나 묻는다(proposeCourseEdit). 여기 오지 않지만 반영하는 길은 수락과 같다.
+                    // 코스 고치기는 변경의 규칙으로 여기 온다(proposeCourseEdit). 반영하는 길은 수락과 같다.
                 case EDIT_COURSE -> mutations.editCourse(accepted, targetId);
             }
         }

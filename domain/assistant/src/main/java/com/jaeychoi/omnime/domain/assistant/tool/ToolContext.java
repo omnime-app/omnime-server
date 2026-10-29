@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
  * @param requestId 이 턴을 낳은 요청(작업) — 진행 알림이 앱의 어느 말풍선 것인지 가리킨다. 시험에는 없다
  * @param deadline 이 실행이 멈춰야 하는 때. 맡긴 에이전트는 맡긴 쪽의 남은 시간 안에서 돈다
  * @param images 이번 턴에 사람이 올린 사진(읽기용 주소). 맡긴 에이전트도 같은 사진을 본다. 대화에는 남기지 않는다 — 주소가 곧 만료된다
+ * @param device 이번 턴에 앱이 실은 기기 문맥(기기 설정 등). 맡긴 에이전트도 같은 것을 본다. 싣지 않은 턴(메신저·분석·옛 앱)은 비어 있다
  */
 public record ToolContext(
         AgentPrincipal principal,
@@ -30,7 +31,8 @@ public record ToolContext(
         RunTrail trail,
         Optional<UUID> requestId,
         Optional<Instant> deadline,
-        List<URI> images) {
+        List<URI> images,
+        Optional<TurnDevice> device) {
     public ToolContext {
         Objects.requireNonNull(principal, "principal");
         Objects.requireNonNull(conversationId, "conversationId");
@@ -41,6 +43,7 @@ public record ToolContext(
         requestId = requestId == null ? Optional.empty() : requestId;
         deadline = deadline == null ? Optional.empty() : deadline;
         images = images == null ? List.of() : List.copyOf(images);
+        device = device == null ? Optional.empty() : device;
     }
 
     public static ToolContext root(AgentPrincipal principal, UUID conversationId, String agentKey) {
@@ -54,18 +57,55 @@ public record ToolContext(
                 new RunTrail(),
                 Optional.empty(),
                 Optional.empty(),
-                List.of());
+                List.of(),
+                Optional.empty());
     }
 
     public ToolContext forTurn(String turnText, Optional<String> source, Optional<UUID> requestId) {
         return new ToolContext(
-                principal, conversationId, agentKey, depth, turnText, source, trail, requestId, deadline, images);
+                principal,
+                conversationId,
+                agentKey,
+                depth,
+                turnText,
+                source,
+                trail,
+                requestId,
+                deadline,
+                images,
+                device);
     }
 
     /** 이번 턴의 사진. */
     public ToolContext withImages(List<URI> images) {
         return new ToolContext(
-                principal, conversationId, agentKey, depth, turnText, source, trail, requestId, deadline, images);
+                principal,
+                conversationId,
+                agentKey,
+                depth,
+                turnText,
+                source,
+                trail,
+                requestId,
+                deadline,
+                images,
+                device);
+    }
+
+    /** 이번 턴의 기기 문맥. */
+    public ToolContext withDevice(Optional<TurnDevice> device) {
+        return new ToolContext(
+                principal,
+                conversationId,
+                agentKey,
+                depth,
+                turnText,
+                source,
+                trail,
+                requestId,
+                deadline,
+                images,
+                device);
     }
 
     /** 더 이른 때로만 당긴다. */
@@ -81,11 +121,22 @@ public record ToolContext(
                 trail,
                 requestId,
                 Optional.of(earlier),
-                images);
+                images,
+                device);
     }
 
     public ToolContext delegatedTo(String agentKey) {
         return new ToolContext(
-                principal, conversationId, agentKey, depth + 1, turnText, source, trail, requestId, deadline, images);
+                principal,
+                conversationId,
+                agentKey,
+                depth + 1,
+                turnText,
+                source,
+                trail,
+                requestId,
+                deadline,
+                images,
+                device);
     }
 }

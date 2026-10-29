@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.category.CategoryType;
@@ -46,6 +47,8 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
  * <p><b>편집자로 함께하는 일정도 후보다</b>({@link SharedTargetSchedules}, 2026-09-28 결정). 내 일정은 쿼리로, 함께하는 일정은
  * 한 번에 읽어 같은 조건을 여기서 건다. 할 일인지는 소유자 종류로 보고, 가린 장소로는 거르지 않는다. 그런 후보에는
  * {@link ScheduleTargetCandidate#shared} 표시가 붙는다 — 취소가 뺀다.
+ *
+ * <p>정해 둔 대상({@link #findWritable})에는 <b>다른 사람에게 닿는지</b>도 싣는다 — 모임 일정·함께하는 일정은 자동으로 반영하지 않는다.
  */
 final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
 
@@ -68,6 +71,9 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
 
     /** 이 사람이 주인인 할 일 성격의 모임 일정(숨긴 것 제외). 모임 일정은 종류가 없어 종류 id로는 할 일인지 알 수 없다. */
     private final Function<UUID, Set<UUID>> ownedTeamTodos;
+
+    /** 이 일정에 소유자 말고 함께하는 사람이 있는가 — 있으면 고치거나 지우는 일이 그 사람들에게도 닿는다. */
+    private final Predicate<UUID> sharedWithOthers;
 
     /** 회차 예외·권한·함께하는 일정을 모르는 조회(시험). */
     ReferenceScheduleTargetFinder(
@@ -112,6 +118,33 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             SharedTargetSchedules shared,
             Function<Collection<UUID>, Map<UUID, String>> scheduleTypes,
             Function<UUID, Set<UUID>> ownedTeamTodos) {
+        this(
+                schedules,
+                categories,
+                completions,
+                timezones,
+                clock,
+                occurrenceOverrides,
+                access,
+                shared,
+                scheduleTypes,
+                ownedTeamTodos,
+                scheduleId -> false);
+    }
+
+    ReferenceScheduleTargetFinder(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions completions,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ResolveScheduleAccess access,
+            SharedTargetSchedules shared,
+            Function<Collection<UUID>, Map<UUID, String>> scheduleTypes,
+            Function<UUID, Set<UUID>> ownedTeamTodos,
+            Predicate<UUID> sharedWithOthers) {
+        this.sharedWithOthers = sharedWithOthers;
         this.scheduleTypes = scheduleTypes;
         this.ownedTeamTodos = ownedTeamTodos;
         this.schedules = schedules;
@@ -209,7 +242,15 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                         .isPresent()
                 || ownedTeamTodos.apply(ownerId).contains(scheduleId);
         return Optional.of(new WritableTarget(
-                granted.get().isOwner() ? found.get() : found.get().asShared(), todo));
+                granted.get().isOwner() ? found.get() : found.get().asShared(), todo, reachesOthers(granted.get())));
+    }
+
+    /**
+     * 이 대상을 고치거나 지우면 다른 사람에게도 닿는가 — 모임 일정(멤버 모두의 달력), 함께 편집하는 남의 일정(소유자와 다른 멤버), 함께하는
+     * 사람이 있는 내 일정이다.
+     */
+    private boolean reachesOthers(ScheduleAccess granted) {
+        return granted.teamPlace().isPresent() || !granted.isOwner() || sharedWithOthers.test(granted.scheduleId());
     }
 
     private Optional<ScheduleAccess> accessOf(UUID userId, UUID scheduleId) {

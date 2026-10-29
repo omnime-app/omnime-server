@@ -64,8 +64,12 @@ import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
+import com.jaeychoi.omnime.domain.assistant.action.ActionNoLongerReversibleException;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionAlreadyUndoneException;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActionDecidedException;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActionNotFoundException;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionNotUndoableException;
+import com.jaeychoi.omnime.domain.assistant.action.PendingActionUndoExpiredException;
 import com.jaeychoi.omnime.domain.billing.grant.InvalidEntitlementGrantException;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRejectedException;
 import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
@@ -99,6 +103,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotReada
 import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
+import com.jaeychoi.omnime.domain.interpretation.job.InvalidDeviceContextException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidMessageMentionException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
@@ -116,6 +121,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotUndoableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepsChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATodoException;
@@ -898,6 +904,16 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_UNDOABLE");
     }
 
+    /**
+     * 제안으로 고친 하위 작업을 되돌리려는데 그 뒤에 누가 그 일정의 하위 작업을 또 고쳤다(체크 포함, 2026-10-29). 되돌리면 그 수정이
+     * 사라져 거절한다 — 앱은 문구를 띄우고 되돌리기 줄을 거둔다. 제안은 반영된 그대로다.
+     */
+    @ExceptionHandler(ScheduleProposalStepsChangedException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalStepsChanged(
+            ScheduleProposalStepsChangedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "하위 작업이 그 뒤에 바뀌어 되돌릴 수 없어요.", request, "STEPS_CHANGED");
+    }
+
     /** 이미 되돌렸다. 두 기기에서 동시에 누르면 하나만 이긴다 — 앱은 목록을 다시 읽는다. */
     @ExceptionHandler(ScheduleProposalAlreadyRevertedException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyReverted(
@@ -918,6 +934,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidMessageMentionException.class)
     ResponseEntity<ErrorResponse> handleInvalidMessageMention(
             InvalidMessageMentionException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /** 보낸 말의 기기 문맥이 앱이 고를 수 있는 값 밖이다. 앱이 잘못 만든 요청이라 코드를 붙이지 않는다. */
+    @ExceptionHandler(InvalidDeviceContextException.class)
+    ResponseEntity<ErrorResponse> handleInvalidDeviceContext(
+            InvalidDeviceContextException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
@@ -1359,6 +1382,28 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handlePendingActionDecided(
             PendingActionDecidedException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, "이미 처리된 요청이에요.", request, "AI_ACTION_DECIDED");
+    }
+
+    /**
+     * 되돌릴 수 없는 카드 — 사람이 눌러 실행한 카드, 되돌리는 길이 없는 일(메모 지우기), 그사이 남에게 닿게 된 일(만든 모임에 멤버가 들었다).
+     * 제안 되돌리기와 같은 코드다.
+     */
+    @ExceptionHandler({PendingActionNotUndoableException.class, ActionNoLongerReversibleException.class})
+    ResponseEntity<ErrorResponse> handlePendingActionNotUndoable(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "되돌릴 수 없어요.", request, "NOT_UNDOABLE");
+    }
+
+    @ExceptionHandler(PendingActionUndoExpiredException.class)
+    ResponseEntity<ErrorResponse> handlePendingActionUndoExpired(
+            PendingActionUndoExpiredException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "되돌릴 수 있는 시간이 지났어요.", request, "UNDO_EXPIRED");
+    }
+
+    /** 이미 되돌렸다. 두 기기에서 함께 누르면 하나만 이긴다 — 앱은 카드를 새로 읽는다. */
+    @ExceptionHandler(PendingActionAlreadyUndoneException.class)
+    ResponseEntity<ErrorResponse> handlePendingActionAlreadyUndone(
+            PendingActionAlreadyUndoneException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이미 되돌렸어요.", request, "ALREADY_REVERTED");
     }
 
     /** 이미 받았거나 거절했거나 취소한 신청. 앱은 목록을 새로 읽는다. */

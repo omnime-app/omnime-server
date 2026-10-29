@@ -75,7 +75,8 @@ public final class InMemoryPendingActionStore implements PendingActionStore {
                         action.createdAt(),
                         Optional.of(at),
                         action.result(),
-                        Optional.of(closure))));
+                        Optional.of(closure),
+                        action.automatic())));
         return found.isPresent();
     }
 
@@ -88,6 +89,41 @@ public final class InMemoryPendingActionStore implements PendingActionStore {
                         .filter(requestIds::contains)
                         .isPresent())
                 .toList();
+    }
+
+    @Override
+    public synchronized boolean markUndone(UUID userId, UUID actionId, Instant at) {
+        Optional<PendingAction> found = find(userId, actionId)
+                .filter(action -> action.status() == PendingAction.Status.DONE)
+                .filter(action -> action.automatic()
+                        .filter(automatic -> automatic.undoneAt().isEmpty())
+                        .isPresent());
+        found.ifPresent(action -> rows.put(actionId, undone(action, Optional.of(at))));
+        return found.isPresent();
+    }
+
+    @Override
+    public synchronized void clearUndone(UUID userId, UUID actionId) {
+        find(userId, actionId)
+                .filter(PendingAction::autoApplied)
+                .ifPresent(action -> rows.put(actionId, undone(action, Optional.empty())));
+    }
+
+    private static PendingAction undone(PendingAction action, Optional<Instant> at) {
+        return new PendingAction(
+                action.id(),
+                action.userId(),
+                action.conversationId(),
+                action.requestId(),
+                action.kind(),
+                action.payload(),
+                action.summary(),
+                action.status(),
+                action.createdAt(),
+                action.decidedAt(),
+                action.result(),
+                action.closure(),
+                action.automatic().map(automatic -> new PendingAction.Automatic(automatic.undo(), at)));
     }
 
     @Override
@@ -112,6 +148,7 @@ public final class InMemoryPendingActionStore implements PendingActionStore {
                 action.createdAt(),
                 at,
                 result,
-                action.closure());
+                action.closure(),
+                action.automatic());
     }
 }

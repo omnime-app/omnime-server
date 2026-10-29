@@ -614,6 +614,25 @@ class ScheduleProposalPersistenceTest {
     }
 
     /**
+     * 자동 모드에서 바로 지운 취소는 처음 저장이 곧 끝난 취소다. 지우기는 지움 표시라 일정 행이 남아 있으므로 그 링크를 넣는다 — 넣지
+     * 않으면 앱이 무엇을 지웠는지 그리지 못하고 되돌리기가 되살릴 대상이 없다(2026-10-29 실측).
+     */
+    @Test
+    void keepsTheTargetOfACancelAppliedRightAway() {
+        UUID target = insertSchedule("필라테스");
+        softDeleteSchedule(target);
+
+        ScheduleProposal applied = proposals.save(cancelling(List.of(target)).accepted());
+        proposals.save(applied);
+
+        assertThat(proposals.findByIdAndUserId(applied.id(), userId).orElseThrow())
+                .satisfies(found -> {
+                    assertThat(found.status()).isEqualTo(ProposalStatus.ACCEPTED);
+                    assertThat(found.targetScheduleIds()).containsExactly(target);
+                });
+    }
+
+    /**
      * 지운 일정의 사본과 기한이 반영된 취소와 함께 오가고, 되돌리면 REVERTED와 되돌린 때가 남는다. 사본은 사용자가
      * 쓴 글이라 봉인된 칸에 산다.
      */
@@ -972,6 +991,13 @@ class ScheduleProposalPersistenceTest {
     private void deleteSchedule(UUID id) {
         transactions.executeWithoutResult(status -> entityManager
                 .createNativeQuery("DELETE FROM schedules WHERE id = :id")
+                .setParameter("id", id)
+                .executeUpdate());
+    }
+
+    private void softDeleteSchedule(UUID id) {
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("UPDATE schedules SET deleted_at = NOW(), deleted_via = 'PROPOSAL' WHERE id = :id")
                 .setParameter("id", id)
                 .executeUpdate());
     }

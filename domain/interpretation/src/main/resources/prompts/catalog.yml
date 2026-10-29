@@ -24,12 +24,12 @@ prompts:
   # 에이전트(2026-10-27). 반복마다 같은 글이 맨 앞에 가서 캐시를 탄다 — 바뀌는 값(Now)은 맨 끝 한 줄뿐이다.
   # 답 모양이 JSON이 아니라 도구 호출과 말 답이라 schema는 에이전트 실행기와 짝이다.
   agent-guide:
-    version: agent-guide-2026-10-28l
+    version: agent-guide-2026-10-29d
     schema: 1
     text: agent/guide.txt
     values: [today, zone]
   agent-schedule:
-    version: agent-schedule-2026-10-28n
+    version: agent-schedule-2026-10-29e
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
@@ -47,14 +47,14 @@ prompts:
     text: agent/messenger.txt
     values: [today, zone]
   agent-team:
-    version: agent-team-2026-10-28j
+    version: agent-team-2026-10-29c
     schema: 1
     text: agent/team.txt
     values: [today, zone]
   # 에이전트 앞문(2026-10-27). Jev가 이 턴을 누가 맡을지 고른다 — 한 건 만들기·바꾸기는 일정 에이전트로 바로, 보기 질문은 읽기
   # 도구만 쓰는 안내로, 잡담은 정해 둔 한 줄로. 확신이 낮거나 여러 일이 섞이면 안내다. 실측 10-27: 요청 하나 0.58 → 0.38원, 54/54 그대로.
   agent-route:
-    version: agent-route-2026-10-27
+    version: agent-route-2026-10-29
     schema: 1
     text: decide/agent-route.txt
   agent-mixed:

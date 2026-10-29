@@ -144,6 +144,30 @@ class ScheduleSoftDeletePersistenceTest {
         assertThat(deleted.restore(owner, dentist.id())).as("이미 살아 있어도 되살린 것이다").isEqualTo(RestoreOutcome.RESTORED);
     }
 
+    /** 함께하던 사람이 있던 일정은 되살리면 그 사람에게도 다시 나타난다 — 멤버 줄은 지워도 남는다. 혼자 쓰던 일정은 아니다. */
+    @Test
+    void tellsWhetherBringingItBackReachesOthers() {
+        UUID friend = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", friend, "사람-" + friend);
+        Schedule alone = schedules.save(Schedule.create(owner, schedule("치과", List.of())));
+        Schedule together = schedules.save(Schedule.create(owner, schedule("저녁", List.of())));
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'VIEWER', NOW())",
+                together.id(),
+                friend);
+        schedules.deleteById(alone.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
+        schedules.deleteById(together.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
+
+        try {
+            assertThat(deleted.find(owner, alone.id()).orElseThrow().reachesOthers())
+                    .isFalse();
+            assertThat(deleted.find(owner, together.id()).orElseThrow().reachesOthers())
+                    .isTrue();
+        } finally {
+            jdbc.update("DELETE FROM users WHERE id = ?", friend);
+        }
+    }
+
     /** 동기화가 지운 것은 원본이 다시 가져온다 — 지운 일정 목록에도, 되살리기에도 없다. */
     @Test
     void neitherListsNorRestoresWhatTheSyncDeleted() {

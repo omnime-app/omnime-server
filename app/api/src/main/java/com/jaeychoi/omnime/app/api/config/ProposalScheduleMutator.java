@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
@@ -35,6 +36,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
@@ -103,6 +105,54 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
 
     /** 설정 중 일정 수정 밖의 것 — 메모 한도와 모임 일정의 성격·참여자 편집. 모르는 조립(시험)은 {@link ProposalSettingWriter#NONE}. */
     private final ProposalSettingWriter settingWriter;
+
+    /**
+     * 취소의 삭제 — 앱의 삭제와 같은 길이라 모임 일정이면 참여자에게 "일정이 삭제됐어요"가 간다. 모르는 조립(시험)은 비어 있고, 그러면
+     * 알림 없이 {@link DeleteSchedule}로 지운다.
+     */
+    private final DeleteOrLeaveSchedule ownerDeletes;
+
+    /** 취소의 알림을 모르는 조립. */
+    ProposalScheduleMutator(
+            GetSchedule getSchedule,
+            UpdateSchedule updateSchedule,
+            DeleteSchedule deleteSchedule,
+            ListScheduleSteps listScheduleSteps,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ReviseOccurrence reviseOccurrence,
+            CancelOccurrence cancelOccurrence,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ResolveScheduleAccess access,
+            UpdateSharedSchedule updateShared,
+            EditSharedSchedule sharedEdits,
+            ProposalCourseEditor courseEditor,
+            TeamScheduleChanges teamChanges,
+            RecordScheduleEdit edits,
+            AnswerTeamInvite answerTeamInvite,
+            ProposalSettingWriter settingWriter) {
+        this(
+                getSchedule,
+                updateSchedule,
+                deleteSchedule,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                reviseOccurrence,
+                cancelOccurrence,
+                timezones,
+                clock,
+                access,
+                updateShared,
+                sharedEdits,
+                courseEditor,
+                teamChanges,
+                edits,
+                answerTeamInvite,
+                settingWriter,
+                null);
+    }
 
     /** 설정의 다른 길을 모르는 조립. */
     ProposalScheduleMutator(
@@ -575,6 +625,19 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 있으면 그것, 없으면 "지금 회차" — 사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차 — 다. 반복이 아니면 비어 있다.
      */
     private LocalDate stepOccurrenceOf(UUID ownerId, ScheduleProposal proposal, Schedule schedule) {
+        return stepOccurrenceOf(proposal, schedule, () -> {
+            ZoneId zone = timezones.timezoneOf(ownerId);
+            return occurrenceOverrides.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
+        });
+    }
+
+    /**
+     * {@link #stepOccurrenceOf(UUID, ScheduleProposal, Schedule)}의 규칙 — 하위 작업 되돌리기({@link ProposalEditedSteps})가 고치기 전
+     * 목록을 같은 회차에서 뜨려고 함께 쓴다.
+     *
+     * @param currentKey 고정한 회차가 없을 때의 "지금 회차"
+     */
+    static LocalDate stepOccurrenceOf(ScheduleProposal proposal, Schedule schedule, Supplier<LocalDate> currentKey) {
         if (schedule.recurrence() == ScheduleRecurrence.NONE) {
             return null;
         }
@@ -582,8 +645,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         if (snapshot != null && snapshot.occurrenceDate() != null) {
             return snapshot.occurrenceDate();
         }
-        ZoneId zone = timezones.timezoneOf(ownerId);
-        return occurrenceOverrides.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
+        return currentKey.get();
     }
 
     /** 여정의 코스를 고친다 — {@link ProposalCourseEditor}가 한 트랜잭션에 쓴다. */
@@ -616,7 +678,11 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             requireOwnerToCancel(proposal, targetId);
             // 존재와 소유를 먼저 확인한다. 없는 일정을 지우려 하면 조용히 성공하는 대신 여기서 걸린다.
             getSchedule.byIdForUser(proposal.userId(), targetId);
-            deleteSchedule.delete(proposal.userId(), targetId, ScheduleDeletedVia.PROPOSAL);
+            if (ownerDeletes == null) {
+                deleteSchedule.delete(proposal.userId(), targetId, ScheduleDeletedVia.PROPOSAL);
+            } else {
+                ownerDeletes.deleteAsOwner(proposal.userId(), targetId, ScheduleDeletedVia.PROPOSAL);
+            }
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);

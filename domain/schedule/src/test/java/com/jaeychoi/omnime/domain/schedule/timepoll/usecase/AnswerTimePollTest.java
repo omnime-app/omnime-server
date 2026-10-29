@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.InvalidTimePollException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollClosedException;
+import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollLastAnswerException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollAnswer;
@@ -111,6 +112,28 @@ class AnswerTimePollTest {
                         .isEqualTo(TimePollStatus.CLOSED));
     }
 
+    /** Omni가 바로 보내는 답 — 마지막 답이면 아무것도 쓰지 않고 던진다. 마감도 알림도 없다. */
+    @Test
+    void answeringUnlessLastRefusesTheLastAnswerWithoutWriting() {
+        world.answer.answer(AMY, poll.id(), TimePollReply.of(slots(OCT_15, 18, 0, 4)));
+        world.answer.answer(BEN, poll.id(), TimePollReply.nothingWorks());
+
+        assertThatThrownBy(() ->
+                        world.answer.answerUnlessLast(LEADER, poll.id(), TimePollReply.of(slots(OCT_16, 20, 0, 4))))
+                .isInstanceOf(TimePollLastAnswerException.class);
+
+        assertThat(memberOf(LEADER).pending()).isTrue();
+        assertThat(world.polls.find(poll.id()).orElseThrow().status()).isEqualTo(TimePollStatus.OPEN);
+    }
+
+    @Test
+    void answeringUnlessLastWritesWhileOthersArePending() {
+        TimePoll open = world.answer.answerUnlessLast(AMY, poll.id(), TimePollReply.of(slots(OCT_15, 18, 0, 4)));
+
+        assertThat(open.status()).isEqualTo(TimePollStatus.OPEN);
+        assertThat(memberOf(AMY).answer()).isEqualTo(TimePollAnswer.AVAILABLE);
+    }
+
     @Test
     void theCreatorMayChangeTheirAnswerWhileOpen() {
         world.answer.answer(CREATOR, poll.id(), TimePollReply.of(List.of(slot(OCT_16, 21, 30))));
@@ -123,6 +146,11 @@ class AnswerTimePollTest {
         Method answer = AnswerTimePoll.class.getMethod("answer", UUID.class, UUID.class, TimePollReply.class);
 
         assertThat(answer.isAnnotationPresent(Transactional.class)).isTrue();
+        assertThat(AnswerTimePoll.class
+                        .getMethod("answerUnlessLast", UUID.class, UUID.class, TimePollReply.class)
+                        .isAnnotationPresent(Transactional.class))
+                .as("마지막 답인지 잠근 투표에서 본다")
+                .isTrue();
     }
 
     private TimePollMember memberOf(UUID userId) {

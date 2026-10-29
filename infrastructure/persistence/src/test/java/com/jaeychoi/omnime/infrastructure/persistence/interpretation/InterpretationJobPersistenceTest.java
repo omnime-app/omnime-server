@@ -3,10 +3,13 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -31,6 +34,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
+import com.jaeychoi.omnime.domain.interpretation.job.DeviceContext;
 import com.jaeychoi.omnime.domain.interpretation.job.DuplicateInterpretationMessageException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
@@ -153,6 +157,23 @@ class InterpretationJobPersistenceTest {
 
         assertThat(found.messages().get(0).mentions()).containsExactlyElementsOf(mentions);
         assertThat(found.messages().get(1).mentions()).isEmpty();
+    }
+
+    /** 앱이 실은 기기 문맥이 화면 설정 값까지 그대로 돌아온다. 싣지 않은 말(메신저·옛 요청)은 빈 채로 돌아온다. */
+    @Test
+    void roundTripsTheDeviceContextOfAMessage() {
+        DeviceContext device = DeviceContext.of(new DeviceContext.Settings(
+                "dusk", 4, DayOfWeek.SUNDAY, Set.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), false, true));
+        InterpretationJob job = jobs.save(jobOf(List.of(
+                new InterpretationMessage(
+                        null, "글자 크게", List.of(), List.of(), NOW, null, List.of(), Optional.of(device)),
+                new InterpretationMessage(null, "기기 문맥 없는 말", List.of(), List.of(), NOW.plusSeconds(5), null))));
+
+        InterpretationJob found = jobs.findById(job.id()).orElseThrow();
+
+        assertThat(found.messages().get(0).device()).contains(device);
+        assertThat(found.messages().get(0).resent().device()).contains(device);
+        assertThat(found.messages().get(1).device()).isEmpty();
     }
 
     /** 앱이 붙인 id로 그 말이 든 요청을 찾는다. id는 사람마다이다 — 남의 id로는 찾지 못한다. */

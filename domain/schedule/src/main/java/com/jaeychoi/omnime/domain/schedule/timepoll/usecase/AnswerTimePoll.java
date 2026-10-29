@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.InvalidTimePollException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollClosedException;
+import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollLastAnswerException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.exception.TimePollNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollCell;
@@ -46,6 +47,21 @@ public class AnswerTimePoll {
      */
     @Transactional
     public TimePoll answer(UUID userId, UUID pollId, TimePollReply reply) {
+        return answer(userId, pollId, reply, false);
+    }
+
+    /**
+     * 답하되 <b>마지막 답이면 쓰지 않는다</b> — Omni가 바로 보내는 답(2026-10-29). 마지막 답인지는 투표 행을 잠근 뒤에 본다 — 잠그기 전에
+     * 보면 그사이 다른 사람이 답해 내 답이 마지막이 될 수 있다.
+     *
+     * @throws TimePollLastAnswerException 아직 고르지 않은 다른 사람이 없다 — 이 답으로 마감된다
+     */
+    @Transactional
+    public TimePoll answerUnlessLast(UUID userId, UUID pollId, TimePollReply reply) {
+        return answer(userId, pollId, reply, true);
+    }
+
+    private TimePoll answer(UUID userId, UUID pollId, TimePollReply reply, boolean refuseLast) {
         TimePoll poll = polls.lock(pollId).orElseThrow(() -> new TimePollNotFoundException(pollId));
         List<TimePollMember> members = polls.membersOf(pollId);
         if (members.stream().noneMatch(member -> member.userId().equals(userId))) {
@@ -55,10 +71,13 @@ public class AnswerTimePoll {
             throw new TimePollClosedException(pollId, poll.status());
         }
         Set<TimePollCell> cells = Replies.cellsOf(poll, reply);
-        Instant now = clock.instant();
-        polls.answer(pollId, userId, Replies.answerOf(reply), cells, now);
         boolean othersPending = members.stream()
                 .anyMatch(member -> member.pending() && !member.userId().equals(userId));
+        if (refuseLast && !othersPending) {
+            throw new TimePollLastAnswerException(pollId);
+        }
+        Instant now = clock.instant();
+        polls.answer(pollId, userId, Replies.answerOf(reply), cells, now);
         if (othersPending) {
             return poll;
         }

@@ -11,8 +11,10 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  *
  * <ul>
  *   <li>안내: 사람의 말을 받는다. 보기 질문은 직접 답하고, 바꾸는 일은 일정 에이전트에게 맡긴다. 말로 답한다
- *   <li>일정: 맡은 일을 찾아보고 제안으로 만든다. 때가 없는 일은 메모로 묻는다. 내 일정의 공유는 카드로 만든다. 안내에게 한 줄로 알린다
- *   <li>모임: 모임 일정·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
+ *   <li>일정: 맡은 일을 찾아보고 제안으로 만든다. 때가 없는 일은 메모로 묻는다. 내 일정의 공유는 카드로 만든다. 안내에게 한 줄로 알린다.
+ *       설정 바꾸기 카드도 여기다(2026-10-29) — "알림 꺼 줘"가 일정 하나의 알림(propose_update)인지 앱 알림(propose_settings)인지
+ *       두 도구를 함께 든 쪽이 가른다. 앞문은 설정 말을 곧바로 이리 보낸다
+ *   <li>모임: 모임 일정(만들기·바꾸기·지우기 — 바꾸기·지우기는 일정 에이전트와 같은 도구다)·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
  *       나가기·모임장 넘기기·되살리기)를 카드로 만든다. 남에게 닿거나
  *       되돌리기 어려운 일이라 언제나 사람이 누른다
  * </ul>
@@ -55,7 +57,9 @@ public final class AssistantAgents {
                     "list_time_polls",
                     "get_time_poll",
                     "list_team_schedules",
-                    "get_team_responses"),
+                    "get_team_responses",
+                    "get_settings",
+                    "propose_settings"),
             new AgentLimits(5, 4, 8, 4000),
             true);
 
@@ -72,6 +76,8 @@ public final class AssistantAgents {
                     "list_holidays",
                     "list_join_requests",
                     "propose_team_event",
+                    "propose_update",
+                    "propose_cancel",
                     "propose_invite_answer",
                     "propose_time_poll",
                     "propose_create_team",
@@ -149,6 +155,7 @@ public final class AssistantAgents {
                     "get_time_poll",
                     "list_team_schedules",
                     "get_team_responses",
+                    "get_settings",
                     "ask_schedule",
                     "ask_team"),
             new AgentLimits(6, 4, 10, 4000),
@@ -174,7 +181,8 @@ public final class AssistantAgents {
                     "list_memos",
                     "get_edit_history",
                     "get_usage",
-                    "list_held_requests"),
+                    "list_held_requests",
+                    "get_settings"),
             new AgentLimits(6, 4, 10, 4000),
             true);
 

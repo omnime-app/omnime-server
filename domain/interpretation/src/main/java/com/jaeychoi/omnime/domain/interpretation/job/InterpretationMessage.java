@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -37,8 +38,12 @@ import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
  * 바꿔 줘")일 수 있고 종류마다 {@link MessageMention#MAX_PER_KIND}개까지다. 같은 것을 두 번 고르지 않는다. 고르지 않은 말(메신저·분석·재시도의
  * 덧붙임 포함)은 비어 있다.
  *
+ * <p>{@code device}는 앱이 이 말과 함께 실은 기기 문맥이다({@link DeviceContext}) — 기기에만 있는 화면 설정 등. 말과 함께 남아 늦게 도는
+ * 턴·재시도도 보낸 때의 값을 읽는다. 앱이 싣지 않은 말(메신저·분석·옛 요청)에는 없다.
+ *
  * @param post 메신저 방에 올라온 글의 표식. 사용자가 보낸 말에는 없다
  * @param mentions 고른 모임·일정. 글 안의 자리 차례다
+ * @param device 앱이 실은 기기 문맥. 싣지 않았으면 비어 있다
  */
 public record InterpretationMessage(
         UUID clientMessageId,
@@ -47,13 +52,27 @@ public record InterpretationMessage(
         List<WrittenNote> memos,
         Instant sentAt,
         RoomPost post,
-        List<MessageMention> mentions) {
+        List<MessageMention> mentions,
+        Optional<DeviceContext> device) {
 
     public InterpretationMessage {
         objectKeys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
         memos = WrittenNote.inWrittenOrder(memos);
         Objects.requireNonNull(sentAt, "sentAt");
         mentions = placed(text, mentions);
+        device = device == null ? Optional.empty() : device.filter(context -> !context.isEmpty());
+    }
+
+    /** 기기 문맥이 없는 말. */
+    public InterpretationMessage(
+            UUID clientMessageId,
+            String text,
+            List<String> objectKeys,
+            List<WrittenNote> memos,
+            Instant sentAt,
+            RoomPost post,
+            List<MessageMention> mentions) {
+        this(clientMessageId, text, objectKeys, memos, sentAt, post, mentions, Optional.empty());
     }
 
     /** 고른 것이 없는 말. */
@@ -79,15 +98,15 @@ public record InterpretationMessage(
     }
 
     /**
-     * 다시 보낸 요청이 원본의 말을 옮겨 담은 사본 — 앱이 붙인 id와 방 글의 표식을 뗀다. 고른 것은 그대로 둔다 — 같은 말을 다시
-     * 읽는 것이라 무엇을 집었는지도 같다.
+     * 다시 보낸 요청이 원본의 말을 옮겨 담은 사본 — 앱이 붙인 id와 방 글의 표식을 뗀다. 고른 것과 기기 문맥은 그대로 둔다 — 같은 말을
+     * 다시 읽는 것이라 무엇을 집었는지도, 그때 기기가 어땠는지도 같다.
      *
      * <p>앱이 붙인 id는 <b>처음 보낸 그 한 번</b>을 가리키고, 사람마다 유일해야 같은 말을 다시 보낸 앱에게 원본 요청을 돌려줄 수
      * 있다. 방 글의 표식도 같다 — 받아 둔 메시지 하나는 요청 하나에만 담기고(유니크), 다시 보낸 것은 제공자가 아니라 사용자다.
      * 글과 올라온 시각은 그대로라 "내일"은 여전히 방에서 말한 때를 기준으로 읽힌다.
      */
     public InterpretationMessage resent() {
-        return new InterpretationMessage(null, text, objectKeys, memos, sentAt, null, mentions);
+        return new InterpretationMessage(null, text, objectKeys, memos, sentAt, null, mentions, device);
     }
 
     /** 모임이나 일정을 골라 보낸 말이다. */

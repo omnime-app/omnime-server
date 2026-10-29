@@ -1,11 +1,15 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -13,10 +17,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
+import com.jaeychoi.omnime.domain.interpretation.job.DeviceContext;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
@@ -32,7 +38,7 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * 유니크에 걸린다. 따로 두고 어댑터가 새로 붙은 것만 넣는다. 목록은 잡 id 묶음 하나로 한 번에 읽는다.
  *
  * <p>{@code object_keys}는 객체 키의 JSON 배열이다. 배열의 원소로 질의할 일이 없어 별도 테이블도 JSONB도 쓰지 않는다. 고른
- * 모임·일정({@code mentions})도 같다.
+ * 모임·일정({@code mentions})과 기기 문맥({@code device})도 같다.
  */
 @Entity
 @Table(name = "interpretation_job_messages")
@@ -90,6 +96,10 @@ class InterpretationJobMessageEntity {
     @Column(name = "mentions")
     private String mentions;
 
+    /** 앱이 이 말과 함께 실은 기기 문맥(기기 설정 값). 잠그지 않는다. 싣지 않은 말은 비어 있다. */
+    @Column(name = "device")
+    private String device;
+
     protected InterpretationJobMessageEntity() {}
 
     private InterpretationJobMessageEntity(UUID jobId, UUID userId, int seq, InterpretationMessage message) {
@@ -105,6 +115,7 @@ class InterpretationJobMessageEntity {
         this.sourceMessageId = message.post() == null ? null : message.post().receivedMessageId();
         this.speaker = message.post() == null ? null : message.post().speaker();
         this.mentions = writeMentions(message.mentions());
+        this.device = writeDevice(message.device());
     }
 
     static InterpretationJobMessageEntity of(UUID jobId, UUID userId, int seq, InterpretationMessage message) {
@@ -123,8 +134,72 @@ class InterpretationJobMessageEntity {
                 readMemos(SealedText.textOf(memosEnc)),
                 sentAt.toInstant(),
                 sourceMessageId == null ? null : new RoomPost(sourceMessageId, speaker),
-                readMentions(mentions));
+                readMentions(mentions),
+                readDevice(device));
     }
+
+    private static String writeDevice(Optional<DeviceContext> device) {
+        if (device.isEmpty()) {
+            return null;
+        }
+        try {
+            return OBJECT_MAPPER.writeValueAsString(new StoredDevice(device.get()
+                    .settings()
+                    .map(settings -> new StoredDeviceSettings(
+                            settings.themeId(),
+                            settings.textStep(),
+                            settings.weekStart().name(),
+                            settings.coloredWeekends().stream()
+                                    .sorted()
+                                    .map(DayOfWeek::name)
+                                    .toList(),
+                            settings.holidaysVisible(),
+                            settings.timezoneFollowsDevice()))
+                    .orElse(null)));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Interpretation message device context could not be serialized", e);
+        }
+    }
+
+    private static Optional<DeviceContext> readDevice(String json) {
+        if (json == null || json.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            StoredDevice stored = OBJECT_MAPPER.readValue(json, StoredDevice.class);
+            StoredDeviceSettings settings = stored.settings();
+            return Optional.of(DeviceContext.of(
+                    settings == null
+                            ? null
+                            : new DeviceContext.Settings(
+                                    settings.themeId(),
+                                    settings.textStep(),
+                                    DayOfWeek.valueOf(settings.weekStart()),
+                                    settings.coloredWeekends() == null
+                                            ? Set.of()
+                                            : settings.coloredWeekends().stream()
+                                                    .map(DayOfWeek::valueOf)
+                                                    .collect(Collectors.toSet()),
+                                    settings.holidaysVisible(),
+                                    settings.timezoneFollowsDevice())));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Interpretation message device context could not be read", e);
+        }
+    }
+
+    /** 기기 문맥. 몫마다 비어 있을 수 있다 — 화면 몫이 더해질 자리다. 모르는 칸은 읽지 않는다(새 몫을 쓴 판을 옛 서버가 읽어도 깨지지 않게). */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record StoredDevice(StoredDeviceSettings settings) {}
+
+    /** 기기의 화면 설정. 요일은 글자다(메모와 같다). */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record StoredDeviceSettings(
+            String themeId,
+            int textStep,
+            String weekStart,
+            List<String> coloredWeekends,
+            boolean holidaysVisible,
+            boolean timezoneFollowsDevice) {}
 
     private static String writeMentions(List<MessageMention> mentions) {
         if (mentions.isEmpty()) {

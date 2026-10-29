@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.AgentInterpretationTurns;
 import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
+import com.jaeychoi.omnime.app.api.config.assistant.AutoApply;
 import com.jaeychoi.omnime.app.api.config.assistant.ClaimedCardCheck;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissCardTool;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissProposalTool;
@@ -36,6 +37,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.EditMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetEditHistoryTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
+import com.jaeychoi.omnime.app.api.config.assistant.GetSettingsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetTeamResponsesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetUsageTool;
@@ -78,6 +80,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeSettingsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareLinkTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRemoveTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRoleTool;
@@ -92,6 +95,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SettingsDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.SettledCards;
 import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
 import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
@@ -414,6 +418,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.category.RecommendedCategories;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedules;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.EditedSteps;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewLookup;
@@ -566,6 +571,7 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.DecideTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ListMyTimePollRequests;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ListTeamTimePolls;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.RemindTimePoll;
+import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.RestoreTimePollAnswer;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.ViewTimePoll;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
@@ -805,7 +811,8 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ProposalChangePreview proposalChangePreview,
             TeamDuplicateLookup teamDuplicateLookup,
-            AskedTeamMembers askedTeamMembers) {
+            AskedTeamMembers askedTeamMembers,
+            EditedSteps editedSteps) {
         return new ScheduleInterpretationService(
                 proposals,
                 reviewPolicy,
@@ -833,7 +840,9 @@ public class DomainConfig {
                 // 모임 연동에서 온 요청 — 중복은 그 모임의 모임 일정과 견준다. 모임 일정은 멤버가 확인해 만든다.
                 teamDuplicateLookup,
                 // 고른 모임의 멤버 — 모임 일정에 부를 이름을 사람에 맞춘다.
-                askedTeamMembers);
+                askedTeamMembers,
+                // 자동으로 고친 하위 작업도 되돌릴 수 있게 잠근 채로 앞뒤를 남긴다.
+                editedSteps);
     }
 
     /** 참여 답이 고를 요청 — 일정 도메인의 목록을 해석이 쓰는 모양으로 옮긴다. 이름을 모르는 모임은 빈 글. */
@@ -1337,7 +1346,8 @@ public class DomainConfig {
             TargetTimesLookup targetTimesLookup,
             CancelledSchedules cancelledSchedules,
             UndoWindow undoWindow,
-            ItineraryCourses itineraryCourses) {
+            ItineraryCourses itineraryCourses,
+            EditedSteps editedSteps) {
         return new AcceptScheduleProposal(
                 proposals,
                 scheduleCategories,
@@ -1348,7 +1358,40 @@ public class DomainConfig {
                 targetTimesLookup,
                 cancelledSchedules,
                 undoWindow,
-                itineraryCourses);
+                itineraryCourses,
+                editedSteps);
+    }
+
+    /**
+     * 제안으로 고칠 하위 작업의 앞뒤를 남기고 되돌린다(2026-10-29) — 그 일정의 하위 작업을 잠근 채로, 되돌리기는 그 뒤에 바뀌지 않았을
+     * 때만.
+     */
+    @Bean
+    EditedSteps editedSteps(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleRepository schedules,
+            ScheduleSteps scheduleSteps,
+            ScheduleStepChecks scheduleStepChecks,
+            ListScheduleSteps listScheduleSteps,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            UserTimezoneResolver interpretationTimezones,
+            EditSharedSchedule editSharedSchedule,
+            RecordScheduleEdit recordScheduleEdit,
+            PlatformTransactionManager transactionManager) {
+        return new ProposalEditedSteps(
+                resolveScheduleAccess,
+                schedules,
+                scheduleSteps,
+                scheduleStepChecks,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                interpretationTimezones,
+                Clock.systemUTC(),
+                editSharedSchedule,
+                recordScheduleEdit,
+                new TransactionTemplate(transactionManager));
     }
 
     /** 제안으로 지울 일정을 되돌릴 수 있게 적어 두고 되돌린다 — 일정째면 같은 id로 되살리고, 이번 회차만이면 그 회차를 돌려놓는다. */
@@ -1380,8 +1423,8 @@ public class DomainConfig {
 
     @Bean
     UndoScheduleProposal undoScheduleProposal(
-            ScheduleProposalRepository proposals, CancelledSchedules cancelledSchedules) {
-        return new UndoScheduleProposal(proposals, cancelledSchedules, Clock.systemUTC());
+            ScheduleProposalRepository proposals, CancelledSchedules cancelledSchedules, EditedSteps editedSteps) {
+        return new UndoScheduleProposal(proposals, cancelledSchedules, editedSteps, Clock.systemUTC());
     }
 
     /** 수락 전에 대상의 지금 시각을 찾을 때 시각과 견주려고 읽는다. */
@@ -1536,6 +1579,7 @@ public class DomainConfig {
             ScheduleNotes scheduleNotes,
             ChangeTeamScheduleType changeTeamScheduleType,
             ChangeParticipantsCanEdit changeParticipantsCanEdit,
+            DeleteOrLeaveSchedule deleteOrLeaveSchedule,
             PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -1564,7 +1608,9 @@ public class DomainConfig {
                 // AI 대화의 참여 답 — 모임 화면의 참여·불참과 같은 길.
                 answerTeamInvite,
                 // 설정 중 일정 수정 밖의 길 — 메모 한도, 모임 일정의 성격·참여자 편집(앱과 같은 유스케이스).
-                new ProposalSettingWriter(scheduleNotes, changeTeamScheduleType, changeParticipantsCanEdit));
+                new ProposalSettingWriter(scheduleNotes, changeTeamScheduleType, changeParticipantsCanEdit),
+                // 취소의 삭제는 앱의 삭제와 같은 길 — 모임 일정이면 참여자에게 "일정이 삭제됐어요"가 간다.
+                deleteOrLeaveSchedule);
     }
 
     /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
@@ -1600,7 +1646,9 @@ public class DomainConfig {
                 resolveScheduleAccess,
                 sharedTargetSchedules,
                 scheduleMembers::ownerCategoryTypesOf,
-                userId -> teamScheduleRecords.ownedOfTypes(userId, java.util.Set.of(TeamCategoryType.TODO)));
+                userId -> teamScheduleRecords.ownedOfTypes(userId, java.util.Set.of(TeamCategoryType.TODO)),
+                // 함께하는 사람이 있는 일정은 고치거나 지우는 일이 그 사람들에게도 닿는다 — 자동으로 반영하지 않는다.
+                scheduleId -> !scheduleMembers.membersOf(scheduleId).isEmpty());
     }
 
     /** 에이전트·분석이 정해 둔 대상을 이 사람이 고칠 수 있는지 본다. 찾지 않는다. */
@@ -2926,6 +2974,11 @@ public class DomainConfig {
     @Bean
     AnswerTimePoll answerTimePoll(TimePolls timePolls, TeamTimePollPushes teamTimePollPushes) {
         return new AnswerTimePoll(timePolls, teamTimePollPushes, Clock.systemUTC());
+    }
+
+    @Bean
+    RestoreTimePollAnswer restoreTimePollAnswer(TimePolls timePolls) {
+        return new RestoreTimePollAnswer(timePolls, Clock.systemUTC());
     }
 
     /** 지금 마감. 투표 행을 잠그고 마감한 뒤 고르지 않은 사람에게 알린다. */
@@ -4694,13 +4747,26 @@ public class DomainConfig {
     // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가
     // 곧 그 카드의 실행기라 묶음은 도구를 늦게 받는다(TeamDesk → ObjectProvider).
 
+    /** 바로 한 일의 되돌리기 기한은 제안 되돌리기와 같은 값이다(interpretation.undo-window, 기본 7일). */
     @Bean
     PendingActions pendingActions(
             PendingActionStore pendingActionStore,
             List<ActionHandler> actionHandlers,
-            @Value("${ai.action.ttl}") Duration actionTtl) {
+            @Value("${ai.action.ttl}") Duration actionTtl,
+            @Value("${interpretation.undo-window}") Duration undoWindow) {
         return new PendingActions(
-                pendingActionStore, actionHandlers, Clock.systemUTC(), actionTtl, new LastingActionFailures());
+                pendingActionStore,
+                actionHandlers,
+                Clock.systemUTC(),
+                actionTtl,
+                new LastingActionFailures(),
+                undoWindow);
+    }
+
+    /** 확인 카드 대신 바로 해도 되는 일의 표와 가름 — 일정 제안과 같은 자동화 설정을 읽는다. */
+    @Bean
+    AutoApply agentAutoApply(GetAutomationSettings getAutomationSettings) {
+        return new AutoApply(getAutomationSettings);
     }
 
     /** 이름으로 사람을 고르는 모임 카드의 막이 — 말에 모임이 없고 그 사람이 내가 이끄는 모임 둘 이상에 있으면 묻게 한다. */
@@ -4721,14 +4787,51 @@ public class DomainConfig {
 
     @Bean
     ProposeCreateTeamTool proposeCreateTeamTool(
-            TeamDesk agentTeamDesk, ContentFilter contentFilter, CreateTeam createTeam, ObjectMapper objectMapper) {
-        return new ProposeCreateTeamTool(agentTeamDesk, contentFilter, createTeam, objectMapper);
+            TeamDesk agentTeamDesk,
+            ContentFilter contentFilter,
+            CreateTeam createTeam,
+            DeleteTeam deleteTeam,
+            ObjectMapper objectMapper,
+            AutoApply agentAutoApply) {
+        return new ProposeCreateTeamTool(
+                agentTeamDesk, contentFilter, createTeam, deleteTeam, objectMapper, agentAutoApply);
     }
 
     @Bean
     ProposeEditTeamTool proposeEditTeamTool(
             TeamDesk agentTeamDesk, ContentFilter contentFilter, EditTeam editTeam, ObjectMapper objectMapper) {
         return new ProposeEditTeamTool(agentTeamDesk, contentFilter, editTeam, objectMapper);
+    }
+
+    /** Omni로 설정 바꾸기(2026-10-29) — 읽기 도구와 카드 도구가 함께 쓰는 지금 값·고를 수 있는 값. */
+    @Bean
+    SettingsDesk agentSettingsDesk(
+            GetNotificationSettings getNotificationSettings,
+            GetAutomationSettings getAutomationSettings,
+            GetUserProfile getUserProfile,
+            ListColorThemes listColorThemes) {
+        return new SettingsDesk(getNotificationSettings, getAutomationSettings, getUserProfile, listColorThemes);
+    }
+
+    @Bean
+    ProposeSettingsTool proposeSettingsTool(
+            SettingsDesk agentSettingsDesk,
+            ContentFilter contentFilter,
+            UpdateNotificationSettings updateNotificationSettings,
+            UpdateAutomationSettings updateAutomationSettings,
+            ChangeUserTimezone changeUserTimezone,
+            ChangeNickname changeNickname,
+            ObjectProvider<PendingActions> pendingActions,
+            ObjectMapper objectMapper) {
+        return new ProposeSettingsTool(
+                agentSettingsDesk,
+                contentFilter,
+                updateNotificationSettings,
+                updateAutomationSettings,
+                changeUserTimezone,
+                changeNickname,
+                pendingActions::getObject,
+                objectMapper);
     }
 
     @Bean
@@ -4869,7 +4972,8 @@ public class DomainConfig {
             EditSharedSchedule editSharedSchedule,
             CheckOccurrence checkOccurrence,
             UserTimezoneResolver interpretationTimezones,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            AutoApply agentAutoApply) {
         return new ProposeCompleteTool(
                 pendingActions::getObject,
                 viewSchedule,
@@ -4877,7 +4981,8 @@ public class DomainConfig {
                 editSharedSchedule,
                 checkOccurrence,
                 interpretationTimezones,
-                objectMapper);
+                objectMapper,
+                agentAutoApply);
     }
 
     @Bean
@@ -4887,14 +4992,18 @@ public class DomainConfig {
             UndoScheduleProposal undoScheduleProposal,
             DeletedSchedules deletedSchedules,
             RestoreSchedule restoreSchedule,
-            ObjectMapper objectMapper) {
+            DeleteOrLeaveSchedule deleteOrLeaveSchedule,
+            ObjectMapper objectMapper,
+            AutoApply agentAutoApply) {
         return new ProposeRestoreTool(
                 pendingActions::getObject,
                 scheduleProposalRepository,
                 undoScheduleProposal,
                 deletedSchedules,
                 restoreSchedule,
-                objectMapper);
+                deleteOrLeaveSchedule,
+                objectMapper,
+                agentAutoApply);
     }
 
     @Bean
@@ -4930,8 +5039,16 @@ public class DomainConfig {
             ObjectProvider<PendingActions> pendingActions,
             PollDesk agentPollDesk,
             AnswerTimePoll answerTimePoll,
-            ObjectMapper objectMapper) {
-        return new ProposePollAnswerTool(pendingActions::getObject, agentPollDesk, answerTimePoll, objectMapper);
+            RestoreTimePollAnswer restoreTimePollAnswer,
+            ObjectMapper objectMapper,
+            AutoApply agentAutoApply) {
+        return new ProposePollAnswerTool(
+                pendingActions::getObject,
+                agentPollDesk,
+                answerTimePoll,
+                restoreTimePollAnswer,
+                objectMapper,
+                agentAutoApply);
     }
 
     @Bean
@@ -5072,6 +5189,8 @@ public class DomainConfig {
             CalendarViewLookup calendarViewLookup,
             CalendarViewRepository calendarViews,
             ScheduleRepository scheduleRepository,
+            SettingsDesk agentSettingsDesk,
+            ResolveScheduleAccess resolveScheduleAccess,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
@@ -5089,8 +5208,13 @@ public class DomainConfig {
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
                 new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops),
                 new ProposeChangeTool(
-                        agentProposalDesk, objectMapper, viewSchedule, scheduleMembers, scheduleKindChanges),
-                new ProposeCancelTool(agentProposalDesk, objectMapper),
+                        agentProposalDesk,
+                        objectMapper,
+                        viewSchedule,
+                        scheduleMembers,
+                        scheduleKindChanges,
+                        resolveScheduleAccess),
+                new ProposeCancelTool(agentProposalDesk, objectMapper, resolveScheduleAccess),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper, settledCards),
                 new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops),
@@ -5104,6 +5228,7 @@ public class DomainConfig {
                 new ProposeCourseTool(agentProposalDesk, objectMapper),
                 new EditMemoTool(editMemo),
                 new GetUsageTool(interpretationQuota, interpretationTimezones),
+                new GetSettingsTool(agentSettingsDesk),
                 new GetEditHistoryTool(
                         listScheduleEditHistory, scheduleMembers, blockedPeople, interpretationTimezones),
                 new ListHeldRequestsTool(heldInterpretations, interpretationTimezones),

@@ -106,7 +106,7 @@ public class AiConversationController implements AiConversationApiSpec {
                                 analyzed,
                                 answers.get(turn.request().id()),
                                 actions.getOrDefault(turn.request().id(), List.of()).stream()
-                                        .map(action -> AiActionResponse.from(action, pendingActions.expiresAt(action)))
+                                        .map(action -> AiActionResponse.from(action, pendingActions))
                                         .toList(),
                                 closedActions.getOrDefault(turn.request().id(), List.of()).stream()
                                         .map(AiConversationClosedActionResponse::from)

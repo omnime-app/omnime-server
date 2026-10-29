@@ -37,6 +37,10 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
     /**
      * 연동에서 온 입력은 <b>언제나 확인</b>이다 — 연동은 모임에 붙고, 모임 연동에서 찾은 일정은 모임의 "AI가 찾은 일정"으로 올라와
      * 멤버가 확인해 만든다(2026-10-05 사용자 결정). 연동이 없는 입력(공유·사진·말)은 내 기본 반영 방식과 출처별 재정의를 그대로 쓴다.
+     *
+     * <p><b>메신저에서 온 취소는 언제나 묻는다</b>(2026-10-29). 취소가 자동 모드에서 하한을 넘으면 바로 반영되게 되었지만, 그것은 사람이
+     * 앱에서 시킨 지우기다 — 사람이 없는 단톡의 "회의 취소"가 내 달력의 일정을 지우면 지웠다는 것을 알아챌 사람이 없다. 연동 줄이
+     * 없는(옛 길의) 제공자 출처도 같다.
      */
     @Override
     public ProposalReview review(
@@ -46,7 +50,9 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
         if (!settings.meetsMinimumConfidence(actionType, confidence)) {
             return ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE);
         }
+        boolean fromMessenger = !source.inApp() && !source.isShare();
         boolean requiresConfirmation = connectionId != null
+                || (actionType == ScheduleActionType.CANCEL && fromMessenger)
                 || AutomationPolicy.requiresConfirmation(
                         settings, actionType, confidence, InputSourceKey.of(source.value()));
         return requiresConfirmation
@@ -66,7 +72,7 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
             case CANCEL -> ScheduleActionType.CANCEL;
                 // 자동화 설정은 생성·변경·취소 셋으로만 갈린다. 하위 작업을 고치는 것은 있는 일정을 고치는
                 // 것이라 변경의 규칙(자동 모드 + 확신 0.9 이상)을 따른다 — 고를 것을 하나 더 늘리지 않는다.
-                // 코스 고치기도 있는 일정을 고치는 것이라 변경의 확신 문턱을 쓴다. 자동 모드여도 반영하지 않는 것은 해석이 정한다.
+                // 코스 고치기도 있는 일정을 고치는 것이라 변경의 규칙을 쓴다(2026-10-29부터 자동 반영도 같다).
             case ADD_STEPS, EDIT_STEPS, EDIT_COURSE -> ScheduleActionType.UPDATE;
                 // 참여 답은 이 정책을 거치지 않고 늘 확인 받는다(해석이 정한다). 남에게 알림이 가는 일이라 변경의 엄격한 쪽을 둔다.
             case ANSWER_INVITE -> ScheduleActionType.UPDATE;

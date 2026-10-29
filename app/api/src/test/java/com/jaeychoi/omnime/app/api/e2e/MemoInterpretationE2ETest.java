@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -26,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jaeychoi.omnime.app.api.config.SubmitInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
+import com.jaeychoi.omnime.domain.interpretation.job.DeviceContext;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
@@ -153,6 +155,7 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
                                 List<String> objectKeys,
                                 List<WrittenNote> sent,
                                 List<MessageMention> mentions,
+                                Optional<DeviceContext> device,
                                 boolean acceptsStepEdits,
                                 boolean acceptsRenames) {
                             super.enqueueUserSubmitted(
@@ -163,6 +166,7 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
                                     objectKeys,
                                     sent,
                                     mentions,
+                                    device,
                                     acceptsStepEdits,
                                     acceptsRenames);
                             throw new IllegalStateException("the request could not be finished");

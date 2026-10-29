@@ -67,9 +67,25 @@ class AiPendingActionEntity {
     @Column(name = "closed_message")
     private String closedMessage;
 
+    @Column(name = "auto_applied", nullable = false)
+    private boolean autoApplied;
+
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "undo_enc")
+    private SealedText undoEnc;
+
+    @Column(name = "undone_at")
+    private Instant undoneAt;
+
     protected AiPendingActionEntity() {}
 
-    AiPendingActionEntity(PendingAction action, String payload) {
+    /**
+     * 새 줄. 바로 한 일이면 끝난 때·돌려줄 것·되돌릴 재료까지 함께 적는다 — 그 밖의 상태 바꾸기는 저장소의 조건 갱신으로만 한다.
+     *
+     * @param result 돌려줄 것(JSON 글). 없으면 {@code null}
+     * @param undo 되돌릴 재료(JSON 글). 없으면 {@code null}
+     */
+    AiPendingActionEntity(PendingAction action, String payload, String result, String undo) {
         this.id = action.id();
         this.userId = action.userId();
         this.conversationId = action.conversationId();
@@ -79,6 +95,12 @@ class AiPendingActionEntity {
         this.summaryEnc = SealedText.of(action.summary());
         this.status = action.status();
         this.createdAt = action.createdAt();
+        this.decidedAt = action.decidedAt().orElse(null);
+        this.resultEnc = result == null ? null : SealedText.of(result);
+        this.autoApplied = action.autoApplied();
+        this.undoEnc = undo == null ? null : SealedText.of(undo);
+        this.undoneAt =
+                action.automatic().flatMap(PendingAction.Automatic::undoneAt).orElse(null);
     }
 
     UUID id() {
@@ -131,6 +153,18 @@ class AiPendingActionEntity {
 
     String closedMessage() {
         return closedMessage;
+    }
+
+    boolean autoApplied() {
+        return autoApplied;
+    }
+
+    String undo() {
+        return undoEnc == null ? null : SealedText.textOf(undoEnc);
+    }
+
+    Instant undoneAt() {
+        return undoneAt;
     }
 
     String result() {

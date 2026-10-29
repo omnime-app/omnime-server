@@ -19,6 +19,8 @@ import com.fasterxml.jackson.databind.JsonNode;
  * @param result 실행한 뒤 돌려줄 것(새 모임 id, 초대 주소 등). 실행 전이거나 돌려줄 것이 없으면 비어 있다
  * @param closure 사람이 거절하지 않았는데 서버가 닫았으면 그 까닭. 상태는 {@link Status#DECLINED}다 — 앱은 모르는 상태를 기다림으로
  *     읽어서 새 상태를 두지 않는다
+ * @param automatic 카드를 기다리지 않고 바로 한 일이면 그 기록({@link Automatic}). 상태는 처음부터 {@link Status#DONE}이다. 카드로
+ *     기다린 일은 비어 있다
  */
 public record PendingAction(
         UUID id,
@@ -32,7 +34,8 @@ public record PendingAction(
         Instant createdAt,
         Optional<Instant> decidedAt,
         Optional<JsonNode> result,
-        Optional<Closure> closure) {
+        Optional<Closure> closure,
+        Optional<Automatic> automatic) {
 
     public enum Status {
         /** 확인을 기다린다. */
@@ -66,6 +69,54 @@ public record PendingAction(
             byRequestId = byRequestId == null ? Optional.empty() : byRequestId;
             message = message == null ? Optional.empty() : message;
         }
+    }
+
+    /**
+     * 자동 모드에서 확신이 하한을 넘어 바로 한 일(2026-10-29). 앱은 "했어요" 카드로 그리고, 되돌릴 수 있으면 [되돌리기]를 단다.
+     *
+     * @param undo 되돌릴 재료 — 실행 직전에 실행기가 읽은 앞 모습(앞의 내 답 등). 비어 있으면 되돌릴 수 없는 일이다
+     * @param undoneAt 되돌린 때. 되돌리지 않았으면 비어 있다
+     */
+    public record Automatic(Optional<JsonNode> undo, Optional<Instant> undoneAt) {
+        public Automatic {
+            undo = undo == null ? Optional.empty() : undo;
+            undoneAt = undoneAt == null ? Optional.empty() : undoneAt;
+        }
+
+        /** 아직 되돌릴 수 있는 재료가 있는가. 기한은 {@link PendingActions#undoableUntil}이 본다. */
+        public boolean reversible() {
+            return undo.isPresent() && undoneAt.isEmpty();
+        }
+    }
+
+    /** 바로 하지 않은 카드. */
+    public PendingAction(
+            UUID id,
+            UUID userId,
+            UUID conversationId,
+            Optional<UUID> requestId,
+            String kind,
+            JsonNode payload,
+            String summary,
+            Status status,
+            Instant createdAt,
+            Optional<Instant> decidedAt,
+            Optional<JsonNode> result,
+            Optional<Closure> closure) {
+        this(
+                id,
+                userId,
+                conversationId,
+                requestId,
+                kind,
+                payload,
+                summary,
+                status,
+                createdAt,
+                decidedAt,
+                result,
+                closure,
+                Optional.empty());
     }
 
     /** 서버가 닫지 않은 카드. */
@@ -109,5 +160,11 @@ public record PendingAction(
         decidedAt = decidedAt == null ? Optional.empty() : decidedAt;
         result = result == null ? Optional.empty() : result;
         closure = closure == null ? Optional.empty() : closure;
+        automatic = automatic == null ? Optional.empty() : automatic;
+    }
+
+    /** 바로 한 일인가. */
+    public boolean autoApplied() {
+        return automatic.isPresent();
     }
 }
