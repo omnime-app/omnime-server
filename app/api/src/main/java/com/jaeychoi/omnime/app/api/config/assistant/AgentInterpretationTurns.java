@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
 import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
 import com.jaeychoi.omnime.domain.assistant.conversation.Picked;
 import com.jaeychoi.omnime.domain.assistant.tool.RunTrail;
+import com.jaeychoi.omnime.domain.assistant.tool.TurnDevice;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
@@ -120,6 +121,7 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                 text.toString(),
                 picked,
                 photos,
+                deviceOf(job),
                 Optional.ofNullable(job.inputSource()),
                 Optional.of(job.id()));
         List<ScheduleProposal> made = proposalsOf(turn, job);
@@ -128,6 +130,25 @@ public final class AgentInterpretationTurns implements AssistantTurns {
             throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
         }
         return Optional.of(InterpretationAnswer.answering(made, turn.answer().orElse(null)));
+    }
+
+    /**
+     * 이 요청의 기기 문맥 — 기기 문맥을 실은 말 중 가장 늦은 것. 이어 보낸 말이 묶였으면 마지막에 보낸 때의 기기 상태가 지금이다. 실은 말이
+     * 없으면(옛 앱·공유하기) 비어 있고, 도구는 기기 설정을 모른다고 한다.
+     */
+    static Optional<TurnDevice> deviceOf(InterpretationJob job) {
+        return job.messages().stream()
+                .map(InterpretationMessage::device)
+                .flatMap(Optional::stream)
+                .reduce((earlier, later) -> later)
+                .map(device -> new TurnDevice(device.settings()
+                        .map(settings -> new TurnDevice.Settings(
+                                settings.themeId(),
+                                settings.textStep(),
+                                settings.weekStart(),
+                                settings.coloredWeekends(),
+                                settings.holidaysVisible(),
+                                settings.timezoneFollowsDevice()))));
     }
 
     /**

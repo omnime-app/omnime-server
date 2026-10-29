@@ -102,8 +102,37 @@ public class EnqueueInterpretation {
             List<MessageMention> mentions,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
-        InterpretationMessage message =
-                new InterpretationMessage(clientMessageId, text, objectKeys, memos, clock.instant(), null, mentions);
+        return enqueueUserSubmitted(
+                userId,
+                entryPoint,
+                clientMessageId,
+                text,
+                objectKeys,
+                memos,
+                mentions,
+                Optional.empty(),
+                acceptsStepEdits,
+                acceptsRenames);
+    }
+
+    /**
+     * 기기 문맥을 실은 말 하나. 나머지는 고른 것을 받는 쪽과 같다.
+     *
+     * @param device 앱이 이 말과 함께 실은 기기 문맥({@link DeviceContext}). 싣지 않았으면 비어 있다
+     */
+    public InterpretationJob enqueueUserSubmitted(
+            UUID userId,
+            InterpretationEntryPoint entryPoint,
+            UUID clientMessageId,
+            String text,
+            List<String> objectKeys,
+            List<WrittenNote> memos,
+            List<MessageMention> mentions,
+            Optional<DeviceContext> device,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
+        InterpretationMessage message = new InterpretationMessage(
+                clientMessageId, text, objectKeys, memos, clock.instant(), null, mentions, device);
         InterpretationJob submitted =
                 InterpretationJob.userSubmitted(userId, entryPoint, message, acceptsStepEdits, acceptsRenames);
         if (!submitted.conversational()) {

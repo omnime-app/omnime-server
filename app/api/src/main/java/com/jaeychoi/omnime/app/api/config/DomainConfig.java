@@ -36,6 +36,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.EditMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetEditHistoryTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
+import com.jaeychoi.omnime.app.api.config.assistant.GetSettingsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetTeamResponsesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetUsageTool;
@@ -78,6 +79,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeSettingsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareLinkTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRemoveTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRoleTool;
@@ -92,6 +94,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
+import com.jaeychoi.omnime.app.api.config.assistant.SettingsDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.SettledCards;
 import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
 import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
@@ -4731,6 +4734,37 @@ public class DomainConfig {
         return new ProposeEditTeamTool(agentTeamDesk, contentFilter, editTeam, objectMapper);
     }
 
+    /** Omni로 설정 바꾸기(2026-10-29) — 읽기 도구와 카드 도구가 함께 쓰는 지금 값·고를 수 있는 값. */
+    @Bean
+    SettingsDesk agentSettingsDesk(
+            GetNotificationSettings getNotificationSettings,
+            GetAutomationSettings getAutomationSettings,
+            GetUserProfile getUserProfile,
+            ListColorThemes listColorThemes) {
+        return new SettingsDesk(getNotificationSettings, getAutomationSettings, getUserProfile, listColorThemes);
+    }
+
+    @Bean
+    ProposeSettingsTool proposeSettingsTool(
+            SettingsDesk agentSettingsDesk,
+            ContentFilter contentFilter,
+            UpdateNotificationSettings updateNotificationSettings,
+            UpdateAutomationSettings updateAutomationSettings,
+            ChangeUserTimezone changeUserTimezone,
+            ChangeNickname changeNickname,
+            ObjectProvider<PendingActions> pendingActions,
+            ObjectMapper objectMapper) {
+        return new ProposeSettingsTool(
+                agentSettingsDesk,
+                contentFilter,
+                updateNotificationSettings,
+                updateAutomationSettings,
+                changeUserTimezone,
+                changeNickname,
+                pendingActions::getObject,
+                objectMapper);
+    }
+
     @Bean
     ProposeTeamInviteTool proposeTeamInviteTool(
             TeamDesk agentTeamDesk,
@@ -5072,6 +5106,7 @@ public class DomainConfig {
             CalendarViewLookup calendarViewLookup,
             CalendarViewRepository calendarViews,
             ScheduleRepository scheduleRepository,
+            SettingsDesk agentSettingsDesk,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
@@ -5104,6 +5139,7 @@ public class DomainConfig {
                 new ProposeCourseTool(agentProposalDesk, objectMapper),
                 new EditMemoTool(editMemo),
                 new GetUsageTool(interpretationQuota, interpretationTimezones),
+                new GetSettingsTool(agentSettingsDesk),
                 new GetEditHistoryTool(
                         listScheduleEditHistory, scheduleMembers, blockedPeople, interpretationTimezones),
                 new ListHeldRequestsTool(heldInterpretations, interpretationTimezones),
