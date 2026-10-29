@@ -31,8 +31,9 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
- * 외부 캘린더에서 가져온 일정을 다시 찾고, 한꺼번에 지우고, 변경·취소 후보에서 빼는 쿼리. 셋 다
- * {@code source}·{@code source_platform} 문자열에 기대는 조건이라 실제 Postgres에서 확인한다.
+ * 외부 캘린더에서 가져온 일정을 다시 찾고, 한꺼번에 지우고, 변경·취소 후보에서 빼는 쿼리. 가져온 일정의 원본은 출처 칸이 아니라
+ * 캘린더 이음({@code calendar_event_links})에 적히고 거기서 읽힌다 — 이음·연결·{@code read_only}에 기대는 조건이라 실제
+ * Postgres에서 확인한다.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -69,6 +70,7 @@ class ImportedScheduleQueryTest {
         schedules = new JpaScheduleRepository(
                 scheduleJpaRepository, reminderJpaRepository, new TransactionTemplate(transactionManager));
         userId = insertUser();
+        connectNaver();
     }
 
     @Test
@@ -79,10 +81,45 @@ class ImportedScheduleQueryTest {
                 .get()
                 .satisfies(found -> {
                     assertThat(found.id()).isEqualTo(imported.id());
-                    assertThat(found.source()).isEqualTo(ScheduleSource.IMPORTED);
+                    assertThat(found.source()).isEqualTo(ScheduleSource.CALENDAR);
                     assertThat(found.origin().channelName()).isEqualTo("네이버 예약");
                 });
         assertThat(schedules.findImported(userId, "naver_calendar", "uid-2")).isEmpty();
+    }
+
+    /** 원본은 이음에 있고 출처 칸(source_*)은 비어 있다 — 그 칸은 메신저 전용이다. */
+    @Test
+    void anImportedScheduleKeepsItsOriginInTheLinkNotInTheSourceColumns() {
+        Schedule imported = schedules.save(imported("uid-1"));
+        entityManager.clear();
+
+        assertThat(entityManager
+                        .createNativeQuery(
+                                "SELECT concat_ws('|', source, read_only::text, source_platform, source_room_id,"
+                                        + " source_channel_name, source_external_message_id) FROM schedules WHERE id = :id")
+                        .setParameter("id", imported.id())
+                        .getSingleResult())
+                .isEqualTo("CALENDAR|true");
+        assertThat(schedules.findByIdAndUserId(imported.id(), userId)).get().satisfies(found -> {
+            assertThat(found.isReadOnly()).isTrue();
+            assertThat(found.origin())
+                    .isEqualTo(new ScheduleOrigin("naver_calendar", "/calendar/booking/", "네이버 예약", "uid-1"));
+        });
+    }
+
+    /** 이음을 잃은 가져온 일정(연결을 먼저 지움·이음을 적지 못함)도 끊을 때 함께 지운다 — 사용자는 그것을 지울 수 없다. */
+    @Test
+    void deletingAllImportsAlsoRemovesImportsThatLostTheirLink() {
+        Schedule orphan = schedules.save(imported("uid-1"));
+        entityManager
+                .createNativeQuery("DELETE FROM calendar_event_links WHERE schedule_id = :id")
+                .setParameter("id", orphan.id())
+                .executeUpdate();
+
+        int deleted = schedules.deleteAllImported(userId, "naver_calendar");
+
+        assertThat(deleted).isEqualTo(1);
+        assertThat(schedules.findByIdAndUserId(orphan.id(), userId)).isEmpty();
     }
 
     @Test
@@ -118,6 +155,25 @@ class ImportedScheduleQueryTest {
 
     private static NewSchedule manual() {
         return new NewSchedule("내 일정", null, START, START.plusHours(1), false, "UTC", null, null, List.of());
+    }
+
+    private void connectNaver() {
+        UUID connection = UUID.randomUUID();
+        entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO calendar_connections (id, user_id, provider_key, reader, direction, status, connected_at)
+                        VALUES (:id, :userId, 'naver_calendar', 'SERVER', 'IMPORT_ONLY', 'CONNECTED', now())
+                        """)
+                .setParameter("id", connection)
+                .setParameter("userId", userId)
+                .executeUpdate();
+        entityManager
+                .createNativeQuery(
+                        "INSERT INTO calendar_connection_calendars (connection_id, external_calendar_id, name)"
+                                + " VALUES (:id, '/calendar/booking/', '네이버 예약')")
+                .setParameter("id", connection)
+                .executeUpdate();
     }
 
     private UUID insertUser() {

@@ -108,8 +108,16 @@ class TeamScheduleHandoverPersistenceTest {
                         + " VALUES (?, DATE '2026-10-06', ?, TRUE)",
                 meeting.id(),
                 owner);
+        UUID deviceConnection = UUID.randomUUID();
         jdbc.update(
-                "UPDATE schedules SET external_calendar_provider = 'APPLE', external_calendar_event_id = 'e-1' WHERE id = ?",
+                "INSERT INTO calendar_connections (id, user_id, provider_key, reader, direction, connected_at)"
+                        + " VALUES (?, ?, 'apple_local', 'DEVICE', 'TWO_WAY', now())",
+                deviceConnection,
+                owner);
+        jdbc.update(
+                "INSERT INTO calendar_event_links (id, connection_id, schedule_id, external_event_id, origin, state,"
+                        + " last_synced_at) VALUES (gen_random_uuid(), ?, ?, 'e-1', 'EXPORTED', 'LINKED', now())",
+                deviceConnection,
                 meeting.id());
 
         assertThat(records.teamOf(meeting.id()).orElseThrow().handedOver()).isFalse();

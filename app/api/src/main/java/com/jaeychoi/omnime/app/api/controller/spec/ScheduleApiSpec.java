@@ -44,7 +44,8 @@ public interface ScheduleApiSpec {
                     recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
                     **비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.
                     외부 캘린더 짝(externalCalendarProvider·externalCalendarEventId 둘 다)을 실어 **새로 만들어지면**
-                    그 일정은 외부 캘린더에서 가져온 사본으로 적힌다(GET /v1/calendar-sync/{providerKey}/pairs의 imported=true).
+                    그 일정은 외부 캘린더에서 가져온 사본으로 적히고 출처(source)는 CALENDAR다(GET /v1/calendar-sync/{providerKey}/pairs의
+                    imported=true). 아이폰 캘린더는 양쪽으로 맞추므로 readOnly는 거짓이다. 짝을 풀어도 출처는 CALENDAR로 남는다.
                     같은 짝으로 이미 있는 일정이 있으면 새로 만들지 않고 그것을 돌려주며, 그때는 가져온 사본인지를 바꾸지 않는다.
                     수정(PATCH)으로 붙는 짝은 가져온 사본으로 적히지 않고, clearExternalCalendar=true로 짝을 비우면 함께 풀린다.
 

@@ -47,6 +47,7 @@ public final class InMemoryTeamScheduleOwners implements TeamScheduleOwners {
                 schedule.color(),
                 schedule.categoryId(),
                 schedule.source(),
+                schedule.readOnly(),
                 schedule.interpretationId(),
                 schedule.origin(),
                 ExternalCalendarLink.none(),

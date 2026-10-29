@@ -333,11 +333,6 @@ public class SchedulesWithJoined implements ScheduleRepository {
     }
 
     @Override
-    public Optional<Schedule> reviveImported(UUID userId, String platform, String externalId) {
-        return owned.reviveImported(userId, platform, externalId);
-    }
-
-    @Override
     public int deleteAllImported(UUID userId, String platform) {
         return owned.deleteAllImported(userId, platform);
     }

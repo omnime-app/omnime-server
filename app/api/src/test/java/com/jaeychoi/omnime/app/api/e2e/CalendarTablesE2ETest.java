@@ -29,14 +29,15 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.SyncCalendarAccount
 import com.jayway.jsonpath.JsonPath;
 
 /**
- * <b>캘린더 연동을 새 표로 옮긴 뒤(A2) 앱이 보는 일정에 중복도 남의 일정도 없는가</b>를 실제 HTTP·실제 Postgres로 본다.
+ * <b>캘린더 연동을 새 표로 옮긴 뒤 앱이 보는 일정에 중복도 남의 일정도 없는가</b>를 실제 HTTP·실제 Postgres로 본다.
  *
- * <p>짝은 이제 일정 행이 아니라 이음 표에 있고, 일정을 읽을 때 하위 조회로 붙는다. 그래서 (1) 같은 일정이 두 줄로 나오지 않는지,
+ * <p>짝은 일정 행이 아니라 이음 표에 있고, 일정을 읽을 때 하위 조회로 붙는다. 그래서 (1) 같은 일정이 두 줄로 나오지 않는지,
  * (2) 같은 바깥 일정 id를 쓰는 다른 사람의 일정이 섞이지 않는지를 앱이 실제로 부르는 길(만들기·묶음 만들기·짝 묶음·고치기·
- * 목록·기간·회차·짝 목록·찾아보기·끄기, 네이버 연결·가져오기·끊기)마다 확인한다. 각 단계 뒤에 옛 표와 새 표가 같은지(대조 조회
- * 0행)도 본다 — A2 동안 되돌릴 수 있어야 한다.
+ * 목록·기간·회차·짝 목록·찾아보기·끄기, 네이버 연결·가져오기·끊기)마다 확인한다.
  *
- * <p>CALENDAR-TABLES-LEGACY: 대조 조회는 B에서 옛 표와 함께 지운다.
+ * <p>옛 표를 지운 뒤(배포 B)의 약속도 본다 — 가져온 일정의 출처는 {@code CALENDAR}이고, 앱 1.12.0이 읽는 응답 모양
+ * ({@code source=IMPORTED}·{@code sourcePlatform}·{@code sourceChannelName}·{@code readOnly})은 그대로다. 단계마다 운영 점검과
+ * 같은 파일({@code calendar-tables/deploy-b-after.sql})의 {@code zero} 줄이 모두 0이다.
  */
 @Import(CalendarTablesE2EConfig.class)
 class CalendarTablesE2ETest extends WithdrawE2ESupport {
@@ -114,7 +115,21 @@ class CalendarTablesE2ETest extends WithdrawE2ESupport {
             expectPairs(theirs, neighborImported, neighborExported);
             assertThat(lookup(mine, ownerImported.getFirst(), neighborImported.getFirst()))
                     .containsExactly(ownerImported.getFirst());
-            assertThat(parityMismatches()).isEmpty();
+            assertThat(invariantViolations()).isEmpty();
+            // 아이폰에서 가져온 일정은 출처 CALENDAR이고 고칠 수 있다. 내보낸 일정은 손으로 만든 그대로다.
+            assertThat(JsonPath.<String>read(
+                            get("/v1/schedules/" + ownerImported.getFirst(), mine)
+                                    .getBody(),
+                            "$.source"))
+                    .isEqualTo("CALENDAR");
+            assertThat(JsonPath.<Boolean>read(
+                            get("/v1/schedules/" + ownerImported.getFirst(), mine)
+                                    .getBody(),
+                            "$.readOnly"))
+                    .isFalse();
+            assertThat(JsonPath.<String>read(
+                            get("/v1/schedules/" + exported, mine).getBody(), "$.source"))
+                    .isEqualTo("MANUAL");
 
             // 끄면 내 가져온 일정만 사라진다. 이웃의 같은 id 일정은 그대로다.
             ResponseEntity<String> off = post("/v1/calendar-sync/apple_local/disconnect", mine, "{}");
@@ -124,7 +139,7 @@ class CalendarTablesE2ETest extends WithdrawE2ESupport {
             expectEachOnceAndOnlyVisible(mine, owner, List.of(exported, other));
             expectEachOnceAndOnlyVisible(theirs, neighbor, neighborSees);
             expectPairs(theirs, neighborImported, neighborExported);
-            assertThat(parityMismatches()).isEmpty();
+            assertThat(invariantViolations()).isEmpty();
         } finally {
             purge(owner);
             purge(neighbor);
@@ -173,7 +188,20 @@ class CalendarTablesE2ETest extends WithdrawE2ESupport {
                                     .getBody(),
                             "$.username"))
                     .isEqualTo(ownerLogin);
-            assertThat(parityMismatches()).isEmpty();
+            assertThat(invariantViolations()).isEmpty();
+            // 앱 1.12.0이 읽는 모양 그대로다 — 출처는 이음에서 읽어 IMPORTED·제공자 키·캘린더 이름으로 싣는다. 저장된 출처는
+            // CALENDAR이고 출처 칸은 비어 있다.
+            String booking =
+                    get("/v1/schedules/" + ownerBookings.getFirst(), mine).getBody();
+            assertThat(JsonPath.<String>read(booking, "$.source")).isEqualTo("IMPORTED");
+            assertThat(JsonPath.<String>read(booking, "$.sourcePlatform")).isEqualTo(NAVER);
+            assertThat(JsonPath.<String>read(booking, "$.sourceChannelName")).isEqualTo("네이버 예약");
+            assertThat(JsonPath.<Boolean>read(booking, "$.readOnly")).isTrue();
+            assertThat(jdbc.queryForObject(
+                            "SELECT source || '/' || COALESCE(source_platform, '-') FROM schedules WHERE id = ?::uuid",
+                            String.class,
+                            ownerBookings.getFirst()))
+                    .isEqualTo("CALENDAR/-");
 
             // 끊으면 내 예약만 사라진다.
             assertThat(delete("/v1/calendar-sync/accounts/naver_calendar", mine)
@@ -182,7 +210,7 @@ class CalendarTablesE2ETest extends WithdrawE2ESupport {
                     .isTrue();
             assertThat(rangeIds(mine)).isEmpty();
             expectEachOnceAndOnlyVisible(theirs, neighbor, neighborBookings);
-            assertThat(parityMismatches()).isEmpty();
+            assertThat(invariantViolations()).isEmpty();
         } finally {
             purge(owner);
             purge(neighbor);
@@ -325,10 +353,18 @@ class CalendarTablesE2ETest extends WithdrawE2ESupport {
         return new RemoteEvent(id, version, title, null, null, start, start.plusHours(1), false, "Asia/Seoul", false);
     }
 
-    private List<String> parityMismatches() {
-        try (InputStream in = getClass().getResourceAsStream("/calendar-tables/parity.sql")) {
+    /** 운영 점검 파일의 {@code zero} 줄 중 0이 아닌 것. */
+    private List<String> invariantViolations() {
+        try (InputStream in = getClass().getResourceAsStream("/calendar-tables/deploy-b-after.sql")) {
             String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            return jdbc.query(sql, (rs, row) -> rs.getString(1) + " " + rs.getString(2));
+            return jdbc
+                    .query(
+                            sql,
+                            (rs, row) ->
+                                    rs.getString("kind") + " " + rs.getString("check_name") + " " + rs.getLong("value"))
+                    .stream()
+                    .filter(line -> line.startsWith("zero ") && !line.endsWith(" 0"))
+                    .toList();
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }

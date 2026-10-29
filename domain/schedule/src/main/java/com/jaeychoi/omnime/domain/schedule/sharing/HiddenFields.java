@@ -91,6 +91,7 @@ public record HiddenFields(Set<HiddenField> fields) {
                 schedule.color(),
                 schedule.categoryId(),
                 schedule.source(),
+                schedule.readOnly(),
                 schedule.interpretationId(),
                 schedule.origin(),
                 schedule.externalCalendar(),

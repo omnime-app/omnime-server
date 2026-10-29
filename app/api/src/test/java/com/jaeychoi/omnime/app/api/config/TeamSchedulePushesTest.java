@@ -424,6 +424,7 @@ class TeamSchedulePushesTest {
                 before.color(),
                 before.categoryId(),
                 before.source(),
+                before.readOnly(),
                 before.interpretationId(),
                 before.origin(),
                 before.externalCalendar(),

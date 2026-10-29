@@ -19,8 +19,6 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>넣기와 되읽기가 한 트랜잭션이어야 겹친 첫 요청 중 진 쪽이 이긴 값을 그대로 읽어 간다. 포트 구현은 {@code final}이라
  * {@link TransactionTemplate}으로 명시한다.
- *
- * <p>CALENDAR-TABLES-LEGACY: 옛 calendar_sync_identities는 트리거가 맞춘다(V20261026_0727). B에서 그 트리거와 함께 지운다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcCalendarSyncIdentityRepository implements CalendarSyncIdentityRepository {

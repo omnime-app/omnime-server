@@ -21,9 +21,6 @@ import lombok.RequiredArgsConstructor;
  * {@link CalendarAccountRepository}의 어댑터. 계정은 서버가 읽는 캘린더 연결({@code calendar_connections}), 가져오는 캘린더는
  * {@code calendar_connection_calendars}, 가져오지 않기로 한 예약은 {@code calendar_event_links}의 SKIPPED 행이다. 쓰기는
  * {@link TransactionTemplate}으로 감싼다 — 이 어댑터는 스프링 프록시 뒤가 아니라 도메인 포트로 노출된다.
- *
- * <p>CALENDAR-TABLES-LEGACY: 옛 calendar_import_accounts·calendar_import_skipped_events는 트리거가 맞춘다
- * (V20261026_0727). B에서 그 트리거와 함께 지운다.
  */
 @RequiredArgsConstructor
 final class JpaCalendarConnectionAccountRepository implements CalendarAccountRepository {

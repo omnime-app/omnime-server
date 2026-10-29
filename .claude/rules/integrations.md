@@ -88,13 +88,13 @@ OAuth 요청 파라미터와 스코프 등록 규칙은 `.agent/auth-rules.md`�
 
 - **카탈로그는 `integration_providers.kind`로 갈려 공유한다.** 종류가 달라도 목록을 서버가 갖는
   이유는 같다. `kind`로 갈리는 목록에는 기본값을 준다 — 이미 배포된 앱이 파라미터 없이 부른다.
-- **`IntegrationRoom`·구독·수신에는 끼우지 않는다.** 캘린더 상태는 `calendar_sync_links`가 따로 들고
-  외부 일정과 우리 일정의 대응, 마지막으로 본 버전만 기록한다.
+- **`IntegrationRoom`·구독·수신에는 끼우지 않는다.** 캘린더 상태는 `calendar_connections`(연결)와
+  `calendar_event_links`(외부 일정 ↔ 우리 일정, 방향, 마지막으로 본 버전)가 따로 든다.
 - **연결(`integration_connections`)이 없는 제공자가 있다.** 애플 로컬 캘린더는 기기가 읽어 서버가
   가질 토큰이 없다. `available=true`가 "연결 버튼"을 뜻하지 않는 첫 사례다.
-- **서버가 직접 읽는 캘린더(네이버 예약, CalDAV)는 `calendar_import_accounts`에 둔다.**
-  `integration_connections`에 넣으면 연동 수 상한과 연동 목록에 섞인다. 가져온 일정은 출처
-  `IMPORTED`이고 사용자 경로에서 고칠 수 없다(원본이 이긴다). 대응은 `calendar_sync_links`가 든다.
+- **서버가 직접 읽는 캘린더(네이버 예약, CalDAV)는 `calendar_connections`(reader=SERVER)에 둔다.**
+  `integration_connections`에 넣으면 연동 수 상한과 연동 목록에 섞인다. 가져온 일정은 출처 `CALENDAR`,
+  `read_only`이고 사용자 경로에서 고칠 수 없다(원본이 이긴다). 원본은 이음에 있고 출처 칸(source_*)은 메신저 전용이다.
 - **다음 종류(메일 등)는 여전히 멈추고 논의한다.** 위 선은 캘린더에서 얻은 것이지 일반 규칙이 아니다.
 
 연동은 일정 정보가 들어오는 경로 하나일 뿐이라는 것이 제품 경계다(`.agent/product.md`).

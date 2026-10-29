@@ -62,6 +62,17 @@ class ScheduleEntity {
                     + " WHERE l.schedule_id = id AND c.reader = 'DEVICE' AND l.state = 'LINKED'"
                     + " ORDER BY l.created_at, l.id LIMIT 1)";
 
+    /**
+     * 서버가 가져온 일정(출처 CALENDAR)의 이음 하나에서 칸 하나를 읽는 하위 조회. 다른 출처의 행에서는 하위 조회를 돌리지 않는다
+     * — 대부분의 일정은 가져온 것이 아니다.
+     */
+    private static final String SERVER_LINK = "(CASE WHEN source = 'CALENDAR' THEN (SELECT ";
+
+    private static final String SERVER_LINK_FROM =
+            " FROM calendar_event_links l JOIN calendar_connections c ON c.id = l.connection_id"
+                    + " WHERE l.schedule_id = id AND c.reader = 'SERVER' AND l.state = 'LINKED'"
+                    + " ORDER BY l.created_at, l.id LIMIT 1) END)";
+
     @Id
     private UUID id;
 
@@ -111,6 +122,10 @@ class ScheduleEntity {
     @Column(name = "interpretation_id")
     private UUID interpretationId;
 
+    /**
+     * 메신저 출처(어느 대화의 어느 메시지). <b>메신저 전용이다</b> — 서버가 가져온 일정(출처 CALENDAR)은 이 칸들을 비워 두고, 어느
+     * 캘린더의 어느 이벤트인지는 캘린더 이음에서 읽는다({@link #importedProvider}). 예전에는 네이버 예약이 이 칸을 빌려 썼다.
+     */
     @Column(name = "source_platform")
     private String sourcePlatform;
 
@@ -129,8 +144,6 @@ class ScheduleEntity {
      * 기기 캘린더(아이폰)와의 짝. 이 행의 칸이 아니라 {@code calendar_event_links}(기기 연결의 이어진 이음)에서 읽고, 쓰는 일은
      * 저장소가 이 엔티티를 저장한 뒤 이음 표에 한다({@link ScheduleDevicePairs}) — 읽기 전용이다. 같은 트랜잭션에서 방금 쓴 짝은
      * {@link #rememberPair}로 이 인스턴스에도 얹는다(하위 조회는 읽을 때 한 번 계산된다).
-     *
-     * <p>CALENDAR-TABLES-LEGACY: 옛 칸(schedules.external_calendar_*)은 트리거가 맞춘다(V20261026_0727). B에서 지운다.
      */
     @Formula(DEVICE_PAIR + "c.provider_key" + DEVICE_PAIR_FROM)
     private String externalCalendarProvider;
@@ -143,10 +156,30 @@ class ScheduleEntity {
     private Boolean externalCalendarImported;
 
     /**
-     * 고칠 수 없는 일정(서버가 가져온 네이버 예약 등). 거르는 질의(AI 대상 찾기)가 쓴다. 지금은 출처를 따라 트리거가 채운다
-     * (V20261026_0700) — 이 엔티티는 읽기만 한다.
+     * 서버가 가져온 일정의 원본 — 제공자 키·캘린더 주소·캘린더 이름·이벤트 id. 이음({@code calendar_event_links}, 서버 연결의
+     * 이어진 행)에서 읽는 읽기 전용 칸이고, 쓰는 일은 저장소가 일정을 만들 때 이음 표에 한다({@link ScheduleImportLinks}). 방금 쓴
+     * 이음은 {@link #rememberImport}로 얹는다.
      */
-    @Column(name = "read_only", insertable = false, updatable = false)
+    @Formula(SERVER_LINK + "c.provider_key" + SERVER_LINK_FROM)
+    private String importedProvider;
+
+    @Formula(SERVER_LINK + "l.external_calendar_id" + SERVER_LINK_FROM)
+    private String importedCalendarId;
+
+    @Formula(SERVER_LINK
+            + "(SELECT k.name FROM calendar_connection_calendars k WHERE k.connection_id = l.connection_id"
+            + " AND k.external_calendar_id = l.external_calendar_id)"
+            + SERVER_LINK_FROM)
+    private String importedCalendarName;
+
+    @Formula(SERVER_LINK + "l.external_event_id" + SERVER_LINK_FROM)
+    private String importedEventId;
+
+    /**
+     * 고칠 수 없는 일정(서버가 한 방향으로 가져온 네이버 예약 등). 가져올 때 정해지고 바뀌지 않는다. 거르는 질의(AI 대상 찾기)가
+     * 쓴다.
+     */
+    @Column(name = "read_only", nullable = false)
     private boolean readOnly;
 
     @Column(nullable = false)
@@ -216,6 +249,7 @@ class ScheduleEntity {
             String color,
             UUID categoryId,
             String source,
+            boolean readOnly,
             UUID interpretationId,
             String sourcePlatform,
             String sourceRoomId,
@@ -236,6 +270,7 @@ class ScheduleEntity {
         this.color = color;
         this.categoryId = categoryId;
         this.source = source;
+        this.readOnly = readOnly;
         this.interpretationId = interpretationId;
         this.sourcePlatform = sourcePlatform;
         this.sourceRoomId = sourceRoomId;
@@ -264,11 +299,12 @@ class ScheduleEntity {
                 schedule.color(),
                 schedule.categoryId(),
                 schedule.source().name(),
+                schedule.isReadOnly(),
                 schedule.interpretationId(),
-                schedule.origin().platform(),
-                schedule.origin().roomId(),
-                schedule.origin().channelName(),
-                schedule.origin().externalMessageId(),
+                messengerOrigin(schedule).platform(),
+                messengerOrigin(schedule).roomId(),
+                messengerOrigin(schedule).channelName(),
+                messengerOrigin(schedule).externalMessageId(),
                 schedule.status().name(),
                 schedule.recurrence().name(),
                 schedule.recurrenceEndAt());
@@ -297,17 +333,34 @@ class ScheduleEntity {
         this.color = schedule.color();
         this.categoryId = schedule.categoryId();
         this.source = schedule.source().name();
+        this.readOnly = schedule.isReadOnly();
         this.interpretationId = schedule.interpretationId();
-        this.sourcePlatform = schedule.origin().platform();
-        this.sourceRoomId = schedule.origin().roomId();
-        this.sourceChannelName = schedule.origin().channelName();
-        this.sourceExternalMessageId = schedule.origin().externalMessageId();
+        ScheduleOrigin messenger = messengerOrigin(schedule);
+        this.sourcePlatform = messenger.platform();
+        this.sourceRoomId = messenger.roomId();
+        this.sourceChannelName = messenger.channelName();
+        this.sourceExternalMessageId = messenger.externalMessageId();
         this.status = schedule.status().name();
         this.recurrenceRule = schedule.recurrence().name();
         this.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
         this.anniversarySinceYear = schedule.anniversarySinceYear();
         this.milestoneDays = joinWeekdays(schedule.milestoneDays());
         this.recurrenceEndAt = schedule.recurrenceEndAt();
+    }
+
+    /**
+     * 출처 칸에 적을 값. 바깥 캘린더에서 온 일정의 원본은 출처 칸이 아니라 이음에 있다 — 출처 칸은 메신저 전용이다.
+     */
+    private static ScheduleOrigin messengerOrigin(Schedule schedule) {
+        return schedule.source() == ScheduleSource.CALENDAR ? ScheduleOrigin.none() : schedule.origin();
+    }
+
+    /** 이 트랜잭션에서 이음 표에 방금 쓴 가져온 원본을 얹는다. 하위 조회 칸은 저장되지 않는다. */
+    void rememberImport(ScheduleOrigin origin) {
+        this.importedProvider = origin.platform();
+        this.importedCalendarId = origin.roomId();
+        this.importedCalendarName = origin.channelName();
+        this.importedEventId = origin.externalMessageId();
     }
 
     /** 이 트랜잭션에서 이음 표에 방금 쓴 짝을 얹는다. 하위 조회 칸은 저장되지 않는다. */
@@ -331,8 +384,12 @@ class ScheduleEntity {
                 color,
                 categoryId,
                 ScheduleSource.valueOf(source),
+                readOnly,
                 interpretationId,
-                new ScheduleOrigin(sourcePlatform, sourceRoomId, sourceChannelName, sourceExternalMessageId),
+                ScheduleSource.CALENDAR.name().equals(source)
+                        ? new ScheduleOrigin(
+                                importedProvider, importedCalendarId, importedCalendarName, importedEventId)
+                        : new ScheduleOrigin(sourcePlatform, sourceRoomId, sourceChannelName, sourceExternalMessageId),
                 new ExternalCalendarLink(
                         externalCalendarProvider,
                         externalCalendarEventId,

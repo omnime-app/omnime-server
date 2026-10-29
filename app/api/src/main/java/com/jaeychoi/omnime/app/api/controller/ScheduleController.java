@@ -65,6 +65,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleCompletionLog;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
@@ -1108,7 +1109,9 @@ public class ScheduleController implements ScheduleApiSpec {
          *
          * <p>{@code readOnly}가 참이면 외부 캘린더(네이버 예약 등)가 원본을 가진 일정이다. 고치거나 지우면
          * 409({@code SCHEDULE_READ_ONLY})다. 어느 캘린더에서 왔는지는 {@code sourcePlatform}(제공자 키)과
-         * {@code sourceChannelName}(캘린더 이름)이 말한다.
+         * {@code sourceChannelName}(캘린더 이름)이 말한다 — 일정의 출처 칸이 아니라 캘린더 이음에서 읽은 값이다.
+         *
+         * <p>{@code source}는 {@link #wireSource}를 본다.
          */
         /** 막 만든 일정에는 단계도 완료 기록도 없다. 제안을 수락해 만든 일정이 이 길로 온다. */
         static ScheduleResponse from(Schedule schedule, Provenance provenance) {
@@ -1137,7 +1140,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.location(),
                     schedule.color(),
                     schedule.categoryId(),
-                    schedule.source().name(),
+                    wireSource(schedule),
                     schedule.interpretationId(),
                     schedule.origin().platform(),
                     schedule.origin().channelName(),
@@ -1163,6 +1166,20 @@ public class ScheduleController implements ScheduleApiSpec {
                     null,
                     List.of(),
                     null);
+        }
+
+        /**
+         * 응답의 {@code source}. 읽기 전용으로 가져온 일정(네이버 예약)은 {@code IMPORTED}로 싣는다 — 앱 1.12.0이 이 값을 보고
+         * {@code sourcePlatform}·{@code sourceChannelName}으로 "어느 캘린더에서 가져옴"을 그린다. 저장된 출처는 {@code CALENDAR}이고
+         * 아이폰에서 가져온 일정(고칠 수 있음)은 그대로 {@code CALENDAR}로 나간다(1.12.0은 이 값을 출처 없음으로 읽는다).
+         *
+         * <p>이 바꿔 싣기는 1.12.0이 {@code IMPORTED}를 읽는 동안만 둔다. 출처 칸을 {@code CALENDAR}로 읽는 앱이 최소 버전이 되면 지우고
+         * 저장된 값을 그대로 싣는다.
+         */
+        static String wireSource(Schedule schedule) {
+            return schedule.source() == ScheduleSource.CALENDAR && schedule.isReadOnly()
+                    ? "IMPORTED"
+                    : schedule.source().name();
         }
 
         ScheduleResponse withVersion(Long version) {

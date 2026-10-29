@@ -28,9 +28,9 @@ import lombok.extern.slf4j.Slf4j;
  * 가져오기 계정 하나를 원본에 맞춘다. 원본에 새로 생긴 이벤트는 일정으로 만들고, 바뀐 것은 따라 고치고,
  * 사라지거나 취소된 것은 지운다. 방향은 원본 → Omnime 하나뿐이다.
  *
- * <p>대응은 {@code calendar_sync_links}가 든다. 애플 캘린더 동기화가 앱에서 쓰던 그 표를 서버가 직접
- * 쓴다 — 외부 이벤트 id(CalDAV 리소스 주소)와 우리 일정, 마지막으로 본 버전(etag)을 적는다. OAuth 연결이 없으므로
- * {@code connectionId}는 비어 있고, 캘린더 주소를 {@code externalCalendarId}에 적는다.
+ * <p>대응은 캘린더 이음({@code calendar_event_links}, 이 연결의 이어진 행)이 든다 — 외부 이벤트 id(CalDAV 리소스 주소)와 우리
+ * 일정, 마지막으로 본 버전(etag), 캘린더 주소({@code externalCalendarId})를 적는다. OAuth 연결이 없으므로 {@code connectionId}는
+ * 비어 있다.
  *
  * <p><b>원본의 이벤트를 전부 읽어 전부 대조한다.</b> 기간으로 잘라 읽으면 기간 밖으로 밀려난 예약과
  * 지워진 예약을 가를 수 없다. 예약 캘린더 하나의 이벤트는 많아야 수백 건이다.
