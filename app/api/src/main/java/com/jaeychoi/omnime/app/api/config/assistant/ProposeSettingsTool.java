@@ -3,10 +3,8 @@ package com.jaeychoi.omnime.app.api.config.assistant;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -18,7 +16,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
 import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
@@ -37,7 +34,6 @@ import com.jaeychoi.omnime.domain.user.account.Nickname;
 import com.jaeychoi.omnime.domain.user.account.UnknownTimezoneException;
 import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettingsUpdate;
-import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
 import com.jaeychoi.omnime.domain.user.automation.UpdateAutomationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsUpdate;
@@ -88,10 +84,6 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
                     ToolParam.optionalText(
                             "automation_default",
                             "AUTOMATIC adds found schedules by itself, MANUAL waits for the user to confirm"),
-                    ToolParam.texts(
-                            "automation_sources",
-                            "per source, source=MODE: source text, image, share or voice; MODE AUTOMATIC, MANUAL or "
-                                    + "DEFAULT (follow automation_default)"),
                     ToolParam.optionalText("timezone", "IANA region time zone such as America/New_York"),
                     ToolParam.optionalText("name", "new display name, up to 50 characters"),
                     ToolParam.optionalText("theme", "theme id from get_settings choices"),
@@ -130,7 +122,6 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
         boolean saysDevice = DEVICE_PARAMS.stream().anyMatch(param -> said(input, param));
         boolean saysAccount = SettingsDesk.BRANCHES.stream().anyMatch(branch -> said(input, branch.param()))
                 || said(input, "automation_default")
-                || said(input, "automation_sources")
                 || said(input, "timezone")
                 || said(input, "name");
         if (!saysDevice && !saysAccount) {
@@ -152,7 +143,9 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
 
         SettingsDesk.Account now = desk.accountOf(context.principal().userId());
         Card card = new Card(json);
-        notifications(input, now, card);
+        if (notifications(input, now, card)) {
+            return ToolOutput.note("not_proposed", SettingsDesk.PUSH_OFF);
+        }
         automation(input, now, card);
         input.text("timezone").map(String::strip).ifPresent(zone -> {
             if (!SettingsDesk.isRegionZone(zone)) {
@@ -191,7 +184,8 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
         return ActionCards.offer(actions.get(), context, KIND, card.payload(), "설정을 바꿔요");
     }
 
-    private static void notifications(ToolInput input, SettingsDesk.Account now, Card card) {
+    /** @return 푸시 전체가 꺼진 채 갈래를 켜려 했다 — 설정 화면은 그때 갈래를 잠근다 */
+    private static boolean notifications(ToolInput input, SettingsDesk.Account now, Card card) {
         ObjectNode asked = card.json.createObjectNode();
         for (SettingsDesk.Branch branch : SettingsDesk.BRANCHES) {
             input.bool(branch.param())
@@ -199,7 +193,7 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
                     .ifPresent(value -> asked.put(branch.field(), value));
         }
         if (asked.isEmpty()) {
-            return;
+            return false;
         }
         NotificationSettings after = now.notifications()
                 .patching(notificationUpdateOf(asked), UNUSED)
@@ -218,9 +212,11 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
                 branchTurnedOn |= later && !branch.field().equals("pushEnabled");
             }
         }
+        if (branchTurnedOn && !after.pushEnabled()) {
+            return true;
+        }
         card.account.set("notifications", asked);
-        // 푸시 전체가 꺼진 채 갈래를 켜면 받지 못한다 — 앱이 카드 아래에 한 줄로 알린다(설정 화면 문구와 같은 뜻).
-        card.pushOff = branchTurnedOn && !after.pushEnabled();
+        return false;
     }
 
     private static void automation(ToolInput input, SettingsDesk.Account now, Card card) {
@@ -237,40 +233,6 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
                         SettingsDesk.modeName(mode));
             }
         });
-        Map<String, Optional<AutomationMode>> sources = new HashMap<>();
-        for (String pair : input.texts("automation_sources")) {
-            String[] parts = pair.split("=", 2);
-            String source = parts[0].strip().toLowerCase(Locale.ROOT);
-            if (parts.length != 2 || !SettingsDesk.SOURCES.containsKey(source)) {
-                throw ToolRejectedException.invalidInput(
-                        "automation_sources takes source=MODE with source one of " + SettingsDesk.SOURCES.keySet());
-            }
-            String mode = parts[1].strip().toUpperCase(Locale.ROOT);
-            Optional<AutomationMode> after = mode.equals(DEFAULT) ? Optional.empty() : Optional.of(modeOf(mode));
-            if (sources.put(source, after) != null) {
-                throw ToolRejectedException.invalidInput("give each source once: " + source);
-            }
-        }
-        ObjectNode overrides = card.json.createObjectNode();
-        SettingsDesk.SOURCES.forEach((source, label) -> {
-            if (!sources.containsKey(source)) {
-                return;
-            }
-            Optional<AutomationMode> before = now.overrideOf(source);
-            Optional<AutomationMode> after = sources.get(source);
-            if (!before.equals(after)) {
-                overrides.put(source, after.map(Enum::name).orElse(null));
-                card.row(
-                        SettingsDesk.SECTION_AUTOMATION,
-                        "automation.sourceOverrides." + source,
-                        label,
-                        SettingsDesk.overrideName(before),
-                        SettingsDesk.overrideName(after));
-            }
-        });
-        if (!overrides.isEmpty()) {
-            asked.set("sourceOverrides", overrides);
-        }
         if (!asked.isEmpty()) {
             card.account.set("automation", asked);
         }
@@ -367,10 +329,6 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
         if (automation.has("defaultMode")) {
             fields.add("automation.defaultMode");
         }
-        automation
-                .path("sourceOverrides")
-                .fieldNames()
-                .forEachRemaining(source -> fields.add("automation.sourceOverrides." + source));
         if (account.has("timezone")) {
             fields.add("timezone");
         }
@@ -439,26 +397,11 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
                 flag(asked, "teamEnabled"));
     }
 
-    /** 카드에 실린 출처를 다시 본다 — 고를 수 있는 문 넷 밖이면 설정 화면과 같은 400이다. */
     private static AutomationSettingsUpdate automationUpdateOf(JsonNode asked) {
         AutomationMode defaultMode = asked.hasNonNull("defaultMode")
                 ? AutomationMode.valueOf(asked.get("defaultMode").asText())
                 : null;
-        Map<InputSourceKey, AutomationMode> overrides = null;
-        if (asked.has("sourceOverrides")) {
-            overrides = new HashMap<>();
-            for (Map.Entry<String, JsonNode> entry :
-                    asked.get("sourceOverrides").properties()) {
-                if (!SettingsDesk.SOURCES.containsKey(entry.getKey())) {
-                    throw new UnknownInputSourceKeyException(entry.getKey());
-                }
-                JsonNode mode = entry.getValue();
-                overrides.put(
-                        InputSourceKey.of(entry.getKey()),
-                        mode == null || mode.isNull() ? null : AutomationMode.valueOf(mode.asText()));
-            }
-        }
-        return new AutomationSettingsUpdate(defaultMode, overrides, null);
+        return new AutomationSettingsUpdate(defaultMode, null, null);
     }
 
     private static Boolean flag(JsonNode node, String field) {
@@ -521,7 +464,6 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
         private final ObjectNode account;
         private final ObjectNode device;
         private final ArrayNode rows;
-        private boolean pushOff;
 
         Card(ObjectMapper json) {
             this.json = json;
@@ -551,7 +493,6 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
             shown.set("rows", rows);
             shown.set("account", account.deepCopy());
             shown.set("device", device.deepCopy());
-            shown.put("pushOff", pushOff);
             return payload;
         }
     }

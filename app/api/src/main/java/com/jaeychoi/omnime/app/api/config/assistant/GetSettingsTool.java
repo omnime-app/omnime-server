@@ -51,17 +51,9 @@ public final class GetSettingsTool implements AgentTool {
         Map<String, Object> notifications = new LinkedHashMap<>();
         SettingsDesk.BRANCHES.forEach(
                 branch -> notifications.put(branch.param(), branch.value().apply(account.notifications())));
-        Map<String, Object> sources = new LinkedHashMap<>();
-        SettingsDesk.SOURCES
-                .keySet()
-                .forEach(source -> sources.put(
-                        source, account.overrideOf(source).map(Enum::name).orElse("DEFAULT")));
-        Map<String, Object> automation = new LinkedHashMap<>();
-        automation.put("default", account.automation().defaultMode().name());
-        automation.put("sources", sources);
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("notifications", notifications);
-        fields.put("automation", automation);
+        fields.put("automation_default", account.automation().defaultMode().name());
         fields.put("timezone", account.timezone().getId());
         fields.put("name", account.nickname());
         return fields;
@@ -85,7 +77,6 @@ public final class GetSettingsTool implements AgentTool {
         Map<String, String> themes = new LinkedHashMap<>();
         desk.themes().forEach(theme -> themes.put(theme.id(), theme.name()));
         choices.put("themes", themes);
-        choices.put("sources", SettingsDesk.SOURCES);
         choices.put("text_step", "0 smallest .. 6 largest");
         return choices;
     }

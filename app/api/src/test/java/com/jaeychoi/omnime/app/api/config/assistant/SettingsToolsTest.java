@@ -8,7 +8,6 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -50,7 +49,6 @@ import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
 import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
 import com.jaeychoi.omnime.domain.user.automation.InMemoryAutomationSettings;
-import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
 import com.jaeychoi.omnime.domain.user.automation.UpdateAutomationSettings;
 import com.jaeychoi.omnime.domain.user.consent.InMemoryUserConsents;
 import com.jaeychoi.omnime.domain.user.notification.GetNotificationSettings;
@@ -79,6 +77,8 @@ class SettingsToolsTest {
             new ThemeColors(
                     "#FBF7EF", "#FFFDF8", "#EFE7DA", "#3B2F25", "#7D6D5C", "#A79886", "#E6DCCB", "#7A4A2B", "#5E3820",
                     "#FFFFFF", "#C2553D", "#3F6FB0"));
+    private static final ColorTheme MIDNIGHT =
+            new ColorTheme("midnight", "자정", ThemeBrightness.DARK, ThemeTier.PLUS, 20, LATTE.colors());
     private static final TurnDevice.Settings PHONE = new TurnDevice.Settings(
             "standard", 3, DayOfWeek.MONDAY, Set.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), true, true);
 
@@ -98,7 +98,7 @@ class SettingsToolsTest {
             new GetNotificationSettings(users, notifications),
             new GetAutomationSettings(users, automation),
             new GetUserProfile(users),
-            new ListColorThemes(() -> List.of(LATTE)));
+            new ListColorThemes(() -> List.of(LATTE, MIDNIGHT)));
     private final AtomicReference<PendingActions> actions = new AtomicReference<>();
     private final ProposeSettingsTool propose = new ProposeSettingsTool(
             desk,
@@ -142,13 +142,15 @@ class SettingsToolsTest {
 
         assertThat(read.at("/account/notifications/team").asBoolean()).isTrue();
         assertThat(read.at("/account/notifications").has("marketing")).isFalse();
-        assertThat(read.at("/account/automation/default").asText()).isEqualTo("MANUAL");
-        assertThat(read.at("/account/automation/sources/share").asText()).isEqualTo("DEFAULT");
+        assertThat(read.at("/account/automation_default").asText()).isEqualTo("MANUAL");
+        assertThat(read.at("/account").has("automation")).isFalse();
         assertThat(read.at("/account/timezone").asText()).isEqualTo("Asia/Seoul");
         assertThat(read.at("/account/name").asText()).isEqualTo("재이");
         assertThat(read.at("/device/text_step").asInt()).isEqualTo(3);
         assertThat(read.at("/choices/themes/standard").asText()).isEqualTo("기본");
         assertThat(read.at("/choices/themes/latte").asText()).isEqualTo("라테");
+        assertThat(read.at("/choices/themes").has("midnight")).isFalse();
+        assertThat(read.at("/choices").has("sources")).isFalse();
     }
 
     @Test
@@ -169,11 +171,19 @@ class SettingsToolsTest {
         assertThat(propose("{\"timezone\":\"+09:00\"}").outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
         assertThat(propose("{\"automation_default\":\"SOMETIMES\"}").outcome())
                 .isEqualTo(ToolCallOutcome.INVALID_INPUT);
-        assertThat(propose("{\"automation_sources\":[\"webex=MANUAL\"]}").outcome())
+        assertThat(propose("{\"automation_sources\":[\"share=MANUAL\"]}").outcome())
                 .isEqualTo(ToolCallOutcome.INVALID_INPUT);
         assertThat(propose("{\"name\":\"" + "가".repeat(51) + "\"}").outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
         assertThat(propose("{}").outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
         assertThat(cards()).isEmpty();
+    }
+
+    /** Plus 테마는 앱 외관 목록에 없다 — Omni도 고르지 못하고, 고를 수 있는 목록에도 보이지 않는다. */
+    @Test
+    void plusThemesCannotBePicked() throws Exception {
+        assertThat(propose("{\"theme\":\"midnight\"}").outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
+        assertThat(cards()).isEmpty();
+        assertThat(desk.themes()).extracting(SettingsDesk.Theme::id).containsExactly("standard", "latte");
     }
 
     /** 마케팅 수신은 바꿀 때마다 법적 동의 기록이 남는다 — 칸이 없어 관문이 모르는 칸으로 거절한다. */
@@ -214,12 +224,11 @@ class SettingsToolsTest {
     @Test
     void oneCardCarriesOnlyTheChangingFieldsOfBothParts() throws Exception {
         propose("{\"team\":false,\"push\":true,\"theme\":\"latte\",\"text_step\":4,\"holidays_visible\":true,"
-                + "\"automation_sources\":[\"share=AUTOMATIC\"]}");
+                + "\"automation_default\":\"AUTOMATIC\"}");
 
         JsonNode payload = onlyCard();
         assertThat(payload.at("/account/notifications").toString()).isEqualTo("{\"teamEnabled\":false}");
-        assertThat(payload.at("/account/automation/sourceOverrides/share").asText())
-                .isEqualTo("AUTOMATIC");
+        assertThat(payload.at("/account/automation").toString()).isEqualTo("{\"defaultMode\":\"AUTOMATIC\"}");
         assertThat(payload.at("/device").toString()).isEqualTo("{\"themeId\":\"latte\",\"textStep\":4}");
         assertThat(payload.at("/shown/device")).isEqualTo(payload.at("/device"));
         assertThat(payload.at("/shown/account")).isEqualTo(payload.at("/account"));
@@ -229,7 +238,6 @@ class SettingsToolsTest {
                 .isEqualTo("{\"section\":\"알림\",\"key\":\"notifications.teamEnabled\",\"field\":\"모임\","
                         + "\"before\":\"켜짐\",\"after\":\"꺼짐\"}");
         assertThat(payload.at("/shown/rows/2/after").asText()).isEqualTo("라테");
-        assertThat(payload.at("/shown/pushOff").asBoolean()).isFalse();
     }
 
     /** 폰 시간대를 따라가는 채로 시간대만 바꾸면 앱이 다음에 폰 시간대로 되돌린다 — 따라가기도 함께 끈다. */
@@ -258,13 +266,16 @@ class SettingsToolsTest {
     }
 
     @Test
-    void turningABranchOnWhilePushIsOffWarnsOnTheCard() throws Exception {
+    void turningABranchOnWhilePushIsOffGetsNoCard() throws Exception {
         updateNotifications.update(me, NotificationSettingsUpdate.pushOnly(false));
         updateNotifications.update(me, new NotificationSettingsUpdate(null, null, null, null, null, null, null, false));
 
-        propose("{\"team\":true}");
+        assertThat(propose("{\"team\":true}").content()).contains(SettingsDesk.PUSH_OFF);
+        assertThat(cards()).isEmpty();
 
-        assertThat(onlyCard().at("/shown/pushOff").asBoolean()).isTrue();
+        propose("{\"push\":true,\"team\":true}");
+        assertThat(onlyCard().at("/account/notifications/pushEnabled").asBoolean())
+                .isTrue();
     }
 
     /** 푸시 전체를 다시 켜면 갈래가 모두 켜진다(설정 화면과 같은 규칙) — 카드가 그 결과를 보인다. */
@@ -281,7 +292,7 @@ class SettingsToolsTest {
 
     @Test
     void confirmingAppliesTheAccountPartThroughTheSettingsUseCases() throws Exception {
-        propose("{\"team\":false,\"automation_default\":\"AUTOMATIC\",\"automation_sources\":[\"voice=MANUAL\"],"
+        propose("{\"team\":false,\"automation_default\":\"AUTOMATIC\","
                 + "\"name\":\"재이짱\",\"timezone\":\"America/New_York\",\"theme\":\"latte\"}");
         PendingAction card = cards().getFirst();
 
@@ -294,8 +305,7 @@ class SettingsToolsTest {
         assertThat(after.teamEnabled()).isFalse();
         assertThat(after.pushEnabled()).isTrue();
         assertThat(automation.findByUserId(me).orElseThrow().defaultMode()).isEqualTo(AutomationMode.AUTOMATIC);
-        assertThat(automation.findByUserId(me).orElseThrow().sourceOverrides())
-                .isEqualTo(Map.of(InputSourceKey.of("voice"), AutomationMode.MANUAL));
+        assertThat(automation.findByUserId(me).orElseThrow().sourceOverrides()).isEmpty();
         User user = users.findById(me).orElseThrow();
         assertThat(user.nickname().value()).isEqualTo("재이짱");
         assertThat(user.timezone()).isEqualTo(ZoneId.of("America/New_York"));

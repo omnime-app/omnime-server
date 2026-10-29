@@ -3,25 +3,21 @@ package com.jaeychoi.omnime.app.api.config.assistant;
 import java.time.DayOfWeek;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.jaeychoi.omnime.domain.theme.ColorTheme;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
+import com.jaeychoi.omnime.domain.theme.ThemeTier;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.UserProfile;
-import com.jaeychoi.omnime.domain.user.automation.AppOriginKind;
 import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
-import com.jaeychoi.omnime.domain.user.automation.DirectInputKind;
 import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
-import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
 import com.jaeychoi.omnime.domain.user.notification.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
 
@@ -46,6 +42,9 @@ public final class SettingsDesk {
     static final String NO_DEVICE_CONTEXT = "NO_DEVICE_CONTEXT";
     /** 말한 값이 모두 지금 값과 같다. */
     static final String ALREADY_SET = "ALREADY_SET";
+
+    /** 푸시 전체가 꺼진 채 갈래를 켜려 했다. 설정 화면도 그때 갈래를 잠근다 — 푸시부터 켜야 한다. */
+    static final String PUSH_OFF = "PUSH_OFF";
     /** 이름에 금칙어가 있다(앱의 이름 바꾸기와 같은 검사). */
     static final String NOT_ALLOWED = "NOT_ALLOWED";
 
@@ -64,19 +63,16 @@ public final class SettingsDesk {
             new Branch(
                     "requested_analysis",
                     "requestedAnalysisEnabled",
-                    "요청한 분석",
+                    "요청 처리 결과",
                     NotificationSettings::requestedAnalysisEnabled),
             new Branch("event_reminder", "eventReminderEnabled", "일정 알림", NotificationSettings::eventReminderEnabled),
-            new Branch("held_request", "heldRequestEnabled", "보관함", NotificationSettings::heldRequestEnabled),
+            new Branch("held_request", "heldRequestEnabled", "보관함 요청", NotificationSettings::heldRequestEnabled),
             new Branch(
                     "shared_challenge",
                     "sharedChallengeEnabled",
                     "함께하는 챌린지",
                     NotificationSettings::sharedChallengeEnabled),
             new Branch("team", "teamEnabled", "모임", NotificationSettings::teamEnabled));
-
-    /** 출처별 반영 방식을 고를 수 있는 문(출처 키 → 화면 이름). */
-    static final Map<String, String> SOURCES = sources();
 
     private final GetNotificationSettings notifications;
     private final GetAutomationSettings automation;
@@ -91,13 +87,7 @@ public final class SettingsDesk {
 
     /** 이 사람의 지금 계정 설정. */
     record Account(
-            NotificationSettings notifications, AutomationSettings automation, ZoneId timezone, String nickname) {
-
-        /** 출처에 따로 정한 방식. 없으면 기본을 따른다. */
-        Optional<AutomationMode> overrideOf(String source) {
-            return Optional.ofNullable(automation.sourceOverrides().get(InputSourceKey.of(source)));
-        }
-    }
+            NotificationSettings notifications, AutomationSettings automation, ZoneId timezone, String nickname) {}
 
     Account accountOf(UUID userId) {
         UserProfile profile = profiles.byId(userId);
@@ -108,11 +98,15 @@ public final class SettingsDesk {
                 profile.user().nickname().value());
     }
 
-    /** 고를 수 있는 테마 — 기본이 맨 앞, 그다음 테마 목록(앱 외관 화면과 같다). */
+    /**
+     * 고를 수 있는 테마 — 기본이 맨 앞, 그다음 무료 테마(앱 외관 화면과 같다). Plus 테마는 앱 목록에 없으니 Omni도 고르지 못한다.
+     */
     List<Theme> themes() {
         List<Theme> all = new ArrayList<>();
         all.add(new Theme(STANDARD_THEME, "기본"));
-        themes.list().themes().forEach(theme -> all.add(new Theme(theme.id(), theme.name())));
+        allThemes().stream()
+                .filter(theme -> theme.tier() == ThemeTier.FREE)
+                .forEach(theme -> all.add(new Theme(theme.id(), theme.name())));
         return List.copyOf(all);
     }
 
@@ -120,9 +114,20 @@ public final class SettingsDesk {
         return themes().stream().filter(theme -> theme.id().equals(id)).findFirst();
     }
 
-    /** 카드·결과에 보일 테마 이름. 목록에서 내려간 테마면 id 그대로다. */
+    /** 카드·결과에 보일 테마 이름. 지금 쓰는 테마는 Plus여도 이름으로 보인다. 목록에서 내려간 테마면 id 그대로다. */
     String themeName(String id) {
-        return themeOf(id).map(Theme::name).orElse(id);
+        if (id.equals(STANDARD_THEME)) {
+            return "기본";
+        }
+        return allThemes().stream()
+                .filter(theme -> theme.id().equals(id))
+                .findFirst()
+                .map(ColorTheme::name)
+                .orElse(id);
+    }
+
+    private List<ColorTheme> allThemes() {
+        return themes.list().themes();
     }
 
     /** 시간대는 지역 이름만(Asia/Seoul) — 앱 화면이 도시 목록에서 고르고, "+09:00" 같은 고정 시차는 고를 수 없다. */
@@ -136,10 +141,6 @@ public final class SettingsDesk {
 
     static String modeName(AutomationMode mode) {
         return mode == AutomationMode.AUTOMATIC ? "자동" : "확인";
-    }
-
-    static String overrideName(Optional<AutomationMode> mode) {
-        return mode.map(SettingsDesk::modeName).orElse("기본 따름");
     }
 
     static String weekdayName(DayOfWeek day) {
@@ -163,14 +164,5 @@ public final class SettingsDesk {
                 .sorted()
                 .map(day -> day == DayOfWeek.SATURDAY ? "토" : "일")
                 .collect(Collectors.joining("·"));
-    }
-
-    private static Map<String, String> sources() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put(InputSourceKey.direct(DirectInputKind.TEXT).value(), "직접 쓴 글");
-        sources.put(InputSourceKey.direct(DirectInputKind.IMAGE).value(), "사진");
-        sources.put(InputSourceKey.appOrigin(AppOriginKind.SHARE).value(), "공유하기");
-        sources.put(InputSourceKey.appOrigin(AppOriginKind.VOICE).value(), "말로 넣기");
-        return Collections.unmodifiableMap(sources);
     }
 }
