@@ -25,6 +25,12 @@ public interface ScheduleSteps {
      */
     int setDone(UUID scheduleId, UUID stepId, Instant doneAt);
 
+    /**
+     * 이 일정의 하위 작업을 트랜잭션이 끝날 때까지 잠근다. 목록 바꾸기({@link #replace})·체크({@link #setDone})가 같은 잠금을 잡아, 제안
+     * 되돌리기가 "지금 모습이 고친 직후와 같은가"를 보고 돌려놓는 사이에 끼지 못한다. 트랜잭션 안에서 부른다. 기본은 잠그지 않는다(대역).
+     */
+    default void lock(UUID scheduleId) {}
+
     /** 여러 일정의 진행률을 한 번에. 달력 한 화면이 서른 건이면 따로 묻는 요청이 서른 번 는다. */
     Map<UUID, ScheduleStepProgress> progressOf(Collection<UUID> scheduleIds);
 }
