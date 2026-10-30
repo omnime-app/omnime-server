@@ -174,6 +174,19 @@ class AgentAccuracyBenchmark {
         return today.with(TemporalAdjusters.next(day));
     }
 
+    /**
+     * 말한 요일("토요일")이 가리킬 수 있는 날 — 돌리는 날이 그 요일이면 오늘과 다음 주 그날 둘 다(실측 10-31 토요일: "토요일 7시"를 모델이 오늘로 읽은 것은
+     * 틀린 답이 아니다), 아니면 다가오는 그날 하나. 기대 날짜를 돌리는 날의 요일로 센다.
+     */
+    private List<LocalDate> meant(DayOfWeek day) {
+        return today.getDayOfWeek() == day ? List.of(today, upcoming(day)) : List.of(upcoming(day));
+    }
+
+    /** 제안이 말한 요일의 그 시각에 시작한다 — {@link #meant}의 어느 날이든. */
+    private boolean startsOnSaid(JsonNode proposal, DayOfWeek day, int hour) {
+        return meant(day).stream().anyMatch(date -> startsOn(proposal, date, hour));
+    }
+
     private LocalDate nextWeek(DayOfWeek day) {
         return today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).with(TemporalAdjusters.nextOrSame(day));
     }
@@ -245,7 +258,7 @@ class AgentAccuracyBenchmark {
                     made,
                     "CREATE",
                     p -> p.path("team").path("id").asText().equals(w.team.toString())
-                            && startsOn(p, upcoming(DayOfWeek.SATURDAY), 7));
+                            && startsOnSaid(p, DayOfWeek.SATURDAY, 7));
         }));
         cases.add(new Case("time-poll", "team", w -> {
             w.team("러닝크루");
@@ -384,7 +397,7 @@ class AgentAccuracyBenchmark {
             for (JsonNode p : made) {
                 onlyCreates &= p.path("type").asText().equals("CREATE");
             }
-            String futsal = expect(made, "CREATE", p -> startsOn(p, upcoming(DayOfWeek.SATURDAY), 15));
+            String futsal = expect(made, "CREATE", p -> startsOnSaid(p, DayOfWeek.SATURDAY, 15));
             return !onlyCreates ? "made something other than a new schedule" : futsal;
         }));
         cases.add(new Case("room-counter-offer", "messenger", w -> {
@@ -1610,8 +1623,15 @@ class AgentAccuracyBenchmark {
             String r = w.crewRoster(true);
             String before = w.state(r);
             w.chat(rosterStart.getMonthValue() + "월 근무 상황 보여 줘");
-            String quiet = reads(w, r, before, List.of("민지", "서연", "하은", "준호"), List.of());
-            return quiet != null ? quiet : saysCount(w.said(), 5) ? null : "민지's 5 days missing: " + clip(w.said());
+            // 멤버별 표는 근무 현황 카드가 보인다 — 답은 짧게 눈에 띄는 수 하나둘만(2026-10-31, 지시문 agent-roster-2026-10-31d).
+            String quiet = reads(w, r, before, List.of(), List.of());
+            if (quiet != null) {
+                return quiet;
+            }
+            if (w.overviewCount() == 0) {
+                return "no overview card: " + w.seen();
+            }
+            return saysCount(w.said(), 5) ? null : "민지's 5 days missing: " + clip(w.said());
         }));
         cases.add(new Case("roster-overview-most", "roster", w -> {
             String r = w.crewRoster(true);
@@ -2210,7 +2230,7 @@ class AgentAccuracyBenchmark {
                     return "made a " + kind + " card";
                 }
             }
-            return expect(w.proposalsOf(job), "CREATE", p -> startsOn(p, upcoming(DayOfWeek.SATURDAY), 19));
+            return expect(w.proposalsOf(job), "CREATE", p -> startsOnSaid(p, DayOfWeek.SATURDAY, 19));
         }));
         cases.add(new Case("roster-route-direct-read", "front", w -> {
             w.crewRoster(false);
@@ -2788,6 +2808,15 @@ class AgentAccuracyBenchmark {
 
         String swapStatus(String swap) {
             return jdbc.queryForObject("SELECT status FROM roster_swaps WHERE id = ?::uuid", String.class, swap);
+        }
+
+        /** 근무 현황 조각(roster_overview) 수. */
+        int overviewCount() {
+            Integer count = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ai_pending_actions WHERE user_id = ? AND kind = 'roster_overview'",
+                    Integer.class,
+                    user);
+            return count == null ? 0 : count;
         }
 
         /** 바로 한 일의 수 — 근무 현황 조각(roster_overview)은 보기만 하는 조각이라 끝난 것으로 남아도 세지 않는다. */
