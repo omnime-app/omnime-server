@@ -4311,6 +4311,55 @@
         "tags" : [ "Interpretation" ]
       }
     },
+    "/v1/ai-actions/{id}/done-in-app" : {
+      "post" : {
+        "description" : "카드의 [수정하기]로 연 앱 화면에서 사람이 저장했을 때 부른다 — 거절(`decline`) 대신. 카드는 `DECLINED` +\n`closedReason` `DONE_IN_APP`으로 닫히고, 앱은 \"화면에서 저장했어요\"로 그린다(다시 불러와도 같다). 그만둔 것이\n아니라 한 것이라 Omni도 그렇게 읽는다.\n카드의 일은 실행하지 않고 카드 말고는 아무것도 바꾸지 않는다 — 일은 앱 화면이 이미 했다. 같은 대상의 다른 카드도\n닫지 않는다. 기다리는(`PENDING`) 카드만 되고, 두 기기에서 함께 불러도 한쪽만 닫는다. 본문은 없다.\n",
+        "operationId" : "doneInApp",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiActionResponse"
+                }
+              }
+            },
+            "description" : "닫았다. 닫은 카드(`closedReason` `DONE_IN_APP`)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiActionResponse"
+                }
+              }
+            },
+            "description" : "없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiActionResponse"
+                }
+              }
+            },
+            "description" : "이미 확인·거절했거나 실행 중이거나 닫힌 카드 (code AI_ACTION_DECIDED)"
+          }
+        },
+        "summary" : "확인 카드를 앱 화면에서 한 것으로 닫기",
+        "tags" : [ "Interpretation" ]
+      }
+    },
     "/v1/ai-actions/{id}/undo" : {
       "post" : {
         "description" : "자동 모드에서 AI가 카드를 기다리지 않고 바로 한 일(`autoApplied` 참)을 되돌린다 — 응답의 `undoable`이 참인\n카드만 된다. 되돌리는 처리는 앱의 같은 화면과 같다: 완료 체크 ↔ 체크 풀기, 지운 일정 되살리기 → 다시 지우기,\n일정 조율 답 → 앞의 답(처음 답이었으면 답을 거둔다), 새 모임 → 지우기(7일 삭제 대기, 그사이 멤버가 들었거나 가입\n신청이 왔으면 안 된다). 메모 지우기·취소 제안 되돌리기는 되돌리는 길이 없어 `undoable`이 거짓이다.\n기한은 `undoableUntil`(한 때 + 7일, `interpretation.undo-window`)이다. 두 기기에서 함께 눌러도 한 번만 된다.\n규칙에 걸리면(그사이 마감된 조율 409 등 그 일의 오류) 아무것도 바뀌지 않고 다시 누를 수 있다. 본문은 없다.\n\nAI가 바로 반영한 **일정 제안**(새 일정·바꾸기·지우기)은 이 카드가 아니라 제안이다 — 지운 일정의 되돌리기는\n`POST /v1/schedule-proposals/{id}/undo`다.\n",
@@ -4362,7 +4411,7 @@
     },
     "/v1/ai-conversation" : {
       "get" : {
-        "description" : "AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표는 따로 없고 **요청 하나가 한 턴**이다.\n\n**범위와 페이지** (2026-10-28)\n- 사용자 시간대(`timezone`)로 **30일 전 0시부터** 지금까지의 턴이다. 그보다 오래된 턴은 대화에서 빠진다(요청 기록\n  `GET /v1/interpretation-jobs`에는 남는다).\n- **커서 페이지다.** 첫 요청은 `cursor` 없이 — 가장 새 10턴과 `nextCursor`가 온다. 위로 올리면 받은 `nextCursor`를\n  그대로 `cursor`로 보내 그 바로 앞의 10턴을 받는다. 커서는 마지막 턴의 id(UUIDv7)라 사이에 새 턴이 생겨도\n  겹치거나 빠지지 않는다. 30일 끝에 닿으면 `hasNext` false, `nextCursor` null이다. 우리가 만든 커서가 아니면 400이다.\n\n**턴이 되는 요청**: AI 화면에서 보낸 글·사진·음성·함께 고른 메모(기다리는 묶음 `WAITING`과 한도로 붙잡힌\n`HELD`도 든다), 일정 화면의 ✦ 분석(`POST /v1/schedules/{id}/analysis`), **공유하기**(`source.kind` SHARE).\n**턴이 아닌 요청**: 다시 보내기(원본 턴이 대화에 있다).\n\n- `source`: 턴이 어디서 왔는지 `{kind, teamId, teamName, providerKey, roomName}` — `kind`는 APP·SHARE·ROOM이고\n  모임·방 칸은 ROOM 턴에만 있다. 앱은 SHARE를 \"📎 공유한 글\"로 줄여 그린다\n\n한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 에이전트가 쓴 말 답은 `answer`에 싣는다. 말 답이 없는\n턴(말 없이 끝난 턴·옛 턴)의 문장은 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.\n\n- `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD\n- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null\n- `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다\n- `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는\n  사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다\n- `truncated`: 답이 찾은 것이 내민 제안보다 많았다\n- `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —\n  모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다. 앞 턴의 대기 중인 새 일정을 고쳐 말하면(\"아니\n  4시로\") 고친 제안은 새 턴의 것이고, 앞 턴의 옛 제안은 `status` CORRECTED에 `correctedById`로 그것을 가리킨다 —\n  \"고쳐졌어요\"로 접는다\n- `view`: 달력에 물은 말(\"10월 6일 일정 뭐 있어?\", \"이번 주 남은 할 일\", \"다음 치과 언제야?\")의 답. 묻지 않은\n  턴에는 null이다. 아래에 따로 적는다\n- `dismissed`: 이 턴이 닫은 앞 턴의 **대기 중인 새 일정 카드** `[{proposalId, title}]`. 없으면 빈 배열이다.\n  \"그거 넣지 마\"·\"치과는 취소\"가 앞 턴 번호로 아직 넣지 않은 카드를 가리키면, 사용자가 그 카드의 \"무시\"를 누른\n  것과 같게 **묻지 않고 바로** 닫는다 — 앞 턴의 그 제안은 `status` REJECTED로 그대로 남고, 이 턴에 \"‘치과’를\n  넣지 않았어요\"를 그린다(`title`은 닫은 초안의 제목, 없으면 null). 닫기만 한 턴도 `status`가 DONE이고\n  `proposals`·`view`가 비어 있다 — NO_SCHEDULE이 아니다. 닫기와 추가·변경을 섞어 말하면 함께 든다.\n  그사이 그 카드를 수락했으면 닫지 않고 만들어진 일정의 취소 제안(확인 대기)을 내고, 이미 무시·고쳐진 카드면\n  번호를 버리고 이름·때로 찾는다. 닫을 카드가 그사이 정해져 아무것도 하지 않았으면 NO_SCHEDULE(NOTHING_TO_CHANGE)이다.\n  닫기만 한 턴은 결과 푸시를 보내지 않는다(대화 안에서 사용자가 한 일이다)\n- `actions`: AI가 이 턴에 남긴 **확인 카드**(모임 만들기·고치기, 초대 링크, 가입 받기·거절, 멤버 내보내기, 모임\n  지우기). 상태를 가리지 않는다. 사용자가 누르기 전에는 아무 일도 일어나지 않았다 — 실행·거절은\n  `POST /v1/ai-actions/{id}/confirm`·`/decline`. 없으면 빈 배열이다. 서버가 닫은 카드는 `DECLINED`에\n  `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`·`DISMISSED`)·`closedMessage`가 붙는다\n- `closedActions`: 이 턴이 같은 대상의 새 카드를 내거나 말로(\"그거 하지 마\") 닫은 **앞 턴의 확인 카드** `[{actionId, kind, summary}]` —\n  \"앞 카드를 닫았어요\"를 그린다. 없으면 빈 배열이다\n\n**달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.\n문장(\"10월 6일(월) 일정은 3개예요\", \"비어 있어요\")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도\n그대로, 더 깎지 않는다). 보기만 물은 턴은 맞은 일정이 없어도 `status`가 DONE이고 `proposals`가 비어 있다 —\nNO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴에 `view`와 `proposals`가 함께 있다.\n- `from`·`to`: 서버가 **실제로 찾은** 기간. 사용자 시간대의 날짜이고 반열린 구간 [from, to)다(하루면 to는 다음 날).\n  기간을 말하지 않았으면 오늘 하루, 최대 366일이다. 앱의 \"N개 더 보기\"는 AI를 다시 부르지 않고\n  `GET /v1/ai-conversation/{requestId}/view/items`로 연다 — 서버가 이 기간과 아래 조건을 다시 적용한다\n- `kinds`: 거른 성격(PLAIN · TODO · CHALLENGE · ANNIVERSARY · ITINERARY). 빈 배열이면 전부이고 종류 없는 일정도 든다.\n  성격은 보는 사람이 보는 종류의 것이다 — 내 일정은 내 종류, 함께하는 일정은 소유자 종류\n- `query`: 제목에 든 말(대소문자를 가리지 않는 부분 일치). 없으면 null\n- `status`: OPEN(남은 것) · DONE(끝낸 것) · null. 값이 있으면 체크가 붙는 성격(TODO · CHALLENGE)만 든다\n- `next`: \"다음 ~ 언제야\" — 지금부터 366일 안에서 처음 맞는 회차 하나다(지금 진행 중인 회차도 든다). `total`은 1이나 0\n- `total`: 맞은 회차 전부의 수. `items`보다 많으면 \"N개 더 보기\"\n- `items`: 앞의 **5개**, 회차 시작 순. 내 일정과 함께하는 일정(보기만 하는 자리도)이 들고, 반복 일정은 회차마다\n  한 줄이다 — 달력과 같다. 값은 **지금** 값이다(부른 사람이 보는 모습, 옮긴 회차는 옮긴 시각, 이 회차만 바꾼\n  이름). `number`는 답을 낸 때의 차례(1부터)이고 **줄의 일정이 지워지거나 이제 볼 수 없거나 그 회차가 지워지면\n  그 줄만 빠지고 남은 줄의 번호는 그대로다** — \"2번 4시로\"가 계속 같은 일정을 가리킨다.\n  `occurrenceDate`는 회차가 여럿인 일정(반복·며칠째 기념일)의 **원래 날짜**(완료·편집의 키)이고 그 밖에는 null.\n  `endAt`은 끝이 없는 일정이면 null. `categoryKind`는 보는 사람이 보는 성격(없으면 null).\n  `done`은 TODO · CHALLENGE에서만 true/false(달력의 체크와 같은 완료 기록)이고 그 밖에는 null\n\n한 페이지는 10턴이다. `nextCursor`를 `cursor`로 넘겨 더 오래된 턴을 받는다. 총 개수는 세지 않는다.\n",
+        "description" : "AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표는 따로 없고 **요청 하나가 한 턴**이다.\n\n**범위와 페이지** (2026-10-28)\n- 사용자 시간대(`timezone`)로 **30일 전 0시부터** 지금까지의 턴이다. 그보다 오래된 턴은 대화에서 빠진다(요청 기록\n  `GET /v1/interpretation-jobs`에는 남는다).\n- **커서 페이지다.** 첫 요청은 `cursor` 없이 — 가장 새 10턴과 `nextCursor`가 온다. 위로 올리면 받은 `nextCursor`를\n  그대로 `cursor`로 보내 그 바로 앞의 10턴을 받는다. 커서는 마지막 턴의 id(UUIDv7)라 사이에 새 턴이 생겨도\n  겹치거나 빠지지 않는다. 30일 끝에 닿으면 `hasNext` false, `nextCursor` null이다. 우리가 만든 커서가 아니면 400이다.\n\n**턴이 되는 요청**: AI 화면에서 보낸 글·사진·음성·함께 고른 메모(기다리는 묶음 `WAITING`과 한도로 붙잡힌\n`HELD`도 든다), 일정 화면의 ✦ 분석(`POST /v1/schedules/{id}/analysis`), **공유하기**(`source.kind` SHARE).\n**턴이 아닌 요청**: 다시 보내기(원본 턴이 대화에 있다).\n\n- `source`: 턴이 어디서 왔는지 `{kind, teamId, teamName, providerKey, roomName}` — `kind`는 APP·SHARE·ROOM이고\n  모임·방 칸은 ROOM 턴에만 있다. 앱은 SHARE를 \"📎 공유한 글\"로 줄여 그린다\n\n한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 에이전트가 쓴 말 답은 `answer`에 싣는다. 말 답이 없는\n턴(말 없이 끝난 턴·옛 턴)의 문장은 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.\n\n- `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD\n- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null\n- `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다\n- `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는\n  사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다\n- `truncated`: 답이 찾은 것이 내민 제안보다 많았다\n- `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —\n  모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다. 앞 턴의 대기 중인 새 일정을 고쳐 말하면(\"아니\n  4시로\") 고친 제안은 새 턴의 것이고, 앞 턴의 옛 제안은 `status` CORRECTED에 `correctedById`로 그것을 가리킨다 —\n  \"고쳐졌어요\"로 접는다\n- `view`: 달력에 물은 말(\"10월 6일 일정 뭐 있어?\", \"이번 주 남은 할 일\", \"다음 치과 언제야?\")의 답. 묻지 않은\n  턴에는 null이다. 아래에 따로 적는다\n- `dismissed`: 이 턴이 닫은 앞 턴의 **대기 중인 새 일정 카드** `[{proposalId, title}]`. 없으면 빈 배열이다.\n  \"그거 넣지 마\"·\"치과는 취소\"가 앞 턴 번호로 아직 넣지 않은 카드를 가리키면, 사용자가 그 카드의 \"무시\"를 누른\n  것과 같게 **묻지 않고 바로** 닫는다 — 앞 턴의 그 제안은 `status` REJECTED로 그대로 남고, 이 턴에 \"‘치과’를\n  넣지 않았어요\"를 그린다(`title`은 닫은 초안의 제목, 없으면 null). 닫기만 한 턴도 `status`가 DONE이고\n  `proposals`·`view`가 비어 있다 — NO_SCHEDULE이 아니다. 닫기와 추가·변경을 섞어 말하면 함께 든다.\n  그사이 그 카드를 수락했으면 닫지 않고 만들어진 일정의 취소 제안(확인 대기)을 내고, 이미 무시·고쳐진 카드면\n  번호를 버리고 이름·때로 찾는다. 닫을 카드가 그사이 정해져 아무것도 하지 않았으면 NO_SCHEDULE(NOTHING_TO_CHANGE)이다.\n  닫기만 한 턴은 결과 푸시를 보내지 않는다(대화 안에서 사용자가 한 일이다)\n- `actions`: AI가 이 턴에 남긴 **확인 카드**(모임 만들기·고치기, 초대 링크, 가입 받기·거절, 멤버 내보내기, 모임\n  지우기). 상태를 가리지 않는다. 사용자가 누르기 전에는 아무 일도 일어나지 않았다 — 실행·거절은\n  `POST /v1/ai-actions/{id}/confirm`·`/decline`, [수정하기] 화면에서 저장했으면 `/done-in-app`. 없으면 빈 배열이다. 서버가 닫은 카드는 `DECLINED`에\n  `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`·`DISMISSED`·`DONE_IN_APP`)·`closedMessage`가 붙는다\n- `closedActions`: 이 턴이 같은 대상의 새 카드를 내거나 말로(\"그거 하지 마\") 닫은 **앞 턴의 확인 카드** `[{actionId, kind, summary}]` —\n  \"앞 카드를 닫았어요\"를 그린다. 없으면 빈 배열이다\n\n**달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.\n문장(\"10월 6일(월) 일정은 3개예요\", \"비어 있어요\")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도\n그대로, 더 깎지 않는다). 보기만 물은 턴은 맞은 일정이 없어도 `status`가 DONE이고 `proposals`가 비어 있다 —\nNO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴에 `view`와 `proposals`가 함께 있다.\n- `from`·`to`: 서버가 **실제로 찾은** 기간. 사용자 시간대의 날짜이고 반열린 구간 [from, to)다(하루면 to는 다음 날).\n  기간을 말하지 않았으면 오늘 하루, 최대 366일이다. 앱의 \"N개 더 보기\"는 AI를 다시 부르지 않고\n  `GET /v1/ai-conversation/{requestId}/view/items`로 연다 — 서버가 이 기간과 아래 조건을 다시 적용한다\n- `kinds`: 거른 성격(PLAIN · TODO · CHALLENGE · ANNIVERSARY · ITINERARY). 빈 배열이면 전부이고 종류 없는 일정도 든다.\n  성격은 보는 사람이 보는 종류의 것이다 — 내 일정은 내 종류, 함께하는 일정은 소유자 종류\n- `query`: 제목에 든 말(대소문자를 가리지 않는 부분 일치). 없으면 null\n- `status`: OPEN(남은 것) · DONE(끝낸 것) · null. 값이 있으면 체크가 붙는 성격(TODO · CHALLENGE)만 든다\n- `next`: \"다음 ~ 언제야\" — 지금부터 366일 안에서 처음 맞는 회차 하나다(지금 진행 중인 회차도 든다). `total`은 1이나 0\n- `total`: 맞은 회차 전부의 수. `items`보다 많으면 \"N개 더 보기\"\n- `items`: 앞의 **5개**, 회차 시작 순. 내 일정과 함께하는 일정(보기만 하는 자리도)이 들고, 반복 일정은 회차마다\n  한 줄이다 — 달력과 같다. 값은 **지금** 값이다(부른 사람이 보는 모습, 옮긴 회차는 옮긴 시각, 이 회차만 바꾼\n  이름). `number`는 답을 낸 때의 차례(1부터)이고 **줄의 일정이 지워지거나 이제 볼 수 없거나 그 회차가 지워지면\n  그 줄만 빠지고 남은 줄의 번호는 그대로다** — \"2번 4시로\"가 계속 같은 일정을 가리킨다.\n  `occurrenceDate`는 회차가 여럿인 일정(반복·며칠째 기념일)의 **원래 날짜**(완료·편집의 키)이고 그 밖에는 null.\n  `endAt`은 끝이 없는 일정이면 null. `categoryKind`는 보는 사람이 보는 성격(없으면 null).\n  `done`은 TODO · CHALLENGE에서만 true/false(달력의 체크와 같은 완료 기록)이고 그 밖에는 null\n\n한 페이지는 10턴이다. `nextCursor`를 `cursor`로 넘겨 더 오래된 턴을 받는다. 총 개수는 세지 않는다.\n",
         "operationId" : "today",
         "parameters" : [ {
           "in" : "query",
@@ -17288,7 +17337,7 @@
           },
           "closedReason" : {
             "type" : "string",
-            "enum" : [ "SUPERSEDED", "SIBLING_DONE", "CANNOT_SUCCEED", "DISMISSED" ]
+            "enum" : [ "SUPERSEDED", "SIBLING_DONE", "CANNOT_SUCCEED", "DISMISSED", "DONE_IN_APP" ]
           },
           "createdAt" : {
             "type" : "string",

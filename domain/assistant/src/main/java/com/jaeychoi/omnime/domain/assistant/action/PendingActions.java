@@ -16,7 +16,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
- * 확인 카드의 일 — 남기기, 보기, 확인, 거절. 종류는 {@link ActionHandler}를 하나 더하면 는다(메시지 보내기도 같은 틀에 들어간다).
+ * 확인 카드의 일 — 남기기, 보기, 확인, 거절, 앱 화면에서 한 것으로 닫기. 종류는 {@link ActionHandler}를 하나 더하면 는다(메시지 보내기도 같은 틀에 들어간다).
  *
  * <p>기다리는 시간({@code ttl})이 지난 일은 없는 것과 같다. 어제 대화의 "모임 지워 줘"를 오늘 실수로 누르지 않게.
  *
@@ -329,6 +329,32 @@ public final class PendingActions {
                 new PendingAction.Closure(
                         PendingAction.Closure.Reason.DISMISSED, Optional.of(requestId), Optional.empty()),
                 clock.instant());
+    }
+
+    /**
+     * 사람이 카드의 [수정하기]로 연 앱 화면에서 저장했다 — 카드를 {@link PendingAction.Closure.Reason#DONE_IN_APP}으로 닫는다. 실행기는 부르지
+     * 않고 카드 말고는 아무것도 쓰지 않는다(일은 앱 화면이 이미 했다). 기다리는 카드만 닫고, 두 기기에서 함께 눌러도 한쪽만 닫는다.
+     *
+     * @return 닫은 카드
+     * @throws PendingActionNotFoundException 없음·남의 것·시간 지남
+     * @throws PendingActionDecidedException 이미 정해졌다
+     */
+    public PendingAction doneInApp(UUID userId, UUID actionId) {
+        waiting(userId, actionId);
+        if (!store.close(
+                userId,
+                actionId,
+                PendingAction.Status.PENDING,
+                new PendingAction.Closure(PendingAction.Closure.Reason.DONE_IN_APP, Optional.empty(), Optional.empty()),
+                clock.instant())) {
+            throw decided(userId, actionId);
+        }
+        return store.find(userId, actionId).orElseThrow(() -> new PendingActionNotFoundException(actionId));
+    }
+
+    /** 이 사람의 카드 하나. 남의 것이면 비어 있다 — 도구가 정해진 카드의 까닭을 모델에게 옮길 때 읽는다. */
+    public Optional<PendingAction> find(UUID userId, UUID actionId) {
+        return store.find(userId, actionId);
     }
 
     private PendingAction waiting(UUID userId, UUID actionId) {

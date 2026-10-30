@@ -83,4 +83,19 @@ public interface AiActionApiSpec {
     @ApiResponse(responseCode = "404", description = "없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)")
     @ApiResponse(responseCode = "409", description = "이미 확인·거절한 카드 (code AI_ACTION_DECIDED)")
     ResponseEntity<Void> decline(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "확인 카드를 앱 화면에서 한 것으로 닫기",
+            description =
+                    """
+                    카드의 [수정하기]로 연 앱 화면에서 사람이 저장했을 때 부른다 — 거절(`decline`) 대신. 카드는 `DECLINED` +
+                    `closedReason` `DONE_IN_APP`으로 닫히고, 앱은 "화면에서 저장했어요"로 그린다(다시 불러와도 같다). 그만둔 것이
+                    아니라 한 것이라 Omni도 그렇게 읽는다.
+                    카드의 일은 실행하지 않고 카드 말고는 아무것도 바꾸지 않는다 — 일은 앱 화면이 이미 했다. 같은 대상의 다른 카드도
+                    닫지 않는다. 기다리는(`PENDING`) 카드만 되고, 두 기기에서 함께 불러도 한쪽만 닫는다. 본문은 없다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "닫았다. 닫은 카드(`closedReason` `DONE_IN_APP`)")
+    @ApiResponse(responseCode = "404", description = "없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)")
+    @ApiResponse(responseCode = "409", description = "이미 확인·거절했거나 실행 중이거나 닫힌 카드 (code AI_ACTION_DECIDED)")
+    AiActionResponse doneInApp(Jwt accessToken, UUID id);
 }
