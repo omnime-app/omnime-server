@@ -274,6 +274,7 @@ final class RosterAgentWorld {
     final RosterDesk desk;
     final PendingActions actions;
     final ToolGate toolGate;
+    final ProposeRosterRequestTool requestTool;
     /** 관문에 든 도구 — 맡기기 시험이 같은 도구에 맡기기 도구를 더한다. */
     final List<AgentTool> tools;
 
@@ -319,7 +320,7 @@ final class RosterAgentWorld {
                 new ListRosterSwapApprovalsTool(desk, viewSwaps),
                 new ListSwapCandidatesTool(desk, viewPublished, requestSwap)));
         List<ActionHandler> handlers = new ArrayList<>(List.of(
-                new ProposeRosterRequestTool(desk, submit, autoApply),
+                requestTool = new ProposeRosterRequestTool(desk, submit, autoApply),
                 new ProposeRosterCellsTool(desk, viewRosters, viewPublished, editCells, check),
                 new ProposeRosterActionTool(
                         desk, requestStatus, window, startSolve, check, publish, delete, viewPublished, clock),

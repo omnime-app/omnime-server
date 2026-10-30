@@ -276,6 +276,7 @@ class RosterCardToolsTest {
     @Test
     void aClearRequestIsPaintedRightAwayInAutomaticModeAndCanBeUndone() {
         world.automatic(world.junho);
+        sentBefore(world.junho, "먼저 냈어요");
 
         String result = world.call(
                         world.junho,
@@ -300,11 +301,47 @@ class RosterCardToolsTest {
 
         world.actions.undo(world.junho, card.id());
 
+        MemberRequest back =
+                world.requests.find(world.requesting.id(), world.junho).orElseThrow();
+        assertThat(back.days()).isEmpty();
+        assertThat(back.note()).isEqualTo("먼저 냈어요");
+    }
+
+    /** 첫 신청은 자동 모드·확신이 높아도 카드다 — 바로 보내면 되돌려도 "보냄"이 남아 모임장 현황이 틀린다(2026-10-31). */
+    @Test
+    void aFirstRequestAlwaysWaitsOnACardSoTheLeaderNeverSeesAPhantomSubmission() {
+        world.automatic(world.junho);
+
+        String result = world.call(
+                        world.junho,
+                        "24일 안 돼",
+                        "propose_roster_request",
+                        "{\"unavailable\":[\"2026-12-24\"],\"confidence\":99}")
+                .content();
+
+        assertThat(result).doesNotContain("\"applied\":true");
+        PendingAction card = world.card(world.junho);
+        assertThat(card.status()).isEqualTo(PendingAction.Status.PENDING);
+        assertThat(card.autoApplied()).isFalse();
+        assertThat(world.requests.find(world.requesting.id(), world.junho)).isEmpty();
+        assertThat(world.requestStatus.status(world.owner, world.requesting.id()).members().stream()
+                        .filter(request -> request.userId().equals(world.junho))
+                        .findFirst()
+                        .orElseThrow()
+                        .submitted())
+                .as("모임장 현황에서 아직이다")
+                .isFalse();
+        assertThatThrownBy(() -> world.requestTool.executeNow(world.junho, card.payload()))
+                .as("보내는 순간에도 다시 본다")
+                .isInstanceOf(IllegalStateException.class);
+
+        world.confirm(world.junho, card, "{}");
+
         assertThat(world.requests
                         .find(world.requesting.id(), world.junho)
                         .orElseThrow()
-                        .days())
-                .isEmpty();
+                        .submitted())
+                .isTrue();
     }
 
     @Test
@@ -353,6 +390,7 @@ class RosterCardToolsTest {
     @Test
     void anUndoIsRefusedWhenTheRequestChangedSince() {
         world.automatic(world.junho);
+        sentBefore(world.junho, null);
         world.call(
                 world.junho,
                 "24일 안 돼",
@@ -623,6 +661,11 @@ class RosterCardToolsTest {
     }
 
     // ---- 도움 ----
+
+    /** 이미 낸 신청(빈 날) — 그래야 칠하기가 바로 된다. */
+    private void sentBefore(UUID member, String note) {
+        world.submit.submit(member, world.requesting.id(), new RequestInput(List.of(), null, note));
+    }
 
     private String ref(Roster roster) {
         return world.ref(world.owner, AssistantKinds.ROSTER, roster.id());

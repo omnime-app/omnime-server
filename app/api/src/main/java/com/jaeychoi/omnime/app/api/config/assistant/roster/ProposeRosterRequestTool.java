@@ -45,6 +45,10 @@ import lombok.RequiredArgsConstructor;
  * 다시 본다. 칠한 것은 보낼 때의 신청에 얹는다 — 그사이 앱에서 고친 날은 지키고 말한 날만 바꾼다.
  *
  * <p>되돌리기는 칠하기 전의 신청으로 통째로 돌린다 — 그사이 신청이 다시 바뀌었으면 되돌리지 않는다.
+ *
+ * <p><b>첫 신청은 늘 카드다</b>(2026-10-31). 아직 보낸 적 없는 사람의 신청을 바로 보내면 되돌려도 "보냄"이 남는다 — 보내지 않음으로 돌리는 길이
+ * 없어 모임장의 신청 현황에 보내지 않은 사람이 보낸 사람으로 보인다. 그래서 바로 하는 것은 이미 보낸 신청을 고칠 때뿐이고, 되돌리기는 늘 보낸
+ * 신청으로 돌린다. 보낼 때 다시 본다({@link #executeNow}) — 카드를 만든 뒤가 아니라 보내는 순간에 아직 보내지 않았으면 기다리는 카드가 된다.
  */
 @RequiredArgsConstructor
 public final class ProposeRosterRequestTool implements AgentTool, ActionHandler {
@@ -171,6 +175,9 @@ public final class ProposeRosterRequestTool implements AgentTool, ActionHandler 
         int painted = set.size() + cleared.size();
         String head = "‘" + roster.title() + "’ 신청에 ";
         String what = painted > 0 ? painted + "일을 칠" : "원하는 근무 수·하고 싶은 말을 적";
+        if (!sheet.request().submitted()) {
+            return desk.offer(context, KIND, payload, head + what + "해요");
+        }
         return autoApply.offer(
                 desk.actions(),
                 context,
@@ -198,6 +205,17 @@ public final class ProposeRosterRequestTool implements AgentTool, ActionHandler 
         RequestSheet now = submit.view(userId, rosterId);
         RequestSheet sent = submit.submit(userId, rosterId, merged(now.request(), payload));
         return Optional.of(requestJson(asInput(sent.request())));
+    }
+
+    /** 바로 보내기 — 아직 보낸 적 없는 신청이면 보내지 않고 기다리는 카드가 된다(첫 신청은 늘 카드). */
+    @Override
+    public Optional<JsonNode> executeNow(UUID userId, JsonNode payload) {
+        RequestSheet now =
+                submit.view(userId, UUID.fromString(payload.path("roster").asText()));
+        if (!now.request().submitted()) {
+            throw new IllegalStateException("a first request always waits on a card");
+        }
+        return execute(userId, payload, desk.json().createObjectNode());
     }
 
     /** 칠하기 전의 내 신청 — 보내기 직전에 읽는다. */
