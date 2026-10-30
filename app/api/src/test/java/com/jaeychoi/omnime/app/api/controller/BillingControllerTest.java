@@ -38,6 +38,7 @@ import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRejectedExceptio
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRejectedException.Reason;
 import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
 import com.jaeychoi.omnime.domain.billing.purchase.Transactions;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
 
 /** 구매를 받는 자리의 계약. 앱은 응답의 요금제로 곧바로 화면을 바꾸고, 실패는 {@code code}로 가른다. */
 class BillingControllerTest {
@@ -109,7 +110,8 @@ class BillingControllerTest {
         RecordStorePurchase record = new RecordStorePurchase(verifier, products, purchases, clock);
         HandleStoreNotification notifications = new HandleStoreNotification(
                 notificationVerifier, notificationLog, record, purchases, subscriptions, clock);
-        return MockMvcBuilders.standaloneSetup(new BillingController(products, record, plans, notifications))
+        return MockMvcBuilders.standaloneSetup(
+                        new BillingController(products, record, plans, notifications, new RosterLimits(20, 1240, 62)))
                 .setCustomArgumentResolvers(new FixedAccessToken(BUYER, NOW))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();

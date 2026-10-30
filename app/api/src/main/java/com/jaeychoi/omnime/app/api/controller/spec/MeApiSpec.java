@@ -37,7 +37,9 @@ public interface MeApiSpec {
             summary = "내 요금제",
             description = "지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다."
                     + " 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다."
-                    + " source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다.")
+                    + " source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다."
+                    + " limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays는 근무표 하나의 크기 상한(설정값,"
+                    + " 지금은 요금제와 관계없이 같다)이다. 앱이 근무표 만들기·근무할 멤버 편집에서 미리 막고, 서버도 400으로 막는다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     PlanResponse plan(Jwt accessToken);
 

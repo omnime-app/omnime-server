@@ -6421,6 +6421,9 @@ App Store 거래 등록
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
+    "maxRosterMemberDays": "integer(int32)",
+    "maxRosterMembers": "integer(int32)",
+    "maxRosterPeriodDays": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -6446,6 +6449,9 @@ App Store 거래 등록
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
+    "maxRosterMemberDays": "integer(int32)",
+    "maxRosterMembers": "integer(int32)",
+    "maxRosterPeriodDays": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -6471,6 +6477,9 @@ App Store 거래 등록
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
+    "maxRosterMemberDays": "integer(int32)",
+    "maxRosterMembers": "integer(int32)",
+    "maxRosterPeriodDays": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -8395,7 +8404,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
 내 요금제
 인증: 필요 (Bearer)
 
-지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다. 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다. source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다.
+지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다. 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다. source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다. limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays는 근무표 하나의 크기 상한(설정값, 지금은 요금제와 관계없이 같다)이다. 앱이 근무표 만들기·근무할 멤버 편집에서 미리 막고, 서버도 400으로 막는다.
 
 응답 200 (조회 성공):
 ```json
@@ -8411,6 +8420,9 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
+    "maxRosterMemberDays": "integer(int32)",
+    "maxRosterMembers": "integer(int32)",
+    "maxRosterPeriodDays": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -12637,7 +12649,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
   "weeklyMaxDays": "integer(int32)"
 }
 ```
-응답 400 (ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_INVALID_WEEKLY_MAX · ROSTER_UNKNOWN_POSITION):
+응답 400 (ROSTER_MEMBER_LIMIT(details[0].limit = 상한) · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_INVALID_WEEKLY_MAX · ROSTER_UNKNOWN_POSITION):
 ```json
 {
   "blocked": "boolean",
@@ -20548,6 +20560,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "imageUrl": "string",
   "imageUrlExpiresAt": "string(date-time)",
   "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
   "memberCount": "integer(int32)",
   "myState": "string",
   "name": "string",
@@ -20567,6 +20580,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "imageUrl": "string",
   "imageUrlExpiresAt": "string(date-time)",
   "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
   "memberCount": "integer(int32)",
   "myState": "string",
   "name": "string",
@@ -20586,6 +20600,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "imageUrl": "string",
   "imageUrlExpiresAt": "string(date-time)",
   "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
   "memberCount": "integer(int32)",
   "myState": "string",
   "name": "string",
@@ -20605,6 +20620,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "imageUrl": "string",
   "imageUrlExpiresAt": "string(date-time)",
   "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
   "memberCount": "integer(int32)",
   "myState": "string",
   "name": "string",
@@ -23557,7 +23573,7 @@ title 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 �
 시간대)보다 앞(400 ROSTER_INVALID_DEADLINE). timezone(IANA)은 신청 받기에 반드시(400 ROSTER_TIMEZONE_REQUIRED)이고
 근무표의 고정 시간대가 된다 — 게시도 이것을 쓴다(직접 배정도 보내면 그때 정한다).
 근무할 멤버(members)는 모임 멤버만, 포지션은 규칙에 있는 것만, weeklyMaxDays 0~7. **근무표당 20명, 멤버 × 기간 일수
-1,240까지**(설정값). 특정 날 인원(dayDemands)은 기간 안, 0~99(0이면 그날 그 칸은 근무 없음).
+1,240까지**(설정값 — 앱은 GET /v1/me/plan의 limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays로 읽는다). 특정 날 인원(dayDemands)은 기간 안, 0~99(0이면 그날 그 칸은 근무 없음).
 location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미리 알림 범위)는 게시하면 근무 일정에 실린다.
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
@@ -23673,7 +23689,7 @@ location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미�
   "updatedAt": "string(date-time)"
 }
 ```
-응답 400 (ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_PERIOD_ORDER · ROSTER_PERIOD_TOO_LONG · ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_DUPLICATE_MEMBER · ROSTER_INVALID_WEEKLY_MAX · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL · ROSTER_REQUEST_DEADLINE_NOT_ALLOWED · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE · ROSTER_TIMEZONE_REQUIRED · ROSTER_INVALID_TIMEZONE):
+응답 400 (ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_PERIOD_ORDER · ROSTER_PERIOD_TOO_LONG · ROSTER_MEMBER_LIMIT(details[0].limit = 상한) · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_DUPLICATE_MEMBER · ROSTER_INVALID_WEEKLY_MAX · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL · ROSTER_REQUEST_DEADLINE_NOT_ALLOWED · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE · ROSTER_TIMEZONE_REQUIRED · ROSTER_INVALID_TIMEZONE):
 ```json
 {
   "assignments": [

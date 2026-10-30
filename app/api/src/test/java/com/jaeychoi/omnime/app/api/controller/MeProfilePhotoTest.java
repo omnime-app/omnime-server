@@ -76,7 +76,8 @@ class MeProfilePhotoTest {
                     null,
                     new ChangeProfilePhoto(users, photoAssets),
                     new PeoplePhotos(users, readUrls),
-                    TestGuards.allowing()))
+                    TestGuards.allowing(),
+                    null))
             .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-10-05T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();

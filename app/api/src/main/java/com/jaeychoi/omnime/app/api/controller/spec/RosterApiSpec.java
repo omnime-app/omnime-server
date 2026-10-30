@@ -58,7 +58,7 @@ public interface RosterApiSpec {
                     시간대)보다 앞(400 ROSTER_INVALID_DEADLINE). timezone(IANA)은 신청 받기에 반드시(400 ROSTER_TIMEZONE_REQUIRED)이고
                     근무표의 고정 시간대가 된다 — 게시도 이것을 쓴다(직접 배정도 보내면 그때 정한다).
                     근무할 멤버(members)는 모임 멤버만, 포지션은 규칙에 있는 것만, weeklyMaxDays 0~7. **근무표당 20명, 멤버 × 기간 일수
-                    1,240까지**(설정값). 특정 날 인원(dayDemands)은 기간 안, 0~99(0이면 그날 그 칸은 근무 없음).
+                    1,240까지**(설정값 — 앱은 GET /v1/me/plan의 limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays로 읽는다). 특정 날 인원(dayDemands)은 기간 안, 0~99(0이면 그날 그 칸은 근무 없음).
                     location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미리 알림 범위)는 게시하면 근무 일정에 실린다.
                     """
                             + OWNER_ERRORS)
@@ -66,7 +66,7 @@ public interface RosterApiSpec {
     @ApiResponse(
             responseCode = "400",
             description = "ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_PERIOD_ORDER · ROSTER_PERIOD_TOO_LONG ·"
-                    + " ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_DUPLICATE_MEMBER ·"
+                    + " ROSTER_MEMBER_LIMIT(details[0].limit = 상한) · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_DUPLICATE_MEMBER ·"
                     + " ROSTER_INVALID_WEEKLY_MAX · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL ·"
                     + " ROSTER_REQUEST_DEADLINE_NOT_ALLOWED · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION ·"
                     + " ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE ·"
@@ -111,7 +111,7 @@ public interface RosterApiSpec {
     @ApiResponse(
             responseCode = "400",
             description =
-                    "ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_INVALID_WEEKLY_MAX ·"
+                    "ROSTER_MEMBER_LIMIT(details[0].limit = 상한) · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_INVALID_WEEKLY_MAX ·"
                             + " ROSTER_UNKNOWN_POSITION")
     @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
     RosterMemberBody putRosterMember(Jwt accessToken, UUID rosterId, UUID userId, RosterMemberRequest request);

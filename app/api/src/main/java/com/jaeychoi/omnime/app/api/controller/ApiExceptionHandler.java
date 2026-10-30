@@ -1167,7 +1167,8 @@ public class ApiExceptionHandler {
                 request,
                 "ROSTER_" + e.reason().name());
         if (e.reason() == InvalidRosterException.Reason.TOO_MANY_OFF_WISHES
-                || e.reason() == InvalidRosterException.Reason.TOO_MANY_UNAVAILABLE) {
+                || e.reason() == InvalidRosterException.Reason.TOO_MANY_UNAVAILABLE
+                || e.reason() == InvalidRosterException.Reason.MEMBER_LIMIT) {
             return ResponseEntity.status(response.getStatusCode())
                     .body(response.getBody()
                             .withDetails(List.of(new LimitDetail(e.limit().orElse(0)))));
@@ -1175,7 +1176,7 @@ public class ApiExceptionHandler {
         return response;
     }
 
-    /** @param limit 근무 규칙이 정한 상한 — 신청 화면이 숫자를 말한다 */
+    /** @param limit 넘은 상한(근무 규칙의 신청 상한, 근무표의 근무할 멤버 수 상한) — 화면이 숫자를 말한다 */
     public record LimitDetail(int limit) {}
 
     @ExceptionHandler(RosterStateException.class)

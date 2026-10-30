@@ -75,6 +75,7 @@ public class ResolveTeamInvite {
                 team.imageAssetId(),
                 state.ownerId(),
                 state.memberCount(),
+                gate.seats(state),
                 team.endsAt(),
                 schedules.openUpcomingCountsOf(Set.of(team.id())).getOrDefault(team.id(), 0),
                 team.joinPolicy(),

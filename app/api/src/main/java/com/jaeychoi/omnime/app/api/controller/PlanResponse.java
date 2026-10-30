@@ -4,6 +4,7 @@ import java.time.Instant;
 
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.UserPlan;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
 
 /**
  * 한 사람의 요금제. 내 요금제 조회와 구매 직후 응답이 같은 모양을 준다 — 앱은 산 직후 받은 이것으로 바로
@@ -17,14 +18,14 @@ import com.jaeychoi.omnime.domain.billing.UserPlan;
 public record PlanResponse(
         String plan, String source, Instant expiresAt, boolean adFree, boolean purchasable, Limits limits) {
 
-    static PlanResponse from(UserPlan plan, boolean purchasable) {
+    static PlanResponse from(UserPlan plan, boolean purchasable, RosterLimits rosterLimits) {
         return new PlanResponse(
                 plan.plan().key(),
                 plan.source().name(),
                 plan.expiresAt(),
                 plan.adFree(),
                 purchasable,
-                Limits.from(plan.limits()));
+                Limits.from(plan.limits(), rosterLimits));
     }
 
     /**
@@ -49,6 +50,11 @@ public record PlanResponse(
      *
      * <p>{@code maxTeams}는 함께할 수 있는 모임 수(내 요금제), {@code maxMembersPerTeam}은 내가 모임장인 모임 하나의 멤버 수(모임장
      * 포함)다. 다른 사람이 모임장인 모임의 자리는 그 모임장의 요금제를 따르므로 모임 상세의 {@code maxMembers}를 본다.
+     *
+     * <p>{@code maxRosterMembers}·{@code maxRosterPeriodDays}·{@code maxRosterMemberDays}는 근무표 하나의 크기 상한
+     * ({@code roster.limits})이다. 지금은 요금제마다 다르지 않지만 앱이 상한을 읽는 자리가 여기라 함께 싣는다. 앱은 만들기 폼·근무할
+     * 멤버 편집에서 이 수로 미리 막고, 서버도 400 {@code ROSTER_MEMBER_LIMIT}·{@code ROSTER_PERIOD_TOO_LONG}·
+     * {@code ROSTER_MEMBER_DAYS_LIMIT}로 막는다.
      */
     public record Limits(
             int monthlyInterpretations,
@@ -63,9 +69,12 @@ public record PlanResponse(
             int maxMemoLength,
             int maxInterpretationTextLength,
             int maxTeams,
-            int maxMembersPerTeam) {
+            int maxMembersPerTeam,
+            int maxRosterMembers,
+            int maxRosterPeriodDays,
+            int maxRosterMemberDays) {
 
-        static Limits from(PlanLimits limits) {
+        static Limits from(PlanLimits limits, RosterLimits roster) {
             return new Limits(
                     limits.monthlyInterpretations(),
                     limits.maxIntegrations(),
@@ -79,7 +88,10 @@ public record PlanResponse(
                     limits.maxMemoLength(),
                     limits.maxInterpretationTextLength(),
                     limits.maxTeams(),
-                    limits.maxMembersPerTeam());
+                    limits.maxMembersPerTeam(),
+                    roster.maxMembers(),
+                    roster.maxPeriodDays(),
+                    roster.maxMemberDays());
         }
     }
 }
