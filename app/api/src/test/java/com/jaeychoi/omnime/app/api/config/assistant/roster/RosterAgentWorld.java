@@ -316,7 +316,7 @@ final class RosterAgentWorld {
                 new GetRosterStatusTool(desk, viewRosters, check, requestStatus, viewSwaps),
                 new ListRosterCandidatesTool(desk, check),
                 new GetRosterRequestsTool(desk, requestStatus, submit),
-                new ListMyRosterSwapsTool(desk, viewSwaps),
+                new ListMyRosterSwapsTool(desk, viewSwaps, ask),
                 new ListRosterSwapApprovalsTool(desk, viewSwaps),
                 new ListSwapCandidatesTool(desk, viewPublished, requestSwap)));
         List<ActionHandler> handlers = new ArrayList<>(List.of(
@@ -329,9 +329,10 @@ final class RosterAgentWorld {
                 new ProposeRosterSwapDecisionTool(desk, viewSwaps, answerSwap),
                 new ProposeRosterSwapTool(desk, viewPublished, requestSwap),
                 new ProposeRosterSwapAnswerTool(desk, viewSwaps, answerSwap),
+                new ProposeRosterAskAnswerTool(desk, ask, clock),
                 new ProposeRosterOwnerAlertTool(desk, viewPublished, requestSwap, viewSwaps, answerSwap)));
         handlers.stream().map(AgentTool.class::cast).forEach(tools::add);
-        handlers.add(new RosterChoiceCards());
+        handlers.add(new RosterDesk.ChoiceCards());
         actions = new PendingActions(
                 store, handlers, clock, Duration.ofHours(24), new LastingActionFailures(), Duration.ofDays(7));
         holder[0] = actions;

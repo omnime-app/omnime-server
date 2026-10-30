@@ -19,6 +19,9 @@ import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.ask.AskRosterMember;
+import com.jaeychoi.omnime.domain.roster.ask.AskStatus;
+import com.jaeychoi.omnime.domain.roster.ask.RosterAsk;
 import com.jaeychoi.omnime.domain.roster.check.CellChange;
 import com.jaeychoi.omnime.domain.roster.manage.RosterEditBreaksConditionsException;
 import com.jaeychoi.omnime.domain.roster.publish.RosterNotice;
@@ -148,7 +151,7 @@ class RosterCardToolsTest {
 
         assertThat(names).contains("ASKED_THE_USER_TO_CHOOSE_ON_A_CARD", "누구예요?");
         PendingAction who = world.card(world.owner);
-        assertThat(who.kind()).isEqualTo(RosterChoiceCards.KIND);
+        assertThat(who.kind()).isEqualTo(RosterDesk.ChoiceCards.KIND);
         assertThat(world.shown(who).path("options").findValuesAsText("label")).containsExactlyInAnyOrder("민지", "민수");
 
         String days = world.call(
@@ -660,7 +663,97 @@ class RosterCardToolsTest {
         assertThat(closed.closure().flatMap(PendingAction.Closure::message)).contains("지난 날짜의 근무는 바꿀 수 없어요.");
     }
 
+    // ---- 물어보기 답(멤버) ----
+
+    @Test
+    void aMemberAnswersTheLeadersAskByVoiceOnACardThatOpensTheAskSheet() {
+        RosterAsk asked = ask(world.sora, DEC_12, RosterAgentWorld.OPEN);
+
+        world.call(world.sora, "24일 맡을게", "propose_roster_ask_answer", "{\"answer\":\"ACCEPT\"}");
+
+        PendingAction card = world.card(world.sora);
+        assertThat(card.kind()).isEqualTo(ProposeRosterAskAnswerTool.KIND);
+        assertThat(card.summary()).isEqualTo("12월 12일(토) 오픈 · 바리스타 근무를 맡을게요");
+        JsonNode shown = world.shown(card);
+        assertThat(shown.path("askId").asText()).isEqualTo(asked.id().toString());
+        assertThat(shown.path("askedByName").asText()).isEqualTo("모임장");
+        assertThat(shown.path("open").path("screen").asText()).isEqualTo("roster_ask_sheet");
+        assertThat(shown.path("open").path("askId").asText())
+                .isEqualTo(asked.id().toString());
+        assertThat(shown.path("edit").isNull()).isTrue();
+
+        assertThat(world.confirm(world.sora, card, "{}")
+                        .result()
+                        .orElseThrow()
+                        .path("status")
+                        .asText())
+                .isEqualTo("ACCEPTED");
+        assertThat(world.asks.find(asked.id()).orElseThrow().status()).isEqualTo(AskStatus.ACCEPTED);
+    }
+
+    @Test
+    void onlyTheAskedMemberAnswersAndSeveralAsksAreChosenOnACard() {
+        ask(world.sora, DEC_12, RosterAgentWorld.OPEN);
+        ask(world.sora, DEC_12, RosterAgentWorld.CLOSE);
+
+        assertThat(world.call(world.junho, "맡을게", "propose_roster_ask_answer", "{\"answer\":\"ACCEPT\"}")
+                        .content())
+                .contains("NO_OPEN_ASK", "답할 물어보기를 찾지 못했어요.");
+        assertThat(world.call(world.owner, "소라 대신 맡을게", "propose_roster_ask_answer", "{\"answer\":\"ACCEPT\"}")
+                        .content())
+                .as("모임장이 남의 물어보기에 답할 수 없다")
+                .contains("NO_OPEN_ASK");
+
+        String two = world.call(world.sora, "그날 어려워요", "propose_roster_ask_answer", "{\"answer\":\"DECLINE\"}")
+                .content();
+
+        assertThat(two).contains("어느 물어보기에 답할까요?");
+        assertThat(world.shown(world.card(world.sora)).path("options")).hasSize(2);
+
+        world.call(
+                world.sora,
+                "마감은 어려워요",
+                "propose_roster_ask_answer",
+                "{\"answer\":\"DECLINE\",\"date\":\"2026-12-12\",\"shift\":\"마감\"}");
+        PendingAction card = world.card(world.sora);
+        assertThat(card.summary()).isEqualTo("12월 12일(토) 마감 · 바리스타 근무는 어렵다고 답해요");
+        assertThat(world.confirm(world.sora, card, "{}")
+                        .result()
+                        .orElseThrow()
+                        .path("status")
+                        .asText())
+                .isEqualTo("DECLINED");
+    }
+
+    @Test
+    void anAskForAPastDayCannotBeAnsweredAndAPressedCardClosesWithTheAppsSentence() {
+        world.clock.set(Instant.parse("2026-12-12T14:00:00Z"));
+        ask(world.sora, DEC_12, RosterAgentWorld.OPEN);
+        world.call(world.sora, "맡을게", "propose_roster_ask_answer", "{\"answer\":\"ACCEPT\"}");
+        PendingAction card = world.card(world.sora);
+
+        world.clock.set(Instant.parse("2026-12-12T15:30:00Z"));
+
+        assertThat(world.call(world.sora, "맡을게", "propose_roster_ask_answer", "{\"answer\":\"ACCEPT\"}")
+                        .content())
+                .contains("ROSTER_DAY_PASSED", "지난 날짜의 근무는 바꿀 수 없어요.");
+        assertThatThrownBy(() -> world.confirm(world.sora, card, "{}")).isInstanceOf(RosterStateException.class);
+        assertThat(world.store
+                        .find(world.sora, card.id())
+                        .orElseThrow()
+                        .closure()
+                        .flatMap(PendingAction.Closure::message))
+                .contains("이미 답했거나 마감된 물어보기예요.");
+    }
+
     // ---- 도움 ----
+
+    private RosterAsk ask(UUID member, LocalDate date, String shiftId) {
+        return world.ask.ask(
+                world.owner,
+                world.published.id(),
+                new AskRosterMember.NewAsk(member, date, shiftId, RosterAgentWorld.BARISTA));
+    }
 
     /** 이미 낸 신청(빈 날) — 그래야 칠하기가 바로 된다. */
     private void sentBefore(UUID member, String note) {

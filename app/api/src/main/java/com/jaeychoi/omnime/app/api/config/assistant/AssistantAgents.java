@@ -110,7 +110,7 @@ public final class AssistantAgents {
 
     /**
      * 근무 에이전트(기획 2026-10-30) — 앞문이 근무 말을 곧바로 보내거나 안내가 {@code ask_roster}로 맡긴다. 근무표 만들기 세션(7-2절)은 아직이다.
-     * 읽기 도구는 근무표 아홉과 내 일정·모임·공휴일 넷, 카드 도구는 근무표 여덟과 카드 닫기다.
+     * 읽기 도구는 근무표 아홉과 내 일정·모임·공휴일 넷, 카드 도구는 근무표 아홉과 카드 닫기다.
      */
     public static final AgentDefinition ROSTER = new AgentDefinition(
             "roster",
@@ -137,6 +137,7 @@ public final class AssistantAgents {
                     "propose_roster_swap_decision",
                     "propose_roster_swap",
                     "propose_roster_swap_answer",
+                    "propose_roster_ask_answer",
                     "propose_roster_owner_alert",
                     "dismiss_card"),
             new AgentLimits(5, 4, 8, 4000),
