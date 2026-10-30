@@ -22,6 +22,13 @@ public interface RosterRequestEvents {
     /** 마감 하루 전 — 아직 보내지 않은 사람에게. */
     void due(Roster roster, Collection<UUID> recipients);
 
+    /**
+     * 받는 중에 모임장이 신청 마감을 다른 값으로 옮겼다 — 근무할 멤버(떠나지 않은, 바꾼 사람 빼고)에게. 이미 낸 사람도 받는다(고칠 시간이
+     * 바뀌었다). {@code roster}는 새 마감을 든 근무표이고 그 {@code updatedAt}이 이 바꾸기의 시각이다 — 바꾸기 하나는 한 사람에게 한 번 가고,
+     * 같은 값으로 되돌린 다른 바꾸기는 또 간다.
+     */
+    void deadlineChanged(Roster roster, Collection<UUID> recipients);
+
     /** 모임장의 "아직 안 한 멤버에게 다시 알리기" — 그날({@code day}) 처음 받는 사람에게. */
     void reminded(Roster roster, LocalDate day, Collection<UUID> recipients);
 

@@ -211,6 +211,22 @@ public record NotificationKey(String value) {
     }
 
     /**
+     * 받는 중에 모임장이 신청 마감을 옮겼다는 한 통 — {@code team:roster:{근무표}:requests-deadline:{새 마감 UTC 초}:{바꾼 시각 UTC
+     * 마이크로초}:{사람}}. <b>바꾸기 한 번에 한 사람 한 번</b>이다 — 같은 바꾸기를 두 번 배달하지 않게(다시 시도·두 번 커밋) 막을 뿐, 같은 값에
+     * 닿은 다른 바꾸기(A→B→C→B의 두 번째 B)는 막지 않는다. 바꾼 시각은 근무표 행을 잠근 채 적는 {@code updated_at}이라 바꾸기마다 다르고, 한
+     * 바꾸기 안에서는 늘 같다. 새 마감은 읽기 쉽게 함께 싣는다.
+     */
+    public static NotificationKey rosterRequestsDeadlineChanged(
+            UUID rosterId, Instant deadline, Instant changedAt, UUID userId) {
+        return rosterPart(
+                rosterId,
+                "requests-deadline",
+                utcSeconds(deadline),
+                DateTimeFormatter.ISO_INSTANT.format(changedAt.truncatedTo(ChronoUnit.MICROS)),
+                userId.toString());
+    }
+
+    /**
      * 모임장의 "다시 알리기" 한 통 — {@code team:roster:{근무표}:requests-remind:{yyyy-MM-dd}:{사람}}. 한 사람에게 하루(근무표 시간대의
      * 날) 한 번이다.
      */

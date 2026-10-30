@@ -177,6 +177,9 @@ class RosterRequestWorkerTest {
             public void reminded(Roster roster, LocalDate day, Collection<UUID> recipients) {}
 
             @Override
+            public void deadlineChanged(Roster roster, Collection<UUID> recipients) {}
+
+            @Override
             public void asked(Roster roster, RosterAsk ask) {}
 
             @Override

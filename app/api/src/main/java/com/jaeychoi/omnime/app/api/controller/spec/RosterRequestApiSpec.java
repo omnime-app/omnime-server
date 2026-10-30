@@ -27,7 +27,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
                 + " 상태: DRAFT --open-requests--> REQUESTING --(마감 정기 작업 | close-requests: 계산이 저절로 실린다)--> CHOOSING"
                 + " --choose--> EDITING --publish--> PUBLISHED. 계산은 Roster solve."
                 + " 남의 신청은 모임장만 본다. 신청 화면은 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버에게는 없는 근무표다"
-                + " (404 ROSTER_NOT_FOUND). 알림 data.type: 열기·마감 하루 전·다시 알리기는 roster_requests {rosterId, teamId}, 물어보기는"
+                + " (404 ROSTER_NOT_FOUND). 알림 data.type: 열기·마감 하루 전·다시 알리기·마감 바뀜은 roster_requests {rosterId, teamId}, 물어보기는"
                 + " 물어본 사람에게 roster_ask {askId, rosterId, teamId}(앱은 GET /v1/roster-asks/{askId}를 연다), 물어보기 답은 모임장에게"
                 + " roster_ask_answered {rosterId, teamId, askId, status: accepted|declined}(모임장은 물어보기 시트를 열 수 없다 — 근무표를"
                 + " 연다).")

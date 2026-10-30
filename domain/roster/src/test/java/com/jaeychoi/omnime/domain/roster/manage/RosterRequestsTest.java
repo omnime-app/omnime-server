@@ -349,12 +349,20 @@ class RosterRequestsTest {
         assertThat(world.advance.notifyDue(10)).as("같은 마감을 다시 보내도 표시는 그대로다").isZero();
 
         assertThat(world.requestNotices)
+                .filteredOn(notice -> notice.startsWith("due:"))
                 .containsExactly("due:" + minji, "due:" + seoyeon, "due:" + minji, "due:" + seoyeon);
+        assertThat(world.requestNotices)
+                .as("같은 마감을 다시 보내면 바뀜 알림도 없다")
+                .filteredOn(notice -> notice.startsWith("deadline:"))
+                .containsExactly("deadline:" + later + ":" + minji, "deadline:" + later + ":" + seoyeon);
     }
 
-    /** 하루가 안 남은 때로 옮기면 신청 받기 시작과 같이 "내일 마감돼요"를 보내지 않는다. */
+    /**
+     * 하루가 안 남은 때로 당기면 신청 받기 시작과 같이 "내일 마감돼요"를 보내지 않는다 — 마감 바뀜 알림이 새 마감을 말하며 대신 알린다(Q2
+     * ①).
+     */
     @Test
-    void movingTheDeadlineToWithinADaySkipsTheDueNotice() {
+    void movingTheDeadlineToWithinADaySendsTheChangeInsteadOfTheDueNotice() {
         Roster roster = open();
         world.requestNotices.clear();
         Instant soon = RosterWorld.NOW.plus(Duration.ofHours(5));
@@ -362,7 +370,162 @@ class RosterRequestsTest {
         world.update.update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, soon));
 
         assertThat(world.advance.notifyDue(10)).isZero();
+        world.clock.set(soon.minus(Duration.ofHours(1)));
+        assertThat(world.advance.notifyDue(10)).as("마감 직전에도 따로 가지 않는다").isZero();
+        assertThat(world.requestNotices)
+                .containsExactly("deadline:" + soon + ":" + minji, "deadline:" + soon + ":" + seoyeon);
+    }
+
+    // ---- 마감 바꾸기(Q1 ①·Q2 ①) ----
+
+    /**
+     * 받는 중에 마감을 옮기면 근무할 멤버 모두에게 한 번 — 이미 낸 사람도, 바꾼 사람(근무하는 모임장)과 떠난 사람·근무하지 않는 멤버는 빼고.
+     * 같은 값을 다시 보내면 아무것도 가지 않는다.
+     */
+    @Test
+    void aMovedDeadlineTellsEveryWorkingMemberButWhoMovedIt() {
+        UUID jiho = world.people.get(2);
+        Roster roster = world.create.create(
+                world.owner,
+                world.teamId,
+                world.requestsRoster(
+                        world.light.id(),
+                        14,
+                        DEADLINE,
+                        List.of(
+                                world.barista(world.owner),
+                                world.barista(minji),
+                                world.barista(seoyeon),
+                                world.barista(jiho))));
+        world.window.open(world.owner, roster.id());
+        world.submit.submit(minji, roster.id(), new RequestInput(List.of(), null, null));
+        world.teams.leave(world.teamId, jiho);
+        world.members.departTeam(world.teamId, jiho);
+        world.requestNotices.clear();
+        Instant later = DEADLINE.plus(Duration.ofDays(2));
+
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, later));
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, later));
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes("12월 근무표(수정)", null, null, null));
+
+        assertThat(world.requestNotices)
+                .containsExactly("deadline:" + later + ":" + minji, "deadline:" + later + ":" + seoyeon);
+        assertThat(world.rosters.find(roster.id()).orElseThrow().requestDeadline())
+                .isEqualTo(later);
+    }
+
+    /** 만드는 중에는 멤버가 아직 모른다 — 마감을 옮겨도 보내지 않는다. 열 때의 알림이 새 마감을 말한다. */
+    @Test
+    void aDraftDeadlineMovesSilently() {
+        Roster roster = create();
+        Instant later = DEADLINE.plus(Duration.ofDays(1));
+
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, later));
+
         assertThat(world.requestNotices).isEmpty();
+        world.window.open(world.owner, roster.id());
+        assertThat(world.requestNotices).containsExactly("opened:" + minji, "opened:" + seoyeon);
+    }
+
+    /**
+     * 모임장만 바꾼다 — 근무하는 멤버도, 모임장을 넘긴 옛 모임장도, 모임 밖 사람도 모임 쪽 거절을 받는다(앱에서 403·404는 E2E가 본다).
+     * 지운 근무표는 없는 근무표다. 거절되면 마감도 알림도 그대로다.
+     */
+    @Test
+    void onlyTheCurrentOwnerMovesTheDeadline() {
+        Roster roster = open();
+        world.requestNotices.clear();
+        Instant later = DEADLINE.plus(Duration.ofDays(1));
+        UpdateRoster.Changes move = new UpdateRoster.Changes(null, null, null, null, later);
+
+        assertThatThrownBy(() -> world.update.update(minji, roster.id(), move))
+                .isInstanceOf(FixedRosterTeams.NotOwner.class);
+        assertThatThrownBy(() -> world.update.update(UUID.randomUUID(), roster.id(), move))
+                .isInstanceOf(FixedRosterTeams.NotOwner.class);
+        Set<UUID> everyone = new java.util.HashSet<>(world.people);
+        everyone.add(world.owner);
+        world.teams.team(world.teamId, minji, everyone);
+        assertThatThrownBy(() -> world.update.update(world.owner, roster.id(), move))
+                .as("모임장을 넘긴 뒤의 옛 모임장")
+                .isInstanceOf(FixedRosterTeams.NotOwner.class);
+        assertThat(world.rosters.find(roster.id()).orElseThrow().requestDeadline())
+                .isEqualTo(DEADLINE);
+        assertThat(world.requestNotices).isEmpty();
+
+        world.update.update(minji, roster.id(), move);
+        assertThat(world.requestNotices)
+                .as("새 모임장이 바꾸면 바꾼 사람 빼고 근무할 멤버에게")
+                .containsExactly("deadline:" + later + ":" + seoyeon);
+
+        world.delete.delete(minji, roster.id());
+        assertThatThrownBy(() -> world.update.update(
+                        minji, roster.id(), new UpdateRoster.Changes(null, null, null, null, later.plusSeconds(60))))
+                .isInstanceOf(RosterNotFoundException.class);
+    }
+
+    /** 거절된 바꾸기(마감 지남·닫힘·범위 밖)는 알림을 보내지 않는다. */
+    @Test
+    void aRefusedMoveSendsNothing() {
+        Roster roster = open();
+        world.requestNotices.clear();
+
+        for (Instant wrong :
+                List.of(RosterWorld.NOW.minusSeconds(1), RosterWorld.NOW, Instant.parse("2026-11-30T15:00:00Z"))) {
+            assertThatThrownBy(() -> world.update.update(
+                            world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, wrong)))
+                    .as("마감 %s", wrong)
+                    .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                            .isEqualTo(Reason.INVALID_DEADLINE));
+        }
+        assertThat(world.update
+                        .update(
+                                world.owner,
+                                roster.id(),
+                                new UpdateRoster.Changes(null, null, null, null, Instant.parse("2026-11-30T14:59:59Z")))
+                        .requestDeadline())
+                .as("첫날 0시(서울) 바로 전까지")
+                .isEqualTo(Instant.parse("2026-11-30T14:59:59Z"));
+        world.requestNotices.clear();
+        world.clock.set(Instant.parse("2026-11-30T14:59:59Z"));
+        assertThatThrownBy(() -> world.update.update(
+                        world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, DEADLINE)))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.REQUESTS_CLOSED));
+
+        assertThat(world.requestNotices).isEmpty();
+    }
+
+    /**
+     * 상태·마감은 근무표를 잠근 뒤 다시 읽어 본다 — 문(모임장 확인)을 지난 뒤 잠그기 전에 정기 작업이 마감에 닫았으면 바꾸지 않는다. 거꾸로
+     * 마감 전에 늦췄으면 옛 마감이 지나도 정기 작업은 닫지 않는다(그쪽도 잠근 뒤 다시 읽는다).
+     */
+    @Test
+    void theDeadlineIsCheckedAgainUnderTheRowLock() {
+        Roster roster = open();
+        world.requestNotices.clear();
+        Instant later = DEADLINE.plus(Duration.ofDays(1));
+        world.clock.set(DEADLINE);
+        world.rosters.beforeLock = id -> {
+            world.rosters.beforeLock = ignored -> {};
+            assertThat(world.window.closeIfDue(id)).isTrue();
+        };
+
+        assertThatThrownBy(() -> world.update.update(
+                        world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, later)))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.NOT_CHANGEABLE));
+        Roster closed = world.rosters.find(roster.id()).orElseThrow();
+        assertThat(closed.status()).isEqualTo(RosterStatus.CHOOSING);
+        assertThat(closed.requestDeadline()).isEqualTo(DEADLINE);
+        assertThat(world.requestNotices).isEmpty();
+
+        world.clock.set(RosterWorld.NOW);
+        Roster other = open();
+        world.clock.set(DEADLINE.minusSeconds(1));
+        world.update.update(world.owner, other.id(), new UpdateRoster.Changes(null, null, null, null, later));
+        world.clock.set(DEADLINE.plusSeconds(1));
+        assertThat(world.window.closeIfDue(other.id())).as("늘린 마감 전이다").isFalse();
+        assertThat(world.rosters.find(other.id()).orElseThrow().status()).isEqualTo(RosterStatus.REQUESTING);
     }
 
     @Test

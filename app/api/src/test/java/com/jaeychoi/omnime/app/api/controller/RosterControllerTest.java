@@ -185,21 +185,6 @@ class RosterControllerTest {
     private final InMemoryUserBlocks blocks = new InMemoryUserBlocks();
     private final EditRosterMembers members =
             new EditRosterMembers(rosters, gate, limits, calendar, announced::add, clock);
-    private final RosterController rosterController = new RosterController(
-            new CreateRoster(rosters, templates, teams, limits, owner -> 500, clock),
-            new ViewRosters(rosters, teams, gate),
-            members,
-            new SetRosterDayDemand(rosters, gate, limits, clock),
-            new StartRosterEditing(rosters, gate, check, clock),
-            new AssignRosterShifts(rosters, gate, check, limits, clock),
-            check,
-            new DeleteRoster(rosters, gate, calendar, clock),
-            new PublishRoster(rosters, gate, check, calendar, announced::add, clock),
-            new ViewPublishedRoster(gate, check, clock),
-            new ListRosterCards(rosters, teams, check, requests, solveRuns, clock),
-            lookups,
-            TestLenses.over(blocks),
-            new UpdateRoster(rosters, gate, owner -> 500, clock));
     private final List<String> requestNotices = new ArrayList<>();
     private final RosterRequestEvents requestEvents = new RosterRequestEvents() {
         @Override
@@ -219,6 +204,12 @@ class RosterControllerTest {
         }
 
         @Override
+        public void deadlineChanged(
+                com.jaeychoi.omnime.domain.roster.Roster roster, java.util.Collection<UUID> recipients) {
+            recipients.forEach(user -> requestNotices.add("deadline:" + user));
+        }
+
+        @Override
         public void asked(
                 com.jaeychoi.omnime.domain.roster.Roster roster, com.jaeychoi.omnime.domain.roster.ask.RosterAsk ask) {
             requestNotices.add("asked:" + ask.userId());
@@ -230,6 +221,21 @@ class RosterControllerTest {
             requestNotices.add(ask.status() + ":" + ask.userId());
         }
     };
+    private final RosterController rosterController = new RosterController(
+            new CreateRoster(rosters, templates, teams, limits, owner -> 500, clock),
+            new ViewRosters(rosters, teams, gate),
+            members,
+            new SetRosterDayDemand(rosters, gate, limits, clock),
+            new StartRosterEditing(rosters, gate, check, clock),
+            new AssignRosterShifts(rosters, gate, check, limits, clock),
+            check,
+            new DeleteRoster(rosters, gate, calendar, clock),
+            new PublishRoster(rosters, gate, check, calendar, announced::add, clock),
+            new ViewPublishedRoster(gate, check, clock),
+            new ListRosterCards(rosters, teams, check, requests, solveRuns, clock),
+            lookups,
+            TestLenses.over(blocks),
+            new UpdateRoster(rosters, gate, owner -> 500, requestEvents, clock));
     private final RosterRequestController requestController = new RosterRequestController(
             new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, queueSolve, clock),
             new SubmitRosterRequest(rosters, teams, requests, clock),

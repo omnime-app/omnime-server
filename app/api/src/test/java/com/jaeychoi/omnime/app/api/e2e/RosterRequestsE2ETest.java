@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -24,6 +27,8 @@ import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
  * 게시 뒤 내 근무 요약의 못 들어준 신청.
  */
 class RosterRequestsE2ETest extends BlockBoundaryE2ESupport {
+
+    private static final DateTimeFormatter DEADLINE_TEXT = DateTimeFormatter.ofPattern("M월 d일(E) HH:mm", Locale.KOREAN);
 
     private final LocalDate start = LocalDate.now(SEOUL).plusDays(7);
 
@@ -183,7 +188,125 @@ class RosterRequestsE2ETest extends BlockBoundaryE2ESupport {
         assertThat(status(outsider, base + "/me")).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
+    /**
+     * 신청 마감 바꾸기(Q1 ①·Q2 ①) — 실제 모임·차단·모임장 넘기기·알림 원장을 지나서. 받는 중에 옮기면 근무할 멤버(바꾼 사람 빼고)에게 한 통,
+     * 바꾸기 하나는 한 번이고 앞서 알린 마감으로 되돌려도 간다. 차단은 근무표 알림을 막지 않는다. 바꾸는 것은 지금 모임장만이고, 마감이 지났거나 닫혔거나 직접
+     * 배정이거나 범위 밖이거나 지운 근무표면 막는다. 멤버의 신청 보내기로는 마감이 바뀌지 않는다.
+     */
+    @Test
+    void onlyTheCurrentOwnerMovesTheDeadlineAndWorkingMembersHearOfIt() throws Exception {
+        UUID owner = person("모임장");
+        UUID minji = person("민지");
+        UUID seoyeon = person("서연");
+        UUID outsider = person("근무 안 함");
+        UUID stranger = person("모임 밖");
+        JsonNode team = team(owner, "카페팀");
+        for (UUID member : List.of(minji, seoyeon, outsider)) {
+            joined(member, team);
+        }
+        String rosterId = requestsRoster(owner, idOf(team), List.of(minji, seoyeon));
+        String base = "/v1/rosters/" + rosterId;
+        Instant first = Instant.now().plus(Duration.ofDays(4)).truncatedTo(ChronoUnit.HOURS);
+        Instant second = first.plus(Duration.ofDays(1));
+        Instant third = second.plus(Duration.ofHours(2));
+
+        ResponseEntity<String> drafted = moveDeadline(owner, rosterId, first.minus(Duration.ofHours(1)));
+        assertThat(drafted.getStatusCode()).as(drafted.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(post(base + "/open-requests", as(owner), "{}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        awaitUntil(Duration.ofSeconds(5), () -> !requestPushesTo(seoyeon).isEmpty());
+        assertThat(requestPushesTo(minji))
+                .as("만드는 중에 옮긴 마감은 알리지 않는다 — 여는 알림이 새 마감을 말한다")
+                .singleElement()
+                .asString()
+                .contains(DEADLINE_TEXT.format(first.minus(Duration.ofHours(1)).atZone(SEOUL)) + "까지");
+        pushes.clear();
+        block(seoyeon, owner);
+
+        assertThat(code(moveDeadline(minji, rosterId, first))).as("근무하는 멤버").isEqualTo("TEAM_OWNER_ONLY");
+        assertThat(code(moveDeadline(outsider, rosterId, first)))
+                .as("근무 안 하는 멤버")
+                .isEqualTo("TEAM_OWNER_ONLY");
+        assertThat(moveDeadline(stranger, rosterId, first).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(code(moveDeadline(stranger, rosterId, first))).as("모임 밖").isEqualTo("TEAM_NOT_FOUND");
+        assertThat(code(moveDeadline(owner, rosterId, Instant.now().minusSeconds(60))))
+                .isEqualTo("ROSTER_INVALID_DEADLINE");
+        assertThat(code(moveDeadline(owner, rosterId, start.atStartOfDay(SEOUL).toInstant())))
+                .as("첫날 0시는 범위 밖")
+                .isEqualTo("ROSTER_INVALID_DEADLINE");
+        ResponseEntity<String> sent = send(
+                minji, HttpMethod.PUT, base + "/requests/me", "{\"days\": [], \"requestDeadline\": \"" + third + "\"}");
+        assertThat(sent.getStatusCode()).as(sent.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(Instant.parse(read(owner, base).get("requestDeadline").asText()))
+                .as("멤버의 신청 보내기는 마감을 바꾸지 않는다")
+                .isEqualTo(first.minus(Duration.ofHours(1)));
+        assertThat(pushes.deliveriesTo(minji)).isEmpty();
+
+        ResponseEntity<String> moved = moveDeadline(owner, rosterId, first);
+        assertThat(moved.getStatusCode()).as(moved.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(Instant.parse(
+                        json.readTree(moved.getBody()).get("requestDeadline").asText()))
+                .isEqualTo(first);
+        awaitUntil(Duration.ofSeconds(5), () -> !requestPushesTo(seoyeon).isEmpty());
+        assertThat(requestPushesTo(minji)).as("이미 낸 사람도 받는다").containsExactly(movedBody(first));
+        assertThat(requestPushesTo(seoyeon)).as("차단 관계여도 근무표 알림은 간다").containsExactly(movedBody(first));
+        assertThat(pushesOfType(minji, "roster_requests")).hasSize(1);
+        assertThat(pushes.deliveriesTo(minji).getFirst().notification().data())
+                .containsOnlyKeys("type", "rosterId", "teamId")
+                .containsEntry("rosterId", rosterId)
+                .containsEntry("teamId", idOf(team));
+        assertThat(pushes.deliveriesTo(owner)).isEmpty();
+        assertThat(pushes.deliveriesTo(outsider)).isEmpty();
+
+        assertThat(moveDeadline(owner, rosterId, first).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(moveDeadline(owner, rosterId, second).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(moveDeadline(owner, rosterId, first).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(moveDeadline(owner, rosterId, third).getStatusCode()).isEqualTo(HttpStatus.OK);
+        awaitUntil(Duration.ofSeconds(5), () -> requestPushesTo(seoyeon).size() == 4);
+        assertThat(requestPushesTo(minji))
+                .as("같은 값은 보내지 않고, 앞서 알린 마감으로 되돌린 것은 다른 바꾸기라 다시 간다")
+                .containsExactly(movedBody(first), movedBody(second), movedBody(first), movedBody(third));
+
+        String direct = roster(owner, idOf(team), List.of(minji), "\"mode\": \"DIRECT\"");
+        assertThat(code(moveDeadline(owner, direct, first))).isEqualTo("ROSTER_REQUEST_DEADLINE_NOT_ALLOWED");
+
+        pushes.clear();
+        assertThat(send(owner, HttpMethod.PUT, "/v1/teams/" + idOf(team) + "/owner", "{\"userId\": \"" + minji + "\"}")
+                        .getStatusCode()
+                        .is2xxSuccessful())
+                .isTrue();
+        assertThat(code(moveDeadline(owner, rosterId, second)))
+                .as("넘긴 뒤의 옛 모임장")
+                .isEqualTo("TEAM_OWNER_ONLY");
+        assertThat(moveDeadline(minji, rosterId, second.plus(Duration.ofHours(1)))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        awaitUntil(Duration.ofSeconds(5), () -> !requestPushesTo(seoyeon).isEmpty());
+        assertThat(requestPushesTo(minji)).as("바꾼 사람은 받지 않는다").isEmpty();
+        assertThat(pushes.deliveriesTo(owner)).as("옛 모임장은 근무할 멤버가 아니다").isEmpty();
+
+        jdbc.update(
+                "UPDATE rosters SET request_deadline = ? WHERE id = ?::uuid",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(1)),
+                rosterId);
+        assertThat(code(moveDeadline(minji, rosterId, third))).as("마감이 지났다").isEqualTo("ROSTER_REQUESTS_CLOSED");
+        advance.closeDue(100);
+        assertThat(code(moveDeadline(minji, rosterId, third))).as("닫힌 뒤").isEqualTo("ROSTER_NOT_CHANGEABLE");
+
+        assertThat(delete(base, as(minji)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(code(moveDeadline(minji, rosterId, third))).isEqualTo("ROSTER_NOT_FOUND");
+    }
+
     private String requestsRoster(UUID owner, String team, List<UUID> members) throws Exception {
+        return roster(
+                owner,
+                team,
+                members,
+                "\"mode\": \"REQUESTS\", \"requestDeadline\": \"%s\", \"timezone\": \"Asia/Seoul\""
+                        .formatted(Instant.now().plus(Duration.ofDays(3))));
+    }
+
+    private String roster(UUID owner, String team, List<UUID> members, String mode) throws Exception {
         ResponseEntity<String> template = post(
                 "/v1/teams/" + team + "/roster-templates",
                 as(owner),
@@ -205,17 +328,24 @@ class RosterRequestsE2ETest extends BlockBoundaryE2ESupport {
                 "/v1/teams/" + team + "/rosters",
                 as(owner),
                 """
-                {"title": "12월 근무표", "startDate": "%s", "endDate": "%s", "mode": "REQUESTS", "templateId": "%s",
-                 "members": [%s], "requestDeadline": "%s", "timezone": "Asia/Seoul"}
+                {"title": "12월 근무표", "startDate": "%s", "endDate": "%s", "templateId": "%s", "members": [%s], %s}
                 """
                         .formatted(
                                 start,
                                 start.plusDays(13),
                                 json.readTree(template.getBody()).get("id").asText(),
                                 rows,
-                                Instant.now().plus(Duration.ofDays(3))));
+                                mode));
         assertThat(created.getStatusCode()).as(created.getBody()).isEqualTo(HttpStatus.CREATED);
         return json.readTree(created.getBody()).get("id").asText();
+    }
+
+    private ResponseEntity<String> moveDeadline(UUID userId, String rosterId, Instant deadline) {
+        return send(userId, HttpMethod.PATCH, "/v1/rosters/" + rosterId, "{\"requestDeadline\": \"" + deadline + "\"}");
+    }
+
+    private static String movedBody(Instant deadline) {
+        return "카페팀 12월 근무표 신청 마감이 " + DEADLINE_TEXT.format(deadline.atZone(SEOUL)) + "로 바뀌었어요.";
     }
 
     private void paint(UUID owner, String rosterId, UUID member, LocalDate date) {

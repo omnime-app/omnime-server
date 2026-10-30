@@ -10,12 +10,14 @@ import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
 import com.jaeychoi.omnime.domain.roster.LockedRoster;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterDetails;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterNotesLimit;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequestEvents;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
 
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,11 @@ import lombok.RequiredArgsConstructor;
  *
  * <p><b>신청 마감</b>은 신청 받기 근무표가 만드는 중이거나 신청 받는 중(마감 전)일 때만 바꾼다. 만들 때와 같은 검사 — 지금보다 뒤, 첫날
  * 0시보다 앞. 받는 중에는 앞당기든 늦추든 지금보다 뒤면 된다. 마감을 옮기면 "내일 마감돼요"는 새 마감 기준으로 다시 한 번 간다.
+ *
+ * <p>받는 중에 마감을 다른 값으로 옮기면 근무할 멤버(떠나지 않은, 바꾼 사람 빼고)에게 "마감이 바뀌었어요"가 간다 — 신청 시작 알림이 옛
+ * 마감을 말했다. 만드는 중에는 아직 멤버에게 간 것이 없어 보내지 않고, 같은 값이면 아무것도 하지 않는다. 상태·마감 검사는 근무표 행을 잠근
+ * 뒤 다시 읽은 값과 잠근 뒤의 시각으로 한다 — 마감에 닫는 정기 작업과 엇갈리지 않는다. 앱이 보낸 값 가운데 믿는 것은 검사를 지난 새 마감
+ * 하나다.
  */
 @RequiredArgsConstructor
 public class UpdateRoster {
@@ -35,6 +42,7 @@ public class UpdateRoster {
     private final Rosters rosters;
     private final RosterGate gate;
     private final RosterNotesLimit notesLimit;
+    private final RosterRequestEvents events;
     private final Clock clock;
 
     /** @param requestDeadline 바꿀 신청 마감. 비면 그대로 */
@@ -73,6 +81,12 @@ public class UpdateRoster {
                             locked.updateRequestDeadline(changes.requestDeadline(), now);
                             roster = roster.withRequestDeadline(changes.requestDeadline(), now);
                             rearmDueNotice(locked, roster, now);
+                            if (roster.status() == RosterStatus.REQUESTING) {
+                                List<UUID> recipients = workingMembersBut(locked, userId);
+                                if (!recipients.isEmpty()) {
+                                    events.deadlineChanged(roster, recipients);
+                                }
+                            }
                         }
                     }
                     Roster updated = roster.withTitleAndDetails(title, details, now);
@@ -91,6 +105,15 @@ public class UpdateRoster {
                 && !now.isBefore(roster.requestDeadline().minus(RosterRequestWindow.DUE_NOTICE))) {
             locked.markRequestsDueNotified(now);
         }
+    }
+
+    /** 지금 근무할 멤버(떠나지 않은), 바꾼 사람 빼고. */
+    private static List<UUID> workingMembersBut(LockedRoster locked, UUID changedBy) {
+        return locked.snapshot().members().stream()
+                .filter(member -> !member.left())
+                .map(RosterMember::userId)
+                .filter(member -> !member.equals(changedBy))
+                .toList();
     }
 
     private static void requireDeadlineChangeable(Roster roster, Instant deadline, Instant now) {
