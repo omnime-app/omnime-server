@@ -224,7 +224,7 @@ class RosterSolveTest {
         assertThat(done.conflict().summary()).isEqualTo("아래 조건을 모두 지키면 12월 오픈을 모두 채울 수 없어요.");
         assertThat(done.conflict().conditions())
                 .extracting(condition -> condition.label())
-                .containsExactly("오픈 가능한 멤버 2명", "최대 연속 근무 5일");
+                .containsExactly("오픈 가능한 멤버 2명", "최대 연속 근무일수 5일");
         assertThat(done.conflict().conditions().get(0).relaxable()).isFalse();
         assertThat(done.conflict().conditions().get(1).relaxable()).isTrue();
         assertThat(done.conflict().conditions().get(1).suggestedValue())

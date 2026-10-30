@@ -66,7 +66,7 @@ final class ConflictLabels {
                 switch (condition.type()) {
                     case WEEKLY_MAX_DAYS -> "주간 최대 근무 " + value + "일";
                     case WEEKLY_MIN_DAYS -> "주간 최소 근무 " + value + "일";
-                    case MAX_CONSECUTIVE_DAYS -> "최대 연속 근무 " + value + "일";
+                    case MAX_CONSECUTIVE_DAYS -> "최대 연속 근무일수 " + value + "일";
                     case MIN_REST_HOURS -> "근무 간 최소 휴식 " + value + "시간";
                     case WEEKLY_MAX_HOURS -> "주간 최대 근무 " + value + "시간";
                     case MAX_CONSECUTIVE_NIGHTS -> "최대 연속 야간 근무일수 " + value + "일";
@@ -78,7 +78,7 @@ final class ConflictLabels {
                     case EVEN_WEEKENDS -> "주말 근무 횟수 균등 배분";
                     case EVEN_COUNTS -> "근무 횟수 균등 배분";
                     case CARRY_OVER_COUNTS -> "이전 근무표 반영";
-                    case MAX_OFF_WISHES -> "멤버별 휴무 희망 최대 " + value + "개";
+                    case MAX_OFF_WISHES -> "멤버별 ‘휴무 희망’ 최대 횟수 " + value + "일";
                     case MAX_UNAVAILABLE -> "‘안 돼요’ 최대 횟수";
                 };
         return new ConflictCondition(condition.type().name(), value, label, true, suggestedValue(condition));
