@@ -33,7 +33,7 @@ domain:*  ──X──>  infrastructure:*     금지
 `ReplyGuard` 한 문을 지난다 — 다른 회원 정보·서버 안쪽·서버 정보는 무슨 말을 들어도 나가지 않는다. 신고자에게 가는 말은
 `ReplyTemplates`로만 만든다. 운영 채널 이름은 어댑터에만 있다.
 
-## 근무표 (`domain:roster`, 뼈대·직접 배정·게시까지)
+## 근무표 (`domain:roster`, 뼈대·직접 배정·게시·신청 받기까지)
 
 근무 규칙은 jsonb 한 덩어리(`RuleBook`)이고 들어올 때마다 코드가 형을 검사한다 — 모르는 조건 종류는 막는다. 근무표는 고를 때
 규칙을 복사해 든다. 경고·칸 후보·사전 점검은 풀이기가 아니라 `RosterRules`가 한다(조건 하나 = `MemberShifts` 검사 하나). 같은 모임의
@@ -41,6 +41,9 @@ domain:*  ──X──>  infrastructure:*     금지
 다듬기 칸은 `published_revision + 1`에 쓰고 칠할 때마다 지우고 다시 넣는다 — 지움 표시 원칙의 예외는 이 작업물뿐이다.
 게시(`PublishRoster`)는 칸 하나를 **그 멤버가 주인인 그 사람만의 모임 일정**(`schedules.roster_id`)으로 만들고, 다시 게시하면
 revision 차이만 반영한다(`RosterCalendar`). 사전 점검·게시 확인 수는 앱을 믿지 않고 서버가 다시 센다.
+신청(`request/`)은 근무표 잠금 안에서 상태·마감·상한을 다시 보고 통째로 바꾼다(앞의 날은 지움 표시). "안 돼요"는 `RosterRules`에서 반드시
+(경고·넣을 수 없음), 휴무 희망·원해요는 되도록(합계의 신청 반영)이다. 마감·마감 하루 전은 `RosterRequestWorker`(잠금 + SKIP LOCKED)가
+상태로 한 번만 넘기고, 물어보기(`ask/`)는 대기에서 한 번만 답한다.
 
 ## AI 가용성 전략
 
