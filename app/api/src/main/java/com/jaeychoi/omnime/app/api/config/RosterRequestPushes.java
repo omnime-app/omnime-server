@@ -97,7 +97,8 @@ final class RosterRequestPushes implements RosterRequestEvents {
         List<UUID> to = List.copyOf(recipients);
         afterCommit.run(() -> to.forEach(user -> deliver(
                 user,
-                NotificationKey.rosterRequestsDeadlineChanged(roster.id(), roster.requestDeadline(), user),
+                NotificationKey.rosterRequestsDeadlineChanged(
+                        roster.id(), roster.requestDeadline(), roster.updatedAt(), user),
                 notice,
                 roster.id())));
     }

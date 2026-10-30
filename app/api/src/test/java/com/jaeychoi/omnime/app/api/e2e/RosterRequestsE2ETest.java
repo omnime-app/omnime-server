@@ -190,7 +190,7 @@ class RosterRequestsE2ETest extends BlockBoundaryE2ESupport {
 
     /**
      * 신청 마감 바꾸기(Q1 ①·Q2 ①) — 실제 모임·차단·모임장 넘기기·알림 원장을 지나서. 받는 중에 옮기면 근무할 멤버(바꾼 사람 빼고)에게 한 통,
-     * 같은 새 마감으로는 두 번 가지 않는다. 차단은 근무표 알림을 막지 않는다. 바꾸는 것은 지금 모임장만이고, 마감이 지났거나 닫혔거나 직접
+     * 바꾸기 하나는 한 번이고 앞서 알린 마감으로 되돌려도 간다. 차단은 근무표 알림을 막지 않는다. 바꾸는 것은 지금 모임장만이고, 마감이 지났거나 닫혔거나 직접
      * 배정이거나 범위 밖이거나 지운 근무표면 막는다. 멤버의 신청 보내기로는 마감이 바뀌지 않는다.
      */
     @Test
@@ -262,10 +262,10 @@ class RosterRequestsE2ETest extends BlockBoundaryE2ESupport {
         assertThat(moveDeadline(owner, rosterId, second).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(moveDeadline(owner, rosterId, first).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(moveDeadline(owner, rosterId, third).getStatusCode()).isEqualTo(HttpStatus.OK);
-        awaitUntil(Duration.ofSeconds(5), () -> requestPushesTo(seoyeon).size() == 3);
+        awaitUntil(Duration.ofSeconds(5), () -> requestPushesTo(seoyeon).size() == 4);
         assertThat(requestPushesTo(minji))
-                .as("같은 값은 보내지 않고, 이미 알린 새 마감으로 되돌리면 열쇠가 막는다")
-                .containsExactly(movedBody(first), movedBody(second), movedBody(third));
+                .as("같은 값은 보내지 않고, 앞서 알린 마감으로 되돌린 것은 다른 바꾸기라 다시 간다")
+                .containsExactly(movedBody(first), movedBody(second), movedBody(first), movedBody(third));
 
         String direct = roster(owner, idOf(team), List.of(minji), "\"mode\": \"DIRECT\"");
         assertThat(code(moveDeadline(owner, direct, first))).isEqualTo("ROSTER_REQUEST_DEADLINE_NOT_ALLOWED");
