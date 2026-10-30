@@ -73,7 +73,11 @@ public final class ProposeMemoTool implements AgentTool, ActionHandler {
             return ToolOutput.note("not_proposed", full.limit().name());
         }
         ObjectNode payload = json.createObjectNode().put("text", text);
-        payload.putObject("shown").put("text", text);
+        ObjectNode pad = ActionCards.screen("memo_pad");
+        ActionCards.entry(
+                payload.putObject("shown").put("text", text),
+                pad,
+                ActionCards.edit(pad, ActionCards.prefill().put("text", text)));
         return ActionCards.offer(actions.get(), context, KIND, payload, "‘" + ActionCards.clipped(text) + "’ 메모를 넣어요");
     }
 

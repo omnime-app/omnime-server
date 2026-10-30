@@ -87,10 +87,14 @@ public final class ProposeTeamApplyTool implements AgentTool, ActionHandler {
         ObjectNode payload = json.createObjectNode()
                 .put("schedule", viewed.schedule().id().toString())
                 .put("cancel", cancel);
-        payload.putObject("shown")
-                .put("scheduleId", viewed.schedule().id().toString())
-                .put("title", title)
-                .put("cancel", cancel);
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("scheduleId", viewed.schedule().id().toString())
+                        .put("title", title)
+                        .put("cancel", cancel),
+                ActionCards.screen("schedule_detail")
+                        .put("scheduleId", viewed.schedule().id().toString()),
+                null);
         String summary = "‘" + ActionCards.clipped(title) + "’ " + (cancel ? "참여 신청을 거둬요" : "참여를 신청해요");
         return ActionCards.offer(actions.get(), context, KIND, payload, summary);
     }

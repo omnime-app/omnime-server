@@ -97,11 +97,18 @@ public final class ProposePollAnswerTool implements AgentTool, ActionHandler {
                 none ? json.createObjectNode().put("none", true) : ProposeTimePollTool.answerJson(json, cells);
         ObjectNode payload = json.createObjectNode().put("poll", poll.id().toString());
         payload.set("myAnswer", answer);
-        payload.putObject("shown")
+        ObjectNode shown = payload.putObject("shown")
                 .put("pollId", poll.id().toString())
+                .put("teamId", poll.teamId().toString())
                 .put("title", poll.title())
-                .put("unit", poll.unit().name())
-                .set("myAnswer", answer.deepCopy());
+                .put("unit", poll.unit().name());
+        shown.set("myAnswer", answer.deepCopy());
+        ObjectNode answering = ActionCards.screen("time_poll_answer")
+                .put("teamId", poll.teamId().toString())
+                .put("pollId", poll.id().toString());
+        ObjectNode prefill = ActionCards.prefill();
+        prefill.set("answer", answer.deepCopy());
+        ActionCards.entry(shown, answering, ActionCards.edit(answering, prefill));
         String head = "‘" + ActionCards.clipped(poll.title()) + "’ 조율에 ";
         String summary = head + (none ? "되는 때가 없다고 답해요" : "내 되는 때를 보내요");
         String doneSummary = head + (none ? "되는 때가 없다고 답했어요" : "내 되는 때를 보냈어요");

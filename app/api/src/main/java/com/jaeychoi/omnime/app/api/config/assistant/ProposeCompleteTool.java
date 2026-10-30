@@ -105,11 +105,16 @@ public final class ProposeCompleteTool implements AgentTool, ActionHandler {
                 .put("schedule", viewed.schedule().id().toString())
                 .put("date", day.toString())
                 .put("undo", undo);
-        payload.putObject("shown")
-                .put("scheduleId", viewed.schedule().id().toString())
-                .put("title", title)
-                .put("date", day.toString())
-                .put("undo", undo);
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("scheduleId", viewed.schedule().id().toString())
+                        .put("title", title)
+                        .put("date", day.toString())
+                        .put("undo", undo),
+                ActionCards.screen("schedule_detail")
+                        .put("scheduleId", viewed.schedule().id().toString())
+                        .put("date", day.toString()),
+                null);
         String head = "‘" + ActionCards.clipped(title) + "’ " + day.getMonthValue() + "/" + day.getDayOfMonth();
         String summary = head + (undo ? " 완료를 풀어요" : " 완료로 체크해요");
         if (checksForOthers(viewed)) {

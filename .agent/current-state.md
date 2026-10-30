@@ -60,6 +60,9 @@
   근무표까지 찾는다(`RosterDesk.Need#reachesFinished`, 바꾸는 일은 지금 근무표만).
   근무는 일정 쪽 쓰기(지우기·바꾸기·하위 작업·코스·분석 제안)로 카드가 되지 않는다(`RosterShiftWrites`, 2026-10-31) — 멤버는 근무 바꾸기, 모임장은 칸 바꾸기
   카드를 가리킨다. 앱의 일정 수정·지우기도 403 `SCHEDULE_READ_ONLY`. 모델에게는 근무의 이름·시각만 가고 장소·메모는 가지 않는다(`ScheduleFields`).
+  예외는 **자기 근무의 알림만** 바꾸는 `propose_update`다(2026-10-31 사용자, `ScheduleAccess#shift`) — 다른 칸이 섞이면 `ROSTER_SHIFT`, 반영 규칙은 평소대로(카드).
+- **모든 확인 카드의 `shown.open`·`shown.edit`**(2026-10-31, 기획 서버 S): 근무 카드와 같은 꼴 `{screen, …id, prefill?}` 또는 `null`.
+  만드는 자리는 `ActionCards.screen`·`edit`·`entry`이고, id는 카드를 만들 때 고른(차단 사이를 뺀) 것만 싣는다.
 - **근무표 만들기 세션**(2026-10-31, 기획 7-2절): 대화 한 줄기에 하나, Redis(`ConversationDrafts`, 잠근 봉투)에 마지막으로 고친 때부터 24시간. 단계 순서·다음
   물음·꼭 정할 것·사전 점검은 `RosterSessionDesk`가 정하고, 세션은 매 턴 근무 지시문 끝에 붙는다(`RosterSessionPrompts` — 맡긴 실행은 앞 대화가 없다).
   근무 규칙 저장·근무표 만들기는 늘 카드이고 앱과 같은 `SaveRosterTemplate`·`CreateRoster`(+ 신청 열기/다듬기 시작, 한 트랜잭션)를 누른 사람으로 부른다.

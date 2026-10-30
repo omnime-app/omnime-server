@@ -95,10 +95,16 @@ public final class ProposeApplicationDecisionTool implements AgentTool, ActionHa
                 .put("schedule", scheduleId.toString())
                 .put("applicant", applicant.get().toString())
                 .put("decision", decision);
-        payload.putObject("shown")
-                .put("scheduleId", scheduleId.toString())
-                .put("person", person)
-                .put("decision", decision);
+        // 신청한 사람의 id는 앱의 참여자 화면처럼 차단 사이를 뺀 신청 목록에서 고른 것이다.
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("scheduleId", scheduleId.toString())
+                        .put("person", person)
+                        .put("decision", decision),
+                ActionCards.screen("schedule_detail")
+                        .put("scheduleId", scheduleId.toString())
+                        .put("userId", applicant.get().toString()),
+                null);
         String summary = person + "님의 참여 신청을 " + (decision.equals("ACCEPT") ? "받아요" : "거절해요");
         return ActionCards.offer(actions.get(), context, KIND, payload, summary);
     }

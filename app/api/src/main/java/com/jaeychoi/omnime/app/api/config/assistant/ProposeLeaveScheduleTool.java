@@ -70,9 +70,13 @@ public final class ProposeLeaveScheduleTool implements AgentTool, ActionHandler 
                 viewed.schedule().title() == null ? "" : viewed.schedule().title();
         ObjectNode payload =
                 json.createObjectNode().put("schedule", viewed.schedule().id().toString());
-        payload.putObject("shown")
-                .put("scheduleId", viewed.schedule().id().toString())
-                .put("title", title);
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("scheduleId", viewed.schedule().id().toString())
+                        .put("title", title),
+                ActionCards.screen("schedule_detail")
+                        .put("scheduleId", viewed.schedule().id().toString()),
+                null);
         return ActionCards.offer(
                 actions.get(), context, KIND, payload, "공유받은 ‘" + ActionCards.clipped(title) + "’에서 나가요");
     }

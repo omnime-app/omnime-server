@@ -111,6 +111,17 @@ public final class ProposeEditTeamTool implements AgentTool, ActionHandler {
         shown.put("name", draft.name());
         shown.put("description", draft.description());
         shown.put("color", draft.color());
+        ObjectNode info =
+                ActionCards.screen("team_info").put("teamId", team.id().toString());
+        ActionCards.entry(
+                shown,
+                info,
+                ActionCards.edit(
+                        info,
+                        ActionCards.prefill()
+                                .put("name", draft.name())
+                                .put("description", draft.description())
+                                .put("color", draft.color())));
         return desk.offer(context, KIND, payload, "‘" + TeamDesk.nameOf(team) + "’ 모임 정보를 바꿔요");
     }
 

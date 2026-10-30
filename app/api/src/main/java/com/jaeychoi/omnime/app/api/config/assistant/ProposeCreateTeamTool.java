@@ -92,7 +92,14 @@ public final class ProposeCreateTeamTool implements AgentTool, ActionHandler {
         payload.put("name", draft.name());
         payload.put("description", draft.description());
         payload.put("color", draft.color());
-        payload.set("shown", payload.deepCopy());
+        ObjectNode shown = payload.deepCopy();
+        ObjectNode prefill = ActionCards.prefill()
+                .put("name", draft.name())
+                .put("description", draft.description())
+                .put("color", draft.color());
+        ActionCards.entry(
+                shown, ActionCards.screen("team_create"), ActionCards.edit(ActionCards.screen("team_create"), prefill));
+        payload.set("shown", shown);
         return desk.offerOrApply(
                 autoApply,
                 context,

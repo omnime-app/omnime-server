@@ -113,11 +113,29 @@ public final class ProposePollActionTool implements AgentTool, ActionHandler {
                 when = at.toString().replace('T', ' ');
             }
         }
-        payload.putObject("shown")
-                .put("pollId", poll.id().toString())
-                .put("title", poll.title())
-                .put("action", action)
-                .put("when", when);
+        ObjectNode manage = ActionCards.screen("time_poll_manage")
+                .put("teamId", poll.teamId().toString())
+                .put("pollId", poll.id().toString());
+        // 정하기만 고칠 값(정할 때)이 있다 — 직접 고르기에 그 때를 채워 연다. 마감·다시 알리기·지우기는 정하는 카드다.
+        ObjectNode decide = null;
+        if (action.equals("DECIDE")) {
+            ObjectNode slot = ActionCards.prefill();
+            if (payload.has("startDay")) {
+                slot.put("startDay", payload.path("startDay").asText());
+            } else {
+                slot.put("startAt", payload.path("startAt").asText());
+            }
+            decide = ActionCards.edit(manage, slot);
+        }
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("pollId", poll.id().toString())
+                        .put("teamId", poll.teamId().toString())
+                        .put("title", poll.title())
+                        .put("action", action)
+                        .put("when", when),
+                manage,
+                decide);
         String title = "‘" + ActionCards.clipped(poll.title()) + "’ 조율";
         String summary =
                 switch (action) {

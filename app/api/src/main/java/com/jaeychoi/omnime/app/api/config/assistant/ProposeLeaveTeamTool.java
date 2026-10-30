@@ -78,6 +78,10 @@ public final class ProposeLeaveTeamTool implements AgentTool, ActionHandler {
                 .put("loneOwner", preview.loneOwner())
                 .put("schedulesLeavingCalendar", preview.outlook().schedulesLeavingCalendar())
                 .put("deletedOnLeave", preview.outlook().deletedOnLeave().size());
+        ActionCards.entry(
+                (ObjectNode) payload.get("shown"),
+                ActionCards.screen("team_detail").put("teamId", teamId.toString()),
+                null);
         return desk.offer(context, KIND, payload, "‘" + name.get() + "’ 모임에서 나가요");
     }
 

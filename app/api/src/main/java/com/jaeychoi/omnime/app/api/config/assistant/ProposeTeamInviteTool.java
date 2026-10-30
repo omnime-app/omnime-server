@@ -69,10 +69,14 @@ public final class ProposeTeamInviteTool implements AgentTool, ActionHandler {
         String name = TeamDesk.nameOf(owned.get());
         ObjectNode payload =
                 json.createObjectNode().put("team", owned.get().id().toString()).put("renew", renew);
-        payload.putObject("shown")
-                .put("teamId", owned.get().id().toString())
-                .put("teamName", name)
-                .put("renew", renew);
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("teamId", owned.get().id().toString())
+                        .put("teamName", name)
+                        .put("renew", renew),
+                ActionCards.screen("team_members")
+                        .put("teamId", owned.get().id().toString()),
+                null);
         return desk.offer(
                 context, KIND, payload, renew ? "‘" + name + "’ 초대 링크를 새로 만들어요" : "‘" + name + "’ 초대 링크를 보여 드려요");
     }
