@@ -39,6 +39,7 @@ import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
  *   <li>{@link #check()} — 다듬기 경고: 부족한 칸과 반드시 지킬 조건의 어김.
  *   <li>{@link #candidates} — 부족 경고 시트의 사람 분류(바로 추가·맞바꾸기·조건 무시하고 추가·추가할 수 없음).
  *   <li>{@link #precheck()} — 사전 점검의 산수(화면 4-1 ①).
+ *   <li>{@link #evaluateChange} — 근무 바꾸기의 "바꾼 뒤 모양": 게시된 칸에 바꿈을 얹고 바뀐 사람들만 다시 센다.
  * </ol>
  *
  * <p><b>반드시 지킬 조건만 경고한다.</b> 되도록(고르게·짝의 되도록)은 점수라 풀이기와 합계 숫자가 다룬다. 신청 상한 둘(휴무 희망·
@@ -465,6 +466,69 @@ public final class RosterRules {
                 .distinct()
                 .sorted()
                 .toList();
+    }
+
+    // ---- 근무 바꾸기 ----
+
+    /**
+     * 바꾼 뒤 모양(근무 바꾸기 서버 설계 3절) — {@code published}(게시된 칸)에 {@code change}를 얹은 모양으로 <b>바뀐 사람들만</b> 반드시 지킬
+     * 조건을 다시 센다. 근무표 경계(같은 모임의 게시된 앞뒤 근무표)와 짝을 다듬기 경고와 같은 함수로 센다. 할 수 없는 포지션에 든 칸도 어김이다.
+     * 바꾸기 전에도 있던 어김은 이 바꿈 때문이 아니라 빼고, 새로 생기는 것만 돌려준다 — 첫 날 차례.
+     *
+     * <p>근무할 멤버(떠나지 않은)가 아닌 사람의 칸은 세지 않는다 — 바꾸기는 지금 근무할 멤버끼리만 하므로 부르는 쪽이 먼저 막는다.
+     */
+    public List<ConditionViolation> evaluateChange(List<RosterAssignment> published, CellChange change) {
+        List<RosterAssignment> after = change.applyTo(published);
+        Set<ConditionViolation.Key> seen = new HashSet<>();
+        List<ConditionViolation> found = new ArrayList<>();
+        for (UUID userId : change.users()) {
+            if (!members.containsKey(userId)) {
+                continue;
+            }
+            Set<ConditionViolation.Key> before = keys(violationsOf(userId, published));
+            for (ConditionViolation violation : violationsOf(userId, after)) {
+                if (!before.contains(violation.key()) && seen.add(violation.key())) {
+                    found.add(violation);
+                }
+            }
+        }
+        found.sort(Comparator.comparing(ConditionViolation::firstDate).thenComparing(ConditionViolation::kind));
+        return found;
+    }
+
+    /**
+     * {@code cells}에서 이 사람의 그날 근무 — 이 근무표의 근무 날 수, 그날이 든 연속 근무 일수, 그 주 근무 날 수. 연속과 주는 같은 모임의
+     * 게시된 앞뒤 근무표의 근무도 센다(근무표 경계).
+     */
+    public ShiftLoad loadOf(List<RosterAssignment> cells, UUID userId, LocalDate date) {
+        Set<LocalDate> here = cells.stream()
+                .filter(cell -> cell.userId().equals(userId))
+                .map(RosterAssignment::date)
+                .collect(Collectors.toSet());
+        Set<LocalDate> worked = new HashSet<>(here);
+        sheet.neighbours().of(userId).forEach(shift -> worked.add(shift.date()));
+        int consecutive = 0;
+        if (worked.contains(date)) {
+            LocalDate first = date;
+            while (worked.contains(first.minusDays(1))) {
+                first = first.minusDays(1);
+            }
+            LocalDate last = date;
+            while (worked.contains(last.plusDays(1))) {
+                last = last.plusDays(1);
+            }
+            consecutive = (int) java.time.temporal.ChronoUnit.DAYS.between(first, last) + 1;
+        }
+        LocalDate monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        int week = (int) worked.stream()
+                .filter(day -> !day.isBefore(monday) && day.isBefore(monday.plusDays(7)))
+                .count();
+        return new ShiftLoad(here.size(), consecutive, week);
+    }
+
+    /** 그날 그 사람이 "안 돼요"를 냈나 — 근무 바꾸기의 후보와 요청이 본다. */
+    public boolean unavailable(UUID userId, LocalDate date) {
+        return requests.has(userId, date, RequestKind.UNAVAILABLE);
     }
 
     // ---- 3. 사전 점검 ----
