@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
@@ -74,6 +75,24 @@ public final class ProposalDesk {
         return shifts.refusedIfShift(context, scheduleId);
     }
 
+    /** 자기 알림만 바꾸는 변경은 근무여도 지나간다({@link RosterShiftWrites#refusedIfShift(ToolContext, UUID, boolean)}). */
+    Optional<ToolOutput> refusedIfShift(ToolContext context, UUID scheduleId, boolean ownReminders) {
+        return shifts.refusedIfShift(context, scheduleId, ownReminders);
+    }
+
+    /**
+     * 그 사람의 알림만 바꾸는 변경인가 — 변경({@code UPDATE})의 {@code changes}가 설정의 알림 하나뿐이다. 근무도 이것만은 지나간다
+     * ({@link RosterShiftWrites}).
+     */
+    static boolean changesOnlyReminders(ObjectNode event) {
+        JsonNode changes = event.path("changes");
+        JsonNode settings = changes.path("settings");
+        return "UPDATE".equals(event.path("action").asText())
+                && changes.size() == 1
+                && settings.size() == 1
+                && settings.has("reminders");
+    }
+
     /** 고른 모임에 만드는 새 일정 — 모임마다 모임 일정 제안이 된다. 모임은 이 사람이 지금 모임 일정을 만들 수 있는 것으로 걸러 둔 것이다. */
     ToolOutput proposeInTeams(ToolContext context, ObjectNode event, AskedTeams asked) {
         return propose(context, event, Optional.empty(), Optional.empty(), false, asked);
@@ -88,7 +107,7 @@ public final class ProposalDesk {
             AskedTeams asked) {
         // 근무는 일정 쪽 쓰기로 다루지 않는다 — 카드도 자동 반영도 없이 근무표의 길을 가리킨다.
         if (target.isPresent()) {
-            Optional<ToolOutput> shift = shifts.refusedIfShift(context, target.get());
+            Optional<ToolOutput> shift = shifts.refusedIfShift(context, target.get(), changesOnlyReminders(event));
             if (shift.isPresent()) {
                 return shift.get();
             }

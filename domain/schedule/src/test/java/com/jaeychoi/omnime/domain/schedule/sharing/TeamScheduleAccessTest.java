@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.MyPlace;
+import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
@@ -185,6 +186,39 @@ class TeamScheduleAccessTest {
         assertThat(changed.reminderMinutesBeforeList()).containsExactly(30);
     }
 
+    /**
+     * 근무는 내용이 보기만이어도 그 근무의 주인은 자기 알림을 바꾼다(2026-10-31 사용자). 근무에 멤버 줄이 없는 사람(모임장·다른 멤버)은 바꿀 알림이 없고,
+     * 끝난 모임의 근무는 끝난 모임의 일정처럼 보기만이다.
+     */
+    @Test
+    void letsOnlyTheShiftsOwnPersonChangeTheirRemindersOnAShift() {
+        records.attach(new ScheduleTeam(
+                review.id(),
+                CREATOR,
+                team,
+                TeamAudience.SELECTED,
+                false,
+                null,
+                TeamCategoryType.PLAIN,
+                null,
+                false,
+                UUID.randomUUID()));
+
+        ScheduleAccess mine = access.of(CREATOR, review.id());
+        assertThat(mine.readOnly()).isTrue();
+        assertThat(mine.canEdit()).isFalse();
+        assertThat(mine.canChangeOwnTeamReminders()).isTrue();
+        for (UUID other : List.of(LEADER, TEAMMATE)) {
+            assertThat(ownRemindersOpenTo(other)).as("남의 근무 알림").isFalse();
+        }
+
+        teams.changeStatus(team, TeamLifecycle.ARCHIVED);
+
+        assertThat(access.of(CREATOR, review.id()).canChangeOwnTeamReminders())
+                .as("끝난 모임의 근무")
+                .isFalse();
+    }
+
     @Test
     void hidesTheScheduleFromEveryoneWhileTheTeamAwaitsDeletion() {
         selectedOnly(true);
@@ -345,6 +379,14 @@ class TeamScheduleAccessTest {
     private void answer(UUID user, TeamRequestKind kind, TeamRequestStatus status) {
         TeamScheduleRequest pending = TeamScheduleRequest.pending(review.id(), user, kind, null, NOW);
         records.save(status == TeamRequestStatus.PENDING ? pending : pending.decided(status, user, NOW));
+    }
+
+    private boolean ownRemindersOpenTo(UUID user) {
+        try {
+            return access.of(user, review.id()).canChangeOwnTeamReminders();
+        } catch (com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException hidden) {
+            return false;
+        }
     }
 
     private MyPlace placeOf(UUID user) {

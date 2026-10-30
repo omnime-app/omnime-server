@@ -63,10 +63,16 @@ public final class ProposeShareRemoveTool implements AgentTool, ActionHandler {
         ObjectNode payload = json.createObjectNode()
                 .put("schedule", owned.scheduleId().toString())
                 .put("member", member.get().toString());
-        payload.putObject("shown")
-                .put("scheduleId", owned.scheduleId().toString())
-                .put("title", owned.title())
-                .put("person", person);
+        // 사람 id는 공유 화면처럼 차단 사이를 뺀 함께하는 사람에서 고른 것이다(ShareDesk.Owned#others).
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("scheduleId", owned.scheduleId().toString())
+                        .put("title", owned.title())
+                        .put("person", person),
+                ActionCards.screen("schedule_detail")
+                        .put("scheduleId", owned.scheduleId().toString())
+                        .put("userId", member.get().toString()),
+                null);
         return desk.offer(context, KIND, payload, person + "님을 ‘" + ActionCards.clipped(owned.title()) + "’ 공유에서 빼요");
     }
 

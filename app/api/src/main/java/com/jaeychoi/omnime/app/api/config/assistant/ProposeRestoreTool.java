@@ -107,7 +107,13 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
                         ? ""
                         : cancel.proposedSchedule().title();
         ObjectNode payload = json.createObjectNode().put("proposal", cancel.id().toString());
-        payload.putObject("shown").put("proposalId", cancel.id().toString()).put("title", title);
+        // 지운 일정을 여는 화면이 앱에 없다(기획 Q2①) — 본문 누르기도 [수정하기]도 없다. 되살린 뒤 [일정 보기]만이다.
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("proposalId", cancel.id().toString())
+                        .put("title", title),
+                null,
+                null);
         boolean reachesOthers = cancel.targetScheduleIds().stream()
                 .map(id -> deletedSchedules.find(context.principal().userId(), id))
                 .anyMatch(deleted -> deleted.map(DeletedSchedule::reachesOthers).orElse(false));
@@ -127,7 +133,12 @@ public final class ProposeRestoreTool implements AgentTool, ActionHandler {
         }
         String title = found.get().title() == null ? "" : found.get().title();
         ObjectNode payload = json.createObjectNode().put("schedule", scheduleId.toString());
-        payload.putObject("shown").put("scheduleId", scheduleId.toString()).put("title", title);
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("scheduleId", scheduleId.toString())
+                        .put("title", title),
+                null,
+                null);
         return offer(context, payload, title, confidence, found.get().reachesOthers());
     }
 

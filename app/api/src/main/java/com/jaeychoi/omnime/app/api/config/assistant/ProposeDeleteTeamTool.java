@@ -60,7 +60,10 @@ public final class ProposeDeleteTeamTool implements AgentTool, ActionHandler {
             return ToolOutput.note("not_proposed", "GROUP_HAS_UPCOMING_SCHEDULES");
         }
         ObjectNode payload = json.createObjectNode().put("team", team.id().toString());
-        payload.putObject("shown").put("teamId", team.id().toString()).put("teamName", TeamDesk.nameOf(team));
+        ActionCards.entry(
+                payload.putObject("shown").put("teamId", team.id().toString()).put("teamName", TeamDesk.nameOf(team)),
+                ActionCards.screen("team_detail").put("teamId", team.id().toString()),
+                null);
         return desk.offer(context, KIND, payload, "‘" + TeamDesk.nameOf(team) + "’ 모임을 지워요");
     }
 

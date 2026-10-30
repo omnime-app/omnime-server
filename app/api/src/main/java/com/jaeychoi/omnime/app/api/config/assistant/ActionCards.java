@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
@@ -18,6 +19,47 @@ public final class ActionCards {
     static final int SUMMARY_CHARS = 30;
 
     private ActionCards() {}
+
+    /**
+     * 카드를 누르면 열 앱 화면 — 근무 카드({@code RosterDesk#screen})와 같은 꼴이다. {@code screen}은 앱의 화면 이름이고, 그 화면을 그 대상으로
+     * 여는 id(teamId·pollId·scheduleId·userId·requestId·memoId)는 이 객체에 평평하게 얹는다. 채울 값은 {@link #edit}의 {@code prefill}이다.
+     *
+     * <p><b>id는 그 사람이 앱에서 볼 수 있는 것만 싣는다.</b> 카드를 만들 때 고른 사람·신청은 앱의 같은 화면이 보이는 목록(차단 사이는 빠진다)에서
+     * 왔다 — 그 밖의 id를 새로 꺼내 얹지 않는다.
+     */
+    static ObjectNode screen(String screen) {
+        return JsonNodeFactory.instance.objectNode().put("screen", screen);
+    }
+
+    /** [수정하기]가 열 화면 — 그 화면에 {@code prefill}을 채워 연다. 폼은 지금 값을 다시 읽고 그 위에 이 값을 얹는다(기획 6절). */
+    static ObjectNode edit(ObjectNode screen, ObjectNode prefill) {
+        ObjectNode edit = screen.deepCopy();
+        edit.set("prefill", prefill);
+        return edit;
+    }
+
+    /** 채울 값을 담을 빈 객체. */
+    static ObjectNode prefill() {
+        return JsonNodeFactory.instance.objectNode();
+    }
+
+    /**
+     * 카드의 보이는 칸에 본문 누르기({@code open})와 [수정하기]({@code edit})를 싣는다. 없으면 {@code null}이다 — 앱이 본문 누르기·[수정하기]를
+     * 그리지 않는다. 근무 카드처럼 두 칸은 언제나 함께 있다.
+     */
+    static ObjectNode entry(ObjectNode shown, ObjectNode open, ObjectNode edit) {
+        if (open == null) {
+            shown.putNull("open");
+        } else {
+            shown.set("open", open);
+        }
+        if (edit == null) {
+            shown.putNull("edit");
+        } else {
+            shown.set("edit", edit);
+        }
+        return shown;
+    }
 
     public static String clipped(String text) {
         String line = text.strip().replaceAll("\\s+", " ");

@@ -56,7 +56,11 @@ public final class ProposeRestoreTeamTool implements AgentTool, ActionHandler {
             return ToolOutput.note("not_proposed", "GROUP_IS_NOT_DELETED");
         }
         ObjectNode payload = json.createObjectNode().put("team", team.id().toString());
-        payload.putObject("shown").put("teamId", team.id().toString()).put("teamName", TeamDesk.nameOf(team));
+        // 지운(삭제 대기) 모임은 모임 상세가 열리지 않는다 — 함께 탭의 지운 모임 자리로 간다.
+        ActionCards.entry(
+                payload.putObject("shown").put("teamId", team.id().toString()).put("teamName", TeamDesk.nameOf(team)),
+                ActionCards.screen("together"),
+                null);
         return desk.offer(context, KIND, payload, "‘" + TeamDesk.nameOf(team) + "’ 모임을 되살려요");
     }
 

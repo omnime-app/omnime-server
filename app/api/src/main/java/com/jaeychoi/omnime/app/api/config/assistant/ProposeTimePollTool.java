@@ -227,6 +227,11 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
             chosen.forEach(id -> people.add(others.get(id)));
         }
         shown.put("needsMyAnswer", mine.isEmpty());
+        ActionCards.entry(
+                shown,
+                ActionCards.screen("team_detail").put("teamId", teamId.toString()),
+                ActionCards.edit(
+                        ActionCards.screen("time_poll_create").put("teamId", teamId.toString()), prefillOf(payload)));
         payload.set("shown", shown);
         return desk.offer(context, KIND, payload, "‘" + teamName.orElse("") + "’에 ‘" + title + "’ 되는 시간을 물어봐요");
     }
@@ -244,6 +249,18 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
         JsonNode answer = input.has("myAnswer") ? input.get("myAnswer") : payload.path("myAnswer");
         TimePoll created = createTimePoll.create(userId, teamId, pollOf(payload, replyOf(answer)));
         return Optional.of(json.createObjectNode().put("pollId", created.id().toString()));
+    }
+
+    /**
+     * [수정하기]가 채울 만들기 폼 — 카드의 값 그대로이고, 받을 멤버는 {@code targetUserIds}로 싣는다(골라 보내기를 그대로 채우게). 보이는 칸
+     * ({@code people})은 이름만이고 멤버 id는 이 채울 값에만 있다 — 차단 사이를 뺀 그 모임의 멤버 목록(만들기 화면과 같다)에서 고른 사람들이다.
+     */
+    private static ObjectNode prefillOf(ObjectNode payload) {
+        ObjectNode prefill = payload.deepCopy();
+        prefill.remove("team");
+        prefill.remove("targets");
+        prefill.putArray("targetUserIds").addAll((ArrayNode) payload.get("targets"));
+        return prefill;
     }
 
     /** 카드에 담은 값을 만들기 입력으로 — 미리 보기와 누를 때가 같은 모양을 지난다. */
