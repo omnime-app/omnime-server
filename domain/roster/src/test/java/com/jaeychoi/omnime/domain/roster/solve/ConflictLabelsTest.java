@@ -33,7 +33,7 @@ class ConflictLabelsTest {
         expected.put(ConditionType.EVEN_WEEKENDS, "주말 근무 횟수 균등 배분");
         expected.put(ConditionType.EVEN_COUNTS, "근무 횟수 균등 배분");
         expected.put(ConditionType.CARRY_OVER_COUNTS, "이전 근무표 반영");
-        expected.put(ConditionType.MAX_OFF_WISHES, "멤버별 ‘휴무 희망’ 최대 횟수 4일");
+        expected.put(ConditionType.MAX_OFF_WISHES, "멤버별 ‘휴무 희망’ 최대 4개");
         expected.put(ConditionType.MAX_UNAVAILABLE, "‘안 돼요’ 최대 횟수");
         assertThat(expected).as("모든 종류의 이름을 본다").hasSize(ConditionType.values().length);
 

@@ -78,7 +78,7 @@ final class ConflictLabels {
                     case EVEN_WEEKENDS -> "주말 근무 횟수 균등 배분";
                     case EVEN_COUNTS -> "근무 횟수 균등 배분";
                     case CARRY_OVER_COUNTS -> "이전 근무표 반영";
-                    case MAX_OFF_WISHES -> "멤버별 ‘휴무 희망’ 최대 횟수 " + value + "일";
+                    case MAX_OFF_WISHES -> "멤버별 ‘휴무 희망’ 최대 " + value + "개";
                     case MAX_UNAVAILABLE -> "‘안 돼요’ 최대 횟수";
                 };
         return new ConflictCondition(condition.type().name(), value, label, true, suggestedValue(condition));
