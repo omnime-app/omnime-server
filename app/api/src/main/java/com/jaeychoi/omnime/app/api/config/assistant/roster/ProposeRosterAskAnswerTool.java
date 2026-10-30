@@ -60,6 +60,12 @@ public final class ProposeRosterAskAnswerTool implements AgentTool, ActionHandle
         return SPEC;
     }
 
+    /** 근무 도구는 남의 닉네임·하고 싶은 말·근무 바꾸기의 말·모임장이 지은 이름을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
+    @Override
+    public boolean surfacesOthersText() {
+        return true;
+    }
+
     @Override
     public boolean proposes() {
         return true;
@@ -128,8 +134,10 @@ public final class ProposeRosterAskAnswerTool implements AgentTool, ActionHandle
                 .put("shiftId", ask.shiftId())
                 .put("positionId", ask.positionId())
                 .put("label", labelOf(view));
-        Map<UUID, String> names = desk.memberNames(List.of(ask.askedBy()));
-        shown.put("askedByName", names.getOrDefault(ask.askedBy(), ""));
+        // 물은 사람(모임장)의 이름도 보는 사람의 눈으로 가린다 — 차단 관계면 "멤버"(앱의 근무표 화면·다른 근무 도구와 같다).
+        Map<UUID, String> names =
+                desk.shownNames(me, desk.isOwner(me, open.getFirst().team().id()), List.of(ask.askedBy()));
+        shown.put("askedByName", names.getOrDefault(ask.askedBy(), RosterDesk.HIDDEN_NAME));
         shown.set(
                 "open",
                 desk.screen("roster_ask_sheet", roster).put("askId", ask.id().toString()));

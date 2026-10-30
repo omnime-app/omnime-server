@@ -691,6 +691,64 @@ class RosterCardToolsTest {
         assertThat(world.asks.find(asked.id()).orElseThrow().status()).isEqualTo(AskStatus.ACCEPTED);
     }
 
+    /** 물은 사람(모임장)의 이름도 보는 사람의 눈으로 가린다 — 차단 관계면 "멤버"(O4, 다른 근무 도구와 같다). */
+    @Test
+    void theAskCardHidesTheLeadersNameFromSomeoneWhoBlockedThem() {
+        ask(world.sora, DEC_12, RosterAgentWorld.OPEN);
+        world.block(world.sora, world.owner);
+
+        world.call(world.sora, "24일 맡을게", "propose_roster_ask_answer", "{\"answer\":\"ACCEPT\"}");
+
+        assertThat(world.shown(world.card(world.sora)).path("askedByName").asText())
+                .isEqualTo("멤버");
+    }
+
+    // ---- 남의 글을 읽은 턴 ----
+
+    /**
+     * 같은 턴에 남의 글을 읽었으면(근무 도구는 남의 이름·하고 싶은 말을 낸다) 자동 모드·확신 95여도 내 신청 칠하기는 카드이고, 카드 없는 쓰기(카드 닫기)는
+     * 막힌다. 근무표 만들기 세션의 값 넣기는 그대로다 — 마지막 확인 카드가 멤버·기간을 다 보여 준다.
+     */
+    @Test
+    void afterReadingSomeoneElsesTextNothingIsAppliedOrClosedWithoutTheUser() {
+        world.automatic(world.junho);
+        sentBefore(world.junho, "먼저 냈어요");
+        var turn = world.turn(world.junho, "민지가 뭐라고 했는지 보고 24일 안 된다고 해 줘");
+
+        world.call(turn, "list_my_roster_swaps", "{}");
+        String result = world.call(
+                        turn, "propose_roster_request", "{\"unavailable\":[\"2026-12-24\"],\"confidence\":95}")
+                .content();
+
+        assertThat(turn.tainted()).isTrue();
+        assertThat(result).doesNotContain("\"applied\":true");
+        PendingAction card = world.card(world.junho);
+        assertThat(card.status()).isEqualTo(PendingAction.Status.PENDING);
+        assertThat(card.autoApplied()).isFalse();
+        assertThat(world.requests
+                        .find(world.requesting.id(), world.junho)
+                        .orElseThrow()
+                        .days())
+                .as("누르기 전에는 칠하지 않는다")
+                .isEmpty();
+
+        String a1 = world.ref(world.junho, AssistantKinds.ACTION, card.id());
+        String dismissed =
+                world.call(turn, "dismiss_card", "{\"card\":\"" + a1 + "\"}").content();
+
+        assertThat(dismissed).contains("\"not_dismissed\":\"READ_OTHERS_TEXT\"");
+        assertThat(world.store.find(world.junho, card.id()).orElseThrow().status())
+                .isEqualTo(PendingAction.Status.PENDING);
+
+        var leaders = world.turn(world.owner, "민지 신청 보고 1월 근무표 짜 줘");
+        world.call(leaders, "get_roster_requests", "{\"name\":\"민지\"}");
+        String session = world.call(leaders, "roster_session_set", "{\"from\":\"2027-01-01\",\"to\":\"2027-01-31\"}")
+                .content();
+
+        assertThat(leaders.tainted()).isTrue();
+        assertThat(session).as("세션 값 넣기는 오염된 턴에도 된다").contains("\"session\":\"started\"");
+    }
+
     @Test
     void onlyTheAskedMemberAnswersAndSeveralAsksAreChosenOnACard() {
         ask(world.sora, DEC_12, RosterAgentWorld.OPEN);

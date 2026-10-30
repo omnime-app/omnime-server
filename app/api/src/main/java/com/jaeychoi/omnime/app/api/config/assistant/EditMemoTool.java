@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.app.api.config.assistant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
@@ -39,6 +40,10 @@ public final class EditMemoTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
+        Optional<ToolOutput> refused = AutoApply.refusedWhenTainted(context, "not_edited");
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         Memo memo;
         try {
             memo = editMemo.edit(context.principal().userId(), input.ref("memo"), input.requireText("text"));

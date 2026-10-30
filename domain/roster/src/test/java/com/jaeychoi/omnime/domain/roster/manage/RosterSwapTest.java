@@ -445,6 +445,98 @@ class RosterSwapTest {
         assertThat(world.answerSwap.decline(junho, third.id()).status()).isEqualTo(SwapStatus.DECLINED);
     }
 
+    // ---- 끝난 모임 · 근무표에서 빠진 사람 · 잠근 뒤 다시 보기 ----
+
+    @Test
+    void anEndedTeamKeepsReadsButRefusesEveryMemberWrite() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap give = give(roster, minji, DEC_12, OPEN, junho);
+
+        world.teams.end(world.teamId);
+
+        assertThat(world.viewSwaps.get(junho, give.id()).swap().status())
+                .as("보기는 그대로")
+                .isEqualTo(SwapStatus.PENDING_ACCEPT);
+        assertThat(world.requestSwap
+                        .candidates(seoyeon, roster.id(), DEC_14, OPEN, SwapKind.GIVE)
+                        .candidates())
+                .isNotEmpty();
+        assertEnded(() -> give(roster, seoyeon, DEC_14, OPEN, junho));
+        assertEnded(() -> world.requestSwap.alertOwner(minji, roster.id(), DEC_12, OPEN));
+        assertEnded(() -> world.answerSwap.accept(junho, give.id()));
+        assertEnded(() -> world.answerSwap.decline(junho, give.id()));
+        assertEnded(() -> world.answerSwap.cancel(minji, give.id()));
+        assertEnded(() -> world.answerSwap.approve(world.owner, give.id(), false));
+        assertThat(world.swaps.find(give.id()).orElseThrow().status()).isEqualTo(SwapStatus.PENDING_ACCEPT);
+        assertNotFound(() -> world.answerSwap.accept(haeun, give.id()));
+    }
+
+    @Test
+    void aMemberRemovedFromTheRosterLosesTheSwapsTheyWereIn() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap give = give(roster, minji, DEC_12, OPEN, junho);
+
+        world.members.remove(world.owner, roster.id(), junho);
+
+        assertNotFound(() -> world.viewSwaps.get(junho, give.id()));
+        assertNotFound(() -> world.answerSwap.accept(junho, give.id()));
+        assertNotFound(() -> world.answerSwap.cancel(junho, give.id()));
+        assertThat(world.viewSwaps.get(minji, give.id()).swap().status())
+                .as("남은 사람과 모임장은 본다")
+                .isEqualTo(SwapStatus.STALE);
+        assertThat(world.viewSwaps.get(world.owner, give.id()).viewerIsOwner()).isTrue();
+    }
+
+    @Test
+    void aFormerOwnerLosesTheOwnerSeatOnSwapsTheyWereNotIn() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap give = give(roster, minji, DEC_12, OPEN, junho);
+        world.answerSwap.accept(junho, give.id());
+
+        handOver(seoyeon);
+
+        assertNotFound(() -> world.viewSwaps.get(world.owner, give.id()));
+        assertNotFound(() -> world.answerSwap.approve(world.owner, give.id(), false));
+        assertThat(world.answerSwap.approve(seoyeon, give.id(), false).status()).isEqualTo(SwapStatus.APPLIED);
+    }
+
+    @Test
+    void theOwnerAndTheTeamAreCheckedAgainUnderTheRosterLock() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap give = give(roster, minji, DEC_12, OPEN, junho);
+        world.answerSwap.accept(junho, give.id());
+
+        world.rosters.beforeLock = rosterId -> handOver(seoyeon);
+        assertThatThrownBy(() -> world.answerSwap.approve(world.owner, give.id(), false))
+                .as("잠그는 사이에 모임장이 넘어갔다")
+                .isInstanceOf(FixedRosterTeams.NotOwner.class);
+        assertThat(world.swaps.find(give.id()).orElseThrow().status()).isEqualTo(SwapStatus.PENDING_APPROVAL);
+
+        world.rosters.beforeLock = rosterId -> {};
+        handOver(world.owner);
+        world.rosters.beforeLock = rosterId -> world.teams.end(world.teamId);
+        List<RosterAssignment> before =
+                world.rosters.snapshot(roster.id()).orElseThrow().assignments();
+        assertEnded(() ->
+                world.assign.replaceDays(world.owner, roster.id(), List.of(paint(junho, DEC_13, CLOSE, BARISTA))));
+        assertThat(world.rosters.snapshot(roster.id()).orElseThrow().assignments())
+                .as("잠근 뒤 막히면 아무것도 쓰지 않는다")
+                .isEqualTo(before);
+        assertEnded(() -> world.answerSwap.cancel(minji, give.id()));
+        assertThat(world.swaps.find(give.id()).orElseThrow().status()).isEqualTo(SwapStatus.PENDING_APPROVAL);
+    }
+
+    /** 모임장을 넘긴다 — 멤버는 그대로. */
+    private void handOver(UUID newOwner) {
+        Set<UUID> everyone = new java.util.HashSet<>(world.people);
+        everyone.add(world.owner);
+        world.teams.team(world.teamId, newOwner, everyone);
+    }
+
+    private static void assertEnded(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOf(FixedRosterTeams.Ended.class);
+    }
+
     // ---- STALE ----
 
     @Test

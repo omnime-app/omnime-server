@@ -61,9 +61,10 @@ public class RosterRequestWindow {
      * @throws com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException 사전 점검에서 모자람이 나왔다
      */
     public Roster open(UUID userId, UUID rosterId) {
-        RosterTeam team = gate.writable(userId, rosterId);
+        gate.writable(userId, rosterId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    RosterTeam team = gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireRequestsMode(snapshot.roster());
                     if (roster.status() == RosterStatus.REQUESTING) {
@@ -102,6 +103,7 @@ public class RosterRequestWindow {
         gate.writable(userId, rosterId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireRequestsMode(snapshot.roster());
                     if (roster.status() == RosterStatus.CHOOSING
@@ -127,9 +129,10 @@ public class RosterRequestWindow {
      * @throws RosterStateException 직접 배정이거나, 받는 중이 아니거나({@code NOT_REQUESTING}), 마감이 지났다({@code REQUESTS_CLOSED})
      */
     public int remind(UUID userId, UUID rosterId) {
-        RosterTeam team = gate.writable(userId, rosterId);
+        gate.writable(userId, rosterId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    RosterTeam team = gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireRequestsMode(snapshot.roster());
                     if (roster.status() != RosterStatus.REQUESTING) {
@@ -154,6 +157,9 @@ public class RosterRequestWindow {
      * 정기 작업 — 마감 시각이 지났으면 닫고 대안 고르기(CHOOSING)로: 계산을 저절로 싣거나(Q4) 신청 때문에 모자란 칸을 적는다(화면 4-1 ②).
      * 모임장에게는 계산이 끝날 때 알린다. 한 근무표에 한 번이다 — 상태 넘김이 한 번뿐이다.
      *
+     * <p>끝난 모임의 근무표도 닫는다. 닫기는 새 약속을 만들지 않고 시간이 정한 상태를 맞출 뿐이다 — 건너뛰면 끝난 모임의 근무표가 "받는 중"으로
+     * 남아 보기 화면이 마감을 지난 받는 중을 그리고, 삭제 대기에서 되살린 모임은 마감이 한참 지난 근무표를 받는 중으로 돌려받는다.
+     *
      * @return 닫았으면 참
      */
     public boolean closeIfDue(UUID rosterId) {
@@ -175,7 +181,8 @@ public class RosterRequestWindow {
 
     /**
      * 정기 작업 — 마감까지 하루가 안 남았고 아직 알리지 않았으면 보내지 않은 근무할 멤버(모임장 빼고)에게 "내일 마감돼요". 근무표에 적은
-     * 표시가 한 번만 보내게 한다.
+     * 표시가 한 번만 보내게 한다. 끝난 모임에는 보내지 않고 표시도 적지 않는다 — 끝난 모임의 멤버는 신청을 보낼 수 없다(410). 되살린 모임이면 다음
+     * 회차가 보낸다.
      *
      * @return 표시를 적었으면 참(받을 사람이 없어도)
      */
@@ -185,6 +192,7 @@ public class RosterRequestWindow {
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = snapshot.roster();
                     if (!roster.acceptingRequests(now)
+                            || !teams.active(roster.teamId())
                             || now.isBefore(roster.requestDeadline().minus(DUE_NOTICE))
                             || !locked.markRequestsDueNotified(now)) {
                         return false;

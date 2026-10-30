@@ -112,8 +112,9 @@ public class EditRosterCells {
     }
 
     private Applied apply(UUID ownerId, UUID rosterId, CellChange change, boolean forced, boolean publishedOnly) {
-        RosterTeam team = gate.writable(ownerId, rosterId);
+        gate.writable(ownerId, rosterId);
         return rosters.locked(rosterId, locked -> {
+                    RosterTeam team = gate.writable(ownerId, rosterId);
                     RosterSnapshot draft = locked.snapshot();
                     Roster roster = draft.roster();
                     if (publishedOnly && !roster.isPublished()) {

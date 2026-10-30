@@ -40,6 +40,9 @@ import com.jaeychoi.omnime.domain.assistant.ref.RefAlias;
  *
  * <p>참조 칸에 다른 종류의 참조가 오면 등록된 {@link RefAlias}로만 읽는다 — 넣은 카드(p1)를 일정 칸에 대면 그 카드가 만든 일정이다.
  *
+ * <p><b>남의 글을 낸 결과는 턴을 오염시킨다</b>({@link TurnTaint}) — 도구가 {@link AgentTool#surfacesOthersText}나 {@link
+ * ToolOutput#othersText}로 밝히면 결과를 모델에게 보내기 전에 표시를 단다. 그 뒤의 바로 하기·카드 없는 쓰기는 도구 쪽이 표시를 보고 막는다.
+ *
  * <p>제안·카드를 만드는 도구는 칸에 없어도 {@value #CONFIDENCE} 칸을 받고 버린다(2026-10-29 교차 검증). 지시문이 확신을 내라고 하니
  * 모델이 어느 카드 도구에나 붙여 보내는데, 모르는 칸으로 걸리면 카드가 하나도 나가지 않는다. 바로 할 수 있는 도구만 그 칸을 적고 읽는다.
  */
@@ -145,6 +148,10 @@ public final class ToolGate {
         try {
             ToolInput input = inputOf(tool, call.arguments(), context);
             ToolOutput output = tool.execute(input, context);
+            if (tool.surfacesOthersText() || output.othersText()) {
+                // 결과가 모델에게 가기 전에 단다 — 이 결과를 읽은 모델의 다음 호출부터 바로 하기가 막힌다.
+                context.taint().mark();
+            }
             return delivered(definition, context, call, output);
         } catch (ToolRejectedException rejection) {
             return rejected(context, call, rejection.outcome(), rejection.detail());

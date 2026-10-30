@@ -64,6 +64,7 @@ public class AssignRosterShifts {
         gate.writable(userId, rosterId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireEditing(snapshot.roster());
                     Map<UUID, RosterMember> members = snapshot.members().stream()
@@ -116,6 +117,7 @@ public class AssignRosterShifts {
         gate.writable(userId, rosterId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     Roster roster = requireEditing(locked.snapshot().roster());
                     locked.setWaived(roster.draftRevision(), cells, waived, now);
                     return checkRoster.warningsOf(locked.snapshot());

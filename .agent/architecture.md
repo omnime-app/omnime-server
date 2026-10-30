@@ -27,6 +27,8 @@ domain:*  ──X──>  infrastructure:*     금지
 결과는 내보내기 전에 `EntityVisibility`로 다시 걸러 "앱보다 더 보지 못하게" 한다. 반복과 관문은 일정을 모른다 —
 일정 밖의 일은 `EntityKind`·도구·`AgentDefinition`을 더해 붙인다. 에이전트는 안내·일정·모임·근무(2026-10-30)·분석·메신저이고
 (`AssistantAgents`), 안내만 `ask_*`로 맡기며 맡은 쪽은 다시 맡기지 못한다(별 모양). 근무 도구는 `config/assistant/roster/`에 모여 있다.
+**남의 글을 읽은 턴은 바로 하지 않는다**(2026-10-31, `TurnTaint`) — 도구가 남의 글을 낸다고 밝히면 관문이 그 턴(맡기기 포함)에 표시를 달고, 그 뒤의
+바로 하기는 모두 카드, 카드 없는 쓰기(카드 닫기·메모 바로 쓰기)는 `READ_OTHERS_TEXT`다. 남이 쓴 자유 글은 `{"user_text": …}`로 싣고 다음 턴에는 지운다.
 
 ## 문의·신고 운영 (`domain:support`)
 
@@ -51,6 +53,7 @@ revision 차이만 반영한다(`RosterCalendar`). 사전 점검·게시 확인 
 → 조건부 집기·임차 → 근무표 잠금 안에서 "아직 RUNNING이고 마지막 계산인가"를 보고 쓴다. 새 계산은 앞 계산을 덮는다(WHAT_IF 빼고).
 근무 바꾸기(`swap/`)는 게시본으로만 판단한다 — "바꾼 뒤 모양"은 `RosterRules#evaluateChange` 하나(바뀐 사람만, 근무표 경계 포함)이고 후보·요청·
 수락·승인이 모두 이것을 부른다. 반영은 게시 길을 탄다(`PublishRoster#applyChange`).
+끝난 모임은 보기만 한다 — 멤버의 쓰기(신청·바꾸기·물어보기 답)도 410이고(`RosterTeams#requireActiveMember`), 쓰기는 근무표를 잠근 뒤 모임장·모임 상태를 다시 본다.
 
 ## AI 가용성 전략
 

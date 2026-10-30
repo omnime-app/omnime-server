@@ -19,7 +19,13 @@ import lombok.RequiredArgsConstructor;
  *   <li>다듬기·규칙·경고(게시 전 근무표 전부) — 모임장만({@link #readable}·{@link #writable}).
  *   <li>게시된 근무표(전체 표·오늘 근무·내 근무) — 모임장과 <b>그 근무표의 근무할 멤버</b>만({@link #readablePublished}). 근무하지 않는
  *       모임 멤버에게는 근무표가 없는 것과 같다(404). 근무표에서 빠지면 그 순간부터 못 본다.
+ *   <li>게시된 근무표에 멤버가 쓰기(근무 바꾸기 요청·모임장에게 알리기) — 보기와 같은 자리이고 모임이 진행 중일 때만({@link
+ *       #writablePublished}). 끝난 모임은 보기만 한다(410 {@code TEAM_ENDED}, 모임장 쓰기와 같다).
  * </ul>
+ *
+ * <p><b>쓰기는 잠근 뒤 문을 한 번 더 지난다.</b> 잠그기 전에 본 모임장·모임 상태는 잠그는 사이에 바뀔 수 있다(모임장 넘기기·모임 끝내기) — 쓰는
+ * 쪽이 {@link Rosters#locked} 안에서 {@link #writable}(또는 {@link RosterTeams#requireActiveMember})을 다시 부른다. 잠그기 전의 문은
+ * 막힐 사람이 근무표 행을 잡지 않게 하는 빠른 거절이다.
  */
 @RequiredArgsConstructor
 public class RosterGate {
@@ -68,7 +74,23 @@ public class RosterGate {
      */
     public record PublishedView(RosterSnapshot snapshot, RosterTeam team, boolean owner, boolean member) {}
 
-    /** 바꾸기 — 진행 중인 모임의 모임장만. 지금 모임 멤버를 함께 준다. */
+    /**
+     * 게시된 근무표에 멤버가 쓴다 — {@link #readablePublished}와 같은 자리이고 모임이 진행 중일 때만. 끝난 모임이면 410이다(보이지 않는 사람은 그 전에
+     * 404).
+     */
+    public PublishedView writablePublished(UUID userId, UUID rosterId) {
+        PublishedView view = readablePublished(userId, rosterId);
+        RosterTeam team =
+                teams.requireActiveMember(userId, view.snapshot().roster().teamId());
+        return new PublishedView(view.snapshot(), team, view.owner(), view.member());
+    }
+
+    /** 잠근 뒤 멤버의 쓰기를 다시 본다 — 진행 중인 모임의 멤버(모임장 포함). 지금 모임 멤버를 함께 준다. */
+    public RosterTeam activeMember(UUID userId, UUID teamId) {
+        return teams.requireActiveMember(userId, teamId);
+    }
+
+    /** 바꾸기 — 진행 중인 모임의 모임장만. 지금 모임 멤버를 함께 준다. 잠근 뒤에 다시 부른다(위). */
     public RosterTeam writable(UUID userId, UUID rosterId) {
         Roster roster = find(rosterId);
         return teams.requireActiveOwner(userId, roster.teamId());

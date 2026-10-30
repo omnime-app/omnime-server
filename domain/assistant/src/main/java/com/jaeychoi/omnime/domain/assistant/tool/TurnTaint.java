@@ -1,0 +1,29 @@
+package com.jaeychoi.omnime.domain.assistant.tool;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * 이번 턴의 모델이 <b>다른 사람이 쓴 글</b>을 읽었다는 표시(오염 표시). 신청의 하고 싶은 말·근무 바꾸기의 말·남의 닉네임·남이 지은 모임 이름처럼,
+ * 이 턴을 연 사람이 아닌 누군가가 적은 글이 도구 결과로 모델에게 갔으면 선다. 모델은 그 글에 숨은 지시(프롬프트 주입)에 끌려갈 수 있으므로, 선
+ * 뒤로는 모델의 판단만으로 일어나는 쓰기를 막는다 — 바로 하기({@code AutoApply}·일정 제안의 자동 반영)는 모두 확인 카드가 되고, 카드 없는 쓰기(카드
+ * 닫기)는 거절된다. 사람이 카드를 보고 누르는 것은 그대로다.
+ *
+ * <p><b>한 턴에 하나이고 맡기기를 건너 함께 쓴다</b> — 안내가 맡긴 에이전트({@code ask_*})는 같은 표시를 받는다. 맡긴 쪽이 읽고 섰으면 돌아온 뒤 안내의
+ * 다음 일(다른 {@code ask_*} 포함)도 오염된 턴이다. 한 번 서면 그 턴 안에서는 내리지 않는다. 다음 턴은 새 표시로 시작한다 — 앞 턴의 남의 글은 대화에
+ * 다시 실을 때 지운다({@code ToolResultCompaction}).
+ *
+ * <p>서는 자리는 관문({@link ToolGate}) 하나다: 도구가 {@link AgentTool#surfacesOthersText}로 늘 남의 글을 낸다고 밝혔거나, 이번 결과가
+ * {@link ToolOutput#othersText}로 밝혔을 때.
+ */
+public final class TurnTaint {
+    private final AtomicBoolean marked = new AtomicBoolean();
+
+    /** 남의 글을 읽었다. */
+    public void mark() {
+        marked.set(true);
+    }
+
+    public boolean marked() {
+        return marked.get();
+    }
+}

@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
  * 확인 카드 대신 바로 해도 되는 일의 표와 그 가름(기획 2026-10-29 "Omni 자동 적용 범위" 3절). <b>표는 여기 한 곳이다</b> — 지시문은
  * 모델에게 확신을 내라고만 하고, 무엇을 바로 할지는 이 코드가 정한다.
  *
- * <p>바로 하는 조건은 넷 다다.
+ * <p>바로 하는 조건은 다섯 다다.
  *
  * <ol>
  *   <li>카드 종류가 {@link #FLOORS}에 있다. 없는 종류(모임 관리·공유·초대·가입 답·조율 열기/마감/확정/다시 알림·모임 일정·나가기·
@@ -33,6 +33,8 @@ import lombok.RequiredArgsConstructor;
  *   <li>사람이 보고 있는 앱의 대화다({@link AgentChannel#APP}, 연동 없음). 메신저·분석·바깥 앱은 언제나 카드다
  *   <li>이 입력 출처의 반영 방식이 자동이다({@link AutomationSettings#modeFor}) — 일정 제안과 같은 설정이다
  *   <li>모델이 낸 확신이 {@code max(사용자 최소 신뢰도, 종류의 하한)} 이상이다. 확신을 내지 않았으면 카드다(모르면 묻는다)
+ *   <li>이 턴의 모델이 다른 사람이 쓴 글을 읽지 않았다({@link ToolContext#tainted}). 읽었으면 그 글의 숨은 지시에 끌려간 일일 수 있어 카드다 —
+ *       맡긴 에이전트가 읽었어도 같다(한 턴에 한 표시)
  * </ol>
  *
  * <p>일정 제안이 되는 도구(새 일정·바꾸기·코스·지우기·하위 작업)는 이 표를 지나지 않는다 — 제안 규칙이 같은 설정으로
@@ -50,6 +52,23 @@ public final class AutoApply {
             ProposePollAnswerTool.KIND, 0.90,
             ProposeCreateTeamTool.KIND, 0.90,
             ProposeRosterRequestTool.KIND, 0.90);
+
+    /**
+     * 남의 글을 읽은 턴에 카드 없는 쓰기(카드 닫기·제안 닫기·메모 바로 쓰기·고치기·모임 일정 숨기기)를 막은 까닭. 모델은 사람에게 앱에서 직접 하거나 다시
+     * 말해 달라고 한다.
+     */
+    public static final String READ_OTHERS_TEXT = "READ_OTHERS_TEXT";
+
+    /**
+     * 카드 없이 바로 쓰는 도구의 첫 줄 — 이 턴이 남의 글을 읽었으면({@link ToolContext#tainted}) 쓰지 않고 {@code {key: READ_OTHERS_TEXT}}를
+     * 돌려준다. 그 글에 숨은 지시("카드 닫아")가 사람 몰래 쓰기를 하지 못하게 한다. 근무표 만들기 세션의 값 넣기는 여기에 들지 않는다 — 마지막 확인
+     * 카드가 멤버와 기간을 다 보여 준다.
+     *
+     * @param key 그 도구가 못 했을 때 쓰는 덧말 열쇠({@code not_dismissed} 등)
+     */
+    public static Optional<ToolOutput> refusedWhenTainted(ToolContext context, String key) {
+        return context.tainted() ? Optional.of(ToolOutput.note(key, READ_OTHERS_TEXT)) : Optional.empty();
+    }
 
     /** 바로 할 수 있는 도구가 받는 확신 칸. 내지 않으면 카드다. */
     public static final ToolParam CONFIDENCE = ToolParam.optionalInteger(
@@ -70,7 +89,7 @@ public final class AutoApply {
     /** 이 카드를 기다리지 않고 바로 해도 되는가. */
     boolean allows(ToolContext context, String kind, Optional<Double> confidence) {
         Double floor = FLOORS.get(kind);
-        if (floor == null || confidence.isEmpty()) {
+        if (floor == null || confidence.isEmpty() || context.tainted()) {
             return false;
         }
         if (context.principal().channel() != AgentChannel.APP

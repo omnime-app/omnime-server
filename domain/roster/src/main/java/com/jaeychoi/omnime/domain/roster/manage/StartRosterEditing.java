@@ -34,6 +34,7 @@ public class StartRosterEditing {
     public Roster start(UUID userId, UUID rosterId) {
         gate.writable(userId, rosterId);
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = snapshot.roster();
                     if (roster.mode() == RosterMode.REQUESTS) {

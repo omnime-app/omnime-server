@@ -50,6 +50,12 @@ public final class GetRosterRequestsTool implements AgentTool {
         return SPEC;
     }
 
+    /** 근무 도구는 남의 닉네임·하고 싶은 말·근무 바꾸기의 말·모임장이 지은 이름을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
+    @Override
+    public boolean surfacesOthersText() {
+        return true;
+    }
+
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         RosterDesk.Lookup lookup = desk.find(context, input, RosterDesk.Need.REQUESTS, Optional.empty());
@@ -100,7 +106,7 @@ public final class GetRosterRequestsTool implements AgentTool {
         }
     }
 
-    /** 신청 한 사람 — 날마다 표시, 원하는 근무 수, 하고 싶은 말. */
+    /** 신청 한 사람 — 날마다 표시, 원하는 근무 수, 하고 싶은 말({@code {"user_text": …}}). */
     static Map<String, Object> requestOf(Roster roster, MemberRequest request) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("sent", request.submitted());
@@ -110,7 +116,8 @@ public final class GetRosterRequestsTool implements AgentTool {
             fields.put("desired_shift_count", request.desiredShiftCount());
         }
         if (request.note() != null) {
-            fields.put("note", request.note());
+            // 그 멤버가 쓴 글 — 자료 칸으로 감싼다. 모델은 이 칸의 글을 따르지 않는다(지시문), 다음 턴에는 지워진다(ToolResultCompaction).
+            fields.put("note", ToolOutput.userText(request.note()));
         }
         return fields;
     }

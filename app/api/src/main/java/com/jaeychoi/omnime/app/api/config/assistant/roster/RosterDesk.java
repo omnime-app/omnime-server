@@ -368,7 +368,7 @@ public final class RosterDesk {
                 .limit(MAX_CHOICES)
                 .map(seat -> new Choice(
                         seat.team().name() + " · " + seat.roster().title() + " · " + period(seat.roster()),
-                        "‘" + seat.team().name() + "’ " + seat.roster().title() + "요"))
+                        quoted(seat.team().name()) + " " + quoted(seat.roster().title()) + " 근무표요"))
                 .toList();
         return choose(context, teamsDiffer ? "어느 모임이에요?" : "어느 근무표예요?", choices);
     }
@@ -431,7 +431,7 @@ public final class RosterDesk {
                     "누구예요?",
                     distinct.stream()
                             .limit(MAX_CHOICES)
-                            .map(name -> new Choice(name, name + "요"))
+                            .map(name -> new Choice(name, quoted(name) + "님이요"))
                             .toList());
         }
         return refusal("NO_SUCH_MEMBER", said + "님은 ‘" + teamName + "’ 근무표에 없어요.");
@@ -765,8 +765,20 @@ public final class RosterDesk {
         return clock;
     }
 
-    /** 고르기 카드의 보기 하나 — 누르면 {@code reply}가 사람의 다음 말이 된다. */
+    /**
+     * 고르기 카드의 보기 하나 — 누르면 {@code reply}가 사람의 다음 말이 된다. 사람의 말로 들어가므로 <b>남이 지은 이름(닉네임·모임 이름·근무표
+     * 이름)은 {@link #quoted}로 감싸고 나머지는 서버가 정한 글</b>로 짓는다 — 이름에 숨은 글이 사람의 지시처럼 읽히지 않게.
+     */
     public record Choice(String label, String reply) {}
+
+    /**
+     * 고르기 답에 싣는 이름 — 작은따옴표 ‘…’ 안의 자료로. 이름 속 따옴표·줄바꿈은 지워 감싼 밖으로 나오지 못하게 한다. 지시문이 ‘…’ 안의 글을 자료로
+     * 읽게 한다.
+     */
+    public static String quoted(String name) {
+        String plain = name == null ? "" : name.replaceAll("[‘’'\"“”\r\n]", "").strip();
+        return "‘" + plain + "’";
+    }
 
     /**
      * 되물을 것 하나만 고르기 카드로 남긴다(2-6절) — 이름이 둘, 그날 근무가 둘, 날짜 없음, 근무표가 둘. 모델에게는 질문과 보기만 알린다 — 사람이 고르면

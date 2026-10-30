@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.InMemorySchedulePropos
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -240,6 +241,30 @@ class AgentProposalBridgeTest {
 
         assertThat(proposal.type()).isEqualTo(ProposalType.CANCEL);
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+    }
+
+    /**
+     * 남의 글을 읽은 턴의 에이전트가 낸 일은 자동 모드·확신 0.99여도 카드다({@link AgentPlannedEvent#alwaysAsk}) — 숨은 지시가 바로 바꾸지 못한다. 같은
+     * 일을 표시 없이 내면 바로 반영된다(위 시험).
+     */
+    @Test
+    void aChangeFromATurnThatReadSomeoneElsesTextAlwaysAsks() throws Exception {
+        UUID target = UUID.randomUUID();
+        AgentPlannedEvent planned = new AgentPlannedEvent(
+                        event("{\"action\":\"UPDATE\",\"confidence\":0.99,\"changes\":{\"timeOfDay\":\"16:00\"}}"),
+                        Optional.of(target),
+                        Optional.of(OffsetDateTime.parse("2026-11-05T00:00+09:00")),
+                        Optional.of(OffsetDateTime.parse("2026-11-06T00:00+09:00")),
+                        false)
+                .askingFirst(true);
+
+        ScheduleProposal proposal = service()
+                .proposeForAgent(USER_ID, null, null, "목요일 회의 4시로", planned, "agent:schedule@1", "m")
+                .getFirst();
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        assertThat(updated).isEmpty();
     }
 
     @Test

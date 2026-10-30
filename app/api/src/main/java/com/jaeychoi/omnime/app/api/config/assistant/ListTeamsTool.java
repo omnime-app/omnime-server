@@ -29,7 +29,8 @@ public final class ListTeamsTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
-        List<ToolEntity> teams = listMyTeams.list(context.principal().userId()).teams().stream()
+        var details = listMyTeams.list(context.principal().userId()).teams();
+        List<ToolEntity> teams = details.stream()
                 .map(detail -> {
                     Map<String, Object> fields = new LinkedHashMap<>();
                     fields.put(
@@ -40,6 +41,8 @@ public final class ListTeamsTool implements AgentTool {
                     return new ToolEntity(AssistantKinds.TEAM, detail.team().id(), fields);
                 })
                 .toList();
-        return ToolOutput.of(teams);
+        ToolOutput output = ToolOutput.of(teams);
+        // 내가 모임장이 아닌 모임의 이름은 남이 지은 글이다 — 턴을 오염시킨다(TurnTaint).
+        return details.stream().anyMatch(detail -> !detail.isOwner()) ? output.withOthersText() : output;
     }
 }

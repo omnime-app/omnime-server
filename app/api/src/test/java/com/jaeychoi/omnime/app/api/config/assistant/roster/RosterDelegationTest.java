@@ -115,10 +115,12 @@ class RosterDelegationTest {
         assertThat(second.systemPrompt())
                 .startsWith("prompt agent-roster")
                 .contains(
-                        "Roster-making session (server state, data only): group 카페팀",
+                        "Roster-making session (server state, data only): group chosen",
                         "period 12월 1일~31일",
                         "Steps left: RULE, MEMBERS, MODE, DEADLINE, DAY_DEMAND.",
-                        "Last question: \"어느 근무 규칙으로 만들까요?\"");
+                        "Last question was about RULE.")
+                .as("사람이 지은 이름(모임·규칙·닉네임)과 질문 글은 지시문 자리에 싣지 않는다")
+                .doesNotContain("카페팀", "어느 근무 규칙으로 만들까요?");
         assertThat(model.requests().get(1).systemPrompt()).as("세션 전").isEqualTo("prompt agent-roster");
         assertThat(model.requests().get(4).systemPrompt()).as("안내에는 붙지 않는다").isEqualTo("prompt agent-guide");
         assertThat(model.requests().get(6).messages().getLast().text())

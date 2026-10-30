@@ -62,6 +62,12 @@ public final class ProposeRosterSwapAnswerTool implements AgentTool, ActionHandl
         return SPEC;
     }
 
+    /** 근무 도구는 남의 닉네임·하고 싶은 말·근무 바꾸기의 말·모임장이 지은 이름을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
+    @Override
+    public boolean surfacesOthersText() {
+        return true;
+    }
+
     @Override
     public boolean proposes() {
         return true;
@@ -208,10 +214,9 @@ public final class ProposeRosterSwapAnswerTool implements AgentTool, ActionHandl
                         found.stream()
                                 .limit(RosterDesk.MAX_CHOICES)
                                 .map(view -> {
-                                    String label = people.getOrDefault(
-                                                    view.swap().requesterId(), RosterDesk.HIDDEN_NAME)
-                                            + " · "
-                                            + RosterDesk.swapKindLabel(
+                                    String requester =
+                                            people.getOrDefault(view.swap().requesterId(), RosterDesk.HIDDEN_NAME);
+                                    String rest = RosterDesk.swapKindLabel(
                                                     view.swap().kind()) + " · "
                                             + RosterDesk.dayLabel(
                                                     view.swap().fromCell().date()) + " "
@@ -219,7 +224,9 @@ public final class ProposeRosterSwapAnswerTool implements AgentTool, ActionHandl
                                                     view.roster().rules(),
                                                     view.swap().fromCell().shiftId(),
                                                     view.swap().fromCell().positionId());
-                                    return new RosterDesk.Choice(label, label + " 요청이요");
+                                    return new RosterDesk.Choice(
+                                            requester + " · " + rest,
+                                            RosterDesk.quoted(requester) + "님의 " + rest + " 요청이요");
                                 })
                                 .toList()));
     }

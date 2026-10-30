@@ -34,6 +34,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>요청에 올린 사진은 제안마다 근거로 붙는다({@link TurnPhotos}).
  *
+ * <p>남의 글을 읽은 턴({@link ToolContext#tainted})의 제안은 자동화 설정과 상관없이 확인 카드로 남는다 — 지우기·바꾸기를 숨은 지시가 바로 넣지
+ * 못하게.
+ *
  * <p>메신저의 모임 방에서 온 실행이면 해석 길의 모임 연동과 같다({@link MessengerRooms}) — 새 일정만 그 모임의 제안이 된다.
  *
  * <p>시각은 그 사람의 시간대로 받은 "날짜T시각"을 서버가 오프셋 시각으로 바꾼다. 신뢰도는 0~100의 정수로 받는다.
@@ -84,7 +87,8 @@ public final class ProposalDesk {
                         occurrence.map(day -> day.atStartOfDay(zone).toOffsetDateTime()),
                         occurrence.map(day -> day.plusDays(1).atStartOfDay(zone).toOffsetDateTime()),
                         wholeSeries)
-                .withPhotos(photos.of(context));
+                .withPhotos(photos.of(context))
+                .askingFirst(context.tainted());
         List<ScheduleProposal> made;
         try {
             made = interpretation.proposeForAgent(
