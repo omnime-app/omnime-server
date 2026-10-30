@@ -235,6 +235,55 @@ final class JdbcRosterSwaps implements RosterSwaps {
         return found;
     }
 
+    /** 열린 줄의 부분 색인({@code idx_roster_swaps_open_deadline})을 탄다. */
+    @Override
+    public List<UUID> rostersWithExpiredSwaps(Instant now, UUID after, int limit) {
+        return jdbc.queryForList(
+                """
+                SELECT DISTINCT s.roster_id FROM roster_swaps s JOIN rosters r ON r.id = s.roster_id
+                 WHERE s.status IN ('PENDING_ACCEPT', 'PENDING_APPROVAL') AND s.deadline <= :now
+                   AND r.deleted_at IS NULL AND (CAST(:after AS UUID) IS NULL OR s.roster_id > :after)
+                 ORDER BY s.roster_id LIMIT :limit
+                """,
+                new MapSqlParameterSource("now", now.atOffset(ZoneOffset.UTC))
+                        .addValue("after", after)
+                        .addValue("limit", limit),
+                UUID.class);
+    }
+
+    @Override
+    public boolean markOwnerAlerted(UUID rosterId, CellKey cell, Instant at) {
+        return jdbc.update(
+                        """
+                        INSERT INTO roster_swap_shift_alerts (roster_id, user_id, work_date, shift_id, alerted_at)
+                        VALUES (:roster, :user, :date, :shift, :at)
+                        ON CONFLICT (roster_id, user_id, work_date, shift_id) DO NOTHING
+                        """,
+                        alertParams(rosterId, cell).addValue("at", at.atOffset(ZoneOffset.UTC)))
+                == 1;
+    }
+
+    @Override
+    public Optional<Instant> ownerAlertedAt(UUID rosterId, CellKey cell) {
+        return jdbc
+                .query(
+                        """
+                        SELECT alerted_at FROM roster_swap_shift_alerts
+                         WHERE roster_id = :roster AND user_id = :user AND work_date = :date AND shift_id = :shift
+                        """,
+                        alertParams(rosterId, cell),
+                        (rs, i) -> RosterRows.instant(rs, "alerted_at"))
+                .stream()
+                .findFirst();
+    }
+
+    private static MapSqlParameterSource alertParams(UUID rosterId, CellKey cell) {
+        return new MapSqlParameterSource("roster", rosterId)
+                .addValue("user", cell.userId())
+                .addValue("date", cell.date())
+                .addValue("shift", cell.shiftId());
+    }
+
     /** 바뀌는 칸들 — 넣기와 조건부 쓰기가 같이 쓴다. */
     private static MapSqlParameterSource params(RosterSwap swap) {
         return new MapSqlParameterSource("id", swap.id())

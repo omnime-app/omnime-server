@@ -49,6 +49,7 @@ import com.jaeychoi.omnime.domain.roster.solve.SweepRosterSolveRuns;
 import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
 import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.ExpireRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.swap.InMemoryRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.RosterBlocks;
@@ -136,6 +137,11 @@ final class RosterWorld {
         public void closed(Roster roster, RosterSwap swap, UUID by) {
             swapNotices.add("closed:" + swap.status());
         }
+
+        @Override
+        public void shiftOwnerAlerted(Roster roster, UUID requesterId, LocalDate date, String shiftId) {
+            swapNotices.add("shiftOwnerAlerted:" + date + ":" + shiftId);
+        }
     };
     /** 차단 관계 — 어느 쪽이든. {@link #block}으로 건다. */
     final Map<UUID, Set<UUID>> blocked = new HashMap<>();
@@ -184,6 +190,7 @@ final class RosterWorld {
     final RequestRosterSwap requestSwap = new RequestRosterSwap(rosters, gate, check, swaps, blocks, swapEvents, clock);
     final AnswerRosterSwap answerSwap =
             new AnswerRosterSwap(rosters, gate, teams, check, swaps, blocks, publish, swapEvents, clock);
+    final ExpireRosterSwaps expireSwaps = new ExpireRosterSwaps(rosters, swaps, swapEvents, clock);
     final ViewRosterSwaps viewSwaps = new ViewRosterSwaps(rosters, gate, teams, check, swaps, blocks);
     /** 신청 받기 알림 — 무엇을 누구에게 보냈는지 적어 둔다. */
     final List<String> requestNotices = new ArrayList<>();

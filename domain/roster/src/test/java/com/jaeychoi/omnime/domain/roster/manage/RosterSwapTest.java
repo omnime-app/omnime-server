@@ -758,6 +758,130 @@ class RosterSwapTest {
                 .isEqualTo(DEC_12_DEADLINE);
     }
 
+    // ---- 마감 정기 작업 ----
+
+    /**
+     * 마감이 지난 열린 요청(수락 기다림·승인 기다림·아무도 맡지 않은 대신할 사람 찾기)은 정기 작업이 EXPIRED로 닫는다 — 닫힘 알림은 요청마다 한 번이고
+     * 다시 돌려도 다시 닫지 않는다. 마감 전인 것은 그대로다. 닫힌 대신할 사람 찾기는 맡을 수 없고, 요청한 사람은 모임장에게 알릴 수 있다.
+     */
+    @Test
+    void theDeadlineJobExpiresOpenRequestsOnceAndClosesOpenCallInvites() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap pendingAccept = give(roster, minji, DEC_12, OPEN, junho);
+        RosterSwap call = openCall(roster, haeun, DEC_9, OPEN);
+        RosterSwap pendingApproval = give(roster, doyun, DEC_13, OPEN, junho);
+        world.answerSwap.accept(junho, pendingApproval.id());
+        RosterSwap approvalBeforeTheDeadline =
+                world.swaps.find(pendingApproval.id()).orElseThrow();
+        assertThat(approvalBeforeTheDeadline.status()).isEqualTo(SwapStatus.PENDING_APPROVAL);
+        world.swapNotices.clear();
+
+        world.clock.set(DEC_12_DEADLINE);
+        int first = world.expireSwaps.expireDue(1);
+        int second = world.expireSwaps.expireDue(1);
+
+        assertThat(first).isEqualTo(2);
+        assertThat(second).as("두 번 돌아도 다시 닫지 않는다").isZero();
+        assertThat(world.swaps.find(pendingAccept.id()).orElseThrow().status()).isEqualTo(SwapStatus.EXPIRED);
+        assertThat(world.swaps.find(call.id()).orElseThrow().status()).isEqualTo(SwapStatus.EXPIRED);
+        assertThat(world.swaps.find(pendingApproval.id()).orElseThrow().status())
+                .as("13일 오픈의 마감(12월 11일 22:00 UTC)은 아직이다")
+                .isEqualTo(SwapStatus.PENDING_APPROVAL);
+        assertThat(world.swapNotices).containsExactly("closed:EXPIRED", "closed:EXPIRED");
+        assertNotAllowed(() -> world.answerSwap.accept(junho, call.id()), SwapStatus.EXPIRED);
+        assertNotAllowed(() -> world.answerSwap.decline(junho, call.id()), SwapStatus.EXPIRED);
+        assertThat(world.answerSwap.alertOwner(haeun, call.id()).ownerAlertedAt())
+                .isEqualTo(DEC_12_DEADLINE);
+
+        world.clock.set(Instant.parse("2026-12-11T22:00:00Z"));
+        assertThat(world.expireSwaps.expireDue(10)).isEqualTo(1);
+        assertThat(world.swaps.find(pendingApproval.id()).orElseThrow().status())
+                .isEqualTo(SwapStatus.EXPIRED);
+        assertThat(world.swaps.open(roster.id())).isEmpty();
+    }
+
+    @Test
+    void theDeadlineJobSkipsDeletedRosters() {
+        Roster roster = published(SwapRules.DEFAULT);
+        give(roster, minji, DEC_12, OPEN, junho);
+        world.delete.delete(world.owner, roster.id());
+        world.swapNotices.clear();
+
+        world.clock.set(DEC_12_DEADLINE);
+
+        assertThat(world.expireSwaps.expireDue(5)).isZero();
+        assertThat(world.swapNotices).isEmpty();
+    }
+
+    // ---- 물을 사람이 없을 때 모임장에게 알리기 ----
+
+    /**
+     * 대신할 사람 찾기에 물을 사람이 0명이면 요청 없이 모임장에게 한 번 알린다 — 서버가 다시 센다. 두 번째는 처음 알린 때를 돌려주고 다시 보내지 않는다.
+     * 후보 보기에 "알렸어요"가 남는다.
+     */
+    @Test
+    void withNobodyToAskTheRequesterAlertsTheOwnerOncePerShift() {
+        Roster roster = published(SwapRules.DEFAULT);
+        assertState(
+                () -> world.requestSwap.alertOwner(minji, roster.id(), DEC_12, OPEN),
+                RosterSwapStateException.Reason.HAS_CANDIDATES);
+        paintAndPublish(roster, junho, DEC_12, CLOSE, BARISTA);
+        paintAndPublish(roster, world.owner, DEC_11, CLOSE, BARISTA);
+        world.swapNotices.clear();
+
+        var first = world.requestSwap.alertOwner(minji, roster.id(), DEC_12, OPEN);
+        world.clock.set(RosterWorld.NOW.plusSeconds(3600));
+        var second = world.requestSwap.alertOwner(minji, roster.id(), DEC_12, OPEN);
+
+        assertThat(first.alreadyAlerted()).isFalse();
+        assertThat(first.alertedAt()).isEqualTo(RosterWorld.NOW);
+        assertThat(second.alreadyAlerted()).isTrue();
+        assertThat(second.alertedAt()).as("처음 알린 때").isEqualTo(RosterWorld.NOW);
+        assertThat(world.swapNotices).containsExactly("shiftOwnerAlerted:" + DEC_12 + ":" + OPEN);
+        assertThat(world.requestSwap
+                        .candidates(minji, roster.id(), DEC_12, OPEN, SwapKind.OPEN_CALL)
+                        .ownerAlertedAt())
+                .isEqualTo(RosterWorld.NOW);
+        assertThat(world.requestSwap
+                        .candidates(minji, roster.id(), DEC_12, OPEN, SwapKind.GIVE)
+                        .ownerAlertedAt())
+                .as("대신할 사람 찾기에만 싣는다")
+                .isNull();
+        assertThat(world.swaps.listByRoster(roster.id(), Set.of()))
+                .as("요청은 생기지 않는다")
+                .isEmpty();
+    }
+
+    @Test
+    void theServerRechecksTheOwnerAlertWithoutARequest() {
+        Roster roster = published(SwapRules.DEFAULT);
+        Roster off = published(new SwapRules(false, true, 24));
+
+        assertInvalid(
+                () -> world.requestSwap.alertOwner(minji, roster.id(), DEC_12, CLOSE),
+                InvalidRosterSwapException.Reason.CELL_NOT_FOUND);
+        assertInvalid(
+                () -> world.requestSwap.alertOwner(doyun, roster.id(), DEC_12, OPEN),
+                InvalidRosterSwapException.Reason.CELL_NOT_FOUND);
+        assertThatThrownBy(() -> world.requestSwap.alertOwner(outsider, roster.id(), DEC_12, OPEN))
+                .isInstanceOf(RosterNotFoundException.class);
+        assertState(
+                () -> world.requestSwap.alertOwner(minji, off.id(), DEC_12, OPEN),
+                RosterSwapStateException.Reason.DISABLED);
+        assertState(
+                () -> world.requestSwap.alertOwner(world.owner, roster.id(), DEC_14, CLOSE),
+                RosterSwapStateException.Reason.OWNER_EDITS);
+        give(roster, minji, DEC_12, OPEN, junho);
+        assertState(
+                () -> world.requestSwap.alertOwner(minji, roster.id(), DEC_12, OPEN),
+                RosterSwapStateException.Reason.SHIFT_BUSY);
+        world.clock.set(DEC_12_DEADLINE);
+        assertState(
+                () -> world.requestSwap.alertOwner(minji, roster.id(), DEC_12, OPEN),
+                RosterSwapStateException.Reason.EXPIRED);
+        assertThat(world.swapNotices).noneMatch(notice -> notice.startsWith("shiftOwnerAlerted"));
+    }
+
     @Test
     void aTakerIsRecheckedAtTheMomentTheyTakeAndTheRequestStaysOpen() {
         Roster roster = published(SwapRules.DEFAULT);

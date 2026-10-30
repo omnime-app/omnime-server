@@ -39,10 +39,17 @@ import com.jaeychoi.omnime.domain.roster.solve.InMemoryRosterSolveRuns;
 import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
 import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
 import com.jaeychoi.omnime.domain.roster.solve.RosterSolveSettings;
+import com.jaeychoi.omnime.domain.roster.swap.ExpireRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.InMemoryRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
+import com.jaeychoi.omnime.domain.roster.swap.SwapCell;
+import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
+import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 
 /**
- * 한 회차에 한 대만 돌고(잠금을 못 잡으면 거른다), 잡았으면 batch씩 끝까지 마감할 것을 닫고 마감 하루 전을 알리고 반드시 놓는다. 닫기가
- * 먼저라 이미 마감이 지난 근무표에 "내일 마감돼요"가 가지 않고, 두 번 돌아도 같은 알림은 다시 가지 않는다.
+ * 한 회차에 한 대만 돌고(잠금을 못 잡으면 거른다), 잡았으면 batch씩 끝까지 마감할 것을 닫고 마감 하루 전을 알리고 마감이 지난 근무 바꾸기를 닫고
+ * 반드시 놓는다. 닫기가 먼저라 이미 마감이 지난 근무표에 "내일 마감돼요"가 가지 않고, 두 번 돌아도 같은 알림은 다시 가지 않는다.
  */
 class RosterRequestWorkerTest {
 
@@ -60,6 +67,8 @@ class RosterRequestWorkerTest {
     private final List<String> notices = new ArrayList<>();
     private final InMemoryRosterSolveRuns solveRuns = new InMemoryRosterSolveRuns();
     private final List<UUID> queued = new ArrayList<>();
+    private final InMemoryRosterSwaps swaps = new InMemoryRosterSwaps(rosters);
+    private final List<String> swapNotices = new ArrayList<>();
     private final List<Roster> due = new ArrayList<>();
     private final Roster soon = requesting(NOW.plus(Duration.ofHours(5)));
 
@@ -85,6 +94,20 @@ class RosterRequestWorkerTest {
         assertThat(notices).filteredOn(notice -> notice.startsWith("due:")).containsExactly("due:" + MINJI);
         assertThat(lock.ttl).isEqualTo(RosterRequestWorker.LOCK_TTL);
         assertThat(lock.released).containsExactly("token-1", "token-2");
+    }
+
+    /** 마감이 지난 열린 근무 바꾸기는 같은 회차에 EXPIRED로 닫히고, 다음 회차에는 다시 닫히지 않는다(알림 한 번). */
+    @Test
+    void closesSwapsPastTheirDeadlineOnceAcrossPasses() {
+        RosterSwap late = openSwap(NOW.minusSeconds(1));
+        RosterSwap early = openSwap(NOW.plusSeconds(60));
+
+        worker().advance();
+        worker().advance();
+
+        assertThat(swaps.find(late.id()).orElseThrow().status()).isEqualTo(SwapStatus.EXPIRED);
+        assertThat(swaps.find(early.id()).orElseThrow().status()).isEqualTo(SwapStatus.PENDING_ACCEPT);
+        assertThat(swapNotices).containsExactly("closed:" + late.id() + ":EXPIRED");
     }
 
     @Test
@@ -132,7 +155,35 @@ class RosterRequestWorkerTest {
                 RosterSolveSettings.defaults());
         RosterRequestWindow window =
                 new RosterRequestWindow(rosters, gate, teams, check, requests, events(), queue, clock);
-        return new RosterRequestWorker(new AdvanceRosterRequests(rosters, window, clock), lock, PROPERTIES);
+        RosterSwapEvents swapEvents = new RosterSwapEvents() {
+            @Override
+            public void closed(Roster roster, RosterSwap swap, UUID by) {
+                swapNotices.add("closed:" + swap.id() + ":" + swap.status());
+            }
+        };
+        return new RosterRequestWorker(
+                new AdvanceRosterRequests(rosters, window, clock),
+                new ExpireRosterSwaps(rosters, swaps, swapEvents, clock),
+                lock,
+                PROPERTIES);
+    }
+
+    /** 근무표 하나에 걸린 넘기기 요청 — 칸은 날마다 달라 열린 요청끼리 겹치지 않는다. */
+    private RosterSwap openSwap(Instant deadline) {
+        LocalDate day = LocalDate.of(2026, 12, 1)
+                .plusDays(swaps.listByRoster(soon.id(), Set.of()).size());
+        RosterSwap swap = RosterSwap.create(
+                soon.id(),
+                SwapKind.GIVE,
+                MINJI,
+                OWNER,
+                null,
+                deadline,
+                true,
+                List.of(new SwapCell(SwapCell.Side.FROM, MINJI, day, "open", RosterFixtures.BARISTA)),
+                NOW.minusSeconds(3600));
+        swaps.insert(swap);
+        return swap;
     }
 
     private Roster requesting(Instant deadline) {

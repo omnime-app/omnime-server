@@ -96,8 +96,72 @@ public class RequestRosterSwap {
         if (busy.contains(from.key())) {
             throw new RosterSwapStateException(null, null, RosterSwapStateException.Reason.SHIFT_BUSY);
         }
+        Instant alertedAt = kind == SwapKind.OPEN_CALL
+                ? swaps.ownerAlertedAt(rosterId, from.key()).orElse(null)
+                : null;
         return new SwapCandidates(
-                roster, kind, from, deadline, candidatesOf(board, view.team(), userId, from, kind, rules, busy, now));
+                roster,
+                kind,
+                from,
+                deadline,
+                candidatesOf(board, view.team(), userId, from, kind, rules, busy, now),
+                alertedAt);
+    }
+
+    /**
+     * 모임장에게 알리기 결과.
+     *
+     * @param alertedAt 처음 알린 때
+     * @param alreadyAlerted 이번이 아니라 전에 이미 알렸다 — 알림은 다시 가지 않는다
+     */
+    public record ShiftOwnerAlert(Instant alertedAt, boolean alreadyAlerted) {}
+
+    /**
+     * 대신할 사람 찾기에 물을 사람이 0명이라 요청을 만들 수 없는 근무에서 모임장에게 알린다(화면 2-2 ① [모임장에게 알리기]) — 모임장에게 한 통,
+     * 그 사람의 그 근무에 한 번뿐이다. 근무표 행을 잠근 뒤 게시본으로 모두 다시 본다(앱이 0명이라고 한 것을 믿지 않는다): 내 칸인지, 근무 바꾸기가
+     * 켜져 있는지, 마감 전인지, 이 근무에 열린 요청이 없는지, 지금도 고를 수 있는 넘기기 후보가 0명인지, 내가 모임장이 아닌지. 이미 알렸으면 그때를
+     * 돌려주고 다시 보내지 않는다.
+     *
+     * @throws RosterNotFoundException 게시된 근무표의 모임장·근무할 멤버가 아니다(404)
+     * @throws InvalidRosterSwapException 그 칸이 내 근무가 아니다({@code CELL_NOT_FOUND}, 400)
+     * @throws RosterSwapStateException 꺼 두었다({@code DISABLED}), 마감이 지났다({@code EXPIRED}), 이 근무에 열린 요청이 있다({@code
+     *     SHIFT_BUSY}), 맡을 수 있는 사람이 있다({@code HAS_CANDIDATES}), 모임장 자신의 근무다({@code OWNER_EDITS})
+     */
+    public ShiftOwnerAlert alertOwner(UUID userId, UUID rosterId, LocalDate date, String shiftId) {
+        RosterTeam team = gate.readablePublished(userId, rosterId).team();
+        Instant now = clock.instant();
+        return rosters.locked(rosterId, locked -> {
+                    Board board = SwapGuard.board(locked, check);
+                    Roster roster = board.roster();
+                    RosterAssignment from = ownCell(board, userId, date, shiftId);
+                    SwapRules rules = roster.rules().swap();
+                    requireEnabled(rules);
+                    if (team.isOwner(userId)) {
+                        throw new RosterSwapStateException(null, null, RosterSwapStateException.Reason.OWNER_EDITS);
+                    }
+                    Instant deadline = SwapGuard.deadlineOf(
+                            roster, List.of(SwapCell.of(SwapCell.Side.FROM, from)), rules.lockHours());
+                    if (!now.isBefore(deadline)) {
+                        throw new RosterSwapStateException(null, null, RosterSwapStateException.Reason.EXPIRED);
+                    }
+                    Set<CellKey> busy = busyCells(rosterId);
+                    if (busy.contains(from.key())) {
+                        throw new RosterSwapStateException(null, null, RosterSwapStateException.Reason.SHIFT_BUSY);
+                    }
+                    boolean anyone =
+                            candidatesOf(board, team, userId, from, SwapKind.OPEN_CALL, rules, busy, now).stream()
+                                    .anyMatch(SwapCandidate::selectable);
+                    if (anyone) {
+                        throw new RosterSwapStateException(null, null, RosterSwapStateException.Reason.HAS_CANDIDATES);
+                    }
+                    if (!swaps.markOwnerAlerted(rosterId, from.key(), now)) {
+                        return new ShiftOwnerAlert(
+                                swaps.ownerAlertedAt(rosterId, from.key()).orElse(now), true);
+                    }
+                    events.shiftOwnerAlerted(roster, userId, from.date(), from.shiftId());
+                    return new ShiftOwnerAlert(now, false);
+                })
+                .orElseThrow(() -> new RosterNotFoundException(rosterId));
     }
 
     /** 후보 — 고를 수 있는 것 먼저, 그 안에서 근무 수가 적은 사람부터. 차단 관계·모임 밖·떠난 사람은 아예 없다. */

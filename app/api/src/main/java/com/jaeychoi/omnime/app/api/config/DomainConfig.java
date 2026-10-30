@@ -507,6 +507,7 @@ import com.jaeychoi.omnime.domain.roster.solve.SweepRosterSolveRuns;
 import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
 import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.ExpireRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.RosterBlocks;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
@@ -4283,13 +4284,25 @@ public class DomainConfig {
     }
 
     /**
-     * 근무 바꾸기 알림(대신할 사람 찾기의 초대·맡음·모두 어려워요·모임장에게 알리기 포함). 문구·알림 열쇠({@code
-     * team:roster-swap:{swapId}:{event}:{user}})·마감 정기 작업은 다음 단계(근무 바꾸기 서버 설계 9절 PR 3)가 붙인다 — 그때까지는 아무것도
-     * 보내지 않는다.
+     * 근무 바꾸기 알림(대신할 사람 찾기의 초대·모두 어려워요·모임장에게 알리기 포함) — 커밋 뒤에, 요청·소식·받는 사람마다 한 통({@code
+     * team:roster-swap:{swapId}:{event}:{user}}).
      */
     @Bean
-    RosterSwapEvents rosterSwapEvents() {
-        return RosterSwapEvents.NONE;
+    RosterSwapEvents rosterSwapEvents(
+            SendPushNotification sendPushNotification,
+            TeamDirectory teamDirectory,
+            ScheduleMembers scheduleMembers,
+            Rosters rosters,
+            RosterBlocks rosterBlocks,
+            AfterCommit afterCommit) {
+        return new RosterSwapPushes(
+                sendPushNotification, teamDirectory, scheduleMembers, rosters, rosterBlocks, afterCommit);
+    }
+
+    /** 마감 정기 작업 — 마감이 지난 열린 요청을 EXPIRED로({@code RosterRequestWorker}의 한 단계). */
+    @Bean
+    ExpireRosterSwaps expireRosterSwaps(Rosters rosters, RosterSwaps rosterSwaps, RosterSwapEvents rosterSwapEvents) {
+        return new ExpireRosterSwaps(rosters, rosterSwaps, rosterSwapEvents, Clock.systemUTC());
     }
 
     @Bean

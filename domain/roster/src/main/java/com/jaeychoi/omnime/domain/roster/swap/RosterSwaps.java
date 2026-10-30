@@ -78,4 +78,21 @@ public interface RosterSwaps {
 
     /** 근무표의 게시된 revision에서 근무 바꾸기로 바뀐 칸과 그 요청. */
     Map<CellKey, UUID> swappedCells(UUID rosterId);
+
+    /**
+     * 마감({@code deadline})이 {@code now} 이전인 열린 요청(PENDING_*)이 있는 근무표, id 차례로 {@code after} 다음부터 {@code limit}개 — 마감
+     * 정기 작업이 훑는다. 지운 근무표는 없다. 잠근 뒤 다시 본다.
+     */
+    List<UUID> rostersWithExpiredSwaps(Instant now, UUID after, int limit);
+
+    /**
+     * 물을 사람이 0명인 근무에서 요청한 사람이 모임장에게 알렸다고 적는다 — 그 사람·그 근무에 아직 적지 않았을 때만(한 번). 근무표 잠금 안에서 부른다.
+     *
+     * @param cell 요청한 사람의 근무(사람·날·근무)
+     * @return 적었으면 참 — 이미 알렸으면 거짓
+     */
+    boolean markOwnerAlerted(UUID rosterId, CellKey cell, Instant at);
+
+    /** 그 근무에서 모임장에게 알린 때. 알리지 않았으면 비어 있다. */
+    Optional<Instant> ownerAlertedAt(UUID rosterId, CellKey cell);
 }

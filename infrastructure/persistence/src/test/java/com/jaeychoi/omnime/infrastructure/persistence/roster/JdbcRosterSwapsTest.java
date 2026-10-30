@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,6 +63,7 @@ import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
 import com.jaeychoi.omnime.domain.roster.rules.SwapRules;
 import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.ExpireRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.RosterBlocks;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
@@ -437,6 +439,81 @@ class JdbcRosterSwapsTest {
                 .as("어려워요가 먼저면 준호가 남아 있어 닫지 않고, 맡기가 먼저면 늦은 어려워요는 TAKEN")
                 .isEqualTo(SwapStatus.PENDING_APPROVAL);
         assertThat(after.targetId()).isEqualTo(junho);
+    }
+
+    /**
+     * 마감 정기 작업 — 마감이 지난 열린 요청이 있는 살아 있는 근무표만 id 차례로 찾고, 두 대가 같이 돌아도(SKIP LOCKED + 조건부 쓰기) 한 번만 닫는다.
+     * 닫으면 걸린 칸의 "열린 요청" 표시도 내린다.
+     */
+    @Test
+    void theDeadlineJobFindsLiveRostersAndClosesEachRequestOnceEvenWhenTwoRunsRace() throws Exception {
+        Roster first = published();
+        Roster second = published();
+        Roster deleted = published();
+        RosterSwap swap = request.request(
+                minji, first.id(), new RequestRosterSwap.NewSwap(SwapKind.GIVE, DEC_12, OPEN, junho, null, null, null));
+        RosterSwap other = request.request(
+                minji,
+                second.id(),
+                new RequestRosterSwap.NewSwap(SwapKind.GIVE, DEC_12, OPEN, junho, null, null, null));
+        request.request(
+                minji,
+                deleted.id(),
+                new RequestRosterSwap.NewSwap(SwapKind.GIVE, DEC_12, OPEN, junho, null, null, null));
+        jdbc.update("UPDATE rosters SET deleted_at = now() WHERE id = ?", deleted.id());
+        Instant deadline = swap.deadline();
+        List<UUID> live = List.of(first.id(), second.id()).stream().sorted().toList();
+
+        assertThat(swaps.rostersWithExpiredSwaps(deadline.minusSeconds(1), null, 10))
+                .isEmpty();
+        assertThat(swaps.rostersWithExpiredSwaps(deadline, null, 10))
+                .as("지운 근무표는 없다")
+                .containsExactlyElementsOf(live);
+        assertThat(swaps.rostersWithExpiredSwaps(deadline, null, 1)).containsExactly(live.getFirst());
+        assertThat(swaps.rostersWithExpiredSwaps(deadline, live.getFirst(), 10)).containsExactly(live.getLast());
+
+        List<String> closed = Collections.synchronizedList(new ArrayList<>());
+        RosterSwapEvents events = new RosterSwapEvents() {
+            @Override
+            public void closed(Roster roster, RosterSwap swap, UUID by) {
+                closed.add(swap.id() + ":" + swap.status());
+            }
+        };
+        Clock atDeadline = Clock.fixed(deadline, ZoneOffset.UTC);
+        ExpireRosterSwaps one = new ExpireRosterSwaps(rosters, swaps, events, atDeadline);
+        ExpireRosterSwaps another = new ExpireRosterSwaps(rosters, swaps, events, atDeadline);
+
+        List<Object> runs = together(List.of(() -> one.expireDue(1), () -> another.expireDue(1)));
+        int again = one.expireDue(10);
+
+        assertThat(runs.stream().mapToInt(Integer.class::cast).sum()).isEqualTo(2);
+        assertThat(again).isZero();
+        assertThat(closed).containsExactlyInAnyOrder(swap.id() + ":EXPIRED", other.id() + ":EXPIRED");
+        assertThat(swaps.find(swap.id()).orElseThrow().status()).isEqualTo(SwapStatus.EXPIRED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT bool_or(is_open) FROM roster_swap_cells WHERE swap_id = ?", Boolean.class, swap.id()))
+                .isFalse();
+        assertThat(swaps.rostersWithExpiredSwaps(deadline, null, 10)).isEmpty();
+    }
+
+    /** 물을 사람이 없는 근무의 모임장 알림 — 한 사람의 한 근무에 한 줄, 동시에 눌러도 한 번만 적힌다. */
+    @Test
+    void theOwnerAlertForAShiftWithoutARequestIsWrittenOnce() throws Exception {
+        Roster roster = published();
+        CellKey cell = new CellKey(minji, DEC_12, OPEN);
+
+        assertThat(swaps.ownerAlertedAt(roster.id(), cell)).isEmpty();
+        List<Object> marks = together(List.of(
+                () -> swaps.markOwnerAlerted(roster.id(), cell, NOW),
+                () -> swaps.markOwnerAlerted(roster.id(), cell, NOW.plusSeconds(1))));
+
+        assertThat(marks).filteredOn(Boolean.TRUE::equals).hasSize(1);
+        assertThat(swaps.markOwnerAlerted(roster.id(), cell, NOW.plusSeconds(60)))
+                .isFalse();
+        assertThat(swaps.ownerAlertedAt(roster.id(), cell)).get().isIn(NOW, NOW.plusSeconds(1));
+        assertThat(swaps.ownerAlertedAt(roster.id(), new CellKey(minji, DEC_12, "close")))
+                .as("다른 근무는 따로다")
+                .isEmpty();
     }
 
     @Test

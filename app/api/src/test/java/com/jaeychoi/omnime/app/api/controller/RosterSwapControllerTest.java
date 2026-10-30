@@ -729,6 +729,70 @@ class RosterSwapControllerTest {
                 .andExpect(jsonPath("$.invitees.length()").value(1));
     }
 
+    /**
+     * 물을 사람이 없는 근무의 [모임장에게 알리기] — 서버가 0명인지 다시 세고, 한 번만 알린다. 두 번째는 처음 알린 때와 {@code alreadyAlerted}를
+     * 돌려준다. 후보 보기에 {@code ownerAlertedAt}이 남는다.
+     */
+    @Test
+    void withNobodyToAskTheRequesterAlertsTheOwnerOnce() throws Exception {
+        String alert = """
+                {"date": "2026-12-12", "shiftId": "open"}
+                """;
+        as(MINJI)
+                .perform(post("/v1/rosters/" + roster.id() + "/swap-owner-alerts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(alert))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_HAS_CANDIDATES"))
+                .andExpect(jsonPath("$.message").value("맡을 수 있는 사람이 있어요. 대신할 사람 찾기로 물어봐 주세요."))
+                .andExpect(jsonPath("$.details").doesNotExist());
+        // 준호에게 그날 근무가 생겨 맡을 수 있는 사람이 없다(도윤은 휴식 8시간).
+        rosters.locked(roster.id(), locked -> {
+            locked.updateStatus(RosterStatus.EDITING, NOW);
+            return true;
+        });
+        assign.replaceDays(OWNER, roster.id(), List.of(paint(JUNHO, DEC_1.plusDays(11), "close")));
+        publish.publish(
+                OWNER,
+                roster.id(),
+                "Asia/Seoul",
+                check.warnings(OWNER, roster.id()).openWarnings());
+
+        as(MINJI)
+                .perform(post("/v1/rosters/" + roster.id() + "/swap-owner-alerts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(alert))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alertedAt").value("2026-11-20T03:00:00Z"))
+                .andExpect(jsonPath("$.alreadyAlerted").value(false));
+        as(MINJI)
+                .perform(post("/v1/rosters/" + roster.id() + "/swap-owner-alerts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(alert))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alertedAt").value("2026-11-20T03:00:00Z"))
+                .andExpect(jsonPath("$.alreadyAlerted").value(true));
+        as(MINJI)
+                .perform(get("/v1/rosters/" + roster.id() + "/swap-candidates")
+                        .param("date", "2026-12-12")
+                        .param("shiftId", "open")
+                        .param("kind", "OPEN_CALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ownerAlertedAt").value("2026-11-20T03:00:00Z"));
+        as(MINJI)
+                .perform(get("/v1/rosters/" + roster.id() + "/swap-candidates")
+                        .param("date", "2026-12-12")
+                        .param("shiftId", "open")
+                        .param("kind", "GIVE"))
+                .andExpect(jsonPath("$.ownerAlertedAt").doesNotExist());
+        as(SEOYEON)
+                .perform(post("/v1/rosters/" + roster.id() + "/swap-owner-alerts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(alert))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_CELL_NOT_FOUND"));
+    }
+
     @Test
     void theRuleBookCarriesTheSwapGroupWithDefaultsAndLimits() throws Exception {
         String body =

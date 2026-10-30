@@ -254,6 +254,30 @@ public record NotificationKey(String value) {
         return rosterPart(rosterId, "ask", askId.toString(), answer);
     }
 
+    /**
+     * 근무 바꾸기 요청 하나의 한 가지 소식이 한 사람에게 가는 한 통 — {@code team:roster-swap:{요청}:{event}:{사람}}(근무 바꾸기 서버 설계 6절).
+     * {@code event}는 request · invite · accepted · taken · approval · applied · draft-kept · declined · rejected · cancelled ·
+     * expired · stale · owner-alert다. 요청의 상태는 한 번만 바뀌므로 소식마다 한 사람에게 한 번이다.
+     */
+    public static NotificationKey rosterSwap(UUID swapId, String event, UUID userId) {
+        return new NotificationKey(
+                join(NotificationCategory.TEAM, "roster-swap", swapId.toString(), event, userId.toString()));
+    }
+
+    /**
+     * 대신할 사람 찾기에 물을 사람이 없어 요청 없이 모임장에게 알린 한 통 — {@code
+     * team:roster-swap-call:{근무표}:{요청한 사람}:{yyyy-MM-dd}:{근무}}. 한 사람의 한 근무에 한 번이다.
+     */
+    public static NotificationKey rosterSwapCall(UUID rosterId, UUID requesterId, LocalDate date, String shiftId) {
+        return new NotificationKey(join(
+                NotificationCategory.TEAM,
+                "roster-swap-call",
+                rosterId.toString(),
+                requesterId.toString(),
+                date.toString(),
+                shiftId));
+    }
+
     private static NotificationKey rosterPart(UUID rosterId, String... parts) {
         String[] all = new String[parts.length + 2];
         all[0] = "roster";
