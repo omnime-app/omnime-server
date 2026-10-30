@@ -50,6 +50,7 @@ include(
         'infrastructure:observability',
         'infrastructure:appstore',
         'infrastructure:ops',
+        'infrastructure:optimization',
         'support:common',
         'support:test'
 )

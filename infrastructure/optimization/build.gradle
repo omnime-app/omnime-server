@@ -1,0 +1,30 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    // 근무표 풀이기(설계 5절, S1) — OR-Tools CP-SAT. Apache-2.0. 자바 꾸러미가 플랫폼마다 네이티브 꾸러미를 런타임으로 끌어오는데,
+    // 운영(linux-x86-64)과 개발(darwin-aarch64)만 남긴다 — 나머지 셋(win32-x86-64·darwin-x86-64·linux-aarch64)은 이미지만 키운다
+    // (각 20~30MB). 다른 자리에서 돌리게 되면 여기 한 줄을 푼다.
+    implementation("com.google.ortools:ortools-java:${ortoolsVersion}") {
+        exclude group: 'com.google.ortools', module: 'ortools-win32-x86-64'
+        exclude group: 'com.google.ortools', module: 'ortools-darwin-x86-64'
+        exclude group: 'com.google.ortools', module: 'ortools-linux-aarch64'
+    }
+
+    implementation project(':domain:roster')
+    implementation project(':support:common')
+    implementation 'org.springframework:spring-context'
+    // 풀이기가 준비될 때까지 readiness를 붙잡는 헬스 지표(SolverWarmUp). 스타터가 아니라 본체만 — 엔드포인트는 app:api가 연다.
+    implementation 'org.springframework.boot:spring-boot-actuator'
+    implementation 'org.springframework.boot:spring-boot'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+    testImplementation testFixtures(project(':domain:roster'))
+}
+
+// 실측(SolverBench)은 -Domnime.bench.roster=true로만 돈다. 평소 빌드에서는 꺼져 있다.
+tasks.named('test') {
+    maxHeapSize = '1g'
+}

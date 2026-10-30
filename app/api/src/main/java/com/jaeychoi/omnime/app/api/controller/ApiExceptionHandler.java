@@ -1187,6 +1187,8 @@ public class ApiExceptionHandler {
                     case REQUEST_NOTE_TOO_LONG -> "하고 싶은 말은 " + limit + "자까지 적을 수 있어요.";
                     case INVALID_REQUEST -> "신청할 날마다 표시를 골라 주세요.";
                     case MEMBER_UNAVAILABLE -> "이 멤버는 그날 “안 돼요”를 냈어요. 물어보기로 부탁해 주세요.";
+                    case INVALID_RELAX -> "반드시 지킬 조건만 풀어 볼 수 있어요.";
+                    case INVALID_SOLVE_REQUEST -> "계산 요청을 다시 확인해 주세요.";
                 };
         ResponseEntity<ErrorResponse> response = respond(
                 HttpStatus.BAD_REQUEST,

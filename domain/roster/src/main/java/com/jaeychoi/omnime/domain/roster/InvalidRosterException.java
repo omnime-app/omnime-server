@@ -52,7 +52,11 @@ public class InvalidRosterException extends DomainException {
         /** 신청 한 날에 표시가 없다. */
         INVALID_REQUEST,
         /** 그 멤버가 그날 "안 돼요"를 냈다 — 조건 무시하고 추가(forced)로만 넣을 수 있다. */
-        MEMBER_UNAVAILABLE
+        MEMBER_UNAVAILABLE,
+        /** WHAT_IF로 풀 조건이 반드시 지킬 조건으로 켜져 있지 않다. */
+        INVALID_RELAX,
+        /** 계산 요청이 맞지 않는다 — 종류가 비었거나 시간 상한이 범위 밖이다. */
+        INVALID_SOLVE_REQUEST
     }
 
     private final Reason reason;
