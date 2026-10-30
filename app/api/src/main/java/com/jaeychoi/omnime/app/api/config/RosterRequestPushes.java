@@ -75,8 +75,11 @@ final class RosterRequestPushes implements RosterRequestEvents {
     public void due(Roster roster, Collection<UUID> recipients) {
         PushNotification notice = dueNotice(roster, teamNameOf(roster));
         List<UUID> to = List.copyOf(recipients);
-        afterCommit.run(() -> to.forEach(
-                user -> deliver(user, NotificationKey.rosterRequestsDue(roster.id(), user), notice, roster.id())));
+        afterCommit.run(() -> to.forEach(user -> deliver(
+                user,
+                NotificationKey.rosterRequestsDue(roster.id(), roster.requestDeadline(), user),
+                notice,
+                roster.id())));
     }
 
     @Override

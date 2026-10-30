@@ -60,7 +60,7 @@ public interface LockedRoster {
      */
     Set<UUID> markMembersPublished(int revision);
 
-    /** 신청 마감을 바꾼다. */
+    /** 신청 마감을 바꾸고 마감 하루 전 알림 표시를 비운다 — 새 마감에는 "내일 마감돼요"가 다시 간다. */
     void updateRequestDeadline(Instant deadline, Instant now);
 
     /**

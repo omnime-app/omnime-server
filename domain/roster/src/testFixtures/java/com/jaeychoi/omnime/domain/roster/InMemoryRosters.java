@@ -342,6 +342,7 @@ public class InMemoryRosters implements Rosters {
         @Override
         public void updateRequestDeadline(Instant deadline, Instant now) {
             rosters.put(rosterId, rosters.get(rosterId).withRequestDeadline(deadline, now));
+            dueNotified.remove(rosterId);
         }
 
         @Override

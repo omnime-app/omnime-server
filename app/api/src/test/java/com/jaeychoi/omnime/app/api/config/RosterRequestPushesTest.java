@@ -109,8 +109,13 @@ class RosterRequestPushesTest {
     void keysFollowTheContract() {
         assertThat(NotificationKey.rosterRequestsOpened(ROSTER, MINJI).value())
                 .isEqualTo("team:roster:" + ROSTER + ":requests-open:" + MINJI);
-        assertThat(NotificationKey.rosterRequestsDue(ROSTER, MINJI).value())
-                .isEqualTo("team:roster:" + ROSTER + ":requests-due:" + MINJI);
+        assertThat(NotificationKey.rosterRequestsDue(ROSTER, ROSTER_ROW.requestDeadline(), MINJI)
+                        .value())
+                .isEqualTo("team:roster:" + ROSTER + ":requests-due:2026-11-25T09:00:00Z:" + MINJI);
+        assertThat(NotificationKey.rosterRequestsDue(
+                        ROSTER, ROSTER_ROW.requestDeadline().plusSeconds(86_400), MINJI))
+                .as("마감을 옮기면 새 마감의 알림은 열쇠가 다르다")
+                .isNotEqualTo(NotificationKey.rosterRequestsDue(ROSTER, ROSTER_ROW.requestDeadline(), MINJI));
         assertThat(NotificationKey.rosterRequestsReminded(ROSTER, LocalDate.of(2026, 11, 21), MINJI)
                         .value())
                 .isEqualTo("team:roster:" + ROSTER + ":requests-remind:2026-11-21:" + MINJI);

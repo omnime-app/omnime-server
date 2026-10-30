@@ -202,9 +202,12 @@ public record NotificationKey(String value) {
         return rosterPart(rosterId, "requests-open", userId.toString());
     }
 
-    /** 근무표 신청이 내일 마감된다는 한 통 — {@code team:roster:{근무표}:requests-due:{사람}}. 마감을 옮겨도 다시 가지 않는다. */
-    public static NotificationKey rosterRequestsDue(UUID rosterId, UUID userId) {
-        return rosterPart(rosterId, "requests-due", userId.toString());
+    /**
+     * 근무표 신청이 내일 마감된다는 한 통 — {@code team:roster:{근무표}:requests-due:{마감 UTC 초}:{사람}}. 마감 하나에 한 사람 한 번이다 —
+     * 모임장이 마감을 옮기면 새 마감의 알림은 갈 수 있고, 같은 마감으로 두 번은 가지 않는다.
+     */
+    public static NotificationKey rosterRequestsDue(UUID rosterId, Instant deadline, UUID userId) {
+        return rosterPart(rosterId, "requests-due", utcSeconds(deadline), userId.toString());
     }
 
     /**

@@ -331,6 +331,40 @@ class RosterRequestsTest {
         assertThat(world.requestNotices).containsExactly("due:" + seoyeon);
     }
 
+    /** 마감을 옮기면 새 마감의 "내일 마감돼요"가 한 번 더 간다 — 같은 마감으로는 두 번 가지 않는다. */
+    @Test
+    void movingTheDeadlineRearmsTheDueNoticeOnceForTheNewDeadline() {
+        Roster roster = open();
+        world.requestNotices.clear();
+        world.clock.set(DEADLINE.minus(Duration.ofHours(24)));
+        assertThat(world.advance.notifyDue(10)).isEqualTo(1);
+        Instant later = DEADLINE.plus(Duration.ofDays(2));
+
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, later));
+        assertThat(world.advance.notifyDue(10)).as("새 마감까지는 아직 하루가 넘는다").isZero();
+        world.clock.set(later.minus(Duration.ofHours(24)));
+        assertThat(world.advance.notifyDue(10)).isEqualTo(1);
+        assertThat(world.advance.notifyDue(10)).as("같은 마감으로 두 번 보내지 않는다").isZero();
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, later));
+        assertThat(world.advance.notifyDue(10)).as("같은 마감을 다시 보내도 표시는 그대로다").isZero();
+
+        assertThat(world.requestNotices)
+                .containsExactly("due:" + minji, "due:" + seoyeon, "due:" + minji, "due:" + seoyeon);
+    }
+
+    /** 하루가 안 남은 때로 옮기면 신청 받기 시작과 같이 "내일 마감돼요"를 보내지 않는다. */
+    @Test
+    void movingTheDeadlineToWithinADaySkipsTheDueNotice() {
+        Roster roster = open();
+        world.requestNotices.clear();
+        Instant soon = RosterWorld.NOW.plus(Duration.ofHours(5));
+
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, soon));
+
+        assertThat(world.advance.notifyDue(10)).isZero();
+        assertThat(world.requestNotices).isEmpty();
+    }
+
     @Test
     void theDeadlineClosesRequestsAndQueuesTheAlternativesOnce() {
         Roster roster = open();

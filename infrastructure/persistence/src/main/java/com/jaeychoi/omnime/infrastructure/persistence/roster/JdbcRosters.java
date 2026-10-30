@@ -645,7 +645,10 @@ final class JdbcRosters implements Rosters {
         @Override
         public void updateRequestDeadline(Instant deadline, Instant now) {
             jdbc.update(
-                    "UPDATE rosters SET request_deadline = :deadline, updated_at = :now WHERE id = :id",
+                    """
+                    UPDATE rosters SET request_deadline = :deadline, requests_due_notified_at = NULL, updated_at = :now
+                     WHERE id = :id
+                    """,
                     new MapSqlParameterSource("id", rosterId)
                             .addValue("deadline", deadline.atOffset(ZoneOffset.UTC))
                             .addValue("now", now.atOffset(ZoneOffset.UTC)));
