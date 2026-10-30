@@ -326,6 +326,7 @@ public class RosterController implements RosterApiSpec {
         return PublishedRosterResponse.from(
                 published,
                 people(memberIdsOf(published), lensOf(userId, view.owner())),
+                userId,
                 view.owner(),
                 viewRosterSwaps.onPublished(userId, view));
     }
@@ -541,6 +542,8 @@ public class RosterController implements RosterApiSpec {
      * @param left 빠진 줄이다 — 지난 칸만 남는다. {@code removed}가 거짓이면 모임을 떠난 사람이라 이름·사진·blocked가 없다("탈퇴한 멤버")
      * @param removed 게시된 근무표에서 모임장이 뺀 줄이다({@code left}일 때만 참) — 모임에는 그대로라 이름·사진·blocked는 빠지지 않은 줄과 같은
      *     규칙(보는 사람의 차단 가림)으로 싣는다. 앱은 "근무표에서 빠짐"을 단다
+     * @param positionIds 할 수 있는 포지션. 게시된 표에서 모임장이 아닌 사람에게는 자기 줄에만 있고 남의 줄은 없다({@code null})
+     * @param weeklyMaxDays 이 사람만의 한 주 최대 근무 일수. 게시된 표에서 모임장이 아닌 사람에게는 자기 줄에만 있고 남의 줄은 없다({@code null})
      */
     public record RosterMemberBody(
             UUID userId,
@@ -553,7 +556,16 @@ public class RosterController implements RosterApiSpec {
             boolean left,
             boolean removed) {
 
+        /** 모임장이 보는 줄 — 모두 싣는다. */
         static RosterMemberBody from(RosterMember member, RosterPeople people) {
+            return from(member, people, true);
+        }
+
+        /**
+         * @param showsLimits 할 수 있는 포지션과 이 사람만의 주 최대 근무 일수를 싣는가 — 근무표 모임의 모임장이 보거나 자기 줄일 때만 참이다. 남의 개인
+         *     조건은 근무를 짜는 모임장의 일이라 다른 멤버에게 보이지 않는다(칸의 근무·포지션은 그대로 보인다)
+         */
+        static RosterMemberBody from(RosterMember member, RosterPeople people, boolean showsLimits) {
             UUID userId = member.userId();
             boolean nameless = member.left() && !member.removed();
             return new RosterMemberBody(
@@ -561,8 +573,8 @@ public class RosterController implements RosterApiSpec {
                     nameless ? null : people.name(userId),
                     nameless ? null : people.photo(userId),
                     !nameless && people.blocked(userId),
-                    member.positionIds(),
-                    member.weeklyMaxDays(),
+                    showsLimits ? member.positionIds() : null,
+                    showsLimits ? member.weeklyMaxDays() : null,
                     member.joined(),
                     member.left(),
                     member.removed());
@@ -735,6 +747,8 @@ public class RosterController implements RosterApiSpec {
      *
      * @param rules 모임장에게는 덩어리 전부, 근무할 멤버에게는 표를 그리는 데 필요한 포지션·근무 시간대·필요 인원만이다 — 근무 조건과 짝(누구와
      *     누구를 함께·따로)은 모임장의 일이라 싣지 않는다(빈 목록)
+     * @param members 모임장에게는 줄마다 할 수 있는 포지션·주 최대 근무 일수까지, 근무할 멤버에게는 자기 줄에만 그것이 있다 — 남의 개인 조건도 모임장의
+     *     일이다. "모임장"은 이 근무표 모임의 지금 모임장이다(다른 모임에서 모임장이어도 여기서는 멤버다)
      */
     public record PublishedRosterResponse(
             UUID id,
@@ -753,7 +767,7 @@ public class RosterController implements RosterApiSpec {
             List<Integer> reminderMinutesBefore) {
 
         static PublishedRosterResponse from(
-                RosterSnapshot published, RosterPeople people, boolean owner, PublishedSwaps swaps) {
+                RosterSnapshot published, RosterPeople people, UUID viewerId, boolean owner, PublishedSwaps swaps) {
             Roster roster = published.roster();
             RuleBookBody rules = RuleBookBody.from(roster.rules());
             return new PublishedRosterResponse(
@@ -767,7 +781,8 @@ public class RosterController implements RosterApiSpec {
                     roster.timezone().getId(),
                     owner ? rules : rules.forMembers(),
                     published.members().stream()
-                            .map(member -> RosterMemberBody.from(member, people))
+                            .map(member -> RosterMemberBody.from(
+                                    member, people, owner || member.userId().equals(viewerId)))
                             .toList(),
                     published.assignments().stream()
                             .map(cell -> PublishedCellBody.from(cell, swaps, people))
