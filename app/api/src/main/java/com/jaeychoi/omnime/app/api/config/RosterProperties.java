@@ -4,25 +4,16 @@ import java.time.Duration;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import com.jaeychoi.omnime.domain.roster.RosterLimits;
 import com.jaeychoi.omnime.domain.roster.solve.RosterSolveSettings;
 
 /**
- * 근무표 설정({@code roster}).
+ * 근무표 설정({@code roster}). 크기 상한은 요금제 설정({@link PlanProperties#roster()})에 있다.
  *
- * @param limits 근무표 하나의 크기 상한(S7)
  * @param requests 신청 받기 정기 작업(마감 하루 전·마감)
  * @param solver 계산(풀이기) — 워커 자리 수·시간 상한·임차·스윕
  */
 @ConfigurationProperties(prefix = "roster")
-public record RosterProperties(Limits limits, Requests requests, Solver solver) {
-
-    /**
-     * @param maxMembers 근무할 멤버 수
-     * @param maxMemberDays 근무할 멤버 수 × 기간 일수
-     * @param maxPeriodDays 기간 일수
-     */
-    public record Limits(int maxMembers, int maxMemberDays, int maxPeriodDays) {}
+public record RosterProperties(Requests requests, Solver solver) {
 
     /**
      * @param interval 정기 작업 회차 사이
@@ -57,9 +48,5 @@ public record RosterProperties(Limits limits, Requests requests, Solver solver) 
                 solver.maxAttempts(),
                 solver.requeueAfter(),
                 solver.maxActiveWhatIfs());
-    }
-
-    RosterLimits toLimits() {
-        return new RosterLimits(limits.maxMembers(), limits.maxMemberDays(), limits.maxPeriodDays());
     }
 }

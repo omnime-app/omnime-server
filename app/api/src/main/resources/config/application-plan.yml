@@ -115,3 +115,13 @@ plans:
     # 6,900원에서 부가세(10%)와 애플 수수료(소규모 사업자 15%)를 뺀 5,332원의 13%. 보통 사용(300회)은 약 390원이라 메신저에
     # 약 300원이 남는다.
     monthly-ai-budget-krw: ${PLAN_PLUS_MONTHLY_AI_BUDGET_KRW:693}
+  # 근무표 하나의 크기 상한(근무표 서버 설계 2026-10-30, S7·Q2). 상한 값은 모두 이 파일에 둔다 — 지금은 요금제마다 다르지 않아
+  # 한 벌이다. 풀이기 계산 시간 때문에 두며, 풀이기 실측(10·30·50·100명) 뒤 올릴 수 있다. 막는 자리는 근무표 만들기·근무할 멤버
+  # 넣기다. 앱은 GET /v1/me/plan의 limits.maxRoster*로 읽어 미리 막는다.
+  roster:
+    # 근무표 하나의 근무할 멤버 수. 넘으면 400 ROSTER_MEMBER_LIMIT "근무표마다 최대 20명까지 추가할 수 있어요."(details[0].limit)
+    max-members: ${PLAN_ROSTER_MAX_MEMBERS:20}
+    # 근무할 멤버 수 × 기간 일수. 기간이 길면 계산 변수가 그만큼 늘어 한 번 더 막는다(20명 × 62일).
+    max-member-days: ${PLAN_ROSTER_MAX_MEMBER_DAYS:1240}
+    # 기간 일수(두 달).
+    max-period-days: ${PLAN_ROSTER_MAX_PERIOD_DAYS:62}
