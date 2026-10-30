@@ -29,6 +29,9 @@ public class InMemoryRosters implements Rosters {
     private final Map<UUID, Map<UUID, Integer>> firstPublished = new LinkedHashMap<>();
     private final Set<UUID> dueNotified = new HashSet<>();
 
+    /** 게시가 근무표 밖에서 하는 정리(고르지 않은 대안 지우기) — 계산 저장소 대역을 건다. 비면 아무것도 하지 않는다. */
+    public volatile java.util.function.Consumer<UUID> onPublish = rosterId -> {};
+
     @Override
     public synchronized void insert(Roster roster, List<RosterMember> initialMembers, List<DayDemand> demands) {
         rosters.put(roster.id(), roster);
@@ -317,6 +320,7 @@ public class InMemoryRosters implements Rosters {
             List<RosterAssignment> next = cells(revision + 1);
             next.clear();
             next.addAll(cells(revision));
+            onPublish.accept(rosterId);
         }
 
         @Override

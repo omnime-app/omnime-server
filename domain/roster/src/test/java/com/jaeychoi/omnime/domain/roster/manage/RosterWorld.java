@@ -164,6 +164,7 @@ final class RosterWorld {
     final RosterTemplate light;
 
     RosterWorld() {
+        rosters.onPublish = solveRuns::pruneUnchosen;
         people = java.util.stream.Stream.generate(UUID::randomUUID).limit(24).toList();
         Set<UUID> everyone = new HashSet<>(people);
         everyone.add(owner);

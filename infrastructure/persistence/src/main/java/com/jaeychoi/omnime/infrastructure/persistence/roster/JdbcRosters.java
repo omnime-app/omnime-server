@@ -582,10 +582,16 @@ final class JdbcRosters implements Rosters {
                     next,
                     (rs, i) -> RosterRows.assignment(rs));
             insertCells(revision + 1, cells, now);
-            // 고르지 않은 대안은 계산 중간물이다 — 게시하면 지운다(S6). 고른 대안은 무엇으로 시작했는지의 기록으로 남는다.
+            // 고르지 않은 대안은 계산 중간물이다 — 게시하면 지운다(S6). 고른 대안은 무엇으로 시작했는지의 기록으로 남는다. 대안을 잃은
+            // 계산은 지문을 비워 다시 쓰지 않는다 — 같은 입력의 "처음부터 다시 짜기"가 남은 대안 하나(또는 0개)를 옮겨 오지 않고 다시 푼다.
+            MapSqlParameterSource byRoster = new MapSqlParameterSource("roster", rosterId);
             jdbc.update(
-                    "DELETE FROM roster_candidates WHERE roster_id = :roster AND chosen_at IS NULL",
-                    new MapSqlParameterSource("roster", rosterId));
+                    """
+                    UPDATE roster_solve_runs SET input_hash = NULL
+                     WHERE id IN (SELECT run_id FROM roster_candidates WHERE roster_id = :roster AND chosen_at IS NULL)
+                    """,
+                    byRoster);
+            jdbc.update("DELETE FROM roster_candidates WHERE roster_id = :roster AND chosen_at IS NULL", byRoster);
         }
 
         @Override

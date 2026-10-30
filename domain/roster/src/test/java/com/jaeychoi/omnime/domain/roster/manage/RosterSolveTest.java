@@ -361,6 +361,26 @@ class RosterSolveTest {
         assertThat(world.solveRuns.candidates(more.id())).hasSize(5);
     }
 
+    /** 게시가 고르지 않은 대안을 지운 계산은 다시 쓰지 않는다 — 같은 입력의 "처음부터 다시 짜기"도 대안 다섯을 낸다. */
+    @Test
+    void aRunWhoseCandidatesThePublishPrunedIsNotReused() {
+        Roster roster = editing();
+        RosterSolveRun first = world.startSolve.start(world.owner, roster.id(), full());
+        world.drainSolves();
+        UUID chosen = world.solveRuns.candidates(first.id()).getFirst().id();
+        world.choose.choose(world.owner, roster.id(), chosen, false);
+        int open = world.check.warnings(world.owner, roster.id()).openWarnings();
+        world.publish.publish(world.owner, roster.id(), "Asia/Seoul", open);
+        assertThat(world.solveRuns.candidates(first.id())).as("고른 대안만 남는다").hasSize(1);
+
+        RosterSolveRun again = world.startSolve.start(world.owner, roster.id(), full());
+        world.drainSolves();
+
+        RosterSolveRun done = world.solveRuns.find(again.id()).orElseThrow();
+        assertThat(done.outcome()).isEqualTo(SolveOutcome.FOUND);
+        assertThat(world.solveRuns.candidates(again.id())).hasSize(5);
+    }
+
     @Test
     void anUnavailableSolverFailsFastAndTheSweepRecoversLostRuns() {
         Roster roster = editing();
