@@ -22,6 +22,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.app.api.config.QuotedTitle;
+import com.jaeychoi.omnime.app.api.config.assistant.AssistantKinds;
 import com.jaeychoi.omnime.app.api.config.assistant.MemberNames;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSession.ConditionChange;
@@ -34,6 +35,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSession
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSession.Step;
 import com.jaeychoi.omnime.app.api.controller.RosterErrorSentences;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
@@ -45,6 +47,7 @@ import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterHolidays;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
@@ -176,8 +179,42 @@ public final class RosterSessionDesk {
                             .toList()));
         }
         RosterDesk.TeamLabel team = led.getFirst();
+        if (input.text("from").filter(text -> !text.isBlank()).isEmpty()) {
+            Optional<Roster> inProgress = inProgress(team.id());
+            if (inProgress.isPresent()) {
+                return new Stopped(inProgressStop(inProgress.get()));
+            }
+        }
         return new Ready(
                 RosterSession.start(me, team.id(), team.name(), desk.clock().instant()), true);
+    }
+
+    /** 이 근무표를 다시 짜라는 말이었다 — 새 세션 대신 다시 짜기 카드로 가라고 돌려준다. */
+    static final String IN_PROGRESS = "A_ROSTER_IS_IN_PROGRESS";
+
+    /**
+     * 대안 고르기·다듬기 중인 근무표 — 기간 없이 "근무표 (처음부터 다시) 짜 줘"가 오면 이것을 다시 짜는 말이다(실측 10-31: 새 만들기 세션을 열었다). 새
+     * 세션은 기간을 말했을 때만 연다 — 다른 달의 새 근무표다.
+     */
+    private Optional<Roster> inProgress(UUID teamId) {
+        return rosters.listByTeam(teamId).stream()
+                .map(RosterSummary::roster)
+                .filter(roster -> roster.status() == RosterStatus.CHOOSING || roster.status() == RosterStatus.EDITING)
+                .min(Comparator.comparing(Roster::startDate));
+    }
+
+    private static ToolOutput inProgressStop(Roster roster) {
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put("not_started", IN_PROGRESS);
+        notes.put(
+                "call_next",
+                "propose_roster_action with action SOLVE and this roster (다시 짜기); a new roster for another period"
+                        + " needs its from/to");
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("title", roster.title());
+        fields.put("period", RosterDesk.period(roster));
+        fields.put("state", roster.status().name());
+        return new ToolOutput(List.of(new ToolEntity(AssistantKinds.ROSTER, roster.id(), fields)), notes);
     }
 
     /** 진행 중인 모임의 모임장인가 — 앱의 근무표 만들기와 같은 문(requireActiveOwner). */

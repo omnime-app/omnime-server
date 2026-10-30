@@ -49,11 +49,7 @@ public final class GetRosterDayTool implements AgentTool {
         return SPEC;
     }
 
-    /** 근무 도구는 남의 닉네임·하고 싶은 말·근무 바꾸기의 말·모임장이 지은 이름을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
-    @Override
-    public boolean surfacesOthersText() {
-        return true;
-    }
+    // 그날 일하는 남의 닉네임이 남의 글이다(TurnTaint) — 사람이 말한 이름 그대로면 새로 읽은 것이 없다.
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
@@ -99,7 +95,13 @@ public final class GetRosterDayTool implements AgentTool {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("day", RosterDesk.dayLabel(date));
         fields.put("shifts", shifts);
-        return ToolOutput.of(List.of(desk.entityOf(seat, fields)));
+        return ToolOutput.of(List.of(desk.entityOf(seat, fields)))
+                .withOthersText(
+                        context,
+                        people.stream()
+                                .filter(userId -> !userId.equals(me))
+                                .map(userId -> names.getOrDefault(userId, RosterDesk.HIDDEN_NAME))
+                                .toList());
     }
 
     private static Map<String, Object> personOf(

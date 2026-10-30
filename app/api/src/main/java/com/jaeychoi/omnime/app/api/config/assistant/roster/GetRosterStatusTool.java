@@ -79,6 +79,7 @@ public final class GetRosterStatusTool implements AgentTool {
             List.of(
                     RosterDesk.ROSTER,
                     RosterDesk.TEAM,
+                    RosterPeriod.PARAM,
                     ToolParam.optionalText("from", "first day, YYYY-MM-DD"),
                     ToolParam.optionalText("to", "last day, YYYY-MM-DD")),
             "근무 현황 보는 중");
@@ -96,16 +97,16 @@ public final class GetRosterStatusTool implements AgentTool {
         return SPEC;
     }
 
-    /** 근무 도구는 남의 닉네임·하고 싶은 말·근무 바꾸기의 말·모임장이 지은 이름을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
-    @Override
-    public boolean surfacesOthersText() {
-        return true;
-    }
+    // 남의 글은 모임장이 보는 멤버별 줄의 닉네임뿐이다(TurnTaint) — 근무하는 멤버가 보는 자기 수는 자기 것이다.
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
-        Optional<LocalDate> from = RosterDesk.optionalDate(input, "from");
-        Optional<LocalDate> to = RosterDesk.optionalDate(input, "to").or(() -> from);
+        Optional<RosterPeriod> period =
+                RosterPeriod.of(input, context, LocalDate.now(desk.clock().withZone(desk.zoneOf(context))));
+        Optional<LocalDate> from = period.map(RosterPeriod::from).or(() -> RosterDesk.optionalDate(input, "from"));
+        Optional<LocalDate> to = period.map(RosterPeriod::to)
+                .or(() -> RosterDesk.optionalDate(input, "to"))
+                .or(() -> from);
         if (from.isPresent() && to.get().isBefore(from.get())) {
             throw ToolRejectedException.invalidInput("to is before from");
         }
@@ -129,23 +130,30 @@ public final class GetRosterStatusTool implements AgentTool {
             seats = List.of(((RosterDesk.Found) lookup).seat());
         }
         List<ToolEntity> found = new ArrayList<>();
+        List<String> others = new ArrayList<>();
         try {
             for (RosterDesk.Seat seat : seats) {
                 LocalDate start = from.filter(day -> day.isAfter(seat.roster().startDate()))
                         .orElse(seat.roster().startDate());
                 LocalDate end = to.filter(day -> day.isBefore(seat.roster().endDate()))
                         .orElse(seat.roster().endDate());
-                found.add(seat.owner() ? ownerView(context, seat, start, end) : memberView(context, seat, start, end));
+                found.add(
+                        seat.owner()
+                                ? ownerView(context, seat, start, end, others)
+                                : memberView(context, seat, start, end));
             }
         } catch (DomainException refused) {
             return RosterDesk.refusal(refused);
         }
-        return new ToolOutput(found, Map.of("shown_to_user", "an overview card per roster under your answer"));
+        return new ToolOutput(found, Map.of("shown_to_user", "an overview card per roster under your answer"))
+                .withOthersText(context, others);
     }
 
     // ---- 모임장 ----
 
-    private ToolEntity ownerView(ToolContext context, RosterDesk.Seat seat, LocalDate start, LocalDate end) {
+    /** @param others 모델에게 가는 남의 닉네임을 더한다 */
+    private ToolEntity ownerView(
+            ToolContext context, RosterDesk.Seat seat, LocalDate start, LocalDate end, List<String> others) {
         UUID me = context.principal().userId();
         Roster roster = seat.roster();
         RosterSnapshot table =
@@ -156,6 +164,11 @@ public final class GetRosterStatusTool implements AgentTool {
                 .map(RosterMember::userId)
                 .toList();
         Map<UUID, String> names = desk.memberNames(working);
+        names.forEach((userId, name) -> {
+            if (!userId.equals(me)) {
+                others.add(name);
+            }
+        });
         List<Count> counts = countsOf(table, working, start, end);
         List<Shortage> shortages = warnings.shortages().stream()
                 .filter(shortage -> within(shortage.date(), start, end))

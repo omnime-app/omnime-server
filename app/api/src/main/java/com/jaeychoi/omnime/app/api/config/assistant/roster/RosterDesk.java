@@ -116,8 +116,13 @@ public final class RosterDesk {
     static final ToolParam ROSTER = ToolParam.optionalRef(
             "roster", AssistantKinds.ROSTER, "the roster (from list_rosters); leave out to let the server pick");
 
-    public static final ToolParam TEAM =
-            ToolParam.optionalRef("team", AssistantKinds.TEAM, "the group, when the user named it");
+    /**
+     * 모임을 고르는 칸. 근무표 칸이 함께 풀렸으면 근무표가 모임을 정한다 — 이 칸의 참조가 풀리지 않아도 막지 않고 뺀다(실측 10-31: 모델이 도구가 준 적
+     * 없는 {@code team:"t1"}을 붙여 근무 도구 넷이 NOT_FOUND였다). 근무표 칸이 없으면 여느 참조처럼 막는다.
+     */
+    public static final ToolParam TEAM = ToolParam.optionalRef(
+                    "team", AssistantKinds.TEAM, "the group, when the user named it")
+            .impliedBy("roster");
 
     /** 고르기 카드에 싣는 보기 수. */
     public static final int MAX_CHOICES = 5;
@@ -208,7 +213,8 @@ public final class RosterDesk {
         UUID me = context.principal().userId();
         Optional<UUID> ref = input.optionalRef("roster");
         List<Seat> seats = new ArrayList<>();
-        Optional<UUID> teamRef = input.optionalRef("team");
+        // 근무표를 집었으면 그 근무표의 모임이다 — 다른 모임 참조가 함께 와도 근무표가 이긴다.
+        Optional<UUID> teamRef = ref.isPresent() ? Optional.empty() : input.optionalRef("team");
         for (TeamLabel team : myTeams.of(me)) {
             if (teamRef.isPresent() && !teamRef.get().equals(team.id())) {
                 continue;
@@ -813,9 +819,12 @@ public final class RosterDesk {
         notes.put("not_done", CHOOSE);
         notes.put("question", question);
         notes.put("choices", choices.stream().map(Choice::label).toList());
+        // 보기에 남의 닉네임이 들 수 있다 — 사람이 말한 글 그대로가 아니면 남의 글을 읽은 턴이다(TurnTaint).
         return new ToolOutput(
-                List.of(new ToolEntity(AssistantKinds.ACTION, card.id(), Map.of("waiting_for", "the user to choose"))),
-                notes);
+                        List.of(new ToolEntity(
+                                AssistantKinds.ACTION, card.id(), Map.of("waiting_for", "the user to choose"))),
+                        notes)
+                .withOthersText(context, choices.stream().map(Choice::label).toList());
     }
 
     /**

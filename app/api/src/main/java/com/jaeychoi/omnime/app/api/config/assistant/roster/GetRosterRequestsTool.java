@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant.roster;
 
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,11 +51,8 @@ public final class GetRosterRequestsTool implements AgentTool {
         return SPEC;
     }
 
-    /** 근무 도구는 남의 닉네임·하고 싶은 말·근무 바꾸기의 말·모임장이 지은 이름을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
-    @Override
-    public boolean surfacesOthersText() {
-        return true;
-    }
+    // 남의 글은 모임장이 보는 남의 신청에만 있다(TurnTaint) — 닉네임과 하고 싶은 말. 멤버가 보는 자기 신청은 자기 글이라 오염시키지 않는다(실측 10-31:
+    // 자기 신청을 읽은 뒤의 자기 신청 고치기가 바로 되지 않았다).
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
@@ -88,19 +86,29 @@ public final class GetRosterRequestsTool implements AgentTool {
                 MemberRequest request = requests.of(me, seat.roster().id(), one.userId());
                 Map<String, Object> fields = requestOf(status.roster(), request);
                 fields.put("name", names.get(one.userId()));
-                return ToolOutput.of(List.of(desk.entityOf(seat, fields)));
+                List<String> others = new ArrayList<>();
+                if (!one.userId().equals(me)) {
+                    others.add(names.get(one.userId()));
+                    if (request.note() != null) {
+                        others.add(request.note());
+                    }
+                }
+                return ToolOutput.of(List.of(desk.entityOf(seat, fields))).withOthersText(context, others);
             }
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("deadline", RosterDesk.when(status.roster().requestDeadline(), zone));
             fields.put("open", status.open());
             fields.put("sent", status.submittedCount() + "/" + status.members().size());
-            fields.put(
-                    "not_sent",
-                    status.members().stream()
-                            .filter(request -> !request.submitted())
-                            .map(request -> names.getOrDefault(request.userId(), ""))
-                            .toList());
-            return ToolOutput.of(List.of(desk.entityOf(seat, fields)));
+            List<String> notSent = status.members().stream()
+                    .filter(request -> !request.submitted())
+                    .map(request -> names.getOrDefault(request.userId(), ""))
+                    .toList();
+            fields.put("not_sent", notSent);
+            List<String> others = status.members().stream()
+                    .filter(request -> !request.submitted() && !request.userId().equals(me))
+                    .map(request -> names.getOrDefault(request.userId(), ""))
+                    .toList();
+            return ToolOutput.of(List.of(desk.entityOf(seat, fields))).withOthersText(context, others);
         } catch (DomainException refused) {
             return RosterDesk.refusal(refused);
         }

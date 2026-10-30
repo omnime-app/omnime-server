@@ -76,7 +76,9 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                     ToolParam.text("edit", "SWAP, ASSIGN, CLEAR, CHANGE or DAY_OFF"),
                     ToolParam.text("name", "the member the change is about, as the user said it"),
                     ToolParam.optionalText("other", "the second member (SWAP) or the one being replaced (ASSIGN)"),
-                    ToolParam.optionalText("date", "the day, YYYY-MM-DD"),
+                    ToolParam.optionalText(
+                            "date",
+                            "the day, YYYY-MM-DD; leave out if the user did not say one, the server asks on a card"),
                     ToolParam.optionalText("other_date", "the other member's day for a SWAP across days"),
                     ToolParam.texts("days", "days for a range: YYYY-MM-DD, YYYY-MM-DD..YYYY-MM-DD or MON..SUN"),
                     ToolParam.optionalText("shift", "ASSIGN: the shift to put name on; CHANGE: the new shift"),
@@ -171,9 +173,9 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                 switch (edit) {
                     case "SWAP" -> swap(context, input, board, a.get(), b, date);
                     case "ASSIGN" -> assign(context, input, board, a.get(), b, date);
-                    case "CLEAR" -> clear(input, board, a.get(), date);
+                    case "CLEAR" -> clear(context, input, board, a.get(), date);
                     case "CHANGE" -> change(context, input, board, a.get(), date);
-                    default -> dayOff(board, a.get(), date);
+                    default -> dayOff(context, board, a.get(), date);
                 };
         if (built.stop() != null) {
             return built.stop();
@@ -289,7 +291,11 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
     private Built assign(
             ToolContext context, ToolInput input, Board board, UUID a, Optional<UUID> b, Optional<LocalDate> date) {
         if (date.isEmpty()) {
-            throw ToolRejectedException.invalidInput("ASSIGN needs date");
+            // 대신 넣기는 그 사람이 일하는 날, 그냥 넣기는 넣을 사람이 쉬는 날을 보기로 묻는다.
+            return Built.stop(
+                    b.isPresent()
+                            ? whichDay(context, board, List.of(b.get()), true, "어느 날 근무예요?", "에 대신 넣어 주세요")
+                            : whichDay(context, board, List.of(a), false, "어느 날 넣을까요?", "에 넣어 주세요"));
         }
         Optional<String> shiftSaid = input.text("shift").filter(text -> !text.isBlank());
         if (b.isPresent()) {
@@ -339,13 +345,13 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                 List.of(RosterAssignment.manual(a, date.get(), shift.get().id(), position.orElse(null)))));
     }
 
-    private static Built clear(ToolInput input, Board board, UUID a, Optional<LocalDate> date) {
+    private Built clear(ToolContext context, ToolInput input, Board board, UUID a, Optional<LocalDate> date) {
         List<LocalDate> days = RosterDesk.expand(input.texts("days"), board.roster());
         if (days.isEmpty() && date.isPresent()) {
             days = List.of(date.get());
         }
-        if (days.isEmpty()) {
-            throw ToolRejectedException.invalidInput("CLEAR needs date or days");
+        if (days.isEmpty() && input.texts("days").isEmpty()) {
+            return Built.stop(whichDay(context, board, List.of(a), true, "어느 날 근무를 뺄까요?", " 근무를 빼 주세요"));
         }
         Optional<String> shiftSaid =
                 input.text("from_shift").or(() -> input.text("shift")).filter(text -> !text.isBlank());
@@ -372,7 +378,7 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
 
     private Built change(ToolContext context, ToolInput input, Board board, UUID a, Optional<LocalDate> date) {
         if (date.isEmpty()) {
-            throw ToolRejectedException.invalidInput("CHANGE needs date");
+            return Built.stop(whichDay(context, board, List.of(a), true, "어느 날 근무를 바꿀까요?", " 근무를 바꿔 주세요"));
         }
         Optional<Built> mine = one(context, board, a, date.get(), input.text("from_shift"));
         if (mine.isEmpty()) {
@@ -407,9 +413,9 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                 new CellChange(List.of(now), List.of(RosterAssignment.manual(a, now.date(), shiftId, positionId))));
     }
 
-    private static Built dayOff(Board board, UUID a, Optional<LocalDate> date) {
+    private Built dayOff(ToolContext context, Board board, UUID a, Optional<LocalDate> date) {
         if (date.isEmpty()) {
-            throw ToolRejectedException.invalidInput("DAY_OFF needs date");
+            return Built.stop(whichDay(context, board, List.of(a), true, "어느 날 쉬게 할까요?", " 쉬게 해 주세요"));
         }
         List<RosterAssignment> removed = board.on(a, date.get());
         if (removed.isEmpty()) {
@@ -475,6 +481,42 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
             choices.add(new RosterDesk.Choice(label, RosterDesk.dayLabel(day) + " 근무를 바꿔 주세요"));
         }
         return desk.choose(context, "어느 날 근무를 바꿀까요?", choices);
+    }
+
+    /**
+     * 날짜 없이 온 칸 바꾸기(실측 10-31: 모델이 말로 되물었다) — 앞으로의 날을 고르기 카드로 묻는다. {@code working}이면 그 사람들 중 누가 일하는 날,
+     * 아니면 그 사람이 쉬는 날(넣기). 보기의 답은 서버가 짓는 글 — 날과 할 일뿐 이름은 싣지 않는다(누구인지는 앞 말에 있다).
+     */
+    private ToolOutput whichDay(
+            ToolContext context, Board board, List<UUID> who, boolean working, String question, String reply) {
+        LocalDate today = desk.today(context, board.roster());
+        LocalDate first = today.isAfter(board.roster().startDate())
+                ? today
+                : board.roster().startDate();
+        List<RosterDesk.Choice> choices = new ArrayList<>();
+        for (LocalDate day = first;
+                !day.isAfter(board.roster().endDate()) && choices.size() < RosterDesk.MAX_CHOICES;
+                day = day.plusDays(1)) {
+            LocalDate on = day;
+            boolean works =
+                    who.stream().anyMatch(userId -> !board.on(userId, on).isEmpty());
+            if (works != working) {
+                continue;
+            }
+            String label = RosterDesk.dayLabel(day) + " · "
+                    + String.join(
+                            " · ",
+                            who.stream()
+                                    .map(userId -> board.names().get(userId) + " " + labels(board, userId, on))
+                                    .toList());
+            choices.add(new RosterDesk.Choice(label, RosterDesk.dayLabel(day) + reply));
+        }
+        if (choices.isEmpty()) {
+            return RosterDesk.refusal(
+                    working ? "NO_SHIFT_AHEAD" : "NO_DAY_OFF_AHEAD",
+                    board.names().get(who.getFirst()) + "님은 앞으로 " + (working ? "근무가" : "쉬는 날이") + " 없어요.");
+        }
+        return desk.choose(context, question, choices);
     }
 
     private String labels(Board board, UUID userId, LocalDate day) {
@@ -673,6 +715,19 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                 .forEach(cell -> days.add(
                         cell.path("userId").asText() + "@" + cell.path("date").asText()));
         return Optional.of("roster=" + payload.path("roster").asText() + ";cells=" + String.join(",", days));
+    }
+
+    /**
+     * 같은 대화에서 같은 근무표·같은 바꿈·같은 사람들의 카드는 고침이다 — 날이 달라도 앞 카드를 닫는다(실측 10-31 "민지 6일 근무 빼 줘" → "아니 11일로"에
+     * 카드 둘이 기다렸다). 다른 대화의 카드는 그대로 둔다.
+     */
+    @Override
+    public Optional<String> correctedOf(JsonNode payload) {
+        Set<String> people = new TreeSet<>();
+        payload.path("removed").forEach(cell -> people.add(cell.path("userId").asText()));
+        payload.path("added").forEach(cell -> people.add(cell.path("userId").asText()));
+        return Optional.of("roster=" + payload.path("roster").asText() + ";edit="
+                + payload.path("editKind").asText() + ";people=" + String.join(",", people));
     }
 
     /**

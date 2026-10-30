@@ -107,7 +107,13 @@ public final class ListSwapCandidatesTool implements AgentTool {
         if (found.ownerAlertedAt() != null) {
             fields.put("leader_already_told", true);
         }
-        return ToolOutput.of(List.of(desk.entityOf(seat, fields)));
+        // 보기만으로 끝나지 않게 다음 길을 싣는다(실측 10-31 "대신해 줄 사람 있을까": 후보를 읽고 멈췄다) — 누구에게든 묻는 카드는 후보 없이 바로 만든다.
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put(
+                "next",
+                "to ask everyone who can take it (대신할 사람 찾기): propose_roster_swap kind OPEN_CALL date " + date
+                        + "; to one person: propose_roster_swap with name");
+        return new ToolOutput(List.of(desk.entityOf(seat, fields)), notes);
     }
 
     private Map<String, Object> lineOf(Roster roster, SwapCandidate candidate, Map<UUID, String> names) {

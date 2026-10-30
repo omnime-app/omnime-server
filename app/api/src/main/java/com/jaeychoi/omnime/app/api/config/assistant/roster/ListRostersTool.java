@@ -47,11 +47,7 @@ public final class ListRostersTool implements AgentTool {
         return SPEC;
     }
 
-    /** 근무 도구는 남의 닉네임·하고 싶은 말·근무 바꾸기의 말·모임장이 지은 이름을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
-    @Override
-    public boolean surfacesOthersText() {
-        return true;
-    }
+    // 남의 글을 내지 않는다(TurnTaint) — 모임·근무표 이름은 모임장이 정한 틀이고(근무의 이름·시각처럼, 2026-10-31 사용자 결정) 나머지는 상태·수다.
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
