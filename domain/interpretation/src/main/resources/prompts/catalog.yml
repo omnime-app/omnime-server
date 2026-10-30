@@ -52,8 +52,9 @@ prompts:
     text: agent/team.txt
     values: [today, zone]
   # 근무 에이전트(2026-10-30). 근무표·교대·근무 신청·근무 바꾸기만 — 판단은 도구 안 코드가 하고 지시문은 결과를 말로 옮긴다.
+  # 10-31b: 근무표 만들기 세션(7-2절) — 세션은 서버가 들고 이 글 맨 끝(오늘 줄 뒤)에 붙는다(RosterSessionPrompts). 끝난 근무표·근무 현황 보기.
   agent-roster:
-    version: agent-roster-2026-10-31
+    version: agent-roster-2026-10-31b
     schema: 1
     text: agent/roster.txt
     values: [today, zone]

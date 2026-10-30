@@ -31,7 +31,8 @@ import com.jaeychoi.omnime.support.common.DomainException;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 내 근무(기획 2-4절 "이번 주 내 근무 뭐야?", "다음 근무 언제야?", "이번 달 몇 번 일해?", "주말 몇 번이야?") — 게시된 근무만, 앱의 내 근무 요약과 같은
+ * 내 근무(기획 2-4절 "이번 주 내 근무 뭐야?", "다음 근무 언제야?", "이번 달 몇 번 일해?", "주말 몇 번이야?", "지난달 근무 몇 번이었어?", "10월에 야간
+ * 몇 번 했어?") — 게시된 근무만, 기간을 말하면 끝난 근무표까지 그 기간에 걸친 근무표마다 세고 둘 이상이면 합도 센다. 앱의 내 근무 요약과 같은
  * {@link ViewPublishedRoster#mine}(근무하는 사람만)으로. 기간 안의 근무와 그 수(근무일수·주말·야간), 다음 근무, 근무표 전체 수를 센다 — 세는
  * 것은 코드가 한다.
  */
@@ -43,7 +44,8 @@ public final class ListMyShiftsTool implements AgentTool {
     private static final ToolSpec SPEC = new ToolSpec(
             "list_my_shifts",
             "The user's own published shifts between two days, with counts (work days, weekend days, night shifts) and"
-                    + " the next shift. Leave the days out for the coming week.",
+                    + " the next shift. Leave the days out for the coming week; a past period (지난달, 10월) reaches finished"
+                    + " rosters too.",
             List.of(
                     RosterDesk.ROSTER,
                     RosterDesk.TEAM,
@@ -62,14 +64,24 @@ public final class ListMyShiftsTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
-        List<RosterDesk.Seat> seats = desk.all(context, input, RosterDesk.Need.WORKING_PUBLISHED);
+        Optional<LocalDate> from = RosterDesk.optionalDate(input, "from");
+        Optional<LocalDate> to = RosterDesk.optionalDate(input, "to");
+        if (from.isPresent() && to.isPresent() && to.get().isBefore(from.get())) {
+            throw ToolRejectedException.invalidInput("to is before from");
+        }
+        // 기간을 말하면 그 기간에 걸친 근무표(끝난 것까지), 말하지 않으면 지금 근무표만 — 앞으로 일주일을 센다.
+        List<RosterDesk.Seat> seats = desk.all(context, input, RosterDesk.Need.MY_SHIFTS).stream()
+                .filter(seat -> from.isEmpty()
+                        ? !seat.finished()
+                        : !seat.roster().endDate().isBefore(from.get())
+                                && !seat.roster().startDate().isAfter(to.orElse(from.get())))
+                .toList();
         if (seats.isEmpty()) {
             return RosterDesk.refusal("NO_PUBLISHED_SHIFTS", "게시된 내 근무표를 찾지 못했어요.");
         }
-        Optional<LocalDate> from = RosterDesk.optionalDate(input, "from");
-        Optional<LocalDate> to = RosterDesk.optionalDate(input, "to");
         Instant now = clock.instant();
         List<ToolEntity> found = new ArrayList<>();
+        int[] total = new int[3];
         for (RosterDesk.Seat seat : seats) {
             LocalDate start = from.orElse(desk.today(context, seat.roster()));
             LocalDate end = to.orElse(from.isPresent() ? start : start.plusDays(DEFAULT_DAYS - 1));
@@ -83,7 +95,22 @@ public final class ListMyShiftsTool implements AgentTool {
             } catch (DomainException hidden) {
                 continue;
             }
-            found.add(desk.entityOf(seat, fieldsOf(seat.roster(), mine, start, end, now)));
+            Map<String, Object> fields = fieldsOf(seat.roster(), mine, start, end, now);
+            if (seat.finished()) {
+                fields.put("finished", true);
+            }
+            total[0] += (int) fields.get("work_days");
+            total[1] += (int) fields.get("weekend_days");
+            total[2] += (int) fields.get("night_shifts");
+            found.add(desk.entityOf(seat, fields));
+        }
+        if (found.size() > 1) {
+            // 기간이 근무표 둘에 걸치면 합도 코드가 센다 — 모델이 더하지 않게.
+            Map<String, Object> sum = new LinkedHashMap<>();
+            sum.put("work_days", total[0]);
+            sum.put("weekend_days", total[1]);
+            sum.put("night_shifts", total[2]);
+            return new ToolOutput(found, Map.of("total_in_period", sum));
         }
         return ToolOutput.of(found);
     }

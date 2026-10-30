@@ -55,5 +55,10 @@
   요청 상태를 바꾸는 새 길은 `RosterSwapEvents`를 부르고, 같은 순간 같은 사람에게 두 통이 가지 않게 한다.
 - **Omni 근무 에이전트**(2026-10-30, `AssistantAgents.ROSTER`): 앞문 `ROSTER`·안내 `ask_roster`로 온다. 판단(모임장·근무하는 사람·지난날·마감·조건·차단·이름·범위)은
   `RosterDesk`와 같은 근무표 유스케이스가 하고 지시문은 말로 옮긴다. 바로 하는 것은 보기와 이미 보낸 내 신청 고치기(자동 모드·확신, 첫 신청은 카드)뿐, 나머지는 카드 — 카드의 `shown.open`·`shown.edit`가
-  앱 화면을 연다. 모임장이 말로 바꾼 게시본 칸은 누르면 그 칸만 게시본에 얹고 바뀐 사람에게만 알린다(`EditRosterCells` → `PublishRoster#applyEdit`). 근무표 만들기 세션은 다음 PR이다.
+  앱 화면을 연다. 모임장이 말로 바꾼 게시본 칸은 누르면 그 칸만 게시본에 얹고 바뀐 사람에게만 알린다(`EditRosterCells` → `PublishRoster#applyEdit`) — 카드의
+  [수정하기]로 연 다듬기의 [저장]도 같은 길이다(`POST /v1/rosters/{id}/published-cells`, `EditRosterCells#applyPublished`). 보기는 기간을 말하면 끝난 게시
+  근무표까지 찾는다(`RosterDesk.Need#reachesFinished`, 바꾸는 일은 지금 근무표만).
+- **근무표 만들기 세션**(2026-10-31, 기획 7-2절): 대화 한 줄기에 하나, Redis(`ConversationDrafts`, 잠근 봉투)에 마지막으로 고친 때부터 24시간. 단계 순서·다음
+  물음·꼭 정할 것·사전 점검은 `RosterSessionDesk`가 정하고, 세션은 매 턴 근무 지시문 끝에 붙는다(`RosterSessionPrompts` — 맡긴 실행은 앞 대화가 없다).
+  근무 규칙 저장·근무표 만들기는 늘 카드이고 앱과 같은 `SaveRosterTemplate`·`CreateRoster`(+ 신청 열기/다듬기 시작, 한 트랜잭션)를 누른 사람으로 부른다.
 

@@ -12,6 +12,7 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
+import com.jaeychoi.omnime.domain.assistant.conversation.ConversationDrafts;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
@@ -149,6 +150,16 @@ public class RedisConfiguration {
     @Bean
     RoomBundleBin roomBundleBin(StringRedisTemplate redisTemplate, ObjectMapper objectMapper, DataCipher cipher) {
         return new RedisRoomBundleBin(redisTemplate, objectMapper, cipher);
+    }
+
+    /**
+     * 대화 초안(Omni 근무표 만들기 세션, 2026-10-31). 수명(24시간)이 곧 정책이라 관계형 테이블이 아니라 여기 둔다 — 지나간 세션을 쌓아 둘 까닭이
+     * 없고 청소 코드도 필요 없다. 모임 멤버 이름이 들어 있어 잠가서 든다. 수명은 부르는 쪽이 쓸 때마다 넘긴다.
+     */
+    @Bean
+    ConversationDrafts conversationDrafts(
+            StringRedisTemplate redisTemplate, ObjectMapper objectMapper, DataCipher cipher) {
+        return new RedisConversationDrafts(redisTemplate, objectMapper, cipher);
     }
 
     @Bean

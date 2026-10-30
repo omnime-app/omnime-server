@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -46,6 +47,7 @@ import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
@@ -55,6 +57,7 @@ import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
 import com.jaeychoi.omnime.domain.roster.publish.InMemoryRosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
+import com.jaeychoi.omnime.domain.roster.publish.RosterNotice;
 import com.jaeychoi.omnime.domain.roster.request.InMemoryRosterRequests;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestEvents;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
@@ -256,7 +259,14 @@ class RosterControllerTest {
             lookups,
             TestLenses.over(blocks),
             new UpdateRoster(rosters, gate, owner -> 500, requestEvents, clock),
-            new ViewRosterSwaps(rosters, gate, teams, check, swaps, RosterBlocks.NONE));
+            new ViewRosterSwaps(rosters, gate, teams, check, swaps, RosterBlocks.NONE),
+            new EditRosterCells(
+                    rosters,
+                    gate,
+                    check,
+                    new PublishRoster(rosters, gate, check, calendar, announced::add, clock),
+                    limits,
+                    clock));
     private final RosterRequestController requestController = new RosterRequestController(
             new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, queueSolve, clock),
             new SubmitRosterRequest(rosters, teams, requests, clock),
@@ -1277,6 +1287,169 @@ class RosterControllerTest {
                         .mapToObj(day -> "{\"date\": \"2026-12-%02d\", \"kind\": \"OFF_WISH\"}".formatted(day))
                         .collect(Collectors.joining(","))
                 + "]}";
+    }
+
+    // ---- 게시본의 칸 바꾸기(카드의 [수정하기] → [저장], 2026-10-31) ----
+
+    @Test
+    void savingPublishedCellsLandsOnThePublishedRevisionAndTellsOnlyTheChangedPeople() throws Exception {
+        UUID minji = PEOPLE.get(0);
+        UUID seoyeon = PEOPLE.get(1);
+        String rosterId = publishedRoster(null, "2026-12-01", "2026-12-31", paint(minji, "2026-12-01"));
+        int before = announced.size();
+
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/published-cells")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cellsBody(
+                                cell(minji, "2026-12-01", "open"), cell(seoyeon, "2026-12-01", "open"), false)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.published").value(true))
+                .andExpect(jsonPath("$.draftKept").value(false))
+                .andExpect(jsonPath("$.publishedRevision").value(2))
+                .andExpect(jsonPath("$.warnings.openWarnings").isNumber());
+
+        assertThat(announced).hasSize(before + 1);
+        assertThat(announced.getLast().notices())
+                .extracting(RosterNotice::userId)
+                .containsExactlyInAnyOrder(minji, seoyeon);
+        as(seoyeon)
+                .perform(get("/v1/rosters/" + rosterId + "/day").param("date", "2026-12-01"))
+                .andExpect(jsonPath("$.shifts[0].people[0].userId").value(seoyeon.toString()));
+    }
+
+    @Test
+    void savingPublishedCellsIsForTheLeaderOnAPublishedRosterWithTheCellsAsTheyAre() throws Exception {
+        UUID minji = PEOPLE.get(0);
+        String rosterId = publishedRoster(null, "2026-12-01", "2026-12-31", paint(minji, "2026-12-01"));
+        String body = cellsBody(cell(minji, "2026-12-01", "open"), cell(PEOPLE.get(1), "2026-12-01", "open"), false);
+
+        as(minji)
+                .perform(post("/v1/rosters/" + rosterId + "/published-cells")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/published-cells")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cellsBody(
+                                cell(minji, "2026-12-02", "open"), cell(PEOPLE.get(1), "2026-12-02", "open"), false)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_CELLS_CHANGED"));
+
+        String templateId = createTemplate();
+        String draft = json.readTree(as(OWNER)
+                        .perform(post("/v1/teams/" + TEAM + "/rosters")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(rosterBody(templateId, PEOPLE.subList(0, 4))))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString())
+                .get("id")
+                .asText();
+        as(OWNER).perform(post("/v1/rosters/" + draft + "/start")).andExpect(status().isOk());
+        as(OWNER)
+                .perform(post("/v1/rosters/" + draft + "/published-cells")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cellsBody(null, cell(minji, "2026-12-03", "open"), false)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_NOT_PUBLISHED"));
+    }
+
+    @Test
+    void savingPublishedCellsRefusesPastDays() throws Exception {
+        UUID minji = PEOPLE.get(0);
+        String rosterId = publishedRoster(null, "2026-11-01", "2026-11-30", paint(minji, "2026-11-10"));
+
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/published-cells")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cellsBody(
+                                cell(minji, "2026-11-10", "open"), cell(PEOPLE.get(1), "2026-11-10", "open"), false)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_DAY_PASSED"));
+    }
+
+    @Test
+    void savingPublishedCellsThatBreakARuleNeedsForced() throws Exception {
+        UUID minji = PEOPLE.get(0);
+        String night =
+                """
+                {"days": [{"userId": "%s", "date": "2026-12-01",
+                           "shifts": [{"shiftId": "night", "positionId": "barista"}]}]}
+                """
+                        .formatted(minji);
+        String rosterId = publishedRoster(
+                "[{\"type\": \"MIN_REST_HOURS\", \"value\": 11, \"hard\": true}]", "2026-12-01", "2026-12-31", night);
+        String body = cellsBody(null, cell(minji, "2026-12-02", "open"), false);
+
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/published-cells")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_EDIT_BREAKS_CONDITIONS"))
+                .andExpect(jsonPath("$.details[0].kind").value("MIN_REST_HOURS"));
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/published-cells")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cellsBody(null, cell(minji, "2026-12-02", "open"), true)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.published").value(true));
+    }
+
+    /** 게시된 근무표 — 멤버 넷, 칠한 뒤 경고를 확인하고 게시. */
+    private String publishedRoster(String conditions, String start, String end, String painted) throws Exception {
+        String created = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/roster-templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(templateBody(conditions)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String templateId = json.readTree(created).get("id").asText();
+        String roster = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/rosters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rosterBody(templateId, PEOPLE.subList(0, 4))
+                                .replace("2026-12-01", start)
+                                .replace("2026-12-31", end)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String rosterId = json.readTree(roster).get("id").asText();
+        as(OWNER).perform(post("/v1/rosters/" + rosterId + "/start")).andExpect(status().isOk());
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(painted))
+                .andExpect(status().isOk());
+        int open = json.readTree(as(OWNER)
+                        .perform(get("/v1/rosters/" + rosterId + "/warnings"))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString())
+                .get("openWarnings")
+                .asInt();
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"timezone\": \"Asia/Seoul\", \"confirmedOpenWarnings\": " + open + "}"))
+                .andExpect(status().isOk());
+        return rosterId;
+    }
+
+    private static String cell(UUID userId, String date, String shiftId) {
+        return "{\"userId\": \"%s\", \"date\": \"%s\", \"shiftId\": \"%s\", \"positionId\": \"barista\"}"
+                .formatted(userId, date, shiftId);
+    }
+
+    private static String cellsBody(String removed, String added, boolean forced) {
+        return "{\"removed\": [" + (removed == null ? "" : removed) + "], \"added\": [" + added + "], \"forced\": "
+                + forced + "}";
     }
 
     private String createTemplate() throws Exception {

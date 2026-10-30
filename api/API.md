@@ -13194,6 +13194,104 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
 }
 ```
 
+## POST /v1/rosters/{rosterId}/published-cells
+게시본의 칸 바꾸기
+인증: 필요 (Bearer)
+
+게시된 근무표에서 칸 바꾸기 카드의 [수정하기]로 연 다듬기의 [저장] — 그 칸만 게시본에 바로 반영하고 바뀐 사람에게만 알린다(카드를
+누를 때와 같은 동작·같은 검사). 모임장이 다듬던 다른 칸은 초안에 남는다. 같은 사람 × 날을 초안에서 이미 다르게 고쳐 뒀으면 초안은
+그대로 두고 draftKept가 참이다. removed는 지금 게시본에 있는 칸이어야 하고, added는 칠하기와 같은 검사(근무할 멤버·기간·
+근무·포지션·‘안 돼요’·겹침)를 지난다. 지난날(근무표 시간대의 오늘보다 앞선 날)이 하나라도 들면 통째로 409 ROSTER_DAY_PASSED.
+반드시 지킬 조건을 어기면 forced가 참일 때만 반영하고 어기는 칸에 "조건 어김" 표시가 남는다(어김은 경고 수에 그대로 든다).
+ 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "added": [
+    {
+      "date": "...",
+      "positionId": "...",
+      "shiftId": "...",
+      "userId": "..."
+    }
+  ],
+  "forced": "boolean",
+  "removed": [
+    {
+      "date": "...",
+      "positionId": "...",
+      "shiftId": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+
+응답 200 (반영한 결과와 다듬기 경고):
+```json
+{
+  "draftKept": "boolean",
+  "published": "boolean",
+  "publishedRevision": "integer(int32)",
+  "warnings": {
+    "openWarnings": "integer(int32)",
+    "shortages": [
+      "..."
+    ],
+    "tallies": [
+      "..."
+    ],
+    "violations": [
+      "..."
+    ]
+  }
+}
+```
+응답 400 (ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL · ROSTER_POSITION_NOT_ALLOWED · ROSTER_TOO_MANY_CHANGES · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_MEMBER_UNAVAILABLE):
+```json
+{
+  "draftKept": "boolean",
+  "published": "boolean",
+  "publishedRevision": "integer(int32)",
+  "warnings": {
+    "openWarnings": "integer(int32)",
+    "shortages": [
+      "..."
+    ],
+    "tallies": [
+      "..."
+    ],
+    "violations": [
+      "..."
+    ]
+  }
+}
+```
+응답 409 (게시되지 않은 근무표 (code ROSTER_NOT_PUBLISHED) · 지난날이 들었다 (code ROSTER_DAY_PASSED) · 그사이 근무표가 바뀌었다 (code ROSTER_CELLS_CHANGED) · 조건을 어기는데 forced가 아니다 (code ROSTER_EDIT_BREAKS_CONDITIONS, details = 어김 줄)):
+```json
+{
+  "draftKept": "boolean",
+  "published": "boolean",
+  "publishedRevision": "integer(int32)",
+  "warnings": {
+    "openWarnings": "integer(int32)",
+    "shortages": [
+      "..."
+    ],
+    "tallies": [
+      "..."
+    ],
+    "violations": [
+      "..."
+    ]
+  }
+}
+```
+
 ## GET /v1/rosters/{rosterId}/requests
 신청 현황(모임장)
 인증: 필요 (Bearer)
