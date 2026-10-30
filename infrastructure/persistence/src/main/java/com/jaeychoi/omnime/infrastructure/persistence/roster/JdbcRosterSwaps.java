@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.domain.roster.CellKey;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwaps;
 import com.jaeychoi.omnime.domain.roster.swap.SwapCell;
+import com.jaeychoi.omnime.domain.roster.swap.SwapInvitee;
 import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
 import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
@@ -34,6 +35,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 근무 바꾸기 저장소. 상태 바꾸기는 지금 상태일 때만 쓰는 조건부 쓰기이고, 열린 상태를 떠나면 같은 트랜잭션에서 걸린 칸의 {@code is_open}을
  * 내린다 — 그 위의 부분 고유 색인이 "한 근무에 열린 요청 하나"를 막는다. 하고 싶은 말은 잠가 둔다. 지운 근무표의 요청은 근무표 쪽이 막는다.
+ * 대신할 사람 찾기의 맡기·답·모임장에게 알리기도 지금 상태일 때만 쓴다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcRosterSwaps implements RosterSwaps {
@@ -53,10 +55,10 @@ final class JdbcRosterSwaps implements RosterSwaps {
                 """
                 INSERT INTO roster_swaps
                     (id, roster_id, kind, requester_id, target_id, status, message_enc, deadline, owner_approval, forced,
-                     accepted_at, decided_by, decided_at, applied_revision, draft_kept, closed_reason, created_at,
-                     updated_at)
+                     accepted_at, decided_by, decided_at, applied_revision, draft_kept, closed_reason, owner_alerted_at,
+                     created_at, updated_at)
                 VALUES (:id, :roster, :kind, :requester, :target, :status, :message, :deadline, :approval, :forced,
-                        :accepted, :decidedBy, :decidedAt, :revision, :kept, :reason, :created, :updated)
+                        :accepted, :decidedBy, :decidedAt, :revision, :kept, :reason, :alerted, :created, :updated)
                 """,
                 params(swap)
                         .addValue("roster", swap.rosterId())
@@ -65,6 +67,7 @@ final class JdbcRosterSwaps implements RosterSwaps {
                         .addValue("message", swap.message() == null ? null : cipher.seal(swap.message()))
                         .addValue("deadline", swap.deadline().atOffset(ZoneOffset.UTC))
                         .addValue("approval", swap.ownerApproval())
+                        .addValue("alerted", at(swap.ownerAlertedAt()))
                         .addValue("created", swap.createdAt().atOffset(ZoneOffset.UTC)));
         MapSqlParameterSource[] cells = swap.cells().stream()
                 .map(cell -> new MapSqlParameterSource("swap", swap.id())
@@ -142,6 +145,72 @@ final class JdbcRosterSwaps implements RosterSwaps {
                     new MapSqlParameterSource("id", next.id()));
         }
         return changed;
+    }
+
+    /** 아직 PENDING_ACCEPT이고 맡은 사람이 없을 때만 — 근무표 잠금이 이미 줄을 세우지만 조건이 한 번 더 막는다. */
+    @Override
+    public boolean take(UUID swapId, UUID takerId, Instant at) {
+        return jdbc.update(
+                        """
+                        UPDATE roster_swaps SET target_id = :taker, updated_at = :at
+                         WHERE id = :id AND kind = 'OPEN_CALL' AND status = 'PENDING_ACCEPT' AND target_id IS NULL
+                        """,
+                        new MapSqlParameterSource("id", swapId)
+                                .addValue("taker", takerId)
+                                .addValue("at", at.atOffset(ZoneOffset.UTC)))
+                == 1;
+    }
+
+    @Override
+    public void invite(UUID swapId, Collection<UUID> userIds) {
+        MapSqlParameterSource[] rows = userIds.stream()
+                .map(userId -> new MapSqlParameterSource("swap", swapId).addValue("user", userId))
+                .toArray(MapSqlParameterSource[]::new);
+        jdbc.batchUpdate("INSERT INTO roster_swap_invitees (swap_id, user_id) VALUES (:swap, :user)", rows);
+    }
+
+    @Override
+    public Map<UUID, List<SwapInvitee>> invitees(Collection<UUID> swapIds) {
+        Map<UUID, List<SwapInvitee>> found = new HashMap<>();
+        if (swapIds.isEmpty()) {
+            return found;
+        }
+        jdbc.query(
+                "SELECT * FROM roster_swap_invitees WHERE swap_id IN (:ids) ORDER BY swap_id, user_id",
+                new MapSqlParameterSource("ids", Set.copyOf(swapIds)),
+                rs -> {
+                    found.computeIfAbsent(rs.getObject("swap_id", UUID.class), any -> new ArrayList<>())
+                            .add(new SwapInvitee(
+                                    rs.getObject("user_id", UUID.class),
+                                    SwapInvitee.Answer.valueOf(rs.getString("answer")),
+                                    RosterRows.instant(rs, "answered_at")));
+                });
+        return found;
+    }
+
+    @Override
+    public boolean decline(UUID swapId, UUID userId, Instant at) {
+        return jdbc.update(
+                        """
+                        UPDATE roster_swap_invitees SET answer = 'DECLINED', answered_at = :at
+                         WHERE swap_id = :swap AND user_id = :user AND answer = 'NONE'
+                        """,
+                        new MapSqlParameterSource("swap", swapId)
+                                .addValue("user", userId)
+                                .addValue("at", at.atOffset(ZoneOffset.UTC)))
+                == 1;
+    }
+
+    @Override
+    public boolean alertOwner(UUID swapId, Instant at) {
+        return jdbc.update(
+                        """
+                        UPDATE roster_swaps SET owner_alerted_at = :at, updated_at = :at
+                         WHERE id = :id AND kind = 'OPEN_CALL' AND target_id IS NULL
+                           AND status IN ('DECLINED', 'EXPIRED') AND owner_alerted_at IS NULL
+                        """,
+                        new MapSqlParameterSource("id", swapId).addValue("at", at.atOffset(ZoneOffset.UTC)))
+                == 1;
     }
 
     @Override
@@ -231,6 +300,7 @@ final class JdbcRosterSwaps implements RosterSwaps {
             Integer appliedRevision,
             boolean draftKept,
             RosterSwap.ClosedReason closedReason,
+            Instant ownerAlertedAt,
             Instant createdAt,
             Instant updatedAt) {
 
@@ -252,6 +322,7 @@ final class JdbcRosterSwaps implements RosterSwaps {
                     appliedRevision,
                     draftKept,
                     closedReason,
+                    ownerAlertedAt,
                     createdAt,
                     updatedAt,
                     cells);
@@ -278,6 +349,7 @@ final class JdbcRosterSwaps implements RosterSwaps {
                 rs.getObject("applied_revision", Integer.class),
                 rs.getBoolean("draft_kept"),
                 reason == null ? null : RosterSwap.ClosedReason.valueOf(reason),
+                RosterRows.instant(rs, "owner_alerted_at"),
                 RosterRows.instant(rs, "created_at"),
                 RosterRows.instant(rs, "updated_at"));
     }

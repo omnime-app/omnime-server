@@ -9364,7 +9364,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 근무 바꾸기 보기
 인증: 필요 (Bearer)
 
-요청한 사람·상대·모임장만. 받는 쪽 시트·승인 시트가 연다. 열린 요청은 check를 싣는다 — 바꾼 뒤 두 사람의 그날 근무(load)와 새로 생기는 어김(있으면 멤버의 수락 버튼을 끈다). draftKept는 모임장에게만.
+요청한 사람·상대·모임장만. 받는 쪽 시트·승인 시트가 연다. 열린 요청은 check를 싣는다 — 바꾼 뒤 두 사람의 그날 근무(load)와 새로 생기는 어김(있으면 멤버의 수락 버튼을 끈다). draftKept는 모임장에게만. OPEN_CALL은 invitees(물은 사람과 answer NONE|DECLINED)를 싣는다 — 요청한 사람·모임장에게는 모두, 물은 사람에게는 자기 한 줄. 아직 아무도 맡지 않았으면 물은 사람의 check는 그 사람이 맡는다고 센 것이고 요청한 사람·모임장에게는 check가 없다. 맡은 사람이 생긴 뒤 다른 물은 사람이 열면 409 ROSTER_SWAP_TAKEN(details 없음). ownerAlertedAt은 요청한 사람·모임장에게만.
 
 파라미터:
 - `swapId` (path, 필수): string(uuid)
@@ -9393,8 +9393,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9438,8 +9449,75 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (ROSTER_SWAP_TAKEN(대신할 사람 찾기를 다른 멤버가 맡았다)):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9461,10 +9539,10 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 ```
 
 ## POST /v1/roster-swaps/{swapId}/accept
-근무 바꾸기 수락(상대)
+근무 바꾸기 수락(상대) · 맡을게요(물은 사람)
 인증: 필요 (Bearer)
 
-상대만, PENDING_ACCEPT에서. 근무표를 잠근 뒤 다시 본다 — 마감이 지났으면 EXPIRED로, 두 사람 중 하나가 근무표에서 빠졌거나 모임을 떠났거나 차단 관계가 됐거나 걸린 칸이 게시본과 다르면 STALE로 닫고 409. 바꾼 뒤 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(상태 그대로). 모임장 승인이면 PENDING_APPROVAL, 아니면 바로 반영(APPLIED). 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
+상대만, PENDING_ACCEPT에서. 근무표를 잠근 뒤 다시 본다 — 마감이 지났으면 EXPIRED로, 두 사람 중 하나가 근무표에서 빠졌거나 모임을 떠났거나 차단 관계가 됐거나 걸린 칸이 게시본과 다르면 STALE로 닫고 409. 바꾼 뒤 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(상태 그대로). 모임장 승인이면 PENDING_APPROVAL, 아니면 바로 반영(APPLIED). OPEN_CALL은 물은 사람의 "맡을게요" — 아직 PENDING_ACCEPT이고 맡은 사람이 없을 때만 그 사람이 target이 된다(동시에 눌러도 한 사람만, 늦은 사람은 409 ROSTER_SWAP_TAKEN). 맡을 때 그 사람으로 다시 센다 — 그날 근무가 생겼거나 그 포지션을 할 수 없게 됐거나 그날 "안 돼요"면 409 ROSTER_SWAP_CANNOT_TAKE, 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS — 둘 다 요청은 열린 채다. 이미 "어려워요"라고 했으면 NOT_ALLOWED. 맡으면 넘기기를 수락한 것과 같다(모임장이 두 사람 중 하나면 바로 반영). 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
 
 파라미터:
 - `swapId` (path, 필수): string(uuid)
@@ -9493,8 +9571,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9538,8 +9627,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9559,7 +9659,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "teamId": "string(uuid)"
 }
 ```
-응답 409 (ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_STALE · ROSTER_SWAP_BREAKS_CONDITIONS):
+응답 409 (ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_STALE · ROSTER_SWAP_BREAKS_CONDITIONS · ROSTER_SWAP_TAKEN · ROSTER_SWAP_CANNOT_TAKE):
 ```json
 {
   "acceptedAt": "string(date-time)",
@@ -9583,8 +9683,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9645,8 +9756,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9690,8 +9812,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9735,8 +9868,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9761,7 +9905,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 근무 바꾸기 취소
 인증: 필요 (Bearer)
 
-요청한 사람은 승인 전까지(PENDING_ACCEPT·PENDING_APPROVAL), 상대는 수락한 뒤 승인 전까지(PENDING_APPROVAL) → CANCELLED. 수락 전의 상대는 거절한다. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
+요청한 사람은 승인 전까지(PENDING_ACCEPT·PENDING_APPROVAL), 상대는 수락한 뒤 승인 전까지(PENDING_APPROVAL) → CANCELLED. 수락 전의 상대는 거절한다. OPEN_CALL을 맡기 전에 취소하면 초대도 함께 닫힌다(물은 사람은 닫힌 요청을 보고 답할 수 없다). 물은 사람은 취소하지 않는다(어려워요). 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
 
 파라미터:
 - `swapId` (path, 필수): string(uuid)
@@ -9790,8 +9934,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9835,8 +9990,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9880,8 +10046,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9903,10 +10080,10 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 ```
 
 ## POST /v1/roster-swaps/{swapId}/decline
-근무 바꾸기 거절(상대)
+근무 바꾸기 거절(상대) · 어려워요(물은 사람)
 인증: 필요 (Bearer)
 
-상대만, PENDING_ACCEPT에서 → DECLINED. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
+상대만, PENDING_ACCEPT에서 → DECLINED. OPEN_CALL은 물은 사람의 "어려워요" — 맡은 사람이 없는 PENDING_ACCEPT에서 한 번(두 번째는 NOT_ALLOWED). 상태는 그대로이고 invitees의 answer가 DECLINED가 된다. 지금도 맡을 수 있는 물은 사람(근무표에 있고 모임 멤버이며 요청한 사람과 차단 관계가 아닌)이 모두 어렵다고 하면 → DECLINED("대신할 사람을 찾지 못했어요."). 다른 사람이 맡은 뒤면 409 ROSTER_SWAP_TAKEN. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
 
 파라미터:
 - `swapId` (path, 필수): string(uuid)
@@ -9935,8 +10112,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -9980,8 +10168,197 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_TAKEN):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerAlertedAt": "string(date-time)",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+
+## POST /v1/roster-swaps/{swapId}/owner-alert
+모임장에게 알리기(대신할 사람 찾기)
+인증: 필요 (Bearer)
+
+요청한 사람만. 아무도 맡지 않고 닫힌 OPEN_CALL(모두 어려워요 DECLINED · 마감 EXPIRED)에서 한 번 — 모임장에게 "민지님이 12월 12일(토) 오픈을 대신할 사람을 찾지 못했어요."(알림 문구는 다음 단계). 응답의 ownerAlertedAt이 채워진다. 그 밖의 상태·종류·두 번째·요청한 사람이 모임장이면 409 ROSTER_SWAP_NOT_ALLOWED. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
+
+파라미터:
+- `swapId` (path, 필수): string(uuid)
+
+응답 200 (알린 요청):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerAlertedAt": "string(date-time)",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (ROSTER_SWAP_NOT_FOUND):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -10025,8 +10402,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -10080,8 +10468,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -10125,8 +10524,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -10170,8 +10580,19 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -13752,8 +14173,12 @@ load는 바꾼 뒤 상대의 그날 근무(근무 날 수·연속·그 주). 차
     "draftKept": "boolean",
     "forced": "boolean",
     "id": "string(uuid)",
+    "invitees": [
+      "..."
+    ],
     "kind": "SWAP | GIVE | OPEN_CALL",
     "message": "string",
+    "ownerAlertedAt": "string(date-time)",
     "ownerApproval": "boolean",
     "requester": {
       "blocked": "...",
@@ -13794,8 +14219,12 @@ load는 바꾼 뒤 상대의 그날 근무(근무 날 수·연속·그 주). 차
     "draftKept": "boolean",
     "forced": "boolean",
     "id": "string(uuid)",
+    "invitees": [
+      "..."
+    ],
     "kind": "SWAP | GIVE | OPEN_CALL",
     "message": "string",
+    "ownerAlertedAt": "string(date-time)",
     "ownerApproval": "boolean",
     "requester": {
       "blocked": "...",
@@ -13836,8 +14265,12 @@ load는 바꾼 뒤 상대의 그날 근무(근무 날 수·연속·그 주). 차
     "draftKept": "boolean",
     "forced": "boolean",
     "id": "string(uuid)",
+    "invitees": [
+      "..."
+    ],
     "kind": "SWAP | GIVE | OPEN_CALL",
     "message": "string",
+    "ownerAlertedAt": "string(date-time)",
     "ownerApproval": "boolean",
     "requester": {
       "blocked": "...",
@@ -13863,11 +14296,14 @@ load는 바꾼 뒤 상대의 그날 근무(근무 날 수·연속·그 주). 차
 근무 바꾸기 요청
 인증: 필요 (Bearer)
 
-{kind: SWAP|GIVE, from: {date, shiftId}, to: {date, shiftId}(SWAP만), targetUserId, message?(200자)}. 칸의 근무와
-포지션이 함께 옮겨 간다 — 서로 할 수 있으면 포지션이 다른 맞교환도 된다. 넘기기 상대는 그날 쉬어야 한다. 근무표를 잠근 뒤
-게시본으로 모두 다시 본다. 바꾼 뒤 반드시 지킬 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(details는 어김 목록 —
-GET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApproval과 마감이 요청에 적힌다(근무 규칙을 고쳐도
-열린 요청은 그대로). 상태 PENDING_ACCEPT.
+{kind: SWAP|GIVE|OPEN_CALL, from: {date, shiftId}, to: {date, shiftId}(SWAP만), targetUserId(SWAP·GIVE),
+message?(200자)}. 칸의 근무와 포지션이 함께 옮겨 간다 — 서로 할 수 있으면 포지션이 다른 맞교환도 된다. 넘기기 상대는 그날
+쉬어야 한다. 근무표를 잠근 뒤 게시본으로 모두 다시 본다. 바꾼 뒤 반드시 지킬 조건을 어기면 409
+ROSTER_SWAP_BREAKS_CONDITIONS(details는 어김 목록 — GET /warnings의 violations와 같은 모양). 만들 때의
+rules.swap.ownerApproval과 마감이 요청에 적힌다(근무 규칙을 고쳐도 열린 요청은 그대로). 상태 PENDING_ACCEPT.
+OPEN_CALL(대신할 사람 찾기)은 targetUserId를 비운다 — 서버가 그 순간 고를 수 있는 넘기기 후보(GET swap-candidates?kind=
+OPEN_CALL의 selectable) 모두를 물은 사람(invitees)으로 적는다. 빼거나 고를 수 없다(고르려면 GIVE). 물을 사람이 없으면
+요청을 만들지 않고 409 ROSTER_SWAP_NO_CANDIDATES("맡을 수 있는 사람이 없어요.").
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -13913,8 +14349,19 @@ GET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApp
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -13934,7 +14381,7 @@ GET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApp
   "teamId": "string(uuid)"
 }
 ```
-응답 400 (ROSTER_SWAP_INVALID_KIND(OPEN_CALL은 다음 단계) · ROSTER_SWAP_CELL_NOT_FOUND · ROSTER_SWAP_INVALID_TARGET(나, 근무할 멤버가 아님, 모임 밖, 차단 관계 — 까닭은 가르지 않는다) · ROSTER_SWAP_SAME_SHIFT · ROSTER_SWAP_TARGET_WORKS_THAT_DAY(넘기기 상대가 그날 근무) · ROSTER_SWAP_POSITION_NOT_ALLOWED · ROSTER_SWAP_MEMBER_UNAVAILABLE(받을 날 "안 돼요") · ROSTER_SWAP_MESSAGE_TOO_LONG):
+응답 400 (ROSTER_SWAP_INVALID_KIND(kind 없음) · ROSTER_SWAP_CELL_NOT_FOUND · ROSTER_SWAP_INVALID_TARGET(나, 근무할 멤버가 아님, 모임 밖, 차단 관계 — 까닭은 가르지 않는다. OPEN_CALL에 상대를 적었다) · ROSTER_SWAP_SAME_SHIFT · ROSTER_SWAP_TARGET_WORKS_THAT_DAY(넘기기 상대가 그날 근무) · ROSTER_SWAP_POSITION_NOT_ALLOWED · ROSTER_SWAP_MEMBER_UNAVAILABLE(받을 날 "안 돼요") · ROSTER_SWAP_MESSAGE_TOO_LONG):
 ```json
 {
   "acceptedAt": "string(date-time)",
@@ -13958,8 +14405,19 @@ GET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApp
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -14003,8 +14461,19 @@ GET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApp
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",
@@ -14024,7 +14493,7 @@ GET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApp
   "teamId": "string(uuid)"
 }
 ```
-응답 409 (ROSTER_SWAP_DISABLED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_SHIFT_BUSY(걸린 근무에 열린 요청) · ROSTER_SWAP_BREAKS_CONDITIONS):
+응답 409 (ROSTER_SWAP_DISABLED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_SHIFT_BUSY(걸린 근무에 열린 요청) · ROSTER_SWAP_BREAKS_CONDITIONS · ROSTER_SWAP_NO_CANDIDATES(OPEN_CALL에 물을 사람이 없다)):
 ```json
 {
   "acceptedAt": "string(date-time)",
@@ -14048,8 +14517,19 @@ GET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApp
   "draftKept": "boolean",
   "forced": "boolean",
   "id": "string(uuid)",
+  "invitees": [
+    {
+      "answer": "...",
+      "answeredAt": "...",
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    }
+  ],
   "kind": "SWAP | GIVE | OPEN_CALL",
   "message": "string",
+  "ownerAlertedAt": "string(date-time)",
   "ownerApproval": "boolean",
   "requester": {
     "blocked": "boolean",

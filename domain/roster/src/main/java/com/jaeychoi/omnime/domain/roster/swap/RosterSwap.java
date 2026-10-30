@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * @param appliedRevision 반영된 게시 revision
  * @param draftKept 반영할 때 모임장의 초안에서 같은 칸을 이미 다르게 고쳐 초안을 그대로 뒀다(W1)
  * @param closedReason 닫힌 까닭 — STALE에만 있다. 기록이다(앱에 내보내지 않는다 — 차단이 드러나지 않게)
+ * @param ownerAlertedAt 대신할 사람 찾기에서 아무도 맡지 않아 요청한 사람이 모임장에게 알린 때 — 한 요청에 한 번뿐이다
  */
 public record RosterSwap(
         UUID id,
@@ -44,6 +45,7 @@ public record RosterSwap(
         Integer appliedRevision,
         boolean draftKept,
         ClosedReason closedReason,
+        Instant ownerAlertedAt,
         Instant createdAt,
         Instant updatedAt,
         List<SwapCell> cells) {
@@ -93,6 +95,7 @@ public record RosterSwap(
                 null,
                 false,
                 null,
+                null,
                 now,
                 now,
                 cells);
@@ -100,6 +103,11 @@ public record RosterSwap(
 
     public boolean involves(UUID userId) {
         return userId.equals(requesterId) || userId.equals(targetId);
+    }
+
+    /** 대신할 사람 찾기에서 아직 아무도 맡지 않았다 — 물은 사람들의 답을 기다린다. */
+    public boolean awaitingTaker() {
+        return kind == SwapKind.OPEN_CALL && targetId == null;
     }
 
     /** 그 사람의 상대 — 요청한 사람에게는 상대, 상대에게는 요청한 사람. 걸리지 않은 사람이면 비어 있다. */
@@ -121,8 +129,14 @@ public record RosterSwap(
         return cells.stream().filter(cell -> cell.side() == SwapCell.Side.TO).findFirst();
     }
 
-    /** 게시된 칸에 얹을 바꿈 — 맞교환은 두 칸을 서로, 넘기기는 내 칸을 상대에게({@link #changeOf}). */
+    /**
+     * 게시된 칸에 얹을 바꿈 — 맞교환은 두 칸을 서로, 넘기기·대신할 사람 찾기는 내 칸을 상대에게({@link #changeOf}). 대신할 사람 찾기는 맡은 사람이
+     * 생긴 뒤에만 있다.
+     */
     public CellChange change() {
+        if (targetId == null) {
+            throw new IllegalStateException("roster swap " + id + " has no counterpart yet");
+        }
         return changeOf(requesterId, targetId, fromCell(), toCell().orElse(null));
     }
 
@@ -142,6 +156,59 @@ public record RosterSwap(
             added.add(RosterAssignment.manual(requesterId, to.date(), to.shiftId(), to.positionId()));
         }
         return new CellChange(removed, added);
+    }
+
+    /**
+     * 대신할 사람 찾기를 {@code takerId}가 맡았다 — 상대가 정해진다. 상태는 그대로이고 뒤따르는 수락({@link #accepted})이 바꾼다. 맡기 전에 그
+     * 사람으로 바꾼 뒤 모양을 셀 때도 쓴다.
+     */
+    public RosterSwap takenBy(UUID takerId, Instant now) {
+        return new RosterSwap(
+                id,
+                rosterId,
+                kind,
+                requesterId,
+                takerId,
+                status,
+                message,
+                deadline,
+                ownerApproval,
+                forced,
+                acceptedAt,
+                decidedBy,
+                decidedAt,
+                appliedRevision,
+                draftKept,
+                closedReason,
+                ownerAlertedAt,
+                createdAt,
+                now,
+                cells);
+    }
+
+    /** 요청한 사람이 모임장에게 알렸다. */
+    public RosterSwap ownerAlerted(Instant now) {
+        return new RosterSwap(
+                id,
+                rosterId,
+                kind,
+                requesterId,
+                targetId,
+                status,
+                message,
+                deadline,
+                ownerApproval,
+                forced,
+                acceptedAt,
+                decidedBy,
+                decidedAt,
+                appliedRevision,
+                draftKept,
+                closedReason,
+                now,
+                createdAt,
+                now,
+                cells);
     }
 
     public RosterSwap accepted(SwapStatus next, Instant now) {
@@ -188,6 +255,7 @@ public record RosterSwap(
                 revision,
                 kept,
                 reason,
+                ownerAlertedAt,
                 createdAt,
                 now,
                 cells);

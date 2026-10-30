@@ -6,7 +6,7 @@
     "version" : "v1"
   },
   "servers" : [ {
-    "url" : "http://localhost:18087",
+    "url" : "http://localhost:18080",
     "description" : "Generated server url"
   } ],
   "security" : [ {
@@ -48,6 +48,9 @@
   }, {
     "description" : "고객 문의 접수와 문의함. 정지된 계정도 부를 수 있다",
     "name" : "Inquiry"
+  }, {
+    "description" : "근무 바꾸기 — 게시된 근무표에서 멤버가 자기 근무를 맞교환(SWAP)하거나 그날 쉬는 동료에게 넘기거나(GIVE), 맡을 수 있는 사람 모두에게 묻고 먼저 맡은 한 사람에게 넘긴다(OPEN_CALL, 대신할 사람 찾기). 상태: PENDING_ACCEPT --accept--> PENDING_APPROVAL --approve--> APPLIED. 모임장 승인을 끈 근무표(요청을 만들 때의 rules.swap.ownerApproval)이거나 모임장이 두 사람 중 하나면 accept가 바로 APPLIED다. 닫힘: DECLINED(상대 거절) · REJECTED(모임장 거절) · CANCELLED · EXPIRED(마감) · STALE(근무표가 바뀌었거나 사람이 떠남 — \"근무표가 바뀌어 근무 바꾸기가 닫혔어요.\"). 닫힌 요청도 남는다. 한 근무에 열린 요청 하나. 마감 = 걸린 칸 중 가장 이른 근무 시작 − rules.swap.lockHours(근무표 시간대). 서버는 쓸 때마다 다시 본다 — 내 칸인지, 상대가 지금 근무할 멤버이고 모임 멤버인지, 차단 관계가 아닌지(어느 쪽이든, 까닭은 말하지 않는다), 마감 전인지, 근무 바꾸기가 켜져 있는지(만들 때), 바꾼 뒤 반드시 지킬 조건을 지키는지(근무표 경계 포함). 반영되면 게시된 근무표의 새 revision에 바뀐 칸만 얹히고 두 사람 캘린더만 바뀐다(GET /v1/rosters/{id}/published의 assignments[].swappedBy). 요청 줄은 요청한 사람·상대·모임장만 본다 — 그 밖은 404 ROSTER_SWAP_NOT_FOUND. 대신할 사람 찾기는 맡은 사람이 생기기 전까지 물은 사람도 자기 초대만 보고, 맡은 뒤의 다른 물은 사람은 409 ROSTER_SWAP_TAKEN(\"다른 멤버가 맡았어요.\"). 알림은 아직 보내지 않는다(다음 단계).",
+    "name" : "Roster swaps"
   }, {
     "description" : "결제 — App Store 인앱 결제로 산 구독·광고 제거",
     "name" : "Billing"
@@ -129,9 +132,6 @@
   }, {
     "description" : "이미지 첨부 파일 업로드",
     "name" : "Asset"
-  }, {
-    "description" : "근무 바꾸기 — 게시된 근무표에서 멤버가 자기 근무를 맞교환(SWAP)하거나 그날 쉬는 동료에게 넘긴다(GIVE). 대신할 사람 찾기(OPEN_CALL)는 다음 단계다(후보만 미리 셀 수 있다). 상태: PENDING_ACCEPT --accept--> PENDING_APPROVAL --approve--> APPLIED. 모임장 승인을 끈 근무표(요청을 만들 때의 rules.swap.ownerApproval)이거나 모임장이 두 사람 중 하나면 accept가 바로 APPLIED다. 닫힘: DECLINED(상대 거절) · REJECTED(모임장 거절) · CANCELLED · EXPIRED(마감) · STALE(근무표가 바뀌었거나 사람이 떠남 — \"근무표가 바뀌어 근무 바꾸기가 닫혔어요.\"). 닫힌 요청도 남는다. 한 근무에 열린 요청 하나. 마감 = 걸린 칸 중 가장 이른 근무 시작 − rules.swap.lockHours(근무표 시간대). 서버는 쓸 때마다 다시 본다 — 내 칸인지, 상대가 지금 근무할 멤버이고 모임 멤버인지, 차단 관계가 아닌지(어느 쪽이든, 까닭은 말하지 않는다), 마감 전인지, 근무 바꾸기가 켜져 있는지(만들 때), 바꾼 뒤 반드시 지킬 조건을 지키는지(근무표 경계 포함). 반영되면 게시된 근무표의 새 revision에 바뀐 칸만 얹히고 두 사람 캘린더만 바뀐다(GET /v1/rosters/{id}/published의 assignments[].swappedBy). 요청 줄은 요청한 사람·상대·모임장만 본다 — 그 밖은 404 ROSTER_SWAP_NOT_FOUND. 알림은 아직 보내지 않는다(다음 단계).",
-    "name" : "Roster swaps"
   }, {
     "description" : "앱 행동 이벤트 수집",
     "name" : "Analytics"
@@ -7682,7 +7682,7 @@
     },
     "/v1/roster-swaps/{swapId}" : {
       "get" : {
-        "description" : "요청한 사람·상대·모임장만. 받는 쪽 시트·승인 시트가 연다. 열린 요청은 check를 싣는다 — 바꾼 뒤 두 사람의 그날 근무(load)와 새로 생기는 어김(있으면 멤버의 수락 버튼을 끈다). draftKept는 모임장에게만.",
+        "description" : "요청한 사람·상대·모임장만. 받는 쪽 시트·승인 시트가 연다. 열린 요청은 check를 싣는다 — 바꾼 뒤 두 사람의 그날 근무(load)와 새로 생기는 어김(있으면 멤버의 수락 버튼을 끈다). draftKept는 모임장에게만. OPEN_CALL은 invitees(물은 사람과 answer NONE|DECLINED)를 싣는다 — 요청한 사람·모임장에게는 모두, 물은 사람에게는 자기 한 줄. 아직 아무도 맡지 않았으면 물은 사람의 check는 그 사람이 맡는다고 센 것이고 요청한 사람·모임장에게는 check가 없다. 맡은 사람이 생긴 뒤 다른 물은 사람이 열면 409 ROSTER_SWAP_TAKEN(details 없음). ownerAlertedAt은 요청한 사람·모임장에게만.",
         "operationId" : "getSwap",
         "parameters" : [ {
           "in" : "path",
@@ -7713,6 +7713,16 @@
               }
             },
             "description" : "ROSTER_SWAP_NOT_FOUND · TEAM_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_TAKEN(대신할 사람 찾기를 다른 멤버가 맡았다)"
           }
         },
         "summary" : "근무 바꾸기 보기",
@@ -7721,7 +7731,7 @@
     },
     "/v1/roster-swaps/{swapId}/accept" : {
       "post" : {
-        "description" : "상대만, PENDING_ACCEPT에서. 근무표를 잠근 뒤 다시 본다 — 마감이 지났으면 EXPIRED로, 두 사람 중 하나가 근무표에서 빠졌거나 모임을 떠났거나 차단 관계가 됐거나 걸린 칸이 게시본과 다르면 STALE로 닫고 409. 바꾼 뒤 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(상태 그대로). 모임장 승인이면 PENDING_APPROVAL, 아니면 바로 반영(APPLIED). 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
+        "description" : "상대만, PENDING_ACCEPT에서. 근무표를 잠근 뒤 다시 본다 — 마감이 지났으면 EXPIRED로, 두 사람 중 하나가 근무표에서 빠졌거나 모임을 떠났거나 차단 관계가 됐거나 걸린 칸이 게시본과 다르면 STALE로 닫고 409. 바꾼 뒤 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(상태 그대로). 모임장 승인이면 PENDING_APPROVAL, 아니면 바로 반영(APPLIED). OPEN_CALL은 물은 사람의 \"맡을게요\" — 아직 PENDING_ACCEPT이고 맡은 사람이 없을 때만 그 사람이 target이 된다(동시에 눌러도 한 사람만, 늦은 사람은 409 ROSTER_SWAP_TAKEN). 맡을 때 그 사람으로 다시 센다 — 그날 근무가 생겼거나 그 포지션을 할 수 없게 됐거나 그날 \"안 돼요\"면 409 ROSTER_SWAP_CANNOT_TAKE, 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS — 둘 다 요청은 열린 채다. 이미 \"어려워요\"라고 했으면 NOT_ALLOWED. 맡으면 넘기기를 수락한 것과 같다(모임장이 두 사람 중 하나면 바로 반영). 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
         "operationId" : "acceptSwap",
         "parameters" : [ {
           "in" : "path",
@@ -7761,10 +7771,10 @@
                 }
               }
             },
-            "description" : "ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_STALE · ROSTER_SWAP_BREAKS_CONDITIONS"
+            "description" : "ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_STALE · ROSTER_SWAP_BREAKS_CONDITIONS · ROSTER_SWAP_TAKEN · ROSTER_SWAP_CANNOT_TAKE"
           }
         },
-        "summary" : "근무 바꾸기 수락(상대)",
+        "summary" : "근무 바꾸기 수락(상대) · 맡을게요(물은 사람)",
         "tags" : [ "Roster swaps" ]
       }
     },
@@ -7828,7 +7838,7 @@
     },
     "/v1/roster-swaps/{swapId}/cancel" : {
       "post" : {
-        "description" : "요청한 사람은 승인 전까지(PENDING_ACCEPT·PENDING_APPROVAL), 상대는 수락한 뒤 승인 전까지(PENDING_APPROVAL) → CANCELLED. 수락 전의 상대는 거절한다. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
+        "description" : "요청한 사람은 승인 전까지(PENDING_ACCEPT·PENDING_APPROVAL), 상대는 수락한 뒤 승인 전까지(PENDING_APPROVAL) → CANCELLED. 수락 전의 상대는 거절한다. OPEN_CALL을 맡기 전에 취소하면 초대도 함께 닫힌다(물은 사람은 닫힌 요청을 보고 답할 수 없다). 물은 사람은 취소하지 않는다(어려워요). 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
         "operationId" : "cancelSwap",
         "parameters" : [ {
           "in" : "path",
@@ -7877,7 +7887,7 @@
     },
     "/v1/roster-swaps/{swapId}/decline" : {
       "post" : {
-        "description" : "상대만, PENDING_ACCEPT에서 → DECLINED. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
+        "description" : "상대만, PENDING_ACCEPT에서 → DECLINED. OPEN_CALL은 물은 사람의 \"어려워요\" — 맡은 사람이 없는 PENDING_ACCEPT에서 한 번(두 번째는 NOT_ALLOWED). 상태는 그대로이고 invitees의 answer가 DECLINED가 된다. 지금도 맡을 수 있는 물은 사람(근무표에 있고 모임 멤버이며 요청한 사람과 차단 관계가 아닌)이 모두 어렵다고 하면 → DECLINED(\"대신할 사람을 찾지 못했어요.\"). 다른 사람이 맡은 뒤면 409 ROSTER_SWAP_TAKEN. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
         "operationId" : "declineSwap",
         "parameters" : [ {
           "in" : "path",
@@ -7917,10 +7927,59 @@
                 }
               }
             },
+            "description" : "ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_TAKEN"
+          }
+        },
+        "summary" : "근무 바꾸기 거절(상대) · 어려워요(물은 사람)",
+        "tags" : [ "Roster swaps" ]
+      }
+    },
+    "/v1/roster-swaps/{swapId}/owner-alert" : {
+      "post" : {
+        "description" : "요청한 사람만. 아무도 맡지 않고 닫힌 OPEN_CALL(모두 어려워요 DECLINED · 마감 EXPIRED)에서 한 번 — 모임장에게 \"민지님이 12월 12일(토) 오픈을 대신할 사람을 찾지 못했어요.\"(알림 문구는 다음 단계). 응답의 ownerAlertedAt이 채워진다. 그 밖의 상태·종류·두 번째·요청한 사람이 모임장이면 409 ROSTER_SWAP_NOT_ALLOWED. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
+        "operationId" : "alertOwner",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "알린 요청"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
             "description" : "ROSTER_SWAP_NOT_ALLOWED"
           }
         },
-        "summary" : "근무 바꾸기 거절(상대)",
+        "summary" : "모임장에게 알리기(대신할 사람 찾기)",
         "tags" : [ "Roster swaps" ]
       }
     },
@@ -9653,7 +9712,7 @@
         "tags" : [ "Roster swaps" ]
       },
       "post" : {
-        "description" : "{kind: SWAP|GIVE, from: {date, shiftId}, to: {date, shiftId}(SWAP만), targetUserId, message?(200자)}. 칸의 근무와\n포지션이 함께 옮겨 간다 — 서로 할 수 있으면 포지션이 다른 맞교환도 된다. 넘기기 상대는 그날 쉬어야 한다. 근무표를 잠근 뒤\n게시본으로 모두 다시 본다. 바꾼 뒤 반드시 지킬 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(details는 어김 목록 —\nGET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApproval과 마감이 요청에 적힌다(근무 규칙을 고쳐도\n열린 요청은 그대로). 상태 PENDING_ACCEPT.\n",
+        "description" : "{kind: SWAP|GIVE|OPEN_CALL, from: {date, shiftId}, to: {date, shiftId}(SWAP만), targetUserId(SWAP·GIVE),\nmessage?(200자)}. 칸의 근무와 포지션이 함께 옮겨 간다 — 서로 할 수 있으면 포지션이 다른 맞교환도 된다. 넘기기 상대는 그날\n쉬어야 한다. 근무표를 잠근 뒤 게시본으로 모두 다시 본다. 바꾼 뒤 반드시 지킬 조건을 어기면 409\nROSTER_SWAP_BREAKS_CONDITIONS(details는 어김 목록 — GET /warnings의 violations와 같은 모양). 만들 때의\nrules.swap.ownerApproval과 마감이 요청에 적힌다(근무 규칙을 고쳐도 열린 요청은 그대로). 상태 PENDING_ACCEPT.\nOPEN_CALL(대신할 사람 찾기)은 targetUserId를 비운다 — 서버가 그 순간 고를 수 있는 넘기기 후보(GET swap-candidates?kind=\nOPEN_CALL의 selectable) 모두를 물은 사람(invitees)으로 적는다. 빼거나 고를 수 없다(고르려면 GIVE). 물을 사람이 없으면\n요청을 만들지 않고 409 ROSTER_SWAP_NO_CANDIDATES(\"맡을 수 있는 사람이 없어요.\").\n",
         "operationId" : "requestSwap",
         "parameters" : [ {
           "in" : "path",
@@ -9693,7 +9752,7 @@
                 }
               }
             },
-            "description" : "ROSTER_SWAP_INVALID_KIND(OPEN_CALL은 다음 단계) · ROSTER_SWAP_CELL_NOT_FOUND · ROSTER_SWAP_INVALID_TARGET(나, 근무할 멤버가 아님, 모임 밖, 차단 관계 — 까닭은 가르지 않는다) · ROSTER_SWAP_SAME_SHIFT · ROSTER_SWAP_TARGET_WORKS_THAT_DAY(넘기기 상대가 그날 근무) · ROSTER_SWAP_POSITION_NOT_ALLOWED · ROSTER_SWAP_MEMBER_UNAVAILABLE(받을 날 \"안 돼요\") · ROSTER_SWAP_MESSAGE_TOO_LONG"
+            "description" : "ROSTER_SWAP_INVALID_KIND(kind 없음) · ROSTER_SWAP_CELL_NOT_FOUND · ROSTER_SWAP_INVALID_TARGET(나, 근무할 멤버가 아님, 모임 밖, 차단 관계 — 까닭은 가르지 않는다. OPEN_CALL에 상대를 적었다) · ROSTER_SWAP_SAME_SHIFT · ROSTER_SWAP_TARGET_WORKS_THAT_DAY(넘기기 상대가 그날 근무) · ROSTER_SWAP_POSITION_NOT_ALLOWED · ROSTER_SWAP_MEMBER_UNAVAILABLE(받을 날 \"안 돼요\") · ROSTER_SWAP_MESSAGE_TOO_LONG"
           },
           "404" : {
             "content" : {
@@ -9713,7 +9772,7 @@
                 }
               }
             },
-            "description" : "ROSTER_SWAP_DISABLED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_SHIFT_BUSY(걸린 근무에 열린 요청) · ROSTER_SWAP_BREAKS_CONDITIONS"
+            "description" : "ROSTER_SWAP_DISABLED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_SHIFT_BUSY(걸린 근무에 열린 요청) · ROSTER_SWAP_BREAKS_CONDITIONS · ROSTER_SWAP_NO_CANDIDATES(OPEN_CALL에 물을 사람이 없다)"
           }
         },
         "summary" : "근무 바꾸기 요청",
@@ -24845,12 +24904,22 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "invitees" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SwapInviteeBody"
+            }
+          },
           "kind" : {
             "type" : "string",
             "enum" : [ "SWAP", "GIVE", "OPEN_CALL" ]
           },
           "message" : {
             "type" : "string"
+          },
+          "ownerAlertedAt" : {
+            "type" : "string",
+            "format" : "date-time"
           },
           "ownerApproval" : {
             "type" : "boolean"
@@ -26754,6 +26823,32 @@
             "items" : {
               "$ref" : "#/components/schemas/ViolationBody"
             }
+          }
+        }
+      },
+      "SwapInviteeBody" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string",
+            "enum" : [ "NONE", "DECLINED" ]
+          },
+          "answeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "blocked" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "photoUrl" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },

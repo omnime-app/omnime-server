@@ -90,7 +90,8 @@ import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 
 /**
  * 근무 바꾸기의 HTTP 계약 — 후보·요청·답·승인의 본문과 에러 코드, 게시된 표의 {@code swap}·{@code swappedBy}, 모임장 카드의
- * {@code pendingSwapApprovals}, 근무 규칙의 {@code swap} 묶음. 앱이 이 본문을 그대로 디코딩한다.
+ * {@code pendingSwapApprovals}, 근무 규칙의 {@code swap} 묶음, 대신할 사람 찾기의 {@code invitees}·{@code ROSTER_SWAP_TAKEN}·모임장에게
+ * 알리기. 앱이 이 본문을 그대로 디코딩한다.
  *
  * <p>근무표는 12월 1~14일(서울), 오픈 07~15 · 마감 15~23, 반드시: 휴식 11시간 · 하루 한 근무. 민지 12일 오픈, 서연 12일 마감, 도윤 11일
  * 마감(12일 오픈을 맡으면 휴식 8시간), 준호는 쉰다.
@@ -168,7 +169,7 @@ class RosterSwapControllerTest {
     };
     private final CloseStaleRosterSwaps staleSwaps = new CloseStaleRosterSwaps(swaps, RosterSwapEvents.NONE);
     private final PublishRoster publish = new PublishRoster(rosters, gate, check, calendar, RosterEvents.NONE, clock);
-    private final ViewRosterSwaps viewSwaps = new ViewRosterSwaps(rosters, gate, teams, check, swaps);
+    private final ViewRosterSwaps viewSwaps = new ViewRosterSwaps(rosters, gate, teams, check, swaps, rosterBlocks);
     private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
     private final GetAssetReadUrl readUrls =
             new GetAssetReadUrl(assets, new StubAssetStorage(), new InMemoryAssetReadUrlCache());
@@ -473,16 +474,34 @@ class RosterSwapControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ROSTER_SWAP_TARGET_WORKS_THAT_DAY"));
         as(MINJI)
-                .perform(
-                        post("/v1/rosters/" + roster.id() + "/swaps")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                {"kind": "OPEN_CALL", "from": {"date": "2026-12-12", "shiftId": "open"}}
-                                """))
+                .perform(post("/v1/rosters/" + roster.id() + "/swaps")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"from": {"date": "2026-12-12", "shiftId": "open"}, "targetUserId": "%s"}
+                                """
+                                        .formatted(JUNHO)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ROSTER_SWAP_INVALID_KIND"));
+        as(MINJI)
+                .perform(post("/v1/rosters/" + roster.id() + "/swaps")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"kind": "OPEN_CALL", "from": {"date": "2026-12-12", "shiftId": "open"}, "targetUserId": "%s"}
+                                """
+                                        .formatted(JUNHO)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_INVALID_TARGET"));
         blocks.add(new UserBlock(JUNHO, MINJI, NOW));
+        as(MINJI)
+                .perform(post("/v1/rosters/" + roster.id() + "/swaps")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(openCall("2026-12-12", "open")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_NO_CANDIDATES"))
+                .andExpect(jsonPath("$.message").value("맡을 수 있는 사람이 없어요."))
+                .andExpect(jsonPath("$.details").doesNotExist());
         as(MINJI)
                 .perform(post("/v1/rosters/" + roster.id() + "/swaps")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -584,6 +603,133 @@ class RosterSwapControllerTest {
     }
 
     @Test
+    void anOpenCallAsksEveryoneWhoCanTakeItAndTheFirstToTakeItWins() throws Exception {
+        String created = as(DOYUN)
+                .perform(post("/v1/rosters/" + roster.id() + "/swaps")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(openCall("2026-12-11", "close")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.kind").value("OPEN_CALL"))
+                .andExpect(jsonPath("$.status").value("PENDING_ACCEPT"))
+                .andExpect(jsonPath("$.requester.name").value("도윤"))
+                .andExpect(jsonPath("$.target").doesNotExist())
+                .andExpect(jsonPath("$.check").doesNotExist())
+                .andExpect(jsonPath("$.ownerAlertedAt").doesNotExist())
+                .andExpect(jsonPath("$.cells.length()").value(1))
+                .andExpect(jsonPath("$.invitees.length()").value(2))
+                .andExpect(jsonPath("$.invitees[*].userId").value(hasItem(SEOYEON.toString())))
+                .andExpect(jsonPath("$.invitees[*].userId").value(hasItem(JUNHO.toString())))
+                .andExpect(jsonPath("$.invitees[*].userId").value(not(hasItem(MINJI.toString()))))
+                .andExpect(
+                        jsonPath("$.invitees[?(@.userId == '%s')].name", JUNHO).value(hasItem("준호")))
+                .andExpect(jsonPath("$.invitees[*].answer").value(not(hasItem("DECLINED"))))
+                .andExpect(jsonPath("$.invitees[0].answeredAt").doesNotExist())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String swapId = new ObjectMapper().readTree(created).get("id").asText();
+
+        as(JUNHO)
+                .perform(get("/v1/roster-swaps/" + swapId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invitees.length()").value(1))
+                .andExpect(jsonPath("$.invitees[0].userId").value(JUNHO.toString()))
+                .andExpect(jsonPath("$.invitees[0].answer").value("NONE"))
+                .andExpect(jsonPath("$.check.violations.length()").value(0))
+                .andExpect(jsonPath("$.check.target.workDays").value(1));
+        as(MINJI)
+                .perform(get("/v1/roster-swaps/" + swapId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_NOT_FOUND"));
+
+        as(SEOYEON)
+                .perform(post("/v1/roster-swaps/" + swapId + "/accept"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$.target.userId").value(SEOYEON.toString()))
+                .andExpect(jsonPath("$.invitees.length()").value(1));
+        as(JUNHO)
+                .perform(get("/v1/roster-swaps/" + swapId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_TAKEN"))
+                .andExpect(jsonPath("$.message").value("다른 멤버가 맡았어요."))
+                .andExpect(jsonPath("$.details").doesNotExist());
+        as(JUNHO)
+                .perform(post("/v1/roster-swaps/" + swapId + "/accept"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_TAKEN"));
+        as(OWNER)
+                .perform(get("/v1/rosters/" + roster.id() + "/swaps").param("status", "PENDING_APPROVAL"))
+                .andExpect(jsonPath("$[0].invitees.length()").value(2))
+                .andExpect(jsonPath("$[0].target.name").value("서연"));
+
+        as(OWNER)
+                .perform(post("/v1/roster-swaps/" + swapId + "/approve"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPLIED"));
+        as(JUNHO)
+                .perform(get("/v1/rosters/" + roster.id() + "/published"))
+                .andExpect(jsonPath("$.assignments[?(@.userId == '%s')].date", SEOYEON)
+                        .value(hasItem("2026-12-11")))
+                .andExpect(jsonPath("$.assignments[?(@.userId == '%s')].swappedBy.kind", SEOYEON)
+                        .value(hasItem("OPEN_CALL")));
+    }
+
+    @Test
+    void everyoneDecliningClosesTheCallAndTheRequesterAlertsTheOwnerOnce() throws Exception {
+        String created = as(DOYUN)
+                .perform(post("/v1/rosters/" + roster.id() + "/swaps")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(openCall("2026-12-11", "close")))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String swapId = new ObjectMapper().readTree(created).get("id").asText();
+
+        as(JUNHO)
+                .perform(post("/v1/roster-swaps/" + swapId + "/decline"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING_ACCEPT"))
+                .andExpect(jsonPath("$.invitees[0].answer").value("DECLINED"))
+                .andExpect(jsonPath("$.invitees[0].answeredAt").value("2026-11-20T03:00:00Z"));
+        as(DOYUN)
+                .perform(post("/v1/roster-swaps/" + swapId + "/owner-alert"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.details[0].status").value("PENDING_ACCEPT"));
+        as(SEOYEON)
+                .perform(post("/v1/roster-swaps/" + swapId + "/decline"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DECLINED"));
+        as(SEOYEON)
+                .perform(post("/v1/roster-swaps/" + swapId + "/owner-alert"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_NOT_ALLOWED"));
+        as(MINJI).perform(post("/v1/roster-swaps/" + swapId + "/owner-alert")).andExpect(status().isNotFound());
+
+        as(DOYUN)
+                .perform(post("/v1/roster-swaps/" + swapId + "/owner-alert"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DECLINED"))
+                .andExpect(jsonPath("$.ownerAlertedAt").value("2026-11-20T03:00:00Z"))
+                .andExpect(jsonPath("$.invitees[*].answer").value(not(hasItem("NONE"))));
+        as(DOYUN)
+                .perform(post("/v1/roster-swaps/" + swapId + "/owner-alert"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_SWAP_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.details[0].status").value("DECLINED"));
+        as(OWNER)
+                .perform(get("/v1/roster-swaps/" + swapId))
+                .andExpect(jsonPath("$.ownerAlertedAt").value("2026-11-20T03:00:00Z"));
+        as(JUNHO)
+                .perform(get("/v1/roster-swaps/" + swapId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ownerAlertedAt").doesNotExist())
+                .andExpect(jsonPath("$.invitees.length()").value(1));
+    }
+
+    @Test
     void theRuleBookCarriesTheSwapGroupWithDefaultsAndLimits() throws Exception {
         String body =
                 """
@@ -625,6 +771,13 @@ class RosterSwapControllerTest {
                 .getResponse()
                 .getContentAsString();
         return new ObjectMapper().readTree(created).get("id").asText();
+    }
+
+    private static String openCall(String date, String shiftId) {
+        return """
+                {"kind": "OPEN_CALL", "from": {"date": "%s", "shiftId": "%s"}, "message": "몸이 안 좋아요"}
+                """
+                .formatted(date, shiftId);
     }
 
     private static String give(UUID target) {

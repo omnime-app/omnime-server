@@ -43,7 +43,7 @@ import lombok.RequiredArgsConstructor;
  *
  * 요청은 근무표 행을 잠근 뒤 게시본으로 모두 다시 본다 — 근무 바꾸기가 켜져 있는지, 내 칸·상대 칸이 게시본에 있는지, 상대가 지금 근무할 멤버이고
  * 모임 멤버이며 차단 관계가 아닌지, 마감 전인지, 걸린 근무에 열린 요청이 없는지(W4), 바꾼 뒤 조건을 어기지 않는지(어기면 409, Q3). 대신할 사람
- * 찾기 요청은 다음 단계다.
+ * 찾기는 상대 대신 그 순간 고를 수 있는 넘기기 후보 모두를 물은 사람으로 적는다({@link #openCall}).
  */
 @RequiredArgsConstructor
 public class RequestRosterSwap {
@@ -96,13 +96,27 @@ public class RequestRosterSwap {
         if (busy.contains(from.key())) {
             throw new RosterSwapStateException(null, null, RosterSwapStateException.Reason.SHIFT_BUSY);
         }
+        return new SwapCandidates(
+                roster, kind, from, deadline, candidatesOf(board, view.team(), userId, from, kind, rules, busy, now));
+    }
+
+    /** 후보 — 고를 수 있는 것 먼저, 그 안에서 근무 수가 적은 사람부터. 차단 관계·모임 밖·떠난 사람은 아예 없다. */
+    private List<SwapCandidate> candidatesOf(
+            Board board,
+            RosterTeam team,
+            UUID userId,
+            RosterAssignment from,
+            SwapKind kind,
+            SwapRules rules,
+            Set<CellKey> busy,
+            Instant now) {
         RosterMember me = board.member(userId).orElseThrow();
         Set<UUID> blocked = blocks.of(userId);
         List<SwapCandidate> found = new ArrayList<>();
         for (RosterMember other : board.published().members()) {
             if (other.left()
                     || other.userId().equals(userId)
-                    || !view.team().memberIds().contains(other.userId())
+                    || !team.memberIds().contains(other.userId())
                     || blocked.contains(other.userId())) {
                 continue;
             }
@@ -121,18 +135,18 @@ public class RequestRosterSwap {
                 .thenComparing(candidate ->
                         candidate.to() == null ? from.date() : candidate.to().date())
                 .thenComparing(SwapCandidate::userId));
-        return new SwapCandidates(roster, kind, from, deadline, found);
+        return found;
     }
 
     /**
      * @throws RosterNotFoundException 게시된 근무표의 모임장·근무할 멤버가 아니다(404)
-     * @throws InvalidRosterSwapException 칸·상대·포지션·"안 돼요"·말이 맞지 않는다(400)
-     * @throws RosterSwapStateException 꺼 두었다·마감이 지났다·열린 요청이 있다(409)
+     * @throws InvalidRosterSwapException 칸·상대·포지션·"안 돼요"·말이 맞지 않는다, 대신할 사람 찾기에 상대를 적었다(400)
+     * @throws RosterSwapStateException 꺼 두었다·마감이 지났다·열린 요청이 있다·대신할 사람 찾기에 물을 사람이 없다(409)
      * @throws RosterSwapBreaksConditionsException 바꾼 뒤 반드시 지킬 조건을 어긴다(409)
      */
     public RosterSwap request(UUID userId, UUID rosterId, NewSwap input) {
-        if (input.kind() != SwapKind.SWAP && input.kind() != SwapKind.GIVE) {
-            throw new InvalidRosterSwapException(Reason.INVALID_KIND, "only SWAP and GIVE requests are taken");
+        if (input.kind() == null) {
+            throw new InvalidRosterSwapException(Reason.INVALID_KIND, "a swap kind is required");
         }
         RosterTeam team = gate.readablePublished(userId, rosterId).team();
         String message = messageOf(input.message());
@@ -143,6 +157,9 @@ public class RequestRosterSwap {
                     RosterAssignment from = ownCell(board, userId, input.fromDate(), input.fromShiftId());
                     SwapRules rules = roster.rules().swap();
                     requireEnabled(rules);
+                    if (input.kind() == SwapKind.OPEN_CALL) {
+                        return openCall(board, team, userId, from, rules, input.targetUserId(), message, now);
+                    }
                     RosterMember me = board.member(userId).orElseThrow();
                     RosterMember target = target(board, team, userId, input.targetUserId());
                     List<SwapCell> cells = new ArrayList<>();
@@ -196,6 +213,54 @@ public class RequestRosterSwap {
                     return swap;
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
+    }
+
+    /**
+     * 대신할 사람 찾기(근무 바꾸기 서버 설계 5절) — 지금 고를 수 있는 넘기기 후보 모두에게 묻는다. 물을 사람은 서버가 정하고 빼지 않는다(Q8 — 고르려면
+     * 넘기기). 물을 때의 후보를 그대로 적어 둔다. 물을 사람이 없으면 요청을 만들지 않는다(409 {@code NO_CANDIDATES}).
+     */
+    private RosterSwap openCall(
+            Board board,
+            RosterTeam team,
+            UUID userId,
+            RosterAssignment from,
+            SwapRules rules,
+            UUID targetUserId,
+            String message,
+            Instant now) {
+        if (targetUserId != null) {
+            throw new InvalidRosterSwapException(Reason.INVALID_TARGET, "a call for a stand-in names no one");
+        }
+        List<SwapCell> cells = List.of(SwapCell.of(SwapCell.Side.FROM, from));
+        Instant deadline = SwapGuard.deadlineOf(board.roster(), cells, rules.lockHours());
+        if (!now.isBefore(deadline)) {
+            throw new RosterSwapStateException(null, null, RosterSwapStateException.Reason.EXPIRED);
+        }
+        Set<CellKey> busy = busyCells(board.roster().id());
+        if (busy.contains(from.key())) {
+            throw new RosterSwapStateException(null, null, RosterSwapStateException.Reason.SHIFT_BUSY);
+        }
+        List<UUID> invitees = candidatesOf(board, team, userId, from, SwapKind.OPEN_CALL, rules, busy, now).stream()
+                .filter(SwapCandidate::selectable)
+                .map(SwapCandidate::userId)
+                .toList();
+        if (invitees.isEmpty()) {
+            throw new RosterSwapStateException(null, null, RosterSwapStateException.Reason.NO_CANDIDATES);
+        }
+        RosterSwap swap = RosterSwap.create(
+                board.roster().id(),
+                SwapKind.OPEN_CALL,
+                userId,
+                null,
+                message,
+                deadline,
+                rules.ownerApproval(),
+                cells,
+                now);
+        swaps.insert(swap);
+        swaps.invite(swap.id(), invitees);
+        events.invited(board.roster(), swap, invitees);
+        return swap;
     }
 
     private SwapCandidate classify(

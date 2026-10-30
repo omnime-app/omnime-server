@@ -1338,6 +1338,9 @@ public class ApiExceptionHandler {
                     case SHIFT_BUSY -> "이미 바꾸는 중인 근무예요.";
                     case EXPIRED -> "시간이 지나 근무 바꾸기가 닫혔어요.";
                     case STALE -> "근무표가 바뀌어 근무 바꾸기가 닫혔어요.";
+                    case NO_CANDIDATES -> "맡을 수 있는 사람이 없어요.";
+                    case TAKEN -> "다른 멤버가 맡았어요.";
+                    case CANNOT_TAKE -> "지금은 이 근무를 맡을 수 없어요.";
                     case NOT_ALLOWED -> "이미 답했거나 닫힌 근무 바꾸기예요.";
                 };
         ResponseEntity<ErrorResponse> response = respond(

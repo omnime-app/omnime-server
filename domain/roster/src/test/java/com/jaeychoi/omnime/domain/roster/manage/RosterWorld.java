@@ -113,6 +113,26 @@ final class RosterWorld {
         }
 
         @Override
+        public void invited(Roster roster, RosterSwap swap, List<UUID> invitees) {
+            swapNotices.add("invited:" + invitees.size());
+        }
+
+        @Override
+        public void taken(Roster roster, RosterSwap swap) {
+            swapNotices.add("taken:" + swap.status());
+        }
+
+        @Override
+        public void allDeclined(Roster roster, RosterSwap swap) {
+            swapNotices.add("allDeclined:" + swap.status());
+        }
+
+        @Override
+        public void ownerAlerted(Roster roster, RosterSwap swap) {
+            swapNotices.add("ownerAlerted:" + swap.status());
+        }
+
+        @Override
         public void closed(Roster roster, RosterSwap swap, UUID by) {
             swapNotices.add("closed:" + swap.status());
         }
@@ -164,7 +184,7 @@ final class RosterWorld {
     final RequestRosterSwap requestSwap = new RequestRosterSwap(rosters, gate, check, swaps, blocks, swapEvents, clock);
     final AnswerRosterSwap answerSwap =
             new AnswerRosterSwap(rosters, gate, teams, check, swaps, blocks, publish, swapEvents, clock);
-    final ViewRosterSwaps viewSwaps = new ViewRosterSwaps(rosters, gate, teams, check, swaps);
+    final ViewRosterSwaps viewSwaps = new ViewRosterSwaps(rosters, gate, teams, check, swaps, blocks);
     /** 신청 받기 알림 — 무엇을 누구에게 보냈는지 적어 둔다. */
     final List<String> requestNotices = new ArrayList<>();
 

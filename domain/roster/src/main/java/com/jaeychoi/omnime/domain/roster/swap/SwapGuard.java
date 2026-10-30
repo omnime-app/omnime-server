@@ -111,23 +111,31 @@ final class SwapGuard {
      * @param team 지금 모임 멤버
      */
     static Optional<ClosedReason> staleReason(Board board, RosterSwap swap, RosterTeam team, RosterBlocks blocks) {
-        for (UUID person : List.of(swap.requesterId(), swap.targetId())) {
+        List<UUID> people =
+                swap.targetId() == null ? List.of(swap.requesterId()) : List.of(swap.requesterId(), swap.targetId());
+        for (UUID person : people) {
             if (board.member(person).isEmpty() || !team.memberIds().contains(person)) {
                 return Optional.of(ClosedReason.MEMBER_LEFT);
             }
         }
-        if (blocks.between(swap.requesterId(), swap.targetId())) {
+        if (swap.targetId() != null && blocks.between(swap.requesterId(), swap.targetId())) {
             return Optional.of(ClosedReason.PAIR_BLOCKED);
         }
         return fits(board, swap) ? Optional.empty() : Optional.of(ClosedReason.CELLS_CHANGED);
     }
 
-    /** 걸린 칸이 게시본에 그대로 있고 들어올 자리가 비어 있다. 넘기기 상대는 그날 쉰다. */
+    /**
+     * 걸린 칸이 게시본에 그대로 있고 들어올 자리가 비어 있다. 넘기기·대신할 사람 찾기의 상대는 그날 쉰다. 아직 아무도 맡지 않은 대신할 사람 찾기는 내
+     * 칸만 본다 — 물은 사람 하나가 맡을 수 없게 된 것은 요청을 닫을 까닭이 아니다.
+     */
     static boolean fits(Board board, RosterSwap swap) {
         boolean cellsAsBefore =
                 swap.cells().stream().allMatch(cell -> board.cells().stream().anyMatch(cell::matches));
         if (!cellsAsBefore) {
             return false;
+        }
+        if (swap.targetId() == null) {
+            return true;
         }
         CellChange change = swap.change();
         Set<CellKey> leaving =
@@ -139,6 +147,50 @@ final class SwapGuard {
             return false;
         }
         SwapCell from = swap.fromCell();
-        return swap.kind() != SwapKind.GIVE || !board.worksOn(swap.targetId(), from.date());
+        return swap.kind() == SwapKind.SWAP || !board.worksOn(swap.targetId(), from.date());
+    }
+
+    /**
+     * 요청 줄을 보는 자리(근무 바꾸기 서버 설계 7절 "보는 범위"). 요청한 사람·상대·모임장, 그리고 대신할 사람 찾기의 물은 사람 — 맡은 사람이 생기기
+     * 전까지만 자기 초대를 본다. 맡은 사람이 생긴 뒤의 다른 물은 사람은 {@link #PASSED_OVER}("다른 멤버가 맡았어요"). 요청한 사람과 차단 관계가 된
+     * 물은 사람은 자리가 없다(까닭은 말하지 않는다).
+     */
+    enum Seat {
+        REQUESTER,
+        COUNTERPART,
+        OWNER,
+        INVITEE,
+        PASSED_OVER
+    }
+
+    /** @return 자리가 없으면 비어 있다 — 없는 것과 같다(404) */
+    static Optional<Seat> seatOf(
+            RosterSwap swap, UUID userId, boolean owner, List<SwapInvitee> invitees, RosterBlocks blocks) {
+        if (userId.equals(swap.requesterId())) {
+            return Optional.of(Seat.REQUESTER);
+        }
+        if (userId.equals(swap.targetId())) {
+            return Optional.of(Seat.COUNTERPART);
+        }
+        if (owner) {
+            return Optional.of(Seat.OWNER);
+        }
+        boolean invited = swap.kind() == SwapKind.OPEN_CALL
+                && invitees.stream().anyMatch(invitee -> invitee.userId().equals(userId))
+                && !blocks.between(swap.requesterId(), userId);
+        if (!invited) {
+            return Optional.empty();
+        }
+        return Optional.of(swap.targetId() == null ? Seat.INVITEE : Seat.PASSED_OVER);
+    }
+
+    /**
+     * 물은 사람이 지금도 맡을 수 있는 사람인가 — 지금 근무할 멤버이고 모임 멤버이며 요청한 사람과 차단 관계가 아니다. "모두 어려워요"를 셀 때 이것이
+     * 아닌 사람은 기다리지 않는다.
+     */
+    static boolean invitable(Board board, RosterTeam team, RosterBlocks blocks, UUID requesterId, UUID userId) {
+        return board.member(userId).isPresent()
+                && team.memberIds().contains(userId)
+                && !blocks.between(requesterId, userId);
     }
 }
