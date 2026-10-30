@@ -101,33 +101,36 @@ public interface RosterApiSpec {
 
     @Operation(
             summary = "근무할 멤버 넣기·바꾸기",
-            description = "만드는 중·다듬기·게시 뒤 편집(PUBLISHED)에서. 없으면 넣고(다듬기에서 넣으면 joined ADDED_LATER), 있으면 포지션·한 주"
-                    + " 최대만 바꾼다. 모임을 떠나 left로 남은 줄이면 되살린다(다음 게시에 \"올라왔어요\"). 상한(20명·멤버 × 일수 1,240)은"
-                    + " 지금 근무하는 멤버로 근무표를 잠그고 센다." + OWNER_ERRORS)
+            description =
+                    "만드는 중·대안 고르기(CHOOSING — 신청 때문에 부족한 칸을 멤버를 더해 푼다)·다듬기·게시 뒤 편집(PUBLISHED)에서. 없으면 넣고(다듬기에서 넣으면 joined ADDED_LATER), 있으면 포지션·한 주"
+                            + " 최대만 바꾼다. 모임을 떠나 left로 남은 줄이면 되살린다(다음 게시에 \"올라왔어요\"). 상한(20명·멤버 × 일수 1,240)은"
+                            + " 지금 근무하는 멤버로 근무표를 잠그고 센다." + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "넣은 멤버")
     @ApiResponse(
             responseCode = "400",
             description =
                     "ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_INVALID_WEEKLY_MAX ·"
                             + " ROSTER_UNKNOWN_POSITION")
-    @ApiResponse(responseCode = "409", description = "만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
+    @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
     RosterMemberBody putRosterMember(Jwt accessToken, UUID rosterId, UUID userId, RosterMemberRequest request);
 
     @Operation(
             summary = "근무할 멤버 빼기",
-            description = "그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로). 게시된 적이 있는 근무표면 지난날(근무표 시간대의 오늘보다 앞선 날)의"
-                    + " 칸은 남는다 — 줄은 left=true로 남고 오늘부터의 칸만 빈다(이미 빠진 줄이면 그대로). 그리고 그 사람의 앞으로 근무를 바로"
-                    + " 지우고 \"빠졌어요\"를 알린다(열쇠 team:roster:{id}:rev:{n}:removed:{user} — 다시 넣어 같은 revision을 게시하면"
-                    + " \"올라왔어요\"가 간다)."
-                    + OWNER_ERRORS)
+            description =
+                    "만드는 중·대안 고르기·다듬기·게시 뒤 편집(PUBLISHED)에서. 그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로). 게시된 적이 있는 근무표면 지난날(근무표 시간대의 오늘보다 앞선 날)의"
+                            + " 칸은 남는다 — 줄은 left=true로 남고 오늘부터의 칸만 빈다(이미 빠진 줄이면 그대로). 그리고 그 사람의 앞으로 근무를 바로"
+                            + " 지우고 \"빠졌어요\"를 알린다(열쇠 team:roster:{id}:rev:{n}:removed:{user} — 다시 넣어 같은 revision을 게시하면"
+                            + " \"올라왔어요\"가 간다)."
+                            + OWNER_ERRORS)
     @ApiResponse(responseCode = "204", description = "뺐다")
     @ApiResponse(responseCode = "400", description = "근무할 멤버가 아님 (code ROSTER_NOT_ROSTER_MEMBER)")
-    @ApiResponse(responseCode = "409", description = "만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
+    @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
     ResponseEntity<Void> removeRosterMember(Jwt accessToken, UUID rosterId, UUID userId);
 
     @Operation(
             summary = "특정 날 인원 바꾸기",
-            description = "그날의 칸(shiftId × positionId, count 0~99)을 통째로 바꾼다. 비우면 그날은 근무 규칙 그대로다. 근무 규칙(틀)은"
+            description = "만드는 중·대안 고르기(CHOOSING — 신청 때문에 부족한 날의 인원을 줄여 푼다)·다듬기·게시 뒤 편집(PUBLISHED)에서."
+                    + " 그날의 칸(shiftId × positionId, count 0~99)을 통째로 바꾼다. 비우면 그날은 근무 규칙 그대로다. 근무 규칙(틀)은"
                     + " 바뀌지 않는다. 게시된 적이 있는 근무표의 지난날(근무표 시간대의 오늘보다 앞선 날)은 바꾸지 않는다(409"
                     + " ROSTER_DAY_PASSED) — 오늘은 바꿀 수 있다." + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "그날의 특정 날 인원")
@@ -138,7 +141,7 @@ public interface RosterApiSpec {
                             + " ROSTER_UNKNOWN_POSITION")
     @ApiResponse(
             responseCode = "409",
-            description = "만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE) · 지난날 (code ROSTER_DAY_PASSED)")
+            description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE) · 지난날 (code ROSTER_DAY_PASSED)")
     List<DayDemandBody> replaceRosterDayDemand(
             Jwt accessToken,
             UUID rosterId,

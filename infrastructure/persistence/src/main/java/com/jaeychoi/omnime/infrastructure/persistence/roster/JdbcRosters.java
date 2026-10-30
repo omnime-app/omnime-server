@@ -298,14 +298,10 @@ final class JdbcRosters implements Rosters {
         });
     }
 
-    /** 이미 닫은(계산이 있는) 근무표는 빼고 — 닫힌 신청 받기는 계산이 대안을 찾을 때까지 REQUESTING 그대로다. */
+    /** 닫으면 같은 트랜잭션에 대안 고르기(CHOOSING)로 가므로 받는 중(REQUESTING)인 근무표만 보면 된다 — 닫힌 근무표는 다시 나오지 않는다. */
     @Override
     public List<UUID> requestsClosingBy(Instant now, UUID after, int limit) {
-        return requesting(
-                "request_deadline <= :at AND NOT EXISTS (SELECT 1 FROM roster_solve_runs s WHERE s.roster_id = rosters.id)",
-                now,
-                after,
-                limit);
+        return requesting("request_deadline <= :at", now, after, limit);
     }
 
     @Override

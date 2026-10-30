@@ -58,7 +58,7 @@ import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
  * 계산·대안을 실제 Postgres에 건다 — 왕복(jsonb 덩어리까지), 집기는 한 번, 취소된 계산은 끝을 적지 못함, 같은 지문의 재사용, 스윕의 고르기,
- * 게시하면 고르지 않은 대안이 지워지고 그 계산은 다시 쓰지 않음, 계산이 있는 근무표는 마감 정기 작업이 다시 고르지 않음.
+ * 게시하면 고르지 않은 대안이 지워지고 그 계산은 다시 쓰지 않음.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -142,9 +142,6 @@ class JdbcRosterSolveRunsTest {
         assertThat(runs.find(queued.id())).contains(queued);
         assertThat(runs.latest(roster.id(), java.util.Set.of(SolveKind.FULL))).contains(queued);
         assertThat(runs.any(roster.id())).isTrue();
-        assertThat(rosters.requestsClosingBy(NOW, null, 10))
-                .as("계산이 있는 근무표는 다시 닫지 않는다")
-                .isEmpty();
 
         RosterSolveRun claimed =
                 runs.claim(queued.id(), NOW.plusSeconds(30), NOW).orElseThrow();

@@ -51,7 +51,7 @@ public class InvalidRosterException extends DomainException {
         REQUEST_NOTE_TOO_LONG,
         /** 신청 한 날에 표시가 없다. */
         INVALID_REQUEST,
-        /** 그 멤버가 그날 "안 돼요"를 냈다 — 조건 무시하고 추가(forced)로만 넣을 수 있다. */
+        /** 그 멤버가 그날 "안 돼요"를 냈다 — 조건 무시하고 추가(forced)로도 넣지 않는다. 그 칸은 물어보기 수락으로만 채운다. */
         MEMBER_UNAVAILABLE,
         /** WHAT_IF로 풀 조건이 반드시 지킬 조건으로 켜져 있지 않다. */
         INVALID_RELAX,

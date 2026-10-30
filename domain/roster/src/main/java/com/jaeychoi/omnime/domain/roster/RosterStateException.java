@@ -10,7 +10,7 @@ public class RosterStateException extends DomainException {
     public enum Reason {
         /** 다듬기(EDITING)에서만 칸을 바꾼다. */
         NOT_EDITING,
-        /** 만드는 중·다듬기에서만 멤버·특정 날 인원을 바꾼다. */
+        /** 만드는 중·대안 고르기·다듬기·게시 뒤 편집에서만 멤버·특정 날 인원을 바꾼다(신청 받는 중에는 바꾸지 않는다). */
         NOT_CHANGEABLE,
         /** 신청 받기 근무표는 다듬기를 바로 시작하지 않는다 — 신청 받기 시작(open-requests)과 닫기를 지난다. */
         REQUESTS_NOT_AVAILABLE,
