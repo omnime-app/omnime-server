@@ -63,6 +63,30 @@ class RosterRequestPushesTest {
                 .containsEntry("teamId", TEAM.toString());
     }
 
+    /** 마감 바뀜 — 새 마감을 근무표 시간대로 말하고, 누르면 "내 신청"을 여는 신청 알림 갈래다. 로/으로는 읽는 소리를 따른다. */
+    @Test
+    void aMovedDeadlineNoticeSaysTheNewDeadlineAndOpensMyRequest() {
+        Roster moved = ROSTER_ROW.withRequestDeadline(Instant.parse("2026-11-27T09:00:00Z"), Instant.EPOCH);
+
+        PushNotification notice = RosterRequestPushes.deadlineChangedNotice(moved, "카페팀");
+
+        assertThat(notice.title()).isEqualTo("카페팀");
+        assertThat(notice.body()).isEqualTo("카페팀 12월 근무표 신청 마감이 11월 27일(금) 18:00로 바뀌었어요.");
+        assertThat(notice.data())
+                .containsOnlyKeys("type", "rosterId", "teamId")
+                .containsEntry("type", "roster_requests")
+                .containsEntry("rosterId", ROSTER.toString())
+                .containsEntry("teamId", TEAM.toString());
+        assertThat(RosterRequestPushes.deadlineChangedNotice(
+                                ROSTER_ROW.withRequestDeadline(Instant.parse("2026-11-27T09:30:00Z"), Instant.EPOCH),
+                                "카페팀")
+                        .body())
+                .isEqualTo("카페팀 12월 근무표 신청 마감이 11월 27일(금) 18:30으로 바뀌었어요.");
+        assertThat(RosterRequestPushes.deadlineChangedNotice(moved, "").body())
+                .as("모임 이름이 없으면 근무표 이름만")
+                .isEqualTo("12월 근무표 신청 마감이 11월 27일(금) 18:00로 바뀌었어요.");
+    }
+
     @Test
     void anAskNamesTheCellAndItsAnswerNamesTheMemberToTheOwner() {
         RosterAsk ask = ask("close", RosterFixtures.CASHIER, AskStatus.PENDING);
@@ -119,6 +143,14 @@ class RosterRequestPushesTest {
         assertThat(NotificationKey.rosterRequestsReminded(ROSTER, LocalDate.of(2026, 11, 21), MINJI)
                         .value())
                 .isEqualTo("team:roster:" + ROSTER + ":requests-remind:2026-11-21:" + MINJI);
+        assertThat(NotificationKey.rosterRequestsDeadlineChanged(
+                                ROSTER, Instant.parse("2026-11-27T09:00:00.123Z"), MINJI)
+                        .value())
+                .isEqualTo("team:roster:" + ROSTER + ":requests-deadline:2026-11-27T09:00:00Z:" + MINJI);
+        assertThat(NotificationKey.rosterRequestsDeadlineChanged(ROSTER, Instant.parse("2026-11-28T09:00:00Z"), MINJI))
+                .as("새 마감마다 열쇠가 다르다")
+                .isNotEqualTo(NotificationKey.rosterRequestsDeadlineChanged(
+                        ROSTER, Instant.parse("2026-11-27T09:00:00Z"), MINJI));
         assertThat(NotificationKey.rosterRun(ROSTER, ASK).value()).isEqualTo("team:roster:" + ROSTER + ":run:" + ASK);
         assertThat(NotificationKey.rosterAsk(ROSTER, ASK).value()).isEqualTo("team:roster:" + ROSTER + ":ask:" + ASK);
         assertThat(NotificationKey.rosterAskAnswered(ROSTER, ASK, "accepted").value())
@@ -131,6 +163,7 @@ class RosterRequestPushesTest {
                 RosterRequestPushes.openedNotice(ROSTER_ROW, "카페팀"),
                 RosterRequestPushes.dueNotice(ROSTER_ROW, "카페팀"),
                 RosterRequestPushes.remindedNotice(ROSTER_ROW, "카페팀"),
+                RosterRequestPushes.deadlineChangedNotice(ROSTER_ROW, "카페팀"),
                 RosterRequestPushes.askedNotice(
                         ROSTER_ROW, ask("open", RosterFixtures.BARISTA, AskStatus.PENDING), "카페팀"))) {
             assertThat(notice.title() + notice.body() + notice.data()).doesNotContain(MINJI.toString());

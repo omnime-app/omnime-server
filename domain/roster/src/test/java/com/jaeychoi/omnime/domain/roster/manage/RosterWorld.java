@@ -68,7 +68,6 @@ final class RosterWorld {
     final InMemoryRosterAsks asks = new InMemoryRosterAsks();
     final CheckRoster check = new CheckRoster(rosters, gate, (from, to) -> Set.of(), requests);
     final CreateRoster create = new CreateRoster(rosters, templates, teams, limits, userId -> 500, clock);
-    final UpdateRoster update = new UpdateRoster(rosters, gate, userId -> 500, clock);
     final InMemoryRosterCalendar calendar = new InMemoryRosterCalendar();
     final List<RosterAnnouncement> announced = new ArrayList<>();
     final List<RosterMemberLeft> leftNotices = new ArrayList<>();
@@ -142,6 +141,11 @@ final class RosterWorld {
         }
 
         @Override
+        public void deadlineChanged(Roster roster, java.util.Collection<UUID> recipients) {
+            recipients.forEach(user -> requestNotices.add("deadline:" + roster.requestDeadline() + ":" + user));
+        }
+
+        @Override
         public void asked(Roster roster, RosterAsk ask) {
             requestNotices.add("asked:" + ask.userId());
         }
@@ -151,6 +155,7 @@ final class RosterWorld {
             requestNotices.add(ask.status() + ":" + ask.userId());
         }
     };
+    final UpdateRoster update = new UpdateRoster(rosters, gate, userId -> 500, requestEvents, clock);
     final RosterRequestWindow window =
             new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, queueSolve, clock);
     final AdvanceRosterRequests advance = new AdvanceRosterRequests(rosters, window, clock);

@@ -38,11 +38,12 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>열기 — "카페팀 12월 근무표 신청을 받고 있어요. 11월 25일(수) 18:00까지 신청해 주세요."
  *   <li>마감 하루 전 — "카페팀 12월 근무표 신청이 내일 마감돼요."
  *   <li>다시 알리기 — "카페팀 12월 근무표 신청을 기다리고 있어요. 11월 25일(수) 18:00까지 신청해 주세요."
+ *   <li>마감 바뀜 — "카페팀 12월 근무표 신청 마감이 11월 27일(금) 18:00로 바뀌었어요."
  *   <li>물어보기 — "카페팀 12월 3일(목) 마감 캐셔를 맡아 줄 수 있나요?"
  *   <li>물어보기 답(모임장) — "민지님이 12월 3일 마감을 맡기로 했어요." / "민지님이 12월 3일 마감을 맡기 어렵대요."
  * </ul>
  *
- * <p>{@code data.type}: 열기·마감 하루 전·다시 알리기는 {@code roster_requests}(rosterId·teamId), 물어보기는 물어본 사람에게
+ * <p>{@code data.type}: 열기·마감 하루 전·다시 알리기·마감 바뀜은 {@code roster_requests}(rosterId·teamId), 물어보기는 물어본 사람에게
  * {@code roster_ask}(askId·rosterId·teamId), 물어보기 답은 모임장에게 {@code roster_ask_answered}(rosterId·teamId·askId·status
  * accepted|declined).
  *
@@ -91,6 +92,17 @@ final class RosterRequestPushes implements RosterRequestEvents {
     }
 
     @Override
+    public void deadlineChanged(Roster roster, Collection<UUID> recipients) {
+        PushNotification notice = deadlineChangedNotice(roster, teamNameOf(roster));
+        List<UUID> to = List.copyOf(recipients);
+        afterCommit.run(() -> to.forEach(user -> deliver(
+                user,
+                NotificationKey.rosterRequestsDeadlineChanged(roster.id(), roster.requestDeadline(), user),
+                notice,
+                roster.id())));
+    }
+
+    @Override
     public void asked(Roster roster, RosterAsk ask) {
         PushNotification notice = askedNotice(roster, ask, teamNameOf(roster));
         afterCommit.run(
@@ -122,6 +134,14 @@ final class RosterRequestPushes implements RosterRequestEvents {
     static PushNotification remindedNotice(Roster roster, String teamName) {
         return requestsNotice(
                 roster, teamName, rosterLead(roster, teamName) + " 신청을 기다리고 있어요. " + deadlineOf(roster) + "까지 신청해 주세요");
+    }
+
+    static PushNotification deadlineChangedNotice(Roster roster, String teamName) {
+        return requestsNotice(
+                roster,
+                teamName,
+                rosterLead(roster, teamName) + " 신청 마감이 " + deadlineOf(roster) + directionParticleOf(roster)
+                        + " 바뀌었어요");
     }
 
     static PushNotification askedNotice(Roster roster, RosterAsk ask, String teamName) {
@@ -176,6 +196,15 @@ final class RosterRequestPushes implements RosterRequestEvents {
     private static String deadlineOf(Roster roster) {
         ZoneId zone = roster.timezone() == null ? ZoneOffset.UTC : roster.timezone();
         return DEADLINE.format(roster.requestDeadline().atZone(zone));
+    }
+
+    /**
+     * 마감 시각 뒤의 로/으로 — 읽는 소리를 따른다. 정각은 "18시"로 읽어 "18:00로", 아니면 "18시 30분"으로 읽어 "18:30으로".
+     * {@link QuotedTitle#withDirectionParticle}은 끝 숫자 "0"을 "영"으로 읽어 정각에도 "으로"를 붙인다.
+     */
+    private static String directionParticleOf(Roster roster) {
+        ZoneId zone = roster.timezone() == null ? ZoneOffset.UTC : roster.timezone();
+        return roster.requestDeadline().atZone(zone).getMinute() == 0 ? "로" : "으로";
     }
 
     private static String shiftNameOf(Roster roster, RosterAsk ask) {

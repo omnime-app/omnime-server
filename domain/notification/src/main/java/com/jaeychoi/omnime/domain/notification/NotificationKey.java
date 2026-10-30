@@ -211,6 +211,14 @@ public record NotificationKey(String value) {
     }
 
     /**
+     * 받는 중에 모임장이 신청 마감을 옮겼다는 한 통 — {@code team:roster:{근무표}:requests-deadline:{새 마감 UTC 초}:{사람}}. 새 마감
+     * 하나에 한 사람 한 번이다 — 마감을 또 옮기면 그 새 마감의 알림은 간다. 앞서 알린 마감으로 되돌리면 그 마감은 이미 받았으므로 가지 않는다.
+     */
+    public static NotificationKey rosterRequestsDeadlineChanged(UUID rosterId, Instant deadline, UUID userId) {
+        return rosterPart(rosterId, "requests-deadline", utcSeconds(deadline), userId.toString());
+    }
+
+    /**
      * 모임장의 "다시 알리기" 한 통 — {@code team:roster:{근무표}:requests-remind:{yyyy-MM-dd}:{사람}}. 한 사람에게 하루(근무표 시간대의
      * 날) 한 번이다.
      */

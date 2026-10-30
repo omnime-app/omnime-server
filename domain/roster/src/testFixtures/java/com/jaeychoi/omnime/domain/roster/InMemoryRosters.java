@@ -32,6 +32,12 @@ public class InMemoryRosters implements Rosters {
     /** 게시가 근무표 밖에서 하는 정리(고르지 않은 대안 지우기) — 계산 저장소 대역을 건다. 비면 아무것도 하지 않는다. */
     public volatile java.util.function.Consumer<UUID> onPublish = rosterId -> {};
 
+    /**
+     * 요청 하나가 근무표를 잠그기 바로 전 — 그 사이에 끼어드는 다른 일(마감에 닫는 정기 작업)을 건다. 비면 아무것도 하지 않는다. 정기 작업의
+     * {@link #lockedIfFree}에는 걸리지 않는다.
+     */
+    public volatile java.util.function.Consumer<UUID> beforeLock = rosterId -> {};
+
     @Override
     public synchronized void insert(Roster roster, List<RosterMember> initialMembers, List<DayDemand> demands) {
         rosters.put(roster.id(), roster);
@@ -104,15 +110,20 @@ public class InMemoryRosters implements Rosters {
 
     @Override
     public synchronized <T> Optional<T> locked(UUID rosterId, Function<LockedRoster, T> work) {
-        if (find(rosterId).isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(work.apply(new Locked(rosterId)));
+        beforeLock.accept(rosterId);
+        return lockedNow(rosterId, work);
     }
 
     @Override
     public synchronized <T> Optional<T> lockedIfFree(UUID rosterId, Function<LockedRoster, T> work) {
-        return locked(rosterId, work);
+        return lockedNow(rosterId, work);
+    }
+
+    private <T> Optional<T> lockedNow(UUID rosterId, Function<LockedRoster, T> work) {
+        if (find(rosterId).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(work.apply(new Locked(rosterId)));
     }
 
     @Override

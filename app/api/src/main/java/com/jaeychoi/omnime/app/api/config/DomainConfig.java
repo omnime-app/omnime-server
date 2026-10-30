@@ -4143,9 +4143,14 @@ public class DomainConfig {
         return notes::maxNotesFor;
     }
 
+    /** 받는 중에 신청 마감을 옮기면 근무할 멤버에게 "마감이 바뀌었어요" — 신청 받기 알림 갈래로 커밋 뒤에. */
     @Bean
-    UpdateRoster updateRoster(Rosters rosters, RosterGate rosterGate, RosterNotesLimit rosterNotesLimit) {
-        return new UpdateRoster(rosters, rosterGate, rosterNotesLimit, Clock.systemUTC());
+    UpdateRoster updateRoster(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterNotesLimit rosterNotesLimit,
+            RosterRequestEvents rosterRequestEvents) {
+        return new UpdateRoster(rosters, rosterGate, rosterNotesLimit, rosterRequestEvents, Clock.systemUTC());
     }
 
     @Bean
@@ -4247,7 +4252,7 @@ public class DomainConfig {
                 rosters, rosterTeams, checkRoster, rosterRequests, rosterSolveRuns, Clock.systemUTC());
     }
 
-    /** 신청 받기 알림 — 열기·마감 하루 전·다시 알리기·마감·물어보기. 커밋 뒤에, 같은 알림은 한 번. */
+    /** 신청 받기 알림 — 열기·마감 하루 전·다시 알리기·마감 바뀜·물어보기. 커밋 뒤에, 같은 알림은 한 번. */
     @Bean
     RosterRequestEvents rosterRequestEvents(
             SendPushNotification sendPushNotification,
