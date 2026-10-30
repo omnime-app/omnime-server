@@ -269,7 +269,11 @@ public interface RosterApiSpec {
                     + " \"탈퇴한 멤버\"), 게시된 근무표에서 모임장이 뺀 멤버는 left=true·removed=true(이름·사진·blocked는 빠지지 않은 줄과"
                     + " 같은 규칙 — \"근무표에서 빠짐\")로 남고 떠나기(빠지기) 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs"
                     + " 빈 목록)."
-                    + " 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.")
+                    + " 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다."
+                    + " rules.swap(근무 바꾸기 묶음: enabled·ownerApproval·lockHours)은 모두에게 있다."
+                    + " assignments[]에는 근무 바꾸기가 달린다 — swap {id, kind, status, counterpartId, counterpartName?}는 그 칸에 진행 중인"
+                    + " 바꾸기(그 요청의 요청한 사람·상대·모임장에게만, counterpartName은 차단 관계면 빈다), swappedBy {id, kind,"
+                    + " requesterId, targetId, appliedAt}는 근무 바꾸기로 바뀐 칸(\"바뀐 칸\" 테두리, 표를 보는 사람 모두에게).")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "없거나 볼 수 없는 근무표 (ROSTER_NOT_FOUND) · 모임이 보이지 않는다 (TEAM_NOT_FOUND)")
     @ApiResponse(responseCode = "409", description = "모임장에게 아직 게시 전 (ROSTER_NOT_PUBLISHED)")
@@ -300,7 +304,8 @@ public interface RosterApiSpec {
                     이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.
                     모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline
                     (requestDeadline과 같다),
-                    게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다. 신청을 닫은 뒤에는 마지막 계산이
+                    게시됨은 오늘 근무(today)와 pendingSwapApprovals(승인을 기다리는 근무 바꾸기 수 — 0이면 "승인할 근무 바꾸기" 줄이 없다).
+                    모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다. 신청을 닫은 뒤에는 마지막 계산이
                     state를 정한다 — 대안 다섯(FULL) 계산이 대기·실행 중이면 SOLVING("근무표를 만들고 있어요…", 다듬기 중·게시 뒤의 다시 짜기도 —
                     게시된 근무표면 today 등 게시된 칸은 그대로 싣는다; 빈 칸만 채우기·WHAT_IF는 카드를 바꾸지 않는다),
                     대안을 찾았으면 CHOOSING·candidateCount, 못 찾았으면 SOLVE_FAILED·outcome(SHORTAGE·PROVEN_IMPOSSIBLE·TIMED_OUT, 계산이

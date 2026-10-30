@@ -72,6 +72,7 @@ import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
 import com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.swap.InMemoryRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
+import com.jaeychoi.omnime.domain.roster.swap.ViewRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
@@ -245,7 +246,8 @@ class RosterControllerTest {
             new ListRosterCards(rosters, teams, check, requests, solveRuns, swaps, clock),
             lookups,
             TestLenses.over(blocks),
-            new UpdateRoster(rosters, gate, owner -> 500, requestEvents, clock));
+            new UpdateRoster(rosters, gate, owner -> 500, requestEvents, clock),
+            new ViewRosterSwaps(rosters, gate, teams, check, swaps));
     private final RosterRequestController requestController = new RosterRequestController(
             new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, queueSolve, clock),
             new SubmitRosterRequest(rosters, teams, requests, clock),
