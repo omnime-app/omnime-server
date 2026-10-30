@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.roster.rules.PairKind;
 import com.jaeychoi.omnime.domain.roster.rules.Position;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
+import com.jaeychoi.omnime.domain.roster.rules.SwapRules;
 
 /**
  * 근무 규칙 덩어리의 HTTP 모양 — 근무 규칙(틀)과 근무표(복사해 든 규칙)가 같이 쓴다. 형 검사는 도메인({@link RuleBook})이 한다.
@@ -23,6 +24,7 @@ import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
  * @param version 덩어리의 판. 응답에만 의미가 있고 요청에서는 보지 않는다(늘 지금 판으로 만든다)
  * @param holidayMode 비면 주말과 같게
  * @param conditions 비면({@code null}) 기본 조건을 모두 켠 채 시작한다. 빈 목록이면 모두 끈 것이다
+ * @param swap 근무 바꾸기 묶음. 비면 기본값(켬·모임장 승인 켬·24시간 전까지)
  */
 public record RuleBookBody(
         Integer version,
@@ -31,7 +33,8 @@ public record RuleBookBody(
         List<DemandBody> demand,
         HolidayMode holidayMode,
         List<ConditionBody> conditions,
-        List<PairBody> pairs) {
+        List<PairBody> pairs,
+        SwapBody swap) {
 
     /** @param id 근무 규칙 안의 열쇠(영문·숫자·-·_ 1~40자). 앱이 정한다 */
     public record PositionBody(String id, String name, String shortName) {}
@@ -67,6 +70,28 @@ public record RuleBookBody(
      * @param hard 비면 반드시
      */
     public record PairBody(PairKind kind, UUID first, UUID second, LocalDate from, LocalDate to, Boolean hard) {}
+
+    /**
+     * 근무 바꾸기 묶음(화면 6절). 비운 칸은 기본값이다.
+     *
+     * @param enabled 멤버끼리 근무 바꾸기. 비면 켬
+     * @param ownerApproval 모임장 승인. 비면 켬 — 끄면 상대가 수락하는 순간 바뀐다
+     * @param lockHours 근무 시작 몇 시간 전까지 바꿀 수 있나(0~168). 비면 24
+     */
+    public record SwapBody(Boolean enabled, Boolean ownerApproval, Integer lockHours) {
+
+        SwapRules toDomain() {
+            SwapRules base = SwapRules.DEFAULT;
+            return new SwapRules(
+                    enabled == null ? base.enabled() : enabled,
+                    ownerApproval == null ? base.ownerApproval() : ownerApproval,
+                    lockHours == null ? base.lockHours() : lockHours);
+        }
+
+        static SwapBody from(SwapRules swap) {
+            return new SwapBody(swap.enabled(), swap.ownerApproval(), swap.lockHours());
+        }
+    }
 
     RuleBook toDomain() {
         return RuleBook.of(
@@ -108,7 +133,8 @@ public record RuleBookBody(
                                         pair.from(),
                                         pair.to(),
                                         pair.hard() == null || pair.hard()))
-                                .toList());
+                                .toList(),
+                swap == null ? null : swap.toDomain());
     }
 
     private static Condition condition(ConditionBody body) {
@@ -117,9 +143,12 @@ public record RuleBookBody(
         return new Condition(type, body.value(), hard);
     }
 
-    /** 근무할 멤버가 보는 규칙 — 표를 그리는 포지션·근무 시간대·필요 인원만. 근무 조건과 짝은 모임장의 일이라 비운다. */
+    /**
+     * 근무할 멤버가 보는 규칙 — 표를 그리는 포지션·근무 시간대·필요 인원과 근무 바꾸기 묶음(근무 상세의 "근무 바꾸기" 줄·마감·승인 문구)만. 근무
+     * 조건과 짝은 모임장의 일이라 비운다.
+     */
     RuleBookBody forMembers() {
-        return new RuleBookBody(version, positions, shifts, demand, holidayMode, List.of(), List.of());
+        return new RuleBookBody(version, positions, shifts, demand, holidayMode, List.of(), List.of(), swap);
     }
 
     static RuleBookBody from(RuleBook book) {
@@ -150,6 +179,7 @@ public record RuleBookBody(
                 book.pairs().stream()
                         .map(pair -> new PairBody(
                                 pair.kind(), pair.first(), pair.second(), pair.from(), pair.to(), pair.hard()))
-                        .toList());
+                        .toList(),
+                SwapBody.from(book.swap()));
     }
 }

@@ -160,7 +160,13 @@ public final class SolveProblems {
             }
         }
         return RuleBook.of(
-                rules.positions(), rules.shifts(), rules.demand(), rules.holidayMode(), conditions, rules.pairs());
+                rules.positions(),
+                rules.shifts(),
+                rules.demand(),
+                rules.holidayMode(),
+                conditions,
+                rules.pairs(),
+                rules.swap());
     }
 
     /** 칸들이 같은 근무표인지(차례 무시). */

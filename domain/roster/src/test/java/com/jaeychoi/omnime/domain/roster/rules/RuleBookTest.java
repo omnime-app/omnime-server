@@ -40,6 +40,31 @@ class RuleBookTest {
     }
 
     @Test
+    void swappingDefaultsToOnWithOwnerApprovalUntil24HoursBefore() {
+        RuleBook book = RosterFixtures.cafe();
+
+        assertThat(book.swap()).isEqualTo(SwapRules.DEFAULT);
+        assertThat(book.swap().enabled()).isTrue();
+        assertThat(book.swap().ownerApproval()).isTrue();
+        assertThat(book.swap().lockHours()).isEqualTo(24);
+        assertThat(new RuleBook(1, null, RosterFixtures.shifts(), null, null, null, null, null).swap())
+                .as("묶음이 없던 덩어리는 기본값으로 읽는다")
+                .isEqualTo(SwapRules.DEFAULT);
+    }
+
+    @Test
+    void swapLockHoursStayWithinAWeek() {
+        assertThat(new SwapRules(false, false, 0).lockHours()).isZero();
+        assertThat(new SwapRules(true, true, SwapRules.MAX_LOCK_HOURS).lockHours())
+                .isEqualTo(168);
+        for (int hours : new int[] {-1, SwapRules.MAX_LOCK_HOURS + 1}) {
+            assertThatThrownBy(() -> new SwapRules(true, true, hours))
+                    .isInstanceOfSatisfying(InvalidRuleBookException.class, e -> assertThat(e.reason())
+                            .isEqualTo(Reason.SWAP_LOCK_HOURS_OUT_OF_RANGE));
+        }
+    }
+
+    @Test
     void anEmptyConditionListMeansEveryConditionIsOff() {
         RuleBook book = RosterFixtures.cafe(List.of(), List.of());
 
