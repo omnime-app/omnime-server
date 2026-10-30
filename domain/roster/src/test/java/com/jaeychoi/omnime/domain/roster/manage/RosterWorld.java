@@ -154,6 +154,7 @@ final class RosterWorld {
     final AssignRosterShifts assign = new AssignRosterShifts(rosters, gate, check, limits, clock);
     final DeleteRoster delete = new DeleteRoster(rosters, gate, calendar, staleSwaps, clock);
     final PublishRoster publish = new PublishRoster(rosters, gate, check, calendar, events, clock);
+    final EditRosterCells editCells = new EditRosterCells(rosters, gate, check, publish, limits, clock);
     final ViewPublishedRoster published = new ViewPublishedRoster(gate, check, clock);
     final InMemoryRosterSolveRuns solveRuns = new InMemoryRosterSolveRuns();
     /** 대기열에 실린 계산 id — 차례대로. */
@@ -186,12 +187,13 @@ final class RosterWorld {
     final SweepRosterSolveRuns sweepSolve = new SweepRosterSolveRuns(solveRuns, solveQueue, solveSettings, clock);
     final ViewRosterSolve viewSolve = new ViewRosterSolve(rosters, gate, solveRuns, check);
     final ChooseRosterCandidate choose = new ChooseRosterCandidate(rosters, gate, solveRuns, check, clock);
-    final ListRosterCards cards = new ListRosterCards(rosters, teams, check, requests, solveRuns, swaps, clock);
+    final ViewRosterSwaps viewSwaps = new ViewRosterSwaps(rosters, gate, teams, check, swaps, blocks);
+    final ListRosterCards cards =
+            new ListRosterCards(rosters, teams, check, requests, solveRuns, swaps, clock, viewSwaps);
     final RequestRosterSwap requestSwap = new RequestRosterSwap(rosters, gate, check, swaps, blocks, swapEvents, clock);
     final AnswerRosterSwap answerSwap =
             new AnswerRosterSwap(rosters, gate, teams, check, swaps, blocks, publish, swapEvents, clock);
     final ExpireRosterSwaps expireSwaps = new ExpireRosterSwaps(rosters, swaps, swapEvents, clock);
-    final ViewRosterSwaps viewSwaps = new ViewRosterSwaps(rosters, gate, teams, check, swaps, blocks);
     /** 신청 받기 알림 — 무엇을 누구에게 보냈는지 적어 둔다. */
     final List<String> requestNotices = new ArrayList<>();
 

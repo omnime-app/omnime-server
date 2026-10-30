@@ -240,7 +240,9 @@ public class PublishRoster {
         }
         for (RosterAssignment cell : change.added()) {
             next.add(cell);
-            marks.put(cell.key(), swapId);
+            if (swapId != null) {
+                marks.put(cell.key(), swapId);
+            }
             calendar.create(ShiftEntry.of(roster, cell, zone))
                     .ifPresent(scheduleId -> links.put(cell.key(), scheduleId));
         }
@@ -257,6 +259,33 @@ public class PublishRoster {
                         .toList();
         locked.republish(roster.draftRevision(), next, links, marks, draftKept ? List.of() : days, draftCells, now);
         return new AppliedChange(roster.draftRevision(), draftKept);
+    }
+
+    /**
+     * 모임장이 말로 바꾼 칸을 게시본에 바로 얹는다(Omni 근무 에이전트 Q1) — 근무 바꾸기 반영과 같은 {@link #applyChange} 길이고, 바뀐 칸 표시는
+     * 남기지 않는다(근무 바꾸기가 아니다). 알림은 <b>바뀐 사람에게만</b> 한 사람 한 통(새 게시 revision의 열쇠 {@code roster:{id}:rev:{n}:{user}})
+     * — 모임장(바꾼 사람)과 이제 모임 멤버가 아닌 사람에게는 보내지 않는다. 부르는 쪽이 근무표를 잠근 트랜잭션 안에서 바꿈을 검사한 뒤에 부른다.
+     *
+     * @param team 지금 모임 멤버 — 알림을 받을 사람을 거른다
+     * @throws RosterStateException 게시된 적이 없거나 지난날이다
+     */
+    public AppliedChange applyEdit(LockedRoster locked, CellChange change, RosterTeam team, UUID actor, Instant now) {
+        Roster roster = locked.snapshot().roster();
+        List<LinkedCell> previous = locked.linkedCells(roster.publishedRevision());
+        List<RosterAssignment> next =
+                change.applyTo(previous.stream().map(LinkedCell::cell).toList());
+        AppliedChange applied = applyChange(locked, change, null, actor, now);
+        Map<UUID, List<ShiftDayChange>> changes =
+                RosterDiff.between(previous, next).dayChanges(roster.rules());
+        List<RosterNotice> notices = change.users().stream()
+                .filter(user -> !user.equals(actor) && team.memberIds().contains(user) && changes.containsKey(user))
+                .map(user -> new RosterNotice(user, RosterNotice.Kind.CHANGED, 0, changes.get(user)))
+                .toList();
+        if (!notices.isEmpty()) {
+            events.announce(new RosterAnnouncement(
+                    roster.id(), roster.teamId(), roster.title(), applied.revision(), actor, notices));
+        }
+        return applied;
     }
 
     /** 그 사람 × 날의 칸 — 근무·포지션만 견준다. */

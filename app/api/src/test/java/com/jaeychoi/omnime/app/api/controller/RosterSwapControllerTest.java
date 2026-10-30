@@ -218,7 +218,8 @@ class RosterSwapControllerTest {
             new DeleteRoster(rosters, gate, calendar, staleSwaps, clock),
             publish,
             new ViewPublishedRoster(gate, check, clock),
-            new ListRosterCards(rosters, teams, check, requests, new InMemoryRosterSolveRuns(), swaps, clock),
+            new ListRosterCards(
+                    rosters, teams, check, requests, new InMemoryRosterSolveRuns(), swaps, clock, viewSwaps),
             lookups,
             lenses,
             new UpdateRoster(rosters, gate, owner -> 500, requestEvents, clock),

@@ -110,6 +110,23 @@ public record RosterSwap(
         return kind == SwapKind.OPEN_CALL && targetId == null;
     }
 
+    /**
+     * 이 사람의 답을 기다리는가("나에게 온 근무 바꾸기", 기획 2026-10-30 Q3) — 수락을 기다리는 요청의 상대이거나, 아직 아무도 맡지 않은 대신할 사람
+     * 찾기에서 물은 사람인데 아직 "어려워요"라고 하지 않았다. 요청한 사람과 차단 관계가 된 물은 사람은 부르는 쪽이 뺀다.
+     *
+     * @param invitees 이 요청의 물은 사람(대신할 사람 찾기가 아니면 비어 있다)
+     */
+    public boolean awaitsAnswerFrom(UUID userId, List<SwapInvitee> invitees) {
+        if (status != SwapStatus.PENDING_ACCEPT || userId.equals(requesterId)) {
+            return false;
+        }
+        if (userId.equals(targetId)) {
+            return true;
+        }
+        return awaitingTaker()
+                && invitees.stream().anyMatch(invitee -> invitee.userId().equals(userId) && !invitee.declined());
+    }
+
     /** 그 사람의 상대 — 요청한 사람에게는 상대, 상대에게는 요청한 사람. 걸리지 않은 사람이면 비어 있다. */
     public Optional<UUID> counterpartOf(UUID userId) {
         if (userId.equals(requesterId)) {

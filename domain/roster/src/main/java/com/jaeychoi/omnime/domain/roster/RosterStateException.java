@@ -42,7 +42,11 @@ public class RosterStateException extends DomainException {
          * 지난날이다 — 게시된 적이 있는 근무표는 근무표 시간대의 오늘보다 앞선 날을 바꾸지 않는다(칠하기·바꾸기·특정 날 인원·물어보기). 오늘은 바꿀
          * 수 있다. 기간이 다 지난 근무표는 계산도 하지 않는다.
          */
-        DAY_PASSED
+        DAY_PASSED,
+        /**
+         * 바꾸려던 칸이 그사이 바뀌었다 — 말로 칸을 바꾸는 카드(Omni)가 본 칸이 지금 근무표에 없다. 다시 보고 다시 말한다.
+         */
+        CELLS_CHANGED
     }
 
     private final Reason reason;

@@ -479,6 +479,7 @@ import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
@@ -4207,6 +4208,17 @@ public class DomainConfig {
         return new AssignRosterShifts(rosters, rosterGate, checkRoster, rosterLimits, Clock.systemUTC());
     }
 
+    /** 말로 바꾸는 칸(Omni 근무 에이전트) — 게시된 근무표는 그 칸만 게시본에 바로, 게시 전이면 다듬기에(Q1). */
+    @Bean
+    EditRosterCells editRosterCells(
+            Rosters rosters,
+            RosterGate rosterGate,
+            CheckRoster checkRoster,
+            PublishRoster publishRoster,
+            RosterLimits rosterLimits) {
+        return new EditRosterCells(rosters, rosterGate, checkRoster, publishRoster, rosterLimits, Clock.systemUTC());
+    }
+
     @Bean
     DeleteRoster deleteRoster(
             Rosters rosters,
@@ -4272,9 +4284,17 @@ public class DomainConfig {
             CheckRoster checkRoster,
             RosterRequests rosterRequests,
             RosterSolveRuns rosterSolveRuns,
-            RosterSwaps rosterSwaps) {
+            RosterSwaps rosterSwaps,
+            ViewRosterSwaps viewRosterSwaps) {
         return new ListRosterCards(
-                rosters, rosterTeams, checkRoster, rosterRequests, rosterSolveRuns, rosterSwaps, Clock.systemUTC());
+                rosters,
+                rosterTeams,
+                checkRoster,
+                rosterRequests,
+                rosterSolveRuns,
+                rosterSwaps,
+                Clock.systemUTC(),
+                viewRosterSwaps);
     }
 
     /** 근무 바꾸기가 보는 차단 관계 — 방향을 보지 않는다(일정 쪽과 같은 조회). */
