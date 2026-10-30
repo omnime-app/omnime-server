@@ -16,7 +16,7 @@ import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
 
 /**
- * 부딪힌 조건 묶음을 화면 말로 옮긴다(화면 4-1 ③). 필요 인원 묶음은 줄로 세우지 않고 한 줄 설명("12월 나이트를 다 채울 수 없어요")과 "나이트 가능한
+ * 부딪힌 조건 묶음을 화면 말로 옮긴다(화면 4-1 ③). 필요 인원 묶음은 줄로 세우지 않고 한 줄 설명("12월 나이트를 모두 채울 수 없어요")과 "나이트 가능한
  * 멤버 2명"으로 말한다 — 모임장이 풀 수 있는 것은 근무 조건이고, 필요 인원은 그 근무를 채우려는 것이기 때문이다. 짝은 이름을 싣지 않는다.
  */
 final class ConflictLabels {
@@ -56,7 +56,7 @@ final class ConflictLabels {
         lines.addAll(conditions);
         String what = names.isEmpty() ? "근무" : String.join("·", names);
         String summary =
-                "아래 조건을 함께 지키면 " + periodOf(sheet.start(), sheet.end()) + " " + objectOf(what) + " 다 채울 수 없어요.";
+                "아래 조건을 모두 지키면 " + periodOf(sheet.start(), sheet.end()) + " " + objectOf(what) + " 모두 채울 수 없어요.";
         return new SolveConflict(lines, summary);
     }
 

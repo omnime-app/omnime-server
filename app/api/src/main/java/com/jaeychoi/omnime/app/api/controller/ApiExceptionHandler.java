@@ -1175,7 +1175,7 @@ public class ApiExceptionHandler {
                     case NOT_TEAM_MEMBER -> "근무표에는 모임 멤버만 넣을 수 있어요.";
                     case DUPLICATE_MEMBER -> "같은 멤버가 두 번 들어 있어요.";
                     case NOT_ROSTER_MEMBER -> "근무표의 근무할 멤버가 아니에요.";
-                    case INVALID_WEEKLY_MAX -> "한 주 최대 근무는 0~7일로 정해 주세요.";
+                    case INVALID_WEEKLY_MAX -> "주간 최대 근무일수는 0~7일로 설정해 주세요.";
                     case DATE_OUTSIDE_PERIOD -> "근무표 기간 안의 날짜를 골라 주세요.";
                     case INVALID_COUNT -> "인원은 0~99명으로 정해 주세요.";
                     case DUPLICATE_CELL -> "같은 칸이 두 번 들어 있어요.";
@@ -1191,7 +1191,7 @@ public class ApiExceptionHandler {
                     case UNKNOWN_POSITION -> "근무표에 없는 포지션이에요.";
                     case INVALID_DEADLINE -> "신청 마감은 지금 이후, 근무표 첫날 전으로 정해 주세요.";
                     case TOO_MANY_OFF_WISHES -> "휴무 희망은 " + limit + "개까지 낼 수 있어요.";
-                    case TOO_MANY_UNAVAILABLE -> "“안 돼요”는 " + limit + "일까지 낼 수 있어요.";
+                    case TOO_MANY_UNAVAILABLE -> "‘안 돼요’는 " + limit + "일까지 낼 수 있어요.";
                     case INVALID_DESIRED_SHIFT_COUNT -> "원하는 근무 수는 0~" + limit + "일로 정해 주세요.";
                     case REQUEST_NOTE_TOO_LONG -> "하고 싶은 말은 " + limit + "자까지 적을 수 있어요.";
                     case INVALID_REQUEST -> "신청할 날마다 표시를 골라 주세요.";
