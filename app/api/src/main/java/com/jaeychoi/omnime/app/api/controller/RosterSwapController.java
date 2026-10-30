@@ -120,6 +120,27 @@ public class RosterSwapController implements RosterSwapApiSpec {
     }
 
     @Override
+    @GetMapping("/v1/teams/{teamId}/roster-swaps/mine")
+    public MySwapsResponse listMySwaps(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID teamId) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        ViewRosterSwaps.Mine mine = viewRosterSwaps.mine(userId, teamId);
+        List<SwapView> all = new ArrayList<>(mine.toAnswer());
+        all.addAll(mine.sent());
+        List<UUID> shown = new ArrayList<>();
+        all.forEach(found -> shown.addAll(peopleOf(found)));
+        // 모임장은 늘 이름을 본다 — 줄마다 같은 보는 사람이라 렌즈는 하나다.
+        PeopleLens lens = all.stream().anyMatch(SwapView::viewerIsOwner) ? PeopleLens.NONE : lenses.of(userId);
+        RosterPeople people = people(shown, lens);
+        return new MySwapsResponse(
+                mine.toAnswer().stream()
+                        .map(found -> RosterSwapResponse.from(found, people, userId))
+                        .toList(),
+                mine.sent().stream()
+                        .map(found -> RosterSwapResponse.from(found, people, userId))
+                        .toList());
+    }
+
+    @Override
     @PostMapping("/v1/roster-swaps/{swapId}/accept")
     public RosterSwapResponse acceptSwap(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID swapId) {
         UUID userId = AuthenticatedUserId.of(accessToken);
@@ -216,6 +237,14 @@ public class RosterSwapController implements RosterSwapApiSpec {
                     message);
         }
     }
+
+    /**
+     * 나에게 온 근무 바꾸기(기획 2026-10-30 Q3).
+     *
+     * @param toAnswer 내가 답할 열린 요청 — 마감이 이른 것부터
+     * @param sent 내가 보낸 열린 요청 — 마감이 이른 것부터
+     */
+    public record MySwapsResponse(List<RosterSwapResponse> toAnswer, List<RosterSwapResponse> sent) {}
 
     /** 게시된 칸 하나 — 날과 근무. 사람은 요청이 정한다(from은 나, to는 상대). */
     public record CellRef(LocalDate date, String shiftId) {}
