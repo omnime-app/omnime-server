@@ -10,10 +10,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.roster.AssignmentOrigin;
 import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
@@ -33,6 +35,7 @@ import com.jaeychoi.omnime.domain.roster.request.RequestDay;
 import com.jaeychoi.omnime.domain.roster.request.RequestInput;
 import com.jaeychoi.omnime.domain.roster.request.RequestKind;
 import com.jaeychoi.omnime.domain.roster.request.RequestSheet;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveRun;
 import com.jaeychoi.omnime.domain.roster.solve.RunStatus;
 import com.jaeychoi.omnime.domain.roster.solve.RunTrigger;
 import com.jaeychoi.omnime.domain.roster.solve.SolveKind;
@@ -412,7 +415,7 @@ class RosterRequestsTest {
      * revision에 직접 고친 칸으로 들어가, 다음 대안 다섯 계산이 그 칸을 고정한다.
      */
     @Test
-    void anAcceptedAskWhileChoosingIsKeptByTheNextSolve() {
+    void anAcceptedAskWhileChoosingSolvesAgainKeepingTheAcceptedCell() {
         Roster roster = open();
         for (UUID member : List.of(minji, seoyeon)) {
             world.submit.submit(
@@ -422,8 +425,8 @@ class RosterRequestsTest {
         }
         world.window.close(world.owner, roster.id());
         assertThat(world.view.get(world.owner, roster.id()).roster().status()).isEqualTo(RosterStatus.CHOOSING);
-        assertThat(world.solveRuns.all()).singleElement().satisfies(run -> assertThat(run.outcome())
-                .isEqualTo(SolveOutcome.SHORTAGE));
+        RosterSolveRun shortage = world.solveRuns.all().getFirst();
+        assertThat(shortage.outcome()).isEqualTo(SolveOutcome.SHORTAGE);
 
         RosterAsk ask = world.ask.ask(world.owner, roster.id(), new NewAsk(minji, DEC_3, OPEN, BARISTA));
         world.ask.accept(minji, ask.id());
@@ -435,17 +438,21 @@ class RosterRequestsTest {
                 .satisfies(cell -> {
                     assertThat(cell.userId()).isEqualTo(minji);
                     assertThat(cell.date()).isEqualTo(DEC_3);
-                    assertThat(cell.origin()).isEqualTo(com.jaeychoi.omnime.domain.roster.AssignmentOrigin.MANUAL);
+                    assertThat(cell.origin()).isEqualTo(AssignmentOrigin.MANUAL);
                 });
+        RosterSolveRun again =
+                world.solveRuns.latest(roster.id(), Set.of(SolveKind.FULL)).orElseThrow();
+        assertThat(again.id()).as("수락이 같은 트랜잭션에 계산을 싣는다").isNotEqualTo(shortage.id());
+        assertThat(again.trigger()).isEqualTo(RunTrigger.ASK_ACCEPTED);
+        assertThat(again.status()).isEqualTo(RunStatus.QUEUED);
+        assertThat(world.queued).containsExactly(again.id());
+        assertThat(world.cards.of(world.owner, world.teamId).cards())
+                .singleElement()
+                .satisfies(card -> assertThat(card.state()).isEqualTo(RosterCardState.SOLVING));
 
-        com.jaeychoi.omnime.domain.roster.solve.RosterSolveRun run = world.startSolve.start(
-                world.owner,
-                roster.id(),
-                new com.jaeychoi.omnime.domain.roster.solve.StartRosterSolve.Command(
-                        SolveKind.FULL, null, null, null, null, null));
         world.drainSolves();
-        assertThat(world.solveRuns.find(run.id()).orElseThrow().outcome()).isEqualTo(SolveOutcome.FOUND);
-        var candidate = world.solveRuns.candidates(run.id()).getFirst();
+        assertThat(world.solveRuns.find(again.id()).orElseThrow().outcome()).isEqualTo(SolveOutcome.FOUND);
+        var candidate = world.solveRuns.candidates(again.id()).getFirst();
         assertThat(candidate.cells())
                 .anyMatch(cell -> cell.userId().equals(minji) && cell.date().equals(DEC_3));
 
@@ -453,8 +460,36 @@ class RosterRequestsTest {
         assertThat(world.view.get(world.owner, roster.id()).assignments())
                 .filteredOn(cell -> cell.date().equals(DEC_3))
                 .singleElement()
-                .satisfies(cell ->
-                        assertThat(cell.origin()).isEqualTo(com.jaeychoi.omnime.domain.roster.AssignmentOrigin.MANUAL));
+                .satisfies(cell -> assertThat(cell.origin()).isEqualTo(AssignmentOrigin.MANUAL));
+    }
+
+    /** 부족한 날이 둘인데 하나만 풀렸다 — 다시 계산은 풀이기를 돌리지 않고 남은 부족을 다시 적는다. */
+    @Test
+    void anAcceptedAskWhileChoosingReportsTheShortageThatIsLeft() {
+        Roster roster = open();
+        for (UUID member : List.of(minji, seoyeon)) {
+            world.submit.submit(
+                    member,
+                    roster.id(),
+                    new RequestInput(
+                            List.of(
+                                    new RequestDay(DEC_3, RequestKind.UNAVAILABLE, null),
+                                    new RequestDay(DEC_3.plusDays(1), RequestKind.UNAVAILABLE, null)),
+                            null,
+                            null));
+        }
+        world.window.close(world.owner, roster.id());
+        RosterAsk ask = world.ask.ask(world.owner, roster.id(), new NewAsk(minji, DEC_3, OPEN, BARISTA));
+
+        world.ask.accept(minji, ask.id());
+
+        RosterSolveRun again =
+                world.solveRuns.latest(roster.id(), Set.of(SolveKind.FULL)).orElseThrow();
+        assertThat(again.trigger()).isEqualTo(RunTrigger.ASK_ACCEPTED);
+        assertThat(again.outcome()).isEqualTo(SolveOutcome.SHORTAGE);
+        assertThat(again.shortages()).singleElement().satisfies(left -> assertThat(left.date())
+                .isEqualTo(DEC_3.plusDays(1)));
+        assertThat(world.queued).isEmpty();
     }
 
     @Test
@@ -518,6 +553,12 @@ class RosterRequestsTest {
         assertThat(world.submit.view(minji, roster.id()).request().days())
                 .noneMatch(day -> day.kind() == RequestKind.UNAVAILABLE);
         assertThat(world.requestNotices).containsExactly("asked:" + minji, "ACCEPTED:" + minji);
+        assertThat(world.solveRuns
+                        .latest(roster.id(), Set.of(SolveKind.FULL))
+                        .orElseThrow()
+                        .trigger())
+                .as("다듬기에서는 칸만 넣는다 — 다시 계산하지 않는다")
+                .isEqualTo(RunTrigger.REQUESTS_CLOSED);
         assertThatThrownBy(() -> world.ask.accept(minji, ask.id()))
                 .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
                         .isEqualTo(RosterStateException.Reason.ASK_CLOSED));

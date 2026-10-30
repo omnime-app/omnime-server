@@ -25,6 +25,8 @@ import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.request.RequestKind;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestEvents;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
+import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.RunTrigger;
 
 import lombok.RequiredArgsConstructor;
 
@@ -34,9 +36,10 @@ import lombok.RequiredArgsConstructor;
  * <ul>
  *   <li>묻기 — 모임장만, 다듬기·게시 뒤 편집·대안 고르기에서. 그 사람이 지금 근무할 멤버이고, 날이 기간 안이고, 근무·포지션이 근무표에 있고, 그 사람이 그
  *       포지션을 할 수 있어야 한다. 같은 칸(사람·날·근무)에 대기 중인 물어보기가 있으면 그것을 돌려준다 — 알림은 한 번이다.
- *   <li>수락 — 그 칸이 다듬기 revision에 직접 고친 칸으로 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로). 대안 고르기에서는 다음
- *       대안 다섯 계산이 그 칸을 고정한다(직접 고친 칸 남기기). 그날의 "안 돼요"는 신청에서 빠진다(지움
- *       표시). 모임장에게 알린다.
+ *   <li>수락 — 그 칸이 다듬기 revision에 직접 고친 칸으로 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로). 그날의 "안 돼요"는
+ *       신청에서 빠진다(지움 표시). 모임장에게 알린다. 대안 고르기에서는 같은 트랜잭션에 대안 다섯 계산을 저절로 싣는다(화면 4-1 ② "응답이
+ *       오면 다시 계산") — 그 칸을 고정하고(직접 고친 칸 남기기), 아직 부족한 칸이 있으면 풀지 않고 부족을 다시 적는다. 다듬기·게시 뒤
+ *       편집에서는 칸만 넣는다.
  *   <li>거절 — 모임장에게 알린다.
  * </ul>
  *
@@ -52,6 +55,7 @@ public class AskRosterMember {
     private final RosterAsks asks;
     private final RosterRequests requests;
     private final RosterRequestEvents events;
+    private final QueueRosterSolve solve;
     private final Clock clock;
 
     /** @param positionId 포지션 없는 근무 규칙이면 비어 있다 */
@@ -144,6 +148,10 @@ public class AskRosterMember {
                     if (answer == AskStatus.ACCEPTED) {
                         assign(locked, snapshot, current, now);
                         requests.withdrawDay(roster.id(), userId, current.date(), RequestKind.UNAVAILABLE, now);
+                        if (roster.status() == RosterStatus.CHOOSING) {
+                            // 대안 고르기의 "다시 묻기" — 응답이 오면 다시 계산한다(화면 4-1 ②). 같은 트랜잭션에 싣는다.
+                            solve.autoSolve(locked.snapshot(), RunTrigger.ASK_ACCEPTED, null, now);
+                        }
                     }
                     RosterAsk answered = current.answered(answer, now);
                     events.answered(roster, answered);
@@ -159,7 +167,7 @@ public class AskRosterMember {
 
     /**
      * 물어볼 수 있는 상태 — 다듬기·게시 뒤 편집, 그리고 대안 고르기(화면 4-1 ② "“안 돼요”를 낸 멤버에게 다시 묻기"). 대안 고르기에서 수락한 칸도
-     * 다듬기 revision에 직접 고친 칸(MANUAL)으로 들어간다 — 다음 대안 다섯 계산이 "직접 고친 칸 남기기"로 그 칸을 고정한다.
+     * 다듬기 revision에 직접 고친 칸(MANUAL)으로 들어간다 — 수락이 저절로 싣는 대안 다섯 계산이 "직접 고친 칸 남기기"로 그 칸을 고정한다.
      */
     private static boolean askable(RosterStatus status) {
         return status == RosterStatus.EDITING || status == RosterStatus.PUBLISHED || status == RosterStatus.CHOOSING;

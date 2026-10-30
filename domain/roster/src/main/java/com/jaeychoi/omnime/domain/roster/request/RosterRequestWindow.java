@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.RunTrigger;
 
 import lombok.RequiredArgsConstructor;
 
@@ -92,7 +93,7 @@ public class RosterRequestWindow {
 
     /**
      * 지금 근무표 만들기 — 마감 전에 닫고 대안 고르기(CHOOSING)로. 보내지 않은 사람은 모든 날이 괜찮은 것으로 본다. 닫으면 계산이 저절로
-     * 실린다(Q4) — 신청 때문에 그날 칸이 모자라면 계산하지 않고 부족을 적는다(화면 4-1 ②, {@link QueueRosterSolve#afterRequestsClosed}).
+     * 실린다(Q4) — 신청 때문에 그날 칸이 모자라면 계산하지 않고 부족을 적는다(화면 4-1 ②, {@link QueueRosterSolve#autoSolve}).
      * 계산 중·실패는 근무표 상태가 아니라 마지막 계산이 말한다. 이미 닫았으면 그대로 둔다.
      *
      * @throws RosterStateException 직접 배정이거나 신청 받기를 시작하지 않았다
@@ -113,7 +114,7 @@ public class RosterRequestWindow {
                                 rosterId, roster.status(), RosterStateException.Reason.NOT_REQUESTING);
                     }
                     locked.updateStatus(RosterStatus.CHOOSING, now);
-                    solve.afterRequestsClosed(locked.snapshot(), userId, now);
+                    solve.autoSolve(locked.snapshot(), RunTrigger.REQUESTS_CLOSED, userId, now);
                     return roster.withStatus(RosterStatus.CHOOSING, now);
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
@@ -166,7 +167,7 @@ public class RosterRequestWindow {
                         return false;
                     }
                     locked.updateStatus(RosterStatus.CHOOSING, now);
-                    solve.afterRequestsClosed(locked.snapshot(), null, now);
+                    solve.autoSolve(locked.snapshot(), RunTrigger.REQUESTS_CLOSED, null, now);
                     return true;
                 })
                 .orElse(false);

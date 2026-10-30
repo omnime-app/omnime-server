@@ -156,7 +156,8 @@ final class RosterWorld {
     final AdvanceRosterRequests advance = new AdvanceRosterRequests(rosters, window, clock);
     final SubmitRosterRequest submit = new SubmitRosterRequest(rosters, teams, requests, clock);
     final ViewRosterRequests requestStatus = new ViewRosterRequests(rosters, gate, requests, clock);
-    final AskRosterMember ask = new AskRosterMember(rosters, gate, teams, asks, requests, requestEvents, clock);
+    final AskRosterMember ask =
+            new AskRosterMember(rosters, gate, teams, asks, requests, requestEvents, queueSolve, clock);
     final ViewRosters view = new ViewRosters(rosters, teams, gate);
     final RosterTemplate template;
 

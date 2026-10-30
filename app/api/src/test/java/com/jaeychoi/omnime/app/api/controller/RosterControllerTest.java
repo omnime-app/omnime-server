@@ -232,7 +232,7 @@ class RosterControllerTest {
             new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, queueSolve, clock),
             new SubmitRosterRequest(rosters, teams, requests, clock),
             new ViewRosterRequests(rosters, gate, requests, clock),
-            new AskRosterMember(rosters, gate, teams, asks, requests, requestEvents, clock),
+            new AskRosterMember(rosters, gate, teams, asks, requests, requestEvents, queueSolve, clock),
             new ViewRosters(rosters, teams, gate),
             TeamDirectory.NONE,
             lookups,

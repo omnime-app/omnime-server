@@ -4382,9 +4382,17 @@ public class DomainConfig {
             RosterTeams rosterTeams,
             RosterAsks rosterAsks,
             RosterRequests rosterRequests,
-            RosterRequestEvents rosterRequestEvents) {
+            RosterRequestEvents rosterRequestEvents,
+            QueueRosterSolve queueRosterSolve) {
         return new AskRosterMember(
-                rosters, rosterGate, rosterTeams, rosterAsks, rosterRequests, rosterRequestEvents, Clock.systemUTC());
+                rosters,
+                rosterGate,
+                rosterTeams,
+                rosterAsks,
+                rosterRequests,
+                rosterRequestEvents,
+                queueRosterSolve,
+                Clock.systemUTC());
     }
 
     /** 출처가 꺼져 있으면 무동작 구현이 올라온다. 그때 앱이 받는 것은 규칙표가 아는 양력 고정까지다. */

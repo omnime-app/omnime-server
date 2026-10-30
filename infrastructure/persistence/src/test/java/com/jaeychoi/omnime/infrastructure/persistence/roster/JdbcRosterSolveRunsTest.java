@@ -227,6 +227,11 @@ class JdbcRosterSolveRunsTest {
                 NOW.plusSeconds(1));
         runs.insert(shortage);
         assertThat(runs.find(shortage.id())).contains(shortage);
+
+        RosterSolveRun afterAsk = RosterSolveRun.queued(
+                roster.id(), SolveKind.FULL, options(null), RunTrigger.ASK_ACCEPTED, null, null, NOW);
+        runs.insert(afterAsk);
+        assertThat(runs.find(afterAsk.id()).orElseThrow().trigger()).isEqualTo(RunTrigger.ASK_ACCEPTED);
     }
 
     @Test
