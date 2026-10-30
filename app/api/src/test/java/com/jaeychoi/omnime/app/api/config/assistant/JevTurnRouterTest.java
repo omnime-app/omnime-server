@@ -60,6 +60,29 @@ class JevTurnRouterTest {
         assertThat(route(router("GROUP", 0.95, 0.0), "@러닝크루 토요일 러닝").agentKey()).isEqualTo("team");
     }
 
+    /** 근무 말은 보기 질문까지 근무 에이전트로 — 안내에는 근무 읽기 도구가 없다(2026-10-30). */
+    @Test
+    void rosterTalkGoesStraightToTheRosterAgent() {
+        TurnRouter.Route route = route(router("ROSTER", 0.93, 0.0), "24일 오픈 누구야?");
+
+        assertThat(route.agentKey()).isEqualTo("roster");
+        assertThat(route.reason()).isEqualTo("roster-direct");
+        assertThat(route(router("ROSTER", 0.6, 0.0), "근무 그거").agentKey()).isEqualTo("guide");
+    }
+
+    /** 앞문의 보기에 근무가 있고, 모임은 근무 말을 뺀다 — 판정 모델은 보기 글만 읽는다. */
+    @Test
+    void theFrontDoorOffersRosterAndKeepsShiftsOutOfGroup() {
+        String text = PromptCatalog.bundled().text("agent-route");
+
+        assertThat(text).contains("\nROSTER: ", "is ROSTER, even a question", "Any other message about a group");
+        assertThat(text.lines()
+                        .filter(line -> line.startsWith("GROUP:"))
+                        .findFirst()
+                        .orElseThrow())
+                .startsWith("GROUP: Anything else about a group");
+    }
+
     /** 설정 말은 설정 카드와 일정 알림 바꾸기를 함께 든 일정 에이전트로 — "모임 알림"이어도 모임 에이전트가 아니다. */
     @Test
     void settingsGoStraightToTheScheduleAgent() {

@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterRequestTool;
 import com.jaeychoi.omnime.domain.assistant.AgentChannel;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
@@ -27,7 +28,7 @@ import lombok.RequiredArgsConstructor;
  *
  * <ol>
  *   <li>카드 종류가 {@link #FLOORS}에 있다. 없는 종류(모임 관리·공유·초대·가입 답·조율 열기/마감/확정/다시 알림·모임 일정·나가기·
- *       설정)는 언제나 카드다 — 남에게 닿거나 되돌리기 어렵다. 메모 끝냄도 언제나 카드다 — 메모는 지우면 행이 없어져(지움 표시가 없다)
+ *       설정·근무표의 칸·진행·근무 바꾸기)는 언제나 카드다 — 남에게 닿거나 되돌리기 어렵다. 메모 끝냄도 언제나 카드다 — 메모는 지우면 행이 없어져(지움 표시가 없다)
  *       되살릴 길이 없다(2026-10-29 사용자)
  *   <li>사람이 보고 있는 앱의 대화다({@link AgentChannel#APP}, 연동 없음). 메신저·분석·바깥 앱은 언제나 카드다
  *   <li>이 입력 출처의 반영 방식이 자동이다({@link AutomationSettings#modeFor}) — 일정 제안과 같은 설정이다
@@ -47,17 +48,18 @@ public final class AutoApply {
             ProposeCompleteTool.KIND, 0.90,
             ProposeRestoreTool.KIND, 0.90,
             ProposePollAnswerTool.KIND, 0.90,
-            ProposeCreateTeamTool.KIND, 0.90);
+            ProposeCreateTeamTool.KIND, 0.90,
+            ProposeRosterRequestTool.KIND, 0.90);
 
     /** 바로 할 수 있는 도구가 받는 확신 칸. 내지 않으면 카드다. */
-    static final ToolParam CONFIDENCE = ToolParam.optionalInteger(
+    public static final ToolParam CONFIDENCE = ToolParam.optionalInteger(
             "confidence",
             "0-100: how sure you are the user's words point at this target and ask for this change; leave out if unsure");
 
     private final GetAutomationSettings settings;
 
     /** 모델이 낸 확신(0~100)을 0~1로. 내지 않았으면 비어 있다. */
-    static Optional<Double> confidenceOf(ToolInput input) {
+    public static Optional<Double> confidenceOf(ToolInput input) {
         Optional<Long> percent = input.integer("confidence");
         if (percent.isPresent() && (percent.get() < 0 || percent.get() > 100)) {
             throw ToolRejectedException.invalidInput("confidence must be 0-100");
@@ -88,7 +90,7 @@ public final class AutoApply {
      * @param summary 기다리는 카드의 한 줄
      * @param doneSummary 바로 한 카드의 한 줄(지난 일로)
      */
-    ToolOutput offer(
+    public ToolOutput offer(
             PendingActions actions,
             ToolContext context,
             String kind,

@@ -107,6 +107,26 @@ import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
 import com.jaeychoi.omnime.app.api.config.assistant.WriteMemoTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterDayTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterRequestsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterStatusTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListMyRosterSwapsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListMyShiftsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRosterCandidatesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRosterSwapApprovalsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRostersTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListSwapCandidatesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterActionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterCellsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterDeadlineTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterOwnerAlertTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterRequestTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapAnswerTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapDecisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterChoiceCards;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterDesk;
 import com.jaeychoi.omnime.app.api.config.support.RoutedCaseTriager;
 import com.jaeychoi.omnime.app.api.config.support.SupportDecisions;
 import com.jaeychoi.omnime.app.api.config.support.SupportTriageAgents;
@@ -5265,6 +5285,150 @@ public class DomainConfig {
                 conversationRefs);
     }
 
+    // 근무 에이전트(기획 2026-10-30) — 읽기 도구는 바로, 남에게 닿는 일은 카드. 모든 판단은 앱의 근무표 화면과 같은 유스케이스를 누른 사람으로
+    // 부른다(같은 권한·같은 검사). 카드 도구가 곧 그 카드의 실행기라 묶음은 늦게 받는다.
+
+    @Bean
+    RosterDesk agentRosterDesk(
+            ListMyTeams listMyTeams,
+            ListRosterCards listRosterCards,
+            Rosters rosters,
+            RosterTeams rosterTeams,
+            ScheduleMembers scheduleMembers,
+            RosterBlocks rosterBlocks,
+            UserTimezoneResolver interpretationTimezones,
+            ObjectProvider<PendingActions> pendingActions,
+            ObjectMapper objectMapper) {
+        return new RosterDesk(
+                userId -> listMyTeams.list(userId).teams().stream()
+                        .map(detail -> new RosterDesk.TeamLabel(
+                                detail.team().id(),
+                                detail.team().name() == null
+                                        ? ""
+                                        : detail.team().name()))
+                        .toList(),
+                listRosterCards,
+                rosters,
+                rosterTeams,
+                scheduleMembers::nicknamesOf,
+                rosterBlocks,
+                interpretationTimezones::timezoneOf,
+                pendingActions::getObject,
+                objectMapper,
+                Clock.systemUTC());
+    }
+
+    /** 근무 에이전트의 읽기 도구 — 관문이 함께 든다. */
+    @Bean
+    RosterDesk.ReadTools agentRosterReadTools(
+            RosterDesk agentRosterDesk,
+            ViewPublishedRoster viewPublishedRoster,
+            ViewRosters viewRosters,
+            CheckRoster checkRoster,
+            ViewRosterRequests viewRosterRequests,
+            SubmitRosterRequest submitRosterRequest,
+            ViewRosterSwaps viewRosterSwaps,
+            RequestRosterSwap requestRosterSwap) {
+        return new RosterDesk.ReadTools(List.of(
+                new ListRostersTool(agentRosterDesk),
+                new ListMyShiftsTool(agentRosterDesk, viewPublishedRoster, Clock.systemUTC()),
+                new GetRosterDayTool(agentRosterDesk, viewPublishedRoster),
+                new GetRosterStatusTool(agentRosterDesk, viewRosters, checkRoster, viewRosterRequests, viewRosterSwaps),
+                new ListRosterCandidatesTool(agentRosterDesk, checkRoster),
+                new GetRosterRequestsTool(agentRosterDesk, viewRosterRequests, submitRosterRequest),
+                new ListMyRosterSwapsTool(agentRosterDesk, viewRosterSwaps),
+                new ListRosterSwapApprovalsTool(agentRosterDesk, viewRosterSwaps),
+                new ListSwapCandidatesTool(agentRosterDesk, viewPublishedRoster, requestRosterSwap)));
+    }
+
+    @Bean
+    RosterChoiceCards rosterChoiceCards() {
+        return new RosterChoiceCards();
+    }
+
+    @Bean
+    ProposeRosterRequestTool proposeRosterRequestTool(
+            RosterDesk agentRosterDesk, SubmitRosterRequest submitRosterRequest, AutoApply agentAutoApply) {
+        return new ProposeRosterRequestTool(agentRosterDesk, submitRosterRequest, agentAutoApply);
+    }
+
+    @Bean
+    ProposeRosterCellsTool proposeRosterCellsTool(
+            RosterDesk agentRosterDesk,
+            ViewRosters viewRosters,
+            ViewPublishedRoster viewPublishedRoster,
+            EditRosterCells editRosterCells,
+            CheckRoster checkRoster) {
+        return new ProposeRosterCellsTool(
+                agentRosterDesk, viewRosters, viewPublishedRoster, editRosterCells, checkRoster);
+    }
+
+    @Bean
+    ProposeRosterActionTool proposeRosterActionTool(
+            RosterDesk agentRosterDesk,
+            ViewRosterRequests viewRosterRequests,
+            RosterRequestWindow rosterRequestWindow,
+            StartRosterSolve startRosterSolve,
+            CheckRoster checkRoster,
+            PublishRoster publishRoster,
+            DeleteRoster deleteRoster,
+            ViewPublishedRoster viewPublishedRoster) {
+        return new ProposeRosterActionTool(
+                agentRosterDesk,
+                viewRosterRequests,
+                rosterRequestWindow,
+                startRosterSolve,
+                checkRoster,
+                publishRoster,
+                deleteRoster,
+                viewPublishedRoster,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ProposeRosterDeadlineTool proposeRosterDeadlineTool(
+            RosterDesk agentRosterDesk, ViewRosterRequests viewRosterRequests, UpdateRoster updateRoster) {
+        return new ProposeRosterDeadlineTool(agentRosterDesk, viewRosterRequests, updateRoster, Clock.systemUTC());
+    }
+
+    @Bean
+    ProposeRosterAskTool proposeRosterAskTool(
+            RosterDesk agentRosterDesk,
+            ViewRosters viewRosters,
+            CheckRoster checkRoster,
+            AskRosterMember askRosterMember) {
+        return new ProposeRosterAskTool(agentRosterDesk, viewRosters, checkRoster, askRosterMember);
+    }
+
+    @Bean
+    ProposeRosterSwapDecisionTool proposeRosterSwapDecisionTool(
+            RosterDesk agentRosterDesk, ViewRosterSwaps viewRosterSwaps, AnswerRosterSwap answerRosterSwap) {
+        return new ProposeRosterSwapDecisionTool(agentRosterDesk, viewRosterSwaps, answerRosterSwap);
+    }
+
+    @Bean
+    ProposeRosterSwapTool proposeRosterSwapTool(
+            RosterDesk agentRosterDesk, ViewPublishedRoster viewPublishedRoster, RequestRosterSwap requestRosterSwap) {
+        return new ProposeRosterSwapTool(agentRosterDesk, viewPublishedRoster, requestRosterSwap);
+    }
+
+    @Bean
+    ProposeRosterSwapAnswerTool proposeRosterSwapAnswerTool(
+            RosterDesk agentRosterDesk, ViewRosterSwaps viewRosterSwaps, AnswerRosterSwap answerRosterSwap) {
+        return new ProposeRosterSwapAnswerTool(agentRosterDesk, viewRosterSwaps, answerRosterSwap);
+    }
+
+    @Bean
+    ProposeRosterOwnerAlertTool proposeRosterOwnerAlertTool(
+            RosterDesk agentRosterDesk,
+            ViewPublishedRoster viewPublishedRoster,
+            RequestRosterSwap requestRosterSwap,
+            ViewRosterSwaps viewRosterSwaps,
+            AnswerRosterSwap answerRosterSwap) {
+        return new ProposeRosterOwnerAlertTool(
+                agentRosterDesk, viewPublishedRoster, requestRosterSwap, viewRosterSwaps, answerRosterSwap);
+    }
+
     @Bean
     TeamDesk agentTeamDesk(GetTeam getTeam, ObjectProvider<PendingActions> pendingActions) {
         return new TeamDesk(getTeam, pendingActions::getObject);
@@ -5622,6 +5786,7 @@ public class DomainConfig {
                 AssistantAgents.GUIDE_READ_ONLY,
                 AssistantAgents.SCHEDULE,
                 AssistantAgents.TEAM,
+                AssistantAgents.ROSTER,
                 AssistantAgents.ANALYZE,
                 AssistantAgents.MESSENGER);
     }
@@ -5676,6 +5841,10 @@ public class DomainConfig {
             ScheduleRepository scheduleRepository,
             SettingsDesk agentSettingsDesk,
             ResolveScheduleAccess resolveScheduleAccess,
+            RosterDesk.ReadTools agentRosterReadTools,
+            Rosters rosters,
+            RosterTeams rosterTeams,
+            ViewRosterSwaps viewRosterSwaps,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
@@ -5729,6 +5898,13 @@ public class DomainConfig {
                         "모임 일 맡기는 중",
                         agentRunner::getObject),
                 new AskAgentTool(
+                        AssistantAgents.ROSTER,
+                        "Hand roster work (근무표: shifts, requests, changing cells, publishing, shift swaps) to the roster"
+                                + " agent. It finds the roster and people, answers or makes cards, then reports back in"
+                                + " one line.",
+                        "근무 일 맡기는 중",
+                        agentRunner::getObject),
+                new AskAgentTool(
                         AssistantAgents.SCHEDULE,
                         "Hand a task that adds, changes, cancels or adds sub-tasks, a memo, or sharing a schedule to the "
                                 + "schedule agent. "
@@ -5736,6 +5912,7 @@ public class DomainConfig {
                         "일정 맡기는 중",
                         agentRunner::getObject)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
+        tools.addAll(agentRosterReadTools.tools());
         AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis);
         tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
         tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
@@ -5757,7 +5934,10 @@ public class DomainConfig {
                         getMemo,
                         interpretationJobRepository,
                         agentPollDesk,
-                        deletedSchedules),
+                        deletedSchedules,
+                        rosters,
+                        rosterTeams,
+                        viewRosterSwaps),
                 new LoggedToolCalls(),
                 objectMapper,
                 maxSuggestions,
