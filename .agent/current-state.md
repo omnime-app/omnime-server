@@ -45,3 +45,8 @@
 - **게시된 근무표의 지난날은 잠긴다**(2026-10-30 사용자). 바꿀 수 있는 첫날은 `Roster#firstChangeableDay`(근무표 시간대의 오늘) 하나가
   정한다 — 칠하기·특정 날 인원·물어보기는 409 `ROSTER_DAY_PASSED`, 계산은 그날 칸을 근무표 경계처럼 고정된 과거로 넘기고, 고르기·게시는
   오늘부터만 바꾼다. 게시된 근무표에서 멤버를 빼면 줄이 left로 남는다(`left_reason` REMOVED — 이름을 보이고 "근무표에서 빠짐", 모임을 떠나면 TEAM_LEFT로 바뀌어 "탈퇴한 멤버"). 칸을 바꾸는 새 길은 이 날을 지난다.
+- **근무 바꾸기**(2026-10-30, 뼈대 PR): 맞교환·넘기기 요청(`roster_swaps`·`roster_swap_cells`)은 근무표 잠금 안에서 게시본으로 사람·칸·마감·조건을
+  다시 보고 조건부로 쓴다. 반영은 게시 길(`PublishRoster#applyChange`) — 게시본 + 바뀐 칸만인 새 revision, 다듬기는 다음 revision으로 옮긴다(초안이
+  그 칸을 이미 고쳤으면 그대로, W1). 바뀐 칸은 `roster_assignments.swap_id`가 기억하고 그대로인 칸은 다음 revision으로 옮긴다 — 칸을 새로 넣는
+  새 길은 표시를 옮길지 정한다. 근무표에서 빠지기·모임 떠나기·지우기는 열린 요청을 STALE로 닫는다(`CloseStaleRosterSwaps`) — 근무할 멤버를 빼는
+  새 길은 이것을 부른다. 대신할 사람 찾기·알림 문구·마감 정기 작업은 아직이다(알림은 `RosterSwapEvents.NONE`).

@@ -33,7 +33,7 @@ domain:*  ──X──>  infrastructure:*     금지
 `ReplyGuard` 한 문을 지난다 — 다른 회원 정보·서버 안쪽·서버 정보는 무슨 말을 들어도 나가지 않는다. 신고자에게 가는 말은
 `ReplyTemplates`로만 만든다. 운영 채널 이름은 어댑터에만 있다.
 
-## 근무표 (`domain:roster`, 뼈대·직접 배정·게시·신청 받기·계산까지)
+## 근무표 (`domain:roster`, 뼈대·직접 배정·게시·신청 받기·계산·근무 바꾸기 뼈대까지)
 
 근무 규칙은 jsonb 한 덩어리(`RuleBook`)이고 들어올 때마다 코드가 형을 검사한다 — 모르는 조건 종류는 막는다. 근무표는 고를 때
 규칙을 복사해 든다. 경고·칸 후보·사전 점검은 풀이기가 아니라 `RosterRules`가 한다(조건 하나 = `MemberShifts` 검사 하나). 같은 모임의
@@ -48,6 +48,8 @@ revision 차이만 반영한다(`RosterCalendar`). 사전 점검·게시 확인 
 모델은 `RosterRules`와 같은 뜻으로 센다 — 조건을 고치면 `RosterModel`의 제약도 같이 고치고 `CpSatRosterSolverTest`(풀이기 답을 `RosterRules`로
 다시 검사)로 짝을 본다. 잡은 해석 잡과 같은 뼈대다: QUEUED 줄 = 아웃박스 → 커밋 뒤 Redis에 id → `RosterSolveWorker`(자리 먼저, 해석과 따로)
 → 조건부 집기·임차 → 근무표 잠금 안에서 "아직 RUNNING이고 마지막 계산인가"를 보고 쓴다. 새 계산은 앞 계산을 덮는다(WHAT_IF 빼고).
+근무 바꾸기(`swap/`)는 게시본으로만 판단한다 — "바꾼 뒤 모양"은 `RosterRules#evaluateChange` 하나(바뀐 사람만, 근무표 경계 포함)이고 후보·요청·
+수락·승인이 모두 이것을 부른다. 반영은 게시 길을 탄다(`PublishRoster#applyChange`).
 
 ## AI 가용성 전략
 
