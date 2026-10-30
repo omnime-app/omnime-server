@@ -950,6 +950,8 @@ public class RosterController implements RosterApiSpec {
      * @param today 게시된 카드의 오늘 근무
      * @param myNext 게시된 카드이고 내가 근무할 때의 다음 근무(지금 근무 중이면 ongoing)
      * @param pendingSwapApprovals 모임장의 게시된 카드에만 — 승인을 기다리는 근무 바꾸기 수("승인할 근무 바꾸기 2", 0이면 줄이 없다)
+     * @param swapsToAnswer 게시된 카드이고 내가 근무할 때만 — 내가 답할 근무 바꾸기 수("답할 근무 바꾸기 2", 0이면 줄이 없다). 목록은 {@code GET
+     *     /v1/teams/{teamId}/roster-swaps/mine}의 toAnswer다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record RosterCardBody(
@@ -970,7 +972,8 @@ public class RosterController implements RosterApiSpec {
             Instant mySubmittedAt,
             Integer candidateCount,
             SolveOutcome outcome,
-            Integer pendingSwapApprovals) {
+            Integer pendingSwapApprovals,
+            Integer swapsToAnswer) {
 
         static RosterCardBody from(RosterCard card, RosterPeople people) {
             Roster roster = card.roster();
@@ -993,7 +996,8 @@ public class RosterController implements RosterApiSpec {
                     card.mySubmittedAt(),
                     card.candidateCount(),
                     card.solveOutcome(),
-                    card.pendingSwapApprovals());
+                    card.pendingSwapApprovals(),
+                    card.swapsToAnswer());
         }
     }
 

@@ -19,6 +19,10 @@ public final class AssistantKinds {
     public static final EntityKind POLL = new EntityKind("poll", "v");
     /** 확인 카드(모임 만들기 등). 사람이 누르기 전에는 아무 일도 일어나지 않았다. */
     public static final EntityKind ACTION = new EntityKind("action", "a");
+    /** 근무표. 모임장과 그 근무표의 근무할 멤버만 본다(앱의 근무표 카드와 같다). */
+    public static final EntityKind ROSTER = new EntityKind("roster", "r");
+    /** 근무 바꾸기 요청. 요청한 사람·상대·모임장, 대신할 사람 찾기의 물은 사람만 본다(앱의 요청 화면과 같다). */
+    public static final EntityKind ROSTER_SWAP = new EntityKind("roster_swap", "w");
 
     private AssistantKinds() {}
 }

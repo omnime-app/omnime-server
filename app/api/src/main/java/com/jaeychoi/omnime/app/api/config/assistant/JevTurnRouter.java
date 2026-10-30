@@ -24,6 +24,8 @@ import lombok.extern.slf4j.Slf4j;
  * <ul>
  *   <li>한 건 만들기·바꾸기, 확신 높음 → 일정 에이전트가 바로(안내 한 겹을 건너뜀)
  *   <li>모임 일, 확신 높음 → 모임 에이전트가 바로
+ *   <li>근무표·교대·근무 신청·근무 바꾸기(보기 포함), 확신 높음 → 근무 에이전트가 바로(2026-10-30). 근무 보기 질문도 여기다 — 안내에는 근무
+ *       읽기 도구가 없다
  *   <li>설정 보기·바꾸기, 확신 높음 → 일정 에이전트가 바로(설정 카드와 일정 하나의 알림 바꾸기를 함께 들고 "알림 꺼 줘"를 가른다).
  *       "모임 알림"도 모임 일이 아니라 설정이다
  *   <li>보기 질문, 확신 높음 → 읽기 도구만 쓰는 안내(도구 정의가 짧아짐)
@@ -80,6 +82,7 @@ public final class JevTurnRouter implements TurnRouter {
         return switch (action.choice()) {
             case "CREATE", "MODIFY" -> Route.to(AssistantAgents.SCHEDULE.key(), "schedule-direct");
             case "GROUP" -> Route.to(AssistantAgents.TEAM.key(), "team-direct");
+            case "ROSTER" -> Route.to(AssistantAgents.ROSTER.key(), "roster-direct");
             case "SETTINGS" -> Route.to(AssistantAgents.SCHEDULE.key(), "settings-direct");
             case "VIEW" -> Route.to(AssistantAgents.GUIDE_READ_ONLY.key(), "guide-read-only");
             case "NONE" -> Route.answered(defaultAgentKey, OFF_TOPIC, "fixed");

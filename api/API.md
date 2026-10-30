@@ -22701,6 +22701,7 @@ today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면
       "startDate": "...",
       "state": "...",
       "submittedCount": "...",
+      "swapsToAnswer": "...",
       "title": "...",
       "today": "..."
     }
@@ -22729,6 +22730,7 @@ today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면
       "startDate": "...",
       "state": "...",
       "submittedCount": "...",
+      "swapsToAnswer": "...",
       "title": "...",
       "today": "..."
     }
@@ -22756,6 +22758,126 @@ today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면
     "userId": "string(uuid)"
   }
 ]
+```
+
+## GET /v1/teams/{teamId}/roster-swaps/mine
+나에게 온 근무 바꾸기
+인증: 필요 (Bearer)
+
+이 모임에서 내가 근무할 멤버인 게시된 근무표의 열린 요청 둘 — toAnswer(내가 답할 것: 수락을 기다리는 요청의 상대, 또는 아직 아무도 맡지 않은 대신할 사람 찾기에서 물은 사람인데 답하지 않았다. 요청한 사람과 차단 관계가 된 물은 사람은 빠진다)와 sent(내가 보낸 열린 요청). 둘 다 마감이 이른 것부터. 줄은 GET /v1/roster-swaps/{swapId}와 같은 본문이고 같은 보는 범위다 — 물은 사람에게는 자기 초대 한 줄과 자기가 맡는다고 센 check, 이름은 차단 관계면 빠진다(모임장은 늘 본다). 닫힌 요청은 싣지 않는다. 근무표 카드(GET /v1/teams/{teamId}/roster-cards)의 swapsToAnswer가 toAnswer의 근무표별 수다. Omni의 "나한테 온 거 있어?"도 같은 자료로 답한다.
+
+파라미터:
+- `teamId` (path, 필수): string(uuid)
+
+응답 200 ({toAnswer, sent}):
+```json
+{
+  "sent": [
+    {
+      "acceptedAt": "...",
+      "appliedRevision": "...",
+      "cells": "...",
+      "check": "...",
+      "createdAt": "...",
+      "deadline": "...",
+      "decidedAt": "...",
+      "draftKept": "...",
+      "forced": "...",
+      "id": "...",
+      "invitees": "...",
+      "kind": "...",
+      "message": "...",
+      "ownerAlertedAt": "...",
+      "ownerApproval": "...",
+      "requester": "...",
+      "rosterId": "...",
+      "rosterTitle": "...",
+      "status": "...",
+      "target": "...",
+      "teamId": "..."
+    }
+  ],
+  "toAnswer": [
+    {
+      "acceptedAt": "...",
+      "appliedRevision": "...",
+      "cells": "...",
+      "check": "...",
+      "createdAt": "...",
+      "deadline": "...",
+      "decidedAt": "...",
+      "draftKept": "...",
+      "forced": "...",
+      "id": "...",
+      "invitees": "...",
+      "kind": "...",
+      "message": "...",
+      "ownerAlertedAt": "...",
+      "ownerApproval": "...",
+      "requester": "...",
+      "rosterId": "...",
+      "rosterTitle": "...",
+      "status": "...",
+      "target": "...",
+      "teamId": "..."
+    }
+  ]
+}
+```
+응답 404 (TEAM_NOT_FOUND):
+```json
+{
+  "sent": [
+    {
+      "acceptedAt": "...",
+      "appliedRevision": "...",
+      "cells": "...",
+      "check": "...",
+      "createdAt": "...",
+      "deadline": "...",
+      "decidedAt": "...",
+      "draftKept": "...",
+      "forced": "...",
+      "id": "...",
+      "invitees": "...",
+      "kind": "...",
+      "message": "...",
+      "ownerAlertedAt": "...",
+      "ownerApproval": "...",
+      "requester": "...",
+      "rosterId": "...",
+      "rosterTitle": "...",
+      "status": "...",
+      "target": "...",
+      "teamId": "..."
+    }
+  ],
+  "toAnswer": [
+    {
+      "acceptedAt": "...",
+      "appliedRevision": "...",
+      "cells": "...",
+      "check": "...",
+      "createdAt": "...",
+      "deadline": "...",
+      "decidedAt": "...",
+      "draftKept": "...",
+      "forced": "...",
+      "id": "...",
+      "invitees": "...",
+      "kind": "...",
+      "message": "...",
+      "ownerAlertedAt": "...",
+      "ownerApproval": "...",
+      "requester": "...",
+      "rosterId": "...",
+      "rosterTitle": "...",
+      "status": "...",
+      "target": "...",
+      "teamId": "..."
+    }
+  ]
+}
 ```
 
 ## GET /v1/teams/{teamId}/roster-templates

@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.domain.roster.swap;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,7 @@ import com.jaeychoi.omnime.domain.roster.CellKey;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
+import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
@@ -73,6 +76,105 @@ public class ViewRosterSwaps {
                 owner,
                 board.flatMap(found -> checkOf(found, counted)).orElse(null),
                 shown);
+    }
+
+    /**
+     * 나에게 온 근무 바꾸기와 내가 보낸 것(기획 2026-10-30 Q3) — 모임 상세 근무표 카드의 "답할 근무 바꾸기 N"과 Omni의 "나한테 온 거 있어?"가 같은
+     * 자료를 쓴다. 열린 요청만이고 닫힌 것은 근무 상세·게시된 표의 "바뀐 칸"에 남는다.
+     *
+     * @param toAnswer 내가 답할 것 — 수락을 기다리는 요청의 상대이거나, 아직 아무도 맡지 않은 대신할 사람 찾기에서 물은 사람인데 답하지 않았다.
+     *     마감이 이른 것부터
+     * @param sent 내가 보낸 열린 요청 — 마감이 이른 것부터
+     */
+    public record Mine(List<SwapView> toAnswer, List<SwapView> sent) {
+
+        public Mine {
+            toAnswer = List.copyOf(toAnswer);
+            sent = List.copyOf(sent);
+        }
+    }
+
+    /**
+     * 이 모임에서 내가 근무할 멤버인 게시된 근무표마다 열린 요청을 본다. 줄마다 {@link #get}과 같은 보는 범위·바꾼 뒤 모양이다 — 물은 사람에게는 자기
+     * 초대 한 줄과 자기가 맡는다고 센 모양, 요청한 사람에게는 물은 사람 모두.
+     *
+     * @throws RuntimeException 모임 멤버가 아니다(모임 쪽 예외 그대로)
+     */
+    public Mine mine(UUID userId, UUID teamId) {
+        RosterTeam team = teams.requireMember(userId, teamId);
+        boolean owner = team.isOwner(userId);
+        Set<UUID> working = rosters.rostersWithMember(teamId, userId);
+        List<SwapView> toAnswer = new ArrayList<>();
+        List<SwapView> sent = new ArrayList<>();
+        for (RosterSummary summary : rosters.listByTeam(teamId)) {
+            Roster roster = summary.roster();
+            if (!roster.isPublished() || !working.contains(roster.id())) {
+                continue;
+            }
+            List<RosterSwap> open = swaps.open(roster.id());
+            if (open.isEmpty()) {
+                continue;
+            }
+            Map<UUID, List<SwapInvitee>> invitees = swaps.invitees(open.stream()
+                    .filter(swap -> swap.kind() == SwapKind.OPEN_CALL)
+                    .map(RosterSwap::id)
+                    .toList());
+            Optional<Board> board = board(roster.id());
+            for (RosterSwap swap : open) {
+                List<SwapInvitee> asked = invitees.getOrDefault(swap.id(), List.of());
+                if (awaitsAnswer(swap, userId, asked)) {
+                    List<SwapInvitee> mineOnly = asked.stream()
+                            .filter(invitee -> invitee.userId().equals(userId))
+                            .toList();
+                    RosterSwap counted = swap.awaitingTaker() ? swap.takenBy(userId, swap.updatedAt()) : swap;
+                    toAnswer.add(new SwapView(
+                            swap,
+                            roster,
+                            owner,
+                            board.flatMap(found -> checkOf(found, counted)).orElse(null),
+                            mineOnly));
+                } else if (swap.requesterId().equals(userId)) {
+                    sent.add(new SwapView(
+                            swap,
+                            roster,
+                            owner,
+                            board.flatMap(found -> checkOf(found, swap)).orElse(null),
+                            asked));
+                }
+            }
+        }
+        Comparator<SwapView> byDeadline = Comparator.comparing(
+                        (SwapView view) -> view.swap().deadline())
+                .thenComparing(view -> view.swap().id());
+        toAnswer.sort(byDeadline);
+        sent.sort(byDeadline);
+        return new Mine(toAnswer, sent);
+    }
+
+    /**
+     * 근무표마다 내가 답할 열린 요청 수(근무표 카드의 "답할 근무 바꾸기 N") — {@link #mine}의 {@code toAnswer}와 같은 기준이다. 보는 자리는 부르는
+     * 쪽이 이미 가렸다(그 근무표의 근무할 멤버). 없는 근무표는 0이다.
+     */
+    public int toAnswerCount(UUID userId, UUID rosterId) {
+        List<RosterSwap> open = swaps.open(rosterId);
+        if (open.isEmpty()) {
+            return 0;
+        }
+        Map<UUID, List<SwapInvitee>> invitees = swaps.invitees(open.stream()
+                .filter(swap -> swap.kind() == SwapKind.OPEN_CALL)
+                .map(RosterSwap::id)
+                .toList());
+        return (int) open.stream()
+                .filter(swap -> awaitsAnswer(swap, userId, invitees.getOrDefault(swap.id(), List.of())))
+                .count();
+    }
+
+    /** 내 답을 기다리는가 — 요청한 사람과 차단 관계가 된 물은 사람에게는 없는 것과 같다(그 요청을 볼 수 없다). */
+    private boolean awaitsAnswer(RosterSwap swap, UUID userId, List<SwapInvitee> invitees) {
+        if (!swap.awaitsAnswerFrom(userId, invitees)) {
+            return false;
+        }
+        return userId.equals(swap.targetId()) || !blocks.between(swap.requesterId(), userId);
     }
 
     /** 근무표의 요청(모임장), 최근 것부터 — 승인 대기 목록은 {@code PENDING_APPROVAL}. {@code statuses}가 비면 전부. */

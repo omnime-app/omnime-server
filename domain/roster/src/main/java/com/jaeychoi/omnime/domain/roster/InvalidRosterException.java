@@ -56,7 +56,9 @@ public class InvalidRosterException extends DomainException {
         /** WHAT_IF로 풀 조건이 반드시 지킬 조건으로 켜져 있지 않다. */
         INVALID_RELAX,
         /** 계산 요청이 맞지 않는다 — 종류가 비었거나 시간 상한이 범위 밖이다. */
-        INVALID_SOLVE_REQUEST
+        INVALID_SOLVE_REQUEST,
+        /** 고르기 카드(Omni)에서 서버가 낸 보기가 아닌 것을 골랐다. */
+        INVALID_CHOICE
     }
 
     private final Reason reason;

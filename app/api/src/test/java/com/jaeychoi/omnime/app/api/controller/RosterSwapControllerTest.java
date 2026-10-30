@@ -218,7 +218,8 @@ class RosterSwapControllerTest {
             new DeleteRoster(rosters, gate, calendar, staleSwaps, clock),
             publish,
             new ViewPublishedRoster(gate, check, clock),
-            new ListRosterCards(rosters, teams, check, requests, new InMemoryRosterSolveRuns(), swaps, clock),
+            new ListRosterCards(
+                    rosters, teams, check, requests, new InMemoryRosterSolveRuns(), swaps, clock, viewSwaps),
             lookups,
             lenses,
             new UpdateRoster(rosters, gate, owner -> 500, requestEvents, clock),
@@ -853,6 +854,69 @@ class RosterSwapControllerTest {
 
     private static DayChange paint(UUID userId, LocalDate date, String shiftId) {
         return new DayChange(userId, date, List.of(new DayChange.ShiftChoice(shiftId, "barista", false)));
+    }
+
+    /** "나에게 온 근무 바꾸기"(Q3) — 답할 것·보낸 것이 요청 상세와 같은 본문이고, 근무표 카드의 swapsToAnswer가 그 수다. */
+    @Test
+    void mySwapsListWhatIMustAnswerAndWhatISentAndTheCardCountsThem() throws Exception {
+        String created = as(MINJI)
+                .perform(post("/v1/rosters/" + roster.id() + "/swaps")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"kind": "GIVE", "from": {"date": "2026-12-12", "shiftId": "open"},
+                                 "targetUserId": "%s"}
+                                """
+                                        .formatted(JUNHO)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String swapId = new ObjectMapper().readTree(created).get("id").asText();
+
+        as(JUNHO)
+                .perform(get("/v1/teams/" + TEAM + "/roster-swaps/mine"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.toAnswer.length()").value(1))
+                .andExpect(jsonPath("$.toAnswer[0].id").value(swapId))
+                .andExpect(jsonPath("$.toAnswer[0].kind").value("GIVE"))
+                .andExpect(jsonPath("$.toAnswer[0].requester.name").value("민지"))
+                .andExpect(jsonPath("$.toAnswer[0].cells[0].cell.shiftName").value("오픈"))
+                .andExpect(jsonPath("$.toAnswer[0].check.violations.length()").value(0))
+                .andExpect(jsonPath("$.sent.length()").value(0));
+        as(MINJI)
+                .perform(get("/v1/teams/" + TEAM + "/roster-swaps/mine"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.toAnswer.length()").value(0))
+                .andExpect(jsonPath("$.sent[0].id").value(swapId))
+                .andExpect(jsonPath("$.sent[0].status").value("PENDING_ACCEPT"));
+        as(JUNHO)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards[0].swapsToAnswer").value(1));
+        as(MINJI)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards[0].swapsToAnswer").value(0));
+        as(OWNER)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards[0].swapsToAnswer").doesNotExist());
+
+        as(JUNHO).perform(post("/v1/roster-swaps/" + swapId + "/decline")).andExpect(status().isOk());
+
+        as(JUNHO)
+                .perform(get("/v1/teams/" + TEAM + "/roster-swaps/mine"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.toAnswer.length()").value(0));
+        as(MINJI)
+                .perform(get("/v1/teams/" + TEAM + "/roster-swaps/mine"))
+                .andExpect(jsonPath("$.sent.length()").value(0));
+        as(HAEUN)
+                .perform(get("/v1/teams/" + TEAM + "/roster-swaps/mine"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.toAnswer.length()").value(0))
+                .andExpect(jsonPath("$.sent.length()").value(0));
     }
 
     private MockMvc as(UUID userId) {

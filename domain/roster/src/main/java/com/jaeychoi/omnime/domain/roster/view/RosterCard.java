@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.roster.solve.SolveOutcome;
  * @param solveOutcome 계산이 낸 결과(SHORTAGE·PROVEN_IMPOSSIBLE·TIMED_OUT). 모임장의 계산 실패 카드에만 — 계산이 터져 결과가 없으면 비어
  *     있다
  * @param pendingSwapApprovals 모임장의 승인을 기다리는 근무 바꾸기 수 — 모임장의 게시된 카드에만("승인할 근무 바꾸기 2")
+ * @param swapsToAnswer 내가 답할 근무 바꾸기 수 — 게시된 카드이고 내가 근무할 멤버일 때만("답할 근무 바꾸기 2", 기획 2026-10-30 Q3)
  */
 public record RosterCard(
         Roster roster,
@@ -36,7 +37,42 @@ public record RosterCard(
         Instant mySubmittedAt,
         Integer candidateCount,
         SolveOutcome solveOutcome,
-        Integer pendingSwapApprovals) {
+        Integer pendingSwapApprovals,
+        Integer swapsToAnswer) {
+
+    /** 답할 근무 바꾸기 칸 없이. */
+    public RosterCard(
+            Roster roster,
+            RosterCardState state,
+            Integer openWarnings,
+            Integer memberCount,
+            Instant requestDeadline,
+            TodayShifts today,
+            NextShift myNext,
+            Integer myWorkDays,
+            Integer myWeekendDays,
+            Integer submittedCount,
+            Instant mySubmittedAt,
+            Integer candidateCount,
+            SolveOutcome solveOutcome,
+            Integer pendingSwapApprovals) {
+        this(
+                roster,
+                state,
+                openWarnings,
+                memberCount,
+                requestDeadline,
+                today,
+                myNext,
+                myWorkDays,
+                myWeekendDays,
+                submittedCount,
+                mySubmittedAt,
+                candidateCount,
+                solveOutcome,
+                pendingSwapApprovals,
+                null);
+    }
 
     /** 근무 바꾸기 칸 없이. */
     public RosterCard(
