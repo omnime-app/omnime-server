@@ -38,7 +38,7 @@ public class QueueRosterSolve {
     private final AfterCommit afterCommit;
     private final RosterSolveSettings settings;
 
-    /** 신청 마감이 싣는 계산의 선택 — 직접 고친 칸 남기기, 부족한 칸을 비워 두지 않고, 기본 시간. */
+    /** 저절로 싣는 계산의 선택 — 직접 고친 칸 남기기, 부족한 칸을 비워 두지 않고, 기본 시간. */
     public SolveOptions defaults() {
         return new SolveOptions(true, false, null, 0, settings.defaultTimeLimitSeconds());
     }
@@ -68,18 +68,18 @@ public class QueueRosterSolve {
     }
 
     /**
-     * 신청을 닫았다(정기 작업이나 모임장의 "지금 근무표 만들기") — 신청 때문에 그날 칸을 채울 사람이 모자라면 계산하지 않고 부족을 적어 모임장에게
-     * 먼저 묻는다(화면 4-1 ②). 아니면 대안 다섯 계산을 저절로 싣는다(Q4).
+     * 대안 다섯을 저절로 다시 계산한다 — 신청을 닫았거나(정기 작업이나 모임장의 "지금 근무표 만들기", Q4) 대안 고르기에서 물어보기를 수락했다(화면
+     * 4-1 ② "응답이 오면 다시 계산"). 신청 때문에 그날 칸을 채울 사람이 모자라면 계산하지 않고 부족을 적어 모임장에게 먼저 묻는다(화면 4-1
+     * ②). 아니면 대안 다섯 계산을 싣는다 — 직접 고친 칸(수락한 칸)은 남긴다.
      */
-    public RosterSolveRun afterRequestsClosed(RosterSnapshot snapshot, UUID by, Instant now) {
+    public RosterSolveRun autoSolve(RosterSnapshot snapshot, RunTrigger trigger, UUID by, Instant now) {
         RosterSheet sheet = check.sheetOf(snapshot);
         List<SlotShortage> shortages = shortagesOf(sheet);
         if (shortages.isEmpty()) {
-            return queue(snapshot, SolveKind.FULL, defaults(), RunTrigger.REQUESTS_CLOSED, by, now);
+            return queue(snapshot, SolveKind.FULL, defaults(), trigger, by, now);
         }
         runs.cancelActive(snapshot.roster().id(), now);
-        RosterSolveRun run = RosterSolveRun.shortage(
-                snapshot.roster().id(), defaults(), RunTrigger.REQUESTS_CLOSED, by, shortages, now);
+        RosterSolveRun run = RosterSolveRun.shortage(snapshot.roster().id(), defaults(), trigger, by, shortages, now);
         runs.insert(run);
         events.finished(snapshot.roster(), run, 0);
         return run;

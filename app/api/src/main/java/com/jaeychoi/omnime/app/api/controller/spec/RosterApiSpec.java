@@ -101,39 +101,47 @@ public interface RosterApiSpec {
 
     @Operation(
             summary = "근무할 멤버 넣기·바꾸기",
-            description = "만드는 중·다듬기·게시 뒤 편집(PUBLISHED)에서. 없으면 넣고(다듬기에서 넣으면 joined ADDED_LATER), 있으면 포지션·한 주"
-                    + " 최대만 바꾼다. 모임을 떠나 left로 남은 줄이면 되살린다(다음 게시에 \"올라왔어요\"). 상한(20명·멤버 × 일수 1,240)은"
-                    + " 지금 근무하는 멤버로 근무표를 잠그고 센다." + OWNER_ERRORS)
+            description =
+                    "만드는 중·대안 고르기(CHOOSING — 신청 때문에 부족한 칸을 멤버를 더해 푼다)·다듬기·게시 뒤 편집(PUBLISHED)에서. 없으면 넣고(다듬기에서 넣으면 joined ADDED_LATER), 있으면 포지션·한 주"
+                            + " 최대만 바꾼다. 모임을 떠나 left로 남은 줄이면 되살린다(다음 게시에 \"올라왔어요\"). 상한(20명·멤버 × 일수 1,240)은"
+                            + " 지금 근무하는 멤버로 근무표를 잠그고 센다." + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "넣은 멤버")
     @ApiResponse(
             responseCode = "400",
             description =
                     "ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_INVALID_WEEKLY_MAX ·"
                             + " ROSTER_UNKNOWN_POSITION")
-    @ApiResponse(responseCode = "409", description = "만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
+    @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
     RosterMemberBody putRosterMember(Jwt accessToken, UUID rosterId, UUID userId, RosterMemberRequest request);
 
     @Operation(
             summary = "근무할 멤버 빼기",
-            description = "그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로). 게시된 근무표면 그 사람의 앞으로 근무를 바로 지우고 \"빠졌어요\"를"
-                    + " 알린다(열쇠 team:roster:{id}:rev:{n}:removed:{user} — 다시 넣어 같은 revision을 게시하면 \"올라왔어요\"가 간다)."
-                    + OWNER_ERRORS)
+            description =
+                    "만드는 중·대안 고르기·다듬기·게시 뒤 편집(PUBLISHED)에서. 그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로). 게시된 적이 있는 근무표면 지난날(근무표 시간대의 오늘보다 앞선 날)의"
+                            + " 칸은 남는다 — 줄은 left=true로 남고 오늘부터의 칸만 빈다(이미 빠진 줄이면 그대로). 그리고 그 사람의 앞으로 근무를 바로"
+                            + " 지우고 \"빠졌어요\"를 알린다(열쇠 team:roster:{id}:rev:{n}:removed:{user} — 다시 넣어 같은 revision을 게시하면"
+                            + " \"올라왔어요\"가 간다)."
+                            + OWNER_ERRORS)
     @ApiResponse(responseCode = "204", description = "뺐다")
     @ApiResponse(responseCode = "400", description = "근무할 멤버가 아님 (code ROSTER_NOT_ROSTER_MEMBER)")
-    @ApiResponse(responseCode = "409", description = "만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
+    @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
     ResponseEntity<Void> removeRosterMember(Jwt accessToken, UUID rosterId, UUID userId);
 
     @Operation(
             summary = "특정 날 인원 바꾸기",
-            description = "그날의 칸(shiftId × positionId, count 0~99)을 통째로 바꾼다. 비우면 그날은 근무 규칙 그대로다. 근무 규칙(틀)은"
-                    + " 바뀌지 않는다." + OWNER_ERRORS)
+            description = "만드는 중·대안 고르기(CHOOSING — 신청 때문에 부족한 날의 인원을 줄여 푼다)·다듬기·게시 뒤 편집(PUBLISHED)에서."
+                    + " 그날의 칸(shiftId × positionId, count 0~99)을 통째로 바꾼다. 비우면 그날은 근무 규칙 그대로다. 근무 규칙(틀)은"
+                    + " 바뀌지 않는다. 게시된 적이 있는 근무표의 지난날(근무표 시간대의 오늘보다 앞선 날)은 바꾸지 않는다(409"
+                    + " ROSTER_DAY_PASSED) — 오늘은 바꿀 수 있다." + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "그날의 특정 날 인원")
     @ApiResponse(
             responseCode = "400",
             description =
                     "ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL · ROSTER_UNKNOWN_SHIFT ·"
                             + " ROSTER_UNKNOWN_POSITION")
-    @ApiResponse(responseCode = "409", description = "만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE) · 지난날 (code ROSTER_DAY_PASSED)")
     List<DayDemandBody> replaceRosterDayDemand(
             Jwt accessToken,
             UUID rosterId,
@@ -151,6 +159,8 @@ public interface RosterApiSpec {
                     표시만 남기고 그 어김은 경고·게시 확인 수에 그대로 든다. 허용(waived)은 POST /assignments/waivers로만 정한다.
                     그 멤버가 그날 "안 돼요"를 냈으면 forced=true여도 넣지 않는다(400 ROSTER_MEMBER_UNAVAILABLE) — 그 칸은 물어보기
                     수락으로만 채운다. 휴무 희망·원해요는 막지 않는다(되도록 — 합계의 신청 반영으로 보인다).
+                    게시된 적이 있는 근무표에서 지난날(근무표 시간대의 오늘보다 앞선 날)이 하나라도 든 요청은 통째로 409 ROSTER_DAY_PASSED다
+                    — 오늘은 바꿀 수 있다. 이번만 허용(/assignments/waivers)은 지난날에도 된다.
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "칠한 뒤의 경고")
@@ -159,7 +169,9 @@ public interface RosterApiSpec {
             description = "ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL ·"
                     + " ROSTER_POSITION_NOT_ALLOWED · ROSTER_TOO_MANY_CHANGES · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION ·"
                     + " ROSTER_MEMBER_UNAVAILABLE")
-    @ApiResponse(responseCode = "409", description = "다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_EDITING)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_EDITING) · 지난날이 들었다 (code ROSTER_DAY_PASSED)")
     RosterCheckResponse assignRosterShifts(Jwt accessToken, UUID rosterId, AssignmentsRequest request);
 
     @Operation(
@@ -237,6 +249,8 @@ public interface RosterApiSpec {
                     한 번씩 알림이 간다 — 처음 든 멤버 "올라왔어요", 근무가 바뀐 멤버 "바뀌었어요", 빠진 멤버 "빠졌어요". 알림은 일의
                     알림이라 차단 관계를 보지 않는다. 근무 일정에는 근무표의 장소·메모·미리 알림이 실린다. 그대로인 칸도 이어진 근무 일정이
                     지워졌으면(빠졌다 다시 든 멤버) 새로 만든다. removedShifts는 이 게시가 지운 것만 센다.
+                    다시 게시할 때 지난날(근무표 시간대의 오늘보다 앞선 날)은 근무 일정을 만들지도 고치지도 지우지도 않고 "바뀌었어요"에도 들지
+                    않는다 — 오늘이던 날에 고친 칸이 게시 전에 지난날이 되면 그날은 게시된 칸으로 돌아간다(확인 수는 모임장이 본 다듬기로 센다).
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "게시 결과")
@@ -250,8 +264,8 @@ public interface RosterApiSpec {
     @Operation(
             summary = "게시된 근무표 전체",
             description = "게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404."
-                    + " 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버는 members[]에 left=true(이름·사진 없음 — \"탈퇴한 멤버\")로"
-                    + " 남고 떠나기 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs"
+                    + " 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버와 게시된 근무표에서 뺀 멤버는 members[]에 left=true(이름·사진"
+                    + " 없음 — \"탈퇴한 멤버\")로 남고 떠나기(빠지기) 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs"
                     + " 빈 목록)."
                     + " 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -285,7 +299,8 @@ public interface RosterApiSpec {
                     모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline
                     (requestDeadline과 같다),
                     게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다. 신청을 닫은 뒤에는 마지막 계산이
-                    state를 정한다 — 계산이 대기·실행 중이면 SOLVING("근무표를 만들고 있어요…", 다듬기 중의 다시 짜기·빈 칸만 채우기도),
+                    state를 정한다 — 대안 다섯(FULL) 계산이 대기·실행 중이면 SOLVING("근무표를 만들고 있어요…", 다듬기 중·게시 뒤의 다시 짜기도 —
+                    게시된 근무표면 today 등 게시된 칸은 그대로 싣는다; 빈 칸만 채우기·WHAT_IF는 카드를 바꾸지 않는다),
                     대안을 찾았으면 CHOOSING·candidateCount, 못 찾았으면 SOLVE_FAILED·outcome(SHORTAGE·PROVEN_IMPOSSIBLE·TIMED_OUT, 계산이
                     터졌으면 없음).
                     근무할 멤버(떠나지 않은): 줄이 있는 근무표만 — 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면
@@ -307,7 +322,9 @@ public interface RosterApiSpec {
                     알림과 같은 범위(분, 음수는 시작 뒤 — 하루까지). 이미 만든 근무 일정에는 다음 게시가 앞으로 근무에 옮긴다(이름·장소·메모는
                     늘, 미리 알림은 근무표의 미리 알림이 지난 게시와 달라졌을 때만 — 멤버가 자기 근무에서 바꾼 알림을 지킨다).
                     requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(마감 전)일 때만, 만들 때와 같은 검사(받는 중에도 지금보다
-                    뒤면 앞당기거나 늦출 수 있다).
+                    뒤면 앞당기거나 늦출 수 있다). 마감을 옮기면 "{모임} {근무표} 신청이 내일 마감돼요."는 새 마감 하루 전에 한 번 다시 간다
+                    (열쇠 team:roster:{id}:requests-due:{마감 UTC}:{user} — 같은 마감으로는 두 번 가지 않는다). 새 마감까지 하루가 안
+                    남았으면 보내지 않는다.
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "고친 근무표 전체")

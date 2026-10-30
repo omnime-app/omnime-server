@@ -230,6 +230,11 @@ class JdbcRosterRequestsTest {
             return true;
         });
         assertThat(rosters.find(roster.id()).orElseThrow().requestDeadline()).isEqualTo(DEADLINE.plusSeconds(3600));
+        assertThat(rosters.requestsDueBy(DEADLINE.plusSeconds(3600), null, 10))
+                .as("마감을 옮기면 하루 전 알림 표시가 비워진다")
+                .containsExactly(roster.id());
+        assertThat(rosters.lockedIfFree(roster.id(), locked -> locked.markRequestsDueNotified(NOW)))
+                .contains(true);
     }
 
     @Test

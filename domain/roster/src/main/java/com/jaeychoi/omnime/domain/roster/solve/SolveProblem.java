@@ -25,6 +25,8 @@ import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
  *
  * @param members 지금 근무할 멤버(떠나지 않은), 넣은 차례
  * @param demand 날·근무·포지션마다 채울 인원(0인 칸은 없다)
+ * @param start 푸는 첫날 — 게시된 근무표면 근무표 시간대의 오늘(그 앞의 지난날은 {@code neighbours}에 고정된 근무로 든다)
+ * @param neighbours 근무표 경계 — 게시된 다른 근무표의 근무와 이 근무표의 지난날 칸
  * @param fixed 바꾸지 않는 칸 — 빈 칸만 채우기의 정한 칸, 다시 짜기의 직접 고친 칸
  * @param openingShiftIds 오픈(가장 일찍 시작하는 야간 아닌 근무) — 마감 다음 날 오픈 금지가 본다. 의미가 없으면 비어 있다
  * @param closingShiftIds 마감(가장 늦게 끝나는 야간 아닌 근무)
@@ -80,7 +82,7 @@ public record SolveProblem(
                 .sorted(Comparator.comparing((PublishedNeighbours.Shift shift) -> shift.date())
                         .thenComparing(shift -> shift.userId())
                         .thenComparing(shift -> shift.shift().id())
-                        .thenComparing(shift -> shift.rosterId()))
+                        .thenComparing(shift -> String.valueOf(shift.rosterId())))
                 .forEach(shift -> text.append(shift.userId())
                         .append(shift.date())
                         .append(shift.shift())

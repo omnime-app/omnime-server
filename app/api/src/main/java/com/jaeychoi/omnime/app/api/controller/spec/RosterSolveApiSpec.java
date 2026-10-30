@@ -41,7 +41,9 @@ public interface RosterSolveApiSpec {
                     보낸다 — 그 계산에만 쓰고 근무표 규칙은 바꾸지 않는다(대안에 relaxed로 보인다). FILL은 relax를 받지 않는다.
                     서버가 다시 본다: 모임장 · 상태(만드는 중·신청 받는 중 → 409 ROSTER_NOT_SOLVABLE, CHOOSING의 FILL → ROSTER_NOT_SOLVABLE) ·
                     사전 점검(409 ROSTER_PRECHECK_FAILED + details, relax가 있으면 푼 규칙으로) · 계산 하나만 — FULL·FILL은 대기·실행 중인 계산을 CANCELLED로 덮는다. 같은 입력·같은 seed로 끝난 계산이 있으면
-                    다시 풀지 않고 결과를 옮긴다.
+                    다시 풀지 않고 결과를 옮긴다. 게시된 적이 있는 근무표는 지난날(근무표 시간대의 오늘보다 앞선 날)을 풀지 않는다 — 다듬기의
+                    그날 칸을 고정된 과거로 두고(연속·휴식·한 주 조건만 이어 센다, 그날의 부족·어김은 고치려 들지 않는다) 대안에 그대로
+                    싣는다. 기간이 다 지난 게시된 근무표는 409 ROSTER_DAY_PASSED.
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "202", description = "실렸다 — {runId, status: QUEUED}")
@@ -51,7 +53,8 @@ public interface RosterSolveApiSpec {
                     + " ROSTER_INVALID_RELAX(반드시 지킬 조건으로 켜져 있지 않다) · ROSTER_RULES_CONDITION_VALUE_OUT_OF_RANGE")
     @ApiResponse(
             responseCode = "409",
-            description = "ROSTER_NOT_SOLVABLE · ROSTER_PRECHECK_FAILED · ROSTER_TOO_MANY_RUNS(WHAT_IF 5개가 이미 돈다)")
+            description = "ROSTER_NOT_SOLVABLE · ROSTER_PRECHECK_FAILED · ROSTER_TOO_MANY_RUNS(WHAT_IF 5개가 이미 돈다) ·"
+                    + " ROSTER_DAY_PASSED(게시된 근무표의 기간이 다 지났다)")
     ResponseEntity<SolveRunCreated> startSolveRun(Jwt accessToken, UUID rosterId, SolveRunRequest request);
 
     @Operation(
@@ -68,8 +71,9 @@ public interface RosterSolveApiSpec {
                     """
                     status QUEUED·RUNNING이면 "근무표를 만들고 있어요…". DONE이면 outcome — FOUND(candidates), PROVEN_IMPOSSIBLE(conflict
                     {conditions [{type, value, label, relaxable, suggestedValue}], summary}; relaxable이면 relax {conditionType: type,
-                    value: suggestedValue}로 WHAT_IF를 보낸다 — 풀어 볼 값은 서버가 고른다), TIMED_OUT(조건에
-                    가장 부합한 근무표 하나, violations > 0 — 고르면 어긴 칸이 다듬기 경고로 남는다), SHORTAGE(shortages, 풀이기를 돌리지
+                    value: suggestedValue}로 WHAT_IF를 보낸다 — 풀어 볼 값은 서버가 고른다; 부딪힌 조건을 증명했을 때만이라 conditions는 비지
+                    않는다), TIMED_OUT(시간 안에 못 찾았거나 답 없음을 시간 안에 설명하지 못했다 — 조건에 가장 부합한 근무표 하나,
+                    violations > 0 — 고르면 어긴 칸이 다듬기 경고로 남는다), SHORTAGE(shortages, 풀이기를 돌리지
                     않았다). WHAT_IF는 feasible만. FAILED면 failure("지금은 근무표를 만들지 못했어요. 잠시 후 다시 계산해 주세요.").
                     CANCELLED는 새 계산이 덮었다. seedOffset·timeLimitSeconds·relaxed는 요청한 값이다.
                     """
@@ -96,6 +100,7 @@ public interface RosterSolveApiSpec {
                     CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이 사라지게 되면 discardEdits: true가
                     있어야 한다(409 ROSTER_DRAFT_HAS_EDITS, details [{manualCells}]) — 대안이 그 칸을 그대로 담고 있으면(직접 고친 칸 남기기)
                     묻지 않고 그 칸은 MANUAL로 남는다. 그사이 빠진 멤버·할 수 없게 된 포지션·"안 돼요"가 된 날의 칸은 넣지 않는다.
+                    게시된 적이 있는 근무표는 오늘(근무표 시간대)부터만 바꾼다 — 지난날의 칸은 다듬기 그대로다(빈 칸만 채우기 적용·되돌리기도).
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "근무표 전체")

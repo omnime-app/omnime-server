@@ -318,6 +318,48 @@ public class InMemoryRosterSolveRuns implements RosterSolveRuns {
         return true;
     }
 
+    /**
+     * 게시가 하는 정리 — 고르지 않은 대안을 지우고, 대안을 잃은 계산의 지문을 비운다(JDBC 어댑터의 {@code LockedRoster#publish}와 같다).
+     * {@code InMemoryRosters#onPublish}에 걸어 쓴다.
+     */
+    public synchronized void pruneUnchosen(UUID rosterId) {
+        java.util.Set<UUID> pruned = new java.util.HashSet<>();
+        candidates.values().removeIf(candidate -> {
+            boolean drop = candidate.rosterId().equals(rosterId) && candidate.chosenAt() == null;
+            if (drop) {
+                pruned.add(candidate.runId());
+            }
+            return drop;
+        });
+        for (UUID runId : pruned) {
+            RosterSolveRun run = runs.get(runId);
+            runs.put(
+                    runId,
+                    new RosterSolveRun(
+                            run.id(),
+                            run.rosterId(),
+                            run.kind(),
+                            run.status(),
+                            run.outcome(),
+                            run.options(),
+                            run.trigger(),
+                            run.requestedBy(),
+                            null,
+                            run.draftHash(),
+                            run.conflict(),
+                            run.shortages(),
+                            run.feasible(),
+                            run.elapsedMs(),
+                            run.failure(),
+                            run.attempts(),
+                            run.leaseUntil(),
+                            run.createdAt(),
+                            run.queuedAt(),
+                            run.startedAt(),
+                            run.finishedAt()));
+        }
+    }
+
     /** 시험이 상태를 바로 본다. */
     public synchronized List<RosterSolveRun> all() {
         return new ArrayList<>(runs.values());

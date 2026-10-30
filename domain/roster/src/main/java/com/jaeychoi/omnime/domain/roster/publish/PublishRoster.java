@@ -3,11 +3,14 @@ package com.jaeychoi.omnime.domain.roster.publish;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -18,6 +21,7 @@ import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
 import com.jaeychoi.omnime.domain.roster.LinkedCell;
 import com.jaeychoi.omnime.domain.roster.LockedRoster;
+import com.jaeychoi.omnime.domain.roster.MemberDay;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
@@ -44,6 +48,10 @@ import lombok.RequiredArgsConstructor;
  * 근무만 지운다. 모임을 떠난 멤버의 칸은 일정을 만들지 않는다. 그대로인 칸도 이어진 일정이 살아 있는지 보고 없으면 다시 만든다(빠졌다 다시
  * 들어온 멤버). 앞으로 근무에는 근무표의 이름·장소·메모를 다시 싣고, 근무표의 미리 알림이 지난 게시와 달라졌을 때만 미리 알림도 덮는다(멤버가
  * 자기 근무에서 바꾼 알림을 지킨다).
+ *
+ * <p><b>지난날은 다시 게시하지 않는다</b>(사용자 10-30 "지난날은 수정되면 안 된다") — 게시된 적이 있는 근무표에서 근무표 시간대의 오늘보다
+ * 앞선 날은 근무 일정을 만들지도 고치지도 지우지도 않고, "바뀌었어요"에도 들지 않는다. 오늘이던 날에 고친 칸이 게시 전에 지난날이 되면 다듬기의
+ * 그날을 게시된 칸으로 되돌린 뒤 게시한다. 오늘은 바꿀 수 있다.
  *
  * <p><b>알림은 한 사람에게 게시 한 번에 한 통</b>(6절). 처음 든 멤버는 "올라왔어요", 근무가 바뀐 멤버는 "바뀌었어요", 빠진 멤버는 "빠졌어요".
  * 모임장(게시한 사람)과 이제 모임 멤버가 아닌 사람에게는 보내지 않는다. 커밋 뒤에 보내는 것은 {@link RosterEvents} 구현의 몫이다.
@@ -78,12 +86,18 @@ public class PublishRoster {
         if (roster.status() != RosterStatus.EDITING && roster.status() != RosterStatus.PUBLISHED) {
             throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_PUBLISHABLE);
         }
+        // 확인은 모임장이 본 다듬기 그대로 센다 — 지난날을 게시된 칸으로 되돌리는 것은 그 뒤다(그날은 이미 게시된 대로라 새로 확인할 것이 없다).
         int openWarnings = check.warningsOf(snapshot).openWarnings();
         if (openWarnings > 0 && (confirmedOpenWarnings == null || confirmedOpenWarnings != openWarnings)) {
             throw new RosterWarningsUnconfirmedException(roster.id(), openWarnings);
         }
-        ZoneId zone = roster.timezone() != null ? roster.timezone() : zoneOf(timezone);
         Instant now = clock.instant();
+        LocalDate from = roster.firstChangeableDay(now);
+        List<LinkedCell> previous = roster.isPublished() ? locked.linkedCells(roster.publishedRevision()) : List.of();
+        if (keepPastAsPublished(locked, snapshot, previous, from, now)) {
+            snapshot = locked.snapshot();
+        }
+        ZoneId zone = roster.timezone() != null ? roster.timezone() : zoneOf(timezone);
         int revision = roster.draftRevision();
         Set<UUID> rows = snapshot.members().stream().map(RosterMember::userId).collect(Collectors.toSet());
         List<UUID> memberOrder = snapshot.members().stream()
@@ -94,7 +108,6 @@ public class PublishRoster {
         List<RosterAssignment> next = snapshot.assignments().stream()
                 .filter(cell -> rows.contains(cell.userId()))
                 .toList();
-        List<LinkedCell> previous = roster.isPublished() ? locked.linkedCells(roster.publishedRevision()) : List.of();
         RosterDiff diff = RosterDiff.between(previous, next);
         boolean reminders = roster.remindersChangedSincePublish();
 
@@ -103,6 +116,13 @@ public class PublishRoster {
         int updated = 0;
         int removed = 0;
         for (LinkedCell kept : diff.unchanged()) {
+            if (kept.cell().date().isBefore(from)) {
+                // 지난날은 캘린더를 건드리지 않는다 — 이어진 일정을 그대로 잇는다.
+                if (kept.scheduleId() != null) {
+                    links.put(kept.cell().key(), kept.scheduleId());
+                }
+                continue;
+            }
             // 이어진 일정이 살아 있어야 그대로 둔다 — 빠졌다 다시 들어온 멤버의 칸은 일정이 지워진 채 같은 id를 들고 있다. 앞으로 근무는
             // 근무표의 이름·장소·메모(미리 알림은 바뀌었을 때만)를 다시 싣는다.
             ShiftEntry entry = ShiftEntry.of(roster, kept.cell(), zone);
@@ -117,6 +137,9 @@ public class PublishRoster {
             }
         }
         for (RosterDiff.Changed change : diff.changed()) {
+            if (change.after().date().isBefore(from)) {
+                continue;
+            }
             UUID scheduleId = change.before().scheduleId();
             ShiftEntry entry = ShiftEntry.of(roster, change.after(), zone);
             if (scheduleId != null && calendar.update(scheduleId, entry, reminders)) {
@@ -127,12 +150,15 @@ public class PublishRoster {
             }
         }
         for (RosterAssignment cell : diff.added()) {
+            if (cell.date().isBefore(from)) {
+                continue;
+            }
             if (create(roster, cell, zone, links)) {
                 created++;
             }
         }
         for (LinkedCell gone : diff.removed()) {
-            if (gone.scheduleId() == null) {
+            if (gone.scheduleId() == null || gone.cell().date().isBefore(from)) {
                 continue;
             }
             boolean leftRoster = !members.contains(gone.cell().userId());
@@ -157,6 +183,54 @@ public class PublishRoster {
         }
         Roster published = locked.snapshot().roster();
         return new PublishedRoster(published, openWarnings, created, updated, removed, notices.size());
+    }
+
+    /**
+     * 다듬기의 지난날을 게시된 칸으로 되돌린다 — 오늘이던 날에 고친 칸이 게시 전에 지난날이 되면, 그 고침은 캘린더에도 알림에도 가지 않는다.
+     * 칸(근무·포지션)이 다른 날만 바꾼다. 지금 근무할 멤버만 본다 — 빠진 줄은 빠진 날부터 칸이 비워진 것이 맞고(그 앞의 칸은 바꿀 길이 없다),
+     * 게시된 표에 남은 그 뒤 칸은 이번 게시에서 빠진다.
+     *
+     * @return 바꿨으면 참 — 다듬기를 다시 읽는다
+     */
+    private static boolean keepPastAsPublished(
+            LockedRoster locked, RosterSnapshot snapshot, List<LinkedCell> previous, LocalDate from, Instant now) {
+        Set<UUID> rows = snapshot.members().stream()
+                .filter(member -> !member.left())
+                .map(RosterMember::userId)
+                .collect(Collectors.toSet());
+        Map<MemberDay, Set<String>> draft = new HashMap<>();
+        snapshot.assignments().stream()
+                .filter(cell -> cell.date().isBefore(from) && rows.contains(cell.userId()))
+                .forEach(
+                        cell -> draft.computeIfAbsent(new MemberDay(cell.userId(), cell.date()), any -> new HashSet<>())
+                                .add(slotOf(cell)));
+        Map<MemberDay, List<RosterAssignment>> published = new HashMap<>();
+        previous.stream()
+                .map(LinkedCell::cell)
+                .filter(cell -> cell.date().isBefore(from) && rows.contains(cell.userId()))
+                .forEach(cell -> published
+                        .computeIfAbsent(new MemberDay(cell.userId(), cell.date()), any -> new ArrayList<>())
+                        .add(cell));
+        Set<MemberDay> days = new HashSet<>(draft.keySet());
+        days.addAll(published.keySet());
+        List<MemberDay> differing = days.stream()
+                .filter(day -> !draft.getOrDefault(day, Set.of())
+                        .equals(published.getOrDefault(day, List.of()).stream()
+                                .map(PublishRoster::slotOf)
+                                .collect(Collectors.toSet())))
+                .toList();
+        if (differing.isEmpty()) {
+            return false;
+        }
+        List<RosterAssignment> cells = differing.stream()
+                .flatMap(day -> published.getOrDefault(day, List.of()).stream())
+                .toList();
+        locked.replaceDays(snapshot.roster().draftRevision(), differing, cells, now);
+        return true;
+    }
+
+    private static String slotOf(RosterAssignment cell) {
+        return cell.shiftId() + "/" + Objects.toString(cell.positionId(), "");
     }
 
     private boolean create(Roster roster, RosterAssignment cell, ZoneId zone, Map<CellKey, UUID> links) {

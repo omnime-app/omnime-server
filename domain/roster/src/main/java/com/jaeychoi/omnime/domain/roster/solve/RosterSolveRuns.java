@@ -49,7 +49,10 @@ public interface RosterSolveRuns {
     /** RUNNING일 때만 CANCELLED로 — 늦게 끝난 옛 계산. */
     boolean cancel(UUID runId, Instant now);
 
-    /** 같은 근무표·종류·지문·seed로 끝난 계산 — 다시 풀지 않고 결과를 옮긴다(설계 5절). */
+    /**
+     * 같은 근무표·종류·지문·seed로 끝난 계산 — 다시 풀지 않고 결과를 옮긴다(설계 5절). 게시가 고르지 않은 대안을 지운 계산은 나오지 않는다 —
+     * 옮기면 대안이 모자란다.
+     */
     Optional<RosterSolveRun> reusable(UUID rosterId, SolveKind kind, String inputHash, int seedOffset, UUID except);
 
     void insertCandidates(List<RosterCandidate> candidates);

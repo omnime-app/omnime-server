@@ -10,7 +10,7 @@ public class RosterStateException extends DomainException {
     public enum Reason {
         /** 다듬기(EDITING)에서만 칸을 바꾼다. */
         NOT_EDITING,
-        /** 만드는 중·다듬기에서만 멤버·특정 날 인원을 바꾼다. */
+        /** 만드는 중·대안 고르기·다듬기·게시 뒤 편집에서만 멤버·특정 날 인원을 바꾼다(신청 받는 중에는 바꾸지 않는다). */
         NOT_CHANGEABLE,
         /** 신청 받기 근무표는 다듬기를 바로 시작하지 않는다 — 신청 받기 시작(open-requests)과 닫기를 지난다. */
         REQUESTS_NOT_AVAILABLE,
@@ -37,7 +37,12 @@ public class RosterStateException extends DomainException {
         /** 빈 칸만 채우기를 계산한 뒤 다듬기가 바뀌었다 — 다시 계산한다. */
         DRAFT_CHANGED,
         /** 되돌릴 수 없다 — 적용하지 않았거나 이미 되돌렸거나 그 뒤 다듬기가 바뀌었다. */
-        FILL_NOT_UNDOABLE
+        FILL_NOT_UNDOABLE,
+        /**
+         * 지난날이다 — 게시된 적이 있는 근무표는 근무표 시간대의 오늘보다 앞선 날을 바꾸지 않는다(칠하기·바꾸기·특정 날 인원·물어보기). 오늘은 바꿀
+         * 수 있다. 기간이 다 지난 근무표는 계산도 하지 않는다.
+         */
+        DAY_PASSED
     }
 
     private final Reason reason;

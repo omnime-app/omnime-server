@@ -24,7 +24,10 @@ public record PublishedNeighbours(List<Shift> shifts, Map<UUID, Set<LocalDate>> 
         covered = Map.copyOf(covered);
     }
 
-    /** 다른 근무표의 근무 하나 — 그 근무표의 근무 시간대로 언제 시작해 끝나는지 안다. */
+    /**
+     * 다른 근무표의 근무 하나 — 그 근무표의 근무 시간대로 언제 시작해 끝나는지 안다. 계산이 이 근무표의 지난날 칸을 고정된 근무로 더할 때는
+     * {@code rosterId}가 비어 있다.
+     */
     public record Shift(UUID rosterId, UUID userId, LocalDate date, ShiftType shift) {}
 
     public List<Shift> of(UUID userId) {

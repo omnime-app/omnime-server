@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>계산할 수 있는 상태: 대안 고르기(신청을 닫은 뒤), 다듬기, 게시 뒤 편집. 빈 칸만 채우기는 다듬을 표가 있어야 한다(다듬기·게시 뒤
  * 편집). 조건 하나를 푼 계산(relax)은 WHAT_IF와 대안 다섯에서 받는다 — 그 계산에만 쓰고 근무표의 규칙은 바꾸지 않는다(화면 4-1 ③에서 "만들 수
- * 있어요"를 본 뒤 그 조건으로 대안 다섯을 만든다).
+ * 있어요"를 본 뒤 그 조건으로 대안 다섯을 만든다). 게시된 근무표는 근무표 시간대의 오늘부터만 푼다 — 지난날은 다듬기 그대로 고정된다.
  */
 @RequiredArgsConstructor
 public class StartRosterSolve {
@@ -51,7 +51,8 @@ public class StartRosterSolve {
             Integer timeLimitSeconds) {}
 
     /**
-     * @throws RosterStateException 계산할 수 없는 상태({@code NOT_SOLVABLE}), WHAT_IF가 너무 많다({@code TOO_MANY_RUNS})
+     * @throws RosterStateException 계산할 수 없는 상태({@code NOT_SOLVABLE}), 게시된 근무표의 기간이 다 지났다({@code DAY_PASSED}),
+     *     WHAT_IF가 너무 많다({@code TOO_MANY_RUNS})
      * @throws com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException 사전 점검에서 모자람이 나왔다
      * @throws InvalidRosterException 요청이 맞지 않다({@code INVALID_SOLVE_REQUEST}, {@code INVALID_RELAX})
      */
@@ -132,6 +133,10 @@ public class StartRosterSolve {
                 };
         if (!ok) {
             throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_SOLVABLE);
+        }
+        if (roster.firstChangeableDay(now).isAfter(roster.endDate())) {
+            // 게시된 근무표의 기간이 다 지났다 — 바꿀 수 있는 날이 없다.
+            throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.DAY_PASSED);
         }
     }
 

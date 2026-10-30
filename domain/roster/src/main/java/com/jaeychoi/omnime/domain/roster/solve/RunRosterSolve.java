@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.roster.solve;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -34,7 +35,8 @@ import lombok.extern.slf4j.Slf4j;
  *   <li><b>집기</b> — QUEUED일 때만 RUNNING으로 바꾸고 임차를 적는다. 같은 id가 두 번 실려도 하나만 이긴다.
  *   <li><b>풀기</b> — 대안 다섯은 성격마다 차례로(스레드 하나), 두 성격이 같은 답이면 다음 seed와 "앞 답과 달라야 한다"로 다시. 첫 성격이
  *       답 없음을 증명하면 부딪힌 조건을 줄여 내고, 시간 안에 못 찾으면 어김을 가장 적게 한 근무표 하나를 낸다. 같은 지문·seed의 끝난
- *       계산이 있으면 풀지 않고 옮긴다.
+ *       계산이 있으면 풀지 않고 옮긴다. 게시된 근무표의 지난날(근무표 시간대의 오늘보다 앞선 날)은 풀지 않는다 — 다듬기의 그날 칸을 고정된
+ *       과거로 넘겨 경계 조건만 이어 세고, 대안에는 그 칸을 그대로 붙인다.
  *   <li><b>도는 동안</b> — 풀이기가 짧은 간격으로 묻는다: 임차를 늘리고, 그사이 취소·덮어쓰기됐으면 멈춘다.
  *   <li><b>적기</b> — 근무표를 잠그고 "아직 RUNNING이고 이 근무표의 마지막 계산인가"를 본 뒤에만 대안과 결과를 쓴다(늦게 끝난 옛 계산이 새
  *       결과를 덮지 않게). 대안 다섯을 찾으면 근무표는 대안 고르기(CHOOSING)로 간다. 모임장에게 알린다(커밋 뒤).
@@ -113,8 +115,11 @@ public class RunRosterSolve {
         RosterSheet sheet = check.sheetOf(source);
         // 대안의 숫자(어긴 칸)는 근무표의 규칙 그대로 센다 — 푼 조건(relax)으로 만든 대안을 고르면 다듬기에서 그 어김이 경고로 보인다.
         RosterSheet scoring = source == snapshot ? sheet : check.sheetOf(snapshot);
+        // 게시된 근무표의 지난날은 다듬기 그대로 고정한다 — 풀지 않고, 대안에 그대로 붙는다(사용자 10-30 "지난날은 수정되면 안 된다").
+        LocalDate from = snapshot.roster().firstChangeableDay(clock.instant());
+        Past past = new Past(SolveProblems.pastCells(sheet, from));
         List<CandidateCell> fixed = fixedCells(run, sheet);
-        SolveProblem problem = SolveProblems.of(sheet, fixed, run.options().allowShortCells());
+        SolveProblem problem = SolveProblems.of(sheet, fixed, run.options().allowShortCells(), from);
         String hash = SolveProblem.sha256(problem.fingerprint() + "|" + run.kind() + "|" + run.options());
         Optional<RosterSolveRun> previous =
                 runs.reusable(run.rosterId(), run.kind(), hash, run.options().seedOffset(), run.id());
@@ -123,8 +128,8 @@ public class RunRosterSolve {
         }
         Duration limit = Duration.ofSeconds(run.options().timeLimitSeconds());
         return switch (run.kind()) {
-            case FULL -> full(run, sheet, scoring, problem, hash, limit, control, started);
-            case FILL -> fill(run, sheet, problem, hash, limit, control, started);
+            case FULL -> full(run, sheet, scoring, problem, past, hash, limit, control, started);
+            case FILL -> fill(run, sheet, problem, past, hash, limit, control, started);
             case WHAT_IF -> whatIf(problem, hash, control, started);
         };
     }
@@ -159,6 +164,7 @@ public class RunRosterSolve {
             RosterSheet sheet,
             RosterSheet scoring,
             SolveProblem problem,
+            Past past,
             String hash,
             Duration limit,
             LeaseControl control,
@@ -180,10 +186,10 @@ public class RunRosterSolve {
             }
             if (found.isEmpty()) {
                 if (answer.status() == SolverStatus.INFEASIBLE) {
-                    return impossible(sheet, problem, hash, control, started);
+                    return impossible(sheet, scoring, problem, past, hash, limit, run, control, started);
                 }
                 if (!answer.status().found()) {
-                    return timedOut(scoring, problem, hash, rules, limit, run, control, started);
+                    return timedOut(scoring, problem, past, hash, rules, limit, run, control, started);
                 }
             }
             if (!answer.status().found()) {
@@ -209,7 +215,8 @@ public class RunRosterSolve {
         }
         List<Produced> produced = new ArrayList<>();
         for (int i = 0; i < found.size(); i++) {
-            produced.add(new Produced(characters.get(i), found.get(i), CandidateScoring.scores(scoring, found.get(i))));
+            List<CandidateCell> cells = past.with(found.get(i));
+            produced.add(new Produced(characters.get(i), cells, CandidateScoring.scores(scoring, cells)));
         }
         return new Result(SolveOutcome.FOUND, hash, null, null, produced, elapsed(started));
     }
@@ -218,6 +225,7 @@ public class RunRosterSolve {
             RosterSolveRun run,
             RosterSheet sheet,
             SolveProblem problem,
+            Past past,
             String hash,
             Duration limit,
             LeaseControl control,
@@ -237,17 +245,18 @@ public class RunRosterSolve {
             return null;
         }
         if (answer.status() == SolverStatus.INFEASIBLE) {
-            return impossible(sheet, problem, hash, control, started);
+            return impossible(sheet, sheet, problem, past, hash, limit, run, control, started);
         }
         if (!answer.status().found()) {
-            return timedOut(sheet, problem, hash, sheet.rules(), limit, run, control, started);
+            return timedOut(sheet, problem, past, hash, sheet.rules(), limit, run, control, started);
         }
+        List<CandidateCell> cells = past.with(answer.cells());
         return new Result(
                 SolveOutcome.FOUND,
                 hash,
                 null,
                 null,
-                List.of(new Produced(null, answer.cells(), CandidateScoring.scores(sheet, answer.cells()))),
+                List.of(new Produced(null, cells, CandidateScoring.scores(sheet, cells))),
                 elapsed(started));
     }
 
@@ -266,13 +275,28 @@ public class RunRosterSolve {
         return new Result(SolveOutcome.TIMED_OUT, hash, null, null, List.of(), elapsed(started));
     }
 
-    /** 답이 없음이 증명됐다 — 부딪힌 조건을 줄여 화면 말로(화면 4-1 ③). */
+    /**
+     * 답이 없다 — 부딪힌 조건을 줄여 화면 말로(화면 4-1 ③). 설명이 시간 안에 답 없음을 증명하지 못하면(부딪힌 조건을 하나도 내지 못한다)
+     * "만들 수 없어요"(PROVEN_IMPOSSIBLE)라 하지 않고 시간 안에 못 찾은 것(TIMED_OUT, "찾지 못했어요")으로 적는다 — 어김을 가장 적게 한
+     * 근무표를 함께 낸다(화면 4-1 ④).
+     */
     private Result impossible(
-            RosterSheet sheet, SolveProblem problem, String hash, LeaseControl control, long started) {
+            RosterSheet sheet,
+            RosterSheet scoring,
+            SolveProblem problem,
+            Past past,
+            String hash,
+            Duration limit,
+            RosterSolveRun run,
+            LeaseControl control,
+            long started) {
         SolverAnswer explained = solver.solve(new SolverCall(
                 problem, SolverMode.EXPLAIN, null, 1, settings.explainTimeLimit(), List.of(), List.of(), control));
         if (explained.status() == SolverStatus.STOPPED) {
             return null;
+        }
+        if (explained.status() != SolverStatus.INFEASIBLE) {
+            return timedOut(scoring, problem, past, hash, sheet.rules(), limit, run, control, started);
         }
         return new Result(
                 SolveOutcome.PROVEN_IMPOSSIBLE,
@@ -287,6 +311,7 @@ public class RunRosterSolve {
     private Result timedOut(
             RosterSheet sheet,
             SolveProblem problem,
+            Past past,
             String hash,
             RuleBook rules,
             Duration limit,
@@ -305,8 +330,9 @@ public class RunRosterSolve {
         if (relaxed.status() == SolverStatus.STOPPED) {
             return null;
         }
+        List<CandidateCell> cells = past.with(relaxed.cells());
         List<Produced> produced = relaxed.status().found()
-                ? List.of(new Produced(null, relaxed.cells(), CandidateScoring.scores(sheet, relaxed.cells())))
+                ? List.of(new Produced(null, cells, CandidateScoring.scores(sheet, cells)))
                 : List.of();
         return new Result(SolveOutcome.TIMED_OUT, hash, null, null, produced, elapsed(started));
     }
@@ -428,6 +454,20 @@ public class RunRosterSolve {
     }
 
     private record Produced(CandidateCharacter character, List<CandidateCell> cells, CandidateScores scores) {}
+
+    /** 다듬기의 지난날 칸 — 풀이기의 답(바꿀 수 있는 날만)에 붙여 근무표 전체의 대안으로 만든다. */
+    private record Past(List<CandidateCell> cells) {
+
+        List<CandidateCell> with(List<CandidateCell> solved) {
+            if (cells.isEmpty()) {
+                return solved;
+            }
+            List<CandidateCell> all = new ArrayList<>(cells);
+            all.addAll(solved);
+            all.sort(CandidateCell.ORDER);
+            return all;
+        }
+    }
 
     private record Result(
             SolveOutcome outcome,

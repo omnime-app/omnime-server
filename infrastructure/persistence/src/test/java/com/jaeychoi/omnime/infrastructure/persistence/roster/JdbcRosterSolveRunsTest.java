@@ -58,7 +58,7 @@ import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
  * 계산·대안을 실제 Postgres에 건다 — 왕복(jsonb 덩어리까지), 집기는 한 번, 취소된 계산은 끝을 적지 못함, 같은 지문의 재사용, 스윕의 고르기,
- * 게시하면 고르지 않은 대안이 지워짐, 계산이 있는 근무표는 마감 정기 작업이 다시 고르지 않음.
+ * 게시하면 고르지 않은 대안이 지워지고 그 계산은 다시 쓰지 않음.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -142,9 +142,6 @@ class JdbcRosterSolveRunsTest {
         assertThat(runs.find(queued.id())).contains(queued);
         assertThat(runs.latest(roster.id(), java.util.Set.of(SolveKind.FULL))).contains(queued);
         assertThat(runs.any(roster.id())).isTrue();
-        assertThat(rosters.requestsClosingBy(NOW, null, 10))
-                .as("계산이 있는 근무표는 다시 닫지 않는다")
-                .isEmpty();
 
         RosterSolveRun claimed =
                 runs.claim(queued.id(), NOW.plusSeconds(30), NOW).orElseThrow();
@@ -227,6 +224,11 @@ class JdbcRosterSolveRunsTest {
                 NOW.plusSeconds(1));
         runs.insert(shortage);
         assertThat(runs.find(shortage.id())).contains(shortage);
+
+        RosterSolveRun afterAsk = RosterSolveRun.queued(
+                roster.id(), SolveKind.FULL, options(null), RunTrigger.ASK_ACCEPTED, null, null, NOW);
+        runs.insert(afterAsk);
+        assertThat(runs.find(afterAsk.id()).orElseThrow().trigger()).isEqualTo(RunTrigger.ASK_ACCEPTED);
     }
 
     @Test
@@ -253,10 +255,19 @@ class JdbcRosterSolveRunsTest {
     }
 
     @Test
-    void publishingDeletesTheCandidatesThatWereNotChosen() {
+    void publishingDeletesTheCandidatesThatWereNotChosenAndStopsReusingTheirRun() {
         RosterSolveRun run =
                 RosterSolveRun.queued(roster.id(), SolveKind.FULL, options(null), RunTrigger.OWNER, minji, null, NOW);
         runs.insert(run);
+        RosterSolveRun claimed = runs.claim(run.id(), NOW.plusSeconds(30), NOW).orElseThrow();
+        assertThat(runs.finish(claimed.done(SolveOutcome.FOUND, "pruned", null, List.of(), null, 1, NOW)))
+                .isTrue();
+        RosterSolveRun intact =
+                RosterSolveRun.queued(roster.id(), SolveKind.FULL, options(null), RunTrigger.OWNER, minji, null, NOW);
+        runs.insert(intact);
+        RosterSolveRun intactClaimed =
+                runs.claim(intact.id(), NOW.plusSeconds(30), NOW).orElseThrow();
+        runs.finish(intactClaimed.done(SolveOutcome.FOUND, "intact", null, List.of(), null, 1, NOW));
         CandidateCell cell = new CandidateCell(minji, DEC_1, RosterFixtures.OPEN, RosterFixtures.BARISTA);
         RosterCandidate chosen = RosterCandidate.of(
                 UuidV7.generate(),
@@ -286,6 +297,13 @@ class JdbcRosterSolveRunsTest {
 
         assertThat(runs.candidate(chosen.id())).isPresent();
         assertThat(runs.candidate(other.id())).isEmpty();
+        assertThat(runs.reusable(roster.id(), SolveKind.FULL, "pruned", 0, UUID.randomUUID()))
+                .as("대안을 잃은 계산은 옮기면 대안이 모자란다")
+                .isEmpty();
+        assertThat(runs.reusable(roster.id(), SolveKind.FULL, "intact", 0, UUID.randomUUID()))
+                .as("대안을 잃지 않은 계산은 그대로 다시 쓴다")
+                .map(RosterSolveRun::id)
+                .contains(intact.id());
     }
 
     private static SolveOptions options(SolveRelax relax) {

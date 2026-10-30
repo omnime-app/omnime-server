@@ -156,7 +156,8 @@ final class RosterWorld {
     final AdvanceRosterRequests advance = new AdvanceRosterRequests(rosters, window, clock);
     final SubmitRosterRequest submit = new SubmitRosterRequest(rosters, teams, requests, clock);
     final ViewRosterRequests requestStatus = new ViewRosterRequests(rosters, gate, requests, clock);
-    final AskRosterMember ask = new AskRosterMember(rosters, gate, teams, asks, requests, requestEvents, clock);
+    final AskRosterMember ask =
+            new AskRosterMember(rosters, gate, teams, asks, requests, requestEvents, queueSolve, clock);
     final ViewRosters view = new ViewRosters(rosters, teams, gate);
     final RosterTemplate template;
 
@@ -164,6 +165,7 @@ final class RosterWorld {
     final RosterTemplate light;
 
     RosterWorld() {
+        rosters.onPublish = solveRuns::pruneUnchosen;
         people = java.util.stream.Stream.generate(UUID::randomUUID).limit(24).toList();
         Set<UUID> everyone = new HashSet<>(people);
         everyone.add(owner);

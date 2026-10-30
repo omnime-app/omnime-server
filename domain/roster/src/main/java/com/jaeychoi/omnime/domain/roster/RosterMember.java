@@ -9,8 +9,8 @@ import java.util.UUID;
  *
  * @param positionIds 할 수 있는 포지션. 포지션 없는 근무 규칙이면 비어 있다
  * @param weeklyMaxDays 이 사람만의 한 주 최대 근무 일수. 비면 근무 조건 그대로
- * @param leftAt 모임을 떠난 때(화면 6절 "멤버가 모임을 나감"). 있으면 줄은 "탈퇴한 멤버"로 남고 지난 칸만 남는다 — 근무할 멤버로 세지
- *     않고(상한·사전 점검·칸 후보·알림·보기) 다시 넣으면 비워진다
+ * @param leftAt 모임을 떠난 때(화면 6절 "멤버가 모임을 나감"), 또는 게시된 근무표에서 모임장이 뺀 때. 있으면 줄은 빠진 줄(앱의 "탈퇴한
+ *     멤버")로 남고 지난 칸만 남는다 — 근무할 멤버로 세지 않고(상한·사전 점검·칸 후보·알림·보기) 다시 넣으면 비워진다
  */
 public record RosterMember(
         UUID userId, List<String> positionIds, Integer weeklyMaxDays, MemberJoin joined, Instant leftAt) {

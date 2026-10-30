@@ -9222,7 +9222,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 물어보기 수락
 인증: 필요 (Bearer)
 
-대기 중일 때 한 번. 그 칸이 다듬기 revision에 직접 고친 칸(MANUAL)으로 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로) — 게시된 근무표면 다음 게시에, 대안 고르기면 다음 대안 다섯 계산(keepManual)에 고정된다. 그날의 "안 돼요"는 신청에서 빠진다. 모임장에게 "{이름}님이 {M월 d일} {근무}를 맡기로 했어요." 그 사람이 근무표에서 빠졌거나 근무표가 다듬기·대안 고르기 밖이면 물어보기를 닫고(CANCELLED) 409다.
+대기 중일 때 한 번. 그 칸이 다듬기 revision에 직접 고친 칸(MANUAL)으로 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로) — 게시된 근무표면 다음 게시에 간다. 대안 고르기(CHOOSING)면 같은 요청 안에서 대안 다섯 계산(FULL)이 저절로 실린다(화면 4-1 ② "응답이 오면 다시 계산") — 수락한 칸은 직접 고친 칸 남기기로 고정되고, 아직 부족한 칸이 있으면 풀지 않고 outcome SHORTAGE로 남은 부족을 다시 적는다. 끝나면 모임장에게 roster_run 알림. 다듬기·게시 뒤 편집에서는 칸만 넣는다. 그날의 "안 돼요"는 신청에서 빠진다. 모임장에게 "{이름}님이 {M월 d일} {근무}를 맡기로 했어요."(data.type roster_ask_answered, status accepted, 열쇠 team:roster:{id}:ask:{askId}:accepted) 그 사람이 근무표에서 빠졌거나 근무표가 다듬기·대안 고르기 밖이거나 그날이 지났으면(게시된 근무표의 지난날) 물어보기를 닫고 (CANCELLED) 409다.
 
 파라미터:
 - `askId` (path, 필수): string(uuid)
@@ -9286,7 +9286,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 물어보기 거절
 인증: 필요 (Bearer)
 
-대기 중일 때 한 번. 모임장에게 "{이름}님이 {M월 d일} {근무}를 맡기 어렵대요."
+대기 중일 때 한 번. 모임장에게 "{이름}님이 {M월 d일} {근무}를 맡기 어렵대요."(data.type roster_ask_answered, status declined, 열쇠 team:roster:{id}:ask:{askId}:declined)
 
 파라미터:
 - `askId` (path, 필수): string(uuid)
@@ -9513,7 +9513,9 @@ title 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(�
 알림과 같은 범위(분, 음수는 시작 뒤 — 하루까지). 이미 만든 근무 일정에는 다음 게시가 앞으로 근무에 옮긴다(이름·장소·메모는
 늘, 미리 알림은 근무표의 미리 알림이 지난 게시와 달라졌을 때만 — 멤버가 자기 근무에서 바꾼 알림을 지킨다).
 requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(마감 전)일 때만, 만들 때와 같은 검사(받는 중에도 지금보다
-뒤면 앞당기거나 늦출 수 있다).
+뒤면 앞당기거나 늦출 수 있다). 마감을 옮기면 "{모임} {근무표} 신청이 내일 마감돼요."는 새 마감 하루 전에 한 번 다시 간다
+(열쇠 team:roster:{id}:requests-due:{마감 UTC}:{user} — 같은 마감으로는 두 번 가지 않는다). 새 마감까지 하루가 안
+남았으면 보내지 않는다.
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -9873,7 +9875,7 @@ requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(
 
 다듬기·게시 뒤 편집·대안 고르기(CHOOSING — 부족한 칸의 "다시 묻기")에서, 근무할 멤버 한 사람에게 칸 하나(date·shiftId·positionId)를 맡아 줄 수 있는지 묻는다. 날은 기간
 안, 근무·포지션은 근무표에 있고 그 사람이 할 수 있어야 한다. 그 사람에게 "{모임} {M월 d일(E)} {근무} {포지션}을 맡아 줄 수
-있나요?"(열쇠 team:roster:{id}:ask:{askId}). 같은 칸(사람·날·근무)에 대기 중인 물어보기가 있으면 그것을 돌려준다(알림 없음).
+있나요?"(data.type roster_ask {askId, rosterId, teamId}, 열쇠 team:roster:{id}:ask:{askId}). 같은 칸(사람·날·근무)에 대기 중인 물어보기가 있으면 그것을 돌려준다(알림 없음).
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -9903,7 +9905,7 @@ requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(
   "status": "PENDING | ACCEPTED | DECLINED | CANCELLED"
 }
 ```
-응답 409 (다듬기·게시 뒤 편집·대안 고르기가 아니다 (ROSTER_NOT_EDITING)):
+응답 409 (다듬기·게시 뒤 편집·대안 고르기가 아니다 (ROSTER_NOT_EDITING) · 게시된 근무표의 지난날이다 (ROSTER_DAY_PASSED)):
 ```json
 {
   "askId": "string(uuid)",
@@ -9922,6 +9924,8 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
 표시만 남기고 그 어김은 경고·게시 확인 수에 그대로 든다. 허용(waived)은 POST /assignments/waivers로만 정한다.
 그 멤버가 그날 "안 돼요"를 냈으면 forced=true여도 넣지 않는다(400 ROSTER_MEMBER_UNAVAILABLE) — 그 칸은 물어보기
 수락으로만 채운다. 휴무 희망·원해요는 막지 않는다(되도록 — 합계의 신청 반영으로 보인다).
+게시된 적이 있는 근무표에서 지난날(근무표 시간대의 오늘보다 앞선 날)이 하나라도 든 요청은 통째로 409 ROSTER_DAY_PASSED다
+— 오늘은 바꿀 수 있다. 이번만 허용(/assignments/waivers)은 지난날에도 된다.
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -10020,7 +10024,7 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
   ]
 }
 ```
-응답 409 (다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_EDITING)):
+응답 409 (다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_EDITING) · 지난날이 들었다 (code ROSTER_DAY_PASSED)):
 ```json
 {
   "openWarnings": "integer(int32)",
@@ -10493,6 +10497,7 @@ POST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.
 CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이 사라지게 되면 discardEdits: true가
 있어야 한다(409 ROSTER_DRAFT_HAS_EDITS, details [{manualCells}]) — 대안이 그 칸을 그대로 담고 있으면(직접 고친 칸 남기기)
 묻지 않고 그 칸은 MANUAL로 남는다. 그사이 빠진 멤버·할 수 없게 된 포지션·"안 돼요"가 된 날의 칸은 넣지 않는다.
+게시된 적이 있는 근무표는 오늘(근무표 시간대)부터만 바꾼다 — 지난날의 칸은 다듬기 그대로다(빈 칸만 채우기 적용·되돌리기도).
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 404 ROSTER_NOT_FOUND는 근무표 화면과 같다.
 
 파라미터:
@@ -11093,7 +11098,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
 특정 날 인원 바꾸기
 인증: 필요 (Bearer)
 
-그날의 칸(shiftId × positionId, count 0~99)을 통째로 바꾼다. 비우면 그날은 근무 규칙 그대로다. 근무 규칙(틀)은 바뀌지 않는다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+만드는 중·대안 고르기(CHOOSING — 신청 때문에 부족한 날의 인원을 줄여 푼다)·다듬기·게시 뒤 편집(PUBLISHED)에서. 그날의 칸(shiftId × positionId, count 0~99)을 통째로 바꾼다. 비우면 그날은 근무 규칙 그대로다. 근무 규칙(틀)은 바뀌지 않는다. 게시된 적이 있는 근무표의 지난날(근무표 시간대의 오늘보다 앞선 날)은 바꾸지 않는다(409 ROSTER_DAY_PASSED) — 오늘은 바꿀 수 있다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -11134,7 +11139,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
   }
 ]
 ```
-응답 409 (만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)):
+응답 409 (만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE) · 지난날 (code ROSTER_DAY_PASSED)):
 ```json
 [
   {
@@ -11220,7 +11225,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
 근무할 멤버 넣기·바꾸기
 인증: 필요 (Bearer)
 
-만드는 중·다듬기·게시 뒤 편집(PUBLISHED)에서. 없으면 넣고(다듬기에서 넣으면 joined ADDED_LATER), 있으면 포지션·한 주 최대만 바꾼다. 모임을 떠나 left로 남은 줄이면 되살린다(다음 게시에 "올라왔어요"). 상한(20명·멤버 × 일수 1,240)은 지금 근무하는 멤버로 근무표를 잠그고 센다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+만드는 중·대안 고르기(CHOOSING — 신청 때문에 부족한 칸을 멤버를 더해 푼다)·다듬기·게시 뒤 편집(PUBLISHED)에서. 없으면 넣고(다듬기에서 넣으면 joined ADDED_LATER), 있으면 포지션·한 주 최대만 바꾼다. 모임을 떠나 left로 남은 줄이면 되살린다(다음 게시에 "올라왔어요"). 상한(20명·멤버 × 일수 1,240)은 지금 근무하는 멤버로 근무표를 잠그고 센다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -11266,7 +11271,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
   "weeklyMaxDays": "integer(int32)"
 }
 ```
-응답 409 (만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)):
+응답 409 (만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)):
 ```json
 {
   "blocked": "boolean",
@@ -11286,7 +11291,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
 근무할 멤버 빼기
 인증: 필요 (Bearer)
 
-그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로). 게시된 근무표면 그 사람의 앞으로 근무를 바로 지우고 "빠졌어요"를 알린다(열쇠 team:roster:{id}:rev:{n}:removed:{user} — 다시 넣어 같은 revision을 게시하면 "올라왔어요"가 간다). 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+만드는 중·대안 고르기·다듬기·게시 뒤 편집(PUBLISHED)에서. 그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로). 게시된 적이 있는 근무표면 지난날(근무표 시간대의 오늘보다 앞선 날)의 칸은 남는다 — 줄은 left=true로 남고 오늘부터의 칸만 빈다(이미 빠진 줄이면 그대로). 그리고 그 사람의 앞으로 근무를 바로 지우고 "빠졌어요"를 알린다(열쇠 team:roster:{id}:rev:{n}:removed:{user} — 다시 넣어 같은 revision을 게시하면 "올라왔어요"가 간다). 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -11294,7 +11299,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
 
 응답 204: 뺐다
 응답 400: 근무할 멤버가 아님 (code ROSTER_NOT_ROSTER_MEMBER)
-응답 409: 만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)
+응답 409: 만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)
 
 ## POST /v1/rosters/{rosterId}/open-requests
 신청 받기 시작
@@ -11611,6 +11616,8 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
 한 번씩 알림이 간다 — 처음 든 멤버 "올라왔어요", 근무가 바뀐 멤버 "바뀌었어요", 빠진 멤버 "빠졌어요". 알림은 일의
 알림이라 차단 관계를 보지 않는다. 근무 일정에는 근무표의 장소·메모·미리 알림이 실린다. 그대로인 칸도 이어진 근무 일정이
 지워졌으면(빠졌다 다시 든 멤버) 새로 만든다. removedShifts는 이 게시가 지운 것만 센다.
+다시 게시할 때 지난날(근무표 시간대의 오늘보다 앞선 날)은 근무 일정을 만들지도 고치지도 지우지도 않고 "바뀌었어요"에도 들지
+않는다 — 오늘이던 날에 고친 칸이 게시 전에 지난날이 되면 그날은 게시된 칸으로 돌아간다(확인 수는 모임장이 본 다듬기로 센다).
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -11674,7 +11681,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
 게시된 근무표 전체
 인증: 필요 (Bearer)
 
-게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버는 members[]에 left=true(이름·사진 없음 — "탈퇴한 멤버")로 남고 떠나기 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs 빈 목록). 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.
+게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버와 게시된 근무표에서 뺀 멤버는 members[]에 left=true(이름·사진 없음 — "탈퇴한 멤버")로 남고 떠나기(빠지기) 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs 빈 목록). 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -12255,7 +12262,9 @@ timeLimitSeconds(대안 하나당, 1~60, 기본 10). allowShortCells는 신청 �
 보낸다 — 그 계산에만 쓰고 근무표 규칙은 바꾸지 않는다(대안에 relaxed로 보인다). FILL은 relax를 받지 않는다.
 서버가 다시 본다: 모임장 · 상태(만드는 중·신청 받는 중 → 409 ROSTER_NOT_SOLVABLE, CHOOSING의 FILL → ROSTER_NOT_SOLVABLE) ·
 사전 점검(409 ROSTER_PRECHECK_FAILED + details, relax가 있으면 푼 규칙으로) · 계산 하나만 — FULL·FILL은 대기·실행 중인 계산을 CANCELLED로 덮는다. 같은 입력·같은 seed로 끝난 계산이 있으면
-다시 풀지 않고 결과를 옮긴다.
+다시 풀지 않고 결과를 옮긴다. 게시된 적이 있는 근무표는 지난날(근무표 시간대의 오늘보다 앞선 날)을 풀지 않는다 — 다듬기의
+그날 칸을 고정된 과거로 두고(연속·휴식·한 주 조건만 이어 센다, 그날의 부족·어김은 고치려 들지 않는다) 대안에 그대로
+싣는다. 기간이 다 지난 게시된 근무표는 409 ROSTER_DAY_PASSED.
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 404 ROSTER_NOT_FOUND는 근무표 화면과 같다.
 
 파라미터:
@@ -12290,7 +12299,7 @@ timeLimitSeconds(대안 하나당, 1~60, 기본 10). allowShortCells는 신청 �
   "status": "QUEUED | RUNNING | DONE | FAILED | CANCELLED"
 }
 ```
-응답 409 (ROSTER_NOT_SOLVABLE · ROSTER_PRECHECK_FAILED · ROSTER_TOO_MANY_RUNS(WHAT_IF 5개가 이미 돈다)):
+응답 409 (ROSTER_NOT_SOLVABLE · ROSTER_PRECHECK_FAILED · ROSTER_TOO_MANY_RUNS(WHAT_IF 5개가 이미 돈다) · ROSTER_DAY_PASSED(게시된 근무표의 기간이 다 지났다)):
 ```json
 {
   "runId": "string(uuid)",
@@ -12405,8 +12414,9 @@ kind(기본 FULL, FILL도 된다)의 가장 최근 계산 — 카드와 대안 �
 
 status QUEUED·RUNNING이면 "근무표를 만들고 있어요…". DONE이면 outcome — FOUND(candidates), PROVEN_IMPOSSIBLE(conflict
 {conditions [{type, value, label, relaxable, suggestedValue}], summary}; relaxable이면 relax {conditionType: type,
-value: suggestedValue}로 WHAT_IF를 보낸다 — 풀어 볼 값은 서버가 고른다), TIMED_OUT(조건에
-가장 부합한 근무표 하나, violations > 0 — 고르면 어긴 칸이 다듬기 경고로 남는다), SHORTAGE(shortages, 풀이기를 돌리지
+value: suggestedValue}로 WHAT_IF를 보낸다 — 풀어 볼 값은 서버가 고른다; 부딪힌 조건을 증명했을 때만이라 conditions는 비지
+않는다), TIMED_OUT(시간 안에 못 찾았거나 답 없음을 시간 안에 설명하지 못했다 — 조건에 가장 부합한 근무표 하나,
+violations > 0 — 고르면 어긴 칸이 다듬기 경고로 남는다), SHORTAGE(shortages, 풀이기를 돌리지
 않았다). WHAT_IF는 feasible만. FAILED면 failure("지금은 근무표를 만들지 못했어요. 잠시 후 다시 계산해 주세요.").
 CANCELLED는 새 계산이 덮었다. seedOffset·timeLimitSeconds·relaxed는 요청한 값이다.
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 404 ROSTER_NOT_FOUND는 근무표 화면과 같다.
@@ -20724,7 +20734,8 @@ AI가 찾은 일정
 모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline
 (requestDeadline과 같다),
 게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다. 신청을 닫은 뒤에는 마지막 계산이
-state를 정한다 — 계산이 대기·실행 중이면 SOLVING("근무표를 만들고 있어요…", 다듬기 중의 다시 짜기·빈 칸만 채우기도),
+state를 정한다 — 대안 다섯(FULL) 계산이 대기·실행 중이면 SOLVING("근무표를 만들고 있어요…", 다듬기 중·게시 뒤의 다시 짜기도 —
+게시된 근무표면 today 등 게시된 칸은 그대로 싣는다; 빈 칸만 채우기·WHAT_IF는 카드를 바꾸지 않는다),
 대안을 찾았으면 CHOOSING·candidateCount, 못 찾았으면 SOLVE_FAILED·outcome(SHORTAGE·PROVEN_IMPOSSIBLE·TIMED_OUT, 계산이
 터졌으면 없음).
 근무할 멤버(떠나지 않은): 줄이 있는 근무표만 — 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면

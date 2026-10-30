@@ -298,14 +298,10 @@ final class JdbcRosters implements Rosters {
         });
     }
 
-    /** 이미 닫은(계산이 있는) 근무표는 빼고 — 닫힌 신청 받기는 계산이 대안을 찾을 때까지 REQUESTING 그대로다. */
+    /** 닫으면 같은 트랜잭션에 대안 고르기(CHOOSING)로 가므로 받는 중(REQUESTING)인 근무표만 보면 된다 — 닫힌 근무표는 다시 나오지 않는다. */
     @Override
     public List<UUID> requestsClosingBy(Instant now, UUID after, int limit) {
-        return requesting(
-                "request_deadline <= :at AND NOT EXISTS (SELECT 1 FROM roster_solve_runs s WHERE s.roster_id = rosters.id)",
-                now,
-                after,
-                limit);
+        return requesting("request_deadline <= :at", now, after, limit);
     }
 
     @Override
@@ -582,10 +578,16 @@ final class JdbcRosters implements Rosters {
                     next,
                     (rs, i) -> RosterRows.assignment(rs));
             insertCells(revision + 1, cells, now);
-            // 고르지 않은 대안은 계산 중간물이다 — 게시하면 지운다(S6). 고른 대안은 무엇으로 시작했는지의 기록으로 남는다.
+            // 고르지 않은 대안은 계산 중간물이다 — 게시하면 지운다(S6). 고른 대안은 무엇으로 시작했는지의 기록으로 남는다. 대안을 잃은
+            // 계산은 지문을 비워 다시 쓰지 않는다 — 같은 입력의 "처음부터 다시 짜기"가 남은 대안 하나(또는 0개)를 옮겨 오지 않고 다시 푼다.
+            MapSqlParameterSource byRoster = new MapSqlParameterSource("roster", rosterId);
             jdbc.update(
-                    "DELETE FROM roster_candidates WHERE roster_id = :roster AND chosen_at IS NULL",
-                    new MapSqlParameterSource("roster", rosterId));
+                    """
+                    UPDATE roster_solve_runs SET input_hash = NULL
+                     WHERE id IN (SELECT run_id FROM roster_candidates WHERE roster_id = :roster AND chosen_at IS NULL)
+                    """,
+                    byRoster);
+            jdbc.update("DELETE FROM roster_candidates WHERE roster_id = :roster AND chosen_at IS NULL", byRoster);
         }
 
         @Override
@@ -639,7 +641,10 @@ final class JdbcRosters implements Rosters {
         @Override
         public void updateRequestDeadline(Instant deadline, Instant now) {
             jdbc.update(
-                    "UPDATE rosters SET request_deadline = :deadline, updated_at = :now WHERE id = :id",
+                    """
+                    UPDATE rosters SET request_deadline = :deadline, requests_due_notified_at = NULL, updated_at = :now
+                     WHERE id = :id
+                    """,
                     new MapSqlParameterSource("id", rosterId)
                             .addValue("deadline", deadline.atOffset(ZoneOffset.UTC))
                             .addValue("now", now.atOffset(ZoneOffset.UTC)));

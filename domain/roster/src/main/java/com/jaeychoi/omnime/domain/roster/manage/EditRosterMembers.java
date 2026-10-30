@@ -79,9 +79,12 @@ public class EditRosterMembers {
     }
 
     /**
-     * 뺀다. 게시된 근무표면 <b>그 사람의 앞으로의 근무를 바로 캘린더에서 지우고</b> "빠졌어요"를 알린다 — 근무표에서 빠진 순간부터 근무표를
-     * 못 보는데 캘린더에만 남으면 안 된다. 지난 근무는 남긴다(그날 일했다). 알림 열쇠는 다음 게시 revision의 것이라 그 revision을 게시할 때
-     * 같은 사람에게 다시 가지 않는다.
+     * 뺀다. 게시 전이면 줄과 그 사람의 다듬기 칸을 지운다.
+     *
+     * <p>게시된 적이 있는 근무표면 <b>지난날은 남긴다</b>(사용자 10-30 "지난날은 수정되면 안 된다") — 모임을 떠난 사람처럼({@link #departTeam})
+     * 줄을 빠진 표시와 함께 남기고 다듬기의 오늘(근무표 시간대) 이후 칸만 비운다. 지난 근무는 게시된 표와 캘린더에 그대로다(그날 일했다). 이미 빠진
+     * 줄이면 아무것도 하지 않는다. 그리고 <b>그 사람의 앞으로의 근무를 바로 캘린더에서 지우고</b> "빠졌어요"를 알린다 — 근무표에서 빠진 순간부터
+     * 근무표를 못 보는데 캘린더에만 남으면 안 된다. 알림 열쇠는 다음 게시 revision의 것이라 그 revision을 게시할 때 같은 사람에게 다시 가지 않는다.
      *
      * @throws InvalidRosterException 근무할 멤버가 아니다
      */
@@ -91,14 +94,20 @@ public class EditRosterMembers {
         rosters.locked(rosterId, locked -> {
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireChangeable(snapshot.roster());
-                    if (snapshot.members().stream()
-                            .noneMatch(member -> member.userId().equals(memberId))) {
-                        throw new InvalidRosterException(Reason.NOT_ROSTER_MEMBER, "not a member of this roster");
+                    RosterMember row = snapshot.members().stream()
+                            .filter(member -> member.userId().equals(memberId))
+                            .findFirst()
+                            .orElseThrow(() -> new InvalidRosterException(
+                                    Reason.NOT_ROSTER_MEMBER, "not a member of this roster"));
+                    if (!roster.isPublished()) {
+                        locked.removeMember(memberId, roster.draftRevision(), now);
+                        return true;
                     }
-                    locked.removeMember(memberId, roster.draftRevision(), now);
-                    if (roster.isPublished()) {
-                        leavePublished(locked, roster, team, userId, memberId, now);
+                    if (row.left()) {
+                        return true;
                     }
+                    locked.markLeft(memberId, roster.draftRevision(), roster.firstChangeableDay(now), now);
+                    leavePublished(locked, roster, team, userId, memberId, now);
                     return true;
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));

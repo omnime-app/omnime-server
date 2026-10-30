@@ -18,7 +18,7 @@ public interface LockedRoster {
     /** 근무할 멤버를 넣거나 바꾼다. "탈퇴한 멤버"로 남은 줄이면 되살리고 처음 든 게시도 비운다(다시 들어온 사람은 새 멤버다). */
     void saveMember(RosterMember member, Instant now);
 
-    /** 근무할 멤버를 빼고 그 사람의 다듬기 칸을 지운다. */
+    /** 근무할 멤버의 줄을 지우고 그 사람의 다듬기 칸을 지운다 — 게시 전의 근무표에서만(게시된 근무표는 {@link #markLeft}로 지난날을 남긴다). */
     void removeMember(UUID userId, int draftRevision, Instant now);
 
     /** 그날의 특정 날 인원을 통째로 바꾼다. 비면 그날은 근무 규칙 그대로다. */
@@ -38,7 +38,8 @@ public interface LockedRoster {
     /**
      * {@code revision}을 게시한다 — 그 revision의 칸에 근무 일정을 잇고({@code scheduleIds}에 없는 칸은 비운다), 게시 revision·상태
      * (PUBLISHED)·시간대(처음 한 번만)를 적고, 다음 다듬기 revision({@code revision + 1})을 이 revision의 칸으로 채운다. 앞 revision의 칸은
-     * 지우지 않는다 — 게시된 revision은 남긴다. 고르지 않은 대안은 지운다(S6 — 계산 중간물).
+     * 지우지 않는다 — 게시된 revision은 남긴다. 고르지 않은 대안은 지운다(S6 — 계산 중간물). 대안을 잃은 계산은 다시 쓰지 않는다
+     * ({@link com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns#reusable}에 나오지 않는다).
      */
     void publish(
             int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, List<Integer> appliedReminders, Instant now);
@@ -47,7 +48,8 @@ public interface LockedRoster {
     void updateTitleAndDetails(String title, RosterDetails details, Instant now);
 
     /**
-     * 모임을 떠난 사람을 "탈퇴한 멤버"로 남긴다 — 떠난 때를 적고 다듬기 revision에서 {@code from} 이후(그날 포함)의 칸을 지운다.
+     * 모임을 떠난 사람이나 게시된 근무표에서 뺀 사람의 줄을 빠진 표시와 함께 남긴다 — 떠난 때를 적고 다듬기 revision에서 {@code from}
+     * 이후(그날 포함)의 칸을 지운다. 그 앞의 칸은 남는다.
      *
      * @return 지운 칸 수
      */
@@ -58,7 +60,7 @@ public interface LockedRoster {
      */
     Set<UUID> markMembersPublished(int revision);
 
-    /** 신청 마감을 바꾼다. */
+    /** 신청 마감을 바꾸고 마감 하루 전 알림 표시를 비운다 — 새 마감에는 "내일 마감돼요"가 다시 간다. */
     void updateRequestDeadline(Instant deadline, Instant now);
 
     /**

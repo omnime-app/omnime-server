@@ -283,6 +283,26 @@ class RosterSolveTest {
                         .isEqualTo(InvalidRosterException.Reason.INVALID_SOLVE_REQUEST));
     }
 
+    /** 설명이 시간 안에 답 없음을 증명하지 못하면 "만들 수 없어요"라 하지 않는다 — 찾지 못한 것으로, 조건에 가장 부합한 근무표와 함께. */
+    @Test
+    void anUnfinishedExplanationIsNotReportedAsProvenImpossible() {
+        Roster roster = editing();
+        world.solver.answer = call -> switch (call.mode()) {
+            case OPTIMIZE -> new SolverAnswer(SolverStatus.INFEASIBLE, List.of(), List.of(), 0, -1, 1);
+            case EXPLAIN -> new SolverAnswer(SolverStatus.UNKNOWN, List.of(), List.of(), 0, -1, 1);
+            default -> null;
+        };
+
+        RosterSolveRun run = world.startSolve.start(world.owner, roster.id(), full());
+        world.drainSolves();
+
+        RosterSolveRun done = world.solveRuns.find(run.id()).orElseThrow();
+        assertThat(done.outcome()).isEqualTo(SolveOutcome.TIMED_OUT);
+        assertThat(done.conflict()).isNull();
+        assertThat(world.solveRuns.candidates(run.id())).singleElement();
+        assertThat(world.solveNotices).containsExactly("TIMED_OUT:1");
+    }
+
     @Test
     void aTimeOutOffersTheLeastViolatingRoster() {
         Roster roster = editing();
@@ -359,6 +379,58 @@ class RosterSolveTest {
         world.drainSolves();
         assertThat(world.solver.calls.get()).as("다른 대안 5개 더 보기는 seed가 달라 다시 푼다").isGreaterThan(calls);
         assertThat(world.solveRuns.candidates(more.id())).hasSize(5);
+    }
+
+    /** 게시가 고르지 않은 대안을 지운 계산은 다시 쓰지 않는다 — 같은 입력의 "처음부터 다시 짜기"도 대안 다섯을 낸다. */
+    @Test
+    void aRunWhoseCandidatesThePublishPrunedIsNotReused() {
+        Roster roster = editing();
+        RosterSolveRun first = world.startSolve.start(world.owner, roster.id(), full());
+        world.drainSolves();
+        UUID chosen = world.solveRuns.candidates(first.id()).getFirst().id();
+        world.choose.choose(world.owner, roster.id(), chosen, false);
+        int open = world.check.warnings(world.owner, roster.id()).openWarnings();
+        world.publish.publish(world.owner, roster.id(), "Asia/Seoul", open);
+        assertThat(world.solveRuns.candidates(first.id())).as("고른 대안만 남는다").hasSize(1);
+
+        RosterSolveRun again = world.startSolve.start(world.owner, roster.id(), full());
+        world.drainSolves();
+
+        RosterSolveRun done = world.solveRuns.find(again.id()).orElseThrow();
+        assertThat(done.outcome()).isEqualTo(SolveOutcome.FOUND);
+        assertThat(world.solveRuns.candidates(again.id())).hasSize(5);
+    }
+
+    /** 게시 뒤의 다시 짜기(대안 다섯)가 도는 동안 모임장 카드는 계산 중이다 — 게시된 오늘 근무는 그대로 싣고, 멤버 카드는 게시됨 그대로다. */
+    @Test
+    void thePublishedOwnerCardIsSolvingWhileAFullRunIsActive() {
+        Roster roster = editing();
+        world.assign.replaceDays(world.owner, roster.id(), List.of(paint(minji, RosterWorld.DEC_1)));
+        int open = world.check.warnings(world.owner, roster.id()).openWarnings();
+        world.publish.publish(world.owner, roster.id(), "Asia/Seoul", open);
+
+        world.startSolve.start(world.owner, roster.id(), new Command(SolveKind.FILL, null, null, null, null, null));
+        assertThat(world.cards.of(world.owner, world.teamId).cards())
+                .as("빈 칸만 채우기는 카드를 바꾸지 않는다")
+                .singleElement()
+                .satisfies(card -> assertThat(card.state()).isEqualTo(RosterCardState.PUBLISHED));
+        world.drainSolves();
+
+        world.startSolve.start(world.owner, roster.id(), full());
+        assertThat(world.cards.of(world.owner, world.teamId).cards())
+                .singleElement()
+                .satisfies(card -> {
+                    assertThat(card.state()).isEqualTo(RosterCardState.SOLVING);
+                    assertThat(card.today()).isNotNull();
+                });
+        assertThat(world.cards.of(minji, world.teamId).cards())
+                .singleElement()
+                .satisfies(card -> assertThat(card.state()).isEqualTo(RosterCardState.PUBLISHED));
+
+        world.drainSolves();
+        assertThat(world.cards.of(world.owner, world.teamId).cards())
+                .singleElement()
+                .satisfies(card -> assertThat(card.state()).isEqualTo(RosterCardState.PUBLISHED));
     }
 
     @Test

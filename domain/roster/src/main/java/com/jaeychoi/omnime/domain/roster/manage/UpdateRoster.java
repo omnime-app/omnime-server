@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
+import com.jaeychoi.omnime.domain.roster.LockedRoster;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterDetails;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
@@ -15,6 +16,7 @@ import com.jaeychoi.omnime.domain.roster.RosterNotesLimit;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
 
 import lombok.RequiredArgsConstructor;
 
@@ -25,7 +27,7 @@ import lombok.RequiredArgsConstructor;
  * <p>비운 칸({@code null})은 그대로 둔다. 장소·메모를 지우려면 빈 글을, 미리 알림을 모두 끄려면 빈 목록을 보낸다.
  *
  * <p><b>신청 마감</b>은 신청 받기 근무표가 만드는 중이거나 신청 받는 중(마감 전)일 때만 바꾼다. 만들 때와 같은 검사 — 지금보다 뒤, 첫날
- * 0시보다 앞. 받는 중에는 앞당기든 늦추든 지금보다 뒤면 된다.
+ * 0시보다 앞. 받는 중에는 앞당기든 늦추든 지금보다 뒤면 된다. 마감을 옮기면 "내일 마감돼요"는 새 마감 기준으로 다시 한 번 간다.
  */
 @RequiredArgsConstructor
 public class UpdateRoster {
@@ -67,14 +69,28 @@ public class UpdateRoster {
                     Instant now = clock.instant();
                     if (changes.requestDeadline() != null) {
                         requireDeadlineChangeable(roster, changes.requestDeadline(), now);
-                        locked.updateRequestDeadline(changes.requestDeadline(), now);
-                        roster = roster.withRequestDeadline(changes.requestDeadline(), now);
+                        if (!changes.requestDeadline().equals(roster.requestDeadline())) {
+                            locked.updateRequestDeadline(changes.requestDeadline(), now);
+                            roster = roster.withRequestDeadline(changes.requestDeadline(), now);
+                            rearmDueNotice(locked, roster, now);
+                        }
                     }
                     Roster updated = roster.withTitleAndDetails(title, details, now);
                     locked.updateTitleAndDetails(title, details, updated.updatedAt());
                     return updated;
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
+    }
+
+    /**
+     * 마감을 옮기면 마감 하루 전 알림 표시가 비워져 새 마감에 "내일 마감돼요"가 다시 간다(알림 열쇠에 마감이 들어 같은 마감에는 두 번 가지
+     * 않는다). 받는 중인데 새 마감까지 하루가 안 남았으면 신청 받기 시작과 같이 표시를 바로 적는다 — 하루 전이라는 때를 이미 지났다.
+     */
+    private static void rearmDueNotice(LockedRoster locked, Roster roster, Instant now) {
+        if (roster.status() == RosterStatus.REQUESTING
+                && !now.isBefore(roster.requestDeadline().minus(RosterRequestWindow.DUE_NOTICE))) {
+            locked.markRequestsDueNotified(now);
+        }
     }
 
     private static void requireDeadlineChangeable(Roster roster, Instant deadline, Instant now) {
