@@ -4,14 +4,17 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 
 /**
  * 일정 하나를 모델에게 보일 칸으로. 앱 목록이 그 사람에게 보여 주는 칸만 담는다 — 가린 칸({@code HiddenFields})은 부르는 쪽이
@@ -49,6 +52,16 @@ final class ScheduleFields {
         Map<String, Object> fields = new LinkedHashMap<>(entity.fields());
         fields.put("kind", kinds.getOrDefault(entity.id(), "PLAIN"));
         return new ToolEntity(entity.kind(), entity.id(), fields);
+    }
+
+    /**
+     * 실은 일정 중 하나라도 남이 글을 쓴 것(공유받은 일정·남이 만든 모임 일정·근무·남이 고친 내 일정)이면 결과에 남의 글이 있다고 밝힌다 — 관문이 턴에
+     * 오염 표시를 단다({@code TurnTaint}). 제목·장소·메모·하위 작업 이름에 숨은 지시가 있을 수 있다. 내 글뿐인 목록은 밝히지 않아 바로 하기가 그대로다.
+     */
+    static ToolOutput othersTextIfAny(ToolOutput output, ScheduleMembers members, UUID userId) {
+        List<UUID> ids =
+                output.entities().stream().map(ToolEntity::id).distinct().toList();
+        return ids.isEmpty() || members.writtenByOthers(userId, ids).isEmpty() ? output : output.withOthersText();
     }
 
     static void when(

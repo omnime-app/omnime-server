@@ -6,10 +6,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckPeriod;
@@ -207,6 +209,28 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
         return schedules.findById(scheduleId).map(schedule -> schedules.saved().stream()
                 .filter(saved -> saved.id().equals(scheduleId))
                 .count());
+    }
+
+    /**
+     * 실제 저장소는 수정 기록의 고친 사람을 본다 — 대역에는 수정 기록이 없어 마지막 수정({@link #markEdited})으로 대신한다. 소유자·근무표는 같다.
+     */
+    @Override
+    public Set<UUID> writtenByOthers(UUID userId, Collection<UUID> scheduleIds) {
+        Set<UUID> found = new HashSet<>();
+        for (UUID id : scheduleIds) {
+            boolean others = schedules
+                    .findById(id)
+                    .map(schedule -> !schedule.userId().equals(userId)
+                            || schedule.rosterId() != null
+                            || Optional.ofNullable(lastEdits.get(id))
+                                    .filter(edit -> !edit.userId().equals(userId))
+                                    .isPresent())
+                    .orElse(false);
+            if (others) {
+                found.add(id);
+            }
+        }
+        return found;
     }
 
     @Override

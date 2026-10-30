@@ -5974,7 +5974,7 @@ public class DomainConfig {
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
-                new ListDeletedSchedulesTool(listDeletedSchedules, interpretationTimezones),
+                new ListDeletedSchedulesTool(listDeletedSchedules, interpretationTimezones, scheduleMembers),
                 new GetScheduleTool(viewSchedule, interpretationTimezones, scheduleMembers, listScheduleSteps),
                 new FindFreeTimeTool(listScheduleOccurrences, interpretationTimezones),
                 new ListHolidaysTool(listHolidays, interpretationTimezones),
@@ -5996,7 +5996,7 @@ public class DomainConfig {
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
                 new DismissProposalTool(rejectScheduleProposal, settledCards),
                 new DismissCardTool(pendingActions::getObject),
-                new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones),
+                new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones, scheduleMembers),
                 new ListMemosTool(listMemos, interpretationTimezones),
                 new WriteMemoTool(writeMemo, proposeMemoTool),
                 new ListSharingTool(agentShareDesk),

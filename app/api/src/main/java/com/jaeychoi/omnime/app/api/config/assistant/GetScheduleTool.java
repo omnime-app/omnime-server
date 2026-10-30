@@ -23,7 +23,10 @@ import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
 
-/** 일정 하나 자세히 — 앱의 일정 상세와 같은 권한 검사({@link ViewSchedule#view})와 같은 가림을 쓴다. */
+/**
+ * 일정 하나 자세히 — 앱의 일정 상세와 같은 권한 검사({@link ViewSchedule#view})와 같은 가림을 쓴다. 남이 글을 쓴 일정이면(메모·하위 작업 이름까지 실린다)
+ * 턴을 오염시킨다({@link ScheduleFields#othersTextIfAny}).
+ */
 @RequiredArgsConstructor
 public final class GetScheduleTool implements AgentTool {
     static final int MAX_DESCRIPTION = 400;
@@ -86,6 +89,9 @@ public final class GetScheduleTool implements AgentTool {
         fields.put("can_edit", viewed.access().canEdit());
         fields.put("mine", viewed.access().isOwner());
         fields.put("people", viewed.memberCount());
-        return ToolOutput.of(List.of(new ToolEntity(AssistantKinds.SCHEDULE, seen.id(), fields)));
+        return ScheduleFields.othersTextIfAny(
+                ToolOutput.of(List.of(new ToolEntity(AssistantKinds.SCHEDULE, seen.id(), fields))),
+                members,
+                context.principal().userId());
     }
 }

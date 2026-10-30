@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewKind;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewStatus;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 
 import lombok.RequiredArgsConstructor;
 
@@ -33,7 +34,8 @@ import lombok.RequiredArgsConstructor;
  * 쓴다(사용자 승인 2026-10-28).
  *
  * <p>찾는 길은 대화 보기와 같다({@link CalendarViewLookup}·{@link ViewConditions#matches}) — 앱의 달력 목록과 같은 유스케이스다. 한
- * 턴에 둘을 부르면 뒤의 것이 남는다. 모델에게도 앞 {@value #SHOWN_TO_MODEL}줄과 전부의 수를 돌려준다.
+ * 턴에 둘을 부르면 뒤의 것이 남는다. 모델에게도 앞 {@value #SHOWN_TO_MODEL}줄과 전부의 수를 돌려준다. 그 줄에 남이 글을 쓴 일정이 있으면 턴을
+ * 오염시킨다({@link ScheduleFields#othersTextIfAny}).
  */
 @RequiredArgsConstructor
 public final class ShowSchedulesTool implements AgentTool {
@@ -55,6 +57,7 @@ public final class ShowSchedulesTool implements AgentTool {
     private final CalendarViewLookup calendar;
     private final CalendarViewRepository views;
     private final UserTimezoneResolver timezones;
+    private final ScheduleMembers members;
 
     @Override
     public ToolSpec spec() {
@@ -98,7 +101,7 @@ public final class ShowSchedulesTool implements AgentTool {
         Map<String, Object> notes = new LinkedHashMap<>();
         notes.put("total", matched.size());
         notes.put("shown_to_user", "a list card with all of them under your answer");
-        return new ToolOutput(entities, notes);
+        return ScheduleFields.othersTextIfAny(new ToolOutput(entities, notes), members, userId);
     }
 
     private static ToolEntity entityOf(CalendarEntry entry, ZoneId zone) {

@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** 일정에 함께하는 사람과, 함께 보는 값의 마지막 수정. */
@@ -58,6 +59,13 @@ public interface ScheduleMembers {
     void markEdited(UUID scheduleId, UUID userId, Instant at);
 
     Optional<LastEdit> lastEditOf(UUID scheduleId);
+
+    /**
+     * 이 사람이 아닌 누군가가 글(제목·메모·장소·하위 작업)을 쓴 일정 — 남이 소유한 일정(공유받은 일정·남이 만든 모임 일정), 근무표가 만든 근무(이름·메모·장소는
+     * 근무표를 짠 사람의 것), 다른 사람이 고친 수정 기록이 있는 내 일정. 체크·각자의 알림은 글이 아니라 세지 않는다(수정 기록에 없다). 지운 일정도 본다.
+     * 결과는 받은 id 중 그런 것뿐이고, 없는 id는 들지 않는다. Omni가 남의 글을 읽은 턴을 가르는 데 쓴다.
+     */
+    Set<UUID> writtenByOthers(UUID userId, Collection<UUID> scheduleIds);
 
     /**
      * 일정 행의 버전. 앱이 수정할 때 자기가 본 버전을 실어 보내면, 그 사이 누가 바꿨는지 가른다. 체크·각자의 알림은

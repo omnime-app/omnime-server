@@ -67,6 +67,10 @@ class ScheduleSqlFiltersDeletedTest {
     /** 일부러 지운 일정까지 보는 문장. {@code (파일 이름, 문장에 든 글 — 딸린 표 검사에서는 표 이름, 까닭)}. */
     private static final List<Allowed> ALLOWED = List.of(
             new Allowed(
+                    "JdbcScheduleMembers.java",
+                    "SELECT s.id FROM schedules s",
+                    "Omni 오염 표시: 지운 일정 목록도 남이 쓴 글이 섞였는지 같은 물음을 한다 — 받은 id만 본다"),
+            new Allowed(
                     "JdbcTeamScheduleRecords.java", "SET team_hidden_at = :at", "모임 숨김은 지운 일정에도 건다 — 숨은 동안 되살려도 숨은 채로"),
             new Allowed("JdbcTeamScheduleRecords.java", "SET team_hidden_at = NULL", "숨김 풀기도 같다"),
             new Allowed("CheckPeriodsSql.java", "schedule_member_periods SET ended_at", "탈퇴는 지운 일정의 체크 기간도 닫는다"),
