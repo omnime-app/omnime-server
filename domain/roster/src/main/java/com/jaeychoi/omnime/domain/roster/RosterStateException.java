@@ -25,7 +25,19 @@ public class RosterStateException extends DomainException {
         /** 신청이 마감됐다 — 받는 중이 아니거나 마감 시각이 지났다. */
         REQUESTS_CLOSED,
         /** 물어보기가 이미 답했거나 닫혔다. */
-        ASK_CLOSED
+        ASK_CLOSED,
+        /**
+         * 지금은 계산할 수 없다 — 만드는 중이거나 아직 신청을 받는 중이다. 빈 칸만 채우기는 다듬을 표(다듬기·게시 뒤 편집)가 있어야 한다.
+         */
+        NOT_SOLVABLE,
+        /** 이미 도는 WHAT_IF가 너무 많다 — 끝나면 다시 보낸다. */
+        TOO_MANY_RUNS,
+        /** 고를 수 없는 대안이다 — 대안 다섯 계산의 대안이 아니거나, 근무표가 고를 수 있는 상태가 아니다. */
+        CANDIDATE_NOT_CHOOSABLE,
+        /** 빈 칸만 채우기를 계산한 뒤 다듬기가 바뀌었다 — 다시 계산한다. */
+        DRAFT_CHANGED,
+        /** 되돌릴 수 없다 — 적용하지 않았거나 이미 되돌렸거나 그 뒤 다듬기가 바뀌었다. */
+        FILL_NOT_UNDOABLE
     }
 
     private final Reason reason;

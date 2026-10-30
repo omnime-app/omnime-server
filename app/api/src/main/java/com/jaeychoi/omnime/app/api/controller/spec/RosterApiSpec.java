@@ -37,7 +37,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
         name = "Rosters",
         description = "모임 근무표 — 만들기·근무할 멤버·특정 날 인원·직접 배정·다듬기 경고·칸 후보·사전 점검·게시. 게시 전 근무표는"
                 + " 모임장만 쓰고 본다. 게시된 근무표(전체 표·오늘 근무·내 근무)는 모임장과 그 근무표의 근무할 멤버만 본다 —"
-                + " 근무하지 않는 모임 멤버에게는 없는 근무표다(404 ROSTER_NOT_FOUND). 신청 받기는 Roster requests, 계산은 아직 없다")
+                + " 근무하지 않는 모임 멤버에게는 없는 근무표다(404 ROSTER_NOT_FOUND). 신청 받기는 Roster requests, 계산은 Roster solve")
 public interface RosterApiSpec {
 
     String OWNER_ERRORS = " 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.";
@@ -284,7 +284,10 @@ public interface RosterApiSpec {
                     이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.
                     모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline
                     (requestDeadline과 같다),
-                    게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다.
+                    게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다. 신청을 닫은 뒤에는 마지막 계산이
+                    state를 정한다 — 계산이 대기·실행 중이면 SOLVING("근무표를 만들고 있어요…", 다듬기 중의 다시 짜기·빈 칸만 채우기도),
+                    대안을 찾았으면 CHOOSING·candidateCount, 못 찾았으면 SOLVE_FAILED·outcome(SHORTAGE·PROVEN_IMPOSSIBLE·TIMED_OUT, 계산이
+                    터졌으면 없음).
                     근무할 멤버(떠나지 않은): 줄이 있는 근무표만 — 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면
                     state REQUESTING·deadline(requestDeadline과 같다)·mySubmittedAt(보냈을 때만), 마감 뒤 게시 전이면 id·title·state(PREPARING)만. 게시됨은 myNext(지금 근무 중이면
                     ongoing, positionName 포함)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.

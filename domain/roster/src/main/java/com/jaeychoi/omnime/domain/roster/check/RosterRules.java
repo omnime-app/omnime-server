@@ -75,6 +75,28 @@ public final class RosterRules {
         this.closingShiftIds = meaningful ? closing : Set.of();
     }
 
+    // ---- 풀이기와 나누는 뜻 ----
+
+    /** 필요 인원의 칸들 — 근무 시간대 차례, 그 안에서 포지션 차례. 풀이기가 같은 칸으로 모델을 만든다. */
+    public List<Slot> slots() {
+        return demand.slots();
+    }
+
+    /** 그날 그 칸의 필요 인원(특정 날 인원·공휴일을 따른다) — 부족 경고와 풀이기가 같은 수를 쓴다. */
+    public int required(LocalDate date, Slot slot) {
+        return demand.required(date, slot);
+    }
+
+    /** 오픈 근무 — 마감 다음 날 오픈 금지가 보는 것. 의미가 없으면(야간 아닌 근무가 하나뿐 등) 비어 있다. */
+    public Set<String> openingShiftIds() {
+        return openingShiftIds;
+    }
+
+    /** 마감 근무. */
+    public Set<String> closingShiftIds() {
+        return closingShiftIds;
+    }
+
     // ---- 1. 경고 ----
 
     public RosterCheck check() {

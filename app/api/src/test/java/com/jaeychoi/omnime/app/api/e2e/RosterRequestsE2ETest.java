@@ -16,10 +16,11 @@ import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jaeychoi.omnime.domain.roster.request.AdvanceRosterRequests;
+import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
 
 /**
  * 신청 받기가 실제 저장소·알림·정기 작업을 지나 닿는 모습 — 열기(근무할 멤버에게 알림) → 보내기(근무하지 않는 멤버는 404) → 다시 알리기 →
- * 마감 하루 전(보내지 않은 사람에게 한 번) → 마감(다듬기로, 모임장에게 한 번) → 물어보기·수락(칸이 들어가고 모임장에게 이름과 함께) →
+ * 마감 하루 전(보내지 않은 사람에게 한 번) → 마감(계산이 저절로 실리고, 진짜 풀이기가 대안을 찾아 모임장에게 한 번) → 대안 고르기 → 물어보기·수락(칸이 들어가고 모임장에게 이름과 함께) →
  * 게시 뒤 내 근무 요약의 못 들어준 신청.
  */
 class RosterRequestsE2ETest extends BlockBoundaryE2ESupport {
@@ -28,6 +29,9 @@ class RosterRequestsE2ETest extends BlockBoundaryE2ESupport {
 
     @Autowired
     private AdvanceRosterRequests advance;
+
+    @Autowired
+    private RunRosterSolve runRosterSolve;
 
     @Test
     void requestsOpenGetSentCloseAtTheDeadlineAndFeedAnAcceptedAsk() throws Exception {
@@ -93,11 +97,43 @@ class RosterRequestsE2ETest extends BlockBoundaryE2ESupport {
                 rosterId);
         advance.closeDue(100);
         advance.closeDue(100);
-        assertThat(read(owner, base).get("status").asText()).isEqualTo("EDITING");
-        awaitUntil(Duration.ofSeconds(5), () -> !requestPushesTo(owner).isEmpty());
-        assertThat(requestPushesTo(owner)).containsExactly("카페팀 12월 근무표 신청이 마감됐어요. 근무표를 만들어 주세요.");
+        assertThat(read(owner, base).get("status").asText()).as("닫으면 바로 대안 고르기").isEqualTo("CHOOSING");
         assertThat(code(send(minji, HttpMethod.PUT, base + "/requests/me", "{\"days\": []}")))
                 .isEqualTo("ROSTER_REQUESTS_CLOSED");
+
+        // 마감이 계산을 저절로 실었다(Q4) — 워커 대신 바로 돌린다. 진짜 풀이기(CP-SAT)가 푼다.
+        JsonNode queued = read(owner, base + "/solve-runs/latest");
+        assertThat(queued.get("status").asText()).isEqualTo("QUEUED");
+        assertThat(code(post(base + "/solve-runs", as(owner), "{\"kind\": \"FILL\"}")))
+                .as("고르기 전에는 다듬을 표가 없다")
+                .isEqualTo("ROSTER_NOT_SOLVABLE");
+        runRosterSolve.run(UUID.fromString(queued.get("runId").asText()));
+        JsonNode solved = read(owner, base + "/solve-runs/latest");
+        assertThat(solved.get("outcome").asText()).as(solved.toString()).isEqualTo("FOUND");
+        assertThat(solved.get("candidates")).isNotEmpty();
+        assertThat(solved.get("candidates"))
+                .allSatisfy(candidate ->
+                        assertThat(candidate.get("violations").asInt()).isZero());
+        assertThat(read(owner, base).get("status").asText()).isEqualTo("CHOOSING");
+        awaitUntil(
+                Duration.ofSeconds(5), () -> !pushesOfType(owner, "roster_run").isEmpty());
+        assertThat(pushesOfType(owner, "roster_run"))
+                .singleElement()
+                .asString()
+                .startsWith("카페팀 12월 근무표 ")
+                .endsWith("개가 준비됐어요.");
+        JsonNode preview = read(
+                owner,
+                base + "/candidates/" + solved.at("/candidates/0/candidateId").asText());
+        assertThat(preview.get("assignments")).hasSize(14);
+        assertThat(preview.get("assignments"))
+                .as("\"안 돼요\"인 날에는 배정하지 않는다")
+                .noneMatch(cell -> cell.get("userId").asText().equals(minji.toString())
+                        && cell.get("date").asText().equals(start.plusDays(2).toString()));
+        ResponseEntity<String> chosen = post(
+                base + "/candidates/" + solved.at("/candidates/0/candidateId").asText() + "/choose", as(owner), "{}");
+        assertThat(chosen.getStatusCode()).as(chosen.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(json.readTree(chosen.getBody()).get("status").asText()).isEqualTo("EDITING");
 
         pushes.clear();
         ResponseEntity<String> asked = post(

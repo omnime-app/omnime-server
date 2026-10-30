@@ -14,3 +14,27 @@ roster:
     interval: 1m
     # 한 번에 읽어 볼 근무표 수. 줄마다 트랜잭션 하나이고, 한 회차는 단계마다 이만큼씩 끝까지 훑는다.
     batch-size: 100
+  # 계산(풀이기, 설계 5절). 처음엔 앱 프로세스 안의 워커가 한 번에 하나, 풀이기 스레드 하나로 돈다(S3) — 실측(4번 PR)으로 정한 값이다.
+  solver:
+    # 인스턴스당 동시에 도는 계산 수. 해석 잡과 자리를 따로 둔다 — 풀이기는 CPU를 다 쓰므로 해석이 근무표 계산에 밀리지 않게.
+    concurrency: 1
+    # 대안 하나의 시간 상한. 대안 다섯이면 최악 이것의 다섯 배(+ 같은 답 다시 풀기)다.
+    candidate-time-limit: 10s
+    # 앱이 요청할 수 있는 대안 하나의 최대 시간("더 오래 찾아보기 최대 1분").
+    max-time-limit: 60s
+    # WHAT_IF("하나를 풀면 만들 수 있는지") 한 번.
+    what-if-time-limit: 5s
+    # 답이 없을 때 부딪힌 조건을 줄이는 시간.
+    explain-time-limit: 10s
+    # 임차 — 풀이기가 도는 동안 2초마다 늘린다. 지나면 그 워커는 죽은 것으로 보고 스윕이 되살린다.
+    lease: 30s
+    # 한 계산을 집는 최대 횟수(죽은 워커에서 되살린 것까지). 넘으면 실패로 닫는다.
+    max-attempts: 3
+    # 대기인 채 이만큼 지나면 다시 싣는다(커밋 뒤 내보내기가 사라졌을 수 있다).
+    requeue-after: 30s
+    # 한 근무표에 동시에 도는 WHAT_IF 수 — 부딪힌 조건마다 하나씩 묻는다.
+    max-active-what-ifs: 5
+    # 스윕 간격.
+    sweep-interval: 15s
+    # 기동 때 네이티브 라이브러리를 불러오고 작은 모델을 한 번 푼다(readiness의 solverWarmUp).
+    warm-up-on-start: ${ROSTER_SOLVER_WARM_UP_ON_START:true}

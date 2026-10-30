@@ -24,8 +24,11 @@ management:
         # **임베딩 모델 준비는 넣는다**(embeddingWarmUp). 공유 의존성이 아니라 이 프로세스 안의 일이고, 그것이
         # 끝나기 전의 앱은 요청을 받아도 처리하지 못한다 — 2026-10-22 배포에서 readiness가 UP인데 57초 동안
         # 아무 요청도 끝나지 않았다. 실패하거나 3분을 넘기면 UP을 내므로 모델 때문에 배포가 서지는 않는다.
+        #
+        # **근무표 풀이기 준비도 넣는다**(solverWarmUp, 근무표 서버 설계 "준비 확인") — 네이티브 라이브러리를 불러오고 작은 모델을 한 번 푼다.
+        # 실패하거나 1분을 넘기면 UP이다(상세에 solver DOWN) — 근무표 계산 하나 때문에 앱 전체가 트래픽을 못 받으면 안 된다.
         readiness:
-          include: readinessState,embeddingWarmUp
+          include: readinessState,embeddingWarmUp,solverWarmUp
         # 프로세스 자체만 본다. 여기에 DB를 넣으면 DB가 돌아오지 않은 채로 앱만 재시작을 반복한다 —
         # 재시작이 고치지 못하는 것을 재시작으로 답하는 꼴이다.
         liveness:

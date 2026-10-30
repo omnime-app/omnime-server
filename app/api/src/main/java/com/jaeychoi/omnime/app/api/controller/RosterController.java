@@ -66,6 +66,7 @@ import com.jaeychoi.omnime.domain.roster.publish.PublishedRoster;
 import com.jaeychoi.omnime.domain.roster.request.RequestKind;
 import com.jaeychoi.omnime.domain.roster.rules.Position;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
+import com.jaeychoi.omnime.domain.roster.solve.SolveOutcome;
 import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
 import com.jaeychoi.omnime.domain.roster.view.MyRosterSummary;
 import com.jaeychoi.omnime.domain.roster.view.NextShift;
@@ -80,7 +81,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 근무표 — 만들기, 근무할 멤버·특정 날 인원, 직접 배정, 다듬기 경고·칸 후보·사전 점검, 게시와 게시된 근무표 보기. 게시 전 근무표는 모임장만
- * 쓰고 보고, 게시된 근무표는 모임장과 그 근무표의 근무할 멤버만 본다. 신청 받기·계산은 다음 단계다.
+ * 쓰고 보고, 게시된 근무표는 모임장과 그 근무표의 근무할 멤버만 본다. 신청 받기는 {@link RosterRequestController}, 계산은
+ * {@link RosterSolveController}다.
  *
  * <p><b>사람 줄의 이름(2026-10-30).</b> 근무할 멤버가 보는 줄에서는 차단 관계인 사람(어느 쪽이든)의 이름·사진이 빠진다 — 모임 일정의
  * 사람 줄과 같은 {@link PeopleLens}다. 칸·근무·사람 수는 그대로다. <b>모임장은 모임장으로 보는 모든 화면에서 이름을 본다</b> — 차단
@@ -851,7 +853,9 @@ public class RosterController implements RosterApiSpec {
     /**
      * 근무표 카드 하나. 보는 사람과 상태에 맞는 칸만 찬다 — 근무할 멤버의 게시 전 카드(PREPARING)는 id·title·state뿐이다.
      *
-     * @param state DRAFT·REQUESTING·CHOOSING·EDITING(모임장) / PREPARING(근무할 멤버의 게시 전) / PUBLISHED
+     * @param state DRAFT·REQUESTING·SOLVING·CHOOSING·SOLVE_FAILED·EDITING(모임장) / PREPARING(근무할 멤버의 게시 전) / PUBLISHED
+     * @param candidateCount 모임장의 대안 고르기(CHOOSING) 카드에만 — 고를 수 있는 대안 수
+     * @param outcome 모임장의 계산 실패(SOLVE_FAILED) 카드에만 — SHORTAGE · PROVEN_IMPOSSIBLE · TIMED_OUT. 계산이 터졌으면 없다
      * @param openWarnings 모임장의 만드는 중·다듬기 카드에만
      * @param memberCount 모임장의 신청 받기 카드에만
      * @param requestDeadline 신청 받기 카드에만({@code deadline}과 같다)
@@ -877,7 +881,9 @@ public class RosterController implements RosterApiSpec {
             Integer myWeekendDays,
             Instant deadline,
             Integer submittedCount,
-            Instant mySubmittedAt) {
+            Instant mySubmittedAt,
+            Integer candidateCount,
+            SolveOutcome outcome) {
 
         static RosterCardBody from(RosterCard card, RosterPeople people) {
             Roster roster = card.roster();
@@ -897,7 +903,9 @@ public class RosterController implements RosterApiSpec {
                     card.myWeekendDays(),
                     card.requestDeadline(),
                     card.submittedCount(),
-                    card.mySubmittedAt());
+                    card.mySubmittedAt(),
+                    card.candidateCount(),
+                    card.solveOutcome());
         }
     }
 

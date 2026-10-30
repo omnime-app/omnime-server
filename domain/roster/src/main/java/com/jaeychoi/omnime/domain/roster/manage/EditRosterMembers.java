@@ -177,11 +177,15 @@ public class EditRosterMembers {
         return mine.size();
     }
 
-    /** 만드는 중·다듬기·게시 뒤 편집. */
+    /**
+     * 만드는 중·다듬기·게시 뒤 편집, 그리고 대안 고르기(신청을 닫은 뒤) — 신청 때문에 부족한 칸을 멤버를 더하거나 그날 인원을 줄여 푼다(화면 4-1
+     * ②). 신청을 받는 중에는 바꾸지 않는다.
+     */
     static Roster requireChangeable(Roster roster) {
         if (roster.status() != RosterStatus.DRAFT
                 && roster.status() != RosterStatus.EDITING
-                && roster.status() != RosterStatus.PUBLISHED) {
+                && roster.status() != RosterStatus.PUBLISHED
+                && roster.status() != RosterStatus.CHOOSING) {
             throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_CHANGEABLE);
         }
         return roster;

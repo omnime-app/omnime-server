@@ -35,6 +35,10 @@ import com.jaeychoi.omnime.domain.roster.request.InMemoryRosterRequests;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestEvents;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestLock;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
+import com.jaeychoi.omnime.domain.roster.solve.InMemoryRosterSolveRuns;
+import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveSettings;
 
 /**
  * 한 회차에 한 대만 돌고(잠금을 못 잡으면 거른다), 잡았으면 batch씩 끝까지 마감할 것을 닫고 마감 하루 전을 알리고 반드시 놓는다. 닫기가
@@ -44,7 +48,7 @@ class RosterRequestWorkerTest {
 
     private static final Instant NOW = Instant.parse("2026-11-25T09:00:00Z");
     private static final RosterProperties PROPERTIES =
-            new RosterProperties(null, new RosterProperties.Requests(Duration.ofMinutes(1), 1));
+            new RosterProperties(null, new RosterProperties.Requests(Duration.ofMinutes(1), 1), null);
     private static final UUID TEAM = UUID.randomUUID();
     private static final UUID OWNER = UUID.randomUUID();
     private static final UUID MINJI = UUID.randomUUID();
@@ -54,6 +58,8 @@ class RosterRequestWorkerTest {
     private final FixedRosterTeams teams = new FixedRosterTeams().team(TEAM, OWNER, Set.of(OWNER, MINJI));
     private final FakeLock lock = new FakeLock();
     private final List<String> notices = new ArrayList<>();
+    private final InMemoryRosterSolveRuns solveRuns = new InMemoryRosterSolveRuns();
+    private final List<UUID> queued = new ArrayList<>();
     private final List<Roster> due = new ArrayList<>();
     private final Roster soon = requesting(NOW.plus(Duration.ofHours(5)));
 
@@ -68,14 +74,14 @@ class RosterRequestWorkerTest {
         worker().advance();
         worker().advance();
 
-        assertThat(due).allSatisfy(roster -> assertThat(
-                        rosters.find(roster.id()).orElseThrow().status())
-                .isEqualTo(RosterStatus.EDITING));
-        assertThat(rosters.find(soon.id()).orElseThrow().status()).isEqualTo(RosterStatus.REQUESTING);
-        assertThat(notices)
-                .filteredOn(notice -> notice.startsWith("closed:"))
-                .hasSize(3)
-                .doesNotHaveDuplicates();
+        assertThat(due).allSatisfy(roster -> {
+            assertThat(rosters.find(roster.id()).orElseThrow().status()).isEqualTo(RosterStatus.CHOOSING);
+            assertThat(solveRuns.all())
+                    .as("닫으면 계산(또는 신청 때문에 생긴 부족)이 하나 적힌다")
+                    .filteredOn(run -> run.rosterId().equals(roster.id()))
+                    .hasSize(1);
+        });
+        assertThat(solveRuns.any(soon.id())).isFalse();
         assertThat(notices).filteredOn(notice -> notice.startsWith("due:")).containsExactly("due:" + MINJI);
         assertThat(lock.ttl).isEqualTo(RosterRequestWorker.LOCK_TTL);
         assertThat(lock.released).containsExactly("token-1", "token-2");
@@ -107,7 +113,25 @@ class RosterRequestWorkerTest {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         RosterGate gate = new RosterGate(rosters, teams);
         CheckRoster check = new CheckRoster(rosters, gate, (from, to) -> Set.of(), requests);
-        RosterRequestWindow window = new RosterRequestWindow(rosters, gate, teams, check, requests, events(), clock);
+        QueueRosterSolve queue = new QueueRosterSolve(
+                solveRuns,
+                new RosterSolveQueue() {
+                    @Override
+                    public void enqueue(UUID runId) {
+                        queued.add(runId);
+                    }
+
+                    @Override
+                    public Optional<UUID> poll(Duration timeout) {
+                        return Optional.empty();
+                    }
+                },
+                (roster, run, count) -> notices.add("run:" + roster.id()),
+                check,
+                Runnable::run,
+                RosterSolveSettings.defaults());
+        RosterRequestWindow window =
+                new RosterRequestWindow(rosters, gate, teams, check, requests, events(), queue, clock);
         return new RosterRequestWorker(new AdvanceRosterRequests(rosters, window, clock), lock, PROPERTIES);
     }
 
@@ -151,11 +175,6 @@ class RosterRequestWorkerTest {
 
             @Override
             public void reminded(Roster roster, LocalDate day, Collection<UUID> recipients) {}
-
-            @Override
-            public void closed(Roster roster) {
-                notices.add("closed:" + roster.id());
-            }
 
             @Override
             public void asked(Roster roster, RosterAsk ask) {}

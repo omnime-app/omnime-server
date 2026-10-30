@@ -53,8 +53,6 @@ class RosterRequestPushesTest {
         assertThat(RosterRequestPushes.dueNotice(ROSTER_ROW, "카페팀").body()).isEqualTo("카페팀 12월 근무표 신청이 내일 마감돼요.");
         assertThat(RosterRequestPushes.remindedNotice(ROSTER_ROW, "카페팀").body())
                 .isEqualTo("카페팀 12월 근무표 신청을 기다리고 있어요. 11월 25일(수) 18:00까지 신청해 주세요.");
-        assertThat(RosterRequestPushes.closedNotice(ROSTER_ROW, "카페팀").body())
-                .isEqualTo("카페팀 12월 근무표 신청이 마감됐어요. 근무표를 만들어 주세요.");
 
         PushNotification opened = RosterRequestPushes.openedNotice(ROSTER_ROW, "카페팀");
         assertThat(opened.title()).isEqualTo("카페팀");
@@ -97,8 +95,7 @@ class RosterRequestPushesTest {
         assertThat(NotificationKey.rosterRequestsReminded(ROSTER, LocalDate.of(2026, 11, 21), MINJI)
                         .value())
                 .isEqualTo("team:roster:" + ROSTER + ":requests-remind:2026-11-21:" + MINJI);
-        assertThat(NotificationKey.rosterRequestsClosed(ROSTER).value())
-                .isEqualTo("team:roster:" + ROSTER + ":requests-closed");
+        assertThat(NotificationKey.rosterRun(ROSTER, ASK).value()).isEqualTo("team:roster:" + ROSTER + ":run:" + ASK);
         assertThat(NotificationKey.rosterAsk(ROSTER, ASK).value()).isEqualTo("team:roster:" + ROSTER + ":ask:" + ASK);
         assertThat(NotificationKey.rosterAskAnswered(ROSTER, ASK, "accepted").value())
                 .isEqualTo("team:roster:" + ROSTER + ":ask:" + ASK + ":accepted");

@@ -83,12 +83,20 @@ public class CheckRoster {
 
     /** 이번 근무표와 같은 모임의 게시된 다른 근무표(근무표 경계)로 — 경고·칸 후보·사전 점검이 모두 이것을 쓴다. */
     private RosterRules rulesOf(RosterSnapshot snapshot) {
+        return new RosterRules(sheetOf(snapshot));
+    }
+
+    /**
+     * 규칙 검사가 보는 것 전부 — 공휴일, 근무표 경계, 지금 근무할 멤버의 신청. 풀이기도 같은 것으로 문제를 만든다(같은 조건이 두 곳에서 다르게
+     * 읽히지 않게).
+     */
+    public RosterSheet sheetOf(RosterSnapshot snapshot) {
         Roster roster = snapshot.roster();
         LocalDate[] window = RosterSheet.neighbourWindow(roster.startDate(), roster.endDate());
-        return new RosterRules(RosterSheet.of(
+        return RosterSheet.of(
                 snapshot,
                 holidays.between(roster.startDate(), roster.endDate()),
                 rosters.neighbours(roster.teamId(), roster.id(), window[0], window[1]),
-                requestsOf(snapshot)));
+                requestsOf(snapshot));
     }
 }

@@ -14,6 +14,10 @@ final class MutableClock extends Clock {
         this.now = now;
     }
 
+    void advance(java.time.Duration by) {
+        set(instant().plus(by));
+    }
+
     void set(Instant at) {
         now = at;
     }

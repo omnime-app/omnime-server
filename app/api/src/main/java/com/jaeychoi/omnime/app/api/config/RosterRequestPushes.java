@@ -38,7 +38,6 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>열기 — "카페팀 12월 근무표 신청을 받고 있어요. 11월 25일(수) 18:00까지 신청해 주세요."
  *   <li>마감 하루 전 — "카페팀 12월 근무표 신청이 내일 마감돼요."
  *   <li>다시 알리기 — "카페팀 12월 근무표 신청을 기다리고 있어요. 11월 25일(수) 18:00까지 신청해 주세요."
- *   <li>마감(모임장) — "카페팀 12월 근무표 신청이 마감됐어요. 근무표를 만들어 주세요."
  *   <li>물어보기 — "카페팀 12월 3일(목) 마감 캐셔를 맡아 줄 수 있나요?"
  *   <li>물어보기 답(모임장) — "민지님이 12월 3일 마감을 맡기로 했어요." / "민지님이 12월 3일 마감을 맡기 어렵대요."
  * </ul>
@@ -85,17 +84,6 @@ final class RosterRequestPushes implements RosterRequestEvents {
     }
 
     @Override
-    public void closed(Roster roster) {
-        Optional<UUID> owner = ownerOf(roster.teamId());
-        if (owner.isEmpty()) {
-            return;
-        }
-        PushNotification notice = closedNotice(roster, teamNameOf(roster));
-        afterCommit.run(
-                () -> deliver(owner.get(), NotificationKey.rosterRequestsClosed(roster.id()), notice, roster.id()));
-    }
-
-    @Override
     public void asked(Roster roster, RosterAsk ask) {
         PushNotification notice = askedNotice(roster, ask, teamNameOf(roster));
         afterCommit.run(
@@ -128,10 +116,6 @@ final class RosterRequestPushes implements RosterRequestEvents {
     static PushNotification remindedNotice(Roster roster, String teamName) {
         return requestsNotice(
                 roster, teamName, rosterLead(roster, teamName) + " 신청을 기다리고 있어요. " + deadlineOf(roster) + "까지 신청해 주세요");
-    }
-
-    static PushNotification closedNotice(Roster roster, String teamName) {
-        return requestsNotice(roster, teamName, rosterLead(roster, teamName) + " 신청이 마감됐어요. 근무표를 만들어 주세요");
     }
 
     static PushNotification askedNotice(Roster roster, RosterAsk ask, String teamName) {

@@ -22,12 +22,13 @@ import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * 신청을 받는 창 — 열기·닫기·다시 알리기(모임장)와 시간이 하는 두 일(정기 작업): 마감 하루 전 알림, 마감 시각에 닫기. 계산(풀이기)은 아직
- * 없어 닫으면 바로 다듬기(EDITING)다 — 받은 신청을 보며 칠한다.
+ * 신청을 받는 창 — 열기·닫기·다시 알리기(모임장)와 시간이 하는 두 일(정기 작업): 마감 하루 전 알림, 마감 시각에 닫기. 닫으면 계산(대안
+ * 다섯)이 저절로 실린다(Q4).
  *
  * <p><b>같은 알림은 두 번 가지 않는다</b>: 열기는 만드는 중에서 한 번뿐이고, 마감 하루 전은 근무표에 적은 표시가, 다시 알리기는 하루에 한 사람
  * 한 줄이, 닫기는 받는 중에서 한 번뿐인 상태 넘김이 막는다. 알림 열쇠가 한 번 더 막는다. 재전송 큐는 없다.
@@ -47,6 +48,7 @@ public class RosterRequestWindow {
     private final CheckRoster check;
     private final RosterRequests requests;
     private final RosterRequestEvents events;
+    private final QueueRosterSolve solve;
     private final Clock clock;
 
     /**
@@ -89,24 +91,30 @@ public class RosterRequestWindow {
     }
 
     /**
-     * 지금 근무표 만들기 — 마감 전에 닫고 다듬기로. 보내지 않은 사람은 모든 날이 괜찮은 것으로 본다. 이미 다듬기면 그대로 둔다.
+     * 지금 근무표 만들기 — 마감 전에 닫고 대안 고르기(CHOOSING)로. 보내지 않은 사람은 모든 날이 괜찮은 것으로 본다. 닫으면 계산이 저절로
+     * 실린다(Q4) — 신청 때문에 그날 칸이 모자라면 계산하지 않고 부족을 적는다(화면 4-1 ②, {@link QueueRosterSolve#afterRequestsClosed}).
+     * 계산 중·실패는 근무표 상태가 아니라 마지막 계산이 말한다. 이미 닫았으면 그대로 둔다.
      *
-     * @throws RosterStateException 직접 배정이거나 받는 중이 아니다
+     * @throws RosterStateException 직접 배정이거나 신청 받기를 시작하지 않았다
      */
     public Roster close(UUID userId, UUID rosterId) {
         gate.writable(userId, rosterId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
-                    Roster roster = requireRequestsMode(locked.snapshot().roster());
-                    if (roster.status() == RosterStatus.EDITING) {
+                    RosterSnapshot snapshot = locked.snapshot();
+                    Roster roster = requireRequestsMode(snapshot.roster());
+                    if (roster.status() == RosterStatus.CHOOSING
+                            || roster.status() == RosterStatus.EDITING
+                            || roster.status() == RosterStatus.PUBLISHED) {
                         return roster;
                     }
                     if (roster.status() != RosterStatus.REQUESTING) {
                         throw new RosterStateException(
                                 rosterId, roster.status(), RosterStateException.Reason.NOT_REQUESTING);
                     }
-                    locked.updateStatus(RosterStatus.EDITING, now);
-                    return roster.withStatus(RosterStatus.EDITING, now);
+                    locked.updateStatus(RosterStatus.CHOOSING, now);
+                    solve.afterRequestsClosed(locked.snapshot(), userId, now);
+                    return roster.withStatus(RosterStatus.CHOOSING, now);
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
     }
@@ -142,21 +150,23 @@ public class RosterRequestWindow {
     }
 
     /**
-     * 정기 작업 — 마감 시각이 지났으면 닫고 다듬기로, 모임장에게 알린다.
+     * 정기 작업 — 마감 시각이 지났으면 닫고 대안 고르기(CHOOSING)로: 계산을 저절로 싣거나(Q4) 신청 때문에 모자란 칸을 적는다(화면 4-1 ②).
+     * 모임장에게는 계산이 끝날 때 알린다. 한 근무표에 한 번이다 — 상태 넘김이 한 번뿐이다.
      *
      * @return 닫았으면 참
      */
     public boolean closeIfDue(UUID rosterId) {
         Instant now = clock.instant();
         return rosters.lockedIfFree(rosterId, locked -> {
-                    Roster roster = locked.snapshot().roster();
+                    RosterSnapshot snapshot = locked.snapshot();
+                    Roster roster = snapshot.roster();
                     if (roster.status() != RosterStatus.REQUESTING
                             || roster.requestDeadline() == null
                             || roster.requestDeadline().isAfter(now)) {
                         return false;
                     }
-                    locked.updateStatus(RosterStatus.EDITING, now);
-                    events.closed(roster.withStatus(RosterStatus.EDITING, now));
+                    locked.updateStatus(RosterStatus.CHOOSING, now);
+                    solve.afterRequestsClosed(locked.snapshot(), null, now);
                     return true;
                 })
                 .orElse(false);

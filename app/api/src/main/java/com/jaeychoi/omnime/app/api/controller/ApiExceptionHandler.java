@@ -153,6 +153,9 @@ import com.jaeychoi.omnime.domain.roster.ask.RosterAskNotFoundException;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
 import com.jaeychoi.omnime.domain.roster.publish.RosterWarningsUnconfirmedException;
 import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException;
+import com.jaeychoi.omnime.domain.roster.solve.RosterCandidateNotFoundException;
+import com.jaeychoi.omnime.domain.roster.solve.RosterDraftHasEditsException;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveRunNotFoundException;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplateNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.conflict.InconsistentRecurrenceException;
@@ -1187,6 +1190,8 @@ public class ApiExceptionHandler {
                     case REQUEST_NOTE_TOO_LONG -> "하고 싶은 말은 " + limit + "자까지 적을 수 있어요.";
                     case INVALID_REQUEST -> "신청할 날마다 표시를 골라 주세요.";
                     case MEMBER_UNAVAILABLE -> "이 멤버는 그날 “안 돼요”를 냈어요. 물어보기로 부탁해 주세요.";
+                    case INVALID_RELAX -> "반드시 지킬 조건만 풀어 볼 수 있어요.";
+                    case INVALID_SOLVE_REQUEST -> "계산 요청을 다시 확인해 주세요.";
                 };
         ResponseEntity<ErrorResponse> response = respond(
                 HttpStatus.BAD_REQUEST,
@@ -1219,6 +1224,11 @@ public class ApiExceptionHandler {
                     case NOT_REQUESTING -> "신청을 받는 중인 근무표가 아니에요.";
                     case REQUESTS_CLOSED -> "신청이 마감됐어요.";
                     case ASK_CLOSED -> "이미 답했거나 닫힌 물어보기예요.";
+                    case NOT_SOLVABLE -> "지금 상태의 근무표는 계산할 수 없어요.";
+                    case TOO_MANY_RUNS -> "계산이 이미 여러 개 돌고 있어요. 잠시 후 다시 시도해 주세요.";
+                    case CANDIDATE_NOT_CHOOSABLE -> "고를 수 없는 근무표예요.";
+                    case DRAFT_CHANGED -> "계산한 뒤 근무표가 바뀌었어요. 다시 채워 주세요.";
+                    case FILL_NOT_UNDOABLE -> "되돌릴 수 없어요.";
                 };
         return respond(
                 HttpStatus.CONFLICT, e, message, request, "ROSTER_" + e.reason().name());
@@ -1237,6 +1247,35 @@ public class ApiExceptionHandler {
                 .body(response.getBody()
                         .withDetails(List.of(RosterController.RosterPrecheckResponse.from(e.precheck()))));
     }
+
+    @ExceptionHandler(RosterSolveRunNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterSolveRunNotFound(
+            RosterSolveRunNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "계산을 찾지 못했어요.", request, "ROSTER_RUN_NOT_FOUND");
+    }
+
+    @ExceptionHandler(RosterCandidateNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterCandidateNotFound(
+            RosterCandidateNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "근무표 대안을 찾지 못했어요.", request, "ROSTER_CANDIDATE_NOT_FOUND");
+    }
+
+    /** 대안을 고르면 다듬기에서 직접 고친 칸이 사라진다 — 그 수를 {@code details}에 싣는다({@link ManualCellsDetail}). */
+    @ExceptionHandler(RosterDraftHasEditsException.class)
+    ResponseEntity<ErrorResponse> handleRosterDraftHasEdits(
+            RosterDraftHasEditsException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.CONFLICT,
+                e,
+                "직접 고친 칸 " + e.manualCells() + "개가 사라져요. 그래도 고를까요?",
+                request,
+                "ROSTER_DRAFT_HAS_EDITS");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new ManualCellsDetail(e.manualCells()))));
+    }
+
+    /** @param manualCells 대안을 고르면 사라질 직접 고친 칸 수 */
+    public record ManualCellsDetail(int manualCells) {}
 
     /** 게시 확인 창의 "규칙을 어긴 칸이 N개"가 지금과 다르다. 지금 수를 {@code details}에 싣는다({@link OpenWarningsDetail}). */
     @ExceptionHandler(RosterWarningsUnconfirmedException.class)

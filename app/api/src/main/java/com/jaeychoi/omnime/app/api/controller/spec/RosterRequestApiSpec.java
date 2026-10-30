@@ -24,7 +24,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(
         name = "Roster requests",
         description = "근무표 신청 받기 — 열기·닫기, 멤버의 신청(안 돼요·휴무 희망·원해요), 모임장의 신청 현황·다시 알리기, 물어보기."
-                + " 상태: DRAFT --open-requests--> REQUESTING --(마감 정기 작업 | close-requests)--> EDITING --publish--> PUBLISHED."
+                + " 상태: DRAFT --open-requests--> REQUESTING --(마감 정기 작업 | close-requests: 계산이 저절로 실린다)--> CHOOSING"
+                + " --choose--> EDITING --publish--> PUBLISHED. 계산은 Roster solve."
                 + " 남의 신청은 모임장만 본다. 신청 화면은 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버에게는 없는 근무표다"
                 + " (404 ROSTER_NOT_FOUND)")
 public interface RosterRequestApiSpec {
@@ -51,9 +52,11 @@ public interface RosterRequestApiSpec {
 
     @Operation(
             summary = "지금 근무표 만들기(신청 닫기)",
-            description = "받는 중(REQUESTING)을 마감 전에 닫고 다듬기(EDITING)로. 보내지 않은 사람은 모든 날이 괜찮은 것으로 본다."
-                    + " 이미 다듬기면 그대로 돌려준다. 계산(풀이기)은 아직 없어 바로 다듬기다." + OWNER_ERRORS)
-    @ApiResponse(responseCode = "200", description = "근무표 전체(status EDITING)")
+            description = "받는 중(REQUESTING)을 마감 전에 닫고 대안 고르기(CHOOSING)로. 보내지 않은 사람은 모든 날이 괜찮은 것으로 본다."
+                    + " 닫으면 계산(대안 다섯, FULL)이 저절로 실린다(Q4) — 신청 때문에 그날 칸을 채울 사람이 모자라면 계산하지 않고"
+                    + " outcome SHORTAGE인 계산을 적는다(화면 4-1 ②). 계산 중·실패는 근무표 상태가 아니라 GET /solve-runs/latest가 말한다."
+                    + " 이미 닫았으면 그대로 돌려준다." + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "근무표 전체(status CHOOSING)")
     @ApiResponse(responseCode = "409", description = "ROSTER_NOT_REQUESTS_MODE · ROSTER_NOT_REQUESTING")
     RosterResponse closeRequests(Jwt accessToken, UUID rosterId);
 
@@ -114,7 +117,7 @@ public interface RosterRequestApiSpec {
             summary = "물어보기",
             description =
                     """
-                    다듬기·게시 뒤 편집에서, 근무할 멤버 한 사람에게 칸 하나(date·shiftId·positionId)를 맡아 줄 수 있는지 묻는다. 날은 기간
+                    다듬기·게시 뒤 편집·대안 고르기(CHOOSING — 부족한 칸의 "다시 묻기")에서, 근무할 멤버 한 사람에게 칸 하나(date·shiftId·positionId)를 맡아 줄 수 있는지 묻는다. 날은 기간
                     안, 근무·포지션은 근무표에 있고 그 사람이 할 수 있어야 한다. 그 사람에게 "{모임} {M월 d일(E)} {근무} {포지션}을 맡아 줄 수
                     있나요?"(열쇠 team:roster:{id}:ask:{askId}). 같은 칸(사람·날·근무)에 대기 중인 물어보기가 있으면 그것을 돌려준다(알림 없음).
                     """
@@ -125,7 +128,7 @@ public interface RosterRequestApiSpec {
             description =
                     "ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION ·"
                             + " ROSTER_POSITION_NOT_ALLOWED")
-    @ApiResponse(responseCode = "409", description = "다듬기·게시 뒤 편집이 아니다 (ROSTER_NOT_EDITING)")
+    @ApiResponse(responseCode = "409", description = "다듬기·게시 뒤 편집·대안 고르기가 아니다 (ROSTER_NOT_EDITING)")
     ResponseEntity<AskCreatedResponse> askMember(Jwt accessToken, UUID rosterId, AskRequest request);
 
     @Operation(
@@ -141,9 +144,9 @@ public interface RosterRequestApiSpec {
 
     @Operation(
             summary = "물어보기 수락",
-            description = "대기 중일 때 한 번. 그 칸이 다듬기 revision에 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로) — 게시된"
-                    + " 근무표면 다음 게시에 반영된다. 그날의 \"안 돼요\"는 신청에서 빠진다. 모임장에게 \"{이름}님이 {M월 d일} {근무}를"
-                    + " 맡기로 했어요.\" 그 사람이 근무표에서 빠졌거나 근무표가 다듬기 밖이면 물어보기를 닫고(CANCELLED) 409다.")
+            description = "대기 중일 때 한 번. 그 칸이 다듬기 revision에 직접 고친 칸(MANUAL)으로 들어간다(조건 무시 표시 없이, 그날 다른"
+                    + " 근무는 그대로) — 게시된 근무표면 다음 게시에, 대안 고르기면 다음 대안 다섯 계산(keepManual)에 고정된다. 그날의 \"안 돼요\"는 신청에서 빠진다. 모임장에게 \"{이름}님이 {M월 d일} {근무}를"
+                    + " 맡기로 했어요.\" 그 사람이 근무표에서 빠졌거나 근무표가 다듬기·대안 고르기 밖이면 물어보기를 닫고(CANCELLED) 409다.")
     @ApiResponse(responseCode = "200", description = "답한 물어보기")
     @ApiResponse(responseCode = "404", description = "ROSTER_ASK_NOT_FOUND")
     @ApiResponse(responseCode = "409", description = "이미 답했거나 닫혔다 (ROSTER_ASK_CLOSED)")

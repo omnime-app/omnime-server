@@ -34,6 +34,17 @@ import com.jaeychoi.omnime.domain.roster.request.ViewRosterRequests;
 import com.jaeychoi.omnime.domain.roster.rules.Demand;
 import com.jaeychoi.omnime.domain.roster.rules.HolidayMode;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
+import com.jaeychoi.omnime.domain.roster.solve.ChooseRosterCandidate;
+import com.jaeychoi.omnime.domain.roster.solve.GreedyRosterSolver;
+import com.jaeychoi.omnime.domain.roster.solve.InMemoryRosterSolveRuns;
+import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveEvents;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveSettings;
+import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.StartRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.SweepRosterSolveRuns;
+import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
 import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
 import com.jaeychoi.omnime.domain.roster.view.ViewPublishedRoster;
@@ -79,7 +90,38 @@ final class RosterWorld {
     final DeleteRoster delete = new DeleteRoster(rosters, gate, calendar, clock);
     final PublishRoster publish = new PublishRoster(rosters, gate, check, calendar, events, clock);
     final ViewPublishedRoster published = new ViewPublishedRoster(gate, check, clock);
-    final ListRosterCards cards = new ListRosterCards(rosters, teams, check, requests, clock);
+    final InMemoryRosterSolveRuns solveRuns = new InMemoryRosterSolveRuns();
+    /** 대기열에 실린 계산 id — 차례대로. */
+    final List<UUID> queued = new ArrayList<>();
+
+    final RosterSolveQueue solveQueue = new RosterSolveQueue() {
+        @Override
+        public void enqueue(UUID runId) {
+            queued.add(runId);
+        }
+
+        @Override
+        public java.util.Optional<UUID> poll(java.time.Duration timeout) {
+            return queued.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(queued.removeFirst());
+        }
+    };
+    /** 계산 알림 — "결과:대안 수". */
+    final List<String> solveNotices = new ArrayList<>();
+
+    final RosterSolveEvents solveEvents =
+            (roster, run, candidates) -> solveNotices.add(run.outcome() + ":" + candidates);
+    final RosterSolveSettings solveSettings = RosterSolveSettings.defaults();
+    final GreedyRosterSolver solver = new GreedyRosterSolver();
+    final QueueRosterSolve queueSolve =
+            new QueueRosterSolve(solveRuns, solveQueue, solveEvents, check, Runnable::run, solveSettings);
+    final StartRosterSolve startSolve =
+            new StartRosterSolve(rosters, gate, check, solveRuns, queueSolve, solveSettings, clock);
+    final RunRosterSolve runSolve =
+            new RunRosterSolve(rosters, solveRuns, solver, check, solveEvents, solveSettings, clock);
+    final SweepRosterSolveRuns sweepSolve = new SweepRosterSolveRuns(solveRuns, solveQueue, solveSettings, clock);
+    final ViewRosterSolve viewSolve = new ViewRosterSolve(rosters, gate, solveRuns, check);
+    final ChooseRosterCandidate choose = new ChooseRosterCandidate(rosters, gate, solveRuns, check, clock);
+    final ListRosterCards cards = new ListRosterCards(rosters, teams, check, requests, solveRuns, clock);
     /** 신청 받기 알림 — 무엇을 누구에게 보냈는지 적어 둔다. */
     final List<String> requestNotices = new ArrayList<>();
 
@@ -100,11 +142,6 @@ final class RosterWorld {
         }
 
         @Override
-        public void closed(Roster roster) {
-            requestNotices.add("closed:" + roster.id());
-        }
-
-        @Override
         public void asked(Roster roster, RosterAsk ask) {
             requestNotices.add("asked:" + ask.userId());
         }
@@ -115,7 +152,7 @@ final class RosterWorld {
         }
     };
     final RosterRequestWindow window =
-            new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, clock);
+            new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, queueSolve, clock);
     final AdvanceRosterRequests advance = new AdvanceRosterRequests(rosters, window, clock);
     final SubmitRosterRequest submit = new SubmitRosterRequest(rosters, teams, requests, clock);
     final ViewRosterRequests requestStatus = new ViewRosterRequests(rosters, gate, requests, clock);
@@ -200,6 +237,13 @@ final class RosterWorld {
                     return locked.snapshot().roster();
                 })
                 .orElseThrow();
+    }
+
+    /** 대기열의 계산을 모두 돌린다(워커 대신). */
+    void drainSolves() {
+        while (!queued.isEmpty()) {
+            runSolve.run(queued.removeFirst());
+        }
     }
 
     /** 만든 근무표를 사전 점검 없이 다듬기로 둔다(시험의 심기). */
