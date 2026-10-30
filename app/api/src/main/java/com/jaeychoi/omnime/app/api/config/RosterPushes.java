@@ -34,7 +34,7 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>올라왔어요 — "카페팀 12월 근무표가 올라왔어요. 내 근무는 20일이에요." 근무가 없으면 앞 문장만.
  *   <li>바뀌었어요 — 하루면 "카페팀 근무가 바뀌었어요. 12월 12일(토) 오픈 → 마감", 여러 날이면 "카페팀 근무 3개가 바뀌었어요." 쉬는 날은
  *       "쉬는 날"이다.
- *   <li>빠졌어요 — "카페팀 12월 근무표에서 빠졌어요. 남은 근무가 캘린더에서 사라져요."
+ *   <li>빠졌어요 — "카페팀 12월 근무표에서 빠졌어요. 배정된 근무가 캘린더에서 사라져요."
  *   <li>모임장에게, 멤버가 모임을 떠나 빈 근무가 생겼어요 — "카페팀 12월 근무표: 민지님이 모임을 나가 빈 근무 3개가 생겼어요."
  * </ul>
  *
@@ -143,7 +143,7 @@ final class RosterPushes implements RosterEvents {
             }
             case REMOVED -> {
                 type = "roster_removed";
-                body = lead + roster.title() + "에서 빠졌어요. 남은 근무가 캘린더에서 사라져요";
+                body = lead + roster.title() + "에서 빠졌어요. 배정된 근무가 캘린더에서 사라져요";
             }
             default -> throw new IllegalStateException("unknown roster notice " + notice.kind());
         }

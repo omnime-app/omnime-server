@@ -163,7 +163,7 @@ class JdbcRosterSolveRunsTest {
                 List.of(cell),
                 NOW);
         SolveConflict conflict = new SolveConflict(
-                List.of(new ConflictCondition("MONTHLY_MAX_NIGHTS", 14, "한 달 최대 야간 14일")), "아래 조건을 함께 지키면 …");
+                List.of(new ConflictCondition("MONTHLY_MAX_NIGHTS", 14, "월간 최대 야간 근무일수 14일")), "아래 조건을 함께 지키면 …");
         RosterSolveRun done =
                 claimed.done(SolveOutcome.FOUND, "hash", conflict, List.of(), null, 1234, NOW.plusSeconds(5));
         assertThat(runs.finish(done)).isTrue();

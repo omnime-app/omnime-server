@@ -33,7 +33,7 @@ final class ConflictLabels {
                 case CONDITION -> rules.condition(group.condition())
                         .ifPresent(condition -> conditions.add(conditionOf(condition)));
                 case MEMBER_WEEKLY_MAX -> conditions.add(
-                        new ConflictCondition("MEMBER_WEEKLY_MAX", null, "멤버마다 정한 한 주 최대 근무"));
+                        new ConflictCondition("MEMBER_WEEKLY_MAX", null, "멤버별 주간 최대 근무일수"));
                 case PAIR -> {
                     Pair pair = rules.pairs().get(group.pairIndex());
                     boolean together = pair.kind() == PairKind.TOGETHER;
@@ -64,22 +64,22 @@ final class ConflictLabels {
         Integer value = condition.value();
         String label =
                 switch (condition.type()) {
-                    case WEEKLY_MAX_DAYS -> "한 주 최대 근무 " + value + "일";
-                    case WEEKLY_MIN_DAYS -> "한 주 최소 근무 " + value + "일";
+                    case WEEKLY_MAX_DAYS -> "주간 최대 근무 " + value + "일";
+                    case WEEKLY_MIN_DAYS -> "주간 최소 근무 " + value + "일";
                     case MAX_CONSECUTIVE_DAYS -> "최대 연속 근무 " + value + "일";
-                    case MIN_REST_HOURS -> "근무 사이 휴식 " + value + "시간";
-                    case WEEKLY_MAX_HOURS -> "한 주 최대 근무 " + value + "시간";
-                    case MAX_CONSECUTIVE_NIGHTS -> "최대 연속 야간 " + value + "일";
-                    case REST_AFTER_NIGHTS -> "야간 근무 후 휴식 시간 " + value + "시간";
-                    case MONTHLY_MAX_NIGHTS -> "한 달 최대 야간 " + value + "일";
-                    case NO_NIGHT_OFF_DAY -> "야간 → 휴무 → 데이 금지";
-                    case ONE_SHIFT_PER_DAY -> "하루 한 근무";
-                    case NO_CLOSE_THEN_OPEN -> "마감 다음 날 오픈 금지";
-                    case EVEN_WEEKENDS -> "주말 고르게";
-                    case EVEN_COUNTS -> "근무 수 고르게";
-                    case CARRY_OVER_COUNTS -> "지난 근무표 반영";
-                    case MAX_OFF_WISHES -> "휴무 희망 최대 " + value + "개";
-                    case MAX_UNAVAILABLE -> "“안 돼요” 최대";
+                    case MIN_REST_HOURS -> "근무 간 최소 휴식 " + value + "시간";
+                    case WEEKLY_MAX_HOURS -> "주간 최대 근무 " + value + "시간";
+                    case MAX_CONSECUTIVE_NIGHTS -> "최대 연속 야간 근무일수 " + value + "일";
+                    case REST_AFTER_NIGHTS -> "야간 근무 후 최소 휴식 " + value + "시간";
+                    case MONTHLY_MAX_NIGHTS -> "월간 최대 야간 근무일수 " + value + "일";
+                    case NO_NIGHT_OFF_DAY -> "야간→휴무→데이 근무 금지";
+                    case ONE_SHIFT_PER_DAY -> "하루 최대 한 근무";
+                    case NO_CLOSE_THEN_OPEN -> "마감 다음 날 오픈 근무 금지";
+                    case EVEN_WEEKENDS -> "주말 근무 횟수 균등 배분";
+                    case EVEN_COUNTS -> "근무 횟수 균등 배분";
+                    case CARRY_OVER_COUNTS -> "이전 근무표 반영";
+                    case MAX_OFF_WISHES -> "멤버별 휴무 희망 최대 " + value + "개";
+                    case MAX_UNAVAILABLE -> "‘안 돼요’ 최대 횟수";
                 };
         return new ConflictCondition(condition.type().name(), value, label, true, suggestedValue(condition));
     }

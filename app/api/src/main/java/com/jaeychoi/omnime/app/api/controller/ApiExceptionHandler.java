@@ -1148,7 +1148,7 @@ public class ApiExceptionHandler {
                     case INVALID_TIME -> "근무 시간대의 시작과 끝을 다르게 정해 주세요.";
                     case INVALID_BREAK -> "휴게 시간은 근무 시간보다 짧아야 해요.";
                     case POSITION_REQUIRED -> "포지션을 골라 주세요.";
-                    case CONDITION_VALUE_OUT_OF_RANGE -> "근무 조건의 값을 다시 정해 주세요.";
+                    case CONDITION_VALUE_OUT_OF_RANGE -> "근무 조건 값을 다시 정해 주세요.";
                     default -> "근무 규칙을 다시 확인해 주세요.";
                 };
         return respond(
@@ -1180,22 +1180,22 @@ public class ApiExceptionHandler {
                     case INVALID_COUNT -> "인원은 0~99명으로 정해 주세요.";
                     case DUPLICATE_CELL -> "같은 칸이 두 번 들어 있어요.";
                     case POSITION_NOT_ALLOWED -> "이 멤버는 그 포지션을 할 수 없어요.";
-                    case REQUEST_DEADLINE_NOT_ALLOWED -> "신청 마감은 신청 받기 근무표에만 정할 수 있어요.";
+                    case REQUEST_DEADLINE_NOT_ALLOWED -> "신청 마감은 신청 받기로 만든 근무표에서만 정할 수 있어요.";
                     case TOO_MANY_CHANGES -> "한 번에 바꾸는 칸이 너무 많아요.";
-                    case TIMEZONE_REQUIRED -> "근무표의 시간대가 필요해요.";
+                    case TIMEZONE_REQUIRED -> "근무표에 시간대를 하나 이상 정해 주세요.";
                     case INVALID_TIMEZONE -> "알 수 없는 시간대예요.";
                     case LOCATION_TOO_LONG -> "장소는 " + limit + "자까지 적을 수 있어요.";
                     case NOTES_TOO_LONG -> "메모는 " + limit + "자까지 적을 수 있어요.";
                     case INVALID_REMINDER -> "미리 알림 시간을 다시 골라 주세요.";
                     case UNKNOWN_SHIFT -> "근무표에 없는 근무 시간대예요.";
                     case UNKNOWN_POSITION -> "근무표에 없는 포지션이에요.";
-                    case INVALID_DEADLINE -> "신청 마감은 지금보다 뒤, 근무표 첫날 전으로 정해 주세요.";
+                    case INVALID_DEADLINE -> "신청 마감은 지금 이후, 근무표 첫날 전으로 정해 주세요.";
                     case TOO_MANY_OFF_WISHES -> "휴무 희망은 " + limit + "개까지 낼 수 있어요.";
                     case TOO_MANY_UNAVAILABLE -> "“안 돼요”는 " + limit + "일까지 낼 수 있어요.";
                     case INVALID_DESIRED_SHIFT_COUNT -> "원하는 근무 수는 0~" + limit + "일로 정해 주세요.";
                     case REQUEST_NOTE_TOO_LONG -> "하고 싶은 말은 " + limit + "자까지 적을 수 있어요.";
                     case INVALID_REQUEST -> "신청할 날마다 표시를 골라 주세요.";
-                    case MEMBER_UNAVAILABLE -> "이 멤버는 그날 “안 돼요”를 냈어요. 물어보기로 부탁해 주세요.";
+                    case MEMBER_UNAVAILABLE -> "이 멤버는 그날 ‘안 돼요’로 신청했어요. 물어보고 배정해 주세요.";
                     case INVALID_RELAX -> "반드시 지킬 조건만 풀어 볼 수 있어요.";
                     case INVALID_SOLVE_REQUEST -> "계산 요청을 다시 확인해 주세요.";
                 };
@@ -1222,20 +1222,20 @@ public class ApiExceptionHandler {
         String message =
                 switch (e.reason()) {
                     case NOT_EDITING -> "다듬기 중인 근무표에서만 칸을 바꿀 수 있어요.";
-                    case NOT_CHANGEABLE -> "지금 상태의 근무표에서는 바꿀 수 없어요.";
+                    case NOT_CHANGEABLE -> "현재 상태의 근무표에서는 바꿀 수 없어요.";
                     case REQUESTS_NOT_AVAILABLE -> "신청 받기 근무표는 신청을 받은 뒤 다듬어요.";
                     case NOT_PUBLISHABLE -> "다듬는 중인 근무표만 게시할 수 있어요.";
                     case NOT_PUBLISHED -> "아직 게시하지 않은 근무표예요.";
                     case NOT_REQUESTS_MODE -> "신청 받기 근무표가 아니에요.";
                     case NOT_REQUESTING -> "신청을 받는 중인 근무표가 아니에요.";
                     case REQUESTS_CLOSED -> "신청이 마감됐어요.";
-                    case ASK_CLOSED -> "이미 답했거나 닫힌 물어보기예요.";
-                    case NOT_SOLVABLE -> "지금 상태의 근무표는 계산할 수 없어요.";
-                    case TOO_MANY_RUNS -> "계산이 이미 여러 개 돌고 있어요. 잠시 후 다시 시도해 주세요.";
+                    case ASK_CLOSED -> "이미 답했거나 마감된 물어보기예요.";
+                    case NOT_SOLVABLE -> "현재 상태의 근무표는 계산할 수 없어요.";
+                    case TOO_MANY_RUNS -> "이미 여러 근무표를 만들고 있어요. 잠시 후 다시 시도해 주세요.";
                     case CANDIDATE_NOT_CHOOSABLE -> "고를 수 없는 근무표예요.";
-                    case DRAFT_CHANGED -> "계산한 뒤 근무표가 바뀌었어요. 다시 채워 주세요.";
+                    case DRAFT_CHANGED -> "근무표가 변경됐어요. 빈 칸을 다시 채워 주세요.";
                     case FILL_NOT_UNDOABLE -> "되돌릴 수 없어요.";
-                    case DAY_PASSED -> "지난날의 근무는 바꿀 수 없어요.";
+                    case DAY_PASSED -> "지난 날짜의 근무는 바꿀 수 없어요.";
                 };
         return respond(
                 HttpStatus.CONFLICT, e, message, request, "ROSTER_" + e.reason().name());
@@ -1249,7 +1249,7 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleRosterPrecheckFailed(
             RosterPrecheckFailedException e, HttpServletRequest request) {
         ResponseEntity<ErrorResponse> response =
-                respond(HttpStatus.CONFLICT, e, "근무할 멤버가 모자라요. 사전 점검을 확인해 주세요.", request, "ROSTER_PRECHECK_FAILED");
+                respond(HttpStatus.CONFLICT, e, "근무할 멤버가 부족해요. 사전 점검을 확인해 주세요.", request, "ROSTER_PRECHECK_FAILED");
         return ResponseEntity.status(response.getStatusCode())
                 .body(response.getBody()
                         .withDetails(List.of(RosterController.RosterPrecheckResponse.from(e.precheck()))));
@@ -1316,7 +1316,7 @@ public class ApiExceptionHandler {
                     case CELL_NOT_FOUND -> "근무를 찾지 못했어요.";
                     case INVALID_TARGET -> "이 멤버와는 근무를 바꿀 수 없어요.";
                     case SAME_SHIFT -> "같은 근무끼리는 바꿀 수 없어요.";
-                    case TARGET_WORKS_THAT_DAY -> "그날 근무가 있는 멤버예요. 맞교환으로 바꿔 주세요.";
+                    case TARGET_WORKS_THAT_DAY -> "그날 이미 근무하는 멤버예요. 근무를 맞바꿔 주세요.";
                     case POSITION_NOT_ALLOWED -> "맡을 수 없는 포지션이에요.";
                     case MEMBER_UNAVAILABLE -> "그날 안 되는 멤버예요.";
                     case MESSAGE_TOO_LONG -> "하고 싶은 말은 " + RosterSwap.MAX_MESSAGE_LENGTH + "자까지 적을 수 있어요.";
@@ -1334,8 +1334,8 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleRosterSwapState(RosterSwapStateException e, HttpServletRequest request) {
         String message =
                 switch (e.reason()) {
-                    case DISABLED -> "이 근무표는 근무 바꾸기를 꺼 두었어요.";
-                    case SHIFT_BUSY -> "이미 바꾸는 중인 근무예요.";
+                    case DISABLED -> "이 근무표는 근무 바꾸기를 허용하지 않아요.";
+                    case SHIFT_BUSY -> "이미 맞바꾸는 중인 근무예요.";
                     case EXPIRED -> "시간이 지나 근무 바꾸기가 닫혔어요.";
                     case STALE -> "근무표가 바뀌어 근무 바꾸기가 닫혔어요.";
                     case NO_CANDIDATES -> "맡을 수 있는 사람이 없어요.";
@@ -1544,11 +1544,15 @@ public class ApiExceptionHandler {
             case RANGE_TOO_LONG -> respond(
                     HttpStatus.BAD_REQUEST, e, "날짜는 28일까지 고를 수 있어요.", request, "TIME_POLL_RANGE_TOO_LONG");
             case DATES_INVALID -> respond(
-                    HttpStatus.BAD_REQUEST, e, "물어볼 날짜를 오늘이나 그 뒤로 골라 주세요.", request, "TIME_POLL_DATES_INVALID");
+                    HttpStatus.BAD_REQUEST, e, "오늘이나 그 이후 날짜를 골라 주세요.", request, "TIME_POLL_DATES_INVALID");
             case INVALID_WINDOW -> respond(
                     HttpStatus.BAD_REQUEST, e, "가능한 시간과 소요 시간을 다시 골라 주세요.", request, "TIME_POLL_INVALID_WINDOW");
             case DEADLINE_INVALID -> respond(
-                    HttpStatus.BAD_REQUEST, e, "응답 마감은 지금보다 뒤, 첫 날짜보다 앞이어야 해요.", request, "TIME_POLL_DEADLINE_INVALID");
+                    HttpStatus.BAD_REQUEST,
+                    e,
+                    "응답 마감은 지금 이후, 첫 날짜가 시작되기 전으로 정해 주세요.",
+                    request,
+                    "TIME_POLL_DEADLINE_INVALID");
             case CREATOR_ANSWER_REQUIRED -> respond(
                     HttpStatus.BAD_REQUEST, e, "내 가능한 시간을 먼저 골라 주세요.", request, "TIME_POLL_CREATOR_ANSWER_REQUIRED");
             case ANSWER_INVALID -> respond(
@@ -1578,7 +1582,7 @@ public class ApiExceptionHandler {
         return respond(
                 HttpStatus.CONFLICT,
                 e,
-                "참여를 신청할 수 있는 일정만 관심 없음으로 둘 수 있어요.",
+                "참여를 신청할 수 있는 일정만 ‘관심 없음’으로 표시할 수 있어요.",
                 request,
                 "TEAM_SCHEDULE_DISMISS_NOT_ALLOWED");
     }
@@ -1586,7 +1590,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler(TeamApplicationNotFoundException.class)
     ResponseEntity<ErrorResponse> handleTeamApplicationNotFound(
             TeamApplicationNotFoundException e, HttpServletRequest request) {
-        return respond(HttpStatus.NOT_FOUND, e, "기다리는 참여 신청을 찾지 못했어요.", request, "TEAM_SCHEDULE_APPLICATION_NOT_FOUND");
+        return respond(
+                HttpStatus.NOT_FOUND, e, "대기 중인 참여 신청을 찾지 못했어요.", request, "TEAM_SCHEDULE_APPLICATION_NOT_FOUND");
     }
 
     @ExceptionHandler(TeamScheduleRejoinNotAllowedException.class)
