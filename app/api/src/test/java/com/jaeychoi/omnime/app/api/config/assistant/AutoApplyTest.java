@@ -33,7 +33,8 @@ class AutoApplyTest {
             InMemoryUsers.with(new User(ME, Nickname.of("재영"), ZoneId.of("Asia/Seoul"))), stored));
 
     /**
-     * 표는 기획 3절 그대로다. 여기 없는 종류(모임 관리·공유·초대·가입·조율 관리·모임 일정·나가기·설정)는 언제나 카드다. 메모 끝냄도 언제나
+     * 표는 기획 3절 그대로다(근무는 내 신청 칠하기만, 근무 에이전트 기획 4절). 여기 없는 종류(모임 관리·공유·초대·가입·조율 관리·모임 일정·나가기·설정·
+     * 근무표의 칸·진행·근무 바꾸기)는 언제나 카드다. 메모 끝냄도 언제나
      * 카드다 — 메모는 지우면 되살릴 길이 없다(2026-10-29 사용자).
      */
     @Test
@@ -43,10 +44,20 @@ class AutoApplyTest {
                         "complete", 0.90,
                         "restore_cancelled", 0.90,
                         "poll_answer", 0.90,
-                        "create_team", 0.90));
+                        "create_team", 0.90,
+                        "roster_request", 0.90));
         automatic(0.5);
         for (String kind : new String[] {
             "settings",
+            "roster_cells",
+            "roster_action",
+            "roster_deadline",
+            "roster_ask",
+            "roster_swap",
+            "roster_swap_answer",
+            "roster_swap_decision",
+            "roster_owner_alert",
+            "roster_ask_answer",
             "delete_team",
             "edit_team",
             "restore_team",
@@ -65,6 +76,8 @@ class AutoApplyTest {
             "share_remove",
             "share_stop",
             "write_memo",
+            "edit_memo",
+            "team_schedule_hidden",
             "finish_memo"
         }) {
             assertThat(autoApply.allows(app(), kind, Optional.of(1.0))).as(kind).isFalse();
@@ -107,6 +120,31 @@ class AutoApplyTest {
                         "complete",
                         Optional.of(1.0)))
                 .isFalse();
+    }
+
+    /**
+     * 남의 글을 읽은 턴이면 표·모드·확신이 다 맞아도 카드다 — 그 글의 숨은 지시에 끌려간 일일 수 있다. 카드 닫기는 {@code READ_OTHERS_TEXT}로
+     * 막히지만 막다른 길이 아니다 — 사람이 그 카드의 버튼으로 닫으면 된다고 알린다.
+     */
+    @Test
+    void aTurnThatReadSomeoneElsesTextNeverApplies() {
+        automatic(0.5);
+        ToolContext turn = app();
+
+        assertThat(autoApply.allows(turn, "complete", Optional.of(1.0))).isTrue();
+        assertThat(AutoApply.refusedWhenTainted(turn, "not_dismissed")).isEmpty();
+
+        turn.taint().mark();
+
+        assertThat(autoApply.allows(turn, "complete", Optional.of(1.0))).isFalse();
+        assertThat(autoApply.allows(turn.delegatedTo("schedule"), "complete", Optional.of(1.0)))
+                .as("맡긴 쪽도 같은 턴")
+                .isFalse();
+        assertThat(AutoApply.refusedWhenTainted(turn, "not_dismissed")
+                        .orElseThrow()
+                        .notes())
+                .containsEntry("not_dismissed", AutoApply.READ_OTHERS_TEXT)
+                .containsEntry("user_can", AutoApply.CLOSE_IT_ON_THE_CARD);
     }
 
     /** 확신을 내지 않으면 카드다 — 모르면 묻는다. */

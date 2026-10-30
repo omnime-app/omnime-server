@@ -10,13 +10,17 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  * 결과 상한))으로 정해진다.
  *
  * <ul>
- *   <li>안내: 사람의 말을 받는다. 보기 질문은 직접 답하고, 바꾸는 일은 일정 에이전트에게 맡긴다. 말로 답한다
+ *   <li>안내: 사람의 말을 받는다. 보기 질문은 직접 답하고, 바꾸는 일은 일정 에이전트에게 맡긴다. 근무 일은 근무 에이전트에게 맡긴다 — 안내에는
+ *       근무 읽기 도구가 없다. 말로 답한다
  *   <li>일정: 맡은 일을 찾아보고 제안으로 만든다. 때가 없는 일은 메모로 묻는다. 내 일정의 공유는 카드로 만든다. 안내에게 한 줄로 알린다.
  *       설정 바꾸기 카드도 여기다(2026-10-29) — "알림 꺼 줘"가 일정 하나의 알림(propose_update)인지 앱 알림(propose_settings)인지
  *       두 도구를 함께 든 쪽이 가른다. 앞문은 설정 말을 곧바로 이리 보낸다
  *   <li>모임: 모임 일정(만들기·바꾸기·지우기 — 바꾸기·지우기는 일정 에이전트와 같은 도구다)·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
  *       나가기·모임장 넘기기·되살리기)를 카드로 만든다. 남에게 닿거나
- *       되돌리기 어려운 일이라 언제나 사람이 누른다
+ *       되돌리기 어려운 일이라 언제나 사람이 누른다. 근무표 일은 하지 않는다(근무 에이전트)
+ *   <li>근무(2026-10-30): 근무표·교대·근무 신청·근무 바꾸기. 보기는 바로, 내 신청 칠하기는 자동 모드·확신 높음이면 바로, 나머지는 늘 카드.
+ *       모임장인지·지난날인지·마감인지·조건 위반인지는 도구 안 코드가 가른다. 맡은 일 밖(내 일정 만들기 등)은 하지 않고 말로 가른다 —
+ *       다시 맡기지 못한다(내 일정·모임 멤버는 자기 읽기 도구로 본다)
  * </ul>
  */
 public final class AssistantAgents {
@@ -105,6 +109,47 @@ public final class AssistantAgents {
             true);
 
     /**
+     * 근무 에이전트(기획 2026-10-30) — 앞문이 근무 말을 곧바로 보내거나 안내가 {@code ask_roster}로 맡긴다. 읽기 도구는 근무표 아홉과 내
+     * 일정·모임·공휴일 넷, 근무표 만들기 세션(7-2절) 셋(시작·채우기·되돌아가기), 카드 도구는 근무표 열과 세션 확인 카드 둘(근무 규칙·근무표),
+     * 카드 닫기다. 세션은 서버가 들고 매 턴 지시문 끝에 붙는다.
+     */
+    public static final AgentDefinition ROSTER = new AgentDefinition(
+            "roster",
+            "agent-roster",
+            Set.of(
+                    "list_rosters",
+                    "list_my_shifts",
+                    "get_roster_day",
+                    "get_roster_status",
+                    "list_roster_candidates",
+                    "get_roster_requests",
+                    "list_my_roster_swaps",
+                    "list_roster_swap_approvals",
+                    "list_swap_candidates",
+                    "list_schedules",
+                    "list_teams",
+                    "list_team_members",
+                    "list_holidays",
+                    "propose_roster_request",
+                    "propose_roster_cells",
+                    "propose_roster_action",
+                    "propose_roster_deadline",
+                    "propose_roster_ask",
+                    "propose_roster_swap_decision",
+                    "propose_roster_swap",
+                    "propose_roster_swap_answer",
+                    "propose_roster_ask_answer",
+                    "propose_roster_owner_alert",
+                    "roster_session_start",
+                    "roster_session_set",
+                    "roster_session_back",
+                    "roster_rule_confirm",
+                    "roster_confirm",
+                    "dismiss_card"),
+            new AgentLimits(5, 4, 8, 4000),
+            true);
+
+    /**
      * ✦ AI 분석 — 일정 하나와 그 메모를 읽고 제안한다. 분석 도구에는 대상 칸이 없다(이 요청의 일정으로 못 박힌다). 달력은 새 일정의 날을
      * 놓을 때 살펴볼 수 있다. 말 답은 대화의 분석 턴에 실린다.
      */
@@ -157,7 +202,8 @@ public final class AssistantAgents {
                     "get_team_responses",
                     "get_settings",
                     "ask_schedule",
-                    "ask_team"),
+                    "ask_team",
+                    "ask_roster"),
             new AgentLimits(6, 4, 10, 4000),
             true);
 

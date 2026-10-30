@@ -27,6 +27,7 @@ dependencies {
     implementation project(':domain:team')
     implementation project(':domain:moderation')
     implementation project(':domain:support')
+    implementation project(':domain:roster')
     implementation project(':support:common')
 
     api 'org.springframework.boot:spring-boot-starter-data-jpa'
@@ -46,6 +47,7 @@ dependencies {
     testImplementation testFixtures(project(':domain:team'))
     testImplementation testFixtures(project(':domain:moderation'))
     testImplementation testFixtures(project(':domain:integration'))
+    testImplementation testFixtures(project(':domain:roster'))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 
     // 스키마를 세우는 절차는 마이그레이션을 소유한 이 모듈의 것이다. 컨테이너와 스프링 설정 등록을

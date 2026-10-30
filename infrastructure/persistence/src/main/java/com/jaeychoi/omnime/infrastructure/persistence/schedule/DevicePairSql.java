@@ -16,8 +16,6 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * ({@link ScheduleDevicePairs})과 짝 묶음·끄기({@link JdbcExternalCalendarPairs})가 같은 규칙을 쓴다.
  *
  * <p>JDBC 문장이라 영속성 컨텍스트를 내보내지 않는다 — 부르는 쪽이 일정 행을 먼저 내보낸다(이음이 그 행을 외래 키로 가리킨다).
- *
- * <p>CALENDAR-TABLES-LEGACY: 옛 schedules.external_calendar_* 칸은 이음을 쓰면 트리거가 맞춘다(V20261026_0727).
  */
 final class DevicePairSql {
 

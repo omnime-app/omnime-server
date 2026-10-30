@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 public final class AnalysisDesk {
     private final InterpretationJobRepository jobs;
     private final AgentAnalysis analysis;
+    private final RosterShiftWrites shifts;
 
     /** 모델이 낸 제안 하나({@code type}·{@code confidence}과 그 칸). 규칙에 걸려 남는 것이 없으면 까닭을 덧말로 돌려준다. */
     ToolOutput suggest(ToolContext context, ObjectNode suggestion) {
@@ -38,6 +39,13 @@ public final class AnalysisDesk {
             return ToolOutput.note("not_proposed", "NOT_AN_ANALYSIS");
         }
         UUID scheduleId = job.get().targetScheduleId();
+        // 분석한 일정을 고치는 제안(EDIT·STEPS·COURSE)은 근무면 내지 않는다 — 새 일정 제안(NEW)은 근무를 건드리지 않는다.
+        if (!"NEW".equals(suggestion.path("type").asText())) {
+            Optional<ToolOutput> shift = shifts.refusedIfShift(context, scheduleId);
+            if (shift.isPresent()) {
+                return shift.get();
+            }
+        }
         String notes = job.get().messages().isEmpty()
                 ? null
                 : job.get().messages().getFirst().text();

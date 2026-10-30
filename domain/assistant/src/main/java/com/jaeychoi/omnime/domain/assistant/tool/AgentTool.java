@@ -19,4 +19,20 @@ public interface AgentTool {
     default boolean proposes() {
         return false;
     }
+
+    /**
+     * 이 도구의 결과에 늘 다른 사람이 쓴 글(남의 닉네임·하고 싶은 말·근무 바꾸기의 말·남이 지은 이름)이 실릴 수 있는가. 참이면 관문이 결과를 낼 때마다
+     * 턴에 오염 표시를 단다({@link TurnTaint}). 결과마다 다르면 {@link ToolOutput#withOthersText}로 밝힌다.
+     */
+    default boolean surfacesOthersText() {
+        return false;
+    }
+
+    /**
+     * 카드 없이 바로 쓰는 도구가 오염된 턴({@link ToolContext#tainted})에는 바로 쓰지 않고 같은 일을 하는 확인 카드를 내는가. 참이면 관문이 그 턴의
+     * 호출을 카드를 만드는 호출로 센다(한 응답의 카드 상한). 카드로 바꾸는 일은 도구 안에서 한다 — 사람이 눌러야 쓴다.
+     */
+    default boolean cardWhenTainted() {
+        return false;
+    }
 }

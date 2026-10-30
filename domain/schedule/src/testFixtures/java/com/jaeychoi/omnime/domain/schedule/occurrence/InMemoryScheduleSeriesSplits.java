@@ -61,6 +61,7 @@ public final class InMemoryScheduleSeriesSplits implements ScheduleSeriesSplits 
                 before.color(),
                 before.categoryId(),
                 before.source(),
+                before.readOnly(),
                 before.interpretationId(),
                 before.origin(),
                 before.externalCalendar(),

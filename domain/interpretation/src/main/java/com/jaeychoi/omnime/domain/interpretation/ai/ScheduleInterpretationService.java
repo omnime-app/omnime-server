@@ -318,7 +318,8 @@ public class ScheduleInterpretationService {
                         null,
                         asked,
                         membersOf(userId, asked),
-                        team),
+                        team,
+                        false),
                 reading,
                 parse(reading.json()));
     }
@@ -413,7 +414,8 @@ public class ScheduleInterpretationService {
                         team,
                         asked,
                         membersOf(userId, asked),
-                        null),
+                        null,
+                        planned.alwaysAsk()),
                 reading,
                 new InterpretedSchedules(List.of(event), false, null));
         made.forEach(fresh -> foldEarlierCardsFor(userId, fresh));
@@ -474,7 +476,8 @@ public class ScheduleInterpretationService {
                         team,
                         askedTeams,
                         membersOf(userId, askedTeams),
-                        null),
+                        null,
+                        false),
                 reading,
                 parse(reading.json()));
     }
@@ -621,7 +624,9 @@ public class ScheduleInterpretationService {
             /** 고른 모임마다 멤버(나·차단 빼고). 읽은 이름을 그 모임의 사람에 맞춘다. */
             Map<UUID, List<AskedTeamMembers.Member>> askedMembers,
             /** 분석한 모임 일정 — 있으면 새 일정의 모임 설정을 이름이 아니라 이것에서 잇는다. */
-            AnalyzedTeam analyzedTeam) {
+            AnalyzedTeam analyzedTeam,
+            /** 자동화 설정과 상관없이 언제나 확인을 받는다({@link AgentPlannedEvent#alwaysAsk}). */
+            boolean alwaysAsk) {
 
         Proposing {
             askedMembers = askedMembers == null ? Map.of() : askedMembers;
@@ -775,6 +780,11 @@ public class ScheduleInterpretationService {
                 // 분석(서버가 대상을 정해 둔 요청)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다. 에이전트가 찾아보고 고른
                 // 대상은 확실한 대상으로 본다 — 자동화 설정을 따른다(2026-10-28 결정). 취소·새 칸은 위·아래 규칙대로 여전히 묻는다.
                 if (!review.requiresConfirmation() && request.fixedTarget() != null) {
+                    review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+                }
+                // 다른 사람이 쓴 글을 읽은 턴의 에이전트가 낸 일은 자동으로 넣지 않는다 — 그 글에 숨은 지시에 끌려간 일일 수 있다. 사람이 카드를
+                // 보고 정한다. 이미 물을 까닭이 있으면 그대로 둔다.
+                if (!review.requiresConfirmation() && request.alwaysAsk()) {
                     review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
                 }
                 // 변경이 정해진 대상에서 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복에 날짜 못 박기, 회차

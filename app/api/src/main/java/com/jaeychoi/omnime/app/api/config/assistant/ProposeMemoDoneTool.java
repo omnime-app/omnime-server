@@ -65,7 +65,10 @@ public final class ProposeMemoDoneTool implements AgentTool, ActionHandler {
             return ToolOutput.note("not_proposed", "NOT_FOUND");
         }
         ObjectNode payload = json.createObjectNode().put("memo", memo.id().toString());
-        payload.putObject("shown").put("memoId", memo.id().toString()).put("text", memo.text());
+        ActionCards.entry(
+                payload.putObject("shown").put("memoId", memo.id().toString()).put("text", memo.text()),
+                ActionCards.screen("memo_detail").put("memoId", memo.id().toString()),
+                null);
         return ActionCards.offer(
                 actions.get(), context, KIND, payload, "‘" + ActionCards.clipped(memo.text()) + "’ 메모를 다 한 일로 지워요");
     }

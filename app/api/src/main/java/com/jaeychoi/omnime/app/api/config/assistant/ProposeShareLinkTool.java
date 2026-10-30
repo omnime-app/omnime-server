@@ -81,10 +81,15 @@ public final class ProposeShareLinkTool implements AgentTool, ActionHandler {
         ObjectNode payload = json.createObjectNode()
                 .put("schedule", owned.scheduleId().toString())
                 .put("role", role.name());
-        payload.putObject("shown")
-                .put("scheduleId", owned.scheduleId().toString())
-                .put("title", owned.title())
-                .put("role", role.name());
+        ObjectNode detail = ActionCards.screen("schedule_detail")
+                .put("scheduleId", owned.scheduleId().toString());
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("scheduleId", owned.scheduleId().toString())
+                        .put("title", owned.title())
+                        .put("role", role.name()),
+                detail,
+                ActionCards.edit(detail, ActionCards.prefill().put("role", role.name())));
         return desk.offer(
                 context,
                 KIND,

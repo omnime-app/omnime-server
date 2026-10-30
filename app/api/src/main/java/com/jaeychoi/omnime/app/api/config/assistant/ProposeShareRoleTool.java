@@ -70,11 +70,18 @@ public final class ProposeShareRoleTool implements AgentTool, ActionHandler {
                 .put("schedule", owned.scheduleId().toString())
                 .put("member", member.get().toString())
                 .put("role", role.name());
-        payload.putObject("shown")
+        // 사람 id는 공유 화면처럼 차단 사이를 뺀 함께하는 사람에서 고른 것이다(ShareDesk.Owned#others).
+        ObjectNode detail = ActionCards.screen("schedule_detail")
                 .put("scheduleId", owned.scheduleId().toString())
-                .put("title", owned.title())
-                .put("person", person)
-                .put("role", role.name());
+                .put("userId", member.get().toString());
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("scheduleId", owned.scheduleId().toString())
+                        .put("title", owned.title())
+                        .put("person", person)
+                        .put("role", role.name()),
+                detail,
+                ActionCards.edit(detail, ActionCards.prefill().put("role", role.name())));
         return desk.offer(
                 context,
                 KIND,

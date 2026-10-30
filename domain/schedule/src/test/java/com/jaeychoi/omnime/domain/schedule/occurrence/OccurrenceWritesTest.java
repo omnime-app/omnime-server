@@ -330,6 +330,7 @@ class OccurrenceWritesTest {
                 schedule.color(),
                 schedule.categoryId(),
                 schedule.source(),
+                schedule.readOnly(),
                 schedule.interpretationId(),
                 schedule.origin(),
                 schedule.externalCalendar(),

@@ -32,7 +32,7 @@
 ### 적시 주입 규칙
 
 `.claude/rules/`의 `domain.md` `infrastructure.md` `app-api.md` `tests.md` `migrations.md`
-`integrations.md` `docs.md`.
+`integrations.md` `docs.md` `user-copy.md`(푸시 본문·오류 문장 같은 사용자 문구).
 각 파일의 `paths:` frontmatter가 스코프다. Claude Code 외의 에이전트를 쓴다면 편집 대상에 해당하는
 파일을 직접 읽는다.
 

@@ -212,4 +212,52 @@ class PendingActionsTest {
         assertThatThrownBy(() -> actions().confirm(owner, transient1.id(), json.createObjectNode()));
         assertThat(store.find(owner, transient1.id()).orElseThrow().status()).isEqualTo(PendingAction.Status.PENDING);
     }
+
+    @Test
+    void aCardSavedInTheAppScreenClosesAsDoneInAppWithoutRunningAndOnlyWhileWaiting() {
+        UUID me = UUID.randomUUID();
+        PendingAction action = offered(me);
+
+        assertThatThrownBy(() -> actions().doneInApp(UUID.randomUUID(), action.id()))
+                .isInstanceOf(PendingActionNotFoundException.class);
+
+        PendingAction closed = actions().doneInApp(me, action.id());
+
+        assertThat(closed.status()).isEqualTo(PendingAction.Status.DECLINED);
+        assertThat(closed.closure().orElseThrow().reason()).isEqualTo(PendingAction.Closure.Reason.DONE_IN_APP);
+        assertThat(closed.closure().orElseThrow().byRequestId()).isEmpty();
+        assertThat(executedAs).isEmpty();
+        assertThat(actions().pending(me)).isEmpty();
+        assertThatThrownBy(() -> actions().doneInApp(me, action.id()))
+                .isInstanceOf(PendingActionDecidedException.class);
+        assertThatThrownBy(() -> actions().confirm(me, action.id(), json.createObjectNode()))
+                .isInstanceOf(PendingActionDecidedException.class);
+        assertThat(executedAs).isEmpty();
+    }
+
+    @Test
+    void aConfirmedOrDeclinedCardCannotBeClosedAsDoneInApp() {
+        UUID me = UUID.randomUUID();
+        PendingAction confirmed = offeredFor(me, "t-1", UUID.randomUUID());
+        PendingAction declined = offeredFor(me, "t-2", UUID.randomUUID());
+        actions().confirm(me, confirmed.id(), json.createObjectNode());
+        actions().decline(me, declined.id());
+
+        assertThatThrownBy(() -> actions().doneInApp(me, confirmed.id()))
+                .isInstanceOf(PendingActionDecidedException.class);
+        assertThatThrownBy(() -> actions().doneInApp(me, declined.id()))
+                .isInstanceOf(PendingActionDecidedException.class);
+        assertThat(store.find(me, confirmed.id()).orElseThrow().closure()).isEmpty();
+        assertThat(store.find(me, declined.id()).orElseThrow().closure()).isEmpty();
+    }
+
+    @Test
+    void aCardLeftTooLongCannotBeClosedAsDoneInApp() {
+        UUID me = UUID.randomUUID();
+        PendingAction action = offered(me);
+        now = NOW.plus(Duration.ofHours(25));
+
+        assertThatThrownBy(() -> actions().doneInApp(me, action.id()))
+                .isInstanceOf(PendingActionNotFoundException.class);
+    }
 }

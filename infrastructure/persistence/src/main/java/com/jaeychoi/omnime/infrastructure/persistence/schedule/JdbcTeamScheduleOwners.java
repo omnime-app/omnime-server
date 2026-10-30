@@ -40,8 +40,7 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
                 """,
                 params,
                 Integer.class);
-        // 넘기는 사람의 기기 짝은 받는 사람의 것이 아니다. 주인을 바꾸기 전에 푼다 — 옛 짝 칸(external_calendar_*)은 트리거가 함께
-        // 비우고, 그다음 주인을 바꿔야 옛 칸을 보는 트리거가 받는 사람에게 짝을 다시 만들지 않는다.
+        // 넘기는 사람의 기기 짝은 받는 사람의 것이 아니다. 주인을 바꾸기 전에 푼다. 출처(CALENDAR)는 그대로 남는다.
         jdbc.update(
                 """
                 DELETE FROM calendar_event_links l USING calendar_connections c

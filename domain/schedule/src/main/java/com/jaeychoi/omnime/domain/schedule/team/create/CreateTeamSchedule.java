@@ -115,7 +115,7 @@ public class CreateTeamSchedule {
      */
     @Transactional
     public Schedule create(UUID userId, UUID teamId, NewTeamSchedule input) {
-        return create(userId, teamId, input, drafted -> Schedule.create(userId, drafted), null);
+        return create(userId, teamId, input, drafted -> Schedule.create(userId, drafted), null, null);
     }
 
     /**
@@ -134,7 +134,31 @@ public class CreateTeamSchedule {
         if (input.categoryType() != null && input.categoryType().includesWholeTeam()) {
             throw new IllegalArgumentException("a whole-team schedule has no answers to decide");
         }
-        return create(userId, teamId, input, drafted -> Schedule.create(userId, drafted), Set.copyOf(joining));
+        return create(userId, teamId, input, drafted -> Schedule.create(userId, drafted), Set.copyOf(joining), null);
+    }
+
+    /**
+     * 근무표의 칸 하나를 근무로 만든다(근무표 서버 설계 4절 A). <b>주인은 그 근무를 하는 멤버</b>이고 그 사람 한 사람만의 모임 일정이다 —
+     * 대상도 요청도 신청 받기도 없어 참여·응답 흐름이 닿지 않고, 모임장의 캘린더에 모두의 근무가 쌓이지 않는다. 성격은 일정(PLAIN)이라 근무를
+     * 모르는 앱에도 평범한 모임 일정으로 보인다. 문(멤버인가·진행 중인가·끝나는 날)은 {@link #create}와 같다.
+     *
+     * @param memberId 근무하는 사람 — 일정의 주인
+     * @param rosterId 이 근무를 만든 근무표({@code schedules.roster_id})
+     */
+    @Transactional
+    public Schedule createShift(UUID memberId, UUID teamId, UUID rosterId, NewSchedule schedule) {
+        if (rosterId == null) {
+            throw new IllegalArgumentException("a shift needs its roster");
+        }
+        NewTeamSchedule input =
+                new NewTeamSchedule(schedule, TeamCategoryType.PLAIN, TeamAudience.SELECTED, List.of(), false, false);
+        return create(
+                memberId,
+                teamId,
+                input,
+                drafted -> Schedule.create(memberId, drafted).asShiftOf(rosterId),
+                Set.of(),
+                rosterId);
     }
 
     /**
@@ -150,12 +174,21 @@ public class CreateTeamSchedule {
                 teamId,
                 input,
                 drafted -> Schedule.createFromInterpretation(userId, drafted, proposalId, origin),
+                null,
                 null);
     }
 
-    /** @param joining 답을 정해서 만들면 가능한 사람, 요청을 남기면 {@code null} */
+    /**
+     * @param joining 답을 정해서 만들면 가능한 사람, 요청을 남기면 {@code null}
+     * @param rosterId 근무면 그 근무표, 아니면 {@code null}
+     */
     private Schedule create(
-            UUID userId, UUID teamId, NewTeamSchedule input, Function<NewSchedule, Schedule> draft, Set<UUID> joining) {
+            UUID userId,
+            UUID teamId,
+            NewTeamSchedule input,
+            Function<NewSchedule, Schedule> draft,
+            Set<UUID> joining,
+            UUID rosterId) {
         Optional<TeamMemberRole> role = teams.roleOf(teamId, userId);
         if (role.isEmpty()) {
             throw new TeamUnavailableException(teamId, TeamUnavailableException.Reason.NOT_FOUND);
@@ -196,7 +229,16 @@ public class CreateTeamSchedule {
         Schedule drafted = draft.apply(withoutPersonalFields(input.schedule()));
         Schedule created = schedules.save(type == TeamCategoryType.ITINERARY ? drafted.asItinerary() : drafted);
         ScheduleTeam team = new ScheduleTeam(
-                created.id(), userId, teamId, audience, applyOpen, null, type, null, input.participantsCanEdit());
+                created.id(),
+                userId,
+                teamId,
+                audience,
+                applyOpen,
+                null,
+                type,
+                null,
+                input.participantsCanEdit(),
+                rosterId);
         records.attach(team);
         edits.created(created);
         Instant now = clock.instant();

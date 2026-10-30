@@ -31,8 +31,7 @@ import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 /**
  * 서버가 읽는 캘린더(네이버 예약)의 이음 저장소를 실제 Postgres에서 본다 — 바깥 일정 하나에 이음 하나(유일 제약으로 판정하는
  * upsert, id 지키기), 사람·제공자마다 따로, 정렬·시각 정밀도, 일정·계정·연결이 사라지면 함께 사라지는 것, 그리고 이 저장소가
- * 서버 연결의 이어진 행만 다룬다는 것(기기 짝과 건너뛴 예약은 건드리지 않는다). 옛 표(calendar_sync_links)에 같은 값이
- * 비치는 것도 본다 — A2 동안 되돌릴 수 있어야 한다.
+ * 서버 연결의 이어진 행만 다룬다는 것(기기 짝과 건너뛴 예약은 건드리지 않는다).
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -86,14 +85,6 @@ class JdbcCalendarEventLinkRepositoryTest {
                     assertThat(found.connectionId()).isNull();
                     assertThat(found.remoteUpdatedAt()).isNull();
                 });
-        assertThat(count(
-                        """
-                        SELECT count(*) FROM calendar_sync_links o JOIN calendar_event_links l ON l.id = o.id
-                         WHERE o.user_id = :id AND o.provider_key = 'naver_calendar' AND o.schedule_id = l.schedule_id
-                           AND o.remote_version = l.remote_version
-                        """,
-                        userId))
-                .isEqualTo(1);
     }
 
     /** 판정은 (연결, 바깥 일정)이 한다. 이미 있는 이음은 id를 지킨다 — 동기화 한 번에 id가 바뀌면 지울 대상을 가리킬 수 없다. */

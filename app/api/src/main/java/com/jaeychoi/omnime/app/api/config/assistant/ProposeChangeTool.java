@@ -44,7 +44,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <p><b>자기 알림은 참여자 편집이 꺼져 있어도 바꾼다</b>(2026-10-29 결정) — 앱의 수정({@code UpdateSharedSchedule})이 알림을 그 사람의
  * 멤버 줄에 적는 것과 같다({@link ScheduleAccess#canChangeOwnTeamReminders}). 알림만 바꾸는 변경일 때만이고, 다른 칸과 섞이면
- * {@link #ONLY_OWN_REMINDERS}로 거절한다. 참여하지 않은 멤버는 알림도 없다.
+ * {@link #ONLY_OWN_REMINDERS}로 거절한다. 참여하지 않은 멤버는 알림도 없다. <b>근무도 자기 알림만은 바꾼다</b>(2026-10-31 사용자,
+ * {@link RosterShiftWrites}) — 다른 칸이 섞이면 {@code ROSTER_SHIFT}다.
  */
 @RequiredArgsConstructor
 public final class ProposeChangeTool implements AgentTool {
@@ -118,6 +119,11 @@ public final class ProposeChangeTool implements AgentTool {
     public ToolOutput execute(ToolInput input, ToolContext context) {
         ChangeSettings.Said said = saidOf(input);
         boolean ownReminders = said.changesOnlyReminders() && !changesScheduleFields(input);
+        // 근무는 모임 일정의 편집 판단보다 먼저 — 근무표의 길을 가리킨다(READ_ONLY로 끝내지 않는다). 자기 알림만은 바꾼다(2026-10-31).
+        Optional<ToolOutput> shift = desk.refusedIfShift(context, input.ref("schedule"), ownReminders);
+        if (shift.isPresent()) {
+            return shift.get();
+        }
         Optional<String> denied =
                 teamScheduleRefusal(context.principal().userId(), input.ref("schedule"), ownReminders, said);
         if (denied.isPresent()) {
@@ -205,9 +211,8 @@ public final class ProposeChangeTool implements AgentTool {
                 userId,
                 viewed.schedule(),
                 access.isOwner(),
-                access.isOwner()
-                        ? !access.readOnly()
-                        : access.canEdit() || (ownReminders && access.canChangeOwnTeamReminders()),
+                (access.isOwner() ? !access.readOnly() : access.canEdit())
+                        || (ownReminders && access.canChangeOwnTeamReminders()),
                 access.teamPlace().isPresent(),
                 kind);
         return ChangeSettings.write(said, target, kinds, changes).refused();

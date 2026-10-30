@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.team.create.IncludeInTeamAnniversaries;
 import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules;
@@ -34,7 +35,7 @@ import lombok.RequiredArgsConstructor;
  * 삭제({@link HideTeamSchedules}), 기념일에 넣기({@link IncludeInTeamAnniversaries}), 모임 목록의 일정 요약({@link GlanceMyTeamSchedules}), 멤버가 아닌 사람에게 알리는 앞으로 일정 수
  * ({@link CountOpenUpcomingTeamSchedules}), 사람·수명이 바뀔 때 일정 조율(시간 투표) 맞추기({@link AdjustTimePollsToTeam}). 투표는
  * 모임 쪽이 멤버 줄을 바꾸는 같은 트랜잭션에서 일정 정리 뒤에 맞춘다 — 잠금 순서가 사용자 → 모임 → 투표 → 일정이 되도록 투표를 먼저
- * 잡는다.
+ * 잡는다. 떠나는 사람은 그 모임의 근무표에서도 빠진다({@link EditRosterMembers#departTeam}) — 일정 정리 앞에서.
  */
 @RequiredArgsConstructor
 final class ScheduleSideTeamSchedules implements TeamSchedules {
@@ -46,6 +47,7 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
     private final GlanceMyTeamSchedules glances;
     private final CountOpenUpcomingTeamSchedules openUpcoming;
     private final AdjustTimePollsToTeam timePolls;
+    private final EditRosterMembers rosterMembers;
 
     @Override
     public List<UpcomingTeamSchedule> upcomingOf(UUID teamId) {
@@ -120,6 +122,8 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
                     case ScheduleManagers.Automatic automatic -> Map.of();
                 };
         timePolls.memberLeft(teamId, userId);
+        // 근무표에서 먼저 뺀다 — 앞으로 근무는 근무표가 지우고(빠졌어요와 같은 길), 남은 지난 근무는 아래 정리가 지운다.
+        rosterMembers.departTeam(teamId, userId);
         detaching.detach(teamId, userId, chosen);
     }
 

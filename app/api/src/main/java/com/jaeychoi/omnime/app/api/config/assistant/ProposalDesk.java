@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
@@ -34,6 +35,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>요청에 올린 사진은 제안마다 근거로 붙는다({@link TurnPhotos}).
  *
+ * <p>남의 글을 읽은 턴({@link ToolContext#tainted})의 제안은 자동화 설정과 상관없이 확인 카드로 남는다 — 지우기·바꾸기를 숨은 지시가 바로 넣지
+ * 못하게.
+ *
  * <p>메신저의 모임 방에서 온 실행이면 해석 길의 모임 연동과 같다({@link MessengerRooms}) — 새 일정만 그 모임의 제안이 된다.
  *
  * <p>시각은 그 사람의 시간대로 받은 "날짜T시각"을 서버가 오프셋 시각으로 바꾼다. 신뢰도는 0~100의 정수로 받는다.
@@ -45,6 +49,7 @@ public final class ProposalDesk {
     private final UserTimezoneResolver timezones;
     private final MessengerRooms rooms;
     private final TurnPhotos photos;
+    private final RosterShiftWrites shifts;
 
     /** 메신저 모임 방에서 온 실행인가 — 그 제안은 모임 일정과 견주므로 개인 달력의 중복을 보지 않는다. */
     boolean fromTeamRoom(ToolContext context) {
@@ -65,6 +70,29 @@ public final class ProposalDesk {
         return propose(context, event, target, occurrence, wholeSeries, AskedTeams.none());
     }
 
+    /** 그 일정이 근무면 일정 쪽 쓰기를 하지 않는다는 결과({@link RosterShiftWrites}) — 도구가 자기 판단보다 먼저 묻는다. */
+    Optional<ToolOutput> refusedIfShift(ToolContext context, UUID scheduleId) {
+        return shifts.refusedIfShift(context, scheduleId);
+    }
+
+    /** 자기 알림만 바꾸는 변경은 근무여도 지나간다({@link RosterShiftWrites#refusedIfShift(ToolContext, UUID, boolean)}). */
+    Optional<ToolOutput> refusedIfShift(ToolContext context, UUID scheduleId, boolean ownReminders) {
+        return shifts.refusedIfShift(context, scheduleId, ownReminders);
+    }
+
+    /**
+     * 그 사람의 알림만 바꾸는 변경인가 — 변경({@code UPDATE})의 {@code changes}가 설정의 알림 하나뿐이다. 근무도 이것만은 지나간다
+     * ({@link RosterShiftWrites}).
+     */
+    static boolean changesOnlyReminders(ObjectNode event) {
+        JsonNode changes = event.path("changes");
+        JsonNode settings = changes.path("settings");
+        return "UPDATE".equals(event.path("action").asText())
+                && changes.size() == 1
+                && settings.size() == 1
+                && settings.has("reminders");
+    }
+
     /** 고른 모임에 만드는 새 일정 — 모임마다 모임 일정 제안이 된다. 모임은 이 사람이 지금 모임 일정을 만들 수 있는 것으로 걸러 둔 것이다. */
     ToolOutput proposeInTeams(ToolContext context, ObjectNode event, AskedTeams asked) {
         return propose(context, event, Optional.empty(), Optional.empty(), false, asked);
@@ -77,6 +105,13 @@ public final class ProposalDesk {
             Optional<LocalDate> occurrence,
             boolean wholeSeries,
             AskedTeams asked) {
+        // 근무는 일정 쪽 쓰기로 다루지 않는다 — 카드도 자동 반영도 없이 근무표의 길을 가리킨다.
+        if (target.isPresent()) {
+            Optional<ToolOutput> shift = shifts.refusedIfShift(context, target.get(), changesOnlyReminders(event));
+            if (shift.isPresent()) {
+                return shift.get();
+            }
+        }
         ZoneId zone = zoneOf(context);
         AgentPlannedEvent planned = new AgentPlannedEvent(
                         event,
@@ -84,7 +119,8 @@ public final class ProposalDesk {
                         occurrence.map(day -> day.atStartOfDay(zone).toOffsetDateTime()),
                         occurrence.map(day -> day.plusDays(1).atStartOfDay(zone).toOffsetDateTime()),
                         wholeSeries)
-                .withPhotos(photos.of(context));
+                .withPhotos(photos.of(context))
+                .askingFirst(context.tainted());
         List<ScheduleProposal> made;
         try {
             made = interpretation.proposeForAgent(

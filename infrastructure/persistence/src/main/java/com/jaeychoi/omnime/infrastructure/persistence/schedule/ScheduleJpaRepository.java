@@ -18,6 +18,7 @@ interface ScheduleJpaRepository
                 ScheduleSearchQueries,
                 ScheduleBatchInserts,
                 ScheduleDevicePairs,
+                ScheduleImportLinks,
                 ScheduleSoftDeletes {
 
     Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
@@ -32,22 +33,6 @@ interface ScheduleJpaRepository
     /** id로 고른 함께하는 일정({@code JoinedScheduleQueries#findAllByIdIn}). 삭제 대기 모임의 일정은 뺀다. */
     @Query("SELECT s FROM ScheduleEntity s WHERE s.id IN :ids AND s.teamHiddenAt IS NULL")
     List<ScheduleEntity> findVisibleByIdIn(@Param("ids") Collection<UUID> ids);
-
-    // CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 찾는다 — B에서 출처 값을 정리할 때 함께
-    // 정한다(calendar-tables-redesign-2026-10-26)
-    Optional<ScheduleEntity> findFirstByUserIdAndSourceAndSourcePlatformAndSourceExternalMessageId(
-            UUID userId, String source, String sourcePlatform, String sourceExternalMessageId);
-
-    /**
-     * 그 제공자에서 가져온 일정. 가져오기 연결을 끊을 때 이것들을 지운다(지움 표시).
-     *
-     * <p>CALENDAR-TABLES-LEGACY: 네이버 일정을 출처 칸(source_*)으로 찾는다 — B에서 출처 값을 정리할 때 함께
-     * 정한다(calendar-tables-redesign-2026-10-26).
-     */
-    @Query(
-            "SELECT s.id FROM ScheduleEntity s WHERE s.userId = :userId AND s.source = :source AND s.sourcePlatform = :platform")
-    List<UUID> findIdsBySource(
-            @Param("userId") UUID userId, @Param("source") String source, @Param("platform") String platform);
 
     @Query(
             """
@@ -230,12 +215,14 @@ interface ScheduleJpaRepository
      * 거르면 할 일 일정이 상한 밖으로 밀려 있을 때 하나도 남지 않는다. 목록 파라미터도 깃발로 끄고, 끈 자리에는
      * 아무도 갖지 않는 id 하나를 넣는다 — 빈 목록의 {@code IN ()}은 방언마다 다르게 풀린다.
      */
+    // 근무표가 만든 근무(rosterId)는 대상이 아니다 — 근무는 근무표에서만 바뀐다.
     String MATCHES_TARGET_REFERENCE =
             """
             s.userId = :userId
               AND s.status = 'ACTIVE'
               AND s.readOnly = false
               AND s.teamHiddenAt IS NULL
+              AND s.rosterId IS NULL
               AND (:fromUnset = TRUE
                    OR s.startAt >= :from
                    OR COALESCE(s.endAt, s.startAt) > :from

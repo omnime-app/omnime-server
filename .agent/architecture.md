@@ -25,13 +25,38 @@ domain:*  ──X──>  infrastructure:*     금지
 모델은 판단만 하고, 실행·권한·멈추기는 `AgentRunner`와 `ToolGate`가 한다. 모델을 믿지 않는다 — 신원
 (`AgentPrincipal`)은 작업 행이나 검증한 토큰으로만 만들고, 도구 입력에 id 칸을 두지 않고 참조(`s1`)만 받는다.
 결과는 내보내기 전에 `EntityVisibility`로 다시 걸러 "앱보다 더 보지 못하게" 한다. 반복과 관문은 일정을 모른다 —
-일정 밖의 일은 `EntityKind`·도구·`AgentDefinition`을 더해 붙인다.
+일정 밖의 일은 `EntityKind`·도구·`AgentDefinition`을 더해 붙인다. 에이전트는 안내·일정·모임·근무(2026-10-30)·분석·메신저이고
+(`AssistantAgents`), 안내만 `ask_*`로 맡기며 맡은 쪽은 다시 맡기지 못한다(별 모양). 근무 도구는 `config/assistant/roster/`에 모여 있다.
+**남의 글을 읽은 턴은 바로 하지 않는다**(2026-10-31, `TurnTaint`) — 도구가 남의 글을 낸다고 밝히면 관문이 그 턴(맡기기 포함)에 표시를 달고, 그 뒤의
+바로 하기는 모두 카드, 카드 없는 쓰기(메모 쓰기·고치기·모임 일정 숨기기)는 같은 일을 하는 카드(`cardWhenTainted`), 카드 닫기만 `READ_OTHERS_TEXT`(카드의
+버튼으로 닫게)다. 개인 일정 읽기는 남이 글을 쓴 일정(남의 것·남이 고친 기록)이 섞일 때만 단다(`ScheduleMembers#writtenByOthers`) — 근무는 이름·시각만 싣고 장소·메모를 보내지 않는다. 남이 쓴 자유 글은
+`{"user_text": …}`로 싣고 다음 턴에는 지운다. **표시는 결과에 실제로 남의 글이 있을 때만**(2026-10-31 실측) — 남이 지은 제목·남의 닉네임·남이 쓴 말이고,
+내 것·수·id·모임장이 정한 근무표 틀(모임·근무표·근무 이름)은 아니며, 이 턴에 사람이 한 말에 이미 든 글도 아니다(`ToolOutput#withOthersText(context, …)`).
 
 ## 문의·신고 운영 (`domain:support`)
 
 건 하나(`SupportCase`)에 마지막 답은 하나이고, 상태 바꾸기는 전부 조건부 쓰기다. 사용자에게 가는 글은 모두
 `ReplyGuard` 한 문을 지난다 — 다른 회원 정보·서버 안쪽·서버 정보는 무슨 말을 들어도 나가지 않는다. 신고자에게 가는 말은
 `ReplyTemplates`로만 만든다. 운영 채널 이름은 어댑터에만 있다.
+
+## 근무표 (`domain:roster`, 뼈대·직접 배정·게시·신청 받기·계산·근무 바꾸기 뼈대까지)
+
+근무 규칙은 jsonb 한 덩어리(`RuleBook`)이고 들어올 때마다 코드가 형을 검사한다 — 모르는 조건 종류는 막는다. 근무표는 고를 때
+규칙을 복사해 든다. 경고·칸 후보·사전 점검은 풀이기가 아니라 `RosterRules`가 한다(조건 하나 = `MemberShifts` 검사 하나). 같은 모임의
+게시된 앞뒤 근무표(`PublishedNeighbours`)를 이어 센다 — 어김은 이 근무표의 칸으로만 알린다.
+다듬기 칸은 `published_revision + 1`에 쓰고 칠할 때마다 지우고 다시 넣는다 — 지움 표시 원칙의 예외는 이 작업물뿐이다.
+게시(`PublishRoster`)는 칸 하나를 **그 멤버가 주인인 그 사람만의 모임 일정**(`schedules.roster_id`)으로 만들고, 다시 게시하면
+revision 차이만 반영한다(`RosterCalendar`). 사전 점검·게시 확인 수는 앱을 믿지 않고 서버가 다시 센다.
+신청(`request/`)은 근무표 잠금 안에서 상태·마감·상한을 다시 보고 통째로 바꾼다(앞의 날은 지움 표시). "안 돼요"는 반드시
+(칠하기가 forced여도 막고 칸 후보는 넣을 수 없음 — 채우는 길은 물어보기 수락뿐), 휴무 희망·원해요는 되도록(합계의 신청 반영)이다. 마감·마감 하루 전은 `RosterRequestWorker`(잠금 + SKIP LOCKED)가
+상태로 한 번만 넘기고, 물어보기(`ask/`)는 대기에서 한 번만 답한다.
+계산(`solve/`)은 포트 `RosterSolver` 하나이고 어댑터는 `infrastructure:optimization`의 `CpSatRosterSolver`뿐이다(업체 이름은 거기만).
+모델은 `RosterRules`와 같은 뜻으로 센다 — 조건을 고치면 `RosterModel`의 제약도 같이 고치고 `CpSatRosterSolverTest`(풀이기 답을 `RosterRules`로
+다시 검사)로 짝을 본다. 잡은 해석 잡과 같은 뼈대다: QUEUED 줄 = 아웃박스 → 커밋 뒤 Redis에 id → `RosterSolveWorker`(자리 먼저, 해석과 따로)
+→ 조건부 집기·임차 → 근무표 잠금 안에서 "아직 RUNNING이고 마지막 계산인가"를 보고 쓴다. 새 계산은 앞 계산을 덮는다(WHAT_IF 빼고).
+근무 바꾸기(`swap/`)는 게시본으로만 판단한다 — "바꾼 뒤 모양"은 `RosterRules#evaluateChange` 하나(바뀐 사람만, 근무표 경계 포함)이고 후보·요청·
+수락·승인이 모두 이것을 부른다. 반영은 게시 길을 탄다(`PublishRoster#applyChange`).
+끝난 모임은 보기만 한다 — 멤버의 쓰기(신청·바꾸기·물어보기 답)도 410이고(`RosterTeams#requireActiveMember`), 쓰기는 근무표를 잠근 뒤 모임장·모임 상태를 다시 본다.
 
 ## AI 가용성 전략
 

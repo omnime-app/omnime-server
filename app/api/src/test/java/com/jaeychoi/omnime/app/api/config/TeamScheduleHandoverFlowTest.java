@@ -21,6 +21,13 @@ import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
+import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
+import com.jaeychoi.omnime.domain.roster.InMemoryRosters;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
+import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
+import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -94,6 +101,18 @@ class TeamScheduleHandoverFlowTest {
     private static final OffsetDateTime TOMORROW = OffsetDateTime.parse("2026-10-05T14:00:00+09:00");
     private static final OffsetDateTime LAST_WEEK = OffsetDateTime.parse("2026-09-27T14:00:00+09:00");
 
+    /** 근무표가 없는 모임 — 떠나는 사람을 뺄 근무표가 없다. */
+    private static final EditRosterMembers NO_ROSTERS = new EditRosterMembers(
+            new InMemoryRosters(),
+            new RosterGate(new InMemoryRosters(), new FixedRosterTeams()),
+            new RosterLimits(20, 1240, 62),
+            RosterCalendar.NONE,
+            RosterEvents.NONE,
+            new com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps(
+                    new com.jaeychoi.omnime.domain.roster.swap.InMemoryRosterSwaps(new InMemoryRosters()),
+                    com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents.NONE),
+            java.time.Clock.systemUTC());
+
     private final User leader = User.create("재용", SEOUL);
     private final User minji = User.create("민지", SEOUL);
     private final User hyunwoo = User.create("현우", SEOUL);
@@ -143,7 +162,8 @@ class TeamScheduleHandoverFlowTest {
             new GlanceMyTeamSchedules(
                     records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, clock),
             new CountOpenUpcomingTeamSchedules(new InMemoryTeamScheduleQueries(schedules, members, records), clock),
-            new AdjustTimePollsToTeam(timePolls, TeamTimePollEvents.NONE, clock));
+            new AdjustTimePollsToTeam(timePolls, TeamTimePollEvents.NONE, clock),
+            NO_ROSTERS);
 
     private final TeamAllowances allowances = userId -> new TeamAllowance(5, 10);
     private final RecordingTeamEvents teamEvents = new RecordingTeamEvents();

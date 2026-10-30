@@ -12,6 +12,7 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
+import com.jaeychoi.omnime.domain.assistant.conversation.ConversationDrafts;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
@@ -21,6 +22,8 @@ import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipM
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequestLock;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.TeamScheduleRequestLock;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollLock;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
@@ -94,6 +97,12 @@ public class RedisConfiguration {
         return new RedisTeamTimePollLock(redisTemplate);
     }
 
+    /** 근무표 신청 받기 정기 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    RosterRequestLock rosterRequestLock(StringRedisTemplate redisTemplate) {
+        return new RedisRosterRequestLock(redisTemplate);
+    }
+
     /**
      * 틀린 초대 코드 세기. 창이 곧 정책이라(10분) 관계형 테이블이 아니라 여기 둔다 — 지나간 시도를 쌓아 둘 까닭이 없고 청소 코드도
      * 필요 없다.
@@ -109,6 +118,12 @@ public class RedisConfiguration {
     @Bean
     InterpretationJobQueue interpretationJobQueue(StringRedisTemplate redisTemplate) {
         return new RedisInterpretationJobQueue(redisTemplate);
+    }
+
+    /** 근무표 계산 대기열 — 계산 id만. 해석 잡과 열쇠를 나눈다(풀이기는 따로 자리를 잡는다). */
+    @Bean
+    RosterSolveQueue rosterSolveQueue(StringRedisTemplate redisTemplate) {
+        return new RedisRosterSolveQueue(redisTemplate);
     }
 
     /**
@@ -135,6 +150,16 @@ public class RedisConfiguration {
     @Bean
     RoomBundleBin roomBundleBin(StringRedisTemplate redisTemplate, ObjectMapper objectMapper, DataCipher cipher) {
         return new RedisRoomBundleBin(redisTemplate, objectMapper, cipher);
+    }
+
+    /**
+     * 대화 초안(Omni 근무표 만들기 세션, 2026-10-31). 수명(24시간)이 곧 정책이라 관계형 테이블이 아니라 여기 둔다 — 지나간 세션을 쌓아 둘 까닭이
+     * 없고 청소 코드도 필요 없다. 모임 멤버 이름이 들어 있어 잠가서 든다. 수명은 부르는 쪽이 쓸 때마다 넘긴다.
+     */
+    @Bean
+    ConversationDrafts conversationDrafts(
+            StringRedisTemplate redisTemplate, ObjectMapper objectMapper, DataCipher cipher) {
+        return new RedisConversationDrafts(redisTemplate, objectMapper, cipher);
     }
 
     @Bean

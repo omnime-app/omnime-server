@@ -162,6 +162,130 @@ public record NotificationKey(String value) {
      * 신고 하나를 처리했다는 소식 한 통. <b>신고가 단위다</b> — 같은 신고는 다시 처리되지 않으므로 한 번뿐이고, 같은 사람이 나중에 다시
      * 신고해 또 처리되면 새 신고라 다시 간다.
      */
+    /**
+     * 근무표 한 revision이 한 사람에게 알리는 한 통 — {@code team:roster:{근무표}:rev:{revision}:{사람}}(근무표 서버 설계 6절). 게시 한 번에
+     * 한 사람에게 한 통이고, 멤버를 빼며 알린 것과 그 revision을 게시하며 알릴 것이 같은 열쇠라 두 번 가지 않는다.
+     */
+    public static NotificationKey roster(UUID rosterId, int revision, UUID userId) {
+        return new NotificationKey(join(
+                NotificationCategory.TEAM,
+                "roster",
+                rosterId.toString(),
+                "rev",
+                Integer.toString(revision),
+                userId.toString()));
+    }
+
+    /**
+     * 근무표에서 빠졌다는 한 통 — {@code team:roster:{근무표}:rev:{revision}:removed:{사람}}. 같은 revision의 "근무표가 올라왔어요"와 열쇠가
+     * 갈려야, 빠졌다가 다시 들어온 사람이 그 revision의 게시 알림을 받는다.
+     */
+    public static NotificationKey rosterRemoved(UUID rosterId, int revision, UUID userId) {
+        return new NotificationKey(join(
+                NotificationCategory.TEAM,
+                "roster",
+                rosterId.toString(),
+                "rev",
+                Integer.toString(revision),
+                "removed",
+                userId.toString()));
+    }
+
+    /** 근무할 멤버가 모임을 떠나 빈 근무가 생겼다는, 모임장에게 가는 한 통 — {@code team:roster:{근무표}:left:{사람}}. */
+    public static NotificationKey rosterMemberLeft(UUID rosterId, UUID userId) {
+        return new NotificationKey(
+                join(NotificationCategory.TEAM, "roster", rosterId.toString(), "left", userId.toString()));
+    }
+
+    /** 근무표 신청을 받기 시작했다는 한 통 — {@code team:roster:{근무표}:requests-open:{사람}}. 신청은 한 근무표에 한 번 열린다. */
+    public static NotificationKey rosterRequestsOpened(UUID rosterId, UUID userId) {
+        return rosterPart(rosterId, "requests-open", userId.toString());
+    }
+
+    /**
+     * 근무표 신청이 내일 마감된다는 한 통 — {@code team:roster:{근무표}:requests-due:{마감 UTC 초}:{사람}}. 마감 하나에 한 사람 한 번이다 —
+     * 모임장이 마감을 옮기면 새 마감의 알림은 갈 수 있고, 같은 마감으로 두 번은 가지 않는다.
+     */
+    public static NotificationKey rosterRequestsDue(UUID rosterId, Instant deadline, UUID userId) {
+        return rosterPart(rosterId, "requests-due", utcSeconds(deadline), userId.toString());
+    }
+
+    /**
+     * 받는 중에 모임장이 신청 마감을 옮겼다는 한 통 — {@code team:roster:{근무표}:requests-deadline:{새 마감 UTC 초}:{바꾼 시각 UTC
+     * 마이크로초}:{사람}}. <b>바꾸기 한 번에 한 사람 한 번</b>이다 — 같은 바꾸기를 두 번 배달하지 않게(다시 시도·두 번 커밋) 막을 뿐, 같은 값에
+     * 닿은 다른 바꾸기(A→B→C→B의 두 번째 B)는 막지 않는다. 바꾼 시각은 근무표 행을 잠근 채 적는 {@code updated_at}이라 바꾸기마다 다르고, 한
+     * 바꾸기 안에서는 늘 같다. 새 마감은 읽기 쉽게 함께 싣는다.
+     */
+    public static NotificationKey rosterRequestsDeadlineChanged(
+            UUID rosterId, Instant deadline, Instant changedAt, UUID userId) {
+        return rosterPart(
+                rosterId,
+                "requests-deadline",
+                utcSeconds(deadline),
+                DateTimeFormatter.ISO_INSTANT.format(changedAt.truncatedTo(ChronoUnit.MICROS)),
+                userId.toString());
+    }
+
+    /**
+     * 모임장의 "다시 알리기" 한 통 — {@code team:roster:{근무표}:requests-remind:{yyyy-MM-dd}:{사람}}. 한 사람에게 하루(근무표 시간대의
+     * 날) 한 번이다.
+     */
+    public static NotificationKey rosterRequestsReminded(UUID rosterId, LocalDate day, UUID userId) {
+        return rosterPart(rosterId, "requests-remind", day.toString(), userId.toString());
+    }
+
+    /**
+     * 근무표 계산 하나가 끝났다는, 모임장에게 가는 한 통 — {@code team:roster:{근무표}:run:{계산}}(설계 6절). 계산 하나에 한 번이다 — "다른 대안
+     * 5개 더 보기"는 새 계산이라 새 열쇠다.
+     */
+    public static NotificationKey rosterRun(UUID rosterId, UUID runId) {
+        return rosterPart(rosterId, "run", runId.toString());
+    }
+
+    /** 물어보기 한 통 — {@code team:roster:{근무표}:ask:{물어보기}}. 같은 칸에 대기 중인 물어보기는 하나라 한 번이다. */
+    public static NotificationKey rosterAsk(UUID rosterId, UUID askId) {
+        return rosterPart(rosterId, "ask", askId.toString());
+    }
+
+    /**
+     * 물어보기 답이 왔다는, 모임장에게 가는 한 통 — {@code team:roster:{근무표}:ask:{물어보기}:{accepted|declined}}. 답은 한 번뿐이다.
+     */
+    public static NotificationKey rosterAskAnswered(UUID rosterId, UUID askId, String answer) {
+        return rosterPart(rosterId, "ask", askId.toString(), answer);
+    }
+
+    /**
+     * 근무 바꾸기 요청 하나의 한 가지 소식이 한 사람에게 가는 한 통 — {@code team:roster-swap:{요청}:{event}:{사람}}(근무 바꾸기 서버 설계 6절).
+     * {@code event}는 request · invite · accepted · taken · approval · applied · draft-kept · declined · rejected · cancelled ·
+     * expired · stale · owner-alert다. 요청의 상태는 한 번만 바뀌므로 소식마다 한 사람에게 한 번이다.
+     */
+    public static NotificationKey rosterSwap(UUID swapId, String event, UUID userId) {
+        return new NotificationKey(
+                join(NotificationCategory.TEAM, "roster-swap", swapId.toString(), event, userId.toString()));
+    }
+
+    /**
+     * 대신할 사람 찾기에 물을 사람이 없어 요청 없이 모임장에게 알린 한 통 — {@code
+     * team:roster-swap-call:{근무표}:{요청한 사람}:{yyyy-MM-dd}:{근무}}. 한 사람의 한 근무에 한 번이다.
+     */
+    public static NotificationKey rosterSwapCall(UUID rosterId, UUID requesterId, LocalDate date, String shiftId) {
+        return new NotificationKey(join(
+                NotificationCategory.TEAM,
+                "roster-swap-call",
+                rosterId.toString(),
+                requesterId.toString(),
+                date.toString(),
+                shiftId));
+    }
+
+    private static NotificationKey rosterPart(UUID rosterId, String... parts) {
+        String[] all = new String[parts.length + 2];
+        all[0] = "roster";
+        all[1] = rosterId.toString();
+        System.arraycopy(parts, 0, all, 2, parts.length);
+        return new NotificationKey(join(NotificationCategory.TEAM, all));
+    }
+
     public static NotificationKey reportResolved(UUID reportId) {
         return new NotificationKey(join(NotificationCategory.MODERATION, "report", reportId.toString(), "resolved"));
     }

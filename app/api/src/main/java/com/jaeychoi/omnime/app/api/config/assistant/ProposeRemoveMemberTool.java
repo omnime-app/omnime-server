@@ -82,10 +82,16 @@ public final class ProposeRemoveMemberTool implements AgentTool, ActionHandler {
         ObjectNode payload = json.createObjectNode()
                 .put("team", team.id().toString())
                 .put("member", member.get().toString());
-        payload.putObject("shown")
-                .put("teamId", team.id().toString())
-                .put("teamName", TeamDesk.nameOf(team))
-                .put("person", person);
+        // 멤버 id는 앱의 멤버 목록처럼 차단 사이를 뺀 목록에서 고른 것이다(AskedTeamMembers).
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("teamId", team.id().toString())
+                        .put("teamName", TeamDesk.nameOf(team))
+                        .put("person", person),
+                ActionCards.screen("team_members")
+                        .put("teamId", team.id().toString())
+                        .put("userId", member.get().toString()),
+                null);
         return desk.offer(context, KIND, payload, person + "님을 ‘" + TeamDesk.nameOf(team) + "’에서 내보내요");
     }
 

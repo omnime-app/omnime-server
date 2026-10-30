@@ -48,6 +48,11 @@ public interface TeamScheduleRecords {
         }
 
         @Override
+        public List<UUID> ofRoster(UUID rosterId) {
+            return List.of();
+        }
+
+        @Override
         public List<ScheduleTeam> involving(UUID teamId, UUID userId) {
             return List.of();
         }
@@ -188,7 +193,7 @@ public interface TeamScheduleRecords {
     }
 
     /**
-     * 막 만든 일정을 모임 일정으로 만들거나 모임 칸을 바꾼다 — 모임·누구에게·신청 받기·성격·참여자 편집을 적는다. 일정 행의 {@code @Version}은
+     * 막 만든 일정을 모임 일정으로 만들거나 모임 칸을 바꾼다 — 모임·누구에게·신청 받기·성격·참여자 편집·근무표를 적는다. 일정 행의 {@code @Version}은
      * 건드리지 않는다. 숨김 칸은 여기서 적지 않는다.
      */
     void attach(ScheduleTeam team);
@@ -196,8 +201,11 @@ public interface TeamScheduleRecords {
     /** 이 모임의 그 성격 일정 전부(숨긴 것 포함), 시작 차례. */
     List<ScheduleTeam> ofTeam(UUID teamId, TeamCategoryType type);
 
-    /** 이 모임의 일정 전부(성격·숨김 무관), 시작 차례. 앞으로 일정 찾기가 훑는다. */
+    /** 이 모임의 일정 전부(성격·숨김 무관, 근무 포함), 시작 차례. 앞으로 일정 찾기가 훑는다. */
     List<ScheduleTeam> ofTeam(UUID teamId);
+
+    /** 이 근무표가 만든 근무(지우지 않은 것)의 일정 id. 근무표를 지울 때 함께 지운다. */
+    List<UUID> ofRoster(UUID rosterId);
 
     /**
      * 이 모임의 일정 중 이 사람이 걸린 것(숨긴 것 포함) — 주인이거나, 멤버거나, 응답 줄이나 회차별 빠짐이 있다. 모임을 떠날 때 정리할
@@ -212,8 +220,8 @@ public interface TeamScheduleRecords {
     List<UUID> deletedInvolving(UUID teamId, UUID userId);
 
     /**
-     * 이 모임들의 일정 중 이 사람의 캘린더에 든 것 — 주인이거나 멤버다(기념일 참여자 포함, {@link MyPlace#inCalendar}). 숨긴 것은
-     * 빠진다. 조회 하나로 읽는다. 내 모임 목록이 모임마다 다음 일정과 기다리는 신청을 셀 때 쓴다.
+     * 이 모임들의 일정 중 이 사람의 캘린더에 든 것 — 주인이거나 멤버다(기념일 참여자 포함, {@link MyPlace#inCalendar}). 숨긴 것과
+     * 근무표가 만든 근무는 빠진다(근무는 모임 상세의 "오늘 근무"가 따로 보인다). 조회 하나로 읽는다. 내 모임 목록이 모임마다 다음 일정과 기다리는 신청을 셀 때 쓴다.
      */
     List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds);
 

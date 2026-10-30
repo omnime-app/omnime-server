@@ -20,6 +20,8 @@ import com.fasterxml.jackson.databind.JsonNode;
  * @param occurrenceTo 그 회차 날의 끝(다음 날 0시)
  * @param wholeSeries 반복 일정 전부를 가리키는가
  * @param photos 이 요청에 올린 사진 — 제안의 근거로 남는다. 부르는 쪽이 작업 행에서 푼 것이다(모델이 정하지 않는다). 없으면 비어 있다
+ * @param alwaysAsk 자동화 설정과 확신에 상관없이 확인 카드로 남긴다 — 이 일을 낸 모델이 다른 사람이 쓴 글을 읽은 턴이었다(프롬프트 주입에 끌려갔을
+ *     수 있다). 부르는 쪽이 서버의 턴 표시로 정한다(모델이 정하지 않는다)
  */
 public record AgentPlannedEvent(
         JsonNode event,
@@ -27,7 +29,8 @@ public record AgentPlannedEvent(
         Optional<OffsetDateTime> occurrenceFrom,
         Optional<OffsetDateTime> occurrenceTo,
         boolean wholeSeries,
-        List<InterpretationImage> photos) {
+        List<InterpretationImage> photos,
+        boolean alwaysAsk) {
     public AgentPlannedEvent {
         Objects.requireNonNull(event, "event");
         target = target == null ? Optional.empty() : target;
@@ -42,12 +45,17 @@ public record AgentPlannedEvent(
             Optional<OffsetDateTime> occurrenceFrom,
             Optional<OffsetDateTime> occurrenceTo,
             boolean wholeSeries) {
-        this(event, target, occurrenceFrom, occurrenceTo, wholeSeries, List.of());
+        this(event, target, occurrenceFrom, occurrenceTo, wholeSeries, List.of(), false);
     }
 
     /** 같은 일, 이 사진들을 근거로. */
     public AgentPlannedEvent withPhotos(List<InterpretationImage> photos) {
-        return new AgentPlannedEvent(event, target, occurrenceFrom, occurrenceTo, wholeSeries, photos);
+        return new AgentPlannedEvent(event, target, occurrenceFrom, occurrenceTo, wholeSeries, photos, alwaysAsk);
+    }
+
+    /** 같은 일, {@code ask}면 언제나 확인 카드로. */
+    public AgentPlannedEvent askingFirst(boolean ask) {
+        return new AgentPlannedEvent(event, target, occurrenceFrom, occurrenceTo, wholeSeries, photos, ask);
     }
 
     public static AgentPlannedEvent creating(JsonNode event) {

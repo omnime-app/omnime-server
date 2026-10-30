@@ -76,8 +76,8 @@ plans:
     # 신청을 센다. 삭제 대기는 세지 않는다. 만들기·들어가기·가입 신청에서 막고(402 TEAM_LIMIT), 이미 넘은 모임은 그대로 둔다.
     max-teams: ${PLAN_FREE_MAX_TEAMS:5}
     # 모임 하나의 멤버 수(모임장 포함). **모임장의** 요금제로 잰다 — 일정 공유가 소유자 기준인 것과 같다. 다 차면 들어오려는 사람이
-    # 409 TEAM_FULL을 받는다(그 사람이 할 수 있는 일이 없어 요금제 한도 402가 아니다).
-    max-members-per-team: ${PLAN_FREE_MAX_MEMBERS_PER_TEAM:10}
+    # 409 TEAM_FULL을 받는다(그 사람이 할 수 있는 일이 없어 요금제 한도 402가 아니다). 30명(2026-10-31 사용자, 10에서 올림).
+    max-members-per-team: ${PLAN_FREE_MAX_MEMBERS_PER_TEAM:30}
     # 한 달 AI 비용 예산(원). 사용자에게 보이는 한도가 아니라 AI 비용이 매출의 13%를 넘지 않게 서버가 스스로 거는 상한이다
     # (2026-09-28 결정). **사용자가 보낸 요청은 막지 않는다** — 횟수(monthly-interpretations)가 남아 있으면 언제나 쓴다. 이
     # 예산이 거르는 것은 사용자가 누르지 않은 메신저 자동 분석이다. 사용자가 쓴 비용도 합계에 들어가므로 많이 쓴 달에는
@@ -109,9 +109,19 @@ plans:
     share-hide-fields: ${PLAN_PLUS_SHARE_HIDE_FIELDS:true}
     share-until-revoked: ${PLAN_PLUS_SHARE_UNTIL_REVOKED:true}
     # 모임 수는 제한 없음(2026-10-28 사용자) — 2147483647(PlanLimits.UNLIMITED)이 그 표시다. 0·-1로 적지 않는다: 세는 쪽
-    # (서버 count >= max, 앱 used >= maxTeams)이 그대로라 0이면 처음부터 한도에 닿는다. 모임당 멤버 수는 아직 정하지 않아 무료와 같다.
+    # (서버 count >= max, 앱 used >= maxTeams)이 그대로라 0이면 처음부터 한도에 닿는다. 모임당 멤버 수는 200명(2026-10-31 사용자).
     max-teams: ${PLAN_PLUS_MAX_TEAMS:2147483647}
-    max-members-per-team: ${PLAN_PLUS_MAX_MEMBERS_PER_TEAM:10}
+    max-members-per-team: ${PLAN_PLUS_MAX_MEMBERS_PER_TEAM:200}
     # 6,900원에서 부가세(10%)와 애플 수수료(소규모 사업자 15%)를 뺀 5,332원의 13%. 보통 사용(300회)은 약 390원이라 메신저에
     # 약 300원이 남는다.
     monthly-ai-budget-krw: ${PLAN_PLUS_MONTHLY_AI_BUDGET_KRW:693}
+  # 근무표 하나의 크기 상한(근무표 서버 설계 2026-10-30, S7·Q2). 상한 값은 모두 이 파일에 둔다 — 지금은 요금제마다 다르지 않아
+  # 한 벌이다. 풀이기 계산 시간 때문에 두며, 풀이기 실측(10·30·50·100명) 뒤 올릴 수 있다. 막는 자리는 근무표 만들기·근무할 멤버
+  # 넣기다. 앱은 GET /v1/me/plan의 limits.maxRoster*로 읽어 미리 막는다.
+  roster:
+    # 근무표 하나의 근무할 멤버 수. 넘으면 400 ROSTER_MEMBER_LIMIT "근무표마다 최대 20명까지 추가할 수 있어요."(details[0].limit)
+    max-members: ${PLAN_ROSTER_MAX_MEMBERS:20}
+    # 근무할 멤버 수 × 기간 일수. 기간이 길면 계산 변수가 그만큼 늘어 한 번 더 막는다(20명 × 62일).
+    max-member-days: ${PLAN_ROSTER_MAX_MEMBER_DAYS:1240}
+    # 기간 일수(두 달).
+    max-period-days: ${PLAN_ROSTER_MAX_PERIOD_DAYS:62}

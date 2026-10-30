@@ -30,6 +30,8 @@ import lombok.RequiredArgsConstructor;
  * 기간 안의 회차를 회차마다 한 줄씩 — 앱의 {@code GET /v1/schedules/occurrences}와 같은 재료다(내 일정, 함께하는 일정, 보이는 모임
  * 일정, 회차 예외). 공유 일정에서 가린 칸은 앱처럼 가린다. 낱말을 주면 제목·장소에 그 낱말이 든 것만 남긴다.
  *
+ * <p>남이 글을 쓴 일정이 하나라도 실리면 턴을 오염시킨다({@link ScheduleFields#othersTextIfAny}).
+ *
  * <p>바꿀 일정을 찾을 때도 이것을 쓴다 — 기간으로 좁혀 보여 주면 모델이 고른다(임베딩으로 대신 찾지 않는다).
  */
 @RequiredArgsConstructor
@@ -86,7 +88,7 @@ public final class ListSchedulesTool implements AgentTool {
             // 기간을 잘못 잡았거나 날을 모르는 채 찾았을 수 있다. 지시문에 적어도 모델이 그냥 포기했다(실측 10-28) — 결과에 바로 알린다.
             notes.put("hint", "nothing in this range; search_schedules finds by words across all dates");
         }
-        return new ToolOutput(entities, notes);
+        return ScheduleFields.othersTextIfAny(new ToolOutput(entities, notes), members, userId);
     }
 
     private Map<UUID, HiddenFields> hiddenOf(UUID userId, Collection<Schedule> schedules) {

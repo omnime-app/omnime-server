@@ -48,26 +48,34 @@ public final class ListTimePollsTool implements AgentTool {
             return ToolOutput.note("not_shown", "NOT_FOUND");
         }
         ZoneId zone = desk.zoneOf(context);
+        // 남이 만든 조율의 제목만 남의 글이다(TurnTaint) — 내가 만든 것·수·상태는 아니다.
+        List<String> others = rows.stream()
+                .filter(row -> !me.equals(row.poll().createdBy()))
+                .map(row -> row.poll().title())
+                .toList();
         return ToolOutput.of(rows.stream()
-                .map(row -> {
-                    Map<String, Object> fields = new LinkedHashMap<>();
-                    fields.put("title", row.poll().title());
-                    fields.put("status", row.poll().status().name());
-                    fields.put("unit", row.poll().unit().name());
-                    if (row.poll().deadlineAt() != null) {
-                        fields.put(
-                                "deadline",
-                                row.poll()
-                                        .deadlineAt()
-                                        .atZone(zone)
-                                        .toLocalDateTime()
-                                        .toString());
-                    }
-                    fields.put("answered", row.answeredCount() + "/" + row.memberCount());
-                    fields.put("i_answered", row.myAnswer() != null && row.myAnswer() != TimePollAnswer.PENDING);
-                    fields.put("i_made_it", me.equals(row.poll().createdBy()));
-                    return new ToolEntity(AssistantKinds.POLL, row.poll().id(), fields);
-                })
-                .toList());
+                        .map(row -> {
+                            Map<String, Object> fields = new LinkedHashMap<>();
+                            fields.put("title", row.poll().title());
+                            fields.put("status", row.poll().status().name());
+                            fields.put("unit", row.poll().unit().name());
+                            if (row.poll().deadlineAt() != null) {
+                                fields.put(
+                                        "deadline",
+                                        row.poll()
+                                                .deadlineAt()
+                                                .atZone(zone)
+                                                .toLocalDateTime()
+                                                .toString());
+                            }
+                            fields.put("answered", row.answeredCount() + "/" + row.memberCount());
+                            fields.put(
+                                    "i_answered", row.myAnswer() != null && row.myAnswer() != TimePollAnswer.PENDING);
+                            fields.put("i_made_it", me.equals(row.poll().createdBy()));
+                            return new ToolEntity(
+                                    AssistantKinds.POLL, row.poll().id(), fields);
+                        })
+                        .toList())
+                .withOthersText(context, others);
     }
 }

@@ -144,7 +144,7 @@ class JdbcExternalCalendarPairsTest {
 
         assertThat(written).containsExactly(PairWrite.NOT_OWNED, PairWrite.NOT_OWNED);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM schedules WHERE external_calendar_event_id IS NOT NULL AND id IN (?, ?)",
+                        "SELECT count(*) FROM calendar_event_links WHERE schedule_id IN (?, ?)",
                         Integer.class,
                         teamSchedule.id(),
                         theirs.id()))
@@ -209,17 +209,23 @@ class JdbcExternalCalendarPairsTest {
 
     /** 방향은 새 칸 하나에 담긴다. 저장과 읽기 어느 한쪽이 빠뜨리면 끄기가 가져온 사본을 우리 원본으로 읽고 남긴다. */
     /**
-     * 짝을 붙이고·바꾸고·묶음으로 적고·끄기로 풀고·모임 일정을 넘기는 동안 옛 짝 칸과 이음 표가 늘 같다 — A2 동안 되돌릴 수 있어야
-     * 한다(운영 점검과 같은 대조 조회가 0행).
+     * 짝을 붙이고·바꾸고·묶음으로 적고·끄기로 풀고·모임 일정을 넘기는 동안 이음 표가 일정마다 하나다. 넘긴 모임 일정의 짝은
+     * 풀리고, 받은 사람에게 기기 연결이 생기지 않는다.
      */
     @Test
-    void keepsTheOldPairColumnsEqualToTheLinksThroughEveryWrite() {
+    void keepsOneLinkPerScheduleThroughEveryWrite() {
         Schedule imported = schedules.save(Schedule.create(owner, paired("EK-1")));
         Schedule exported = exported("EK-2");
         Schedule batched = schedules.save(Schedule.create(owner, unpaired()));
         pairs.pairOwned(owner, List.of(new PairRequest(batched.id(), new ExternalCalendarLink(APPLE, "EK-3"))));
         schedules.update(exported.id(), owner, current -> current.applying(pairing("EK-4", false)));
-        assertThat(parityMismatches()).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM calendar_event_links WHERE schedule_id IN (?, ?, ?)",
+                        Integer.class,
+                        imported.id(),
+                        exported.id(),
+                        batched.id()))
+                .isEqualTo(3);
 
         Schedule handedOver = teamSchedule(owner);
         schedules.update(handedOver.id(), owner, current -> current.applying(pairing("EK-5", false)));
@@ -237,16 +243,13 @@ class JdbcExternalCalendarPairsTest {
 
         pairs.release(owner, APPLE, List.of());
         assertThat(exists(imported.id())).isFalse();
-        assertThat(parityMismatches()).isEmpty();
-    }
-
-    private List<String> parityMismatches() {
-        try (java.io.InputStream in = getClass().getResourceAsStream("/calendar-tables/parity.sql")) {
-            String sql = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            return jdbc.query(sql, (rs, row) -> rs.getString(1) + " " + rs.getString(2));
-        } catch (java.io.IOException e) {
-            throw new IllegalStateException(e);
-        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM calendar_event_links l JOIN schedules s ON s.id = l.schedule_id"
+                                + " WHERE s.user_id = ? AND s.deleted_at IS NULL",
+                        Integer.class,
+                        owner))
+                .as("끄면 살아 있는 일정의 짝이 남지 않는다(동기화가 지운 사본의 이음은 되살리기용으로 남는다)")
+                .isZero();
     }
 
     /** 이음 표는 제공자 목록에 있는 기기 캘린더의 짝만 받는다. 모르는 제공자의 짝은 저장되지 않고 거절된다. */
@@ -278,8 +281,13 @@ class JdbcExternalCalendarPairsTest {
         schedules.update(imported.id(), owner, current -> current.applying(pairing(null, true)));
 
         assertThat(jdbc.queryForObject(
-                        "SELECT external_calendar_imported FROM schedules WHERE id = ?", Boolean.class, imported.id()))
-                .isFalse();
+                        "SELECT count(*) FROM calendar_event_links WHERE schedule_id = ?",
+                        Integer.class,
+                        imported.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT source FROM schedules WHERE id = ?", String.class, imported.id()))
+                .as("짝을 풀어도 출처는 남는다")
+                .isEqualTo("CALENDAR");
     }
 
     @Test
@@ -396,7 +404,6 @@ class JdbcExternalCalendarPairsTest {
                 .as("짝을 가져간 뒤에는 옛 사본이 되살아나지 않는다")
                 .isEmpty();
         assertThat(exists(other.id())).isFalse();
-        assertThat(parityMismatches()).isEmpty();
     }
 
     /** 기기가 보낸 목록은 서버의 사실보다 넓어질 수 없다. 남의 일정·짝 없는 일정·다른 제공자의 짝은 그대로 둔다. */

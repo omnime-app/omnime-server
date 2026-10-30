@@ -28,8 +28,6 @@ import lombok.RequiredArgsConstructor;
  * 풀 일이 없고 짝과 참여자 수만 보므로 엔티티를 거치지 않는다 — 수천 건을 엔티티로 올리면 행마다 복호화가 따라온다.
  *
  * <p>짝을 붙이거나 풀면 일정의 {@code version}과 고친 때를 올린다 — 한 건 수정으로 짝을 적는 것과 같다(지금까지와 같음).
- *
- * <p>CALENDAR-TABLES-LEGACY: 옛 schedules.external_calendar_* 칸은 이음을 쓰면 트리거가 맞춘다(V20261026_0727).
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {

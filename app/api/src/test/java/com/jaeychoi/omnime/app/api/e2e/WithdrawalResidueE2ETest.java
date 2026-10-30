@@ -44,8 +44,8 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
     private static final List<String> LIVE_CAPABILITY_TABLES = List.of(
             "automation_settings",
             "automation_source_overrides",
-            "calendar_sync_identities",
-            "calendar_sync_links",
+            "calendar_connections",
+            "calendar_event_links",
             "integration_message_subscriptions",
             "integration_rooms",
             "push_device_tokens");
@@ -244,8 +244,6 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                             "automation_source_overrides",
                             "assets",
                             "automation_settings",
-                            "calendar_sync_identities",
-                            "calendar_sync_links",
                             "inquiries",
                             "integration_connections",
                             "interpretation_job_messages",
@@ -266,6 +264,11 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                             "interpretation_targets",
                             "interpretation_target_candidates" -> "interpretation_id IN (SELECT id FROM interpretations WHERE user_id = ?)";
                     case "schedule_reminders" -> "schedule_id IN (SELECT id FROM schedules WHERE user_id = ?)";
+                        // 서명 비밀값이 든 연결 — 연결 행은 남고 비밀값만 비운다.
+                    case "calendar_connections" -> "user_id = ? AND mark_secret IS NOT NULL";
+                        // 서버가 읽는 캘린더의 이어진 이음. 기기 짝은 일정과 함께 남는다.
+                    case "calendar_event_links" -> "state = 'LINKED' AND connection_id IN"
+                            + " (SELECT id FROM calendar_connections WHERE user_id = ? AND reader = 'SERVER')";
                     default -> throw new IllegalArgumentException("unmapped table: " + table);
                 };
         return jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE " + where, Integer.class, userId);
@@ -317,7 +320,11 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
         jdbc.update(
                 "INSERT INTO automation_source_overrides (user_id, source_kind, mode) VALUES (?, 'slack', 'AUTO')",
                 userId);
-        jdbc.update("INSERT INTO calendar_sync_identities (user_id, secret) VALUES (?, ?)", userId, "sync-secret");
+        jdbc.update(
+                "INSERT INTO calendar_connections (id, user_id, provider_key, reader, direction, mark_secret, connected_at)"
+                        + " VALUES (gen_random_uuid(), ?, 'apple_local', 'DEVICE', 'TWO_WAY', ?, NOW())",
+                userId,
+                "sync-secret");
         jdbc.update("INSERT INTO notification_settings (user_id) VALUES (?)", userId);
         jdbc.update(
                 "INSERT INTO push_device_tokens (id, user_id, provider, platform, environment, token) VALUES (?, ?, 'APNS', 'IOS', 'SANDBOX', ?)",
@@ -382,11 +389,17 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 "INSERT INTO interpretation_target_candidates (interpretation_id, schedule_id, position) VALUES (?, ?, 0)",
                 interpretationId,
                 scheduleId);
+        UUID calendarConnectionId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO calendar_sync_links (id, user_id, provider_key, connection_id, external_event_id, schedule_id, remote_version, last_synced_at) VALUES (?, ?, 'slack', ?, 'evt-1', ?, 'v1', NOW())",
+                "INSERT INTO calendar_connections (id, user_id, provider_key, reader, direction, status, connected_at)"
+                        + " VALUES (?, ?, 'naver_calendar', 'SERVER', 'IMPORT_ONLY', 'CONNECTED', NOW())",
+                calendarConnectionId,
+                userId);
+        jdbc.update(
+                "INSERT INTO calendar_event_links (id, connection_id, schedule_id, external_event_id, origin, state,"
+                        + " remote_version, last_synced_at) VALUES (?, ?, ?, 'evt-1', 'IMPORTED', 'LINKED', 'v1', NOW())",
                 UUID.randomUUID(),
-                userId,
-                connectionId,
+                calendarConnectionId,
                 scheduleId);
         jdbc.update(
                 """

@@ -12,6 +12,8 @@ allprojects {
 
 ext.onnxRuntimeVersion = '1.20.0'
 ext.djlVersion = '0.38.0'
+// 근무표 풀이기(OR-Tools CP-SAT, Apache-2.0). 2026-01-12 v9.15 — Maven Central의 최신 안정판.
+ext.ortoolsVersion = '9.15.6755'
 ext.hibernateVersion = '6.6.53.Final'
 
 subprojects {
@@ -62,7 +64,7 @@ subprojects {
         useJUnitPlatform()
         // 실측 스위치는 시험 JVM 안에서 읽힌다. Gradle에 준 -D는 데몬에만 있어서, 넘겨 주지 않으면
         // @EnabledIfSystemProperty가 늘 꺼진 채로 조용히 건너뛴다.
-        ['omnime.bench', 'omnime.bench.out', 'omnime.bench.samples', 'omnime.bench.answers', 'omnime.bench.ai.min', 'omnime.bench.ai.max',
+        ['omnime.bench', 'omnime.bench.out', 'omnime.bench.samples', 'omnime.bench.answers', 'omnime.bench.ai.min', 'omnime.bench.ai.max', 'omnime.bench.roster',
          'omnime.live5', 'omnime.live5.out', 'omnime.live5.only'].each { key ->
             if (System.getProperty(key) != null) {
                 systemProperty key, System.getProperty(key)

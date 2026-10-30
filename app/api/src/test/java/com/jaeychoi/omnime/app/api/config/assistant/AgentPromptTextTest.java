@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -13,7 +14,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 class AgentPromptTextTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"agent-guide", "agent-schedule", "agent-team", "agent-analyze"})
+    @ValueSource(strings = {"agent-guide", "agent-schedule", "agent-team", "agent-roster", "agent-analyze"})
     void onlyTheLastLineChangesPerRequest(String key) {
         String monday =
                 PromptCatalog.bundled().text(key, Map.of("today", "2026-11-02 (Mon) 09:00", "zone", "Asia/Seoul"));
@@ -23,5 +24,30 @@ class AgentPromptTextTest {
         String head = monday.substring(0, monday.strip().lastIndexOf('\n'));
         assertThat(tuesday).startsWith(head).doesNotContain("{");
         assertThat(monday.strip()).endsWith("Now: 2026-11-02 (Mon) 09:00 (Asia/Seoul)");
+    }
+
+    /**
+     * 실측 10-31의 고침이 글에 있다 — 안내는 끝의 근무 맥락 줄을 보고 맥락 없는 근무 말을 ask_roster로, 근무 에이전트는 기간 말을 period로·날 없는 칸
+     * 바꾸기도 도구로·대신할 사람 찾기는 바로·call_next는 어느 결과에서나·근무 현황은 짧게. 맥락 줄의 머리는 서버가 붙이는 것과 같다.
+     */
+    @Test
+    void theBenchFixesAreInTheGuideAndRosterPrompts() {
+        Map<String, String> now = Map.of("today", "2026-11-02 (Mon) 09:00", "zone", "Asia/Seoul");
+        String guide = PromptCatalog.bundled().text("agent-guide", now);
+        String roster = PromptCatalog.bundled().text("agent-roster", now);
+        String line = new com.jaeychoi.omnime.app.api.config.assistant.roster.RosterTurnContext.Line(
+                        true, false, 1, 0, 0, 0)
+                .text();
+
+        assertThat(line).startsWith("CONTEXT: has_active_roster=true");
+        assertThat(guide).contains("\"CONTEXT: has_active_roster=true; …\"", "goes to ask_roster", "\"14일도 안 돼\"");
+        assertThat(roster)
+                .contains(
+                        "go in period (THIS_WEEK, NEXT_WEEK",
+                        "Call it even when the user did not say the day",
+                        "call OPEN_CALL directly, no list first",
+                        "A result with call_next: call that tool now",
+                        "never read them all out",
+                        "also pass replaces with that card's ref, only when the user corrects it");
     }
 }

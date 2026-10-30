@@ -93,6 +93,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTransferOwnerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
+import com.jaeychoi.omnime.app.api.config.assistant.RosterShiftWrites;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SettingsDesk;
@@ -107,6 +108,37 @@ import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
 import com.jaeychoi.omnime.app.api.config.assistant.WriteMemoTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterDayTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterRequestsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterStatusTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListMyRosterSwapsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListMyShiftsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRosterCandidatesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRosterSwapApprovalsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRostersTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ListSwapCandidatesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterActionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskAnswerTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterCellsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterDeadlineTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterOwnerAlertTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterRequestTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapAnswerTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapDecisionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterContextPrompts;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterTurnContext;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterConfirmTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterRuleConfirmTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionBackTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionCards;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionPrompts;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionSetTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionStartTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessions;
 import com.jaeychoi.omnime.app.api.config.support.RoutedCaseTriager;
 import com.jaeychoi.omnime.app.api.config.support.SupportDecisions;
 import com.jaeychoi.omnime.app.api.config.support.SupportTriageAgents;
@@ -241,6 +273,7 @@ import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
+import com.jaeychoi.omnime.domain.assistant.conversation.ConversationDrafts;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
 import com.jaeychoi.omnime.domain.assistant.conversation.OpenConversation;
 import com.jaeychoi.omnime.domain.assistant.conversation.ToolResultCompaction;
@@ -468,6 +501,58 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.roster.RosterHolidays;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.RosterNotesLimit;
+import com.jaeychoi.omnime.domain.roster.RosterTeams;
+import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.ask.AskRosterMember;
+import com.jaeychoi.omnime.domain.roster.ask.RosterAsks;
+import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
+import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
+import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
+import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
+import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
+import com.jaeychoi.omnime.domain.roster.manage.UpdateRoster;
+import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
+import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
+import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
+import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.request.AdvanceRosterRequests;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequestEvents;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
+import com.jaeychoi.omnime.domain.roster.request.SubmitRosterRequest;
+import com.jaeychoi.omnime.domain.roster.request.ViewRosterRequests;
+import com.jaeychoi.omnime.domain.roster.solve.ChooseRosterCandidate;
+import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveEvents;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveSettings;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolver;
+import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.StartRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.SweepRosterSolveRuns;
+import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
+import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.ExpireRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.RosterBlocks;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.ViewRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
+import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
+import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
+import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
+import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
+import com.jaeychoi.omnime.domain.roster.view.ViewPublishedRoster;
 import com.jaeychoi.omnime.domain.schedule.block.BlockPairQueries;
 import com.jaeychoi.omnime.domain.schedule.block.SeparateBlockedPair;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
@@ -530,6 +615,7 @@ import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
+import com.jaeychoi.omnime.domain.schedule.team.ScheduleShifts;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
@@ -696,6 +782,7 @@ import com.jaeychoi.omnime.support.common.UserLimit;
     BillingProperties.class,
     SharingProperties.class,
     TeamProperties.class,
+    RosterProperties.class,
     SupportProperties.class
 })
 public class DomainConfig {
@@ -2778,7 +2865,8 @@ public class DomainConfig {
             IncludeInTeamAnniversaries includeInTeamAnniversaries,
             GlanceMyTeamSchedules glanceMyTeamSchedules,
             CountOpenUpcomingTeamSchedules countOpenUpcomingTeamSchedules,
-            AdjustTimePollsToTeam adjustTimePollsToTeam) {
+            AdjustTimePollsToTeam adjustTimePollsToTeam,
+            EditRosterMembers editRosterMembers) {
         return new ScheduleSideTeamSchedules(
                 findUpcomingTeamSchedules,
                 detachFromTeamSchedules,
@@ -2786,7 +2874,8 @@ public class DomainConfig {
                 includeInTeamAnniversaries,
                 glanceMyTeamSchedules,
                 countOpenUpcomingTeamSchedules,
-                adjustTimePollsToTeam);
+                adjustTimePollsToTeam,
+                editRosterMembers);
     }
 
     /** 가입 신청 중·초대 미리보기에 싣는 모임의 앞으로 일정 수(멤버 모두에게 보낸 것만). 수만 준다. */
@@ -3168,8 +3257,9 @@ public class DomainConfig {
     }
 
     @Bean
-    TeamScheduleBadges teamScheduleBadges(TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory) {
-        return new TeamScheduleBadges(teamScheduleRecords, teamDirectory);
+    TeamScheduleBadges teamScheduleBadges(
+            TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory, ScheduleShifts scheduleShifts) {
+        return new TeamScheduleBadges(teamScheduleRecords, teamDirectory, scheduleShifts);
     }
 
     /** 모임 일정의 "참여자도 수정할 수 있어요" 바꾸기. 주인만. */
@@ -4038,6 +4128,434 @@ public class DomainConfig {
         return new ListHolidays(holidays, holidayRules, coverage);
     }
 
+    // ---- 근무표 ----
+
+    /** 근무표 쪽이 모임에 묻는 창구 — 모임장 확인과 지금 멤버. 근무표 도메인은 모임 도메인을 모른다. */
+    @Bean
+    RosterTeams rosterTeams(Teams teams) {
+        return new TeamSideRosterTeams(teams);
+    }
+
+    /** 필요 인원의 공휴일 인원을 고르는 공휴일 — 공휴일 모듈이 아는 날. */
+    @Bean
+    RosterHolidays rosterHolidays(ListHolidays listHolidays) {
+        return new CalendarRosterHolidays(listHolidays);
+    }
+
+    @Bean
+    RosterLimits rosterLimits(PlanProperties plans) {
+        return plans.roster().toDomain();
+    }
+
+    @Bean
+    ListRosterTemplates listRosterTemplates(RosterTemplates rosterTemplates, RosterTeams rosterTeams) {
+        return new ListRosterTemplates(rosterTemplates, rosterTeams);
+    }
+
+    @Bean
+    SaveRosterTemplate saveRosterTemplate(RosterTemplates rosterTemplates, RosterTeams rosterTeams) {
+        return new SaveRosterTemplate(rosterTemplates, rosterTeams, Clock.systemUTC());
+    }
+
+    @Bean
+    DeleteRosterTemplate deleteRosterTemplate(RosterTemplates rosterTemplates, RosterTeams rosterTeams) {
+        return new DeleteRosterTemplate(rosterTemplates, rosterTeams, Clock.systemUTC());
+    }
+
+    @Bean
+    RosterGate rosterGate(Rosters rosters, RosterTeams rosterTeams) {
+        return new RosterGate(rosters, rosterTeams);
+    }
+
+    @Bean
+    CreateRoster createRoster(
+            Rosters rosters,
+            RosterTemplates rosterTemplates,
+            RosterTeams rosterTeams,
+            RosterLimits rosterLimits,
+            RosterNotesLimit rosterNotesLimit) {
+        return new CreateRoster(
+                rosters, rosterTemplates, rosterTeams, rosterLimits, rosterNotesLimit, Clock.systemUTC());
+    }
+
+    /** 근무표 메모 한도 — 근무 일정의 메모로 실리므로 일정 메모와 같은 규칙(모임장의 요금제). */
+    @Bean
+    RosterNotesLimit rosterNotesLimit(ResolveUserPlan plans) {
+        PlanScheduleNotesLimit notes = new PlanScheduleNotesLimit(plans);
+        return notes::maxNotesFor;
+    }
+
+    /** 받는 중에 신청 마감을 옮기면 근무할 멤버에게 "마감이 바뀌었어요" — 신청 받기 알림 갈래로 커밋 뒤에. */
+    @Bean
+    UpdateRoster updateRoster(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterNotesLimit rosterNotesLimit,
+            RosterRequestEvents rosterRequestEvents) {
+        return new UpdateRoster(rosters, rosterGate, rosterNotesLimit, rosterRequestEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    ViewRosters viewRosters(Rosters rosters, RosterTeams rosterTeams, RosterGate rosterGate) {
+        return new ViewRosters(rosters, rosterTeams, rosterGate);
+    }
+
+    @Bean
+    EditRosterMembers editRosterMembers(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterLimits rosterLimits,
+            RosterCalendar rosterCalendar,
+            RosterEvents rosterEvents,
+            CloseStaleRosterSwaps closeStaleRosterSwaps) {
+        return new EditRosterMembers(
+                rosters,
+                rosterGate,
+                rosterLimits,
+                rosterCalendar,
+                rosterEvents,
+                closeStaleRosterSwaps,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    SetRosterDayDemand setRosterDayDemand(Rosters rosters, RosterGate rosterGate, RosterLimits rosterLimits) {
+        return new SetRosterDayDemand(rosters, rosterGate, rosterLimits, Clock.systemUTC());
+    }
+
+    @Bean
+    StartRosterEditing startRosterEditing(Rosters rosters, RosterGate rosterGate, CheckRoster checkRoster) {
+        return new StartRosterEditing(rosters, rosterGate, checkRoster, Clock.systemUTC());
+    }
+
+    /** 다듬기 경고·칸 후보·사전 점검 — 풀이기 없이 코드로 답한다({@code RosterRules}). */
+    @Bean
+    CheckRoster checkRoster(
+            Rosters rosters, RosterGate rosterGate, RosterHolidays rosterHolidays, RosterRequests rosterRequests) {
+        return new CheckRoster(rosters, rosterGate, rosterHolidays, rosterRequests);
+    }
+
+    @Bean
+    AssignRosterShifts assignRosterShifts(
+            Rosters rosters, RosterGate rosterGate, CheckRoster checkRoster, RosterLimits rosterLimits) {
+        return new AssignRosterShifts(rosters, rosterGate, checkRoster, rosterLimits, Clock.systemUTC());
+    }
+
+    /** 말로 바꾸는 칸(Omni 근무 에이전트) — 게시된 근무표는 그 칸만 게시본에 바로, 게시 전이면 다듬기에(Q1). */
+    @Bean
+    EditRosterCells editRosterCells(
+            Rosters rosters,
+            RosterGate rosterGate,
+            CheckRoster checkRoster,
+            PublishRoster publishRoster,
+            RosterLimits rosterLimits) {
+        return new EditRosterCells(rosters, rosterGate, checkRoster, publishRoster, rosterLimits, Clock.systemUTC());
+    }
+
+    @Bean
+    DeleteRoster deleteRoster(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterCalendar rosterCalendar,
+            CloseStaleRosterSwaps closeStaleRosterSwaps) {
+        return new DeleteRoster(rosters, rosterGate, rosterCalendar, closeStaleRosterSwaps, Clock.systemUTC());
+    }
+
+    /**
+     * 근무표가 멤버 캘린더에 닿는 창구 — 배정 한 칸 = 그 멤버 한 사람만의 모임 일정(근무표 서버 설계 4절 A). 만들기는 모임 일정 만들기의 근무
+     * 길을 탄다.
+     */
+    @Bean
+    RosterCalendar rosterCalendar(
+            CreateTeamSchedule createTeamSchedule,
+            ScheduleRepository schedules,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory) {
+        return new ScheduleSideRosterCalendar(createTeamSchedule, schedules, teamScheduleRecords, teamDirectory);
+    }
+
+    /** 근무표 알림 — 게시·바뀜·빠짐. 커밋 뒤에, 한 사람에게 한 revision에 한 통. */
+    @Bean
+    RosterEvents rosterEvents(
+            SendPushNotification sendPushNotification,
+            TeamDirectory teamDirectory,
+            ScheduleMembers scheduleMembers,
+            AfterCommit afterCommit) {
+        return new RosterPushes(sendPushNotification, teamDirectory, scheduleMembers, afterCommit);
+    }
+
+    /** 일정 응답의 근무 표시({@code team.shift}) — 근무 일정이 가리키는 근무표의 근무 시간대·포지션과 진행 중인 근무 바꾸기. */
+    @Bean
+    ScheduleShifts scheduleShifts(
+            Rosters rosters,
+            RosterSwaps rosterSwaps,
+            TeamDirectory teamDirectory,
+            ScheduleMembers scheduleMembers,
+            RosterBlocks rosterBlocks) {
+        return new RosterSideScheduleShifts(rosters, rosterSwaps, teamDirectory, scheduleMembers, rosterBlocks);
+    }
+
+    @Bean
+    PublishRoster publishRoster(
+            Rosters rosters,
+            RosterGate rosterGate,
+            CheckRoster checkRoster,
+            RosterCalendar rosterCalendar,
+            RosterEvents rosterEvents) {
+        return new PublishRoster(rosters, rosterGate, checkRoster, rosterCalendar, rosterEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    ViewPublishedRoster viewPublishedRoster(RosterGate rosterGate, CheckRoster checkRoster) {
+        return new ViewPublishedRoster(rosterGate, checkRoster, Clock.systemUTC());
+    }
+
+    @Bean
+    ListRosterCards listRosterCards(
+            Rosters rosters,
+            RosterTeams rosterTeams,
+            CheckRoster checkRoster,
+            RosterRequests rosterRequests,
+            RosterSolveRuns rosterSolveRuns,
+            RosterSwaps rosterSwaps,
+            ViewRosterSwaps viewRosterSwaps) {
+        return new ListRosterCards(
+                rosters,
+                rosterTeams,
+                checkRoster,
+                rosterRequests,
+                rosterSolveRuns,
+                rosterSwaps,
+                Clock.systemUTC(),
+                viewRosterSwaps);
+    }
+
+    /** 근무 바꾸기가 보는 차단 관계 — 방향을 보지 않는다(일정 쪽과 같은 조회). */
+    @Bean
+    RosterBlocks rosterBlocks(BlockedPeople blockedPeople) {
+        return blockedPeople::of;
+    }
+
+    /**
+     * 근무 바꾸기 알림(대신할 사람 찾기의 초대·모두 어려워요·모임장에게 알리기 포함) — 커밋 뒤에, 요청·소식·받는 사람마다 한 통({@code
+     * team:roster-swap:{swapId}:{event}:{user}}).
+     */
+    @Bean
+    RosterSwapEvents rosterSwapEvents(
+            SendPushNotification sendPushNotification,
+            TeamDirectory teamDirectory,
+            ScheduleMembers scheduleMembers,
+            Rosters rosters,
+            RosterBlocks rosterBlocks,
+            AfterCommit afterCommit) {
+        return new RosterSwapPushes(
+                sendPushNotification, teamDirectory, scheduleMembers, rosters, rosterBlocks, afterCommit);
+    }
+
+    /** 마감 정기 작업 — 마감이 지난 열린 요청을 EXPIRED로({@code RosterRequestWorker}의 한 단계). */
+    @Bean
+    ExpireRosterSwaps expireRosterSwaps(Rosters rosters, RosterSwaps rosterSwaps, RosterSwapEvents rosterSwapEvents) {
+        return new ExpireRosterSwaps(rosters, rosterSwaps, rosterSwapEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    CloseStaleRosterSwaps closeStaleRosterSwaps(RosterSwaps rosterSwaps, RosterSwapEvents rosterSwapEvents) {
+        return new CloseStaleRosterSwaps(rosterSwaps, rosterSwapEvents);
+    }
+
+    @Bean
+    RequestRosterSwap requestRosterSwap(
+            Rosters rosters,
+            RosterGate rosterGate,
+            CheckRoster checkRoster,
+            RosterSwaps rosterSwaps,
+            RosterBlocks rosterBlocks,
+            RosterSwapEvents rosterSwapEvents) {
+        return new RequestRosterSwap(
+                rosters, rosterGate, checkRoster, rosterSwaps, rosterBlocks, rosterSwapEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    AnswerRosterSwap answerRosterSwap(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTeams rosterTeams,
+            CheckRoster checkRoster,
+            RosterSwaps rosterSwaps,
+            RosterBlocks rosterBlocks,
+            PublishRoster publishRoster,
+            RosterSwapEvents rosterSwapEvents) {
+        return new AnswerRosterSwap(
+                rosters,
+                rosterGate,
+                rosterTeams,
+                checkRoster,
+                rosterSwaps,
+                rosterBlocks,
+                publishRoster,
+                rosterSwapEvents,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ViewRosterSwaps viewRosterSwaps(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTeams rosterTeams,
+            CheckRoster checkRoster,
+            RosterSwaps rosterSwaps,
+            RosterBlocks rosterBlocks) {
+        return new ViewRosterSwaps(rosters, rosterGate, rosterTeams, checkRoster, rosterSwaps, rosterBlocks);
+    }
+
+    /** 신청 받기 알림 — 열기·마감 하루 전·다시 알리기·마감 바뀜·물어보기. 커밋 뒤에, 같은 알림은 한 번. */
+    @Bean
+    RosterRequestEvents rosterRequestEvents(
+            SendPushNotification sendPushNotification,
+            TeamDirectory teamDirectory,
+            ScheduleMembers scheduleMembers,
+            AfterCommit afterCommit) {
+        return new RosterRequestPushes(sendPushNotification, teamDirectory, scheduleMembers, afterCommit);
+    }
+
+    @Bean
+    RosterRequestWindow rosterRequestWindow(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTeams rosterTeams,
+            CheckRoster checkRoster,
+            RosterRequests rosterRequests,
+            RosterRequestEvents rosterRequestEvents,
+            QueueRosterSolve queueRosterSolve) {
+        return new RosterRequestWindow(
+                rosters,
+                rosterGate,
+                rosterTeams,
+                checkRoster,
+                rosterRequests,
+                rosterRequestEvents,
+                queueRosterSolve,
+                Clock.systemUTC());
+    }
+
+    // ---- 근무표 계산(풀이기, 설계 5절) ----
+
+    @Bean
+    RosterSolveSettings rosterSolveSettings(RosterProperties roster) {
+        return roster.toSolveSettings();
+    }
+
+    /** 계산이 끝났다는 알림 — 모임장에게, 계산 하나에 한 통. 커밋 뒤에. */
+    @Bean
+    RosterSolveEvents rosterSolveEvents(
+            SendPushNotification sendPushNotification, TeamDirectory teamDirectory, AfterCommit afterCommit) {
+        return new RosterSolvePushes(sendPushNotification, teamDirectory, afterCommit);
+    }
+
+    /** 계산을 싣는 자리 — 근무표 트랜잭션 안의 아웃박스 줄 + 커밋 뒤 대기열. */
+    @Bean
+    QueueRosterSolve queueRosterSolve(
+            RosterSolveRuns rosterSolveRuns,
+            RosterSolveQueue rosterSolveQueue,
+            RosterSolveEvents rosterSolveEvents,
+            CheckRoster checkRoster,
+            AfterCommit afterCommit,
+            RosterSolveSettings rosterSolveSettings) {
+        return new QueueRosterSolve(
+                rosterSolveRuns, rosterSolveQueue, rosterSolveEvents, checkRoster, afterCommit, rosterSolveSettings);
+    }
+
+    @Bean
+    StartRosterSolve startRosterSolve(
+            Rosters rosters,
+            RosterGate rosterGate,
+            CheckRoster checkRoster,
+            RosterSolveRuns rosterSolveRuns,
+            QueueRosterSolve queueRosterSolve,
+            RosterSolveSettings rosterSolveSettings) {
+        return new StartRosterSolve(
+                rosters,
+                rosterGate,
+                checkRoster,
+                rosterSolveRuns,
+                queueRosterSolve,
+                rosterSolveSettings,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    RunRosterSolve runRosterSolve(
+            Rosters rosters,
+            RosterSolveRuns rosterSolveRuns,
+            RosterSolver rosterSolver,
+            CheckRoster checkRoster,
+            RosterSolveEvents rosterSolveEvents,
+            RosterSolveSettings rosterSolveSettings) {
+        return new RunRosterSolve(
+                rosters,
+                rosterSolveRuns,
+                rosterSolver,
+                checkRoster,
+                rosterSolveEvents,
+                rosterSolveSettings,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    SweepRosterSolveRuns sweepRosterSolveRuns(
+            RosterSolveRuns rosterSolveRuns,
+            RosterSolveQueue rosterSolveQueue,
+            RosterSolveSettings rosterSolveSettings) {
+        return new SweepRosterSolveRuns(rosterSolveRuns, rosterSolveQueue, rosterSolveSettings, Clock.systemUTC());
+    }
+
+    @Bean
+    ViewRosterSolve viewRosterSolve(
+            Rosters rosters, RosterGate rosterGate, RosterSolveRuns rosterSolveRuns, CheckRoster checkRoster) {
+        return new ViewRosterSolve(rosters, rosterGate, rosterSolveRuns, checkRoster);
+    }
+
+    @Bean
+    ChooseRosterCandidate chooseRosterCandidate(
+            Rosters rosters, RosterGate rosterGate, RosterSolveRuns rosterSolveRuns, CheckRoster checkRoster) {
+        return new ChooseRosterCandidate(rosters, rosterGate, rosterSolveRuns, checkRoster, Clock.systemUTC());
+    }
+
+    @Bean
+    AdvanceRosterRequests advanceRosterRequests(Rosters rosters, RosterRequestWindow rosterRequestWindow) {
+        return new AdvanceRosterRequests(rosters, rosterRequestWindow, Clock.systemUTC());
+    }
+
+    @Bean
+    SubmitRosterRequest submitRosterRequest(Rosters rosters, RosterTeams rosterTeams, RosterRequests rosterRequests) {
+        return new SubmitRosterRequest(rosters, rosterTeams, rosterRequests, Clock.systemUTC());
+    }
+
+    @Bean
+    ViewRosterRequests viewRosterRequests(Rosters rosters, RosterGate rosterGate, RosterRequests rosterRequests) {
+        return new ViewRosterRequests(rosters, rosterGate, rosterRequests, Clock.systemUTC());
+    }
+
+    @Bean
+    AskRosterMember askRosterMember(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTeams rosterTeams,
+            RosterAsks rosterAsks,
+            RosterRequests rosterRequests,
+            RosterRequestEvents rosterRequestEvents,
+            QueueRosterSolve queueRosterSolve) {
+        return new AskRosterMember(
+                rosters,
+                rosterGate,
+                rosterTeams,
+                rosterAsks,
+                rosterRequests,
+                rosterRequestEvents,
+                queueRosterSolve,
+                Clock.systemUTC());
+    }
+
     /** 출처가 꺼져 있으면 무동작 구현이 올라온다. 그때 앱이 받는 것은 규칙표가 아는 양력 고정까지다. */
     @Bean
     SyncHolidays syncHolidays(
@@ -4736,12 +5254,20 @@ public class DomainConfig {
             UserTimezoneResolver interpretationTimezones,
             InterpretationJobRepository interpretationJobRepository,
             IntegrationRoomRepository integrationRooms,
-            InterpretationImageResolver images) {
+            InterpretationImageResolver images,
+            RosterShiftWrites agentRosterShiftWrites) {
         return new ProposalDesk(
                 scheduleInterpretationService,
                 interpretationTimezones,
                 new MessengerRooms(interpretationJobRepository, new IntegrationRoomNames(integrationRooms)),
-                new TurnPhotos(interpretationJobRepository, images));
+                new TurnPhotos(interpretationJobRepository, images),
+                agentRosterShiftWrites);
+    }
+
+    // 근무는 일정 쪽 쓰기 도구로 다루지 않는다 — 멤버는 근무 바꾸기, 모임장은 칸 바꾸기 카드로 가리킨다.
+    @Bean
+    RosterShiftWrites agentRosterShiftWrites(ViewSchedule viewSchedule, Rosters rosters, RosterTeams rosterTeams) {
+        return new RosterShiftWrites(viewSchedule, rosters, rosterTeams);
     }
 
     // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가
@@ -4778,6 +5304,260 @@ public class DomainConfig {
                         .map(TeamDetail::team)
                         .toList(),
                 conversationRefs);
+    }
+
+    // 근무 에이전트(기획 2026-10-30) — 읽기 도구는 바로, 남에게 닿는 일은 카드. 모든 판단은 앱의 근무표 화면과 같은 유스케이스를 누른 사람으로
+    // 부른다(같은 권한·같은 검사). 카드 도구가 곧 그 카드의 실행기라 묶음은 늦게 받는다.
+
+    @Bean
+    RosterDesk agentRosterDesk(
+            ListMyTeams listMyTeams,
+            ListRosterCards listRosterCards,
+            Rosters rosters,
+            RosterTeams rosterTeams,
+            ScheduleMembers scheduleMembers,
+            RosterBlocks rosterBlocks,
+            UserTimezoneResolver interpretationTimezones,
+            ObjectProvider<PendingActions> pendingActions,
+            ObjectMapper objectMapper) {
+        return new RosterDesk(
+                userId -> listMyTeams.list(userId).teams().stream()
+                        .map(detail -> new RosterDesk.TeamLabel(
+                                detail.team().id(),
+                                detail.team().name() == null
+                                        ? ""
+                                        : detail.team().name()))
+                        .toList(),
+                listRosterCards,
+                rosters,
+                rosterTeams,
+                scheduleMembers::nicknamesOf,
+                rosterBlocks,
+                interpretationTimezones::timezoneOf,
+                pendingActions::getObject,
+                objectMapper,
+                Clock.systemUTC());
+    }
+
+    /** 이 사람의 근무표 일(수만) — 앞문의 문턱과 안내 지시문 끝 줄(실측 10-31: 맥락 없는 근무 말 11건). */
+    @Bean
+    RosterTurnContext agentRosterTurnContext(
+            RosterDesk agentRosterDesk,
+            Rosters rosters,
+            RosterTeams rosterTeams,
+            RosterSwaps rosterSwaps,
+            ViewRosterSwaps viewRosterSwaps,
+            AskRosterMember askRosterMember) {
+        return new RosterTurnContext(
+                agentRosterDesk::teamsOf,
+                rosters,
+                rosterTeams,
+                rosterSwaps,
+                viewRosterSwaps,
+                askRosterMember,
+                Clock.systemUTC());
+    }
+
+    /** 근무표 만들기 세션(기획 7-2절) — 대화 한 줄기에 하나, 마지막으로 고친 때부터 {@code ai.roster-session.ttl}(24시간) 산다. */
+    @Bean
+    RosterSessions agentRosterSessions(
+            ConversationDrafts conversationDrafts, @Value("${ai.roster-session.ttl}") Duration rosterSessionTtl) {
+        return new RosterSessions(conversationDrafts, rosterSessionTtl);
+    }
+
+    @Bean
+    RosterSessionDesk agentRosterSessionDesk(
+            RosterDesk agentRosterDesk,
+            RosterSessions agentRosterSessions,
+            RosterTeams rosterTeams,
+            ListRosterTemplates listRosterTemplates,
+            Rosters rosters,
+            RosterHolidays rosterHolidays,
+            RosterLimits rosterLimits) {
+        return new RosterSessionDesk(
+                agentRosterDesk,
+                agentRosterSessions,
+                rosterTeams,
+                listRosterTemplates,
+                rosters,
+                rosterHolidays,
+                rosterLimits);
+    }
+
+    /** 근무 에이전트의 읽기 도구와 세션 도구(카드를 내지 않는 것) — 관문이 함께 든다. */
+    @Bean
+    RosterDesk.ReadTools agentRosterReadTools(
+            RosterDesk agentRosterDesk,
+            RosterSessionDesk agentRosterSessionDesk,
+            ViewPublishedRoster viewPublishedRoster,
+            ViewRosters viewRosters,
+            CheckRoster checkRoster,
+            ViewRosterRequests viewRosterRequests,
+            SubmitRosterRequest submitRosterRequest,
+            ViewRosterSwaps viewRosterSwaps,
+            RequestRosterSwap requestRosterSwap,
+            AskRosterMember askRosterMember) {
+        return new RosterDesk.ReadTools(List.of(
+                new ListRostersTool(agentRosterDesk),
+                new ListMyShiftsTool(agentRosterDesk, viewPublishedRoster, Clock.systemUTC()),
+                new GetRosterDayTool(agentRosterDesk, viewPublishedRoster),
+                new GetRosterStatusTool(
+                        agentRosterDesk,
+                        viewRosters,
+                        checkRoster,
+                        viewRosterRequests,
+                        viewRosterSwaps,
+                        viewPublishedRoster,
+                        askRosterMember),
+                new RosterSessionStartTool(agentRosterSessionDesk),
+                new RosterSessionSetTool(agentRosterSessionDesk),
+                new RosterSessionBackTool(agentRosterSessionDesk),
+                new ListRosterCandidatesTool(agentRosterDesk, checkRoster),
+                new GetRosterRequestsTool(agentRosterDesk, viewRosterRequests, submitRosterRequest),
+                new ListMyRosterSwapsTool(agentRosterDesk, viewRosterSwaps, askRosterMember),
+                new ListRosterSwapApprovalsTool(agentRosterDesk, viewRosterSwaps),
+                new ListSwapCandidatesTool(agentRosterDesk, viewPublishedRoster, requestRosterSwap)));
+    }
+
+    @Bean
+    RosterDesk.ChoiceCards rosterChoiceCards() {
+        return new RosterDesk.ChoiceCards();
+    }
+
+    /** 근무 현황 조각 — 보기만 하는 조각이라 끝난 것으로 남는다. */
+    @Bean
+    GetRosterStatusTool.OverviewCards rosterOverviewCards() {
+        return new GetRosterStatusTool.OverviewCards();
+    }
+
+    /** 근무표 만들기 세션의 보이는 조각 셋(적용되는 근무 규칙·근무 조건 브리핑·근무할 멤버). */
+    @Bean
+    ActionHandler rosterSessionRuleCards() {
+        return RosterSessionCards.all().get(0);
+    }
+
+    @Bean
+    ActionHandler rosterSessionBriefCards() {
+        return RosterSessionCards.all().get(1);
+    }
+
+    @Bean
+    ActionHandler rosterSessionMemberCards() {
+        return RosterSessionCards.all().get(2);
+    }
+
+    /** 근무 규칙 확인 카드(1-e) — 앱의 근무 규칙 폼과 같은 저장. */
+    @Bean
+    RosterRuleConfirmTool rosterRuleConfirmTool(
+            RosterSessionDesk agentRosterSessionDesk, SaveRosterTemplate saveRosterTemplate) {
+        return new RosterRuleConfirmTool(agentRosterSessionDesk, saveRosterTemplate);
+    }
+
+    /** 근무표 확인 카드(5) — 만들기와 신청 열기·다듬기 시작을 한 트랜잭션에. */
+    @Bean
+    RosterConfirmTool rosterConfirmTool(
+            RosterSessionDesk agentRosterSessionDesk,
+            CreateRoster createRoster,
+            CheckRoster checkRoster,
+            RosterRequestWindow rosterRequestWindow,
+            StartRosterEditing startRosterEditing,
+            PlatformTransactionManager transactionManager) {
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        return new RosterConfirmTool(
+                agentRosterSessionDesk,
+                createRoster,
+                checkRoster,
+                rosterRequestWindow,
+                startRosterEditing,
+                work -> transactions.execute(status -> work.get()));
+    }
+
+    @Bean
+    ProposeRosterRequestTool proposeRosterRequestTool(
+            RosterDesk agentRosterDesk, SubmitRosterRequest submitRosterRequest, AutoApply agentAutoApply) {
+        return new ProposeRosterRequestTool(agentRosterDesk, submitRosterRequest, agentAutoApply);
+    }
+
+    @Bean
+    ProposeRosterCellsTool proposeRosterCellsTool(
+            RosterDesk agentRosterDesk,
+            ViewRosters viewRosters,
+            ViewPublishedRoster viewPublishedRoster,
+            EditRosterCells editRosterCells,
+            CheckRoster checkRoster) {
+        return new ProposeRosterCellsTool(
+                agentRosterDesk, viewRosters, viewPublishedRoster, editRosterCells, checkRoster);
+    }
+
+    @Bean
+    ProposeRosterActionTool proposeRosterActionTool(
+            RosterDesk agentRosterDesk,
+            ViewRosterRequests viewRosterRequests,
+            RosterRequestWindow rosterRequestWindow,
+            StartRosterSolve startRosterSolve,
+            CheckRoster checkRoster,
+            PublishRoster publishRoster,
+            DeleteRoster deleteRoster,
+            ViewPublishedRoster viewPublishedRoster) {
+        return new ProposeRosterActionTool(
+                agentRosterDesk,
+                viewRosterRequests,
+                rosterRequestWindow,
+                startRosterSolve,
+                checkRoster,
+                publishRoster,
+                deleteRoster,
+                viewPublishedRoster,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ProposeRosterDeadlineTool proposeRosterDeadlineTool(
+            RosterDesk agentRosterDesk, ViewRosterRequests viewRosterRequests, UpdateRoster updateRoster) {
+        return new ProposeRosterDeadlineTool(agentRosterDesk, viewRosterRequests, updateRoster, Clock.systemUTC());
+    }
+
+    @Bean
+    ProposeRosterAskTool proposeRosterAskTool(
+            RosterDesk agentRosterDesk,
+            ViewRosters viewRosters,
+            CheckRoster checkRoster,
+            AskRosterMember askRosterMember) {
+        return new ProposeRosterAskTool(agentRosterDesk, viewRosters, checkRoster, askRosterMember);
+    }
+
+    @Bean
+    ProposeRosterSwapDecisionTool proposeRosterSwapDecisionTool(
+            RosterDesk agentRosterDesk, ViewRosterSwaps viewRosterSwaps, AnswerRosterSwap answerRosterSwap) {
+        return new ProposeRosterSwapDecisionTool(agentRosterDesk, viewRosterSwaps, answerRosterSwap);
+    }
+
+    @Bean
+    ProposeRosterSwapTool proposeRosterSwapTool(
+            RosterDesk agentRosterDesk, ViewPublishedRoster viewPublishedRoster, RequestRosterSwap requestRosterSwap) {
+        return new ProposeRosterSwapTool(agentRosterDesk, viewPublishedRoster, requestRosterSwap);
+    }
+
+    @Bean
+    ProposeRosterSwapAnswerTool proposeRosterSwapAnswerTool(
+            RosterDesk agentRosterDesk, ViewRosterSwaps viewRosterSwaps, AnswerRosterSwap answerRosterSwap) {
+        return new ProposeRosterSwapAnswerTool(agentRosterDesk, viewRosterSwaps, answerRosterSwap);
+    }
+
+    @Bean
+    ProposeRosterAskAnswerTool proposeRosterAskAnswerTool(RosterDesk agentRosterDesk, AskRosterMember askRosterMember) {
+        return new ProposeRosterAskAnswerTool(agentRosterDesk, askRosterMember, Clock.systemUTC());
+    }
+
+    @Bean
+    ProposeRosterOwnerAlertTool proposeRosterOwnerAlertTool(
+            RosterDesk agentRosterDesk,
+            ViewPublishedRoster viewPublishedRoster,
+            RequestRosterSwap requestRosterSwap,
+            ViewRosterSwaps viewRosterSwaps,
+            AnswerRosterSwap answerRosterSwap) {
+        return new ProposeRosterOwnerAlertTool(
+                agentRosterDesk, viewPublishedRoster, requestRosterSwap, viewRosterSwaps, answerRosterSwap);
     }
 
     @Bean
@@ -4910,6 +5690,27 @@ public class DomainConfig {
     ProposeMemoTool proposeMemoTool(
             ObjectProvider<PendingActions> pendingActions, WriteMemo writeMemo, ObjectMapper objectMapper) {
         return new ProposeMemoTool(pendingActions::getObject, writeMemo, objectMapper);
+    }
+
+    // 카드 없이 바로 쓰는 메모 고치기 — 남의 글을 읽은 턴에는 같은 일을 하는 카드가 되어 그 카드의 실행기이기도 하다.
+    @Bean
+    EditMemoTool editMemoTool(
+            ObjectProvider<PendingActions> pendingActions,
+            GetMemo getMemo,
+            EditMemo editMemo,
+            ObjectMapper objectMapper) {
+        return new EditMemoTool(pendingActions::getObject, getMemo, editMemo, objectMapper);
+    }
+
+    // 모임 일정 숨기기 — 메모 고치기와 같이, 남의 글을 읽은 턴에는 카드가 된다.
+    @Bean
+    SetTeamScheduleHiddenTool setTeamScheduleHiddenTool(
+            ObjectProvider<PendingActions> pendingActions,
+            DismissTeamSchedule dismissTeamSchedule,
+            ViewSchedule viewSchedule,
+            ObjectMapper objectMapper) {
+        return new SetTeamScheduleHiddenTool(
+                pendingActions::getObject, dismissTeamSchedule, viewSchedule, objectMapper);
     }
 
     @Bean
@@ -5137,6 +5938,7 @@ public class DomainConfig {
                 AssistantAgents.GUIDE_READ_ONLY,
                 AssistantAgents.SCHEDULE,
                 AssistantAgents.TEAM,
+                AssistantAgents.ROSTER,
                 AssistantAgents.ANALYZE,
                 AssistantAgents.MESSENGER);
     }
@@ -5154,6 +5956,7 @@ public class DomainConfig {
             ScheduleProposalRepository scheduleProposalRepository,
             ConversationRefs conversationRefs,
             ProposalDesk agentProposalDesk,
+            RosterShiftWrites agentRosterShiftWrites,
             OpenInvites openInvites,
             AvailableTeams availableTeams,
             ScheduleInterpretationService scheduleInterpretationService,
@@ -5172,7 +5975,7 @@ public class DomainConfig {
             WriteMemo writeMemo,
             GetMemo getMemo,
             ShareDesk agentShareDesk,
-            EditMemo editMemo,
+            ProposeMemoTool proposeMemoTool,
             InterpretationQuota interpretationQuota,
             HeldInterpretations heldInterpretations,
             ListScheduleEditHistory listScheduleEditHistory,
@@ -5182,7 +5985,6 @@ public class DomainConfig {
             ListTeamTimePolls listTeamTimePolls,
             ListTeamSchedules listTeamSchedules,
             ViewTeamScheduleResponses viewTeamScheduleResponses,
-            DismissTeamSchedule dismissTeamSchedule,
             DeletedSchedules deletedSchedules,
             ListDeletedSchedules listDeletedSchedules,
             ObjectProvider<PendingActions> pendingActions,
@@ -5191,6 +5993,10 @@ public class DomainConfig {
             ScheduleRepository scheduleRepository,
             SettingsDesk agentSettingsDesk,
             ResolveScheduleAccess resolveScheduleAccess,
+            RosterDesk.ReadTools agentRosterReadTools,
+            Rosters rosters,
+            RosterTeams rosterTeams,
+            ViewRosterSwaps viewRosterSwaps,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
@@ -5199,7 +6005,7 @@ public class DomainConfig {
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
-                new ListDeletedSchedulesTool(listDeletedSchedules, interpretationTimezones),
+                new ListDeletedSchedulesTool(listDeletedSchedules, interpretationTimezones, scheduleMembers),
                 new GetScheduleTool(viewSchedule, interpretationTimezones, scheduleMembers, listScheduleSteps),
                 new FindFreeTimeTool(listScheduleOccurrences, interpretationTimezones),
                 new ListHolidaysTool(listHolidays, interpretationTimezones),
@@ -5221,12 +6027,11 @@ public class DomainConfig {
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
                 new DismissProposalTool(rejectScheduleProposal, settledCards),
                 new DismissCardTool(pendingActions::getObject),
-                new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones),
+                new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones, scheduleMembers),
                 new ListMemosTool(listMemos, interpretationTimezones),
-                new WriteMemoTool(writeMemo),
+                new WriteMemoTool(writeMemo, proposeMemoTool),
                 new ListSharingTool(agentShareDesk),
                 new ProposeCourseTool(agentProposalDesk, objectMapper),
-                new EditMemoTool(editMemo),
                 new GetUsageTool(interpretationQuota, interpretationTimezones),
                 new GetSettingsTool(agentSettingsDesk),
                 new GetEditHistoryTool(
@@ -5236,12 +6041,18 @@ public class DomainConfig {
                 new GetTimePollTool(agentPollDesk, blockedPeople),
                 new ListTeamSchedulesTool(listTeamSchedules, interpretationTimezones),
                 new GetTeamResponsesTool(viewTeamScheduleResponses, blockedPeople),
-                new SetTeamScheduleHiddenTool(dismissTeamSchedule),
                 new AskAgentTool(
                         AssistantAgents.TEAM,
                         "Hand group work (a new group schedule, an answer to a group invite) to the group agent. "
                                 + "It finds the group and makes cards the user sends, then reports back in one line.",
                         "모임 일 맡기는 중",
+                        agentRunner::getObject),
+                new AskAgentTool(
+                        AssistantAgents.ROSTER,
+                        "Hand roster work (근무표: shifts, requests, changing cells, publishing, shift swaps) to the roster"
+                                + " agent. It finds the roster and people, answers or makes cards, then reports back in"
+                                + " one line.",
+                        "근무 일 맡기는 중",
                         agentRunner::getObject),
                 new AskAgentTool(
                         AssistantAgents.SCHEDULE,
@@ -5251,7 +6062,9 @@ public class DomainConfig {
                         "일정 맡기는 중",
                         agentRunner::getObject)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
-        AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis);
+        tools.addAll(agentRosterReadTools.tools());
+        AnalysisDesk analysisDesk =
+                new AnalysisDesk(interpretationJobRepository, agentAnalysis, agentRosterShiftWrites);
         tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
         tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
         tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));
@@ -5272,7 +6085,10 @@ public class DomainConfig {
                         getMemo,
                         interpretationJobRepository,
                         agentPollDesk,
-                        deletedSchedules),
+                        deletedSchedules,
+                        rosters,
+                        rosterTeams,
+                        viewRosterSwaps),
                 new LoggedToolCalls(),
                 objectMapper,
                 maxSuggestions,
@@ -5286,11 +6102,21 @@ public class DomainConfig {
             RegistryAgentPrompts agentPrompts,
             ToolGate agentToolGate,
             InterpretationEventPublisher interpretationEventPublisher,
-            AgentCatalog agentCatalog) {
+            AgentCatalog agentCatalog,
+            RosterSessionDesk agentRosterSessionDesk,
+            RosterTurnContext agentRosterTurnContext,
+            UserTimezoneResolver interpretationTimezones) {
         return new AgentRunner(
                 new RecordingAgentModel(agentModel, aiUsageLedger, agentPrompts, agentCatalog, Clock.systemUTC()),
                 agentToolGate,
-                agentPrompts,
+                // 근무 에이전트는 매 턴 이 대화의 근무표 만들기 세션을, 안내는 이 사람의 근무표 일(수만)을 지시문 끝에 받는다.
+                new RosterContextPrompts(
+                        new RosterSessionPrompts(
+                                agentPrompts,
+                                agentRosterSessionDesk,
+                                context -> interpretationTimezones.timezoneOf(
+                                        context.principal().userId())),
+                        agentRosterTurnContext),
                 (context, label) -> context.requestId()
                         .ifPresent(jobId -> interpretationEventPublisher.publish(
                                 InterpretationEvent.progress(context.principal().userId(), jobId, label))),
@@ -5308,7 +6134,8 @@ public class DomainConfig {
             DecisionGateway decisionGateway,
             AiUsageLedger aiUsageLedger,
             PromptRegistry promptRegistry,
-            ToolGate agentToolGate) {
+            ToolGate agentToolGate,
+            RosterTurnContext agentRosterTurnContext) {
         return new AnswerTurn(
                 new OpenConversation(
                         conversationStore,
@@ -5322,7 +6149,8 @@ public class DomainConfig {
                 Clock.systemUTC(),
                 new JevTurnRouter(
                         new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
-                        promptRegistry),
+                        promptRegistry,
+                        userId -> agentRosterTurnContext.of(userId).isPresent()),
                 agentToolGate);
     }
 }

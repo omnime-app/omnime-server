@@ -87,6 +87,7 @@ public class SplitScheduleSeries {
                 series.color(),
                 series.categoryId(),
                 series.source(),
+                series.readOnly(),
                 null,
                 series.origin(),
                 ExternalCalendarLink.none(),

@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 날짜를 모를 때 낱말로 찾기 — 앱의 검색({@code GET /v1/schedules/search})과 같은 조회다. "치과 예약 취소해 줘"처럼 언제인지 말하지
- * 않은 일정을 찾는다.
+ * 않은 일정을 찾는다. 남이 글을 쓴 일정이 실리면 턴을 오염시킨다({@link ScheduleFields#othersTextIfAny}).
  */
 @RequiredArgsConstructor
 public final class SearchSchedulesTool implements AgentTool {
@@ -79,7 +79,7 @@ public final class SearchSchedulesTool implements AgentTool {
             // 지난 일정의 시각을 이어받으려다 앞으로의 일정만 찾고 포기했다(실측 2026-10-28) — 결과에 바로 알린다.
             notes.put("hint", "nothing upcoming; past schedules need period all");
         }
-        return new ToolOutput(entities, notes);
+        return ScheduleFields.othersTextIfAny(new ToolOutput(entities, notes), members, userId);
     }
 
     private static SchedulePeriod periodOf(String value) {

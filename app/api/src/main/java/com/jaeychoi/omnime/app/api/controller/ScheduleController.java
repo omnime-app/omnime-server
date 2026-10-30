@@ -45,6 +45,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.jaeychoi.omnime.app.api.config.CreateItinerary;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
@@ -65,6 +66,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleCompletionLog;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
@@ -91,6 +93,8 @@ import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepProgress;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.team.Reconfirm;
+import com.jaeychoi.omnime.domain.schedule.team.ShiftBadge;
+import com.jaeychoi.omnime.domain.schedule.team.ShiftSwap;
 import com.jaeychoi.omnime.domain.schedule.team.TeamBadge;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
@@ -1107,8 +1111,10 @@ public class ScheduleController implements ScheduleApiSpec {
          * 메신저에서 온 일정은 둘 다 있고, 앱에서 사진을 올린 일정은 뒤만 있다.
          *
          * <p>{@code readOnly}가 참이면 외부 캘린더(네이버 예약 등)가 원본을 가진 일정이다. 고치거나 지우면
-         * 409({@code SCHEDULE_READ_ONLY})다. 어느 캘린더에서 왔는지는 {@code sourcePlatform}(제공자 키)과
-         * {@code sourceChannelName}(캘린더 이름)이 말한다.
+         * 403({@code SCHEDULE_READ_ONLY})다. 어느 캘린더에서 왔는지는 {@code sourcePlatform}(제공자 키)과
+         * {@code sourceChannelName}(캘린더 이름)이 말한다 — 일정의 출처 칸이 아니라 캘린더 이음에서 읽은 값이다.
+         *
+         * <p>{@code source}는 {@link #wireSource}를 본다.
          */
         /** 막 만든 일정에는 단계도 완료 기록도 없다. 제안을 수락해 만든 일정이 이 길로 온다. */
         static ScheduleResponse from(Schedule schedule, Provenance provenance) {
@@ -1137,7 +1143,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.location(),
                     schedule.color(),
                     schedule.categoryId(),
-                    schedule.source().name(),
+                    wireSource(schedule),
                     schedule.interpretationId(),
                     schedule.origin().platform(),
                     schedule.origin().channelName(),
@@ -1163,6 +1169,20 @@ public class ScheduleController implements ScheduleApiSpec {
                     null,
                     List.of(),
                     null);
+        }
+
+        /**
+         * 응답의 {@code source}. 읽기 전용으로 가져온 일정(네이버 예약)은 {@code IMPORTED}로 싣는다 — 앱 1.12.0이 이 값을 보고
+         * {@code sourcePlatform}·{@code sourceChannelName}으로 "어느 캘린더에서 가져옴"을 그린다. 저장된 출처는 {@code CALENDAR}이고
+         * 아이폰에서 가져온 일정(고칠 수 있음)은 그대로 {@code CALENDAR}로 나간다(1.12.0은 이 값을 출처 없음으로 읽는다).
+         *
+         * <p>이 바꿔 싣기는 1.12.0이 {@code IMPORTED}를 읽는 동안만 둔다. 출처 칸을 {@code CALENDAR}로 읽는 앱이 최소 버전이 되면 지우고
+         * 저장된 값을 그대로 싣는다.
+         */
+        static String wireSource(Schedule schedule) {
+            return schedule.source() == ScheduleSource.CALENDAR && schedule.isReadOnly()
+                    ? "IMPORTED"
+                    : schedule.source().name();
         }
 
         ScheduleResponse withVersion(Long version) {
@@ -1676,6 +1696,9 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param handedOver 만든 사람이 모임을 떠나 주인이 넘어갔다 — 앱의 "만든 사람이 모임을 나가서 ‘…’ 님이 관리해요"
      * @param participantsCanEdit 참여자도 수정할 수 있다(앱의 "참여자도 수정할 수 있어요"). 거짓이면 참여자의 {@code role}은
      *     {@code CHECKER}다 — 체크·자기 알림만. 주인에게는 토글의 지금 값이다
+     * @param shift 근무표가 만든 근무면 그 근무(월 보기 약칭·상세의 "오픈 · 바리스타"). 근무가 아니면 빠진다. 근무의
+     *     {@code categoryType}은 그대로 {@code PLAIN}이라 이 칸을 모르는 앱에는 평범한 모임 일정으로 보인다. 근무는 근무표에서만 바뀐다 —
+     *     앱의 고치기·지우기는 403 {@code SCHEDULE_READ_ONLY}이고 자기 알림만 바꾼다
      */
     public record ScheduleTeamResponse(
             UUID id,
@@ -1686,7 +1709,8 @@ public class ScheduleController implements ScheduleApiSpec {
             ReconfirmResponse reconfirm,
             Integer pendingApplicationCount,
             boolean handedOver,
-            boolean participantsCanEdit) {
+            boolean participantsCanEdit,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ScheduleShiftResponse shift) {
 
         static ScheduleTeamResponse of(TeamBadge badge) {
             return badge == null
@@ -1700,7 +1724,62 @@ public class ScheduleController implements ScheduleApiSpec {
                             ReconfirmResponse.of(badge.reconfirm()),
                             badge.pendingApplications(),
                             badge.handedOver(),
-                            badge.participantsCanEdit());
+                            badge.participantsCanEdit(),
+                            ScheduleShiftResponse.of(badge.shift()));
+        }
+    }
+
+    /**
+     * 근무 표시.
+     *
+     * @param rosterTitle 근무표 이름 — 상세의 "카페팀 · 12월 근무표"
+     * @param code 근무 약칭("D") — 월 보기의 날짜 아래
+     * @param name 근무 이름("오픈")
+     * @param positionName 포지션 이름("바리스타"). 포지션 없는 근무 규칙이면 빠진다
+     * @param color 근무 규칙에 적힌 색 이름. 없으면 빠진다
+     * @param swap 이 근무에 진행 중인 근무 바꾸기 — 근무 상세의 "바꾸는 중 · 서연의 수락을 기다려요 ›". 그 요청의 두 사람과 모임장에게만,
+     *     없으면 빠진다(게시된 표의 {@code assignments[].swap}과 같은 범위)
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ScheduleShiftResponse(
+            UUID rosterId,
+            String rosterTitle,
+            String code,
+            String name,
+            String positionName,
+            String color,
+            ShiftSwapResponse swap) {
+
+        static ScheduleShiftResponse of(ShiftBadge shift) {
+            return shift == null
+                    ? null
+                    : new ScheduleShiftResponse(
+                            shift.rosterId(),
+                            shift.rosterTitle(),
+                            shift.code(),
+                            shift.name(),
+                            shift.positionName(),
+                            shift.color(),
+                            ShiftSwapResponse.of(shift.swap()));
+        }
+    }
+
+    /**
+     * 근무에 진행 중인 근무 바꾸기. 누르면 {@code GET /v1/roster-swaps/{id}}.
+     *
+     * @param kind SWAP · GIVE · OPEN_CALL
+     * @param status PENDING_ACCEPT · PENDING_APPROVAL
+     * @param counterpartId 근무 주인의 상대. 대신할 사람 찾기를 아직 아무도 맡지 않았으면 빠진다
+     * @param counterpartName 상대의 이름. 보는 사람과 차단 관계면 빠진다(모임장은 늘 본다)
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ShiftSwapResponse(UUID id, String kind, String status, UUID counterpartId, String counterpartName) {
+
+        static ShiftSwapResponse of(ShiftSwap swap) {
+            return swap == null
+                    ? null
+                    : new ShiftSwapResponse(
+                            swap.id(), swap.kind(), swap.status(), swap.counterpartId(), swap.counterpartName());
         }
     }
 

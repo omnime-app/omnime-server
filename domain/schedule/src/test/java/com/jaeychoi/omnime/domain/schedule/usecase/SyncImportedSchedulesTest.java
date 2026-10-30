@@ -36,7 +36,7 @@ class SyncImportedSchedulesTest {
     void importedScheduleCarriesItsCalendarAsOriginAndIsReadOnly() {
         Schedule schedule = sync.create(USER, content("OO헤어 강남점"), ORIGIN);
 
-        assertThat(schedule.source()).isEqualTo(ScheduleSource.IMPORTED);
+        assertThat(schedule.source()).isEqualTo(ScheduleSource.CALENDAR);
         assertThat(schedule.isReadOnly()).isTrue();
         assertThat(schedule.origin()).isEqualTo(ORIGIN);
         assertThat(schedule.externalCalendar().isPresent()).isFalse();
@@ -52,21 +52,25 @@ class SyncImportedSchedulesTest {
         assertThat(second.title()).isEqualTo("OO헤어 강남점");
     }
 
-    /** 연결을 끊었다(지움 표시) 다시 이으면 같은 예약은 같은 id로 돌아와 원본대로 맞춰진다. 두 벌이 되지 않는다. */
+    /**
+     * 연결을 끊었다(지움 표시) 다시 이으면 같은 예약은 새 일정으로 돌아온다. 지운 일정을 원본과 잇던 이음은 지울 때 사라져 되살릴
+     * 길이 없다(배포 B). 지운 일정은 그대로 지운 채 남는다.
+     */
     @Test
-    void reconnectingBringsBackTheSameScheduleInsteadOfAddingAnother() {
+    void reconnectingImportsTheSameBookingAsANewSchedule() {
         Schedule first = sync.create(USER, content("OO헤어"), ORIGIN);
         sync.deleteAll(USER, "naver_calendar");
         assertThat(schedules.findByIdAndUserId(first.id(), USER)).isEmpty();
 
         Schedule back = sync.create(USER, content("OO헤어 강남점"), ORIGIN);
 
-        assertThat(back.id()).isEqualTo(first.id());
+        assertThat(back.id()).isNotEqualTo(first.id());
         assertThat(back.title()).isEqualTo("OO헤어 강남점");
+        assertThat(schedules.findByIdAndUserId(first.id(), USER)).isEmpty();
         assertThat(schedules.findImported(USER, "naver_calendar", "uid-1"))
                 .get()
                 .extracting(Schedule::id)
-                .isEqualTo(first.id());
+                .isEqualTo(back.id());
     }
 
     @Test

@@ -145,6 +145,23 @@ import com.jaeychoi.omnime.domain.moderation.word.ContentNotAllowedException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
+import com.jaeychoi.omnime.domain.roster.RosterStateException;
+import com.jaeychoi.omnime.domain.roster.ask.RosterAskNotFoundException;
+import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
+import com.jaeychoi.omnime.domain.roster.manage.RosterEditBreaksConditionsException;
+import com.jaeychoi.omnime.domain.roster.publish.RosterWarningsUnconfirmedException;
+import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException;
+import com.jaeychoi.omnime.domain.roster.solve.RosterCandidateNotFoundException;
+import com.jaeychoi.omnime.domain.roster.solve.RosterDraftHasEditsException;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveRunNotFoundException;
+import com.jaeychoi.omnime.domain.roster.swap.InvalidRosterSwapException;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapBreaksConditionsException;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapNotFoundException;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapStateException;
+import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
+import com.jaeychoi.omnime.domain.roster.template.RosterTemplateNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.conflict.InconsistentRecurrenceException;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopOutOfRangeException;
@@ -1101,6 +1118,205 @@ public class ApiExceptionHandler {
         };
     }
 
+    // ---- 근무표 ----
+
+    @ExceptionHandler(RosterNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterNotFound(RosterNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "근무표를 찾지 못했어요.", request, "ROSTER_NOT_FOUND");
+    }
+
+    @ExceptionHandler(RosterAskNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterAskNotFound(RosterAskNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "물어보기를 찾지 못했어요.", request, "ROSTER_ASK_NOT_FOUND");
+    }
+
+    @ExceptionHandler(RosterTemplateNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterTemplateNotFound(
+            RosterTemplateNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "근무 규칙을 찾지 못했어요.", request, "ROSTER_TEMPLATE_NOT_FOUND");
+    }
+
+    /** 근무 규칙 덩어리가 형 검사를 통과하지 못했다. 까닭마다 코드가 다르다({@code ROSTER_RULES_<까닭>}). */
+    @ExceptionHandler(InvalidRuleBookException.class)
+    ResponseEntity<ErrorResponse> handleInvalidRuleBook(InvalidRuleBookException e, HttpServletRequest request) {
+        String message =
+                switch (e.reason()) {
+                    case UNKNOWN_CONDITION -> "알 수 없는 근무 조건이 있어요.";
+                    case NO_SHIFTS -> "근무 시간대를 하나 이상 정해 주세요.";
+                    case INVALID_TIME -> "근무 시간대의 시작과 끝을 다르게 정해 주세요.";
+                    case INVALID_BREAK -> "휴게 시간은 근무 시간보다 짧아야 해요.";
+                    case POSITION_REQUIRED -> "포지션을 골라 주세요.";
+                    case CONDITION_VALUE_OUT_OF_RANGE -> "근무 조건 값을 다시 정해 주세요.";
+                    default -> "근무 규칙을 다시 확인해 주세요.";
+                };
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                message,
+                request,
+                "ROSTER_RULES_" + e.reason().name());
+    }
+
+    @ExceptionHandler(InvalidRosterException.class)
+    ResponseEntity<ErrorResponse> handleInvalidRoster(InvalidRosterException e, HttpServletRequest request) {
+        String message = RosterErrorSentences.of(e);
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                message,
+                request,
+                "ROSTER_" + e.reason().name());
+        if (e.reason() == InvalidRosterException.Reason.TOO_MANY_OFF_WISHES
+                || e.reason() == InvalidRosterException.Reason.TOO_MANY_UNAVAILABLE
+                || e.reason() == InvalidRosterException.Reason.MEMBER_LIMIT) {
+            return ResponseEntity.status(response.getStatusCode())
+                    .body(response.getBody()
+                            .withDetails(List.of(new LimitDetail(e.limit().orElse(0)))));
+        }
+        return response;
+    }
+
+    /** @param limit 넘은 상한(근무 규칙의 신청 상한, 근무표의 근무할 멤버 수 상한) — 화면이 숫자를 말한다 */
+    public record LimitDetail(int limit) {}
+
+    @ExceptionHandler(RosterStateException.class)
+    ResponseEntity<ErrorResponse> handleRosterState(RosterStateException e, HttpServletRequest request) {
+        String message = RosterErrorSentences.of(e);
+        return respond(
+                HttpStatus.CONFLICT, e, message, request, "ROSTER_" + e.reason().name());
+    }
+
+    /**
+     * 사전 점검에서 모자람이 나와 다듬기를 시작할 수 없다. 사전 점검({@code GET /v1/rosters/{id}/precheck})과 같은 모양의 결과를
+     * {@code details}에 하나 싣는다 — 앱이 같은 숫자를 보여 준다.
+     */
+    @ExceptionHandler(RosterPrecheckFailedException.class)
+    ResponseEntity<ErrorResponse> handleRosterPrecheckFailed(
+            RosterPrecheckFailedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "근무할 멤버가 부족해요. 사전 점검을 확인해 주세요.", request, "ROSTER_PRECHECK_FAILED");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(List.of(RosterController.RosterPrecheckResponse.from(e.precheck()))));
+    }
+
+    @ExceptionHandler(RosterSolveRunNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterSolveRunNotFound(
+            RosterSolveRunNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "계산을 찾지 못했어요.", request, "ROSTER_RUN_NOT_FOUND");
+    }
+
+    @ExceptionHandler(RosterCandidateNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterCandidateNotFound(
+            RosterCandidateNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "근무표 대안을 찾지 못했어요.", request, "ROSTER_CANDIDATE_NOT_FOUND");
+    }
+
+    /** 대안을 고르면 다듬기에서 직접 고친 칸이 사라진다 — 그 수를 {@code details}에 싣는다({@link ManualCellsDetail}). */
+    @ExceptionHandler(RosterDraftHasEditsException.class)
+    ResponseEntity<ErrorResponse> handleRosterDraftHasEdits(
+            RosterDraftHasEditsException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.CONFLICT,
+                e,
+                "직접 고친 칸 " + e.manualCells() + "개가 사라져요. 그래도 고를까요?",
+                request,
+                "ROSTER_DRAFT_HAS_EDITS");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new ManualCellsDetail(e.manualCells()))));
+    }
+
+    /** @param manualCells 대안을 고르면 사라질 직접 고친 칸 수 */
+    public record ManualCellsDetail(int manualCells) {}
+
+    /** 게시 확인 창의 "규칙을 어긴 칸이 N개"가 지금과 다르다. 지금 수를 {@code details}에 싣는다({@link OpenWarningsDetail}). */
+    @ExceptionHandler(RosterWarningsUnconfirmedException.class)
+    ResponseEntity<ErrorResponse> handleRosterWarningsUnconfirmed(
+            RosterWarningsUnconfirmedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.CONFLICT,
+                e,
+                "규칙을 어긴 칸이 " + e.openWarnings() + "개 있어요. 다시 확인해 주세요.",
+                request,
+                "ROSTER_WARNINGS_UNCONFIRMED");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new OpenWarningsDetail(e.openWarnings()))));
+    }
+
+    /** @param openWarnings 지금 다듬기의 허용되지 않은 경고 수 — 이 수로 다시 확인받아 게시한다 */
+    public record OpenWarningsDetail(int openWarnings) {}
+
+    // ---- 근무 바꾸기 ----
+
+    @ExceptionHandler(RosterSwapNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterSwapNotFound(RosterSwapNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "근무 바꾸기를 찾지 못했어요.", request, "ROSTER_SWAP_NOT_FOUND");
+    }
+
+    @ExceptionHandler(InvalidRosterSwapException.class)
+    ResponseEntity<ErrorResponse> handleInvalidRosterSwap(InvalidRosterSwapException e, HttpServletRequest request) {
+        String message = RosterErrorSentences.of(e);
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                message,
+                request,
+                "ROSTER_SWAP_" + e.reason().name());
+    }
+
+    /** 근무 바꾸기의 지금 상태로는 할 수 없다. 요청이 있으면 지금 상태를 {@code details}에 싣는다({@link SwapStatusDetail}). */
+    @ExceptionHandler(RosterSwapStateException.class)
+    ResponseEntity<ErrorResponse> handleRosterSwapState(RosterSwapStateException e, HttpServletRequest request) {
+        String message = RosterErrorSentences.of(e);
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.CONFLICT,
+                e,
+                message,
+                request,
+                "ROSTER_SWAP_" + e.reason().name());
+        if (e.status() == null) {
+            return response;
+        }
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new SwapStatusDetail(e.status()))));
+    }
+
+    /** @param status 근무 바꾸기의 지금 상태 */
+    public record SwapStatusDetail(SwapStatus status) {}
+
+    /**
+     * 바꾼 뒤 반드시 지킬 조건을 어긴다 — 멤버는 요청·수락할 수 없고 모임장은 {@code forced}로만 승인한다. 새로 생기는 어김을 {@code details}에
+     * 싣는다(다듬기 경고의 violations와 같은 모양).
+     */
+    @ExceptionHandler(RosterSwapBreaksConditionsException.class)
+    ResponseEntity<ErrorResponse> handleRosterSwapBreaksConditions(
+            RosterSwapBreaksConditionsException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "바꾸면 근무 조건을 어겨요.", request, "ROSTER_SWAP_BREAKS_CONDITIONS");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(e.violations().stream()
+                                .map(RosterController.ViolationBody::from)
+                                .toList()));
+    }
+
+    /** 말로 바꾼 칸(Omni 근무 카드)이 그사이 조건을 어기게 됐다. 새로 생기는 어김을 {@code details}에 싣는다(근무 바꾸기와 같은 모양). */
+    @ExceptionHandler(RosterEditBreaksConditionsException.class)
+    ResponseEntity<ErrorResponse> handleRosterEditBreaksConditions(
+            RosterEditBreaksConditionsException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.CONFLICT,
+                e,
+                RosterErrorSentences.EDIT_BREAKS_CONDITIONS,
+                request,
+                "ROSTER_EDIT_BREAKS_CONDITIONS");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(e.violations().stream()
+                                .map(RosterController.ViolationBody::from)
+                                .toList()));
+    }
+
     // ---- 모임 ----
 
     /** 멤버이 아니거나 삭제 대기 중인 모임의 멤버이다. 있는지도 알려 주지 않는다(일정과 같다). */
@@ -1270,11 +1486,15 @@ public class ApiExceptionHandler {
             case RANGE_TOO_LONG -> respond(
                     HttpStatus.BAD_REQUEST, e, "날짜는 28일까지 고를 수 있어요.", request, "TIME_POLL_RANGE_TOO_LONG");
             case DATES_INVALID -> respond(
-                    HttpStatus.BAD_REQUEST, e, "물어볼 날짜를 오늘이나 그 뒤로 골라 주세요.", request, "TIME_POLL_DATES_INVALID");
+                    HttpStatus.BAD_REQUEST, e, "오늘이나 그 이후 날짜를 골라 주세요.", request, "TIME_POLL_DATES_INVALID");
             case INVALID_WINDOW -> respond(
                     HttpStatus.BAD_REQUEST, e, "가능한 시간과 소요 시간을 다시 골라 주세요.", request, "TIME_POLL_INVALID_WINDOW");
             case DEADLINE_INVALID -> respond(
-                    HttpStatus.BAD_REQUEST, e, "응답 마감은 지금보다 뒤, 첫 날짜보다 앞이어야 해요.", request, "TIME_POLL_DEADLINE_INVALID");
+                    HttpStatus.BAD_REQUEST,
+                    e,
+                    "응답 마감은 지금 이후, 첫 날짜가 시작되기 전으로 정해 주세요.",
+                    request,
+                    "TIME_POLL_DEADLINE_INVALID");
             case CREATOR_ANSWER_REQUIRED -> respond(
                     HttpStatus.BAD_REQUEST, e, "내 가능한 시간을 먼저 골라 주세요.", request, "TIME_POLL_CREATOR_ANSWER_REQUIRED");
             case ANSWER_INVALID -> respond(
@@ -1304,7 +1524,7 @@ public class ApiExceptionHandler {
         return respond(
                 HttpStatus.CONFLICT,
                 e,
-                "참여를 신청할 수 있는 일정만 관심 없음으로 둘 수 있어요.",
+                "참여를 신청할 수 있는 일정만 ‘관심 없음’으로 표시할 수 있어요.",
                 request,
                 "TEAM_SCHEDULE_DISMISS_NOT_ALLOWED");
     }
@@ -1312,7 +1532,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler(TeamApplicationNotFoundException.class)
     ResponseEntity<ErrorResponse> handleTeamApplicationNotFound(
             TeamApplicationNotFoundException e, HttpServletRequest request) {
-        return respond(HttpStatus.NOT_FOUND, e, "기다리는 참여 신청을 찾지 못했어요.", request, "TEAM_SCHEDULE_APPLICATION_NOT_FOUND");
+        return respond(
+                HttpStatus.NOT_FOUND, e, "대기 중인 참여 신청을 찾지 못했어요.", request, "TEAM_SCHEDULE_APPLICATION_NOT_FOUND");
     }
 
     @ExceptionHandler(TeamScheduleRejoinNotAllowedException.class)
@@ -1531,9 +1752,13 @@ public class ApiExceptionHandler {
                 HttpStatus.CONFLICT, e, "모임이 끝났거나 모임을 나가서 이 일정은 되살릴 수 없어요.", request, "TEAM_SCHEDULE_NOT_RESTORABLE");
     }
 
+    /**
+     * 고칠 수 없는 일정 — 외부 캘린더가 원본을 가진 일정, 근무표가 만든 근무. {@code SCHEDULE_READ_ONLY}는 어디서 나든 403 하나다(끝난 모임의
+     * {@link SchedulePermissionDeniedException} 읽기 전용과 같다) — 같은 코드가 길에 따라 409·403으로 갈리면 앱이 둘 다 다뤄야 한다.
+     */
     @ExceptionHandler(ReadOnlyScheduleException.class)
     ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");
+        return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");
     }
 
     @ExceptionHandler({

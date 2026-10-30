@@ -25,8 +25,9 @@ public interface CalendarImportApiSpec {
     @Operation(
             summary = "가져오기 계정 연결",
             description = "아이디와 애플리케이션 비밀번호로 연결하고 곧바로 한 번 가져온다. 이미 연결돼 있으면 자격을 갈아"
-                    + " 끼운다(재연결). 가져온 일정은 readOnly이고 source는 IMPORTED, sourcePlatform은 제공자 키,"
-                    + " sourceChannelName은 캘린더 이름이다. 첫 가져오기가 네이버에 닿지 못해도 연결은 성공이다.")
+                    + " 끼운다(재연결). 가져온 일정은 readOnly이고 응답의 source는 IMPORTED(저장된 출처는 CALENDAR), sourcePlatform은"
+                    + " 제공자 키, sourceChannelName은 캘린더 이름이다 — 둘 다 캘린더 이음에서 읽는다. 첫 가져오기가 네이버에 닿지"
+                    + " 못해도 연결은 성공이다.")
     @ApiResponse(responseCode = "200", description = "연결 성공")
     @ApiResponse(responseCode = "400", description = "서버가 가져오지 않는 제공자이거나 본문이 잘못됨")
     @ApiResponse(

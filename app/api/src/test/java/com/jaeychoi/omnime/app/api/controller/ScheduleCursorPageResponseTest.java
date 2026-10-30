@@ -64,6 +64,7 @@ class ScheduleCursorPageResponseTest {
                 null,
                 null,
                 ScheduleSource.MANUAL,
+                false,
                 null,
                 ScheduleOrigin.none(),
                 ExternalCalendarLink.none(),

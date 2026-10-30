@@ -309,12 +309,15 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      */
     private Writer writerOf(ScheduleProposal proposal, UUID targetId) {
         ScheduleAccess granted = access.of(proposal.userId(), targetId);
-        // 끝난 모임의 일정은 소유자에게도 보기만이다 — 앱의 수정과 같게 403 SCHEDULE_READ_ONLY.
-        granted.requireWritable();
         // 알림만 바꾸는 참여자는 편집 자리가 없어도 된다 — 앱의 수정과 같게 알림을 그 사람의 멤버 줄에 적는다(UpdateSharedSchedule,
-        // 2026-10-29 결정). 그사이 참여자가 아니게 됐으면 여기서 403이다.
+        // 2026-10-29 결정). 그사이 참여자가 아니게 됐으면 여기서 403이다. 근무도 자기 알림만은 바꾼다(2026-10-31 사용자) — 다른 칸은
+        // 일정의 반영(Schedule#applying)이 다시 막는다.
         boolean ownReminders =
                 proposal.proposedSchedule().changesOnlyReminders() && granted.canChangeOwnTeamReminders();
+        // 끝난 모임의 일정은 소유자에게도 보기만이다 — 앱의 수정과 같게 403 SCHEDULE_READ_ONLY.
+        if (!ownReminders) {
+            granted.requireWritable();
+        }
         if (!granted.isOwner() && !ownReminders) {
             granted.requireEdit();
         }

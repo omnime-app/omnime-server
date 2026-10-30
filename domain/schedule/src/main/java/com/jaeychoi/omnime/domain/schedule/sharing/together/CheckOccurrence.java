@@ -96,6 +96,7 @@ public class CheckOccurrence {
     private Schedule find(UUID ownerId, UUID scheduleId) {
         return schedules
                 .findByIdAndUserId(scheduleId, ownerId)
-                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
+                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId))
+                .requireUserWritable();
     }
 }

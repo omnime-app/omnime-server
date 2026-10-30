@@ -1,0 +1,532 @@
+package com.jaeychoi.omnime.infrastructure.persistence.roster;
+
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.BARISTA;
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.CASHIER;
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.CLOSE;
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.OPEN;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.domain.roster.AssignmentOrigin;
+import com.jaeychoi.omnime.domain.roster.CellKey;
+import com.jaeychoi.omnime.domain.roster.DayDemand;
+import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.LeftReason;
+import com.jaeychoi.omnime.domain.roster.MemberDay;
+import com.jaeychoi.omnime.domain.roster.MemberJoin;
+import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterFixtures;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
+import com.jaeychoi.omnime.domain.roster.RosterMode;
+import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
+import com.jaeychoi.omnime.domain.roster.manage.MemberInput;
+import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.rules.Demand;
+import com.jaeychoi.omnime.domain.roster.rules.Pair;
+import com.jaeychoi.omnime.domain.roster.rules.PairKind;
+import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
+import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
+import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
+
+/**
+ * 근무 규칙·근무표를 실제 Postgres에 건다 — jsonb 덩어리의 왕복, 잠근 이름, text[] 포지션, revision으로 갈린 칸, 지움 표시, 그리고
+ * <b>마지막 멤버 자리에 여럿이 동시에 와도 상한을 넘지 않는지</b>(근무표 행 잠금).
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class JdbcRostersTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-20T03:00:00Z");
+    private static final LocalDate DEC_1 = LocalDate.of(2026, 12, 1);
+
+    @Container
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        POSTGRES.describeTo(registry);
+    }
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataCipher cipher;
+
+    private final List<UUID> users = new ArrayList<>();
+    private JdbcRosters rosters;
+    private JdbcRosterTemplates templates;
+    private UUID teamId;
+    private UUID owner;
+
+    @BeforeEach
+    void setUp() {
+        NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+        rosters = new JdbcRosters(named, new TransactionTemplate(transactionManager), cipher);
+        templates = new JdbcRosterTemplates(named, cipher);
+        owner = user();
+        teamId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
+                teamId,
+                cipher.seal("카페팀"));
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("DELETE FROM teams");
+        users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
+    }
+
+    @Test
+    void roundTripsATemplateWithItsRuleBookAndLocksTheName() {
+        UUID haeun = user();
+        UUID seoyeon = user();
+        RuleBook body = RosterFixtures.cafe(
+                null, List.of(new Pair(PairKind.TOGETHER, haeun, seoyeon, DEC_1, DEC_1.plusDays(13), true)));
+        RosterTemplate template = RosterTemplate.create(teamId, owner, "카페 기본", body, NOW);
+
+        templates.insert(template);
+
+        assertThat(templates.find(teamId, template.id())).contains(template);
+        assertThat(templates.find(UUID.randomUUID(), template.id())).isEmpty();
+        byte[] raw =
+                jdbc.queryForObject("SELECT name_enc FROM roster_templates WHERE id = ?", byte[].class, template.id());
+        assertThat(new String(raw, StandardCharsets.UTF_8)).doesNotContain("카페 기본");
+        assertThat(jdbc.queryForObject(
+                        "SELECT body->>'version' FROM roster_templates WHERE id = ?", String.class, template.id()))
+                .isEqualTo("1");
+    }
+
+    @Test
+    void roundTripsARuleBookWithoutPositions() {
+        ShiftType day = ShiftType.of("day", "근무", "D", LocalTime.of(9, 0), LocalTime.of(18, 0), 60, null, null);
+        RuleBook body =
+                RuleBook.of(List.of(), List.of(day), List.of(new Demand("day", null, 2, 1)), null, List.of(), null);
+        RosterTemplate template = RosterTemplate.create(teamId, owner, "단순", body, NOW);
+
+        templates.insert(template);
+
+        assertThat(templates.find(teamId, template.id()).orElseThrow().body()).isEqualTo(body);
+    }
+
+    @Test
+    void updatesAndSoftDeletesATemplate() {
+        RosterTemplate template = RosterTemplate.create(teamId, owner, "카페 기본", RosterFixtures.cafe(), NOW);
+        templates.insert(template);
+        RosterTemplate edited =
+                template.edited("연말 성수기", RosterFixtures.cafe(List.of(), List.of()), NOW.plusSeconds(60));
+
+        assertThat(templates.update(edited)).isTrue();
+        assertThat(templates.listByTeam(teamId)).containsExactly(edited);
+
+        assertThat(templates.softDelete(teamId, template.id(), NOW.plusSeconds(120)))
+                .isTrue();
+        assertThat(templates.softDelete(teamId, template.id(), NOW.plusSeconds(180)))
+                .isFalse();
+        assertThat(templates.update(edited)).isFalse();
+        assertThat(templates.listByTeam(teamId)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM roster_templates WHERE id = ?", Integer.class, template.id()))
+                .as("지움 표시만 한다")
+                .isEqualTo(1);
+    }
+
+    @Test
+    void roundTripsARosterWithMembersAndDayDemands() {
+        UUID minji = user();
+        UUID seoyeon = user();
+        Roster roster = roster(RosterMode.DIRECT, null);
+        List<RosterMember> members = List.of(
+                new RosterMember(minji, List.of(BARISTA, CASHIER), 3, MemberJoin.START),
+                new RosterMember(seoyeon, List.of(), null, MemberJoin.START));
+        List<DayDemand> demands = List.of(new DayDemand(DEC_1.plusDays(23), OPEN, BARISTA, 0));
+
+        rosters.insert(roster, members, demands);
+
+        RosterSnapshot snapshot = rosters.snapshot(roster.id()).orElseThrow();
+        assertThat(snapshot.roster()).isEqualTo(roster);
+        assertThat(snapshot.members()).containsExactlyInAnyOrderElementsOf(members);
+        assertThat(snapshot.dayDemands()).containsExactlyElementsOf(demands);
+        assertThat(snapshot.assignments()).isEmpty();
+        assertThat(rosters.listByTeam(teamId)).singleElement().satisfies(summary -> assertThat(summary.memberCount())
+                .isEqualTo(2));
+    }
+
+    @Test
+    void roundTripsDetailsLeftMembersForcedCellsAndPublishedNeighbours() {
+        UUID minji = user();
+        UUID seoyeon = user();
+        Roster first = roster(RosterMode.DIRECT, null);
+        rosters.insert(
+                first,
+                List.of(
+                        new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(seoyeon, List.of(BARISTA), null, MemberJoin.START)),
+                List.of());
+        com.jaeychoi.omnime.domain.roster.RosterDetails details =
+                new com.jaeychoi.omnime.domain.roster.RosterDetails("성수점", "앞치마", List.of(60, -420));
+        rosters.locked(first.id(), locked -> {
+            locked.updateTitleAndDetails("12월 홀", details, NOW);
+            locked.replaceDays(
+                    1,
+                    List.of(new MemberDay(minji, DEC_1), new MemberDay(seoyeon, DEC_1.plusDays(9))),
+                    List.of(
+                            RosterAssignment.manual(minji, DEC_1, OPEN, BARISTA).withForced(true),
+                            RosterAssignment.manual(seoyeon, DEC_1.plusDays(9), OPEN, BARISTA)),
+                    NOW);
+            locked.publish(
+                    1, java.time.ZoneId.of("Asia/Seoul"), java.util.Map.of(), details.reminderMinutesBefore(), NOW);
+            locked.markMembersPublished(1);
+            return true;
+        });
+
+        Roster read = rosters.find(first.id()).orElseThrow();
+        assertThat(read.title()).isEqualTo("12월 홀");
+        assertThat(read.details()).isEqualTo(details);
+        assertThat(read.appliedReminders()).containsExactly(60, -420);
+        assertThat(read.remindersChangedSincePublish()).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT location_enc IS NOT NULL AND location_enc <> convert_to('성수점', 'UTF8') FROM rosters"
+                                + " WHERE id = ?",
+                        Boolean.class,
+                        first.id()))
+                .as("장소는 잠가 둔다")
+                .isTrue();
+        RosterSnapshot draft = rosters.snapshot(first.id()).orElseThrow();
+        assertThat(draft.assignments())
+                .as("다음 다듬기 revision으로 옮긴 칸도 조건 무시 표시를 든다")
+                .filteredOn(cell -> cell.userId().equals(minji))
+                .singleElement()
+                .satisfies(cell -> assertThat(cell.forced()).isTrue());
+
+        Roster second = roster(RosterMode.DIRECT, null);
+        rosters.insert(second, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        com.jaeychoi.omnime.domain.roster.PublishedNeighbours around =
+                rosters.neighbours(teamId, second.id(), DEC_1.minusDays(7), DEC_1.plusDays(40));
+        assertThat(around.of(minji)).singleElement().satisfies(shift -> {
+            assertThat(shift.date()).isEqualTo(DEC_1);
+            assertThat(shift.shift().id()).isEqualTo(OPEN);
+        });
+        assertThat(around.coveredFor(minji)).contains(DEC_1, DEC_1.plusDays(30));
+        assertThat(rosters.neighbours(teamId, first.id(), DEC_1, DEC_1.plusDays(30))
+                        .shifts())
+                .as("다듬는 중인 근무표는 이웃이 아니다")
+                .isEmpty();
+
+        int emptied = rosters.locked(
+                        first.id(), locked -> locked.markLeft(seoyeon, 2, DEC_1.plusDays(5), LeftReason.REMOVED, NOW))
+                .orElseThrow();
+        assertThat(emptied).isEqualTo(1);
+        RosterMember removed = rowOf(first, seoyeon);
+        assertThat(removed.left()).isTrue();
+        assertThat(removed.leftReason()).isEqualTo(LeftReason.REMOVED);
+        rosters.locked(first.id(), locked -> {
+            locked.markRemovedRowTeamLeft(seoyeon);
+            return true;
+        });
+        assertThat(rowOf(first, seoyeon)).as("뺀 뒤 모임을 떠나면 까닭만 바뀐다 — 떠난 때는 그대로").satisfies(member -> {
+            assertThat(member.leftReason()).isEqualTo(LeftReason.TEAM_LEFT);
+            assertThat(member.leftAt()).isEqualTo(removed.leftAt());
+        });
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE roster_members SET left_reason = NULL WHERE roster_id = ? AND user_id = ?",
+                        first.id(),
+                        seoyeon))
+                .as("빠진 줄에는 까닭이 있다")
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThat(rosters.rostersWithMember(teamId, seoyeon)).isEmpty();
+        assertThat(rosters.rostersWithMember(teamId, minji)).containsExactlyInAnyOrder(first.id(), second.id());
+        assertThat(rosters.neighbours(teamId, second.id(), DEC_1, DEC_1.plusDays(30))
+                        .of(seoyeon))
+                .as("떠난 멤버의 칸은 이웃으로 세지 않는다")
+                .isEmpty();
+
+        rosters.locked(first.id(), locked -> {
+            locked.saveMember(new RosterMember(seoyeon, List.of(BARISTA), null, MemberJoin.ADDED_LATER), NOW);
+            return true;
+        });
+        assertThat(rosters.snapshot(first.id()).orElseThrow().members())
+                .filteredOn(member -> member.userId().equals(seoyeon))
+                .singleElement()
+                .satisfies(member -> {
+                    assertThat(member.left()).isFalse();
+                    assertThat(member.leftReason()).as("되살리면 까닭도 비운다").isNull();
+                });
+        assertThat(rosters.locked(first.id(), locked -> locked.markMembersPublished(2))
+                        .orElseThrow())
+                .as("되살린 멤버는 다시 처음 든 멤버다")
+                .containsExactly(seoyeon);
+    }
+
+    private RosterMember rowOf(Roster roster, UUID userId) {
+        return rosters.snapshot(roster.id()).orElseThrow().members().stream()
+                .filter(member -> member.userId().equals(userId))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void keepsARequestDeadlineOnlyForRequestRosters() {
+        Roster requests = roster(RosterMode.REQUESTS, NOW.plusSeconds(86_400));
+        rosters.insert(requests, List.of(), List.of());
+
+        assertThat(rosters.find(requests.id()).orElseThrow().requestDeadline()).isEqualTo(NOW.plusSeconds(86_400));
+        assertThatThrownBy(() -> jdbc.update("UPDATE rosters SET mode = 'DIRECT' WHERE id = ?", requests.id()))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void replacesDaysInTheDraftRevisionOnly() {
+        UUID minji = user();
+        Roster roster = roster(RosterMode.DIRECT, null);
+        rosters.insert(roster, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        jdbc.update(
+                """
+                INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_id, position_id, origin,
+                                                created_at, updated_at)
+                VALUES (?, ?, 2, ?, ?, 'open', 'barista', 'MANUAL', now(), now())
+                """,
+                UUID.randomUUID(),
+                roster.id(),
+                minji,
+                DEC_1);
+
+        rosters.locked(roster.id(), locked -> {
+            locked.replaceDays(
+                    1,
+                    List.of(new MemberDay(minji, DEC_1)),
+                    List.of(RosterAssignment.manual(minji, DEC_1, OPEN, BARISTA)),
+                    NOW);
+            locked.replaceDays(
+                    1,
+                    List.of(new MemberDay(minji, DEC_1)),
+                    List.of(RosterAssignment.manual(minji, DEC_1, CLOSE, BARISTA)
+                            .withWaived(true)),
+                    NOW);
+            return true;
+        });
+
+        assertThat(rosters.snapshot(roster.id()).orElseThrow().assignments())
+                .containsExactly(new RosterAssignment(minji, DEC_1, CLOSE, BARISTA, AssignmentOrigin.MANUAL, true));
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM roster_assignments WHERE roster_id = ? AND revision = 2",
+                        Integer.class,
+                        roster.id()))
+                .as("다른 revision의 칸은 그대로")
+                .isEqualTo(1);
+    }
+
+    @Test
+    void waivesRemovesMembersReplacesDemandAndChangesStatusUnderTheLock() {
+        UUID minji = user();
+        UUID doyun = user();
+        Roster roster = roster(RosterMode.DIRECT, null);
+        rosters.insert(
+                roster,
+                List.of(
+                        new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(doyun, List.of(BARISTA), null, MemberJoin.START)),
+                List.of(new DayDemand(DEC_1, OPEN, BARISTA, 3)));
+        rosters.locked(roster.id(), locked -> {
+            locked.replaceDays(
+                    1,
+                    List.of(new MemberDay(minji, DEC_1), new MemberDay(doyun, DEC_1)),
+                    List.of(
+                            RosterAssignment.manual(minji, DEC_1, OPEN, BARISTA),
+                            RosterAssignment.manual(doyun, DEC_1, OPEN, BARISTA)),
+                    NOW);
+            return true;
+        });
+
+        int waived = rosters.locked(roster.id(), locked -> {
+                    int changed = locked.setWaived(
+                            1, List.of(new CellKey(minji, DEC_1, OPEN), new CellKey(minji, DEC_1, CLOSE)), true, NOW);
+                    locked.removeMember(doyun, 1, NOW);
+                    locked.replaceDayDemand(DEC_1, List.of(new DayDemand(DEC_1, CLOSE, CASHIER, 0)), NOW);
+                    locked.updateStatus(RosterStatus.EDITING, NOW.plusSeconds(5));
+                    return changed;
+                })
+                .orElseThrow();
+
+        RosterSnapshot snapshot = rosters.snapshot(roster.id()).orElseThrow();
+        assertThat(waived).isEqualTo(1);
+        assertThat(snapshot.assignments()).singleElement().satisfies(cell -> {
+            assertThat(cell.userId()).isEqualTo(minji);
+            assertThat(cell.waived()).isTrue();
+        });
+        assertThat(snapshot.members()).extracting(RosterMember::userId).containsExactly(minji);
+        assertThat(snapshot.dayDemands()).containsExactly(new DayDemand(DEC_1, CLOSE, CASHIER, 0));
+        assertThat(snapshot.roster().status()).isEqualTo(RosterStatus.EDITING);
+        assertThat(snapshot.roster().updatedAt()).isEqualTo(NOW.plusSeconds(5));
+    }
+
+    @Test
+    void aDeletedRosterIsGoneEverywhereButItsRowStays() {
+        Roster roster = roster(RosterMode.DIRECT, null);
+        rosters.insert(roster, List.of(), List.of());
+
+        rosters.locked(roster.id(), locked -> {
+            locked.softDelete(NOW);
+            return true;
+        });
+
+        assertThat(rosters.find(roster.id())).isEmpty();
+        assertThat(rosters.snapshot(roster.id())).isEmpty();
+        assertThat(rosters.listByTeam(teamId)).isEmpty();
+        assertThat(rosters.locked(roster.id(), locked -> true)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rosters WHERE id = ?", Integer.class, roster.id()))
+                .isEqualTo(1);
+    }
+
+    /** 자리 3개에 둘이 있고 여섯 사람이 한꺼번에 들어오면 한 명만 들어간다. */
+    @Test
+    void letsOnlyOneOfManyConcurrentAddsTakeTheLastSeat() throws Exception {
+        List<UUID> people = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            people.add(user());
+        }
+        Set<UUID> everyone = new HashSet<>(people);
+        everyone.add(owner);
+        FixedRosterTeams teams = new FixedRosterTeams().team(teamId, owner, everyone);
+        Roster roster = roster(RosterMode.DIRECT, null);
+        rosters.insert(
+                roster,
+                List.of(
+                        new RosterMember(people.get(0), List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(people.get(1), List.of(BARISTA), null, MemberJoin.START)),
+                List.of());
+        EditRosterMembers edit = new EditRosterMembers(
+                rosters,
+                new RosterGate(rosters, teams),
+                new RosterLimits(3, 1240, 62),
+                com.jaeychoi.omnime.domain.roster.publish.RosterCalendar.NONE,
+                com.jaeychoi.omnime.domain.roster.publish.RosterEvents.NONE,
+                new com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps(
+                        new JdbcRosterSwaps(
+                                new NamedParameterJdbcTemplate(jdbc),
+                                new TransactionTemplate(transactionManager),
+                                cipher),
+                        com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents.NONE),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        List<Callable<Object>> adds = people.subList(2, 8).stream()
+                .<Callable<Object>>map(
+                        person -> () -> edit.put(owner, roster.id(), new MemberInput(person, List.of(BARISTA), null)))
+                .toList();
+        List<Object> outcomes = together(adds);
+
+        assertThat(outcomes).filteredOn(RosterMember.class::isInstance).hasSize(1);
+        assertThat(outcomes)
+                .filteredOn(InvalidRosterException.class::isInstance)
+                .hasSize(5);
+        assertThat(rosters.snapshot(roster.id()).orElseThrow().members()).hasSize(3);
+    }
+
+    @Test
+    void goesWithTheTeam() {
+        Roster roster = roster(RosterMode.DIRECT, null);
+        rosters.insert(roster, List.of(new RosterMember(user(), List.of(), null, MemberJoin.START)), List.of());
+
+        jdbc.update("DELETE FROM teams WHERE id = ?", teamId);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rosters WHERE id = ?", Integer.class, roster.id()))
+                .isZero();
+    }
+
+    private Roster roster(RosterMode mode, Instant deadline) {
+        return Roster.create(
+                teamId,
+                owner,
+                "12월 근무표",
+                DEC_1,
+                LocalDate.of(2026, 12, 31),
+                mode,
+                deadline,
+                RosterFixtures.cafe(),
+                null,
+                new RosterLimits(20, 1240, 62),
+                com.jaeychoi.omnime.domain.roster.RosterDetails.none(),
+                mode == RosterMode.REQUESTS ? java.time.ZoneId.of("Asia/Seoul") : null,
+                NOW);
+    }
+
+    private static List<Object> together(List<Callable<Object>> tasks) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(tasks.size());
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Object>> futures = new ArrayList<>();
+            for (Callable<Object> task : tasks) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    try {
+                        return task.call();
+                    } catch (RuntimeException e) {
+                        return e;
+                    }
+                }));
+            }
+            start.countDown();
+            List<Object> outcomes = new ArrayList<>();
+            for (Future<Object> future : futures) {
+                outcomes.add(future.get());
+            }
+            return outcomes;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private UUID user() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, "사람-" + id);
+        users.add(id);
+        return id;
+    }
+}

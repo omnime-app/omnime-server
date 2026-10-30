@@ -37,6 +37,7 @@ include(
         'domain:team',
         'domain:moderation',
         'domain:support',
+        'domain:roster',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',
@@ -49,6 +50,7 @@ include(
         'infrastructure:observability',
         'infrastructure:appstore',
         'infrastructure:ops',
+        'infrastructure:optimization',
         'support:common',
         'support:test'
 )

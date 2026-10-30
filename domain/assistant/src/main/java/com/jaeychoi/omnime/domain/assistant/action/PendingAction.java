@@ -61,7 +61,12 @@ public record PendingAction(
             /** 눌렀지만 다시 눌러도 될 수 없는 까닭으로 막혔다(끝난 모임·마감된 조율·없어진 대상). */
             CANNOT_SUCCEED,
             /** 대화에서 "그거 하지 마"로 닫았다. */
-            DISMISSED
+            DISMISSED,
+            /**
+             * 사람이 카드의 [수정하기]로 연 앱 화면에서 저장했다 — 그만둔 것이 아니라 한 것이다. 카드의 일은 실행하지 않았고 앱 화면이 했다.
+             * 앱은 "화면에서 저장했어요"로 그린다.
+             */
+            DONE_IN_APP
         }
 
         public Closure {

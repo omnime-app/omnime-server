@@ -49,6 +49,12 @@ final class AgentTraces implements AgentModel {
         return reply;
     }
 
+    /** 지우지 않고 지금까지의 줄 — 한 문항 안에서 이번 턴이 어느 에이전트로 갔는지 볼 때. */
+    static List<String> peek(UUID userId) {
+        List<String> lines = LINES.get(userId);
+        return lines == null ? List.of() : List.copyOf(lines);
+    }
+
     static List<String> take(UUID userId) {
         List<String> lines = LINES.remove(userId);
         return lines == null ? List.of() : List.copyOf(lines);

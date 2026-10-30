@@ -108,11 +108,18 @@ public final class ProposeJoinDecisionTool implements AgentTool, ActionHandler {
                 .put("team", team.id().toString())
                 .put("request", request.get().toString())
                 .put("accept", accept);
-        payload.putObject("shown")
-                .put("teamId", team.id().toString())
-                .put("teamName", TeamDesk.nameOf(team))
-                .put("person", person)
-                .put("accept", accept);
+        // 신청한 사람·신청 id는 모임장이 앱의 가입 신청 목록에서 보는 그대로다(GET /v1/teams/{id}/join-requests).
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("teamId", team.id().toString())
+                        .put("teamName", TeamDesk.nameOf(team))
+                        .put("person", person)
+                        .put("accept", accept),
+                ActionCards.screen("team_members")
+                        .put("teamId", team.id().toString())
+                        .put("requestId", request.get().toString())
+                        .put("userId", requester.toString()),
+                null);
         return desk.offer(
                 context,
                 KIND,

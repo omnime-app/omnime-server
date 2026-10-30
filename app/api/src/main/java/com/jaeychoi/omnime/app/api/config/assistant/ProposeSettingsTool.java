@@ -494,6 +494,12 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
             payload.set("device", device);
             ObjectNode shown = payload.putObject("shown");
             shown.set("rows", rows);
+            // 본문을 누르면 첫 줄의 설정 화면 — 설정 화면은 누르는 순간 저장돼 채워 열 [수정하기]가 없다(기획 Q3①).
+            ActionCards.entry(
+                    shown,
+                    ActionCards.screen("settings")
+                            .put("section", rows.path(0).path("section").asText()),
+                    null);
             shown.set("account", account.deepCopy());
             shown.set("device", device.deepCopy());
             return payload;

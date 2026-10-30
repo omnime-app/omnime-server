@@ -64,7 +64,8 @@ class MeNicknameTest {
                         null,
                         null,
                         NoPeoplePhotos.create(),
-                        guard))
+                        guard,
+                        null))
                 .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-01-01T00:00:00Z")))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();

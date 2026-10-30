@@ -1,0 +1,468 @@
+package com.jaeychoi.omnime.domain.roster;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+
+/** 근무표 저장소의 인메모리 대역. 잠금은 메서드 하나의 동기화로 대신한다. */
+public class InMemoryRosters implements Rosters {
+
+    private final Map<UUID, Roster> rosters = new LinkedHashMap<>();
+    private final Set<UUID> deleted = new HashSet<>();
+    private final Map<UUID, Map<UUID, RosterMember>> members = new LinkedHashMap<>();
+    private final Map<UUID, List<DayDemand>> dayDemands = new LinkedHashMap<>();
+    private final Map<UUID, Map<Integer, List<RosterAssignment>>> assignments = new LinkedHashMap<>();
+    private final Map<UUID, Map<Integer, Map<CellKey, UUID>>> links = new LinkedHashMap<>();
+    private final Map<UUID, Map<Integer, Map<CellKey, UUID>>> swapIds = new LinkedHashMap<>();
+    private final Map<UUID, Map<UUID, Integer>> firstPublished = new LinkedHashMap<>();
+    private final Set<UUID> dueNotified = new HashSet<>();
+
+    /** 게시가 근무표 밖에서 하는 정리(고르지 않은 대안 지우기) — 계산 저장소 대역을 건다. 비면 아무것도 하지 않는다. */
+    public volatile java.util.function.Consumer<UUID> onPublish = rosterId -> {};
+
+    /**
+     * 요청 하나가 근무표를 잠그기 바로 전 — 그 사이에 끼어드는 다른 일(마감에 닫는 정기 작업)을 건다. 비면 아무것도 하지 않는다. 정기 작업의
+     * {@link #lockedIfFree}에는 걸리지 않는다.
+     */
+    public volatile java.util.function.Consumer<UUID> beforeLock = rosterId -> {};
+
+    @Override
+    public synchronized void insert(Roster roster, List<RosterMember> initialMembers, List<DayDemand> demands) {
+        rosters.put(roster.id(), roster);
+        Map<UUID, RosterMember> byUser = new LinkedHashMap<>();
+        initialMembers.forEach(member -> byUser.put(member.userId(), member));
+        members.put(roster.id(), byUser);
+        dayDemands.put(roster.id(), new ArrayList<>(demands));
+        assignments.put(roster.id(), new LinkedHashMap<>());
+    }
+
+    @Override
+    public synchronized Optional<Roster> find(UUID rosterId) {
+        return deleted.contains(rosterId) ? Optional.empty() : Optional.ofNullable(rosters.get(rosterId));
+    }
+
+    @Override
+    public synchronized List<RosterSummary> listByTeam(UUID teamId) {
+        return rosters.values().stream()
+                .filter(roster -> roster.teamId().equals(teamId) && !deleted.contains(roster.id()))
+                .sorted(Comparator.comparing(Roster::startDate).reversed())
+                .map(roster -> new RosterSummary(roster, (int) members.get(roster.id()).values().stream()
+                        .filter(member -> !member.left())
+                        .count()))
+                .toList();
+    }
+
+    @Override
+    public synchronized Optional<RosterSnapshot> snapshot(UUID rosterId) {
+        return find(rosterId).map(this::snapshotOf);
+    }
+
+    @Override
+    public synchronized Optional<RosterSnapshot> publishedSnapshot(UUID rosterId) {
+        return find(rosterId).map(roster -> snapshotOf(roster, roster.publishedRevision()));
+    }
+
+    @Override
+    public synchronized Map<UUID, ScheduledShift> shiftsOfSchedules(Collection<UUID> scheduleIds) {
+        Map<UUID, ScheduledShift> found = new HashMap<>();
+        links.forEach((rosterId, byRevision) -> {
+            Roster roster = rosters.get(rosterId);
+            if (deleted.contains(rosterId)) {
+                return;
+            }
+            byRevision.entrySet().stream()
+                    .filter(entry -> entry.getKey() <= roster.publishedRevision())
+                    .sorted(Map.Entry.comparingByKey())
+                    .forEach(entry -> entry.getValue().forEach((key, scheduleId) -> {
+                        if (!scheduleIds.contains(scheduleId)) {
+                            return;
+                        }
+                        RosterAssignment cell = assignments.get(rosterId).get(entry.getKey()).stream()
+                                .filter(candidate -> candidate.key().equals(key))
+                                .findFirst()
+                                .orElseThrow();
+                        found.put(
+                                scheduleId,
+                                new ScheduledShift(
+                                        scheduleId,
+                                        rosterId,
+                                        roster.teamId(),
+                                        roster.title(),
+                                        roster.rules().shift(cell.shiftId()),
+                                        roster.rules()
+                                                .position(cell.positionId())
+                                                .orElse(null),
+                                        cell.userId(),
+                                        cell.date()));
+                    }));
+        });
+        return found;
+    }
+
+    @Override
+    public synchronized <T> Optional<T> locked(UUID rosterId, Function<LockedRoster, T> work) {
+        beforeLock.accept(rosterId);
+        return lockedNow(rosterId, work);
+    }
+
+    @Override
+    public synchronized <T> Optional<T> lockedIfFree(UUID rosterId, Function<LockedRoster, T> work) {
+        return lockedNow(rosterId, work);
+    }
+
+    private <T> Optional<T> lockedNow(UUID rosterId, Function<LockedRoster, T> work) {
+        if (find(rosterId).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(work.apply(new Locked(rosterId)));
+    }
+
+    @Override
+    public synchronized List<UUID> requestsClosingBy(Instant now, UUID after, int limit) {
+        return requesting(roster -> !roster.requestDeadline().isAfter(now), after, limit);
+    }
+
+    @Override
+    public synchronized List<UUID> requestsDueBy(Instant dueAt, UUID after, int limit) {
+        return requesting(
+                roster -> !roster.requestDeadline().isAfter(dueAt) && !dueNotified.contains(roster.id()), after, limit);
+    }
+
+    private List<UUID> requesting(java.util.function.Predicate<Roster> due, UUID after, int limit) {
+        return rosters.values().stream()
+                .filter(roster -> !deleted.contains(roster.id()))
+                .filter(roster -> roster.status() == RosterStatus.REQUESTING && roster.requestDeadline() != null)
+                .filter(due)
+                .map(Roster::id)
+                .sorted()
+                .filter(id -> after == null || id.compareTo(after) > 0)
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public synchronized PublishedNeighbours neighbours(UUID teamId, UUID rosterId, LocalDate from, LocalDate to) {
+        List<PublishedNeighbours.Shift> shifts = new ArrayList<>();
+        Map<UUID, Set<LocalDate>> covered = new HashMap<>();
+        for (Roster roster : rosters.values()) {
+            if (!roster.teamId().equals(teamId)
+                    || roster.id().equals(rosterId)
+                    || deleted.contains(roster.id())
+                    || !roster.isPublished()) {
+                continue;
+            }
+            Set<UUID> working = members.get(roster.id()).values().stream()
+                    .filter(member -> !member.left())
+                    .map(RosterMember::userId)
+                    .collect(java.util.stream.Collectors.toSet());
+            assignments.get(roster.id()).getOrDefault(roster.publishedRevision(), List.of()).stream()
+                    .filter(cell -> working.contains(cell.userId()))
+                    .filter(cell -> !cell.date().isBefore(from) && !cell.date().isAfter(to))
+                    .forEach(cell -> shifts.add(new PublishedNeighbours.Shift(
+                            roster.id(),
+                            cell.userId(),
+                            cell.date(),
+                            roster.rules().shift(cell.shiftId()))));
+            working.forEach(userId -> roster.startDate()
+                    .datesUntil(roster.endDate().plusDays(1))
+                    .filter(date -> !date.isBefore(from) && !date.isAfter(to))
+                    .forEach(date -> covered.computeIfAbsent(userId, any -> new HashSet<>())
+                            .add(date)));
+        }
+        return new PublishedNeighbours(shifts, covered);
+    }
+
+    @Override
+    public synchronized Set<UUID> rostersWithMember(UUID teamId, UUID userId) {
+        Set<UUID> found = new HashSet<>();
+        rosters.values().stream()
+                .filter(roster -> roster.teamId().equals(teamId) && !deleted.contains(roster.id()))
+                .filter(roster -> {
+                    RosterMember row = members.get(roster.id()).get(userId);
+                    return row != null && !row.left();
+                })
+                .forEach(roster -> found.add(roster.id()));
+        return found;
+    }
+
+    /** 게시된 revision의 "바뀐 칸" 표시 — 근무 바꾸기 저장소 대역이 읽는다. */
+    public synchronized Map<CellKey, UUID> swapMarks(UUID rosterId) {
+        Roster roster = rosters.get(rosterId);
+        if (roster == null || deleted.contains(rosterId)) {
+            return Map.of();
+        }
+        return Map.copyOf(swapIds.getOrDefault(rosterId, Map.of()).getOrDefault(roster.publishedRevision(), Map.of()));
+    }
+
+    /** 시험이 칸을 바로 심는다. */
+    public synchronized void putAssignments(UUID rosterId, int revision, List<RosterAssignment> cells) {
+        assignments
+                .get(rosterId)
+                .computeIfAbsent(revision, any -> new ArrayList<>())
+                .addAll(cells);
+    }
+
+    private RosterSnapshot snapshotOf(Roster roster) {
+        return snapshotOf(roster, roster.draftRevision());
+    }
+
+    private RosterSnapshot snapshotOf(Roster roster, int revision) {
+        return new RosterSnapshot(
+                roster,
+                List.copyOf(members.get(roster.id()).values()),
+                List.copyOf(dayDemands.get(roster.id())),
+                List.copyOf(assignments.get(roster.id()).getOrDefault(revision, List.of())));
+    }
+
+    private final class Locked implements LockedRoster {
+
+        private final UUID rosterId;
+
+        private Locked(UUID rosterId) {
+            this.rosterId = rosterId;
+        }
+
+        @Override
+        public RosterSnapshot snapshot() {
+            return snapshotOf(rosters.get(rosterId));
+        }
+
+        @Override
+        public void saveMember(RosterMember member, Instant now) {
+            RosterMember before = members.get(rosterId).get(member.userId());
+            if (before != null && before.left()) {
+                firstPublished.getOrDefault(rosterId, new HashMap<>()).remove(member.userId());
+            }
+            members.get(rosterId).put(member.userId(), member);
+        }
+
+        @Override
+        public void updateTitleAndDetails(String title, RosterDetails details, Instant now) {
+            rosters.put(rosterId, rosters.get(rosterId).withTitleAndDetails(title, details, now));
+        }
+
+        @Override
+        public int markLeft(UUID userId, int draftRevision, LocalDate from, LeftReason reason, Instant now) {
+            RosterMember row = members.get(rosterId).get(userId);
+            members.get(rosterId)
+                    .put(
+                            userId,
+                            new RosterMember(
+                                    userId, row.positionIds(), row.weeklyMaxDays(), row.joined(), now, reason));
+            List<RosterAssignment> draft = cells(draftRevision);
+            int before = draft.size();
+            draft.removeIf(cell -> cell.userId().equals(userId) && !cell.date().isBefore(from));
+            return before - draft.size();
+        }
+
+        @Override
+        public void markRemovedRowTeamLeft(UUID userId) {
+            RosterMember row = members.get(rosterId).get(userId);
+            if (row != null && row.removed()) {
+                members.get(rosterId)
+                        .put(
+                                userId,
+                                new RosterMember(
+                                        userId,
+                                        row.positionIds(),
+                                        row.weeklyMaxDays(),
+                                        row.joined(),
+                                        row.leftAt(),
+                                        LeftReason.TEAM_LEFT));
+            }
+        }
+
+        @Override
+        public void removeMember(UUID userId, int draftRevision, Instant now) {
+            members.get(rosterId).remove(userId);
+            firstPublished.getOrDefault(rosterId, new HashMap<>()).remove(userId);
+            cells(draftRevision).removeIf(cell -> cell.userId().equals(userId));
+        }
+
+        @Override
+        public void replaceDayDemand(LocalDate date, List<DayDemand> entries, Instant now) {
+            List<DayDemand> all = dayDemands.get(rosterId);
+            all.removeIf(entry -> entry.date().equals(date));
+            all.addAll(entries);
+        }
+
+        @Override
+        public void replaceDays(int revision, Collection<MemberDay> days, List<RosterAssignment> cells, Instant now) {
+            List<RosterAssignment> all = cells(revision);
+            all.removeIf(cell -> days.contains(new MemberDay(cell.userId(), cell.date())));
+            all.addAll(cells);
+            marks(revision).keySet().removeIf(key -> days.contains(new MemberDay(key.userId(), key.date())));
+        }
+
+        @Override
+        public int setWaived(int revision, Collection<CellKey> keys, boolean waived, Instant now) {
+            List<RosterAssignment> all = cells(revision);
+            int changed = 0;
+            for (int i = 0; i < all.size(); i++) {
+                if (keys.contains(all.get(i).key())) {
+                    all.set(i, all.get(i).withWaived(waived));
+                    changed++;
+                }
+            }
+            return changed;
+        }
+
+        @Override
+        public void updateStatus(RosterStatus status, Instant now) {
+            rosters.put(rosterId, rosters.get(rosterId).withStatus(status, now));
+        }
+
+        @Override
+        public List<LinkedCell> linkedCells(int revision) {
+            Map<CellKey, UUID> linked = links.getOrDefault(rosterId, Map.of()).getOrDefault(revision, Map.of());
+            Map<CellKey, UUID> marks = marks(revision);
+            return cells(revision).stream()
+                    .map(cell -> new LinkedCell(cell, linked.get(cell.key()), marks.get(cell.key())))
+                    .toList();
+        }
+
+        @Override
+        public void republish(
+                int revision,
+                List<RosterAssignment> published,
+                Map<CellKey, UUID> scheduleIds,
+                Map<CellKey, UUID> swapMarks,
+                Collection<MemberDay> draftDays,
+                List<RosterAssignment> draftCells,
+                Instant now) {
+            List<RosterAssignment> draft = new ArrayList<>(cells(revision));
+            Map<CellKey, UUID> draftMarks = new HashMap<>(marks(revision));
+            draft.removeIf(cell -> draftDays.contains(new MemberDay(cell.userId(), cell.date())));
+            draftMarks.keySet().removeIf(key -> draftDays.contains(new MemberDay(key.userId(), key.date())));
+            draft.addAll(draftCells);
+            draftCells.forEach(cell -> {
+                if (swapMarks.containsKey(cell.key())) {
+                    draftMarks.put(cell.key(), swapMarks.get(cell.key()));
+                }
+            });
+            List<RosterAssignment> next = cells(revision + 1);
+            next.clear();
+            next.addAll(draft);
+            marks(revision + 1).clear();
+            marks(revision + 1).putAll(draftMarks);
+            List<RosterAssignment> current = cells(revision);
+            current.clear();
+            current.addAll(published);
+            marks(revision).clear();
+            marks(revision).putAll(swapMarks);
+            links.computeIfAbsent(rosterId, any -> new HashMap<>()).put(revision, new HashMap<>(scheduleIds));
+            Roster roster = rosters.get(rosterId);
+            rosters.put(
+                    rosterId,
+                    new Roster(
+                            roster.id(),
+                            roster.teamId(),
+                            roster.title(),
+                            roster.startDate(),
+                            roster.endDate(),
+                            roster.mode(),
+                            roster.status(),
+                            roster.requestDeadline(),
+                            roster.rules(),
+                            roster.templateId(),
+                            revision,
+                            roster.createdBy(),
+                            roster.createdAt(),
+                            now,
+                            roster.timezone(),
+                            roster.details(),
+                            roster.appliedReminders()));
+        }
+
+        @Override
+        public void publish(
+                int revision,
+                ZoneId timezone,
+                Map<CellKey, UUID> scheduleIds,
+                List<Integer> appliedReminders,
+                Instant now) {
+            links.computeIfAbsent(rosterId, any -> new HashMap<>()).put(revision, new HashMap<>(scheduleIds));
+            Roster roster = rosters.get(rosterId);
+            rosters.put(
+                    rosterId,
+                    new Roster(
+                            roster.id(),
+                            roster.teamId(),
+                            roster.title(),
+                            roster.startDate(),
+                            roster.endDate(),
+                            roster.mode(),
+                            RosterStatus.PUBLISHED,
+                            roster.requestDeadline(),
+                            roster.rules(),
+                            roster.templateId(),
+                            revision,
+                            roster.createdBy(),
+                            roster.createdAt(),
+                            now,
+                            roster.timezone() != null ? roster.timezone() : timezone,
+                            roster.details(),
+                            appliedReminders));
+            List<RosterAssignment> next = cells(revision + 1);
+            next.clear();
+            next.addAll(cells(revision));
+            marks(revision + 1).clear();
+            marks(revision + 1).putAll(marks(revision));
+            onPublish.accept(rosterId);
+        }
+
+        @Override
+        public Set<UUID> markMembersPublished(int revision) {
+            Map<UUID, Integer> marked = firstPublished.computeIfAbsent(rosterId, any -> new HashMap<>());
+            Set<UUID> first = new LinkedHashSet<>();
+            members.get(rosterId).values().stream()
+                    .filter(member -> !member.left())
+                    .map(RosterMember::userId)
+                    .forEach(userId -> {
+                        if (!marked.containsKey(userId)) {
+                            marked.put(userId, revision);
+                            first.add(userId);
+                        }
+                    });
+            return first;
+        }
+
+        @Override
+        public void updateRequestDeadline(Instant deadline, Instant now) {
+            rosters.put(rosterId, rosters.get(rosterId).withRequestDeadline(deadline, now));
+            dueNotified.remove(rosterId);
+        }
+
+        @Override
+        public boolean markRequestsDueNotified(Instant now) {
+            return dueNotified.add(rosterId);
+        }
+
+        @Override
+        public void softDelete(Instant now) {
+            deleted.add(rosterId);
+        }
+
+        private List<RosterAssignment> cells(int revision) {
+            return assignments.get(rosterId).computeIfAbsent(revision, any -> new ArrayList<>());
+        }
+
+        private Map<CellKey, UUID> marks(int revision) {
+            return swapIds.computeIfAbsent(rosterId, any -> new HashMap<>())
+                    .computeIfAbsent(revision, any -> new HashMap<>());
+        }
+    }
+}

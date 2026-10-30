@@ -59,10 +59,14 @@ public final class ProposeShareStopTool implements AgentTool, ActionHandler {
         }
         ObjectNode payload =
                 json.createObjectNode().put("schedule", owned.scheduleId().toString());
-        payload.putObject("shown")
-                .put("scheduleId", owned.scheduleId().toString())
-                .put("title", owned.title())
-                .put("people", owned.others().size());
+        ActionCards.entry(
+                payload.putObject("shown")
+                        .put("scheduleId", owned.scheduleId().toString())
+                        .put("title", owned.title())
+                        .put("people", owned.others().size()),
+                ActionCards.screen("schedule_detail")
+                        .put("scheduleId", owned.scheduleId().toString()),
+                null);
         return desk.offer(context, KIND, payload, "‘" + ActionCards.clipped(owned.title()) + "’ 공유를 멈춰요");
     }
 

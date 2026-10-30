@@ -1,0 +1,96 @@
+package com.jaeychoi.omnime.domain.roster;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** 잠근 근무표 하나. {@link Rosters#locked} 안에서만 쓴다. 쓰기마다 근무표의 {@code updated_at}을 {@code now}로 올린다. */
+public interface LockedRoster {
+
+    /** 잠근 뒤 다시 읽은 근무표 전체. */
+    RosterSnapshot snapshot();
+
+    /** 근무할 멤버를 넣거나 바꾼다. 빠진 줄이면 되살리고(떠난 때·까닭을 비운다) 처음 든 게시도 비운다(다시 들어온 사람은 새 멤버다). */
+    void saveMember(RosterMember member, Instant now);
+
+    /** 근무할 멤버의 줄을 지우고 그 사람의 다듬기 칸을 지운다 — 게시 전의 근무표에서만(게시된 근무표는 {@link #markLeft}로 지난날을 남긴다). */
+    void removeMember(UUID userId, int draftRevision, Instant now);
+
+    /** 그날의 특정 날 인원을 통째로 바꾼다. 비면 그날은 근무 규칙 그대로다. */
+    void replaceDayDemand(LocalDate date, List<DayDemand> entries, Instant now);
+
+    /** {@code days}의 칸을 통째로 지우고 {@code cells}를 넣는다. {@code cells}는 모두 {@code days} 안에 있다. */
+    void replaceDays(int revision, Collection<MemberDay> days, List<RosterAssignment> cells, Instant now);
+
+    /** 있는 칸의 허용 표시를 바꾼다. 없는 칸은 건너뛴다. @return 바꾼 칸 수 */
+    int setWaived(int revision, Collection<CellKey> cells, boolean waived, Instant now);
+
+    void updateStatus(RosterStatus status, Instant now);
+
+    /** 그 revision의 칸과 이어진 근무 일정. 게시된 revision을 읽어 다음 게시와 견준다. */
+    List<LinkedCell> linkedCells(int revision);
+
+    /**
+     * {@code revision}을 게시한다 — 그 revision의 칸에 근무 일정을 잇고({@code scheduleIds}에 없는 칸은 비운다), 게시 revision·상태
+     * (PUBLISHED)·시간대(처음 한 번만)를 적고, 다음 다듬기 revision({@code revision + 1})을 이 revision의 칸으로 채운다. 앞 revision의 칸은
+     * 지우지 않는다 — 게시된 revision은 남긴다. 고르지 않은 대안은 지운다(S6 — 계산 중간물). 대안을 잃은 계산은 다시 쓰지 않는다
+     * ({@link com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns#reusable}에 나오지 않는다).
+     */
+    void publish(
+            int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, List<Integer> appliedReminders, Instant now);
+
+    /**
+     * 게시본에 바꿈만 얹어 새 게시 revision을 만든다(근무 바꾸기의 반영, 근무 바꾸기 서버 설계 4절). {@code revision}(지금 게시 revision +
+     * 1)에 {@code cells}를 일정({@code scheduleIds})·바뀐 칸 표시({@code swapIds})와 함께 넣고 게시 revision을 올린다. 그 revision에 있던
+     * 다듬기는 다음 revision으로 그대로 옮기고 {@code draftDays}의 칸만 {@code draftCells}로 바꾼다 — 비면 다듬기는 그대로다. 상태·시간대·
+     * 미리 알림·처음 든 게시·대안은 건드리지 않는다.
+     */
+    void republish(
+            int revision,
+            List<RosterAssignment> cells,
+            Map<CellKey, UUID> scheduleIds,
+            Map<CellKey, UUID> swapIds,
+            Collection<MemberDay> draftDays,
+            List<RosterAssignment> draftCells,
+            Instant now);
+
+    /** 이름·장소·메모·미리 알림을 바꾼다. */
+    void updateTitleAndDetails(String title, RosterDetails details, Instant now);
+
+    /**
+     * 모임을 떠난 사람이나 게시된 근무표에서 뺀 사람의 줄을 빠진 표시와 함께 남긴다 — 떠난 때와 까닭을 적고 다듬기 revision에서 {@code from}
+     * 이후(그날 포함)의 칸을 지운다. 그 앞의 칸은 남는다.
+     *
+     * @return 지운 칸 수
+     */
+    int markLeft(UUID userId, int draftRevision, LocalDate from, LeftReason reason, Instant now);
+
+    /**
+     * 모임장이 뺀 줄(REMOVED)의 사람이 모임을 떠났다 — 까닭만 TEAM_LEFT로 바꾼다. 떠난 때·칸은 그대로다(떠난 때를 옮기면 게시된 표에 남은 그 뒤
+     * 칸이 다시 보인다).
+     */
+    void markRemovedRowTeamLeft(UUID userId);
+
+    /**
+     * 아직 게시에 든 적 없는 근무할 멤버에게 처음 든 revision을 적는다. @return 이번에 처음 든 멤버 — "근무표가 올라왔어요"를 받을 사람
+     */
+    Set<UUID> markMembersPublished(int revision);
+
+    /** 신청 마감을 바꾸고 마감 하루 전 알림 표시를 비운다 — 새 마감에는 "내일 마감돼요"가 다시 간다. */
+    void updateRequestDeadline(Instant deadline, Instant now);
+
+    /**
+     * 마감 하루 전 알림을 보냈다고 적는다. 이미 적혀 있으면 아무것도 하지 않는다 — 같은 알림을 두 번 보내지 않게 하는 상태다.
+     *
+     * @return 이번에 처음 적었으면 참
+     */
+    boolean markRequestsDueNotified(Instant now);
+
+    /** 지움 표시. 그 뒤로 근무표는 어디에서도 보이지 않는다. */
+    void softDelete(Instant now);
+}

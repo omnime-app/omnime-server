@@ -157,7 +157,7 @@ class CalendarSyncIdentityBoundaryTest {
      * 비친다(1.11.x 서버로 되돌려도 같은 비밀값을 낸다).
      */
     @Test
-    void fillsTheSecretOnAConnectionThatAlreadyExistsAndMirrorsIt() {
+    void fillsTheSecretOnAConnectionThatAlreadyExists() {
         entityManager
                 .createNativeQuery(
                         """
@@ -173,11 +173,6 @@ class CalendarSyncIdentityBoundaryTest {
         assertThat(identities.findByUserId(userId))
                 .map(CalendarSyncIdentity::secret)
                 .contains("first-secret");
-        assertThat(entityManager
-                        .createNativeQuery("SELECT secret FROM calendar_sync_identities WHERE user_id = :id")
-                        .setParameter("id", userId)
-                        .getSingleResult())
-                .isEqualTo("first-secret");
         assertThat(identityRowsOf(userId)).isEqualTo(1);
     }
 
