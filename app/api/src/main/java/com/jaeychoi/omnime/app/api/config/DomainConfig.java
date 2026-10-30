@@ -127,6 +127,15 @@ import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapAnsw
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapDecisionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterConfirmTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterRuleConfirmTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionBackTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionCards;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionPrompts;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionSetTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionStartTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessions;
 import com.jaeychoi.omnime.app.api.config.support.RoutedCaseTriager;
 import com.jaeychoi.omnime.app.api.config.support.SupportDecisions;
 import com.jaeychoi.omnime.app.api.config.support.SupportTriageAgents;
@@ -261,6 +270,7 @@ import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
+import com.jaeychoi.omnime.domain.assistant.conversation.ConversationDrafts;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
 import com.jaeychoi.omnime.domain.assistant.conversation.OpenConversation;
 import com.jaeychoi.omnime.domain.assistant.conversation.ToolResultCompaction;
@@ -5318,10 +5328,37 @@ public class DomainConfig {
                 Clock.systemUTC());
     }
 
-    /** 근무 에이전트의 읽기 도구 — 관문이 함께 든다. */
+    /** 근무표 만들기 세션(기획 7-2절) — 대화 한 줄기에 하나, 마지막으로 고친 때부터 {@code ai.roster-session.ttl}(24시간) 산다. */
+    @Bean
+    RosterSessions agentRosterSessions(
+            ConversationDrafts conversationDrafts, @Value("${ai.roster-session.ttl}") Duration rosterSessionTtl) {
+        return new RosterSessions(conversationDrafts, rosterSessionTtl);
+    }
+
+    @Bean
+    RosterSessionDesk agentRosterSessionDesk(
+            RosterDesk agentRosterDesk,
+            RosterSessions agentRosterSessions,
+            RosterTeams rosterTeams,
+            ListRosterTemplates listRosterTemplates,
+            Rosters rosters,
+            RosterHolidays rosterHolidays,
+            RosterLimits rosterLimits) {
+        return new RosterSessionDesk(
+                agentRosterDesk,
+                agentRosterSessions,
+                rosterTeams,
+                listRosterTemplates,
+                rosters,
+                rosterHolidays,
+                rosterLimits);
+    }
+
+    /** 근무 에이전트의 읽기 도구와 세션 도구(카드를 내지 않는 것) — 관문이 함께 든다. */
     @Bean
     RosterDesk.ReadTools agentRosterReadTools(
             RosterDesk agentRosterDesk,
+            RosterSessionDesk agentRosterSessionDesk,
             ViewPublishedRoster viewPublishedRoster,
             ViewRosters viewRosters,
             CheckRoster checkRoster,
@@ -5334,7 +5371,17 @@ public class DomainConfig {
                 new ListRostersTool(agentRosterDesk),
                 new ListMyShiftsTool(agentRosterDesk, viewPublishedRoster, Clock.systemUTC()),
                 new GetRosterDayTool(agentRosterDesk, viewPublishedRoster),
-                new GetRosterStatusTool(agentRosterDesk, viewRosters, checkRoster, viewRosterRequests, viewRosterSwaps),
+                new GetRosterStatusTool(
+                        agentRosterDesk,
+                        viewRosters,
+                        checkRoster,
+                        viewRosterRequests,
+                        viewRosterSwaps,
+                        viewPublishedRoster,
+                        askRosterMember),
+                new RosterSessionStartTool(agentRosterSessionDesk),
+                new RosterSessionSetTool(agentRosterSessionDesk),
+                new RosterSessionBackTool(agentRosterSessionDesk),
                 new ListRosterCandidatesTool(agentRosterDesk, checkRoster),
                 new GetRosterRequestsTool(agentRosterDesk, viewRosterRequests, submitRosterRequest),
                 new ListMyRosterSwapsTool(agentRosterDesk, viewRosterSwaps, askRosterMember),
@@ -5345,6 +5392,54 @@ public class DomainConfig {
     @Bean
     RosterDesk.ChoiceCards rosterChoiceCards() {
         return new RosterDesk.ChoiceCards();
+    }
+
+    /** 근무 현황 조각 — 보기만 하는 조각이라 끝난 것으로 남는다. */
+    @Bean
+    GetRosterStatusTool.OverviewCards rosterOverviewCards() {
+        return new GetRosterStatusTool.OverviewCards();
+    }
+
+    /** 근무표 만들기 세션의 보이는 조각 셋(적용되는 근무 규칙·근무 조건 브리핑·근무할 멤버). */
+    @Bean
+    ActionHandler rosterSessionRuleCards() {
+        return RosterSessionCards.all().get(0);
+    }
+
+    @Bean
+    ActionHandler rosterSessionBriefCards() {
+        return RosterSessionCards.all().get(1);
+    }
+
+    @Bean
+    ActionHandler rosterSessionMemberCards() {
+        return RosterSessionCards.all().get(2);
+    }
+
+    /** 근무 규칙 확인 카드(1-e) — 앱의 근무 규칙 폼과 같은 저장. */
+    @Bean
+    RosterRuleConfirmTool rosterRuleConfirmTool(
+            RosterSessionDesk agentRosterSessionDesk, SaveRosterTemplate saveRosterTemplate) {
+        return new RosterRuleConfirmTool(agentRosterSessionDesk, saveRosterTemplate);
+    }
+
+    /** 근무표 확인 카드(5) — 만들기와 신청 열기·다듬기 시작을 한 트랜잭션에. */
+    @Bean
+    RosterConfirmTool rosterConfirmTool(
+            RosterSessionDesk agentRosterSessionDesk,
+            CreateRoster createRoster,
+            CheckRoster checkRoster,
+            RosterRequestWindow rosterRequestWindow,
+            StartRosterEditing startRosterEditing,
+            PlatformTransactionManager transactionManager) {
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        return new RosterConfirmTool(
+                agentRosterSessionDesk,
+                createRoster,
+                checkRoster,
+                rosterRequestWindow,
+                startRosterEditing,
+                work -> transactions.execute(status -> work.get()));
     }
 
     @Bean
@@ -5957,11 +6052,18 @@ public class DomainConfig {
             RegistryAgentPrompts agentPrompts,
             ToolGate agentToolGate,
             InterpretationEventPublisher interpretationEventPublisher,
-            AgentCatalog agentCatalog) {
+            AgentCatalog agentCatalog,
+            RosterSessionDesk agentRosterSessionDesk,
+            UserTimezoneResolver interpretationTimezones) {
         return new AgentRunner(
                 new RecordingAgentModel(agentModel, aiUsageLedger, agentPrompts, agentCatalog, Clock.systemUTC()),
                 agentToolGate,
-                agentPrompts,
+                // 근무 에이전트는 매 턴 이 대화의 근무표 만들기 세션을 지시문 끝에 받는다(맡긴 실행은 앞 대화가 없다).
+                new RosterSessionPrompts(
+                        agentPrompts,
+                        agentRosterSessionDesk,
+                        context -> interpretationTimezones.timezoneOf(
+                                context.principal().userId())),
                 (context, label) -> context.requestId()
                         .ifPresent(jobId -> interpretationEventPublisher.publish(
                                 InterpretationEvent.progress(context.principal().userId(), jobId, label))),

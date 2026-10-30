@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.roster.RosterDetails;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterNotesLimit;
+import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
@@ -42,6 +43,20 @@ public class CreateRoster {
      * @throws com.jaeychoi.omnime.domain.roster.InvalidRosterException 신청 받기인데 시간대가 없거나 마감이 범위 밖이다
      */
     public Roster create(UUID userId, UUID teamId, NewRoster input) {
+        RosterSnapshot built = build(userId, teamId, input);
+        rosters.insert(built.roster(), built.members(), built.dayDemands());
+        return built.roster();
+    }
+
+    /**
+     * 만들기 전에 본다 — 만들기와 같은 검사(모임장·근무 규칙·기간·마감·멤버·특정 날 인원)를 지난 근무표를 저장하지 않고 돌려준다. Omni의 근무표
+     * 만들기 확인 카드가 이것으로 사전 점검을 미리 센다({@link CheckRoster#precheckOf}).
+     */
+    public RosterSnapshot preview(UUID userId, UUID teamId, NewRoster input) {
+        return build(userId, teamId, input);
+    }
+
+    private RosterSnapshot build(UUID userId, UUID teamId, NewRoster input) {
         RosterTeam team = teams.requireActiveOwner(userId, teamId);
         RosterTemplate template = templates
                 .find(teamId, input.templateId())
@@ -70,7 +85,6 @@ public class CreateRoster {
                 .map(member -> inputs.member(team, member, MemberJoin.START))
                 .toList();
         List<DayDemand> dayDemands = inputs.dayDemands(input.dayDemands());
-        rosters.insert(roster, members, dayDemands);
-        return roster;
+        return new RosterSnapshot(roster, members, dayDemands, List.of());
     }
 }

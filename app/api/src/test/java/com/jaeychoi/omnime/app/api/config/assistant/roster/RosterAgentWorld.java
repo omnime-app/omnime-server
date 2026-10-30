@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -26,8 +27,17 @@ import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.AutoApply;
 import com.jaeychoi.omnime.app.api.config.assistant.LastingActionFailures;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterConfirmTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterRuleConfirmTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionBackTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionCards;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionSetTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionStartTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessions;
 import com.jaeychoi.omnime.domain.assistant.AgentChannel;
 import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
+import com.jaeychoi.omnime.domain.assistant.InMemoryConversationDrafts;
 import com.jaeychoi.omnime.domain.assistant.InMemoryConversationRefs;
 import com.jaeychoi.omnime.domain.assistant.InMemoryPendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
@@ -58,6 +68,7 @@ import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
 import com.jaeychoi.omnime.domain.roster.manage.MemberInput;
 import com.jaeychoi.omnime.domain.roster.manage.NewRoster;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
 import com.jaeychoi.omnime.domain.roster.manage.UpdateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
 import com.jaeychoi.omnime.domain.roster.publish.InMemoryRosterCalendar;
@@ -92,7 +103,9 @@ import com.jaeychoi.omnime.domain.roster.swap.RosterBlocks;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
 import com.jaeychoi.omnime.domain.roster.swap.ViewRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
+import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
 import com.jaeychoi.omnime.domain.roster.view.ViewPublishedRoster;
 import com.jaeychoi.omnime.domain.user.account.Nickname;
@@ -267,6 +280,16 @@ final class RosterAgentWorld {
     final UpdateRoster update = new UpdateRoster(rosters, gate, userId -> 500, requestEvents, clock);
     final DeleteRoster delete = new DeleteRoster(rosters, gate, calendar, staleSwaps, clock);
 
+    final StartRosterEditing startEditing = new StartRosterEditing(rosters, gate, check, clock);
+    final ListRosterTemplates listTemplates = new ListRosterTemplates(templates, teams);
+    final SaveRosterTemplate saveTemplate = new SaveRosterTemplate(templates, teams, clock);
+    /** 공휴일 — 시험이 넣는다. */
+    final Set<LocalDate> holidays = new HashSet<>();
+
+    final InMemoryConversationDrafts drafts = new InMemoryConversationDrafts(clock);
+    final RosterSessions sessions = new RosterSessions(drafts, Duration.ofHours(24));
+    final RosterSessionDesk sessionDesk;
+
     final InMemoryPendingActionStore store = new InMemoryPendingActionStore();
     final InMemoryAutomationSettings settings = new InMemoryAutomationSettings();
     final InMemoryConversationRefs refs = new InMemoryConversationRefs();
@@ -313,12 +336,25 @@ final class RosterAgentWorld {
                 new ListRostersTool(desk),
                 new ListMyShiftsTool(desk, viewPublished, clock),
                 new GetRosterDayTool(desk, viewPublished),
-                new GetRosterStatusTool(desk, viewRosters, check, requestStatus, viewSwaps),
+                new GetRosterStatusTool(desk, viewRosters, check, requestStatus, viewSwaps, viewPublished, ask),
                 new ListRosterCandidatesTool(desk, check),
                 new GetRosterRequestsTool(desk, requestStatus, submit),
                 new ListMyRosterSwapsTool(desk, viewSwaps, ask),
                 new ListRosterSwapApprovalsTool(desk, viewSwaps),
                 new ListSwapCandidatesTool(desk, viewPublished, requestSwap)));
+        sessionDesk = new RosterSessionDesk(
+                desk,
+                sessions,
+                teams,
+                listTemplates,
+                rosters,
+                (from, to) -> holidays.stream()
+                        .filter(day -> !day.isBefore(from) && !day.isAfter(to))
+                        .collect(java.util.stream.Collectors.toSet()),
+                limits);
+        tools.add(new RosterSessionStartTool(sessionDesk));
+        tools.add(new RosterSessionSetTool(sessionDesk));
+        tools.add(new RosterSessionBackTool(sessionDesk));
         List<ActionHandler> handlers = new ArrayList<>(List.of(
                 requestTool = new ProposeRosterRequestTool(desk, submit, autoApply),
                 new ProposeRosterCellsTool(desk, viewRosters, viewPublished, editCells, check),
@@ -330,9 +366,13 @@ final class RosterAgentWorld {
                 new ProposeRosterSwapTool(desk, viewPublished, requestSwap),
                 new ProposeRosterSwapAnswerTool(desk, viewSwaps, answerSwap),
                 new ProposeRosterAskAnswerTool(desk, ask, clock),
-                new ProposeRosterOwnerAlertTool(desk, viewPublished, requestSwap, viewSwaps, answerSwap)));
+                new ProposeRosterOwnerAlertTool(desk, viewPublished, requestSwap, viewSwaps, answerSwap),
+                new RosterRuleConfirmTool(sessionDesk, saveTemplate),
+                new RosterConfirmTool(sessionDesk, create, check, window, startEditing, Supplier::get)));
         handlers.stream().map(AgentTool.class::cast).forEach(tools::add);
         handlers.add(new RosterDesk.ChoiceCards());
+        handlers.add(new GetRosterStatusTool.OverviewCards());
+        handlers.addAll(RosterSessionCards.all());
         actions = new PendingActions(
                 store, handlers, clock, Duration.ofHours(24), new LastingActionFailures(), Duration.ofDays(7));
         holder[0] = actions;
@@ -355,6 +395,15 @@ final class RosterAgentWorld {
                     AssistantAgents.ROSTER,
                     contextOf(userId, said),
                     new ToolCall("c1", tool, json.readTree(arguments)));
+        } catch (IOException invalid) {
+            throw new IllegalArgumentException(invalid);
+        }
+    }
+
+    /** 도구 결과의 글(알림 칸 + {@code items}). */
+    JsonNode json(ToolResult result) {
+        try {
+            return json.readTree(result.content());
         } catch (IOException invalid) {
             throw new IllegalArgumentException(invalid);
         }
@@ -410,7 +459,13 @@ final class RosterAgentWorld {
 
     // ---- 근무표 ----
 
-    private RosterTemplate template() {
+    private RosterTemplate cafeRules;
+
+    /** 근무 규칙 "카페 기본" — 두 근무표가 같은 것을 쓴다. */
+    RosterTemplate template() {
+        if (cafeRules != null) {
+            return cafeRules;
+        }
         RuleBook rules = RuleBook.of(
                 List.of(new Position(BARISTA, "바리스타", "바"), new Position(CASHIER, "캐셔", "캐")),
                 List.of(
@@ -422,9 +477,9 @@ final class RosterAgentWorld {
                         new Condition(ConditionType.MIN_REST_HOURS, 11, true),
                         new Condition(ConditionType.ONE_SHIFT_PER_DAY, null, true)),
                 List.of());
-        RosterTemplate template = RosterTemplate.create(teamId, owner, "카페 기본", rules, NOW);
-        templates.insert(template);
-        return template;
+        cafeRules = RosterTemplate.create(teamId, owner, "카페 기본", rules, NOW);
+        templates.insert(cafeRules);
+        return cafeRules;
     }
 
     private List<MemberInput> members() {

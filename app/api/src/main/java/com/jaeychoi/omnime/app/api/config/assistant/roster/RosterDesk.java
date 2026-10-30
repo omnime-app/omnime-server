@@ -10,6 +10,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -48,6 +50,7 @@ import com.jaeychoi.omnime.domain.roster.RosterMode;
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
@@ -71,6 +74,7 @@ import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 import com.jaeychoi.omnime.domain.roster.swap.SwapView;
 import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
 import com.jaeychoi.omnime.domain.roster.view.RosterCard;
+import com.jaeychoi.omnime.domain.roster.view.RosterCards;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
 import com.jaeychoi.omnime.support.common.DomainException;
@@ -82,7 +86,9 @@ import lombok.RequiredArgsConstructor;
  * 근무하는 사람인지, 이름이 누구인지, 범위 말("이번 주 내내", "주말마다")의 날짜. 지시문은 결과를 말로 옮기기만 한다.
  *
  * <p><b>근무표 찾기</b>는 앱의 근무표 카드({@link ListRosterCards})와 같은 눈이다 — 모임장은 그 모임의 근무표 전부, 멤버는 자기가 근무하는
- * 근무표만. 날짜가 있으면 그날이 든 근무표, 없으면 오늘이 든 것 하나. 둘 이상 남으면 고르기 카드 하나로 그것만 묻는다(2-6절).
+ * 근무표만. 날짜가 있으면 그날이 든 근무표, 없으면 오늘이 든 것 하나. 둘 이상 남으면 고르기 카드 하나로 그것만 묻는다(2-6절). <b>기간이 끝난 게시
+ * 근무표</b>도 같은 눈으로 찾는다(앱 카드 목록은 수만 센다) — 보기({@link Need#reachesFinished})에서만, 날짜·기간을 말했을 때만 고른다
+ * ("지난달 근무 몇 번이었어?"). 바꾸는 일은 끝난 근무표를 찾지 않는다.
  *
  * <p><b>이름</b>은 그 근무표의 근무할 멤버에 맞춘다. 모임장은 늘 이름을 보고, 멤버에게는 차단 관계인 사람이 "멤버"로 보인다 — 앱의 근무표 화면과
  * 같다.
@@ -92,15 +98,15 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class RosterDesk {
     /** 모임장만 할 수 있는 일이다. */
-    static final String NOT_OWNER = "ONLY_THE_GROUP_LEADER";
+    public static final String NOT_OWNER = "ONLY_THE_GROUP_LEADER";
 
-    static final String NOT_OWNER_MESSAGE = "근무표는 모임장만 바꿀 수 있어요. ‘근무 바꾸기’로 요청할 수 있어요.";
+    public static final String NOT_OWNER_MESSAGE = "근무표는 모임장만 바꿀 수 있어요. ‘근무 바꾸기’로 요청할 수 있어요.";
     /** 볼 수 있는 근무표가 없다. */
-    static final String NO_ROSTER = "ROSTER_NOT_FOUND";
+    public static final String NO_ROSTER = "ROSTER_NOT_FOUND";
 
-    static final String NO_ROSTER_MESSAGE = "근무표를 찾지 못했어요.";
+    public static final String NO_ROSTER_MESSAGE = "근무표를 찾지 못했어요.";
     /** 고르기 카드를 남겼다 — 사람이 고르면 그 답이 다음 말로 온다. */
-    static final String CHOOSE = "ASKED_THE_USER_TO_CHOOSE_ON_A_CARD";
+    public static final String CHOOSE = "ASKED_THE_USER_TO_CHOOSE_ON_A_CARD";
     /** 차단 관계인 사람이 근무할 멤버에게 보이는 이름. */
     static final String HIDDEN_NAME = "멤버";
 
@@ -110,11 +116,11 @@ public final class RosterDesk {
     static final ToolParam ROSTER = ToolParam.optionalRef(
             "roster", AssistantKinds.ROSTER, "the roster (from list_rosters); leave out to let the server pick");
 
-    static final ToolParam TEAM =
+    public static final ToolParam TEAM =
             ToolParam.optionalRef("team", AssistantKinds.TEAM, "the group, when the user named it");
 
     /** 고르기 카드에 싣는 보기 수. */
-    static final int MAX_CHOICES = 5;
+    public static final int MAX_CHOICES = 5;
 
     /** 근무 에이전트의 읽기 도구 묶음 — 관문이 함께 든다. 카드 도구는 카드의 실행기이기도 해서 따로 빈이다. */
     public record ReadTools(List<AgentTool> tools) {
@@ -150,17 +156,28 @@ public final class RosterDesk {
         MY_REQUESTS,
         /** 신청 보기 — 신청 받기 근무표의 모임장, 또는 내 신청. */
         REQUESTS,
+        /** 내 근무 보기(내 근무 수·지난달 몇 번) — 게시된 근무표에서 근무하는 사람. 끝난 근무표도. */
+        MY_SHIFTS,
+        /** 근무 현황(상태·멤버별 근무 수) — 모임장은 모두, 근무하는 사람은 자기 것. 끝난 근무표도. */
+        STATUS,
         /** 아무 근무표나 보이는 것. */
-        ANY
+        ANY;
+
+        /** 기간이 끝난 게시 근무표까지 찾는 일 — 보기뿐이다. 바꾸는 일·내 근무 바꾸기는 지금 근무표만. */
+        boolean reachesFinished() {
+            return this == VIEW_PUBLISHED || this == MY_SHIFTS || this == STATUS || this == ANY;
+        }
     }
 
     /**
      * 찾은 근무표와 그 자리.
      *
      * @param owner 모임장이다
+     * @param card 앱의 근무표 카드 — 기간이 끝난 게시 근무표({@code finished})는 앱 목록에 없어 비어 있다
      * @param working 이 근무표의 근무할 멤버다(모임장도 근무하면 참)
+     * @param finished 기간이 끝난 게시 근무표다
      */
-    record Seat(Roster roster, TeamLabel team, RosterCard card, boolean owner, boolean working) {}
+    record Seat(Roster roster, TeamLabel team, RosterCard card, boolean owner, boolean working, boolean finished) {}
 
     /** 찾기의 결과 — 하나를 찾았거나, 막혔거나 고르기 카드를 남겨 멈춘다. */
     sealed interface Lookup permits Found, Stop {}
@@ -210,6 +227,9 @@ public final class RosterDesk {
         if (able.isEmpty()) {
             return new Stop(need == Need.OWNER ? refusal(NOT_OWNER, NOT_OWNER_MESSAGE) : refusalFor(seats, need));
         }
+        if (date.isEmpty() && able.stream().anyMatch(seat -> !seat.finished())) {
+            able = able.stream().filter(seat -> !seat.finished()).toList();
+        }
         if (date.isPresent()) {
             List<Seat> on = able.stream()
                     .filter(seat -> seat.roster().contains(date.get()))
@@ -232,7 +252,7 @@ public final class RosterDesk {
     }
 
     /** 이 사람의 모임 — 말한 모임이 있으면 그것만. */
-    List<TeamLabel> teams(ToolContext context, ToolInput input) {
+    public List<TeamLabel> teams(ToolContext context, ToolInput input) {
         Optional<UUID> teamRef = input.optionalRef("team");
         return myTeams.of(context.principal().userId()).stream()
                 .filter(team -> teamRef.isEmpty() || teamRef.get().equals(team.id()))
@@ -250,40 +270,65 @@ public final class RosterDesk {
                 .toList();
     }
 
-    /** 이 모임에서 이 사람이 볼 수 있는 근무표 — 앱의 근무표 카드와 같은 목록. */
+    /**
+     * 이 모임에서 이 사람이 볼 수 있는 근무표 — 앱의 근무표 카드와 같은 목록에, 카드 목록이 수만 세는 기간이 끝난 게시 근무표를 같은 눈(모임장은
+     * 전부, 멤버는 근무한 것만)으로 더한다.
+     */
     List<Seat> seatsIn(UUID me, TeamLabel team) {
         List<RosterCard> found;
+        int past;
         try {
-            found = cards.of(me, team.id()).cards();
+            RosterCards listed = cards.of(me, team.id());
+            found = listed.cards();
+            past = listed.pastCount();
         } catch (DomainException hidden) {
             return List.of();
         }
-        if (found.isEmpty()) {
+        if (found.isEmpty() && past == 0) {
             return List.of();
         }
         boolean owner = teams.ownerOf(team.id()).map(me::equals).orElse(false);
         Set<UUID> working = rosters.rostersWithMember(team.id(), me);
-        return found.stream()
+        List<Seat> seats = new ArrayList<>(found.stream()
                 .map(card -> new Seat(
                         card.roster(),
                         team,
                         card,
                         owner,
-                        working.contains(card.roster().id())))
-                .toList();
+                        working.contains(card.roster().id()),
+                        false))
+                .toList());
+        if (past > 0) {
+            Set<UUID> listed = new HashSet<>();
+            found.forEach(card -> listed.add(card.roster().id()));
+            Instant now = clock.instant();
+            rosters.listByTeam(team.id()).stream()
+                    .map(RosterSummary::roster)
+                    .filter(roster -> roster.isPublished() && !listed.contains(roster.id()))
+                    .filter(roster -> roster.endDate().isBefore(LocalDate.ofInstant(now, roster.timezone())))
+                    .filter(roster -> owner || working.contains(roster.id()))
+                    .sorted(Comparator.comparing(Roster::startDate).reversed())
+                    .forEach(roster ->
+                            seats.add(new Seat(roster, team, null, owner, working.contains(roster.id()), true)));
+        }
+        return seats;
     }
 
     private static boolean allows(Seat seat, Need need) {
         Roster roster = seat.roster();
+        if (seat.finished() && !need.reachesFinished()) {
+            return false;
+        }
         return switch (need) {
             case OWNER -> seat.owner();
             case VIEW_PUBLISHED -> roster.isPublished() && (seat.owner() || seat.working());
-            case WORKING_PUBLISHED -> roster.isPublished() && seat.working();
+            case WORKING_PUBLISHED, MY_SHIFTS -> roster.isPublished() && seat.working();
             case MY_REQUESTS -> seat.working()
                     && roster.mode() == RosterMode.REQUESTS
                     && roster.status() != RosterStatus.DRAFT;
             case REQUESTS -> roster.mode() == RosterMode.REQUESTS
                     && (seat.owner() || (seat.working() && roster.status() != RosterStatus.DRAFT));
+            case STATUS -> seat.owner() || (roster.isPublished() && seat.working());
             case ANY -> true;
         };
     }
@@ -291,7 +336,7 @@ public final class RosterDesk {
     private static ToolOutput refusalFor(List<Seat> seats, Need need) {
         boolean published = seats.stream().anyMatch(seat -> seat.roster().isPublished());
         return switch (need) {
-            case VIEW_PUBLISHED, WORKING_PUBLISHED -> published
+            case VIEW_PUBLISHED, WORKING_PUBLISHED, MY_SHIFTS, STATUS -> published
                     ? refusal("NOT_ON_THIS_ROSTER", "근무표의 근무할 멤버가 아니에요.")
                     : refusal("ROSTER_NOT_PUBLISHED", "아직 게시하지 않은 근무표예요.");
             case MY_REQUESTS, REQUESTS -> refusal("NO_REQUESTS_ROSTER", "신청을 받는 근무표를 찾지 못했어요.");
@@ -308,7 +353,7 @@ public final class RosterDesk {
     }
 
     /** 사람의 시간대. */
-    ZoneId zoneOf(ToolContext context) {
+    public ZoneId zoneOf(ToolContext context) {
         return zones.apply(context.principal().userId());
     }
 
@@ -331,7 +376,7 @@ public final class RosterDesk {
     // ---- 사람 ----
 
     /** 근무표의 근무할 멤버(떠나지 않은)의 닉네임 — 모임장으로 본다(가리지 않는다). 이름을 맞출 때 쓴다. */
-    Map<UUID, String> memberNames(Collection<UUID> userIds) {
+    public Map<UUID, String> memberNames(Collection<UUID> userIds) {
         Map<UUID, String> found = names.of(userIds);
         Map<UUID, String> ordered = new LinkedHashMap<>();
         userIds.forEach(userId -> ordered.put(userId, found.getOrDefault(userId, "")));
@@ -353,16 +398,16 @@ public final class RosterDesk {
     }
 
     /** 이름 맞추기의 결과. */
-    sealed interface Who permits One, Several, Nobody {}
+    public sealed interface Who permits One, Several, Nobody {}
 
-    record One(UUID userId) implements Who {}
+    public record One(UUID userId) implements Who {}
 
-    record Several(List<UUID> userIds) implements Who {}
+    public record Several(List<UUID> userIds) implements Who {}
 
-    record Nobody() implements Who {}
+    public record Nobody() implements Who {}
 
     /** 그 말에 맞는 사람 — 똑같은 이름이 있으면 그 사람, 없으면 그 말을 품은 사람. */
-    static Who who(String said, Map<UUID, String> people) {
+    public static Who who(String said, Map<UUID, String> people) {
         List<UUID> found = MemberNames.candidates(said, people);
         if (found.isEmpty()) {
             return new Nobody();
@@ -433,7 +478,7 @@ public final class RosterDesk {
     // ---- 날짜 ----
 
     /** 도구가 받은 날짜("2026-12-12"). */
-    static LocalDate dateOf(String text) {
+    public static LocalDate dateOf(String text) {
         try {
             return LocalDate.parse(text.strip());
         } catch (DateTimeException invalid) {
@@ -441,7 +486,7 @@ public final class RosterDesk {
         }
     }
 
-    static Optional<LocalDate> optionalDate(ToolInput input, String name) {
+    public static Optional<LocalDate> optionalDate(ToolInput input, String name) {
         return input.text(name).filter(text -> !text.isBlank()).map(RosterDesk::dateOf);
     }
 
@@ -494,12 +539,12 @@ public final class RosterDesk {
     // ---- 글 ----
 
     /** "2026-11-23 18:00"(사람의 시간대). */
-    static String when(Instant at, ZoneId zone) {
+    public static String when(Instant at, ZoneId zone) {
         return at == null ? null : WHEN.format(at.atZone(zone));
     }
 
     /** "07:00~15:00". */
-    static String hours(ShiftType shift) {
+    public static String hours(ShiftType shift) {
         return shift.start() + "~" + shift.end();
     }
 
@@ -524,15 +569,18 @@ public final class RosterDesk {
     }
 
     /** "12월 12일(토)". */
-    static String dayLabel(LocalDate date) {
+    public static String dayLabel(LocalDate date) {
         return date.getMonthValue() + "월 " + date.getDayOfMonth() + "일("
                 + date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN) + ")";
     }
 
     /** "12월 1일~31일" — 근무표 기간. */
-    static String period(Roster roster) {
-        LocalDate start = roster.startDate();
-        LocalDate end = roster.endDate();
+    public static String period(Roster roster) {
+        return period(roster.startDate(), roster.endDate());
+    }
+
+    /** "12월 1일~31일", "12월 15일~1월 14일". */
+    public static String period(LocalDate start, LocalDate end) {
         String head = start.getMonthValue() + "월 " + start.getDayOfMonth() + "일~";
         return start.getMonthValue() == end.getMonthValue()
                 ? head + end.getDayOfMonth() + "일"
@@ -540,7 +588,7 @@ public final class RosterDesk {
     }
 
     /** "오픈 · 바리스타" — 포지션 없는 근무 규칙이면 근무 이름만. */
-    static String cellLabel(RuleBook rules, String shiftId, String positionId) {
+    public static String cellLabel(RuleBook rules, String shiftId, String positionId) {
         String shift = rules.shift(shiftId).name();
         return rules.position(positionId)
                 .map(position -> shift + " · " + position.name())
@@ -701,31 +749,47 @@ public final class RosterDesk {
     // ---- 카드 ----
 
     /** 카드를 남긴다. */
-    ToolOutput offer(ToolContext context, String kind, ObjectNode payload, String summary) {
+    public ToolOutput offer(ToolContext context, String kind, ObjectNode payload, String summary) {
         return ActionCards.offer(actions.get(), context, kind, payload, summary);
     }
 
-    PendingActions actions() {
+    public PendingActions actions() {
         return actions.get();
     }
 
-    ObjectMapper json() {
+    public ObjectMapper json() {
         return json;
     }
 
+    public Clock clock() {
+        return clock;
+    }
+
     /** 고르기 카드의 보기 하나 — 누르면 {@code reply}가 사람의 다음 말이 된다. */
-    record Choice(String label, String reply) {}
+    public record Choice(String label, String reply) {}
 
     /**
      * 되물을 것 하나만 고르기 카드로 남긴다(2-6절) — 이름이 둘, 그날 근무가 둘, 날짜 없음, 근무표가 둘. 모델에게는 질문과 보기만 알린다 — 사람이 고르면
      * 그 답이 다음 말로 온다.
      */
-    ToolOutput choose(ToolContext context, String question, List<Choice> choices) {
+    public ToolOutput choose(ToolContext context, String question, List<Choice> choices) {
+        return choose(context, question, choices, null, null);
+    }
+
+    /**
+     * 고르기 카드에 누르면 열 화면과 [수정하기] 화면을 함께 싣는다(근무표 만들기 세션의 근무 규칙 고르기). 둘 다 비어 있을 수 있다.
+     */
+    public ToolOutput choose(
+            ToolContext context, String question, List<Choice> choices, ObjectNode open, ObjectNode edit) {
         ObjectNode payload = json.createObjectNode();
         ObjectNode shown = payload.putObject("shown").put("question", question);
         ArrayNode options = shown.putArray("options");
         choices.forEach(
                 choice -> options.addObject().put("label", choice.label()).put("reply", choice.reply()));
+        if (open != null || edit != null) {
+            shown.set("open", open);
+            shown.set("edit", edit);
+        }
         PendingAction card = actions.get().offer(context, ChoiceCards.KIND, payload, question);
         context.trail().produced(AssistantKinds.ACTION, card.id());
         Map<String, Object> notes = new LinkedHashMap<>();
@@ -771,7 +835,7 @@ public final class RosterDesk {
 
     // ---- 막힘 ----
 
-    static ToolOutput refusal(String reason, String message) {
+    public static ToolOutput refusal(String reason, String message) {
         Map<String, Object> notes = new LinkedHashMap<>();
         notes.put("not_done", reason);
         notes.put("message", message);
@@ -779,7 +843,7 @@ public final class RosterDesk {
     }
 
     /** 유스케이스가 막은 까닭을 앱의 오류 문장 그대로. */
-    static ToolOutput refusal(DomainException refused) {
+    public static ToolOutput refusal(DomainException refused) {
         return switch (refused) {
             case InvalidRosterException invalid -> refusal(
                     "ROSTER_" + invalid.reason().name(), RosterErrorSentences.of(invalid));
@@ -807,7 +871,7 @@ public final class RosterDesk {
     }
 
     /** 모임장인지 — 막는 것은 유스케이스가 다시 한다. */
-    boolean isOwner(UUID userId, UUID teamId) {
+    public boolean isOwner(UUID userId, UUID teamId) {
         try {
             RosterTeam team = teams.requireMember(userId, teamId);
             return team.isOwner(userId);

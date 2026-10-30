@@ -53,6 +53,29 @@ class RosterUseCasesTest {
                 .isEqualTo(MemberJoin.START));
     }
 
+    /** Omni의 근무표 확인 카드가 쓰는 미리 보기 — 만들기와 같은 검사를 지나되 저장하지 않고, 그 근무표로 사전 점검을 센다. */
+    @Test
+    void previewChecksLikeCreateButSavesNothing() {
+        NewRoster input = world.december(List.of(world.barista(world.people.get(0))), List.of());
+
+        RosterSnapshot preview = world.create.preview(world.owner, world.teamId, input);
+
+        assertThat(preview.members()).hasSize(1);
+        assertThat(world.rosters.listByTeam(world.teamId)).isEmpty();
+        assertThat(world.check.precheckOf(preview).weeks())
+                .as("저장하지 않은 근무표로도 센다")
+                .isNotEmpty();
+        assertThatThrownBy(() -> world.create.preview(world.people.get(0), world.teamId, input))
+                .as("모임장만")
+                .isNotInstanceOf(InvalidRosterException.class);
+        assertThatThrownBy(() -> world.create.preview(
+                        world.owner,
+                        world.teamId,
+                        world.december(List.of(world.barista(UUID.randomUUID())), List.of())))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(Reason.NOT_TEAM_MEMBER));
+    }
+
     @Test
     void refusesMoreThanTwentyMembers() {
         List<MemberInput> twentyOne =

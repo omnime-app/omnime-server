@@ -41,6 +41,16 @@ public record QuotedTitle(String title) {
         return title + (endsWithFinalConsonant() ? "이" : "가");
     }
 
+    /** 따옴표 없이 은/는을 붙인다 — "지훈은", "민지는". Omni 근무표 만들기의 "지훈은 카페팀에 없어요."(기획 7-2절 문구 그대로). */
+    public String withTopicParticle() {
+        return title + (endsWithFinalConsonant() ? "은" : "는");
+    }
+
+    /** 따옴표 없이 예요/이에요를 붙인다 — "민지예요", "지훈이에요". Omni 근무표 만들기의 "어느 민지예요?"(기획 7-2절). */
+    public String withPoliteCopula() {
+        return title + (endsWithFinalConsonant() ? "이에요" : "예요");
+    }
+
     /** 따옴표로 감싸고 로/으로를 붙인다 — "‘회의실 B’로", "‘강당’으로", "‘2층 휴게실’로". 받침이 없거나 ㄹ이면 "로"다. */
     public String quotedWithDirectionParticle() {
         return quoted() + directionParticle();

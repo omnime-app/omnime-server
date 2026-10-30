@@ -44,6 +44,11 @@ public class CheckRoster {
         return rules(userId, rosterId).precheck();
     }
 
+    /** 이미 읽은 근무표의 사전 점검 — 아직 저장하지 않은 근무표({@link CreateRoster#preview})도 된다. */
+    public RosterPrecheck precheckOf(RosterSnapshot snapshot) {
+        return rulesOf(snapshot).precheck();
+    }
+
     /** 이미 읽은 근무표로 — 칸을 바꾼 뒤 같은 트랜잭션에서 다시 읽은 것을 검사할 때, 게시 전에 다시 셀 때. */
     public RosterCheck warningsOf(RosterSnapshot snapshot) {
         return rulesOf(snapshot).check();

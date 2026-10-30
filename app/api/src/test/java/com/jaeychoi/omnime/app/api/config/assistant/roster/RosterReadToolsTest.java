@@ -59,10 +59,15 @@ class RosterReadToolsTest {
     }
 
     @Test
-    void theStatusIsForTheLeaderOnlyAndTwoRostersAreAskedAboutOnACard() {
+    void theStatusGivesAMemberOnlyTheirOwnCountsAndTwoRostersAreAskedAboutOnACard() {
         assertThat(world.call(world.minji, "근무표 상태 어때?", "get_roster_status", "{}")
                         .content())
-                .contains("ONLY_THE_GROUP_LEADER", "근무표는 모임장만 바꿀 수 있어요.");
+                .contains("only_yours", "\"work_days\":1")
+                .doesNotContain("서연", "short_shifts");
+        assertThat(world.call(world.jisu, "근무표 상태 어때?", "get_roster_status", "{}")
+                        .content())
+                .as("근무하지 않는 멤버에게는 없다")
+                .contains("ROSTER_NOT_FOUND");
 
         ToolResult two = world.call(world.owner, "근무표 상태 어때?", "get_roster_status", "{}");
 

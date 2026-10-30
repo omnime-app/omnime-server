@@ -66,4 +66,14 @@ class QuotedTitleTest {
         assertThat(new QuotedTitle("10월 16일~18일").withDirectionParticle()).isEqualTo("10월 16일~18일로");
         assertThat(new QuotedTitle("10월 20일 오후 6시").withDirectionParticle()).isEqualTo("10월 20일 오후 6시로");
     }
+
+    /** Omni 근무표 만들기의 "지훈은 카페팀에 없어요." · "어느 민지예요?" — 이름의 받침을 따른다. */
+    @Test
+    void picksTheTopicParticleAndThePoliteCopulaAfterAName() {
+        assertThat(new QuotedTitle("지훈").withTopicParticle()).isEqualTo("지훈은");
+        assertThat(new QuotedTitle("민지").withTopicParticle()).isEqualTo("민지는");
+        assertThat(new QuotedTitle("민지·서연").withTopicParticle()).isEqualTo("민지·서연은");
+        assertThat(new QuotedTitle("민지").withPoliteCopula()).isEqualTo("민지예요");
+        assertThat(new QuotedTitle("지훈").withPoliteCopula()).isEqualTo("지훈이에요");
+    }
 }
