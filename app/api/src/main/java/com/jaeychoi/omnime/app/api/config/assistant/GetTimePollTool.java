@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,12 +48,6 @@ public final class GetTimePollTool implements AgentTool {
         return SPEC;
     }
 
-    /** 다른 사람이 지은 이름·제목·닉네임을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
-    @Override
-    public boolean surfacesOthersText() {
-        return true;
-    }
-
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         Optional<TimePollView> found = desk.view(context, input.ref("poll"));
@@ -91,7 +86,28 @@ public final class GetTimePollTool implements AgentTool {
                         .limit(BEST)
                         .map(best -> bestOf(best, zone, blocked))
                         .toList());
-        return ToolOutput.of(List.of(new ToolEntity(AssistantKinds.POLL, poll.id(), fields)));
+        // 남이 지은 제목과 남의 닉네임만 남의 글이다 — 내가 만든 조율의 제목·내 이름·수·시각은 아니다(TurnTaint). 사람이 말한 그대로의 글이면 새로 읽은
+        // 것이 없다.
+        UUID me = context.principal().userId();
+        List<String> others = new ArrayList<>();
+        if (!me.equals(poll.createdBy())) {
+            others.add(poll.title());
+        }
+        others.addAll(othersNames(view.pending(), blocked, me));
+        orEmpty(view.recommendations()).stream()
+                .limit(BEST)
+                .forEach(best -> others.addAll(othersNames(best.available(), blocked, me)));
+        return ToolOutput.of(List.of(new ToolEntity(AssistantKinds.POLL, poll.id(), fields)))
+                .withOthersText(context, others);
+    }
+
+    private static List<String> othersNames(List<TimePollPerson> people, Set<UUID> blocked, UUID me) {
+        return people == null
+                ? List.of()
+                : people.stream()
+                        .filter(person -> !blocked.contains(person.userId()) && !me.equals(person.userId()))
+                        .map(TimePollPerson::name)
+                        .toList();
     }
 
     private static Map<String, Object> bestOf(TimePollRecommendation best, ZoneId zone, Set<UUID> blocked) {

@@ -89,7 +89,7 @@ public final class ProposeRosterSwapTool implements AgentTool, ActionHandler {
         }
         RosterDesk.Seat seat = ((RosterDesk.Found) lookup).seat();
         if (seat.owner()) {
-            return RosterDesk.refusal("ROSTER_SWAP_OWNER_EDITS", "모임장은 근무표 편집에서 바로 바꿀 수 있어요. ‘근무표 칸 바꾸기’로 해 주세요.");
+            return ownerEdits(context, input, kind, date);
         }
         Optional<String> message = input.text("message").filter(text -> !text.isBlank());
         if (message.isPresent() && message.get().strip().length() > RosterSwap.MAX_MESSAGE_LENGTH) {
@@ -247,6 +247,51 @@ public final class ProposeRosterSwapTool implements AgentTool, ActionHandler {
         String verb = kind == SwapKind.SWAP ? "님에게 근무를 바꾸자고 해요" : "님에게 근무를 넘겨요";
         return desk.offer(
                 context, KIND, payload, shown.path("from").asText() + " · " + pickable.get(one.userId()) + verb);
+    }
+
+    /** 모임장은 근무 바꾸기 요청을 보내지 않는다 — 자기 칸도 칸 바꾸기로. */
+    static final String OWNER_EDITS = "ROSTER_SWAP_OWNER_EDITS";
+
+    /**
+     * 모임장이 자기 근무를 바꾸려 할 때 — 요청 대신 같은 바꿈의 칸 바꾸기를 바로 부를 값을 돌려준다(실측 10-31: 막힘 문장만 받은 모델이 멈췄다). 맞교환은
+     * 내 칸과 상대 칸을 바꾸기(SWAP), 넘기기는 상대를 내 자리에 넣기(ASSIGN), 대신할 사람 찾기는 쉬게 하기(DAY_OFF — 카드가 넣을 사람을 보인다). 이름은 내
+     * 닉네임과 사람이 한 말 그대로다.
+     */
+    private ToolOutput ownerEdits(ToolContext context, ToolInput input, SwapKind kind, LocalDate date) {
+        UUID me = context.principal().userId();
+        String myName = desk.memberNames(List.of(me)).getOrDefault(me, "");
+        Optional<String> other = input.text("name").filter(text -> !text.isBlank());
+        Optional<String> shift = input.text("shift").filter(text -> !text.isBlank());
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        switch (kind) {
+            case SWAP -> {
+                arguments.put("edit", "SWAP");
+                arguments.put("name", myName);
+                other.ifPresent(name -> arguments.put("other", name));
+                arguments.put("date", date.toString());
+                input.text("other_date")
+                        .filter(text -> !text.isBlank())
+                        .ifPresent(day -> arguments.put("other_date", day));
+                shift.ifPresent(name -> arguments.put("from_shift", name));
+            }
+            case GIVE -> {
+                arguments.put("edit", "ASSIGN");
+                other.ifPresent(name -> arguments.put("name", name));
+                arguments.put("other", myName);
+                arguments.put("date", date.toString());
+                shift.ifPresent(name -> arguments.put("shift", name));
+            }
+            case OPEN_CALL -> {
+                arguments.put("edit", "DAY_OFF");
+                arguments.put("name", myName);
+                arguments.put("date", date.toString());
+            }
+        }
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put("not_done", OWNER_EDITS);
+        notes.put("call_next", "propose_roster_cells");
+        notes.put("arguments", arguments);
+        return new ToolOutput(List.of(), notes);
     }
 
     /** 고를 수 없는 까닭 — 앱의 후보 회색 줄과 같은 말. */

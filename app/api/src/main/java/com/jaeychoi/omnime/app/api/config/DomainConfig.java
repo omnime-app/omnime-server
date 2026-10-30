@@ -127,7 +127,9 @@ import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterRequestT
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapAnswerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapDecisionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterContextPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterTurnContext;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterConfirmTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterRuleConfirmTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionBackTool;
@@ -5337,6 +5339,25 @@ public class DomainConfig {
                 Clock.systemUTC());
     }
 
+    /** 이 사람의 근무표 일(수만) — 앞문의 문턱과 안내 지시문 끝 줄(실측 10-31: 맥락 없는 근무 말 11건). */
+    @Bean
+    RosterTurnContext agentRosterTurnContext(
+            RosterDesk agentRosterDesk,
+            Rosters rosters,
+            RosterTeams rosterTeams,
+            RosterSwaps rosterSwaps,
+            ViewRosterSwaps viewRosterSwaps,
+            AskRosterMember askRosterMember) {
+        return new RosterTurnContext(
+                agentRosterDesk::teamsOf,
+                rosters,
+                rosterTeams,
+                rosterSwaps,
+                viewRosterSwaps,
+                askRosterMember,
+                Clock.systemUTC());
+    }
+
     /** 근무표 만들기 세션(기획 7-2절) — 대화 한 줄기에 하나, 마지막으로 고친 때부터 {@code ai.roster-session.ttl}(24시간) 산다. */
     @Bean
     RosterSessions agentRosterSessions(
@@ -6083,16 +6104,19 @@ public class DomainConfig {
             InterpretationEventPublisher interpretationEventPublisher,
             AgentCatalog agentCatalog,
             RosterSessionDesk agentRosterSessionDesk,
+            RosterTurnContext agentRosterTurnContext,
             UserTimezoneResolver interpretationTimezones) {
         return new AgentRunner(
                 new RecordingAgentModel(agentModel, aiUsageLedger, agentPrompts, agentCatalog, Clock.systemUTC()),
                 agentToolGate,
-                // 근무 에이전트는 매 턴 이 대화의 근무표 만들기 세션을 지시문 끝에 받는다(맡긴 실행은 앞 대화가 없다).
-                new RosterSessionPrompts(
-                        agentPrompts,
-                        agentRosterSessionDesk,
-                        context -> interpretationTimezones.timezoneOf(
-                                context.principal().userId())),
+                // 근무 에이전트는 매 턴 이 대화의 근무표 만들기 세션을, 안내는 이 사람의 근무표 일(수만)을 지시문 끝에 받는다.
+                new RosterContextPrompts(
+                        new RosterSessionPrompts(
+                                agentPrompts,
+                                agentRosterSessionDesk,
+                                context -> interpretationTimezones.timezoneOf(
+                                        context.principal().userId())),
+                        agentRosterTurnContext),
                 (context, label) -> context.requestId()
                         .ifPresent(jobId -> interpretationEventPublisher.publish(
                                 InterpretationEvent.progress(context.principal().userId(), jobId, label))),
@@ -6110,7 +6134,8 @@ public class DomainConfig {
             DecisionGateway decisionGateway,
             AiUsageLedger aiUsageLedger,
             PromptRegistry promptRegistry,
-            ToolGate agentToolGate) {
+            ToolGate agentToolGate,
+            RosterTurnContext agentRosterTurnContext) {
         return new AnswerTurn(
                 new OpenConversation(
                         conversationStore,
@@ -6124,7 +6149,8 @@ public class DomainConfig {
                 Clock.systemUTC(),
                 new JevTurnRouter(
                         new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
-                        promptRegistry),
+                        promptRegistry,
+                        userId -> agentRosterTurnContext.of(userId).isPresent()),
                 agentToolGate);
     }
 }

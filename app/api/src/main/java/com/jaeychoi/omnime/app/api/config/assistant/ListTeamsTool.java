@@ -42,7 +42,12 @@ public final class ListTeamsTool implements AgentTool {
                 })
                 .toList();
         ToolOutput output = ToolOutput.of(teams);
-        // 내가 모임장이 아닌 모임의 이름은 남이 지은 글이다 — 턴을 오염시킨다(TurnTaint).
-        return details.stream().anyMatch(detail -> !detail.isOwner()) ? output.withOthersText() : output;
+        // 내가 모임장이 아닌 모임의 이름은 남이 지은 글이다 — 턴을 오염시킨다(TurnTaint). 사람이 말한 그대로의 이름이면 새로 읽은 것이 없다.
+        return output.withOthersText(
+                context,
+                details.stream()
+                        .filter(detail -> !detail.isOwner())
+                        .map(detail -> detail.team().name())
+                        .toList());
     }
 }

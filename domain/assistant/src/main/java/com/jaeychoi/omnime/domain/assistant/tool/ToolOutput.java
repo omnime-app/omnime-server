@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.assistant.tool;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +30,14 @@ public record ToolOutput(List<ToolEntity> entities, Map<String, Object> notes, b
     /** 같은 결과, 남의 글이 있다고 밝혀서. */
     public ToolOutput withOthersText() {
         return new ToolOutput(entities, notes, true);
+    }
+
+    /**
+     * 같은 결과, 이 결과에 실린 남의 글({@code others} — 남이 지은 제목·남의 닉네임·남이 쓴 말)을 밝혀서. 그 글이 모두 이 턴에 사람이 한 말에 이미
+     * 들었으면 새로 읽은 남의 글이 없어 밝히지 않는다({@link TurnTaint#newTo}). 내 글·수·id는 넣지 않는다.
+     */
+    public ToolOutput withOthersText(ToolContext context, Collection<String> others) {
+        return TurnTaint.newTo(context.turnText(), others) ? withOthersText() : this;
     }
 
     /**

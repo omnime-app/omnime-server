@@ -1,6 +1,9 @@
 package com.jaeychoi.omnime.domain.assistant.tool;
 
+import java.util.Collection;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 /**
  * 이번 턴의 모델이 <b>다른 사람이 쓴 글</b>을 읽었다는 표시(오염 표시). 신청의 하고 싶은 말·근무 바꾸기의 말·남의 닉네임·남이 지은 모임 이름처럼,
@@ -17,7 +20,27 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@link ToolOutput#othersText}로 밝혔을 때.
  */
 public final class TurnTaint {
+    private static final Pattern SPACES = Pattern.compile("\\s+");
+
     private final AtomicBoolean marked = new AtomicBoolean();
+
+    /**
+     * 남이 쓴 글 중 이 턴에 사람이 한 말에 들지 않은 것이 있는가 — 그런 글만 모델에게 새로 가는 남의 글이다. 사람이 "러닝크루 회식 조율 7일 돼"라고
+     * 했으면 남이 지은 조율 제목 "회식"은 이미 그 사람의 말에 있어 숨은 지시를 실어 올 수 없다(실측 10-31 auto-poll-clear: 제목 하나로 바로 답하기가
+     * 막혔다). 띄어쓰기와 대소문자만 무시하고 글자 그대로 견준다. 빈 글은 세지 않는다.
+     *
+     * @param said 이 턴에 사람이 한 말({@link ToolContext#turnText}) — 맡긴 에이전트가 받은 일 글이 아니다
+     */
+    public static boolean newTo(String said, Collection<String> others) {
+        String mine = plain(said);
+        return others.stream()
+                .filter(text -> text != null && !plain(text).isEmpty())
+                .anyMatch(text -> !mine.contains(plain(text)));
+    }
+
+    private static String plain(String text) {
+        return text == null ? "" : SPACES.matcher(text).replaceAll("").toLowerCase(Locale.ROOT);
+    }
 
     /** 남의 글을 읽었다. */
     public void mark() {

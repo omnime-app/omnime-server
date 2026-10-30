@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.assistant.tool;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -178,6 +179,7 @@ public final class ToolGate {
             }
         }
         Map<String, UUID> resolved = new HashMap<>();
+        List<ToolParam> implied = new ArrayList<>();
         for (ToolParam param : spec.params()) {
             JsonNode value = object.get(param.name());
             if (value == null || value.isNull()) {
@@ -188,7 +190,24 @@ public final class ToolGate {
             }
             checkShape(param, value);
             if (param.type() == ToolParamType.REF) {
+                if (param.impliedBy().isPresent()) {
+                    implied.add(param);
+                    continue;
+                }
                 resolved.put(param.name(), resolveRef(param, value.asText(), context));
+            }
+        }
+        // 다른 칸이 정하는 참조는 그 칸을 푼 뒤에 본다 — 그 칸이 풀렸으면 풀리지 않는 이 칸은 빼고, 아니면 여느 참조처럼 막는다.
+        for (ToolParam param : implied) {
+            String ref = object.get(param.name()).asText();
+            try {
+                resolved.put(param.name(), resolveRef(param, ref, context));
+            } catch (ToolRejectedException unknown) {
+                if (!resolved.containsKey(param.impliedBy().get())) {
+                    throw unknown;
+                }
+                object = object.deepCopy();
+                object.remove(param.name());
             }
         }
         return new ToolInput(object, resolved);

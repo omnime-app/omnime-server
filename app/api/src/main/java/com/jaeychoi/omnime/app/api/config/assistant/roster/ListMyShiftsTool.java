@@ -44,11 +44,12 @@ public final class ListMyShiftsTool implements AgentTool {
     private static final ToolSpec SPEC = new ToolSpec(
             "list_my_shifts",
             "The user's own published shifts between two days, with counts (work days, weekend days, night shifts) and"
-                    + " the next shift. Leave the days out for the coming week; a past period (지난달, 10월) reaches finished"
-                    + " rosters too.",
+                    + " the next shift. Leave the days out for the coming 7 days; a past period (지난달, 10월) reaches"
+                    + " finished rosters too.",
             List.of(
                     RosterDesk.ROSTER,
                     RosterDesk.TEAM,
+                    RosterPeriod.PARAM,
                     ToolParam.optionalText("from", "first day, YYYY-MM-DD"),
                     ToolParam.optionalText("to", "last day, YYYY-MM-DD")),
             "내 근무 보는 중");
@@ -62,16 +63,15 @@ public final class ListMyShiftsTool implements AgentTool {
         return SPEC;
     }
 
-    /** 근무 도구는 남의 닉네임·하고 싶은 말·근무 바꾸기의 말·모임장이 지은 이름을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
-    @Override
-    public boolean surfacesOthersText() {
-        return true;
-    }
+    // 남의 글을 내지 않는다(TurnTaint) — 내 근무와 수, 모임장이 정한 틀(근무표·근무·포지션 이름)뿐이다.
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
-        Optional<LocalDate> from = RosterDesk.optionalDate(input, "from");
-        Optional<LocalDate> to = RosterDesk.optionalDate(input, "to");
+        // "다음 주"·"지난달"은 코드가 날짜로 편다 — 주 시작은 앱의 설정, 오늘은 그 사람의 시간대.
+        Optional<RosterPeriod> period =
+                RosterPeriod.of(input, context, LocalDate.now(clock.withZone(desk.zoneOf(context))));
+        Optional<LocalDate> from = period.map(RosterPeriod::from).or(() -> RosterDesk.optionalDate(input, "from"));
+        Optional<LocalDate> to = period.map(RosterPeriod::to).or(() -> RosterDesk.optionalDate(input, "to"));
         if (from.isPresent() && to.isPresent() && to.get().isBefore(from.get())) {
             throw ToolRejectedException.invalidInput("to is before from");
         }

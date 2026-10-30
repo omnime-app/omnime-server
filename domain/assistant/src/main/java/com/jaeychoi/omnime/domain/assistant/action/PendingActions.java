@@ -200,17 +200,28 @@ public final class PendingActions {
                 .map(done -> done.plus(undoWindow));
     }
 
-    /** 같은 종류·같은 대상의 다른 기다리는 카드를 닫는다. 대상이 없는 종류는 닫지 않는다. */
+    /**
+     * 같은 종류·같은 대상의 다른 기다리는 카드를 닫는다. 대상이 없는 종류는 닫지 않는다. 같은 대화의 카드는 고친 대상({@link
+     * ActionHandler#correctedOf})이 같아도 닫는다 — "민지 6일 빼 줘" → "아니 11일로"처럼 날을 고치면 칸이 달라 대상이 다르다.
+     */
     private void closeOthers(PendingAction kept, PendingAction.Closure closure) {
-        Optional<String> target = handlers.get(kept.kind()).targetOf(kept.payload());
-        if (target.isEmpty()) {
+        ActionHandler handler = handlers.get(kept.kind());
+        Optional<String> target = handler.targetOf(kept.payload());
+        Optional<String> corrected = handler.correctedOf(kept.payload());
+        if (target.isEmpty() && corrected.isEmpty()) {
             return;
         }
         Instant now = clock.instant();
         for (PendingAction other : store.pending(kept.userId(), cutoff())) {
-            if (!other.id().equals(kept.id())
-                    && other.kind().equals(kept.kind())
-                    && handlers.get(other.kind()).targetOf(other.payload()).equals(target)) {
+            if (other.id().equals(kept.id()) || !other.kind().equals(kept.kind())) {
+                continue;
+            }
+            boolean sameTarget =
+                    target.isPresent() && handler.targetOf(other.payload()).equals(target);
+            boolean sameCorrection = corrected.isPresent()
+                    && other.conversationId().equals(kept.conversationId())
+                    && handler.correctedOf(other.payload()).equals(corrected);
+            if (sameTarget || sameCorrection) {
                 store.close(kept.userId(), other.id(), PendingAction.Status.PENDING, closure, now);
             }
         }
