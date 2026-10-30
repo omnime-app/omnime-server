@@ -381,6 +381,38 @@ class RosterSolveTest {
         assertThat(world.solveRuns.candidates(again.id())).hasSize(5);
     }
 
+    /** 게시 뒤의 다시 짜기(대안 다섯)가 도는 동안 모임장 카드는 계산 중이다 — 게시된 오늘 근무는 그대로 싣고, 멤버 카드는 게시됨 그대로다. */
+    @Test
+    void thePublishedOwnerCardIsSolvingWhileAFullRunIsActive() {
+        Roster roster = editing();
+        world.assign.replaceDays(world.owner, roster.id(), List.of(paint(minji, RosterWorld.DEC_1)));
+        int open = world.check.warnings(world.owner, roster.id()).openWarnings();
+        world.publish.publish(world.owner, roster.id(), "Asia/Seoul", open);
+
+        world.startSolve.start(world.owner, roster.id(), new Command(SolveKind.FILL, null, null, null, null, null));
+        assertThat(world.cards.of(world.owner, world.teamId).cards())
+                .as("빈 칸만 채우기는 카드를 바꾸지 않는다")
+                .singleElement()
+                .satisfies(card -> assertThat(card.state()).isEqualTo(RosterCardState.PUBLISHED));
+        world.drainSolves();
+
+        world.startSolve.start(world.owner, roster.id(), full());
+        assertThat(world.cards.of(world.owner, world.teamId).cards())
+                .singleElement()
+                .satisfies(card -> {
+                    assertThat(card.state()).isEqualTo(RosterCardState.SOLVING);
+                    assertThat(card.today()).isNotNull();
+                });
+        assertThat(world.cards.of(minji, world.teamId).cards())
+                .singleElement()
+                .satisfies(card -> assertThat(card.state()).isEqualTo(RosterCardState.PUBLISHED));
+
+        world.drainSolves();
+        assertThat(world.cards.of(world.owner, world.teamId).cards())
+                .singleElement()
+                .satisfies(card -> assertThat(card.state()).isEqualTo(RosterCardState.PUBLISHED));
+    }
+
     @Test
     void anUnavailableSolverFailsFastAndTheSweepRecoversLostRuns() {
         Roster roster = editing();
