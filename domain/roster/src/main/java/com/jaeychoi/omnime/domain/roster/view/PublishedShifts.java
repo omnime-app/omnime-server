@@ -7,9 +7,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.roster.Roster;
@@ -19,19 +20,26 @@ import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
 
 /**
- * 게시된 근무표 하나의 칸으로 세는 것 — 오늘 근무, 내 다음 근무, 내 근무 요약. 지금 근무할 멤버의 칸만 센다(빠진 멤버의 칸은 다음 게시까지
- * 게시 revision에 남아 있다).
+ * 게시된 근무표 하나의 칸으로 세는 것 — 오늘 근무, 내 다음 근무, 내 근무 요약. 줄이 있는 멤버의 칸만 센다(모임장이 뺀 멤버의 칸은 다음
+ * 게시까지 게시 revision에 남아 있다). 모임을 떠나 "탈퇴한 멤버"로 남은 줄은 떠나기 전 날의 칸만 남는다 — 앞으로 칸은 비었다.
  */
 record PublishedShifts(Roster roster, List<RosterMember> members, List<RosterAssignment> cells) {
 
     static PublishedShifts of(RosterSnapshot published) {
-        Set<UUID> current =
-                published.members().stream().map(RosterMember::userId).collect(Collectors.toSet());
+        Map<UUID, RosterMember> rows =
+                published.members().stream().collect(Collectors.toMap(RosterMember::userId, Function.identity()));
+        Roster roster = published.roster();
         return new PublishedShifts(
-                published.roster(),
+                roster,
                 published.members(),
                 published.assignments().stream()
-                        .filter(cell -> current.contains(cell.userId()))
+                        .filter(cell -> {
+                            RosterMember row = rows.get(cell.userId());
+                            return row != null
+                                    && (!row.left()
+                                            || cell.date()
+                                                    .isBefore(LocalDate.ofInstant(row.leftAt(), roster.timezone())));
+                        })
                         .toList());
     }
 
@@ -105,9 +113,11 @@ record PublishedShifts(Roster roster, List<RosterMember> members, List<RosterAss
         int nights = (int) mine.stream()
                 .filter(cell -> roster.rules().shift(cell.shiftId()).night())
                 .count();
-        double average = members.isEmpty()
+        List<RosterMember> working =
+                members.stream().filter(member -> !member.left()).toList();
+        double average = working.isEmpty()
                 ? 0
-                : members.stream()
+                : working.stream()
                         .mapToInt(member -> weekendDaysOf(member.userId()))
                         .average()
                         .orElse(0);

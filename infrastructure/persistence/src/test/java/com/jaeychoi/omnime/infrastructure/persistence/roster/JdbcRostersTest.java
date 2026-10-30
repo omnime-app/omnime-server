@@ -199,6 +199,95 @@ class JdbcRostersTest {
     }
 
     @Test
+    void roundTripsDetailsLeftMembersForcedCellsAndPublishedNeighbours() {
+        UUID minji = user();
+        UUID seoyeon = user();
+        Roster first = roster(RosterMode.DIRECT, null);
+        rosters.insert(
+                first,
+                List.of(
+                        new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(seoyeon, List.of(BARISTA), null, MemberJoin.START)),
+                List.of());
+        com.jaeychoi.omnime.domain.roster.RosterDetails details =
+                new com.jaeychoi.omnime.domain.roster.RosterDetails("성수점", "앞치마", List.of(60, -420));
+        rosters.locked(first.id(), locked -> {
+            locked.updateTitleAndDetails("12월 홀", details, NOW);
+            locked.replaceDays(
+                    1,
+                    List.of(new MemberDay(minji, DEC_1), new MemberDay(seoyeon, DEC_1.plusDays(9))),
+                    List.of(
+                            RosterAssignment.manual(minji, DEC_1, OPEN, BARISTA).withForced(true),
+                            RosterAssignment.manual(seoyeon, DEC_1.plusDays(9), OPEN, BARISTA)),
+                    NOW);
+            locked.publish(
+                    1, java.time.ZoneId.of("Asia/Seoul"), java.util.Map.of(), details.reminderMinutesBefore(), NOW);
+            locked.markMembersPublished(1);
+            return true;
+        });
+
+        Roster read = rosters.find(first.id()).orElseThrow();
+        assertThat(read.title()).isEqualTo("12월 홀");
+        assertThat(read.details()).isEqualTo(details);
+        assertThat(read.appliedReminders()).containsExactly(60, -420);
+        assertThat(read.remindersChangedSincePublish()).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT location_enc IS NOT NULL AND location_enc <> convert_to('성수점', 'UTF8') FROM rosters"
+                                + " WHERE id = ?",
+                        Boolean.class,
+                        first.id()))
+                .as("장소는 잠가 둔다")
+                .isTrue();
+        RosterSnapshot draft = rosters.snapshot(first.id()).orElseThrow();
+        assertThat(draft.assignments())
+                .as("다음 다듬기 revision으로 옮긴 칸도 조건 무시 표시를 든다")
+                .filteredOn(cell -> cell.userId().equals(minji))
+                .singleElement()
+                .satisfies(cell -> assertThat(cell.forced()).isTrue());
+
+        Roster second = roster(RosterMode.DIRECT, null);
+        rosters.insert(second, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        com.jaeychoi.omnime.domain.roster.PublishedNeighbours around =
+                rosters.neighbours(teamId, second.id(), DEC_1.minusDays(7), DEC_1.plusDays(40));
+        assertThat(around.of(minji)).singleElement().satisfies(shift -> {
+            assertThat(shift.date()).isEqualTo(DEC_1);
+            assertThat(shift.shift().id()).isEqualTo(OPEN);
+        });
+        assertThat(around.coveredFor(minji)).contains(DEC_1, DEC_1.plusDays(30));
+        assertThat(rosters.neighbours(teamId, first.id(), DEC_1, DEC_1.plusDays(30))
+                        .shifts())
+                .as("다듬는 중인 근무표는 이웃이 아니다")
+                .isEmpty();
+
+        int emptied = rosters.locked(first.id(), locked -> locked.markLeft(seoyeon, 2, DEC_1.plusDays(5), NOW))
+                .orElseThrow();
+        assertThat(emptied).isEqualTo(1);
+        assertThat(rosters.snapshot(first.id()).orElseThrow().members())
+                .filteredOn(member -> member.userId().equals(seoyeon))
+                .singleElement()
+                .satisfies(member -> assertThat(member.left()).isTrue());
+        assertThat(rosters.rostersWithMember(teamId, seoyeon)).isEmpty();
+        assertThat(rosters.rostersWithMember(teamId, minji)).containsExactlyInAnyOrder(first.id(), second.id());
+        assertThat(rosters.neighbours(teamId, second.id(), DEC_1, DEC_1.plusDays(30))
+                        .of(seoyeon))
+                .as("떠난 멤버의 칸은 이웃으로 세지 않는다")
+                .isEmpty();
+
+        rosters.locked(first.id(), locked -> {
+            locked.saveMember(new RosterMember(seoyeon, List.of(BARISTA), null, MemberJoin.ADDED_LATER), NOW);
+            return true;
+        });
+        assertThat(rosters.snapshot(first.id()).orElseThrow().members())
+                .filteredOn(member -> member.userId().equals(seoyeon))
+                .singleElement()
+                .satisfies(member -> assertThat(member.left()).isFalse());
+        assertThat(rosters.locked(first.id(), locked -> locked.markMembersPublished(2))
+                        .orElseThrow())
+                .as("되살린 멤버는 다시 처음 든 멤버다")
+                .containsExactly(seoyeon);
+    }
+
+    @Test
     void keepsARequestDeadlineOnlyForRequestRosters() {
         Roster requests = roster(RosterMode.REQUESTS, NOW.plusSeconds(86_400));
         rosters.insert(requests, List.of(), List.of());
@@ -372,6 +461,7 @@ class JdbcRostersTest {
                 RosterFixtures.cafe(),
                 null,
                 new RosterLimits(20, 1240, 62),
+                com.jaeychoi.omnime.domain.roster.RosterDetails.none(),
                 NOW);
     }
 

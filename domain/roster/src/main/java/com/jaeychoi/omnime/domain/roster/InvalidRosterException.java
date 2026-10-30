@@ -31,7 +31,14 @@ public class InvalidRosterException extends DomainException {
         /** 처음 게시에는 시간대가 있어야 한다. */
         TIMEZONE_REQUIRED,
         /** 모르는 시간대다. */
-        INVALID_TIMEZONE
+        INVALID_TIMEZONE,
+        LOCATION_TOO_LONG,
+        NOTES_TOO_LONG,
+        INVALID_REMINDER,
+        /** 근무표의 근무 규칙에 없는 근무 시간대다. */
+        UNKNOWN_SHIFT,
+        /** 근무표의 근무 규칙에 없는 포지션이거나, 포지션이 있어야 하는데 없다(없어야 하는데 있다). */
+        UNKNOWN_POSITION
     }
 
     private final Reason reason;

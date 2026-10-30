@@ -72,6 +72,7 @@ class RosterUseCasesTest {
                 world.templates,
                 world.teams,
                 new com.jaeychoi.omnime.domain.roster.RosterLimits(20, 100, 62),
+                userId -> 500,
                 world.clock);
         List<MemberInput> four =
                 world.people.subList(0, 4).stream().map(world::barista).toList();
@@ -109,7 +110,8 @@ class RosterUseCasesTest {
                         .isEqualTo(Reason.NOT_TEAM_MEMBER));
         assertThatThrownBy(
                         () -> world.create.create(world.owner, world.teamId, world.december(List.of(cook), List.of())))
-                .isInstanceOf(com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException.class);
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(Reason.UNKNOWN_POSITION));
     }
 
     @Test

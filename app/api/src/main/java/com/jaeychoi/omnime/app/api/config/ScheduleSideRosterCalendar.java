@@ -41,15 +41,15 @@ final class ScheduleSideRosterCalendar implements RosterCalendar {
         }
         NewSchedule shift = new NewSchedule(
                 entry.title(),
-                null,
+                entry.notes(),
                 entry.startAt(),
                 entry.endAt(),
                 false,
                 entry.timezone().getId(),
+                entry.location(),
                 null,
                 null,
-                null,
-                List.of(),
+                entry.reminderMinutesBefore(),
                 ScheduleRecurrence.NONE,
                 null);
         return Optional.of(createTeamSchedule
@@ -57,24 +57,43 @@ final class ScheduleSideRosterCalendar implements RosterCalendar {
                 .id());
     }
 
-    /** 근무표만 지나는 길 — 근무의 내용 막기({@code Schedule#applying})를 지나지 않고 근무를 옮긴다. */
+    /**
+     * 근무표만 지나는 길 — 근무의 내용 막기({@code Schedule#applying})를 지나지 않고 근무를 근무표 값(이름·시각·장소·메모)으로 맞춘다. 미리
+     * 알림은 근무표의 미리 알림이 바뀐 게시에서만 덮는다.
+     */
     @Override
-    public boolean update(UUID scheduleId, ShiftEntry entry) {
+    public boolean update(UUID scheduleId, ShiftEntry entry, boolean withReminders) {
         return schedules
                 .update(
                         scheduleId,
                         entry.userId(),
                         current -> current.isShift()
                                 ? current.asShiftMovedTo(
-                                        entry.title(), entry.startAt(), entry.endAt(), entry.timezone())
+                                        entry.title(),
+                                        entry.startAt(),
+                                        entry.endAt(),
+                                        entry.timezone(),
+                                        entry.location(),
+                                        entry.notes(),
+                                        withReminders ? entry.reminderMinutesBefore() : null)
                                 : current.requireUserWritable())
                 .filter(Schedule::isShift)
                 .isPresent();
     }
 
     @Override
-    public void remove(UUID scheduleId, UUID by) {
+    public boolean isAlive(UUID scheduleId) {
+        return records.teamOf(scheduleId).isPresent();
+    }
+
+    /** 살아 있던 근무만 지웠다고 센다 — 이미 지운 근무(빼는 순간 지웠다)는 다시 세지 않는다. */
+    @Override
+    public boolean remove(UUID scheduleId, UUID by) {
+        if (!isAlive(scheduleId)) {
+            return false;
+        }
         schedules.deleteById(scheduleId, ScheduleDeletion.by(by, ScheduleDeletedVia.ROSTER));
+        return true;
     }
 
     @Override

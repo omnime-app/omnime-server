@@ -1,9 +1,7 @@
 package com.jaeychoi.omnime.domain.roster.manage;
 
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +21,7 @@ import com.jaeychoi.omnime.domain.roster.publish.InMemoryRosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.publish.RosterMemberLeft;
 import com.jaeychoi.omnime.domain.roster.rules.Demand;
 import com.jaeychoi.omnime.domain.roster.rules.HolidayMode;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
@@ -39,17 +38,29 @@ final class RosterWorld {
     final UUID teamId = UUID.randomUUID();
     final UUID owner = UUID.randomUUID();
     final List<UUID> people;
-    final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    final MutableClock clock = new MutableClock(NOW);
     final InMemoryRosters rosters = new InMemoryRosters();
     final InMemoryRosterTemplates templates = new InMemoryRosterTemplates();
     final FixedRosterTeams teams = new FixedRosterTeams();
     final RosterLimits limits = new RosterLimits(20, 1240, 62);
     final RosterGate gate = new RosterGate(rosters, teams);
     final CheckRoster check = new CheckRoster(rosters, gate, (from, to) -> Set.of());
-    final CreateRoster create = new CreateRoster(rosters, templates, teams, limits, clock);
+    final CreateRoster create = new CreateRoster(rosters, templates, teams, limits, userId -> 500, clock);
+    final UpdateRoster update = new UpdateRoster(rosters, gate, userId -> 500, clock);
     final InMemoryRosterCalendar calendar = new InMemoryRosterCalendar();
     final List<RosterAnnouncement> announced = new ArrayList<>();
-    final RosterEvents events = announced::add;
+    final List<RosterMemberLeft> leftNotices = new ArrayList<>();
+    final RosterEvents events = new RosterEvents() {
+        @Override
+        public void announce(RosterAnnouncement announcement) {
+            announced.add(announcement);
+        }
+
+        @Override
+        public void memberLeft(RosterMemberLeft left) {
+            leftNotices.add(left);
+        }
+    };
     final EditRosterMembers members = new EditRosterMembers(rosters, gate, limits, calendar, events, clock);
     final SetRosterDayDemand dayDemand = new SetRosterDayDemand(rosters, gate, limits, clock);
     final StartRosterEditing start = new StartRosterEditing(rosters, gate, check, clock);
@@ -112,6 +123,15 @@ final class RosterWorld {
         Roster roster = create.create(
                 owner, teamId, december(List.of(barista(people.get(0)), barista(people.get(1))), List.of()));
         return seedEditing(roster);
+    }
+
+    /** 근무표의 상태를 바로 심는다(신청 받기 흐름은 아직 없다). */
+    Roster seedStatus(Roster roster, RosterStatus status) {
+        return rosters.locked(roster.id(), locked -> {
+                    locked.updateStatus(status, NOW);
+                    return locked.snapshot().roster();
+                })
+                .orElseThrow();
     }
 
     /** 만든 근무표를 사전 점검 없이 다듬기로 둔다(시험의 심기). */

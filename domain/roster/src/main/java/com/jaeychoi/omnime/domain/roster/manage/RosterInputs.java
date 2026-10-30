@@ -32,7 +32,11 @@ record RosterInputs(Roster roster, RosterLimits limits) {
         List<String> positions = input.positionIds() == null
                 ? List.of()
                 : input.positionIds().stream().distinct().toList();
-        positions.forEach(roster.rules()::requirePosition);
+        positions.forEach(position -> {
+            if (position == null || roster.rules().position(position).isEmpty()) {
+                throw new InvalidRosterException(Reason.UNKNOWN_POSITION, "unknown position");
+            }
+        });
         Integer weeklyMax = input.weeklyMaxDays();
         if (weeklyMax != null && (weeklyMax < 0 || weeklyMax > RosterMember.MAX_WEEKLY_DAYS)) {
             throw new InvalidRosterException(Reason.INVALID_WEEKLY_MAX, "weekly max must be between 0 and 7");
@@ -61,8 +65,8 @@ record RosterInputs(Roster roster, RosterLimits limits) {
         Set<String> seen = new HashSet<>();
         for (DayDemand entry : entries) {
             requireInPeriod(entry.date());
-            roster.rules().shift(entry.shiftId());
-            roster.rules().requirePosition(entry.positionId());
+            requireShift(entry.shiftId());
+            requirePosition(entry.positionId());
             if (entry.count() < 0 || entry.count() > DayDemand.MAX_COUNT) {
                 throw new InvalidRosterException(Reason.INVALID_COUNT, "day demand must be between 0 and 99");
             }
@@ -71,6 +75,28 @@ record RosterInputs(Roster roster, RosterLimits limits) {
             }
         }
         return List.copyOf(entries);
+    }
+
+    /**
+     * 칸이 가리키는 근무 시간대가 이 근무표의 규칙에 있나. 요청이 틀린 것이라 근무 규칙의 형 오류({@code ROSTER_RULES_*})가 아니라 근무표
+     * 오류(400 {@code ROSTER_UNKNOWN_SHIFT})다.
+     */
+    void requireShift(String shiftId) {
+        if (shiftId == null
+                || roster.rules().shifts().stream()
+                        .noneMatch(shift -> shift.id().equals(shiftId))) {
+            throw new InvalidRosterException(Reason.UNKNOWN_SHIFT, "unknown shift");
+        }
+    }
+
+    /** 칸의 포지션 — 포지션이 있는 근무 규칙이면 있는 포지션, 없는 근무 규칙이면 비어 있어야 한다(400 {@code ROSTER_UNKNOWN_POSITION}). */
+    void requirePosition(String positionId) {
+        boolean ok = roster.rules().hasPositions()
+                ? positionId != null && roster.rules().position(positionId).isPresent()
+                : positionId == null;
+        if (!ok) {
+            throw new InvalidRosterException(Reason.UNKNOWN_POSITION, "unknown position");
+        }
     }
 
     void requireInPeriod(LocalDate date) {

@@ -225,6 +225,141 @@ class RosterPublishTest {
     }
 
     @Test
+    void aMemberRemovedAndAddedBackGetsTheirShiftsAgainAndIsTold() {
+        Roster roster = lightEditing();
+        paint(roster, seoyeon, DEC_5, OPEN);
+        paint(roster, seoyeon, DEC_12, OPEN);
+        publish(roster);
+        world.members.remove(world.owner, roster.id(), seoyeon);
+        assertThat(world.calendar.of(seoyeon)).isEmpty();
+
+        world.members.put(world.owner, roster.id(), world.barista(seoyeon));
+        paint(roster, seoyeon, DEC_5, OPEN);
+        paint(roster, seoyeon, DEC_12, OPEN);
+        world.announced.clear();
+        PublishedRoster again = publish(roster);
+
+        assertThat(world.calendar.of(seoyeon))
+                .as("같은 칸이어도 지워진 일정을 잇지 않고 새로 만든다")
+                .extracting(entry -> entry.startAt().toLocalDate())
+                .containsExactlyInAnyOrder(DEC_5, DEC_12);
+        assertThat(again.created()).isEqualTo(2);
+        assertThat(again.removed()).isZero();
+        assertThat(world.announced.getFirst().notices())
+                .filteredOn(notice -> notice.userId().equals(seoyeon))
+                .singleElement()
+                .satisfies(notice -> {
+                    assertThat(notice.kind()).isEqualTo(RosterNotice.Kind.PUBLISHED);
+                    assertThat(notice.workDays()).isEqualTo(2);
+                });
+    }
+
+    @Test
+    void removedShiftsCountOnlySchedulesThisPublishDeleted() {
+        Roster roster = lightEditing();
+        paint(roster, seoyeon, DEC_5, OPEN);
+        paint(roster, minji, DEC_12, OPEN);
+        publish(roster);
+        world.members.remove(world.owner, roster.id(), seoyeon);
+        clear(roster, minji, DEC_12);
+
+        PublishedRoster again = publish(roster);
+
+        assertThat(again.removed()).as("빼는 순간 이미 지운 서연의 근무는 다시 세지 않는다").isEqualTo(1);
+    }
+
+    @Test
+    void aForcedCellStillCountsAsAnOpenWarningUntilItIsWaived() {
+        Roster roster = lightEditing();
+        for (int day = 1; day <= 5; day++) {
+            paint(roster, minji, RosterWorld.DEC_1.plusDays(day - 1), OPEN);
+        }
+        int before = world.check.warnings(world.owner, roster.id()).openWarnings();
+        world.assign.replaceDays(
+                world.owner,
+                roster.id(),
+                List.of(new DayChange(
+                        minji,
+                        RosterWorld.DEC_1.plusDays(5),
+                        List.of(new DayChange.ShiftChoice(OPEN, BARISTA, true)))));
+
+        var check = world.check.warnings(world.owner, roster.id());
+        assertThat(world.view.get(world.owner, roster.id()).assignments())
+                .filteredOn(cell -> cell.date().equals(RosterWorld.DEC_1.plusDays(5)))
+                .singleElement()
+                .satisfies(cell -> {
+                    assertThat(cell.forced()).isTrue();
+                    assertThat(cell.waived()).isFalse();
+                });
+        assertThat(check.violations())
+                .filteredOn(violation ->
+                        violation.kind() == com.jaeychoi.omnime.domain.roster.check.ViolationKind.MAX_CONSECUTIVE_DAYS)
+                .singleElement()
+                .satisfies(violation -> assertThat(violation.waived()).isFalse());
+        int forced = check.openWarnings();
+        assertThatThrownBy(() -> world.publish.publish(world.owner, roster.id(), SEOUL, before))
+                .isInstanceOf(RosterWarningsUnconfirmedException.class);
+
+        world.assign.waive(
+                world.owner,
+                roster.id(),
+                List.of(new com.jaeychoi.omnime.domain.roster.CellKey(minji, RosterWorld.DEC_1.plusDays(5), OPEN)),
+                true);
+
+        var waived = world.check.warnings(world.owner, roster.id());
+        assertThat(waived.openWarnings()).isLessThan(forced);
+        assertThat(waived.violations())
+                .as("이번만 허용한 칸이 든 어김(연속·한 주 최대)은 허용됨이다")
+                .filteredOn(violation ->
+                        violation.cells().stream().anyMatch(cell -> cell.date().equals(RosterWorld.DEC_1.plusDays(5))))
+                .isNotEmpty()
+                .allSatisfy(violation -> assertThat(violation.waived()).isTrue());
+    }
+
+    @Test
+    void theRostersPlaceNotesAndRemindersGoOnItsShifts() {
+        Roster roster = lightEditing();
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes(null, "성수점", "앞치마 챙기기", List.of(60)));
+        paint(roster, minji, DEC_12, OPEN);
+        publish(roster);
+        UUID shift = idOf(minji, DEC_12);
+        assertThat(world.calendar.live.get(shift)).satisfies(entry -> {
+            assertThat(entry.location()).isEqualTo("성수점");
+            assertThat(entry.notes()).isEqualTo("앞치마 챙기기");
+            assertThat(entry.reminderMinutesBefore()).containsExactly(60);
+        });
+        world.calendar.changeOwnReminders(shift, List.of(10));
+
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes("12월 근무표(수정)", "강남점", null, null));
+        publish(roster);
+        assertThat(world.calendar.live.get(shift)).satisfies(entry -> {
+            assertThat(entry.location()).isEqualTo("강남점");
+            assertThat(entry.reminderMinutesBefore())
+                    .as("근무표의 미리 알림이 그대로면 멤버가 바꾼 알림을 지킨다")
+                    .containsExactly(10);
+        });
+
+        world.update.update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, List.of(30)));
+        publish(roster);
+        assertThat(world.calendar.live.get(shift).reminderMinutesBefore()).containsExactly(30);
+        assertThatThrownBy(() -> world.update.update(
+                        world.owner, roster.id(), new UpdateRoster.Changes(null, "가".repeat(101), null, null)))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(InvalidRosterException.Reason.LOCATION_TOO_LONG));
+        assertThatThrownBy(() -> world.update.update(
+                        world.owner, roster.id(), new UpdateRoster.Changes(null, null, "가".repeat(501), null)))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(InvalidRosterException.Reason.NOTES_TOO_LONG));
+        assertThatThrownBy(() -> world.update.update(
+                        world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, List.of(-2000))))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(InvalidRosterException.Reason.INVALID_REMINDER));
+        assertThatThrownBy(() ->
+                        world.update.update(minji, roster.id(), new UpdateRoster.Changes("남의 근무표", null, null, null)))
+                .isInstanceOf(FixedRosterTeams.NotOwner.class);
+    }
+
+    @Test
     void removingAMemberAfterPublishDropsTheirUpcomingShiftsAtOnce() {
         Roster roster = lightEditing();
         paint(roster, seoyeon, DEC_5, OPEN);
@@ -240,27 +375,54 @@ class RosterPublishTest {
     }
 
     @Test
-    void leavingTheTeamTakesTheMemberOffEveryRosterOfThatTeam() {
+    void leavingTheTeamLeavesALeftRowWithItsPastAndEmptiesTheFuture() {
         Roster published = lightEditing();
         paint(published, seoyeon, DEC_5, OPEN);
-        publish(published);
         paint(published, seoyeon, DEC_12, OPEN);
+        publish(published);
         Roster draft = world.create.create(world.owner, world.teamId, world.lightRoster(List.of(minji, seoyeon)));
         world.announced.clear();
+        // 12월 8일(근무하는 곳)에 떠난다 — 5일은 지난 칸, 12일은 앞으로 칸이다.
+        world.clock.set(java.time.Instant.parse("2026-12-08T03:00:00Z"));
 
         assertThat(world.members.departTeam(world.teamId, seoyeon)).isEqualTo(2);
 
-        assertThat(world.calendar.of(seoyeon)).isEmpty();
+        assertThat(world.calendar.of(seoyeon))
+                .as("앞으로 근무만 지운다 — 지난 근무는 모임 일정 정리가 맡는다")
+                .extracting(entry -> entry.startAt().toLocalDate())
+                .containsExactly(DEC_5);
         for (Roster roster : List.of(published, draft)) {
             assertThat(world.view.get(world.owner, roster.id()).members())
-                    .noneMatch(member -> member.userId().equals(seoyeon));
-            assertThat(world.view.get(world.owner, roster.id()).assignments())
-                    .noneMatch(cell -> cell.userId().equals(seoyeon));
+                    .filteredOn(member -> member.userId().equals(seoyeon))
+                    .singleElement()
+                    .satisfies(member -> assertThat(member.left()).isTrue());
         }
+        assertThat(world.view.get(world.owner, published.id()).assignments())
+                .filteredOn(cell -> cell.userId().equals(seoyeon))
+                .extracting(cell -> cell.date())
+                .containsExactly(DEC_5);
+        assertThat(world.check.warnings(world.owner, published.id()).shortages())
+                .as("비워진 앞으로 칸은 부족으로 보인다")
+                .anyMatch(shortage -> shortage.date().equals(DEC_12));
         assertThat(world.published.table(world.owner, published.id()).snapshot().assignments())
-                .noneMatch(cell -> cell.userId().equals(seoyeon));
+                .filteredOn(cell -> cell.userId().equals(seoyeon))
+                .extracting(cell -> cell.date())
+                .containsExactly(DEC_5);
+        assertThat(world.leftNotices).singleElement().satisfies(left -> {
+            assertThat(left.rosterId()).isEqualTo(published.id());
+            assertThat(left.userId()).isEqualTo(seoyeon);
+            assertThat(left.emptiedShifts()).isEqualTo(1);
+        });
         assertThat(world.announced).as("떠난 사람에게는 알리지 않는다").isEmpty();
         assertThat(world.members.departTeam(world.teamId, seoyeon)).isZero();
+        assertThatThrownBy(() -> paint(published, seoyeon, DEC_12.plusDays(1), OPEN))
+                .isInstanceOf(InvalidRosterException.class);
+
+        world.members.put(world.owner, published.id(), world.barista(seoyeon));
+        assertThat(world.view.get(world.owner, published.id()).members())
+                .filteredOn(member -> member.userId().equals(seoyeon))
+                .singleElement()
+                .satisfies(member -> assertThat(member.left()).isFalse());
     }
 
     @Test
@@ -383,10 +545,9 @@ class RosterPublishTest {
                 world.cards.of(world.owner, world.teamId).cards().getFirst();
         assertThat(ownerDraft.state()).isEqualTo(RosterCardState.EDITING);
         assertThat(ownerDraft.openWarnings()).isPositive();
-        RosterCard memberDraft = world.cards.of(minji, world.teamId).cards().getFirst();
-        assertThat(memberDraft.state()).isEqualTo(RosterCardState.PREPARING);
-        assertThat(memberDraft.openWarnings()).isNull();
-        assertThat(memberDraft.today()).isNull();
+        assertThat(world.cards.of(minji, world.teamId).cards())
+                .as("직접 배정은 게시 전에 근무할 멤버에게도 보이지 않는다")
+                .isEmpty();
         assertThat(world.cards.of(outsider, world.teamId).cards()).isEmpty();
 
         publish(preparing);
@@ -402,6 +563,40 @@ class RosterPublishTest {
         });
         assertThat(memberPublished.myWorkDays()).isEqualTo(1);
         assertThat(memberPublished.myWeekendDays()).isZero();
+        assertThat(world.cards.of(outsider, world.teamId).cards()).isEmpty();
+    }
+
+    @Test
+    void aRequestsRosterShowsItsDeadlineThenOnlyPreparingToItsMembers() {
+        Roster requests = world.create.create(
+                world.owner,
+                world.teamId,
+                new NewRoster(
+                        "신청 근무표",
+                        RosterWorld.DEC_1,
+                        RosterWorld.DEC_1.plusDays(13),
+                        com.jaeychoi.omnime.domain.roster.RosterMode.REQUESTS,
+                        world.light.id(),
+                        RosterWorld.NOW.plusSeconds(86_400),
+                        List.of(world.barista(minji)),
+                        List.of()));
+        assertThat(world.cards.of(minji, world.teamId).cards())
+                .as("만드는 중은 보이지 않는다")
+                .isEmpty();
+        world.seedStatus(requests, RosterStatus.REQUESTING);
+
+        RosterCard open = world.cards.of(minji, world.teamId).cards().getFirst();
+        assertThat(open.state()).isEqualTo(RosterCardState.REQUESTING);
+        assertThat(open.requestDeadline()).isEqualTo(RosterWorld.NOW.plusSeconds(86_400));
+        assertThat(open.openWarnings()).isNull();
+
+        world.clock.set(RosterWorld.NOW.plusSeconds(2 * 86_400));
+        RosterCard closed = world.cards.of(minji, world.teamId).cards().getFirst();
+        assertThat(closed.state()).isEqualTo(RosterCardState.PREPARING);
+        assertThat(closed.requestDeadline()).isNull();
+        world.seedStatus(requests, RosterStatus.EDITING);
+        assertThat(world.cards.of(minji, world.teamId).cards().getFirst().state())
+                .isEqualTo(RosterCardState.PREPARING);
         assertThat(world.cards.of(outsider, world.teamId).cards()).isEmpty();
     }
 

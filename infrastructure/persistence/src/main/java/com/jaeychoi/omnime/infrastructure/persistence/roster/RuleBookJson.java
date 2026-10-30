@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence.roster;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -11,6 +12,7 @@ import com.jaeychoi.omnime.domain.roster.rules.Condition;
 import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
 import com.jaeychoi.omnime.domain.roster.rules.Demand;
 import com.jaeychoi.omnime.domain.roster.rules.HolidayMode;
+import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException;
 import com.jaeychoi.omnime.domain.roster.rules.Pair;
 import com.jaeychoi.omnime.domain.roster.rules.PairKind;
 import com.jaeychoi.omnime.domain.roster.rules.Position;
@@ -78,6 +80,15 @@ final class RuleBookJson {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("stored rule book is not readable", e);
         }
+        // 저장된 덩어리는 들어올 때 검사를 지났다. 여기서 틀리면 요청이 아니라 저장된 값이 틀린 것이라 400(규칙 오류)이 아니라 500이다.
+        try {
+            return toRuleBook(document);
+        } catch (InvalidRuleBookException | IllegalArgumentException | DateTimeException e) {
+            throw new IllegalStateException("stored rule book is invalid", e);
+        }
+    }
+
+    private static RuleBook toRuleBook(Document document) {
         return new RuleBook(
                 document.version(),
                 document.positions().stream()

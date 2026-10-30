@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
@@ -12,10 +13,14 @@ import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
 import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.publish.RosterMemberLeft;
 import com.jaeychoi.omnime.domain.roster.publish.RosterNotice;
 import com.jaeychoi.omnime.domain.roster.publish.ShiftDayChange;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMembership;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
@@ -30,10 +35,14 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>바뀌었어요 — 하루면 "카페팀 근무가 바뀌었어요. 12월 12일(토) 오픈 → 마감", 여러 날이면 "카페팀 근무 3개가 바뀌었어요." 쉬는 날은
  *       "쉬는 날"이다.
  *   <li>빠졌어요 — "카페팀 12월 근무표에서 빠졌어요. 남은 근무가 캘린더에서 사라져요."
+ *   <li>모임장에게, 멤버가 모임을 떠나 빈 근무가 생겼어요 — "카페팀 12월 근무표: 민지님이 모임을 나가 빈 근무 3개가 생겼어요."
  * </ul>
  *
- * <p><b>한 사람에게 한 revision에 한 통</b> — 열쇠는 {@link NotificationKey#roster}이고 재전송 큐는 없다. 커밋된 뒤에만 보낸다. 근무표·모임
- * 이름은 사용자가 쓴 글이라 로그에 남기지 않는다. 보내다 실패해도 게시는 그대로다.
+ * <p><b>한 사람에게 한 revision에 한 통</b> — 열쇠는 {@link NotificationKey#roster}이고, 빠졌어요는 따로
+ * {@link NotificationKey#rosterRemoved}다(같은 revision의 올라왔어요를 막지 않게). 재전송 큐는 없다. 커밋된 뒤에만 보낸다.
+ *
+ * <p><b>차단 관계를 보지 않는다</b>(2026-10-30 "공과 사는 구분") — 근무는 일이라 시스템 알림으로 보낸다. 대신 멤버에게 가는 문구는 받는 사람
+ * 자신의 근무만 말해 다른 멤버를 싣지 않는다. 근무표·모임 이름은 사용자가 쓴 글이라 로그에 남기지 않는다. 보내다 실패해도 게시는 그대로다.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -44,6 +53,7 @@ final class RosterPushes implements RosterEvents {
 
     private final SendPushNotification push;
     private final TeamDirectory teams;
+    private final ScheduleMembers members;
     private final AfterCommit afterCommit;
 
     @Override
@@ -51,27 +61,65 @@ final class RosterPushes implements RosterEvents {
         if (announcement.notices().isEmpty()) {
             return;
         }
-        String teamName = Optional.ofNullable(
-                        teams.cardsOf(List.of(announcement.teamId())).get(announcement.teamId()))
-                .map(TeamCard::name)
-                .orElse("");
+        String teamName = teamNameOf(announcement.teamId());
         afterCommit.run(() -> announcement.notices().forEach(notice -> send(announcement, teamName, notice)));
     }
 
+    /**
+     * 모임장에게 — "카페팀 12월 근무표: 민지님이 모임을 나가 빈 근무 3개가 생겼어요." 모임장은 근무를 짜는 사람이라 차단 관계여도 이름을 본다.
+     * 이름은 지금(트랜잭션 안에서) 읽는다 — 탈퇴로 떠났으면 커밋 뒤에는 이름이 지워진다.
+     */
+    @Override
+    public void memberLeft(RosterMemberLeft left) {
+        Optional<UUID> owner = teams.membersOf(left.teamId()).stream()
+                .filter(member -> member.role() == TeamMemberRole.OWNER)
+                .map(TeamMembership::userId)
+                .findFirst();
+        if (owner.isEmpty() || owner.get().equals(left.userId())) {
+            return;
+        }
+        String teamName = teamNameOf(left.teamId());
+        String name = members.nicknamesOf(List.of(left.userId())).getOrDefault(left.userId(), TeamPushes.UNKNOWN_NAME);
+        PushNotification notice = memberLeftNotice(left, teamName, name);
+        NotificationKey key = NotificationKey.rosterMemberLeft(left.rosterId(), left.userId());
+        afterCommit.run(() -> deliver(owner.get(), key, notice, left.rosterId()));
+    }
+
+    static PushNotification memberLeftNotice(RosterMemberLeft left, String teamName, String name) {
+        QuotedTitle team = new QuotedTitle(teamName);
+        String lead = team.isBlank() ? "" : team.title() + " ";
+        return new PushNotification(
+                team.isBlank() ? TeamPushes.FALLBACK_TITLE : team.title(),
+                PushBodies.sentence(
+                        lead + left.title() + ": " + name + "님이 모임을 나가 빈 근무 " + left.emptiedShifts() + "개가 생겼어요"),
+                Map.of(
+                        "type", "roster_member_left",
+                        "rosterId", left.rosterId().toString(),
+                        "teamId", left.teamId().toString()));
+    }
+
+    private String teamNameOf(UUID teamId) {
+        return Optional.ofNullable(teams.cardsOf(List.of(teamId)).get(teamId))
+                .map(TeamCard::name)
+                .orElse("");
+    }
+
+    /**
+     * 근무표 알림은 일의 알림이라 차단 관계를 보지 않는다(2026-10-30 "공과 사는 구분") — 모임장이 일으킨 일이어도 시스템 알림으로 보낸다. 문구는
+     * 받는 사람 자신의 근무만 말해 다른 사람을 싣지 않는다.
+     */
     private void send(RosterAnnouncement announcement, String teamName, RosterNotice notice) {
+        NotificationKey key = notice.kind() == RosterNotice.Kind.REMOVED
+                ? NotificationKey.rosterRemoved(announcement.rosterId(), announcement.revision(), notice.userId())
+                : NotificationKey.roster(announcement.rosterId(), announcement.revision(), notice.userId());
+        deliver(notice.userId(), key, noticeOf(announcement, teamName, notice), announcement.rosterId());
+    }
+
+    private void deliver(UUID userId, NotificationKey key, PushNotification notice, UUID rosterId) {
         try {
-            push.sendFrom(
-                    announcement.actorId(),
-                    notice.userId(),
-                    NotificationCategory.TEAM,
-                    NotificationKey.roster(announcement.rosterId(), announcement.revision(), notice.userId()),
-                    noticeOf(announcement, teamName, notice));
+            push.send(userId, NotificationCategory.TEAM, key, notice);
         } catch (RuntimeException failed) {
-            log.warn(
-                    "roster push failed: user={} roster={}: {}",
-                    notice.userId(),
-                    announcement.rosterId(),
-                    failed.toString());
+            log.warn("roster push failed: user={} roster={}: {}", userId, rosterId, failed.toString());
         }
     }
 

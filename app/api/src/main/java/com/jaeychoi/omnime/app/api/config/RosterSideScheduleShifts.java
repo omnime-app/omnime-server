@@ -30,6 +30,7 @@ final class RosterSideScheduleShifts implements ScheduleShifts {
         Position position = found.position();
         return new ShiftBadge(
                 found.rosterId(),
+                found.rosterTitle(),
                 found.shift().code(),
                 found.shift().name(),
                 position == null ? null : position.name(),

@@ -1169,6 +1169,11 @@ public class ApiExceptionHandler {
                     case TOO_MANY_CHANGES -> "한 번에 바꾸는 칸이 너무 많아요.";
                     case TIMEZONE_REQUIRED -> "처음 게시할 때는 시간대가 필요해요.";
                     case INVALID_TIMEZONE -> "알 수 없는 시간대예요.";
+                    case LOCATION_TOO_LONG -> "장소는 " + limit + "자까지 적을 수 있어요.";
+                    case NOTES_TOO_LONG -> "메모는 " + limit + "자까지 적을 수 있어요.";
+                    case INVALID_REMINDER -> "미리 알림 시간을 다시 골라 주세요.";
+                    case UNKNOWN_SHIFT -> "근무표에 없는 근무 시간대예요.";
+                    case UNKNOWN_POSITION -> "근무표에 없는 포지션이에요.";
                 };
         return respond(
                 HttpStatus.BAD_REQUEST,

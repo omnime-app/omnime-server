@@ -30,21 +30,62 @@ public class InMemoryRosterCalendar implements RosterCalendar {
         return Optional.of(id);
     }
 
+    /** 미리 알림을 덮지 않는 맞추기면 멤버가 바꿔 둔 알림(지금 일정의 것)을 지킨다. */
     @Override
-    public synchronized boolean update(UUID scheduleId, ShiftEntry entry) {
-        if (!live.containsKey(scheduleId)) {
+    public synchronized boolean update(UUID scheduleId, ShiftEntry entry, boolean withReminders) {
+        ShiftEntry before = live.get(scheduleId);
+        if (before == null) {
             return false;
         }
-        live.put(scheduleId, entry);
+        live.put(
+                scheduleId,
+                withReminders
+                        ? entry
+                        : new ShiftEntry(
+                                entry.rosterId(),
+                                entry.teamId(),
+                                entry.userId(),
+                                entry.title(),
+                                entry.startAt(),
+                                entry.endAt(),
+                                entry.timezone(),
+                                entry.location(),
+                                entry.notes(),
+                                before.reminderMinutesBefore()));
         return true;
     }
 
     @Override
-    public synchronized void remove(UUID scheduleId, UUID by) {
+    public synchronized boolean isAlive(UUID scheduleId) {
+        return live.containsKey(scheduleId);
+    }
+
+    @Override
+    public synchronized boolean remove(UUID scheduleId, UUID by) {
         ShiftEntry entry = live.remove(scheduleId);
         if (entry != null) {
             removed.put(scheduleId, entry);
+            return true;
         }
+        return false;
+    }
+
+    /** 멤버가 자기 근무의 알림을 바꾼다(앱의 자기 알림 바꾸기). */
+    public synchronized void changeOwnReminders(UUID scheduleId, List<Integer> reminders) {
+        ShiftEntry entry = live.get(scheduleId);
+        live.put(
+                scheduleId,
+                new ShiftEntry(
+                        entry.rosterId(),
+                        entry.teamId(),
+                        entry.userId(),
+                        entry.title(),
+                        entry.startAt(),
+                        entry.endAt(),
+                        entry.timezone(),
+                        entry.location(),
+                        entry.notes(),
+                        reminders));
     }
 
     @Override

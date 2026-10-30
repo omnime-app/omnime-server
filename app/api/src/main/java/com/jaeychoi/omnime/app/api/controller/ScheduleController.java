@@ -1731,19 +1731,26 @@ public class ScheduleController implements ScheduleApiSpec {
     /**
      * 근무 표시.
      *
+     * @param rosterTitle 근무표 이름 — 상세의 "카페팀 · 12월 근무표"
      * @param code 근무 약칭("D") — 월 보기의 날짜 아래
      * @param name 근무 이름("오픈")
      * @param positionName 포지션 이름("바리스타"). 포지션 없는 근무 규칙이면 빠진다
      * @param color 근무 규칙에 적힌 색 이름. 없으면 빠진다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record ScheduleShiftResponse(UUID rosterId, String code, String name, String positionName, String color) {
+    public record ScheduleShiftResponse(
+            UUID rosterId, String rosterTitle, String code, String name, String positionName, String color) {
 
         static ScheduleShiftResponse of(ShiftBadge shift) {
             return shift == null
                     ? null
                     : new ScheduleShiftResponse(
-                            shift.rosterId(), shift.code(), shift.name(), shift.positionName(), shift.color());
+                            shift.rosterId(),
+                            shift.rosterTitle(),
+                            shift.code(),
+                            shift.name(),
+                            shift.positionName(),
+                            shift.color());
         }
     }
 

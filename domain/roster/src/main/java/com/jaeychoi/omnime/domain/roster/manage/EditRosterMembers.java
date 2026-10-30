@@ -2,6 +2,8 @@ package com.jaeychoi.omnime.domain.roster.manage;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,6 +25,7 @@ import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
 import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.publish.RosterMemberLeft;
 import com.jaeychoi.omnime.domain.roster.publish.RosterNotice;
 import com.jaeychoi.omnime.domain.roster.publish.ShiftEntry;
 
@@ -44,7 +47,10 @@ public class EditRosterMembers {
     private final RosterEvents events;
     private final Clock clock;
 
-    /** 넣거나 바꾼다. 이미 있는 멤버면 포지션·한 주 최대만 바꾸고 들어온 때는 그대로 둔다. */
+    /**
+     * 넣거나 바꾼다. 이미 있는 멤버면 포지션·한 주 최대만 바꾸고 들어온 때는 그대로 둔다. 모임을 떠나 "탈퇴한 멤버"로 남은 줄이면 되살린다 — 다시
+     * 들어온 사람이라 다음 게시에 "근무표가 올라왔어요"를 받는다. 상한은 지금 근무하는 멤버로 센다.
+     */
     public RosterMember put(UUID userId, UUID rosterId, MemberInput input) {
         RosterTeam team = gate.writable(userId, rosterId);
         Instant now = clock.instant();
@@ -60,8 +66,11 @@ public class EditRosterMembers {
                             ? existing.joined()
                             : roster.status() == RosterStatus.DRAFT ? MemberJoin.START : MemberJoin.ADDED_LATER;
                     RosterMember member = inputs.member(team, input, joined);
-                    if (existing == null) {
-                        inputs.requireWithinLimits(snapshot.members().size() + 1);
+                    if (existing == null || existing.left()) {
+                        long active = snapshot.members().stream()
+                                .filter(row -> !row.left())
+                                .count();
+                        inputs.requireWithinLimits((int) active + 1);
                     }
                     locked.saveMember(member, now);
                     return member;
@@ -96,33 +105,45 @@ public class EditRosterMembers {
     }
 
     /**
-     * 모임을 떠난 사람(나가기·내보내기·되살릴 때 빠짐·차단으로 떠남·탈퇴)을 그 모임의 근무표에서 뺀다. 모임 쪽이 모임을 잠근 트랜잭션 안에서,
-     * 모임 일정 정리보다 먼저 부른다 — 잠금 차례는 모임 → 근무표 → 일정이다. 다듬기 칸은 지우고, 게시된 근무표의 앞으로 근무는 근무표가 지운다
-     * (모임장이 빼는 것과 같다). 남은 지난 근무는 뒤이은 모임 일정 정리가 넘길 사람 없는 모임 일정으로 지운다. 떠난 사람에게는 알리지 않는다.
+     * 모임을 떠난 사람(나가기·내보내기·되살릴 때 빠짐·차단으로 떠남·탈퇴)을 그 모임의 근무표에 <b>"탈퇴한 멤버"로 남긴다</b>(화면 6절). 모임
+     * 쪽이 모임을 잠근 트랜잭션 안에서 모임 일정 정리보다 먼저 부른다 — 잠금 차례는 모임 → 근무표 → 일정이다.
      *
-     * @return 이 사람을 뺀 근무표 수
+     * <ul>
+     *   <li>줄은 남고(떠난 때를 적는다) 지난 칸도 남는다. 다듬기의 오늘(근무하는 곳의 날) 이후 칸은 비워져 부족 경고로 보인다.
+     *   <li>게시된 근무표의 앞으로 근무 일정은 근무표가 지운다(모임장이 빼는 것과 같다). 남은 지난 근무 일정은 뒤이은 모임 일정 정리가 넘길 사람
+     *       없는 모임 일정으로 지운다.
+     *   <li>빈 근무가 생기면 모임장에게 한 번 알린다(이름은 모임장이라 그대로). 떠난 사람에게는 알리지 않는다.
+     * </ul>
+     *
+     * @return 이 사람을 "탈퇴한 멤버"로 남긴 근무표 수
      */
     public int departTeam(UUID teamId, UUID userId) {
         Instant now = clock.instant();
-        int removed = 0;
+        int marked = 0;
         for (RosterSummary summary : rosters.listByTeam(teamId)) {
             boolean left = rosters.locked(summary.roster().id(), locked -> {
                         RosterSnapshot snapshot = locked.snapshot();
                         if (snapshot.members().stream()
-                                .noneMatch(member -> member.userId().equals(userId))) {
+                                .noneMatch(member -> member.userId().equals(userId) && !member.left())) {
                             return false;
                         }
                         Roster roster = snapshot.roster();
-                        locked.removeMember(userId, roster.draftRevision(), now);
+                        LocalDate today = LocalDate.ofInstant(
+                                now, roster.timezone() == null ? ZoneOffset.UTC : roster.timezone());
+                        int emptied = locked.markLeft(userId, roster.draftRevision(), today, now);
                         if (roster.isPublished()) {
                             removeUpcomingShifts(locked, roster, userId, userId, now);
+                        }
+                        if (emptied > 0) {
+                            events.memberLeft(new RosterMemberLeft(
+                                    roster.id(), roster.teamId(), roster.title(), userId, emptied));
                         }
                         return true;
                     })
                     .orElse(false);
-            removed += left ? 1 : 0;
+            marked += left ? 1 : 0;
         }
-        return removed;
+        return marked;
     }
 
     private void leavePublished(

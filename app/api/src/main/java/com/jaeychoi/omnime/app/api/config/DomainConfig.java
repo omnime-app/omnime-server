@@ -470,6 +470,7 @@ import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
 import com.jaeychoi.omnime.domain.roster.RosterHolidays;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.RosterNotesLimit;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
@@ -480,6 +481,7 @@ import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
 import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
+import com.jaeychoi.omnime.domain.roster.manage.UpdateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
@@ -4106,8 +4108,25 @@ public class DomainConfig {
 
     @Bean
     CreateRoster createRoster(
-            Rosters rosters, RosterTemplates rosterTemplates, RosterTeams rosterTeams, RosterLimits rosterLimits) {
-        return new CreateRoster(rosters, rosterTemplates, rosterTeams, rosterLimits, Clock.systemUTC());
+            Rosters rosters,
+            RosterTemplates rosterTemplates,
+            RosterTeams rosterTeams,
+            RosterLimits rosterLimits,
+            RosterNotesLimit rosterNotesLimit) {
+        return new CreateRoster(
+                rosters, rosterTemplates, rosterTeams, rosterLimits, rosterNotesLimit, Clock.systemUTC());
+    }
+
+    /** 근무표 메모 한도 — 근무 일정의 메모로 실리므로 일정 메모와 같은 규칙(모임장의 요금제). */
+    @Bean
+    RosterNotesLimit rosterNotesLimit(ResolveUserPlan plans) {
+        PlanScheduleNotesLimit notes = new PlanScheduleNotesLimit(plans);
+        return notes::maxNotesFor;
+    }
+
+    @Bean
+    UpdateRoster updateRoster(Rosters rosters, RosterGate rosterGate, RosterNotesLimit rosterNotesLimit) {
+        return new UpdateRoster(rosters, rosterGate, rosterNotesLimit, Clock.systemUTC());
     }
 
     @Bean
@@ -4169,8 +4188,11 @@ public class DomainConfig {
     /** 근무표 알림 — 게시·바뀜·빠짐. 커밋 뒤에, 한 사람에게 한 revision에 한 통. */
     @Bean
     RosterEvents rosterEvents(
-            SendPushNotification sendPushNotification, TeamDirectory teamDirectory, AfterCommit afterCommit) {
-        return new RosterPushes(sendPushNotification, teamDirectory, afterCommit);
+            SendPushNotification sendPushNotification,
+            TeamDirectory teamDirectory,
+            ScheduleMembers scheduleMembers,
+            AfterCommit afterCommit) {
+        return new RosterPushes(sendPushNotification, teamDirectory, scheduleMembers, afterCommit);
     }
 
     /** 일정 응답의 근무 표시({@code team.shift}) — 근무 일정이 가리키는 근무표의 근무 시간대·포지션. */

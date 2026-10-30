@@ -30,7 +30,8 @@ final class RosterRows {
                 rs.getObject("user_id", UUID.class),
                 List.of(positions),
                 rs.getObject("weekly_max_days", Integer.class),
-                MemberJoin.valueOf(rs.getString("joined")));
+                MemberJoin.valueOf(rs.getString("joined")),
+                instant(rs, "left_at"));
     }
 
     static DayDemand dayDemand(ResultSet rs) throws SQLException {
@@ -48,7 +49,8 @@ final class RosterRows {
                 rs.getString("shift_id"),
                 rs.getString("position_id"),
                 AssignmentOrigin.valueOf(rs.getString("origin")),
-                rs.getBoolean("waived"));
+                rs.getBoolean("waived"),
+                rs.getBoolean("forced"));
     }
 
     /** 포지션 id는 영문·숫자·{@code -}·{@code _}뿐이라(근무 규칙이 검사한다) 따옴표 없이 배열 글로 적는다. */

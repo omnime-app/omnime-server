@@ -21,7 +21,9 @@ import com.jaeychoi.omnime.domain.roster.RosterAssignment;
  * 한 사람의 근무 — 시작 차례로. <b>근무 조건 하나 = 여기 메서드 하나</b>다. 메서드는 어긴 자리를 모두 돌려주고 반드시/되도록은 보지
  * 않는다 — 무엇을 검사할지는 {@link RosterRules}가 근무 규칙을 보고 정한다.
  *
- * <p><b>한 주는 월요일부터 일요일까지</b>이고, 이번 근무표 안의 날만 센다(앞뒤 게시된 근무표를 잇는 것은 게시가 생긴 뒤).
+ * <p><b>한 주는 월요일부터 일요일까지</b>다. 같은 모임의 게시된 다른 근무표의 근무({@link WorkedShift#outside})도 함께 들어와 연속·휴식·
+ * 한 주·한 달을 근무표 경계 너머로 잇는다. 어김의 칸에는 이번 근무표의 칸만 싣는다 — 다른 근무표의 칸만 든 어김은
+ * {@link RosterRules}가 버린다(한 주 최소는 칸이 없어도 어김이다).
  */
 final class MemberShifts {
 
@@ -46,13 +48,21 @@ final class MemberShifts {
         return found;
     }
 
-    /** 한 주 최소 근무 일수. 기간 안에 온전히 든 주만 본다 — 반쪽 주를 세면 근무표 첫 주가 늘 어김이 된다. */
-    List<ConditionViolation> weeklyMinDays(int min, LocalDate start, LocalDate end) {
+    /**
+     * 한 주 최소 근무 일수. 온전한 주만 본다 — 반쪽 주를 세면 근무표 첫 주가 늘 어김이 된다. 이번 기간에 날이 하나라도 들고, 나머지 날이
+     * 게시된 다른 근무표({@code coveredElsewhere})로 덮이면 온전한 주다(근무표 경계).
+     */
+    List<ConditionViolation> weeklyMinDays(int min, LocalDate start, LocalDate end, Set<LocalDate> coveredElsewhere) {
         List<ConditionViolation> found = new ArrayList<>();
         Map<LocalDate, List<WorkedShift>> weeks = byWeek();
-        for (LocalDate monday = start.with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
-                !monday.plusDays(6).isAfter(end);
+        for (LocalDate monday = start.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                !monday.isAfter(end);
                 monday = monday.plusWeeks(1)) {
+            boolean whole = monday.datesUntil(monday.plusDays(7))
+                    .allMatch(date -> (!date.isBefore(start) && !date.isAfter(end)) || coveredElsewhere.contains(date));
+            if (!whole) {
+                continue;
+            }
             List<WorkedShift> inWeek = weeks.getOrDefault(monday, List.of());
             int days = distinctDays(inWeek);
             if (days < min) {
@@ -267,8 +277,12 @@ final class MemberShifts {
         return ConditionViolation.of(kind, List.of(userId), cells(involved), limit, actual);
     }
 
+    /** 어김에 실을 칸 — 이번 근무표의 것만. */
     private static List<RosterAssignment> cells(List<WorkedShift> involved) {
-        return involved.stream().map(WorkedShift::cell).toList();
+        return involved.stream()
+                .filter(shift -> !shift.outside())
+                .map(WorkedShift::cell)
+                .toList();
     }
 
     private static int distinctDays(List<WorkedShift> involved) {

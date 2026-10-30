@@ -8,8 +8,10 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.roster.DayDemand;
 import com.jaeychoi.omnime.domain.roster.MemberJoin;
 import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterDetails;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
+import com.jaeychoi.omnime.domain.roster.RosterNotesLimit;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
@@ -32,6 +34,7 @@ public class CreateRoster {
     private final RosterTemplates templates;
     private final RosterTeams teams;
     private final RosterLimits limits;
+    private final RosterNotesLimit notesLimit;
     private final Clock clock;
 
     /** @throws RosterTemplateNotFoundException 그 모임에 그런 근무 규칙이 없다 */
@@ -52,6 +55,8 @@ public class CreateRoster {
                 template.body(),
                 template.id(),
                 limits,
+                RosterDetails.validated(
+                        input.location(), input.notes(), input.reminderMinutesBefore(), notesLimit.maxNotesFor(userId)),
                 now);
         RosterInputs inputs = new RosterInputs(roster, limits);
         RosterInputs.requireDistinct(
