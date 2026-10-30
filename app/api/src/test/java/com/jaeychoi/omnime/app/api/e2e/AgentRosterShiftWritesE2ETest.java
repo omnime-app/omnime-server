@@ -85,6 +85,72 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
         assertNothingChanged(cast.a(), shift);
     }
 
+    /**
+     * 자기 알림만은 바뀐다(2026-10-31 사용자) — 앱처럼 그 사람의 근무 알림만. 반영 규칙은 평소대로다: 알림은 설정 칸이라(2026-09-24 "새 칸은 묻는다")
+     * 자동 모드·확신 99여도 카드이고, 누르면 그 사람의 근무 알림만 바뀐다 — 근무의 내용(이름·시각)과 다른 사람의 근무 알림은 그대로다.
+     */
+    @Test
+    void aMemberChangesOnlyTheirOwnShiftReminderThroughTheUsualCard() throws Exception {
+        Cast cast = cast();
+        String roster = published(cast);
+        UUID mine = shiftOf(roster, cast.b());
+        UUID leaders = shiftOf(roster, cast.a());
+        JsonNode before = read(cast.b(), "/v1/schedules/" + mine);
+        JsonNode leadersBefore = read(cast.a(), "/v1/schedules/" + leaders);
+
+        Tried tried = tryToUpdate(cast.b(), "근무 10분 전에 알려 줘", "\"reminders\":[\"10\"]");
+
+        assertThat(tried.result())
+                .as(tried.result())
+                .doesNotContain("ROSTER_SHIFT")
+                .contains("\"type\":\"UPDATE\"");
+        JsonNode cards = json.readTree(get("/v1/interpretation-jobs/" + tried.job() + "/proposals", as(cast.b()))
+                .getBody());
+        assertThat(cards.size()).as("평소처럼 카드 하나: " + cards).isEqualTo(1);
+        assertThat(read(cast.b(), "/v1/schedules/" + mine).path("reminderMinutesBeforeList"))
+                .as("누르기 전에는 그대로")
+                .isEqualTo(before.path("reminderMinutesBeforeList"));
+        ResponseEntity<String> accepted =
+                post("/v1/schedule-proposals/" + cards.get(0).path("id").asText() + "/accept", as(cast.b()), "{}");
+        assertThat(accepted.getStatusCode().is2xxSuccessful())
+                .as(accepted.getBody())
+                .isTrue();
+        assertThat(json.readTree(accepted.getBody()).path("failures").size())
+                .as(accepted.getBody())
+                .isZero();
+
+        JsonNode after = read(cast.b(), "/v1/schedules/" + mine);
+        assertThat(after.path("reminderMinutesBeforeList").toString())
+                .as(after.toString())
+                .isEqualTo("[10]");
+        assertThat(after.path("title")).isEqualTo(before.path("title"));
+        assertThat(after.path("startAt")).isEqualTo(before.path("startAt"));
+        assertThat(read(cast.a(), "/v1/schedules/" + leaders).path("reminderMinutesBeforeList"))
+                .as("다른 사람의 근무 알림은 그대로")
+                .isEqualTo(leadersBefore.path("reminderMinutesBeforeList"));
+    }
+
+    /** 알림에 다른 칸(시각)이 섞이면 지금처럼 ROSTER_SHIFT — 알림도 시각도 바뀌지 않는다. */
+    @Test
+    void aReminderMixedWithATimeChangeOnAShiftIsStillRefused() throws Exception {
+        Cast cast = cast();
+        String roster = published(cast);
+        UUID shift = shiftOf(roster, cast.b());
+        JsonNode before = read(cast.b(), "/v1/schedules/" + shift);
+
+        String result = tryToUpdate(cast.b(), "근무 9시로 옮기고 10분 전에 알려 줘", "\"reminders\":[\"10\"],\"new_time\":\"09:00\"")
+                .result();
+
+        assertThat(result)
+                .as(result)
+                .contains("\"not_proposed\":\"ROSTER_SHIFT\"")
+                .contains("근무 바꾸기");
+        JsonNode after = read(cast.b(), "/v1/schedules/" + shift);
+        assertThat(after.path("reminderMinutesBeforeList")).isEqualTo(before.path("reminderMinutesBeforeList"));
+        assertThat(after.path("startAt")).isEqualTo(before.path("startAt"));
+        assertNothingChanged(cast.b(), shift);
+    }
+
     /** 앱의 일정 수정·지우기 — 근무는 멤버에게도 모임장에게도 403 SCHEDULE_READ_ONLY이고 그대로다. */
     @Test
     void theScheduleEndpointsRefuseAShiftForTheMemberAndTheLeader() throws Exception {
@@ -230,6 +296,25 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
         return List.of(
                 messages.get(messages.size() - 2).text(), messages.getLast().text());
     }
+
+    /** 자동 모드에서 안내 → 일정 에이전트: 목록 → 근무 바꾸기(확신 99, 칸은 {@code fields}) → 답. 도구의 결과를 돌려준다. */
+    private Tried tryToUpdate(UUID user, String said, String fields) {
+        automatic(user);
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"" + said + "\"}")))
+                .then(request -> calls(
+                        call("list_schedules", "{\"from\":\"" + start + "\",\"to\":\"" + start.plusDays(13) + "\"}")))
+                .then(request -> calls(call(
+                        "propose_update",
+                        "{\"schedule\":\"" + refStartingWith(request, "오픈") + "\"," + fields + ",\"confidence\":99}")))
+                .then(request -> AgentModelReply.answer("알림"))
+                .then(request -> AgentModelReply.answer("근무 알림을 바꿨어요."));
+        String job = submit(user, said);
+        runInterpretationJob.run(UUID.fromString(job));
+        var messages = model.requests().get(3).messages();
+        return new Tried(messages.getLast().text(), job);
+    }
+
+    private record Tried(String result, String job) {}
 
     private void assertNothingChanged(UUID user, UUID shift) throws Exception {
         JsonNode now = read(user, "/v1/schedules/" + shift);

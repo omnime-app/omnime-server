@@ -99,11 +99,13 @@ public class ResolveScheduleAccess {
         ScheduleRole role = granted.map(ScheduleAccess::role)
                 .map(stored -> owner ? stored : team.participantRole(stored))
                 .orElse(ScheduleRole.VIEWER);
+        boolean archived = status.get() == TeamLifecycle.ARCHIVED;
         return Optional.of(new ScheduleAccess(
                 team.scheduleId(),
                 team.ownerId(),
                 role,
-                status.get() == TeamLifecycle.ARCHIVED || team.isShift(),
-                place));
+                archived || team.isShift(),
+                place,
+                team.isShift() && !archived));
     }
 }
