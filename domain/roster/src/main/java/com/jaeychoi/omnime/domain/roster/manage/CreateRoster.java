@@ -37,7 +37,10 @@ public class CreateRoster {
     private final RosterNotesLimit notesLimit;
     private final Clock clock;
 
-    /** @throws RosterTemplateNotFoundException 그 모임에 그런 근무 규칙이 없다 */
+    /**
+     * @throws RosterTemplateNotFoundException 그 모임에 그런 근무 규칙이 없다
+     * @throws com.jaeychoi.omnime.domain.roster.InvalidRosterException 신청 받기인데 시간대가 없거나 마감이 범위 밖이다
+     */
     public Roster create(UUID userId, UUID teamId, NewRoster input) {
         RosterTeam team = teams.requireActiveOwner(userId, teamId);
         RosterTemplate template = templates
@@ -57,6 +60,7 @@ public class CreateRoster {
                 limits,
                 RosterDetails.validated(
                         input.location(), input.notes(), input.reminderMinutesBefore(), notesLimit.maxNotesFor(userId)),
+                Roster.zoneOf(input.timezone()),
                 now);
         RosterInputs inputs = new RosterInputs(roster, limits);
         RosterInputs.requireDistinct(

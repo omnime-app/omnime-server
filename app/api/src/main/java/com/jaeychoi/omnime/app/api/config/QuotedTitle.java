@@ -26,6 +26,11 @@ public record QuotedTitle(String title) {
         return quoted() + (endsWithFinalConsonant() ? "을" : "를");
     }
 
+    /** 따옴표 없이 을/를을 붙인다 — "마감 캐셔를", "오픈 바리스타를", "주방을". 근무표 물어보기 알림이 쓴다(화면 문서의 문구 그대로). */
+    public String unquotedWithObjectParticle() {
+        return title + (endsWithFinalConsonant() ? "을" : "를");
+    }
+
     /** 따옴표로 감싸고 이/가를 붙인다 — "‘보고서’가", "‘프로젝트 회의’가", "‘팀 창립일’이". 모임 일정 알림이 쓴다. */
     public String quotedWithSubjectParticle() {
         return quoted() + (endsWithFinalConsonant() ? "이" : "가");

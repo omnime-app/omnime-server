@@ -38,7 +38,21 @@ public class InvalidRosterException extends DomainException {
         /** 근무표의 근무 규칙에 없는 근무 시간대다. */
         UNKNOWN_SHIFT,
         /** 근무표의 근무 규칙에 없는 포지션이거나, 포지션이 있어야 하는데 없다(없어야 하는데 있다). */
-        UNKNOWN_POSITION
+        UNKNOWN_POSITION,
+        /** 신청 마감이 없거나, 지금보다 앞이거나, 근무표 첫날 0시보다 뒤다. */
+        INVALID_DEADLINE,
+        /** 휴무 희망이 근무 규칙의 상한보다 많다. */
+        TOO_MANY_OFF_WISHES,
+        /** 안 돼요가 상한보다 많다. */
+        TOO_MANY_UNAVAILABLE,
+        /** 원하는 근무 수가 0~기간 일수 밖이다. */
+        INVALID_DESIRED_SHIFT_COUNT,
+        /** 신청의 하고 싶은 말이 길다. */
+        REQUEST_NOTE_TOO_LONG,
+        /** 신청 한 날에 표시가 없다. */
+        INVALID_REQUEST,
+        /** 그 멤버가 그날 "안 돼요"를 냈다 — 조건 무시하고 추가(forced)로만 넣을 수 있다. */
+        MEMBER_UNAVAILABLE
     }
 
     private final Reason reason;

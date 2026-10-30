@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.roster;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -16,4 +17,7 @@ public interface RosterTeams {
 
     /** 쓰기 — 진행 중인 모임의 모임장만. */
     RosterTeam requireActiveOwner(UUID userId, UUID teamId);
+
+    /** 지금 모임장 — 보는 사람이 없는 정기 작업이 쓴다(모임장은 넘겨질 수 있어 근무표를 만든 사람과 다를 수 있다). 모임이 없으면 비어 있다. */
+    Optional<UUID> ownerOf(UUID teamId);
 }

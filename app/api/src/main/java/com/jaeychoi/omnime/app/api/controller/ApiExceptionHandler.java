@@ -149,6 +149,7 @@ import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
+import com.jaeychoi.omnime.domain.roster.ask.RosterAskNotFoundException;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
 import com.jaeychoi.omnime.domain.roster.publish.RosterWarningsUnconfirmedException;
 import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException;
@@ -1117,6 +1118,11 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, "근무표를 찾지 못했어요.", request, "ROSTER_NOT_FOUND");
     }
 
+    @ExceptionHandler(RosterAskNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterAskNotFound(RosterAskNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "물어보기를 찾지 못했어요.", request, "ROSTER_ASK_NOT_FOUND");
+    }
+
     @ExceptionHandler(RosterTemplateNotFoundException.class)
     ResponseEntity<ErrorResponse> handleRosterTemplateNotFound(
             RosterTemplateNotFoundException e, HttpServletRequest request) {
@@ -1167,21 +1173,38 @@ public class ApiExceptionHandler {
                     case POSITION_NOT_ALLOWED -> "이 멤버는 그 포지션을 할 수 없어요.";
                     case REQUEST_DEADLINE_NOT_ALLOWED -> "신청 마감은 신청 받기 근무표에만 정할 수 있어요.";
                     case TOO_MANY_CHANGES -> "한 번에 바꾸는 칸이 너무 많아요.";
-                    case TIMEZONE_REQUIRED -> "처음 게시할 때는 시간대가 필요해요.";
+                    case TIMEZONE_REQUIRED -> "근무표의 시간대가 필요해요.";
                     case INVALID_TIMEZONE -> "알 수 없는 시간대예요.";
                     case LOCATION_TOO_LONG -> "장소는 " + limit + "자까지 적을 수 있어요.";
                     case NOTES_TOO_LONG -> "메모는 " + limit + "자까지 적을 수 있어요.";
                     case INVALID_REMINDER -> "미리 알림 시간을 다시 골라 주세요.";
                     case UNKNOWN_SHIFT -> "근무표에 없는 근무 시간대예요.";
                     case UNKNOWN_POSITION -> "근무표에 없는 포지션이에요.";
+                    case INVALID_DEADLINE -> "신청 마감은 지금보다 뒤, 근무표 첫날 전으로 정해 주세요.";
+                    case TOO_MANY_OFF_WISHES -> "휴무 희망은 " + limit + "개까지 낼 수 있어요.";
+                    case TOO_MANY_UNAVAILABLE -> "“안 돼요”는 " + limit + "일까지 낼 수 있어요.";
+                    case INVALID_DESIRED_SHIFT_COUNT -> "원하는 근무 수는 0~" + limit + "일로 정해 주세요.";
+                    case REQUEST_NOTE_TOO_LONG -> "하고 싶은 말은 " + limit + "자까지 적을 수 있어요.";
+                    case INVALID_REQUEST -> "신청할 날마다 표시를 골라 주세요.";
+                    case MEMBER_UNAVAILABLE -> "이 멤버는 그날 “안 돼요”를 냈어요. 물어보기로 부탁해 주세요.";
                 };
-        return respond(
+        ResponseEntity<ErrorResponse> response = respond(
                 HttpStatus.BAD_REQUEST,
                 e,
                 message,
                 request,
                 "ROSTER_" + e.reason().name());
+        if (e.reason() == InvalidRosterException.Reason.TOO_MANY_OFF_WISHES
+                || e.reason() == InvalidRosterException.Reason.TOO_MANY_UNAVAILABLE) {
+            return ResponseEntity.status(response.getStatusCode())
+                    .body(response.getBody()
+                            .withDetails(List.of(new LimitDetail(e.limit().orElse(0)))));
+        }
+        return response;
     }
+
+    /** @param limit 근무 규칙이 정한 상한 — 신청 화면이 숫자를 말한다 */
+    public record LimitDetail(int limit) {}
 
     @ExceptionHandler(RosterStateException.class)
     ResponseEntity<ErrorResponse> handleRosterState(RosterStateException e, HttpServletRequest request) {
@@ -1189,9 +1212,13 @@ public class ApiExceptionHandler {
                 switch (e.reason()) {
                     case NOT_EDITING -> "다듬기 중인 근무표에서만 칸을 바꿀 수 있어요.";
                     case NOT_CHANGEABLE -> "지금 상태의 근무표에서는 바꿀 수 없어요.";
-                    case REQUESTS_NOT_AVAILABLE -> "신청 받기 근무표는 다듬기로 시작할 수 없어요.";
+                    case REQUESTS_NOT_AVAILABLE -> "신청 받기 근무표는 신청을 받은 뒤 다듬어요.";
                     case NOT_PUBLISHABLE -> "다듬는 중인 근무표만 게시할 수 있어요.";
                     case NOT_PUBLISHED -> "아직 게시하지 않은 근무표예요.";
+                    case NOT_REQUESTS_MODE -> "신청 받기 근무표가 아니에요.";
+                    case NOT_REQUESTING -> "신청을 받는 중인 근무표가 아니에요.";
+                    case REQUESTS_CLOSED -> "신청이 마감됐어요.";
+                    case ASK_CLOSED -> "이미 답했거나 닫힌 물어보기예요.";
                 };
         return respond(
                 HttpStatus.CONFLICT, e, message, request, "ROSTER_" + e.reason().name());

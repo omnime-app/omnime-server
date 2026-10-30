@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.roster;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -49,6 +50,11 @@ public class FixedRosterTeams implements RosterTeams {
     @Override
     public RosterTeam requireActiveOwner(UUID userId, UUID teamId) {
         return requireOwner(userId, teamId);
+    }
+
+    @Override
+    public Optional<UUID> ownerOf(UUID teamId) {
+        return Optional.ofNullable(owners.get(teamId));
     }
 
     private RosterTeam team(UUID teamId) {

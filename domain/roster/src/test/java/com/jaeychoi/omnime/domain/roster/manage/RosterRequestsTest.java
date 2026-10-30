@@ -1,0 +1,585 @@
+package com.jaeychoi.omnime.domain.roster.manage;
+
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.BARISTA;
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.CLOSE;
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.OPEN;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
+import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
+import com.jaeychoi.omnime.domain.roster.RosterStateException;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.ask.AskRosterMember.NewAsk;
+import com.jaeychoi.omnime.domain.roster.ask.AskStatus;
+import com.jaeychoi.omnime.domain.roster.ask.RosterAsk;
+import com.jaeychoi.omnime.domain.roster.ask.RosterAskNotFoundException;
+import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
+import com.jaeychoi.omnime.domain.roster.check.ViolationKind;
+import com.jaeychoi.omnime.domain.roster.request.MemberRequest;
+import com.jaeychoi.omnime.domain.roster.request.RequestDay;
+import com.jaeychoi.omnime.domain.roster.request.RequestInput;
+import com.jaeychoi.omnime.domain.roster.request.RequestKind;
+import com.jaeychoi.omnime.domain.roster.request.RequestSheet;
+import com.jaeychoi.omnime.domain.roster.view.RosterCard;
+import com.jaeychoi.omnime.domain.roster.view.RosterCardState;
+
+/**
+ * 신청 받기 — 열기·보내기·다시 알리기·마감 하루 전·마감·물어보기. 서버는 앱을 믿지 않는다: 쓸 때마다 사람·상태·마감·상한·날짜·근무를 다시
+ * 본다. 같은 알림은 두 번 가지 않는다.
+ *
+ * <p>근무표는 12월 1일부터 14일, "오픈만" 근무 규칙(오픈 바리스타 하루 1명), 바리스타 민지·서연과 모임장이다. 마감은 11월 23일 03:00Z다.
+ */
+class RosterRequestsTest {
+
+    private static final Instant DEADLINE = RosterWorld.NOW.plus(Duration.ofDays(3));
+    private static final LocalDate DEC_3 = RosterWorld.DEC_1.plusDays(2);
+
+    private final RosterWorld world = new RosterWorld();
+    private final UUID minji = world.people.get(0);
+    private final UUID seoyeon = world.people.get(1);
+    private final UUID outsider = world.people.get(7);
+
+    // ---- 만들기·마감 ----
+
+    @Test
+    void aRequestsRosterNeedsATimezoneAndADeadlineBeforeItsFirstDay() {
+        Roster roster = create();
+        assertThat(roster.timezone()).hasToString("Asia/Seoul");
+
+        assertThatThrownBy(() -> world.create.create(
+                        world.owner,
+                        world.teamId,
+                        withTimezone(world.requestsRoster(world.light.id(), 14, DEADLINE, List.of()), null)))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(Reason.TIMEZONE_REQUIRED));
+        for (Instant wrong : List.of(
+                RosterWorld.NOW.minusSeconds(1),
+                Instant.parse("2026-11-30T15:00:00Z"),
+                Instant.parse("2026-12-02T00:00:00Z"))) {
+            assertThatThrownBy(() -> world.create.create(
+                            world.owner, world.teamId, world.requestsRoster(world.light.id(), 14, wrong, List.of())))
+                    .as("마감 %s", wrong)
+                    .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                            .isEqualTo(Reason.INVALID_DEADLINE));
+        }
+        assertThatThrownBy(() -> world.create.create(
+                        world.owner, world.teamId, world.requestsRoster(world.light.id(), 14, null, List.of())))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(Reason.INVALID_DEADLINE));
+    }
+
+    @Test
+    void theDeadlineMovesOnlyWhileDraftingOrStillRequesting() {
+        Roster roster = create();
+        Instant later = DEADLINE.plus(Duration.ofDays(1));
+
+        assertThat(world.update
+                        .update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, later))
+                        .requestDeadline())
+                .isEqualTo(later);
+        assertThatThrownBy(() -> world.update.update(
+                        world.owner,
+                        roster.id(),
+                        new UpdateRoster.Changes(null, null, null, null, Instant.parse("2026-12-05T00:00:00Z"))))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(Reason.INVALID_DEADLINE));
+        world.window.open(world.owner, roster.id());
+        assertThat(world.update
+                        .update(world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, DEADLINE))
+                        .requestDeadline())
+                .as("받는 중에는 앞당길 수도 있다")
+                .isEqualTo(DEADLINE);
+
+        world.clock.set(DEADLINE);
+        assertThatThrownBy(() -> world.update.update(
+                        world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, later)))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.REQUESTS_CLOSED));
+        world.window.close(world.owner, roster.id());
+        assertThatThrownBy(() -> world.update.update(
+                        world.owner, roster.id(), new UpdateRoster.Changes(null, null, null, null, later)))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.NOT_CHANGEABLE));
+        Roster direct = world.create.create(world.owner, world.teamId, world.lightRoster(List.of(minji)));
+        assertThatThrownBy(() -> world.update.update(
+                        world.owner, direct.id(), new UpdateRoster.Changes(null, null, null, null, later)))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(Reason.REQUEST_DEADLINE_NOT_ALLOWED));
+    }
+
+    // ---- 열기 ----
+
+    @Test
+    void openingTellsEveryWorkingMemberButTheOwnerOnce() {
+        Roster roster = create();
+
+        assertThat(world.window.open(world.owner, roster.id()).status()).isEqualTo(RosterStatus.REQUESTING);
+        assertThat(world.window.open(world.owner, roster.id()).status()).isEqualTo(RosterStatus.REQUESTING);
+
+        assertThat(world.requestNotices).containsExactlyInAnyOrder("opened:" + minji, "opened:" + seoyeon);
+        assertThatThrownBy(() -> world.window.open(minji, roster.id())).isInstanceOf(FixedRosterTeams.NotOwner.class);
+    }
+
+    @Test
+    void openingIsOnlyForARequestsDraftThatPassesThePrecheck() {
+        Roster direct = world.create.create(world.owner, world.teamId, world.lightRoster(List.of(minji)));
+        Roster empty = world.create.create(
+                world.owner, world.teamId, world.requestsRoster(world.light.id(), 14, DEADLINE, List.of()));
+
+        assertThatThrownBy(() -> world.window.open(world.owner, direct.id()))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.NOT_REQUESTS_MODE));
+        assertThatThrownBy(() -> world.window.open(world.owner, empty.id()))
+                .isInstanceOf(RosterPrecheckFailedException.class);
+        assertThat(world.requestNotices).isEmpty();
+    }
+
+    // ---- 보내기 ----
+
+    @Test
+    void aWorkingMemberSubmitsAndReplacesTheirWholeRequest() {
+        Roster roster = open();
+
+        RequestSheet first = world.submit.submit(
+                minji,
+                roster.id(),
+                new RequestInput(
+                        List.of(
+                                new RequestDay(DEC_3, RequestKind.UNAVAILABLE, null),
+                                new RequestDay(RosterWorld.DEC_1, RequestKind.SHIFT_WISH, OPEN)),
+                        8,
+                        "  주말엔 쉬고 싶어요  "));
+        world.clock.set(RosterWorld.NOW.plusSeconds(60));
+        RequestSheet second = world.submit.submit(
+                minji,
+                roster.id(),
+                new RequestInput(List.of(new RequestDay(DEC_3, RequestKind.OFF_WISH, null)), null, null));
+
+        assertThat(first.request().days()).extracting(RequestDay::date).containsExactly(RosterWorld.DEC_1, DEC_3);
+        assertThat(first.request().note()).isEqualTo("주말엔 쉬고 싶어요");
+        assertThat(first.limits().maxOffWishes()).isEqualTo(4);
+        assertThat(first.limits().maxUnavailable()).as("기간의 절반").isEqualTo(7);
+        assertThat(second.request().days()).singleElement().satisfies(day -> assertThat(day.kind())
+                .isEqualTo(RequestKind.OFF_WISH));
+        assertThat(second.request().desiredShiftCount()).isNull();
+        assertThat(world.submit.view(minji, roster.id()).request().submittedAt())
+                .isEqualTo(RosterWorld.NOW.plusSeconds(60));
+        assertThat(world.submit.view(minji, roster.id()).open()).isTrue();
+    }
+
+    @Test
+    void theServerChecksEveryRequestAgainstTheRosterRules() {
+        Roster roster = open();
+
+        assertRefused(
+                roster,
+                List.of(new RequestDay(LocalDate.of(2026, 12, 15), RequestKind.OFF_WISH, null)),
+                null,
+                null,
+                Reason.DATE_OUTSIDE_PERIOD);
+        assertRefused(
+                roster,
+                List.of(
+                        new RequestDay(DEC_3, RequestKind.OFF_WISH, null),
+                        new RequestDay(DEC_3, RequestKind.UNAVAILABLE, null)),
+                null,
+                null,
+                Reason.DUPLICATE_CELL);
+        assertRefused(
+                roster,
+                List.of(new RequestDay(DEC_3, RequestKind.SHIFT_WISH, "nope")),
+                null,
+                null,
+                Reason.UNKNOWN_SHIFT);
+        assertRefused(
+                roster, List.of(new RequestDay(DEC_3, RequestKind.SHIFT_WISH, null)), null, null, Reason.UNKNOWN_SHIFT);
+        assertRefused(
+                roster, List.of(new RequestDay(DEC_3, RequestKind.OFF_WISH, OPEN)), null, null, Reason.UNKNOWN_SHIFT);
+        assertRefused(roster, List.of(new RequestDay(DEC_3, null, null)), null, null, Reason.INVALID_REQUEST);
+        assertRefused(roster, days(5, RequestKind.OFF_WISH), null, null, Reason.TOO_MANY_OFF_WISHES);
+        assertRefused(roster, days(8, RequestKind.UNAVAILABLE), null, null, Reason.TOO_MANY_UNAVAILABLE);
+        assertRefused(roster, List.of(), 15, null, Reason.INVALID_DESIRED_SHIFT_COUNT);
+        assertRefused(roster, List.of(), -1, null, Reason.INVALID_DESIRED_SHIFT_COUNT);
+        assertRefused(roster, List.of(), null, "가".repeat(201), Reason.REQUEST_NOTE_TOO_LONG);
+
+        assertThatThrownBy(() -> world.submit.submit(
+                        minji, roster.id(), new RequestInput(days(5, RequestKind.OFF_WISH), null, null)))
+                .isInstanceOfSatisfying(
+                        InvalidRosterException.class, e -> assertThat(e.limit()).contains(4));
+        assertThat(world.submit
+                        .submit(
+                                minji,
+                                roster.id(),
+                                new RequestInput(days(7, RequestKind.UNAVAILABLE), 14, "가".repeat(200)))
+                        .request()
+                        .count(RequestKind.UNAVAILABLE))
+                .isEqualTo(7);
+    }
+
+    @Test
+    void onlyItsWorkingMembersSeeTheRequestAndOnlyWhileItIsOpenTheyCanSend() {
+        Roster roster = create();
+        assertThatThrownBy(() -> world.submit.view(minji, roster.id()))
+                .as("열기 전에는 없다")
+                .isInstanceOf(RosterNotFoundException.class);
+        world.window.open(world.owner, roster.id());
+
+        assertThatThrownBy(() -> world.submit.view(outsider, roster.id()))
+                .as("근무하지 않는 모임 멤버")
+                .isInstanceOf(RosterNotFoundException.class);
+        assertThatThrownBy(() -> world.submit.view(world.owner, roster.id()))
+                .as("근무하지 않는 모임장")
+                .isInstanceOf(RosterNotFoundException.class);
+        assertThatThrownBy(() -> world.submit.view(UUID.randomUUID(), roster.id()))
+                .isInstanceOf(FixedRosterTeams.NotMember.class);
+        assertThatThrownBy(() -> world.submit.submit(outsider, roster.id(), new RequestInput(List.of(), null, null)))
+                .isInstanceOf(RosterNotFoundException.class);
+
+        world.clock.set(DEADLINE);
+        assertThat(world.submit.view(minji, roster.id()).open()).isFalse();
+        assertThatThrownBy(() -> world.submit.submit(minji, roster.id(), new RequestInput(List.of(), null, null)))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.REQUESTS_CLOSED));
+    }
+
+    // ---- 모임장의 현황·다시 알리기 ----
+
+    @Test
+    void onlyTheOwnerSeesWhoSubmittedAndWhatTheyAsked() {
+        Roster roster = open();
+        world.submit.submit(
+                minji,
+                roster.id(),
+                new RequestInput(List.of(new RequestDay(DEC_3, RequestKind.OFF_WISH, null)), null, "메모"));
+
+        var status = world.requestStatus.status(world.owner, roster.id());
+
+        assertThat(status.open()).isTrue();
+        assertThat(status.submittedCount()).isEqualTo(1);
+        assertThat(status.members()).extracting(MemberRequest::userId).containsExactly(minji, seoyeon);
+        assertThat(world.requestStatus.of(world.owner, roster.id(), minji).note())
+                .isEqualTo("메모");
+        assertThat(world.requestStatus.of(world.owner, roster.id(), seoyeon).submitted())
+                .isFalse();
+        assertThatThrownBy(() -> world.requestStatus.status(minji, roster.id()))
+                .isInstanceOf(FixedRosterTeams.NotOwner.class);
+        assertThatThrownBy(() -> world.requestStatus.of(world.owner, roster.id(), outsider))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(Reason.NOT_ROSTER_MEMBER));
+    }
+
+    @Test
+    void remindingReachesEachLateMemberOncePerDay() {
+        Roster roster = open();
+        world.submit.submit(minji, roster.id(), new RequestInput(List.of(), null, null));
+        world.requestNotices.clear();
+
+        assertThat(world.window.remind(world.owner, roster.id())).isEqualTo(1);
+        assertThat(world.window.remind(world.owner, roster.id())).isZero();
+        world.clock.set(RosterWorld.NOW.plus(Duration.ofDays(1)));
+        assertThat(world.window.remind(world.owner, roster.id())).isEqualTo(1);
+
+        assertThat(world.requestNotices)
+                .containsExactly("reminded:2026-11-20:" + seoyeon, "reminded:2026-11-21:" + seoyeon);
+        world.clock.set(DEADLINE);
+        assertThatThrownBy(() -> world.window.remind(world.owner, roster.id()))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.REQUESTS_CLOSED));
+    }
+
+    // ---- 정기 작업 ----
+
+    @Test
+    void theDueNoticeGoesOnceADayBeforeTheDeadlineToThoseWhoHaveNotSent() {
+        Roster roster = open();
+        world.submit.submit(minji, roster.id(), new RequestInput(List.of(), null, null));
+        world.requestNotices.clear();
+
+        world.clock.set(DEADLINE.minus(Duration.ofHours(25)));
+        assertThat(world.advance.notifyDue(10)).as("아직 이르다").isZero();
+        world.clock.set(DEADLINE.minus(Duration.ofHours(24)));
+        assertThat(world.advance.notifyDue(10)).isEqualTo(1);
+        world.clock.set(DEADLINE.minus(Duration.ofHours(2)));
+        assertThat(world.advance.notifyDue(10)).as("두 번 보내지 않는다").isZero();
+
+        assertThat(world.requestNotices).containsExactly("due:" + seoyeon);
+    }
+
+    @Test
+    void theDeadlineClosesRequestsIntoEditingAndTellsTheOwnerOnce() {
+        Roster roster = open();
+        world.requestNotices.clear();
+
+        world.clock.set(DEADLINE.minusSeconds(1));
+        assertThat(world.advance.closeDue(10)).isZero();
+        world.clock.set(DEADLINE);
+        assertThat(world.advance.closeDue(1)).isEqualTo(1);
+        assertThat(world.advance.closeDue(1)).isZero();
+        assertThat(world.advance.notifyDue(10)).as("닫힌 근무표에 마감 하루 전은 없다").isZero();
+
+        assertThat(world.view.get(world.owner, roster.id()).roster().status()).isEqualTo(RosterStatus.EDITING);
+        assertThat(world.requestNotices).containsExactly("closed:" + roster.id());
+    }
+
+    @Test
+    void openingWithLessThanADayLeftDoesNotSendTheDueNoticeAfterwards() {
+        Roster roster = create();
+        world.clock.set(DEADLINE.minus(Duration.ofHours(3)));
+
+        world.window.open(world.owner, roster.id());
+        world.requestNotices.clear();
+
+        assertThat(world.advance.notifyDue(10)).isZero();
+        assertThat(world.requestNotices).isEmpty();
+    }
+
+    @Test
+    void theOwnerCanCloseEarlyWithoutANotice() {
+        Roster roster = open();
+        world.requestNotices.clear();
+
+        assertThat(world.window.close(world.owner, roster.id()).status()).isEqualTo(RosterStatus.EDITING);
+        assertThat(world.window.close(world.owner, roster.id()).status()).isEqualTo(RosterStatus.EDITING);
+
+        assertThat(world.requestNotices).isEmpty();
+        assertThat(world.submit.view(minji, roster.id()).open()).isFalse();
+    }
+
+    // ---- 다듬기의 신청 ----
+
+    @Test
+    void anUnavailableDayCannotBePaintedEvenByForce() {
+        Roster roster = open();
+        world.submit.submit(
+                minji,
+                roster.id(),
+                new RequestInput(List.of(new RequestDay(DEC_3, RequestKind.UNAVAILABLE, null)), null, null));
+        world.window.close(world.owner, roster.id());
+
+        for (boolean forced : List.of(false, true)) {
+            assertThatThrownBy(() ->
+                            world.assign.replaceDays(world.owner, roster.id(), List.of(paint(minji, DEC_3, forced))))
+                    .as("forced=%s", forced)
+                    .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                            .isEqualTo(Reason.MEMBER_UNAVAILABLE));
+        }
+        assertThat(world.view.get(world.owner, roster.id()).assignments()).isEmpty();
+        assertThat(world.assign
+                        .replaceDays(world.owner, roster.id(), List.of(paint(minji, DEC_3.plusDays(1), true)))
+                        .violations())
+                .as("다른 날은 그대로 칠한다")
+                .noneMatch(violation -> violation.kind() == ViolationKind.UNAVAILABLE);
+    }
+
+    // ---- 물어보기 ----
+
+    @Test
+    void anAcceptedAskFillsTheCellAndDropsThatUnavailableDay() {
+        Roster roster = editingWithUnavailable();
+
+        RosterAsk ask = world.ask.ask(world.owner, roster.id(), new NewAsk(minji, DEC_3, OPEN, BARISTA));
+        RosterAsk again = world.ask.ask(world.owner, roster.id(), new NewAsk(minji, DEC_3, OPEN, BARISTA));
+        assertThat(again.id()).as("같은 칸에 대기 중인 물어보기는 하나").isEqualTo(ask.id());
+        assertThat(world.ask.view(minji, ask.id()).roster().id()).isEqualTo(roster.id());
+
+        RosterAsk accepted = world.ask.accept(minji, ask.id());
+
+        assertThat(accepted.status()).isEqualTo(AskStatus.ACCEPTED);
+        assertThat(world.view.get(world.owner, roster.id()).assignments())
+                .contains(RosterAssignment.manual(minji, DEC_3, OPEN, BARISTA));
+        assertThat(world.submit.view(minji, roster.id()).request().days())
+                .noneMatch(day -> day.kind() == RequestKind.UNAVAILABLE);
+        assertThat(world.requestNotices).containsExactly("asked:" + minji, "ACCEPTED:" + minji);
+        assertThatThrownBy(() -> world.ask.accept(minji, ask.id()))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.ASK_CLOSED));
+        assertThatThrownBy(() -> world.ask.decline(minji, ask.id()))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.ASK_CLOSED));
+        assertThat(world.requestNotices).hasSize(2);
+    }
+
+    @Test
+    void aDeclinedAskLeavesTheTableAndOnlyTheAskedMemberAnswers() {
+        Roster roster = editingWithUnavailable();
+        RosterAsk ask = world.ask.ask(world.owner, roster.id(), new NewAsk(minji, DEC_3, OPEN, BARISTA));
+
+        assertThatThrownBy(() -> world.ask.accept(seoyeon, ask.id())).isInstanceOf(RosterAskNotFoundException.class);
+        assertThatThrownBy(() -> world.ask.view(world.owner, ask.id())).isInstanceOf(RosterAskNotFoundException.class);
+        assertThat(world.ask.decline(minji, ask.id()).status()).isEqualTo(AskStatus.DECLINED);
+
+        assertThat(world.view.get(world.owner, roster.id()).assignments()).isEmpty();
+        assertThat(world.ask.list(world.owner, roster.id()))
+                .singleElement()
+                .satisfies(found -> assertThat(found.status()).isEqualTo(AskStatus.DECLINED));
+        assertThat(world.requestNotices).containsExactly("asked:" + minji, "DECLINED:" + minji);
+    }
+
+    @Test
+    void askingChecksTheStateTheMemberAndTheCell() {
+        Roster requesting = open();
+        assertThatThrownBy(() -> world.ask.ask(world.owner, requesting.id(), new NewAsk(minji, DEC_3, OPEN, BARISTA)))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.NOT_EDITING));
+        world.window.close(world.owner, requesting.id());
+
+        assertRefusedAsk(requesting, new NewAsk(outsider, DEC_3, OPEN, BARISTA), Reason.NOT_ROSTER_MEMBER);
+        assertRefusedAsk(
+                requesting, new NewAsk(minji, LocalDate.of(2026, 12, 20), OPEN, BARISTA), Reason.DATE_OUTSIDE_PERIOD);
+        assertRefusedAsk(requesting, new NewAsk(minji, DEC_3, "nope", BARISTA), Reason.UNKNOWN_SHIFT);
+        assertRefusedAsk(requesting, new NewAsk(minji, DEC_3, OPEN, "nope"), Reason.UNKNOWN_POSITION);
+        assertThatThrownBy(() -> world.ask.ask(minji, requesting.id(), new NewAsk(seoyeon, DEC_3, OPEN, BARISTA)))
+                .isInstanceOf(FixedRosterTeams.NotOwner.class);
+    }
+
+    @Test
+    void anAskToSomeoneTakenOffTheRosterClosesWhenAnswered() {
+        Roster roster = editingWithUnavailable();
+        RosterAsk ask = world.ask.ask(world.owner, roster.id(), new NewAsk(minji, DEC_3, OPEN, BARISTA));
+        world.members.remove(world.owner, roster.id(), minji);
+
+        assertThatThrownBy(() -> world.ask.accept(minji, ask.id()))
+                .isInstanceOfSatisfying(RosterStateException.class, e -> assertThat(e.reason())
+                        .isEqualTo(RosterStateException.Reason.ASK_CLOSED));
+
+        assertThat(world.asks.find(ask.id()).orElseThrow().status()).isEqualTo(AskStatus.CANCELLED);
+        assertThat(world.view.get(world.owner, roster.id()).assignments()).isEmpty();
+    }
+
+    // ---- 카드·내 근무 ----
+
+    @Test
+    void requestingCardsShowTheDeadlineAndWhoHasSent() {
+        Roster roster = open();
+        world.submit.submit(minji, roster.id(), new RequestInput(List.of(), null, null));
+
+        RosterCard owner = world.cards.of(world.owner, world.teamId).cards().getFirst();
+        RosterCard mine = world.cards.of(minji, world.teamId).cards().getFirst();
+        RosterCard late = world.cards.of(seoyeon, world.teamId).cards().getFirst();
+
+        assertThat(owner.state()).isEqualTo(RosterCardState.REQUESTING);
+        assertThat(owner.submittedCount()).isEqualTo(1);
+        assertThat(owner.memberCount()).isEqualTo(2);
+        assertThat(owner.requestDeadline()).isEqualTo(DEADLINE);
+        assertThat(mine.state()).isEqualTo(RosterCardState.REQUESTING);
+        assertThat(mine.requestDeadline()).isEqualTo(DEADLINE);
+        assertThat(mine.mySubmittedAt()).isEqualTo(RosterWorld.NOW);
+        assertThat(mine.submittedCount()).as("멤버는 남의 신청 수를 보지 않는다").isNull();
+        assertThat(late.mySubmittedAt()).isNull();
+        assertThat(world.cards.of(outsider, world.teamId).cards()).isEmpty();
+    }
+
+    @Test
+    void mySummaryTellsWhichRequestsWereNotMet() {
+        Roster roster = open();
+        world.submit.submit(
+                minji,
+                roster.id(),
+                new RequestInput(
+                        List.of(
+                                new RequestDay(RosterWorld.DEC_1, RequestKind.OFF_WISH, null),
+                                new RequestDay(DEC_3, RequestKind.SHIFT_WISH, CLOSE)),
+                        null,
+                        null));
+        world.window.close(world.owner, roster.id());
+        world.assign.replaceDays(
+                world.owner,
+                roster.id(),
+                RosterWorld.DEC_1
+                        .datesUntil(RosterWorld.DEC_1.plusDays(14))
+                        .map(date -> new DayChange(
+                                date.getDayOfMonth() % 2 == 1 ? minji : seoyeon,
+                                date,
+                                List.of(new DayChange.ShiftChoice(OPEN, BARISTA, false))))
+                        .toList());
+        int open = world.check.warnings(world.owner, roster.id()).openWarnings();
+        world.publish.publish(world.owner, roster.id(), null, open);
+
+        var summary = world.published.mine(minji, roster.id());
+
+        assertThat(summary.requestsTotal()).isEqualTo(2);
+        assertThat(summary.requestsMet()).isZero();
+        assertThat(summary.unmet())
+                .extracting(unmet -> unmet.kind())
+                .containsExactly(RequestKind.OFF_WISH, RequestKind.SHIFT_WISH);
+        assertThat(world.published.mine(seoyeon, roster.id()).requestsTotal()).isZero();
+    }
+
+    private Roster create() {
+        return world.create.create(
+                world.owner,
+                world.teamId,
+                world.requestsRoster(
+                        world.light.id(), 14, DEADLINE, List.of(world.barista(minji), world.barista(seoyeon))));
+    }
+
+    private Roster open() {
+        Roster roster = create();
+        world.window.open(world.owner, roster.id());
+        return roster;
+    }
+
+    /** 민지가 12월 3일 "안 돼요"를 내고 마감된 근무표(다듬기). */
+    private Roster editingWithUnavailable() {
+        Roster roster = open();
+        world.submit.submit(
+                minji,
+                roster.id(),
+                new RequestInput(List.of(new RequestDay(DEC_3, RequestKind.UNAVAILABLE, null)), null, null));
+        world.window.close(world.owner, roster.id());
+        world.requestNotices.clear();
+        return roster;
+    }
+
+    private void assertRefused(Roster roster, List<RequestDay> days, Integer desired, String note, Reason reason) {
+        assertThatThrownBy(() -> world.submit.submit(minji, roster.id(), new RequestInput(days, desired, note)))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(reason));
+    }
+
+    private void assertRefusedAsk(Roster roster, NewAsk input, Reason reason) {
+        assertThatThrownBy(() -> world.ask.ask(world.owner, roster.id(), input))
+                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                        .isEqualTo(reason));
+    }
+
+    private static List<RequestDay> days(int count, RequestKind kind) {
+        return RosterWorld.DEC_1
+                .datesUntil(RosterWorld.DEC_1.plusDays(count))
+                .map(date -> new RequestDay(date, kind, null))
+                .toList();
+    }
+
+    private static DayChange paint(UUID userId, LocalDate date, boolean forced) {
+        return new DayChange(userId, date, List.of(new DayChange.ShiftChoice(OPEN, BARISTA, forced)));
+    }
+
+    private static NewRoster withTimezone(NewRoster input, String timezone) {
+        return new NewRoster(
+                input.title(),
+                input.startDate(),
+                input.endDate(),
+                input.mode(),
+                input.templateId(),
+                input.requestDeadline(),
+                input.members(),
+                input.dayDemands(),
+                input.location(),
+                input.notes(),
+                input.reminderMinutesBefore(),
+                timezone);
+    }
+}

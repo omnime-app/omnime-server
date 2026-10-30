@@ -22,6 +22,10 @@ import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
 import com.jaeychoi.omnime.domain.roster.PublishedNeighbours;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
+import com.jaeychoi.omnime.domain.roster.request.MemberRequest;
+import com.jaeychoi.omnime.domain.roster.request.RequestDay;
+import com.jaeychoi.omnime.domain.roster.request.RequestKind;
+import com.jaeychoi.omnime.domain.roster.request.SubmittedRequests;
 import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
 import com.jaeychoi.omnime.domain.roster.rules.Pair;
 import com.jaeychoi.omnime.domain.roster.rules.PairKind;
@@ -38,13 +42,18 @@ import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
  * </ol>
  *
  * <p><b>반드시 지킬 조건만 경고한다.</b> 되도록(고르게·짝의 되도록)은 점수라 풀이기와 합계 숫자가 다룬다. 신청 상한 둘(휴무 희망·
- * 안 돼요)은 신청을 받을 때 막는 것이라 여기서는 보지 않는다 — 신청이 아직 없다.
+ * 안 돼요)은 신청을 받을 때 막는 것이라 여기서는 보지 않는다.
+ *
+ * <p><b>신청</b>: "안 돼요"는 반드시다 — 칸 후보에서는 넣을 수 없음(물어볼 수 있음)이고 칠하기가 막는다(경고가 될 칸이 생기지
+ * 않는다 — 채우는 길은 물어보기 수락뿐이고 수락하면 그날의 "안 돼요"가 빠진다). 휴무 희망·원해요는 되도록이다 — 경고하지 않고 합계의 신청 반영으로 보이며, 휴무 희망을 낸 사람은 칸 후보에서 "조건 무시하고
+ * 추가"({@link ViolationKind#OFF_WISH})다.
  *
  * <p>개인 한 주 최대는 그 멤버에게 정한 값이 있으면 그것을 반드시로 본다(조건이 꺼져 있거나 되도록이어도).
  */
 public final class RosterRules {
 
     private final RosterSheet sheet;
+    private final SubmittedRequests requests;
     private final RuleBook rules;
     private final DemandTable demand;
     private final Map<UUID, RosterMember> members = new LinkedHashMap<>();
@@ -53,6 +62,7 @@ public final class RosterRules {
 
     public RosterRules(RosterSheet sheet) {
         this.sheet = sheet;
+        this.requests = sheet.requests();
         this.rules = sheet.rules();
         this.demand = new DemandTable(rules, sheet.dayDemands(), sheet.holidays());
         sheet.members().forEach(member -> members.put(member.userId(), member));
@@ -237,6 +247,11 @@ public final class RosterRules {
                 .toList();
     }
 
+    /** 한 사람의 합계 — 내 근무 요약의 신청 반영이 쓴다. */
+    public MemberTally tallyOf(UUID userId) {
+        return tally(userId, byMember(sheet.assignments()).getOrDefault(userId, List.of()));
+    }
+
     private MemberTally tally(UUID userId, List<RosterAssignment> cells) {
         int minutes = 0;
         int weekend = 0;
@@ -251,7 +266,52 @@ public final class RosterRules {
             holiday += sheet.holidays().contains(cell.date()) ? 1 : 0;
         }
         int days = (int) cells.stream().map(RosterAssignment::date).distinct().count();
-        return new MemberTally(userId, cells.size(), days, minutes, weekend, night, holiday);
+        MemberRequest request = requests.of(userId).orElse(MemberRequest.empty(userId));
+        int total = request.count(RequestKind.OFF_WISH) + request.count(RequestKind.SHIFT_WISH);
+        List<UnmetRequest> unmet = unmetOf(request, cells);
+        return new MemberTally(
+                userId, cells.size(), days, minutes, weekend, night, holiday, total - unmet.size(), total, unmet);
+    }
+
+    /**
+     * 들어주지 못한 휴무 희망(그날 근무가 있다)과 원해요(그날 그 근무가 없다), 날짜 차례. 그날의 사정으로 같은 신청을 낸 근무할 멤버 수와 필요
+     * 인원을 함께 센다 — 다른 사람이 누구인지는 싣지 않는다.
+     */
+    private List<UnmetRequest> unmetOf(MemberRequest request, List<RosterAssignment> cells) {
+        List<UUID> working = List.copyOf(members.keySet());
+        List<UnmetRequest> unmet = new ArrayList<>();
+        request.days().stream().sorted(Comparator.comparing(RequestDay::date)).forEach(day -> {
+            List<RosterAssignment> onDate = cells.stream()
+                    .filter(cell -> cell.date().equals(day.date()))
+                    .sorted(Comparator.comparing((RosterAssignment cell) ->
+                            rules.shift(cell.shiftId()).start()))
+                    .toList();
+            if (day.kind() == RequestKind.OFF_WISH && !onDate.isEmpty()) {
+                RosterAssignment worked = onDate.getFirst();
+                unmet.add(new UnmetRequest(
+                        day.date(),
+                        RequestKind.OFF_WISH,
+                        worked.shiftId(),
+                        worked.positionId(),
+                        requests.countOn(day.date(), RequestKind.OFF_WISH, null, working),
+                        demand.required(day.date(), worked.shiftId(), worked.positionId())));
+            }
+            if (day.kind() == RequestKind.SHIFT_WISH
+                    && onDate.stream().noneMatch(cell -> cell.shiftId().equals(day.shiftId()))) {
+                int required = demand.slots().stream()
+                        .filter(slot -> slot.shiftId().equals(day.shiftId()))
+                        .mapToInt(slot -> demand.required(day.date(), slot))
+                        .sum();
+                unmet.add(new UnmetRequest(
+                        day.date(),
+                        RequestKind.SHIFT_WISH,
+                        day.shiftId(),
+                        null,
+                        requests.countOn(day.date(), RequestKind.SHIFT_WISH, day.shiftId(), working),
+                        required));
+            }
+        });
+        return unmet;
     }
 
     // ---- 2. 칸 후보 ----
@@ -303,10 +363,29 @@ public final class RosterRules {
 
     private Candidate classify(RosterMember member, int count, List<RosterAssignment> cells, RosterAssignment target) {
         if (!member.canDo(target.positionId())) {
-            return new Candidate(member.userId(), CandidateKind.CANNOT, count, List.of(), null);
+            return new Candidate(
+                    member.userId(),
+                    CandidateKind.CANNOT,
+                    count,
+                    List.of(),
+                    null,
+                    ViolationKind.POSITION_NOT_ALLOWED,
+                    false);
+        }
+        if (requests.has(member.userId(), target.date(), RequestKind.UNAVAILABLE)) {
+            // 정말 못 나오는 날이라 넣지 않는다 — 대신 그 사람에게 물어볼 수 있다(화면 5절).
+            return new Candidate(
+                    member.userId(), CandidateKind.CANNOT, count, List.of(), null, ViolationKind.UNAVAILABLE, true);
         }
         Set<ConditionViolation.Key> before = keys(violationsOf(member.userId(), cells));
-        List<ViolationKind> breaks = newKinds(member.userId(), with(cells, target), before);
+        List<ViolationKind> breaks = new ArrayList<>(newKinds(member.userId(), with(cells, target), before));
+        boolean worksThatDay = cells.stream()
+                .anyMatch(cell ->
+                        cell.userId().equals(member.userId()) && cell.date().equals(target.date()));
+        if (!worksThatDay && requests.has(member.userId(), target.date(), RequestKind.OFF_WISH)) {
+            breaks.add(ViolationKind.OFF_WISH);
+            breaks.sort(Comparator.naturalOrder());
+        }
         if (breaks.isEmpty()) {
             return new Candidate(member.userId(), CandidateKind.CAN_ADD, count, List.of(), null);
         }
@@ -389,7 +468,32 @@ public final class RosterRules {
         List<RosterPrecheck.PositionLoad> positions = rules.positions().stream()
                 .map(position -> positionLoad(position.id(), perDay))
                 .toList();
-        return new RosterPrecheck(weeks, positions, nightLoads());
+        return new RosterPrecheck(weeks, positions, nightLoads(), dayShortages());
+    }
+
+    /**
+     * 신청 때문에 생긴 부족(화면 4-1 ②) — 날마다 칸마다 필요 인원과 "안 돼요"가 아니고 그 포지션을 할 수 있는 근무할 멤버 수. 칸 하나씩만
+     * 본다(필요조건) — 하루 한 근무 때문에 여러 칸이 한 사람을 나눠 갖는 부족은 계산해 봐야 안다.
+     */
+    private List<RosterPrecheck.DayShortage> dayShortages() {
+        List<RosterPrecheck.DayShortage> found = new ArrayList<>();
+        for (LocalDate date : period()) {
+            for (Slot slot : demand.slots()) {
+                int needed = demand.required(date, slot);
+                if (needed == 0) {
+                    continue;
+                }
+                int available = (int) members.values().stream()
+                        .filter(member -> member.canDo(slot.positionId()))
+                        .filter(member -> !requests.has(member.userId(), date, RequestKind.UNAVAILABLE))
+                        .count();
+                if (needed > available) {
+                    found.add(
+                            new RosterPrecheck.DayShortage(date, slot.shiftId(), slot.positionId(), needed, available));
+                }
+            }
+        }
+        return found;
     }
 
     private RosterPrecheck.PositionLoad positionLoad(String positionId, int perDay) {

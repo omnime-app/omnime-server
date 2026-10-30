@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.roster;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -48,4 +49,19 @@ public interface Rosters {
 
     /** 근무표 행을 잠그고 한 트랜잭션에서 일한다. 근무표가 없으면(지웠으면) 비어 있다. */
     <T> Optional<T> locked(UUID rosterId, Function<LockedRoster, T> work);
+
+    /**
+     * {@link #locked}와 같되 남이 잡고 있으면 기다리지 않고 비어 있다({@code FOR UPDATE SKIP LOCKED}) — 정기 작업이 쓴다. 다음 회차가 다시
+     * 본다.
+     */
+    <T> Optional<T> lockedIfFree(UUID rosterId, Function<LockedRoster, T> work);
+
+    /** 신청 받는 중이고 마감 시각이 {@code now} 이전인 근무표, id 차례로 {@code after} 다음부터 {@code limit}개. */
+    List<UUID> requestsClosingBy(Instant now, UUID after, int limit);
+
+    /**
+     * 신청 받는 중이고 마감 시각이 {@code dueAt} 이전인데 마감 하루 전 알림을 아직 보내지 않은 근무표, id 차례로. 마감이 이미 지난 것도
+     * 들어 있다 — 잠근 뒤 다시 본다.
+     */
+    List<UUID> requestsDueBy(Instant dueAt, UUID after, int limit);
 }

@@ -1,0 +1,132 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.notification.NotificationKey;
+import com.jaeychoi.omnime.domain.notification.PushNotification;
+import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterDetails;
+import com.jaeychoi.omnime.domain.roster.RosterFixtures;
+import com.jaeychoi.omnime.domain.roster.RosterMode;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.ask.AskStatus;
+import com.jaeychoi.omnime.domain.roster.ask.RosterAsk;
+
+/** 신청 받기 알림 문구(계약 그대로)와 중복 막기 열쇠. 멤버에게 가는 문구는 남을 싣지 않는다. */
+class RosterRequestPushesTest {
+
+    private static final UUID ROSTER = UUID.fromString("00000000-0000-0000-0000-0000000000aa");
+    private static final UUID TEAM = UUID.fromString("00000000-0000-0000-0000-0000000000dd");
+    private static final UUID MINJI = UUID.fromString("00000000-0000-0000-0000-0000000000bb");
+    private static final UUID ASK = UUID.fromString("00000000-0000-0000-0000-0000000000ee");
+    private static final Roster ROSTER_ROW = new Roster(
+            ROSTER,
+            TEAM,
+            "12월 근무표",
+            LocalDate.of(2026, 12, 1),
+            LocalDate.of(2026, 12, 31),
+            RosterMode.REQUESTS,
+            RosterStatus.REQUESTING,
+            Instant.parse("2026-11-25T09:00:00Z"),
+            RosterFixtures.cafe(),
+            null,
+            0,
+            UUID.randomUUID(),
+            Instant.EPOCH,
+            Instant.EPOCH,
+            ZoneId.of("Asia/Seoul"),
+            RosterDetails.none(),
+            null);
+
+    @Test
+    void requestNoticesUseTheDeadlineInTheRosterTimezone() {
+        assertThat(RosterRequestPushes.openedNotice(ROSTER_ROW, "카페팀").body())
+                .isEqualTo("카페팀 12월 근무표 신청을 받고 있어요. 11월 25일(수) 18:00까지 신청해 주세요.");
+        assertThat(RosterRequestPushes.dueNotice(ROSTER_ROW, "카페팀").body()).isEqualTo("카페팀 12월 근무표 신청이 내일 마감돼요.");
+        assertThat(RosterRequestPushes.remindedNotice(ROSTER_ROW, "카페팀").body())
+                .isEqualTo("카페팀 12월 근무표 신청을 기다리고 있어요. 11월 25일(수) 18:00까지 신청해 주세요.");
+        assertThat(RosterRequestPushes.closedNotice(ROSTER_ROW, "카페팀").body())
+                .isEqualTo("카페팀 12월 근무표 신청이 마감됐어요. 근무표를 만들어 주세요.");
+
+        PushNotification opened = RosterRequestPushes.openedNotice(ROSTER_ROW, "카페팀");
+        assertThat(opened.title()).isEqualTo("카페팀");
+        assertThat(opened.data())
+                .containsOnlyKeys("type", "rosterId", "teamId")
+                .containsEntry("type", "roster_requests")
+                .containsEntry("rosterId", ROSTER.toString())
+                .containsEntry("teamId", TEAM.toString());
+    }
+
+    @Test
+    void anAskNamesTheCellAndItsAnswerNamesTheMemberToTheOwner() {
+        RosterAsk ask = ask("close", RosterFixtures.CASHIER, AskStatus.PENDING);
+
+        PushNotification asked = RosterRequestPushes.askedNotice(ROSTER_ROW, ask, "카페팀");
+
+        assertThat(asked.body()).isEqualTo("카페팀 12월 3일(목) 마감 캐셔를 맡아 줄 수 있나요?");
+        assertThat(asked.data())
+                .containsOnlyKeys("type", "askId", "rosterId", "teamId")
+                .containsEntry("type", "roster_ask")
+                .containsEntry("askId", ASK.toString());
+        assertThat(RosterRequestPushes.askedNotice(
+                                ROSTER_ROW, ask("open", RosterFixtures.BARISTA, AskStatus.PENDING), "카페팀")
+                        .body())
+                .isEqualTo("카페팀 12월 3일(목) 오픈 바리스타를 맡아 줄 수 있나요?");
+        assertThat(RosterRequestPushes.answeredNotice(ROSTER_ROW, ask("close", null, AskStatus.ACCEPTED), "카페팀", "민지")
+                        .body())
+                .isEqualTo("민지님이 12월 3일 마감을 맡기로 했어요.");
+        assertThat(RosterRequestPushes.answeredNotice(ROSTER_ROW, ask("open", null, AskStatus.DECLINED), "카페팀", "민지")
+                        .body())
+                .isEqualTo("민지님이 12월 3일 오픈을 맡기 어렵대요.");
+    }
+
+    @Test
+    void keysFollowTheContract() {
+        assertThat(NotificationKey.rosterRequestsOpened(ROSTER, MINJI).value())
+                .isEqualTo("team:roster:" + ROSTER + ":requests-open:" + MINJI);
+        assertThat(NotificationKey.rosterRequestsDue(ROSTER, MINJI).value())
+                .isEqualTo("team:roster:" + ROSTER + ":requests-due:" + MINJI);
+        assertThat(NotificationKey.rosterRequestsReminded(ROSTER, LocalDate.of(2026, 11, 21), MINJI)
+                        .value())
+                .isEqualTo("team:roster:" + ROSTER + ":requests-remind:2026-11-21:" + MINJI);
+        assertThat(NotificationKey.rosterRequestsClosed(ROSTER).value())
+                .isEqualTo("team:roster:" + ROSTER + ":requests-closed");
+        assertThat(NotificationKey.rosterAsk(ROSTER, ASK).value()).isEqualTo("team:roster:" + ROSTER + ":ask:" + ASK);
+        assertThat(NotificationKey.rosterAskAnswered(ROSTER, ASK, "accepted").value())
+                .isEqualTo("team:roster:" + ROSTER + ":ask:" + ASK + ":accepted");
+    }
+
+    @Test
+    void memberNoticesNeverNameAnotherMember() {
+        for (PushNotification notice : List.of(
+                RosterRequestPushes.openedNotice(ROSTER_ROW, "카페팀"),
+                RosterRequestPushes.dueNotice(ROSTER_ROW, "카페팀"),
+                RosterRequestPushes.remindedNotice(ROSTER_ROW, "카페팀"),
+                RosterRequestPushes.askedNotice(
+                        ROSTER_ROW, ask("open", RosterFixtures.BARISTA, AskStatus.PENDING), "카페팀"))) {
+            assertThat(notice.title() + notice.body() + notice.data()).doesNotContain(MINJI.toString());
+        }
+    }
+
+    private static RosterAsk ask(String shiftId, String positionId, AskStatus status) {
+        return new RosterAsk(
+                ASK,
+                ROSTER,
+                MINJI,
+                LocalDate.of(2026, 12, 3),
+                shiftId,
+                positionId,
+                status,
+                UUID.randomUUID(),
+                Instant.EPOCH,
+                null);
+    }
+}

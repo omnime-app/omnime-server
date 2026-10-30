@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -43,6 +44,11 @@ final class TeamSideRosterTeams implements RosterTeams {
         state.requireOwner(userId);
         state.requireActive();
         return teamOf(state);
+    }
+
+    @Override
+    public Optional<UUID> ownerOf(UUID teamId) {
+        return teams.read(teamId).map(TeamState::ownerId);
     }
 
     private TeamState read(UUID teamId) {

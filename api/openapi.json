@@ -46,6 +46,9 @@
     "description" : "고객 문의 접수와 문의함. 정지된 계정도 부를 수 있다",
     "name" : "Inquiry"
   }, {
+    "description" : "모임 근무표 — 만들기·근무할 멤버·특정 날 인원·직접 배정·다듬기 경고·칸 후보·사전 점검·게시. 게시 전 근무표는 모임장만 쓰고 본다. 게시된 근무표(전체 표·오늘 근무·내 근무)는 모임장과 그 근무표의 근무할 멤버만 본다 — 근무하지 않는 모임 멤버에게는 없는 근무표다(404 ROSTER_NOT_FOUND). 신청 받기는 Roster requests, 계산은 아직 없다",
+    "name" : "Rosters"
+  }, {
     "description" : "결제 — App Store 인앱 결제로 산 구독·광고 제거",
     "name" : "Billing"
   }, {
@@ -106,9 +109,6 @@
     "description" : "앱이 켜질 때 묻는 버전 정책",
     "name" : "AppVersion"
   }, {
-    "description" : "모임 근무표 — 만들기·근무할 멤버·특정 날 인원·직접 배정·다듬기 경고·칸 후보·사전 점검·게시. 게시 전 근무표는 모임장만 쓰고 본다. 게시된 근무표(전체 표·오늘 근무·내 근무)는 모임장과 그 근무표의 근무할 멤버만 본다 — 근무하지 않는 모임 멤버에게는 없는 근무표다(404 ROSTER_NOT_FOUND). 신청 받기·계산은 아직 없다",
-    "name" : "Rosters"
-  }, {
     "description" : "사용자 차단",
     "name" : "Blocks"
   }, {
@@ -126,6 +126,9 @@
   }, {
     "description" : "이미지 첨부 파일 업로드",
     "name" : "Asset"
+  }, {
+    "description" : "근무표 신청 받기 — 열기·닫기, 멤버의 신청(안 돼요·휴무 희망·원해요), 모임장의 신청 현황·다시 알리기, 물어보기. 상태: DRAFT --open-requests--> REQUESTING --(마감 정기 작업 | close-requests)--> EDITING --publish--> PUBLISHED. 남의 신청은 모임장만 본다. 신청 화면은 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버에게는 없는 근무표다 (404 ROSTER_NOT_FOUND)",
+    "name" : "Roster requests"
   }, {
     "description" : "앱 행동 이벤트 수집",
     "name" : "Analytics"
@@ -7516,6 +7519,143 @@
         "tags" : [ "Reports" ]
       }
     },
+    "/v1/roster-asks/{askId}" : {
+      "get" : {
+        "description" : "물어본 사람만 본다.",
+        "operationId" : "getAsk",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "askId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskResponse"
+                }
+              }
+            },
+            "description" : "내게 온 것이 아니거나 근무표가 없다 (ROSTER_ASK_NOT_FOUND)"
+          }
+        },
+        "summary" : "내게 온 물어보기",
+        "tags" : [ "Roster requests" ]
+      }
+    },
+    "/v1/roster-asks/{askId}/accept" : {
+      "post" : {
+        "description" : "대기 중일 때 한 번. 그 칸이 다듬기 revision에 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로) — 게시된 근무표면 다음 게시에 반영된다. 그날의 \"안 돼요\"는 신청에서 빠진다. 모임장에게 \"{이름}님이 {M월 d일} {근무}를 맡기로 했어요.\" 그 사람이 근무표에서 빠졌거나 근무표가 다듬기 밖이면 물어보기를 닫고(CANCELLED) 409다.",
+        "operationId" : "acceptAsk",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "askId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskResponse"
+                }
+              }
+            },
+            "description" : "답한 물어보기"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_ASK_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskResponse"
+                }
+              }
+            },
+            "description" : "이미 답했거나 닫혔다 (ROSTER_ASK_CLOSED)"
+          }
+        },
+        "summary" : "물어보기 수락",
+        "tags" : [ "Roster requests" ]
+      }
+    },
+    "/v1/roster-asks/{askId}/decline" : {
+      "post" : {
+        "description" : "대기 중일 때 한 번. 모임장에게 \"{이름}님이 {M월 d일} {근무}를 맡기 어렵대요.\"",
+        "operationId" : "declineAsk",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "askId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskResponse"
+                }
+              }
+            },
+            "description" : "답한 물어보기"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_ASK_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskResponse"
+                }
+              }
+            },
+            "description" : "이미 답했거나 닫혔다 (ROSTER_ASK_CLOSED)"
+          }
+        },
+        "summary" : "물어보기 거절",
+        "tags" : [ "Roster requests" ]
+      }
+    },
     "/v1/rosters/{rosterId}" : {
       "delete" : {
         "description" : "지움 표시만 한다. 게시된 근무표면 그 근무표가 만든 근무 일정(멤버 캘린더의 근무)도 모두 함께 지움 표시한다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
@@ -7578,7 +7718,7 @@
         "tags" : [ "Rosters" ]
       },
       "patch" : {
-        "description" : "지우지 않은 근무표면 어느 상태든. 비운 칸은 그대로 둔다 — 장소·메모를 지우려면 빈 글, 미리 알림을 끄려면 빈 목록.\ntitle 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(모임장의 요금제), reminderMinutesBefore는 일정 미리\n알림과 같은 범위(분, 음수는 시작 뒤 — 하루까지). 이미 만든 근무 일정에는 다음 게시가 앞으로 근무에 옮긴다(이름·장소·메모는\n늘, 미리 알림은 근무표의 미리 알림이 지난 게시와 달라졌을 때만 — 멤버가 자기 근무에서 바꾼 알림을 지킨다).\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "description" : "지우지 않은 근무표면 어느 상태든. 비운 칸은 그대로 둔다 — 장소·메모를 지우려면 빈 글, 미리 알림을 끄려면 빈 목록.\ntitle 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(모임장의 요금제), reminderMinutesBefore는 일정 미리\n알림과 같은 범위(분, 음수는 시작 뒤 — 하루까지). 이미 만든 근무 일정에는 다음 게시가 앞으로 근무에 옮긴다(이름·장소·메모는\n늘, 미리 알림은 근무표의 미리 알림이 지난 게시와 달라졌을 때만 — 멤버가 자기 근무에서 바꾼 알림을 지킨다).\nrequestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(마감 전)일 때만, 만들 때와 같은 검사(받는 중에도 지금보다\n뒤면 앞당기거나 늦출 수 있다).\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
         "operationId" : "updateRoster",
         "parameters" : [ {
           "in" : "path",
@@ -7618,7 +7758,7 @@
                 }
               }
             },
-            "description" : "ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER"
+            "description" : "ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE · ROSTER_REQUEST_DEADLINE_NOT_ALLOWED"
           },
           "404" : {
             "content" : {
@@ -7629,15 +7769,114 @@
               }
             },
             "description" : "없거나 지운 근무표 (code ROSTER_NOT_FOUND)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "신청 마감을 바꿀 수 없는 상태 (ROSTER_NOT_CHANGEABLE · 마감이 지났다 ROSTER_REQUESTS_CLOSED)"
           }
         },
         "summary" : "근무표 고치기(이름·장소·메모·미리 알림)",
         "tags" : [ "Rosters" ]
       }
     },
+    "/v1/rosters/{rosterId}/asks" : {
+      "get" : {
+        "description" : "최근 것부터. status PENDING·ACCEPTED·DECLINED·CANCELLED. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "operationId" : "listAsks",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AskListItem"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "물어보기 목록(모임장)",
+        "tags" : [ "Roster requests" ]
+      },
+      "post" : {
+        "description" : "다듬기·게시 뒤 편집에서, 근무할 멤버 한 사람에게 칸 하나(date·shiftId·positionId)를 맡아 줄 수 있는지 묻는다. 날은 기간\n안, 근무·포지션은 근무표에 있고 그 사람이 할 수 있어야 한다. 그 사람에게 \"{모임} {M월 d일(E)} {근무} {포지션}을 맡아 줄 수\n있나요?\"(열쇠 team:roster:{id}:ask:{askId}). 같은 칸(사람·날·근무)에 대기 중인 물어보기가 있으면 그것을 돌려준다(알림 없음).\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "operationId" : "askMember",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskCreatedResponse"
+                }
+              }
+            },
+            "description" : "물어보기(status PENDING)"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskCreatedResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_POSITION_NOT_ALLOWED"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskCreatedResponse"
+                }
+              }
+            },
+            "description" : "다듬기·게시 뒤 편집이 아니다 (ROSTER_NOT_EDITING)"
+          }
+        },
+        "summary" : "물어보기",
+        "tags" : [ "Roster requests" ]
+      }
+    },
     "/v1/rosters/{rosterId}/assignments" : {
       "put" : {
-        "description" : "다듬기(EDITING)나 게시 뒤 편집(PUBLISHED)에서. days의 칸(사람 × 날)마다 그 사람의 그날을 통째로 바꾼다 — shifts가 비면\n그날 쉰다. 여러 칸을 한 번에 받고, 칠한 뒤의 경고(GET /warnings와 같은 모양)를 돌려준다. 쓰는 곳은 다듬기 revision이고\n출처는 MANUAL이다. 할 수 없는 포지션은 받지 않는다(400). 모임을 떠난(left) 줄에는 칠할 수 없다(400\nROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다 — forced=true(조건 무시하고 추가)는 칸에 \"조건 어김\"\n표시만 남기고 그 어김은 경고·게시 확인 수에 그대로 든다. 허용(waived)은 POST /assignments/waivers로만 정한다.\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "description" : "다듬기(EDITING)나 게시 뒤 편집(PUBLISHED)에서. days의 칸(사람 × 날)마다 그 사람의 그날을 통째로 바꾼다 — shifts가 비면\n그날 쉰다. 여러 칸을 한 번에 받고, 칠한 뒤의 경고(GET /warnings와 같은 모양)를 돌려준다. 쓰는 곳은 다듬기 revision이고\n출처는 MANUAL이다. 할 수 없는 포지션은 받지 않는다(400). 모임을 떠난(left) 줄에는 칠할 수 없다(400\nROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다 — forced=true(조건 무시하고 추가)는 칸에 \"조건 어김\"\n표시만 남기고 그 어김은 경고·게시 확인 수에 그대로 든다. 허용(waived)은 POST /assignments/waivers로만 정한다.\n그 멤버가 그날 \"안 돼요\"를 냈으면 forced=true여도 넣지 않는다(400 ROSTER_MEMBER_UNAVAILABLE) — 그 칸은 물어보기\n수락으로만 채운다. 휴무 희망·원해요는 막지 않는다(되도록 — 합계의 신청 반영으로 보인다).\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
         "operationId" : "assignRosterShifts",
         "parameters" : [ {
           "in" : "path",
@@ -7677,7 +7916,7 @@
                 }
               }
             },
-            "description" : "ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL · ROSTER_POSITION_NOT_ALLOWED · ROSTER_TOO_MANY_CHANGES · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION"
+            "description" : "ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL · ROSTER_POSITION_NOT_ALLOWED · ROSTER_TOO_MANY_CHANGES · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_MEMBER_UNAVAILABLE"
           },
           "409" : {
             "content" : {
@@ -7745,7 +7984,7 @@
     },
     "/v1/rosters/{rosterId}/candidates" : {
       "get" : {
-        "description" : "부족 경고 시트·칸 꾹 누르기. 그 칸(날 × 근무 × 포지션)에 넣을 수 있는 근무할 멤버를 넷으로 가른다 — CAN_ADD(그날 쉬고\n포지션 가능, 넣어도 새 어김 없음, 근무 수 적은 차례) · SWAP(그날 다른 근무에서 옮겨 오면 새 어김이 없고, 비는 칸이\n모자라게 되면 바로 채울 사람(fillers)이 있음) · IGNORE_CONDITIONS(넣으면 어기는 조건 breaks) · CANNOT(포지션 불가).\n이미 그 근무에 든 사람은 빠진다. \"안 돼요\"·\"휴무 희망\"은 신청이 생기면 더한다.\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "description" : "부족 경고 시트·칸 꾹 누르기. 그 칸(날 × 근무 × 포지션)에 넣을 수 있는 근무할 멤버를 넷으로 가른다 — CAN_ADD(그날 쉬고\n포지션 가능, 넣어도 새 어김 없음, 근무 수 적은 차례) · SWAP(그날 다른 근무에서 옮겨 오면 새 어김이 없고, 비는 칸이\n모자라게 되면 바로 채울 사람(fillers)이 있음) · IGNORE_CONDITIONS(넣으면 어기는 조건 breaks — 그날 휴무 희망을 냈으면\nOFF_WISH) · CANNOT(reason POSITION_NOT_ALLOWED, 또는 그날 \"안 돼요\"면 reason UNAVAILABLE·askable true — 물어보기\nPOST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
         "operationId" : "rosterCandidates",
         "parameters" : [ {
           "in" : "path",
@@ -7805,6 +8044,45 @@
         },
         "summary" : "칸 후보(바꿔 줄 사람)",
         "tags" : [ "Rosters" ]
+      }
+    },
+    "/v1/rosters/{rosterId}/close-requests" : {
+      "post" : {
+        "description" : "받는 중(REQUESTING)을 마감 전에 닫고 다듬기(EDITING)로. 보내지 않은 사람은 모든 날이 괜찮은 것으로 본다. 이미 다듬기면 그대로 돌려준다. 계산(풀이기)은 아직 없어 바로 다듬기다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "operationId" : "closeRequests",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "근무표 전체(status EDITING)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_NOT_REQUESTS_MODE · ROSTER_NOT_REQUESTING"
+          }
+        },
+        "summary" : "지금 근무표 만들기(신청 닫기)",
+        "tags" : [ "Roster requests" ]
       }
     },
     "/v1/rosters/{rosterId}/day" : {
@@ -7934,7 +8212,7 @@
     },
     "/v1/rosters/{rosterId}/me" : {
       "get" : {
-        "description" : "게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수. 근무할 멤버만(모임장도 근무하지 않으면 404).",
+        "description" : "게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수, 신청 반영(requestsMet/requestsTotal — 휴무 희망·원해요)과 못 들어준 신청(unmet: date·kind·reason — 서버가 만든 한 문장, 수만 말한다). 근무할 멤버만(모임장도 근무하지 않으면 404).",
         "operationId" : "getMyRosterSummary",
         "parameters" : [ {
           "in" : "path",
@@ -8072,9 +8350,58 @@
         "tags" : [ "Rosters" ]
       }
     },
+    "/v1/rosters/{rosterId}/open-requests" : {
+      "post" : {
+        "description" : "만드는 중(DRAFT)인 신청 받기 근무표를 받는 중(REQUESTING)으로. /start와 같은 사전 점검을 지나야 한다(409\nROSTER_PRECHECK_FAILED + details). 마감은 지금보다 뒤, 첫날 0시(근무표 시간대)보다 앞이어야 한다. 근무할 멤버(모임장\n빼고)에게 \"{모임} {근무표} 신청을 받고 있어요. {M월 d일(E) HH:mm}까지 신청해 주세요.\"(열쇠\nteam:roster:{id}:requests-open:{user}). 이미 받는 중이면 그대로 돌려준다(알림 없음).\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "operationId" : "openRequests",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "근무표 전체(status REQUESTING)"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_INVALID_DEADLINE · ROSTER_TIMEZONE_REQUIRED"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_NOT_REQUESTS_MODE(직접 배정) · ROSTER_NOT_CHANGEABLE(만드는 중이 아니다) · ROSTER_PRECHECK_FAILED"
+          }
+        },
+        "summary" : "신청 받기 시작",
+        "tags" : [ "Roster requests" ]
+      }
+    },
     "/v1/rosters/{rosterId}/precheck" : {
       "get" : {
-        "description" : "배정하기 전에 숫자로 보이는 부족(화면 4-1 ①). 셋 다 필요조건만 본다 — 모자라면 어떻게 짜도 모자라지만 통과했다고 짤 수\n있다는 뜻은 아니다. weeks: 주마다 필요한 근무 수 vs 멤버들의 한 주 최대 합(하루 한 근무가 꺼져 있으면 하루 근무 시간대\n수만큼). positions: 포지션마다 가장 많이 필요한 날의 인원 vs 할 수 있는 사람, 가장 빠듯한 주의 필요 수 vs 할 수 있는 사람의\n한 주 최대 합. nights: 달마다 필요한 야간 수 vs 야간을 할 수 있는 사람 × 한 달 최대 야간(기간 안 날 수까지).\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "description" : "배정하기 전에 숫자로 보이는 부족(화면 4-1 ①). 셋 다 필요조건만 본다 — 모자라면 어떻게 짜도 모자라지만 통과했다고 짤 수\n있다는 뜻은 아니다. weeks: 주마다 필요한 근무 수 vs 멤버들의 한 주 최대 합(하루 한 근무가 꺼져 있으면 하루 근무 시간대\n수만큼). positions: 포지션마다 가장 많이 필요한 날의 인원 vs 할 수 있는 사람, 가장 빠듯한 주의 필요 수 vs 할 수 있는 사람의\n한 주 최대 합. nights: 달마다 필요한 야간 수 vs 야간을 할 수 있는 사람 × 한 달 최대 야간(기간 안 날 수까지).\ndays: 신청 때문에 생긴 부족(화면 4-1 ②) — 날마다 칸마다 필요 인원(needed) vs \"안 돼요\"가 아니고 그 포지션을 할 수 있는\n근무할 멤버(available). days는 shortage에 들지 않는다(다음 단계를 막지 않는다).\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
         "operationId" : "rosterPrecheck",
         "parameters" : [ {
           "in" : "path",
@@ -8208,6 +8535,247 @@
         "tags" : [ "Rosters" ]
       }
     },
+    "/v1/rosters/{rosterId}/requests" : {
+      "get" : {
+        "description" : "지금 근무할 멤버마다 보낸 때와 표시별 수·원하는 근무 수·하고 싶은 말. 모임장은 차단 관계여도 이름·사진을 본다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "operationId" : "getRequestStatus",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RequestStatusResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RequestStatusResponse"
+                }
+              }
+            },
+            "description" : "직접 배정 근무표 (ROSTER_NOT_REQUESTS_MODE)"
+          }
+        },
+        "summary" : "신청 현황(모임장)",
+        "tags" : [ "Roster requests" ]
+      }
+    },
+    "/v1/rosters/{rosterId}/requests/me" : {
+      "get" : {
+        "description" : "그 근무표의 근무할 멤버(모임장도 근무하면)만, 신청을 연 뒤(REQUESTING·EDITING·PUBLISHED)에만. open은 지금 보낼 수 있는지(받는 중이고 마감 전). limits는 근무 규칙의 신청 상한 — 휴무 희망 최대(조건이 꺼져 있으면 기간 일수), 안 돼요 최대(값이 비었으면 기간의 절반). 보내지 않았으면 request.days가 비고 submittedAt이 없다.",
+        "operationId" : "getMyRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyRequestResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyRequestResponse"
+                }
+              }
+            },
+            "description" : "없거나 볼 수 없는 근무표 (ROSTER_NOT_FOUND · TEAM_NOT_FOUND)"
+          }
+        },
+        "summary" : "내 신청 보기",
+        "tags" : [ "Roster requests" ]
+      },
+      "put" : {
+        "description" : "신청을 통째로 바꾼다 — 받는 중이고 마감 전에만. 서버가 다시 본다: 날짜는 기간 안·한 날에 하나, 원해요(SHIFT_WISH)는\n근무표에 있는 shiftId가 있어야 하고 다른 표시는 shiftId가 없어야 한다, 휴무 희망·안 돼요 수는 상한 안(details\n[{limit}]), desiredShiftCount 0~기간 일수, note 200자. 보낸 때(submittedAt)가 적힌다.\n",
+        "operationId" : "submitMyRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RequestSubmission"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyRequestResponse"
+                }
+              }
+            },
+            "description" : "보낸 신청"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyRequestResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL · ROSTER_UNKNOWN_SHIFT · ROSTER_INVALID_REQUEST · ROSTER_TOO_MANY_OFF_WISHES · ROSTER_TOO_MANY_UNAVAILABLE · ROSTER_INVALID_DESIRED_SHIFT_COUNT · ROSTER_REQUEST_NOTE_TOO_LONG"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyRequestResponse"
+                }
+              }
+            },
+            "description" : "없거나 볼 수 없는 근무표 (ROSTER_NOT_FOUND · TEAM_NOT_FOUND)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyRequestResponse"
+                }
+              }
+            },
+            "description" : "마감됐다 (ROSTER_REQUESTS_CLOSED)"
+          }
+        },
+        "summary" : "내 신청 보내기·고치기",
+        "tags" : [ "Roster requests" ]
+      }
+    },
+    "/v1/rosters/{rosterId}/requests/remind" : {
+      "post" : {
+        "description" : "받는 중이고 마감 전에만. 보내지 않은 근무할 멤버(모임장 빼고)에게 \"{모임} {근무표} 신청을 기다리고 있어요. {마감}까지 신청해 주세요.\" — 한 사람에게 하루(근무표 시간대의 날) 한 번(열쇠 team:roster:{id}:requests-remind:{yyyy-MM-dd}:{user}). remindedCount는 이번에 알린 수다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "operationId" : "remindRequests",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemindResponse"
+                }
+              }
+            },
+            "description" : "알린 수"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemindResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_NOT_REQUESTS_MODE · ROSTER_NOT_REQUESTING · ROSTER_REQUESTS_CLOSED"
+          }
+        },
+        "summary" : "아직 안 한 멤버에게 다시 알리기",
+        "tags" : [ "Roster requests" ]
+      }
+    },
+    "/v1/rosters/{rosterId}/requests/{userId}" : {
+      "get" : {
+        "description" : "보내지 않았으면 빈 신청이다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "operationId" : "getMemberRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemberRequestBody"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemberRequestBody"
+                }
+              }
+            },
+            "description" : "근무할 멤버가 아니다 (ROSTER_NOT_ROSTER_MEMBER)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemberRequestBody"
+                }
+              }
+            },
+            "description" : "직접 배정 근무표 (ROSTER_NOT_REQUESTS_MODE)"
+          }
+        },
+        "summary" : "한 멤버의 신청(모임장)",
+        "tags" : [ "Roster requests" ]
+      }
+    },
     "/v1/rosters/{rosterId}/start" : {
       "post" : {
         "description" : "만드는 중(DRAFT) → 다듬기(EDITING). 이미 다듬기면 그대로 돌려준다. **사전 점검에서 모자람이 하나라도 있으면 막는다**(서버가 같은 산수로 다시 센다 — 앱이 버튼을 꺼 두는 것을 믿지 않는다). 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
@@ -8240,7 +8808,7 @@
                 }
               }
             },
-            "description" : "신청 받기 근무표 (code ROSTER_REQUESTS_NOT_AVAILABLE) · 이미 지난 상태 (ROSTER_NOT_CHANGEABLE) · 사전 점검 모자람 (ROSTER_PRECHECK_FAILED, details[0]는 GET /precheck와 같은 모양)"
+            "description" : "신청 받기 근무표 — POST /open-requests를 쓴다 (code ROSTER_REQUESTS_NOT_AVAILABLE) · 이미 지난 상태 (ROSTER_NOT_CHANGEABLE) · 사전 점검 모자람 (ROSTER_PRECHECK_FAILED, details[0]는 GET /precheck와 같은 모양)"
           }
         },
         "summary" : "다듬기 시작(직접 배정의 \"다음\")",
@@ -8249,7 +8817,7 @@
     },
     "/v1/rosters/{rosterId}/warnings" : {
       "get" : {
-        "description" : "부족(shortages: 날·근무·포지션마다 필요 인원보다 적은 칸. 필요 인원은 특정 날 인원 → 근무 규칙의 평일·주말 숫자, 공휴일은\nholidayMode)과 반드시 지킬 근무 조건의 어김(violations: kind, 누구·언제·어느 칸, limit·actual, waived). \"되도록\"은\n경고하지 않고 사람마다 합계(tallies)로만 보인다. 근무표 경계: 같은 모임의 게시된 다른 근무표에서 같은 사람이 한 근무를 함께\n센다 — 연속 근무·근무 사이 휴식·야간 뒤 휴식은 앞뒤 근무표로 잇고, 한 주(월~일)·한 달 야간은 근무표를 가로질러 센다.\n어김은 이 근무표의 칸으로만 알린다. 다듬는 중인 다른 근무표는 세지 않는다. 한 주 최소는 온전한 주만 본다(다른 게시된\n근무표가 나머지 날을 덮으면 온전하다). 개인 한 주 최대(weeklyMaxDays)는 늘 반드시다. 모임을 떠난(left) 멤버의 지난 칸은\n필요 인원에만 센다.\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "description" : "부족(shortages: 날·근무·포지션마다 필요 인원보다 적은 칸. 필요 인원은 특정 날 인원 → 근무 규칙의 평일·주말 숫자, 공휴일은\nholidayMode)과 반드시 지킬 근무 조건의 어김(violations: kind, 누구·언제·어느 칸, limit·actual, waived). \"되도록\"은\n경고하지 않고 사람마다 합계(tallies)로만 보인다. 근무표 경계: 같은 모임의 게시된 다른 근무표에서 같은 사람이 한 근무를 함께\n센다 — 연속 근무·근무 사이 휴식·야간 뒤 휴식은 앞뒤 근무표로 잇고, 한 주(월~일)·한 달 야간은 근무표를 가로질러 센다.\n어김은 이 근무표의 칸으로만 알린다. 다듬는 중인 다른 근무표는 세지 않는다. 한 주 최소는 온전한 주만 본다(다른 게시된\n근무표가 나머지 날을 덮으면 온전하다). 개인 한 주 최대(weeklyMaxDays)는 늘 반드시다. 모임을 떠난(left) 멤버의 지난 칸은\n필요 인원에만 센다. 신청: \"안 돼요\"를 낸 날에는 칸이 생기지 않는다(칠하기가 막는다). 휴무 희망·원해요는 경고가 아니라\ntallies의 requestsMet·requestsTotal·unmet[{date, kind}]으로 보인다.\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
         "operationId" : "rosterWarnings",
         "parameters" : [ {
           "in" : "path",
@@ -13076,7 +13644,7 @@
     },
     "/v1/teams/{teamId}/roster-cards" : {
       "get" : {
-        "description" : "이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.\n모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·requestDeadline,\n게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다.\n근무할 멤버(떠나지 않은): 줄이 있는 근무표만 — 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면\nstate REQUESTING·requestDeadline, 마감 뒤 게시 전이면 id·title·state(PREPARING)만. 게시됨은 myNext(지금 근무 중이면\nongoing, positionName 포함)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.\n기간이 끝난 게시된 근무표는 목록에 없고 pastCount로만 센다. \"오늘\"은 근무표 시간대의 날이다.\ntoday의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면 name·photoUrl이 비고 headcount는 그대로다 — 모임장에게는 늘 있다.\n",
+        "description" : "이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.\n모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline\n(requestDeadline과 같다),\n게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다.\n근무할 멤버(떠나지 않은): 줄이 있는 근무표만 — 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면\nstate REQUESTING·deadline(requestDeadline과 같다)·mySubmittedAt(보냈을 때만), 마감 뒤 게시 전이면 id·title·state(PREPARING)만. 게시됨은 myNext(지금 근무 중이면\nongoing, positionName 포함)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.\n기간이 끝난 게시된 근무표는 목록에 없고 pastCount로만 센다. \"오늘\"은 근무표 시간대의 날이다.\ntoday의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면 name·photoUrl이 비고 headcount는 그대로다 — 모임장에게는 늘 있다.\n",
         "operationId" : "listRosterCards",
         "parameters" : [ {
           "in" : "path",
@@ -13454,7 +14022,7 @@
         "tags" : [ "Rosters" ]
       },
       "post" : {
-        "description" : "고른 근무 규칙(templateId)을 복사해 든다 — 틀을 고쳐도 이 근무표는 그대로다. 만드는 중(DRAFT)에서 시작한다.\n직접 배정(DIRECT)은 POST /start로 다듬기(EDITING)에 들어가고, 신청 받기(REQUESTS)는 지금은 저장만 된다.\ntitle 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 받기에서만.\n근무할 멤버(members)는 모임 멤버만, 포지션은 규칙에 있는 것만, weeklyMaxDays 0~7. **근무표당 20명, 멤버 × 기간 일수\n1,240까지**(설정값). 특정 날 인원(dayDemands)은 기간 안, 0~99(0이면 그날 그 칸은 근무 없음).\nlocation(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미리 알림 범위)는 게시하면 근무 일정에 실린다.\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "description" : "고른 근무 규칙(templateId)을 복사해 든다 — 틀을 고쳐도 이 근무표는 그대로다. 만드는 중(DRAFT)에서 시작한다.\n직접 배정(DIRECT)은 POST /start로 다듬기(EDITING)에 들어가고, 신청 받기(REQUESTS)는 POST /open-requests로 신청을 연다.\ntitle 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 받기에서만, 반드시 — 지금보다 뒤, 첫날 0시(근무표\n시간대)보다 앞(400 ROSTER_INVALID_DEADLINE). timezone(IANA)은 신청 받기에 반드시(400 ROSTER_TIMEZONE_REQUIRED)이고\n근무표의 고정 시간대가 된다 — 게시도 이것을 쓴다(직접 배정도 보내면 그때 정한다).\n근무할 멤버(members)는 모임 멤버만, 포지션은 규칙에 있는 것만, weeklyMaxDays 0~7. **근무표당 20명, 멤버 × 기간 일수\n1,240까지**(설정값). 특정 날 인원(dayDemands)은 기간 안, 0~99(0이면 그날 그 칸은 근무 없음).\nlocation(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미리 알림 범위)는 게시하면 근무 일정에 실린다.\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
         "operationId" : "createRoster",
         "parameters" : [ {
           "in" : "path",
@@ -13494,7 +14062,7 @@
                 }
               }
             },
-            "description" : "ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_PERIOD_ORDER · ROSTER_PERIOD_TOO_LONG · ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_DUPLICATE_MEMBER · ROSTER_INVALID_WEEKLY_MAX · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL · ROSTER_REQUEST_DEADLINE_NOT_ALLOWED · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER"
+            "description" : "ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_PERIOD_ORDER · ROSTER_PERIOD_TOO_LONG · ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_DUPLICATE_MEMBER · ROSTER_INVALID_WEEKLY_MAX · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL · ROSTER_REQUEST_DEADLINE_NOT_ALLOWED · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE · ROSTER_TIMEZONE_REQUIRED · ROSTER_INVALID_TIMEZONE"
           },
           "404" : {
             "content" : {
@@ -16107,6 +16675,126 @@
           }
         }
       },
+      "AskCreatedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "askId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "ACCEPTED", "DECLINED", "CANCELLED" ]
+          }
+        }
+      },
+      "AskListItem" : {
+        "type" : "object",
+        "properties" : {
+          "askId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "positionId" : {
+            "type" : "string"
+          },
+          "respondedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "shiftId" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "ACCEPTED", "DECLINED", "CANCELLED" ]
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "AskRequest" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "positionId" : {
+            "type" : "string"
+          },
+          "shiftId" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "AskResponse" : {
+        "type" : "object",
+        "properties" : {
+          "askId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "positionName" : {
+            "type" : "string"
+          },
+          "rosterId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "rosterTitle" : {
+            "type" : "string"
+          },
+          "shift" : {
+            "$ref" : "#/components/schemas/AskShiftBody"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "ACCEPTED", "DECLINED", "CANCELLED" ]
+          },
+          "teamName" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AskShiftBody" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "end" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "start" : {
+            "type" : "string"
+          }
+        }
+      },
       "AskedTeamSettingsResponse" : {
         "type" : "object",
         "properties" : {
@@ -16714,16 +17402,23 @@
       "CandidateBody" : {
         "type" : "object",
         "properties" : {
+          "askable" : {
+            "type" : "boolean"
+          },
           "breaks" : {
             "type" : "array",
             "items" : {
               "type" : "string",
-              "enum" : [ "WEEKLY_MAX_DAYS", "WEEKLY_MIN_DAYS", "MAX_CONSECUTIVE_DAYS", "MIN_REST_HOURS", "WEEKLY_MAX_HOURS", "MAX_CONSECUTIVE_NIGHTS", "REST_AFTER_NIGHTS", "MONTHLY_MAX_NIGHTS", "NO_NIGHT_OFF_DAY", "ONE_SHIFT_PER_DAY", "NO_CLOSE_THEN_OPEN", "PAIR_TOGETHER", "PAIR_APART", "POSITION_NOT_ALLOWED" ]
+              "enum" : [ "WEEKLY_MAX_DAYS", "WEEKLY_MIN_DAYS", "MAX_CONSECUTIVE_DAYS", "MIN_REST_HOURS", "WEEKLY_MAX_HOURS", "MAX_CONSECUTIVE_NIGHTS", "REST_AFTER_NIGHTS", "MONTHLY_MAX_NIGHTS", "NO_NIGHT_OFF_DAY", "ONE_SHIFT_PER_DAY", "NO_CLOSE_THEN_OPEN", "PAIR_TOGETHER", "PAIR_APART", "POSITION_NOT_ALLOWED", "UNAVAILABLE", "OFF_WISH" ]
             }
           },
           "kind" : {
             "type" : "string",
             "enum" : [ "CAN_ADD", "SWAP", "IGNORE_CONDITIONS", "CANNOT" ]
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "WEEKLY_MAX_DAYS", "WEEKLY_MIN_DAYS", "MAX_CONSECUTIVE_DAYS", "MIN_REST_HOURS", "WEEKLY_MAX_HOURS", "MAX_CONSECUTIVE_NIGHTS", "REST_AFTER_NIGHTS", "MONTHLY_MAX_NIGHTS", "NO_NIGHT_OFF_DAY", "ONE_SHIFT_PER_DAY", "NO_CLOSE_THEN_OPEN", "PAIR_TOGETHER", "PAIR_APART", "POSITION_NOT_ALLOWED", "UNAVAILABLE", "OFF_WISH" ]
           },
           "shifts" : {
             "type" : "integer",
@@ -18075,6 +18770,29 @@
             "items" : {
               "$ref" : "#/components/schemas/ShiftPersonBody"
             }
+          },
+          "shiftId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DayShortageBody" : {
+        "type" : "object",
+        "properties" : {
+          "available" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "needed" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "positionId" : {
+            "type" : "string"
           },
           "shiftId" : {
             "type" : "string"
@@ -19624,6 +20342,19 @@
           }
         }
       },
+      "LimitsBody" : {
+        "type" : "object",
+        "properties" : {
+          "maxOffWishes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxUnavailable" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "LimitsResponse" : {
         "type" : "object",
         "properties" : {
@@ -19931,6 +20662,28 @@
           }
         }
       },
+      "MemberRequestBody" : {
+        "type" : "object",
+        "properties" : {
+          "days" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RequestDayBody"
+            }
+          },
+          "desiredShiftCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "submittedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "MemoDeleteRequest" : {
         "type" : "object",
         "properties" : {
@@ -20197,6 +20950,51 @@
           }
         }
       },
+      "MyRequestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "deadline" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "endDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "limits" : {
+            "$ref" : "#/components/schemas/LimitsBody"
+          },
+          "open" : {
+            "type" : "boolean"
+          },
+          "request" : {
+            "$ref" : "#/components/schemas/MemberRequestBody"
+          },
+          "rosterId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "shifts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RequestShiftBody"
+            }
+          },
+          "startDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "teamName" : {
+            "type" : "string"
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
       "MyRosterSummaryResponse" : {
         "type" : "object",
         "properties" : {
@@ -20210,9 +21008,23 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "requestsMet" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "requestsTotal" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "teamAverageWeekendDays" : {
             "type" : "number",
             "format" : "double"
+          },
+          "unmet" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UnmetReasonBody"
+            }
           },
           "weekendDays" : {
             "type" : "integer",
@@ -21914,6 +22726,15 @@
           }
         }
       },
+      "RemindResponse" : {
+        "type" : "object",
+        "properties" : {
+          "remindedCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "ReplaceStepsRequest" : {
         "type" : "object",
         "properties" : {
@@ -22054,6 +22875,86 @@
           }
         }
       },
+      "RequestDayBody" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "UNAVAILABLE", "OFF_WISH", "SHIFT_WISH" ]
+          },
+          "shiftId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RequestMemberBody" : {
+        "type" : "object",
+        "properties" : {
+          "blocked" : {
+            "type" : "boolean"
+          },
+          "desiredShiftCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "offWishCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "photoUrl" : {
+            "type" : "string"
+          },
+          "shiftWishCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "submittedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "unavailableCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "RequestShiftBody" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "color" : {
+            "type" : "string"
+          },
+          "end" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "start" : {
+            "type" : "string"
+          }
+        }
+      },
       "RequestSourceOutcome" : {
         "type" : "object",
         "properties" : {
@@ -22115,6 +23016,50 @@
           "users" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "RequestStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "deadline" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "memberCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RequestMemberBody"
+            }
+          },
+          "open" : {
+            "type" : "boolean"
+          },
+          "submittedCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "RequestSubmission" : {
+        "type" : "object",
+        "properties" : {
+          "days" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RequestDayBody"
+            }
+          },
+          "desiredShiftCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "note" : {
+            "type" : "string"
           }
         }
       },
@@ -22287,6 +23232,10 @@
       "RosterCardBody" : {
         "type" : "object",
         "properties" : {
+          "deadline" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
           "endDate" : {
             "type" : "string",
             "format" : "date"
@@ -22301,6 +23250,10 @@
           },
           "myNext" : {
             "$ref" : "#/components/schemas/NextShiftBody"
+          },
+          "mySubmittedAt" : {
+            "type" : "string",
+            "format" : "date-time"
           },
           "myWeekendDays" : {
             "type" : "integer",
@@ -22325,6 +23278,10 @@
           "state" : {
             "type" : "string",
             "enum" : [ "DRAFT", "REQUESTING", "CHOOSING", "EDITING", "PREPARING", "PUBLISHED" ]
+          },
+          "submittedCount" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "title" : {
             "type" : "string"
@@ -22424,6 +23381,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "timezone" : {
+            "type" : "string"
+          },
           "title" : {
             "type" : "string"
           }
@@ -22519,6 +23479,12 @@
       "RosterPrecheckResponse" : {
         "type" : "object",
         "properties" : {
+          "days" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DayShortageBody"
+            }
+          },
           "nights" : {
             "type" : "array",
             "items" : {
@@ -22816,6 +23782,10 @@
               "type" : "integer",
               "format" : "int32"
             }
+          },
+          "requestDeadline" : {
+            "type" : "string",
+            "format" : "date-time"
           },
           "title" : {
             "type" : "string"
@@ -24478,9 +25448,23 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "requestsMet" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "requestsTotal" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "shifts" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "unmet" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UnmetBody"
+            }
           },
           "userId" : {
             "type" : "string",
@@ -25787,6 +26771,35 @@
           }
         }
       },
+      "UnmetBody" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "UNAVAILABLE", "OFF_WISH", "SHIFT_WISH" ]
+          }
+        }
+      },
+      "UnmetReasonBody" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "UNAVAILABLE", "OFF_WISH", "SHIFT_WISH" ]
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        }
+      },
       "UnreadInquiryCountResponse" : {
         "type" : "object",
         "properties" : {
@@ -26060,7 +27073,7 @@
           },
           "kind" : {
             "type" : "string",
-            "enum" : [ "WEEKLY_MAX_DAYS", "WEEKLY_MIN_DAYS", "MAX_CONSECUTIVE_DAYS", "MIN_REST_HOURS", "WEEKLY_MAX_HOURS", "MAX_CONSECUTIVE_NIGHTS", "REST_AFTER_NIGHTS", "MONTHLY_MAX_NIGHTS", "NO_NIGHT_OFF_DAY", "ONE_SHIFT_PER_DAY", "NO_CLOSE_THEN_OPEN", "PAIR_TOGETHER", "PAIR_APART", "POSITION_NOT_ALLOWED" ]
+            "enum" : [ "WEEKLY_MAX_DAYS", "WEEKLY_MIN_DAYS", "MAX_CONSECUTIVE_DAYS", "MIN_REST_HOURS", "WEEKLY_MAX_HOURS", "MAX_CONSECUTIVE_NIGHTS", "REST_AFTER_NIGHTS", "MONTHLY_MAX_NIGHTS", "NO_NIGHT_OFF_DAY", "ONE_SHIFT_PER_DAY", "NO_CLOSE_THEN_OPEN", "PAIR_TOGETHER", "PAIR_APART", "POSITION_NOT_ALLOWED", "UNAVAILABLE", "OFF_WISH" ]
           },
           "limit" : {
             "type" : "integer",

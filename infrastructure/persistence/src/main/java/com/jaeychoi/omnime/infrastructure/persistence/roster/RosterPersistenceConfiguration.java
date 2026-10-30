@@ -7,6 +7,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.ask.RosterAsks;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -22,5 +24,15 @@ class RosterPersistenceConfiguration {
     @Bean
     Rosters rosters(NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
         return new JdbcRosters(jdbc, new TransactionTemplate(transactionManager), cipher);
+    }
+
+    @Bean
+    RosterRequests rosterRequests(NamedParameterJdbcTemplate jdbc, DataCipher cipher) {
+        return new JdbcRosterRequests(jdbc, cipher);
+    }
+
+    @Bean
+    RosterAsks rosterAsks(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcRosterAsks(jdbc);
     }
 }

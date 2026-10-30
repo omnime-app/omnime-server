@@ -27,6 +27,7 @@ public class InMemoryRosters implements Rosters {
     private final Map<UUID, Map<Integer, List<RosterAssignment>>> assignments = new LinkedHashMap<>();
     private final Map<UUID, Map<Integer, Map<CellKey, UUID>>> links = new LinkedHashMap<>();
     private final Map<UUID, Map<UUID, Integer>> firstPublished = new LinkedHashMap<>();
+    private final Set<UUID> dueNotified = new HashSet<>();
 
     @Override
     public synchronized void insert(Roster roster, List<RosterMember> initialMembers, List<DayDemand> demands) {
@@ -104,6 +105,34 @@ public class InMemoryRosters implements Rosters {
             return Optional.empty();
         }
         return Optional.ofNullable(work.apply(new Locked(rosterId)));
+    }
+
+    @Override
+    public synchronized <T> Optional<T> lockedIfFree(UUID rosterId, Function<LockedRoster, T> work) {
+        return locked(rosterId, work);
+    }
+
+    @Override
+    public synchronized List<UUID> requestsClosingBy(Instant now, UUID after, int limit) {
+        return requesting(roster -> !roster.requestDeadline().isAfter(now), after, limit);
+    }
+
+    @Override
+    public synchronized List<UUID> requestsDueBy(Instant dueAt, UUID after, int limit) {
+        return requesting(
+                roster -> !roster.requestDeadline().isAfter(dueAt) && !dueNotified.contains(roster.id()), after, limit);
+    }
+
+    private List<UUID> requesting(java.util.function.Predicate<Roster> due, UUID after, int limit) {
+        return rosters.values().stream()
+                .filter(roster -> !deleted.contains(roster.id()))
+                .filter(roster -> roster.status() == RosterStatus.REQUESTING && roster.requestDeadline() != null)
+                .filter(due)
+                .map(Roster::id)
+                .sorted()
+                .filter(id -> after == null || id.compareTo(after) > 0)
+                .limit(limit)
+                .toList();
     }
 
     @Override
@@ -304,6 +333,16 @@ public class InMemoryRosters implements Rosters {
                         }
                     });
             return first;
+        }
+
+        @Override
+        public void updateRequestDeadline(Instant deadline, Instant now) {
+            rosters.put(rosterId, rosters.get(rosterId).withRequestDeadline(deadline, now));
+        }
+
+        @Override
+        public boolean markRequestsDueNotified(Instant now) {
+            return dueNotified.add(rosterId);
         }
 
         @Override

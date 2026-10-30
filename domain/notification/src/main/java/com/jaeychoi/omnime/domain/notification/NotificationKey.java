@@ -197,6 +197,49 @@ public record NotificationKey(String value) {
                 join(NotificationCategory.TEAM, "roster", rosterId.toString(), "left", userId.toString()));
     }
 
+    /** 근무표 신청을 받기 시작했다는 한 통 — {@code team:roster:{근무표}:requests-open:{사람}}. 신청은 한 근무표에 한 번 열린다. */
+    public static NotificationKey rosterRequestsOpened(UUID rosterId, UUID userId) {
+        return rosterPart(rosterId, "requests-open", userId.toString());
+    }
+
+    /** 근무표 신청이 내일 마감된다는 한 통 — {@code team:roster:{근무표}:requests-due:{사람}}. 마감을 옮겨도 다시 가지 않는다. */
+    public static NotificationKey rosterRequestsDue(UUID rosterId, UUID userId) {
+        return rosterPart(rosterId, "requests-due", userId.toString());
+    }
+
+    /**
+     * 모임장의 "다시 알리기" 한 통 — {@code team:roster:{근무표}:requests-remind:{yyyy-MM-dd}:{사람}}. 한 사람에게 하루(근무표 시간대의
+     * 날) 한 번이다.
+     */
+    public static NotificationKey rosterRequestsReminded(UUID rosterId, LocalDate day, UUID userId) {
+        return rosterPart(rosterId, "requests-remind", day.toString(), userId.toString());
+    }
+
+    /** 근무표 신청이 마감됐다는, 모임장에게 가는 한 통 — {@code team:roster:{근무표}:requests-closed}. */
+    public static NotificationKey rosterRequestsClosed(UUID rosterId) {
+        return rosterPart(rosterId, "requests-closed");
+    }
+
+    /** 물어보기 한 통 — {@code team:roster:{근무표}:ask:{물어보기}}. 같은 칸에 대기 중인 물어보기는 하나라 한 번이다. */
+    public static NotificationKey rosterAsk(UUID rosterId, UUID askId) {
+        return rosterPart(rosterId, "ask", askId.toString());
+    }
+
+    /**
+     * 물어보기 답이 왔다는, 모임장에게 가는 한 통 — {@code team:roster:{근무표}:ask:{물어보기}:{accepted|declined}}. 답은 한 번뿐이다.
+     */
+    public static NotificationKey rosterAskAnswered(UUID rosterId, UUID askId, String answer) {
+        return rosterPart(rosterId, "ask", askId.toString(), answer);
+    }
+
+    private static NotificationKey rosterPart(UUID rosterId, String... parts) {
+        String[] all = new String[parts.length + 2];
+        all[0] = "roster";
+        all[1] = rosterId.toString();
+        System.arraycopy(parts, 0, all, 2, parts.length);
+        return new NotificationKey(join(NotificationCategory.TEAM, all));
+    }
+
     public static NotificationKey reportResolved(UUID reportId) {
         return new NotificationKey(join(NotificationCategory.MODERATION, "report", reportId.toString(), "resolved"));
     }

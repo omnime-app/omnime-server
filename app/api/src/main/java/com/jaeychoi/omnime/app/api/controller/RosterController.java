@@ -46,6 +46,7 @@ import com.jaeychoi.omnime.domain.roster.check.MemberTally;
 import com.jaeychoi.omnime.domain.roster.check.RosterCheck;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheck;
 import com.jaeychoi.omnime.domain.roster.check.Shortage;
+import com.jaeychoi.omnime.domain.roster.check.UnmetRequest;
 import com.jaeychoi.omnime.domain.roster.check.ViolationKind;
 import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
@@ -62,6 +63,9 @@ import com.jaeychoi.omnime.domain.roster.manage.UpdateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.PublishedRoster;
+import com.jaeychoi.omnime.domain.roster.request.RequestKind;
+import com.jaeychoi.omnime.domain.roster.rules.Position;
+import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
 import com.jaeychoi.omnime.domain.roster.view.MyRosterSummary;
 import com.jaeychoi.omnime.domain.roster.view.NextShift;
@@ -132,7 +136,11 @@ public class RosterController implements RosterApiSpec {
                 userId,
                 rosterId,
                 new UpdateRoster.Changes(
-                        request.title(), request.location(), request.notes(), request.reminderMinutesBefore()));
+                        request.title(),
+                        request.location(),
+                        request.notes(),
+                        request.reminderMinutesBefore(),
+                        request.requestDeadline()));
         return ownerView(viewRosters.get(userId, rosterId));
     }
 
@@ -362,9 +370,10 @@ public class RosterController implements RosterApiSpec {
     public record RosterPublishRequest(String timezone, Integer confirmedOpenWarnings) {}
 
     /**
-     * @param mode 직접 배정(DIRECT) / 신청 받기(REQUESTS — 아직 저장만 된다)
+     * @param mode 직접 배정(DIRECT) / 신청 받기(REQUESTS)
      * @param templateId 고른 근무 규칙. 규칙은 복사해 들고 간다
-     * @param requestDeadline 신청 마감. 신청 받기에서만
+     * @param requestDeadline 신청 마감. 신청 받기에서만, 반드시 — 지금보다 뒤, 근무표 첫날 0시(근무표 시간대)보다 앞
+     * @param timezone 근무표의 시간대(IANA, 예: Asia/Seoul). 신청 받기에서는 반드시. 정하면 바꾸지 않는다 — 게시도 이것을 쓴다
      */
     public record RosterCreateRequest(
             String title,
@@ -377,7 +386,8 @@ public class RosterController implements RosterApiSpec {
             List<DayDemandBody> dayDemands,
             String location,
             String notes,
-            List<Integer> reminderMinutesBefore) {
+            List<Integer> reminderMinutesBefore,
+            String timezone) {
 
         NewRoster toInput() {
             return new NewRoster(
@@ -401,7 +411,8 @@ public class RosterController implements RosterApiSpec {
                                     .toList(),
                     location,
                     notes,
-                    reminderMinutesBefore);
+                    reminderMinutesBefore,
+                    timezone);
         }
     }
 
@@ -412,9 +423,14 @@ public class RosterController implements RosterApiSpec {
      * @param location 100자까지
      * @param notes 일정 메모와 같은 한도(모임장의 요금제)
      * @param reminderMinutesBefore 일정 미리 알림과 같은 범위(분, 음수는 시작 뒤)
+     * @param requestDeadline 신청 마감 — 신청 받기 근무표가 만드는 중이거나 받는 중(마감 전)일 때만. 만들 때와 같은 검사
      */
     public record RosterUpdateRequest(
-            String title, String location, String notes, List<Integer> reminderMinutesBefore) {}
+            String title,
+            String location,
+            String notes,
+            List<Integer> reminderMinutesBefore,
+            Instant requestDeadline) {}
 
     /** @param weeklyMaxDays 이 사람만의 한 주 최대 근무 일수(0~7). 비면 근무 조건대로 */
     public record RosterMemberEntry(UUID userId, List<String> positionIds, Integer weeklyMaxDays) {}
@@ -758,6 +774,9 @@ public class RosterController implements RosterApiSpec {
      * @param workedMinutes 근무 시간 합계(휴게 제외)
      * @param weekendDays 토·일 근무 날 수
      * @param teamAverageWeekendDays 근무할 멤버 모두의 토·일 근무 날 수 평균(소수 한 자리)
+     * @param requestsMet 들어준 휴무 희망·원해요 수("신청 반영 5개 중 4개"의 4)
+     * @param requestsTotal 낸 휴무 희망·원해요 수. 신청하지 않았거나 직접 배정이면 0
+     * @param unmet 들어주지 못한 신청과 그날의 사정
      */
     public record MyRosterSummaryResponse(
             int workDays,
@@ -765,17 +784,52 @@ public class RosterController implements RosterApiSpec {
             int weekendDays,
             double teamAverageWeekendDays,
             int nightShifts,
-            List<AssignmentBody> assignments) {
+            List<AssignmentBody> assignments,
+            int requestsMet,
+            int requestsTotal,
+            List<UnmetReasonBody> unmet) {
 
         static MyRosterSummaryResponse from(MyRosterSummary summary) {
+            RuleBook rules = summary.roster().rules();
             return new MyRosterSummaryResponse(
                     summary.workDays(),
                     summary.workedMinutes(),
                     summary.weekendDays(),
                     summary.teamAverageWeekendDays(),
                     summary.nightShifts(),
-                    summary.cells().stream().map(AssignmentBody::from).toList());
+                    summary.cells().stream().map(AssignmentBody::from).toList(),
+                    summary.requestsMet(),
+                    summary.requestsTotal(),
+                    summary.unmet().stream()
+                            .map(unmet -> new UnmetReasonBody(unmet.date(), unmet.kind(), reasonOf(unmet, rules)))
+                            .toList());
         }
+    }
+
+    /** @param reason 그날 왜 그렇게 됐는지 서버가 만든 한 문장 — 다른 사람을 가리키지 않고 수만 말한다 */
+    public record UnmetReasonBody(LocalDate date, RequestKind kind, String reason) {}
+
+    /**
+     * 못 들어준 신청의 까닭(화면 6절) — 같은 신청이 둘 이상이면 그 수를, 아니면 그 칸의 필요 인원을 말한다. 예: "그날 바리스타 휴무 희망이
+     * 3명이었어요.", "그날 오픈 바리스타 근무에 2명이 필요했어요.", "그날 마감 근무를 원한 사람이 2명이었어요."
+     */
+    static String reasonOf(UnmetRequest unmet, RuleBook rules) {
+        String shift = rules.shifts().stream()
+                .filter(type -> type.id().equals(unmet.shiftId()))
+                .findFirst()
+                .map(type -> type.name())
+                .orElse("");
+        String position = rules.position(unmet.positionId()).map(Position::name).orElse(null);
+        if (unmet.kind() == RequestKind.OFF_WISH) {
+            if (unmet.sameRequests() >= 2) {
+                return "그날 " + (position == null ? "" : position + " ") + "휴무 희망이 " + unmet.sameRequests() + "명이었어요.";
+            }
+            return "그날 " + shift + (position == null ? "" : " " + position) + " 근무에 " + unmet.required() + "명이 필요했어요.";
+        }
+        if (unmet.sameRequests() >= 2) {
+            return "그날 " + shift + " 근무를 원한 사람이 " + unmet.sameRequests() + "명이었어요.";
+        }
+        return "그날 " + shift + " 근무에 필요한 인원은 " + unmet.required() + "명이었어요.";
     }
 
     /**
@@ -800,7 +854,10 @@ public class RosterController implements RosterApiSpec {
      * @param state DRAFT·REQUESTING·CHOOSING·EDITING(모임장) / PREPARING(근무할 멤버의 게시 전) / PUBLISHED
      * @param openWarnings 모임장의 만드는 중·다듬기 카드에만
      * @param memberCount 모임장의 신청 받기 카드에만
-     * @param requestDeadline 신청 받기 카드에만
+     * @param requestDeadline 신청 받기 카드에만({@code deadline}과 같다)
+     * @param deadline 신청 마감 — 신청 받기 카드에만
+     * @param submittedCount 신청을 보낸 근무할 멤버 수 — 모임장의 신청 받기 카드에만
+     * @param mySubmittedAt 내가 신청을 보낸 때 — 신청 받기 카드이고 내가 근무할 멤버이며 보냈을 때만
      * @param today 게시된 카드의 오늘 근무
      * @param myNext 게시된 카드이고 내가 근무할 때의 다음 근무(지금 근무 중이면 ongoing)
      */
@@ -817,7 +874,10 @@ public class RosterController implements RosterApiSpec {
             TodayShiftsResponse today,
             NextShiftBody myNext,
             Integer myWorkDays,
-            Integer myWeekendDays) {
+            Integer myWeekendDays,
+            Instant deadline,
+            Integer submittedCount,
+            Instant mySubmittedAt) {
 
         static RosterCardBody from(RosterCard card, RosterPeople people) {
             Roster roster = card.roster();
@@ -834,7 +894,10 @@ public class RosterController implements RosterApiSpec {
                     TodayShiftsResponse.from(card.today(), people),
                     NextShiftBody.from(card.myNext(), roster),
                     card.myWorkDays(),
-                    card.myWeekendDays());
+                    card.myWeekendDays(),
+                    card.requestDeadline(),
+                    card.submittedCount(),
+                    card.mySubmittedAt());
         }
     }
 
@@ -925,7 +988,12 @@ public class RosterController implements RosterApiSpec {
         }
     }
 
-    /** @param workedMinutes 휴게를 뺀 근무 시간(분) */
+    /**
+     * @param workedMinutes 휴게를 뺀 근무 시간(분)
+     * @param requestsMet 들어준 휴무 희망·원해요 수
+     * @param requestsTotal 낸 휴무 희망·원해요 수(신청 반영의 분모). 신청하지 않았으면 0
+     * @param unmet 들어주지 못한 신청
+     */
     public record TallyBody(
             UUID userId,
             int shifts,
@@ -933,7 +1001,10 @@ public class RosterController implements RosterApiSpec {
             int workedMinutes,
             int weekendShifts,
             int nightShifts,
-            int holidayShifts) {
+            int holidayShifts,
+            int requestsMet,
+            int requestsTotal,
+            List<UnmetBody> unmet) {
 
         static TallyBody from(MemberTally tally) {
             return new TallyBody(
@@ -943,9 +1014,16 @@ public class RosterController implements RosterApiSpec {
                     tally.workedMinutes(),
                     tally.weekendShifts(),
                     tally.nightShifts(),
-                    tally.holidayShifts());
+                    tally.holidayShifts(),
+                    tally.requestsMet(),
+                    tally.requestsTotal(),
+                    tally.unmet().stream()
+                            .map(unmet -> new UnmetBody(unmet.date(), unmet.kind()))
+                            .toList());
         }
     }
+
+    public record UnmetBody(LocalDate date, RequestKind kind) {}
 
     public record CellCandidatesResponse(
             LocalDate date,
@@ -967,11 +1045,19 @@ public class RosterController implements RosterApiSpec {
     }
 
     /**
-     * @param breaks 넣으면 어기는 조건(조건 무시하고 추가)
+     * @param breaks 넣으면 어기는 조건(조건 무시하고 추가). 그날 휴무 희망을 냈으면 {@code OFF_WISH}가 든다
      * @param swap 맞바꾸기면 옮겨 오는 근무와 빈 칸을 채울 사람
+     * @param reason 추가할 수 없음(CANNOT)의 까닭 — {@code UNAVAILABLE}(그날 "안 돼요") 또는 {@code POSITION_NOT_ALLOWED}. 그 밖에는 없다
+     * @param askable 물어볼 수 있다 — "안 돼요"를 냈지만 그 포지션은 할 수 있는 사람({@code POST /v1/rosters/{id}/asks})
      */
     public record CandidateBody(
-            UUID userId, CandidateKind kind, int shifts, List<ViolationKind> breaks, SwapBody swap) {
+            UUID userId,
+            CandidateKind kind,
+            int shifts,
+            List<ViolationKind> breaks,
+            SwapBody swap,
+            ViolationKind reason,
+            boolean askable) {
 
         static CandidateBody from(Candidate candidate) {
             return new CandidateBody(
@@ -984,15 +1070,26 @@ public class RosterController implements RosterApiSpec {
                             : new SwapBody(
                                     candidate.swap().fromShiftId(),
                                     candidate.swap().fromPositionId(),
-                                    candidate.swap().fillers()));
+                                    candidate.swap().fillers()),
+                    candidate.reason(),
+                    candidate.askable());
         }
     }
 
     public record SwapBody(String fromShiftId, String fromPositionId, List<UUID> fillers) {}
 
-    /** 사전 점검. {@code shortage}가 참이면 2장 아래 빨간 줄이다. */
+    /**
+     * 사전 점검. {@code shortage}가 참이면 2장 아래 빨간 줄이다.
+     *
+     * @param days 신청 때문에 생긴 날마다 부족(화면 4-1 ②) — 그날 그 칸의 필요 인원과 "안 돼요"가 아닌 할 수 있는 사람. {@code shortage}에
+     *     들지 않는다(다음 단계를 막지 않는다)
+     */
     public record RosterPrecheckResponse(
-            boolean shortage, List<WeekLoadBody> weeks, List<PositionLoadBody> positions, List<NightLoadBody> nights) {
+            boolean shortage,
+            List<WeekLoadBody> weeks,
+            List<PositionLoadBody> positions,
+            List<NightLoadBody> nights,
+            List<DayShortageBody> days) {
 
         static RosterPrecheckResponse from(RosterPrecheck precheck) {
             return new RosterPrecheckResponse(
@@ -1028,9 +1125,15 @@ public class RosterController implements RosterApiSpec {
                                     load.perMemberMax(),
                                     load.capacity(),
                                     load.shortage()))
+                            .toList(),
+                    precheck.days().stream()
+                            .map(day -> new DayShortageBody(
+                                    day.date(), day.shiftId(), day.positionId(), day.needed(), day.available()))
                             .toList());
         }
     }
+
+    public record DayShortageBody(LocalDate date, String shiftId, String positionId, int needed, int available) {}
 
     public record WeekLoadBody(
             LocalDate weekStart, LocalDate from, LocalDate to, int required, int capacity, boolean shortage) {}

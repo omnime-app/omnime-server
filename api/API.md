@@ -9172,6 +9172,180 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 }
 ```
 
+## GET /v1/roster-asks/{askId}
+내게 온 물어보기
+인증: 필요 (Bearer)
+
+물어본 사람만 본다.
+
+파라미터:
+- `askId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "askId": "string(uuid)",
+  "date": "string(date)",
+  "positionName": "string",
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "shift": {
+    "code": "string",
+    "end": "string",
+    "name": "string",
+    "start": "string"
+  },
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED",
+  "teamName": "string"
+}
+```
+응답 404 (내게 온 것이 아니거나 근무표가 없다 (ROSTER_ASK_NOT_FOUND)):
+```json
+{
+  "askId": "string(uuid)",
+  "date": "string(date)",
+  "positionName": "string",
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "shift": {
+    "code": "string",
+    "end": "string",
+    "name": "string",
+    "start": "string"
+  },
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED",
+  "teamName": "string"
+}
+```
+
+## POST /v1/roster-asks/{askId}/accept
+물어보기 수락
+인증: 필요 (Bearer)
+
+대기 중일 때 한 번. 그 칸이 다듬기 revision에 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로) — 게시된 근무표면 다음 게시에 반영된다. 그날의 "안 돼요"는 신청에서 빠진다. 모임장에게 "{이름}님이 {M월 d일} {근무}를 맡기로 했어요." 그 사람이 근무표에서 빠졌거나 근무표가 다듬기 밖이면 물어보기를 닫고(CANCELLED) 409다.
+
+파라미터:
+- `askId` (path, 필수): string(uuid)
+
+응답 200 (답한 물어보기):
+```json
+{
+  "askId": "string(uuid)",
+  "date": "string(date)",
+  "positionName": "string",
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "shift": {
+    "code": "string",
+    "end": "string",
+    "name": "string",
+    "start": "string"
+  },
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED",
+  "teamName": "string"
+}
+```
+응답 404 (ROSTER_ASK_NOT_FOUND):
+```json
+{
+  "askId": "string(uuid)",
+  "date": "string(date)",
+  "positionName": "string",
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "shift": {
+    "code": "string",
+    "end": "string",
+    "name": "string",
+    "start": "string"
+  },
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED",
+  "teamName": "string"
+}
+```
+응답 409 (이미 답했거나 닫혔다 (ROSTER_ASK_CLOSED)):
+```json
+{
+  "askId": "string(uuid)",
+  "date": "string(date)",
+  "positionName": "string",
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "shift": {
+    "code": "string",
+    "end": "string",
+    "name": "string",
+    "start": "string"
+  },
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED",
+  "teamName": "string"
+}
+```
+
+## POST /v1/roster-asks/{askId}/decline
+물어보기 거절
+인증: 필요 (Bearer)
+
+대기 중일 때 한 번. 모임장에게 "{이름}님이 {M월 d일} {근무}를 맡기 어렵대요."
+
+파라미터:
+- `askId` (path, 필수): string(uuid)
+
+응답 200 (답한 물어보기):
+```json
+{
+  "askId": "string(uuid)",
+  "date": "string(date)",
+  "positionName": "string",
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "shift": {
+    "code": "string",
+    "end": "string",
+    "name": "string",
+    "start": "string"
+  },
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED",
+  "teamName": "string"
+}
+```
+응답 404 (ROSTER_ASK_NOT_FOUND):
+```json
+{
+  "askId": "string(uuid)",
+  "date": "string(date)",
+  "positionName": "string",
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "shift": {
+    "code": "string",
+    "end": "string",
+    "name": "string",
+    "start": "string"
+  },
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED",
+  "teamName": "string"
+}
+```
+응답 409 (이미 답했거나 닫혔다 (ROSTER_ASK_CLOSED)):
+```json
+{
+  "askId": "string(uuid)",
+  "date": "string(date)",
+  "positionName": "string",
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "shift": {
+    "code": "string",
+    "end": "string",
+    "name": "string",
+    "start": "string"
+  },
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED",
+  "teamName": "string"
+}
+```
+
 ## GET /v1/rosters/{rosterId}
 근무표 전체
 인증: 필요 (Bearer)
@@ -9338,6 +9512,8 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 title 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(모임장의 요금제), reminderMinutesBefore는 일정 미리
 알림과 같은 범위(분, 음수는 시작 뒤 — 하루까지). 이미 만든 근무 일정에는 다음 게시가 앞으로 근무에 옮긴다(이름·장소·메모는
 늘, 미리 알림은 근무표의 미리 알림이 지난 게시와 달라졌을 때만 — 멤버가 자기 근무에서 바꾼 알림을 지킨다).
+requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(마감 전)일 때만, 만들 때와 같은 검사(받는 중에도 지금보다
+뒤면 앞당기거나 늦출 수 있다).
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -9351,6 +9527,7 @@ title 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(�
   "reminderMinutesBefore": [
     "integer(int32)"
   ],
+  "requestDeadline": "string(date-time)",
   "title": "string"
 }
 ```
@@ -9429,7 +9606,7 @@ title 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(�
   "updatedAt": "string(date-time)"
 }
 ```
-응답 400 (ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER):
+응답 400 (ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE · ROSTER_REQUEST_DEADLINE_NOT_ALLOWED):
 ```json
 {
   "assignments": [
@@ -9577,6 +9754,80 @@ title 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(�
   "updatedAt": "string(date-time)"
 }
 ```
+응답 409 (신청 마감을 바꿀 수 없는 상태 (ROSTER_NOT_CHANGEABLE · 마감이 지났다 ROSTER_REQUESTS_CLOSED)):
+```json
+{
+  "assignments": [
+    {
+      "date": "...",
+      "forced": "...",
+      "origin": "...",
+      "positionId": "...",
+      "shiftId": "...",
+      "userId": "...",
+      "waived": "..."
+    }
+  ],
+  "createdAt": "string(date-time)",
+  "dayDemands": [
+    {
+      "count": "...",
+      "date": "...",
+      "positionId": "...",
+      "shiftId": "..."
+    }
+  ],
+  "draftRevision": "integer(int32)",
+  "endDate": "string(date)",
+  "id": "string(uuid)",
+  "location": "string",
+  "members": [
+    {
+      "blocked": "...",
+      "joined": "...",
+      "left": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "positionIds": "...",
+      "userId": "...",
+      "weeklyMaxDays": "..."
+    }
+  ],
+  "mode": "DIRECT | REQUESTS",
+  "notes": "string",
+  "publishedRevision": "integer(int32)",
+  "reminderMinutesBefore": [
+    "integer(int32)"
+  ],
+  "requestDeadline": "string(date-time)",
+  "rules": {
+    "conditions": [
+      "..."
+    ],
+    "demand": [
+      "..."
+    ],
+    "holidayMode": "WEEKEND | WEEKDAY | NONE",
+    "pairs": [
+      "..."
+    ],
+    "positions": [
+      "..."
+    ],
+    "shifts": [
+      "..."
+    ],
+    "version": "integer(int32)"
+  },
+  "startDate": "string(date)",
+  "status": "DRAFT | REQUESTING | CHOOSING | EDITING | PUBLISHED",
+  "teamId": "string(uuid)",
+  "templateId": "string(uuid)",
+  "timezone": "string",
+  "title": "string",
+  "updatedAt": "string(date-time)"
+}
+```
 
 ## DELETE /v1/rosters/{rosterId}
 근무표 지우기
@@ -9590,6 +9841,76 @@ title 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(�
 응답 204: 지웠다
 응답 404: 없거나 이미 지운 근무표 (code ROSTER_NOT_FOUND)
 
+## GET /v1/rosters/{rosterId}/asks
+물어보기 목록(모임장)
+인증: 필요 (Bearer)
+
+최근 것부터. status PENDING·ACCEPTED·DECLINED·CANCELLED. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "askId": "string(uuid)",
+    "createdAt": "string(date-time)",
+    "date": "string(date)",
+    "name": "string",
+    "positionId": "string",
+    "respondedAt": "string(date-time)",
+    "shiftId": "string",
+    "status": "PENDING | ACCEPTED | DECLINED | CANCELLED",
+    "userId": "string(uuid)"
+  }
+]
+```
+
+## POST /v1/rosters/{rosterId}/asks
+물어보기
+인증: 필요 (Bearer)
+
+다듬기·게시 뒤 편집에서, 근무할 멤버 한 사람에게 칸 하나(date·shiftId·positionId)를 맡아 줄 수 있는지 묻는다. 날은 기간
+안, 근무·포지션은 근무표에 있고 그 사람이 할 수 있어야 한다. 그 사람에게 "{모임} {M월 d일(E)} {근무} {포지션}을 맡아 줄 수
+있나요?"(열쇠 team:roster:{id}:ask:{askId}). 같은 칸(사람·날·근무)에 대기 중인 물어보기가 있으면 그것을 돌려준다(알림 없음).
+ 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "date": "string(date)",
+  "positionId": "string",
+  "shiftId": "string",
+  "userId": "string(uuid)"
+}
+```
+
+응답 201 (물어보기(status PENDING)):
+```json
+{
+  "askId": "string(uuid)",
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED"
+}
+```
+응답 400 (ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_POSITION_NOT_ALLOWED):
+```json
+{
+  "askId": "string(uuid)",
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED"
+}
+```
+응답 409 (다듬기·게시 뒤 편집이 아니다 (ROSTER_NOT_EDITING)):
+```json
+{
+  "askId": "string(uuid)",
+  "status": "PENDING | ACCEPTED | DECLINED | CANCELLED"
+}
+```
+
 ## PUT /v1/rosters/{rosterId}/assignments
 칸 칠하기(직접 배정)
 인증: 필요 (Bearer)
@@ -9599,6 +9920,8 @@ title 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(�
 출처는 MANUAL이다. 할 수 없는 포지션은 받지 않는다(400). 모임을 떠난(left) 줄에는 칠할 수 없다(400
 ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다 — forced=true(조건 무시하고 추가)는 칸에 "조건 어김"
 표시만 남기고 그 어김은 경고·게시 확인 수에 그대로 든다. 허용(waived)은 POST /assignments/waivers로만 정한다.
+그 멤버가 그날 "안 돼요"를 냈으면 forced=true여도 넣지 않는다(400 ROSTER_MEMBER_UNAVAILABLE) — 그 칸은 물어보기
+수락으로만 채운다. 휴무 희망·원해요는 막지 않는다(되도록 — 합계의 신청 반영으로 보인다).
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -9635,7 +9958,10 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
       "days": "...",
       "holidayShifts": "...",
       "nightShifts": "...",
+      "requestsMet": "...",
+      "requestsTotal": "...",
       "shifts": "...",
+      "unmet": "...",
       "userId": "...",
       "weekendShifts": "...",
       "workedMinutes": "..."
@@ -9654,7 +9980,7 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
   ]
 }
 ```
-응답 400 (ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL · ROSTER_POSITION_NOT_ALLOWED · ROSTER_TOO_MANY_CHANGES · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION):
+응답 400 (ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL · ROSTER_POSITION_NOT_ALLOWED · ROSTER_TOO_MANY_CHANGES · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_MEMBER_UNAVAILABLE):
 ```json
 {
   "openWarnings": "integer(int32)",
@@ -9672,7 +9998,10 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
       "days": "...",
       "holidayShifts": "...",
       "nightShifts": "...",
+      "requestsMet": "...",
+      "requestsTotal": "...",
       "shifts": "...",
+      "unmet": "...",
       "userId": "...",
       "weekendShifts": "...",
       "workedMinutes": "..."
@@ -9709,7 +10038,10 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
       "days": "...",
       "holidayShifts": "...",
       "nightShifts": "...",
+      "requestsMet": "...",
+      "requestsTotal": "...",
       "shifts": "...",
+      "unmet": "...",
       "userId": "...",
       "weekendShifts": "...",
       "workedMinutes": "..."
@@ -9770,7 +10102,10 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
       "days": "...",
       "holidayShifts": "...",
       "nightShifts": "...",
+      "requestsMet": "...",
+      "requestsTotal": "...",
       "shifts": "...",
+      "unmet": "...",
       "userId": "...",
       "weekendShifts": "...",
       "workedMinutes": "..."
@@ -9807,7 +10142,10 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
       "days": "...",
       "holidayShifts": "...",
       "nightShifts": "...",
+      "requestsMet": "...",
+      "requestsTotal": "...",
       "shifts": "...",
+      "unmet": "...",
       "userId": "...",
       "weekendShifts": "...",
       "workedMinutes": "..."
@@ -9833,8 +10171,9 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
 
 부족 경고 시트·칸 꾹 누르기. 그 칸(날 × 근무 × 포지션)에 넣을 수 있는 근무할 멤버를 넷으로 가른다 — CAN_ADD(그날 쉬고
 포지션 가능, 넣어도 새 어김 없음, 근무 수 적은 차례) · SWAP(그날 다른 근무에서 옮겨 오면 새 어김이 없고, 비는 칸이
-모자라게 되면 바로 채울 사람(fillers)이 있음) · IGNORE_CONDITIONS(넣으면 어기는 조건 breaks) · CANNOT(포지션 불가).
-이미 그 근무에 든 사람은 빠진다. "안 돼요"·"휴무 희망"은 신청이 생기면 더한다.
+모자라게 되면 바로 채울 사람(fillers)이 있음) · IGNORE_CONDITIONS(넣으면 어기는 조건 breaks — 그날 휴무 희망을 냈으면
+OFF_WISH) · CANNOT(reason POSITION_NOT_ALLOWED, 또는 그날 "안 돼요"면 reason UNAVAILABLE·askable true — 물어보기
+POST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -9849,8 +10188,10 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
   "assigned": "integer(int32)",
   "candidates": [
     {
+      "askable": "...",
       "breaks": "...",
       "kind": "...",
+      "reason": "...",
       "shifts": "...",
       "swap": "...",
       "userId": "..."
@@ -9868,8 +10209,10 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
   "assigned": "integer(int32)",
   "candidates": [
     {
+      "askable": "...",
       "breaks": "...",
       "kind": "...",
+      "reason": "...",
       "shifts": "...",
       "swap": "...",
       "userId": "..."
@@ -9879,6 +10222,164 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
   "positionId": "string",
   "required": "integer(int32)",
   "shiftId": "string"
+}
+```
+
+## POST /v1/rosters/{rosterId}/close-requests
+지금 근무표 만들기(신청 닫기)
+인증: 필요 (Bearer)
+
+받는 중(REQUESTING)을 마감 전에 닫고 다듬기(EDITING)로. 보내지 않은 사람은 모든 날이 괜찮은 것으로 본다. 이미 다듬기면 그대로 돌려준다. 계산(풀이기)은 아직 없어 바로 다듬기다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+응답 200 (근무표 전체(status EDITING)):
+```json
+{
+  "assignments": [
+    {
+      "date": "...",
+      "forced": "...",
+      "origin": "...",
+      "positionId": "...",
+      "shiftId": "...",
+      "userId": "...",
+      "waived": "..."
+    }
+  ],
+  "createdAt": "string(date-time)",
+  "dayDemands": [
+    {
+      "count": "...",
+      "date": "...",
+      "positionId": "...",
+      "shiftId": "..."
+    }
+  ],
+  "draftRevision": "integer(int32)",
+  "endDate": "string(date)",
+  "id": "string(uuid)",
+  "location": "string",
+  "members": [
+    {
+      "blocked": "...",
+      "joined": "...",
+      "left": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "positionIds": "...",
+      "userId": "...",
+      "weeklyMaxDays": "..."
+    }
+  ],
+  "mode": "DIRECT | REQUESTS",
+  "notes": "string",
+  "publishedRevision": "integer(int32)",
+  "reminderMinutesBefore": [
+    "integer(int32)"
+  ],
+  "requestDeadline": "string(date-time)",
+  "rules": {
+    "conditions": [
+      "..."
+    ],
+    "demand": [
+      "..."
+    ],
+    "holidayMode": "WEEKEND | WEEKDAY | NONE",
+    "pairs": [
+      "..."
+    ],
+    "positions": [
+      "..."
+    ],
+    "shifts": [
+      "..."
+    ],
+    "version": "integer(int32)"
+  },
+  "startDate": "string(date)",
+  "status": "DRAFT | REQUESTING | CHOOSING | EDITING | PUBLISHED",
+  "teamId": "string(uuid)",
+  "templateId": "string(uuid)",
+  "timezone": "string",
+  "title": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 409 (ROSTER_NOT_REQUESTS_MODE · ROSTER_NOT_REQUESTING):
+```json
+{
+  "assignments": [
+    {
+      "date": "...",
+      "forced": "...",
+      "origin": "...",
+      "positionId": "...",
+      "shiftId": "...",
+      "userId": "...",
+      "waived": "..."
+    }
+  ],
+  "createdAt": "string(date-time)",
+  "dayDemands": [
+    {
+      "count": "...",
+      "date": "...",
+      "positionId": "...",
+      "shiftId": "..."
+    }
+  ],
+  "draftRevision": "integer(int32)",
+  "endDate": "string(date)",
+  "id": "string(uuid)",
+  "location": "string",
+  "members": [
+    {
+      "blocked": "...",
+      "joined": "...",
+      "left": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "positionIds": "...",
+      "userId": "...",
+      "weeklyMaxDays": "..."
+    }
+  ],
+  "mode": "DIRECT | REQUESTS",
+  "notes": "string",
+  "publishedRevision": "integer(int32)",
+  "reminderMinutesBefore": [
+    "integer(int32)"
+  ],
+  "requestDeadline": "string(date-time)",
+  "rules": {
+    "conditions": [
+      "..."
+    ],
+    "demand": [
+      "..."
+    ],
+    "holidayMode": "WEEKEND | WEEKDAY | NONE",
+    "pairs": [
+      "..."
+    ],
+    "positions": [
+      "..."
+    ],
+    "shifts": [
+      "..."
+    ],
+    "version": "integer(int32)"
+  },
+  "startDate": "string(date)",
+  "status": "DRAFT | REQUESTING | CHOOSING | EDITING | PUBLISHED",
+  "teamId": "string(uuid)",
+  "templateId": "string(uuid)",
+  "timezone": "string",
+  "title": "string",
+  "updatedAt": "string(date-time)"
 }
 ```
 
@@ -9986,7 +10487,7 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
 내 근무 요약
 인증: 필요 (Bearer)
 
-게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수. 근무할 멤버만(모임장도 근무하지 않으면 404).
+게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수, 신청 반영(requestsMet/requestsTotal — 휴무 희망·원해요)과 못 들어준 신청(unmet: date·kind·reason — 서버가 만든 한 문장, 수만 말한다). 근무할 멤버만(모임장도 근무하지 않으면 404).
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -10006,7 +10507,16 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
     }
   ],
   "nightShifts": "integer(int32)",
+  "requestsMet": "integer(int32)",
+  "requestsTotal": "integer(int32)",
   "teamAverageWeekendDays": "number(double)",
+  "unmet": [
+    {
+      "date": "...",
+      "kind": "...",
+      "reason": "..."
+    }
+  ],
   "weekendDays": "integer(int32)",
   "workDays": "integer(int32)",
   "workedMinutes": "integer(int32)"
@@ -10027,7 +10537,16 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
     }
   ],
   "nightShifts": "integer(int32)",
+  "requestsMet": "integer(int32)",
+  "requestsTotal": "integer(int32)",
   "teamAverageWeekendDays": "number(double)",
+  "unmet": [
+    {
+      "date": "...",
+      "kind": "...",
+      "reason": "..."
+    }
+  ],
   "weekendDays": "integer(int32)",
   "workDays": "integer(int32)",
   "workedMinutes": "integer(int32)"
@@ -10114,6 +10633,242 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
 응답 400: 근무할 멤버가 아님 (code ROSTER_NOT_ROSTER_MEMBER)
 응답 409: 만드는 중·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)
 
+## POST /v1/rosters/{rosterId}/open-requests
+신청 받기 시작
+인증: 필요 (Bearer)
+
+만드는 중(DRAFT)인 신청 받기 근무표를 받는 중(REQUESTING)으로. /start와 같은 사전 점검을 지나야 한다(409
+ROSTER_PRECHECK_FAILED + details). 마감은 지금보다 뒤, 첫날 0시(근무표 시간대)보다 앞이어야 한다. 근무할 멤버(모임장
+빼고)에게 "{모임} {근무표} 신청을 받고 있어요. {M월 d일(E) HH:mm}까지 신청해 주세요."(열쇠
+team:roster:{id}:requests-open:{user}). 이미 받는 중이면 그대로 돌려준다(알림 없음).
+ 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+응답 200 (근무표 전체(status REQUESTING)):
+```json
+{
+  "assignments": [
+    {
+      "date": "...",
+      "forced": "...",
+      "origin": "...",
+      "positionId": "...",
+      "shiftId": "...",
+      "userId": "...",
+      "waived": "..."
+    }
+  ],
+  "createdAt": "string(date-time)",
+  "dayDemands": [
+    {
+      "count": "...",
+      "date": "...",
+      "positionId": "...",
+      "shiftId": "..."
+    }
+  ],
+  "draftRevision": "integer(int32)",
+  "endDate": "string(date)",
+  "id": "string(uuid)",
+  "location": "string",
+  "members": [
+    {
+      "blocked": "...",
+      "joined": "...",
+      "left": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "positionIds": "...",
+      "userId": "...",
+      "weeklyMaxDays": "..."
+    }
+  ],
+  "mode": "DIRECT | REQUESTS",
+  "notes": "string",
+  "publishedRevision": "integer(int32)",
+  "reminderMinutesBefore": [
+    "integer(int32)"
+  ],
+  "requestDeadline": "string(date-time)",
+  "rules": {
+    "conditions": [
+      "..."
+    ],
+    "demand": [
+      "..."
+    ],
+    "holidayMode": "WEEKEND | WEEKDAY | NONE",
+    "pairs": [
+      "..."
+    ],
+    "positions": [
+      "..."
+    ],
+    "shifts": [
+      "..."
+    ],
+    "version": "integer(int32)"
+  },
+  "startDate": "string(date)",
+  "status": "DRAFT | REQUESTING | CHOOSING | EDITING | PUBLISHED",
+  "teamId": "string(uuid)",
+  "templateId": "string(uuid)",
+  "timezone": "string",
+  "title": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 400 (ROSTER_INVALID_DEADLINE · ROSTER_TIMEZONE_REQUIRED):
+```json
+{
+  "assignments": [
+    {
+      "date": "...",
+      "forced": "...",
+      "origin": "...",
+      "positionId": "...",
+      "shiftId": "...",
+      "userId": "...",
+      "waived": "..."
+    }
+  ],
+  "createdAt": "string(date-time)",
+  "dayDemands": [
+    {
+      "count": "...",
+      "date": "...",
+      "positionId": "...",
+      "shiftId": "..."
+    }
+  ],
+  "draftRevision": "integer(int32)",
+  "endDate": "string(date)",
+  "id": "string(uuid)",
+  "location": "string",
+  "members": [
+    {
+      "blocked": "...",
+      "joined": "...",
+      "left": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "positionIds": "...",
+      "userId": "...",
+      "weeklyMaxDays": "..."
+    }
+  ],
+  "mode": "DIRECT | REQUESTS",
+  "notes": "string",
+  "publishedRevision": "integer(int32)",
+  "reminderMinutesBefore": [
+    "integer(int32)"
+  ],
+  "requestDeadline": "string(date-time)",
+  "rules": {
+    "conditions": [
+      "..."
+    ],
+    "demand": [
+      "..."
+    ],
+    "holidayMode": "WEEKEND | WEEKDAY | NONE",
+    "pairs": [
+      "..."
+    ],
+    "positions": [
+      "..."
+    ],
+    "shifts": [
+      "..."
+    ],
+    "version": "integer(int32)"
+  },
+  "startDate": "string(date)",
+  "status": "DRAFT | REQUESTING | CHOOSING | EDITING | PUBLISHED",
+  "teamId": "string(uuid)",
+  "templateId": "string(uuid)",
+  "timezone": "string",
+  "title": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 409 (ROSTER_NOT_REQUESTS_MODE(직접 배정) · ROSTER_NOT_CHANGEABLE(만드는 중이 아니다) · ROSTER_PRECHECK_FAILED):
+```json
+{
+  "assignments": [
+    {
+      "date": "...",
+      "forced": "...",
+      "origin": "...",
+      "positionId": "...",
+      "shiftId": "...",
+      "userId": "...",
+      "waived": "..."
+    }
+  ],
+  "createdAt": "string(date-time)",
+  "dayDemands": [
+    {
+      "count": "...",
+      "date": "...",
+      "positionId": "...",
+      "shiftId": "..."
+    }
+  ],
+  "draftRevision": "integer(int32)",
+  "endDate": "string(date)",
+  "id": "string(uuid)",
+  "location": "string",
+  "members": [
+    {
+      "blocked": "...",
+      "joined": "...",
+      "left": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "positionIds": "...",
+      "userId": "...",
+      "weeklyMaxDays": "..."
+    }
+  ],
+  "mode": "DIRECT | REQUESTS",
+  "notes": "string",
+  "publishedRevision": "integer(int32)",
+  "reminderMinutesBefore": [
+    "integer(int32)"
+  ],
+  "requestDeadline": "string(date-time)",
+  "rules": {
+    "conditions": [
+      "..."
+    ],
+    "demand": [
+      "..."
+    ],
+    "holidayMode": "WEEKEND | WEEKDAY | NONE",
+    "pairs": [
+      "..."
+    ],
+    "positions": [
+      "..."
+    ],
+    "shifts": [
+      "..."
+    ],
+    "version": "integer(int32)"
+  },
+  "startDate": "string(date)",
+  "status": "DRAFT | REQUESTING | CHOOSING | EDITING | PUBLISHED",
+  "teamId": "string(uuid)",
+  "templateId": "string(uuid)",
+  "timezone": "string",
+  "title": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+
 ## GET /v1/rosters/{rosterId}/precheck
 사전 점검
 인증: 필요 (Bearer)
@@ -10122,6 +10877,8 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
 있다는 뜻은 아니다. weeks: 주마다 필요한 근무 수 vs 멤버들의 한 주 최대 합(하루 한 근무가 꺼져 있으면 하루 근무 시간대
 수만큼). positions: 포지션마다 가장 많이 필요한 날의 인원 vs 할 수 있는 사람, 가장 빠듯한 주의 필요 수 vs 할 수 있는 사람의
 한 주 최대 합. nights: 달마다 필요한 야간 수 vs 야간을 할 수 있는 사람 × 한 달 최대 야간(기간 안 날 수까지).
+days: 신청 때문에 생긴 부족(화면 4-1 ②) — 날마다 칸마다 필요 인원(needed) vs "안 돼요"가 아니고 그 포지션을 할 수 있는
+근무할 멤버(available). days는 shortage에 들지 않는다(다음 단계를 막지 않는다).
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -10130,6 +10887,15 @@ ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다
 응답 200 (조회 성공):
 ```json
 {
+  "days": [
+    {
+      "available": "...",
+      "date": "...",
+      "needed": "...",
+      "positionId": "...",
+      "shiftId": "..."
+    }
+  ],
   "nights": [
     {
       "capacity": "...",
@@ -10431,6 +11197,387 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
 }
 ```
 
+## GET /v1/rosters/{rosterId}/requests
+신청 현황(모임장)
+인증: 필요 (Bearer)
+
+지금 근무할 멤버마다 보낸 때와 표시별 수·원하는 근무 수·하고 싶은 말. 모임장은 차단 관계여도 이름·사진을 본다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "deadline": "string(date-time)",
+  "memberCount": "integer(int32)",
+  "members": [
+    {
+      "blocked": "...",
+      "desiredShiftCount": "...",
+      "name": "...",
+      "note": "...",
+      "offWishCount": "...",
+      "photoUrl": "...",
+      "shiftWishCount": "...",
+      "submittedAt": "...",
+      "unavailableCount": "...",
+      "userId": "..."
+    }
+  ],
+  "open": "boolean",
+  "submittedCount": "integer(int32)"
+}
+```
+응답 409 (직접 배정 근무표 (ROSTER_NOT_REQUESTS_MODE)):
+```json
+{
+  "deadline": "string(date-time)",
+  "memberCount": "integer(int32)",
+  "members": [
+    {
+      "blocked": "...",
+      "desiredShiftCount": "...",
+      "name": "...",
+      "note": "...",
+      "offWishCount": "...",
+      "photoUrl": "...",
+      "shiftWishCount": "...",
+      "submittedAt": "...",
+      "unavailableCount": "...",
+      "userId": "..."
+    }
+  ],
+  "open": "boolean",
+  "submittedCount": "integer(int32)"
+}
+```
+
+## GET /v1/rosters/{rosterId}/requests/me
+내 신청 보기
+인증: 필요 (Bearer)
+
+그 근무표의 근무할 멤버(모임장도 근무하면)만, 신청을 연 뒤(REQUESTING·EDITING·PUBLISHED)에만. open은 지금 보낼 수 있는지(받는 중이고 마감 전). limits는 근무 규칙의 신청 상한 — 휴무 희망 최대(조건이 꺼져 있으면 기간 일수), 안 돼요 최대(값이 비었으면 기간의 절반). 보내지 않았으면 request.days가 비고 submittedAt이 없다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "deadline": "string(date-time)",
+  "endDate": "string(date)",
+  "limits": {
+    "maxOffWishes": "integer(int32)",
+    "maxUnavailable": "integer(int32)"
+  },
+  "open": "boolean",
+  "request": {
+    "days": [
+      "..."
+    ],
+    "desiredShiftCount": "integer(int32)",
+    "note": "string",
+    "submittedAt": "string(date-time)"
+  },
+  "rosterId": "string(uuid)",
+  "shifts": [
+    {
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "start": "..."
+    }
+  ],
+  "startDate": "string(date)",
+  "teamName": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 404 (없거나 볼 수 없는 근무표 (ROSTER_NOT_FOUND · TEAM_NOT_FOUND)):
+```json
+{
+  "deadline": "string(date-time)",
+  "endDate": "string(date)",
+  "limits": {
+    "maxOffWishes": "integer(int32)",
+    "maxUnavailable": "integer(int32)"
+  },
+  "open": "boolean",
+  "request": {
+    "days": [
+      "..."
+    ],
+    "desiredShiftCount": "integer(int32)",
+    "note": "string",
+    "submittedAt": "string(date-time)"
+  },
+  "rosterId": "string(uuid)",
+  "shifts": [
+    {
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "start": "..."
+    }
+  ],
+  "startDate": "string(date)",
+  "teamName": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+## PUT /v1/rosters/{rosterId}/requests/me
+내 신청 보내기·고치기
+인증: 필요 (Bearer)
+
+신청을 통째로 바꾼다 — 받는 중이고 마감 전에만. 서버가 다시 본다: 날짜는 기간 안·한 날에 하나, 원해요(SHIFT_WISH)는
+근무표에 있는 shiftId가 있어야 하고 다른 표시는 shiftId가 없어야 한다, 휴무 희망·안 돼요 수는 상한 안(details
+[{limit}]), desiredShiftCount 0~기간 일수, note 200자. 보낸 때(submittedAt)가 적힌다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "days": [
+    {
+      "date": "...",
+      "kind": "...",
+      "shiftId": "..."
+    }
+  ],
+  "desiredShiftCount": "integer(int32)",
+  "note": "string"
+}
+```
+
+응답 200 (보낸 신청):
+```json
+{
+  "deadline": "string(date-time)",
+  "endDate": "string(date)",
+  "limits": {
+    "maxOffWishes": "integer(int32)",
+    "maxUnavailable": "integer(int32)"
+  },
+  "open": "boolean",
+  "request": {
+    "days": [
+      "..."
+    ],
+    "desiredShiftCount": "integer(int32)",
+    "note": "string",
+    "submittedAt": "string(date-time)"
+  },
+  "rosterId": "string(uuid)",
+  "shifts": [
+    {
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "start": "..."
+    }
+  ],
+  "startDate": "string(date)",
+  "teamName": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 400 (ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL · ROSTER_UNKNOWN_SHIFT · ROSTER_INVALID_REQUEST · ROSTER_TOO_MANY_OFF_WISHES · ROSTER_TOO_MANY_UNAVAILABLE · ROSTER_INVALID_DESIRED_SHIFT_COUNT · ROSTER_REQUEST_NOTE_TOO_LONG):
+```json
+{
+  "deadline": "string(date-time)",
+  "endDate": "string(date)",
+  "limits": {
+    "maxOffWishes": "integer(int32)",
+    "maxUnavailable": "integer(int32)"
+  },
+  "open": "boolean",
+  "request": {
+    "days": [
+      "..."
+    ],
+    "desiredShiftCount": "integer(int32)",
+    "note": "string",
+    "submittedAt": "string(date-time)"
+  },
+  "rosterId": "string(uuid)",
+  "shifts": [
+    {
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "start": "..."
+    }
+  ],
+  "startDate": "string(date)",
+  "teamName": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 404 (없거나 볼 수 없는 근무표 (ROSTER_NOT_FOUND · TEAM_NOT_FOUND)):
+```json
+{
+  "deadline": "string(date-time)",
+  "endDate": "string(date)",
+  "limits": {
+    "maxOffWishes": "integer(int32)",
+    "maxUnavailable": "integer(int32)"
+  },
+  "open": "boolean",
+  "request": {
+    "days": [
+      "..."
+    ],
+    "desiredShiftCount": "integer(int32)",
+    "note": "string",
+    "submittedAt": "string(date-time)"
+  },
+  "rosterId": "string(uuid)",
+  "shifts": [
+    {
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "start": "..."
+    }
+  ],
+  "startDate": "string(date)",
+  "teamName": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 409 (마감됐다 (ROSTER_REQUESTS_CLOSED)):
+```json
+{
+  "deadline": "string(date-time)",
+  "endDate": "string(date)",
+  "limits": {
+    "maxOffWishes": "integer(int32)",
+    "maxUnavailable": "integer(int32)"
+  },
+  "open": "boolean",
+  "request": {
+    "days": [
+      "..."
+    ],
+    "desiredShiftCount": "integer(int32)",
+    "note": "string",
+    "submittedAt": "string(date-time)"
+  },
+  "rosterId": "string(uuid)",
+  "shifts": [
+    {
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "start": "..."
+    }
+  ],
+  "startDate": "string(date)",
+  "teamName": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+## POST /v1/rosters/{rosterId}/requests/remind
+아직 안 한 멤버에게 다시 알리기
+인증: 필요 (Bearer)
+
+받는 중이고 마감 전에만. 보내지 않은 근무할 멤버(모임장 빼고)에게 "{모임} {근무표} 신청을 기다리고 있어요. {마감}까지 신청해 주세요." — 한 사람에게 하루(근무표 시간대의 날) 한 번(열쇠 team:roster:{id}:requests-remind:{yyyy-MM-dd}:{user}). remindedCount는 이번에 알린 수다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+응답 200 (알린 수):
+```json
+{
+  "remindedCount": "integer(int32)"
+}
+```
+응답 409 (ROSTER_NOT_REQUESTS_MODE · ROSTER_NOT_REQUESTING · ROSTER_REQUESTS_CLOSED):
+```json
+{
+  "remindedCount": "integer(int32)"
+}
+```
+
+## GET /v1/rosters/{rosterId}/requests/{userId}
+한 멤버의 신청(모임장)
+인증: 필요 (Bearer)
+
+보내지 않았으면 빈 신청이다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+- `userId` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "days": [
+    {
+      "date": "...",
+      "kind": "...",
+      "shiftId": "..."
+    }
+  ],
+  "desiredShiftCount": "integer(int32)",
+  "note": "string",
+  "submittedAt": "string(date-time)"
+}
+```
+응답 400 (근무할 멤버가 아니다 (ROSTER_NOT_ROSTER_MEMBER)):
+```json
+{
+  "days": [
+    {
+      "date": "...",
+      "kind": "...",
+      "shiftId": "..."
+    }
+  ],
+  "desiredShiftCount": "integer(int32)",
+  "note": "string",
+  "submittedAt": "string(date-time)"
+}
+```
+응답 409 (직접 배정 근무표 (ROSTER_NOT_REQUESTS_MODE)):
+```json
+{
+  "days": [
+    {
+      "date": "...",
+      "kind": "...",
+      "shiftId": "..."
+    }
+  ],
+  "desiredShiftCount": "integer(int32)",
+  "note": "string",
+  "submittedAt": "string(date-time)"
+}
+```
+
 ## POST /v1/rosters/{rosterId}/start
 다듬기 시작(직접 배정의 "다음")
 인증: 필요 (Bearer)
@@ -10514,7 +11661,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
   "updatedAt": "string(date-time)"
 }
 ```
-응답 409 (신청 받기 근무표 (code ROSTER_REQUESTS_NOT_AVAILABLE) · 이미 지난 상태 (ROSTER_NOT_CHANGEABLE) · 사전 점검 모자람 (ROSTER_PRECHECK_FAILED, details[0]는 GET /precheck와 같은 모양)):
+응답 409 (신청 받기 근무표 — POST /open-requests를 쓴다 (code ROSTER_REQUESTS_NOT_AVAILABLE) · 이미 지난 상태 (ROSTER_NOT_CHANGEABLE) · 사전 점검 모자람 (ROSTER_PRECHECK_FAILED, details[0]는 GET /precheck와 같은 모양)):
 ```json
 {
   "assignments": [
@@ -10599,7 +11746,8 @@ holidayMode)과 반드시 지킬 근무 조건의 어김(violations: kind, 누�
 센다 — 연속 근무·근무 사이 휴식·야간 뒤 휴식은 앞뒤 근무표로 잇고, 한 주(월~일)·한 달 야간은 근무표를 가로질러 센다.
 어김은 이 근무표의 칸으로만 알린다. 다듬는 중인 다른 근무표는 세지 않는다. 한 주 최소는 온전한 주만 본다(다른 게시된
 근무표가 나머지 날을 덮으면 온전하다). 개인 한 주 최대(weeklyMaxDays)는 늘 반드시다. 모임을 떠난(left) 멤버의 지난 칸은
-필요 인원에만 센다.
+필요 인원에만 센다. 신청: "안 돼요"를 낸 날에는 칸이 생기지 않는다(칠하기가 막는다). 휴무 희망·원해요는 경고가 아니라
+tallies의 requestsMet·requestsTotal·unmet[{date, kind}]으로 보인다.
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -10623,7 +11771,10 @@ holidayMode)과 반드시 지킬 근무 조건의 어김(violations: kind, 누�
       "days": "...",
       "holidayShifts": "...",
       "nightShifts": "...",
+      "requestsMet": "...",
+      "requestsTotal": "...",
       "shifts": "...",
+      "unmet": "...",
       "userId": "...",
       "weekendShifts": "...",
       "workedMinutes": "..."
@@ -18642,10 +19793,11 @@ AI가 찾은 일정
 인증: 필요 (Bearer)
 
 이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.
-모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·requestDeadline,
+모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline
+(requestDeadline과 같다),
 게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다.
 근무할 멤버(떠나지 않은): 줄이 있는 근무표만 — 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면
-state REQUESTING·requestDeadline, 마감 뒤 게시 전이면 id·title·state(PREPARING)만. 게시됨은 myNext(지금 근무 중이면
+state REQUESTING·deadline(requestDeadline과 같다)·mySubmittedAt(보냈을 때만), 마감 뒤 게시 전이면 id·title·state(PREPARING)만. 게시됨은 myNext(지금 근무 중이면
 ongoing, positionName 포함)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.
 기간이 끝난 게시된 근무표는 목록에 없고 pastCount로만 센다. "오늘"은 근무표 시간대의 날이다.
 today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면 name·photoUrl이 비고 headcount는 그대로다 — 모임장에게는 늘 있다.
@@ -18658,16 +19810,19 @@ today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면
 {
   "cards": [
     {
+      "deadline": "...",
       "endDate": "...",
       "id": "...",
       "memberCount": "...",
       "myNext": "...",
+      "mySubmittedAt": "...",
       "myWeekendDays": "...",
       "myWorkDays": "...",
       "openWarnings": "...",
       "requestDeadline": "...",
       "startDate": "...",
       "state": "...",
+      "submittedCount": "...",
       "title": "...",
       "today": "..."
     }
@@ -18680,16 +19835,19 @@ today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면
 {
   "cards": [
     {
+      "deadline": "...",
       "endDate": "...",
       "id": "...",
       "memberCount": "...",
       "myNext": "...",
+      "mySubmittedAt": "...",
       "myWeekendDays": "...",
       "myWorkDays": "...",
       "openWarnings": "...",
       "requestDeadline": "...",
       "startDate": "...",
       "state": "...",
+      "submittedCount": "...",
       "title": "...",
       "today": "..."
     }
@@ -19207,8 +20365,10 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
 인증: 필요 (Bearer)
 
 고른 근무 규칙(templateId)을 복사해 든다 — 틀을 고쳐도 이 근무표는 그대로다. 만드는 중(DRAFT)에서 시작한다.
-직접 배정(DIRECT)은 POST /start로 다듬기(EDITING)에 들어가고, 신청 받기(REQUESTS)는 지금은 저장만 된다.
-title 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 받기에서만.
+직접 배정(DIRECT)은 POST /start로 다듬기(EDITING)에 들어가고, 신청 받기(REQUESTS)는 POST /open-requests로 신청을 연다.
+title 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 받기에서만, 반드시 — 지금보다 뒤, 첫날 0시(근무표
+시간대)보다 앞(400 ROSTER_INVALID_DEADLINE). timezone(IANA)은 신청 받기에 반드시(400 ROSTER_TIMEZONE_REQUIRED)이고
+근무표의 고정 시간대가 된다 — 게시도 이것을 쓴다(직접 배정도 보내면 그때 정한다).
 근무할 멤버(members)는 모임 멤버만, 포지션은 규칙에 있는 것만, weeklyMaxDays 0~7. **근무표당 20명, 멤버 × 기간 일수
 1,240까지**(설정값). 특정 날 인원(dayDemands)은 기간 안, 0~99(0이면 그날 그 칸은 근무 없음).
 location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미리 알림 범위)는 게시하면 근무 일정에 실린다.
@@ -19245,6 +20405,7 @@ location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미�
   "requestDeadline": "string(date-time)",
   "startDate": "string(date)",
   "templateId": "string(uuid)",
+  "timezone": "string",
   "title": "string"
 }
 ```
@@ -19323,7 +20484,7 @@ location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미�
   "updatedAt": "string(date-time)"
 }
 ```
-응답 400 (ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_PERIOD_ORDER · ROSTER_PERIOD_TOO_LONG · ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_DUPLICATE_MEMBER · ROSTER_INVALID_WEEKLY_MAX · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL · ROSTER_REQUEST_DEADLINE_NOT_ALLOWED · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER):
+응답 400 (ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_PERIOD_ORDER · ROSTER_PERIOD_TOO_LONG · ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_DUPLICATE_MEMBER · ROSTER_INVALID_WEEKLY_MAX · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL · ROSTER_REQUEST_DEADLINE_NOT_ALLOWED · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE · ROSTER_TIMEZONE_REQUIRED · ROSTER_INVALID_TIMEZONE):
 ```json
 {
   "assignments": [
