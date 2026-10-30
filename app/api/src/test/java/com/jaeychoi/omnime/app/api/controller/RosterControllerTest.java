@@ -351,7 +351,7 @@ class RosterControllerTest {
                         .content(rosterBody(templateId, PEOPLE)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ROSTER_MEMBER_LIMIT"))
-                .andExpect(jsonPath("$.message").value("근무표 하나에는 최대 20명까지 넣을 수 있어요. 홀·주방처럼 나눠서 만들 수 있어요."));
+                .andExpect(jsonPath("$.message").value("근무표마다 최대 20명까지 추가할 수 있어요."));
     }
 
     @Test
