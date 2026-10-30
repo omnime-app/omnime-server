@@ -214,10 +214,9 @@ public final class ProposeRosterSwapAnswerTool implements AgentTool, ActionHandl
                         found.stream()
                                 .limit(RosterDesk.MAX_CHOICES)
                                 .map(view -> {
-                                    String label = people.getOrDefault(
-                                                    view.swap().requesterId(), RosterDesk.HIDDEN_NAME)
-                                            + " · "
-                                            + RosterDesk.swapKindLabel(
+                                    String requester =
+                                            people.getOrDefault(view.swap().requesterId(), RosterDesk.HIDDEN_NAME);
+                                    String rest = RosterDesk.swapKindLabel(
                                                     view.swap().kind()) + " · "
                                             + RosterDesk.dayLabel(
                                                     view.swap().fromCell().date()) + " "
@@ -225,7 +224,9 @@ public final class ProposeRosterSwapAnswerTool implements AgentTool, ActionHandl
                                                     view.roster().rules(),
                                                     view.swap().fromCell().shiftId(),
                                                     view.swap().fromCell().positionId());
-                                    return new RosterDesk.Choice(label, label + " 요청이요");
+                                    return new RosterDesk.Choice(
+                                            requester + " · " + rest,
+                                            RosterDesk.quoted(requester) + "님의 " + rest + " 요청이요");
                                 })
                                 .toList()));
     }

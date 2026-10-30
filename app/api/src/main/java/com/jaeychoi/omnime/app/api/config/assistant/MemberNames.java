@@ -56,7 +56,8 @@ public final class MemberNames {
 
     /** 견주는 꼴 — 공백·대소문자·끝의 "씨"·"님"을 뺀다. */
     public static String normalized(String name) {
-        String plain = name == null ? "" : name.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+        // 고르기 답은 이름을 ‘…’로 감싸 보낸다(RosterDesk.quoted) — 모델이 따옴표째 넘겨도 같은 이름이다.
+        String plain = name == null ? "" : name.replaceAll("[\\s‘’'\"“”]+", "").toLowerCase(Locale.ROOT);
         return plain.length() > 1 && (plain.endsWith("님") || plain.endsWith("씨"))
                 ? plain.substring(0, plain.length() - 1)
                 : plain;

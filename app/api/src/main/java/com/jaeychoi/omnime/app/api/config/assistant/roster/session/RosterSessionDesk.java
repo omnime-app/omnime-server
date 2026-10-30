@@ -88,9 +88,6 @@ public final class RosterSessionDesk {
     /** 고르기 카드에 싣는 근무 규칙 수(+ "새로 만들기"). */
     static final int MAX_RULE_CHOICES = RosterDesk.MAX_CHOICES - 1;
 
-    /** 지시문에 이름을 다 싣는 멤버 수. */
-    private static final int NAMES_IN_PROMPT = 8;
-
     private static final DateTimeFormatter LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd[ ]['T']HH:mm", Locale.ROOT);
 
     /** 지시문에 붙는 세션 줄의 머리 — 지시문이 이 말로 세션을 안다. */
@@ -174,7 +171,8 @@ public final class RosterSessionDesk {
                     "어느 모임이에요?",
                     led.stream()
                             .limit(RosterDesk.MAX_CHOICES)
-                            .map(team -> new RosterDesk.Choice(team.name(), "‘" + team.name() + "’ 근무표를 만들어 주세요"))
+                            .map(team -> new RosterDesk.Choice(
+                                    team.name(), RosterDesk.quoted(team.name()) + " 근무표를 만들어 주세요"))
                             .toList()));
         }
         RosterDesk.TeamLabel team = led.getFirst();
@@ -676,7 +674,7 @@ public final class RosterSessionDesk {
                         question,
                         distinct.stream()
                                 .limit(RosterDesk.MAX_CHOICES)
-                                .map(found -> new RosterDesk.Choice(found, found + "도 넣어 주세요"))
+                                .map(found -> new RosterDesk.Choice(found, RosterDesk.quoted(found) + "도 넣어 주세요"))
                                 .toList(),
                         screen("roster_create_form", session).put("step", "MEMBERS"),
                         screen("roster_create_form", session).put("step", "MEMBERS"));
@@ -1351,7 +1349,7 @@ public final class RosterSessionDesk {
                 .skip(Math.max(0, found.size() - MAX_RULE_CHOICES))
                 .forEach(template -> choices.add(new RosterDesk.Choice(
                         template.name() + " · " + RuleWords.summary(template.body()),
-                        "‘" + template.name() + "’ 근무 규칙으로 할게요")));
+                        RosterDesk.quoted(template.name()) + " 근무 규칙으로 할게요")));
         choices.add(new RosterDesk.Choice("새로 만들기", "근무 규칙을 새로 만들게요"));
         desk.choose(
                 context,
@@ -1542,15 +1540,18 @@ public final class RosterSessionDesk {
     // ---- 지시문 줄 ----
 
     /**
-     * 지시문 끝에 붙는 세션 줄 — 매 턴 서버가 준다(모델의 기억에 기대지 않는다, 맡긴 에이전트는 앞 대화가 없다). 정한 값과 남은 단계, 마지막으로 물은
-     * 말뿐이다. 세션이 없으면 비어 있다.
+     * 지시문 끝에 붙는 세션 줄 — 매 턴 서버가 준다(모델의 기억에 기대지 않는다, 맡긴 에이전트는 앞 대화가 없다). 정한 것과 남은 단계, 마지막으로 물은
+     * 단계뿐이다. 세션이 없으면 비어 있다.
+     *
+     * <p><b>사람이 쓴 이름은 싣지 않는다</b> — 멤버 닉네임·모임 이름·근무 규칙 이름·마지막 질문 글(닉네임이 들 수 있다)은 남이 지을 수 있는 글이고,
+     * 지시문 자리에 들어가면 모델이 지시로 읽을 수 있다. 수와 정했는지만 싣고, 이름은 모델이 도구 결과(세션 도구의 덧말)에서 자료로 받는다.
      */
     Optional<String> describe(UUID conversationId, UUID userId, ZoneId zone) {
         return sessions.of(conversationId, userId).map(session -> {
             List<String> parts = new ArrayList<>();
-            parts.add("group " + session.teamName);
+            parts.add("group chosen");
             if (session.rule != null) {
-                parts.add("rule ‘" + session.rule.name() + "’");
+                parts.add("rule chosen");
             } else if (session.draft != null) {
                 parts.add("new rule draft (" + session.draft.shifts.size() + " shifts"
                         + (session.draft.positions == null ? "" : ", " + session.draft.positions.size() + " positions")
@@ -1560,15 +1561,7 @@ public final class RosterSessionDesk {
                 parts.add("period " + RosterDesk.period(session.start, session.end));
             }
             if (!session.members.isEmpty()) {
-                String names = String.join(
-                        "·",
-                        session.members.stream()
-                                .limit(NAMES_IN_PROMPT)
-                                .map(Member::name)
-                                .toList());
-                int more = session.members.size() - NAMES_IN_PROMPT;
-                parts.add("members " + session.members.size() + " (" + names + (more > 0 ? " 외 " + more + "명" : "")
-                        + ")");
+                parts.add("members " + session.members.size());
             }
             if (session.mode != null && session.answered(Step.MODE)) {
                 parts.add("mode " + modeLabel(session.mode));
@@ -1581,7 +1574,9 @@ public final class RosterSessionDesk {
             }
             String line = PROMPT_HEAD + " " + String.join(" · ", parts) + ". Steps left: "
                     + (session.missing.isEmpty() ? "none" : String.join(", ", session.missing)) + ".";
-            return session.lastAsk == null ? line : line + " Last question: \"" + session.lastAsk + "\"";
+            return session.lastAsk == null || session.asked == null
+                    ? line
+                    : line + " Last question was about " + session.asked.name() + ".";
         });
     }
 

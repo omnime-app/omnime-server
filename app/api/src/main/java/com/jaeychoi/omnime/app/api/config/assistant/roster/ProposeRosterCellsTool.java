@@ -445,7 +445,7 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                             .map(cell -> {
                                 String label =
                                         RosterDesk.dayLabel(date) + " " + RosterDesk.cellLabel(board.rules(), cell);
-                                return new RosterDesk.Choice(label, name + "님 " + label + " 근무요");
+                                return new RosterDesk.Choice(label, RosterDesk.quoted(name) + "님 " + label + " 근무요");
                             })
                             .toList())));
         }
