@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedule;
 import com.jaeychoi.omnime.domain.schedule.deletion.ListDeletedSchedules;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 
 import lombok.RequiredArgsConstructor;
@@ -83,7 +84,10 @@ public final class ListDeletedSchedulesTool implements AgentTool {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("title", deleted.title() == null ? "" : deleted.title());
         ScheduleFields.when(fields, deleted.startAt(), deleted.endAt(), deleted.allDay(), zone);
-        if (deleted.location() != null && !deleted.location().isBlank()) {
+        // 근무표가 지운 근무는 장소를 싣지 않는다 — 근무표를 짠 사람의 글이다(ScheduleFields#withoutFreeText).
+        if (deleted.via() != ScheduleDeletedVia.ROSTER
+                && deleted.location() != null
+                && !deleted.location().isBlank()) {
             fields.put("location", deleted.location());
         }
         fields.put("repeats", deleted.repeats());

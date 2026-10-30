@@ -19,6 +19,9 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 /**
  * 일정 하나를 모델에게 보일 칸으로. 앱 목록이 그 사람에게 보여 주는 칸만 담는다 — 가린 칸({@code HiddenFields})은 부르는 쪽이
  * 먼저 지운 것을 받는다. 시각은 그 사람의 시간대로 적는다.
+ *
+ * <p><b>근무표가 만든 근무는 이름과 시각만 싣는다</b>({@link #withoutFreeText}) — 장소·메모는 근무표를 짠 사람이 쓴 자유 글이라 모델에게 보내지 않는다.
+ * 그래서 근무가 섞인 목록도 턴을 오염시키지 않는다(2026-10-31 사용자). 앱의 달력·상세는 그대로 보인다.
  */
 final class ScheduleFields {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm (E)", Locale.ENGLISH);
@@ -30,7 +33,9 @@ final class ScheduleFields {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("title", nullToEmpty(occurrence.title()));
         when(fields, occurrence.startAt(), occurrence.endAt(), occurrence.allDay(), zone);
-        location(fields, occurrence.location());
+        if (!withoutFreeText(occurrence.schedule())) {
+            location(fields, occurrence.location());
+        }
         fields.put("repeats", occurrence.schedule().recurrence() != ScheduleRecurrence.NONE);
         return new ToolEntity(AssistantKinds.SCHEDULE, occurrence.schedule().id(), fields);
     }
@@ -39,7 +44,9 @@ final class ScheduleFields {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("title", nullToEmpty(schedule.title()));
         when(fields, schedule.startAt(), schedule.endAt(), schedule.allDay(), zone);
-        location(fields, schedule.location());
+        if (!withoutFreeText(schedule)) {
+            location(fields, schedule.location());
+        }
         fields.put("repeats", schedule.recurrence() != ScheduleRecurrence.NONE);
         return new ToolEntity(AssistantKinds.SCHEDULE, schedule.id(), fields);
     }
@@ -55,13 +62,18 @@ final class ScheduleFields {
     }
 
     /**
-     * 실은 일정 중 하나라도 남이 글을 쓴 것(공유받은 일정·남이 만든 모임 일정·근무·남이 고친 내 일정)이면 결과에 남의 글이 있다고 밝힌다 — 관문이 턴에
+     * 실은 일정 중 하나라도 남이 글을 쓴 것(공유받은 일정·남이 만든 모임 일정·남이 고친 내 일정)이면 결과에 남의 글이 있다고 밝힌다 — 관문이 턴에
      * 오염 표시를 단다({@code TurnTaint}). 제목·장소·메모·하위 작업 이름에 숨은 지시가 있을 수 있다. 내 글뿐인 목록은 밝히지 않아 바로 하기가 그대로다.
      */
     static ToolOutput othersTextIfAny(ToolOutput output, ScheduleMembers members, UUID userId) {
         List<UUID> ids =
                 output.entities().stream().map(ToolEntity::id).distinct().toList();
         return ids.isEmpty() || members.writtenByOthers(userId, ids).isEmpty() ? output : output.withOthersText();
+    }
+
+    /** 모델에게 자유 글(장소·메모)을 싣지 않는 일정인가 — 근무표가 만든 근무다. 이름(근무·포지션)과 시각은 싣는다. */
+    static boolean withoutFreeText(Schedule schedule) {
+        return schedule.isShift();
     }
 
     static void when(

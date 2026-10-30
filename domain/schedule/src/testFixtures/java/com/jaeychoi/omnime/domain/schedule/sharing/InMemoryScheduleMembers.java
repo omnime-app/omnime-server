@@ -212,7 +212,7 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
     }
 
     /**
-     * 실제 저장소는 수정 기록의 고친 사람을 본다 — 대역에는 수정 기록이 없어 마지막 수정({@link #markEdited})으로 대신한다. 소유자·근무표는 같다.
+     * 실제 저장소는 수정 기록의 고친 사람을 본다 — 대역에는 수정 기록이 없어 마지막 수정({@link #markEdited})으로 대신한다. 소유자는 같다.
      */
     @Override
     public Set<UUID> writtenByOthers(UUID userId, Collection<UUID> scheduleIds) {
@@ -221,7 +221,6 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
             boolean others = schedules
                     .findById(id)
                     .map(schedule -> !schedule.userId().equals(userId)
-                            || schedule.rosterId() != null
                             || Optional.ofNullable(lastEdits.get(id))
                                     .filter(edit -> !edit.userId().equals(userId))
                                     .isPresent())

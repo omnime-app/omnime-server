@@ -60,7 +60,10 @@ public final class GetScheduleTool implements AgentTool {
         Schedule seen = viewed.hidden().applyTo(viewed.schedule());
         ToolEntity summary = ScheduleFields.of(seen, zone);
         Map<String, Object> fields = new LinkedHashMap<>(summary.fields());
-        if (seen.description() != null && !seen.description().isBlank()) {
+        // 근무의 메모는 근무표를 짠 사람의 글이라 싣지 않는다(ScheduleFields#withoutFreeText).
+        if (!ScheduleFields.withoutFreeText(seen)
+                && seen.description() != null
+                && !seen.description().isBlank()) {
             String description = seen.description().strip();
             fields.put(
                     "description",
