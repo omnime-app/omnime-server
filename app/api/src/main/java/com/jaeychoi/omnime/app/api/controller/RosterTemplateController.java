@@ -87,7 +87,8 @@ public class RosterTemplateController implements RosterTemplateApiSpec {
     public record RosterTemplateRequest(String name, RuleBookBody rules) {
 
         RuleBook rulesOrEmpty() {
-            return (rules == null ? new RuleBookBody(null, null, null, null, null, null, null) : rules).toDomain();
+            return (rules == null ? new RuleBookBody(null, null, null, null, null, null, null, null) : rules)
+                    .toDomain();
         }
     }
 

@@ -156,6 +156,12 @@ import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException;
 import com.jaeychoi.omnime.domain.roster.solve.RosterCandidateNotFoundException;
 import com.jaeychoi.omnime.domain.roster.solve.RosterDraftHasEditsException;
 import com.jaeychoi.omnime.domain.roster.solve.RosterSolveRunNotFoundException;
+import com.jaeychoi.omnime.domain.roster.swap.InvalidRosterSwapException;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapBreaksConditionsException;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapNotFoundException;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapStateException;
+import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplateNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.conflict.InconsistentRecurrenceException;
@@ -1294,6 +1300,77 @@ public class ApiExceptionHandler {
 
     /** @param openWarnings 지금 다듬기의 허용되지 않은 경고 수 — 이 수로 다시 확인받아 게시한다 */
     public record OpenWarningsDetail(int openWarnings) {}
+
+    // ---- 근무 바꾸기 ----
+
+    @ExceptionHandler(RosterSwapNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleRosterSwapNotFound(RosterSwapNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "근무 바꾸기를 찾지 못했어요.", request, "ROSTER_SWAP_NOT_FOUND");
+    }
+
+    @ExceptionHandler(InvalidRosterSwapException.class)
+    ResponseEntity<ErrorResponse> handleInvalidRosterSwap(InvalidRosterSwapException e, HttpServletRequest request) {
+        String message =
+                switch (e.reason()) {
+                    case INVALID_KIND -> "바꿀 방법을 다시 골라 주세요.";
+                    case CELL_NOT_FOUND -> "근무를 찾지 못했어요.";
+                    case INVALID_TARGET -> "이 멤버와는 근무를 바꿀 수 없어요.";
+                    case SAME_SHIFT -> "같은 근무끼리는 바꿀 수 없어요.";
+                    case TARGET_WORKS_THAT_DAY -> "그날 근무가 있는 멤버예요. 맞교환으로 바꿔 주세요.";
+                    case POSITION_NOT_ALLOWED -> "맡을 수 없는 포지션이에요.";
+                    case MEMBER_UNAVAILABLE -> "그날 안 되는 멤버예요.";
+                    case MESSAGE_TOO_LONG -> "하고 싶은 말은 " + RosterSwap.MAX_MESSAGE_LENGTH + "자까지 적을 수 있어요.";
+                };
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                message,
+                request,
+                "ROSTER_SWAP_" + e.reason().name());
+    }
+
+    /** 근무 바꾸기의 지금 상태로는 할 수 없다. 요청이 있으면 지금 상태를 {@code details}에 싣는다({@link SwapStatusDetail}). */
+    @ExceptionHandler(RosterSwapStateException.class)
+    ResponseEntity<ErrorResponse> handleRosterSwapState(RosterSwapStateException e, HttpServletRequest request) {
+        String message =
+                switch (e.reason()) {
+                    case DISABLED -> "이 근무표는 근무 바꾸기를 꺼 두었어요.";
+                    case SHIFT_BUSY -> "이미 바꾸는 중인 근무예요.";
+                    case EXPIRED -> "시간이 지나 근무 바꾸기가 닫혔어요.";
+                    case STALE -> "근무표가 바뀌어 근무 바꾸기가 닫혔어요.";
+                    case NOT_ALLOWED -> "이미 답했거나 닫힌 근무 바꾸기예요.";
+                };
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.CONFLICT,
+                e,
+                message,
+                request,
+                "ROSTER_SWAP_" + e.reason().name());
+        if (e.status() == null) {
+            return response;
+        }
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new SwapStatusDetail(e.status()))));
+    }
+
+    /** @param status 근무 바꾸기의 지금 상태 */
+    public record SwapStatusDetail(SwapStatus status) {}
+
+    /**
+     * 바꾼 뒤 반드시 지킬 조건을 어긴다 — 멤버는 요청·수락할 수 없고 모임장은 {@code forced}로만 승인한다. 새로 생기는 어김을 {@code details}에
+     * 싣는다(다듬기 경고의 violations와 같은 모양).
+     */
+    @ExceptionHandler(RosterSwapBreaksConditionsException.class)
+    ResponseEntity<ErrorResponse> handleRosterSwapBreaksConditions(
+            RosterSwapBreaksConditionsException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "바꾸면 근무 조건을 어겨요.", request, "ROSTER_SWAP_BREAKS_CONDITIONS");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(e.violations().stream()
+                                .map(RosterController.ViolationBody::from)
+                                .toList()));
+    }
 
     // ---- 모임 ----
 

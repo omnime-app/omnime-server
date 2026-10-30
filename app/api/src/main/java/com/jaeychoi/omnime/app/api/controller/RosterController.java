@@ -67,6 +67,11 @@ import com.jaeychoi.omnime.domain.roster.request.RequestKind;
 import com.jaeychoi.omnime.domain.roster.rules.Position;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.solve.SolveOutcome;
+import com.jaeychoi.omnime.domain.roster.swap.PublishedSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
+import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
+import com.jaeychoi.omnime.domain.roster.swap.ViewRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
 import com.jaeychoi.omnime.domain.roster.view.MyRosterSummary;
 import com.jaeychoi.omnime.domain.roster.view.NextShift;
@@ -106,6 +111,7 @@ public class RosterController implements RosterApiSpec {
     private final TeamLookups lookups;
     private final BlockLenses lenses;
     private final UpdateRoster updateRoster;
+    private final ViewRosterSwaps viewRosterSwaps;
 
     @Override
     @GetMapping("/v1/teams/{teamId}/rosters")
@@ -294,7 +300,10 @@ public class RosterController implements RosterApiSpec {
         PublishedView view = viewPublishedRoster.table(userId, rosterId);
         RosterSnapshot published = view.snapshot();
         return PublishedRosterResponse.from(
-                published, people(memberIdsOf(published), lensOf(userId, view.owner())), view.owner());
+                published,
+                people(memberIdsOf(published), lensOf(userId, view.owner())),
+                view.owner(),
+                viewRosterSwaps.onPublished(userId, view));
     }
 
     @Override
@@ -692,12 +701,13 @@ public class RosterController implements RosterApiSpec {
             String timezone,
             RuleBookBody rules,
             List<RosterMemberBody> members,
-            List<AssignmentBody> assignments,
+            List<PublishedCellBody> assignments,
             String location,
             String notes,
             List<Integer> reminderMinutesBefore) {
 
-        static PublishedRosterResponse from(RosterSnapshot published, RosterPeople people, boolean owner) {
+        static PublishedRosterResponse from(
+                RosterSnapshot published, RosterPeople people, boolean owner, PublishedSwaps swaps) {
             Roster roster = published.roster();
             RuleBookBody rules = RuleBookBody.from(roster.rules());
             return new PublishedRosterResponse(
@@ -713,10 +723,79 @@ public class RosterController implements RosterApiSpec {
                     published.members().stream()
                             .map(member -> RosterMemberBody.from(member, people))
                             .toList(),
-                    published.assignments().stream().map(AssignmentBody::from).toList(),
+                    published.assignments().stream()
+                            .map(cell -> PublishedCellBody.from(cell, swaps, people))
+                            .toList(),
                     roster.details().location(),
                     roster.details().notes(),
                     roster.details().reminderMinutesBefore());
+        }
+    }
+
+    /**
+     * 게시된 칸 하나 — {@link AssignmentBody}의 칸에 근무 바꾸기를 단다.
+     *
+     * @param swap 이 칸에 진행 중인 근무 바꾸기 — 그 요청의 요청한 사람·상대·모임장에게만 있다
+     * @param swappedBy 근무 바꾸기로 바뀐 칸이면 그 요청("바뀐 칸" 테두리와 "12월 10일 민지 ↔ 서연 맞교환") — 표를 보는 사람 모두에게
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PublishedCellBody(
+            UUID userId,
+            LocalDate date,
+            String shiftId,
+            String positionId,
+            AssignmentOrigin origin,
+            boolean waived,
+            boolean forced,
+            OpenSwapBody swap,
+            SwappedByBody swappedBy) {
+
+        static PublishedCellBody from(RosterAssignment cell, PublishedSwaps swaps, RosterPeople people) {
+            RosterSwap open = swaps.open().get(cell.key());
+            RosterSwap applied = swaps.applied().get(cell.key());
+            return new PublishedCellBody(
+                    cell.userId(),
+                    cell.date(),
+                    cell.shiftId(),
+                    cell.positionId(),
+                    cell.origin(),
+                    cell.waived(),
+                    cell.forced(),
+                    open == null ? null : OpenSwapBody.of(open, cell.userId(), people),
+                    applied == null ? null : SwappedByBody.from(applied));
+        }
+    }
+
+    /**
+     * 칸에 진행 중인 근무 바꾸기.
+     *
+     * @param status PENDING_ACCEPT · PENDING_APPROVAL
+     * @param counterpartId 칸 주인의 상대 — 요청한 사람의 칸이면 상대, 상대의 칸이면 요청한 사람
+     * @param counterpartName 상대의 이름. 차단 관계면 비어 있다(모임장은 늘 본다)
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record OpenSwapBody(UUID id, SwapKind kind, SwapStatus status, UUID counterpartId, String counterpartName) {
+
+        static OpenSwapBody of(RosterSwap swap, UUID cellOwner, RosterPeople people) {
+            UUID counterpart = swap.counterpartOf(cellOwner).orElse(null);
+            return new OpenSwapBody(
+                    swap.id(),
+                    swap.kind(),
+                    swap.status(),
+                    counterpart,
+                    counterpart == null ? null : people.name(counterpart));
+        }
+    }
+
+    /**
+     * 칸을 바꾼 근무 바꾸기 — 이름은 {@code members}에서 찾는다.
+     *
+     * @param appliedAt 반영된 때
+     */
+    public record SwappedByBody(UUID id, SwapKind kind, UUID requesterId, UUID targetId, Instant appliedAt) {
+
+        static SwappedByBody from(RosterSwap swap) {
+            return new SwappedByBody(swap.id(), swap.kind(), swap.requesterId(), swap.targetId(), swap.updatedAt());
         }
     }
 
@@ -870,6 +949,7 @@ public class RosterController implements RosterApiSpec {
      * @param mySubmittedAt 내가 신청을 보낸 때 — 신청 받기 카드이고 내가 근무할 멤버이며 보냈을 때만
      * @param today 게시된 카드의 오늘 근무
      * @param myNext 게시된 카드이고 내가 근무할 때의 다음 근무(지금 근무 중이면 ongoing)
+     * @param pendingSwapApprovals 모임장의 게시된 카드에만 — 승인을 기다리는 근무 바꾸기 수("승인할 근무 바꾸기 2", 0이면 줄이 없다)
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record RosterCardBody(
@@ -889,7 +969,8 @@ public class RosterController implements RosterApiSpec {
             Integer submittedCount,
             Instant mySubmittedAt,
             Integer candidateCount,
-            SolveOutcome outcome) {
+            SolveOutcome outcome,
+            Integer pendingSwapApprovals) {
 
         static RosterCardBody from(RosterCard card, RosterPeople people) {
             Roster roster = card.roster();
@@ -911,7 +992,8 @@ public class RosterController implements RosterApiSpec {
                     card.submittedCount(),
                     card.mySubmittedAt(),
                     card.candidateCount(),
-                    card.solveOutcome());
+                    card.solveOutcome(),
+                    card.pendingSwapApprovals());
         }
     }
 

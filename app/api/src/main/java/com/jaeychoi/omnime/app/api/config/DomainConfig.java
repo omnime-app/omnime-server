@@ -505,6 +505,13 @@ import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
 import com.jaeychoi.omnime.domain.roster.solve.StartRosterSolve;
 import com.jaeychoi.omnime.domain.roster.solve.SweepRosterSolveRuns;
 import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
+import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.RosterBlocks;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.ViewRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
@@ -4164,9 +4171,16 @@ public class DomainConfig {
             RosterGate rosterGate,
             RosterLimits rosterLimits,
             RosterCalendar rosterCalendar,
-            RosterEvents rosterEvents) {
+            RosterEvents rosterEvents,
+            CloseStaleRosterSwaps closeStaleRosterSwaps) {
         return new EditRosterMembers(
-                rosters, rosterGate, rosterLimits, rosterCalendar, rosterEvents, Clock.systemUTC());
+                rosters,
+                rosterGate,
+                rosterLimits,
+                rosterCalendar,
+                rosterEvents,
+                closeStaleRosterSwaps,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -4193,8 +4207,12 @@ public class DomainConfig {
     }
 
     @Bean
-    DeleteRoster deleteRoster(Rosters rosters, RosterGate rosterGate, RosterCalendar rosterCalendar) {
-        return new DeleteRoster(rosters, rosterGate, rosterCalendar, Clock.systemUTC());
+    DeleteRoster deleteRoster(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterCalendar rosterCalendar,
+            CloseStaleRosterSwaps closeStaleRosterSwaps) {
+        return new DeleteRoster(rosters, rosterGate, rosterCalendar, closeStaleRosterSwaps, Clock.systemUTC());
     }
 
     /**
@@ -4247,9 +4265,74 @@ public class DomainConfig {
             RosterTeams rosterTeams,
             CheckRoster checkRoster,
             RosterRequests rosterRequests,
-            RosterSolveRuns rosterSolveRuns) {
+            RosterSolveRuns rosterSolveRuns,
+            RosterSwaps rosterSwaps) {
         return new ListRosterCards(
-                rosters, rosterTeams, checkRoster, rosterRequests, rosterSolveRuns, Clock.systemUTC());
+                rosters, rosterTeams, checkRoster, rosterRequests, rosterSolveRuns, rosterSwaps, Clock.systemUTC());
+    }
+
+    /** 근무 바꾸기가 보는 차단 관계 — 방향을 보지 않는다(일정 쪽과 같은 조회). */
+    @Bean
+    RosterBlocks rosterBlocks(BlockedPeople blockedPeople) {
+        return blockedPeople::of;
+    }
+
+    /**
+     * 근무 바꾸기 알림. 문구·알림 열쇠({@code team:roster-swap:{swapId}:{event}:{user}})·마감 정기 작업은 다음 단계(근무 바꾸기 서버 설계 9절
+     * PR 3)가 붙인다 — 그때까지는 아무것도 보내지 않는다.
+     */
+    @Bean
+    RosterSwapEvents rosterSwapEvents() {
+        return RosterSwapEvents.NONE;
+    }
+
+    @Bean
+    CloseStaleRosterSwaps closeStaleRosterSwaps(RosterSwaps rosterSwaps, RosterSwapEvents rosterSwapEvents) {
+        return new CloseStaleRosterSwaps(rosterSwaps, rosterSwapEvents);
+    }
+
+    @Bean
+    RequestRosterSwap requestRosterSwap(
+            Rosters rosters,
+            RosterGate rosterGate,
+            CheckRoster checkRoster,
+            RosterSwaps rosterSwaps,
+            RosterBlocks rosterBlocks,
+            RosterSwapEvents rosterSwapEvents) {
+        return new RequestRosterSwap(
+                rosters, rosterGate, checkRoster, rosterSwaps, rosterBlocks, rosterSwapEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    AnswerRosterSwap answerRosterSwap(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTeams rosterTeams,
+            CheckRoster checkRoster,
+            RosterSwaps rosterSwaps,
+            RosterBlocks rosterBlocks,
+            PublishRoster publishRoster,
+            RosterSwapEvents rosterSwapEvents) {
+        return new AnswerRosterSwap(
+                rosters,
+                rosterGate,
+                rosterTeams,
+                checkRoster,
+                rosterSwaps,
+                rosterBlocks,
+                publishRoster,
+                rosterSwapEvents,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ViewRosterSwaps viewRosterSwaps(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTeams rosterTeams,
+            CheckRoster checkRoster,
+            RosterSwaps rosterSwaps) {
+        return new ViewRosterSwaps(rosters, rosterGate, rosterTeams, checkRoster, rosterSwaps);
     }
 
     /** 신청 받기 알림 — 열기·마감 하루 전·다시 알리기·마감 바뀜·물어보기. 커밋 뒤에, 같은 알림은 한 번. */

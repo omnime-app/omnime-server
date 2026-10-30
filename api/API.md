@@ -8393,6 +8393,20 @@ POST /v1/assets/upload-url(type PROFILE_PHOTO)로 올린 사진의 objectKey를 
 
 응답 204: 지움
 
+## POST /v1/me/push-test
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+{
+  "deviceCount": "integer(int32)",
+  "environments": [
+    "string"
+  ],
+  "gateway": "string"
+}
+```
+
 ## POST /v1/me/schedule-conflicts
 겹치는 내 일정
 인증: 필요 (Bearer)
@@ -9346,6 +9360,838 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
 }
 ```
 
+## GET /v1/roster-swaps/{swapId}
+근무 바꾸기 보기
+인증: 필요 (Bearer)
+
+요청한 사람·상대·모임장만. 받는 쪽 시트·승인 시트가 연다. 열린 요청은 check를 싣는다 — 바꾼 뒤 두 사람의 그날 근무(load)와 새로 생기는 어김(있으면 멤버의 수락 버튼을 끈다). draftKept는 모임장에게만.
+
+파라미터:
+- `swapId` (path, 필수): string(uuid)
+
+응답 200 (요청):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (ROSTER_SWAP_NOT_FOUND · TEAM_NOT_FOUND):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+
+## POST /v1/roster-swaps/{swapId}/accept
+근무 바꾸기 수락(상대)
+인증: 필요 (Bearer)
+
+상대만, PENDING_ACCEPT에서. 근무표를 잠근 뒤 다시 본다 — 마감이 지났으면 EXPIRED로, 두 사람 중 하나가 근무표에서 빠졌거나 모임을 떠났거나 차단 관계가 됐거나 걸린 칸이 게시본과 다르면 STALE로 닫고 409. 바꾼 뒤 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(상태 그대로). 모임장 승인이면 PENDING_APPROVAL, 아니면 바로 반영(APPLIED). 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
+
+파라미터:
+- `swapId` (path, 필수): string(uuid)
+
+응답 200 (수락한 요청):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (ROSTER_SWAP_NOT_FOUND):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_STALE · ROSTER_SWAP_BREAKS_CONDITIONS):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+
+## POST /v1/roster-swaps/{swapId}/approve
+근무 바꾸기 승인(모임장)
+인증: 필요 (Bearer)
+
+진행 중인 모임의 모임장만, PENDING_APPROVAL에서. 수락과 같은 다시 보기(EXPIRED·STALE). 바꾼 뒤 조건을 어기면 {forced: true}를 함께 보낼 때만 승인된다("조건 무시하고 승인") — 아니면 409 ROSTER_SWAP_BREAKS_CONDITIONS. 조건 무시로 들어온 칸은 "조건 어김"(forced) 표시가 남는다. 어기지 않으면 forced는 보지 않는다. 승인은 차단과 상관없다. 반영되면 APPLIED — 모임장이 다듬던 초안의 같은 칸을 이미 다르게 고쳤으면 초안은 그대로이고 draftKept가 참이다. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다). 403 TEAM_OWNER_ONLY · 410 TEAM_ENDED는 모임 화면과 같다.
+
+파라미터:
+- `swapId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "forced": "boolean"
+}
+```
+
+응답 200 (승인한 요청):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (ROSTER_SWAP_NOT_FOUND):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_STALE · ROSTER_SWAP_BREAKS_CONDITIONS):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+
+## POST /v1/roster-swaps/{swapId}/cancel
+근무 바꾸기 취소
+인증: 필요 (Bearer)
+
+요청한 사람은 승인 전까지(PENDING_ACCEPT·PENDING_APPROVAL), 상대는 수락한 뒤 승인 전까지(PENDING_APPROVAL) → CANCELLED. 수락 전의 상대는 거절한다. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
+
+파라미터:
+- `swapId` (path, 필수): string(uuid)
+
+응답 200 (취소한 요청):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (ROSTER_SWAP_NOT_FOUND):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (ROSTER_SWAP_NOT_ALLOWED):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+
+## POST /v1/roster-swaps/{swapId}/decline
+근무 바꾸기 거절(상대)
+인증: 필요 (Bearer)
+
+상대만, PENDING_ACCEPT에서 → DECLINED. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
+
+파라미터:
+- `swapId` (path, 필수): string(uuid)
+
+응답 200 (거절한 요청):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (ROSTER_SWAP_NOT_FOUND):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (ROSTER_SWAP_NOT_ALLOWED):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+
+## POST /v1/roster-swaps/{swapId}/reject
+근무 바꾸기 거절(모임장)
+인증: 필요 (Bearer)
+
+진행 중인 모임의 모임장만, PENDING_APPROVAL에서 → REJECTED. 근무는 그대로다. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).
+
+파라미터:
+- `swapId` (path, 필수): string(uuid)
+
+응답 200 (거절한 요청):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (ROSTER_SWAP_NOT_FOUND):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (ROSTER_SWAP_NOT_ALLOWED):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+
 ## GET /v1/rosters/{rosterId}
 근무표 전체
 인증: 필요 (Bearer)
@@ -9419,6 +10265,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -9494,6 +10341,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -9607,6 +10455,7 @@ team:roster:{id}:requests-due:{마감 UTC}:{user} — 같은 마감으로는 두
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -9682,6 +10531,7 @@ team:roster:{id}:requests-due:{마감 UTC}:{user} — 같은 마감으로는 두
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -9757,6 +10607,7 @@ team:roster:{id}:requests-due:{마감 UTC}:{user} — 같은 마감으로는 두
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -9832,6 +10683,7 @@ team:roster:{id}:requests-due:{마감 UTC}:{user} — 같은 마감으로는 두
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -10343,6 +11195,7 @@ POST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -10418,6 +11271,7 @@ POST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -10493,6 +11347,7 @@ POST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -10591,6 +11446,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -10666,6 +11522,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -10741,6 +11598,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -10827,6 +11685,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -10902,6 +11761,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -10987,6 +11847,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -11062,6 +11923,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -11404,6 +12266,7 @@ team:roster:{id}:requests-open:{user}). 이미 받는 중이면 그대로 돌려
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -11479,6 +12342,7 @@ team:roster:{id}:requests-open:{user}). 이미 받는 중이면 그대로 돌려
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -11554,6 +12418,7 @@ team:roster:{id}:requests-open:{user}). 이미 받는 중이면 그대로 돌려
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -11710,7 +12575,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
 게시된 근무표 전체
 인증: 필요 (Bearer)
 
-게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버는 members[]에 left=true·removed=false(이름·사진 없음 — "탈퇴한 멤버"), 게시된 근무표에서 모임장이 뺀 멤버는 left=true·removed=true(이름·사진·blocked는 빠지지 않은 줄과 같은 규칙 — "근무표에서 빠짐")로 남고 떠나기(빠지기) 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs 빈 목록). 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.
+게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버는 members[]에 left=true·removed=false(이름·사진 없음 — "탈퇴한 멤버"), 게시된 근무표에서 모임장이 뺀 멤버는 left=true·removed=true(이름·사진·blocked는 빠지지 않은 줄과 같은 규칙 — "근무표에서 빠짐")로 남고 떠나기(빠지기) 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs 빈 목록). 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다. rules.swap(근무 바꾸기 묶음: enabled·ownerApproval·lockHours)은 모두에게 있다. assignments[]에는 근무 바꾸기가 달린다 — swap {id, kind, status, counterpartId, counterpartName?}는 그 칸에 진행 중인 바꾸기(그 요청의 요청한 사람·상대·모임장에게만, counterpartName은 차단 관계면 빈다), swappedBy {id, kind, requesterId, targetId, appliedAt}는 근무 바꾸기로 바뀐 칸("바뀐 칸" 테두리, 표를 보는 사람 모두에게).
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -11725,6 +12590,8 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
       "origin": "...",
       "positionId": "...",
       "shiftId": "...",
+      "swap": "...",
+      "swappedBy": "...",
       "userId": "...",
       "waived": "..."
     }
@@ -11767,6 +12634,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -11786,6 +12654,8 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
       "origin": "...",
       "positionId": "...",
       "shiftId": "...",
+      "swap": "...",
+      "swappedBy": "...",
       "userId": "...",
       "waived": "..."
     }
@@ -11828,6 +12698,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -11847,6 +12718,8 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
       "origin": "...",
       "positionId": "...",
       "shiftId": "...",
+      "swap": "...",
+      "swappedBy": "...",
       "userId": "...",
       "waived": "..."
     }
@@ -11889,6 +12762,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -12621,6 +13495,7 @@ CANCELLED는 새 계산이 덮었다. seedOffset·timeLimitSeconds·relaxed는 �
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -12696,6 +13571,7 @@ CANCELLED는 새 계산이 덮었다. seedOffset·timeLimitSeconds·relaxed는 �
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -12705,6 +13581,492 @@ CANCELLED는 새 계산이 덮었다. seedOffset·timeLimitSeconds·relaxed는 �
   "timezone": "string",
   "title": "string",
   "updatedAt": "string(date-time)"
+}
+```
+
+## GET /v1/rosters/{rosterId}/swap-candidates
+근무 바꾸기 후보
+인증: 필요 (Bearer)
+
+내 근무(date·shiftId — 게시된 내 칸) 하나를 바꿀 후보. kind=SWAP이면 같은 근무표의 다른 멤버 칸(to)마다, GIVE·OPEN_CALL이면
+그날 쉬는 멤버마다. 고를 수 있는 것(selectable) 먼저 — 근무 수(load.workDays)가 적은 사람부터 — 그다음 고를 수 없는 것과
+까닭(reason): POSITION_NOT_ALLOWED(받을 칸의 포지션을 할 수 없다, 맞교환이면 둘 중 하나라도) · UNAVAILABLE(받을 날
+"안 돼요") · SHIFT_BUSY(상대 근무에 진행 중인 바꾸기) · BREAKS_CONDITIONS(violations — 누가·무엇을·얼마나).
+load는 바꾼 뒤 상대의 그날 근무(근무 날 수·연속·그 주). 차단 관계인 사람은 아예 없다. 같은 날 같은 근무끼리·이미 받을
+근무가 있는 칸·마감이 지난 칸은 빠진다. 게시된 근무표의 근무할 멤버(모임장도 근무하면)만.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+- `date` (query, 필수): string(date)
+- `shiftId` (query, 필수): string
+- `kind` (query, 필수): SWAP | GIVE | OPEN_CALL
+
+응답 200 (후보):
+```json
+{
+  "candidates": [
+    {
+      "load": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "reason": "...",
+      "selectable": "...",
+      "to": "...",
+      "userId": "...",
+      "violations": "..."
+    }
+  ],
+  "deadline": "string(date-time)",
+  "from": {
+    "date": "string(date)",
+    "endAt": "string(date-time)",
+    "positionId": "string",
+    "positionName": "string",
+    "shiftCode": "string",
+    "shiftId": "string",
+    "shiftName": "string",
+    "startAt": "string(date-time)",
+    "userId": "string(uuid)"
+  },
+  "kind": "SWAP | GIVE | OPEN_CALL"
+}
+```
+응답 400 (ROSTER_SWAP_CELL_NOT_FOUND(내 근무가 아니다) · ROSTER_SWAP_INVALID_KIND):
+```json
+{
+  "candidates": [
+    {
+      "load": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "reason": "...",
+      "selectable": "...",
+      "to": "...",
+      "userId": "...",
+      "violations": "..."
+    }
+  ],
+  "deadline": "string(date-time)",
+  "from": {
+    "date": "string(date)",
+    "endAt": "string(date-time)",
+    "positionId": "string",
+    "positionName": "string",
+    "shiftCode": "string",
+    "shiftId": "string",
+    "shiftName": "string",
+    "startAt": "string(date-time)",
+    "userId": "string(uuid)"
+  },
+  "kind": "SWAP | GIVE | OPEN_CALL"
+}
+```
+응답 404 (ROSTER_NOT_FOUND · TEAM_NOT_FOUND):
+```json
+{
+  "candidates": [
+    {
+      "load": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "reason": "...",
+      "selectable": "...",
+      "to": "...",
+      "userId": "...",
+      "violations": "..."
+    }
+  ],
+  "deadline": "string(date-time)",
+  "from": {
+    "date": "string(date)",
+    "endAt": "string(date-time)",
+    "positionId": "string",
+    "positionName": "string",
+    "shiftCode": "string",
+    "shiftId": "string",
+    "shiftName": "string",
+    "startAt": "string(date-time)",
+    "userId": "string(uuid)"
+  },
+  "kind": "SWAP | GIVE | OPEN_CALL"
+}
+```
+응답 409 (ROSTER_SWAP_DISABLED(근무 바꾸기를 꺼 둔 근무표) · ROSTER_SWAP_EXPIRED(마감이 지났다) · ROSTER_SWAP_SHIFT_BUSY(이 근무에 진행 중인 바꾸기)):
+```json
+{
+  "candidates": [
+    {
+      "load": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "reason": "...",
+      "selectable": "...",
+      "to": "...",
+      "userId": "...",
+      "violations": "..."
+    }
+  ],
+  "deadline": "string(date-time)",
+  "from": {
+    "date": "string(date)",
+    "endAt": "string(date-time)",
+    "positionId": "string",
+    "positionName": "string",
+    "shiftCode": "string",
+    "shiftId": "string",
+    "shiftName": "string",
+    "startAt": "string(date-time)",
+    "userId": "string(uuid)"
+  },
+  "kind": "SWAP | GIVE | OPEN_CALL"
+}
+```
+
+## GET /v1/rosters/{rosterId}/swaps
+근무표의 근무 바꾸기(모임장)
+인증: 필요 (Bearer)
+
+모임장만. 최근 것부터. status로 거른다(여럿 가능) — 승인 대기 목록은 ?status=PENDING_APPROVAL. 비면 전부(닫힌 것 포함). 열린 요청은 check(지금 게시본으로 다시 센 바꾼 뒤 모양)를 싣는다 — violations가 비면 "조건 모두 지켜요".
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+- `status` (query, 선택): ['PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE']
+
+응답 200 (요청 목록):
+```json
+[
+  {
+    "acceptedAt": "string(date-time)",
+    "appliedRevision": "integer(int32)",
+    "cells": [
+      "..."
+    ],
+    "check": {
+      "requester": "...",
+      "target": "...",
+      "violations": "..."
+    },
+    "createdAt": "string(date-time)",
+    "deadline": "string(date-time)",
+    "decidedAt": "string(date-time)",
+    "draftKept": "boolean",
+    "forced": "boolean",
+    "id": "string(uuid)",
+    "kind": "SWAP | GIVE | OPEN_CALL",
+    "message": "string",
+    "ownerApproval": "boolean",
+    "requester": {
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    },
+    "rosterId": "string(uuid)",
+    "rosterTitle": "string",
+    "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+    "target": {
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    },
+    "teamId": "string(uuid)"
+  }
+]
+```
+응답 403 (TEAM_OWNER_ONLY):
+```json
+[
+  {
+    "acceptedAt": "string(date-time)",
+    "appliedRevision": "integer(int32)",
+    "cells": [
+      "..."
+    ],
+    "check": {
+      "requester": "...",
+      "target": "...",
+      "violations": "..."
+    },
+    "createdAt": "string(date-time)",
+    "deadline": "string(date-time)",
+    "decidedAt": "string(date-time)",
+    "draftKept": "boolean",
+    "forced": "boolean",
+    "id": "string(uuid)",
+    "kind": "SWAP | GIVE | OPEN_CALL",
+    "message": "string",
+    "ownerApproval": "boolean",
+    "requester": {
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    },
+    "rosterId": "string(uuid)",
+    "rosterTitle": "string",
+    "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+    "target": {
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    },
+    "teamId": "string(uuid)"
+  }
+]
+```
+응답 404 (ROSTER_NOT_FOUND · TEAM_NOT_FOUND):
+```json
+[
+  {
+    "acceptedAt": "string(date-time)",
+    "appliedRevision": "integer(int32)",
+    "cells": [
+      "..."
+    ],
+    "check": {
+      "requester": "...",
+      "target": "...",
+      "violations": "..."
+    },
+    "createdAt": "string(date-time)",
+    "deadline": "string(date-time)",
+    "decidedAt": "string(date-time)",
+    "draftKept": "boolean",
+    "forced": "boolean",
+    "id": "string(uuid)",
+    "kind": "SWAP | GIVE | OPEN_CALL",
+    "message": "string",
+    "ownerApproval": "boolean",
+    "requester": {
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    },
+    "rosterId": "string(uuid)",
+    "rosterTitle": "string",
+    "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+    "target": {
+      "blocked": "...",
+      "name": "...",
+      "photoUrl": "...",
+      "userId": "..."
+    },
+    "teamId": "string(uuid)"
+  }
+]
+```
+
+## POST /v1/rosters/{rosterId}/swaps
+근무 바꾸기 요청
+인증: 필요 (Bearer)
+
+{kind: SWAP|GIVE, from: {date, shiftId}, to: {date, shiftId}(SWAP만), targetUserId, message?(200자)}. 칸의 근무와
+포지션이 함께 옮겨 간다 — 서로 할 수 있으면 포지션이 다른 맞교환도 된다. 넘기기 상대는 그날 쉬어야 한다. 근무표를 잠근 뒤
+게시본으로 모두 다시 본다. 바꾼 뒤 반드시 지킬 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(details는 어김 목록 —
+GET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApproval과 마감이 요청에 적힌다(근무 규칙을 고쳐도
+열린 요청은 그대로). 상태 PENDING_ACCEPT.
+
+파라미터:
+- `rosterId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "from": {
+    "date": "string(date)",
+    "shiftId": "string"
+  },
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "targetUserId": "string(uuid)",
+  "to": {
+    "date": "string(date)",
+    "shiftId": "string"
+  }
+}
+```
+
+응답 201 (만든 요청):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 400 (ROSTER_SWAP_INVALID_KIND(OPEN_CALL은 다음 단계) · ROSTER_SWAP_CELL_NOT_FOUND · ROSTER_SWAP_INVALID_TARGET(나, 근무할 멤버가 아님, 모임 밖, 차단 관계 — 까닭은 가르지 않는다) · ROSTER_SWAP_SAME_SHIFT · ROSTER_SWAP_TARGET_WORKS_THAT_DAY(넘기기 상대가 그날 근무) · ROSTER_SWAP_POSITION_NOT_ALLOWED · ROSTER_SWAP_MEMBER_UNAVAILABLE(받을 날 "안 돼요") · ROSTER_SWAP_MESSAGE_TOO_LONG):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (ROSTER_NOT_FOUND · TEAM_NOT_FOUND):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (ROSTER_SWAP_DISABLED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_SHIFT_BUSY(걸린 근무에 열린 요청) · ROSTER_SWAP_BREAKS_CONDITIONS):
+```json
+{
+  "acceptedAt": "string(date-time)",
+  "appliedRevision": "integer(int32)",
+  "cells": [
+    {
+      "cell": "...",
+      "side": "..."
+    }
+  ],
+  "check": {
+    "requester": "...",
+    "target": "...",
+    "violations": [
+      "..."
+    ]
+  },
+  "createdAt": "string(date-time)",
+  "deadline": "string(date-time)",
+  "decidedAt": "string(date-time)",
+  "draftKept": "boolean",
+  "forced": "boolean",
+  "id": "string(uuid)",
+  "kind": "SWAP | GIVE | OPEN_CALL",
+  "message": "string",
+  "ownerApproval": "boolean",
+  "requester": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "rosterId": "string(uuid)",
+  "rosterTitle": "string",
+  "status": "PENDING_ACCEPT | PENDING_APPROVAL | APPLIED | DECLINED | REJECTED | CANCELLED | EXPIRED | STALE",
+  "target": {
+    "blocked": "boolean",
+    "name": "string",
+    "photoUrl": "string",
+    "userId": "string(uuid)"
+  },
+  "teamId": "string(uuid)"
 }
 ```
 
@@ -20767,7 +22129,8 @@ AI가 찾은 일정
 이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.
 모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline
 (requestDeadline과 같다),
-게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다. 신청을 닫은 뒤에는 마지막 계산이
+게시됨은 오늘 근무(today)와 pendingSwapApprovals(승인을 기다리는 근무 바꾸기 수 — 0이면 "승인할 근무 바꾸기" 줄이 없다).
+모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다. 신청을 닫은 뒤에는 마지막 계산이
 state를 정한다 — 대안 다섯(FULL) 계산이 대기·실행 중이면 SOLVING("근무표를 만들고 있어요…", 다듬기 중·게시 뒤의 다시 짜기도 —
 게시된 근무표면 today 등 게시된 칸은 그대로 싣는다; 빈 칸만 채우기·WHAT_IF는 카드를 바꾸지 않는다),
 대안을 찾았으면 CHOOSING·candidateCount, 못 찾았으면 SOLVE_FAILED·outcome(SHORTAGE·PROVEN_IMPOSSIBLE·TIMED_OUT, 계산이
@@ -20797,6 +22160,7 @@ today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면
       "myWorkDays": "...",
       "openWarnings": "...",
       "outcome": "...",
+      "pendingSwapApprovals": "...",
       "requestDeadline": "...",
       "startDate": "...",
       "state": "...",
@@ -20824,6 +22188,7 @@ today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면
       "myWorkDays": "...",
       "openWarnings": "...",
       "outcome": "...",
+      "pendingSwapApprovals": "...",
       "requestDeadline": "...",
       "startDate": "...",
       "state": "...",
@@ -20951,6 +22316,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   }
 }
@@ -20979,6 +22345,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21008,6 +22375,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21037,6 +22405,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21066,6 +22435,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21104,6 +22474,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21133,6 +22504,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21162,6 +22534,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21209,6 +22582,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   }
 }
@@ -21237,6 +22611,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21266,6 +22641,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21295,6 +22671,7 @@ from, to, hard}, 20개까지, 두 사람은 모임 멤버. TOGETHER는 first가 
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "teamId": "string(uuid)",
@@ -21454,6 +22831,7 @@ location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미�
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -21529,6 +22907,7 @@ location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미�
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",
@@ -21604,6 +22983,7 @@ location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미�
     "shifts": [
       "..."
     ],
+    "swap": "...",
     "version": "integer(int32)"
   },
   "startDate": "string(date)",

@@ -26,7 +26,9 @@ public class InvalidRuleBookException extends DomainException {
         CONDITION_VALUE_OUT_OF_RANGE,
         CONDITION_HARDNESS_NOT_ALLOWED,
         INVALID_PAIR,
-        TOO_MANY_PAIRS
+        TOO_MANY_PAIRS,
+        /** 근무 바꾸기의 "근무 시작 몇 시간 전까지"가 0~168시간 밖이다. */
+        SWAP_LOCK_HOURS_OUT_OF_RANGE
     }
 
     private final Reason reason;

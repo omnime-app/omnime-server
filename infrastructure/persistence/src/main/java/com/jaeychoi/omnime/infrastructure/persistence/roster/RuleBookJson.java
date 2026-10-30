@@ -18,12 +18,15 @@ import com.jaeychoi.omnime.domain.roster.rules.PairKind;
 import com.jaeychoi.omnime.domain.roster.rules.Position;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
+import com.jaeychoi.omnime.domain.roster.rules.SwapRules;
 
 /**
  * 근무 규칙 덩어리 ↔ jsonb. 모양은 이 파일의 문서 record가 정하고 도메인 record를 그대로 직렬화하지 않는다 — 도메인 이름을 바꿔도
  * 저장된 덩어리가 깨지지 않게. 읽을 때 도메인 생성자가 형을 다시 검사하므로 손으로 고친 행도 그대로 들어오지 못한다.
  *
  * <p>시각은 {@code "HH:mm"}, 날짜는 ISO 문자열이다 — 시간 모듈 없이 읽고 쓴다.
+ *
+ * <p>근무 바꾸기 묶음({@code swap})은 나중에 더한 칸이다 — 그 전에 저장된 덩어리에는 없고, 읽을 때 기본값으로 채운다(판 번호는 그대로).
  */
 final class RuleBookJson {
 
@@ -65,7 +68,11 @@ final class RuleBookJson {
                                 pair.from() == null ? null : pair.from().toString(),
                                 pair.to() == null ? null : pair.to().toString(),
                                 pair.hard()))
-                        .toList());
+                        .toList(),
+                new SwapDocument(
+                        book.swap().enabled(),
+                        book.swap().ownerApproval(),
+                        book.swap().lockHours()));
         try {
             return JSON.writeValueAsString(document);
         } catch (JsonProcessingException e) {
@@ -121,7 +128,13 @@ final class RuleBookJson {
                                 pair.from() == null ? null : LocalDate.parse(pair.from()),
                                 pair.to() == null ? null : LocalDate.parse(pair.to()),
                                 pair.hard()))
-                        .toList());
+                        .toList(),
+                document.swap() == null
+                        ? null
+                        : new SwapRules(
+                                document.swap().enabled(),
+                                document.swap().ownerApproval(),
+                                document.swap().lockHours()));
     }
 
     record Document(
@@ -131,7 +144,8 @@ final class RuleBookJson {
             List<DemandDocument> demand,
             String holidayMode,
             List<ConditionDocument> conditions,
-            List<PairDocument> pairs) {}
+            List<PairDocument> pairs,
+            SwapDocument swap) {}
 
     record PositionDocument(String id, String name, String shortName) {}
 
@@ -150,4 +164,6 @@ final class RuleBookJson {
     record ConditionDocument(String type, Integer value, boolean hard) {}
 
     record PairDocument(String kind, UUID first, UUID second, String from, String to, boolean hard) {}
+
+    record SwapDocument(boolean enabled, boolean ownerApproval, int lockHours) {}
 }

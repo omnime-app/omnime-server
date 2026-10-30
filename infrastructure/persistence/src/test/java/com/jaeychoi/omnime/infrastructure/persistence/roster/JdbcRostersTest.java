@@ -448,6 +448,12 @@ class JdbcRostersTest {
                 new RosterLimits(3, 1240, 62),
                 com.jaeychoi.omnime.domain.roster.publish.RosterCalendar.NONE,
                 com.jaeychoi.omnime.domain.roster.publish.RosterEvents.NONE,
+                new com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps(
+                        new JdbcRosterSwaps(
+                                new NamedParameterJdbcTemplate(jdbc),
+                                new TransactionTemplate(transactionManager),
+                                cipher),
+                        com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents.NONE),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         List<Callable<Object>> adds = people.subList(2, 8).stream()

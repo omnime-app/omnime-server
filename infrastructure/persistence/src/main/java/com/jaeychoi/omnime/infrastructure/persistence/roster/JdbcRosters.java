@@ -481,7 +481,7 @@ final class JdbcRosters implements Rosters {
                      WHERE roster_id = :roster AND revision = :revision AND user_id = :user AND work_date = :date
                     """,
                     deletes);
-            insertCells(revision, cells, now);
+            insertCells(revision, cells, Map.of(), Map.of(), now);
             touch(now);
         }
 
@@ -528,7 +528,52 @@ final class JdbcRosters implements Rosters {
                      ORDER BY work_date, user_id, shift_id
                     """,
                     new MapSqlParameterSource("roster", rosterId).addValue("revision", revision),
-                    (rs, i) -> new LinkedCell(RosterRows.assignment(rs), rs.getObject("schedule_id", UUID.class)));
+                    (rs, i) -> new LinkedCell(
+                            RosterRows.assignment(rs),
+                            rs.getObject("schedule_id", UUID.class),
+                            rs.getObject("swap_id", UUID.class)));
+        }
+
+        @Override
+        public void republish(
+                int revision,
+                List<RosterAssignment> cells,
+                Map<CellKey, UUID> scheduleIds,
+                Map<CellKey, UUID> swapIds,
+                Collection<MemberDay> draftDays,
+                List<RosterAssignment> draftCells,
+                Instant now) {
+            OffsetDateTime at = now.atOffset(ZoneOffset.UTC);
+            MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId)
+                    .addValue("revision", revision)
+                    .addValue("next", revision + 1)
+                    .addValue("now", at);
+            // 다듬기(이 revision)를 다음 revision으로 옮긴다. 혹시 남은 다음 revision의 줄은 비운다 — 다듬기 revision은 작업물이다.
+            jdbc.update("DELETE FROM roster_assignments WHERE roster_id = :roster AND revision = :next", params);
+            jdbc.update(
+                    """
+                    UPDATE roster_assignments SET revision = :next, updated_at = :now
+                     WHERE roster_id = :roster AND revision = :revision
+                    """,
+                    params);
+            if (!draftDays.isEmpty()) {
+                MapSqlParameterSource[] deletes = draftDays.stream()
+                        .map(day -> new MapSqlParameterSource("roster", rosterId)
+                                .addValue("revision", revision + 1)
+                                .addValue("user", day.userId())
+                                .addValue("date", day.date()))
+                        .toArray(MapSqlParameterSource[]::new);
+                jdbc.batchUpdate(
+                        """
+                        DELETE FROM roster_assignments
+                         WHERE roster_id = :roster AND revision = :revision AND user_id = :user AND work_date = :date
+                        """,
+                        deletes);
+                insertCells(revision + 1, draftCells, Map.of(), swapIds, now);
+            }
+            insertCells(revision, cells, scheduleIds, swapIds, now);
+            jdbc.update(
+                    "UPDATE rosters SET published_revision = :revision, updated_at = :now WHERE id = :roster", params);
         }
 
         @Override
@@ -574,11 +619,19 @@ final class JdbcRosters implements Rosters {
                     .addValue("next", revision + 1)
                     .addValue("now", at);
             jdbc.update("DELETE FROM roster_assignments WHERE roster_id = :roster AND revision = :next", next);
-            List<RosterAssignment> cells = jdbc.query(
-                    "SELECT * FROM roster_assignments WHERE roster_id = :roster AND revision = :revision",
-                    next,
-                    (rs, i) -> RosterRows.assignment(rs));
-            insertCells(revision + 1, cells, now);
+            List<RosterAssignment> cells = new ArrayList<>();
+            Map<CellKey, UUID> swapped = new HashMap<>();
+            jdbc.query(
+                    "SELECT * FROM roster_assignments WHERE roster_id = :roster AND revision = :revision", next, rs -> {
+                        RosterAssignment cell = RosterRows.assignment(rs);
+                        cells.add(cell);
+                        UUID swapId = rs.getObject("swap_id", UUID.class);
+                        if (swapId != null) {
+                            swapped.put(cell.key(), swapId);
+                        }
+                    });
+            // 근무 바꾸기로 바뀐 칸 표시는 다음 다듬기로 옮긴다 — 그대로 게시하면 "바뀐 칸"이 남는다.
+            insertCells(revision + 1, cells, Map.of(), swapped, now);
             // 고르지 않은 대안은 계산 중간물이다 — 게시하면 지운다(S6). 고른 대안은 무엇으로 시작했는지의 기록으로 남는다. 대안을 잃은
             // 계산은 지문을 비워 다시 쓰지 않는다 — 같은 입력의 "처음부터 다시 짜기"가 남은 대안 하나(또는 0개)를 옮겨 오지 않고 다시 푼다.
             MapSqlParameterSource byRoster = new MapSqlParameterSource("roster", rosterId);
@@ -684,7 +737,13 @@ final class JdbcRosters implements Rosters {
                     new MapSqlParameterSource("id", rosterId).addValue("now", now.atOffset(ZoneOffset.UTC)));
         }
 
-        private void insertCells(int revision, List<RosterAssignment> cells, Instant now) {
+        /** 칸을 넣는다 — 이어진 일정과 바뀐 칸 표시는 칸의 열쇠로 찾아 함께 적는다(없으면 비운다). */
+        private void insertCells(
+                int revision,
+                List<RosterAssignment> cells,
+                Map<CellKey, UUID> scheduleIds,
+                Map<CellKey, UUID> swapIds,
+                Instant now) {
             MapSqlParameterSource[] inserts = cells.stream()
                     .map(cell -> new MapSqlParameterSource("id", UuidV7.generate())
                             .addValue("roster", rosterId)
@@ -696,15 +755,17 @@ final class JdbcRosters implements Rosters {
                             .addValue("origin", cell.origin().name())
                             .addValue("waived", cell.waived())
                             .addValue("forced", cell.forced())
+                            .addValue("schedule", scheduleIds.get(cell.key()))
+                            .addValue("swap", swapIds.get(cell.key()))
                             .addValue("now", now.atOffset(ZoneOffset.UTC)))
                     .toArray(MapSqlParameterSource[]::new);
             jdbc.batchUpdate(
                     """
                     INSERT INTO roster_assignments
                         (id, roster_id, revision, user_id, work_date, shift_id, position_id, origin, waived, forced,
-                         created_at, updated_at)
+                         schedule_id, swap_id, created_at, updated_at)
                     VALUES (:id, :roster, :revision, :user, :date, :shift, :position, :origin, :waived, :forced,
-                            :now, :now)
+                            :schedule, :swap, :now, :now)
                     """,
                     inserts);
         }

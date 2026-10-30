@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException.Reason;
  * 없는 근무·포지션을 가리키는 칸, 겹치는 열쇠를 막는다. {@link #version}은 덩어리의 모양이 바뀔 때 옮김을 가르는 판이다.
  *
  * @param positions 비어 있으면 포지션 없이 근무만 나눈다 — 그때 필요 인원·배정의 포지션은 비어 있다
+ * @param swap 근무 바꾸기 묶음. 없던 덩어리를 읽으면(비면) 기본값으로 채운다 — 판 번호는 그대로다
  */
 public record RuleBook(
         int version,
@@ -28,7 +29,8 @@ public record RuleBook(
         List<Demand> demand,
         HolidayMode holidayMode,
         List<Condition> conditions,
-        List<Pair> pairs) {
+        List<Pair> pairs,
+        SwapRules swap) {
 
     /** 지금 덩어리의 판. 모양을 바꾸면 올리고, 옛 판을 읽는 길을 함께 둔다. */
     public static final int CURRENT_VERSION = 1;
@@ -48,10 +50,23 @@ public record RuleBook(
         holidayMode = holidayMode == null ? HolidayMode.WEEKEND : holidayMode;
         conditions = List.copyOf(conditions == null ? ConditionType.defaults() : conditions);
         pairs = List.copyOf(pairs == null ? List.of() : pairs);
+        swap = swap == null ? SwapRules.DEFAULT : swap;
         validate(positions, shifts, demand, conditions, pairs);
     }
 
-    /** 지금 판으로 만든다. 조건이 비어 있으면({@code null}) 기본 조건을 켠 채 시작한다. */
+    /** 근무 바꾸기 묶음 없이 — 기본값으로 채운다. */
+    public RuleBook(
+            int version,
+            List<Position> positions,
+            List<ShiftType> shifts,
+            List<Demand> demand,
+            HolidayMode holidayMode,
+            List<Condition> conditions,
+            List<Pair> pairs) {
+        this(version, positions, shifts, demand, holidayMode, conditions, pairs, null);
+    }
+
+    /** 지금 판으로 만든다. 조건이 비어 있으면({@code null}) 기본 조건을 켠 채 시작한다. 근무 바꾸기는 기본값이다. */
     public static RuleBook of(
             List<Position> positions,
             List<ShiftType> shifts,
@@ -59,7 +74,19 @@ public record RuleBook(
             HolidayMode holidayMode,
             List<Condition> conditions,
             List<Pair> pairs) {
-        return new RuleBook(CURRENT_VERSION, positions, shifts, demand, holidayMode, conditions, pairs);
+        return of(positions, shifts, demand, holidayMode, conditions, pairs, null);
+    }
+
+    /** 지금 판으로 만든다. 근무 바꾸기가 비면 기본값이다. */
+    public static RuleBook of(
+            List<Position> positions,
+            List<ShiftType> shifts,
+            List<Demand> demand,
+            HolidayMode holidayMode,
+            List<Condition> conditions,
+            List<Pair> pairs,
+            SwapRules swap) {
+        return new RuleBook(CURRENT_VERSION, positions, shifts, demand, holidayMode, conditions, pairs, swap);
     }
 
     private static void validate(

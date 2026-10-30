@@ -1,0 +1,195 @@
+package com.jaeychoi.omnime.domain.roster.swap;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.check.CellChange;
+import com.jaeychoi.omnime.support.common.UuidV7;
+
+/**
+ * 근무 바꾸기 요청 하나(근무 바꾸기 서버 설계 1·2절, roster_swaps). 걸린 칸은 바꾸기 전 값으로 함께 든다({@link #cells}).
+ *
+ * <p><b>만들 때의 규칙을 제 줄에 적어 둔다</b>(W2) — 모임장 승인 여부({@link #ownerApproval})와 마감({@link #deadline}). 근무 규칙의 "근무
+ * 바꾸기" 묶음을 고쳐도 열린 요청은 그대로다.
+ *
+ * @param targetId 맞교환·넘기기의 상대. 대신할 사람 찾기는 맡은 사람이 생기기 전까지 비어 있다
+ * @param message 하고 싶은 말. 없으면 비어 있다. 저장할 때 잠근다
+ * @param deadline 걸린 칸 중 가장 이른 근무 시작 − 바꿀 수 있는 때(근무표 시간대)
+ * @param ownerApproval 상대가 수락한 뒤 모임장이 승인해야 바뀐다
+ * @param forced 모임장이 조건을 어기는 것을 알고 승인했다(Q3)
+ * @param acceptedAt 상대가 수락한 때
+ * @param decidedBy 승인·거절한 모임장
+ * @param appliedRevision 반영된 게시 revision
+ * @param draftKept 반영할 때 모임장의 초안에서 같은 칸을 이미 다르게 고쳐 초안을 그대로 뒀다(W1)
+ * @param closedReason 닫힌 까닭 — STALE에만 있다. 기록이다(앱에 내보내지 않는다 — 차단이 드러나지 않게)
+ */
+public record RosterSwap(
+        UUID id,
+        UUID rosterId,
+        SwapKind kind,
+        UUID requesterId,
+        UUID targetId,
+        SwapStatus status,
+        String message,
+        Instant deadline,
+        boolean ownerApproval,
+        boolean forced,
+        Instant acceptedAt,
+        UUID decidedBy,
+        Instant decidedAt,
+        Integer appliedRevision,
+        boolean draftKept,
+        ClosedReason closedReason,
+        Instant createdAt,
+        Instant updatedAt,
+        List<SwapCell> cells) {
+
+    public static final int MAX_MESSAGE_LENGTH = 200;
+
+    /** STALE로 닫힌 까닭. */
+    public enum ClosedReason {
+        /** 걸린 칸이 게시된 근무표에서 바뀌었다. */
+        CELLS_CHANGED,
+        /** 두 사람 중 하나가 근무표에서 빠졌거나 모임을 떠났다. */
+        MEMBER_LEFT,
+        /** 두 사람이 차단 관계가 됐다. */
+        PAIR_BLOCKED,
+        /** 근무표를 지웠다. */
+        ROSTER_DELETED
+    }
+
+    public RosterSwap {
+        cells = List.copyOf(cells);
+    }
+
+    public static RosterSwap create(
+            UUID rosterId,
+            SwapKind kind,
+            UUID requesterId,
+            UUID targetId,
+            String message,
+            Instant deadline,
+            boolean ownerApproval,
+            List<SwapCell> cells,
+            Instant now) {
+        return new RosterSwap(
+                UuidV7.generate(),
+                rosterId,
+                kind,
+                requesterId,
+                targetId,
+                SwapStatus.PENDING_ACCEPT,
+                message,
+                deadline,
+                ownerApproval,
+                false,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                now,
+                now,
+                cells);
+    }
+
+    public boolean involves(UUID userId) {
+        return userId.equals(requesterId) || userId.equals(targetId);
+    }
+
+    /** 그 사람의 상대 — 요청한 사람에게는 상대, 상대에게는 요청한 사람. 걸리지 않은 사람이면 비어 있다. */
+    public Optional<UUID> counterpartOf(UUID userId) {
+        if (userId.equals(requesterId)) {
+            return Optional.ofNullable(targetId);
+        }
+        return userId.equals(targetId) ? Optional.of(requesterId) : Optional.empty();
+    }
+
+    public SwapCell fromCell() {
+        return cells.stream()
+                .filter(cell -> cell.side() == SwapCell.Side.FROM)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("a swap has a FROM cell"));
+    }
+
+    public Optional<SwapCell> toCell() {
+        return cells.stream().filter(cell -> cell.side() == SwapCell.Side.TO).findFirst();
+    }
+
+    /** 게시된 칸에 얹을 바꿈 — 맞교환은 두 칸을 서로, 넘기기는 내 칸을 상대에게({@link #changeOf}). */
+    public CellChange change() {
+        return changeOf(requesterId, targetId, fromCell(), toCell().orElse(null));
+    }
+
+    /**
+     * 요청한 사람의 칸 {@code from}을 상대에게, 맞교환이면 상대의 칸 {@code to}를 요청한 사람에게 — 칸의 근무와 포지션이 함께 옮겨 간다(Q5).
+     * 들어오는 칸은 직접 고친 칸(MANUAL)이다.
+     *
+     * @param to 넘기기면 비어 있다
+     */
+    public static CellChange changeOf(UUID requesterId, UUID targetId, SwapCell from, SwapCell to) {
+        List<RosterAssignment> removed = new ArrayList<>();
+        List<RosterAssignment> added = new ArrayList<>();
+        removed.add(RosterAssignment.manual(from.userId(), from.date(), from.shiftId(), from.positionId()));
+        added.add(RosterAssignment.manual(targetId, from.date(), from.shiftId(), from.positionId()));
+        if (to != null) {
+            removed.add(RosterAssignment.manual(to.userId(), to.date(), to.shiftId(), to.positionId()));
+            added.add(RosterAssignment.manual(requesterId, to.date(), to.shiftId(), to.positionId()));
+        }
+        return new CellChange(removed, added);
+    }
+
+    public RosterSwap accepted(SwapStatus next, Instant now) {
+        return with(next, forced, now, decidedBy, decidedAt, appliedRevision, draftKept, closedReason, now);
+    }
+
+    /** 모임장이 승인·거절했다. */
+    public RosterSwap decided(SwapStatus next, UUID ownerId, boolean force, Instant now) {
+        return with(next, force, acceptedAt, ownerId, now, appliedRevision, draftKept, closedReason, now);
+    }
+
+    public RosterSwap applied(int revision, boolean kept, Instant now) {
+        return with(SwapStatus.APPLIED, forced, acceptedAt, decidedBy, decidedAt, revision, kept, closedReason, now);
+    }
+
+    public RosterSwap closed(SwapStatus next, ClosedReason reason, Instant now) {
+        return with(next, forced, acceptedAt, decidedBy, decidedAt, appliedRevision, draftKept, reason, now);
+    }
+
+    private RosterSwap with(
+            SwapStatus next,
+            boolean force,
+            Instant accepted,
+            UUID decider,
+            Instant decided,
+            Integer revision,
+            boolean kept,
+            ClosedReason reason,
+            Instant now) {
+        return new RosterSwap(
+                id,
+                rosterId,
+                kind,
+                requesterId,
+                targetId,
+                next,
+                message,
+                deadline,
+                ownerApproval,
+                force,
+                accepted,
+                decider,
+                decided,
+                revision,
+                kept,
+                reason,
+                createdAt,
+                now,
+                cells);
+    }
+}

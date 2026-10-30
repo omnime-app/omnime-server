@@ -44,6 +44,21 @@ public interface LockedRoster {
     void publish(
             int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, List<Integer> appliedReminders, Instant now);
 
+    /**
+     * 게시본에 바꿈만 얹어 새 게시 revision을 만든다(근무 바꾸기의 반영, 근무 바꾸기 서버 설계 4절). {@code revision}(지금 게시 revision +
+     * 1)에 {@code cells}를 일정({@code scheduleIds})·바뀐 칸 표시({@code swapIds})와 함께 넣고 게시 revision을 올린다. 그 revision에 있던
+     * 다듬기는 다음 revision으로 그대로 옮기고 {@code draftDays}의 칸만 {@code draftCells}로 바꾼다 — 비면 다듬기는 그대로다. 상태·시간대·
+     * 미리 알림·처음 든 게시·대안은 건드리지 않는다.
+     */
+    void republish(
+            int revision,
+            List<RosterAssignment> cells,
+            Map<CellKey, UUID> scheduleIds,
+            Map<CellKey, UUID> swapIds,
+            Collection<MemberDay> draftDays,
+            List<RosterAssignment> draftCells,
+            Instant now);
+
     /** 이름·장소·메모·미리 알림을 바꾼다. */
     void updateTitleAndDetails(String title, RosterDetails details, Instant now);
 

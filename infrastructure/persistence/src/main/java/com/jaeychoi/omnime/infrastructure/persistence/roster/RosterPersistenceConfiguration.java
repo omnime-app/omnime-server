@@ -10,6 +10,7 @@ import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.ask.RosterAsks;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
 import com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwaps;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -35,6 +36,12 @@ class RosterPersistenceConfiguration {
     @Bean
     RosterAsks rosterAsks(NamedParameterJdbcTemplate jdbc) {
         return new JdbcRosterAsks(jdbc);
+    }
+
+    @Bean
+    RosterSwaps rosterSwaps(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
+        return new JdbcRosterSwaps(jdbc, new TransactionTemplate(transactionManager), cipher);
     }
 
     @Bean

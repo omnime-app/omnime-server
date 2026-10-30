@@ -6,7 +6,7 @@
     "version" : "v1"
   },
   "servers" : [ {
-    "url" : "http://localhost:58080",
+    "url" : "http://localhost:18087",
     "description" : "Generated server url"
   } ],
   "security" : [ {
@@ -129,6 +129,9 @@
   }, {
     "description" : "이미지 첨부 파일 업로드",
     "name" : "Asset"
+  }, {
+    "description" : "근무 바꾸기 — 게시된 근무표에서 멤버가 자기 근무를 맞교환(SWAP)하거나 그날 쉬는 동료에게 넘긴다(GIVE). 대신할 사람 찾기(OPEN_CALL)는 다음 단계다(후보만 미리 셀 수 있다). 상태: PENDING_ACCEPT --accept--> PENDING_APPROVAL --approve--> APPLIED. 모임장 승인을 끈 근무표(요청을 만들 때의 rules.swap.ownerApproval)이거나 모임장이 두 사람 중 하나면 accept가 바로 APPLIED다. 닫힘: DECLINED(상대 거절) · REJECTED(모임장 거절) · CANCELLED · EXPIRED(마감) · STALE(근무표가 바뀌었거나 사람이 떠남 — \"근무표가 바뀌어 근무 바꾸기가 닫혔어요.\"). 닫힌 요청도 남는다. 한 근무에 열린 요청 하나. 마감 = 걸린 칸 중 가장 이른 근무 시작 − rules.swap.lockHours(근무표 시간대). 서버는 쓸 때마다 다시 본다 — 내 칸인지, 상대가 지금 근무할 멤버이고 모임 멤버인지, 차단 관계가 아닌지(어느 쪽이든, 까닭은 말하지 않는다), 마감 전인지, 근무 바꾸기가 켜져 있는지(만들 때), 바꾼 뒤 반드시 지킬 조건을 지키는지(근무표 경계 포함). 반영되면 게시된 근무표의 새 revision에 바뀐 칸만 얹히고 두 사람 캘린더만 바뀐다(GET /v1/rosters/{id}/published의 assignments[].swappedBy). 요청 줄은 요청한 사람·상대·모임장만 본다 — 그 밖은 404 ROSTER_SWAP_NOT_FOUND. 알림은 아직 보내지 않는다(다음 단계).",
+    "name" : "Roster swaps"
   }, {
     "description" : "앱 행동 이벤트 수집",
     "name" : "Analytics"
@@ -1974,7 +1977,7 @@
       },
       "post" : {
         "description" : "**접수만 하고 202로 돌아온다.** 실제 발송은 서버가 뒤에서 나눠 한다(보낸 기록의 status로 본다).\n제목 앞에 \"(광고) \", 본문 끝에 \"\\n수신거부: 설정 › 알림\"을 서버가 붙인다 — 지울 수 없다.\ntest=true면 동의한 시험 계정에게만, false면 시험 계정을 뺀 동의한 사람에게 보낸다.\nconfirmCount는 운영자가 확인한 받는 사람 수로, 지금 센 수(시험이면 testRecipients)와 같아야 한다.\n**같은 idempotencyKey로 다시 보내면 처음 접수한 캠페인을 돌려주고 다시 보내지 않는다** — 그때는 야간·\n수 확인을 다시 하지 않는다. 누르면 앱이 열리기만 한다(payload type=marketing, campaignId).\nOPERATOR 이상. 감사 로그(SEND_MARKETING_PUSH, detail에 test·targeted)를 남긴다.\n400 code: TITLE_BLANK · TITLE_TOO_LONG · BODY_BLANK · BODY_TOO_LONG · IDEMPOTENCY_KEY_BLANK ·\nIDEMPOTENCY_KEY_TOO_LONG. 409 code: QUIET_HOURS(Asia/Seoul 21:00~08:00) · NO_RECIPIENTS ·\nAUDIENCE_CHANGED(details[0].recipients에 지금 수).\n",
-        "operationId" : "send",
+        "operationId" : "send_1",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -6722,6 +6725,24 @@
         "tags" : [ "Me" ]
       }
     },
+    "/v1/me/push-test" : {
+      "post" : {
+        "operationId" : "send",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PushTestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "push-test-controller" ]
+      }
+    },
     "/v1/me/schedule-conflicts" : {
       "post" : {
         "description" : "보낸 시간에 겹치는 내 일정(내가 만든 것 + 공유받아 함께하는 것 + 참여 중인 모임 일정)의 회차를 시작 순으로 돌려준다. 시간만 보내므로 만들기 화면(아직 없는 일정)·다시 묻기(바뀐 시간)·요청 상세가 모두 이것을 쓴다. 빼는 것: excludeScheduleId(확인하는 그 일정 자신)·할 일(성격 TODO)·취소된 일정·숨긴 모임 일정·내가 빠진 모임 일정 회차·지운 회차. 공휴일은 일정이 아니라 없다. 겹침은 반열린 구간이라 끝 = 시작은 겹치지 않는다. 하루 종일 일정은 그 일정 시간대의 날 전부로 재고 allDay=true로 나간다. 길이 없는 일정(시각 하나)은 그 순간이 안에 있으면 겹치고 overlapMinutes는 0이다. 반복(recurrence)이면 지금(시작이 더 늦으면 시작)부터 반복 끝과 앞으로 92일(회차 조회 /v1/schedules/occurrences의 상한과 같은 설정) 중 이른 때까지의 회차 전부와 견준다. 반복하지 않으면 그 시간 하나(92일보다 뒤여도)다. 내 일정 한 회차는 한 번만 든다 — at은 처음 겹친 회차의 날(사용자 시간대), overlapMinutes는 그 회차와 겹친 분. checkedUntil은 실제로 확인한 끝이다. 50개까지, 넘으면 truncated=true. 날은 사용자 프로필 시간대에서 센다. timezone이 없으면 프로필 시간대로 종일을 잰다.",
@@ -7657,6 +7678,299 @@
         },
         "summary" : "물어보기 거절",
         "tags" : [ "Roster requests" ]
+      }
+    },
+    "/v1/roster-swaps/{swapId}" : {
+      "get" : {
+        "description" : "요청한 사람·상대·모임장만. 받는 쪽 시트·승인 시트가 연다. 열린 요청은 check를 싣는다 — 바꾼 뒤 두 사람의 그날 근무(load)와 새로 생기는 어김(있으면 멤버의 수락 버튼을 끈다). draftKept는 모임장에게만.",
+        "operationId" : "getSwap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "요청"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_FOUND · TEAM_NOT_FOUND"
+          }
+        },
+        "summary" : "근무 바꾸기 보기",
+        "tags" : [ "Roster swaps" ]
+      }
+    },
+    "/v1/roster-swaps/{swapId}/accept" : {
+      "post" : {
+        "description" : "상대만, PENDING_ACCEPT에서. 근무표를 잠근 뒤 다시 본다 — 마감이 지났으면 EXPIRED로, 두 사람 중 하나가 근무표에서 빠졌거나 모임을 떠났거나 차단 관계가 됐거나 걸린 칸이 게시본과 다르면 STALE로 닫고 409. 바꾼 뒤 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(상태 그대로). 모임장 승인이면 PENDING_APPROVAL, 아니면 바로 반영(APPLIED). 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
+        "operationId" : "acceptSwap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "수락한 요청"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_STALE · ROSTER_SWAP_BREAKS_CONDITIONS"
+          }
+        },
+        "summary" : "근무 바꾸기 수락(상대)",
+        "tags" : [ "Roster swaps" ]
+      }
+    },
+    "/v1/roster-swaps/{swapId}/approve" : {
+      "post" : {
+        "description" : "진행 중인 모임의 모임장만, PENDING_APPROVAL에서. 수락과 같은 다시 보기(EXPIRED·STALE). 바꾼 뒤 조건을 어기면 {forced: true}를 함께 보낼 때만 승인된다(\"조건 무시하고 승인\") — 아니면 409 ROSTER_SWAP_BREAKS_CONDITIONS. 조건 무시로 들어온 칸은 \"조건 어김\"(forced) 표시가 남는다. 어기지 않으면 forced는 보지 않는다. 승인은 차단과 상관없다. 반영되면 APPLIED — 모임장이 다듬던 초안의 같은 칸을 이미 다르게 고쳤으면 초안은 그대로이고 draftKept가 참이다. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다). 403 TEAM_OWNER_ONLY · 410 TEAM_ENDED는 모임 화면과 같다.",
+        "operationId" : "approveSwap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ApproveRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "승인한 요청"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_ALLOWED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_STALE · ROSTER_SWAP_BREAKS_CONDITIONS"
+          }
+        },
+        "summary" : "근무 바꾸기 승인(모임장)",
+        "tags" : [ "Roster swaps" ]
+      }
+    },
+    "/v1/roster-swaps/{swapId}/cancel" : {
+      "post" : {
+        "description" : "요청한 사람은 승인 전까지(PENDING_ACCEPT·PENDING_APPROVAL), 상대는 수락한 뒤 승인 전까지(PENDING_APPROVAL) → CANCELLED. 수락 전의 상대는 거절한다. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
+        "operationId" : "cancelSwap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "취소한 요청"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_ALLOWED"
+          }
+        },
+        "summary" : "근무 바꾸기 취소",
+        "tags" : [ "Roster swaps" ]
+      }
+    },
+    "/v1/roster-swaps/{swapId}/decline" : {
+      "post" : {
+        "description" : "상대만, PENDING_ACCEPT에서 → DECLINED. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
+        "operationId" : "declineSwap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "거절한 요청"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_ALLOWED"
+          }
+        },
+        "summary" : "근무 바꾸기 거절(상대)",
+        "tags" : [ "Roster swaps" ]
+      }
+    },
+    "/v1/roster-swaps/{swapId}/reject" : {
+      "post" : {
+        "description" : "진행 중인 모임의 모임장만, PENDING_APPROVAL에서 → REJECTED. 근무는 그대로다. 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일(이미 답했거나 닫혔다), ROSTER_SWAP_EXPIRED는 마감이 지나 닫았다, ROSTER_SWAP_STALE은 근무표가 바뀌어 닫았다(닫힘은 남는다).",
+        "operationId" : "rejectSwap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "거절한 요청"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_NOT_ALLOWED"
+          }
+        },
+        "summary" : "근무 바꾸기 거절(모임장)",
+        "tags" : [ "Roster swaps" ]
       }
     },
     "/v1/rosters/{rosterId}" : {
@@ -8708,7 +9022,7 @@
     },
     "/v1/rosters/{rosterId}/published" : {
       "get" : {
-        "description" : "게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버는 members[]에 left=true·removed=false(이름·사진 없음 — \"탈퇴한 멤버\"), 게시된 근무표에서 모임장이 뺀 멤버는 left=true·removed=true(이름·사진·blocked는 빠지지 않은 줄과 같은 규칙 — \"근무표에서 빠짐\")로 남고 떠나기(빠지기) 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs 빈 목록). 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.",
+        "description" : "게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버는 members[]에 left=true·removed=false(이름·사진 없음 — \"탈퇴한 멤버\"), 게시된 근무표에서 모임장이 뺀 멤버는 left=true·removed=true(이름·사진·blocked는 빠지지 않은 줄과 같은 규칙 — \"근무표에서 빠짐\")로 남고 떠나기(빠지기) 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs 빈 목록). 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다. rules.swap(근무 바꾸기 묶음: enabled·ownerApproval·lockHours)은 모두에게 있다. assignments[]에는 근무 바꾸기가 달린다 — swap {id, kind, status, counterpartId, counterpartName?}는 그 칸에 진행 중인 바꾸기(그 요청의 요청한 사람·상대·모임장에게만, counterpartName은 차단 관계면 빈다), swappedBy {id, kind, requesterId, targetId, appliedAt}는 근무 바꾸기로 바뀐 칸(\"바뀐 칸\" 테두리, 표를 보는 사람 모두에게).",
         "operationId" : "getPublishedRoster",
         "parameters" : [ {
           "in" : "path",
@@ -9186,6 +9500,224 @@
         },
         "summary" : "다듬기 시작(직접 배정의 \"다음\")",
         "tags" : [ "Rosters" ]
+      }
+    },
+    "/v1/rosters/{rosterId}/swap-candidates" : {
+      "get" : {
+        "description" : "내 근무(date·shiftId — 게시된 내 칸) 하나를 바꿀 후보. kind=SWAP이면 같은 근무표의 다른 멤버 칸(to)마다, GIVE·OPEN_CALL이면\n그날 쉬는 멤버마다. 고를 수 있는 것(selectable) 먼저 — 근무 수(load.workDays)가 적은 사람부터 — 그다음 고를 수 없는 것과\n까닭(reason): POSITION_NOT_ALLOWED(받을 칸의 포지션을 할 수 없다, 맞교환이면 둘 중 하나라도) · UNAVAILABLE(받을 날\n\"안 돼요\") · SHIFT_BUSY(상대 근무에 진행 중인 바꾸기) · BREAKS_CONDITIONS(violations — 누가·무엇을·얼마나).\nload는 바꾼 뒤 상대의 그날 근무(근무 날 수·연속·그 주). 차단 관계인 사람은 아예 없다. 같은 날 같은 근무끼리·이미 받을\n근무가 있는 칸·마감이 지난 칸은 빠진다. 게시된 근무표의 근무할 멤버(모임장도 근무하면)만.\n",
+        "operationId" : "getSwapCandidates",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "in" : "query",
+          "name" : "shiftId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "SWAP", "GIVE", "OPEN_CALL" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SwapCandidatesResponse"
+                }
+              }
+            },
+            "description" : "후보"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SwapCandidatesResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_CELL_NOT_FOUND(내 근무가 아니다) · ROSTER_SWAP_INVALID_KIND"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SwapCandidatesResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_NOT_FOUND · TEAM_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SwapCandidatesResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_DISABLED(근무 바꾸기를 꺼 둔 근무표) · ROSTER_SWAP_EXPIRED(마감이 지났다) · ROSTER_SWAP_SHIFT_BUSY(이 근무에 진행 중인 바꾸기)"
+          }
+        },
+        "summary" : "근무 바꾸기 후보",
+        "tags" : [ "Roster swaps" ]
+      }
+    },
+    "/v1/rosters/{rosterId}/swaps" : {
+      "get" : {
+        "description" : "모임장만. 최근 것부터. status로 거른다(여럿 가능) — 승인 대기 목록은 ?status=PENDING_APPROVAL. 비면 전부(닫힌 것 포함). 열린 요청은 check(지금 게시본으로 다시 센 바꾼 뒤 모양)를 싣는다 — violations가 비면 \"조건 모두 지켜요\".",
+        "operationId" : "listSwaps",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "PENDING_ACCEPT", "PENDING_APPROVAL", "APPLIED", "DECLINED", "REJECTED", "CANCELLED", "EXPIRED", "STALE" ]
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RosterSwapResponse"
+                  }
+                }
+              }
+            },
+            "description" : "요청 목록"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RosterSwapResponse"
+                  }
+                }
+              }
+            },
+            "description" : "TEAM_OWNER_ONLY"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RosterSwapResponse"
+                  }
+                }
+              }
+            },
+            "description" : "ROSTER_NOT_FOUND · TEAM_NOT_FOUND"
+          }
+        },
+        "summary" : "근무표의 근무 바꾸기(모임장)",
+        "tags" : [ "Roster swaps" ]
+      },
+      "post" : {
+        "description" : "{kind: SWAP|GIVE, from: {date, shiftId}, to: {date, shiftId}(SWAP만), targetUserId, message?(200자)}. 칸의 근무와\n포지션이 함께 옮겨 간다 — 서로 할 수 있으면 포지션이 다른 맞교환도 된다. 넘기기 상대는 그날 쉬어야 한다. 근무표를 잠근 뒤\n게시본으로 모두 다시 본다. 바꾼 뒤 반드시 지킬 조건을 어기면 409 ROSTER_SWAP_BREAKS_CONDITIONS(details는 어김 목록 —\nGET /warnings의 violations와 같은 모양). 만들 때의 rules.swap.ownerApproval과 마감이 요청에 적힌다(근무 규칙을 고쳐도\n열린 요청은 그대로). 상태 PENDING_ACCEPT.\n",
+        "operationId" : "requestSwap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SwapRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "만든 요청"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_INVALID_KIND(OPEN_CALL은 다음 단계) · ROSTER_SWAP_CELL_NOT_FOUND · ROSTER_SWAP_INVALID_TARGET(나, 근무할 멤버가 아님, 모임 밖, 차단 관계 — 까닭은 가르지 않는다) · ROSTER_SWAP_SAME_SHIFT · ROSTER_SWAP_TARGET_WORKS_THAT_DAY(넘기기 상대가 그날 근무) · ROSTER_SWAP_POSITION_NOT_ALLOWED · ROSTER_SWAP_MEMBER_UNAVAILABLE(받을 날 \"안 돼요\") · ROSTER_SWAP_MESSAGE_TOO_LONG"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_NOT_FOUND · TEAM_NOT_FOUND"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterSwapResponse"
+                }
+              }
+            },
+            "description" : "ROSTER_SWAP_DISABLED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_SHIFT_BUSY(걸린 근무에 열린 요청) · ROSTER_SWAP_BREAKS_CONDITIONS"
+          }
+        },
+        "summary" : "근무 바꾸기 요청",
+        "tags" : [ "Roster swaps" ]
       }
     },
     "/v1/rosters/{rosterId}/warnings" : {
@@ -14017,7 +14549,7 @@
     },
     "/v1/teams/{teamId}/roster-cards" : {
       "get" : {
-        "description" : "이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.\n모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline\n(requestDeadline과 같다),\n게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다. 신청을 닫은 뒤에는 마지막 계산이\nstate를 정한다 — 대안 다섯(FULL) 계산이 대기·실행 중이면 SOLVING(\"근무표를 만들고 있어요…\", 다듬기 중·게시 뒤의 다시 짜기도 —\n게시된 근무표면 today 등 게시된 칸은 그대로 싣는다; 빈 칸만 채우기·WHAT_IF는 카드를 바꾸지 않는다),\n대안을 찾았으면 CHOOSING·candidateCount, 못 찾았으면 SOLVE_FAILED·outcome(SHORTAGE·PROVEN_IMPOSSIBLE·TIMED_OUT, 계산이\n터졌으면 없음).\n근무할 멤버(떠나지 않은): 줄이 있는 근무표만 — 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면\nstate REQUESTING·deadline(requestDeadline과 같다)·mySubmittedAt(보냈을 때만), 마감 뒤 게시 전이면 id·title·state(PREPARING)만. 게시됨은 myNext(지금 근무 중이면\nongoing, positionName 포함)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.\n기간이 끝난 게시된 근무표는 목록에 없고 pastCount로만 센다. \"오늘\"은 근무표 시간대의 날이다.\ntoday의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면 name·photoUrl이 비고 headcount는 그대로다 — 모임장에게는 늘 있다.\n",
+        "description" : "이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.\n모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline\n(requestDeadline과 같다),\n게시됨은 오늘 근무(today)와 pendingSwapApprovals(승인을 기다리는 근무 바꾸기 수 — 0이면 \"승인할 근무 바꾸기\" 줄이 없다).\n모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다. 신청을 닫은 뒤에는 마지막 계산이\nstate를 정한다 — 대안 다섯(FULL) 계산이 대기·실행 중이면 SOLVING(\"근무표를 만들고 있어요…\", 다듬기 중·게시 뒤의 다시 짜기도 —\n게시된 근무표면 today 등 게시된 칸은 그대로 싣는다; 빈 칸만 채우기·WHAT_IF는 카드를 바꾸지 않는다),\n대안을 찾았으면 CHOOSING·candidateCount, 못 찾았으면 SOLVE_FAILED·outcome(SHORTAGE·PROVEN_IMPOSSIBLE·TIMED_OUT, 계산이\n터졌으면 없음).\n근무할 멤버(떠나지 않은): 줄이 있는 근무표만 — 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면\nstate REQUESTING·deadline(requestDeadline과 같다)·mySubmittedAt(보냈을 때만), 마감 뒤 게시 전이면 id·title·state(PREPARING)만. 게시됨은 myNext(지금 근무 중이면\nongoing, positionName 포함)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.\n기간이 끝난 게시된 근무표는 목록에 없고 pastCount로만 센다. \"오늘\"은 근무표 시간대의 날이다.\ntoday의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면 name·photoUrl이 비고 headcount는 그대로다 — 모임장에게는 늘 있다.\n",
         "operationId" : "listRosterCards",
         "parameters" : [ {
           "in" : "path",
@@ -17048,6 +17580,14 @@
           }
         }
       },
+      "ApproveRequest" : {
+        "type" : "object",
+        "properties" : {
+          "forced" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "AskCreatedResponse" : {
         "type" : "object",
         "properties" : {
@@ -17910,6 +18450,18 @@
           "required" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "shiftId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CellRef" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date"
           },
           "shiftId" : {
             "type" : "string"
@@ -22193,6 +22745,30 @@
           }
         }
       },
+      "OpenSwapBody" : {
+        "type" : "object",
+        "properties" : {
+          "counterpartId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "counterpartName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "SWAP", "GIVE", "OPEN_CALL" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING_ACCEPT", "PENDING_APPROVAL", "APPLIED", "DECLINED", "REJECTED", "CANCELLED", "EXPIRED", "STALE" ]
+          }
+        }
+      },
       "OpenedSettingsItem" : {
         "type" : "object",
         "properties" : {
@@ -22927,13 +23503,48 @@
         },
         "required" : [ "drops" ]
       },
+      "PublishedCellBody" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "forced" : {
+            "type" : "boolean"
+          },
+          "origin" : {
+            "type" : "string",
+            "enum" : [ "MANUAL", "SOLVER" ]
+          },
+          "positionId" : {
+            "type" : "string"
+          },
+          "shiftId" : {
+            "type" : "string"
+          },
+          "swap" : {
+            "$ref" : "#/components/schemas/OpenSwapBody"
+          },
+          "swappedBy" : {
+            "$ref" : "#/components/schemas/SwappedByBody"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "waived" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "PublishedRosterResponse" : {
         "type" : "object",
         "properties" : {
           "assignments" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/AssignmentBody"
+              "$ref" : "#/components/schemas/PublishedCellBody"
             }
           },
           "endDate" : {
@@ -23021,6 +23632,24 @@
             "format" : "date-time"
           },
           "transactionId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PushTestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "deviceCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "environments" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "gateway" : {
             "type" : "string"
           }
         }
@@ -23741,6 +24370,10 @@
             "type" : "string",
             "enum" : [ "FOUND", "PROVEN_IMPOSSIBLE", "TIMED_OUT", "SHORTAGE" ]
           },
+          "pendingSwapApprovals" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "requestDeadline" : {
             "type" : "string",
             "format" : "date-time"
@@ -24170,6 +24803,81 @@
           }
         }
       },
+      "RosterSwapResponse" : {
+        "type" : "object",
+        "properties" : {
+          "acceptedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "appliedRevision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "cells" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SwapCellRow"
+            }
+          },
+          "check" : {
+            "$ref" : "#/components/schemas/SwapCheckBody"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "deadline" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "decidedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "draftKept" : {
+            "type" : "boolean"
+          },
+          "forced" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "SWAP", "GIVE", "OPEN_CALL" ]
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "ownerApproval" : {
+            "type" : "boolean"
+          },
+          "requester" : {
+            "$ref" : "#/components/schemas/RosterPersonBody"
+          },
+          "rosterId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "rosterTitle" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING_ACCEPT", "PENDING_APPROVAL", "APPLIED", "DECLINED", "REJECTED", "CANCELLED", "EXPIRED", "STALE" ]
+          },
+          "target" : {
+            "$ref" : "#/components/schemas/RosterPersonBody"
+          },
+          "teamId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "RosterTemplateRequest" : {
         "type" : "object",
         "properties" : {
@@ -24305,6 +25013,9 @@
             "items" : {
               "$ref" : "#/components/schemas/ShiftBody"
             }
+          },
+          "swap" : {
+            "$ref" : "#/components/schemas/SwapBody"
           },
           "version" : {
             "type" : "integer",
@@ -25551,6 +26262,23 @@
           }
         }
       },
+      "ShiftLoadBody" : {
+        "type" : "object",
+        "properties" : {
+          "consecutiveDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "weekDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "workDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "ShiftPersonBody" : {
         "type" : "object",
         "properties" : {
@@ -25896,18 +26624,183 @@
       "SwapBody" : {
         "type" : "object",
         "properties" : {
-          "fillers" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "lockHours" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ownerApproval" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "SwapCandidateBody" : {
+        "type" : "object",
+        "properties" : {
+          "load" : {
+            "$ref" : "#/components/schemas/ShiftLoadBody"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "photoUrl" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "POSITION_NOT_ALLOWED", "UNAVAILABLE", "BREAKS_CONDITIONS", "SHIFT_BUSY" ]
+          },
+          "selectable" : {
+            "type" : "boolean"
+          },
+          "to" : {
+            "$ref" : "#/components/schemas/SwapCellBody"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "violations" : {
             "type" : "array",
             "items" : {
-              "type" : "string",
-              "format" : "uuid"
+              "$ref" : "#/components/schemas/ViolationBody"
+            }
+          }
+        }
+      },
+      "SwapCandidatesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "candidates" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SwapCandidateBody"
             }
           },
-          "fromPositionId" : {
+          "deadline" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "from" : {
+            "$ref" : "#/components/schemas/SwapCellBody"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "SWAP", "GIVE", "OPEN_CALL" ]
+          }
+        }
+      },
+      "SwapCellBody" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "endAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "positionId" : {
             "type" : "string"
           },
-          "fromShiftId" : {
+          "positionName" : {
             "type" : "string"
+          },
+          "shiftCode" : {
+            "type" : "string"
+          },
+          "shiftId" : {
+            "type" : "string"
+          },
+          "shiftName" : {
+            "type" : "string"
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "SwapCellRow" : {
+        "type" : "object",
+        "properties" : {
+          "cell" : {
+            "$ref" : "#/components/schemas/SwapCellBody"
+          },
+          "side" : {
+            "type" : "string",
+            "enum" : [ "FROM", "TO" ]
+          }
+        }
+      },
+      "SwapCheckBody" : {
+        "type" : "object",
+        "properties" : {
+          "requester" : {
+            "$ref" : "#/components/schemas/ShiftLoadBody"
+          },
+          "target" : {
+            "$ref" : "#/components/schemas/ShiftLoadBody"
+          },
+          "violations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ViolationBody"
+            }
+          }
+        }
+      },
+      "SwapRequest" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "$ref" : "#/components/schemas/CellRef"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "SWAP", "GIVE", "OPEN_CALL" ]
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "targetUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "to" : {
+            "$ref" : "#/components/schemas/CellRef"
+          }
+        }
+      },
+      "SwappedByBody" : {
+        "type" : "object",
+        "properties" : {
+          "appliedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "SWAP", "GIVE", "OPEN_CALL" ]
+          },
+          "requesterId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "targetId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
