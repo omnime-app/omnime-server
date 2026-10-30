@@ -1,13 +1,19 @@
 package com.jaeychoi.omnime.domain.roster.manage;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterDetails;
+import com.jaeychoi.omnime.domain.roster.RosterMode;
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterNotesLimit;
+import com.jaeychoi.omnime.domain.roster.RosterStateException;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 
 import lombok.RequiredArgsConstructor;
@@ -17,6 +23,9 @@ import lombok.RequiredArgsConstructor;
  * 근무에 옮긴다 — 게시 뒤 편집과 같은 길이다(바뀐 알림을 보내지 않는다).
  *
  * <p>비운 칸({@code null})은 그대로 둔다. 장소·메모를 지우려면 빈 글을, 미리 알림을 모두 끄려면 빈 목록을 보낸다.
+ *
+ * <p><b>신청 마감</b>은 신청 받기 근무표가 만드는 중이거나 신청 받는 중(마감 전)일 때만 바꾼다. 만들 때와 같은 검사 — 지금보다 뒤, 첫날
+ * 0시보다 앞. 받는 중에는 앞당기든 늦추든 지금보다 뒤면 된다.
  */
 @RequiredArgsConstructor
 public class UpdateRoster {
@@ -26,9 +35,22 @@ public class UpdateRoster {
     private final RosterNotesLimit notesLimit;
     private final Clock clock;
 
-    public record Changes(String title, String location, String notes, List<Integer> reminderMinutesBefore) {}
+    /** @param requestDeadline 바꿀 신청 마감. 비면 그대로 */
+    public record Changes(
+            String title, String location, String notes, List<Integer> reminderMinutesBefore, Instant requestDeadline) {
 
-    /** @throws com.jaeychoi.omnime.domain.roster.InvalidRosterException 이름이 비었거나 길거나, 장소·메모가 길거나, 미리 알림이 범위 밖이다 */
+        /** 신청 마감은 그대로. */
+        public Changes(String title, String location, String notes, List<Integer> reminderMinutesBefore) {
+            this(title, location, notes, reminderMinutesBefore, null);
+        }
+    }
+
+    /**
+     * @throws InvalidRosterException 이름이 비었거나 길거나, 장소·메모가 길거나, 미리 알림이 범위 밖이거나, 신청 마감이 범위 밖이거나 직접
+     *     배정 근무표다
+     * @throws RosterStateException 신청 마감을 바꿀 수 없는 상태다 — 다듬기 뒤({@code NOT_CHANGEABLE}), 마감이 지났다({@code
+     *     REQUESTS_CLOSED})
+     */
     public Roster update(UUID userId, UUID rosterId, Changes changes) {
         gate.writable(userId, rosterId);
         return rosters.locked(rosterId, locked -> {
@@ -42,10 +64,33 @@ public class UpdateRoster {
                                     ? before.reminderMinutesBefore()
                                     : changes.reminderMinutesBefore(),
                             notesLimit.maxNotesFor(userId));
-                    Roster updated = roster.withTitleAndDetails(title, details, clock.instant());
+                    Instant now = clock.instant();
+                    if (changes.requestDeadline() != null) {
+                        requireDeadlineChangeable(roster, changes.requestDeadline(), now);
+                        locked.updateRequestDeadline(changes.requestDeadline(), now);
+                        roster = roster.withRequestDeadline(changes.requestDeadline(), now);
+                    }
+                    Roster updated = roster.withTitleAndDetails(title, details, now);
                     locked.updateTitleAndDetails(title, details, updated.updatedAt());
                     return updated;
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
+    }
+
+    private static void requireDeadlineChangeable(Roster roster, Instant deadline, Instant now) {
+        if (roster.mode() != RosterMode.REQUESTS) {
+            throw new InvalidRosterException(
+                    Reason.REQUEST_DEADLINE_NOT_ALLOWED, "a direct roster takes no request deadline");
+        }
+        if (roster.status() == RosterStatus.REQUESTING && !roster.acceptingRequests(now)) {
+            throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.REQUESTS_CLOSED);
+        }
+        if (roster.status() != RosterStatus.DRAFT && roster.status() != RosterStatus.REQUESTING) {
+            throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_CHANGEABLE);
+        }
+        if (roster.timezone() == null) {
+            throw new InvalidRosterException(Reason.TIMEZONE_REQUIRED, "a requests roster needs a timezone");
+        }
+        Roster.requireDeadline(deadline, roster.startDate(), roster.timezone(), now);
     }
 }

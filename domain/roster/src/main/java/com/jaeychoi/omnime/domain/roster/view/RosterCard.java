@@ -10,6 +10,8 @@ import com.jaeychoi.omnime.domain.roster.Roster;
  * @param openWarnings 다듬기의 허용되지 않은 경고 수. 모임장의 만드는 중·다듬기 카드에만
  * @param memberCount 근무할 멤버 수. 모임장의 신청 받기 카드에만
  * @param requestDeadline 신청 마감. 신청 받기 카드에만
+ * @param submittedCount 신청을 보낸 근무할 멤버 수. 모임장의 신청 받기 카드에만
+ * @param mySubmittedAt 내가 신청을 보낸 때. 신청 받기 카드이고 내가 근무할 멤버이며 보냈을 때만
  * @param today 오늘 근무. 게시된 카드에만
  * @param myNext 내 다음 근무. 게시된 카드이고 내가 근무할 멤버일 때만. 남은 근무가 없으면 비어 있다
  * @param myWorkDays 이 근무표에서 내 근무 날 수. 게시된 카드이고 내가 근무할 멤버일 때만
@@ -24,4 +26,32 @@ public record RosterCard(
         TodayShifts today,
         NextShift myNext,
         Integer myWorkDays,
-        Integer myWeekendDays) {}
+        Integer myWeekendDays,
+        Integer submittedCount,
+        Instant mySubmittedAt) {
+
+    /** 신청 칸 없이. */
+    public RosterCard(
+            Roster roster,
+            RosterCardState state,
+            Integer openWarnings,
+            Integer memberCount,
+            Instant requestDeadline,
+            TodayShifts today,
+            NextShift myNext,
+            Integer myWorkDays,
+            Integer myWeekendDays) {
+        this(
+                roster,
+                state,
+                openWarnings,
+                memberCount,
+                requestDeadline,
+                today,
+                myNext,
+                myWorkDays,
+                myWeekendDays,
+                null,
+                null);
+    }
+}

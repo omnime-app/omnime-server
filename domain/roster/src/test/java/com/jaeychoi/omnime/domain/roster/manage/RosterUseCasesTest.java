@@ -207,15 +207,7 @@ class RosterUseCasesTest {
         Roster requests = world.create.create(
                 world.owner,
                 world.teamId,
-                new NewRoster(
-                        "신청 근무표",
-                        RosterWorld.DEC_1,
-                        RosterWorld.DEC_1.plusDays(13),
-                        RosterMode.REQUESTS,
-                        world.template.id(),
-                        RosterWorld.NOW.plusSeconds(86_400),
-                        List.of(),
-                        List.of()));
+                world.requestsRoster(world.template.id(), 14, RosterWorld.NOW.plusSeconds(86_400), List.of()));
         Roster direct = world.editingRoster();
 
         assertThatThrownBy(() -> world.start.start(world.owner, requests.id()))

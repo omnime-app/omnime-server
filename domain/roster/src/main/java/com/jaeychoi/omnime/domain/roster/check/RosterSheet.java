@@ -9,6 +9,7 @@ import com.jaeychoi.omnime.domain.roster.PublishedNeighbours;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
+import com.jaeychoi.omnime.domain.roster.request.SubmittedRequests;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 
 /**
@@ -16,6 +17,9 @@ import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
  *
  * <p><b>근무표 경계</b>: 같은 모임의 게시된 다른 근무표에서 같은 사람이 한 근무({@link #neighbours})를 함께 세어 연속·휴식·한 주·한 달
  * 야간 조건을 앞뒤로 잇는다. 어김은 이번 근무표의 칸이 든 것만 알린다.
+ *
+ * <p><b>신청</b>({@link #requests}): "안 돼요"는 반드시(그날 칸은 경고, 칸 후보는 넣을 수 없음), 휴무 희망·원해요는 되도록(합계의 신청 반영,
+ * 칸 후보의 까닭)이다.
  *
  * <p>근무할 멤버는 지금 근무하는 사람뿐이다 — 모임을 떠나 "탈퇴한 멤버"로 남은 줄은 조건·후보·사전 점검에 들지 않고, 그 지난 칸은 필요
  * 인원에만 센다.
@@ -28,7 +32,8 @@ public record RosterSheet(
         List<DayDemand> dayDemands,
         List<RosterAssignment> assignments,
         Set<LocalDate> holidays,
-        PublishedNeighbours neighbours) {
+        PublishedNeighbours neighbours,
+        SubmittedRequests requests) {
 
     public RosterSheet {
         members = List.copyOf(members);
@@ -36,6 +41,20 @@ public record RosterSheet(
         assignments = List.copyOf(assignments);
         holidays = Set.copyOf(holidays);
         neighbours = neighbours == null ? PublishedNeighbours.NONE : neighbours;
+        requests = requests == null ? SubmittedRequests.NONE : requests;
+    }
+
+    /** 신청 없이. */
+    public RosterSheet(
+            LocalDate start,
+            LocalDate end,
+            RuleBook rules,
+            List<RosterMember> members,
+            List<DayDemand> dayDemands,
+            List<RosterAssignment> assignments,
+            Set<LocalDate> holidays,
+            PublishedNeighbours neighbours) {
+        this(start, end, rules, members, dayDemands, assignments, holidays, neighbours, SubmittedRequests.NONE);
     }
 
     /** 경계 없이 — 이번 근무표만. */
@@ -55,6 +74,14 @@ public record RosterSheet(
     }
 
     public static RosterSheet of(RosterSnapshot snapshot, Set<LocalDate> holidays, PublishedNeighbours neighbours) {
+        return of(snapshot, holidays, neighbours, SubmittedRequests.NONE);
+    }
+
+    public static RosterSheet of(
+            RosterSnapshot snapshot,
+            Set<LocalDate> holidays,
+            PublishedNeighbours neighbours,
+            SubmittedRequests requests) {
         return new RosterSheet(
                 snapshot.roster().startDate(),
                 snapshot.roster().endDate(),
@@ -63,7 +90,8 @@ public record RosterSheet(
                 snapshot.dayDemands(),
                 snapshot.assignments(),
                 holidays,
-                neighbours);
+                neighbours,
+                requests);
     }
 
     /**
@@ -78,6 +106,6 @@ public record RosterSheet(
     }
 
     public RosterSheet withAssignments(List<RosterAssignment> cells) {
-        return new RosterSheet(start, end, rules, members, dayDemands, cells, holidays, neighbours);
+        return new RosterSheet(start, end, rules, members, dayDemands, cells, holidays, neighbours, requests);
     }
 }

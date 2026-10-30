@@ -473,6 +473,8 @@ import com.jaeychoi.omnime.domain.roster.RosterLimits;
 import com.jaeychoi.omnime.domain.roster.RosterNotesLimit;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.ask.AskRosterMember;
+import com.jaeychoi.omnime.domain.roster.ask.RosterAsks;
 import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
@@ -486,6 +488,12 @@ import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.request.AdvanceRosterRequests;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequestEvents;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
+import com.jaeychoi.omnime.domain.roster.request.SubmitRosterRequest;
+import com.jaeychoi.omnime.domain.roster.request.ViewRosterRequests;
 import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
@@ -4157,8 +4165,9 @@ public class DomainConfig {
 
     /** 다듬기 경고·칸 후보·사전 점검 — 풀이기 없이 코드로 답한다({@code RosterRules}). */
     @Bean
-    CheckRoster checkRoster(Rosters rosters, RosterGate rosterGate, RosterHolidays rosterHolidays) {
-        return new CheckRoster(rosters, rosterGate, rosterHolidays);
+    CheckRoster checkRoster(
+            Rosters rosters, RosterGate rosterGate, RosterHolidays rosterHolidays, RosterRequests rosterRequests) {
+        return new CheckRoster(rosters, rosterGate, rosterHolidays, rosterRequests);
     }
 
     @Bean
@@ -4212,13 +4221,63 @@ public class DomainConfig {
     }
 
     @Bean
-    ViewPublishedRoster viewPublishedRoster(RosterGate rosterGate) {
-        return new ViewPublishedRoster(rosterGate, Clock.systemUTC());
+    ViewPublishedRoster viewPublishedRoster(RosterGate rosterGate, CheckRoster checkRoster) {
+        return new ViewPublishedRoster(rosterGate, checkRoster, Clock.systemUTC());
     }
 
     @Bean
-    ListRosterCards listRosterCards(Rosters rosters, RosterTeams rosterTeams, CheckRoster checkRoster) {
-        return new ListRosterCards(rosters, rosterTeams, checkRoster, Clock.systemUTC());
+    ListRosterCards listRosterCards(
+            Rosters rosters, RosterTeams rosterTeams, CheckRoster checkRoster, RosterRequests rosterRequests) {
+        return new ListRosterCards(rosters, rosterTeams, checkRoster, rosterRequests, Clock.systemUTC());
+    }
+
+    /** 신청 받기 알림 — 열기·마감 하루 전·다시 알리기·마감·물어보기. 커밋 뒤에, 같은 알림은 한 번. */
+    @Bean
+    RosterRequestEvents rosterRequestEvents(
+            SendPushNotification sendPushNotification,
+            TeamDirectory teamDirectory,
+            ScheduleMembers scheduleMembers,
+            AfterCommit afterCommit) {
+        return new RosterRequestPushes(sendPushNotification, teamDirectory, scheduleMembers, afterCommit);
+    }
+
+    @Bean
+    RosterRequestWindow rosterRequestWindow(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTeams rosterTeams,
+            CheckRoster checkRoster,
+            RosterRequests rosterRequests,
+            RosterRequestEvents rosterRequestEvents) {
+        return new RosterRequestWindow(
+                rosters, rosterGate, rosterTeams, checkRoster, rosterRequests, rosterRequestEvents, Clock.systemUTC());
+    }
+
+    @Bean
+    AdvanceRosterRequests advanceRosterRequests(Rosters rosters, RosterRequestWindow rosterRequestWindow) {
+        return new AdvanceRosterRequests(rosters, rosterRequestWindow, Clock.systemUTC());
+    }
+
+    @Bean
+    SubmitRosterRequest submitRosterRequest(Rosters rosters, RosterTeams rosterTeams, RosterRequests rosterRequests) {
+        return new SubmitRosterRequest(rosters, rosterTeams, rosterRequests, Clock.systemUTC());
+    }
+
+    @Bean
+    ViewRosterRequests viewRosterRequests(Rosters rosters, RosterGate rosterGate, RosterRequests rosterRequests) {
+        return new ViewRosterRequests(rosters, rosterGate, rosterRequests, Clock.systemUTC());
+    }
+
+    @Bean
+    AskRosterMember askRosterMember(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTeams rosterTeams,
+            RosterAsks rosterAsks,
+            RosterRequests rosterRequests,
+            RosterRequestEvents rosterRequestEvents) {
+        return new AskRosterMember(
+                rosters, rosterGate, rosterTeams, rosterAsks, rosterRequests, rosterRequestEvents, Clock.systemUTC());
     }
 
     /** 출처가 꺼져 있으면 무동작 구현이 올라온다. 그때 앱이 받는 것은 규칙표가 아는 양력 고정까지다. */

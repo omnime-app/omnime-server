@@ -6,6 +6,8 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
+import com.jaeychoi.omnime.domain.roster.check.MemberTally;
+import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate.PublishedView;
 
@@ -19,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 public class ViewPublishedRoster {
 
     private final RosterGate gate;
+    private final CheckRoster check;
     private final Clock clock;
 
     /** 게시된 revision의 전체 표와 보는 자리. 근무표에서 빠진 멤버의 칸은 뺀다. */
@@ -40,12 +43,19 @@ public class ViewPublishedRoster {
         return new PublishedDay(shifts.on(date != null ? date : shifts.today(clock.instant())), view.owner());
     }
 
-    /** @throws RosterNotFoundException 근무할 멤버가 아니다(모임장이어도 근무하지 않으면 내 근무가 없다) */
+    /**
+     * 게시된 revision으로 센 내 근무와 신청 반영 — 들어주지 못한 신청마다 그날의 사정을 싣는다.
+     *
+     * @throws RosterNotFoundException 근무할 멤버가 아니다(모임장이어도 근무하지 않으면 내 근무가 없다)
+     */
     public MyRosterSummary mine(UUID userId, UUID rosterId) {
         PublishedView view = gate.readablePublished(userId, rosterId);
         if (!view.member()) {
             throw new RosterNotFoundException(rosterId);
         }
-        return PublishedShifts.of(view.snapshot()).summaryOf(userId);
+        MemberTally tally = check.tallyOf(view.snapshot(), userId);
+        return PublishedShifts.of(view.snapshot())
+                .summaryOf(userId)
+                .withRequests(tally.requestsMet(), tally.requestsTotal(), tally.unmet());
     }
 }

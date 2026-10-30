@@ -25,6 +25,8 @@ import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.check.RosterCheck;
+import com.jaeychoi.omnime.domain.roster.request.RequestKind;
+import com.jaeychoi.omnime.domain.roster.request.SubmittedRequests;
 
 import lombok.RequiredArgsConstructor;
 
@@ -37,6 +39,9 @@ import lombok.RequiredArgsConstructor;
  * <p>할 수 없는 포지션에 넣는 칸은 받지 않는다(화면이 고를 수 없게 한다). 조건 어김은 받고 경고로 보인다. "조건 무시하고 추가"는 칸에
  * 표시({@code forced})만 남기고 경고는 그대로 센다 — 경고를 허용됨으로 바꾸는 것은 {@link #waive}뿐이다(칠하기로 허용을 정할 수 없다).
  * 모임을 떠나 "탈퇴한 멤버"로 남은 줄에는 칠할 수 없다.
+ *
+ * <p><b>"안 돼요"를 낸 날은 조건 무시하고 추가로만 넣는다</b> — 표시 없이 칠하면 400 {@code ROSTER_MEMBER_UNAVAILABLE}. 넣으면 경고
+ * ({@code UNAVAILABLE})가 남는다. 그 사람에게 묻고 수락받는 길은 물어보기다.
  */
 @RequiredArgsConstructor
 public class AssignRosterShifts {
@@ -59,6 +64,7 @@ public class AssignRosterShifts {
                     Map<UUID, RosterMember> members = snapshot.members().stream()
                             .collect(Collectors.toMap(RosterMember::userId, Function.identity()));
                     RosterInputs inputs = new RosterInputs(roster, limits);
+                    SubmittedRequests requests = checkRoster.requestsOf(snapshot);
                     Set<MemberDay> days = new HashSet<>();
                     List<RosterAssignment> cells = new ArrayList<>();
                     for (DayChange change : changes) {
@@ -80,6 +86,11 @@ public class AssignRosterShifts {
                             }
                             if (!shiftIds.add(choice.shiftId())) {
                                 throw new InvalidRosterException(Reason.DUPLICATE_CELL, "the same shift appears twice");
+                            }
+                            if (!choice.forced()
+                                    && requests.has(change.userId(), change.date(), RequestKind.UNAVAILABLE)) {
+                                throw new InvalidRosterException(
+                                        Reason.MEMBER_UNAVAILABLE, "the member is unavailable that day");
                             }
                             cells.add(RosterAssignment.manual(
                                             change.userId(), change.date(), choice.shiftId(), choice.positionId())

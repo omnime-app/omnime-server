@@ -28,7 +28,7 @@ public class StartRosterEditing {
     private final Clock clock;
 
     /**
-     * @throws RosterStateException 신청 받기 근무표이거나(흐름이 아직 없다) 이미 지난 상태다
+     * @throws RosterStateException 신청 받기 근무표이거나(신청 받기 시작을 지난다) 이미 지난 상태다
      * @throws com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException 사전 점검에서 모자람이 나왔다
      */
     public Roster start(UUID userId, UUID rosterId) {

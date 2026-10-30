@@ -2,7 +2,10 @@ package com.jaeychoi.omnime.domain.roster.check;
 
 import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
 
-/** 경고가 되는 어김의 종류 — 반드시 지킬 근무 조건, 짝, 그리고 할 수 없는 포지션에 넣은 칸. */
+/**
+ * 경고가 되는 어김의 종류 — 반드시 지킬 근무 조건, 짝, 할 수 없는 포지션에 넣은 칸, "안 돼요"를 낸 날의 칸. {@link #OFF_WISH}만은 경고가
+ * 아니다 — 칸 후보가 "조건 무시하고 추가"의 까닭으로만 쓴다(휴무 희망은 되도록이다).
+ */
 public enum ViolationKind {
     WEEKLY_MAX_DAYS,
     WEEKLY_MIN_DAYS,
@@ -18,7 +21,11 @@ public enum ViolationKind {
     PAIR_TOGETHER,
     PAIR_APART,
     /** 멤버가 할 수 없는 포지션에 든 칸 — 멤버의 포지션을 나중에 바꾸면 생긴다. */
-    POSITION_NOT_ALLOWED;
+    POSITION_NOT_ALLOWED,
+    /** "안 돼요"를 낸 날의 칸 — 모임장이 조건 무시하고 추가로만 넣는다. */
+    UNAVAILABLE,
+    /** 휴무 희망을 낸 날 — 경고가 아니라 칸 후보의 까닭뿐이다. */
+    OFF_WISH;
 
     static ViolationKind of(ConditionType type) {
         return valueOf(type.name());

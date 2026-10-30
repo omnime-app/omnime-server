@@ -462,6 +462,7 @@ class JdbcRostersTest {
                 null,
                 new RosterLimits(20, 1240, 62),
                 com.jaeychoi.omnime.domain.roster.RosterDetails.none(),
+                mode == RosterMode.REQUESTS ? java.time.ZoneId.of("Asia/Seoul") : null,
                 NOW);
     }
 

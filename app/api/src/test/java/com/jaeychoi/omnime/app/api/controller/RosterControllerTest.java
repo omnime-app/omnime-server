@@ -14,6 +14,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -52,6 +53,7 @@ import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
 import com.jaeychoi.omnime.domain.roster.publish.InMemoryRosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
+import com.jaeychoi.omnime.domain.roster.request.InMemoryRosterRequests;
 import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
@@ -105,11 +107,17 @@ class RosterControllerTest {
         public RosterTeam requireActiveOwner(UUID userId, UUID teamId) {
             return requireOwner(userId, teamId);
         }
+
+        @Override
+        public Optional<UUID> ownerOf(UUID teamId) {
+            return Optional.of(OWNER);
+        }
     };
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final RosterLimits limits = new RosterLimits(20, 1240, 62);
     private final RosterGate gate = new RosterGate(rosters, teams);
-    private final CheckRoster check = new CheckRoster(rosters, gate, (from, to) -> Set.of());
+    private final InMemoryRosterRequests requests = new InMemoryRosterRequests();
+    private final CheckRoster check = new CheckRoster(rosters, gate, (from, to) -> Set.of(), requests);
     private final RosterTemplateController templateController = new RosterTemplateController(
             new ListRosterTemplates(templates, teams),
             new SaveRosterTemplate(templates, teams, clock),
@@ -137,8 +145,8 @@ class RosterControllerTest {
             check,
             new DeleteRoster(rosters, gate, calendar, clock),
             new PublishRoster(rosters, gate, check, calendar, announced::add, clock),
-            new ViewPublishedRoster(gate, clock),
-            new ListRosterCards(rosters, teams, check, clock),
+            new ViewPublishedRoster(gate, check, clock),
+            new ListRosterCards(rosters, teams, check, requests, clock),
             lookups,
             TestLenses.over(blocks),
             new UpdateRoster(rosters, gate, owner -> 500, clock));

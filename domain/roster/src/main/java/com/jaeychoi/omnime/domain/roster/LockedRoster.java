@@ -58,6 +58,16 @@ public interface LockedRoster {
      */
     Set<UUID> markMembersPublished(int revision);
 
+    /** 신청 마감을 바꾼다. */
+    void updateRequestDeadline(Instant deadline, Instant now);
+
+    /**
+     * 마감 하루 전 알림을 보냈다고 적는다. 이미 적혀 있으면 아무것도 하지 않는다 — 같은 알림을 두 번 보내지 않게 하는 상태다.
+     *
+     * @return 이번에 처음 적었으면 참
+     */
+    boolean markRequestsDueNotified(Instant now);
+
     /** 지움 표시. 그 뒤로 근무표는 어디에서도 보이지 않는다. */
     void softDelete(Instant now);
 }

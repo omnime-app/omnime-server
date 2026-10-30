@@ -9,21 +9,28 @@ import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.check.CellCandidates;
+import com.jaeychoi.omnime.domain.roster.check.MemberTally;
 import com.jaeychoi.omnime.domain.roster.check.RosterCheck;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheck;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
 import com.jaeychoi.omnime.domain.roster.check.RosterRules;
 import com.jaeychoi.omnime.domain.roster.check.RosterSheet;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
+import com.jaeychoi.omnime.domain.roster.request.SubmittedRequests;
 
 import lombok.RequiredArgsConstructor;
 
-/** 근무표의 다듬기 경고·칸 후보·사전 점검. 큐를 타지 않는다 — 코드 산수라 요청 안에서 답한다. */
+/**
+ * 근무표의 다듬기 경고·칸 후보·사전 점검. 큐를 타지 않는다 — 코드 산수라 요청 안에서 답한다. 받아 둔 신청을 함께 본다 — "안 돼요"는
+ * 반드시, 휴무 희망·원해요는 되도록이다({@link RosterRules}).
+ */
 @RequiredArgsConstructor
 public class CheckRoster {
 
     private final Rosters rosters;
     private final RosterGate gate;
     private final RosterHolidays holidays;
+    private final RosterRequests requests;
 
     public RosterCheck warnings(UUID userId, UUID rosterId) {
         return rules(userId, rosterId).check();
@@ -40,6 +47,20 @@ public class CheckRoster {
     /** 이미 읽은 근무표로 — 칸을 바꾼 뒤 같은 트랜잭션에서 다시 읽은 것을 검사할 때, 게시 전에 다시 셀 때. */
     public RosterCheck warningsOf(RosterSnapshot snapshot) {
         return rulesOf(snapshot).check();
+    }
+
+    /** 한 사람의 합계(신청 반영 포함) — 이미 읽은 근무표로. 내 근무 요약은 게시된 revision을 준다. */
+    public MemberTally tallyOf(RosterSnapshot snapshot, UUID userId) {
+        return rulesOf(snapshot).tallyOf(userId);
+    }
+
+    /** 근무표에 들어온 신청 — 지금 근무할 멤버의 것만. 칠하기가 "안 돼요"를 막을 때 쓴다. */
+    public SubmittedRequests requestsOf(RosterSnapshot snapshot) {
+        SubmittedRequests all = requests.all(snapshot.roster().id());
+        return SubmittedRequests.of(snapshot.members().stream()
+                .filter(member -> !member.left())
+                .flatMap(member -> all.of(member.userId()).stream())
+                .toList());
     }
 
     /**
@@ -67,6 +88,7 @@ public class CheckRoster {
         return new RosterRules(RosterSheet.of(
                 snapshot,
                 holidays.between(roster.startDate(), roster.endDate()),
-                rosters.neighbours(roster.teamId(), roster.id(), window[0], window[1])));
+                rosters.neighbours(roster.teamId(), roster.id(), window[0], window[1]),
+                requestsOf(snapshot)));
     }
 }

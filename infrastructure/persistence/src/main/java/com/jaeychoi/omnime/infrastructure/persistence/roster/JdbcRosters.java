@@ -68,10 +68,10 @@ final class JdbcRosters implements Rosters {
                     INSERT INTO rosters
                         (id, team_id, title_enc, start_date, end_date, mode, status, request_deadline, rules,
                          rules_version, template_id, published_revision, created_by, created_at, updated_at,
-                         location_enc, notes_enc, reminder_minutes)
+                         location_enc, notes_enc, reminder_minutes, timezone)
                     VALUES (:id, :team, :title, :start, :end, :mode, :status, :deadline, CAST(:rules AS jsonb),
                             :rulesVersion, :template, :published, :by, :created, :updated,
-                            :location, :notes, CAST(:reminders AS int[]))
+                            :location, :notes, CAST(:reminders AS int[]), :timezone)
                     """,
                     new MapSqlParameterSource("id", roster.id())
                             .addValue("team", roster.teamId())
@@ -94,7 +94,12 @@ final class JdbcRosters implements Rosters {
                             .addValue("updated", roster.updatedAt().atOffset(ZoneOffset.UTC))
                             .addValue("location", sealed(roster.details().location()))
                             .addValue("notes", sealed(roster.details().notes()))
-                            .addValue("reminders", intArray(roster.details().reminderMinutesBefore())));
+                            .addValue("reminders", intArray(roster.details().reminderMinutesBefore()))
+                            .addValue(
+                                    "timezone",
+                                    roster.timezone() == null
+                                            ? null
+                                            : roster.timezone().getId()));
             for (RosterMember member : members) {
                 upsertMember(roster.id(), member, roster.createdAt());
             }
@@ -276,6 +281,41 @@ final class JdbcRosters implements Rosters {
             }
             return Optional.ofNullable(work.apply(new Locked(rosterId)));
         });
+    }
+
+    @Override
+    public <T> Optional<T> lockedIfFree(UUID rosterId, Function<LockedRoster, T> work) {
+        return transactions.execute(status -> {
+            boolean found = !jdbc.queryForList(
+                            "SELECT id FROM rosters WHERE id = :id AND deleted_at IS NULL FOR UPDATE SKIP LOCKED",
+                            new MapSqlParameterSource("id", rosterId),
+                            UUID.class)
+                    .isEmpty();
+            if (!found) {
+                return Optional.<T>empty();
+            }
+            return Optional.ofNullable(work.apply(new Locked(rosterId)));
+        });
+    }
+
+    @Override
+    public List<UUID> requestsClosingBy(Instant now, UUID after, int limit) {
+        return requesting("request_deadline <= :at", now, after, limit);
+    }
+
+    @Override
+    public List<UUID> requestsDueBy(Instant dueAt, UUID after, int limit) {
+        return requesting("request_deadline <= :at AND requests_due_notified_at IS NULL", dueAt, after, limit);
+    }
+
+    private List<UUID> requesting(String condition, Instant at, UUID after, int limit) {
+        return jdbc.queryForList(
+                "SELECT id FROM rosters WHERE status = 'REQUESTING' AND deleted_at IS NULL AND " + condition
+                        + " AND (CAST(:after AS UUID) IS NULL OR id > :after) ORDER BY id LIMIT :limit",
+                new MapSqlParameterSource("at", at.atOffset(ZoneOffset.UTC))
+                        .addValue("after", after)
+                        .addValue("limit", limit),
+                UUID.class);
     }
 
     private RosterSnapshot snapshotOf(Roster roster) {
@@ -585,6 +625,26 @@ final class JdbcRosters implements Rosters {
                     """,
                     new MapSqlParameterSource("roster", rosterId).addValue("revision", revision),
                     UUID.class));
+        }
+
+        @Override
+        public void updateRequestDeadline(Instant deadline, Instant now) {
+            jdbc.update(
+                    "UPDATE rosters SET request_deadline = :deadline, updated_at = :now WHERE id = :id",
+                    new MapSqlParameterSource("id", rosterId)
+                            .addValue("deadline", deadline.atOffset(ZoneOffset.UTC))
+                            .addValue("now", now.atOffset(ZoneOffset.UTC)));
+        }
+
+        @Override
+        public boolean markRequestsDueNotified(Instant now) {
+            return jdbc.update(
+                            """
+                            UPDATE rosters SET requests_due_notified_at = :now
+                             WHERE id = :id AND requests_due_notified_at IS NULL
+                            """,
+                            new MapSqlParameterSource("id", rosterId).addValue("now", now.atOffset(ZoneOffset.UTC)))
+                    == 1;
         }
 
         @Override

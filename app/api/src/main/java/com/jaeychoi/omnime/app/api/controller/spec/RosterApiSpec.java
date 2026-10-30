@@ -37,7 +37,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
         name = "Rosters",
         description = "모임 근무표 — 만들기·근무할 멤버·특정 날 인원·직접 배정·다듬기 경고·칸 후보·사전 점검·게시. 게시 전 근무표는"
                 + " 모임장만 쓰고 본다. 게시된 근무표(전체 표·오늘 근무·내 근무)는 모임장과 그 근무표의 근무할 멤버만 본다 —"
-                + " 근무하지 않는 모임 멤버에게는 없는 근무표다(404 ROSTER_NOT_FOUND). 신청 받기·계산은 아직 없다")
+                + " 근무하지 않는 모임 멤버에게는 없는 근무표다(404 ROSTER_NOT_FOUND). 신청 받기는 Roster requests, 계산은 아직 없다")
 public interface RosterApiSpec {
 
     String OWNER_ERRORS = " 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.";
@@ -51,8 +51,10 @@ public interface RosterApiSpec {
             description =
                     """
                     고른 근무 규칙(templateId)을 복사해 든다 — 틀을 고쳐도 이 근무표는 그대로다. 만드는 중(DRAFT)에서 시작한다.
-                    직접 배정(DIRECT)은 POST /start로 다듬기(EDITING)에 들어가고, 신청 받기(REQUESTS)는 지금은 저장만 된다.
-                    title 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 받기에서만.
+                    직접 배정(DIRECT)은 POST /start로 다듬기(EDITING)에 들어가고, 신청 받기(REQUESTS)는 POST /open-requests로 신청을 연다.
+                    title 1~50자, 기간 최대 62일(endDate 포함). requestDeadline은 신청 받기에서만, 반드시 — 지금보다 뒤, 첫날 0시(근무표
+                    시간대)보다 앞(400 ROSTER_INVALID_DEADLINE). timezone(IANA)은 신청 받기에 반드시(400 ROSTER_TIMEZONE_REQUIRED)이고
+                    근무표의 고정 시간대가 된다 — 게시도 이것을 쓴다(직접 배정도 보내면 그때 정한다).
                     근무할 멤버(members)는 모임 멤버만, 포지션은 규칙에 있는 것만, weeklyMaxDays 0~7. **근무표당 20명, 멤버 × 기간 일수
                     1,240까지**(설정값). 특정 날 인원(dayDemands)은 기간 안, 0~99(0이면 그날 그 칸은 근무 없음).
                     location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미리 알림 범위)는 게시하면 근무 일정에 실린다.
@@ -65,7 +67,8 @@ public interface RosterApiSpec {
                     + " ROSTER_MEMBER_LIMIT · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_NOT_TEAM_MEMBER · ROSTER_DUPLICATE_MEMBER ·"
                     + " ROSTER_INVALID_WEEKLY_MAX · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL ·"
                     + " ROSTER_REQUEST_DEADLINE_NOT_ALLOWED · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION ·"
-                    + " ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER")
+                    + " ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE ·"
+                    + " ROSTER_TIMEZONE_REQUIRED · ROSTER_INVALID_TIMEZONE")
     @ApiResponse(responseCode = "404", description = "그 모임에 없는 근무 규칙 (code ROSTER_TEMPLATE_NOT_FOUND)")
     ResponseEntity<RosterResponse> createRoster(Jwt accessToken, UUID teamId, RosterCreateRequest request);
 
@@ -91,7 +94,8 @@ public interface RosterApiSpec {
     @ApiResponse(responseCode = "200", description = "근무표 전체")
     @ApiResponse(
             responseCode = "409",
-            description = "신청 받기 근무표 (code ROSTER_REQUESTS_NOT_AVAILABLE) · 이미 지난 상태 (ROSTER_NOT_CHANGEABLE) ·"
+            description = "신청 받기 근무표 — POST /open-requests를 쓴다 (code ROSTER_REQUESTS_NOT_AVAILABLE) · 이미 지난 상태"
+                    + " (ROSTER_NOT_CHANGEABLE) ·"
                     + " 사전 점검 모자람 (ROSTER_PRECHECK_FAILED, details[0]는 GET /precheck와 같은 모양)")
     RosterResponse startRoster(Jwt accessToken, UUID rosterId);
 
@@ -145,14 +149,16 @@ public interface RosterApiSpec {
                     출처는 MANUAL이다. 할 수 없는 포지션은 받지 않는다(400). 모임을 떠난(left) 줄에는 칠할 수 없다(400
                     ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다 — forced=true(조건 무시하고 추가)는 칸에 "조건 어김"
                     표시만 남기고 그 어김은 경고·게시 확인 수에 그대로 든다. 허용(waived)은 POST /assignments/waivers로만 정한다.
+                    그 멤버가 그날 "안 돼요"를 냈으면 forced=true로만 넣는다(400 ROSTER_MEMBER_UNAVAILABLE) — 넣으면 경고 UNAVAILABLE이
+                    남는다. 휴무 희망·원해요는 막지 않는다(되도록 — 합계의 신청 반영으로 보인다).
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "칠한 뒤의 경고")
     @ApiResponse(
             responseCode = "400",
-            description =
-                    "ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL ·"
-                            + " ROSTER_POSITION_NOT_ALLOWED · ROSTER_TOO_MANY_CHANGES · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION")
+            description = "ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL ·"
+                    + " ROSTER_POSITION_NOT_ALLOWED · ROSTER_TOO_MANY_CHANGES · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION ·"
+                    + " ROSTER_MEMBER_UNAVAILABLE")
     @ApiResponse(responseCode = "409", description = "다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_EDITING)")
     RosterCheckResponse assignRosterShifts(Jwt accessToken, UUID rosterId, AssignmentsRequest request);
 
@@ -174,7 +180,8 @@ public interface RosterApiSpec {
                     센다 — 연속 근무·근무 사이 휴식·야간 뒤 휴식은 앞뒤 근무표로 잇고, 한 주(월~일)·한 달 야간은 근무표를 가로질러 센다.
                     어김은 이 근무표의 칸으로만 알린다. 다듬는 중인 다른 근무표는 세지 않는다. 한 주 최소는 온전한 주만 본다(다른 게시된
                     근무표가 나머지 날을 덮으면 온전하다). 개인 한 주 최대(weeklyMaxDays)는 늘 반드시다. 모임을 떠난(left) 멤버의 지난 칸은
-                    필요 인원에만 센다.
+                    필요 인원에만 센다. 신청: "안 돼요"를 낸 날의 칸은 어김 UNAVAILABLE이다. 휴무 희망·원해요는 경고가 아니라
+                    tallies의 requestsMet·requestsTotal·unmet[{date, kind}]으로 보인다.
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -186,8 +193,9 @@ public interface RosterApiSpec {
                     """
                     부족 경고 시트·칸 꾹 누르기. 그 칸(날 × 근무 × 포지션)에 넣을 수 있는 근무할 멤버를 넷으로 가른다 — CAN_ADD(그날 쉬고
                     포지션 가능, 넣어도 새 어김 없음, 근무 수 적은 차례) · SWAP(그날 다른 근무에서 옮겨 오면 새 어김이 없고, 비는 칸이
-                    모자라게 되면 바로 채울 사람(fillers)이 있음) · IGNORE_CONDITIONS(넣으면 어기는 조건 breaks) · CANNOT(포지션 불가).
-                    이미 그 근무에 든 사람은 빠진다. "안 돼요"·"휴무 희망"은 신청이 생기면 더한다.
+                    모자라게 되면 바로 채울 사람(fillers)이 있음) · IGNORE_CONDITIONS(넣으면 어기는 조건 breaks — 그날 휴무 희망을 냈으면
+                    OFF_WISH) · CANNOT(reason POSITION_NOT_ALLOWED, 또는 그날 "안 돼요"면 reason UNAVAILABLE·askable true — 물어보기
+                    POST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -209,6 +217,8 @@ public interface RosterApiSpec {
                     있다는 뜻은 아니다. weeks: 주마다 필요한 근무 수 vs 멤버들의 한 주 최대 합(하루 한 근무가 꺼져 있으면 하루 근무 시간대
                     수만큼). positions: 포지션마다 가장 많이 필요한 날의 인원 vs 할 수 있는 사람, 가장 빠듯한 주의 필요 수 vs 할 수 있는 사람의
                     한 주 최대 합. nights: 달마다 필요한 야간 수 vs 야간을 할 수 있는 사람 × 한 달 최대 야간(기간 안 날 수까지).
+                    days: 신청 때문에 생긴 부족(화면 4-1 ②) — 날마다 칸마다 필요 인원(needed) vs "안 돼요"가 아니고 그 포지션을 할 수 있는
+                    근무할 멤버(available). days는 shortage에 들지 않는다(다음 단계를 막지 않는다).
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -260,8 +270,9 @@ public interface RosterApiSpec {
 
     @Operation(
             summary = "내 근무 요약",
-            description =
-                    "게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수. 근무할 멤버만" + "(모임장도 근무하지 않으면 404).")
+            description = "게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수, 신청 반영(requestsMet/"
+                    + "requestsTotal — 휴무 희망·원해요)과 못 들어준 신청(unmet: date·kind·reason — 서버가 만든 한 문장, 수만 말한다)."
+                    + " 근무할 멤버만(모임장도 근무하지 않으면 404).")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "없거나 볼 수 없는 근무표, 근무할 멤버가 아니다 (ROSTER_NOT_FOUND)")
     MyRosterSummaryResponse getMyRosterSummary(Jwt accessToken, UUID rosterId);
@@ -271,10 +282,11 @@ public interface RosterApiSpec {
             description =
                     """
                     이 모임에서 보는 사람이 볼 근무표 카드. 서버가 보는 사람에 맞춰 고른다.
-                    모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·requestDeadline,
+                    모임장: 지우지 않은 근무표 전부 — 만드는 중·다듬기는 openWarnings, 신청 받기는 memberCount·submittedCount·deadline
+                    (requestDeadline과 같다),
                     게시됨은 오늘 근무(today). 모임장도 근무하면 myNext·myWorkDays·myWeekendDays가 붙는다.
                     근무할 멤버(떠나지 않은): 줄이 있는 근무표만 — 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면
-                    state REQUESTING·requestDeadline, 마감 뒤 게시 전이면 id·title·state(PREPARING)만. 게시됨은 myNext(지금 근무 중이면
+                    state REQUESTING·deadline(requestDeadline과 같다)·mySubmittedAt(보냈을 때만), 마감 뒤 게시 전이면 id·title·state(PREPARING)만. 게시됨은 myNext(지금 근무 중이면
                     ongoing, positionName 포함)·today·myWorkDays·myWeekendDays. 근무하지 않는 멤버: 빈 목록.
                     기간이 끝난 게시된 근무표는 목록에 없고 pastCount로만 센다. "오늘"은 근무표 시간대의 날이다.
                     today의 사람 줄은 근무할 멤버가 볼 때 차단 관계인 사람이면 name·photoUrl이 비고 headcount는 그대로다 — 모임장에게는 늘 있다.
@@ -291,6 +303,8 @@ public interface RosterApiSpec {
                     title 1~50자, location 100자까지, notes는 일정 메모와 같은 한도(모임장의 요금제), reminderMinutesBefore는 일정 미리
                     알림과 같은 범위(분, 음수는 시작 뒤 — 하루까지). 이미 만든 근무 일정에는 다음 게시가 앞으로 근무에 옮긴다(이름·장소·메모는
                     늘, 미리 알림은 근무표의 미리 알림이 지난 게시와 달라졌을 때만 — 멤버가 자기 근무에서 바꾼 알림을 지킨다).
+                    requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(마감 전)일 때만, 만들 때와 같은 검사(받는 중에도 지금보다
+                    뒤면 앞당기거나 늦출 수 있다).
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "고친 근무표 전체")
@@ -298,8 +312,11 @@ public interface RosterApiSpec {
             responseCode = "400",
             description =
                     "ROSTER_TITLE_BLANK · ROSTER_TITLE_TOO_LONG · ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG ·"
-                            + " ROSTER_INVALID_REMINDER")
+                            + " ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE · ROSTER_REQUEST_DEADLINE_NOT_ALLOWED")
     @ApiResponse(responseCode = "404", description = "없거나 지운 근무표 (code ROSTER_NOT_FOUND)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "신청 마감을 바꿀 수 없는 상태 (ROSTER_NOT_CHANGEABLE · 마감이 지났다 ROSTER_REQUESTS_CLOSED)")
     RosterResponse updateRoster(Jwt accessToken, UUID rosterId, RosterUpdateRequest request);
 
     @Operation(

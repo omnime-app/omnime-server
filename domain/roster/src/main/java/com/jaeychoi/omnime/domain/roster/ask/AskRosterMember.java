@@ -1,0 +1,210 @@
+package com.jaeychoi.omnime.domain.roster.ask;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
+import com.jaeychoi.omnime.domain.roster.LockedRoster;
+import com.jaeychoi.omnime.domain.roster.MemberDay;
+import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
+import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
+import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
+import com.jaeychoi.omnime.domain.roster.RosterStateException;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.RosterTeams;
+import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.request.RequestKind;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequestEvents;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 물어보기(화면 5절 "추가할 수 없어요 · 물어보기") — 모임장이 한 사람에게 칸 하나를 맡아 줄 수 있는지 묻고, 그 사람이 수락하거나 거절한다.
+ *
+ * <ul>
+ *   <li>묻기 — 모임장만, 다듬기·게시 뒤 편집에서. 그 사람이 지금 근무할 멤버이고, 날이 기간 안이고, 근무·포지션이 근무표에 있고, 그 사람이 그
+ *       포지션을 할 수 있어야 한다. 같은 칸(사람·날·근무)에 대기 중인 물어보기가 있으면 그것을 돌려준다 — 알림은 한 번이다.
+ *   <li>수락 — 그 칸이 다듬기 revision에 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로). 그날의 "안 돼요"는 신청에서 빠진다(지움
+ *       표시). 모임장에게 알린다.
+ *   <li>거절 — 모임장에게 알린다.
+ * </ul>
+ *
+ * 답은 대기 중일 때 한 번뿐이다(409 {@code ROSTER_ASK_CLOSED}). 답할 때 그 사람이 근무표에서 빠졌거나 근무표가 다듬기 밖이면 물어보기를
+ * 닫는다(CANCELLED).
+ */
+@RequiredArgsConstructor
+public class AskRosterMember {
+
+    private final Rosters rosters;
+    private final RosterGate gate;
+    private final RosterTeams teams;
+    private final RosterAsks asks;
+    private final RosterRequests requests;
+    private final RosterRequestEvents events;
+    private final Clock clock;
+
+    /** @param positionId 포지션 없는 근무 규칙이면 비어 있다 */
+    public record NewAsk(UUID userId, LocalDate date, String shiftId, String positionId) {}
+
+    /**
+     * @throws RosterStateException 다듬기·게시 뒤 편집이 아니다({@code NOT_EDITING})
+     * @throws InvalidRosterException 근무할 멤버가 아니거나 칸이 근무표에 없거나 그 포지션을 할 수 없다
+     */
+    public RosterAsk ask(UUID ownerId, UUID rosterId, NewAsk input) {
+        gate.writable(ownerId, rosterId);
+        Instant now = clock.instant();
+        return rosters.locked(rosterId, locked -> {
+                    RosterSnapshot snapshot = locked.snapshot();
+                    Roster roster = requireEditing(snapshot.roster());
+                    RosterMember member = activeMember(snapshot, input.userId())
+                            .orElseThrow(() -> new InvalidRosterException(
+                                    Reason.NOT_ROSTER_MEMBER, "not a member of this roster"));
+                    requireCell(roster, input.date(), input.shiftId(), input.positionId());
+                    if (!member.canDo(input.positionId())) {
+                        throw new InvalidRosterException(
+                                Reason.POSITION_NOT_ALLOWED, "the member cannot work this position");
+                    }
+                    return asks.pending(rosterId, input.userId(), input.date(), input.shiftId())
+                            .orElseGet(() -> {
+                                RosterAsk ask = RosterAsk.create(
+                                        rosterId,
+                                        input.userId(),
+                                        input.date(),
+                                        input.shiftId(),
+                                        input.positionId(),
+                                        ownerId,
+                                        now);
+                                asks.insert(ask);
+                                events.asked(roster, ask);
+                                return ask;
+                            });
+                })
+                .orElseThrow(() -> new RosterNotFoundException(rosterId));
+    }
+
+    /** 근무표의 물어보기(모임장), 최근 것부터. */
+    public List<RosterAsk> list(UUID ownerId, UUID rosterId) {
+        gate.readable(ownerId, rosterId);
+        return asks.listByRoster(rosterId);
+    }
+
+    /** 물어본 사람이 보는 물어보기. @throws RosterAskNotFoundException 내게 온 것이 아니거나 근무표가 없다 */
+    public AskView view(UUID userId, UUID askId) {
+        RosterAsk ask = mine(userId, askId);
+        Roster roster = rosters.find(ask.rosterId()).orElseThrow(() -> new RosterAskNotFoundException(askId));
+        return new AskView(ask, roster);
+    }
+
+    /** @throws RosterStateException 이미 답했거나 닫혔다({@code ROSTER_ASK_CLOSED}) */
+    public RosterAsk accept(UUID userId, UUID askId) {
+        return answer(userId, askId, AskStatus.ACCEPTED);
+    }
+
+    /** @throws RosterStateException 이미 답했거나 닫혔다({@code ROSTER_ASK_CLOSED}) */
+    public RosterAsk decline(UUID userId, UUID askId) {
+        return answer(userId, askId, AskStatus.DECLINED);
+    }
+
+    private RosterAsk answer(UUID userId, UUID askId, AskStatus answer) {
+        RosterAsk asked = mine(userId, askId);
+        Instant now = clock.instant();
+        // 닫을 때도 그 닫힘은 남아야 한다 — 잠금 안에서 예외를 던지면 되돌려지므로 결과를 들고 나와 밖에서 던진다.
+        Outcome outcome = rosters.locked(asked.rosterId(), locked -> {
+                    RosterAsk current = asks.find(askId).orElseThrow(() -> new RosterAskNotFoundException(askId));
+                    if (!current.pending()) {
+                        return new Outcome(current, false);
+                    }
+                    RosterSnapshot snapshot = locked.snapshot();
+                    Roster roster = snapshot.roster();
+                    boolean stillAskable = activeMember(snapshot, userId).isPresent()
+                            && (roster.status() == RosterStatus.EDITING || roster.status() == RosterStatus.PUBLISHED)
+                            && roster.contains(current.date())
+                            && roster.rules().shifts().stream()
+                                    .anyMatch(shift -> shift.id().equals(current.shiftId()));
+                    if (!stillAskable) {
+                        asks.answer(askId, AskStatus.CANCELLED, now);
+                        return new Outcome(current.answered(AskStatus.CANCELLED, now), false);
+                    }
+                    if (!asks.answer(askId, answer, now)) {
+                        return new Outcome(current, false);
+                    }
+                    if (answer == AskStatus.ACCEPTED) {
+                        assign(locked, snapshot, current, now);
+                        requests.withdrawDay(roster.id(), userId, current.date(), RequestKind.UNAVAILABLE, now);
+                    }
+                    RosterAsk answered = current.answered(answer, now);
+                    events.answered(roster, answered);
+                    return new Outcome(answered, true);
+                })
+                .orElseThrow(() -> new RosterAskNotFoundException(askId));
+        if (!outcome.answered()) {
+            throw new RosterStateException(
+                    asked.rosterId(), RosterStatus.EDITING, RosterStateException.Reason.ASK_CLOSED);
+        }
+        return outcome.ask();
+    }
+
+    /** @param answered 이번에 답했다 — 거짓이면 이미 답했거나 닫혔다(닫은 것은 남긴다) */
+    private record Outcome(RosterAsk ask, boolean answered) {}
+
+    /** 그 사람의 그날 칸 중 같은 근무를 이 칸으로 바꾼다 — 그날 다른 근무는 그대로. */
+    private static void assign(LockedRoster locked, RosterSnapshot snapshot, RosterAsk ask, Instant now) {
+        Roster roster = snapshot.roster();
+        List<RosterAssignment> day = new ArrayList<>(snapshot.assignments().stream()
+                .filter(cell -> cell.userId().equals(ask.userId())
+                        && cell.date().equals(ask.date())
+                        && !cell.shiftId().equals(ask.shiftId()))
+                .toList());
+        day.add(RosterAssignment.manual(ask.userId(), ask.date(), ask.shiftId(), ask.positionId()));
+        locked.replaceDays(roster.draftRevision(), List.of(new MemberDay(ask.userId(), ask.date())), day, now);
+    }
+
+    private RosterAsk mine(UUID userId, UUID askId) {
+        RosterAsk ask = asks.find(askId)
+                .filter(found -> found.userId().equals(userId))
+                .orElseThrow(() -> new RosterAskNotFoundException(askId));
+        Roster roster = rosters.find(ask.rosterId()).orElseThrow(() -> new RosterAskNotFoundException(askId));
+        teams.requireMember(userId, roster.teamId());
+        return ask;
+    }
+
+    private static Optional<RosterMember> activeMember(RosterSnapshot snapshot, UUID userId) {
+        return snapshot.members().stream()
+                .filter(member -> member.userId().equals(userId) && !member.left())
+                .findFirst();
+    }
+
+    private static Roster requireEditing(Roster roster) {
+        if (roster.status() != RosterStatus.EDITING && roster.status() != RosterStatus.PUBLISHED) {
+            throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_EDITING);
+        }
+        return roster;
+    }
+
+    private static void requireCell(Roster roster, LocalDate date, String shiftId, String positionId) {
+        if (date == null || !roster.contains(date)) {
+            throw new InvalidRosterException(Reason.DATE_OUTSIDE_PERIOD, "date is outside the roster period");
+        }
+        if (shiftId == null
+                || roster.rules().shifts().stream()
+                        .noneMatch(shift -> shift.id().equals(shiftId))) {
+            throw new InvalidRosterException(Reason.UNKNOWN_SHIFT, "unknown shift");
+        }
+        boolean positionOk = roster.rules().hasPositions()
+                ? positionId != null && roster.rules().position(positionId).isPresent()
+                : positionId == null;
+        if (!positionOk) {
+            throw new InvalidRosterException(Reason.UNKNOWN_POSITION, "unknown position");
+        }
+    }
+}

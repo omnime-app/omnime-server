@@ -18,6 +18,9 @@ import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.request.MemberRequest;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
+import com.jaeychoi.omnime.domain.roster.request.SubmittedRequests;
 
 import lombok.RequiredArgsConstructor;
 
@@ -25,10 +28,10 @@ import lombok.RequiredArgsConstructor;
  * 모임 상세의 근무표 카드(화면 6-1·6-2). <b>누가 무엇을 보는지는 서버가 정한다</b> — 앱이 거르는 것을 믿지 않는다.
  *
  * <ul>
- *   <li>모임장 — 지우지 않은 근무표 전부. 만드는 중·다듬기면 경고 수, 신청 받기면 멤버 수·마감, 게시됐으면 오늘 근무. 모임장도 근무하면 내 다음
- *       근무가 붙는다.
- *   <li>근무할 멤버 — 줄이 있는(떠나지 않은) 근무표만. 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면 마감만, 마감 뒤 게시
- *       전이면 이름과 "만들고 있어요"(PREPARING)만, 게시됐으면 내 다음 근무·오늘 근무·내 근무 수.
+ *   <li>모임장 — 지우지 않은 근무표 전부. 만드는 중·다듬기면 경고 수, 신청 받기면 멤버 수·보낸 사람 수·마감, 게시됐으면 오늘 근무. 모임장도
+ *       근무하면 내 다음 근무가 붙는다.
+ *   <li>근무할 멤버 — 줄이 있는(떠나지 않은) 근무표만. 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면 마감과 내가 보낸 때만,
+ *       마감 뒤 게시 전이면 이름과 "만들고 있어요"(PREPARING)만, 게시됐으면 내 다음 근무·오늘 근무·내 근무 수.
  *   <li>근무하지 않는 멤버 — 아무것도 없다.
  * </ul>
  *
@@ -40,6 +43,7 @@ public class ListRosterCards {
     private final Rosters rosters;
     private final RosterTeams teams;
     private final CheckRoster check;
+    private final RosterRequests requests;
     private final Clock clock;
 
     public RosterCards of(UUID userId, UUID teamId) {
@@ -65,9 +69,9 @@ public class ListRosterCards {
                         .map(PublishedShifts::of)
                         .ifPresent(shifts -> cards.add(publishedCard(shifts, userId, member, now)));
             } else if (owner) {
-                cards.add(ownerDraftCard(roster, summary.memberCount()));
+                cards.add(ownerDraftCard(roster, summary.memberCount(), member ? userId : null));
             } else {
-                memberDraftCard(roster, now).ifPresent(cards::add);
+                memberDraftCard(roster, userId, now).ifPresent(cards::add);
             }
         }
         cards.sort(Comparator.comparing((RosterCard card) -> card.state() == RosterCardState.PUBLISHED)
@@ -89,7 +93,8 @@ public class ListRosterCards {
                 member ? shifts.weekendDaysOf(userId) : null);
     }
 
-    private RosterCard ownerDraftCard(Roster roster, int memberCount) {
+    /** @param me 모임장도 근무할 멤버면 모임장, 아니면 비어 있다 — 내가 보낸 때를 싣는다 */
+    private RosterCard ownerDraftCard(Roster roster, int memberCount, UUID me) {
         RosterStatus status = roster.status();
         RosterCardState state =
                 switch (status) {
@@ -105,6 +110,17 @@ public class ListRosterCards {
                         .orElse(0)
                 : null;
         boolean requesting = state == RosterCardState.REQUESTING;
+        Integer submitted = null;
+        Instant mine = null;
+        if (requesting) {
+            SubmittedRequests received = submittedOf(roster);
+            submitted = (int) received.byUser().values().stream()
+                    .filter(MemberRequest::submitted)
+                    .count();
+            mine = me == null
+                    ? null
+                    : received.of(me).map(MemberRequest::submittedAt).orElse(null);
+        }
         return new RosterCard(
                 roster,
                 state,
@@ -114,14 +130,21 @@ public class ListRosterCards {
                 null,
                 null,
                 null,
-                null);
+                null,
+                submitted,
+                mine);
+    }
+
+    /** 지금 근무할 멤버가 보낸 신청 — 근무표에서 빠진 사람의 것은 세지 않는다. */
+    private SubmittedRequests submittedOf(Roster roster) {
+        return rosters.snapshot(roster.id()).map(check::requestsOf).orElse(SubmittedRequests.NONE);
     }
 
     /**
      * 게시 전 근무표를 근무할 멤버가 보는 카드(화면 6-2). <b>직접 배정은 게시 전에 아무것도 보이지 않는다</b> — 모임장이 짜는 중인 표다. 신청
      * 받기는 마감 전이면 신청 받는 중(마감 시각)이고, 마감이 지났으면 "근무표를 만들고 있어요"(PREPARING)만이다.
      */
-    private static Optional<RosterCard> memberDraftCard(Roster roster, Instant now) {
+    private Optional<RosterCard> memberDraftCard(Roster roster, UUID userId, Instant now) {
         if (roster.mode() != RosterMode.REQUESTS) {
             return Optional.empty();
         }
@@ -140,6 +163,12 @@ public class ListRosterCards {
                 null,
                 null,
                 null,
-                null));
+                null,
+                null,
+                open
+                        ? requests.find(roster.id(), userId)
+                                .map(MemberRequest::submittedAt)
+                                .orElse(null)
+                        : null));
     }
 }

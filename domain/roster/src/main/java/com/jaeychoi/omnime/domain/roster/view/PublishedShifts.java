@@ -122,7 +122,16 @@ record PublishedShifts(Roster roster, List<RosterMember> members, List<RosterAss
                         .average()
                         .orElse(0);
         return new MyRosterSummary(
-                mine, workDaysOf(userId), worked, weekendDaysOf(userId), Math.round(average * 10) / 10.0, nights);
+                roster,
+                mine,
+                workDaysOf(userId),
+                worked,
+                weekendDaysOf(userId),
+                Math.round(average * 10) / 10.0,
+                nights,
+                0,
+                0,
+                List.of());
     }
 
     private java.time.LocalTime startOf(RosterAssignment cell) {

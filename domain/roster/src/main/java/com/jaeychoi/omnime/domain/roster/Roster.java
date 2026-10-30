@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.roster;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -20,7 +21,8 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * revision이 올라간다. 그래서 "무엇이 바뀌었나"가 두 revision의 차이가 된다.
  *
  * @param requestDeadline 신청 마감. 신청 받기에서만 있다
- * @param timezone 근무 시각(벽시계)을 일정의 순간으로 바꾸는 시간대. 처음 게시할 때 정하고 바꾸지 않는다. 게시 전에는 비어 있다
+ * @param timezone 근무 시각(벽시계)을 일정의 순간으로 바꾸는 시간대. 신청 받기는 만들 때(마감을 첫날 0시와 견주려고), 직접 배정은 만들 때
+ *     보냈으면 그때, 아니면 처음 게시할 때 정하고 바꾸지 않는다. 정하기 전에는 비어 있다
  * @param details 장소·메모·미리 알림 — 근무 일정에 그대로 실린다. 언제든 고칠 수 있고 다음 게시에 앞으로 근무로 간다
  * @param appliedReminders 마지막 게시가 근무 일정에 적은 미리 알림. 게시 전에는 비어 있다({@code null}). 미리 알림은 멤버가 자기 근무에서
  *     바꿀 수 있어, 근무표의 미리 알림이 이것과 달라졌을 때만 다음 게시가 앞으로 근무의 미리 알림을 덮는다
@@ -68,6 +70,7 @@ public record Roster(
             UUID templateId,
             RosterLimits limits,
             RosterDetails details,
+            ZoneId timezone,
             Instant now) {
         String name = titleOf(title);
         if (startDate == null || endDate == null || endDate.isBefore(startDate)) {
@@ -84,6 +87,12 @@ public record Roster(
             throw new InvalidRosterException(
                     Reason.REQUEST_DEADLINE_NOT_ALLOWED, "a direct roster takes no request deadline");
         }
+        if (mode == RosterMode.REQUESTS) {
+            if (timezone == null) {
+                throw new InvalidRosterException(Reason.TIMEZONE_REQUIRED, "a requests roster needs a timezone");
+            }
+            requireDeadline(requestDeadline, startDate, timezone, now);
+        }
         return new Roster(
                 UuidV7.generate(),
                 teamId,
@@ -99,9 +108,65 @@ public record Roster(
                 createdBy,
                 now,
                 now,
-                null,
+                timezone,
                 details,
                 null);
+    }
+
+    /**
+     * 신청 마감이 맞는지 — 지금보다 뒤이고 근무표 첫날 0시(근무표 시간대)보다 앞이다. 앱이 막아도 서버가 다시 본다.
+     *
+     * @throws InvalidRosterException 비었거나 범위 밖이다({@code ROSTER_INVALID_DEADLINE})
+     */
+    public static void requireDeadline(Instant deadline, LocalDate startDate, ZoneId zone, Instant now) {
+        if (deadline == null
+                || !deadline.isAfter(now)
+                || !deadline.isBefore(startDate.atStartOfDay(zone).toInstant())) {
+            throw new InvalidRosterException(
+                    Reason.INVALID_DEADLINE, "the request deadline must be after now and before the first day");
+        }
+    }
+
+    /**
+     * 앱이 보낸 시간대(IANA). 비었으면 비어 있다.
+     *
+     * @throws InvalidRosterException 모르는 시간대다
+     */
+    public static ZoneId zoneOf(String timezone) {
+        if (timezone == null || timezone.isBlank()) {
+            return null;
+        }
+        try {
+            return ZoneId.of(timezone);
+        } catch (DateTimeException e) {
+            throw new InvalidRosterException(Reason.INVALID_TIMEZONE, "unknown timezone");
+        }
+    }
+
+    /** 신청을 받는 중인가 — 신청 받기 상태이고 마감 전이다. */
+    public boolean acceptingRequests(Instant now) {
+        return status == RosterStatus.REQUESTING && requestDeadline != null && now.isBefore(requestDeadline);
+    }
+
+    public Roster withRequestDeadline(Instant deadline, Instant now) {
+        return new Roster(
+                id,
+                teamId,
+                title,
+                startDate,
+                endDate,
+                mode,
+                status,
+                deadline,
+                rules,
+                templateId,
+                publishedRevision,
+                createdBy,
+                createdAt,
+                now,
+                timezone,
+                details,
+                appliedReminders);
     }
 
     /** @throws InvalidRosterException 비었거나 50자를 넘는다 */

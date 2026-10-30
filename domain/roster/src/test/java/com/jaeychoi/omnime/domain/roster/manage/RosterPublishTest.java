@@ -571,15 +571,8 @@ class RosterPublishTest {
         Roster requests = world.create.create(
                 world.owner,
                 world.teamId,
-                new NewRoster(
-                        "신청 근무표",
-                        RosterWorld.DEC_1,
-                        RosterWorld.DEC_1.plusDays(13),
-                        com.jaeychoi.omnime.domain.roster.RosterMode.REQUESTS,
-                        world.light.id(),
-                        RosterWorld.NOW.plusSeconds(86_400),
-                        List.of(world.barista(minji)),
-                        List.of()));
+                world.requestsRoster(
+                        world.light.id(), 14, RosterWorld.NOW.plusSeconds(86_400), List.of(world.barista(minji))));
         assertThat(world.cards.of(minji, world.teamId).cards())
                 .as("만드는 중은 보이지 않는다")
                 .isEmpty();
