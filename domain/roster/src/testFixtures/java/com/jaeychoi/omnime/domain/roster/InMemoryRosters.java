@@ -231,14 +231,34 @@ public class InMemoryRosters implements Rosters {
         }
 
         @Override
-        public int markLeft(UUID userId, int draftRevision, LocalDate from, Instant now) {
+        public int markLeft(UUID userId, int draftRevision, LocalDate from, LeftReason reason, Instant now) {
             RosterMember row = members.get(rosterId).get(userId);
             members.get(rosterId)
-                    .put(userId, new RosterMember(userId, row.positionIds(), row.weeklyMaxDays(), row.joined(), now));
+                    .put(
+                            userId,
+                            new RosterMember(
+                                    userId, row.positionIds(), row.weeklyMaxDays(), row.joined(), now, reason));
             List<RosterAssignment> draft = cells(draftRevision);
             int before = draft.size();
             draft.removeIf(cell -> cell.userId().equals(userId) && !cell.date().isBefore(from));
             return before - draft.size();
+        }
+
+        @Override
+        public void markRemovedRowTeamLeft(UUID userId) {
+            RosterMember row = members.get(rosterId).get(userId);
+            if (row != null && row.removed()) {
+                members.get(rosterId)
+                        .put(
+                                userId,
+                                new RosterMember(
+                                        userId,
+                                        row.positionIds(),
+                                        row.weeklyMaxDays(),
+                                        row.joined(),
+                                        row.leftAt(),
+                                        LeftReason.TEAM_LEFT));
+            }
         }
 
         @Override

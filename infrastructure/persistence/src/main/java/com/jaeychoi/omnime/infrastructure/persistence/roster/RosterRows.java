@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.roster.AssignmentOrigin;
 import com.jaeychoi.omnime.domain.roster.DayDemand;
+import com.jaeychoi.omnime.domain.roster.LeftReason;
 import com.jaeychoi.omnime.domain.roster.MemberJoin;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
@@ -31,7 +32,8 @@ final class RosterRows {
                 List.of(positions),
                 rs.getObject("weekly_max_days", Integer.class),
                 MemberJoin.valueOf(rs.getString("joined")),
-                instant(rs, "left_at"));
+                instant(rs, "left_at"),
+                rs.getString("left_reason") == null ? null : LeftReason.valueOf(rs.getString("left_reason")));
     }
 
     static DayDemand dayDemand(ResultSet rs) throws SQLException {
