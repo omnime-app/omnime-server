@@ -251,9 +251,14 @@ public final class RosterDesk {
         return new Stop(chooseRoster(context, current.size() > 1 ? current : able));
     }
 
+    /** 이 사람이 든 모임 전부 — 근무 맥락 세기({@link RosterTurnContext})가 같은 눈으로 본다. */
+    public List<TeamLabel> teamsOf(UUID userId) {
+        return myTeams.of(userId);
+    }
+
     /** 이 사람의 모임 — 말한 모임이 있으면 그것만. */
     public List<TeamLabel> teams(ToolContext context, ToolInput input) {
-        Optional<UUID> teamRef = input.optionalRef("team");
+        Optional<UUID> teamRef = input.optionalRef("roster").isPresent() ? Optional.empty() : input.optionalRef("team");
         return myTeams.of(context.principal().userId()).stream()
                 .filter(team -> teamRef.isEmpty() || teamRef.get().equals(team.id()))
                 .toList();

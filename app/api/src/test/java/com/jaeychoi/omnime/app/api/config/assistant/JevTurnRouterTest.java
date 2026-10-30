@@ -25,6 +25,10 @@ class JevTurnRouterTest {
     private final AtomicReference<DecisionRequest> asked = new AtomicReference<>();
 
     private JevTurnRouter router(String choice, double confidence, double mixed) {
+        return router(choice, confidence, mixed, JevTurnRouter.RosterWork.NONE);
+    }
+
+    private JevTurnRouter router(String choice, double confidence, double mixed, JevTurnRouter.RosterWork rosterWork) {
         return new JevTurnRouter(
                 request -> {
                     asked.set(request);
@@ -37,7 +41,8 @@ class JevTurnRouterTest {
                             "jev",
                             AiUsage.unreported());
                 },
-                registry());
+                registry(),
+                rosterWork);
     }
 
     private static PromptSource registry() {
@@ -126,5 +131,108 @@ class JevTurnRouterTest {
 
         assertThat(route.agentKey()).isEqualTo("guide");
         assertThat(asked.get()).isNull();
+    }
+    // ---- 근무표 일이 있는 사람(실측 10-31) ----
+
+    /** 실측 10-31에 앞문이 근무 아닌 쪽으로 보낸 말과 그때 갈 법한 판정 — 맥락 없는 짧은 근무 말이다. */
+    private static final List<String[]> ROSTER_TALK = List.of(
+            new String[] {"안 한 사람한테 다시 알려 줘", "GROUP"},
+            new String[] {"신청 마감해 줘", "GROUP"},
+            new String[] {"민지랑 서연 거 거절해 줘", "GROUP"},
+            new String[] {"신청 마감 이틀 늘려 줘", "MODIFY"},
+            new String[] {"다 승인해 줘", "NONE"},
+            new String[] {"14일도 안 돼", "MODIFY"},
+            new String[] {"주말에는 쉬고 싶어", "NONE"},
+            new String[] {"내 요청 취소해 줘", "MODIFY"},
+            new String[] {"나한테 온 거 있어?", "VIEW"});
+
+    /**
+     * 근무표 일이 있는 사람의 맥락 없는 근무 말은 앞문이 근무 아닌 쪽으로 꽤 확신해도(0.85) 안내가 받는다 — 안내는 지시문 끝의 근무 맥락 줄을 보고
+     * {@code ask_roster}로 맡긴다. 판정이 근무라고 하면 그대로 근무 에이전트로 바로 간다.
+     */
+    @Test
+    void contextFreeRosterTalkOfSomeoneWithRosterWorkReachesTheGuideNotAnotherAgent() {
+        for (String[] talk : ROSTER_TALK) {
+            TurnRouter.Route route = route(router(talk[1], 0.85, 0.0, userId -> true), talk[0]);
+
+            assertThat(route.agentKey()).as(talk[0]).isEqualTo("guide");
+            assertThat(route.reason()).as(talk[0]).isEqualTo("guide-roster-context");
+            assertThat(route.fixedAnswer()).as(talk[0]).isEmpty();
+        }
+        assertThat(route(router("ROSTER", 0.85, 0.0, userId -> true), "신청 마감해 줘")
+                        .agentKey())
+                .isEqualTo("roster");
+    }
+
+    /** 근무표 일이 없으면 같은 판정이 전과 같은 길이다 — 맥락은 근무 쪽으로 기울이기만 하고 모르는 사람의 길은 바꾸지 않는다. */
+    @Test
+    void withoutRosterWorkTheSameDecisionsRouteAsBefore() {
+        List<String> routes = ROSTER_TALK.stream()
+                .map(talk -> route(router(talk[1], 0.85, 0.0, userId -> false), talk[0])
+                        .reason())
+                .toList();
+
+        assertThat(routes)
+                .containsExactly(
+                        "team-direct",
+                        "team-direct",
+                        "team-direct",
+                        "schedule-direct",
+                        "fixed",
+                        "schedule-direct",
+                        "fixed",
+                        "schedule-direct",
+                        "guide-read-only");
+    }
+
+    /**
+     * 실측의 일정·모임·잡담 문항(근무표 일이 없는 사람)은 전과 같은 길이다. 근무표 일이 있어도 확신이 높은(0.9 이상) 모임·일정 말은 바로 가고 —
+     * "모임 투표 열어 줘"는 모임 에이전트다 — 근무 맥락을 세지도 않는다.
+     */
+    @Test
+    void benchScheduleAndGroupInputsKeepTheirRoutes() {
+        List<Object[]> bench = List.of(
+                new Object[] {"다음 주 수요일 저녁 7시 강남에서 회식", "CREATE", 0.95, "schedule-direct"},
+                new Object[] {"금요일까지 보고서 초안 제출해야 해", "CREATE", 0.93, "schedule-direct"},
+                new Object[] {"치과 다음 주 화요일로 옮겨 줘", "MODIFY", 0.92, "schedule-direct"},
+                new Object[] {"@러닝크루[t1] 토요일 아침 7시 한강 러닝, 민수랑", "GROUP", 0.96, "team-direct"},
+                new Object[] {"러닝크루에 다음 주 저녁에 언제 되는지 물어봐 줘", "GROUP", 0.91, "team-direct"},
+                new Object[] {"모임 투표 열어 줘", "GROUP", 0.95, "team-direct"},
+                new Object[] {"이번 주 일정 뭐야", "VIEW", 0.94, "guide-read-only"},
+                new Object[] {"고마워", "NONE", 0.97, "fixed"},
+                new Object[] {"모임 알림 꺼 줘", "SETTINGS", 0.85, "settings-direct"});
+        java.util.concurrent.atomic.AtomicInteger counted = new java.util.concurrent.atomic.AtomicInteger();
+        JevTurnRouter.RosterWork counting = userId -> {
+            counted.incrementAndGet();
+            return true;
+        };
+
+        for (Object[] input : bench) {
+            String text = (String) input[0];
+            String choice = (String) input[1];
+            double confidence = (double) input[2];
+            assertThat(route(router(choice, confidence, 0.0, userId -> false), text)
+                            .reason())
+                    .as(text)
+                    .isEqualTo(input[3]);
+            assertThat(route(router(choice, confidence, 0.0, counting), text).reason())
+                    .as("근무표 일이 있어도 " + text)
+                    .isEqualTo(input[3]);
+        }
+        assertThat(counted).as("확신이 높거나 설정이면 근무 맥락을 세지 않는다").hasValue(0);
+    }
+
+    /** 근무표 일이 있어도 덜 확신한 모임 말은 안내가 받는다 — 안내가 모임 일이면 ask_team으로 맡긴다. 일정을 집어 온 바꾸기는 그대로 바로 간다. */
+    @Test
+    void lessSureGroupTalkGoesToTheGuideButAPickedScheduleStaysDirect() {
+        assertThat(route(router("GROUP", 0.85, 0.0, userId -> true), "모임 투표 열어 줘")
+                        .agentKey())
+                .isEqualTo("guide");
+        assertThat(route(router("MODIFY", 0.85, 0.0, userId -> true), "#치과[s2] 4시로")
+                        .reason())
+                .isEqualTo("schedule-direct");
+        assertThat(route(router("MODIFY", 0.85, 0.0, userId -> true), "#치과[s2, 메모] 4시로")
+                        .reason())
+                .isEqualTo("schedule-direct");
     }
 }
