@@ -8,8 +8,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.RosterSwapController.ApproveRequest;
+import com.jaeychoi.omnime.app.api.controller.RosterSwapController.CellRef;
 import com.jaeychoi.omnime.app.api.controller.RosterSwapController.RosterSwapResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterSwapController.SwapCandidatesResponse;
+import com.jaeychoi.omnime.app.api.controller.RosterSwapController.SwapOwnerAlertResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterSwapController.SwapRequest;
 import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
 import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
@@ -32,7 +34,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
                 + " revision에 바뀐 칸만 얹히고 두 사람 캘린더만 바뀐다(GET /v1/rosters/{id}/published의 assignments[].swappedBy)."
                 + " 요청 줄은 요청한 사람·상대·모임장만 본다 — 그 밖은 404 ROSTER_SWAP_NOT_FOUND. 대신할 사람 찾기는 맡은 사람이 생기기"
                 + " 전까지 물은 사람도 자기 초대만 보고, 맡은 뒤의 다른 물은 사람은 409 ROSTER_SWAP_TAKEN(\"다른 멤버가 맡았어요.\")."
-                + " 알림은 아직 보내지 않는다(다음 단계).")
+                + " 알림(푸시 data.type roster_swap — swapId·rosterId·teamId·event)은 커밋 뒤에 요청·소식·받는 사람마다 한 번 간다."
+                + " event: request · invite · accepted · taken · approval · applied · draft-kept · declined · rejected · cancelled"
+                + " · expired · stale · owner-alert. 물을 사람이 없어 요청 없이 모임장에게 알린 것만 data.type"
+                + " roster_swap_no_candidates(rosterId·teamId·userId·date·shiftId). 마감이 지난 열린 요청은 정기 작업이 EXPIRED로"
+                + " 닫는다.")
 public interface RosterSwapApiSpec {
 
     String STATE_ERRORS = " 409의 details는 [{status}](지금 요청 상태). ROSTER_SWAP_NOT_ALLOWED는 이 사람이 이 단계에서 할 수 없는 일"
@@ -47,7 +53,8 @@ public interface RosterSwapApiSpec {
                     까닭(reason): POSITION_NOT_ALLOWED(받을 칸의 포지션을 할 수 없다, 맞교환이면 둘 중 하나라도) · UNAVAILABLE(받을 날
                     "안 돼요") · SHIFT_BUSY(상대 근무에 진행 중인 바꾸기) · BREAKS_CONDITIONS(violations — 누가·무엇을·얼마나).
                     load는 바꾼 뒤 상대의 그날 근무(근무 날 수·연속·그 주). 차단 관계인 사람은 아예 없다. 같은 날 같은 근무끼리·이미 받을
-                    근무가 있는 칸·마감이 지난 칸은 빠진다. 게시된 근무표의 근무할 멤버(모임장도 근무하면)만.
+                    근무가 있는 칸·마감이 지난 칸은 빠진다. 게시된 근무표의 근무할 멤버(모임장도 근무하면)만. kind=OPEN_CALL이고 물을
+                    사람이 없어 이 근무로 모임장에게 알렸으면 ownerAlertedAt("알렸어요")을 싣는다.
                     """)
     @ApiResponse(responseCode = "200", description = "후보")
     @ApiResponse(responseCode = "400", description = "ROSTER_SWAP_CELL_NOT_FOUND(내 근무가 아니다) · ROSTER_SWAP_INVALID_KIND")
@@ -58,6 +65,27 @@ public interface RosterSwapApiSpec {
                     + " ROSTER_SWAP_SHIFT_BUSY(이 근무에 진행 중인 바꾸기)")
     SwapCandidatesResponse getSwapCandidates(
             Jwt accessToken, UUID rosterId, LocalDate date, String shiftId, SwapKind kind);
+
+    @Operation(
+            summary = "모임장에게 알리기(물을 사람이 없을 때)",
+            description =
+                    """
+                    {date, shiftId} — 게시된 내 근무 하나. 대신할 사람 찾기에 물을 사람이 0명이라 요청을 만들 수 없을 때(GET swap-candidates?kind=
+                    OPEN_CALL에 selectable이 없음) 모임장에게 한 번 알린다 — "민지님이 12월 12일(토) 오픈을 대신할 사람을 찾고 있어요."(푸시
+                    data.type roster_swap_no_candidates). 근무표를 잠근 뒤 서버가 다시 본다: 내 칸인지, 근무 바꾸기가 켜져 있는지, 마감
+                    전인지, 이 근무에 열린 요청이 없는지, 지금도 맡을 수 있는 사람이 0명인지, 내가 모임장이 아닌지. 한 사람의 한 근무에 한
+                    번이다 — 이미 알렸으면 200으로 처음 알린 때와 alreadyAlerted: true를 돌려주고 다시 보내지 않는다. 앱은 둘 다 "알렸어요"를
+                    그린다. 알렸는지는 GET swap-candidates?kind=OPEN_CALL의 ownerAlertedAt으로도 본다. 게시된 근무표의 근무할 멤버만.
+                    """)
+    @ApiResponse(responseCode = "200", description = "{alertedAt, alreadyAlerted}")
+    @ApiResponse(responseCode = "400", description = "ROSTER_SWAP_CELL_NOT_FOUND(내 근무가 아니다)")
+    @ApiResponse(responseCode = "404", description = "ROSTER_NOT_FOUND · TEAM_NOT_FOUND")
+    @ApiResponse(
+            responseCode = "409",
+            description = "ROSTER_SWAP_DISABLED · ROSTER_SWAP_EXPIRED · ROSTER_SWAP_SHIFT_BUSY(이 근무에 진행 중인 바꾸기) ·"
+                    + " ROSTER_SWAP_HAS_CANDIDATES(맡을 수 있는 사람이 있다 — 대신할 사람 찾기로) · ROSTER_SWAP_OWNER_EDITS(모임장 자신의"
+                    + " 근무 — 근무표 편집으로)")
+    SwapOwnerAlertResponse alertOwnerOfShift(Jwt accessToken, UUID rosterId, CellRef body);
 
     @Operation(
             summary = "근무 바꾸기 요청",
@@ -153,7 +181,7 @@ public interface RosterSwapApiSpec {
     @Operation(
             summary = "모임장에게 알리기(대신할 사람 찾기)",
             description = "요청한 사람만. 아무도 맡지 않고 닫힌 OPEN_CALL(모두 어려워요 DECLINED · 마감 EXPIRED)에서 한 번 — 모임장에게"
-                    + " \"민지님이 12월 12일(토) 오픈을 대신할 사람을 찾지 못했어요.\"(알림 문구는 다음 단계). 응답의 ownerAlertedAt이"
+                    + " \"민지님이 12월 12일(토) 오픈을 대신할 사람을 찾지 못했어요.\"(event owner-alert). 응답의 ownerAlertedAt이"
                     + " 채워진다. 그 밖의 상태·종류·두 번째·요청한 사람이 모임장이면 409 ROSTER_SWAP_NOT_ALLOWED." + STATE_ERRORS)
     @ApiResponse(responseCode = "200", description = "알린 요청")
     @ApiResponse(responseCode = "404", description = "ROSTER_SWAP_NOT_FOUND")

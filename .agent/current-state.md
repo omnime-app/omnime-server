@@ -50,4 +50,6 @@
   그 칸을 이미 고쳤으면 그대로, W1). 바뀐 칸은 `roster_assignments.swap_id`가 기억하고 그대로인 칸은 다음 revision으로 옮긴다 — 칸을 새로 넣는
   새 길은 표시를 옮길지 정한다. 근무표에서 빠지기·모임 떠나기·지우기는 열린 요청을 STALE로 닫는다(`CloseStaleRosterSwaps`) — 근무할 멤버를 빼는
   새 길은 이것을 부른다. 대신할 사람 찾기(OPEN_CALL)는 그 순간 고를 수 있는 넘기기 후보 모두를 `roster_swap_invitees`에 적고, 먼저 맡은 한 사람이
-  조건부 쓰기로 상대가 된다 — 열린 OPEN_CALL을 다루는 새 길은 `targetId`가 비어 있을 수 있음을 본다. 알림 문구·마감 정기 작업은 아직이다(`RosterSwapEvents.NONE`).
+  조건부 쓰기로 상대가 된다 — 열린 OPEN_CALL을 다루는 새 길은 `targetId`가 비어 있을 수 있음을 본다. 알림은 `RosterSwapPushes`(data.type
+  `roster_swap` + event, 열쇠 `team:roster-swap:{swapId}:{event}:{user}`), 마감은 `RosterRequestWorker`의 한 단계(`ExpireRosterSwaps`)다 —
+  요청 상태를 바꾸는 새 길은 `RosterSwapEvents`를 부르고, 같은 순간 같은 사람에게 두 통이 가지 않게 한다.

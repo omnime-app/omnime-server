@@ -20,6 +20,7 @@ public class InMemoryRosterSwaps implements RosterSwaps {
     private final InMemoryRosters rosters;
     private final Map<UUID, RosterSwap> swaps = new LinkedHashMap<>();
     private final Map<UUID, Map<UUID, SwapInvitee>> invitees = new HashMap<>();
+    private final Map<String, Instant> ownerAlerts = new HashMap<>();
 
     /** @param rosters 게시된 칸의 "바뀐 칸" 표시를 읽을 근무표 대역 */
     public InMemoryRosterSwaps(InMemoryRosters rosters) {
@@ -129,5 +130,32 @@ public class InMemoryRosterSwaps implements RosterSwaps {
     @Override
     public synchronized Map<CellKey, UUID> swappedCells(UUID rosterId) {
         return rosters.swapMarks(rosterId);
+    }
+
+    @Override
+    public synchronized List<UUID> rostersWithExpiredSwaps(Instant now, UUID after, int limit) {
+        return swaps.values().stream()
+                .filter(swap -> swap.status().open() && !now.isBefore(swap.deadline()))
+                .map(RosterSwap::rosterId)
+                .filter(rosterId -> rosters.find(rosterId).isPresent())
+                .filter(rosterId -> after == null || rosterId.compareTo(after) > 0)
+                .distinct()
+                .sorted()
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public synchronized boolean markOwnerAlerted(UUID rosterId, CellKey cell, Instant at) {
+        return ownerAlerts.putIfAbsent(alertKey(rosterId, cell), at) == null;
+    }
+
+    @Override
+    public synchronized Optional<Instant> ownerAlertedAt(UUID rosterId, CellKey cell) {
+        return Optional.ofNullable(ownerAlerts.get(alertKey(rosterId, cell)));
+    }
+
+    private static String alertKey(UUID rosterId, CellKey cell) {
+        return rosterId + "|" + cell.userId() + "|" + cell.date() + "|" + cell.shiftId();
     }
 }

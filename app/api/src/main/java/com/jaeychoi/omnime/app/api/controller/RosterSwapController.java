@@ -46,8 +46,8 @@ import com.jaeychoi.omnime.domain.roster.swap.ViewRosterSwaps;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 근무 바꾸기 — 후보, 맞교환·넘기기·대신할 사람 찾기 요청, 수락(맡기)·거절·취소, 모임장에게 알리기, 모임장의 승인·거절(근무 바꾸기 서버 설계
- * 5·7절). 서버가 쓸 때마다 사람·칸·마감·조건을 다시 본다. 요청 줄은 요청한 사람·상대·모임장(대신할 사람 찾기는 맡은 사람이 생기기 전까지 물은
+ * 근무 바꾸기 — 후보, 맞교환·넘기기·대신할 사람 찾기 요청, 수락(맡기)·거절·취소, 모임장에게 알리기(요청이 있을 때와 물을 사람이 없어 요청이
+ * 없을 때), 모임장의 승인·거절(근무 바꾸기 서버 설계 5·7절). 서버가 쓸 때마다 사람·칸·마감·조건을 다시 본다. 요청 줄은 요청한 사람·상대·모임장(대신할 사람 찾기는 맡은 사람이 생기기 전까지 물은
  * 사람도 자기 초대만)만 본다 — 그 밖은 404.
  *
  * <p><b>이름</b>: 멤버가 보는 줄에서는 차단 관계인 사람의 이름·사진이 빠진다({@link PeopleLens}) — 차단 관계인 두 사람은 서로에게 요청할 수
@@ -76,6 +76,16 @@ public class RosterSwapController implements RosterSwapApiSpec {
         List<UUID> shown =
                 found.candidates().stream().map(SwapCandidate::userId).toList();
         return SwapCandidatesResponse.from(found, people(shown, PeopleLens.NONE));
+    }
+
+    @Override
+    @PostMapping("/v1/rosters/{rosterId}/swap-owner-alerts")
+    public SwapOwnerAlertResponse alertOwnerOfShift(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID rosterId, @RequestBody CellRef body) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        RequestRosterSwap.ShiftOwnerAlert alert = requestRosterSwap.alertOwner(
+                userId, rosterId, body == null ? null : body.date(), body == null ? null : body.shiftId());
+        return new SwapOwnerAlertResponse(alert.alertedAt(), alert.alreadyAlerted());
     }
 
     @Override
@@ -210,6 +220,14 @@ public class RosterSwapController implements RosterSwapApiSpec {
     /** 게시된 칸 하나 — 날과 근무. 사람은 요청이 정한다(from은 나, to는 상대). */
     public record CellRef(LocalDate date, String shiftId) {}
 
+    /**
+     * 물을 사람이 없는 근무에서 모임장에게 알린 결과 — 화면은 둘 다 "알렸어요"를 그린다.
+     *
+     * @param alertedAt 처음 알린 때
+     * @param alreadyAlerted 이번이 아니라 전에 이미 알렸다 — 알림은 다시 가지 않았다
+     */
+    public record SwapOwnerAlertResponse(Instant alertedAt, boolean alreadyAlerted) {}
+
     /** @param forced 조건을 어기는 것을 알고 승인한다("조건 무시하고 승인", Q3). 어기지 않으면 보지 않는다 */
     public record ApproveRequest(Boolean forced) {}
 
@@ -270,9 +288,14 @@ public class RosterSwapController implements RosterSwapApiSpec {
      *
      * @param deadline 이 근무를 바꿀 수 있는 때 — "12월 11일(금) 07:00까지 바꿀 수 있어요."
      * @param candidates 고를 수 있는 것 먼저(근무 수가 적은 사람부터), 그다음 고를 수 없는 것
+     * @param ownerAlertedAt OPEN_CALL에서 물을 사람이 없어 이 근무로 모임장에게 알린 때("알렸어요"). 알리지 않았으면 빠진다
      */
     public record SwapCandidatesResponse(
-            SwapKind kind, SwapCellBody from, Instant deadline, List<SwapCandidateBody> candidates) {
+            SwapKind kind,
+            SwapCellBody from,
+            Instant deadline,
+            List<SwapCandidateBody> candidates,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Instant ownerAlertedAt) {
 
         static SwapCandidatesResponse from(SwapCandidates found, RosterPeople people) {
             Roster roster = found.roster();
@@ -280,7 +303,11 @@ public class RosterSwapController implements RosterSwapApiSpec {
                     .map(candidate -> SwapCandidateBody.from(candidate, roster, people))
                     .toList();
             return new SwapCandidatesResponse(
-                    found.kind(), SwapCellBody.of(roster, found.from()), found.deadline(), candidates);
+                    found.kind(),
+                    SwapCellBody.of(roster, found.from()),
+                    found.deadline(),
+                    candidates,
+                    found.ownerAlertedAt());
         }
     }
 

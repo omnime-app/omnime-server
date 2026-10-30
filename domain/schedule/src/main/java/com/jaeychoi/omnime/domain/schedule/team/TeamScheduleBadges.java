@@ -52,7 +52,7 @@ public class TeamScheduleBadges {
         }
         Map<UUID, TeamCard> cards = cardsOf(found.values());
         Map<UUID, List<TeamScheduleRequest>> mine = records.requestsOf(found.keySet(), userId);
-        Map<UUID, ShiftBadge> shiftBadges = shiftsOf(found.values());
+        Map<UUID, ShiftBadge> shiftBadges = shiftsOf(userId, found.values());
         Map<UUID, TeamBadge> badges = new HashMap<>();
         for (Schedule schedule : listed) {
             ScheduleTeam team = found.get(schedule.id());
@@ -91,7 +91,7 @@ public class TeamScheduleBadges {
                     place.get(),
                     records.requestsOf(scheduleId, userId),
                     pending,
-                    shiftsOf(List.of(team)).get(scheduleId));
+                    shiftsOf(userId, List.of(team)).get(scheduleId));
         });
     }
 
@@ -101,12 +101,12 @@ public class TeamScheduleBadges {
     }
 
     /** 근무인 일정만 묻는다 — 근무가 없는 목록은 조회가 늘지 않는다. */
-    private Map<UUID, ShiftBadge> shiftsOf(Collection<ScheduleTeam> found) {
+    private Map<UUID, ShiftBadge> shiftsOf(UUID userId, Collection<ScheduleTeam> found) {
         Set<UUID> shiftIds = found.stream()
                 .filter(ScheduleTeam::isShift)
                 .map(ScheduleTeam::scheduleId)
                 .collect(Collectors.toSet());
-        return shiftIds.isEmpty() ? Map.of() : shifts.of(shiftIds);
+        return shiftIds.isEmpty() ? Map.of() : shifts.of(userId, shiftIds);
     }
 
     private static TeamBadge badge(

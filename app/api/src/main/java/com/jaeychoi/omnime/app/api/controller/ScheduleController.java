@@ -94,6 +94,7 @@ import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepProgress;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.team.Reconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.ShiftBadge;
+import com.jaeychoi.omnime.domain.schedule.team.ShiftSwap;
 import com.jaeychoi.omnime.domain.schedule.team.TeamBadge;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
@@ -1736,10 +1737,18 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param name 근무 이름("오픈")
      * @param positionName 포지션 이름("바리스타"). 포지션 없는 근무 규칙이면 빠진다
      * @param color 근무 규칙에 적힌 색 이름. 없으면 빠진다
+     * @param swap 이 근무에 진행 중인 근무 바꾸기 — 근무 상세의 "바꾸는 중 · 서연의 수락을 기다려요 ›". 그 요청의 두 사람과 모임장에게만,
+     *     없으면 빠진다(게시된 표의 {@code assignments[].swap}과 같은 범위)
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ScheduleShiftResponse(
-            UUID rosterId, String rosterTitle, String code, String name, String positionName, String color) {
+            UUID rosterId,
+            String rosterTitle,
+            String code,
+            String name,
+            String positionName,
+            String color,
+            ShiftSwapResponse swap) {
 
         static ScheduleShiftResponse of(ShiftBadge shift) {
             return shift == null
@@ -1750,7 +1759,27 @@ public class ScheduleController implements ScheduleApiSpec {
                             shift.code(),
                             shift.name(),
                             shift.positionName(),
-                            shift.color());
+                            shift.color(),
+                            ShiftSwapResponse.of(shift.swap()));
+        }
+    }
+
+    /**
+     * 근무에 진행 중인 근무 바꾸기. 누르면 {@code GET /v1/roster-swaps/{id}}.
+     *
+     * @param kind SWAP · GIVE · OPEN_CALL
+     * @param status PENDING_ACCEPT · PENDING_APPROVAL
+     * @param counterpartId 근무 주인의 상대. 대신할 사람 찾기를 아직 아무도 맡지 않았으면 빠진다
+     * @param counterpartName 상대의 이름. 보는 사람과 차단 관계면 빠진다(모임장은 늘 본다)
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ShiftSwapResponse(UUID id, String kind, String status, UUID counterpartId, String counterpartName) {
+
+        static ShiftSwapResponse of(ShiftSwap swap) {
+            return swap == null
+                    ? null
+                    : new ShiftSwapResponse(
+                            swap.id(), swap.kind(), swap.status(), swap.counterpartId(), swap.counterpartName());
         }
     }
 
