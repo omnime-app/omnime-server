@@ -17,7 +17,9 @@ import java.util.UUID;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jaeychoi.omnime.app.api.config.assistant.AssistantKinds;
 import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
+import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
@@ -85,7 +87,11 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                     ToolParam.optionalText("from_shift", "name's current shift that day, when they work twice"),
                     ToolParam.optionalText("position", "the position, when it matters"),
                     RosterDesk.ROSTER,
-                    RosterDesk.TEAM),
+                    RosterDesk.TEAM,
+                    ToolParam.optionalRef(
+                            "replaces",
+                            AssistantKinds.ACTION,
+                            "the waiting roster_cells card (a1) this one corrects, only when the user corrects it")),
             "근무표 칸 바꾸는 중");
 
     private final RosterDesk desk;
@@ -216,13 +222,57 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
         pending.set("removed", cellsJson(built.change().removed()));
         pending.set("added", cellsJson(built.change().added()));
         shown.set("edit", editScreen);
+        Optional<PendingAction> replaced = Optional.empty();
+        Optional<UUID> replaces = input.optionalRef("replaces");
+        if (replaces.isPresent()) {
+            replaced = replaceable(context, replaces.get(), payload);
+            if (replaced.isEmpty()) {
+                return RosterDesk.refusal(NOT_THE_SAME_CARD, NOT_THE_SAME_CARD_MESSAGE);
+            }
+        }
         int cells = built.change().days().size();
-        return desk.offer(
+        ToolOutput offered = desk.offer(
                 context,
                 KIND,
                 payload,
                 "‘" + seat.roster().title() + "’ 칸 " + cells + "개를 " + (preview.breaksConditions() ? "조건 무시하고 " : "")
                         + "바꿔요");
+        replaced.ifPresent(card -> desk.actions().supersede(context, card.id()));
+        return offered;
+    }
+
+    /** 고친다고 가리킨 카드가 이 바꿈의 앞 카드가 아니다 — 아무것도 남기지 않는다. */
+    static final String NOT_THE_SAME_CARD = "REPLACES_IS_NOT_THIS_EDIT";
+
+    static final String NOT_THE_SAME_CARD_MESSAGE = "고칠 카드를 찾지 못했어요. 새 카드로 만들까요?";
+
+    /**
+     * 고친다고 가리킨 카드({@code replaces}) — 이 사람의 기다리는 칸 바꾸기 카드이고, 같은 대화·같은 근무표·같은 바꿈·같은 사람들일 때만이다. "민지 6일 빼
+     * 줘" → "아니 11일로"는 고침이지만 "민지 11일도 빼 줘"는 더하기라 모델이 {@code replaces}를 달지 않고, 달지 않으면 아무것도 닫지 않는다(실측 10-31:
+     * 고침을 열쇠로 짐작하면 더하기의 앞 카드를 말없이 닫는다 — 남는 카드는 해가 없고 잘못 닫힌 카드는 일을 잃는다).
+     */
+    private Optional<PendingAction> replaceable(ToolContext context, UUID cardId, ObjectNode payload) {
+        return desk.actions().pending(context.principal().userId()).stream()
+                .filter(card -> card.id().equals(cardId))
+                .filter(card -> card.kind().equals(KIND))
+                .filter(card -> card.conversationId().equals(context.conversationId()))
+                .filter(card -> card.payload()
+                        .path("roster")
+                        .asText()
+                        .equals(payload.path("roster").asText()))
+                .filter(card -> card.payload()
+                        .path("editKind")
+                        .asText()
+                        .equals(payload.path("editKind").asText()))
+                .filter(card -> peopleOf(card.payload()).equals(peopleOf(payload)))
+                .findFirst();
+    }
+
+    private static Set<String> peopleOf(JsonNode payload) {
+        Set<String> people = new TreeSet<>();
+        payload.path("removed").forEach(cell -> people.add(cell.path("userId").asText()));
+        payload.path("added").forEach(cell -> people.add(cell.path("userId").asText()));
+        return people;
     }
 
     // ---- 바꿈 짓기 ----
@@ -715,19 +765,6 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                 .forEach(cell -> days.add(
                         cell.path("userId").asText() + "@" + cell.path("date").asText()));
         return Optional.of("roster=" + payload.path("roster").asText() + ";cells=" + String.join(",", days));
-    }
-
-    /**
-     * 같은 대화에서 같은 근무표·같은 바꿈·같은 사람들의 카드는 고침이다 — 날이 달라도 앞 카드를 닫는다(실측 10-31 "민지 6일 근무 빼 줘" → "아니 11일로"에
-     * 카드 둘이 기다렸다). 다른 대화의 카드는 그대로 둔다.
-     */
-    @Override
-    public Optional<String> correctedOf(JsonNode payload) {
-        Set<String> people = new TreeSet<>();
-        payload.path("removed").forEach(cell -> people.add(cell.path("userId").asText()));
-        payload.path("added").forEach(cell -> people.add(cell.path("userId").asText()));
-        return Optional.of("roster=" + payload.path("roster").asText() + ";edit="
-                + payload.path("editKind").asText() + ";people=" + String.join(",", people));
     }
 
     /**

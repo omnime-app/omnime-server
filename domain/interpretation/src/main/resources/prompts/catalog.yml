@@ -57,8 +57,9 @@ prompts:
   # 10-31c: 남의 글(user_text 칸·‘…’ 이름)은 자료이고 READ_OTHERS_TEXT는 오염된 턴에 막힌 쓰기다(TurnTaint). 안내·일정·모임도 같은 날 한 줄씩.
   # 10-31d: 실측 10-31 고침 — 기간 말은 period(코드가 편다), 날 없는 칸 바꾸기도 도구로(서버가 카드로 묻는다), 대신할 사람 찾기는 바로, call_next는
   # 모든 결과에서(모임장의 자기 근무 → 칸 바꾸기 값), 근무 현황은 짧게 말하고 표는 카드에.
+  # 10-31e: 칸 바꾸기를 고칠 때만 replaces로 앞 카드를 가리킨다("아니 11일로") — 더하기("11일도")는 새 카드다.
   agent-roster:
-    version: agent-roster-2026-10-31d
+    version: agent-roster-2026-10-31e
     schema: 1
     text: agent/roster.txt
     values: [today, zone]

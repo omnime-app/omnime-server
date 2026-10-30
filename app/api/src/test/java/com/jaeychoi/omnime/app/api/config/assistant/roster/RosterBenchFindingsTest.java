@@ -252,37 +252,138 @@ class RosterBenchFindingsTest {
 
     // ---- 고친 카드 ----
 
-    /** "민지 12일 빼 줘" → "아니 13일로" — 같은 대화의 같은 사람·같은 바꿈이라 앞 카드가 닫히고 기다리는 카드는 하나다. */
+    /** "민지 12일 빼 줘" → "아니 13일로" — 고친다고 가리킨(replaces) 앞 카드만 닫히고 기다리는 카드는 하나다. */
     @Test
-    void aCorrectedCellEditClosesTheEarlierCard() {
-        LocalDate thirteenth = DEC_12.plusDays(1);
-        world.editCells.apply(
-                world.owner,
-                world.published.id(),
-                new CellChange(
-                        List.of(),
-                        List.of(RosterAssignment.manual(
-                                world.minji, thirteenth, RosterAgentWorld.OPEN, RosterAgentWorld.BARISTA))),
-                false);
-        world.call(
-                world.owner,
-                "민지 12일 근무 빼 줘",
-                "propose_roster_cells",
-                "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"date\":\"2026-12-12\"}");
-        PendingAction first = world.card(world.owner);
+    void aCorrectionThatNamesTheEarlierCardClosesIt() {
+        PendingAction first = clearMinji(DEC_12, null);
 
+        PendingAction second = clearMinji(thirteenth(), refOf(first));
+
+        assertSuperseded(first);
+        assertThat(world.actions.pending(world.owner))
+                .extracting(PendingAction::id)
+                .containsExactly(second.id());
+    }
+
+    /** "민지 12일 빼 줘" → "민지 13일도 빼 줘" — 더하기라 replaces가 없고 둘 다 기다린다. 남는 카드는 해가 없고 잘못 닫힌 카드는 일을 잃는다. */
+    @Test
+    void anAdditionWithoutReplacesKeepsBothCards() {
+        PendingAction first = clearMinji(DEC_12, null);
+
+        PendingAction second = clearMinji(thirteenth(), null);
+
+        assertThat(world.actions.pending(world.owner))
+                .extracting(PendingAction::id)
+                .containsExactlyInAnyOrder(first.id(), second.id());
+    }
+
+    /** 남의 카드는 이 대화의 참조가 되지 않는다 — 관문이 막고 아무것도 닫거나 만들지 않는다. */
+    @Test
+    void replacesCannotPointAtSomeoneElsesCard() {
         world.call(
+                world.minji,
+                "12일 대신할 사람 찾아 줘",
+                "propose_roster_swap",
+                "{\"kind\":\"OPEN_CALL\",\"date\":\"2026-12-12\"}");
+        PendingAction minjis = world.card(world.minji);
+        String leaked = world.ref(world.owner, AssistantKinds.ACTION, minjis.id());
+        world.editCells.apply(world.owner, world.published.id(), minjiOn(thirteenth()), false);
+
+        var refused = world.call(
                 world.owner,
                 "아니 13일로",
                 "propose_roster_cells",
-                "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"date\":\"2026-12-13\"}");
+                "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"date\":\"" + thirteenth() + "\",\"replaces\":\"" + leaked
+                        + "\"}");
 
-        PendingAction closed = world.store.find(world.owner, first.id()).orElseThrow();
+        assertThat(refused.outcome()).isEqualTo(ToolCallOutcome.NOT_FOUND);
+        assertThat(world.actions.pending(world.owner)).isEmpty();
+        assertThat(world.store.find(world.minji, minjis.id()).orElseThrow().status())
+                .isEqualTo(PendingAction.Status.PENDING);
+    }
+
+    /** 다른 바꿈(빼기 → 쉬게 하기)·다른 사람·다른 종류(고르기 카드)의 카드를 가리키면 고침이 아니다 — 새 카드를 만들지 않고 앞 카드도 그대로다. */
+    @Test
+    void replacesMustBeTheSameEditOnTheSameRosterAndPeople() {
+        PendingAction first = clearMinji(DEC_12, null);
+        world.editCells.apply(world.owner, world.published.id(), minjiOn(thirteenth()), false);
+        String a1 = refOf(first);
+
+        String otherKind = world.call(
+                        world.owner,
+                        "아니 13일 쉬게 해 줘",
+                        "propose_roster_cells",
+                        "{\"edit\":\"DAY_OFF\",\"name\":\"민지\",\"date\":\"" + thirteenth() + "\",\"replaces\":\"" + a1
+                                + "\"}")
+                .content();
+        String otherPerson = world.call(
+                        world.owner,
+                        "아니 서연 12일로",
+                        "propose_roster_cells",
+                        "{\"edit\":\"CLEAR\",\"name\":\"서연\",\"date\":\"2026-12-12\",\"replaces\":\"" + a1 + "\"}")
+                .content();
+        String r1 = world.ref(world.owner, AssistantKinds.ROSTER, world.published.id());
+        world.call(
+                world.owner,
+                "민지 근무 빼 줘",
+                "propose_roster_cells",
+                "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"roster\":\"" + r1 + "\"}");
+        PendingAction choice = world.card(world.owner);
+        String notCells = world.call(
+                        world.owner,
+                        "아니 13일로",
+                        "propose_roster_cells",
+                        "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"date\":\"" + thirteenth() + "\",\"replaces\":\""
+                                + refOf(choice) + "\"}")
+                .content();
+
+        for (String result : List.of(otherKind, otherPerson, notCells)) {
+            assertThat(result).as(result).contains(ProposeRosterCellsTool.NOT_THE_SAME_CARD);
+        }
+        assertThat(world.actions.pending(world.owner))
+                .extracting(PendingAction::kind)
+                .containsExactlyInAnyOrder(ProposeRosterCellsTool.KIND, RosterDesk.ChoiceCards.KIND);
+        assertThat(world.store.find(world.owner, first.id()).orElseThrow().status())
+                .isEqualTo(PendingAction.Status.PENDING);
+    }
+
+    private LocalDate thirteenth() {
+        return DEC_12.plusDays(1);
+    }
+
+    private CellChange minjiOn(LocalDate day) {
+        return new CellChange(
+                List.of(),
+                List.of(RosterAssignment.manual(world.minji, day, RosterAgentWorld.OPEN, RosterAgentWorld.BARISTA)));
+    }
+
+    /** 민지의 그날 근무를 빼는 카드 — {@code replaces}가 있으면 고침이다. 13일은 민지 근무를 먼저 칠한다. */
+    private PendingAction clearMinji(LocalDate day, String replaces) {
+        boolean painted = world.rosters.publishedSnapshot(world.published.id()).orElseThrow().assignments().stream()
+                .anyMatch(
+                        cell -> cell.userId().equals(world.minji) && cell.date().equals(day));
+        if (!painted) {
+            world.editCells.apply(world.owner, world.published.id(), minjiOn(day), false);
+        }
+        String result = world.call(
+                        world.owner,
+                        replaces == null ? "민지 " + day.getDayOfMonth() + "일 근무 빼 줘" : "아니 13일로",
+                        "propose_roster_cells",
+                        "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"date\":\"" + day + "\""
+                                + (replaces == null ? "" : ",\"replaces\":\"" + replaces + "\"") + "}")
+                .content();
+        assertThat(result).as(result).contains("\"waiting_for\"");
+        return world.card(world.owner);
+    }
+
+    private String refOf(PendingAction card) {
+        return world.ref(world.owner, AssistantKinds.ACTION, card.id());
+    }
+
+    private void assertSuperseded(PendingAction card) {
+        PendingAction closed = world.store.find(world.owner, card.id()).orElseThrow();
         assertThat(closed.status()).isEqualTo(PendingAction.Status.DECLINED);
         assertThat(closed.closure().orElseThrow().reason()).isEqualTo(PendingAction.Closure.Reason.SUPERSEDED);
-        assertThat(world.actions.pending(world.owner)).singleElement().satisfies(card -> assertThat(
-                        card.payload().path("removed").get(0).path("date").asText())
-                .isEqualTo("2026-12-13"));
     }
 
     // ---- 오염 표시는 남의 글을 낼 때만 ----

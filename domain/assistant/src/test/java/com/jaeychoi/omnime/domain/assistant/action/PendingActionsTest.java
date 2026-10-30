@@ -168,63 +168,6 @@ class PendingActionsTest {
                 .containsExactly(first.id());
     }
 
-    /**
-     * 같은 대화에서 같은 사람·같은 일을 다시 말한 카드는 날(대상)이 달라도 앞 카드를 닫는다 — "민지 6일 빼 줘" → "아니 11일로"(실측 10-31). 다른 대화의
-     * 카드는 고침이 아니라 따로 기다린다.
-     */
-    @Test
-    void aCorrectionInTheSameConversationClosesTheEarlierCardEvenForAnotherDay() {
-        ActionHandler cells = new ActionHandler() {
-            @Override
-            public String kind() {
-                return "fix_cells";
-            }
-
-            @Override
-            public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
-                return Optional.empty();
-            }
-
-            @Override
-            public Optional<String> targetOf(JsonNode payload) {
-                return Optional.of(
-                        payload.path("who").asText() + "@" + payload.path("day").asText());
-            }
-
-            @Override
-            public Optional<String> correctedOf(JsonNode payload) {
-                return Optional.of(payload.path("who").asText());
-            }
-        };
-        PendingActions actions = new PendingActions(store, List.of(cells), Clock.systemUTC(), Duration.ofHours(24));
-        UUID me = UUID.randomUUID();
-        UUID here = UUID.randomUUID();
-        ToolContext first = ToolContext.root(AgentPrincipal.of(me, AgentChannel.APP), here, "roster")
-                .forTurn("민지 6일 빼 줘", Optional.empty(), Optional.of(UUID.randomUUID()));
-        ToolContext elsewhere = ToolContext.root(AgentPrincipal.of(me, AgentChannel.APP), UUID.randomUUID(), "roster")
-                .forTurn("민지 9일 빼 줘", Optional.empty(), Optional.of(UUID.randomUUID()));
-        ToolContext correction = ToolContext.root(AgentPrincipal.of(me, AgentChannel.APP), here, "roster")
-                .forTurn("아니 11일로", Optional.empty(), Optional.of(UUID.randomUUID()));
-
-        PendingAction sixth = actions.offer(
-                first, "fix_cells", json.createObjectNode().put("who", "민지").put("day", 6), "6일");
-        PendingAction ninth = actions.offer(
-                elsewhere, "fix_cells", json.createObjectNode().put("who", "민지").put("day", 9), "9일");
-        PendingAction eleventh = actions.offer(
-                correction,
-                "fix_cells",
-                json.createObjectNode().put("who", "민지").put("day", 11),
-                "11일");
-
-        PendingAction closed = store.find(me, sixth.id()).orElseThrow();
-        assertThat(closed.status()).isEqualTo(PendingAction.Status.DECLINED);
-        assertThat(closed.closure().orElseThrow().reason()).isEqualTo(PendingAction.Closure.Reason.SUPERSEDED);
-        assertThat(actions.pending(me))
-                .extracting(PendingAction::id)
-                .as("다른 대화의 카드는 고침이 아니다")
-                .containsExactlyInAnyOrder(ninth.id(), eleventh.id());
-    }
-
     @Test
     void confirmingOneCardClosesItsSiblingsAndALastingFailureClosesTheCardItself() {
         UUID owner = UUID.randomUUID();
