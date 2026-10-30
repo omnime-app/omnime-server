@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -102,6 +103,29 @@ public class AskRosterMember {
     public List<RosterAsk> list(UUID ownerId, UUID rosterId) {
         gate.readable(ownerId, rosterId);
         return asks.listByRoster(rosterId);
+    }
+
+    /**
+     * 내게 온 대기 중인 물어보기(Omni "24일 맡을게", 2026-10-30) — 이 모임에서 내가 지금 근무할 멤버인 근무표의 것만, 날짜 차례. 지난날의 것도
+     * 싣는다 — 답하면 닫히니 부르는 쪽이 지난날인지 보고 말한다({@link Roster#isPastDay}).
+     *
+     * @throws RuntimeException 모임 멤버가 아니다(모임 쪽 예외 그대로)
+     */
+    public List<AskView> pendingFor(UUID userId, UUID teamId) {
+        teams.requireMember(userId, teamId);
+        List<AskView> found = new ArrayList<>();
+        for (UUID rosterId : rosters.rostersWithMember(teamId, userId)) {
+            Optional<Roster> roster = rosters.find(rosterId);
+            if (roster.isEmpty()) {
+                continue;
+            }
+            asks.listByRoster(rosterId).stream()
+                    .filter(ask -> ask.userId().equals(userId) && ask.pending())
+                    .forEach(ask -> found.add(new AskView(ask, roster.get())));
+        }
+        found.sort(Comparator.comparing((AskView view) -> view.ask().date())
+                .thenComparing(view -> view.ask().createdAt()));
+        return found;
     }
 
     /** 물어본 사람이 보는 물어보기. @throws RosterAskNotFoundException 내게 온 것이 아니거나 근무표가 없다 */

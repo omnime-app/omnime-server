@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.AssistantKinds;
 import com.jaeychoi.omnime.domain.assistant.action.PendingAction;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCallOutcome;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolResult;
+import com.jaeychoi.omnime.domain.roster.ask.AskRosterMember;
 import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap.NewSwap;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
@@ -67,7 +68,7 @@ class RosterReadToolsTest {
 
         assertThat(two.content()).contains("ASKED_THE_USER_TO_CHOOSE_ON_A_CARD", "어느 근무표예요?");
         PendingAction choice = world.card(world.owner);
-        assertThat(choice.kind()).isEqualTo(RosterChoiceCards.KIND);
+        assertThat(choice.kind()).isEqualTo(RosterDesk.ChoiceCards.KIND);
         assertThat(world.shown(choice).path("options")).hasSize(2);
         assertThat(world.shown(choice).path("options").get(0).path("reply").asText())
                 .contains("카페팀");
@@ -127,12 +128,18 @@ class RosterReadToolsTest {
                         null,
                         null));
 
+        world.ask.ask(
+                world.owner,
+                world.published.id(),
+                new AskRosterMember.NewAsk(
+                        world.junho, LocalDate.of(2026, 12, 13), RosterAgentWorld.OPEN, RosterAgentWorld.BARISTA));
         String junhos = world.call(world.junho, "나한테 온 거 있어?", "list_my_roster_swaps", "{}")
                 .content();
         String minjis = world.call(world.minji, "내 근무 바꾸기 어떻게 됐어?", "list_my_roster_swaps", "{}")
                 .content();
 
         assertThat(junhos).contains("TO_ANSWER", "넘기기", "민지", "\"keeps_rules\":true");
+        assertThat(junhos).contains("leader_asks", "12월 13일(일) 오픈 · 바리스타");
         assertThat(minjis).contains("SENT", "수락을 기다려요");
         assertThat(world.viewSwaps.mine(world.junho, world.teamId).toAnswer())
                 .singleElement()

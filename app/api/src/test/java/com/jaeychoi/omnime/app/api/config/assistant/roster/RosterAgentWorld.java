@@ -274,6 +274,7 @@ final class RosterAgentWorld {
     final RosterDesk desk;
     final PendingActions actions;
     final ToolGate toolGate;
+    final ProposeRosterRequestTool requestTool;
     /** 관문에 든 도구 — 맡기기 시험이 같은 도구에 맡기기 도구를 더한다. */
     final List<AgentTool> tools;
 
@@ -315,11 +316,11 @@ final class RosterAgentWorld {
                 new GetRosterStatusTool(desk, viewRosters, check, requestStatus, viewSwaps),
                 new ListRosterCandidatesTool(desk, check),
                 new GetRosterRequestsTool(desk, requestStatus, submit),
-                new ListMyRosterSwapsTool(desk, viewSwaps),
+                new ListMyRosterSwapsTool(desk, viewSwaps, ask),
                 new ListRosterSwapApprovalsTool(desk, viewSwaps),
                 new ListSwapCandidatesTool(desk, viewPublished, requestSwap)));
         List<ActionHandler> handlers = new ArrayList<>(List.of(
-                new ProposeRosterRequestTool(desk, submit, autoApply),
+                requestTool = new ProposeRosterRequestTool(desk, submit, autoApply),
                 new ProposeRosterCellsTool(desk, viewRosters, viewPublished, editCells, check),
                 new ProposeRosterActionTool(
                         desk, requestStatus, window, startSolve, check, publish, delete, viewPublished, clock),
@@ -328,9 +329,10 @@ final class RosterAgentWorld {
                 new ProposeRosterSwapDecisionTool(desk, viewSwaps, answerSwap),
                 new ProposeRosterSwapTool(desk, viewPublished, requestSwap),
                 new ProposeRosterSwapAnswerTool(desk, viewSwaps, answerSwap),
+                new ProposeRosterAskAnswerTool(desk, ask, clock),
                 new ProposeRosterOwnerAlertTool(desk, viewPublished, requestSwap, viewSwaps, answerSwap)));
         handlers.stream().map(AgentTool.class::cast).forEach(tools::add);
-        handlers.add(new RosterChoiceCards());
+        handlers.add(new RosterDesk.ChoiceCards());
         actions = new PendingActions(
                 store, handlers, clock, Duration.ofHours(24), new LastingActionFailures(), Duration.ofDays(7));
         holder[0] = actions;

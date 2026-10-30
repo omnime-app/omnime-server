@@ -117,6 +117,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRosterSwapApprova
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRostersTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ListSwapCandidatesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterActionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskAnswerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterCellsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterDeadlineTool;
@@ -125,7 +126,6 @@ import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterRequestT
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapAnswerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapDecisionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterChoiceCards;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterDesk;
 import com.jaeychoi.omnime.app.api.config.support.RoutedCaseTriager;
 import com.jaeychoi.omnime.app.api.config.support.SupportDecisions;
@@ -5328,7 +5328,8 @@ public class DomainConfig {
             ViewRosterRequests viewRosterRequests,
             SubmitRosterRequest submitRosterRequest,
             ViewRosterSwaps viewRosterSwaps,
-            RequestRosterSwap requestRosterSwap) {
+            RequestRosterSwap requestRosterSwap,
+            AskRosterMember askRosterMember) {
         return new RosterDesk.ReadTools(List.of(
                 new ListRostersTool(agentRosterDesk),
                 new ListMyShiftsTool(agentRosterDesk, viewPublishedRoster, Clock.systemUTC()),
@@ -5336,14 +5337,14 @@ public class DomainConfig {
                 new GetRosterStatusTool(agentRosterDesk, viewRosters, checkRoster, viewRosterRequests, viewRosterSwaps),
                 new ListRosterCandidatesTool(agentRosterDesk, checkRoster),
                 new GetRosterRequestsTool(agentRosterDesk, viewRosterRequests, submitRosterRequest),
-                new ListMyRosterSwapsTool(agentRosterDesk, viewRosterSwaps),
+                new ListMyRosterSwapsTool(agentRosterDesk, viewRosterSwaps, askRosterMember),
                 new ListRosterSwapApprovalsTool(agentRosterDesk, viewRosterSwaps),
                 new ListSwapCandidatesTool(agentRosterDesk, viewPublishedRoster, requestRosterSwap)));
     }
 
     @Bean
-    RosterChoiceCards rosterChoiceCards() {
-        return new RosterChoiceCards();
+    RosterDesk.ChoiceCards rosterChoiceCards() {
+        return new RosterDesk.ChoiceCards();
     }
 
     @Bean
@@ -5416,6 +5417,11 @@ public class DomainConfig {
     ProposeRosterSwapAnswerTool proposeRosterSwapAnswerTool(
             RosterDesk agentRosterDesk, ViewRosterSwaps viewRosterSwaps, AnswerRosterSwap answerRosterSwap) {
         return new ProposeRosterSwapAnswerTool(agentRosterDesk, viewRosterSwaps, answerRosterSwap);
+    }
+
+    @Bean
+    ProposeRosterAskAnswerTool proposeRosterAskAnswerTool(RosterDesk agentRosterDesk, AskRosterMember askRosterMember) {
+        return new ProposeRosterAskAnswerTool(agentRosterDesk, askRosterMember, Clock.systemUTC());
     }
 
     @Bean

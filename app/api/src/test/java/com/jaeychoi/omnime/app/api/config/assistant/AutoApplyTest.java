@@ -57,6 +57,7 @@ class AutoApplyTest {
             "roster_swap_answer",
             "roster_swap_decision",
             "roster_owner_alert",
+            "roster_ask_answer",
             "delete_team",
             "edit_team",
             "restore_team",
