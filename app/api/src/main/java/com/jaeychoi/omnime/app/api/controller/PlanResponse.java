@@ -52,7 +52,7 @@ public record PlanResponse(
      * 포함)다. 다른 사람이 모임장인 모임의 자리는 그 모임장의 요금제를 따르므로 모임 상세의 {@code maxMembers}를 본다.
      *
      * <p>{@code maxRosterMembers}·{@code maxRosterPeriodDays}·{@code maxRosterMemberDays}는 근무표 하나의 크기 상한
-     * ({@code roster.limits})이다. 지금은 요금제마다 다르지 않지만 앱이 상한을 읽는 자리가 여기라 함께 싣는다. 앱은 만들기 폼·근무할
+     * ({@code plans.roster})이다. 지금은 요금제마다 다르지 않지만 앱이 상한을 읽는 자리가 여기라 함께 싣는다. 앱은 만들기 폼·근무할
      * 멤버 편집에서 이 수로 미리 막고, 서버도 400 {@code ROSTER_MEMBER_LIMIT}·{@code ROSTER_PERIOD_TOO_LONG}·
      * {@code ROSTER_MEMBER_DAYS_LIMIT}로 막는다.
      */

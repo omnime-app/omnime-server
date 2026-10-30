@@ -9,15 +9,30 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 
 /**
  * 요금제마다의 상한({@code application-plan.yml}). 값이 곧 요금제라 설정으로 둔다.
  *
  * <p>요금제 이름을 키로 받는 대신 요금제마다 칸을 둔다 — 키가 열려 있으면 오타 난 요금제가 조용히 무시된다.
+ *
+ * @param roster 근무표 하나의 크기 상한(S7). 상한 값은 모두 이 파일에 둔다 — 지금은 요금제마다 다르지 않아 한 벌이다
  */
 @ConfigurationProperties(prefix = "plans")
-public record PlanProperties(Limits free, Limits plus) {
+public record PlanProperties(Limits free, Limits plus, Roster roster) {
+
+    /**
+     * @param maxMembers 근무표 하나의 근무할 멤버 수
+     * @param maxMemberDays 근무할 멤버 수 × 기간 일수
+     * @param maxPeriodDays 기간 일수
+     */
+    public record Roster(int maxMembers, int maxMemberDays, int maxPeriodDays) {
+
+        RosterLimits toDomain() {
+            return new RosterLimits(maxMembers, maxMemberDays, maxPeriodDays);
+        }
+    }
 
     public record Limits(
             int monthlyInterpretations,

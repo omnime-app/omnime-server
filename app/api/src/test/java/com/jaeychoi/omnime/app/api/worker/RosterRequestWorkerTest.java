@@ -55,7 +55,7 @@ class RosterRequestWorkerTest {
 
     private static final Instant NOW = Instant.parse("2026-11-25T09:00:00Z");
     private static final RosterProperties PROPERTIES =
-            new RosterProperties(null, new RosterProperties.Requests(Duration.ofMinutes(1), 1), null);
+            new RosterProperties(new RosterProperties.Requests(Duration.ofMinutes(1), 1), null);
     private static final UUID TEAM = UUID.randomUUID();
     private static final UUID OWNER = UUID.randomUUID();
     private static final UUID MINJI = UUID.randomUUID();

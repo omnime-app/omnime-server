@@ -13,9 +13,14 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.jaeychoi.omnime.app.api.config.PlanProperties;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
@@ -99,7 +104,7 @@ class MePlanTest {
                             null,
                             null,
                             TestGuards.allowing(),
-                            new RosterLimits(20, 1240, 62)))
+                            rosterLimitsOfThePlanFile()))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, Instant.parse("2026-09-19T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
@@ -128,5 +133,24 @@ class MePlanTest {
                 .andExpect(jsonPath("$.limits.maxRosterMembers").value(20))
                 .andExpect(jsonPath("$.limits.maxRosterPeriodDays").value(62))
                 .andExpect(jsonPath("$.limits.maxRosterMemberDays").value(1240));
+    }
+
+    /**
+     * 근무표 상한은 상한 값을 모으는 {@code application-plan.yml}의 {@code plans.roster}에서 온다. 실제 파일을 읽어 묶는다 —
+     * 자리를 옮기거나 키를 바꾸면 여기서 깨진다.
+     */
+    private static RosterLimits rosterLimitsOfThePlanFile() {
+        try {
+            StandardEnvironment environment = new StandardEnvironment();
+            new YamlPropertySourceLoader()
+                    .load("plan", new ClassPathResource("config/application-plan.yml"))
+                    .forEach(environment.getPropertySources()::addLast);
+            PlanProperties.Roster roster = Binder.get(environment)
+                    .bind("plans.roster", PlanProperties.Roster.class)
+                    .get();
+            return new RosterLimits(roster.maxMembers(), roster.maxMemberDays(), roster.maxPeriodDays());
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

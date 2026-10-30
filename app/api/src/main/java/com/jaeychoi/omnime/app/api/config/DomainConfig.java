@@ -4143,8 +4143,8 @@ public class DomainConfig {
     }
 
     @Bean
-    RosterLimits rosterLimits(RosterProperties roster) {
-        return roster.toLimits();
+    RosterLimits rosterLimits(PlanProperties plans) {
+        return plans.roster().toDomain();
     }
 
     @Bean
