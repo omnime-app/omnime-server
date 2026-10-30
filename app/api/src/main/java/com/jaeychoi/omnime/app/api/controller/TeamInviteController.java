@@ -152,6 +152,8 @@ public class TeamInviteController implements TeamInviteApiSpec {
      * @param ownerId 모임장 — 미리보기에서 모임장을 차단·신고할 때 쓴다(신고는 이 초대의 {@code inviteToken}·{@code inviteCode}를 함께 싣는다)
      * @param ownerName 모임장의 닉네임. 익명화된 사람이면 비어 있다
      * @param ownerPhotoUrl 모임장의 프로필 사진 공개 주소. 사진이 없거나 탈퇴한 사람이면 비어 있다
+     * @param maxMembers 이 모임의 멤버 자리 수(모임장 포함). 보는 사람이 아니라 <b>모임장의</b> 요금제로 잰다 — {@code TEAM_FULL}과
+     *     같은 수다. 들어가기 화면이 "최대 N명"을 말한다
      * @param upcomingCount 멤버 모두에게 보낸 앞으로 일정 수(고른 멤버에게만 보낸 일정·숨긴 일정 제외, "앞으로"는 모임 일정 목록과 같은
      *     뜻). 수만 싣는다 — 제목·장소·시각은 멤버가 되어야 본다
      * @param myState {@code NONE}·{@code MEMBER}(이미 멤버 — 앱은 곧바로 모임을 연다)·{@code PENDING}(가입 신청 중)
@@ -169,6 +171,7 @@ public class TeamInviteController implements TeamInviteApiSpec {
             String ownerName,
             String ownerPhotoUrl,
             int memberCount,
+            int maxMembers,
             OffsetDateTime endsAt,
             int upcomingCount,
             JoinPolicy joinPolicy,
@@ -189,6 +192,7 @@ public class TeamInviteController implements TeamInviteApiSpec {
                     names.get(preview.ownerId()),
                     ownerPhotoUrl,
                     preview.memberCount(),
+                    preview.maxMembers(),
                     TeamController.utc(preview.endsAt()),
                     preview.upcomingCount(),
                     preview.joinPolicy(),

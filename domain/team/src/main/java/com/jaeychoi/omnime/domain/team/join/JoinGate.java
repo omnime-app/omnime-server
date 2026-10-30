@@ -72,7 +72,8 @@ record JoinGate(TeamAllowances allowances, InviteBlocks blocks) {
         }
     }
 
-    private int seats(TeamState state) {
+    /** 이 모임의 멤버 자리 수(모임장 포함) — 모임장의 요금제로 잰다. 미리보기도 이 수를 싣는다. */
+    int seats(TeamState state) {
         return allowances.of(state.ownerId()).maxMembersPerTeam();
     }
 }

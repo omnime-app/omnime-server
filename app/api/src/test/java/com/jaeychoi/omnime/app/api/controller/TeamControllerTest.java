@@ -422,6 +422,7 @@ class TeamControllerTest {
                 .andExpect(jsonPath("$.ownerId").value(OWNER.toString()))
                 .andExpect(jsonPath("$.ownerName").value("재용"))
                 .andExpect(jsonPath("$.memberCount").value(2))
+                .andExpect(jsonPath("$.maxMembers").value(2))
                 .andExpect(jsonPath("$.myState").value("NONE"))
                 .andExpect(jsonPath("$.blockedReason").value("TEAM_FULL"));
     }

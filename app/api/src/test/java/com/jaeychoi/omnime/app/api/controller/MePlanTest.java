@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.billing.notification.InMemorySubscriptionState
 import com.jaeychoi.omnime.domain.billing.purchase.InMemoryStorePurchases;
 import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
 
 /**
  * 요금제 응답의 모양. 앱이 음성 한 번의 길이와 광고 표시를 이 본문에서 읽으므로 필드 이름이 계약이다.
@@ -97,7 +98,8 @@ class MePlanTest {
                             new ProductCatalog(Map.of()),
                             null,
                             null,
-                            TestGuards.allowing()))
+                            TestGuards.allowing(),
+                            new RosterLimits(20, 1240, 62)))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, Instant.parse("2026-09-19T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
@@ -122,6 +124,9 @@ class MePlanTest {
                 .andExpect(jsonPath("$.limits.maxMemoLength").value(500))
                 .andExpect(jsonPath("$.limits.maxInterpretationTextLength").value(1000))
                 .andExpect(jsonPath("$.limits.maxTeams").value(5))
-                .andExpect(jsonPath("$.limits.maxMembersPerTeam").value(10));
+                .andExpect(jsonPath("$.limits.maxMembersPerTeam").value(10))
+                .andExpect(jsonPath("$.limits.maxRosterMembers").value(20))
+                .andExpect(jsonPath("$.limits.maxRosterPeriodDays").value(62))
+                .andExpect(jsonPath("$.limits.maxRosterMemberDays").value(1240));
     }
 }

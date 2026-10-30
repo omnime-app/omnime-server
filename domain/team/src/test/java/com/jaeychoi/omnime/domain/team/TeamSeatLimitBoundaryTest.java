@@ -166,6 +166,9 @@ class TeamSeatLimitBoundaryTest {
 
         assertThat(world.resolve.resolve(me, InviteKey.token(token)).blockedReason())
                 .isEqualTo(JoinBlockedReason.TEAM_FULL);
+        assertThat(world.resolve.resolve(me, InviteKey.token(token)).maxMembers())
+                .as("자리 수는 보는 사람이 아니라 모임장의 요금제다")
+                .isEqualTo(10);
         assertThatThrownBy(() -> world.join.join(me, InviteKey.token(token))).isInstanceOf(TeamFullException.class);
     }
 
