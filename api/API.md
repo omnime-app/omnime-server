@@ -5605,7 +5605,7 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
   {
     "autoApplied": "boolean",
     "closedMessage": "string",
-    "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
+    "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
     "createdAt": "string(date-time)",
     "details": "JsonNode",
     "expiresAt": "string(date-time)",
@@ -5658,7 +5658,7 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 {
   "autoApplied": "boolean",
   "closedMessage": "string",
-  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
   "createdAt": "string(date-time)",
   "details": "JsonNode",
   "expiresAt": "string(date-time)",
@@ -5678,7 +5678,7 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 {
   "autoApplied": "boolean",
   "closedMessage": "string",
-  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
   "createdAt": "string(date-time)",
   "details": "JsonNode",
   "expiresAt": "string(date-time)",
@@ -5698,7 +5698,7 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 {
   "autoApplied": "boolean",
   "closedMessage": "string",
-  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
   "createdAt": "string(date-time)",
   "details": "JsonNode",
   "expiresAt": "string(date-time)",
@@ -5727,6 +5727,80 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
 응답 404: 없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)
 응답 409: 이미 확인·거절한 카드 (code AI_ACTION_DECIDED)
 
+## POST /v1/ai-actions/{id}/done-in-app
+확인 카드를 앱 화면에서 한 것으로 닫기
+인증: 필요 (Bearer)
+
+카드의 [수정하기]로 연 앱 화면에서 사람이 저장했을 때 부른다 — 거절(`decline`) 대신. 카드는 `DECLINED` +
+`closedReason` `DONE_IN_APP`으로 닫히고, 앱은 "화면에서 저장했어요"로 그린다(다시 불러와도 같다). 그만둔 것이
+아니라 한 것이라 Omni도 그렇게 읽는다.
+카드의 일은 실행하지 않고 카드 말고는 아무것도 바꾸지 않는다 — 일은 앱 화면이 이미 했다. 같은 대상의 다른 카드도
+닫지 않는다. 기다리는(`PENDING`) 카드만 되고, 두 기기에서 함께 불러도 한쪽만 닫는다. 본문은 없다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (닫았다. 닫은 카드(`closedReason` `DONE_IN_APP`)):
+```json
+{
+  "autoApplied": "boolean",
+  "closedMessage": "string",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
+  "createdAt": "string(date-time)",
+  "details": "JsonNode",
+  "expiresAt": "string(date-time)",
+  "id": "string(uuid)",
+  "kind": "string",
+  "requestId": "string(uuid)",
+  "result": "JsonNode",
+  "status": "PENDING | RUNNING | DONE | DECLINED",
+  "summary": "string",
+  "undoable": "boolean",
+  "undoableUntil": "string(date-time)",
+  "undoneAt": "string(date-time)"
+}
+```
+응답 404 (없거나 남의 것이거나 24시간이 지남 (code AI_ACTION_NOT_FOUND)):
+```json
+{
+  "autoApplied": "boolean",
+  "closedMessage": "string",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
+  "createdAt": "string(date-time)",
+  "details": "JsonNode",
+  "expiresAt": "string(date-time)",
+  "id": "string(uuid)",
+  "kind": "string",
+  "requestId": "string(uuid)",
+  "result": "JsonNode",
+  "status": "PENDING | RUNNING | DONE | DECLINED",
+  "summary": "string",
+  "undoable": "boolean",
+  "undoableUntil": "string(date-time)",
+  "undoneAt": "string(date-time)"
+}
+```
+응답 409 (이미 확인·거절했거나 실행 중이거나 닫힌 카드 (code AI_ACTION_DECIDED)):
+```json
+{
+  "autoApplied": "boolean",
+  "closedMessage": "string",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
+  "createdAt": "string(date-time)",
+  "details": "JsonNode",
+  "expiresAt": "string(date-time)",
+  "id": "string(uuid)",
+  "kind": "string",
+  "requestId": "string(uuid)",
+  "result": "JsonNode",
+  "status": "PENDING | RUNNING | DONE | DECLINED",
+  "summary": "string",
+  "undoable": "boolean",
+  "undoableUntil": "string(date-time)",
+  "undoneAt": "string(date-time)"
+}
+```
+
 ## POST /v1/ai-actions/{id}/undo
 AI가 바로 한 일 되돌리기
 인증: 필요 (Bearer)
@@ -5749,7 +5823,7 @@ AI가 바로 반영한 **일정 제안**(새 일정·바꾸기·지우기)은 �
 {
   "autoApplied": "boolean",
   "closedMessage": "string",
-  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
   "createdAt": "string(date-time)",
   "details": "JsonNode",
   "expiresAt": "string(date-time)",
@@ -5769,7 +5843,7 @@ AI가 바로 반영한 **일정 제안**(새 일정·바꾸기·지우기)은 �
 {
   "autoApplied": "boolean",
   "closedMessage": "string",
-  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
   "createdAt": "string(date-time)",
   "details": "JsonNode",
   "expiresAt": "string(date-time)",
@@ -5789,7 +5863,7 @@ AI가 바로 반영한 **일정 제안**(새 일정·바꾸기·지우기)은 �
 {
   "autoApplied": "boolean",
   "closedMessage": "string",
-  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED",
+  "closedReason": "SUPERSEDED | SIBLING_DONE | CANNOT_SUCCEED | DISMISSED | DONE_IN_APP",
   "createdAt": "string(date-time)",
   "details": "JsonNode",
   "expiresAt": "string(date-time)",
@@ -5850,8 +5924,8 @@ AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표�
   닫기만 한 턴은 결과 푸시를 보내지 않는다(대화 안에서 사용자가 한 일이다)
 - `actions`: AI가 이 턴에 남긴 **확인 카드**(모임 만들기·고치기, 초대 링크, 가입 받기·거절, 멤버 내보내기, 모임
   지우기). 상태를 가리지 않는다. 사용자가 누르기 전에는 아무 일도 일어나지 않았다 — 실행·거절은
-  `POST /v1/ai-actions/{id}/confirm`·`/decline`. 없으면 빈 배열이다. 서버가 닫은 카드는 `DECLINED`에
-  `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`·`DISMISSED`)·`closedMessage`가 붙는다
+  `POST /v1/ai-actions/{id}/confirm`·`/decline`, [수정하기] 화면에서 저장했으면 `/done-in-app`. 없으면 빈 배열이다. 서버가 닫은 카드는 `DECLINED`에
+  `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`·`DISMISSED`·`DONE_IN_APP`)·`closedMessage`가 붙는다
 - `closedActions`: 이 턴이 같은 대상의 새 카드를 내거나 말로("그거 하지 마") 닫은 **앞 턴의 확인 카드** `[{actionId, kind, summary}]` —
   "앞 카드를 닫았어요"를 그린다. 없으면 빈 배열이다
 

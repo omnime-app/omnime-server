@@ -296,6 +296,63 @@ class AgentCardRulesE2ETest {
     }
 
     @Test
+    @DisplayName("카드의 [수정하기] 화면에서 저장하면 DONE_IN_APP으로 닫힌다 — 주인만, 기다릴 때만, Omni는 한 것으로 읽는다")
+    void aCardSavedInTheAppScreenClosesAsDoneInApp() throws Exception {
+        createTeam(alice, "E2E앱저장");
+        teamTurn(alice, "이름 E2E앱에서로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E앱에서\"}"));
+        UUID card = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'edit_team'", UUID.class, alice);
+
+        assertThat(post("/v1/ai-actions/" + card + "/done-in-app", bob, "").getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(pendingCards(alice)).isEqualTo(1);
+
+        ResponseEntity<String> closed = post("/v1/ai-actions/" + card + "/done-in-app", alice, "");
+
+        assertThat(closed.getStatusCode()).as(closed.getBody()).isEqualTo(HttpStatus.OK);
+        var body = json.readTree(closed.getBody());
+        assertThat(body.path("status").asText()).isEqualTo("DECLINED");
+        assertThat(body.path("closedReason").asText()).isEqualTo("DONE_IN_APP");
+        assertThat(get("/v1/teams/" + teams.getFirst(), alice).getBody()).contains("E2E앱저장");
+        assertThat(json.readTree(get("/v1/ai-conversation", alice).getBody())
+                        .path("content")
+                        .toString())
+                .contains("\"closedReason\":\"DONE_IN_APP\"");
+        assertThat(post("/v1/ai-actions/" + card + "/done-in-app", alice, "").getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+        assertThat(post("/v1/ai-actions/" + card + "/confirm", alice, "").getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        model.reset();
+        model.then(request -> calls(call("ask_team", "{\"task\":\"a1 그거 하지 마\"}")))
+                .then(request -> calls(call("dismiss_card", "{\"card\":\"a1\"}")))
+                .then(request -> AgentModelReply.answer("이미 함"))
+                .then(request -> AgentModelReply.answer("이미 화면에서 저장하셨어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "그거 하지 마")));
+
+        assertThat(model.everythingSent()).contains("ALREADY_DONE_BY_THE_USER_IN_THE_APP");
+        assertThat(jdbc.queryForObject("SELECT closed_reason FROM ai_pending_actions WHERE id = ?", String.class, card))
+                .isEqualTo("DONE_IN_APP");
+    }
+
+    @Test
+    @DisplayName("거절한 카드는 DONE_IN_APP으로 닫을 수 없다")
+    void aDeclinedCardCannotBeClosedAsDoneInApp() {
+        createTeam(alice, "E2E거절후");
+        teamTurn(alice, "이름 E2E거절로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E거절\"}"));
+        UUID card = jdbc.queryForObject(
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'edit_team'", UUID.class, alice);
+        assertThat(post("/v1/ai-actions/" + card + "/decline", alice, "").getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+
+        assertThat(post("/v1/ai-actions/" + card + "/done-in-app", alice, "").getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+        assertThat(jdbc.queryForMap("SELECT status, closed_reason FROM ai_pending_actions WHERE id = ?", card))
+                .containsEntry("status", "DECLINED")
+                .containsEntry("closed_reason", null);
+    }
+
+    @Test
     @DisplayName("일정 목록을 물으면 대화 턴에 목록 카드(앞 5줄 + 전부의 수)가 남고 나머지는 AI 없이 페이지로 읽는다")
     void aListQuestionLeavesAListCardThatPagesWithoutAi() throws Exception {
         for (int i = 0; i < 7; i++) {
