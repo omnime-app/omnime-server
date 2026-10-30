@@ -53,3 +53,7 @@
   조건부 쓰기로 상대가 된다 — 열린 OPEN_CALL을 다루는 새 길은 `targetId`가 비어 있을 수 있음을 본다. 알림은 `RosterSwapPushes`(data.type
   `roster_swap` + event, 열쇠 `team:roster-swap:{swapId}:{event}:{user}`), 마감은 `RosterRequestWorker`의 한 단계(`ExpireRosterSwaps`)다 —
   요청 상태를 바꾸는 새 길은 `RosterSwapEvents`를 부르고, 같은 순간 같은 사람에게 두 통이 가지 않게 한다.
+- **Omni 근무 에이전트**(2026-10-30, `AssistantAgents.ROSTER`): 앞문 `ROSTER`·안내 `ask_roster`로 온다. 판단(모임장·근무하는 사람·지난날·마감·조건·차단·이름·범위)은
+  `RosterDesk`와 같은 근무표 유스케이스가 하고 지시문은 말로 옮긴다. 바로 하는 것은 보기와 내 신청 칠하기(자동 모드·확신)뿐, 나머지는 카드 — 카드의 `shown.open`·`shown.edit`가
+  앱 화면을 연다. 모임장이 말로 바꾼 게시본 칸은 누르면 그 칸만 게시본에 얹고 바뀐 사람에게만 알린다(`EditRosterCells` → `PublishRoster#applyEdit`). 근무표 만들기 세션은 다음 PR이다.
+

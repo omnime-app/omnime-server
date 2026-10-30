@@ -25,7 +25,8 @@ domain:*  ──X──>  infrastructure:*     금지
 모델은 판단만 하고, 실행·권한·멈추기는 `AgentRunner`와 `ToolGate`가 한다. 모델을 믿지 않는다 — 신원
 (`AgentPrincipal`)은 작업 행이나 검증한 토큰으로만 만들고, 도구 입력에 id 칸을 두지 않고 참조(`s1`)만 받는다.
 결과는 내보내기 전에 `EntityVisibility`로 다시 걸러 "앱보다 더 보지 못하게" 한다. 반복과 관문은 일정을 모른다 —
-일정 밖의 일은 `EntityKind`·도구·`AgentDefinition`을 더해 붙인다.
+일정 밖의 일은 `EntityKind`·도구·`AgentDefinition`을 더해 붙인다. 에이전트는 안내·일정·모임·근무(2026-10-30)·분석·메신저이고
+(`AssistantAgents`), 안내만 `ask_*`로 맡기며 맡은 쪽은 다시 맡기지 못한다(별 모양). 근무 도구는 `config/assistant/roster/`에 모여 있다.
 
 ## 문의·신고 운영 (`domain:support`)
 
