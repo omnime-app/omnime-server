@@ -283,6 +283,26 @@ class RosterSolveTest {
                         .isEqualTo(InvalidRosterException.Reason.INVALID_SOLVE_REQUEST));
     }
 
+    /** 설명이 시간 안에 답 없음을 증명하지 못하면 "만들 수 없어요"라 하지 않는다 — 찾지 못한 것으로, 조건에 가장 부합한 근무표와 함께. */
+    @Test
+    void anUnfinishedExplanationIsNotReportedAsProvenImpossible() {
+        Roster roster = editing();
+        world.solver.answer = call -> switch (call.mode()) {
+            case OPTIMIZE -> new SolverAnswer(SolverStatus.INFEASIBLE, List.of(), List.of(), 0, -1, 1);
+            case EXPLAIN -> new SolverAnswer(SolverStatus.UNKNOWN, List.of(), List.of(), 0, -1, 1);
+            default -> null;
+        };
+
+        RosterSolveRun run = world.startSolve.start(world.owner, roster.id(), full());
+        world.drainSolves();
+
+        RosterSolveRun done = world.solveRuns.find(run.id()).orElseThrow();
+        assertThat(done.outcome()).isEqualTo(SolveOutcome.TIMED_OUT);
+        assertThat(done.conflict()).isNull();
+        assertThat(world.solveRuns.candidates(run.id())).singleElement();
+        assertThat(world.solveNotices).containsExactly("TIMED_OUT:1");
+    }
+
     @Test
     void aTimeOutOffersTheLeastViolatingRoster() {
         Roster roster = editing();

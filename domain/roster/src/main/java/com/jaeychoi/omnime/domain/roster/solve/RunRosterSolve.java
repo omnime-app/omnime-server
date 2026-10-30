@@ -186,7 +186,7 @@ public class RunRosterSolve {
             }
             if (found.isEmpty()) {
                 if (answer.status() == SolverStatus.INFEASIBLE) {
-                    return impossible(sheet, problem, hash, control, started);
+                    return impossible(sheet, scoring, problem, past, hash, limit, run, control, started);
                 }
                 if (!answer.status().found()) {
                     return timedOut(scoring, problem, past, hash, rules, limit, run, control, started);
@@ -245,7 +245,7 @@ public class RunRosterSolve {
             return null;
         }
         if (answer.status() == SolverStatus.INFEASIBLE) {
-            return impossible(sheet, problem, hash, control, started);
+            return impossible(sheet, sheet, problem, past, hash, limit, run, control, started);
         }
         if (!answer.status().found()) {
             return timedOut(sheet, problem, past, hash, sheet.rules(), limit, run, control, started);
@@ -275,13 +275,28 @@ public class RunRosterSolve {
         return new Result(SolveOutcome.TIMED_OUT, hash, null, null, List.of(), elapsed(started));
     }
 
-    /** 답이 없음이 증명됐다 — 부딪힌 조건을 줄여 화면 말로(화면 4-1 ③). */
+    /**
+     * 답이 없다 — 부딪힌 조건을 줄여 화면 말로(화면 4-1 ③). 설명이 시간 안에 답 없음을 증명하지 못하면(부딪힌 조건을 하나도 내지 못한다)
+     * "만들 수 없어요"(PROVEN_IMPOSSIBLE)라 하지 않고 시간 안에 못 찾은 것(TIMED_OUT, "찾지 못했어요")으로 적는다 — 어김을 가장 적게 한
+     * 근무표를 함께 낸다(화면 4-1 ④).
+     */
     private Result impossible(
-            RosterSheet sheet, SolveProblem problem, String hash, LeaseControl control, long started) {
+            RosterSheet sheet,
+            RosterSheet scoring,
+            SolveProblem problem,
+            Past past,
+            String hash,
+            Duration limit,
+            RosterSolveRun run,
+            LeaseControl control,
+            long started) {
         SolverAnswer explained = solver.solve(new SolverCall(
                 problem, SolverMode.EXPLAIN, null, 1, settings.explainTimeLimit(), List.of(), List.of(), control));
         if (explained.status() == SolverStatus.STOPPED) {
             return null;
+        }
+        if (explained.status() != SolverStatus.INFEASIBLE) {
+            return timedOut(scoring, problem, past, hash, sheet.rules(), limit, run, control, started);
         }
         return new Result(
                 SolveOutcome.PROVEN_IMPOSSIBLE,
