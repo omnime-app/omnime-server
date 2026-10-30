@@ -871,6 +871,17 @@ class RosterControllerTest {
                         .content(paint(minji, "2026-12-03")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ROSTER_MEMBER_UNAVAILABLE"));
+        as(OWNER)
+                .perform(put(base + "/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"days": [{"userId": "%s", "date": "2026-12-03",
+                                           "shifts": [{"shiftId": "open", "positionId": "barista", "forced": true}]}]}
+                                """
+                                        .formatted(minji)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_MEMBER_UNAVAILABLE"));
 
         String asked = as(OWNER)
                 .perform(post(base + "/asks")

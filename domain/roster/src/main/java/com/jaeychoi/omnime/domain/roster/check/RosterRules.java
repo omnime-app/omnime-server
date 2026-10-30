@@ -44,8 +44,8 @@ import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
  * <p><b>반드시 지킬 조건만 경고한다.</b> 되도록(고르게·짝의 되도록)은 점수라 풀이기와 합계 숫자가 다룬다. 신청 상한 둘(휴무 희망·
  * 안 돼요)은 신청을 받을 때 막는 것이라 여기서는 보지 않는다.
  *
- * <p><b>신청</b>: "안 돼요"는 반드시다 — 그날 칸은 경고({@link ViolationKind#UNAVAILABLE})이고 칸 후보에서는 넣을 수 없음(물어볼 수
- * 있음)이다. 휴무 희망·원해요는 되도록이다 — 경고하지 않고 합계의 신청 반영으로 보이며, 휴무 희망을 낸 사람은 칸 후보에서 "조건 무시하고
+ * <p><b>신청</b>: "안 돼요"는 반드시다 — 칸 후보에서는 넣을 수 없음(물어볼 수 있음)이고 칠하기가 막는다(경고가 될 칸이 생기지
+ * 않는다 — 채우는 길은 물어보기 수락뿐이고 수락하면 그날의 "안 돼요"가 빠진다). 휴무 희망·원해요는 되도록이다 — 경고하지 않고 합계의 신청 반영으로 보이며, 휴무 희망을 낸 사람은 칸 후보에서 "조건 무시하고
  * 추가"({@link ViolationKind#OFF_WISH})다.
  *
  * <p>개인 한 주 최대는 그 멤버에게 정한 값이 있으면 그것을 반드시로 본다(조건이 꺼져 있거나 되도록이어도).
@@ -136,18 +136,6 @@ public final class RosterRules {
         List<ConditionViolation> found = conditionViolations(member, shifts);
         // 다른 근무표의 칸만 든 어김은 이 근무표의 일이 아니다. 한 주 최소는 칸이 없어도(한 번도 안 나와도) 어김이다.
         found.removeIf(violation -> violation.cells().isEmpty() && violation.kind() != ViolationKind.WEEKLY_MIN_DAYS);
-        found.addAll(unavailableViolations(member.userId(), cells));
-        return found;
-    }
-
-    /** "안 돼요"를 낸 날의 칸 — 날마다 하나. */
-    private List<ConditionViolation> unavailableViolations(UUID userId, List<RosterAssignment> cells) {
-        Map<LocalDate, List<RosterAssignment>> byDate = cells.stream()
-                .filter(cell -> requests.has(userId, cell.date(), RequestKind.UNAVAILABLE))
-                .collect(Collectors.groupingBy(RosterAssignment::date, LinkedHashMap::new, Collectors.toList()));
-        List<ConditionViolation> found = new ArrayList<>();
-        byDate.forEach((date, onDate) ->
-                found.add(ConditionViolation.of(ViolationKind.UNAVAILABLE, List.of(userId), onDate, null, null)));
         return found;
     }
 

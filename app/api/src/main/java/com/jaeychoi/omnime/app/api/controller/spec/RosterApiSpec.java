@@ -149,8 +149,8 @@ public interface RosterApiSpec {
                     출처는 MANUAL이다. 할 수 없는 포지션은 받지 않는다(400). 모임을 떠난(left) 줄에는 칠할 수 없다(400
                     ROSTER_NOT_ROSTER_MEMBER). 조건을 어기는 칸은 받고 경고로 보인다 — forced=true(조건 무시하고 추가)는 칸에 "조건 어김"
                     표시만 남기고 그 어김은 경고·게시 확인 수에 그대로 든다. 허용(waived)은 POST /assignments/waivers로만 정한다.
-                    그 멤버가 그날 "안 돼요"를 냈으면 forced=true로만 넣는다(400 ROSTER_MEMBER_UNAVAILABLE) — 넣으면 경고 UNAVAILABLE이
-                    남는다. 휴무 희망·원해요는 막지 않는다(되도록 — 합계의 신청 반영으로 보인다).
+                    그 멤버가 그날 "안 돼요"를 냈으면 forced=true여도 넣지 않는다(400 ROSTER_MEMBER_UNAVAILABLE) — 그 칸은 물어보기
+                    수락으로만 채운다. 휴무 희망·원해요는 막지 않는다(되도록 — 합계의 신청 반영으로 보인다).
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "칠한 뒤의 경고")
@@ -180,7 +180,7 @@ public interface RosterApiSpec {
                     센다 — 연속 근무·근무 사이 휴식·야간 뒤 휴식은 앞뒤 근무표로 잇고, 한 주(월~일)·한 달 야간은 근무표를 가로질러 센다.
                     어김은 이 근무표의 칸으로만 알린다. 다듬는 중인 다른 근무표는 세지 않는다. 한 주 최소는 온전한 주만 본다(다른 게시된
                     근무표가 나머지 날을 덮으면 온전하다). 개인 한 주 최대(weeklyMaxDays)는 늘 반드시다. 모임을 떠난(left) 멤버의 지난 칸은
-                    필요 인원에만 센다. 신청: "안 돼요"를 낸 날의 칸은 어김 UNAVAILABLE이다. 휴무 희망·원해요는 경고가 아니라
+                    필요 인원에만 센다. 신청: "안 돼요"를 낸 날에는 칸이 생기지 않는다(칠하기가 막는다). 휴무 희망·원해요는 경고가 아니라
                     tallies의 requestsMet·requestsTotal·unmet[{date, kind}]으로 보인다.
                     """
                             + OWNER_ERRORS)

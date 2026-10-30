@@ -44,25 +44,15 @@ class RosterRulesRequestsTest {
             List.of(member(MINJI, BARISTA), member(JIHOON, BARISTA), member(HAEUN, BARISTA), member(SEOYEON, CASHIER));
 
     @Test
-    void aCellOnAnUnavailableDayIsAWarningButAnOffWishIsNot() {
-        SubmittedRequests requests = requests(
-                request(MINJI, new RequestDay(WED, RequestKind.UNAVAILABLE, null)),
-                request(JIHOON, new RequestDay(WED, RequestKind.OFF_WISH, null)));
-        List<RosterAssignment> cells = List.of(
-                RosterAssignment.manual(MINJI, WED, OPEN, BARISTA).withForced(true),
-                RosterAssignment.manual(JIHOON, WED, CLOSE, BARISTA));
+    void aCellOnAnOffWishDayIsNotAWarning() {
+        SubmittedRequests requests = requests(request(JIHOON, new RequestDay(WED, RequestKind.OFF_WISH, null)));
+        List<RosterAssignment> cells = List.of(RosterAssignment.manual(JIHOON, WED, CLOSE, BARISTA));
 
         RosterCheck check = rules(cells, requests).check();
 
         assertThat(check.violations())
-                .filteredOn(violation -> violation.kind() == ViolationKind.UNAVAILABLE)
-                .singleElement()
-                .satisfies(violation -> {
-                    assertThat(violation.userIds()).containsExactly(MINJI);
-                    assertThat(violation.dates()).containsExactly(WED);
-                    assertThat(violation.waived()).isFalse();
-                });
-        assertThat(check.violations()).noneMatch(violation -> violation.kind() == ViolationKind.OFF_WISH);
+                .noneMatch(violation ->
+                        violation.kind() == ViolationKind.OFF_WISH || violation.kind() == ViolationKind.UNAVAILABLE);
     }
 
     @Test

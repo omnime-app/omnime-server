@@ -40,8 +40,9 @@ import lombok.RequiredArgsConstructor;
  * 표시({@code forced})만 남기고 경고는 그대로 센다 — 경고를 허용됨으로 바꾸는 것은 {@link #waive}뿐이다(칠하기로 허용을 정할 수 없다).
  * 모임을 떠나 "탈퇴한 멤버"로 남은 줄에는 칠할 수 없다.
  *
- * <p><b>"안 돼요"를 낸 날은 조건 무시하고 추가로만 넣는다</b> — 표시 없이 칠하면 400 {@code ROSTER_MEMBER_UNAVAILABLE}. 넣으면 경고
- * ({@code UNAVAILABLE})가 남는다. 그 사람에게 묻고 수락받는 길은 물어보기다.
+ * <p><b>"안 돼요"를 낸 날에는 칠할 수 없다</b> — 조건 무시하고 추가({@code forced})여도 400 {@code ROSTER_MEMBER_UNAVAILABLE}
+ * (화면 5절 "정말 못 나오는 날이라 모임장이 강제로 넣지 않는다"). 그 칸을 채우는 길은 물어보기 수락뿐이다 — 수락하면 그날의 "안 돼요"가
+ * 신청에서 빠진다. 그래서 "안 돼요"인 날에 칸이 있는 상태는 생기지 않는다(경고 종류도 없다).
  */
 @RequiredArgsConstructor
 public class AssignRosterShifts {
@@ -87,8 +88,7 @@ public class AssignRosterShifts {
                             if (!shiftIds.add(choice.shiftId())) {
                                 throw new InvalidRosterException(Reason.DUPLICATE_CELL, "the same shift appears twice");
                             }
-                            if (!choice.forced()
-                                    && requests.has(change.userId(), change.date(), RequestKind.UNAVAILABLE)) {
+                            if (requests.has(change.userId(), change.date(), RequestKind.UNAVAILABLE)) {
                                 throw new InvalidRosterException(
                                         Reason.MEMBER_UNAVAILABLE, "the member is unavailable that day");
                             }

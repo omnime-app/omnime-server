@@ -361,7 +361,7 @@ class RosterRequestsTest {
     // ---- 다듬기의 신청 ----
 
     @Test
-    void paintingAnUnavailableDayNeedsForceAndStaysAWarning() {
+    void anUnavailableDayCannotBePaintedEvenByForce() {
         Roster roster = open();
         world.submit.submit(
                 minji,
@@ -369,16 +369,19 @@ class RosterRequestsTest {
                 new RequestInput(List.of(new RequestDay(DEC_3, RequestKind.UNAVAILABLE, null)), null, null));
         world.window.close(world.owner, roster.id());
 
-        assertThatThrownBy(
-                        () -> world.assign.replaceDays(world.owner, roster.id(), List.of(paint(minji, DEC_3, false))))
-                .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
-                        .isEqualTo(Reason.MEMBER_UNAVAILABLE));
-        var check = world.assign.replaceDays(world.owner, roster.id(), List.of(paint(minji, DEC_3, true)));
-
-        assertThat(check.violations())
-                .filteredOn(violation -> violation.kind() == ViolationKind.UNAVAILABLE)
-                .singleElement()
-                .satisfies(violation -> assertThat(violation.dates()).containsExactly(DEC_3));
+        for (boolean forced : List.of(false, true)) {
+            assertThatThrownBy(() ->
+                            world.assign.replaceDays(world.owner, roster.id(), List.of(paint(minji, DEC_3, forced))))
+                    .as("forced=%s", forced)
+                    .isInstanceOfSatisfying(InvalidRosterException.class, e -> assertThat(e.reason())
+                            .isEqualTo(Reason.MEMBER_UNAVAILABLE));
+        }
+        assertThat(world.view.get(world.owner, roster.id()).assignments()).isEmpty();
+        assertThat(world.assign
+                        .replaceDays(world.owner, roster.id(), List.of(paint(minji, DEC_3.plusDays(1), true)))
+                        .violations())
+                .as("다른 날은 그대로 칠한다")
+                .noneMatch(violation -> violation.kind() == ViolationKind.UNAVAILABLE);
     }
 
     // ---- 물어보기 ----
