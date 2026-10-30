@@ -25,7 +25,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * [메모에 넣기] 카드. "원단 구매"처럼 일정으로 만들기엔 때가 없는 일을 메모 얘기 없이 말했을 때, 언제 할지 묻는 답과 함께 내민다 — 사람이
- * 누르면 그때 메모장에 쓴다(2026-10-28 결정). 한도·길이는 누를 때 앱과 같은 {@link WriteMemo}가 본다.
+ * 누르면 그때 메모장에 쓴다(2026-10-28 결정). 한도·길이는 누를 때 앱과 같은 {@link WriteMemo}가 본다. 남의 글을 읽은 턴의 "메모해 줘"도
+ * 이 카드다({@link WriteMemoTool}).
  */
 @RequiredArgsConstructor
 public final class ProposeMemoTool implements AgentTool, ActionHandler {
@@ -54,7 +55,12 @@ public final class ProposeMemoTool implements AgentTool, ActionHandler {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
-        String text = input.requireText("text").strip();
+        return offer(context, input.requireText("text"));
+    }
+
+    /** [메모에 넣기] 카드를 남긴다 — 오염된 턴의 {@link WriteMemoTool}도 바로 쓰지 않고 이 카드를 낸다. */
+    ToolOutput offer(ToolContext context, String said) {
+        String text = said.strip();
         if (text.isEmpty()) {
             return ToolOutput.note("not_proposed", "BLANK");
         }

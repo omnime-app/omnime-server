@@ -28,7 +28,9 @@ domain:*  ──X──>  infrastructure:*     금지
 일정 밖의 일은 `EntityKind`·도구·`AgentDefinition`을 더해 붙인다. 에이전트는 안내·일정·모임·근무(2026-10-30)·분석·메신저이고
 (`AssistantAgents`), 안내만 `ask_*`로 맡기며 맡은 쪽은 다시 맡기지 못한다(별 모양). 근무 도구는 `config/assistant/roster/`에 모여 있다.
 **남의 글을 읽은 턴은 바로 하지 않는다**(2026-10-31, `TurnTaint`) — 도구가 남의 글을 낸다고 밝히면 관문이 그 턴(맡기기 포함)에 표시를 달고, 그 뒤의
-바로 하기는 모두 카드, 카드 없는 쓰기(카드 닫기·메모 바로 쓰기)는 `READ_OTHERS_TEXT`다. 남이 쓴 자유 글은 `{"user_text": …}`로 싣고 다음 턴에는 지운다.
+바로 하기는 모두 카드, 카드 없는 쓰기(메모 쓰기·고치기·모임 일정 숨기기)는 같은 일을 하는 카드(`cardWhenTainted`), 카드 닫기만 `READ_OTHERS_TEXT`(카드의
+버튼으로 닫게)다. 개인 일정 읽기는 남이 글을 쓴 일정(남의 것·남이 고친 기록)이 섞일 때만 단다(`ScheduleMembers#writtenByOthers`) — 근무는 이름·시각만 싣고 장소·메모를 보내지 않는다. 남이 쓴 자유 글은
+`{"user_text": …}`로 싣고 다음 턴에는 지운다.
 
 ## 문의·신고 운영 (`domain:support`)
 

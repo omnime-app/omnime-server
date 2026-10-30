@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -54,20 +56,44 @@ public final class AutoApply {
             ProposeRosterRequestTool.KIND, 0.90);
 
     /**
-     * 남의 글을 읽은 턴에 카드 없는 쓰기(카드 닫기·제안 닫기·메모 바로 쓰기·고치기·모임 일정 숨기기)를 막은 까닭. 모델은 사람에게 앱에서 직접 하거나 다시
-     * 말해 달라고 한다.
+     * 남의 글을 읽은 턴이라 바로 하지 않았다는 까닭. 카드 없는 쓰기(메모 쓰기·고치기·모임 일정 숨기기)는 같은 일을 하는 확인 카드가 되고 결과에 이 까닭이
+     * 붙는다({@link #askedFirst}). 카드 닫기·제안 닫기는 하지 않고 이 까닭과 함께 사람이 그 카드의 버튼으로 닫으라고 알린다({@link
+     * #refusedWhenTainted}). 모델은 카드에서 확인하거나 앱에서 하라고 말한다.
      */
     public static final String READ_OTHERS_TEXT = "READ_OTHERS_TEXT";
 
+    /** 오염된 턴의 카드 닫기 결과에 붙는 다음 길 — 막다른 길이 아니라 사람이 그 카드의 버튼을 누르면 된다. */
+    static final String CLOSE_IT_ON_THE_CARD = "the user can close it with the card's own button";
+
     /**
-     * 카드 없이 바로 쓰는 도구의 첫 줄 — 이 턴이 남의 글을 읽었으면({@link ToolContext#tainted}) 쓰지 않고 {@code {key: READ_OTHERS_TEXT}}를
-     * 돌려준다. 그 글에 숨은 지시("카드 닫아")가 사람 몰래 쓰기를 하지 못하게 한다. 근무표 만들기 세션의 값 넣기는 여기에 들지 않는다 — 마지막 확인
-     * 카드가 멤버와 기간을 다 보여 준다.
+     * 카드 닫기·제안 닫기의 첫 줄 — 이 턴이 남의 글을 읽었으면({@link ToolContext#tainted}) 닫지 않고 {@code {key: READ_OTHERS_TEXT,
+     * "user_can": …}}를 돌려준다. 그 글에 숨은 지시("카드 닫아")가 사람 몰래 사람이 기다리던 카드를 치우지 못하게 한다. 닫기 카드를 따로 두지 않는 까닭은
+     * 기다리는 카드 자체에 이미 닫는 버튼이 있어서다 — 카드를 닫는 카드는 같은 누름을 한 번 더 시킬 뿐이다. 근무표 만들기 세션의 값 넣기는 여기에 들지
+     * 않는다 — 마지막 확인 카드가 멤버와 기간을 다 보여 준다.
      *
-     * @param key 그 도구가 못 했을 때 쓰는 덧말 열쇠({@code not_dismissed} 등)
+     * @param key 그 도구가 못 했을 때 쓰는 덧말 열쇠({@code not_dismissed})
      */
     public static Optional<ToolOutput> refusedWhenTainted(ToolContext context, String key) {
-        return context.tainted() ? Optional.of(ToolOutput.note(key, READ_OTHERS_TEXT)) : Optional.empty();
+        if (!context.tainted()) {
+            return Optional.empty();
+        }
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put(key, READ_OTHERS_TEXT);
+        notes.put("user_can", CLOSE_IT_ON_THE_CARD);
+        return Optional.of(new ToolOutput(List.of(), notes));
+    }
+
+    /**
+     * 오염된 턴이라 카드 없는 쓰기 대신 낸 확인 카드에 까닭을 붙인다 — 모델이 "했어요"가 아니라 "카드에서 확인해 주세요"라고 말하게. 카드를 내지 못했으면
+     * (빈 글·한도) 그대로 돌려준다.
+     */
+    public static ToolOutput askedFirst(ToolOutput card) {
+        if (card.entities().isEmpty()) {
+            return card;
+        }
+        Map<String, Object> notes = new LinkedHashMap<>(card.notes());
+        notes.put("asked_first", READ_OTHERS_TEXT);
+        return new ToolOutput(card.entities(), notes, card.othersText());
     }
 
     /** 바로 할 수 있는 도구가 받는 확신 칸. 내지 않으면 카드다. */

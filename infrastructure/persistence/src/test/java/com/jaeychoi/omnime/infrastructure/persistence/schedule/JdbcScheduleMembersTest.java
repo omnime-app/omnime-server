@@ -230,6 +230,35 @@ class JdbcScheduleMembersTest {
         assertThat(members.ownerCategoryTypesOf(List.of())).isEmpty();
     }
 
+    /**
+     * 남이 글을 쓴 일정 — 남이 소유한 일정, 다른 사람이 고친 기록이 있는 내 일정. 체크만 한 사람(마지막 수정 칸)은 세지 않고, 지운 일정도 본다. Omni의 오염
+     * 표시가 이것으로 선다.
+     */
+    @Test
+    void findsSchedulesSomeoneElseWroteIn() {
+        Schedule untouched = meeting();
+        Schedule checkedByOthers = meeting();
+        Schedule editedByOthers = meeting();
+        Schedule editedByMe = meeting();
+        Schedule deletedAfterAnEdit = meeting();
+        join(checkedByOthers.id(), editor, "CHECKER");
+        members.markEdited(checkedByOthers.id(), editor, Instant.parse("2026-10-31T00:00:00Z"));
+        history(editedByOthers.id(), editor);
+        history(editedByMe.id(), owner);
+        history(deletedAfterAnEdit.id(), editor);
+        schedules.deleteById(deletedAfterAnEdit.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
+        List<UUID> all = List.of(
+                untouched.id(), checkedByOthers.id(), editedByOthers.id(), editedByMe.id(), deletedAfterAnEdit.id());
+
+        assertThat(members.writtenByOthers(owner, all))
+                .containsExactlyInAnyOrder(editedByOthers.id(), deletedAfterAnEdit.id());
+        assertThat(members.writtenByOthers(editor, List.of(untouched.id(), editedByOthers.id())))
+                .as("남이 소유한 일정은 고친 기록과 상관없이 남의 글이다")
+                .containsExactlyInAnyOrder(untouched.id(), editedByOthers.id());
+        assertThat(members.writtenByOthers(owner, List.of(UUID.randomUUID()))).isEmpty();
+        assertThat(members.writtenByOthers(owner, List.of())).isEmpty();
+    }
+
     /** 익명화된 사람의 이름은 싣지 않는다 — "withdrawn-…"을 그리지 않게. */
     @Test
     void namesOnlyPeopleWhoAreNotAnonymized() {
@@ -252,6 +281,16 @@ class JdbcScheduleMembersTest {
                 scheduleId,
                 userId,
                 role);
+    }
+
+    private void history(UUID scheduleId, UUID editorId) {
+        jdbc.update(
+                "INSERT INTO schedule_edit_history (id, schedule_id, editor_id, kind, changes_enc, created_at)"
+                        + " VALUES (?, ?, ?, 'EDITED', ?, NOW())",
+                UUID.randomUUID(),
+                scheduleId,
+                editorId,
+                new byte[] {0});
     }
 
     private long version(UUID scheduleId) {

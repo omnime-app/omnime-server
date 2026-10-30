@@ -76,6 +76,8 @@ class AutoApplyTest {
             "share_remove",
             "share_stop",
             "write_memo",
+            "edit_memo",
+            "team_schedule_hidden",
             "finish_memo"
         }) {
             assertThat(autoApply.allows(app(), kind, Optional.of(1.0))).as(kind).isFalse();
@@ -121,8 +123,8 @@ class AutoApplyTest {
     }
 
     /**
-     * 남의 글을 읽은 턴이면 표·모드·확신이 다 맞아도 카드다 — 그 글의 숨은 지시에 끌려간 일일 수 있다. 카드 없는 쓰기는 {@code READ_OTHERS_TEXT}로
-     * 막힌다.
+     * 남의 글을 읽은 턴이면 표·모드·확신이 다 맞아도 카드다 — 그 글의 숨은 지시에 끌려간 일일 수 있다. 카드 닫기는 {@code READ_OTHERS_TEXT}로
+     * 막히지만 막다른 길이 아니다 — 사람이 그 카드의 버튼으로 닫으면 된다고 알린다.
      */
     @Test
     void aTurnThatReadSomeoneElsesTextNeverApplies() {
@@ -141,7 +143,8 @@ class AutoApplyTest {
         assertThat(AutoApply.refusedWhenTainted(turn, "not_dismissed")
                         .orElseThrow()
                         .notes())
-                .containsEntry("not_dismissed", AutoApply.READ_OTHERS_TEXT);
+                .containsEntry("not_dismissed", AutoApply.READ_OTHERS_TEXT)
+                .containsEntry("user_can", AutoApply.CLOSE_IT_ON_THE_CARD);
     }
 
     /** 확신을 내지 않으면 카드다 — 모르면 묻는다. */

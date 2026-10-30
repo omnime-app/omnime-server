@@ -20,12 +20,15 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedule;
 import com.jaeychoi.omnime.domain.schedule.deletion.ListDeletedSchedules;
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 
 import lombok.RequiredArgsConstructor;
 
 /**
  * 최근 지운 일정("어제 취소한 그 일정 다시 잡혔어"). 내가 지운 내 일정만 — 앱에서 지운 것과 제안으로 지운 것. 함께하던 사람이 지운
- * 일정은 보이지 않는다(앱도 보여 주지 않는다). 결과는 지운 일정 참조({@code d1})라 일정 도구로는 쓰지 못하고 되살리기 카드만 받는다.
+ * 일정은 보이지 않는다(앱도 보여 주지 않는다). 결과는 지운 일정 참조({@code d1})라 일정 도구로는 쓰지 못하고 되살리기 카드만 받는다. 지우기 전에 남이
+ * 고친 일정이 실리면 턴을 오염시킨다({@link ScheduleFields#othersTextIfAny}).
  */
 @RequiredArgsConstructor
 public final class ListDeletedSchedulesTool implements AgentTool {
@@ -47,6 +50,7 @@ public final class ListDeletedSchedulesTool implements AgentTool {
 
     private final ListDeletedSchedules listDeletedSchedules;
     private final UserTimezoneResolver timezones;
+    private final ScheduleMembers members;
 
     @Override
     public ToolSpec spec() {
@@ -73,14 +77,17 @@ public final class ListDeletedSchedulesTool implements AgentTool {
                         .toList();
         Map<String, Object> notes = new LinkedHashMap<>();
         notes.put("count", found.size());
-        return new ToolOutput(found, notes);
+        return ScheduleFields.othersTextIfAny(new ToolOutput(found, notes), members, userId);
     }
 
     private static ToolEntity entityOf(DeletedSchedule deleted, ZoneId zone) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("title", deleted.title() == null ? "" : deleted.title());
         ScheduleFields.when(fields, deleted.startAt(), deleted.endAt(), deleted.allDay(), zone);
-        if (deleted.location() != null && !deleted.location().isBlank()) {
+        // 근무표가 지운 근무는 장소를 싣지 않는다 — 근무표를 짠 사람의 글이다(ScheduleFields#withoutFreeText).
+        if (deleted.via() != ScheduleDeletedVia.ROSTER
+                && deleted.location() != null
+                && !deleted.location().isBlank()) {
             fields.put("location", deleted.location());
         }
         fields.put("repeats", deleted.repeats());

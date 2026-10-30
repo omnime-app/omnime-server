@@ -93,6 +93,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTransferOwnerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
+import com.jaeychoi.omnime.app.api.config.assistant.RosterShiftWrites;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SettingsDesk;
@@ -5251,12 +5252,20 @@ public class DomainConfig {
             UserTimezoneResolver interpretationTimezones,
             InterpretationJobRepository interpretationJobRepository,
             IntegrationRoomRepository integrationRooms,
-            InterpretationImageResolver images) {
+            InterpretationImageResolver images,
+            RosterShiftWrites agentRosterShiftWrites) {
         return new ProposalDesk(
                 scheduleInterpretationService,
                 interpretationTimezones,
                 new MessengerRooms(interpretationJobRepository, new IntegrationRoomNames(integrationRooms)),
-                new TurnPhotos(interpretationJobRepository, images));
+                new TurnPhotos(interpretationJobRepository, images),
+                agentRosterShiftWrites);
+    }
+
+    // 근무는 일정 쪽 쓰기 도구로 다루지 않는다 — 멤버는 근무 바꾸기, 모임장은 칸 바꾸기 카드로 가리킨다.
+    @Bean
+    RosterShiftWrites agentRosterShiftWrites(ViewSchedule viewSchedule, Rosters rosters, RosterTeams rosterTeams) {
+        return new RosterShiftWrites(viewSchedule, rosters, rosterTeams);
     }
 
     // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가
@@ -5662,6 +5671,27 @@ public class DomainConfig {
         return new ProposeMemoTool(pendingActions::getObject, writeMemo, objectMapper);
     }
 
+    // 카드 없이 바로 쓰는 메모 고치기 — 남의 글을 읽은 턴에는 같은 일을 하는 카드가 되어 그 카드의 실행기이기도 하다.
+    @Bean
+    EditMemoTool editMemoTool(
+            ObjectProvider<PendingActions> pendingActions,
+            GetMemo getMemo,
+            EditMemo editMemo,
+            ObjectMapper objectMapper) {
+        return new EditMemoTool(pendingActions::getObject, getMemo, editMemo, objectMapper);
+    }
+
+    // 모임 일정 숨기기 — 메모 고치기와 같이, 남의 글을 읽은 턴에는 카드가 된다.
+    @Bean
+    SetTeamScheduleHiddenTool setTeamScheduleHiddenTool(
+            ObjectProvider<PendingActions> pendingActions,
+            DismissTeamSchedule dismissTeamSchedule,
+            ViewSchedule viewSchedule,
+            ObjectMapper objectMapper) {
+        return new SetTeamScheduleHiddenTool(
+                pendingActions::getObject, dismissTeamSchedule, viewSchedule, objectMapper);
+    }
+
     @Bean
     ProposeMemoDoneTool proposeMemoDoneTool(
             ObjectProvider<PendingActions> pendingActions,
@@ -5905,6 +5935,7 @@ public class DomainConfig {
             ScheduleProposalRepository scheduleProposalRepository,
             ConversationRefs conversationRefs,
             ProposalDesk agentProposalDesk,
+            RosterShiftWrites agentRosterShiftWrites,
             OpenInvites openInvites,
             AvailableTeams availableTeams,
             ScheduleInterpretationService scheduleInterpretationService,
@@ -5923,7 +5954,7 @@ public class DomainConfig {
             WriteMemo writeMemo,
             GetMemo getMemo,
             ShareDesk agentShareDesk,
-            EditMemo editMemo,
+            ProposeMemoTool proposeMemoTool,
             InterpretationQuota interpretationQuota,
             HeldInterpretations heldInterpretations,
             ListScheduleEditHistory listScheduleEditHistory,
@@ -5933,7 +5964,6 @@ public class DomainConfig {
             ListTeamTimePolls listTeamTimePolls,
             ListTeamSchedules listTeamSchedules,
             ViewTeamScheduleResponses viewTeamScheduleResponses,
-            DismissTeamSchedule dismissTeamSchedule,
             DeletedSchedules deletedSchedules,
             ListDeletedSchedules listDeletedSchedules,
             ObjectProvider<PendingActions> pendingActions,
@@ -5954,7 +5984,7 @@ public class DomainConfig {
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
-                new ListDeletedSchedulesTool(listDeletedSchedules, interpretationTimezones),
+                new ListDeletedSchedulesTool(listDeletedSchedules, interpretationTimezones, scheduleMembers),
                 new GetScheduleTool(viewSchedule, interpretationTimezones, scheduleMembers, listScheduleSteps),
                 new FindFreeTimeTool(listScheduleOccurrences, interpretationTimezones),
                 new ListHolidaysTool(listHolidays, interpretationTimezones),
@@ -5976,12 +6006,11 @@ public class DomainConfig {
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
                 new DismissProposalTool(rejectScheduleProposal, settledCards),
                 new DismissCardTool(pendingActions::getObject),
-                new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones),
+                new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones, scheduleMembers),
                 new ListMemosTool(listMemos, interpretationTimezones),
-                new WriteMemoTool(writeMemo),
+                new WriteMemoTool(writeMemo, proposeMemoTool),
                 new ListSharingTool(agentShareDesk),
                 new ProposeCourseTool(agentProposalDesk, objectMapper),
-                new EditMemoTool(editMemo),
                 new GetUsageTool(interpretationQuota, interpretationTimezones),
                 new GetSettingsTool(agentSettingsDesk),
                 new GetEditHistoryTool(
@@ -5991,7 +6020,6 @@ public class DomainConfig {
                 new GetTimePollTool(agentPollDesk, blockedPeople),
                 new ListTeamSchedulesTool(listTeamSchedules, interpretationTimezones),
                 new GetTeamResponsesTool(viewTeamScheduleResponses, blockedPeople),
-                new SetTeamScheduleHiddenTool(dismissTeamSchedule),
                 new AskAgentTool(
                         AssistantAgents.TEAM,
                         "Hand group work (a new group schedule, an answer to a group invite) to the group agent. "
@@ -6014,7 +6042,8 @@ public class DomainConfig {
                         agentRunner::getObject)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
         tools.addAll(agentRosterReadTools.tools());
-        AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis);
+        AnalysisDesk analysisDesk =
+                new AnalysisDesk(interpretationJobRepository, agentAnalysis, agentRosterShiftWrites);
         tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
         tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
         tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));

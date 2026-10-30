@@ -8,9 +8,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -267,6 +269,32 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 "UPDATE schedules SET updated_by = :userId, content_updated_at = :at"
                         + " WHERE id = :scheduleId AND deleted_at IS NULL",
                 member(scheduleId, userId).addValue("at", at.atOffset(ZoneOffset.UTC)));
+    }
+
+    /**
+     * 글을 쓴 사람은 소유자({@code user_id})와 수정 기록의 고친 사람이다. 근무표가 만든 근무는 따로 세지 않는다 — 모델에게 이름·시각만 가고 자유 글은
+     * 가지 않는다(앱 쪽 일정 칸). {@code updated_by}는 보지 않는다 — 체크도
+     * 그 칸을 적어 글을 쓰지 않은 사람이 걸린다. 지움 표시는 거르지 않는다(지운 일정 목록도 같은 물음을 한다).
+     */
+    @Override
+    public Set<UUID> writtenByOthers(UUID userId, Collection<UUID> scheduleIds) {
+        Set<UUID> found = new HashSet<>();
+        if (scheduleIds.isEmpty()) {
+            return found;
+        }
+        jdbc.query(
+                """
+                SELECT s.id FROM schedules s
+                 WHERE s.id IN (:ids)
+                   AND (s.user_id <> :userId
+                        OR EXISTS (SELECT 1 FROM schedule_edit_history h
+                                    WHERE h.schedule_id = s.id AND h.editor_id <> :userId))
+                """,
+                new MapSqlParameterSource("ids", scheduleIds).addValue("userId", userId),
+                rs -> {
+                    found.add(rs.getObject("id", UUID.class));
+                });
+        return found;
     }
 
     @Override
