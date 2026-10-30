@@ -21,7 +21,7 @@ class ConflictLabelsTest {
         Map<ConditionType, String> expected = new EnumMap<>(ConditionType.class);
         expected.put(ConditionType.WEEKLY_MAX_DAYS, "주간 최대 근무 5일");
         expected.put(ConditionType.WEEKLY_MIN_DAYS, "주간 최소 근무 2일");
-        expected.put(ConditionType.MAX_CONSECUTIVE_DAYS, "최대 연속 근무 5일");
+        expected.put(ConditionType.MAX_CONSECUTIVE_DAYS, "최대 연속 근무일수 5일");
         expected.put(ConditionType.MIN_REST_HOURS, "근무 간 최소 휴식 11시간");
         expected.put(ConditionType.WEEKLY_MAX_HOURS, "주간 최대 근무 52시간");
         expected.put(ConditionType.MAX_CONSECUTIVE_NIGHTS, "최대 연속 야간 근무일수 3일");
@@ -33,7 +33,7 @@ class ConflictLabelsTest {
         expected.put(ConditionType.EVEN_WEEKENDS, "주말 근무 횟수 균등 배분");
         expected.put(ConditionType.EVEN_COUNTS, "근무 횟수 균등 배분");
         expected.put(ConditionType.CARRY_OVER_COUNTS, "이전 근무표 반영");
-        expected.put(ConditionType.MAX_OFF_WISHES, "멤버별 휴무 희망 최대 4개");
+        expected.put(ConditionType.MAX_OFF_WISHES, "멤버별 ‘휴무 희망’ 최대 4개");
         expected.put(ConditionType.MAX_UNAVAILABLE, "‘안 돼요’ 최대 횟수");
         assertThat(expected).as("모든 종류의 이름을 본다").hasSize(ConditionType.values().length);
 
