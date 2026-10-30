@@ -99,11 +99,14 @@ public class InMemoryRosters implements Rosters {
                                 new ScheduledShift(
                                         scheduleId,
                                         rosterId,
+                                        roster.teamId(),
                                         roster.title(),
                                         roster.rules().shift(cell.shiftId()),
                                         roster.rules()
                                                 .position(cell.positionId())
-                                                .orElse(null)));
+                                                .orElse(null),
+                                        cell.userId(),
+                                        cell.date()));
                     }));
         });
         return found;

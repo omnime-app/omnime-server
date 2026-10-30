@@ -4238,10 +4238,15 @@ public class DomainConfig {
         return new RosterPushes(sendPushNotification, teamDirectory, scheduleMembers, afterCommit);
     }
 
-    /** 일정 응답의 근무 표시({@code team.shift}) — 근무 일정이 가리키는 근무표의 근무 시간대·포지션. */
+    /** 일정 응답의 근무 표시({@code team.shift}) — 근무 일정이 가리키는 근무표의 근무 시간대·포지션과 진행 중인 근무 바꾸기. */
     @Bean
-    ScheduleShifts scheduleShifts(Rosters rosters) {
-        return new RosterSideScheduleShifts(rosters);
+    ScheduleShifts scheduleShifts(
+            Rosters rosters,
+            RosterSwaps rosterSwaps,
+            TeamDirectory teamDirectory,
+            ScheduleMembers scheduleMembers,
+            RosterBlocks rosterBlocks) {
+        return new RosterSideScheduleShifts(rosters, rosterSwaps, teamDirectory, scheduleMembers, rosterBlocks);
     }
 
     @Bean

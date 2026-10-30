@@ -155,8 +155,8 @@ final class JdbcRosters implements Rosters {
         Map<UUID, RuleBook> rules = new HashMap<>();
         jdbc.query(
                 """
-                SELECT DISTINCT ON (a.schedule_id) a.schedule_id, a.roster_id, a.shift_id, a.position_id, r.rules,
-                       r.title_enc
+                SELECT DISTINCT ON (a.schedule_id) a.schedule_id, a.roster_id, a.shift_id, a.position_id, a.user_id,
+                       a.work_date, r.team_id, r.rules, r.title_enc
                   FROM roster_assignments a
                   JOIN rosters r ON r.id = a.roster_id
                  WHERE a.schedule_id IN (:ids) AND r.deleted_at IS NULL AND a.revision <= r.published_revision
@@ -183,9 +183,12 @@ final class JdbcRosters implements Rosters {
                             new ScheduledShift(
                                     scheduleId,
                                     rosterId,
+                                    rs.getObject("team_id", UUID.class),
                                     cipher.open(rs.getBytes("title_enc")),
                                     shift.get(),
-                                    book.position(rs.getString("position_id")).orElse(null)));
+                                    book.position(rs.getString("position_id")).orElse(null),
+                                    rs.getObject("user_id", UUID.class),
+                                    rs.getObject("work_date", LocalDate.class)));
                 });
         return found;
     }

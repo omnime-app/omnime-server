@@ -11,6 +11,13 @@ import java.util.UUID;
  * @param name 근무 이름("오픈")
  * @param positionName 포지션 이름. 포지션 없는 근무 규칙이면 비어 있다
  * @param color 근무 규칙에 적힌 색 이름. 서버는 뜻을 보지 않는다
+ * @param swap 이 근무에 진행 중인 근무 바꾸기 — 그 요청의 두 사람과 모임장에게만. 없으면 비어 있다
  */
 public record ShiftBadge(
-        UUID rosterId, String rosterTitle, String code, String name, String positionName, String color) {}
+        UUID rosterId,
+        String rosterTitle,
+        String code,
+        String name,
+        String positionName,
+        String color,
+        ShiftSwap swap) {}
