@@ -78,12 +78,31 @@ class RosterRequestPushesTest {
                                 ROSTER_ROW, ask("open", RosterFixtures.BARISTA, AskStatus.PENDING), "카페팀")
                         .body())
                 .isEqualTo("카페팀 12월 3일(목) 오픈 바리스타를 맡아 줄 수 있나요?");
-        assertThat(RosterRequestPushes.answeredNotice(ROSTER_ROW, ask("close", null, AskStatus.ACCEPTED), "카페팀", "민지")
-                        .body())
-                .isEqualTo("민지님이 12월 3일 마감을 맡기로 했어요.");
+        PushNotification accepted =
+                RosterRequestPushes.answeredNotice(ROSTER_ROW, ask("close", null, AskStatus.ACCEPTED), "카페팀", "민지");
+        assertThat(accepted.body()).isEqualTo("민지님이 12월 3일 마감을 맡기로 했어요.");
+        PushNotification declined =
+                RosterRequestPushes.answeredNotice(ROSTER_ROW, ask("open", null, AskStatus.DECLINED), "카페팀", "민지");
+        assertThat(declined.body()).isEqualTo("민지님이 12월 3일 오픈을 맡기 어렵대요.");
+    }
+
+    /** 모임장은 물어본 사람의 물어보기 시트(GET /v1/roster-asks/{askId})를 열 수 없다 — 답 알림은 갈래가 따로다. */
+    @Test
+    void theOwnersAnswerNoticeHasItsOwnTypeAndCarriesTheAnswer() {
+        PushNotification accepted =
+                RosterRequestPushes.answeredNotice(ROSTER_ROW, ask("close", null, AskStatus.ACCEPTED), "카페팀", "민지");
+        assertThat(accepted.title()).isEqualTo("카페팀");
+        assertThat(accepted.data())
+                .containsOnlyKeys("type", "rosterId", "teamId", "askId", "status")
+                .containsEntry("type", "roster_ask_answered")
+                .containsEntry("rosterId", ROSTER.toString())
+                .containsEntry("teamId", TEAM.toString())
+                .containsEntry("askId", ASK.toString())
+                .containsEntry("status", "accepted");
         assertThat(RosterRequestPushes.answeredNotice(ROSTER_ROW, ask("open", null, AskStatus.DECLINED), "카페팀", "민지")
-                        .body())
-                .isEqualTo("민지님이 12월 3일 오픈을 맡기 어렵대요.");
+                        .data())
+                .containsEntry("type", "roster_ask_answered")
+                .containsEntry("status", "declined");
     }
 
     @Test

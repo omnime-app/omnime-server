@@ -27,7 +27,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
                 + " 상태: DRAFT --open-requests--> REQUESTING --(마감 정기 작업 | close-requests: 계산이 저절로 실린다)--> CHOOSING"
                 + " --choose--> EDITING --publish--> PUBLISHED. 계산은 Roster solve."
                 + " 남의 신청은 모임장만 본다. 신청 화면은 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버에게는 없는 근무표다"
-                + " (404 ROSTER_NOT_FOUND)")
+                + " (404 ROSTER_NOT_FOUND). 알림 data.type: 열기·마감 하루 전·다시 알리기는 roster_requests {rosterId, teamId}, 물어보기는"
+                + " 물어본 사람에게 roster_ask {askId, rosterId, teamId}(앱은 GET /v1/roster-asks/{askId}를 연다), 물어보기 답은 모임장에게"
+                + " roster_ask_answered {rosterId, teamId, askId, status: accepted|declined}(모임장은 물어보기 시트를 열 수 없다 — 근무표를"
+                + " 연다).")
 public interface RosterRequestApiSpec {
 
     String OWNER_ERRORS = " 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.";
@@ -151,14 +154,17 @@ public interface RosterRequestApiSpec {
                     + " 실린다(화면 4-1 ② \"응답이 오면 다시 계산\") — 수락한 칸은 직접 고친 칸 남기기로 고정되고, 아직 부족한 칸이 있으면"
                     + " 풀지 않고 outcome SHORTAGE로 남은 부족을 다시 적는다. 끝나면 모임장에게 roster_run 알림. 다듬기·게시 뒤 편집에서는 칸만"
                     + " 넣는다. 그날의 \"안 돼요\"는 신청에서 빠진다. 모임장에게 \"{이름}님이 {M월 d일} {근무}를"
-                    + " 맡기로 했어요.\" 그 사람이 근무표에서 빠졌거나 근무표가 다듬기·대안 고르기 밖이거나 그날이 지났으면(게시된 근무표의 지난날) 물어보기를 닫고"
+                    + " 맡기로 했어요.\"(data.type roster_ask_answered, status accepted, 열쇠 team:roster:{id}:ask:{askId}:accepted) 그 사람이 근무표에서 빠졌거나 근무표가 다듬기·대안 고르기 밖이거나 그날이 지났으면(게시된 근무표의 지난날) 물어보기를 닫고"
                     + " (CANCELLED) 409다.")
     @ApiResponse(responseCode = "200", description = "답한 물어보기")
     @ApiResponse(responseCode = "404", description = "ROSTER_ASK_NOT_FOUND")
     @ApiResponse(responseCode = "409", description = "이미 답했거나 닫혔다 (ROSTER_ASK_CLOSED)")
     AskResponse acceptAsk(Jwt accessToken, UUID askId);
 
-    @Operation(summary = "물어보기 거절", description = "대기 중일 때 한 번. 모임장에게 \"{이름}님이 {M월 d일} {근무}를 맡기 어렵대요.\"")
+    @Operation(
+            summary = "물어보기 거절",
+            description = "대기 중일 때 한 번. 모임장에게 \"{이름}님이 {M월 d일} {근무}를 맡기 어렵대요.\"(data.type roster_ask_answered,"
+                    + " status declined, 열쇠 team:roster:{id}:ask:{askId}:declined)")
     @ApiResponse(responseCode = "200", description = "답한 물어보기")
     @ApiResponse(responseCode = "404", description = "ROSTER_ASK_NOT_FOUND")
     @ApiResponse(responseCode = "409", description = "이미 답했거나 닫혔다 (ROSTER_ASK_CLOSED)")

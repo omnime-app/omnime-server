@@ -150,8 +150,15 @@ class RosterRequestsE2ETest extends BlockBoundaryE2ESupport {
         assertThat(status(seoyeon, "/v1/roster-asks/" + askId)).isEqualTo(HttpStatus.NOT_FOUND);
         ResponseEntity<String> accepted = post("/v1/roster-asks/" + askId + "/accept", as(minji), "{}");
         assertThat(accepted.getStatusCode()).as(accepted.getBody()).isEqualTo(HttpStatus.OK);
-        awaitUntil(Duration.ofSeconds(5), () -> !askPushesTo(owner).isEmpty());
-        assertThat(askPushesTo(owner)).singleElement().asString().endsWith("오픈을 맡기로 했어요.");
+        awaitUntil(Duration.ofSeconds(5), () -> !pushesOfType(owner, "roster_ask_answered")
+                .isEmpty());
+        assertThat(pushesOfType(owner, "roster_ask_answered"))
+                .as("모임장은 물어본 사람의 시트를 열 수 없다 — 답 알림은 갈래가 따로다")
+                .singleElement()
+                .asString()
+                .endsWith("오픈을 맡기로 했어요.");
+        assertThat(askPushesTo(owner)).isEmpty();
+        assertThat(status(owner, "/v1/roster-asks/" + askId)).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(code(post("/v1/roster-asks/" + askId + "/decline", as(minji), "{}")))
                 .isEqualTo("ROSTER_ASK_CLOSED");
 

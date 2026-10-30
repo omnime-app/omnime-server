@@ -42,6 +42,10 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>물어보기 답(모임장) — "민지님이 12월 3일 마감을 맡기로 했어요." / "민지님이 12월 3일 마감을 맡기 어렵대요."
  * </ul>
  *
+ * <p>{@code data.type}: 열기·마감 하루 전·다시 알리기는 {@code roster_requests}(rosterId·teamId), 물어보기는 물어본 사람에게
+ * {@code roster_ask}(askId·rosterId·teamId), 물어보기 답은 모임장에게 {@code roster_ask_answered}(rosterId·teamId·askId·status
+ * accepted|declined).
+ *
  * <p><b>차단 관계를 보지 않는다</b> — 근무표 알림은 일의 알림이다. 멤버에게 가는 문구는 남을 싣지 않고, 모임장에게 가는 답만 답한 사람의
  * 이름을 싣는다(모임장은 근무를 짜는 사람이라 이름을 본다). 같은 알림은 열쇠가 막고, 커밋된 뒤에만 보낸다. 사용자가 쓴 이름은 로그에 남기지
  * 않는다. 보내다 실패해도 일은 그대로다.
@@ -99,8 +103,7 @@ final class RosterRequestPushes implements RosterRequestEvents {
         }
         String name = members.nicknamesOf(List.of(ask.userId())).getOrDefault(ask.userId(), TeamPushes.UNKNOWN_NAME);
         PushNotification notice = answeredNotice(roster, ask, teamNameOf(roster), name);
-        NotificationKey key = NotificationKey.rosterAskAnswered(
-                roster.id(), ask.id(), ask.status().name().toLowerCase(Locale.ROOT));
+        NotificationKey key = NotificationKey.rosterAskAnswered(roster.id(), ask.id(), answerOf(ask));
         afterCommit.run(() -> deliver(owner.get(), key, notice, roster.id()));
     }
 
@@ -135,12 +138,30 @@ final class RosterRequestPushes implements RosterRequestEvents {
                         + " 맡아 줄 수 있나요?");
     }
 
+    /**
+     * 모임장에게 가는 답 — 물어본 사람의 알림({@code roster_ask})과 갈래가 다르다. {@code GET /v1/roster-asks/{askId}}는 물어본 사람만 열 수
+     * 있어 모임장 앱은 그 시트를 열지 못한다 — {@code roster_ask_answered}로 근무표(rosterId)를 열고, 답(status)을 함께 싣는다.
+     */
     static PushNotification answeredNotice(Roster roster, RosterAsk ask, String teamName, String name) {
         String shift = new QuotedTitle(shiftNameOf(roster, ask)).unquotedWithObjectParticle();
         String body = ask.status() == AskStatus.ACCEPTED
                 ? name + "님이 " + SHORT_DAY.format(ask.date()) + " " + shift + " 맡기로 했어요"
                 : name + "님이 " + SHORT_DAY.format(ask.date()) + " " + shift + " 맡기 어렵대요";
-        return askNotice(roster, ask, new QuotedTitle(teamName), body);
+        QuotedTitle team = new QuotedTitle(teamName);
+        return new PushNotification(
+                team.isBlank() ? TeamPushes.FALLBACK_TITLE : team.title(),
+                PushBodies.sentence(body),
+                Map.of(
+                        "type", "roster_ask_answered",
+                        "rosterId", roster.id().toString(),
+                        "teamId", roster.teamId().toString(),
+                        "askId", ask.id().toString(),
+                        "status", answerOf(ask)));
+    }
+
+    /** 답 — {@code accepted}·{@code declined}. 알림 열쇠의 끝과 같다. */
+    private static String answerOf(RosterAsk ask) {
+        return ask.status().name().toLowerCase(Locale.ROOT);
     }
 
     /** "카페팀 12월 근무표" — 모임 이름이 없으면 근무표 이름만. */
