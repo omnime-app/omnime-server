@@ -47,6 +47,7 @@ class AgentPromptTextTest {
                         "Call it even when the user did not say the day",
                         "call OPEN_CALL directly, no list first",
                         "A result with call_next: call that tool now",
-                        "never read them all out");
+                        "never read them all out",
+                        "also pass replaces with that card's ref, only when the user corrects it");
     }
 }
