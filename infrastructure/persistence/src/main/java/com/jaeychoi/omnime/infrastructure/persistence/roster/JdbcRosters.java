@@ -298,9 +298,14 @@ final class JdbcRosters implements Rosters {
         });
     }
 
+    /** 이미 닫은(계산이 있는) 근무표는 빼고 — 닫힌 신청 받기는 계산이 대안을 찾을 때까지 REQUESTING 그대로다. */
     @Override
     public List<UUID> requestsClosingBy(Instant now, UUID after, int limit) {
-        return requesting("request_deadline <= :at", now, after, limit);
+        return requesting(
+                "request_deadline <= :at AND NOT EXISTS (SELECT 1 FROM roster_solve_runs s WHERE s.roster_id = rosters.id)",
+                now,
+                after,
+                limit);
     }
 
     @Override
@@ -577,6 +582,10 @@ final class JdbcRosters implements Rosters {
                     next,
                     (rs, i) -> RosterRows.assignment(rs));
             insertCells(revision + 1, cells, now);
+            // 고르지 않은 대안은 계산 중간물이다 — 게시하면 지운다(S6). 고른 대안은 무엇으로 시작했는지의 기록으로 남는다.
+            jdbc.update(
+                    "DELETE FROM roster_candidates WHERE roster_id = :roster AND chosen_at IS NULL",
+                    new MapSqlParameterSource("roster", rosterId));
         }
 
         @Override

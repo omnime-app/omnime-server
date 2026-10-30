@@ -22,6 +22,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublishe
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestLock;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.TeamScheduleRequestLock;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollLock;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
@@ -116,6 +117,12 @@ public class RedisConfiguration {
     @Bean
     InterpretationJobQueue interpretationJobQueue(StringRedisTemplate redisTemplate) {
         return new RedisInterpretationJobQueue(redisTemplate);
+    }
+
+    /** 근무표 계산 대기열 — 계산 id만. 해석 잡과 열쇠를 나눈다(풀이기는 따로 자리를 잡는다). */
+    @Bean
+    RosterSolveQueue rosterSolveQueue(StringRedisTemplate redisTemplate) {
+        return new RedisRosterSolveQueue(redisTemplate);
     }
 
     /**

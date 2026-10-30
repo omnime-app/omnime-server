@@ -38,7 +38,7 @@ public interface LockedRoster {
     /**
      * {@code revision}을 게시한다 — 그 revision의 칸에 근무 일정을 잇고({@code scheduleIds}에 없는 칸은 비운다), 게시 revision·상태
      * (PUBLISHED)·시간대(처음 한 번만)를 적고, 다음 다듬기 revision({@code revision + 1})을 이 revision의 칸으로 채운다. 앞 revision의 칸은
-     * 지우지 않는다 — 게시된 revision은 남긴다.
+     * 지우지 않는다 — 게시된 revision은 남긴다. 고르지 않은 대안은 지운다(S6 — 계산 중간물).
      */
     void publish(
             int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, List<Integer> appliedReminders, Instant now);

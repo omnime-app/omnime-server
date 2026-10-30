@@ -24,7 +24,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(
         name = "Roster requests",
         description = "근무표 신청 받기 — 열기·닫기, 멤버의 신청(안 돼요·휴무 희망·원해요), 모임장의 신청 현황·다시 알리기, 물어보기."
-                + " 상태: DRAFT --open-requests--> REQUESTING --(마감 정기 작업 | close-requests)--> EDITING --publish--> PUBLISHED."
+                + " 상태: DRAFT --open-requests--> REQUESTING --(마감 정기 작업 | close-requests: 계산이 저절로 실린다)--> CHOOSING"
+                + " --choose--> EDITING --publish--> PUBLISHED. 계산은 Roster solve."
                 + " 남의 신청은 모임장만 본다. 신청 화면은 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버에게는 없는 근무표다"
                 + " (404 ROSTER_NOT_FOUND)")
 public interface RosterRequestApiSpec {
@@ -51,9 +52,11 @@ public interface RosterRequestApiSpec {
 
     @Operation(
             summary = "지금 근무표 만들기(신청 닫기)",
-            description = "받는 중(REQUESTING)을 마감 전에 닫고 다듬기(EDITING)로. 보내지 않은 사람은 모든 날이 괜찮은 것으로 본다."
-                    + " 이미 다듬기면 그대로 돌려준다. 계산(풀이기)은 아직 없어 바로 다듬기다." + OWNER_ERRORS)
-    @ApiResponse(responseCode = "200", description = "근무표 전체(status EDITING)")
+            description = "받는 중(REQUESTING)을 마감 전에 닫고 대안 고르기(CHOOSING)로. 보내지 않은 사람은 모든 날이 괜찮은 것으로 본다."
+                    + " 닫으면 계산(대안 다섯, FULL)이 저절로 실린다(Q4) — 신청 때문에 그날 칸을 채울 사람이 모자라면 계산하지 않고"
+                    + " outcome SHORTAGE인 계산을 적는다(화면 4-1 ②). 계산 중·실패는 근무표 상태가 아니라 GET /solve-runs/latest가 말한다."
+                    + " 이미 닫았으면 그대로 돌려준다." + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "근무표 전체(status CHOOSING)")
     @ApiResponse(responseCode = "409", description = "ROSTER_NOT_REQUESTS_MODE · ROSTER_NOT_REQUESTING")
     RosterResponse closeRequests(Jwt accessToken, UUID rosterId);
 

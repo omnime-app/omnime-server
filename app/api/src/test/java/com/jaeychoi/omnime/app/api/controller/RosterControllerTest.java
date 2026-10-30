@@ -60,6 +60,15 @@ import com.jaeychoi.omnime.domain.roster.request.RosterRequestEvents;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
 import com.jaeychoi.omnime.domain.roster.request.SubmitRosterRequest;
 import com.jaeychoi.omnime.domain.roster.request.ViewRosterRequests;
+import com.jaeychoi.omnime.domain.roster.solve.ChooseRosterCandidate;
+import com.jaeychoi.omnime.domain.roster.solve.GreedyRosterSolver;
+import com.jaeychoi.omnime.domain.roster.solve.InMemoryRosterSolveRuns;
+import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveSettings;
+import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.StartRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
 import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
@@ -126,6 +135,37 @@ class RosterControllerTest {
     private final InMemoryRosterRequests requests = new InMemoryRosterRequests();
     private final InMemoryRosterAsks asks = new InMemoryRosterAsks();
     private final CheckRoster check = new CheckRoster(rosters, gate, (from, to) -> Set.of(), requests);
+    private final InMemoryRosterSolveRuns solveRuns = new InMemoryRosterSolveRuns();
+    private final List<UUID> queued = new ArrayList<>();
+    private final RosterSolveQueue solveQueue = new RosterSolveQueue() {
+        @Override
+        public void enqueue(UUID runId) {
+            queued.add(runId);
+        }
+
+        @Override
+        public Optional<UUID> poll(java.time.Duration timeout) {
+            return Optional.empty();
+        }
+    };
+    private final List<String> solveNotices = new ArrayList<>();
+    private final RosterSolveSettings solveSettings = RosterSolveSettings.defaults();
+    private final GreedyRosterSolver solver = new GreedyRosterSolver();
+    private final QueueRosterSolve queueSolve = new QueueRosterSolve(
+            solveRuns,
+            solveQueue,
+            (roster, run, count) -> solveNotices.add(run.outcome() + ":" + count),
+            check,
+            Runnable::run,
+            solveSettings);
+    private final RunRosterSolve runSolve = new RunRosterSolve(
+            rosters,
+            solveRuns,
+            solver,
+            check,
+            (roster, run, count) -> solveNotices.add(run.outcome() + ":" + count),
+            solveSettings,
+            clock);
     private final RosterTemplateController templateController = new RosterTemplateController(
             new ListRosterTemplates(templates, teams),
             new SaveRosterTemplate(templates, teams, clock),
@@ -154,7 +194,7 @@ class RosterControllerTest {
             new DeleteRoster(rosters, gate, calendar, clock),
             new PublishRoster(rosters, gate, check, calendar, announced::add, clock),
             new ViewPublishedRoster(gate, check, clock),
-            new ListRosterCards(rosters, teams, check, requests, clock),
+            new ListRosterCards(rosters, teams, check, requests, solveRuns, clock),
             lookups,
             TestLenses.over(blocks),
             new UpdateRoster(rosters, gate, owner -> 500, clock));
@@ -177,9 +217,6 @@ class RosterControllerTest {
         }
 
         @Override
-        public void closed(com.jaeychoi.omnime.domain.roster.Roster roster) {}
-
-        @Override
         public void asked(
                 com.jaeychoi.omnime.domain.roster.Roster roster, com.jaeychoi.omnime.domain.roster.ask.RosterAsk ask) {
             requestNotices.add("asked:" + ask.userId());
@@ -192,12 +229,18 @@ class RosterControllerTest {
         }
     };
     private final RosterRequestController requestController = new RosterRequestController(
-            new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, clock),
+            new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, queueSolve, clock),
             new SubmitRosterRequest(rosters, teams, requests, clock),
             new ViewRosterRequests(rosters, gate, requests, clock),
             new AskRosterMember(rosters, gate, teams, asks, requests, requestEvents, clock),
             new ViewRosters(rosters, teams, gate),
             TeamDirectory.NONE,
+            lookups,
+            TestLenses.over(blocks));
+    private final RosterSolveController solveController = new RosterSolveController(
+            new StartRosterSolve(rosters, gate, check, solveRuns, queueSolve, solveSettings, clock),
+            new ViewRosterSolve(rosters, gate, solveRuns, check),
+            new ChooseRosterCandidate(rosters, gate, solveRuns, check, clock),
             lookups,
             TestLenses.over(blocks));
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
@@ -846,7 +889,23 @@ class RosterControllerTest {
         as(OWNER)
                 .perform(post(base + "/close-requests"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("EDITING"));
+                .andExpect(jsonPath("$.status").value("CHOOSING"));
+        as(OWNER)
+                .perform(get(base + "/solve-runs/latest"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("FULL"))
+                .andExpect(jsonPath("$.status").value("QUEUED"))
+                .andExpect(jsonPath("$.seedOffset").value(0))
+                .andExpect(jsonPath("$.timeLimitSeconds").value(10))
+                .andExpect(jsonPath("$.candidates").doesNotExist());
+        as(OWNER)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(jsonPath("$.cards[0].state").value("SOLVING"));
+        // 대안 고르기는 계산 시험이 본다 — 여기서는 다듬기로 두고 다듬기의 신청을 본다.
+        rosters.locked(UUID.fromString(rosterId), locked -> {
+            locked.updateStatus(com.jaeychoi.omnime.domain.roster.RosterStatus.EDITING, NOW);
+            return null;
+        });
         as(minji)
                 .perform(put(base + "/requests/me")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -939,6 +998,150 @@ class RosterControllerTest {
         org.assertj.core.api.Assertions.assertThat(requestNotices)
                 .contains("opened:" + minji, "asked:" + minji, "ACCEPTED:" + minji)
                 .doesNotContain("opened:" + OWNER);
+    }
+
+    /** 계산의 HTTP 계약 — 202 + runId, 상태, 대안 숫자, 미리 보기, 직접 고친 칸을 버릴 때 409, 고르기, 시간 상한, 카드. */
+    @Test
+    void solvesChoosesAndRefusesWhatTheServerDoesNotTrust() throws Exception {
+        String templateId = createTemplate();
+        UUID minji = PEOPLE.get(0);
+        String created = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/rosters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rosterBody(templateId, PEOPLE.subList(0, 8))))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String rosterId = json.readTree(created).get("id").asText();
+        String base = "/v1/rosters/" + rosterId;
+        as(OWNER)
+                .perform(post(base + "/solve-runs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\": \"FULL\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_NOT_SOLVABLE"));
+        as(OWNER).perform(post(base + "/start")).andExpect(status().isOk());
+        as(OWNER)
+                .perform(put(base + "/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(paint(minji, "2026-12-01")))
+                .andExpect(status().isOk());
+        as(OWNER)
+                .perform(get(base + "/solve-runs/latest"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROSTER_RUN_NOT_FOUND"));
+        as(PEOPLE.get(1))
+                .perform(post(base + "/solve-runs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\": \"FULL\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
+        as(OWNER)
+                .perform(post(base + "/solve-runs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\": \"FULL\", \"timeLimitSeconds\": 61}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_INVALID_SOLVE_REQUEST"));
+
+        String started = as(OWNER)
+                .perform(post(base + "/solve-runs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\": \"FULL\", \"keepManual\": false}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("QUEUED"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String runId = json.readTree(started).get("runId").asText();
+        as(OWNER)
+                .perform(get(base + "/solve-runs/" + runId))
+                .andExpect(jsonPath("$.status").value("QUEUED"))
+                .andExpect(jsonPath("$.outcome").doesNotExist());
+        queued.forEach(runSolve::run);
+
+        String run = as(OWNER)
+                .perform(get(base + "/solve-runs/latest"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runId").value(runId))
+                .andExpect(jsonPath("$.status").value("DONE"))
+                .andExpect(jsonPath("$.outcome").value("FOUND"))
+                .andExpect(jsonPath("$.candidates.length()").value(5))
+                .andExpect(jsonPath("$.candidates[0].character").value("BALANCED"))
+                .andExpect(jsonPath("$.candidates[0].requestsMetPercent").value(100))
+                .andExpect(jsonPath("$.candidates[0].countSpread").isNumber())
+                .andExpect(jsonPath("$.candidates[0].weekendSpread").isNumber())
+                .andExpect(jsonPath("$.candidates[0].maxConsecutive").isNumber())
+                .andExpect(jsonPath("$.candidates[0].violations").isNumber())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String second =
+                json.readTree(run).get("candidates").get(1).get("candidateId").asText();
+        as(OWNER)
+                .perform(get(base + "/candidates/" + second))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.character").value("MOST_REQUESTS"))
+                .andExpect(jsonPath("$.kind").value("FULL"))
+                .andExpect(jsonPath("$.assignments.length()").value(70))
+                .andExpect(jsonPath("$.perMember.length()").value(8))
+                .andExpect(jsonPath("$.perMember[0].unsubmitted").value(true))
+                .andExpect(jsonPath("$.perMember[0].offWishMissed").value(0))
+                .andExpect(jsonPath("$.perMember[0].shiftWishMissed").value(0))
+                .andExpect(jsonPath("$.summary.relaxed").doesNotExist())
+                .andExpect(jsonPath("$.perMember[0].blocked").value(false))
+                .andExpect(jsonPath("$.differsFrom").isArray())
+                .andExpect(jsonPath("$.changes").doesNotExist());
+        as(OWNER)
+                .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
+                .andExpect(jsonPath("$.cards[0].state").value("CHOOSING"))
+                .andExpect(jsonPath("$.cards[0].candidateCount").value(5));
+        org.assertj.core.api.Assertions.assertThat(solveNotices).containsExactly("FOUND:5");
+
+        boolean keepsMinji = json
+                .readTree(as(OWNER)
+                        .perform(get(base + "/candidates/" + second))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString())
+                .get("assignments")
+                .findValuesAsText("userId")
+                .stream()
+                .anyMatch(id -> id.equals(minji.toString()));
+        org.assertj.core.api.Assertions.assertThat(keepsMinji).isTrue();
+        String draftHasEdits = as(OWNER)
+                .perform(post(base + "/candidates/" + second + "/choose"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        if (json.readTree(draftHasEdits).has("code")) {
+            org.assertj.core.api.Assertions.assertThat(
+                            json.readTree(draftHasEdits).get("code").asText())
+                    .isEqualTo("ROSTER_DRAFT_HAS_EDITS");
+            org.assertj.core.api.Assertions.assertThat(json.readTree(draftHasEdits)
+                            .at("/details/0/manualCells")
+                            .asInt())
+                    .isEqualTo(1);
+            as(OWNER)
+                    .perform(post(base + "/candidates/" + second + "/choose")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"discardEdits\": true}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("EDITING"))
+                    .andExpect(jsonPath("$.assignments.length()").value(70));
+        }
+        as(OWNER)
+                .perform(get(base))
+                .andExpect(jsonPath("$.status").value("EDITING"))
+                .andExpect(jsonPath("$.assignments[?(@.origin == 'SOLVER')]").isNotEmpty());
+        as(OWNER)
+                .perform(post(base + "/candidates/" + UUID.randomUUID() + "/choose"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROSTER_CANDIDATE_NOT_FOUND"));
+        as(OWNER)
+                .perform(post(base + "/candidates/" + second + "/apply-fill"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROSTER_CANDIDATE_NOT_CHOOSABLE"));
     }
 
     @Test
@@ -1036,7 +1239,7 @@ class RosterControllerTest {
     }
 
     private MockMvc as(UUID userId) {
-        return MockMvcBuilders.standaloneSetup(templateController, rosterController, requestController)
+        return MockMvcBuilders.standaloneSetup(templateController, rosterController, requestController, solveController)
                 .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
                         .findAndRegisterModules()

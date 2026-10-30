@@ -215,9 +215,12 @@ public record NotificationKey(String value) {
         return rosterPart(rosterId, "requests-remind", day.toString(), userId.toString());
     }
 
-    /** 근무표 신청이 마감됐다는, 모임장에게 가는 한 통 — {@code team:roster:{근무표}:requests-closed}. */
-    public static NotificationKey rosterRequestsClosed(UUID rosterId) {
-        return rosterPart(rosterId, "requests-closed");
+    /**
+     * 근무표 계산 하나가 끝났다는, 모임장에게 가는 한 통 — {@code team:roster:{근무표}:run:{계산}}(설계 6절). 계산 하나에 한 번이다 — "다른 대안
+     * 5개 더 보기"는 새 계산이라 새 열쇠다.
+     */
+    public static NotificationKey rosterRun(UUID rosterId, UUID runId) {
+        return rosterPart(rosterId, "run", runId.toString());
     }
 
     /** 물어보기 한 통 — {@code team:roster:{근무표}:ask:{물어보기}}. 같은 칸에 대기 중인 물어보기는 하나라 한 번이다. */

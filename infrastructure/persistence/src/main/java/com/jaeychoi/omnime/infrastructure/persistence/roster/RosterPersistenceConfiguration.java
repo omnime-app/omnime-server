@@ -9,6 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.ask.RosterAsks;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -34,5 +35,10 @@ class RosterPersistenceConfiguration {
     @Bean
     RosterAsks rosterAsks(NamedParameterJdbcTemplate jdbc) {
         return new JdbcRosterAsks(jdbc);
+    }
+
+    @Bean
+    RosterSolveRuns rosterSolveRuns(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcRosterSolveRuns(jdbc);
     }
 }

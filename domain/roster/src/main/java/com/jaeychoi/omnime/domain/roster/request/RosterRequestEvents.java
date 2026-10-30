@@ -25,9 +25,6 @@ public interface RosterRequestEvents {
     /** 모임장의 "아직 안 한 멤버에게 다시 알리기" — 그날({@code day}) 처음 받는 사람에게. */
     void reminded(Roster roster, LocalDate day, Collection<UUID> recipients);
 
-    /** 마감 시각이 지나 신청을 닫았다 — 모임장에게. */
-    void closed(Roster roster);
-
     /** 물어보기 — 물어본 사람에게. */
     void asked(Roster roster, RosterAsk ask);
 

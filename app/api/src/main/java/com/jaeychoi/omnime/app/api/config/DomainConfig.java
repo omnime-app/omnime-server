@@ -494,6 +494,17 @@ import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequests;
 import com.jaeychoi.omnime.domain.roster.request.SubmitRosterRequest;
 import com.jaeychoi.omnime.domain.roster.request.ViewRosterRequests;
+import com.jaeychoi.omnime.domain.roster.solve.ChooseRosterCandidate;
+import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveEvents;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolveSettings;
+import com.jaeychoi.omnime.domain.roster.solve.RosterSolver;
+import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.StartRosterSolve;
+import com.jaeychoi.omnime.domain.roster.solve.SweepRosterSolveRuns;
+import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
 import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
@@ -4227,8 +4238,13 @@ public class DomainConfig {
 
     @Bean
     ListRosterCards listRosterCards(
-            Rosters rosters, RosterTeams rosterTeams, CheckRoster checkRoster, RosterRequests rosterRequests) {
-        return new ListRosterCards(rosters, rosterTeams, checkRoster, rosterRequests, Clock.systemUTC());
+            Rosters rosters,
+            RosterTeams rosterTeams,
+            CheckRoster checkRoster,
+            RosterRequests rosterRequests,
+            RosterSolveRuns rosterSolveRuns) {
+        return new ListRosterCards(
+                rosters, rosterTeams, checkRoster, rosterRequests, rosterSolveRuns, Clock.systemUTC());
     }
 
     /** 신청 받기 알림 — 열기·마감 하루 전·다시 알리기·마감·물어보기. 커밋 뒤에, 같은 알림은 한 번. */
@@ -4248,9 +4264,100 @@ public class DomainConfig {
             RosterTeams rosterTeams,
             CheckRoster checkRoster,
             RosterRequests rosterRequests,
-            RosterRequestEvents rosterRequestEvents) {
+            RosterRequestEvents rosterRequestEvents,
+            QueueRosterSolve queueRosterSolve) {
         return new RosterRequestWindow(
-                rosters, rosterGate, rosterTeams, checkRoster, rosterRequests, rosterRequestEvents, Clock.systemUTC());
+                rosters,
+                rosterGate,
+                rosterTeams,
+                checkRoster,
+                rosterRequests,
+                rosterRequestEvents,
+                queueRosterSolve,
+                Clock.systemUTC());
+    }
+
+    // ---- 근무표 계산(풀이기, 설계 5절) ----
+
+    @Bean
+    RosterSolveSettings rosterSolveSettings(RosterProperties roster) {
+        return roster.toSolveSettings();
+    }
+
+    /** 계산이 끝났다는 알림 — 모임장에게, 계산 하나에 한 통. 커밋 뒤에. */
+    @Bean
+    RosterSolveEvents rosterSolveEvents(
+            SendPushNotification sendPushNotification, TeamDirectory teamDirectory, AfterCommit afterCommit) {
+        return new RosterSolvePushes(sendPushNotification, teamDirectory, afterCommit);
+    }
+
+    /** 계산을 싣는 자리 — 근무표 트랜잭션 안의 아웃박스 줄 + 커밋 뒤 대기열. */
+    @Bean
+    QueueRosterSolve queueRosterSolve(
+            RosterSolveRuns rosterSolveRuns,
+            RosterSolveQueue rosterSolveQueue,
+            RosterSolveEvents rosterSolveEvents,
+            CheckRoster checkRoster,
+            AfterCommit afterCommit,
+            RosterSolveSettings rosterSolveSettings) {
+        return new QueueRosterSolve(
+                rosterSolveRuns, rosterSolveQueue, rosterSolveEvents, checkRoster, afterCommit, rosterSolveSettings);
+    }
+
+    @Bean
+    StartRosterSolve startRosterSolve(
+            Rosters rosters,
+            RosterGate rosterGate,
+            CheckRoster checkRoster,
+            RosterSolveRuns rosterSolveRuns,
+            QueueRosterSolve queueRosterSolve,
+            RosterSolveSettings rosterSolveSettings) {
+        return new StartRosterSolve(
+                rosters,
+                rosterGate,
+                checkRoster,
+                rosterSolveRuns,
+                queueRosterSolve,
+                rosterSolveSettings,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    RunRosterSolve runRosterSolve(
+            Rosters rosters,
+            RosterSolveRuns rosterSolveRuns,
+            RosterSolver rosterSolver,
+            CheckRoster checkRoster,
+            RosterSolveEvents rosterSolveEvents,
+            RosterSolveSettings rosterSolveSettings) {
+        return new RunRosterSolve(
+                rosters,
+                rosterSolveRuns,
+                rosterSolver,
+                checkRoster,
+                rosterSolveEvents,
+                rosterSolveSettings,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    SweepRosterSolveRuns sweepRosterSolveRuns(
+            RosterSolveRuns rosterSolveRuns,
+            RosterSolveQueue rosterSolveQueue,
+            RosterSolveSettings rosterSolveSettings) {
+        return new SweepRosterSolveRuns(rosterSolveRuns, rosterSolveQueue, rosterSolveSettings, Clock.systemUTC());
+    }
+
+    @Bean
+    ViewRosterSolve viewRosterSolve(
+            Rosters rosters, RosterGate rosterGate, RosterSolveRuns rosterSolveRuns, CheckRoster checkRoster) {
+        return new ViewRosterSolve(rosters, rosterGate, rosterSolveRuns, checkRoster);
+    }
+
+    @Bean
+    ChooseRosterCandidate chooseRosterCandidate(
+            Rosters rosters, RosterGate rosterGate, RosterSolveRuns rosterSolveRuns, CheckRoster checkRoster) {
+        return new ChooseRosterCandidate(rosters, rosterGate, rosterSolveRuns, checkRoster, Clock.systemUTC());
     }
 
     @Bean

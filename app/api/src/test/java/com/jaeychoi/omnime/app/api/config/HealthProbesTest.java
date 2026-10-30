@@ -55,6 +55,21 @@ class HealthProbesTest {
     }
 
     /**
+     * <b>프로세스 안의 준비는 readiness에 넣는다</b> — 임베딩 모델(embeddingWarmUp)과 근무표 풀이기의 네이티브 라이브러리(solverWarmUp,
+     * 근무표 서버 설계 "준비 확인"). 둘 다 실패하면 UP을 내므로 배포를 세우지는 않는다. liveness에는 넣지 않는다 — 준비가 늦다고 다시
+     * 띄우면 같은 준비를 처음부터 다시 한다.
+     */
+    @Test
+    void waitsForTheInProcessWarmUpsInReadinessOnly() {
+        HealthEndpointGroup readiness = group("readiness");
+        HealthEndpointGroup liveness = group("liveness");
+
+        assertThat(readiness.isMember("embeddingWarmUp")).isTrue();
+        assertThat(readiness.isMember("solverWarmUp")).isTrue();
+        assertThat(liveness.isMember("solverWarmUp")).isFalse();
+    }
+
+    /**
      * liveness에 DB를 넣으면 DB가 돌아오지 않은 채로 앱만 재시작을 반복한다 — 재시작이 고치지 못하는
      * 것을 재시작으로 답하는 꼴이다.
      */

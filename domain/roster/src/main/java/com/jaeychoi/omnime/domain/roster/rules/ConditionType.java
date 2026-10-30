@@ -86,6 +86,16 @@ public enum ConditionType {
         return hardness;
     }
 
+    /** 받는 값의 아래 끝. */
+    public int min() {
+        return min;
+    }
+
+    /** 받는 값의 위 끝. */
+    public int max() {
+        return max;
+    }
+
     /**
      * 이름으로 찾는다. <b>모르는 종류는 받지 않는다</b> — 조용히 버리면 모임장이 켠 조건이 아무 일도 하지 않는다.
      *
