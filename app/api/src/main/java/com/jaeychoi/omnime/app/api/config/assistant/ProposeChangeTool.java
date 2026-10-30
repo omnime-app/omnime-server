@@ -116,6 +116,11 @@ public final class ProposeChangeTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
+        // 근무는 모임 일정의 편집 판단보다 먼저 — 근무표의 길을 가리킨다(READ_ONLY로 끝내지 않는다).
+        Optional<ToolOutput> shift = desk.refusedIfShift(context, input.ref("schedule"));
+        if (shift.isPresent()) {
+            return shift.get();
+        }
         ChangeSettings.Said said = saidOf(input);
         boolean ownReminders = said.changesOnlyReminders() && !changesScheduleFields(input);
         Optional<String> denied =

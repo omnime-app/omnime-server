@@ -59,6 +59,10 @@ public final class ProposeCancelTool implements AgentTool {
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID schedule = input.ref("schedule");
+        Optional<ToolOutput> shift = desk.refusedIfShift(context, schedule);
+        if (shift.isPresent()) {
+            return shift.get();
+        }
         if (isSomeoneElsesTeamSchedule(context.principal().userId(), schedule)) {
             return ToolOutput.note("not_proposed", ONLY_THE_SCHEDULE_CREATOR_DELETES);
         }

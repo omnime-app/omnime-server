@@ -48,6 +48,7 @@ public final class ProposalDesk {
     private final UserTimezoneResolver timezones;
     private final MessengerRooms rooms;
     private final TurnPhotos photos;
+    private final RosterShiftWrites shifts;
 
     /** 메신저 모임 방에서 온 실행인가 — 그 제안은 모임 일정과 견주므로 개인 달력의 중복을 보지 않는다. */
     boolean fromTeamRoom(ToolContext context) {
@@ -68,6 +69,11 @@ public final class ProposalDesk {
         return propose(context, event, target, occurrence, wholeSeries, AskedTeams.none());
     }
 
+    /** 그 일정이 근무면 일정 쪽 쓰기를 하지 않는다는 결과({@link RosterShiftWrites}) — 도구가 자기 판단보다 먼저 묻는다. */
+    Optional<ToolOutput> refusedIfShift(ToolContext context, UUID scheduleId) {
+        return shifts.refusedIfShift(context, scheduleId);
+    }
+
     /** 고른 모임에 만드는 새 일정 — 모임마다 모임 일정 제안이 된다. 모임은 이 사람이 지금 모임 일정을 만들 수 있는 것으로 걸러 둔 것이다. */
     ToolOutput proposeInTeams(ToolContext context, ObjectNode event, AskedTeams asked) {
         return propose(context, event, Optional.empty(), Optional.empty(), false, asked);
@@ -80,6 +86,13 @@ public final class ProposalDesk {
             Optional<LocalDate> occurrence,
             boolean wholeSeries,
             AskedTeams asked) {
+        // 근무는 일정 쪽 쓰기로 다루지 않는다 — 카드도 자동 반영도 없이 근무표의 길을 가리킨다.
+        if (target.isPresent()) {
+            Optional<ToolOutput> shift = shifts.refusedIfShift(context, target.get());
+            if (shift.isPresent()) {
+                return shift.get();
+            }
+        }
         ZoneId zone = zoneOf(context);
         AgentPlannedEvent planned = new AgentPlannedEvent(
                         event,

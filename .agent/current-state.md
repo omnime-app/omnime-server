@@ -58,6 +58,8 @@
   앱 화면을 연다. 모임장이 말로 바꾼 게시본 칸은 누르면 그 칸만 게시본에 얹고 바뀐 사람에게만 알린다(`EditRosterCells` → `PublishRoster#applyEdit`) — 카드의
   [수정하기]로 연 다듬기의 [저장]도 같은 길이다(`POST /v1/rosters/{id}/published-cells`, `EditRosterCells#applyPublished`). 보기는 기간을 말하면 끝난 게시
   근무표까지 찾는다(`RosterDesk.Need#reachesFinished`, 바꾸는 일은 지금 근무표만).
+  근무는 일정 쪽 쓰기(지우기·바꾸기·하위 작업·코스·분석 제안)로 카드가 되지 않는다(`RosterShiftWrites`, 2026-10-31) — 멤버는 근무 바꾸기, 모임장은 칸 바꾸기
+  카드를 가리킨다. 앱의 일정 수정·지우기도 403 `SCHEDULE_READ_ONLY`. 모델에게는 근무의 이름·시각만 가고 장소·메모는 가지 않는다(`ScheduleFields`).
 - **근무표 만들기 세션**(2026-10-31, 기획 7-2절): 대화 한 줄기에 하나, Redis(`ConversationDrafts`, 잠근 봉투)에 마지막으로 고친 때부터 24시간. 단계 순서·다음
   물음·꼭 정할 것·사전 점검은 `RosterSessionDesk`가 정하고, 세션은 매 턴 근무 지시문 끝에 붙는다(`RosterSessionPrompts` — 맡긴 실행은 앞 대화가 없다).
   근무 규칙 저장·근무표 만들기는 늘 카드이고 앱과 같은 `SaveRosterTemplate`·`CreateRoster`(+ 신청 열기/다듬기 시작, 한 트랜잭션)를 누른 사람으로 부른다.

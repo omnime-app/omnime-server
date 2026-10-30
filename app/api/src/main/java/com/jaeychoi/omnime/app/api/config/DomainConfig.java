@@ -93,6 +93,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTransferOwnerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
+import com.jaeychoi.omnime.app.api.config.assistant.RosterShiftWrites;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SettingsDesk;
@@ -5251,12 +5252,20 @@ public class DomainConfig {
             UserTimezoneResolver interpretationTimezones,
             InterpretationJobRepository interpretationJobRepository,
             IntegrationRoomRepository integrationRooms,
-            InterpretationImageResolver images) {
+            InterpretationImageResolver images,
+            RosterShiftWrites agentRosterShiftWrites) {
         return new ProposalDesk(
                 scheduleInterpretationService,
                 interpretationTimezones,
                 new MessengerRooms(interpretationJobRepository, new IntegrationRoomNames(integrationRooms)),
-                new TurnPhotos(interpretationJobRepository, images));
+                new TurnPhotos(interpretationJobRepository, images),
+                agentRosterShiftWrites);
+    }
+
+    // 근무는 일정 쪽 쓰기 도구로 다루지 않는다 — 멤버는 근무 바꾸기, 모임장은 칸 바꾸기 카드로 가리킨다.
+    @Bean
+    RosterShiftWrites agentRosterShiftWrites(ViewSchedule viewSchedule, Rosters rosters, RosterTeams rosterTeams) {
+        return new RosterShiftWrites(viewSchedule, rosters, rosterTeams);
     }
 
     // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가
@@ -5926,6 +5935,7 @@ public class DomainConfig {
             ScheduleProposalRepository scheduleProposalRepository,
             ConversationRefs conversationRefs,
             ProposalDesk agentProposalDesk,
+            RosterShiftWrites agentRosterShiftWrites,
             OpenInvites openInvites,
             AvailableTeams availableTeams,
             ScheduleInterpretationService scheduleInterpretationService,
@@ -6032,7 +6042,8 @@ public class DomainConfig {
                         agentRunner::getObject)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
         tools.addAll(agentRosterReadTools.tools());
-        AnalysisDesk analysisDesk = new AnalysisDesk(interpretationJobRepository, agentAnalysis);
+        AnalysisDesk analysisDesk =
+                new AnalysisDesk(interpretationJobRepository, agentAnalysis, agentRosterShiftWrites);
         tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
         tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
         tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));
