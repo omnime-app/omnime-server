@@ -27,6 +27,9 @@ import lombok.RequiredArgsConstructor;
 /**
  * 근무 바꾸기 보기. <b>요청 줄은 요청한 사람·상대·모임장만 본다</b> — 그 밖은 없는 것과 같다(404). 열린 요청은 지금 게시본으로 바꾼 뒤 모양을 다시
  * 세어 함께 준다(받는 쪽 시트의 숫자·빨간 줄, 모임장 승인 시트의 "조건 모두 지켜요").
+ *
+ * <p>대신할 사람 찾기는 물은 사람도 본다 — 맡은 사람이 생기기 전까지, 자기 초대만(물은 사람 목록에 자기 한 줄, 바꾼 뒤 모양은 자기가 맡는다고 셈).
+ * 맡은 사람이 생긴 뒤의 다른 물은 사람은 409 {@code TAKEN}("다른 멤버가 맡았어요"). 물은 사람 모두와 답은 요청한 사람과 모임장만 본다(화면 2-2 ②).
  */
 @RequiredArgsConstructor
 public class ViewRosterSwaps {
@@ -36,22 +39,40 @@ public class ViewRosterSwaps {
     private final RosterTeams teams;
     private final CheckRoster check;
     private final RosterSwaps swaps;
+    private final RosterBlocks blocks;
 
-    /** @throws RosterSwapNotFoundException 요청한 사람·상대·모임장이 아니거나 근무표를 지웠다 */
+    /**
+     * @throws RosterSwapNotFoundException 요청한 사람·상대·모임장·물은 사람이 아니거나 근무표를 지웠다
+     * @throws RosterSwapStateException 대신할 사람 찾기를 다른 물은 사람이 먼저 맡았다({@code TAKEN})
+     */
     public SwapView get(UUID userId, UUID swapId) {
         RosterSwap swap = swaps.find(swapId).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
         Roster roster = rosters.find(swap.rosterId()).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
         RosterTeam team = teams.requireMember(userId, roster.teamId());
         boolean owner = team.isOwner(userId);
-        if (!swap.involves(userId) && !owner) {
-            throw new RosterSwapNotFoundException(swapId);
+        List<SwapInvitee> invitees = swap.kind() == SwapKind.OPEN_CALL ? swaps.invitees(swapId) : List.of();
+        SwapGuard.Seat seat = SwapGuard.seatOf(swap, userId, owner, invitees, blocks)
+                .orElseThrow(() -> new RosterSwapNotFoundException(swapId));
+        if (seat == SwapGuard.Seat.PASSED_OVER) {
+            throw new RosterSwapStateException(swapId, null, RosterSwapStateException.Reason.TAKEN);
         }
+        boolean seesAll = seat == SwapGuard.Seat.REQUESTER || seat == SwapGuard.Seat.OWNER;
+        List<SwapInvitee> shown = seesAll
+                ? invitees
+                : invitees.stream()
+                        .filter(invitee -> invitee.userId().equals(userId))
+                        .toList();
+        // 아직 아무도 맡지 않았으면 물은 사람에게는 자기가 맡는다고 센 모양을 준다 — "맡으면 12월 근무 18일 · 연속 3일째"와 빨간 줄.
+        boolean asked = swap.awaitingTaker()
+                && shown.stream().anyMatch(invitee -> invitee.userId().equals(userId));
+        RosterSwap counted = asked ? swap.takenBy(userId, swap.updatedAt()) : swap;
         Optional<Board> board = swap.status().open() ? board(roster.id()) : Optional.empty();
         return new SwapView(
                 swap,
                 roster,
                 owner,
-                board.flatMap(found -> checkOf(found, swap)).orElse(null));
+                board.flatMap(found -> checkOf(found, counted)).orElse(null),
+                shown);
     }
 
     /** 근무표의 요청(모임장), 최근 것부터 — 승인 대기 목록은 {@code PENDING_APPROVAL}. {@code statuses}가 비면 전부. */
@@ -60,6 +81,10 @@ public class ViewRosterSwaps {
         List<RosterSwap> found = swaps.listByRoster(rosterId, statuses);
         Optional<Board> board =
                 found.stream().anyMatch(swap -> swap.status().open()) ? board(rosterId) : Optional.empty();
+        Map<UUID, List<SwapInvitee>> invitees = swaps.invitees(found.stream()
+                .filter(swap -> swap.kind() == SwapKind.OPEN_CALL)
+                .map(RosterSwap::id)
+                .toList());
         return found.stream()
                 .map(swap -> new SwapView(
                         swap,
@@ -67,7 +92,8 @@ public class ViewRosterSwaps {
                         true,
                         swap.status().open()
                                 ? board.flatMap(open -> checkOf(open, swap)).orElse(null)
-                                : null))
+                                : null,
+                        invitees.getOrDefault(swap.id(), List.of())))
                 .toList();
     }
 

@@ -9,6 +9,7 @@ import java.util.function.Predicate;
 
 import com.jaeychoi.omnime.domain.roster.LockedRoster;
 import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
@@ -45,6 +46,16 @@ import lombok.RequiredArgsConstructor;
  * <p>모임장 승인은 요청을 만들 때의 근무표 설정을 따른다(W2). 모임장이 두 사람 중 하나면 승인을 건너뛴다 — 이미 동의했다(Q7).
  *
  * <p>반영은 게시 길을 탄다({@link PublishRoster#applyChange}) — 게시본에 바뀐 칸만 얹은 새 revision, 두 사람 캘린더만 바뀐다.
+ *
+ * <p><b>대신할 사람 찾기</b>(근무 바꾸기 서버 설계 5절) — 맡은 사람이 생기기 전에는 물은 사람이 답한다.
+ *
+ * <ul>
+ *   <li>"맡을게요"({@link #accept}) — 근무표를 잠근 뒤 요청이 아직 PENDING_ACCEPT이고 맡은 사람이 없을 때만 조건부 쓰기로 상대를 채운다 —
+ *       동시에 눌러도 한 사람만. 그 사람으로 바꾼 뒤 모양을 다시 센다(물을 때와 달라졌을 수 있다). 늦게 누른 사람은 409 {@code
+ *       ROSTER_SWAP_TAKEN}. 맡으면 넘기기를 수락한 것과 같다 — 모임장 승인, 또는 바로 반영.
+ *   <li>"어려워요"({@link #decline}) — 답을 적는다. 지금도 맡을 수 있는 물은 사람이 모두 어렵다고 하면 DECLINED로 닫는다.
+ *   <li>모임장에게 알리기({@link #alertOwner}) — 아무도 맡지 않고 닫혔을 때(DECLINED·EXPIRED) 요청한 사람이 한 번.
+ * </ul>
  */
 @RequiredArgsConstructor
 public class AnswerRosterSwap {
@@ -60,13 +71,19 @@ public class AnswerRosterSwap {
     private final Clock clock;
 
     /**
-     * @throws RosterSwapNotFoundException 요청한 사람·상대·모임장이 아니다(404)
+     * 상대의 수락. 대신할 사람 찾기는 물은 사람의 "맡을게요"다({@link #take}).
+     *
+     * @throws RosterSwapNotFoundException 요청한 사람·상대·모임장·물은 사람이 아니다(404)
      * @throws RosterSwapStateException 상대가 아니거나 수락을 기다리지 않는다({@code NOT_ALLOWED}), 마감이 지나 닫았다({@code EXPIRED}),
-     *     근무표가 바뀌어 닫았다({@code STALE})
+     *     근무표가 바뀌어 닫았다({@code STALE}), 다른 물은 사람이 먼저 맡았다({@code TAKEN}), 물은 사람이 지금은 맡을 수 없다({@code
+     *     CANNOT_TAKE})
      * @throws RosterSwapBreaksConditionsException 바꾼 뒤 반드시 지킬 조건을 어긴다
      */
     public RosterSwap accept(UUID userId, UUID swapId) {
         Seen seen = visible(userId, swapId);
+        if (answersAsInvitee(seen.swap(), userId)) {
+            return take(seen, userId);
+        }
         if (!userId.equals(seen.swap().targetId())) {
             throw notAllowed(seen.swap());
         }
@@ -81,27 +98,160 @@ public class AnswerRosterSwap {
             if (!breaks.isEmpty()) {
                 return new Outcome(current, new RosterSwapBreaksConditionsException(breaks));
             }
-            boolean approval = current.ownerApproval()
-                    && !seen.team().isOwner(current.requesterId())
-                    && !seen.team().isOwner(current.targetId());
-            if (approval) {
-                RosterSwap next = current.accepted(SwapStatus.PENDING_APPROVAL, now);
-                write(next, current.status());
-                events.awaitingApproval(board.roster(), next);
-                return new Outcome(next, null);
-            }
-            RosterSwap accepted = current.accepted(SwapStatus.APPLIED, now);
-            return new Outcome(apply(locked, board, accepted, current.status(), current.change(), userId, now), null);
+            return accepted(locked, board, seen.team(), current, current.status(), userId, now);
         });
     }
 
-    /** @throws RosterSwapStateException 상대가 아니거나 수락을 기다리지 않는다({@code NOT_ALLOWED}) */
+    /**
+     * 상대가 수락했다(대신할 사람 찾기는 맡았다) — 모임장 승인이면 PENDING_APPROVAL, 아니면 바로 반영. 모임장이 두 사람 중 하나면 승인을 건너뛴다(Q7).
+     */
+    private Outcome accepted(
+            LockedRoster locked,
+            Board board,
+            RosterTeam team,
+            RosterSwap current,
+            SwapStatus expected,
+            UUID userId,
+            Instant now) {
+        boolean approval =
+                current.ownerApproval() && !team.isOwner(current.requesterId()) && !team.isOwner(current.targetId());
+        if (approval) {
+            RosterSwap next = current.accepted(SwapStatus.PENDING_APPROVAL, now);
+            write(next, expected);
+            events.awaitingApproval(board.roster(), next);
+            return new Outcome(next, null);
+        }
+        RosterSwap accepted = current.accepted(SwapStatus.APPLIED, now);
+        return new Outcome(apply(locked, board, accepted, expected, current.change(), userId, now), null);
+    }
+
+    /**
+     * 대신할 사람 찾기의 "맡을게요". 근무표를 잠근 뒤 다시 읽어 — 맡은 사람이 이미 있으면 {@code TAKEN}, 수락을 기다리지 않거나 이 사람이 물은
+     * 사람이 아니거나 이미 "어려워요"라고 했으면 {@code NOT_ALLOWED}. 마감·요청한 사람 쪽의 STALE은 맞교환·넘기기와 같이 닫는다. 이 사람이 근무표에서
+     * 빠졌거나 요청한 사람과 차단 관계가 됐으면 없는 것과 같고(404), 그날 근무가 생겼거나 그 포지션을 할 수 없게 됐거나 "안 돼요"를 냈으면 {@code
+     * CANNOT_TAKE}, 맡으면 조건을 어기면 {@code BREAKS_CONDITIONS} — 셋 다 요청은 그대로 열려 있다(다른 물은 사람이 맡을 수 있다).
+     */
+    private RosterSwap take(Seen seen, UUID userId) {
+        UUID swapId = seen.swap().id();
+        return run(seen, (locked, current) -> {
+            if (current.targetId() != null) {
+                return new Outcome(current, current.targetId().equals(userId) ? notAllowed(current) : taken(current));
+            }
+            if (current.status() != SwapStatus.PENDING_ACCEPT) {
+                return new Outcome(current, notAllowed(current));
+            }
+            boolean asked = swaps.invitees(swapId).stream()
+                    .anyMatch(invitee -> invitee.userId().equals(userId) && !invitee.declined());
+            if (!asked) {
+                return new Outcome(current, notAllowed(current));
+            }
+            Instant now = clock.instant();
+            Board board = SwapGuard.board(locked, check);
+            Optional<Outcome> closed = closeIfDead(board, current, seen.team(), now);
+            if (closed.isPresent()) {
+                return closed.get();
+            }
+            if (!SwapGuard.invitable(board, seen.team(), blocks, current.requesterId(), userId)) {
+                return new Outcome(current, new RosterSwapNotFoundException(swapId));
+            }
+            SwapCell from = current.fromCell();
+            RosterMember taker = board.member(userId).orElseThrow();
+            if (board.worksOn(userId, from.date())
+                    || !taker.canDo(from.positionId())
+                    || board.rules().unavailable(userId, from.date())) {
+                return new Outcome(
+                        current,
+                        new RosterSwapStateException(
+                                swapId, current.status(), RosterSwapStateException.Reason.CANNOT_TAKE));
+            }
+            RosterSwap mine = current.takenBy(userId, now);
+            List<ConditionViolation> breaks = board.evaluate(mine.change());
+            if (!breaks.isEmpty()) {
+                return new Outcome(current, new RosterSwapBreaksConditionsException(breaks));
+            }
+            if (!swaps.take(swapId, userId, now)) {
+                return new Outcome(current, taken(current));
+            }
+            events.taken(board.roster(), mine);
+            return accepted(locked, board, seen.team(), mine, current.status(), userId, now);
+        });
+    }
+
+    /**
+     * 상대의 거절 → DECLINED. 대신할 사람 찾기는 물은 사람의 "어려워요"다 — 답을 적고, 지금도 맡을 수 있는 물은 사람이 모두 어렵다고 했으면 DECLINED로
+     * 닫는다(근무표에서 빠졌거나 요청한 사람과 차단 관계가 된 물은 사람은 기다리지 않는다).
+     *
+     * @throws RosterSwapStateException 상대(물은 사람)가 아니거나 수락을 기다리지 않거나 이미 답했다({@code NOT_ALLOWED}), 다른 물은 사람이
+     *     먼저 맡았다({@code TAKEN})
+     */
     public RosterSwap decline(UUID userId, UUID swapId) {
         Seen seen = visible(userId, swapId);
+        if (answersAsInvitee(seen.swap(), userId)) {
+            return declineInvite(seen, userId);
+        }
         if (!userId.equals(seen.swap().targetId())) {
             throw notAllowed(seen.swap());
         }
         return close(seen, userId, SwapStatus.DECLINED, current -> current.status() == SwapStatus.PENDING_ACCEPT);
+    }
+
+    private RosterSwap declineInvite(Seen seen, UUID userId) {
+        UUID swapId = seen.swap().id();
+        return run(seen, (locked, current) -> {
+            if (current.targetId() != null) {
+                return new Outcome(current, taken(current));
+            }
+            Instant now = clock.instant();
+            if (current.status() != SwapStatus.PENDING_ACCEPT || !swaps.decline(swapId, userId, now)) {
+                return new Outcome(current, notAllowed(current));
+            }
+            Board board = SwapGuard.board(locked, check);
+            boolean waiting = swaps.invitees(swapId).stream()
+                    .anyMatch(invitee -> !invitee.declined()
+                            && SwapGuard.invitable(
+                                    board, seen.team(), blocks, current.requesterId(), invitee.userId()));
+            if (waiting) {
+                return new Outcome(current, null);
+            }
+            RosterSwap closed = current.closed(SwapStatus.DECLINED, null, now);
+            write(closed, current.status());
+            events.allDeclined(board.roster(), closed);
+            return new Outcome(closed, null);
+        });
+    }
+
+    /**
+     * 아무도 맡지 않은 대신할 사람 찾기에서 요청한 사람이 모임장에게 알린다 — 모두 "어려워요"(DECLINED)이거나 마감(EXPIRED)으로 닫힌 뒤, 한 요청에
+     * 한 번. 요청한 사람이 모임장이면 알릴 사람이 없다.
+     *
+     * @throws RosterSwapStateException 요청한 사람이 아니거나, 그런 요청이 아니거나, 이미 알렸다({@code NOT_ALLOWED})
+     */
+    public RosterSwap alertOwner(UUID userId, UUID swapId) {
+        Seen seen = visible(userId, swapId);
+        if (!userId.equals(seen.swap().requesterId())) {
+            throw notAllowed(seen.swap());
+        }
+        return run(seen, (locked, current) -> {
+            boolean nobodyTook = current.awaitingTaker()
+                    && (current.status() == SwapStatus.DECLINED || current.status() == SwapStatus.EXPIRED);
+            Instant now = clock.instant();
+            if (!nobodyTook
+                    || current.ownerAlertedAt() != null
+                    || seen.team().isOwner(current.requesterId())
+                    || !swaps.alertOwner(swapId, now)) {
+                return new Outcome(current, notAllowed(current));
+            }
+            RosterSwap alerted = current.ownerAlerted(now);
+            events.ownerAlerted(seen.roster(), alerted);
+            return new Outcome(alerted, null);
+        });
+    }
+
+    /** 대신할 사람 찾기의 물은 사람으로 답한다 — 요청한 사람도, 이미 맡은 사람도 아니다. */
+    private static boolean answersAsInvitee(RosterSwap swap, UUID userId) {
+        return swap.kind() == SwapKind.OPEN_CALL
+                && !userId.equals(swap.requesterId())
+                && !userId.equals(swap.targetId());
     }
 
     /**
@@ -164,13 +314,19 @@ public class AnswerRosterSwap {
         });
     }
 
-    /** 요청한 사람·상대·지금 모임장만 본다. 그 밖은 없는 것과 같다. */
+    /**
+     * 요청한 사람·상대·지금 모임장, 그리고 대신할 사람 찾기의 물은 사람만 본다({@link SwapGuard#seatOf}). 그 밖은 없는 것과 같다. 맡은 사람이 생긴
+     * 뒤의 다른 물은 사람은 409 {@code TAKEN}.
+     */
     private Seen visible(UUID userId, UUID swapId) {
         RosterSwap swap = swaps.find(swapId).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
         Roster roster = rosters.find(swap.rosterId()).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
         RosterTeam team = teams.requireMember(userId, roster.teamId());
-        if (!swap.involves(userId) && !team.isOwner(userId)) {
-            throw new RosterSwapNotFoundException(swapId);
+        List<SwapInvitee> invitees = swap.kind() == SwapKind.OPEN_CALL ? swaps.invitees(swapId) : List.of();
+        SwapGuard.Seat seat = SwapGuard.seatOf(swap, userId, team.isOwner(userId), invitees, blocks)
+                .orElseThrow(() -> new RosterSwapNotFoundException(swapId));
+        if (seat == SwapGuard.Seat.PASSED_OVER) {
+            throw taken(swap);
         }
         return new Seen(swap, roster, team);
     }
@@ -187,32 +343,31 @@ public class AnswerRosterSwap {
 
     /** 근무표를 잠그고 요청을 다시 읽어, {@code expected} 상태일 때만 {@code step}을 한다. */
     private RosterSwap answer(Seen seen, SwapStatus expected, Step step) {
-        UUID swapId = seen.swap().id();
-        Outcome outcome = rosters.locked(seen.roster().id(), locked -> {
-                    RosterSwap current = swaps.find(swapId).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
-                    if (current.status() != expected) {
-                        return new Outcome(current, notAllowed(current));
-                    }
-                    return step.run(locked, current);
-                })
-                .orElseThrow(() -> new RosterSwapNotFoundException(swapId));
-        if (outcome.error() != null) {
-            throw outcome.error();
-        }
-        return outcome.swap();
+        return run(
+                seen,
+                (locked, current) -> current.status() != expected
+                        ? new Outcome(current, notAllowed(current))
+                        : step.run(locked, current));
     }
 
     private RosterSwap close(Seen seen, UUID by, SwapStatus next, Predicate<RosterSwap> allowed) {
+        return run(seen, (locked, current) -> {
+            if (!allowed.test(current)) {
+                return new Outcome(current, notAllowed(current));
+            }
+            RosterSwap closed = current.closed(next, null, clock.instant());
+            write(closed, current.status());
+            events.closed(seen.roster(), closed, by);
+            return new Outcome(closed, null);
+        });
+    }
+
+    /** 근무표를 잠그고 요청을 다시 읽어 {@code step}을 한다. 닫은 것은 남아야 해서 결과의 오류는 잠금 밖에서 던진다. */
+    private RosterSwap run(Seen seen, Step step) {
         UUID swapId = seen.swap().id();
         Outcome outcome = rosters.locked(seen.roster().id(), locked -> {
                     RosterSwap current = swaps.find(swapId).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
-                    if (!allowed.test(current)) {
-                        return new Outcome(current, notAllowed(current));
-                    }
-                    RosterSwap closed = current.closed(next, null, clock.instant());
-                    write(closed, current.status());
-                    events.closed(seen.roster(), closed, by);
-                    return new Outcome(closed, null);
+                    return step.run(locked, current);
                 })
                 .orElseThrow(() -> new RosterSwapNotFoundException(swapId));
         if (outcome.error() != null) {
@@ -265,6 +420,11 @@ public class AnswerRosterSwap {
         if (!swaps.replace(next, expected)) {
             throw new IllegalStateException("roster swap " + next.id() + " changed under the roster lock");
         }
+    }
+
+    /** 다른 물은 사람이 먼저 맡았다 — 지금 상태는 싣지 않는다(맡은 뒤의 일은 그 사람들의 것이다). */
+    private static RosterSwapStateException taken(RosterSwap swap) {
+        return new RosterSwapStateException(swap.id(), null, RosterSwapStateException.Reason.TAKEN);
     }
 
     private static RosterSwapStateException notAllowed(RosterSwap swap) {

@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -67,6 +68,7 @@ import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwapStateException;
 import com.jaeychoi.omnime.domain.roster.swap.SwapCell;
+import com.jaeychoi.omnime.domain.roster.swap.SwapInvitee;
 import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
 import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
@@ -75,7 +77,7 @@ import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 /**
  * 근무 바꾸기를 실제 Postgres에 건다 — 요청의 왕복과 잠근 말, "한 근무에 열린 요청 하나"의 부분 고유 색인, 조건부 쓰기, 게시본에 바꿈만 얹는
  * 다시 게시(다듬기를 다음 revision으로 옮기고 "바뀐 칸" 표시를 잇는다), 그리고 <b>동시에 두 번 수락·승인·요청해도 하나만 이기는지</b>(근무표
- * 행 잠금 + 조건부 쓰기).
+ * 행 잠금 + 조건부 쓰기). 대신할 사람 찾기는 동시에 맡아도 한 사람, 마지막 "어려워요"가 겹쳐도 한 번만 닫고, 모임장에게 알리기는 한 번.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -227,6 +229,7 @@ class JdbcRosterSwapsTest {
                 null,
                 false,
                 null,
+                null,
                 NOW,
                 NOW,
                 List.of(new SwapCell(SwapCell.Side.FROM, minji, DEC_12, OPEN, BARISTA))));
@@ -342,6 +345,101 @@ class JdbcRosterSwapsTest {
     }
 
     @Test
+    void anOpenCallKeepsItsInviteesAndTheirAnswersAndAlertsTheOwnerOnce() {
+        Roster roster = published();
+        RosterSwap call = openCall(roster);
+
+        assertThat(call.targetId()).isNull();
+        assertThat(swaps.find(call.id())).contains(call);
+        assertThat(swaps.invitees(call.id()))
+                .as("그날 쉬는 사람 모두 — 물을 때의 후보를 그대로")
+                .extracting(SwapInvitee::userId)
+                .containsExactlyInAnyOrder(owner, seoyeon, junho);
+        assertThat(swaps.invitees(List.of(call.id(), UUID.randomUUID()))).containsOnlyKeys(call.id());
+
+        assertThat(swaps.decline(call.id(), junho, NOW)).isTrue();
+        assertThat(swaps.decline(call.id(), junho, NOW)).as("한 번만").isFalse();
+        assertThat(swaps.decline(call.id(), minji, NOW)).as("물은 사람이 아니다").isFalse();
+        assertThat(swaps.invitees(call.id()))
+                .filteredOn(invitee -> invitee.userId().equals(junho))
+                .singleElement()
+                .isEqualTo(new SwapInvitee(junho, SwapInvitee.Answer.DECLINED, NOW));
+        assertThat(swaps.alertOwner(call.id(), NOW)).as("열린 요청에는 알릴 수 없다").isFalse();
+        assertThatThrownBy(
+                        () -> jdbc.update("UPDATE roster_swaps SET owner_alerted_at = now() WHERE id = ?", call.id()))
+                .as("DB도 막는다")
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(swaps.replace(call.closed(SwapStatus.DECLINED, null, NOW), SwapStatus.PENDING_ACCEPT))
+                .isTrue();
+
+        assertThat(swaps.take(call.id(), seoyeon, NOW)).as("닫힌 요청은 맡을 수 없다").isFalse();
+        assertThat(swaps.alertOwner(call.id(), NOW.plusSeconds(60))).isTrue();
+        assertThat(swaps.alertOwner(call.id(), NOW.plusSeconds(120))).isFalse();
+        assertThat(swaps.find(call.id()).orElseThrow().ownerAlertedAt()).isEqualTo(NOW.plusSeconds(60));
+    }
+
+    @Test
+    void concurrentTakesLetOnlyOneInviteeWin() throws Exception {
+        Roster roster = published();
+        RosterSwap call = openCall(roster);
+
+        List<Object> takes = together(List.of(
+                () -> answer.accept(seoyeon, call.id()),
+                () -> answer.accept(junho, call.id()),
+                () -> answer.accept(owner, call.id())));
+
+        assertThat(takes).filteredOn(RosterSwap.class::isInstance).hasSize(1);
+        assertThat(takes)
+                .filteredOn(RosterSwapStateException.class::isInstance)
+                .hasSize(2)
+                .allSatisfy(refused -> assertThat(((RosterSwapStateException) refused).reason())
+                        .isEqualTo(RosterSwapStateException.Reason.TAKEN));
+        RosterSwap won = (RosterSwap)
+                takes.stream().filter(RosterSwap.class::isInstance).findFirst().orElseThrow();
+        assertThat(swaps.find(call.id()).orElseThrow().targetId()).isEqualTo(won.targetId());
+        assertThat(swaps.take(call.id(), minji, NOW)).as("조건부 쓰기 — 이미 맡았다").isFalse();
+    }
+
+    @Test
+    void concurrentLastDeclinesCloseTheCallOnceAndATakeRacingADeclineStillTakes() throws Exception {
+        Roster roster = published();
+        RosterSwap call = openCall(roster);
+        answer.decline(owner, call.id());
+
+        List<Object> declines =
+                together(List.of(() -> answer.decline(seoyeon, call.id()), () -> answer.decline(junho, call.id())));
+
+        assertThat(declines).allMatch(RosterSwap.class::isInstance);
+        assertThat(declines)
+                .extracting(outcome -> ((RosterSwap) outcome).status())
+                .as("마지막 답 하나만 닫는다")
+                .containsExactlyInAnyOrder(SwapStatus.PENDING_ACCEPT, SwapStatus.DECLINED);
+        assertThat(swaps.find(call.id()).orElseThrow().status()).isEqualTo(SwapStatus.DECLINED);
+        assertThat(swaps.invitees(call.id())).allMatch(SwapInvitee::declined);
+
+        List<Object> alerts =
+                together(List.of(() -> answer.alertOwner(minji, call.id()), () -> answer.alertOwner(minji, call.id())));
+
+        assertThat(alerts).filteredOn(RosterSwap.class::isInstance).hasSize(1);
+        assertThat(alerts)
+                .filteredOn(RosterSwapStateException.class::isInstance)
+                .hasSize(1);
+
+        RosterSwap again = openCall(roster);
+        answer.decline(owner, again.id());
+        List<Object> raced =
+                together(List.of(() -> answer.accept(junho, again.id()), () -> answer.decline(seoyeon, again.id())));
+
+        RosterSwap after = swaps.find(again.id()).orElseThrow();
+        assertThat(raced).filteredOn(RosterSwap.class::isInstance).isNotEmpty();
+        assertThat(after.status())
+                .as("어려워요가 먼저면 준호가 남아 있어 닫지 않고, 맡기가 먼저면 늦은 어려워요는 TAKEN")
+                .isEqualTo(SwapStatus.PENDING_APPROVAL);
+        assertThat(after.targetId()).isEqualTo(junho);
+    }
+
+    @Test
     void aRuleBookStoredBeforeTheSwapGroupReadsTheDefaults() {
         Roster roster = published();
         jdbc.update("UPDATE rosters SET rules = rules - 'swap' WHERE id = ?", roster.id());
@@ -386,6 +484,14 @@ class JdbcRosterSwapsTest {
             return true;
         });
         return rosters.find(roster.id()).orElseThrow();
+    }
+
+    /** 민지가 12일 오픈의 대신할 사람을 찾는다 — 그날 쉬는 모임장·서연·준호에게 묻는다. */
+    private RosterSwap openCall(Roster roster) {
+        return request.request(
+                minji,
+                roster.id(),
+                new RequestRosterSwap.NewSwap(SwapKind.OPEN_CALL, DEC_12, OPEN, null, null, null, "몸이 안 좋아요"));
     }
 
     private RosterSwap give(Roster roster, UUID from, UUID to) {

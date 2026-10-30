@@ -4278,8 +4278,9 @@ public class DomainConfig {
     }
 
     /**
-     * 근무 바꾸기 알림. 문구·알림 열쇠({@code team:roster-swap:{swapId}:{event}:{user}})·마감 정기 작업은 다음 단계(근무 바꾸기 서버 설계 9절
-     * PR 3)가 붙인다 — 그때까지는 아무것도 보내지 않는다.
+     * 근무 바꾸기 알림(대신할 사람 찾기의 초대·맡음·모두 어려워요·모임장에게 알리기 포함). 문구·알림 열쇠({@code
+     * team:roster-swap:{swapId}:{event}:{user}})·마감 정기 작업은 다음 단계(근무 바꾸기 서버 설계 9절 PR 3)가 붙인다 — 그때까지는 아무것도
+     * 보내지 않는다.
      */
     @Bean
     RosterSwapEvents rosterSwapEvents() {
@@ -4331,8 +4332,9 @@ public class DomainConfig {
             RosterGate rosterGate,
             RosterTeams rosterTeams,
             CheckRoster checkRoster,
-            RosterSwaps rosterSwaps) {
-        return new ViewRosterSwaps(rosters, rosterGate, rosterTeams, checkRoster, rosterSwaps);
+            RosterSwaps rosterSwaps,
+            RosterBlocks rosterBlocks) {
+        return new ViewRosterSwaps(rosters, rosterGate, rosterTeams, checkRoster, rosterSwaps, rosterBlocks);
     }
 
     /** 신청 받기 알림 — 열기·마감 하루 전·다시 알리기·마감 바뀜·물어보기. 커밋 뒤에, 같은 알림은 한 번. */

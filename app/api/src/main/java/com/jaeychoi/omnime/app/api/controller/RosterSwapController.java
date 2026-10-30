@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.SwapCandidate;
 import com.jaeychoi.omnime.domain.roster.swap.SwapCandidates;
 import com.jaeychoi.omnime.domain.roster.swap.SwapCell;
+import com.jaeychoi.omnime.domain.roster.swap.SwapInvitee;
 import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
 import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 import com.jaeychoi.omnime.domain.roster.swap.SwapView;
@@ -45,8 +46,9 @@ import com.jaeychoi.omnime.domain.roster.swap.ViewRosterSwaps;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 근무 바꾸기 — 후보, 맞교환·넘기기 요청, 수락·거절·취소, 모임장의 승인·거절(근무 바꾸기 서버 설계 7절). 서버가 쓸 때마다 사람·칸·마감·조건을 다시
- * 본다. 요청 줄은 요청한 사람·상대·모임장만 본다 — 그 밖은 404.
+ * 근무 바꾸기 — 후보, 맞교환·넘기기·대신할 사람 찾기 요청, 수락(맡기)·거절·취소, 모임장에게 알리기, 모임장의 승인·거절(근무 바꾸기 서버 설계
+ * 5·7절). 서버가 쓸 때마다 사람·칸·마감·조건을 다시 본다. 요청 줄은 요청한 사람·상대·모임장(대신할 사람 찾기는 맡은 사람이 생기기 전까지 물은
+ * 사람도 자기 초대만)만 본다 — 그 밖은 404.
  *
  * <p><b>이름</b>: 멤버가 보는 줄에서는 차단 관계인 사람의 이름·사진이 빠진다({@link PeopleLens}) — 차단 관계인 두 사람은 서로에게 요청할 수
  * 없지만 요청 뒤에 차단할 수 있다. 모임장은 늘 이름을 본다.
@@ -94,10 +96,10 @@ public class RosterSwapController implements RosterSwapApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         List<SwapView> views = viewRosterSwaps.list(userId, rosterId, status == null ? Set.of() : Set.copyOf(status));
         List<UUID> shown = new ArrayList<>();
-        views.forEach(found -> shown.addAll(peopleOf(found.swap())));
+        views.forEach(found -> shown.addAll(peopleOf(found)));
         RosterPeople people = people(shown, PeopleLens.NONE);
         return views.stream()
-                .map(found -> RosterSwapResponse.from(found, people))
+                .map(found -> RosterSwapResponse.from(found, people, userId))
                 .toList();
     }
 
@@ -132,6 +134,14 @@ public class RosterSwapController implements RosterSwapApiSpec {
     }
 
     @Override
+    @PostMapping("/v1/roster-swaps/{swapId}/owner-alert")
+    public RosterSwapResponse alertOwner(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID swapId) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        answerRosterSwap.alertOwner(userId, swapId);
+        return view(userId, swapId);
+    }
+
+    @Override
     @PostMapping("/v1/roster-swaps/{swapId}/approve")
     public RosterSwapResponse approveSwap(
             @AuthenticationPrincipal Jwt accessToken,
@@ -153,11 +163,19 @@ public class RosterSwapController implements RosterSwapApiSpec {
     private RosterSwapResponse view(UUID userId, UUID swapId) {
         SwapView found = viewRosterSwaps.get(userId, swapId);
         PeopleLens lens = found.viewerIsOwner() ? PeopleLens.NONE : lenses.of(userId);
-        return RosterSwapResponse.from(found, people(peopleOf(found.swap()), lens));
+        return RosterSwapResponse.from(found, people(peopleOf(found), lens), userId);
     }
 
-    private static List<UUID> peopleOf(RosterSwap swap) {
-        return swap.targetId() == null ? List.of(swap.requesterId()) : List.of(swap.requesterId(), swap.targetId());
+    /** 요청한 사람·상대·물은 사람(보는 사람에게 보이는 줄만). */
+    private static List<UUID> peopleOf(SwapView view) {
+        RosterSwap swap = view.swap();
+        List<UUID> people = new ArrayList<>();
+        people.add(swap.requesterId());
+        if (swap.targetId() != null) {
+            people.add(swap.targetId());
+        }
+        view.invitees().forEach(invitee -> people.add(invitee.userId()));
+        return people;
     }
 
     private RosterPeople people(Collection<UUID> userIds, PeopleLens lens) {
@@ -169,10 +187,10 @@ public class RosterSwapController implements RosterSwapApiSpec {
     /**
      * 근무 바꾸기 요청.
      *
-     * @param kind SWAP(맞교환) · GIVE(넘기기). OPEN_CALL(대신할 사람 찾기)은 다음 단계라 400
+     * @param kind SWAP(맞교환) · GIVE(넘기기) · OPEN_CALL(대신할 사람 찾기 — 물을 사람은 서버가 정한다)
      * @param from 내 근무 — 게시된 칸의 날·근무
-     * @param to 맞교환의 상대 칸 — 날·근무. 넘기기는 비운다
-     * @param targetUserId 상대
+     * @param to 맞교환의 상대 칸 — 날·근무. 넘기기·대신할 사람 찾기는 비운다
+     * @param targetUserId 상대. 대신할 사람 찾기는 비운다(적으면 400)
      * @param message 하고 싶은 말(200자). 비면 없음
      */
     public record SwapRequest(SwapKind kind, CellRef from, CellRef to, UUID targetUserId, String message) {
@@ -311,7 +329,11 @@ public class RosterSwapController implements RosterSwapApiSpec {
      * @param draftKept 모임장에게만 — 반영할 때 초안의 같은 칸을 이미 다르게 고쳐 초안을 그대로 뒀다("근무 바꾸기가 반영됐는데 초안의 같은
      *     칸은 그대로 뒀어요")
      * @param cells 걸린 칸(바꾸기 전) — FROM은 요청한 사람의 칸, TO는 맞교환 상대의 칸
-     * @param check 열린 요청을 지금 게시본으로 다시 센 것. 닫혔거나 게시본과 더는 맞지 않으면 비어 있다
+     * @param check 열린 요청을 지금 게시본으로 다시 센 것. 닫혔거나 게시본과 더는 맞지 않으면 비어 있다. 아직 아무도 맡지 않은 대신할 사람
+     *     찾기는 물은 사람에게만 — 그 사람이 맡는다고 센 것(target이 그 사람)
+     * @param invitees 대신할 사람 찾기의 물은 사람과 답 — 요청한 사람·모임장에게는 모두("3명에게 물어봤어요"), 물은 사람에게는 자기 한 줄. 다른
+     *     종류는 빠진다
+     * @param ownerAlertedAt 대신할 사람 찾기에서 요청한 사람이 모임장에게 알린 때 — 요청한 사람·모임장에게만, 알렸을 때만
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record RosterSwapResponse(
@@ -333,9 +355,11 @@ public class RosterSwapController implements RosterSwapApiSpec {
             Instant acceptedAt,
             Instant decidedAt,
             List<SwapCellRow> cells,
-            SwapCheckBody check) {
+            SwapCheckBody check,
+            List<SwapInviteeBody> invitees,
+            Instant ownerAlertedAt) {
 
-        static RosterSwapResponse from(SwapView view, RosterPeople people) {
+        static RosterSwapResponse from(SwapView view, RosterPeople people, UUID viewerId) {
             RosterSwap swap = view.swap();
             Roster roster = view.roster();
             return new RosterSwapResponse(
@@ -359,11 +383,38 @@ public class RosterSwapController implements RosterSwapApiSpec {
                     swap.cells().stream()
                             .map(cell -> SwapCellRow.from(roster, cell))
                             .toList(),
-                    SwapCheckBody.from(view.check()));
+                    SwapCheckBody.from(view.check()),
+                    swap.kind() == SwapKind.OPEN_CALL
+                            ? view.invitees().stream()
+                                    .map(invitee -> SwapInviteeBody.from(invitee, people))
+                                    .toList()
+                            : null,
+                    view.viewerIsOwner() || swap.requesterId().equals(viewerId) ? swap.ownerAlertedAt() : null);
         }
 
         private static RosterPersonBody person(UUID userId, RosterPeople people) {
             return new RosterPersonBody(userId, people.name(userId), people.photo(userId), people.blocked(userId));
+        }
+    }
+
+    /**
+     * 대신할 사람 찾기의 물은 사람 하나.
+     *
+     * @param answer NONE("아직") · DECLINED("어려워요"). 맡은 사람은 요청의 target이다
+     * @param answeredAt "어려워요"라고 답한 때
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record SwapInviteeBody(
+            UUID userId, String name, String photoUrl, boolean blocked, SwapInvitee.Answer answer, Instant answeredAt) {
+
+        static SwapInviteeBody from(SwapInvitee invitee, RosterPeople people) {
+            return new SwapInviteeBody(
+                    invitee.userId(),
+                    people.name(invitee.userId()),
+                    people.photo(invitee.userId()),
+                    people.blocked(invitee.userId()),
+                    invitee.answer(),
+                    invitee.answeredAt());
         }
     }
 

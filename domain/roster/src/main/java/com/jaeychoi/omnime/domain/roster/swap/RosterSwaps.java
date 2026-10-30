@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.roster.swap;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,39 @@ public interface RosterSwaps {
      * @return 바꿨으면 참 — 그사이 상태가 바뀌었으면 거짓
      */
     boolean replace(RosterSwap next, SwapStatus expected);
+
+    /**
+     * 대신할 사람 찾기를 {@code takerId}가 맡는다 — 요청이 아직 PENDING_ACCEPT이고 맡은 사람이 없을 때만 상대를 채운다(조건부 쓰기). 동시에 눌러도
+     * 한 사람만 이긴다. 상태는 그대로이고 뒤따르는 {@link #replace}가 바꾼다.
+     *
+     * @return 맡았으면 참 — 그사이 누가 맡았거나 닫혔으면 거짓
+     */
+    boolean take(UUID swapId, UUID takerId, Instant at);
+
+    /** 대신할 사람 찾기의 물은 사람을 적는다 — 요청을 넣은 같은 트랜잭션에서. */
+    void invite(UUID swapId, Collection<UUID> userIds);
+
+    /** 요청마다 물은 사람들. 대신할 사람 찾기가 아닌 요청은 결과에 없다. */
+    Map<UUID, List<SwapInvitee>> invitees(Collection<UUID> swapIds);
+
+    default List<SwapInvitee> invitees(UUID swapId) {
+        return invitees(List.of(swapId)).getOrDefault(swapId, List.of());
+    }
+
+    /**
+     * 물은 사람이 "어려워요"라고 답했다 — 아직 답하지 않았을 때만(조건부 쓰기).
+     *
+     * @return 적었으면 참 — 물은 사람이 아니거나 이미 답했으면 거짓
+     */
+    boolean decline(UUID swapId, UUID userId, Instant at);
+
+    /**
+     * 요청한 사람이 모임장에게 알렸다고 적는다 — 아무도 맡지 않고 닫힌(DECLINED·EXPIRED) 대신할 사람 찾기에서, 아직 알리지 않았을 때만(조건부
+     * 쓰기). 한 요청에 한 번이다.
+     *
+     * @return 적었으면 참
+     */
+    boolean alertOwner(UUID swapId, Instant at);
 
     /** 근무표의 게시된 revision에서 근무 바꾸기로 바뀐 칸과 그 요청. */
     Map<CellKey, UUID> swappedCells(UUID rosterId);

@@ -48,6 +48,7 @@ import com.jaeychoi.omnime.domain.roster.swap.RosterSwapNotFoundException;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwapStateException;
 import com.jaeychoi.omnime.domain.roster.swap.SwapCandidate;
 import com.jaeychoi.omnime.domain.roster.swap.SwapCandidates;
+import com.jaeychoi.omnime.domain.roster.swap.SwapInvitee;
 import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
 import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 import com.jaeychoi.omnime.domain.roster.swap.SwapView;
@@ -196,7 +197,7 @@ class RosterSwapTest {
                 InvalidRosterSwapException.Reason.CELL_NOT_FOUND);
         assertInvalid(
                 () -> world.requestSwap.request(
-                        minji, roster.id(), new NewSwap(SwapKind.OPEN_CALL, DEC_12, OPEN, null, null, null, null)),
+                        minji, roster.id(), new NewSwap(null, DEC_12, OPEN, junho, null, null, null)),
                 InvalidRosterSwapException.Reason.INVALID_KIND);
         assertInvalid(
                 () -> world.requestSwap.request(
@@ -587,7 +588,256 @@ class RosterSwapTest {
                 .isNull();
     }
 
+    // ---- 대신할 사람 찾기 ----
+
+    @Test
+    void anOpenCallAsksEverySelectableCandidateAsTheyAreNow() {
+        Roster roster = published(SwapRules.DEFAULT);
+
+        RosterSwap call = openCall(roster, minji, DEC_12, OPEN);
+
+        assertThat(call.kind()).isEqualTo(SwapKind.OPEN_CALL);
+        assertThat(call.status()).isEqualTo(SwapStatus.PENDING_ACCEPT);
+        assertThat(call.targetId()).isNull();
+        assertThat(call.deadline()).isEqualTo(DEC_12_DEADLINE);
+        assertThat(world.swaps.invitees(call.id()))
+                .as("고를 수 있는 넘기기 후보 모두 — 조건 어김·바리스타 아님·안 돼요·그날 근무·차단 관계는 묻지 않는다")
+                .extracting(SwapInvitee::userId)
+                .containsExactlyInAnyOrder(junho, world.owner);
+        assertThat(world.swaps.invitees(call.id())).allMatch(invitee -> invitee.answer() == SwapInvitee.Answer.NONE);
+        assertThat(world.swapNotices).containsExactly("invited:2");
+        assertState(() -> give(roster, minji, DEC_12, OPEN, junho), RosterSwapStateException.Reason.SHIFT_BUSY);
+        assertInvalid(
+                () -> world.requestSwap.request(
+                        haeun, roster.id(), new NewSwap(SwapKind.OPEN_CALL, DEC_9, OPEN, junho, null, null, null)),
+                InvalidRosterSwapException.Reason.INVALID_TARGET);
+    }
+
+    @Test
+    void anOpenCallWithNobodyToAskIsNotCreated() {
+        Roster roster = published(SwapRules.DEFAULT);
+        // 준호는 그날 근무가 생기고, 모임장은 11일 마감 뒤 12일 오픈이면 휴식 8시간이다.
+        paintAndPublish(roster, junho, DEC_12, CLOSE, BARISTA);
+        paintAndPublish(roster, world.owner, DEC_11, CLOSE, BARISTA);
+
+        assertState(() -> openCall(roster, minji, DEC_12, OPEN), RosterSwapStateException.Reason.NO_CANDIDATES);
+        assertThat(world.swaps.listByRoster(roster.id(), Set.of())).isEmpty();
+    }
+
+    @Test
+    void theFirstInviteeToTakeItWinsAndTheOthersAreToldItIsTaken() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap call = openCall(roster, haeun, DEC_9, OPEN);
+        assertThat(world.swaps.invitees(call.id()))
+                .extracting(SwapInvitee::userId)
+                .contains(junho, seoyeon, doyun, minji);
+
+        RosterSwap taken = world.answerSwap.accept(junho, call.id());
+
+        assertThat(taken.status()).isEqualTo(SwapStatus.PENDING_APPROVAL);
+        assertThat(taken.targetId()).isEqualTo(junho);
+        assertThat(world.swapNotices).containsExactly("invited:7", "taken:PENDING_ACCEPT", "approval:PENDING_APPROVAL");
+        assertState(() -> world.viewSwaps.get(seoyeon, call.id()), RosterSwapStateException.Reason.TAKEN);
+        assertState(() -> world.answerSwap.accept(seoyeon, call.id()), RosterSwapStateException.Reason.TAKEN);
+        assertState(() -> world.answerSwap.decline(doyun, call.id()), RosterSwapStateException.Reason.TAKEN);
+        assertThatThrownBy(() -> world.viewSwaps.get(seoyeon, call.id()))
+                .isInstanceOfSatisfying(RosterSwapStateException.class, refused -> assertThat(refused.status())
+                        .as("다른 사람이 맡은 뒤의 상태는 말하지 않는다")
+                        .isNull());
+        assertNotAllowed(() -> world.answerSwap.accept(junho, call.id()), SwapStatus.PENDING_APPROVAL);
+        assertState(() -> world.answerSwap.accept(world.owner, call.id()), RosterSwapStateException.Reason.TAKEN);
+        assertThat(world.viewSwaps.get(world.owner, call.id()).swap().targetId())
+                .as("모임장은 물은 사람이었어도 승인할 요청을 본다")
+                .isEqualTo(junho);
+        assertThat(world.viewSwaps.get(junho, call.id()).invitees())
+                .as("맡은 사람도 자기 줄만")
+                .extracting(SwapInvitee::userId)
+                .containsExactly(junho);
+        assertThat(world.viewSwaps.get(haeun, call.id()).invitees()).hasSize(7);
+        assertThat(world.viewSwaps.get(junho, call.id()).check().target().workDays())
+                .isEqualTo(1);
+
+        RosterSwap applied = world.answerSwap.approve(world.owner, call.id(), false);
+
+        assertThat(applied.status()).isEqualTo(SwapStatus.APPLIED);
+        assertThat(published(roster, junho, DEC_9))
+                .map(RosterAssignment::shiftId)
+                .contains(OPEN);
+        assertThat(published(roster, haeun, DEC_9)).isEmpty();
+        assertThat(world.calendar.of(junho)).hasSize(1);
+    }
+
+    @Test
+    void inviteesSeeOnlyTheirOwnInviteBeforeAnyoneTakesIt() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap call = openCall(roster, minji, DEC_12, OPEN);
+
+        SwapView asked = world.viewSwaps.get(junho, call.id());
+        SwapView mine = world.viewSwaps.get(minji, call.id());
+
+        assertThat(asked.invitees()).extracting(SwapInvitee::userId).containsExactly(junho);
+        assertThat(asked.check().violations()).isEmpty();
+        assertThat(asked.check().target().workDays()).as("맡으면 근무 1일").isEqualTo(1);
+        assertThat(mine.invitees()).extracting(SwapInvitee::userId).containsExactlyInAnyOrder(junho, world.owner);
+        assertThat(mine.check()).as("아직 맡은 사람이 없다").isNull();
+        assertThat(world.viewSwaps
+                        .list(world.owner, roster.id(), Set.of())
+                        .getFirst()
+                        .invitees())
+                .hasSize(2);
+        assertNotFound(() -> world.viewSwaps.get(haeun, call.id()));
+        assertNotFound(() -> world.viewSwaps.get(doyun, call.id()));
+        assertNotFound(() -> world.answerSwap.accept(haeun, call.id()));
+        assertNotAllowed(() -> world.answerSwap.cancel(junho, call.id()), SwapStatus.PENDING_ACCEPT);
+        assertNotAllowed(() -> world.answerSwap.decline(minji, call.id()), SwapStatus.PENDING_ACCEPT);
+        assertNotAllowed(() -> world.answerSwap.accept(minji, call.id()), SwapStatus.PENDING_ACCEPT);
+        assertThat(world.viewSwaps
+                        .onPublished(junho, world.published.table(junho, roster.id()))
+                        .open())
+                .as("게시된 표의 진행 중 표시는 두 사람과 모임장만")
+                .isEmpty();
+    }
+
+    @Test
+    void whenEveryoneDeclinesItClosesAndTheRequesterAlertsTheOwnerOnce() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap call = openCall(roster, minji, DEC_12, OPEN);
+        assertNotAllowed(() -> world.answerSwap.alertOwner(minji, call.id()), SwapStatus.PENDING_ACCEPT);
+
+        RosterSwap stillOpen = world.answerSwap.decline(junho, call.id());
+
+        assertThat(stillOpen.status()).isEqualTo(SwapStatus.PENDING_ACCEPT);
+        assertThat(world.swaps.invitees(call.id()))
+                .filteredOn(invitee -> invitee.userId().equals(junho))
+                .singleElement()
+                .satisfies(invitee -> {
+                    assertThat(invitee.answer()).isEqualTo(SwapInvitee.Answer.DECLINED);
+                    assertThat(invitee.answeredAt()).isEqualTo(RosterWorld.NOW);
+                });
+        assertNotAllowed(() -> world.answerSwap.decline(junho, call.id()), SwapStatus.PENDING_ACCEPT);
+        assertNotAllowed(() -> world.answerSwap.accept(junho, call.id()), SwapStatus.PENDING_ACCEPT);
+
+        RosterSwap declined = world.answerSwap.decline(world.owner, call.id());
+
+        assertThat(declined.status()).isEqualTo(SwapStatus.DECLINED);
+        assertThat(world.swapNotices).containsExactly("invited:2", "allDeclined:DECLINED");
+        assertNotAllowed(() -> world.answerSwap.alertOwner(junho, call.id()), SwapStatus.DECLINED);
+        assertNotAllowed(() -> world.answerSwap.alertOwner(world.owner, call.id()), SwapStatus.DECLINED);
+
+        RosterSwap alerted = world.answerSwap.alertOwner(minji, call.id());
+
+        assertThat(alerted.ownerAlertedAt()).isEqualTo(RosterWorld.NOW);
+        assertThat(world.swaps.find(call.id()).orElseThrow().ownerAlertedAt()).isEqualTo(RosterWorld.NOW);
+        assertThat(world.swapNotices).last().isEqualTo("ownerAlerted:DECLINED");
+        assertNotAllowed(() -> world.answerSwap.alertOwner(minji, call.id()), SwapStatus.DECLINED);
+        assertThat(world.swapNotices)
+                .filteredOn(notice -> notice.startsWith("ownerAlerted"))
+                .hasSize(1);
+        assertThat(openCall(roster, minji, DEC_12, OPEN).status())
+                .as("닫히면 같은 근무로 다시 물을 수 있다")
+                .isEqualTo(SwapStatus.PENDING_ACCEPT);
+    }
+
+    @Test
+    void theOwnerCanBeAlertedOnlyWhenNobodyTookIt() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap expiring = openCall(roster, minji, DEC_12, OPEN);
+        RosterSwap rejected = openCall(roster, haeun, DEC_9, OPEN);
+        world.answerSwap.accept(junho, rejected.id());
+        world.answerSwap.reject(world.owner, rejected.id());
+        RosterSwap give = give(roster, doyun, DEC_13, OPEN, junho);
+        world.answerSwap.decline(junho, give.id());
+
+        assertNotAllowed(() -> world.answerSwap.alertOwner(haeun, rejected.id()), SwapStatus.REJECTED);
+        assertNotAllowed(() -> world.answerSwap.alertOwner(doyun, give.id()), SwapStatus.DECLINED);
+
+        world.clock.set(DEC_12_DEADLINE);
+        assertState(() -> world.answerSwap.accept(junho, expiring.id()), RosterSwapStateException.Reason.EXPIRED);
+
+        assertThat(world.answerSwap.alertOwner(minji, expiring.id()).ownerAlertedAt())
+                .isEqualTo(DEC_12_DEADLINE);
+    }
+
+    @Test
+    void aTakerIsRecheckedAtTheMomentTheyTakeAndTheRequestStaysOpen() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap call = openCall(roster, haeun, DEC_9, OPEN);
+        // 그사이 모임장이 준호에게 8일 마감을, 서연에게 9일 마감을 넣어 게시했다.
+        paintAndPublish(roster, junho, RosterWorld.DEC_1.plusDays(7), CLOSE, BARISTA);
+        paintAndPublish(roster, seoyeon, DEC_9, CLOSE, BARISTA);
+        world.block(haeun, doyun);
+
+        assertThatThrownBy(() -> world.answerSwap.accept(junho, call.id()))
+                .isInstanceOfSatisfying(
+                        RosterSwapBreaksConditionsException.class, breaks -> assertThat(breaks.violations())
+                                .extracting(violation -> violation.kind())
+                                .containsExactly(ViolationKind.MIN_REST_HOURS));
+        assertState(() -> world.answerSwap.accept(seoyeon, call.id()), RosterSwapStateException.Reason.CANNOT_TAKE);
+        assertNotFound(() -> world.answerSwap.accept(doyun, call.id()));
+        assertNotFound(() -> world.viewSwaps.get(doyun, call.id()));
+        RosterSwap current = world.swaps.find(call.id()).orElseThrow();
+        assertThat(current.status()).isEqualTo(SwapStatus.PENDING_ACCEPT);
+        assertThat(current.targetId()).isNull();
+
+        assertThat(world.answerSwap.accept(minji, call.id()).targetId()).isEqualTo(minji);
+    }
+
+    @Test
+    void everyoneDeclinedCountsOnlyInviteesWhoCanStillTakeIt() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap call = openCall(roster, minji, DEC_12, OPEN);
+        world.block(minji, world.owner);
+
+        assertThat(world.answerSwap.decline(junho, call.id()).status())
+                .as("모임장은 요청한 사람과 차단 관계가 돼 기다리지 않는다")
+                .isEqualTo(SwapStatus.DECLINED);
+    }
+
+    @Test
+    void theOwnerTakingItSkipsApprovalAndTheRequesterCanCancelBeforeAnyoneTakesIt() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap call = openCall(roster, minji, DEC_12, OPEN);
+
+        assertThat(world.answerSwap.accept(world.owner, call.id()).status()).isEqualTo(SwapStatus.APPLIED);
+        assertThat(published(roster, world.owner, DEC_12)).isPresent();
+
+        RosterSwap cancelled = openCall(roster, haeun, DEC_9, OPEN);
+        assertThat(world.answerSwap.cancel(haeun, cancelled.id()).status()).isEqualTo(SwapStatus.CANCELLED);
+        assertNotAllowed(() -> world.answerSwap.accept(junho, cancelled.id()), SwapStatus.CANCELLED);
+        assertNotAllowed(() -> world.answerSwap.decline(junho, cancelled.id()), SwapStatus.CANCELLED);
+        assertThat(world.viewSwaps.get(junho, cancelled.id()).swap().status())
+                .as("물은 사람은 닫힌 초대를 볼 수 있다")
+                .isEqualTo(SwapStatus.CANCELLED);
+
+        RosterSwap again = openCall(roster, haeun, DEC_9, OPEN);
+        world.answerSwap.accept(junho, again.id());
+        assertThat(world.answerSwap.cancel(junho, again.id()).status())
+                .as("맡은 사람도 승인 전에는 취소할 수 있다")
+                .isEqualTo(SwapStatus.CANCELLED);
+    }
+
+    @Test
+    void anOpenCallClosesAsStaleWhenTheRequestersShiftChangesOrTheyLeave() {
+        Roster roster = published(SwapRules.DEFAULT);
+        RosterSwap changed = openCall(roster, minji, DEC_12, OPEN);
+        RosterSwap left = openCall(roster, haeun, DEC_9, OPEN);
+        paintAndPublish(roster, minji, DEC_12, CLOSE, BARISTA);
+
+        assertState(() -> world.answerSwap.accept(junho, changed.id()), RosterSwapStateException.Reason.STALE);
+        assertThat(world.swaps.find(changed.id()).orElseThrow().closedReason())
+                .isEqualTo(RosterSwap.ClosedReason.CELLS_CHANGED);
+
+        world.members.remove(world.owner, roster.id(), haeun);
+
+        assertThat(world.swaps.find(left.id()).orElseThrow().status()).isEqualTo(SwapStatus.STALE);
+    }
+
     // ---- 도움 ----
+
+    private RosterSwap openCall(Roster roster, UUID from, LocalDate date, String shiftId) {
+        return world.requestSwap.request(
+                from, roster.id(), new NewSwap(SwapKind.OPEN_CALL, date, shiftId, null, null, null, "몸이 안 좋아요"));
+    }
 
     /** 근무 바꾸기 묶음만 다른 근무 규칙으로 표를 심고 서울 시간대로 게시한다. */
     private Roster published(SwapRules swap) {

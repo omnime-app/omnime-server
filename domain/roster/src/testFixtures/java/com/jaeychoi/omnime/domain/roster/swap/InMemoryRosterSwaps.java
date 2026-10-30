@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.roster.swap;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -18,6 +19,7 @@ public class InMemoryRosterSwaps implements RosterSwaps {
 
     private final InMemoryRosters rosters;
     private final Map<UUID, RosterSwap> swaps = new LinkedHashMap<>();
+    private final Map<UUID, Map<UUID, SwapInvitee>> invitees = new HashMap<>();
 
     /** @param rosters 게시된 칸의 "바뀐 칸" 표시를 읽을 근무표 대역 */
     public InMemoryRosterSwaps(InMemoryRosters rosters) {
@@ -70,6 +72,57 @@ public class InMemoryRosterSwaps implements RosterSwaps {
             return false;
         }
         swaps.put(next.id(), next);
+        return true;
+    }
+
+    @Override
+    public synchronized boolean take(UUID swapId, UUID takerId, Instant at) {
+        RosterSwap current = swaps.get(swapId);
+        if (current == null || current.status() != SwapStatus.PENDING_ACCEPT || !current.awaitingTaker()) {
+            return false;
+        }
+        swaps.put(swapId, current.takenBy(takerId, at));
+        return true;
+    }
+
+    @Override
+    public synchronized void invite(UUID swapId, Collection<UUID> userIds) {
+        Map<UUID, SwapInvitee> asked = invitees.computeIfAbsent(swapId, any -> new LinkedHashMap<>());
+        userIds.forEach(userId -> asked.put(userId, SwapInvitee.asked(userId)));
+    }
+
+    @Override
+    public synchronized Map<UUID, List<SwapInvitee>> invitees(Collection<UUID> swapIds) {
+        Map<UUID, List<SwapInvitee>> found = new HashMap<>();
+        swapIds.forEach(swapId -> {
+            Map<UUID, SwapInvitee> asked = invitees.get(swapId);
+            if (asked != null) {
+                found.put(swapId, List.copyOf(asked.values()));
+            }
+        });
+        return found;
+    }
+
+    @Override
+    public synchronized boolean decline(UUID swapId, UUID userId, Instant at) {
+        SwapInvitee current = invitees.getOrDefault(swapId, Map.of()).get(userId);
+        if (current == null || current.declined()) {
+            return false;
+        }
+        invitees.get(swapId).put(userId, new SwapInvitee(userId, SwapInvitee.Answer.DECLINED, at));
+        return true;
+    }
+
+    @Override
+    public synchronized boolean alertOwner(UUID swapId, Instant at) {
+        RosterSwap current = swaps.get(swapId);
+        if (current == null
+                || !current.awaitingTaker()
+                || (current.status() != SwapStatus.DECLINED && current.status() != SwapStatus.EXPIRED)
+                || current.ownerAlertedAt() != null) {
+            return false;
+        }
+        swaps.put(swapId, current.ownerAlerted(at));
         return true;
     }
 

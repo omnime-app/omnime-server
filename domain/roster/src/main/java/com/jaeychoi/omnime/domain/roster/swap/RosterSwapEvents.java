@@ -1,5 +1,8 @@
 package com.jaeychoi.omnime.domain.roster.swap;
 
+import java.util.List;
+import java.util.UUID;
+
 import com.jaeychoi.omnime.domain.roster.Roster;
 
 /**
@@ -13,8 +16,21 @@ public interface RosterSwapEvents {
 
     RosterSwapEvents NONE = new RosterSwapEvents() {};
 
-    /** 요청을 만들었다 — 상대에게 "민지님이 근무를 바꾸자고 해요." */
+    /** 맞교환·넘기기 요청을 만들었다 — 상대에게 "민지님이 근무를 바꾸자고 해요." */
     default void requested(Roster roster, RosterSwap swap) {}
+
+    /**
+     * 대신할 사람 찾기를 만들었다 — 물은 사람 모두에게 "12월 12일(토) 오픈을 맡아 줄 수 있나요?"(열쇠 {@code
+     * team:roster-swap:{swapId}:invite:{user}}). {@link #requested}는 부르지 않는다.
+     */
+    default void invited(Roster roster, RosterSwap swap, List<UUID> invitees) {}
+
+    /**
+     * 대신할 사람 찾기를 한 사람이 맡았다 — 요청한 사람에게 "준호님이 맡기로 했어요." 다른 물은 사람에게는 알림이 없다(열면 "다른 멤버가 맡았어요"). 이어서
+     * 승인을 기다리면 {@link #awaitingApproval}, 바로 반영되면 {@link #applied}가 같은 트랜잭션에서 따른다 — 요청한 사람에게 같은 뜻을 두 번
+     * 보내지 않는 것은 구현의 몫이다.
+     */
+    default void taken(Roster roster, RosterSwap swap) {}
 
     /** 상대가 수락해 모임장의 승인을 기다린다 — 요청한 사람에게 "수락했어요", 모임장에게 "승인을 기다려요". */
     default void awaitingApproval(Roster roster, RosterSwap swap) {}
@@ -25,6 +41,18 @@ public interface RosterSwapEvents {
      */
     default void applied(Roster roster, RosterSwap swap) {}
 
+    /**
+     * 대신할 사람 찾기에 물은 사람이 모두 "어려워요"라고 해 DECLINED로 닫았다 — 요청한 사람에게 "대신할 사람을 찾지 못했어요. 근무는 그대로예요."
+     * {@link #closed}는 부르지 않는다.
+     */
+    default void allDeclined(Roster roster, RosterSwap swap) {}
+
+    /**
+     * 아무도 맡지 않은 대신할 사람 찾기에서 요청한 사람이 모임장에게 알렸다 — 모임장에게 "민지님이 12월 12일(토) 오픈을 대신할 사람을 찾지 못했어요."
+     * (열쇠 {@code team:roster-swap:{swapId}:owner-alert}). 한 요청에 한 번뿐이다({@link RosterSwap#ownerAlertedAt()}).
+     */
+    default void ownerAlerted(Roster roster, RosterSwap swap) {}
+
     /** 닫혔다 — 거절(DECLINED·REJECTED)·취소·마감·STALE. {@code by}는 닫은 사람(정기 작업·근무표 정리면 비어 있다). */
-    default void closed(Roster roster, RosterSwap swap, java.util.UUID by) {}
+    default void closed(Roster roster, RosterSwap swap, UUID by) {}
 }
