@@ -1653,9 +1653,13 @@ public class ApiExceptionHandler {
                 HttpStatus.CONFLICT, e, "모임이 끝났거나 모임을 나가서 이 일정은 되살릴 수 없어요.", request, "TEAM_SCHEDULE_NOT_RESTORABLE");
     }
 
+    /**
+     * 고칠 수 없는 일정 — 외부 캘린더가 원본을 가진 일정, 근무표가 만든 근무. {@code SCHEDULE_READ_ONLY}는 어디서 나든 403 하나다(끝난 모임의
+     * {@link SchedulePermissionDeniedException} 읽기 전용과 같다) — 같은 코드가 길에 따라 409·403으로 갈리면 앱이 둘 다 다뤄야 한다.
+     */
     @ExceptionHandler(ReadOnlyScheduleException.class)
     ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");
+        return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");
     }
 
     @ExceptionHandler({

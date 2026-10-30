@@ -1110,7 +1110,7 @@ public class ScheduleController implements ScheduleApiSpec {
          * 메신저에서 온 일정은 둘 다 있고, 앱에서 사진을 올린 일정은 뒤만 있다.
          *
          * <p>{@code readOnly}가 참이면 외부 캘린더(네이버 예약 등)가 원본을 가진 일정이다. 고치거나 지우면
-         * 409({@code SCHEDULE_READ_ONLY})다. 어느 캘린더에서 왔는지는 {@code sourcePlatform}(제공자 키)과
+         * 403({@code SCHEDULE_READ_ONLY})다. 어느 캘린더에서 왔는지는 {@code sourcePlatform}(제공자 키)과
          * {@code sourceChannelName}(캘린더 이름)이 말한다 — 일정의 출처 칸이 아니라 캘린더 이음에서 읽은 값이다.
          *
          * <p>{@code source}는 {@link #wireSource}를 본다.
