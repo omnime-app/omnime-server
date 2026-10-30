@@ -123,14 +123,16 @@ public class RequestRosterSwap {
      * 돌려주고 다시 보내지 않는다.
      *
      * @throws RosterNotFoundException 게시된 근무표의 모임장·근무할 멤버가 아니다(404)
+     * @throws RuntimeException 모임이 끝났다(모임 쪽 예외 그대로, 410)
      * @throws InvalidRosterSwapException 그 칸이 내 근무가 아니다({@code CELL_NOT_FOUND}, 400)
      * @throws RosterSwapStateException 꺼 두었다({@code DISABLED}), 마감이 지났다({@code EXPIRED}), 이 근무에 열린 요청이 있다({@code
      *     SHIFT_BUSY}), 맡을 수 있는 사람이 있다({@code HAS_CANDIDATES}), 모임장 자신의 근무다({@code OWNER_EDITS})
      */
     public ShiftOwnerAlert alertOwner(UUID userId, UUID rosterId, LocalDate date, String shiftId) {
-        RosterTeam team = gate.readablePublished(userId, rosterId).team();
+        UUID teamId = gate.writablePublished(userId, rosterId).team().id();
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    RosterTeam team = gate.activeMember(userId, teamId);
                     Board board = SwapGuard.board(locked, check);
                     Roster roster = board.roster();
                     RosterAssignment from = ownCell(board, userId, date, shiftId);
@@ -204,6 +206,7 @@ public class RequestRosterSwap {
 
     /**
      * @throws RosterNotFoundException 게시된 근무표의 모임장·근무할 멤버가 아니다(404)
+     * @throws RuntimeException 모임이 끝났다(모임 쪽 예외 그대로, 410)
      * @throws InvalidRosterSwapException 칸·상대·포지션·"안 돼요"·말이 맞지 않는다, 대신할 사람 찾기에 상대를 적었다(400)
      * @throws RosterSwapStateException 꺼 두었다·마감이 지났다·열린 요청이 있다·대신할 사람 찾기에 물을 사람이 없다(409)
      * @throws RosterSwapBreaksConditionsException 바꾼 뒤 반드시 지킬 조건을 어긴다(409)
@@ -212,10 +215,11 @@ public class RequestRosterSwap {
         if (input.kind() == null) {
             throw new InvalidRosterSwapException(Reason.INVALID_KIND, "a swap kind is required");
         }
-        RosterTeam team = gate.readablePublished(userId, rosterId).team();
+        UUID teamId = gate.writablePublished(userId, rosterId).team().id();
         String message = messageOf(input.message());
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    RosterTeam team = gate.activeMember(userId, teamId);
                     Board board = SwapGuard.board(locked, check);
                     Roster roster = board.roster();
                     RosterAssignment from = ownCell(board, userId, input.fromDate(), input.fromShiftId());

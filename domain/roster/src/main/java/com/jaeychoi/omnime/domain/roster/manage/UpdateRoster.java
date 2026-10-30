@@ -64,6 +64,7 @@ public class UpdateRoster {
     public Roster update(UUID userId, UUID rosterId, Changes changes) {
         gate.writable(userId, rosterId);
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     Roster roster = locked.snapshot().roster();
                     RosterDetails before = roster.details();
                     String title = changes.title() == null ? roster.title() : Roster.titleOf(changes.title());

@@ -57,9 +57,10 @@ public class EditRosterMembers {
      * 들어온 사람이라 다음 게시에 "근무표가 올라왔어요"를 받는다. 상한은 지금 근무하는 멤버로 센다.
      */
     public RosterMember put(UUID userId, UUID rosterId, MemberInput input) {
-        RosterTeam team = gate.writable(userId, rosterId);
+        gate.writable(userId, rosterId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    RosterTeam team = gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireChangeable(snapshot.roster());
                     RosterInputs inputs = new RosterInputs(roster, limits);
@@ -94,9 +95,10 @@ public class EditRosterMembers {
      * @throws InvalidRosterException 근무할 멤버가 아니다
      */
     public void remove(UUID userId, UUID rosterId, UUID memberId) {
-        RosterTeam team = gate.writable(userId, rosterId);
+        gate.writable(userId, rosterId);
         Instant now = clock.instant();
         rosters.locked(rosterId, locked -> {
+                    RosterTeam team = gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireChangeable(snapshot.roster());
                     RosterMember row = snapshot.members().stream()

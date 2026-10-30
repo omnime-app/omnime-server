@@ -75,8 +75,11 @@ public class PublishRoster {
      * @throws InvalidRosterException 처음 게시인데 시간대가 없거나 모르는 시간대다(400)
      */
     public PublishedRoster publish(UUID userId, UUID rosterId, String timezone, Integer confirmedOpenWarnings) {
-        RosterTeam team = gate.writable(userId, rosterId);
-        return rosters.locked(rosterId, locked -> publish(locked, team, userId, timezone, confirmedOpenWarnings))
+        gate.writable(userId, rosterId);
+        return rosters.locked(
+                        rosterId,
+                        locked -> publish(
+                                locked, gate.writable(userId, rosterId), userId, timezone, confirmedOpenWarnings))
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
     }
 

@@ -62,6 +62,7 @@ public class ChooseRosterCandidate {
         RosterCandidate candidate = candidateOf(rosterId, candidateId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = snapshot.roster();
                     RosterSolveRun run = runs.find(candidate.runId()).orElseThrow();
@@ -109,6 +110,7 @@ public class ChooseRosterCandidate {
         RosterCandidate candidate = candidateOf(rosterId, candidateId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireEditing(snapshot.roster());
                     RosterSolveRun run = runs.find(candidate.runId()).orElseThrow();
@@ -150,6 +152,7 @@ public class ChooseRosterCandidate {
         RosterCandidate candidate = candidateOf(rosterId, candidateId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireEditing(snapshot.roster());
                     RosterCandidate current = runs.candidate(candidateId).orElseThrow();

@@ -105,6 +105,16 @@ class RosterSideScheduleShiftsTest {
         }
 
         @Override
+        public RosterTeam requireActiveMember(UUID userId, UUID teamId) {
+            return requireMember(userId, teamId);
+        }
+
+        @Override
+        public boolean active(UUID teamId) {
+            return true;
+        }
+
+        @Override
         public Optional<UUID> ownerOf(UUID teamId) {
             return Optional.of(OWNER);
         }

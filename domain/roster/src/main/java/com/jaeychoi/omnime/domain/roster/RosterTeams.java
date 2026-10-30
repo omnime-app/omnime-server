@@ -18,6 +18,15 @@ public interface RosterTeams {
     /** 쓰기 — 진행 중인 모임의 모임장만. */
     RosterTeam requireActiveOwner(UUID userId, UUID teamId);
 
+    /**
+     * 멤버의 쓰기(신청·근무 바꾸기·물어보기 답) — 진행 중인 모임의 멤버(모임장 포함)만. 보이지 않으면 {@link #requireMember}와 같은 404, 끝난 모임이면
+     * 모임장 쓰기와 같은 410 {@code TEAM_ENDED}다 — 끝난 모임은 보기만 한다.
+     */
+    RosterTeam requireActiveMember(UUID userId, UUID teamId);
+
+    /** 진행 중인 모임인가 — 보는 사람이 없는 정기 작업이 쓴다. 모임이 없으면 거짓이다. */
+    boolean active(UUID teamId);
+
     /** 지금 모임장 — 보는 사람이 없는 정기 작업이 쓴다(모임장은 넘겨질 수 있어 근무표를 만든 사람과 다를 수 있다). 모임이 없으면 비어 있다. */
     Optional<UUID> ownerOf(UUID teamId);
 }

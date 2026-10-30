@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -87,10 +88,10 @@ public class AnswerRosterSwap {
         if (!userId.equals(seen.swap().targetId())) {
             throw notAllowed(seen.swap());
         }
-        return answer(seen, SwapStatus.PENDING_ACCEPT, (locked, current) -> {
+        return answer(seen, userId, false, SwapStatus.PENDING_ACCEPT, (locked, current, team) -> {
             Instant now = clock.instant();
             Board board = SwapGuard.board(locked, check);
-            Optional<Outcome> closed = closeIfDead(board, current, seen.team(), now);
+            Optional<Outcome> closed = closeIfDead(board, current, team, now);
             if (closed.isPresent()) {
                 return closed.get();
             }
@@ -98,7 +99,7 @@ public class AnswerRosterSwap {
             if (!breaks.isEmpty()) {
                 return new Outcome(current, new RosterSwapBreaksConditionsException(breaks));
             }
-            return accepted(locked, board, seen.team(), current, current.status(), userId, now);
+            return accepted(locked, board, team, current, current.status(), userId, now);
         });
     }
 
@@ -133,7 +134,7 @@ public class AnswerRosterSwap {
      */
     private RosterSwap take(Seen seen, UUID userId) {
         UUID swapId = seen.swap().id();
-        return run(seen, (locked, current) -> {
+        return run(seen, userId, false, (locked, current, team) -> {
             if (current.targetId() != null) {
                 return new Outcome(current, current.targetId().equals(userId) ? notAllowed(current) : taken(current));
             }
@@ -147,11 +148,11 @@ public class AnswerRosterSwap {
             }
             Instant now = clock.instant();
             Board board = SwapGuard.board(locked, check);
-            Optional<Outcome> closed = closeIfDead(board, current, seen.team(), now);
+            Optional<Outcome> closed = closeIfDead(board, current, team, now);
             if (closed.isPresent()) {
                 return closed.get();
             }
-            if (!SwapGuard.invitable(board, seen.team(), blocks, current.requesterId(), userId)) {
+            if (!SwapGuard.invitable(board, team, blocks, current.requesterId(), userId)) {
                 return new Outcome(current, new RosterSwapNotFoundException(swapId));
             }
             SwapCell from = current.fromCell();
@@ -173,7 +174,7 @@ public class AnswerRosterSwap {
                 return new Outcome(current, taken(current));
             }
             events.taken(board.roster(), mine);
-            return accepted(locked, board, seen.team(), mine, current.status(), userId, now);
+            return accepted(locked, board, team, mine, current.status(), userId, now);
         });
     }
 
@@ -197,7 +198,7 @@ public class AnswerRosterSwap {
 
     private RosterSwap declineInvite(Seen seen, UUID userId) {
         UUID swapId = seen.swap().id();
-        return run(seen, (locked, current) -> {
+        return run(seen, userId, false, (locked, current, team) -> {
             if (current.targetId() != null) {
                 return new Outcome(current, taken(current));
             }
@@ -208,8 +209,7 @@ public class AnswerRosterSwap {
             Board board = SwapGuard.board(locked, check);
             boolean waiting = swaps.invitees(swapId).stream()
                     .anyMatch(invitee -> !invitee.declined()
-                            && SwapGuard.invitable(
-                                    board, seen.team(), blocks, current.requesterId(), invitee.userId()));
+                            && SwapGuard.invitable(board, team, blocks, current.requesterId(), invitee.userId()));
             if (waiting) {
                 return new Outcome(current, null);
             }
@@ -231,13 +231,13 @@ public class AnswerRosterSwap {
         if (!userId.equals(seen.swap().requesterId())) {
             throw notAllowed(seen.swap());
         }
-        return run(seen, (locked, current) -> {
+        return run(seen, userId, false, (locked, current, team) -> {
             boolean nobodyTook = current.awaitingTaker()
                     && (current.status() == SwapStatus.DECLINED || current.status() == SwapStatus.EXPIRED);
             Instant now = clock.instant();
             if (!nobodyTook
                     || current.ownerAlertedAt() != null
-                    || seen.team().isOwner(current.requesterId())
+                    || team.isOwner(current.requesterId())
                     || !swaps.alertOwner(swapId, now)) {
                 return new Outcome(current, notAllowed(current));
             }
@@ -282,10 +282,10 @@ public class AnswerRosterSwap {
     public RosterSwap approve(UUID ownerId, UUID swapId, boolean forced) {
         Seen seen = visible(ownerId, swapId);
         gate.writable(ownerId, seen.roster().id());
-        return answer(seen, SwapStatus.PENDING_APPROVAL, (locked, current) -> {
+        return answer(seen, ownerId, true, SwapStatus.PENDING_APPROVAL, (locked, current, team) -> {
             Instant now = clock.instant();
             Board board = SwapGuard.board(locked, check);
-            Optional<Outcome> closed = closeIfDead(board, current, seen.team(), now);
+            Optional<Outcome> closed = closeIfDead(board, current, team, now);
             if (closed.isPresent()) {
                 return closed.get();
             }
@@ -306,7 +306,7 @@ public class AnswerRosterSwap {
     public RosterSwap reject(UUID ownerId, UUID swapId) {
         Seen seen = visible(ownerId, swapId);
         gate.writable(ownerId, seen.roster().id());
-        return answer(seen, SwapStatus.PENDING_APPROVAL, (locked, current) -> {
+        return answer(seen, ownerId, true, SwapStatus.PENDING_APPROVAL, (locked, current, team) -> {
             RosterSwap next = current.decided(SwapStatus.REJECTED, ownerId, false, clock.instant());
             write(next, current.status());
             events.closed(seen.roster(), next, ownerId);
@@ -315,43 +315,63 @@ public class AnswerRosterSwap {
     }
 
     /**
-     * 요청한 사람·상대·지금 모임장, 그리고 대신할 사람 찾기의 물은 사람만 본다({@link SwapGuard#seatOf}). 그 밖은 없는 것과 같다. 맡은 사람이 생긴
-     * 뒤의 다른 물은 사람은 409 {@code TAKEN}.
+     * 요청한 사람·상대·지금 모임장, 그리고 대신할 사람 찾기의 물은 사람만 본다({@link SwapGuard#seatOf}). 모임장이 아니면 <b>지금 그 근무표의 근무할
+     * 멤버</b>여야 한다 — 근무표에서 빠진 사람은 자기가 걸렸던 요청도 없는 것과 같다. 그 밖은 없는 것과 같다(404). 맡은 사람이 생긴 뒤의 다른 물은
+     * 사람은 409 {@code TAKEN}. 보이는 사람이어도 끝난 모임이면 410이다 — 이 유스케이스는 모두 쓰기다.
+     *
+     * <p>여기서 본 모임(멤버·모임장)은 잠그기 전의 것이라 판단에 쓰지 않는다 — 잠근 뒤 {@link #run}이 다시 읽는다.
      */
     private Seen visible(UUID userId, UUID swapId) {
         RosterSwap swap = swaps.find(swapId).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
         Roster roster = rosters.find(swap.rosterId()).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
         RosterTeam team = teams.requireMember(userId, roster.teamId());
-        List<SwapInvitee> invitees = swap.kind() == SwapKind.OPEN_CALL ? swaps.invitees(swapId) : List.of();
-        SwapGuard.Seat seat = SwapGuard.seatOf(swap, userId, team.isOwner(userId), invitees, blocks)
-                .orElseThrow(() -> new RosterSwapNotFoundException(swapId));
+        requireSeat(swap, userId, team, rosters.rostersWithMember(roster.teamId(), userId));
+        gate.activeMember(userId, roster.teamId());
+        return new Seen(swap, roster);
+    }
+
+    /**
+     * 이 사람이 이 요청에 앉을 자리가 있는가 — 없으면 404, 대신할 사람 찾기를 다른 사람이 맡았으면 409 {@code TAKEN}.
+     *
+     * @param working 이 모임에서 이 사람이 지금 근무할 멤버인 근무표
+     */
+    private void requireSeat(RosterSwap swap, UUID userId, RosterTeam team, Set<UUID> working) {
+        boolean owner = team.isOwner(userId);
+        if (!owner && !working.contains(swap.rosterId())) {
+            throw new RosterSwapNotFoundException(swap.id());
+        }
+        List<SwapInvitee> invitees = swap.kind() == SwapKind.OPEN_CALL ? swaps.invitees(swap.id()) : List.of();
+        SwapGuard.Seat seat = SwapGuard.seatOf(swap, userId, owner, invitees, blocks)
+                .orElseThrow(() -> new RosterSwapNotFoundException(swap.id()));
         if (seat == SwapGuard.Seat.PASSED_OVER) {
             throw taken(swap);
         }
-        return new Seen(swap, roster, team);
     }
 
-    private record Seen(RosterSwap swap, Roster roster, RosterTeam team) {}
+    private record Seen(RosterSwap swap, Roster roster) {}
 
     /** @param error 커밋한 뒤 던질 것 — 닫은 것은 남아야 해서 잠금 밖에서 던진다. 없으면 비어 있다 */
     private record Outcome(RosterSwap swap, RuntimeException error) {}
 
+    /** 잠근 뒤의 한 걸음. {@code team}은 잠근 뒤 다시 읽은 모임이다. */
     @FunctionalInterface
     private interface Step {
-        Outcome run(LockedRoster locked, RosterSwap current);
+        Outcome run(LockedRoster locked, RosterSwap current, RosterTeam team);
     }
 
     /** 근무표를 잠그고 요청을 다시 읽어, {@code expected} 상태일 때만 {@code step}을 한다. */
-    private RosterSwap answer(Seen seen, SwapStatus expected, Step step) {
+    private RosterSwap answer(Seen seen, UUID userId, boolean asOwner, SwapStatus expected, Step step) {
         return run(
                 seen,
-                (locked, current) -> current.status() != expected
+                userId,
+                asOwner,
+                (locked, current, team) -> current.status() != expected
                         ? new Outcome(current, notAllowed(current))
-                        : step.run(locked, current));
+                        : step.run(locked, current, team));
     }
 
     private RosterSwap close(Seen seen, UUID by, SwapStatus next, Predicate<RosterSwap> allowed) {
-        return run(seen, (locked, current) -> {
+        return run(seen, by, false, (locked, current, team) -> {
             if (!allowed.test(current)) {
                 return new Outcome(current, notAllowed(current));
             }
@@ -362,12 +382,20 @@ public class AnswerRosterSwap {
         });
     }
 
-    /** 근무표를 잠그고 요청을 다시 읽어 {@code step}을 한다. 닫은 것은 남아야 해서 결과의 오류는 잠금 밖에서 던진다. */
-    private RosterSwap run(Seen seen, Step step) {
+    /**
+     * 근무표를 잠그고 모임과 요청을 다시 읽어 {@code step}을 한다 — 잠그기 전에 본 모임장·모임 상태·근무할 멤버·자리는 그사이 바뀌었을 수 있다(모임장
+     * 넘기기·모임 끝내기·근무표에서 빼기·다른 사람이 맡기). 모임장의 일({@code asOwner})은 진행 중인 모임의 지금 모임장인지, 그 밖은 진행 중인 모임의
+     * 멤버이고 지금도 자리가 있는지 본다. 막히면 아무것도 쓰지 않고 던진다. 닫은 것은 남아야 해서 결과의 오류는 잠금 밖에서 던진다.
+     */
+    private RosterSwap run(Seen seen, UUID userId, boolean asOwner, Step step) {
         UUID swapId = seen.swap().id();
-        Outcome outcome = rosters.locked(seen.roster().id(), locked -> {
+        UUID rosterId = seen.roster().id();
+        UUID teamId = seen.roster().teamId();
+        Outcome outcome = rosters.locked(rosterId, locked -> {
+                    RosterTeam team = asOwner ? gate.writable(userId, rosterId) : gate.activeMember(userId, teamId);
                     RosterSwap current = swaps.find(swapId).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
-                    return step.run(locked, current);
+                    requireSeat(current, userId, team, rosters.rostersWithMember(teamId, userId));
+                    return step.run(locked, current, team);
                 })
                 .orElseThrow(() -> new RosterSwapNotFoundException(swapId));
         if (outcome.error() != null) {

@@ -70,6 +70,7 @@ public class AskRosterMember {
         gate.writable(ownerId, rosterId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(ownerId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireEditing(snapshot.roster());
                     RosterMember member = activeMember(snapshot, input.userId())
@@ -145,11 +146,17 @@ public class AskRosterMember {
         return answer(userId, askId, AskStatus.DECLINED);
     }
 
+    /** 끝난 모임에서는 답하지 못한다(410) — 잠근 뒤 모임을 한 번 더 본다(그사이 끝났을 수 있다). */
     private RosterAsk answer(UUID userId, UUID askId, AskStatus answer) {
         RosterAsk asked = mine(userId, askId);
+        UUID teamId = rosters.find(asked.rosterId())
+                .orElseThrow(() -> new RosterAskNotFoundException(askId))
+                .teamId();
+        teams.requireActiveMember(userId, teamId);
         Instant now = clock.instant();
         // 닫을 때도 그 닫힘은 남아야 한다 — 잠금 안에서 예외를 던지면 되돌려지므로 결과를 들고 나와 밖에서 던진다.
         Outcome outcome = rosters.locked(asked.rosterId(), locked -> {
+                    teams.requireActiveMember(userId, teamId);
                     RosterAsk current = asks.find(askId).orElseThrow(() -> new RosterAskNotFoundException(askId));
                     if (!current.pending()) {
                         return new Outcome(current, false);

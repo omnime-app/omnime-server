@@ -32,6 +32,7 @@ public class SetRosterDayDemand {
     public List<DayDemand> replace(UUID userId, UUID rosterId, LocalDate date, List<DayDemand> entries) {
         gate.writable(userId, rosterId);
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     Roster roster = EditRosterMembers.requireChangeable(
                             locked.snapshot().roster());
                     RosterInputs inputs = new RosterInputs(roster, limits);

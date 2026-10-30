@@ -45,7 +45,10 @@ public class ViewRosterSwaps {
     private final RosterBlocks blocks;
 
     /**
-     * @throws RosterSwapNotFoundException 요청한 사람·상대·모임장·물은 사람이 아니거나 근무표를 지웠다
+     * 모임장이 아니면 <b>지금 그 근무표의 근무할 멤버</b>여야 본다 — 근무표에서 빠진 사람(모임장이 뺐든 모임을 떠났든)은 자기가 걸렸던 요청도 없는
+     * 것과 같다. 근무표의 다른 화면(게시된 표·내 근무)과 같은 문이다.
+     *
+     * @throws RosterSwapNotFoundException 요청한 사람·상대·모임장·물은 사람이 아니거나, 근무표에서 빠졌거나, 근무표를 지웠다
      * @throws RosterSwapStateException 대신할 사람 찾기를 다른 물은 사람이 먼저 맡았다({@code TAKEN})
      */
     public SwapView get(UUID userId, UUID swapId) {
@@ -53,6 +56,9 @@ public class ViewRosterSwaps {
         Roster roster = rosters.find(swap.rosterId()).orElseThrow(() -> new RosterSwapNotFoundException(swapId));
         RosterTeam team = teams.requireMember(userId, roster.teamId());
         boolean owner = team.isOwner(userId);
+        if (!owner && !rosters.rostersWithMember(roster.teamId(), userId).contains(roster.id())) {
+            throw new RosterSwapNotFoundException(swapId);
+        }
         List<SwapInvitee> invitees = swap.kind() == SwapKind.OPEN_CALL ? swaps.invitees(swapId) : List.of();
         SwapGuard.Seat seat = SwapGuard.seatOf(swap, userId, owner, invitees, blocks)
                 .orElseThrow(() -> new RosterSwapNotFoundException(swapId));

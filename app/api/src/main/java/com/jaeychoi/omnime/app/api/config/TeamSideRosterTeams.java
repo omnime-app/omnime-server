@@ -46,6 +46,20 @@ final class TeamSideRosterTeams implements RosterTeams {
         return teamOf(state);
     }
 
+    /** 보이는 모임의 멤버이고 모임이 진행 중이다 — 보이지 않으면 404, 끝났으면 모임장 쓰기와 같은 410. */
+    @Override
+    public RosterTeam requireActiveMember(UUID userId, UUID teamId) {
+        TeamState state = read(teamId);
+        state.requireVisibleTo(userId);
+        state.requireActive();
+        return teamOf(state);
+    }
+
+    @Override
+    public boolean active(UUID teamId) {
+        return teams.read(teamId).map(state -> state.team().isActive()).orElse(false);
+    }
+
     @Override
     public Optional<UUID> ownerOf(UUID teamId) {
         return teams.read(teamId).map(TeamState::ownerId);

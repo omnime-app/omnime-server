@@ -28,6 +28,7 @@ public class DeleteRoster {
     public void delete(UUID userId, UUID rosterId) {
         gate.writable(userId, rosterId);
         rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     Roster roster = locked.snapshot().roster();
                     Instant now = clock.instant();
                     if (roster.isPublished()) {

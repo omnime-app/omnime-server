@@ -61,6 +61,7 @@ public class StartRosterSolve {
         gate.writable(userId, rosterId);
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
+                    gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = snapshot.roster();
                     requireSolvable(roster, command.kind(), now);

@@ -55,13 +55,18 @@ public class SubmitRosterRequest {
     /**
      * 신청을 통째로 바꾼다. 보낸 때가 적힌다.
      *
+     * <p>끝난 모임에서는 보내지 못한다 — 보기는 그대로다. 잠근 뒤 모임을 한 번 더 본다(그사이 끝났을 수 있다).
+     *
      * @throws RosterNotFoundException 보이지 않는다
      * @throws RosterStateException 마감됐다({@code REQUESTS_CLOSED})
      * @throws InvalidRosterException 날짜·근무·수·말이 규칙 밖이다
+     * @throws RuntimeException 모임이 끝났다(모임 쪽 예외 그대로, 410)
      */
     public RequestSheet submit(UUID userId, UUID rosterId, RequestInput input) {
-        visible(userId, rosterId);
+        UUID teamId = visible(userId, rosterId).roster().teamId();
+        teams.requireActiveMember(userId, teamId);
         return rosters.locked(rosterId, locked -> {
+                    teams.requireActiveMember(userId, teamId);
                     RosterSnapshot snapshot = locked.snapshot();
                     requireVisible(snapshot, userId);
                     Roster roster = snapshot.roster();
