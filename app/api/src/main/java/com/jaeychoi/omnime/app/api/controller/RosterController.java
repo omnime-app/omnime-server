@@ -41,6 +41,7 @@ import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.check.Candidate;
 import com.jaeychoi.omnime.domain.roster.check.CandidateKind;
 import com.jaeychoi.omnime.domain.roster.check.CellCandidates;
+import com.jaeychoi.omnime.domain.roster.check.CellChange;
 import com.jaeychoi.omnime.domain.roster.check.ConditionViolation;
 import com.jaeychoi.omnime.domain.roster.check.MemberTally;
 import com.jaeychoi.omnime.domain.roster.check.RosterCheck;
@@ -53,6 +54,7 @@ import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DayChange;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
 import com.jaeychoi.omnime.domain.roster.manage.MemberInput;
 import com.jaeychoi.omnime.domain.roster.manage.NewRoster;
@@ -112,6 +114,7 @@ public class RosterController implements RosterApiSpec {
     private final BlockLenses lenses;
     private final UpdateRoster updateRoster;
     private final ViewRosterSwaps viewRosterSwaps;
+    private final EditRosterCells editRosterCells;
 
     @Override
     @GetMapping("/v1/teams/{teamId}/rosters")
@@ -241,6 +244,27 @@ public class RosterController implements RosterApiSpec {
                 : request.days().stream().map(AssignmentDayRequest::toChange).toList();
         return RosterCheckResponse.from(
                 assignRosterShifts.replaceDays(AuthenticatedUserId.of(accessToken), rosterId, changes));
+    }
+
+    @Override
+    @PostMapping("/v1/rosters/{rosterId}/published-cells")
+    public PublishedCellsResponse editPublishedCells(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID rosterId,
+            @RequestBody PublishedCellsRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        EditRosterCells.Applied applied = editRosterCells.applyPublished(
+                userId,
+                rosterId,
+                new CellChange(
+                        PublishedCellsRequest.cells(request.removed()), PublishedCellsRequest.cells(request.added())),
+                Boolean.TRUE.equals(request.forced()));
+        Roster roster = viewRosters.get(userId, rosterId).roster();
+        return new PublishedCellsResponse(
+                applied.published(),
+                applied.draftKept(),
+                roster.publishedRevision(),
+                RosterCheckResponse.from(checkRoster.warnings(userId, rosterId)));
     }
 
     @Override
@@ -480,6 +504,28 @@ public class RosterController implements RosterApiSpec {
     public record AssignmentShiftRequest(String shiftId, String positionId, Boolean forced) {}
 
     public record WaiverRequest(List<CellRequest> cells, boolean waived) {}
+
+    /**
+     * 게시본의 칸 바꾸기 — 칸 바꾸기 카드의 [수정하기]로 연 다듬기에서 [저장]. 카드의 {@code edit.pendingCells}와 같은 모양이다.
+     *
+     * @param removed 빼는 칸 — 지금 게시본에 있어야 한다(없으면 409 ROSTER_CELLS_CHANGED)
+     * @param added 넣는 칸
+     * @param forced 조건 무시하고 변경 — 어기는 칸에 "조건 어김" 표시가 남는다. 비면 거짓
+     */
+    public record PublishedCellsRequest(List<CellBody> removed, List<CellBody> added, Boolean forced) {
+
+        static List<RosterAssignment> cells(List<CellBody> cells) {
+            return cells == null
+                    ? List.of()
+                    : cells.stream()
+                            .map(cell -> RosterAssignment.manual(
+                                    cell.userId(), cell.date(), cell.shiftId(), cell.positionId()))
+                            .toList();
+        }
+    }
+
+    /** 칸 하나 — 사람 × 날 × 근무 × 포지션(포지션 없는 근무 규칙이면 비운다). */
+    public record CellBody(UUID userId, LocalDate date, String shiftId, String positionId) {}
 
     public record CellRequest(UUID userId, LocalDate date, String shiftId) {}
 
@@ -1038,6 +1084,17 @@ public class RosterController implements RosterApiSpec {
      *
      * @param openWarnings 허용되지 않은 경고 수 — 게시 확인 창의 "규칙을 어긴 칸이 N개"
      */
+    /**
+     * 게시본의 칸 바꾸기 결과.
+     *
+     * @param published 게시본에 바로 반영했다 — 바뀐 사람에게만 알림이 갔다. 늘 참이다
+     * @param draftKept 다듬던 초안의 같은 칸을 이미 다르게 고쳐 둬 초안은 그대로 뒀다(다음 게시 때 모임장이 정한다)
+     * @param publishedRevision 반영한 뒤 게시본의 revision
+     * @param warnings 다듬기 화면의 경고(다듬는 표 기준, {@code GET /warnings}와 같다)
+     */
+    public record PublishedCellsResponse(
+            boolean published, boolean draftKept, int publishedRevision, RosterCheckResponse warnings) {}
+
     public record RosterCheckResponse(
             List<ShortageBody> shortages, List<ViolationBody> violations, List<TallyBody> tallies, int openWarnings) {
 

@@ -14,7 +14,7 @@ import com.jaeychoi.omnime.domain.roster.check.Shortage;
  *
  * @param published 게시된 근무표라 누르면 게시본에 바로 반영되고 바뀐 사람에게 알림이 간다. 거짓이면 다듬기에 들어간다
  * @param base 바꾸기 전 칸 — 게시된 근무표면 게시본, 아니면 다듬기
- * @param violations 바꾸면 새로 생기는 반드시 지킬 조건의 어김 — 있으면 "조건 무시하고 바꾸기"로만 한다
+ * @param violations 바꾸면 새로 생기는 반드시 지킬 조건의 어김 — 있으면 "조건 무시하고 변경"로만 한다
  * @param shortages 바꾸면 새로 생기는 부족한 칸 — 비우기에서 나온다
  */
 public record CellEdit(

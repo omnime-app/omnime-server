@@ -94,14 +94,32 @@ public class EditRosterCells {
     /**
      * 근무표를 잠그고 다시 본 뒤 반영한다.
      *
-     * @param forced 조건을 어기는 것을 알고 바꾼다("조건 무시하고 바꾸기"). 어기지 않으면 보지 않는다
+     * @param forced 조건을 어기는 것을 알고 바꾼다("조건 무시하고 변경"). 어기지 않으면 보지 않는다
      * @throws RosterEditBreaksConditionsException 바꾸면 조건을 어기는데 {@code forced}가 아니다
      */
     public Applied apply(UUID ownerId, UUID rosterId, CellChange change, boolean forced) {
+        return apply(ownerId, rosterId, change, forced, false);
+    }
+
+    /**
+     * 게시본의 칸만 바로 바꾼다 — 앱 다듬기 화면에서 칸 바꾸기 카드의 [수정하기]로 연 칸을 [저장]할 때(2026-10-31 사용자, Q1과 같은 동작).
+     * 카드를 누를 때와 같은 {@link #apply}이고, 잠근 근무표가 게시되지 않았으면 막는다(게시 전 다듬기는 칠하기가 쓴다).
+     *
+     * @throws RosterStateException 게시되지 않았다({@code NOT_PUBLISHED}) — 그 밖은 {@link #apply}와 같다
+     */
+    public Applied applyPublished(UUID ownerId, UUID rosterId, CellChange change, boolean forced) {
+        return apply(ownerId, rosterId, change, forced, true);
+    }
+
+    private Applied apply(UUID ownerId, UUID rosterId, CellChange change, boolean forced, boolean publishedOnly) {
         RosterTeam team = gate.writable(ownerId, rosterId);
         return rosters.locked(rosterId, locked -> {
                     RosterSnapshot draft = locked.snapshot();
                     Roster roster = draft.roster();
+                    if (publishedOnly && !roster.isPublished()) {
+                        throw new RosterStateException(
+                                roster.id(), roster.status(), RosterStateException.Reason.NOT_PUBLISHED);
+                    }
                     Instant now = clock.instant();
                     List<RosterAssignment> base = roster.isPublished()
                             ? locked.linkedCells(roster.publishedRevision()).stream()

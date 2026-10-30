@@ -48,6 +48,7 @@ import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DayChange;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
 import com.jaeychoi.omnime.domain.roster.manage.MemberInput;
 import com.jaeychoi.omnime.domain.roster.manage.NewRoster;
@@ -223,7 +224,8 @@ class RosterSwapControllerTest {
             lookups,
             lenses,
             new UpdateRoster(rosters, gate, owner -> 500, requestEvents, clock),
-            viewSwaps);
+            viewSwaps,
+            new EditRosterCells(rosters, gate, check, publish, limits, clock));
     private final RosterTemplateController templateController = new RosterTemplateController(
             new ListRosterTemplates(templates, teams),
             new SaveRosterTemplate(templates, teams, clock),

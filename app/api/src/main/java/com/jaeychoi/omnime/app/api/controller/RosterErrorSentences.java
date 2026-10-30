@@ -106,6 +106,6 @@ public final class RosterErrorSentences {
         };
     }
 
-    /** 말로 바꾼 칸이 조건을 어기는데 "조건 무시하고 바꾸기"로 확인받지 않았다(그사이 근무표가 바뀌었다). */
+    /** 말로 바꾼 칸이 조건을 어기는데 "조건 무시하고 변경"로 확인받지 않았다(그사이 근무표가 바뀌었다). */
     public static final String EDIT_BREAKS_CONDITIONS = "바꾸면 근무 조건을 어겨요. 다시 확인해 주세요.";
 }
