@@ -27,4 +27,12 @@ public interface AgentTool {
     default boolean surfacesOthersText() {
         return false;
     }
+
+    /**
+     * 카드 없이 바로 쓰는 도구가 오염된 턴({@link ToolContext#tainted})에는 바로 쓰지 않고 같은 일을 하는 확인 카드를 내는가. 참이면 관문이 그 턴의
+     * 호출을 카드를 만드는 호출로 센다(한 응답의 카드 상한). 카드로 바꾸는 일은 도구 안에서 한다 — 사람이 눌러야 쓴다.
+     */
+    default boolean cardWhenTainted() {
+        return false;
+    }
 }

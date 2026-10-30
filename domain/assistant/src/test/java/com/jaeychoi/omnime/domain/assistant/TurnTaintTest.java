@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -111,6 +112,32 @@ class TurnTaintTest {
         assertThat(first.delegatedTo("reader").tainted()).as("맡기면 같은 표시다").isTrue();
     }
 
+    /**
+     * 카드 없이 쓰는 도구({@link AgentTool#cardWhenTainted})는 오염된 턴에만 카드를 내는 호출로 센다 — 깨끗한 턴의 바로 쓰기는 카드 상한에 들지 않고,
+     * 오염된 턴에 상한이 찼으면 실행하지 않는다.
+     */
+    @Test
+    void aCardlessWriteCountsAsACardOnlyInATaintedTurn() {
+        AgentDefinition agent = NotesWorld.agent("read_others", "memo");
+        ToolGate gate = new ToolGate(
+                List.of(readsOthers(true), memo()), world.refs, world.visibility(), world.log::add, world.json, 1);
+        ToolContext clean = world.contextOf(world.alice);
+        clean.trail().produced(NotesWorld.NOTE, UUID.randomUUID());
+
+        ToolResult direct = gate.call(agent, clean, world.call("memo", "{}"));
+
+        assertThat(direct.content()).as("깨끗한 턴은 상한과 상관없이 바로 쓴다").contains("\"written\":true");
+
+        ToolContext tainted = world.contextOf(world.alice);
+        gate.call(agent, tainted, world.call("read_others", "{}"));
+        ToolResult first = gate.call(agent, tainted, world.call("memo", "{}"));
+        ToolResult second = gate.call(agent, tainted, world.call("memo", "{}"));
+
+        assertThat(first.content()).contains("\"card\":true");
+        assertThat(second.content()).contains(ToolGate.PROPOSAL_LIMIT_REACHED);
+        assertThat(seen).as("상한에 걸린 호출은 실행하지 않는다").containsExactly(false, true);
+    }
+
     private ToolGate gateWith(AgentTool... extra) {
         List<AgentTool> all = new ArrayList<>(world.tools());
         all.addAll(List.of(extra));
@@ -148,6 +175,31 @@ class TurnTaintTest {
             @Override
             public ToolOutput execute(ToolInput input, ToolContext context) {
                 return ToolOutput.note("title", "남이 지은 제목").withOthersText();
+            }
+        };
+    }
+
+    /** 메모처럼 카드 없이 쓰다가 오염된 턴에는 카드를 내는 도구 — 불릴 때 본 표시를 적는다. */
+    private AgentTool memo() {
+        return new AgentTool() {
+            @Override
+            public ToolSpec spec() {
+                return new ToolSpec("memo", "writes a memo", List.of(), "쓰는 중");
+            }
+
+            @Override
+            public ToolOutput execute(ToolInput input, ToolContext context) {
+                seen.add(context.tainted());
+                if (context.tainted()) {
+                    context.trail().produced(NotesWorld.NOTE, UUID.randomUUID());
+                    return ToolOutput.note("card", true);
+                }
+                return ToolOutput.note("written", true);
+            }
+
+            @Override
+            public boolean cardWhenTainted() {
+                return true;
             }
         };
     }

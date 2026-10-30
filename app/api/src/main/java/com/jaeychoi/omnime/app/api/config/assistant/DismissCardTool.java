@@ -23,6 +23,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>사람이 카드의 [수정하기]로 연 앱 화면에서 저장해 닫힌 카드({@code DONE_IN_APP})는 {@value #DONE_IN_APP}로 알린다 — 그만둔 것이
  * 아니라 사람이 앱에서 한 것이라, 모델이 "거절했다"로 읽지 않게.
+ *
+ * <p>남의 글을 읽은 턴에는 닫지 않는다({@link AutoApply#refusedWhenTainted}) — 결과는 {@code READ_OTHERS_TEXT}와 "사람이 그 카드의 버튼으로 닫으면
+ * 된다"이다. 닫기 카드를 따로 두지 않는다: 기다리는 카드에 이미 닫는 버튼이 있다.
  */
 @RequiredArgsConstructor
 public final class DismissCardTool implements AgentTool {
