@@ -49,4 +49,5 @@
   다시 보고 조건부로 쓴다. 반영은 게시 길(`PublishRoster#applyChange`) — 게시본 + 바뀐 칸만인 새 revision, 다듬기는 다음 revision으로 옮긴다(초안이
   그 칸을 이미 고쳤으면 그대로, W1). 바뀐 칸은 `roster_assignments.swap_id`가 기억하고 그대로인 칸은 다음 revision으로 옮긴다 — 칸을 새로 넣는
   새 길은 표시를 옮길지 정한다. 근무표에서 빠지기·모임 떠나기·지우기는 열린 요청을 STALE로 닫는다(`CloseStaleRosterSwaps`) — 근무할 멤버를 빼는
-  새 길은 이것을 부른다. 대신할 사람 찾기·알림 문구·마감 정기 작업은 아직이다(알림은 `RosterSwapEvents.NONE`).
+  새 길은 이것을 부른다. 대신할 사람 찾기(OPEN_CALL)는 그 순간 고를 수 있는 넘기기 후보 모두를 `roster_swap_invitees`에 적고, 먼저 맡은 한 사람이
+  조건부 쓰기로 상대가 된다 — 열린 OPEN_CALL을 다루는 새 길은 `targetId`가 비어 있을 수 있음을 본다. 알림 문구·마감 정기 작업은 아직이다(`RosterSwapEvents.NONE`).
