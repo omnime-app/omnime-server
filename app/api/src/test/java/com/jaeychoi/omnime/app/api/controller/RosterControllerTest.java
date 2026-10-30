@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -46,6 +47,7 @@ import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.manage.SetRosterDayDemand;
 import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
+import com.jaeychoi.omnime.domain.roster.manage.UpdateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
 import com.jaeychoi.omnime.domain.roster.publish.InMemoryRosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
@@ -126,7 +128,7 @@ class RosterControllerTest {
             new PeoplePhotos(new InMemoryUsers(), readUrls));
     private final InMemoryUserBlocks blocks = new InMemoryUserBlocks();
     private final RosterController rosterController = new RosterController(
-            new CreateRoster(rosters, templates, teams, limits, clock),
+            new CreateRoster(rosters, templates, teams, limits, owner -> 500, clock),
             new ViewRosters(rosters, teams, gate),
             new EditRosterMembers(rosters, gate, limits, calendar, announced::add, clock),
             new SetRosterDayDemand(rosters, gate, limits, clock),
@@ -138,7 +140,8 @@ class RosterControllerTest {
             new ViewPublishedRoster(gate, clock),
             new ListRosterCards(rosters, teams, check, clock),
             lookups,
-            TestLenses.over(blocks));
+            TestLenses.over(blocks),
+            new UpdateRoster(rosters, gate, owner -> 500, clock));
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
     @Test
@@ -287,6 +290,115 @@ class RosterControllerTest {
     }
 
     @Test
+    void patchesTheRostersDetailsAndRefusesBadInputWithRosterCodes() throws Exception {
+        String templateId = createTemplate();
+        UUID minji = PEOPLE.get(0);
+        String created = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/rosters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rosterBody(templateId, PEOPLE.subList(0, 4))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reminderMinutesBefore.length()").value(0))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String rosterId = json.readTree(created).get("id").asText();
+
+        as(OWNER)
+                .perform(patch("/v1/rosters/" + rosterId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"12월 홀\", \"location\": \"성수점\", \"notes\": \"앞치마\","
+                                + " \"reminderMinutesBefore\": [60, 60, 10]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("12월 홀"))
+                .andExpect(jsonPath("$.location").value("성수점"))
+                .andExpect(jsonPath("$.notes").value("앞치마"))
+                .andExpect(jsonPath("$.reminderMinutesBefore.length()").value(2));
+        as(OWNER)
+                .perform(patch("/v1/rosters/" + rosterId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"location\": \"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.location").doesNotExist())
+                .andExpect(jsonPath("$.notes").value("앞치마"));
+        as(OWNER)
+                .perform(patch("/v1/rosters/" + rosterId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reminderMinutesBefore\": [999999]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_INVALID_REMINDER"));
+        as(minji)
+                .perform(patch("/v1/rosters/" + rosterId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"멤버가 바꿈\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
+        as(OWNER).perform(post("/v1/rosters/" + rosterId + "/start")).andExpect(status().isOk());
+
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"days": [{"userId": "%s", "date": "2026-12-01",
+                                           "shifts": [{"shiftId": "nope", "positionId": "barista"}]}]}
+                                """
+                                        .formatted(minji)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_UNKNOWN_SHIFT"));
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/day-demands/2026-12-01")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"entries\": [{\"shiftId\": \"open\", \"positionId\": \"cook\", \"count\": 1}]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_UNKNOWN_POSITION"));
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/members/" + minji)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"positionIds\": [\"cook\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_UNKNOWN_POSITION"));
+
+        // 칠하기로는 허용(waived)을 정할 수 없다 — 허용은 /waivers만. forced는 표시로 남는다.
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"days": [{"userId": "%s", "date": "2026-12-01",
+                                           "shifts": [{"shiftId": "open", "positionId": "barista",
+                                                       "forced": true}]}]}
+                                """
+                                        .formatted(minji)))
+                .andExpect(status().isOk());
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId))
+                .andExpect(jsonPath("$.assignments[0].forced").value(true))
+                .andExpect(jsonPath("$.assignments[0].waived").value(false));
+    }
+
+    @Test
+    void listsTeamPeopleWithRealNamesForTheOwnerOnly() throws Exception {
+        UUID blockedByOwner = PEOPLE.get(2);
+        blocks.add(new UserBlock(OWNER, blockedByOwner, NOW));
+        names.nicknames.put(blockedByOwner, "차단한 사람");
+
+        as(OWNER)
+                .perform(get("/v1/teams/" + TEAM + "/roster-people"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(PEOPLE.size() + 1))
+                .andExpect(jsonPath("$[0].userId").value(OWNER.toString()))
+                .andExpect(jsonPath("$[?(@.userId == '" + blockedByOwner + "')].name")
+                        .value("차단한 사람"))
+                .andExpect(jsonPath("$[?(@.userId == '" + blockedByOwner + "')].blocked")
+                        .value(true));
+        as(PEOPLE.get(0))
+                .perform(get("/v1/teams/" + TEAM + "/roster-people"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
+    }
+
+    @Test
     void publishesWithConfirmedWarningsAndShowsItOnlyToTheRostersMembers() throws Exception {
         String templateId = createTemplate();
         UUID minji = PEOPLE.get(0);
@@ -310,10 +422,7 @@ class RosterControllerTest {
         as(minji)
                 .perform(get("/v1/teams/" + TEAM + "/roster-cards"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cards[0].state").value("PREPARING"))
-                .andExpect(jsonPath("$.cards[0].title").value("12월 근무표"))
-                .andExpect(jsonPath("$.cards[0].startDate").doesNotExist())
-                .andExpect(jsonPath("$.cards[0].openWarnings").doesNotExist());
+                .andExpect(jsonPath("$.cards.length()").value(0));
         as(minji)
                 .perform(get("/v1/rosters/" + rosterId + "/published"))
                 .andExpect(status().isNotFound())
@@ -348,7 +457,13 @@ class RosterControllerTest {
                 .perform(get("/v1/rosters/" + rosterId + "/published"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.assignments.length()").value(1))
-                .andExpect(jsonPath("$.timezone").value("Asia/Seoul"));
+                .andExpect(jsonPath("$.timezone").value("Asia/Seoul"))
+                .andExpect(jsonPath("$.rules.shifts.length()").value(2))
+                .andExpect(jsonPath("$.rules.conditions.length()").value(0))
+                .andExpect(jsonPath("$.rules.pairs.length()").value(0));
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId + "/published"))
+                .andExpect(jsonPath("$.rules.conditions.length()").value(16));
         as(minji)
                 .perform(get("/v1/rosters/" + rosterId))
                 .andExpect(status().isForbidden())
@@ -384,6 +499,7 @@ class RosterControllerTest {
                 .andExpect(jsonPath("$.cards[0].myNext.code").value("D"))
                 .andExpect(jsonPath("$.cards[0].myNext.date").value("2026-12-01"))
                 .andExpect(jsonPath("$.cards[0].myNext.ongoing").value(false))
+                .andExpect(jsonPath("$.cards[0].myNext.positionName").value("바리스타"))
                 .andExpect(jsonPath("$.cards[0].myWorkDays").value(1))
                 .andExpect(jsonPath("$.cards[0].myWeekendDays").value(0));
         as(outsider)

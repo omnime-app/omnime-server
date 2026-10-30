@@ -147,7 +147,7 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "402", description = "메모가 소유자의 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     @ApiResponse(responseCode = "403", description = "보기만 가능한데 함께 보는 값을 바꾸려 함 (code SCHEDULE_VIEW_ONLY)")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
-    @ApiResponse(responseCode = "409", description = "readOnly 일정이라 고칠 수 없음 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "403", description = "readOnly 일정·근무표의 근무라 고칠 수 없음 (code SCHEDULE_READ_ONLY)")
     ScheduleResponse update(Jwt accessToken, UUID id, UpdateScheduleRequest request);
 
     @Operation(
@@ -156,7 +156,7 @@ public interface ScheduleApiSpec {
                     + " 함께 보는 일정은 소유자가 지우면 모두에게서 사라지고, 함께하는 사람이 부르면 나가기다(그 사람 달력에서만 사라진다).")
     @ApiResponse(responseCode = "204", description = "삭제 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
-    @ApiResponse(responseCode = "409", description = "readOnly 일정이라 지울 수 없음 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "403", description = "readOnly 일정·근무표의 근무라 지울 수 없음 (code SCHEDULE_READ_ONLY)")
     ResponseEntity<Void> delete(Jwt accessToken, UUID id);
 
     @Operation(summary = "함께 보는 일정에서 나가기", description = "내 달력에서만 사라지고 다른 사람에게는 그대로 남는다.")

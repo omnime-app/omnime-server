@@ -1169,6 +1169,11 @@ public class ApiExceptionHandler {
                     case TOO_MANY_CHANGES -> "한 번에 바꾸는 칸이 너무 많아요.";
                     case TIMEZONE_REQUIRED -> "처음 게시할 때는 시간대가 필요해요.";
                     case INVALID_TIMEZONE -> "알 수 없는 시간대예요.";
+                    case LOCATION_TOO_LONG -> "장소는 " + limit + "자까지 적을 수 있어요.";
+                    case NOTES_TOO_LONG -> "메모는 " + limit + "자까지 적을 수 있어요.";
+                    case INVALID_REMINDER -> "미리 알림 시간을 다시 골라 주세요.";
+                    case UNKNOWN_SHIFT -> "근무표에 없는 근무 시간대예요.";
+                    case UNKNOWN_POSITION -> "근무표에 없는 포지션이에요.";
                 };
         return respond(
                 HttpStatus.BAD_REQUEST,
@@ -1653,9 +1658,13 @@ public class ApiExceptionHandler {
                 HttpStatus.CONFLICT, e, "모임이 끝났거나 모임을 나가서 이 일정은 되살릴 수 없어요.", request, "TEAM_SCHEDULE_NOT_RESTORABLE");
     }
 
+    /**
+     * 고칠 수 없는 일정 — 외부 캘린더가 원본을 가진 일정, 근무표가 만든 근무. {@code SCHEDULE_READ_ONLY}는 어디서 나든 403 하나다(끝난 모임의
+     * {@link SchedulePermissionDeniedException} 읽기 전용과 같다) — 같은 코드가 길에 따라 409·403으로 갈리면 앱이 둘 다 다뤄야 한다.
+     */
     @ExceptionHandler(ReadOnlyScheduleException.class)
     ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");
+        return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");
     }
 
     @ExceptionHandler({

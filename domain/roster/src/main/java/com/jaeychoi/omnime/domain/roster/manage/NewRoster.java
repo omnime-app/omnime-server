@@ -17,10 +17,26 @@ public record NewRoster(
         UUID templateId,
         Instant requestDeadline,
         List<MemberInput> members,
-        List<DayDemand> dayDemands) {
+        List<DayDemand> dayDemands,
+        String location,
+        String notes,
+        List<Integer> reminderMinutesBefore) {
 
     public NewRoster {
         members = List.copyOf(members == null ? List.of() : members);
         dayDemands = List.copyOf(dayDemands == null ? List.of() : dayDemands);
+    }
+
+    /** 장소·메모·미리 알림 없이. */
+    public NewRoster(
+            String title,
+            LocalDate startDate,
+            LocalDate endDate,
+            RosterMode mode,
+            UUID templateId,
+            Instant requestDeadline,
+            List<MemberInput> members,
+            List<DayDemand> dayDemands) {
+        this(title, startDate, endDate, mode, templateId, requestDeadline, members, dayDemands, null, null, null);
     }
 }

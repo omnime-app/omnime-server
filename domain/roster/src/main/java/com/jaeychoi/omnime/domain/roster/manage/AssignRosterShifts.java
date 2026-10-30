@@ -34,7 +34,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>칠한 뒤의 경고를 함께 돌려준다 — 화면이 칠할 때마다 다시 검사한다.
  *
- * <p>할 수 없는 포지션에 넣는 칸은 받지 않는다(화면이 고를 수 없게 한다). 조건 어김은 받고 경고로 보인다.
+ * <p>할 수 없는 포지션에 넣는 칸은 받지 않는다(화면이 고를 수 없게 한다). 조건 어김은 받고 경고로 보인다. "조건 무시하고 추가"는 칸에
+ * 표시({@code forced})만 남기고 경고는 그대로 센다 — 경고를 허용됨으로 바꾸는 것은 {@link #waive}뿐이다(칠하기로 허용을 정할 수 없다).
+ * 모임을 떠나 "탈퇴한 멤버"로 남은 줄에는 칠할 수 없다.
  */
 @RequiredArgsConstructor
 public class AssignRosterShifts {
@@ -61,7 +63,7 @@ public class AssignRosterShifts {
                     List<RosterAssignment> cells = new ArrayList<>();
                     for (DayChange change : changes) {
                         RosterMember member = members.get(change.userId());
-                        if (member == null) {
+                        if (member == null || member.left()) {
                             throw new InvalidRosterException(Reason.NOT_ROSTER_MEMBER, "not a member of this roster");
                         }
                         inputs.requireInPeriod(change.date());
@@ -70,8 +72,8 @@ public class AssignRosterShifts {
                         }
                         Set<String> shiftIds = new HashSet<>();
                         for (DayChange.ShiftChoice choice : change.shifts()) {
-                            roster.rules().shift(choice.shiftId());
-                            roster.rules().requirePosition(choice.positionId());
+                            inputs.requireShift(choice.shiftId());
+                            inputs.requirePosition(choice.positionId());
                             if (!member.canDo(choice.positionId())) {
                                 throw new InvalidRosterException(
                                         Reason.POSITION_NOT_ALLOWED, "the member cannot work this position");
@@ -81,7 +83,7 @@ public class AssignRosterShifts {
                             }
                             cells.add(RosterAssignment.manual(
                                             change.userId(), change.date(), choice.shiftId(), choice.positionId())
-                                    .withWaived(choice.waived()));
+                                    .withForced(choice.forced()));
                         }
                     }
                     locked.replaceDays(roster.draftRevision(), days, cells, now);

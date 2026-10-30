@@ -48,11 +48,14 @@ class MemberShiftsTest {
     void weeklyMinDaysOnlyJudgesWholeWeeksInsideThePeriod() {
         MemberShifts one = shifts(days(MON, 1, OPEN));
 
-        assertThat(one.weeklyMinDays(2, MON, MON.plusDays(6))).singleElement().satisfies(violation -> {
-            assertThat(violation.actual()).isEqualTo(1);
-            assertThat(violation.dates()).hasSize(7);
-        });
-        assertThat(one.weeklyMinDays(2, MON.plusDays(1), MON.plusDays(6))).isEmpty();
+        assertThat(one.weeklyMinDays(2, MON, MON.plusDays(6), java.util.Set.of()))
+                .singleElement()
+                .satisfies(violation -> {
+                    assertThat(violation.actual()).isEqualTo(1);
+                    assertThat(violation.dates()).hasSize(7);
+                });
+        assertThat(one.weeklyMinDays(2, MON.plusDays(1), MON.plusDays(6), java.util.Set.of()))
+                .isEmpty();
     }
 
     @Test

@@ -454,8 +454,19 @@ public record Schedule(
                 roster);
     }
 
-    /** 근무표가 근무의 이름·시각을 고친다 — 근무표만 부르는 길이라 {@link #applying}의 막기를 지나지 않는다. */
-    public Schedule asShiftMovedTo(String newTitle, OffsetDateTime newStartAt, OffsetDateTime newEndAt, ZoneId zone) {
+    /**
+     * 근무표가 근무를 근무표 값으로 맞춘다 — 근무표만 부르는 길이라 {@link #applying}의 막기를 지나지 않는다.
+     *
+     * @param newReminders 근무표의 미리 알림. {@code null}이면 지금 알림(멤버가 바꾼 것일 수 있다)을 그대로 둔다
+     */
+    public Schedule asShiftMovedTo(
+            String newTitle,
+            OffsetDateTime newStartAt,
+            OffsetDateTime newEndAt,
+            ZoneId zone,
+            String newLocation,
+            String newDescription,
+            List<Integer> newReminders) {
         if (!isShift()) {
             throw new IllegalStateException("only a shift is moved by its roster");
         }
@@ -464,12 +475,12 @@ public record Schedule(
                 id,
                 userId,
                 newTitle,
-                description,
+                newDescription,
                 newStartAt,
                 newEndAt,
                 false,
                 zone,
-                location,
+                newLocation,
                 color,
                 categoryId,
                 source,
@@ -478,7 +489,7 @@ public record Schedule(
                 origin,
                 externalCalendar,
                 status,
-                reminderMinutesBeforeList,
+                newReminders == null ? reminderMinutesBeforeList : newReminders,
                 recurrence,
                 recurrenceEndAt,
                 recurrenceWeekdays,

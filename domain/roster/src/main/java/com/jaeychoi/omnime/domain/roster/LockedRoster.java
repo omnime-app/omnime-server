@@ -15,7 +15,7 @@ public interface LockedRoster {
     /** 잠근 뒤 다시 읽은 근무표 전체. */
     RosterSnapshot snapshot();
 
-    /** 근무할 멤버를 넣거나 바꾼다. */
+    /** 근무할 멤버를 넣거나 바꾼다. "탈퇴한 멤버"로 남은 줄이면 되살리고 처음 든 게시도 비운다(다시 들어온 사람은 새 멤버다). */
     void saveMember(RosterMember member, Instant now);
 
     /** 근무할 멤버를 빼고 그 사람의 다듬기 칸을 지운다. */
@@ -40,7 +40,18 @@ public interface LockedRoster {
      * (PUBLISHED)·시간대(처음 한 번만)를 적고, 다음 다듬기 revision({@code revision + 1})을 이 revision의 칸으로 채운다. 앞 revision의 칸은
      * 지우지 않는다 — 게시된 revision은 남긴다.
      */
-    void publish(int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, Instant now);
+    void publish(
+            int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, List<Integer> appliedReminders, Instant now);
+
+    /** 이름·장소·메모·미리 알림을 바꾼다. */
+    void updateTitleAndDetails(String title, RosterDetails details, Instant now);
+
+    /**
+     * 모임을 떠난 사람을 "탈퇴한 멤버"로 남긴다 — 떠난 때를 적고 다듬기 revision에서 {@code from} 이후(그날 포함)의 칸을 지운다.
+     *
+     * @return 지운 칸 수
+     */
+    int markLeft(UUID userId, int draftRevision, LocalDate from, Instant now);
 
     /**
      * 아직 게시에 든 적 없는 근무할 멤버에게 처음 든 revision을 적는다. @return 이번에 처음 든 멤버 — "근무표가 올라왔어요"를 받을 사람

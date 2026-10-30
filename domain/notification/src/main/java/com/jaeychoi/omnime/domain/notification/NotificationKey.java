@@ -176,6 +176,27 @@ public record NotificationKey(String value) {
                 userId.toString()));
     }
 
+    /**
+     * 근무표에서 빠졌다는 한 통 — {@code team:roster:{근무표}:rev:{revision}:removed:{사람}}. 같은 revision의 "근무표가 올라왔어요"와 열쇠가
+     * 갈려야, 빠졌다가 다시 들어온 사람이 그 revision의 게시 알림을 받는다.
+     */
+    public static NotificationKey rosterRemoved(UUID rosterId, int revision, UUID userId) {
+        return new NotificationKey(join(
+                NotificationCategory.TEAM,
+                "roster",
+                rosterId.toString(),
+                "rev",
+                Integer.toString(revision),
+                "removed",
+                userId.toString()));
+    }
+
+    /** 근무할 멤버가 모임을 떠나 빈 근무가 생겼다는, 모임장에게 가는 한 통 — {@code team:roster:{근무표}:left:{사람}}. */
+    public static NotificationKey rosterMemberLeft(UUID rosterId, UUID userId) {
+        return new NotificationKey(
+                join(NotificationCategory.TEAM, "roster", rosterId.toString(), "left", userId.toString()));
+    }
+
     public static NotificationKey reportResolved(UUID reportId) {
         return new NotificationKey(join(NotificationCategory.MODERATION, "report", reportId.toString(), "resolved"));
     }

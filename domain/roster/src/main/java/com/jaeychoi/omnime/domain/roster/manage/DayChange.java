@@ -15,6 +15,6 @@ public record DayChange(UUID userId, LocalDate date, List<ShiftChoice> shifts) {
         shifts = List.copyOf(shifts == null ? List.of() : shifts);
     }
 
-    /** @param waived 이번만 허용·조건 무시하고 추가로 넣는 칸 */
-    public record ShiftChoice(String shiftId, String positionId, boolean waived) {}
+    /** @param forced 조건 무시하고 추가로 넣는 칸 — "조건 어김" 표시만 남고 경고는 그대로다 */
+    public record ShiftChoice(String shiftId, String positionId, boolean forced) {}
 }

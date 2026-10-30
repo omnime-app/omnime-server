@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.roster.CellKey;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
@@ -40,7 +41,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p><b>캘린더는 두 revision의 차이만 탄다</b>(4절 A, {@link RosterDiff}). 새 칸은 근무 일정을 만들고, 포지션만 바뀐 칸은 이름을 고치고,
  * 빠진 칸은 지움 표시한다. 사람·날·근무가 바뀐 칸은 빠진 칸 + 새 칸이다. 근무표에서 빠진 멤버의 지난 근무는 남긴다(그날 일했다) — 앞으로의
- * 근무만 지운다. 모임을 떠난 멤버의 칸은 일정을 만들지 않는다.
+ * 근무만 지운다. 모임을 떠난 멤버의 칸은 일정을 만들지 않는다. 그대로인 칸도 이어진 일정이 살아 있는지 보고 없으면 다시 만든다(빠졌다 다시
+ * 들어온 멤버). 앞으로 근무에는 근무표의 이름·장소·메모를 다시 싣고, 근무표의 미리 알림이 지난 게시와 달라졌을 때만 미리 알림도 덮는다(멤버가
+ * 자기 근무에서 바꾼 알림을 지킨다).
  *
  * <p><b>알림은 한 사람에게 게시 한 번에 한 통</b>(6절). 처음 든 멤버는 "올라왔어요", 근무가 바뀐 멤버는 "바뀌었어요", 빠진 멤버는 "빠졌어요".
  * 모임장(게시한 사람)과 이제 모임 멤버가 아닌 사람에게는 보내지 않는다. 커밋 뒤에 보내는 것은 {@link RosterEvents} 구현의 몫이다.
@@ -82,22 +85,33 @@ public class PublishRoster {
         ZoneId zone = roster.timezone() != null ? roster.timezone() : zoneOf(timezone);
         Instant now = clock.instant();
         int revision = roster.draftRevision();
-        List<UUID> memberOrder =
-                snapshot.members().stream().map(RosterMember::userId).toList();
+        Set<UUID> rows = snapshot.members().stream().map(RosterMember::userId).collect(Collectors.toSet());
+        List<UUID> memberOrder = snapshot.members().stream()
+                .filter(member -> !member.left())
+                .map(RosterMember::userId)
+                .toList();
         Set<UUID> members = Set.copyOf(memberOrder);
         List<RosterAssignment> next = snapshot.assignments().stream()
-                .filter(cell -> members.contains(cell.userId()))
+                .filter(cell -> rows.contains(cell.userId()))
                 .toList();
         List<LinkedCell> previous = roster.isPublished() ? locked.linkedCells(roster.publishedRevision()) : List.of();
         RosterDiff diff = RosterDiff.between(previous, next);
+        boolean reminders = roster.remindersChangedSincePublish();
 
         Map<CellKey, UUID> links = new HashMap<>();
         int created = 0;
         int updated = 0;
         int removed = 0;
         for (LinkedCell kept : diff.unchanged()) {
-            if (kept.scheduleId() != null) {
-                links.put(kept.cell().key(), kept.scheduleId());
+            // 이어진 일정이 살아 있어야 그대로 둔다 — 빠졌다 다시 들어온 멤버의 칸은 일정이 지워진 채 같은 id를 들고 있다. 앞으로 근무는
+            // 근무표의 이름·장소·메모(미리 알림은 바뀌었을 때만)를 다시 싣는다.
+            ShiftEntry entry = ShiftEntry.of(roster, kept.cell(), zone);
+            boolean upcoming = entry.startAt().toInstant().isAfter(now);
+            UUID scheduleId = kept.scheduleId();
+            boolean alive = scheduleId != null
+                    && (upcoming ? calendar.update(scheduleId, entry, reminders) : calendar.isAlive(scheduleId));
+            if (alive) {
+                links.put(kept.cell().key(), scheduleId);
             } else if (create(roster, kept.cell(), zone, links)) {
                 created++;
             }
@@ -105,7 +119,7 @@ public class PublishRoster {
         for (RosterDiff.Changed change : diff.changed()) {
             UUID scheduleId = change.before().scheduleId();
             ShiftEntry entry = ShiftEntry.of(roster, change.after(), zone);
-            if (scheduleId != null && calendar.update(scheduleId, entry)) {
+            if (scheduleId != null && calendar.update(scheduleId, entry, reminders)) {
                 links.put(change.after().key(), scheduleId);
                 updated++;
             } else if (create(roster, change.after(), zone, links)) {
@@ -129,11 +143,12 @@ public class PublishRoster {
             if (leftRoster && started) {
                 continue;
             }
-            calendar.remove(gone.scheduleId(), userId);
-            removed++;
+            if (calendar.remove(gone.scheduleId(), userId)) {
+                removed++;
+            }
         }
 
-        locked.publish(revision, zone, links, now);
+        locked.publish(revision, zone, links, roster.details().reminderMinutesBefore(), now);
         Set<UUID> firstTime = locked.markMembersPublished(revision);
         List<RosterNotice> notices = notices(diff, roster, firstTime, memberOrder, team, userId);
         if (!notices.isEmpty()) {

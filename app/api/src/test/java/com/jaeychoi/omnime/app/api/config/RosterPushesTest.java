@@ -82,6 +82,27 @@ class RosterPushesTest {
     }
 
     @Test
+    void theRemovalNoticeHasItsOwnKeySoALaterPublishInTheSameRevisionStillArrives() {
+        assertThat(NotificationKey.rosterRemoved(ROSTER, 3, MINJI).value())
+                .isEqualTo("team:roster:" + ROSTER + ":rev:3:removed:" + MINJI)
+                .isNotEqualTo(NotificationKey.roster(ROSTER, 3, MINJI).value());
+    }
+
+    @Test
+    void tellsTheOwnerWhenAMemberLeftWithEmptyShifts() {
+        PushNotification notice = RosterPushes.memberLeftNotice(
+                new com.jaeychoi.omnime.domain.roster.publish.RosterMemberLeft(ROSTER, TEAM, "12월 근무표", MINJI, 3),
+                "카페팀",
+                "민지");
+
+        assertThat(notice.title()).isEqualTo("카페팀");
+        assertThat(notice.body()).isEqualTo("카페팀 12월 근무표: 민지님이 모임을 나가 빈 근무 3개가 생겼어요.");
+        assertThat(notice.data()).containsEntry("type", "roster_member_left");
+        assertThat(NotificationKey.rosterMemberLeft(ROSTER, MINJI).value())
+                .isEqualTo("team:roster:" + ROSTER + ":left:" + MINJI);
+    }
+
+    @Test
     void oneKeyPerRosterRevisionAndPerson() {
         assertThat(NotificationKey.roster(ROSTER, 3, MINJI).value())
                 .isEqualTo("team:roster:" + ROSTER + ":rev:3:" + MINJI);

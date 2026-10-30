@@ -6,8 +6,16 @@ import java.time.LocalDateTime;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
 
-/** 배정 한 칸과 그 근무 시간대 — 실제로 언제 시작해 언제 끝나는지. */
-record WorkedShift(RosterAssignment cell, ShiftType shift) {
+/**
+ * 배정 한 칸과 그 근무 시간대 — 실제로 언제 시작해 언제 끝나는지.
+ *
+ * @param outside 같은 모임의 게시된 다른 근무표의 근무(근무표 경계) — 세기에만 들고 어김의 칸으로는 알리지 않는다
+ */
+record WorkedShift(RosterAssignment cell, ShiftType shift, boolean outside) {
+
+    WorkedShift(RosterAssignment cell, ShiftType shift) {
+        this(cell, shift, false);
+    }
 
     LocalDate date() {
         return cell.date();

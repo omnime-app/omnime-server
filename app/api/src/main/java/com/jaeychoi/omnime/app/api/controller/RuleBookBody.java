@@ -117,6 +117,11 @@ public record RuleBookBody(
         return new Condition(type, body.value(), hard);
     }
 
+    /** 근무할 멤버가 보는 규칙 — 표를 그리는 포지션·근무 시간대·필요 인원만. 근무 조건과 짝은 모임장의 일이라 비운다. */
+    RuleBookBody forMembers() {
+        return new RuleBookBody(version, positions, shifts, demand, holidayMode, List.of(), List.of());
+    }
+
     static RuleBookBody from(RuleBook book) {
         return new RuleBookBody(
                 book.version(),

@@ -174,7 +174,7 @@ class ScheduleOccurrenceControllerTest {
         mockMvc.perform(put("/v1/schedules/{id}/occurrences/2026-09-28", imported.id())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(move))
-                .andExpect(status().isConflict())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("SCHEDULE_READ_ONLY"));
         mockMvc.perform(put("/v1/schedules/{id}/occurrences/2026-09-28", once.id())
                         .contentType(MediaType.APPLICATION_JSON)

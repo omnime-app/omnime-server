@@ -48,8 +48,9 @@ public class InMemoryRosters implements Rosters {
         return rosters.values().stream()
                 .filter(roster -> roster.teamId().equals(teamId) && !deleted.contains(roster.id()))
                 .sorted(Comparator.comparing(Roster::startDate).reversed())
-                .map(roster ->
-                        new RosterSummary(roster, members.get(roster.id()).size()))
+                .map(roster -> new RosterSummary(roster, (int) members.get(roster.id()).values().stream()
+                        .filter(member -> !member.left())
+                        .count()))
                 .toList();
     }
 
@@ -87,6 +88,7 @@ public class InMemoryRosters implements Rosters {
                                 new ScheduledShift(
                                         scheduleId,
                                         rosterId,
+                                        roster.title(),
                                         roster.rules().shift(cell.shiftId()),
                                         roster.rules()
                                                 .position(cell.positionId())
@@ -102,6 +104,51 @@ public class InMemoryRosters implements Rosters {
             return Optional.empty();
         }
         return Optional.ofNullable(work.apply(new Locked(rosterId)));
+    }
+
+    @Override
+    public synchronized PublishedNeighbours neighbours(UUID teamId, UUID rosterId, LocalDate from, LocalDate to) {
+        List<PublishedNeighbours.Shift> shifts = new ArrayList<>();
+        Map<UUID, Set<LocalDate>> covered = new HashMap<>();
+        for (Roster roster : rosters.values()) {
+            if (!roster.teamId().equals(teamId)
+                    || roster.id().equals(rosterId)
+                    || deleted.contains(roster.id())
+                    || !roster.isPublished()) {
+                continue;
+            }
+            Set<UUID> working = members.get(roster.id()).values().stream()
+                    .filter(member -> !member.left())
+                    .map(RosterMember::userId)
+                    .collect(java.util.stream.Collectors.toSet());
+            assignments.get(roster.id()).getOrDefault(roster.publishedRevision(), List.of()).stream()
+                    .filter(cell -> working.contains(cell.userId()))
+                    .filter(cell -> !cell.date().isBefore(from) && !cell.date().isAfter(to))
+                    .forEach(cell -> shifts.add(new PublishedNeighbours.Shift(
+                            roster.id(),
+                            cell.userId(),
+                            cell.date(),
+                            roster.rules().shift(cell.shiftId()))));
+            working.forEach(userId -> roster.startDate()
+                    .datesUntil(roster.endDate().plusDays(1))
+                    .filter(date -> !date.isBefore(from) && !date.isAfter(to))
+                    .forEach(date -> covered.computeIfAbsent(userId, any -> new HashSet<>())
+                            .add(date)));
+        }
+        return new PublishedNeighbours(shifts, covered);
+    }
+
+    @Override
+    public synchronized Set<UUID> rostersWithMember(UUID teamId, UUID userId) {
+        Set<UUID> found = new HashSet<>();
+        rosters.values().stream()
+                .filter(roster -> roster.teamId().equals(teamId) && !deleted.contains(roster.id()))
+                .filter(roster -> {
+                    RosterMember row = members.get(roster.id()).get(userId);
+                    return row != null && !row.left();
+                })
+                .forEach(roster -> found.add(roster.id()));
+        return found;
     }
 
     /** 시험이 칸을 바로 심는다. */
@@ -139,7 +186,27 @@ public class InMemoryRosters implements Rosters {
 
         @Override
         public void saveMember(RosterMember member, Instant now) {
+            RosterMember before = members.get(rosterId).get(member.userId());
+            if (before != null && before.left()) {
+                firstPublished.getOrDefault(rosterId, new HashMap<>()).remove(member.userId());
+            }
             members.get(rosterId).put(member.userId(), member);
+        }
+
+        @Override
+        public void updateTitleAndDetails(String title, RosterDetails details, Instant now) {
+            rosters.put(rosterId, rosters.get(rosterId).withTitleAndDetails(title, details, now));
+        }
+
+        @Override
+        public int markLeft(UUID userId, int draftRevision, LocalDate from, Instant now) {
+            RosterMember row = members.get(rosterId).get(userId);
+            members.get(rosterId)
+                    .put(userId, new RosterMember(userId, row.positionIds(), row.weeklyMaxDays(), row.joined(), now));
+            List<RosterAssignment> draft = cells(draftRevision);
+            int before = draft.size();
+            draft.removeIf(cell -> cell.userId().equals(userId) && !cell.date().isBefore(from));
+            return before - draft.size();
         }
 
         @Override
@@ -190,7 +257,12 @@ public class InMemoryRosters implements Rosters {
         }
 
         @Override
-        public void publish(int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, Instant now) {
+        public void publish(
+                int revision,
+                ZoneId timezone,
+                Map<CellKey, UUID> scheduleIds,
+                List<Integer> appliedReminders,
+                Instant now) {
             links.computeIfAbsent(rosterId, any -> new HashMap<>()).put(revision, new HashMap<>(scheduleIds));
             Roster roster = rosters.get(rosterId);
             rosters.put(
@@ -210,7 +282,9 @@ public class InMemoryRosters implements Rosters {
                             roster.createdBy(),
                             roster.createdAt(),
                             now,
-                            roster.timezone() != null ? roster.timezone() : timezone));
+                            roster.timezone() != null ? roster.timezone() : timezone,
+                            roster.details(),
+                            appliedReminders));
             List<RosterAssignment> next = cells(revision + 1);
             next.clear();
             next.addAll(cells(revision));
@@ -220,12 +294,15 @@ public class InMemoryRosters implements Rosters {
         public Set<UUID> markMembersPublished(int revision) {
             Map<UUID, Integer> marked = firstPublished.computeIfAbsent(rosterId, any -> new HashMap<>());
             Set<UUID> first = new LinkedHashSet<>();
-            members.get(rosterId).keySet().forEach(userId -> {
-                if (!marked.containsKey(userId)) {
-                    marked.put(userId, revision);
-                    first.add(userId);
-                }
-            });
+            members.get(rosterId).values().stream()
+                    .filter(member -> !member.left())
+                    .map(RosterMember::userId)
+                    .forEach(userId -> {
+                        if (!marked.containsKey(userId)) {
+                            marked.put(userId, revision);
+                            first.add(userId);
+                        }
+                    });
             return first;
         }
 

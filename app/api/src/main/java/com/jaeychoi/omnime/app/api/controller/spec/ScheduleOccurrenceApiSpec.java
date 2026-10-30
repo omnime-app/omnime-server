@@ -32,7 +32,8 @@ public interface ScheduleOccurrenceApiSpec {
     @ApiResponse(responseCode = "200", description = "바꿨다(예외가 없어졌으면 override가 null)")
     @ApiResponse(responseCode = "400", description = "끝이 시작보다 앞섬·종일이 아닌데 끝이 없음·제목이 비었거나 255자 초과")
     @ApiResponse(responseCode = "404", description = "일정이 없거나 남의 것, 또는 그 날짜가 지금 규칙의 회차가 아님 (code OCCURRENCE_NOT_FOUND)")
-    @ApiResponse(responseCode = "409", description = "가져온 일정 (code SCHEDULE_READ_ONLY), 또는 같은 계열을 다른 요청이 먼저 고침")
+    @ApiResponse(responseCode = "403", description = "가져온 일정·근무표의 근무 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "409", description = "같은 계열을 다른 요청이 먼저 고침")
     @ApiResponse(
             responseCode = "422",
             description = "반복이 아님 (SCHEDULE_NOT_RECURRING) · 원래 날짜에서 366일 넘게 옮김 (OCCURRENCE_MOVE_TOO_FAR) ·"
@@ -48,7 +49,8 @@ public interface ScheduleOccurrenceApiSpec {
                     """)
     @ApiResponse(responseCode = "204", description = "지웠거나 이미 지워져 있었다")
     @ApiResponse(responseCode = "404", description = "일정이 없거나 남의 것, 또는 그 날짜가 회차가 아님 (code OCCURRENCE_NOT_FOUND)")
-    @ApiResponse(responseCode = "409", description = "가져온 일정 (code SCHEDULE_READ_ONLY), 또는 동시 수정")
+    @ApiResponse(responseCode = "403", description = "가져온 일정·근무표의 근무 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "409", description = "동시 수정")
     @ApiResponse(responseCode = "422", description = "반복이 아님 (SCHEDULE_NOT_RECURRING) · 예외 500개 초과")
     ResponseEntity<Void> cancel(Jwt accessToken, UUID id, LocalDate date);
 
@@ -74,7 +76,8 @@ public interface ScheduleOccurrenceApiSpec {
     @ApiResponse(responseCode = "400", description = "본문의 일정 칸이 잘못됨")
     @ApiResponse(responseCode = "402", description = "메모가 소유자의 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     @ApiResponse(responseCode = "404", description = "일정이 없거나 남의 것, 또는 그 날짜가 회차가 아님 (code OCCURRENCE_NOT_FOUND)")
-    @ApiResponse(responseCode = "409", description = "가져온 일정 (code SCHEDULE_READ_ONLY), 또는 동시 수정")
+    @ApiResponse(responseCode = "403", description = "가져온 일정·근무표의 근무 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "409", description = "동시 수정")
     @ApiResponse(
             responseCode = "422",
             description = "반복이 아님 (SCHEDULE_NOT_RECURRING) · 쪼갤 수 없는 계열 (SPLIT_NOT_SUPPORTED)")
@@ -91,6 +94,6 @@ public interface ScheduleOccurrenceApiSpec {
     @ApiResponse(responseCode = "200", description = "사라질 예외 목록(없으면 droppedCount 0)")
     @ApiResponse(responseCode = "400", description = "본문의 일정 칸이 잘못됨")
     @ApiResponse(responseCode = "404", description = "일정이 없거나 남의 것")
-    @ApiResponse(responseCode = "409", description = "가져온 일정 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "403", description = "가져온 일정·근무표의 근무 (code SCHEDULE_READ_ONLY)")
     SeriesEditPreviewResponse previewSeriesEdit(Jwt accessToken, UUID id, UpdateScheduleRequest request);
 }

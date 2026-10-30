@@ -16,8 +16,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.jaeychoi.omnime.domain.roster.AssignmentOrigin;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
+import com.jaeychoi.omnime.domain.roster.PublishedNeighbours;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
@@ -117,11 +119,47 @@ public final class RosterRules {
     }
 
     private List<ConditionViolation> memberViolations(RosterMember member, List<RosterAssignment> cells) {
-        MemberShifts shifts = new MemberShifts(
-                member.userId(),
-                cells.stream()
-                        .map(cell -> new WorkedShift(cell, rules.shift(cell.shiftId())))
-                        .toList());
+        List<WorkedShift> worked = new ArrayList<>();
+        cells.forEach(cell -> worked.add(new WorkedShift(cell, rules.shift(cell.shiftId()))));
+        worked.addAll(outsideOf(member.userId()));
+        MemberShifts shifts = new MemberShifts(member.userId(), worked);
+        List<ConditionViolation> found = conditionViolations(member, shifts);
+        // 다른 근무표의 칸만 든 어김은 이 근무표의 일이 아니다. 한 주 최소는 칸이 없어도(한 번도 안 나와도) 어김이다.
+        found.removeIf(violation -> violation.cells().isEmpty() && violation.kind() != ViolationKind.WEEKLY_MIN_DAYS);
+        return found;
+    }
+
+    /** 같은 모임의 게시된 다른 근무표에서 이 사람이 한 근무(근무표 경계). 그 근무표의 근무 시간대로 언제인지 안다. */
+    private List<WorkedShift> outsideOf(UUID userId) {
+        return sheet.neighbours().of(userId).stream()
+                .map(shift -> new WorkedShift(
+                        new RosterAssignment(
+                                userId, shift.date(), shift.shift().id(), null, AssignmentOrigin.SOLVER, false),
+                        shift.shift(),
+                        true))
+                .toList();
+    }
+
+    /** 다른 근무표에서 이 주(월~일)에 근무한 날 수. */
+    private int daysElsewhere(UUID userId, LocalDate monday) {
+        return (int) sheet.neighbours().of(userId).stream()
+                .map(PublishedNeighbours.Shift::date)
+                .filter(date -> !date.isBefore(monday) && date.isBefore(monday.plusDays(7)))
+                .distinct()
+                .count();
+    }
+
+    /** 다른 근무표에서 이 달에 한 야간 날 수. */
+    private int nightsElsewhere(UUID userId, YearMonth month) {
+        return (int) sheet.neighbours().of(userId).stream()
+                .filter(shift ->
+                        shift.shift().night() && YearMonth.from(shift.date()).equals(month))
+                .map(PublishedNeighbours.Shift::date)
+                .distinct()
+                .count();
+    }
+
+    private List<ConditionViolation> conditionViolations(RosterMember member, MemberShifts shifts) {
         List<ConditionViolation> found = new ArrayList<>();
         Integer weeklyMax = member.weeklyMaxDays() != null
                 ? member.weeklyMaxDays()
@@ -130,7 +168,8 @@ public final class RosterRules {
             found.addAll(shifts.weeklyMaxDays(weeklyMax));
         }
         rules.hardValue(ConditionType.WEEKLY_MIN_DAYS)
-                .ifPresent(min -> found.addAll(shifts.weeklyMinDays(min, sheet.start(), sheet.end())));
+                .ifPresent(min -> found.addAll(shifts.weeklyMinDays(
+                        min, sheet.start(), sheet.end(), sheet.neighbours().coveredFor(member.userId()))));
         rules.hardValue(ConditionType.MAX_CONSECUTIVE_DAYS)
                 .ifPresent(limit -> found.addAll(shifts.maxConsecutiveDays(limit)));
         rules.hardValue(ConditionType.MIN_REST_HOURS).ifPresent(hours -> found.addAll(shifts.minRestHours(hours)));
@@ -227,8 +266,16 @@ public final class RosterRules {
         if (date.isBefore(sheet.start()) || date.isAfter(sheet.end())) {
             throw new InvalidRosterException(Reason.DATE_OUTSIDE_PERIOD, "date is outside the roster period");
         }
-        rules.shift(shiftId);
-        rules.requirePosition(positionId);
+        if (shiftId == null
+                || rules.shifts().stream().noneMatch(shift -> shift.id().equals(shiftId))) {
+            throw new InvalidRosterException(Reason.UNKNOWN_SHIFT, "unknown shift");
+        }
+        boolean positionOk = rules.hasPositions()
+                ? positionId != null && rules.position(positionId).isPresent()
+                : positionId == null;
+        if (!positionOk) {
+            throw new InvalidRosterException(Reason.UNKNOWN_POSITION, "unknown position");
+        }
         List<RosterAssignment> cells = sheet.assignments();
         int assigned = (int) cells.stream()
                 .filter(cell -> sameSlot(cell, date, shiftId, positionId))
@@ -330,7 +377,7 @@ public final class RosterRules {
             int required = week.stream().mapToInt(demand::requiredOn).sum();
             int capacity = members.values().stream()
                     .filter(this::canWorkSomewhere)
-                    .mapToInt(member -> Math.min(weeklyMaxOf(member), week.size()) * perDay)
+                    .mapToInt(member -> weekCapacityOf(member, week) * perDay)
                     .sum();
             weeks.add(new RosterPrecheck.WeekLoad(
                     week.getFirst().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
@@ -367,7 +414,7 @@ public final class RosterRules {
                     .mapToInt(date -> requiredForPosition(date, positionId))
                     .sum();
             int capacity = capable.stream()
-                    .mapToInt(member -> Math.min(weeklyMaxOf(member), week.size()) * perDay)
+                    .mapToInt(member -> weekCapacityOf(member, week) * perDay)
                     .sum();
             if (required - capacity > worstGap) {
                 worstGap = required - capacity;
@@ -409,14 +456,19 @@ public final class RosterRules {
                     }
                 }
             }
-            int capable = (int) members.values().stream()
+            List<RosterMember> nightCapable = members.values().stream()
                     .filter(member -> neededPositions.stream()
                             .anyMatch(position -> member.canDo(position.isEmpty() ? null : position)))
-                    .count();
-            int perMember =
-                    Math.min(rules.hardValue(ConditionType.MONTHLY_MAX_NIGHTS).orElse(dates.size()), dates.size());
+                    .toList();
+            int monthlyMax = rules.hardValue(ConditionType.MONTHLY_MAX_NIGHTS).orElse(dates.size());
+            int perMember = Math.min(monthlyMax, dates.size());
+            // 근무표 경계: 같은 달 다른 근무표에서 이미 한 야간만큼 이번 달 몫이 준다.
+            int capacity = nightCapable.stream()
+                    .mapToInt(member ->
+                            Math.max(0, Math.min(monthlyMax - nightsElsewhere(member.userId(), month), dates.size())))
+                    .sum();
             loads.add(new RosterPrecheck.NightLoad(
-                    month, dates.getFirst(), dates.getLast(), needed, capable, perMember, capable * perMember));
+                    month, dates.getFirst(), dates.getLast(), needed, nightCapable.size(), perMember, capacity));
         });
         return loads;
     }
@@ -426,6 +478,12 @@ public final class RosterRules {
                 .filter(slot -> positionId.equals(slot.positionId()))
                 .mapToInt(slot -> demand.required(date, slot))
                 .sum();
+    }
+
+    /** 이 주(기간 안의 날)에 이 사람이 할 수 있는 날 수 — 한 주 최대에서 같은 주 다른 근무표에서 한 날을 뺀다(근무표 경계). */
+    private int weekCapacityOf(RosterMember member, List<LocalDate> week) {
+        LocalDate monday = week.getFirst().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        return Math.max(0, Math.min(weeklyMaxOf(member) - daysElsewhere(member.userId(), monday), week.size()));
     }
 
     /** 이 사람의 한 주 최대 근무 일수 — 개인 값, 없으면 반드시 지킬 조건의 값, 그것도 없으면 7일. */

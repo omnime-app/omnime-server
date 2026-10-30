@@ -2,14 +2,16 @@ package com.jaeychoi.omnime.domain.roster.view;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.roster.Roster;
-import com.jaeychoi.omnime.domain.roster.RosterMember;
-import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
+import com.jaeychoi.omnime.domain.roster.RosterMode;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
@@ -25,8 +27,8 @@ import lombok.RequiredArgsConstructor;
  * <ul>
  *   <li>모임장 — 지우지 않은 근무표 전부. 만드는 중·다듬기면 경고 수, 신청 받기면 멤버 수·마감, 게시됐으면 오늘 근무. 모임장도 근무하면 내 다음
  *       근무가 붙는다.
- *   <li>근무할 멤버 — 줄이 있는 근무표만. 게시 전에는 이름과 "만들고 있어요"(PREPARING)만, 신청 받기면 마감만, 게시됐으면 내 다음 근무·오늘
- *       근무·내 근무 수.
+ *   <li>근무할 멤버 — 줄이 있는(떠나지 않은) 근무표만. 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면 마감만, 마감 뒤 게시
+ *       전이면 이름과 "만들고 있어요"(PREPARING)만, 게시됐으면 내 다음 근무·오늘 근무·내 근무 수.
  *   <li>근무하지 않는 멤버 — 아무것도 없다.
  * </ul>
  *
@@ -44,28 +46,28 @@ public class ListRosterCards {
         RosterTeam team = teams.requireMember(userId, teamId);
         boolean owner = team.isOwner(userId);
         Instant now = clock.instant();
+        // 근무할 멤버인지는 한 번에 묻는다 — 끝난 근무표는 스냅샷을 읽지 않고 센다.
+        Set<UUID> mine = rosters.rostersWithMember(teamId, userId);
         List<RosterCard> cards = new ArrayList<>();
         int past = 0;
         for (RosterSummary summary : rosters.listByTeam(teamId)) {
             Roster roster = summary.roster();
-            RosterSnapshot published = rosters.publishedSnapshot(roster.id()).orElse(null);
-            if (published == null) {
-                continue;
-            }
-            boolean member =
-                    published.members().stream().map(RosterMember::userId).anyMatch(userId::equals);
+            boolean member = mine.contains(roster.id());
             if (!owner && !member) {
                 continue;
             }
             if (roster.isPublished()) {
-                PublishedShifts shifts = PublishedShifts.of(published);
-                if (shifts.endedBefore(now)) {
+                if (roster.endDate().isBefore(LocalDate.ofInstant(now, roster.timezone()))) {
                     past++;
                     continue;
                 }
-                cards.add(publishedCard(shifts, userId, member, now));
+                rosters.publishedSnapshot(roster.id())
+                        .map(PublishedShifts::of)
+                        .ifPresent(shifts -> cards.add(publishedCard(shifts, userId, member, now)));
+            } else if (owner) {
+                cards.add(ownerDraftCard(roster, summary.memberCount()));
             } else {
-                cards.add(owner ? ownerDraftCard(roster, summary.memberCount()) : memberDraftCard(roster));
+                memberDraftCard(roster, now).ifPresent(cards::add);
             }
         }
         cards.sort(Comparator.comparing((RosterCard card) -> card.state() == RosterCardState.PUBLISHED)
@@ -115,17 +117,29 @@ public class ListRosterCards {
                 null);
     }
 
-    private static RosterCard memberDraftCard(Roster roster) {
-        boolean requesting = roster.status() == RosterStatus.REQUESTING;
-        return new RosterCard(
+    /**
+     * 게시 전 근무표를 근무할 멤버가 보는 카드(화면 6-2). <b>직접 배정은 게시 전에 아무것도 보이지 않는다</b> — 모임장이 짜는 중인 표다. 신청
+     * 받기는 마감 전이면 신청 받는 중(마감 시각)이고, 마감이 지났으면 "근무표를 만들고 있어요"(PREPARING)만이다.
+     */
+    private static Optional<RosterCard> memberDraftCard(Roster roster, Instant now) {
+        if (roster.mode() != RosterMode.REQUESTS) {
+            return Optional.empty();
+        }
+        boolean open = roster.status() == RosterStatus.REQUESTING
+                && roster.requestDeadline() != null
+                && now.isBefore(roster.requestDeadline());
+        if (roster.status() == RosterStatus.DRAFT) {
+            return Optional.empty();
+        }
+        return Optional.of(new RosterCard(
                 roster,
-                requesting ? RosterCardState.REQUESTING : RosterCardState.PREPARING,
+                open ? RosterCardState.REQUESTING : RosterCardState.PREPARING,
                 null,
                 null,
-                requesting ? roster.requestDeadline() : null,
+                open ? roster.requestDeadline() : null,
                 null,
                 null,
                 null,
-                null);
+                null));
     }
 }

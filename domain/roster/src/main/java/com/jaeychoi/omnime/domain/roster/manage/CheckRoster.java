@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.roster.manage;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterHolidays;
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
@@ -59,10 +60,13 @@ public class CheckRoster {
         return rulesOf(rosters.snapshot(rosterId).orElseThrow(() -> new RosterNotFoundException(rosterId)));
     }
 
+    /** 이번 근무표와 같은 모임의 게시된 다른 근무표(근무표 경계)로 — 경고·칸 후보·사전 점검이 모두 이것을 쓴다. */
     private RosterRules rulesOf(RosterSnapshot snapshot) {
+        Roster roster = snapshot.roster();
+        LocalDate[] window = RosterSheet.neighbourWindow(roster.startDate(), roster.endDate());
         return new RosterRules(RosterSheet.of(
                 snapshot,
-                holidays.between(
-                        snapshot.roster().startDate(), snapshot.roster().endDate())));
+                holidays.between(roster.startDate(), roster.endDate()),
+                rosters.neighbours(roster.teamId(), roster.id(), window[0], window[1])));
     }
 }

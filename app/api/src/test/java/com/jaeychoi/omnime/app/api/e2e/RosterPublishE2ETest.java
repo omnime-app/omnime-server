@@ -60,6 +60,7 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
         assertThat(minjiShift.at("/team/shift/code").asText()).isEqualTo("D");
         assertThat(minjiShift.at("/team/shift/positionName").asText()).isEqualTo("바리스타");
         assertThat(minjiShift.at("/team/shift/rosterId").asText()).isEqualTo(rosterId);
+        assertThat(minjiShift.at("/team/shift/rosterTitle").asText()).isEqualTo("12월 근무표");
         assertThat(OffsetDateTime.parse(minjiShift.get("startAt").asText()))
                 .isEqualTo(start.atTime(7, 0).atZone(SEOUL).toOffsetDateTime());
         String minjiShiftId = minjiShift.get("id").asText();
@@ -83,6 +84,21 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
         assertThat(reminded.getStatusCode()).as(reminded.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(json.readTree(reminded.getBody()).get("title").asText()).isEqualTo("오픈 · 바리스타");
         assertThat(status(outsider, "/v1/schedules/" + minjiShiftId)).isEqualTo(HttpStatus.NOT_FOUND);
+        ResponseEntity<String> shared = post("/v1/schedules/" + minjiShiftId + "/share-links", as(minji), "{}");
+        assertThat(shared.getStatusCode().is4xxClientError())
+                .as(shared.getBody())
+                .isTrue();
+        assertThat(code(shared)).isIn("SCHEDULE_READ_ONLY", "TEAM_SCHEDULE_NOT_SHAREABLE");
+        ResponseEntity<String> checked =
+                send(minji, HttpMethod.PUT, "/v1/schedules/" + minjiShiftId + "/completions/" + start, "{}");
+        assertThat(checked.getStatusCode().value()).as(checked.getBody()).isEqualTo(403);
+        assertThat(code(checked)).isEqualTo("SCHEDULE_READ_ONLY");
+        ResponseEntity<String> split = post(
+                "/v1/schedules/" + minjiShiftId + "/occurrences/" + start + "/split",
+                as(minji),
+                "{\"title\": \"쪼갬\", \"timezone\": \"Asia/Seoul\"}");
+        assertThat(split.getStatusCode().value()).as(split.getBody()).isEqualTo(403);
+        assertThat(code(split)).isEqualTo("SCHEDULE_READ_ONLY");
         assertThat(status(outsider, "/v1/rosters/" + rosterId + "/published")).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(read(outsider, "/v1/teams/" + idOf(team) + "/roster-cards")
                         .get("cards")
@@ -143,14 +159,28 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
                 .isEqualTo("ROSTER");
         for (String rosterId : List.of(published, draft)) {
             JsonNode roster = read(owner, "/v1/rosters/" + rosterId);
-            assertThat(roster.get("members").toString()).doesNotContain(minji.toString());
-            assertThat(roster.get("assignments").toString()).doesNotContain(minji.toString());
+            JsonNode row = leftRow(roster, minji);
+            assertThat(row.get("left").asBoolean()).as("줄은 \"탈퇴한 멤버\"로 남는다").isTrue();
+            assertThat(row.get("name").isNull()).as("이름 없이").isTrue();
+            assertThat(roster.get("assignments").toString()).as("앞으로 칸은 비었다").doesNotContain(minji.toString());
         }
-        assertThat(read(owner, "/v1/rosters/" + published + "/published")
-                        .get("members")
-                        .toString())
-                .doesNotContain(minji.toString());
+        JsonNode table = read(owner, "/v1/rosters/" + published + "/published");
+        assertThat(leftRow(table, minji).get("left").asBoolean()).isTrue();
+        assertThat(table.get("assignments").toString()).doesNotContain(minji.toString());
         assertThat(status(minji, "/v1/rosters/" + published + "/published")).isEqualTo(HttpStatus.NOT_FOUND);
+        awaitUntil(Duration.ofSeconds(5), () -> !rosterPushesTo(owner).isEmpty());
+        assertThat(rosterPushesTo(owner))
+                .singleElement()
+                .isEqualTo("카페팀 12월 근무표: " + nicknameOf(minji) + "님이 모임을 나가 빈 근무 2개가 생겼어요.");
+    }
+
+    private static JsonNode leftRow(JsonNode roster, UUID userId) {
+        for (JsonNode row : roster.get("members")) {
+            if (row.get("userId").asText().equals(userId.toString())) {
+                return row;
+            }
+        }
+        throw new AssertionError("no row for " + userId);
     }
 
     @Test
@@ -174,12 +204,68 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
                 .isTrue();
 
         assertThat(shiftsOf(seoyeon)).isEmpty();
-        assertThat(read(owner, "/v1/rosters/" + rosterId).get("members"))
-                .extracting(member -> member.get("userId").asText())
-                .containsExactly(minji.toString());
+        JsonNode draft = read(owner, "/v1/rosters/" + rosterId);
+        assertThat(leftRow(draft, seoyeon).get("left").asBoolean()).isTrue();
+        assertThat(leftRow(draft, minji).get("left").asBoolean()).isFalse();
         assertThat(read(owner, "/v1/rosters/" + rosterId + "/published").get("assignments"))
-                .as("게시된 표에서도 떠난 사람의 칸은 보이지 않는다")
+                .as("게시된 표에서도 떠난 사람의 앞으로 칸은 보이지 않는다")
                 .isEmpty();
+        assertThat(read(owner, "/v1/rosters/" + rosterId + "/warnings")
+                        .get("shortages")
+                        .toString())
+                .as("비워진 칸은 부족으로 보인다")
+                .contains(start.toString());
+    }
+
+    @Test
+    void publishingAShiftAfterTheTeamEndsIsRefusedAndWritesNothing() throws Exception {
+        UUID owner = person("모임장");
+        UUID minji = person("민지");
+        UUID seoyeon = person("서연");
+        JsonNode team = team(owner, "카페팀");
+        joined(minji, team);
+        joined(seoyeon, team);
+        String rosterId = roster(owner, idOf(team), List.of(minji, seoyeon));
+        post("/v1/rosters/" + rosterId + "/start", as(owner), "{}");
+        paint(owner, rosterId, minji, start.plusDays(5), "open");
+        jdbc.update(
+                "UPDATE teams SET ends_at = ?, end_policy = 'ARCHIVE' WHERE id = ?::uuid",
+                start.plusDays(2).atStartOfDay(SEOUL).toOffsetDateTime(),
+                idOf(team));
+
+        ResponseEntity<String> refused = publish(owner, rosterId, openWarnings(owner, rosterId));
+
+        assertThat(refused.getStatusCode()).as(refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(code(refused)).isEqualTo("TEAM_SCHEDULE_AFTER_END");
+        assertThat(shiftsOf(minji)).isEmpty();
+        assertThat(read(owner, "/v1/rosters/" + rosterId)
+                        .get("publishedRevision")
+                        .asInt())
+                .as("한 트랜잭션이라 게시도 남지 않는다")
+                .isZero();
+    }
+
+    /** 근무표 알림은 일의 알림이라 차단 관계를 보지 않는다(2026-10-30 "공과 사는 구분"). */
+    @Test
+    void rosterNoticesReachAMemberEvenAcrossABlock() throws Exception {
+        UUID owner = person("모임장");
+        UUID minji = person("민지");
+        UUID seoyeon = person("서연");
+        JsonNode team = team(owner, "카페팀");
+        joined(minji, team);
+        joined(seoyeon, team);
+        String rosterId = roster(owner, idOf(team), List.of(minji, seoyeon));
+        post("/v1/rosters/" + rosterId + "/start", as(owner), "{}");
+        paint(owner, rosterId, minji, start, "open");
+        block(minji, owner);
+        pushes.clear();
+
+        assertThat(publish(owner, rosterId, openWarnings(owner, rosterId)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        awaitUntil(Duration.ofSeconds(5), () -> !rosterPushesTo(minji).isEmpty());
+        assertThat(rosterPushesTo(minji)).singleElement().asString().contains("올라왔어요");
+        assertThat(shiftsOf(minji)).hasSize(1);
     }
 
     @Test

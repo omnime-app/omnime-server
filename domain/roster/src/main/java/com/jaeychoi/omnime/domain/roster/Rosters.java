@@ -1,9 +1,11 @@
 package com.jaeychoi.omnime.domain.roster;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -34,6 +36,15 @@ public interface Rosters {
      * 칸으로 본다. 지운 근무표의 일정은 결과에 없다.
      */
     Map<UUID, ScheduledShift> shiftsOfSchedules(Collection<UUID> scheduleIds);
+
+    /**
+     * 같은 모임의 게시된 다른 근무표({@code rosterId} 빼고)에서 {@code from}~{@code to} 사이의 근무와 사람마다 덮인 날(근무표 경계).
+     * 지금 근무할 멤버(떠나지 않은)의 칸만 센다.
+     */
+    PublishedNeighbours neighbours(UUID teamId, UUID rosterId, LocalDate from, LocalDate to);
+
+    /** 이 모임의 근무표 중 이 사람이 지금 근무할 멤버(떠나지 않은)인 것. 모임 상세 카드가 끝난 근무표를 스냅샷 없이 셀 때 쓴다. */
+    Set<UUID> rostersWithMember(UUID teamId, UUID userId);
 
     /** 근무표 행을 잠그고 한 트랜잭션에서 일한다. 근무표가 없으면(지웠으면) 비어 있다. */
     <T> Optional<T> locked(UUID rosterId, Function<LockedRoster, T> work);
