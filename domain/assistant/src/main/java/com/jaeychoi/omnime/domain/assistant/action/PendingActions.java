@@ -200,28 +200,17 @@ public final class PendingActions {
                 .map(done -> done.plus(undoWindow));
     }
 
-    /**
-     * 같은 종류·같은 대상의 다른 기다리는 카드를 닫는다. 대상이 없는 종류는 닫지 않는다. 같은 대화의 카드는 고친 대상({@link
-     * ActionHandler#correctedOf})이 같아도 닫는다 — "민지 6일 빼 줘" → "아니 11일로"처럼 날을 고치면 칸이 달라 대상이 다르다.
-     */
+    /** 같은 종류·같은 대상의 다른 기다리는 카드를 닫는다. 대상이 없는 종류는 닫지 않는다. */
     private void closeOthers(PendingAction kept, PendingAction.Closure closure) {
-        ActionHandler handler = handlers.get(kept.kind());
-        Optional<String> target = handler.targetOf(kept.payload());
-        Optional<String> corrected = handler.correctedOf(kept.payload());
-        if (target.isEmpty() && corrected.isEmpty()) {
+        Optional<String> target = handlers.get(kept.kind()).targetOf(kept.payload());
+        if (target.isEmpty()) {
             return;
         }
         Instant now = clock.instant();
         for (PendingAction other : store.pending(kept.userId(), cutoff())) {
-            if (other.id().equals(kept.id()) || !other.kind().equals(kept.kind())) {
-                continue;
-            }
-            boolean sameTarget =
-                    target.isPresent() && handler.targetOf(other.payload()).equals(target);
-            boolean sameCorrection = corrected.isPresent()
-                    && other.conversationId().equals(kept.conversationId())
-                    && handler.correctedOf(other.payload()).equals(corrected);
-            if (sameTarget || sameCorrection) {
+            if (!other.id().equals(kept.id())
+                    && other.kind().equals(kept.kind())
+                    && handlers.get(other.kind()).targetOf(other.payload()).equals(target)) {
                 store.close(kept.userId(), other.id(), PendingAction.Status.PENDING, closure, now);
             }
         }
@@ -361,6 +350,27 @@ public final class PendingActions {
             throw decided(userId, actionId);
         }
         return store.find(userId, actionId).orElseThrow(() -> new PendingActionNotFoundException(actionId));
+    }
+
+    /**
+     * 사람이 고친 카드를 새 카드가 갈음한다 — 앞 카드를 {@link PendingAction.Closure.Reason#SUPERSEDED}로 닫고 이 턴을 닫은 턴으로 남긴다. 어느 카드를
+     * 고쳤는지는 부른 쪽이 가르고(같은 사람·같은 대화·같은 일인지 도구가 먼저 본다), 여기는 이 사람의 기다리는 카드만 닫는다.
+     *
+     * @return 닫았으면 참 — 그사이 정해졌거나 남의 것·시간 지난 것이면 거짓
+     */
+    public boolean supersede(ToolContext context, UUID actionId) {
+        UUID userId = context.principal().userId();
+        boolean live = store.find(userId, actionId)
+                .filter(found -> !found.createdAt().isBefore(cutoff()))
+                .isPresent();
+        return live
+                && store.close(
+                        userId,
+                        actionId,
+                        PendingAction.Status.PENDING,
+                        new PendingAction.Closure(
+                                PendingAction.Closure.Reason.SUPERSEDED, context.requestId(), Optional.empty()),
+                        clock.instant());
     }
 
     /** 이 사람의 카드 하나. 남의 것이면 비어 있다 — 도구가 정해진 카드의 까닭을 모델에게 옮길 때 읽는다. */
