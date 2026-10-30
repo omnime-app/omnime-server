@@ -60,7 +60,7 @@ class RosterPushesTest {
     void theRemovedNoticeSaysTheShiftsGoAway() {
         assertThat(noticeOf(new RosterNotice(MINJI, RosterNotice.Kind.REMOVED, 0, List.of()))
                         .body())
-                .isEqualTo("카페팀 12월 근무표에서 빠졌어요. 남은 근무가 캘린더에서 사라져요.");
+                .isEqualTo("카페팀 12월 근무표에서 빠졌어요. 배정된 근무가 캘린더에서 사라져요.");
     }
 
     /**

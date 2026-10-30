@@ -269,7 +269,7 @@ public class RosterSolveController implements RosterSolveApiSpec {
         }
     }
 
-    /** @param summary "아래 조건을 함께 지키면 12월 나이트를 다 채울 수 없어요." */
+    /** @param summary "아래 조건을 모두 지키면 12월 나이트를 모두 채울 수 없어요." */
     public record ConflictBody(List<ConflictConditionBody> conditions, String summary) {
 
         static ConflictBody from(SolveConflict conflict) {

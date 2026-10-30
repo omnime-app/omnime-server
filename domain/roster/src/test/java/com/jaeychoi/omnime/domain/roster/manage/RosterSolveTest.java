@@ -221,7 +221,7 @@ class RosterSolveTest {
 
         RosterSolveRun done = world.solveRuns.find(run.id()).orElseThrow();
         assertThat(done.outcome()).isEqualTo(SolveOutcome.PROVEN_IMPOSSIBLE);
-        assertThat(done.conflict().summary()).isEqualTo("아래 조건을 함께 지키면 12월 오픈을 다 채울 수 없어요.");
+        assertThat(done.conflict().summary()).isEqualTo("아래 조건을 모두 지키면 12월 오픈을 모두 채울 수 없어요.");
         assertThat(done.conflict().conditions())
                 .extracting(condition -> condition.label())
                 .containsExactly("오픈 가능한 멤버 2명", "최대 연속 근무 5일");
