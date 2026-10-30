@@ -4,6 +4,7 @@ dependencies {
     implementation project(':domain:asset')
     implementation project(':domain:integration')
     implementation project(':domain:interpretation')
+    implementation project(':domain:roster')
     implementation project(':domain:schedule')
     implementation project(':domain:team')
     implementation project(':domain:user')

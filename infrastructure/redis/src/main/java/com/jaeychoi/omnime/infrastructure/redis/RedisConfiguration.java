@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipM
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
+import com.jaeychoi.omnime.domain.roster.request.RosterRequestLock;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.TeamScheduleRequestLock;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollLock;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
@@ -92,6 +93,12 @@ public class RedisConfiguration {
     @Bean
     TeamTimePollLock teamTimePollLock(StringRedisTemplate redisTemplate) {
         return new RedisTeamTimePollLock(redisTemplate);
+    }
+
+    /** 근무표 신청 받기 정기 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    RosterRequestLock rosterRequestLock(StringRedisTemplate redisTemplate) {
+        return new RedisRosterRequestLock(redisTemplate);
     }
 
     /**
