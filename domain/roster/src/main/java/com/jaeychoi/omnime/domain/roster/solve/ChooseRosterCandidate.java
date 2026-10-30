@@ -37,6 +37,9 @@ import lombok.RequiredArgsConstructor;
  * ROSTER_DRAFT_HAS_EDITS}(화면 1절 "고친 것은 버림 — 묻고"). 대안이 그 칸을 그대로 담고 있으면(직접 고친 칸 남기기) 잃는 것이 없어 묻지 않고, 그
  * 칸은 MANUAL로 남는다. 조건에 가장 부합한 근무표(시간 초과)를 고르면 어긴 칸은 다듬기의 경고로 남는다 — 표시(forced·waived)를 붙이지 않는다.
  *
+ * <p><b>지난날은 바꾸지 않는다</b> — 게시된 적이 있는 근무표는 고르기·적용·되돌리기 모두 근무표 시간대의 오늘부터만 바꾸고, 그 전 날의 칸은
+ * 다듬기 그대로 둔다(사용자 10-30 "지난날은 수정되면 안 된다"). 대안도 지난날은 다듬기 그대로 담고 있다(계산이 고정한다).
+ *
  * <p><b>빈 칸만 채우기는 계산한 다듬기 위에서만</b> 적용한다 — 그사이 다듬기가 바뀌었으면 409 {@code ROSTER_DRAFT_CHANGED}. 적용하면 앞 칸을
  * 대안에 적어 두고 한 번 되돌릴 수 있다. 되돌리기도 적용한 직후의 다듬기 그대로일 때만이다.
  */
@@ -66,7 +69,8 @@ public class ChooseRosterCandidate {
                         throw new RosterStateException(
                                 rosterId, roster.status(), RosterStateException.Reason.CANDIDATE_NOT_CHOOSABLE);
                     }
-                    List<RosterAssignment> draft = QueueRosterSolve.workingCells(snapshot);
+                    LocalDate from = roster.firstChangeableDay(now);
+                    List<RosterAssignment> draft = changeable(QueueRosterSolve.workingCells(snapshot), from);
                     Set<CandidateCell> offered = Set.copyOf(candidate.cells());
                     List<RosterAssignment> lost = draft.stream()
                             .filter(cell -> cell.origin() == AssignmentOrigin.MANUAL)
@@ -80,11 +84,11 @@ public class ChooseRosterCandidate {
                             .map(CandidateCell::of)
                             .collect(Collectors.toSet());
                     List<RosterAssignment> next =
-                            usable(snapshot, check.requestsOf(snapshot), candidate.cells()).stream()
+                            usable(snapshot, check.requestsOf(snapshot), candidate.cells(), from).stream()
                                     .map(cell -> cell.toAssignment(
                                             manual.contains(cell) ? AssignmentOrigin.MANUAL : AssignmentOrigin.SOLVER))
                                     .toList();
-                    locked.replaceDays(roster.draftRevision(), everyDay(snapshot), next, now);
+                    locked.replaceDays(roster.draftRevision(), everyDay(snapshot, from), next, now);
                     runs.markChosen(candidateId, now);
                     if (roster.status() != RosterStatus.PUBLISHED) {
                         locked.updateStatus(RosterStatus.EDITING, now);
@@ -119,14 +123,15 @@ public class ChooseRosterCandidate {
                         throw new RosterStateException(
                                 rosterId, roster.status(), RosterStateException.Reason.DRAFT_CHANGED);
                     }
+                    LocalDate from = roster.firstChangeableDay(now);
                     Map<CandidateCell, RosterAssignment> kept = new HashMap<>();
                     draft.forEach(cell -> kept.put(CandidateCell.of(cell), cell));
                     List<RosterAssignment> next = new ArrayList<>();
-                    for (CandidateCell cell : usable(snapshot, check.requestsOf(snapshot), candidate.cells())) {
+                    for (CandidateCell cell : usable(snapshot, check.requestsOf(snapshot), candidate.cells(), from)) {
                         RosterAssignment existing = kept.get(cell);
                         next.add(existing != null ? existing : cell.toAssignment(AssignmentOrigin.SOLVER));
                     }
-                    locked.replaceDays(roster.draftRevision(), everyDay(snapshot), next, now);
+                    locked.replaceDays(roster.draftRevision(), everyDay(snapshot, from), next, now);
                     RosterSnapshot after = locked.snapshot();
                     runs.markApplied(
                             candidateId, draft, SolveProblems.fingerprint(QueueRosterSolve.workingCells(after)), now);
@@ -158,7 +163,12 @@ public class ChooseRosterCandidate {
                         throw new RosterStateException(
                                 rosterId, roster.status(), RosterStateException.Reason.FILL_NOT_UNDOABLE);
                     }
-                    locked.replaceDays(roster.draftRevision(), everyDay(snapshot), current.previous(), now);
+                    LocalDate from = roster.firstChangeableDay(now);
+                    locked.replaceDays(
+                            roster.draftRevision(),
+                            everyDay(snapshot, from),
+                            changeable(current.previous(), from),
+                            now);
                     return locked.snapshot();
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
@@ -190,7 +200,7 @@ public class ChooseRosterCandidate {
      * "안 돼요"인 날에 칸이 있는 상태는 만들지 않는다.
      */
     private static List<CandidateCell> usable(
-            RosterSnapshot snapshot, SubmittedRequests requests, List<CandidateCell> cells) {
+            RosterSnapshot snapshot, SubmittedRequests requests, List<CandidateCell> cells, LocalDate from) {
         Map<UUID, RosterMember> working = new HashMap<>();
         snapshot.members().stream()
                 .filter(member -> !member.left())
@@ -202,17 +212,21 @@ public class ChooseRosterCandidate {
                 .filter(cell -> working.containsKey(cell.userId()))
                 .filter(cell -> working.get(cell.userId()).canDo(cell.positionId()))
                 .filter(cell -> roster.contains(cell.date()) && shifts.contains(cell.shiftId()))
+                .filter(cell -> !cell.date().isBefore(from))
                 .filter(cell -> !requests.has(cell.userId(), cell.date(), RequestKind.UNAVAILABLE))
                 .toList();
     }
 
-    /** 지금 근무할 멤버 × 기간의 모든 날 — 다듬기를 통째로 바꾸는 범위. */
-    private static List<MemberDay> everyDay(RosterSnapshot snapshot) {
+    /** 바꿀 수 있는 날({@code from}부터)의 칸만. */
+    private static List<RosterAssignment> changeable(List<RosterAssignment> cells, LocalDate from) {
+        return cells.stream().filter(cell -> !cell.date().isBefore(from)).toList();
+    }
+
+    /** 지금 근무할 멤버 × 바꿀 수 있는 날({@code from}부터 기간 끝까지) — 다듬기를 통째로 바꾸는 범위. 지난날은 들지 않는다. */
+    private static List<MemberDay> everyDay(RosterSnapshot snapshot, LocalDate from) {
         List<MemberDay> days = new ArrayList<>();
-        List<LocalDate> dates = snapshot.roster()
-                .startDate()
-                .datesUntil(snapshot.roster().endDate().plusDays(1))
-                .toList();
+        List<LocalDate> dates =
+                from.datesUntil(snapshot.roster().endDate().plusDays(1)).toList();
         snapshot.members().stream()
                 .filter(member -> !member.left())
                 .forEach(member -> dates.forEach(date -> days.add(new MemberDay(member.userId(), date))));

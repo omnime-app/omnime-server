@@ -18,7 +18,7 @@ public interface LockedRoster {
     /** 근무할 멤버를 넣거나 바꾼다. "탈퇴한 멤버"로 남은 줄이면 되살리고 처음 든 게시도 비운다(다시 들어온 사람은 새 멤버다). */
     void saveMember(RosterMember member, Instant now);
 
-    /** 근무할 멤버를 빼고 그 사람의 다듬기 칸을 지운다. */
+    /** 근무할 멤버의 줄을 지우고 그 사람의 다듬기 칸을 지운다 — 게시 전의 근무표에서만(게시된 근무표는 {@link #markLeft}로 지난날을 남긴다). */
     void removeMember(UUID userId, int draftRevision, Instant now);
 
     /** 그날의 특정 날 인원을 통째로 바꾼다. 비면 그날은 근무 규칙 그대로다. */
@@ -48,7 +48,8 @@ public interface LockedRoster {
     void updateTitleAndDetails(String title, RosterDetails details, Instant now);
 
     /**
-     * 모임을 떠난 사람을 "탈퇴한 멤버"로 남긴다 — 떠난 때를 적고 다듬기 revision에서 {@code from} 이후(그날 포함)의 칸을 지운다.
+     * 모임을 떠난 사람이나 게시된 근무표에서 뺀 사람의 줄을 빠진 표시와 함께 남긴다 — 떠난 때를 적고 다듬기 revision에서 {@code from}
+     * 이후(그날 포함)의 칸을 지운다. 그 앞의 칸은 남는다.
      *
      * @return 지운 칸 수
      */

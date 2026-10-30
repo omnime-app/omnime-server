@@ -1229,6 +1229,7 @@ public class ApiExceptionHandler {
                     case CANDIDATE_NOT_CHOOSABLE -> "고를 수 없는 근무표예요.";
                     case DRAFT_CHANGED -> "계산한 뒤 근무표가 바뀌었어요. 다시 채워 주세요.";
                     case FILL_NOT_UNDOABLE -> "되돌릴 수 없어요.";
+                    case DAY_PASSED -> "지난날의 근무는 바꿀 수 없어요.";
                 };
         return respond(
                 HttpStatus.CONFLICT, e, message, request, "ROSTER_" + e.reason().name());

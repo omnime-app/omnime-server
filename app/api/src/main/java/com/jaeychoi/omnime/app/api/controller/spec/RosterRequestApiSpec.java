@@ -128,7 +128,9 @@ public interface RosterRequestApiSpec {
             description =
                     "ROSTER_NOT_ROSTER_MEMBER · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION ·"
                             + " ROSTER_POSITION_NOT_ALLOWED")
-    @ApiResponse(responseCode = "409", description = "다듬기·게시 뒤 편집·대안 고르기가 아니다 (ROSTER_NOT_EDITING)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "다듬기·게시 뒤 편집·대안 고르기가 아니다 (ROSTER_NOT_EDITING) · 게시된 근무표의 지난날이다" + " (ROSTER_DAY_PASSED)")
     ResponseEntity<AskCreatedResponse> askMember(Jwt accessToken, UUID rosterId, AskRequest request);
 
     @Operation(
@@ -146,7 +148,8 @@ public interface RosterRequestApiSpec {
             summary = "물어보기 수락",
             description = "대기 중일 때 한 번. 그 칸이 다듬기 revision에 직접 고친 칸(MANUAL)으로 들어간다(조건 무시 표시 없이, 그날 다른"
                     + " 근무는 그대로) — 게시된 근무표면 다음 게시에, 대안 고르기면 다음 대안 다섯 계산(keepManual)에 고정된다. 그날의 \"안 돼요\"는 신청에서 빠진다. 모임장에게 \"{이름}님이 {M월 d일} {근무}를"
-                    + " 맡기로 했어요.\" 그 사람이 근무표에서 빠졌거나 근무표가 다듬기·대안 고르기 밖이면 물어보기를 닫고(CANCELLED) 409다.")
+                    + " 맡기로 했어요.\" 그 사람이 근무표에서 빠졌거나 근무표가 다듬기·대안 고르기 밖이거나 그날이 지났으면(게시된 근무표의 지난날) 물어보기를 닫고"
+                    + " (CANCELLED) 409다.")
     @ApiResponse(responseCode = "200", description = "답한 물어보기")
     @ApiResponse(responseCode = "404", description = "ROSTER_ASK_NOT_FOUND")
     @ApiResponse(responseCode = "409", description = "이미 답했거나 닫혔다 (ROSTER_ASK_CLOSED)")

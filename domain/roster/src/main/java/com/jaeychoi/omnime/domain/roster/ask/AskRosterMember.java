@@ -40,8 +40,8 @@ import lombok.RequiredArgsConstructor;
  *   <li>거절 — 모임장에게 알린다.
  * </ul>
  *
- * 답은 대기 중일 때 한 번뿐이다(409 {@code ROSTER_ASK_CLOSED}). 답할 때 그 사람이 근무표에서 빠졌거나 근무표가 다듬기 밖이면 물어보기를
- * 닫는다(CANCELLED).
+ * 답은 대기 중일 때 한 번뿐이다(409 {@code ROSTER_ASK_CLOSED}). 답할 때 그 사람이 근무표에서 빠졌거나 근무표가 다듬기 밖이거나 그날이
+ * 지났으면(게시된 근무표의 지난날 — 바꿀 수 없다) 물어보기를 닫는다(CANCELLED).
  */
 @RequiredArgsConstructor
 public class AskRosterMember {
@@ -58,7 +58,7 @@ public class AskRosterMember {
     public record NewAsk(UUID userId, LocalDate date, String shiftId, String positionId) {}
 
     /**
-     * @throws RosterStateException 다듬기·게시 뒤 편집·대안 고르기가 아니다({@code NOT_EDITING})
+     * @throws RosterStateException 다듬기·게시 뒤 편집·대안 고르기가 아니다({@code NOT_EDITING}), 지난날이다({@code DAY_PASSED})
      * @throws InvalidRosterException 근무할 멤버가 아니거나 칸이 근무표에 없거나 그 포지션을 할 수 없다
      */
     public RosterAsk ask(UUID ownerId, UUID rosterId, NewAsk input) {
@@ -71,6 +71,7 @@ public class AskRosterMember {
                             .orElseThrow(() -> new InvalidRosterException(
                                     Reason.NOT_ROSTER_MEMBER, "not a member of this roster"));
                     requireCell(roster, input.date(), input.shiftId(), input.positionId());
+                    roster.requireNotPast(input.date(), now);
                     if (!member.canDo(input.positionId())) {
                         throw new InvalidRosterException(
                                 Reason.POSITION_NOT_ALLOWED, "the member cannot work this position");
@@ -130,6 +131,7 @@ public class AskRosterMember {
                     boolean stillAskable = activeMember(snapshot, userId).isPresent()
                             && askable(roster.status())
                             && roster.contains(current.date())
+                            && !roster.isPastDay(current.date(), now)
                             && roster.rules().shifts().stream()
                                     .anyMatch(shift -> shift.id().equals(current.shiftId()));
                     if (!stillAskable) {

@@ -37,7 +37,12 @@ public class RosterStateException extends DomainException {
         /** 빈 칸만 채우기를 계산한 뒤 다듬기가 바뀌었다 — 다시 계산한다. */
         DRAFT_CHANGED,
         /** 되돌릴 수 없다 — 적용하지 않았거나 이미 되돌렸거나 그 뒤 다듬기가 바뀌었다. */
-        FILL_NOT_UNDOABLE
+        FILL_NOT_UNDOABLE,
+        /**
+         * 지난날이다 — 게시된 적이 있는 근무표는 근무표 시간대의 오늘보다 앞선 날을 바꾸지 않는다(칠하기·바꾸기·특정 날 인원·물어보기). 오늘은 바꿀
+         * 수 있다. 기간이 다 지난 근무표는 계산도 하지 않는다.
+         */
+        DAY_PASSED
     }
 
     private final Reason reason;

@@ -199,6 +199,33 @@ public record Roster(
         return publishedRevision > 0;
     }
 
+    /**
+     * 바꿀 수 있는 첫날 — 게시된 적이 있으면 근무표 시간대의 오늘(그 전 날은 지난날이라 잠긴다, 사용자 10-30 "지난날은 수정되면 안 된다"), 아니면
+     * 첫날. 오늘은 아직 바꿀 수 있다. 기간이 다 지났으면 마지막 날 다음 날이다(바꿀 날이 없다).
+     */
+    public LocalDate firstChangeableDay(Instant now) {
+        if (!isPublished()) {
+            return startDate;
+        }
+        LocalDate today = LocalDate.ofInstant(now, timezone);
+        if (today.isBefore(startDate)) {
+            return startDate;
+        }
+        return today.isAfter(endDate) ? endDate.plusDays(1) : today;
+    }
+
+    /** 잠긴 지난날인가 — {@link #firstChangeableDay}보다 앞선 날. 게시 전에는 지난날이 없다. */
+    public boolean isPastDay(LocalDate date, Instant now) {
+        return date.isBefore(firstChangeableDay(now));
+    }
+
+    /** @throws RosterStateException 잠긴 지난날이다({@code DAY_PASSED}) */
+    public void requireNotPast(LocalDate date, Instant now) {
+        if (isPastDay(date, now)) {
+            throw new RosterStateException(id, status, RosterStateException.Reason.DAY_PASSED);
+        }
+    }
+
     public Roster withStatus(RosterStatus next, Instant now) {
         return new Roster(
                 id,

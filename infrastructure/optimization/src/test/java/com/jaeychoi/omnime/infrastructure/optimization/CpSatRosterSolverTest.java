@@ -144,6 +144,45 @@ class CpSatRosterSolverTest {
         assertThat(check.violations()).isEmpty();
     }
 
+    /**
+     * 게시된 근무표의 지난날 — 다듬기의 그날 칸은 고정된 과거로 이어 세고(5일 내리 일한 사람은 오늘 쉰다), 그날 비어 있는 칸은 풀지 않는다
+     * (바꿀 수 없는 날의 부족 때문에 답이 없어지지 않는다).
+     */
+    @Test
+    void pastDaysOfThisRosterAreFixedHistoryAndNotSolved() {
+        List<RosterMember> members = cafeMembers(9);
+        UUID tired = members.get(0).userId();
+        LocalDate today = DEC_1.plusDays(5);
+        List<RosterAssignment> past = IntStream.range(0, 5)
+                .mapToObj(day -> RosterAssignment.manual(
+                        tired, DEC_1.plusDays(day), RosterFixtures.OPEN, RosterFixtures.BARISTA))
+                .toList();
+        RosterSheet sheet = sheet(
+                        RosterFixtures.cafe(),
+                        members,
+                        DEC_1.plusDays(12),
+                        SubmittedRequests.NONE,
+                        PublishedNeighbours.NONE)
+                .withAssignments(past);
+
+        SolveProblem problem = SolveProblems.of(sheet, List.of(), false, today);
+        SolverAnswer answer = solver.solve(
+                SolverCall.of(problem, SolverMode.OPTIMIZE, CandidateCharacter.BALANCED.weights(), 3, LIMIT));
+
+        assertThat(problem.start()).isEqualTo(today);
+        assertThat(answer.status().found()).isTrue();
+        assertThat(answer.cells()).allSatisfy(cell -> assertThat(cell.date()).isAfterOrEqualTo(today));
+        assertThat(answer.cells())
+                .noneMatch(cell -> cell.userId().equals(tired) && cell.date().equals(today));
+        List<RosterAssignment> whole = new ArrayList<>(past);
+        whole.addAll(cells(answer));
+        RosterCheck check = new RosterRules(sheet.withAssignments(whole)).check();
+        assertThat(check.violations()).isEmpty();
+        assertThat(check.shortages()).as("모자란 칸은 바꿀 수 없는 지난날에만 있다").isNotEmpty().allSatisfy(shortage -> assertThat(
+                        shortage.date())
+                .isBefore(today));
+    }
+
     @Test
     void hardPairsAndFixedCellsHold() {
         List<RosterMember> members = cafeMembers(9);
