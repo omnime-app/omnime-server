@@ -25,7 +25,7 @@ public final class RosterErrorSentences {
             case NAME_TOO_LONG -> "근무 규칙 이름은 " + RosterTemplate.MAX_NAME_LENGTH + "자까지 적을 수 있어요.";
             case PERIOD_ORDER -> "종료일을 시작일과 같거나 뒤로 정해 주세요.";
             case PERIOD_TOO_LONG -> "근무표 기간은 " + limit + "일까지 정할 수 있어요.";
-            case MEMBER_LIMIT -> "근무표 하나에는 최대 " + limit + "명까지 넣을 수 있어요. 홀·주방처럼 나눠서 만들 수 있어요.";
+            case MEMBER_LIMIT -> "근무표마다 최대 " + limit + "명까지 추가할 수 있어요.";
             case MEMBER_DAYS_LIMIT -> "근무할 멤버를 줄이거나 기간을 줄여 주세요.";
             case NOT_TEAM_MEMBER -> "근무표에는 모임 멤버만 넣을 수 있어요.";
             case DUPLICATE_MEMBER -> "같은 멤버가 두 번 들어 있어요.";
