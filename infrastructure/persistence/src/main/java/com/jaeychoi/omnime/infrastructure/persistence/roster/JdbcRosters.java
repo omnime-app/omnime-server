@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.roster.CellKey;
 import com.jaeychoi.omnime.domain.roster.DayDemand;
+import com.jaeychoi.omnime.domain.roster.LeftReason;
 import com.jaeychoi.omnime.domain.roster.LinkedCell;
 import com.jaeychoi.omnime.domain.roster.LockedRoster;
 import com.jaeychoi.omnime.domain.roster.MemberDay;
@@ -397,7 +398,7 @@ final class JdbcRosters implements Rosters {
                    SET position_ids = EXCLUDED.position_ids, weekly_max_days = EXCLUDED.weekly_max_days,
                        first_published_revision = CASE WHEN roster_members.left_at IS NULL
                                                        THEN roster_members.first_published_revision END,
-                       left_at = NULL
+                       left_at = NULL, left_reason = NULL
                 """,
                 new MapSqlParameterSource("roster", rosterId)
                         .addValue("user", member.userId())
@@ -608,14 +609,19 @@ final class JdbcRosters implements Rosters {
         }
 
         @Override
-        public int markLeft(UUID userId, int draftRevision, LocalDate from, Instant now) {
+        public int markLeft(UUID userId, int draftRevision, LocalDate from, LeftReason reason, Instant now) {
             MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId)
                     .addValue("user", userId)
+                    .addValue("reason", reason.name())
                     .addValue("revision", draftRevision)
                     .addValue("from", from)
                     .addValue("now", now.atOffset(ZoneOffset.UTC));
             jdbc.update(
-                    "UPDATE roster_members SET left_at = :now WHERE roster_id = :roster AND user_id = :user", params);
+                    """
+                    UPDATE roster_members SET left_at = :now, left_reason = :reason
+                     WHERE roster_id = :roster AND user_id = :user
+                    """,
+                    params);
             int emptied = jdbc.update(
                     """
                     DELETE FROM roster_assignments
@@ -624,6 +630,16 @@ final class JdbcRosters implements Rosters {
                     params);
             touch(now);
             return emptied;
+        }
+
+        @Override
+        public void markRemovedRowTeamLeft(UUID userId) {
+            jdbc.update(
+                    """
+                    UPDATE roster_members SET left_reason = 'TEAM_LEFT'
+                     WHERE roster_id = :roster AND user_id = :user AND left_reason = 'REMOVED'
+                    """,
+                    new MapSqlParameterSource("roster", rosterId).addValue("user", userId));
         }
 
         @Override

@@ -483,6 +483,9 @@ public class RosterController implements RosterApiSpec {
      * @param photoUrl 프로필 사진의 공개 주소. 사진이 없거나 탈퇴했거나, 근무할 멤버가 볼 때 차단 관계인 사람이면 없다
      * @param blocked 내가 차단한 사람이다 — 칸과 사람 수는 그대로이고 이름·사진만 없다. 나를 차단한 사람은 거짓이고 이름·사진만 없다(탈퇴한
      *     사람과 같다). 모임장에게는 늘 거짓이다
+     * @param left 빠진 줄이다 — 지난 칸만 남는다. {@code removed}가 거짓이면 모임을 떠난 사람이라 이름·사진·blocked가 없다("탈퇴한 멤버")
+     * @param removed 게시된 근무표에서 모임장이 뺀 줄이다({@code left}일 때만 참) — 모임에는 그대로라 이름·사진·blocked는 빠지지 않은 줄과 같은
+     *     규칙(보는 사람의 차단 가림)으로 싣는다. 앱은 "근무표에서 빠짐"을 단다
      */
     public record RosterMemberBody(
             UUID userId,
@@ -492,20 +495,22 @@ public class RosterController implements RosterApiSpec {
             List<String> positionIds,
             Integer weeklyMaxDays,
             MemberJoin joined,
-            boolean left) {
+            boolean left,
+            boolean removed) {
 
         static RosterMemberBody from(RosterMember member, RosterPeople people) {
             UUID userId = member.userId();
-            boolean left = member.left();
+            boolean nameless = member.left() && !member.removed();
             return new RosterMemberBody(
                     userId,
-                    left ? null : people.name(userId),
-                    left ? null : people.photo(userId),
-                    !left && people.blocked(userId),
+                    nameless ? null : people.name(userId),
+                    nameless ? null : people.photo(userId),
+                    !nameless && people.blocked(userId),
                     member.positionIds(),
                     member.weeklyMaxDays(),
                     member.joined(),
-                    left);
+                    member.left(),
+                    member.removed());
         }
     }
 
@@ -670,7 +675,8 @@ public class RosterController implements RosterApiSpec {
     /** 게시된 근무표 전체 — 게시된 revision의 칸. 다듬는 중인 다음 revision은 싣지 않는다. */
     /**
      * 게시된 근무표 전체 — 게시된 revision의 칸. 다듬는 중인 다음 revision은 싣지 않는다. 모임을 떠난 멤버는 {@code left}로 남고(이름 없음 →
-     * 앱의 "탈퇴한 멤버") 떠나기 전 날의 칸만 남는다.
+     * 앱의 "탈퇴한 멤버"), 게시된 근무표에서 뺀 멤버는 {@code left}·{@code removed}로 남고(이름 있음 → "근무표에서 빠짐") 빠지기 전 날의 칸만
+     * 남는다.
      *
      * @param rules 모임장에게는 덩어리 전부, 근무할 멤버에게는 표를 그리는 데 필요한 포지션·근무 시간대·필요 인원만이다 — 근무 조건과 짝(누구와
      *     누구를 함께·따로)은 모임장의 일이라 싣지 않는다(빈 목록)

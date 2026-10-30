@@ -46,6 +46,7 @@ import com.jaeychoi.omnime.domain.roster.CellKey;
 import com.jaeychoi.omnime.domain.roster.DayDemand;
 import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.LeftReason;
 import com.jaeychoi.omnime.domain.roster.MemberDay;
 import com.jaeychoi.omnime.domain.roster.MemberJoin;
 import com.jaeychoi.omnime.domain.roster.Roster;
@@ -259,13 +260,27 @@ class JdbcRostersTest {
                 .as("다듬는 중인 근무표는 이웃이 아니다")
                 .isEmpty();
 
-        int emptied = rosters.locked(first.id(), locked -> locked.markLeft(seoyeon, 2, DEC_1.plusDays(5), NOW))
+        int emptied = rosters.locked(
+                        first.id(), locked -> locked.markLeft(seoyeon, 2, DEC_1.plusDays(5), LeftReason.REMOVED, NOW))
                 .orElseThrow();
         assertThat(emptied).isEqualTo(1);
-        assertThat(rosters.snapshot(first.id()).orElseThrow().members())
-                .filteredOn(member -> member.userId().equals(seoyeon))
-                .singleElement()
-                .satisfies(member -> assertThat(member.left()).isTrue());
+        RosterMember removed = rowOf(first, seoyeon);
+        assertThat(removed.left()).isTrue();
+        assertThat(removed.leftReason()).isEqualTo(LeftReason.REMOVED);
+        rosters.locked(first.id(), locked -> {
+            locked.markRemovedRowTeamLeft(seoyeon);
+            return true;
+        });
+        assertThat(rowOf(first, seoyeon)).as("뺀 뒤 모임을 떠나면 까닭만 바뀐다 — 떠난 때는 그대로").satisfies(member -> {
+            assertThat(member.leftReason()).isEqualTo(LeftReason.TEAM_LEFT);
+            assertThat(member.leftAt()).isEqualTo(removed.leftAt());
+        });
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE roster_members SET left_reason = NULL WHERE roster_id = ? AND user_id = ?",
+                        first.id(),
+                        seoyeon))
+                .as("빠진 줄에는 까닭이 있다")
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(rosters.rostersWithMember(teamId, seoyeon)).isEmpty();
         assertThat(rosters.rostersWithMember(teamId, minji)).containsExactlyInAnyOrder(first.id(), second.id());
         assertThat(rosters.neighbours(teamId, second.id(), DEC_1, DEC_1.plusDays(30))
@@ -280,11 +295,21 @@ class JdbcRostersTest {
         assertThat(rosters.snapshot(first.id()).orElseThrow().members())
                 .filteredOn(member -> member.userId().equals(seoyeon))
                 .singleElement()
-                .satisfies(member -> assertThat(member.left()).isFalse());
+                .satisfies(member -> {
+                    assertThat(member.left()).isFalse();
+                    assertThat(member.leftReason()).as("되살리면 까닭도 비운다").isNull();
+                });
         assertThat(rosters.locked(first.id(), locked -> locked.markMembersPublished(2))
                         .orElseThrow())
                 .as("되살린 멤버는 다시 처음 든 멤버다")
                 .containsExactly(seoyeon);
+    }
+
+    private RosterMember rowOf(Roster roster, UUID userId) {
+        return rosters.snapshot(roster.id()).orElseThrow().members().stream()
+                .filter(member -> member.userId().equals(userId))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
