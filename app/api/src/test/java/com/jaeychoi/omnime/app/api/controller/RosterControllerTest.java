@@ -183,10 +183,12 @@ class RosterControllerTest {
             new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null, null),
             new PeoplePhotos(new InMemoryUsers(), readUrls));
     private final InMemoryUserBlocks blocks = new InMemoryUserBlocks();
+    private final EditRosterMembers members =
+            new EditRosterMembers(rosters, gate, limits, calendar, announced::add, clock);
     private final RosterController rosterController = new RosterController(
             new CreateRoster(rosters, templates, teams, limits, owner -> 500, clock),
             new ViewRosters(rosters, teams, gate),
-            new EditRosterMembers(rosters, gate, limits, calendar, announced::add, clock),
+            members,
             new SetRosterDayDemand(rosters, gate, limits, clock),
             new StartRosterEditing(rosters, gate, check, clock),
             new AssignRosterShifts(rosters, gate, check, limits, clock),
@@ -713,6 +715,65 @@ class RosterControllerTest {
                         jsonPath("$.members[?(@.userId == '" + a + "')].name").value("민지"))
                 .andExpect(
                         jsonPath("$.members[?(@.userId == '" + b + "')].name").value("서연"));
+    }
+
+    /**
+     * 빠진 줄의 이름(사용자 10-30) — 게시된 근무표에서 모임장이 뺀 사람은 모임에 그대로라 이름과 removed(앱의 "근무표에서 빠짐")로, 모임을 떠난
+     * 사람만 이름 없는 "탈퇴한 멤버"로 남는다. 뺀 사람의 이름에도 보는 사람의 차단 가림은 그대로 걸린다. 다시 넣으면 표시가 빠진다.
+     */
+    @Test
+    void aRemovedRowKeepsItsNameButADepartedRowDoesNot() throws Exception {
+        UUID a = PEOPLE.get(0);
+        UUID b = PEOPLE.get(1);
+        UUID c = PEOPLE.get(2);
+        names.nicknames.put(a, "민지");
+        names.nicknames.put(b, "서연");
+        names.nicknames.put(c, "하준");
+        String rosterId = publishedTodayFor(List.of(a, b, c));
+        as(OWNER).perform(delete("/v1/rosters/" + rosterId + "/members/" + b)).andExpect(status().isNoContent());
+        members.departTeam(TEAM, c);
+
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId + "/published"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + b + "')].left").value(true))
+                .andExpect(jsonPath("$.members[?(@.userId == '" + b + "')].removed")
+                        .value(true))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + b + "')].name").value("서연"))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + c + "')].left").value(true))
+                .andExpect(jsonPath("$.members[?(@.userId == '" + c + "')].removed")
+                        .value(false))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + c + "')].name").value((Object) null))
+                .andExpect(jsonPath("$.members[?(@.userId == '" + a + "')].removed")
+                        .value(false));
+        as(a).perform(get("/v1/rosters/" + rosterId + "/published"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + b + "')].name").value("서연"))
+                .andExpect(jsonPath("$.members[?(@.userId == '" + b + "')].blocked")
+                        .value(false));
+
+        blocks.add(new UserBlock(a, b, NOW));
+        as(a).perform(get("/v1/rosters/" + rosterId + "/published"))
+                .andExpect(
+                        jsonPath("$.members[?(@.userId == '" + b + "')].name").value((Object) null))
+                .andExpect(jsonPath("$.members[?(@.userId == '" + b + "')].blocked")
+                        .value(true))
+                .andExpect(jsonPath("$.members[?(@.userId == '" + b + "')].removed")
+                        .value(true));
+
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/members/" + b)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"positionIds\": [\"barista\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.left").value(false))
+                .andExpect(jsonPath("$.removed").value(false))
+                .andExpect(jsonPath("$.name").value("서연"));
     }
 
     /** 오늘(11월 20일)을 낀 근무표(근무할 멤버 여덟)에 고른 사람을 모두 오늘 오픈에 넣어 게시한다. */

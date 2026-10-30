@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.roster.DayDemand;
+import com.jaeychoi.omnime.domain.roster.LeftReason;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
@@ -203,7 +204,10 @@ class RosterPastDaysTest {
         assertThat(draft.members())
                 .filteredOn(member -> member.userId().equals(minji))
                 .singleElement()
-                .satisfies(member -> assertThat(member.left()).isTrue());
+                .satisfies(member -> {
+                    assertThat(member.left()).isTrue();
+                    assertThat(member.leftReason()).as("모임장이 뺐다 — 이름은 그대로 보인다").isEqualTo(LeftReason.REMOVED);
+                });
         assertThat(draft.assignments())
                 .filteredOn(cell -> cell.userId().equals(minji))
                 .containsExactlyInAnyOrderElementsOf(minjiPast);
@@ -225,7 +229,37 @@ class RosterPastDaysTest {
                 .hasSize(minjiPast.size());
     }
 
+    /** 뺀 사람이 나중에 모임을 떠나면 "탈퇴한 멤버"가 된다 — 떠난 때·칸은 그대로. 다시 넣으면 빠진 표시가 모두 빠진다. */
+    @Test
+    void aRemovedRowBecomesTeamLeftWhenThePersonLeavesAndClearsWhenAddedBack() {
+        world.clock.set(DEC_10_NOON);
+        world.members.remove(world.owner, roster.id(), minji);
+        RosterMember removed = rowOf(minji);
+        world.clock.set(DEC_10_NOON.plusSeconds(86_400));
+
+        world.members.departTeam(world.teamId, minji);
+
+        assertThat(rowOf(minji)).satisfies(member -> {
+            assertThat(member.leftReason()).isEqualTo(LeftReason.TEAM_LEFT);
+            assertThat(member.leftAt()).isEqualTo(removed.leftAt());
+        });
+        assertThat(world.leftNotices).as("빈 근무는 뺄 때 이미 생겼다 — 다시 알리지 않는다").isEmpty();
+
+        world.members.put(world.owner, roster.id(), world.barista(minji));
+        assertThat(rowOf(minji)).satisfies(member -> {
+            assertThat(member.left()).isFalse();
+            assertThat(member.leftReason()).isNull();
+        });
+    }
+
     // ---- 돕는 것 ----
+
+    private RosterMember rowOf(UUID userId) {
+        return world.view.get(world.owner, roster.id()).members().stream()
+                .filter(member -> member.userId().equals(userId))
+                .findFirst()
+                .orElseThrow();
+    }
 
     private void publish() {
         int open = world.check.warnings(world.owner, roster.id()).openWarnings();

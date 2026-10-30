@@ -9390,6 +9390,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -9464,6 +9465,7 @@ limit은 기본 20, 최대 50(넘으면 50까지). 1보다 작으면 400.
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -9569,6 +9571,7 @@ requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -9643,6 +9646,7 @@ requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -9717,6 +9721,7 @@ requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -9791,6 +9796,7 @@ requestDeadline은 신청 받기 근무표가 만드는 중이거나 받는 중(
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -10301,6 +10307,7 @@ POST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -10375,6 +10382,7 @@ POST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -10449,6 +10457,7 @@ POST /asks로 묻는다). 이미 그 근무에 든 사람은 빠진다.
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -10546,6 +10555,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -10620,6 +10630,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -10694,6 +10705,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -10779,6 +10791,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -10853,6 +10866,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -10937,6 +10951,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -11011,6 +11026,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -11252,6 +11268,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
   "positionIds": [
     "string"
   ],
+  "removed": "boolean",
   "userId": "string(uuid)",
   "weeklyMaxDays": "integer(int32)"
 }
@@ -11267,6 +11284,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
   "positionIds": [
     "string"
   ],
+  "removed": "boolean",
   "userId": "string(uuid)",
   "weeklyMaxDays": "integer(int32)"
 }
@@ -11282,6 +11300,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
   "positionIds": [
     "string"
   ],
+  "removed": "boolean",
   "userId": "string(uuid)",
   "weeklyMaxDays": "integer(int32)"
 }
@@ -11291,7 +11310,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
 근무할 멤버 빼기
 인증: 필요 (Bearer)
 
-만드는 중·대안 고르기·다듬기·게시 뒤 편집(PUBLISHED)에서. 그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로). 게시된 적이 있는 근무표면 지난날(근무표 시간대의 오늘보다 앞선 날)의 칸은 남는다 — 줄은 left=true로 남고 오늘부터의 칸만 빈다(이미 빠진 줄이면 그대로). 그리고 그 사람의 앞으로 근무를 바로 지우고 "빠졌어요"를 알린다(열쇠 team:roster:{id}:rev:{n}:removed:{user} — 다시 넣어 같은 revision을 게시하면 "올라왔어요"가 간다). 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
+만드는 중·대안 고르기·다듬기·게시 뒤 편집(PUBLISHED)에서. 그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로). 게시된 적이 있는 근무표면 지난날(근무표 시간대의 오늘보다 앞선 날)의 칸은 남는다 — 줄은 left=true·removed=true(이름은 그대로, "근무표에서 빠짐")로 남고 오늘부터의 칸만 빈다(이미 빠진 줄이면 그대로). 그 사람이 나중에 모임을 떠나면 removed=false("탈퇴한 멤버")가 된다. 다시 넣으면 둘 다 거짓. 그리고 그 사람의 앞으로 근무를 바로 지우고 "빠졌어요"를 알린다(열쇠 team:roster:{id}:rev:{n}:removed:{user} — 다시 넣어 같은 revision을 게시하면 "올라왔어요"가 간다). 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -11349,6 +11368,7 @@ team:roster:{id}:requests-open:{user}). 이미 받는 중이면 그대로 돌려
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -11423,6 +11443,7 @@ team:roster:{id}:requests-open:{user}). 이미 받는 중이면 그대로 돌려
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -11497,6 +11518,7 @@ team:roster:{id}:requests-open:{user}). 이미 받는 중이면 그대로 돌려
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -11681,7 +11703,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
 게시된 근무표 전체
 인증: 필요 (Bearer)
 
-게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버와 게시된 근무표에서 뺀 멤버는 members[]에 left=true(이름·사진 없음 — "탈퇴한 멤버")로 남고 떠나기(빠지기) 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs 빈 목록). 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.
+게시된 revision의 표. 모임장과 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버·빠진 멤버는 404. 다듬는 중인 다음 revision은 보이지 않는다. 모임을 떠난 멤버는 members[]에 left=true·removed=false(이름·사진 없음 — "탈퇴한 멤버"), 게시된 근무표에서 모임장이 뺀 멤버는 left=true·removed=true(이름·사진·blocked는 빠지지 않은 줄과 같은 규칙 — "근무표에서 빠짐")로 남고 떠나기(빠지기) 전 날의 칸만 남는다. rules는 모임장에게 전부, 근무할 멤버에게는 positions·shifts·demand만(conditions·pairs 빈 목록). 사람 줄의 name·photoUrl은 근무할 멤버가 볼 때 차단 관계인 사람(어느 쪽이든)이면 비고 칸·사람 수는 그대로다 — 모임장에게는 늘 있다.
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -11711,6 +11733,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -11771,6 +11794,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -11831,6 +11855,7 @@ timezone(IANA)은 처음 게시에만 필요하고 그 뒤로는 바뀌지 않�
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -12560,6 +12585,7 @@ CANCELLED는 새 계산이 덮었다. seedOffset·timeLimitSeconds·relaxed는 �
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -12634,6 +12660,7 @@ CANCELLED는 새 계산이 덮었다. seedOffset·timeLimitSeconds·relaxed는 �
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -21391,6 +21418,7 @@ location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미�
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -21465,6 +21493,7 @@ location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미�
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }
@@ -21539,6 +21568,7 @@ location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미�
       "name": "...",
       "photoUrl": "...",
       "positionIds": "...",
+      "removed": "...",
       "userId": "...",
       "weeklyMaxDays": "..."
     }

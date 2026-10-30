@@ -15,7 +15,7 @@ public interface LockedRoster {
     /** 잠근 뒤 다시 읽은 근무표 전체. */
     RosterSnapshot snapshot();
 
-    /** 근무할 멤버를 넣거나 바꾼다. "탈퇴한 멤버"로 남은 줄이면 되살리고 처음 든 게시도 비운다(다시 들어온 사람은 새 멤버다). */
+    /** 근무할 멤버를 넣거나 바꾼다. 빠진 줄이면 되살리고(떠난 때·까닭을 비운다) 처음 든 게시도 비운다(다시 들어온 사람은 새 멤버다). */
     void saveMember(RosterMember member, Instant now);
 
     /** 근무할 멤버의 줄을 지우고 그 사람의 다듬기 칸을 지운다 — 게시 전의 근무표에서만(게시된 근무표는 {@link #markLeft}로 지난날을 남긴다). */
@@ -48,12 +48,18 @@ public interface LockedRoster {
     void updateTitleAndDetails(String title, RosterDetails details, Instant now);
 
     /**
-     * 모임을 떠난 사람이나 게시된 근무표에서 뺀 사람의 줄을 빠진 표시와 함께 남긴다 — 떠난 때를 적고 다듬기 revision에서 {@code from}
+     * 모임을 떠난 사람이나 게시된 근무표에서 뺀 사람의 줄을 빠진 표시와 함께 남긴다 — 떠난 때와 까닭을 적고 다듬기 revision에서 {@code from}
      * 이후(그날 포함)의 칸을 지운다. 그 앞의 칸은 남는다.
      *
      * @return 지운 칸 수
      */
-    int markLeft(UUID userId, int draftRevision, LocalDate from, Instant now);
+    int markLeft(UUID userId, int draftRevision, LocalDate from, LeftReason reason, Instant now);
+
+    /**
+     * 모임장이 뺀 줄(REMOVED)의 사람이 모임을 떠났다 — 까닭만 TEAM_LEFT로 바꾼다. 떠난 때·칸은 그대로다(떠난 때를 옮기면 게시된 표에 남은 그 뒤
+     * 칸이 다시 보인다).
+     */
+    void markRemovedRowTeamLeft(UUID userId);
 
     /**
      * 아직 게시에 든 적 없는 근무할 멤버에게 처음 든 revision을 적는다. @return 이번에 처음 든 멤버 — "근무표가 올라왔어요"를 받을 사람
