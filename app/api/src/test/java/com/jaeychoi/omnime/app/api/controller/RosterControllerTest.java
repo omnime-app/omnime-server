@@ -69,6 +69,9 @@ import com.jaeychoi.omnime.domain.roster.solve.RosterSolveSettings;
 import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
 import com.jaeychoi.omnime.domain.roster.solve.StartRosterSolve;
 import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
+import com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.InMemoryRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
 import com.jaeychoi.omnime.domain.roster.template.DeleteRosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.ListRosterTemplates;
 import com.jaeychoi.omnime.domain.roster.template.SaveRosterTemplate;
@@ -183,8 +186,15 @@ class RosterControllerTest {
             new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null, null),
             new PeoplePhotos(new InMemoryUsers(), readUrls));
     private final InMemoryUserBlocks blocks = new InMemoryUserBlocks();
-    private final EditRosterMembers members =
-            new EditRosterMembers(rosters, gate, limits, calendar, announced::add, clock);
+    private final InMemoryRosterSwaps swaps = new InMemoryRosterSwaps(rosters);
+    private final EditRosterMembers members = new EditRosterMembers(
+            rosters,
+            gate,
+            limits,
+            calendar,
+            announced::add,
+            new CloseStaleRosterSwaps(swaps, RosterSwapEvents.NONE),
+            clock);
     private final List<String> requestNotices = new ArrayList<>();
     private final RosterRequestEvents requestEvents = new RosterRequestEvents() {
         @Override
@@ -229,10 +239,10 @@ class RosterControllerTest {
             new StartRosterEditing(rosters, gate, check, clock),
             new AssignRosterShifts(rosters, gate, check, limits, clock),
             check,
-            new DeleteRoster(rosters, gate, calendar, clock),
+            new DeleteRoster(rosters, gate, calendar, new CloseStaleRosterSwaps(swaps, RosterSwapEvents.NONE), clock),
             new PublishRoster(rosters, gate, check, calendar, announced::add, clock),
             new ViewPublishedRoster(gate, check, clock),
-            new ListRosterCards(rosters, teams, check, requests, solveRuns, clock),
+            new ListRosterCards(rosters, teams, check, requests, solveRuns, swaps, clock),
             lookups,
             TestLenses.over(blocks),
             new UpdateRoster(rosters, gate, owner -> 500, requestEvents, clock));

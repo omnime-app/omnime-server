@@ -1,0 +1,436 @@
+package com.jaeychoi.omnime.infrastructure.persistence.roster;
+
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.BARISTA;
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.CLOSE;
+import static com.jaeychoi.omnime.domain.roster.RosterFixtures.OPEN;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.domain.roster.CellKey;
+import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
+import com.jaeychoi.omnime.domain.roster.LinkedCell;
+import com.jaeychoi.omnime.domain.roster.MemberDay;
+import com.jaeychoi.omnime.domain.roster.MemberJoin;
+import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterDetails;
+import com.jaeychoi.omnime.domain.roster.RosterFixtures;
+import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
+import com.jaeychoi.omnime.domain.roster.RosterMode;
+import com.jaeychoi.omnime.domain.roster.RosterStatus;
+import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
+import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
+import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
+import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.rules.SwapRules;
+import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.RosterBlocks;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapStateException;
+import com.jaeychoi.omnime.domain.roster.swap.SwapCell;
+import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
+import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
+
+/**
+ * 근무 바꾸기를 실제 Postgres에 건다 — 요청의 왕복과 잠근 말, "한 근무에 열린 요청 하나"의 부분 고유 색인, 조건부 쓰기, 게시본에 바꿈만 얹는
+ * 다시 게시(다듬기를 다음 revision으로 옮기고 "바뀐 칸" 표시를 잇는다), 그리고 <b>동시에 두 번 수락·승인·요청해도 하나만 이기는지</b>(근무표
+ * 행 잠금 + 조건부 쓰기).
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class JdbcRosterSwapsTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-20T03:00:00Z");
+    private static final LocalDate DEC_1 = LocalDate.of(2026, 12, 1);
+    private static final LocalDate DEC_12 = DEC_1.plusDays(11);
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
+    @Container
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        POSTGRES.describeTo(registry);
+    }
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataCipher cipher;
+
+    private final List<UUID> users = new ArrayList<>();
+    private JdbcRosters rosters;
+    private JdbcRosterSwaps swaps;
+    private RequestRosterSwap request;
+    private AnswerRosterSwap answer;
+    private UUID teamId;
+    private UUID owner;
+    private UUID minji;
+    private UUID seoyeon;
+    private UUID junho;
+
+    @BeforeEach
+    void setUp() {
+        NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+        rosters = new JdbcRosters(named, new TransactionTemplate(transactionManager), cipher);
+        swaps = new JdbcRosterSwaps(named, new TransactionTemplate(transactionManager), cipher);
+        owner = user();
+        minji = user();
+        seoyeon = user();
+        junho = user();
+        teamId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
+                teamId,
+                cipher.seal("카페팀"));
+        FixedRosterTeams teams = new FixedRosterTeams().team(teamId, owner, Set.of(owner, minji, seoyeon, junho));
+        RosterGate gate = new RosterGate(rosters, teams);
+        CheckRoster check =
+                new CheckRoster(rosters, gate, (from, to) -> Set.of(), new JdbcRosterRequests(named, cipher));
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        PublishRoster publish = new PublishRoster(rosters, gate, check, RosterCalendar.NONE, RosterEvents.NONE, clock);
+        request = new RequestRosterSwap(rosters, gate, check, swaps, RosterBlocks.NONE, RosterSwapEvents.NONE, clock);
+        answer = new AnswerRosterSwap(
+                rosters, gate, teams, check, swaps, RosterBlocks.NONE, publish, RosterSwapEvents.NONE, clock);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("DELETE FROM teams");
+        users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
+    }
+
+    @Test
+    void roundTripsARequestWithItsCellsAndSealsTheMessage() {
+        Roster roster = published();
+        RosterSwap swap = RosterSwap.create(
+                roster.id(),
+                SwapKind.SWAP,
+                minji,
+                seoyeon,
+                "토요일 저녁에 일이 생겼어요",
+                NOW.plusSeconds(3600),
+                true,
+                List.of(
+                        new SwapCell(SwapCell.Side.FROM, minji, DEC_12, OPEN, BARISTA),
+                        new SwapCell(SwapCell.Side.TO, seoyeon, DEC_12, CLOSE, BARISTA)),
+                NOW);
+
+        swaps.insert(swap);
+
+        assertThat(swaps.find(swap.id())).contains(swap);
+        byte[] raw = jdbc.queryForObject("SELECT message_enc FROM roster_swaps WHERE id = ?", byte[].class, swap.id());
+        assertThat(new String(raw, StandardCharsets.UTF_8)).doesNotContain("토요일");
+        assertThat(swaps.listByRoster(roster.id(), Set.of(SwapStatus.PENDING_ACCEPT)))
+                .containsExactly(swap);
+        assertThat(swaps.listByRoster(roster.id(), Set.of(SwapStatus.APPLIED))).isEmpty();
+        assertThat(swaps.open(roster.id())).containsExactly(swap);
+
+        RosterSwap accepted = swap.accepted(SwapStatus.PENDING_APPROVAL, NOW.plusSeconds(60));
+        assertThat(swaps.replace(accepted, SwapStatus.PENDING_ACCEPT)).isTrue();
+        assertThat(swaps.replace(accepted, SwapStatus.PENDING_ACCEPT))
+                .as("조건부 쓰기 — 이미 바뀌었다")
+                .isFalse();
+        assertThat(swaps.find(swap.id())).contains(accepted);
+        assertThat(swaps.pendingApprovals(List.of(roster.id(), UUID.randomUUID())))
+                .containsExactly(Map.entry(roster.id(), 1));
+    }
+
+    @Test
+    void theIndexKeepsOneOpenRequestPerShiftUntilItCloses() {
+        Roster roster = published();
+        RosterSwap first = give(roster, minji, seoyeon);
+        swaps.insert(first);
+
+        assertThatThrownBy(() -> swaps.insert(give(roster, minji, junho))).isInstanceOf(DuplicateKeyException.class);
+
+        assertThat(swaps.replace(first.closed(SwapStatus.CANCELLED, null, NOW), SwapStatus.PENDING_ACCEPT))
+                .isTrue();
+        RosterSwap second = give(roster, minji, junho);
+        swaps.insert(second);
+        assertThat(swaps.listByRoster(roster.id(), Set.of()))
+                .extracting(RosterSwap::status)
+                .as("닫힌 요청도 남는다")
+                .containsExactlyInAnyOrder(SwapStatus.CANCELLED, SwapStatus.PENDING_ACCEPT);
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM roster_swap_cells WHERE swap_id = ? AND is_open",
+                        Integer.class,
+                        first.id()))
+                .isZero();
+    }
+
+    @Test
+    void republishingMovesTheDraftAndCarriesTheSwapMarks() {
+        Roster roster = published();
+        UUID swapId = UUID.randomUUID();
+        swaps.insert(new RosterSwap(
+                swapId,
+                roster.id(),
+                SwapKind.GIVE,
+                minji,
+                junho,
+                SwapStatus.PENDING_ACCEPT,
+                null,
+                NOW.plusSeconds(3600),
+                true,
+                false,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                NOW,
+                NOW,
+                List.of(new SwapCell(SwapCell.Side.FROM, minji, DEC_12, OPEN, BARISTA))));
+        // 모임장이 초안(revision 2)에서 서연의 1일을 고쳐 두었다.
+        rosters.locked(roster.id(), locked -> {
+            locked.replaceDays(
+                    2,
+                    List.of(new MemberDay(seoyeon, DEC_1)),
+                    List.of(RosterAssignment.manual(seoyeon, DEC_1, CLOSE, BARISTA)),
+                    NOW);
+            return true;
+        });
+        RosterAssignment given = RosterAssignment.manual(junho, DEC_12, OPEN, BARISTA);
+        List<RosterAssignment> next = List.of(RosterAssignment.manual(seoyeon, DEC_1, OPEN, BARISTA), given);
+
+        rosters.locked(roster.id(), locked -> {
+            locked.republish(
+                    2,
+                    next,
+                    Map.of(),
+                    Map.of(given.key(), swapId),
+                    List.of(new MemberDay(minji, DEC_12), new MemberDay(junho, DEC_12)),
+                    List.of(given),
+                    NOW);
+            return true;
+        });
+
+        Roster after = rosters.find(roster.id()).orElseThrow();
+        assertThat(after.publishedRevision()).isEqualTo(2);
+        assertThat(rosters.publishedSnapshot(roster.id()).orElseThrow().assignments())
+                .containsExactlyInAnyOrderElementsOf(next);
+        assertThat(rosters.snapshot(roster.id()).orElseThrow().assignments())
+                .as("다듬기는 revision 3으로 옮기고 바뀌는 날만 바꾼다 — 모임장이 고친 칸은 그대로")
+                .containsExactlyInAnyOrder(RosterAssignment.manual(seoyeon, DEC_1, CLOSE, BARISTA), given);
+        assertThat(swaps.swappedCells(roster.id())).containsExactly(Map.entry(given.key(), swapId));
+        assertThat(rosters.locked(roster.id(), locked -> locked.linkedCells(2)).orElseThrow())
+                .filteredOn(linked -> linked.swapId() != null)
+                .extracting(LinkedCell::cell)
+                .containsExactly(given);
+
+        rosters.locked(roster.id(), locked -> {
+            locked.publish(3, SEOUL, Map.of(), List.of(), NOW);
+            return true;
+        });
+
+        assertThat(swaps.swappedCells(roster.id()))
+                .as("모임장이 다시 게시해도 그대로인 칸의 표시는 남는다")
+                .containsExactly(Map.entry(new CellKey(junho, DEC_12, OPEN), swapId));
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM roster_assignments WHERE roster_id = ? AND revision = 4 AND swap_id = ?",
+                        Integer.class,
+                        roster.id(),
+                        swapId))
+                .as("다음 다듬기로도 옮긴다")
+                .isEqualTo(1);
+    }
+
+    @Test
+    void concurrentAcceptsAndApprovalsLetOnlyOneWin() throws Exception {
+        Roster roster = published();
+        RosterSwap swap = request.request(
+                minji,
+                roster.id(),
+                new RequestRosterSwap.NewSwap(SwapKind.GIVE, DEC_12, OPEN, junho, null, null, null));
+
+        List<Object> accepts =
+                together(List.of(() -> answer.accept(junho, swap.id()), () -> answer.accept(junho, swap.id())));
+
+        assertThat(accepts).filteredOn(RosterSwap.class::isInstance).hasSize(1);
+        assertThat(accepts)
+                .filteredOn(RosterSwapStateException.class::isInstance)
+                .singleElement()
+                .satisfies(refused -> assertThat(((RosterSwapStateException) refused).reason())
+                        .isEqualTo(RosterSwapStateException.Reason.NOT_ALLOWED));
+
+        List<Object> approvals = together(
+                List.of(() -> answer.approve(owner, swap.id(), false), () -> answer.approve(owner, swap.id(), false)));
+
+        assertThat(approvals).filteredOn(RosterSwap.class::isInstance).hasSize(1);
+        assertThat(approvals)
+                .filteredOn(RosterSwapStateException.class::isInstance)
+                .hasSize(1);
+        assertThat(rosters.find(roster.id()).orElseThrow().publishedRevision())
+                .as("한 번만 다시 게시했다")
+                .isEqualTo(2);
+        assertThat(swaps.find(swap.id()).orElseThrow().status()).isEqualTo(SwapStatus.APPLIED);
+        assertThat(rosters.publishedSnapshot(roster.id()).orElseThrow().assignments())
+                .filteredOn(cell -> cell.date().equals(DEC_12))
+                .extracting(RosterAssignment::userId)
+                .containsExactly(junho);
+    }
+
+    @Test
+    void concurrentRequestsForTheSameShiftLetOnlyOneIn() throws Exception {
+        Roster roster = published();
+
+        List<Object> outcomes = together(List.of(
+                () -> request.request(
+                        minji,
+                        roster.id(),
+                        new RequestRosterSwap.NewSwap(SwapKind.GIVE, DEC_12, OPEN, junho, null, null, null)),
+                () -> request.request(
+                        minji,
+                        roster.id(),
+                        new RequestRosterSwap.NewSwap(SwapKind.GIVE, DEC_12, OPEN, owner, null, null, null))));
+
+        assertThat(outcomes).filteredOn(RosterSwap.class::isInstance).hasSize(1);
+        assertThat(outcomes)
+                .filteredOn(RosterSwapStateException.class::isInstance)
+                .singleElement()
+                .satisfies(refused -> assertThat(((RosterSwapStateException) refused).reason())
+                        .isEqualTo(RosterSwapStateException.Reason.SHIFT_BUSY));
+    }
+
+    @Test
+    void aRuleBookStoredBeforeTheSwapGroupReadsTheDefaults() {
+        Roster roster = published();
+        jdbc.update("UPDATE rosters SET rules = rules - 'swap' WHERE id = ?", roster.id());
+
+        assertThat(rosters.find(roster.id()).orElseThrow().rules().swap()).isEqualTo(SwapRules.DEFAULT);
+    }
+
+    /** 12월 근무표 — 민지 12일 오픈, 서연 1일 오픈. 서울 시간대로 revision 1을 게시했다(다듬기는 revision 2). */
+    private Roster published() {
+        Roster roster = Roster.create(
+                teamId,
+                owner,
+                "12월 근무표",
+                DEC_1,
+                LocalDate.of(2026, 12, 31),
+                RosterMode.DIRECT,
+                null,
+                RosterFixtures.cafe(),
+                null,
+                new RosterLimits(20, 1240, 62),
+                RosterDetails.none(),
+                SEOUL,
+                NOW);
+        rosters.insert(
+                roster,
+                List.of(
+                        new RosterMember(owner, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(seoyeon, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(junho, List.of(BARISTA), null, MemberJoin.START)),
+                List.of());
+        rosters.locked(roster.id(), locked -> {
+            locked.replaceDays(
+                    1,
+                    List.of(new MemberDay(minji, DEC_12), new MemberDay(seoyeon, DEC_1)),
+                    List.of(
+                            RosterAssignment.manual(minji, DEC_12, OPEN, BARISTA),
+                            RosterAssignment.manual(seoyeon, DEC_1, OPEN, BARISTA)),
+                    NOW);
+            locked.updateStatus(RosterStatus.PUBLISHED, NOW);
+            locked.publish(1, SEOUL, Map.of(), List.of(), NOW);
+            return true;
+        });
+        return rosters.find(roster.id()).orElseThrow();
+    }
+
+    private RosterSwap give(Roster roster, UUID from, UUID to) {
+        return RosterSwap.create(
+                roster.id(),
+                SwapKind.GIVE,
+                from,
+                to,
+                null,
+                NOW.plusSeconds(3600),
+                true,
+                List.of(new SwapCell(SwapCell.Side.FROM, from, DEC_12, OPEN, BARISTA)),
+                NOW);
+    }
+
+    private static List<Object> together(List<Callable<Object>> tasks) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(tasks.size());
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Object>> futures = new ArrayList<>();
+            for (Callable<Object> task : tasks) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    try {
+                        return task.call();
+                    } catch (RuntimeException e) {
+                        return e;
+                    }
+                }));
+            }
+            start.countDown();
+            List<Object> outcomes = new ArrayList<>();
+            for (Future<Object> future : futures) {
+                outcomes.add(future.get());
+            }
+            return outcomes;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private UUID user() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, "사람-" + id);
+        users.add(id);
+        return id;
+    }
+}

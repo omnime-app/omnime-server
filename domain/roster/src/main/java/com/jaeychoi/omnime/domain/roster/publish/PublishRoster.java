@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.check.CellChange;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 
@@ -183,6 +184,88 @@ public class PublishRoster {
         }
         Roster published = locked.snapshot().roster();
         return new PublishedRoster(published, openWarnings, created, updated, removed, notices.size());
+    }
+
+    /**
+     * 게시본에 바꿈 하나만 얹어 다시 게시한다(근무 바꾸기의 반영, 근무 바꾸기 서버 설계 4절). 부르는 쪽이 근무표를 잠근 트랜잭션 안에서, 바꿈이
+     * 지금 게시본에 맞는지(빠지는 칸이 그대로 있고 들어오는 칸이 비어 있는지)를 본 뒤에 부른다.
+     *
+     * <ul>
+     *   <li>새 게시 revision은 지금 게시본 + 바꿈이다. 캘린더는 바뀐 칸만 탄다 — 빠진 칸의 근무 일정은 지우고 들어온 칸은 근무 일정을 새로
+     *       만든다(근무표의 미리 알림). 그대로인 칸은 일정을 그대로 잇고 건드리지 않는다 — 두 사람 캘린더만 바뀐다.
+     *   <li>들어온 칸에 {@code swapId}를 남긴다 — 게시된 표의 "바뀐 칸". 앞서 바뀐 칸의 표시는 그대로 옮긴다.
+     *   <li>모임장이 다듬던 초안(다음 다듬기)에도 같은 바꿈을 얹는다. 초안에서 바뀌는 사람 × 날을 하나라도 이미 게시본과 다르게 고쳤으면 초안은
+     *       통째로 그대로 두고(W1, 초안이 이긴다 — 반쪽만 얹으면 두 사람 중 하나만 바뀐 초안이 된다) 결과에 적는다.
+     *   <li>지난날은 바꾸지 않는다 — 바꿈에 지난날 칸이 있으면 409 {@code ROSTER_DAY_PASSED}(마감이 근무 시작 전이라 부르는 쪽이 먼저 막는다).
+     * </ul>
+     *
+     * 알림은 보내지 않는다 — 근무 바꾸기의 알림은 그쪽 몫이다.
+     *
+     * @param actor 지운 근무 일정에 적을 사람
+     * @throws RosterStateException 게시된 적이 없거나({@code NOT_PUBLISHED}) 지난날이다({@code DAY_PASSED})
+     */
+    public AppliedChange applyChange(LockedRoster locked, CellChange change, UUID swapId, UUID actor, Instant now) {
+        RosterSnapshot draft = locked.snapshot();
+        Roster roster = draft.roster();
+        if (!roster.isPublished()) {
+            throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_PUBLISHED);
+        }
+        LocalDate from = roster.firstChangeableDay(now);
+        for (MemberDay day : change.days()) {
+            if (day.date().isBefore(from)) {
+                throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.DAY_PASSED);
+            }
+        }
+        ZoneId zone = roster.timezone();
+        List<LinkedCell> previous = locked.linkedCells(roster.publishedRevision());
+        Set<CellKey> gone = change.removed().stream().map(RosterAssignment::key).collect(Collectors.toSet());
+        Map<CellKey, UUID> links = new HashMap<>();
+        Map<CellKey, UUID> marks = new HashMap<>();
+        List<RosterAssignment> next = new ArrayList<>();
+        for (LinkedCell linked : previous) {
+            CellKey key = linked.cell().key();
+            if (gone.contains(key)) {
+                if (linked.scheduleId() != null) {
+                    calendar.remove(linked.scheduleId(), actor);
+                }
+                continue;
+            }
+            next.add(linked.cell());
+            if (linked.scheduleId() != null) {
+                links.put(key, linked.scheduleId());
+            }
+            if (linked.swapId() != null) {
+                marks.put(key, linked.swapId());
+            }
+        }
+        for (RosterAssignment cell : change.added()) {
+            next.add(cell);
+            marks.put(cell.key(), swapId);
+            calendar.create(ShiftEntry.of(roster, cell, zone))
+                    .ifPresent(scheduleId -> links.put(cell.key(), scheduleId));
+        }
+
+        List<RosterAssignment> published =
+                previous.stream().map(LinkedCell::cell).toList();
+        Set<MemberDay> days = change.days();
+        boolean draftKept =
+                days.stream().anyMatch(day -> !slotsOn(draft.assignments(), day).equals(slotsOn(published, day)));
+        List<RosterAssignment> draftCells = draftKept
+                ? List.of()
+                : next.stream()
+                        .filter(cell -> days.contains(new MemberDay(cell.userId(), cell.date())))
+                        .toList();
+        locked.republish(roster.draftRevision(), next, links, marks, draftKept ? List.of() : days, draftCells, now);
+        return new AppliedChange(roster.draftRevision(), draftKept);
+    }
+
+    /** 그 사람 × 날의 칸 — 근무·포지션만 견준다. */
+    private static Set<String> slotsOn(List<RosterAssignment> cells, MemberDay day) {
+        return cells.stream()
+                .filter(cell ->
+                        cell.userId().equals(day.userId()) && cell.date().equals(day.date()))
+                .map(PublishRoster::slotOf)
+                .collect(Collectors.toSet());
     }
 
     /**

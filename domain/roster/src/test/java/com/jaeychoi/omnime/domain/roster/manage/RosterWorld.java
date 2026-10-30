@@ -3,8 +3,10 @@ package com.jaeychoi.omnime.domain.roster.manage;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -45,6 +47,14 @@ import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
 import com.jaeychoi.omnime.domain.roster.solve.StartRosterSolve;
 import com.jaeychoi.omnime.domain.roster.solve.SweepRosterSolveRuns;
 import com.jaeychoi.omnime.domain.roster.solve.ViewRosterSolve;
+import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.InMemoryRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.RosterBlocks;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents;
+import com.jaeychoi.omnime.domain.roster.swap.ViewRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
 import com.jaeychoi.omnime.domain.roster.view.ListRosterCards;
 import com.jaeychoi.omnime.domain.roster.view.ViewPublishedRoster;
@@ -82,11 +92,41 @@ final class RosterWorld {
             leftNotices.add(left);
         }
     };
-    final EditRosterMembers members = new EditRosterMembers(rosters, gate, limits, calendar, events, clock);
+    final InMemoryRosterSwaps swaps = new InMemoryRosterSwaps(rosters);
+    /** 근무 바꾸기 알림 — "일:상태:요청". */
+    final List<String> swapNotices = new ArrayList<>();
+
+    final RosterSwapEvents swapEvents = new RosterSwapEvents() {
+        @Override
+        public void requested(Roster roster, RosterSwap swap) {
+            swapNotices.add("requested:" + swap.status());
+        }
+
+        @Override
+        public void awaitingApproval(Roster roster, RosterSwap swap) {
+            swapNotices.add("approval:" + swap.status());
+        }
+
+        @Override
+        public void applied(Roster roster, RosterSwap swap) {
+            swapNotices.add("applied:" + swap.status());
+        }
+
+        @Override
+        public void closed(Roster roster, RosterSwap swap, UUID by) {
+            swapNotices.add("closed:" + swap.status());
+        }
+    };
+    /** 차단 관계 — 어느 쪽이든. {@link #block}으로 건다. */
+    final Map<UUID, Set<UUID>> blocked = new HashMap<>();
+
+    final RosterBlocks blocks = userId -> blocked.getOrDefault(userId, Set.of());
+    final CloseStaleRosterSwaps staleSwaps = new CloseStaleRosterSwaps(swaps, swapEvents);
+    final EditRosterMembers members = new EditRosterMembers(rosters, gate, limits, calendar, events, staleSwaps, clock);
     final SetRosterDayDemand dayDemand = new SetRosterDayDemand(rosters, gate, limits, clock);
     final StartRosterEditing start = new StartRosterEditing(rosters, gate, check, clock);
     final AssignRosterShifts assign = new AssignRosterShifts(rosters, gate, check, limits, clock);
-    final DeleteRoster delete = new DeleteRoster(rosters, gate, calendar, clock);
+    final DeleteRoster delete = new DeleteRoster(rosters, gate, calendar, staleSwaps, clock);
     final PublishRoster publish = new PublishRoster(rosters, gate, check, calendar, events, clock);
     final ViewPublishedRoster published = new ViewPublishedRoster(gate, check, clock);
     final InMemoryRosterSolveRuns solveRuns = new InMemoryRosterSolveRuns();
@@ -120,7 +160,11 @@ final class RosterWorld {
     final SweepRosterSolveRuns sweepSolve = new SweepRosterSolveRuns(solveRuns, solveQueue, solveSettings, clock);
     final ViewRosterSolve viewSolve = new ViewRosterSolve(rosters, gate, solveRuns, check);
     final ChooseRosterCandidate choose = new ChooseRosterCandidate(rosters, gate, solveRuns, check, clock);
-    final ListRosterCards cards = new ListRosterCards(rosters, teams, check, requests, solveRuns, clock);
+    final ListRosterCards cards = new ListRosterCards(rosters, teams, check, requests, solveRuns, swaps, clock);
+    final RequestRosterSwap requestSwap = new RequestRosterSwap(rosters, gate, check, swaps, blocks, swapEvents, clock);
+    final AnswerRosterSwap answerSwap =
+            new AnswerRosterSwap(rosters, gate, teams, check, swaps, blocks, publish, swapEvents, clock);
+    final ViewRosterSwaps viewSwaps = new ViewRosterSwaps(rosters, gate, teams, check, swaps);
     /** 신청 받기 알림 — 무엇을 누구에게 보냈는지 적어 둔다. */
     final List<String> requestNotices = new ArrayList<>();
 
@@ -221,6 +265,12 @@ final class RosterWorld {
                 null,
                 null,
                 "Asia/Seoul");
+    }
+
+    /** 두 사람을 차단 관계로 둔다 — 방향을 보지 않는다. */
+    void block(UUID a, UUID b) {
+        blocked.computeIfAbsent(a, any -> new HashSet<>()).add(b);
+        blocked.computeIfAbsent(b, any -> new HashSet<>()).add(a);
     }
 
     MemberInput barista(UUID userId) {

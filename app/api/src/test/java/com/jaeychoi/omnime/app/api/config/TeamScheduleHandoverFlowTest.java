@@ -108,6 +108,9 @@ class TeamScheduleHandoverFlowTest {
             new RosterLimits(20, 1240, 62),
             RosterCalendar.NONE,
             RosterEvents.NONE,
+            new com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps(
+                    new com.jaeychoi.omnime.domain.roster.swap.InMemoryRosterSwaps(new InMemoryRosters()),
+                    com.jaeychoi.omnime.domain.roster.swap.RosterSwapEvents.NONE),
             java.time.Clock.systemUTC());
 
     private final User leader = User.create("재용", SEOUL);

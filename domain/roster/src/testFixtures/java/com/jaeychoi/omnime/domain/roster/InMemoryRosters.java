@@ -26,6 +26,7 @@ public class InMemoryRosters implements Rosters {
     private final Map<UUID, List<DayDemand>> dayDemands = new LinkedHashMap<>();
     private final Map<UUID, Map<Integer, List<RosterAssignment>>> assignments = new LinkedHashMap<>();
     private final Map<UUID, Map<Integer, Map<CellKey, UUID>>> links = new LinkedHashMap<>();
+    private final Map<UUID, Map<Integer, Map<CellKey, UUID>>> swapIds = new LinkedHashMap<>();
     private final Map<UUID, Map<UUID, Integer>> firstPublished = new LinkedHashMap<>();
     private final Set<UUID> dueNotified = new HashSet<>();
 
@@ -194,6 +195,15 @@ public class InMemoryRosters implements Rosters {
         return found;
     }
 
+    /** 게시된 revision의 "바뀐 칸" 표시 — 근무 바꾸기 저장소 대역이 읽는다. */
+    public synchronized Map<CellKey, UUID> swapMarks(UUID rosterId) {
+        Roster roster = rosters.get(rosterId);
+        if (roster == null || deleted.contains(rosterId)) {
+            return Map.of();
+        }
+        return Map.copyOf(swapIds.getOrDefault(rosterId, Map.of()).getOrDefault(roster.publishedRevision(), Map.of()));
+    }
+
     /** 시험이 칸을 바로 심는다. */
     public synchronized void putAssignments(UUID rosterId, int revision, List<RosterAssignment> cells) {
         assignments
@@ -291,6 +301,7 @@ public class InMemoryRosters implements Rosters {
             List<RosterAssignment> all = cells(revision);
             all.removeIf(cell -> days.contains(new MemberDay(cell.userId(), cell.date())));
             all.addAll(cells);
+            marks(revision).keySet().removeIf(key -> days.contains(new MemberDay(key.userId(), key.date())));
         }
 
         @Override
@@ -314,9 +325,63 @@ public class InMemoryRosters implements Rosters {
         @Override
         public List<LinkedCell> linkedCells(int revision) {
             Map<CellKey, UUID> linked = links.getOrDefault(rosterId, Map.of()).getOrDefault(revision, Map.of());
+            Map<CellKey, UUID> marks = marks(revision);
             return cells(revision).stream()
-                    .map(cell -> new LinkedCell(cell, linked.get(cell.key())))
+                    .map(cell -> new LinkedCell(cell, linked.get(cell.key()), marks.get(cell.key())))
                     .toList();
+        }
+
+        @Override
+        public void republish(
+                int revision,
+                List<RosterAssignment> published,
+                Map<CellKey, UUID> scheduleIds,
+                Map<CellKey, UUID> swapMarks,
+                Collection<MemberDay> draftDays,
+                List<RosterAssignment> draftCells,
+                Instant now) {
+            List<RosterAssignment> draft = new ArrayList<>(cells(revision));
+            Map<CellKey, UUID> draftMarks = new HashMap<>(marks(revision));
+            draft.removeIf(cell -> draftDays.contains(new MemberDay(cell.userId(), cell.date())));
+            draftMarks.keySet().removeIf(key -> draftDays.contains(new MemberDay(key.userId(), key.date())));
+            draft.addAll(draftCells);
+            draftCells.forEach(cell -> {
+                if (swapMarks.containsKey(cell.key())) {
+                    draftMarks.put(cell.key(), swapMarks.get(cell.key()));
+                }
+            });
+            List<RosterAssignment> next = cells(revision + 1);
+            next.clear();
+            next.addAll(draft);
+            marks(revision + 1).clear();
+            marks(revision + 1).putAll(draftMarks);
+            List<RosterAssignment> current = cells(revision);
+            current.clear();
+            current.addAll(published);
+            marks(revision).clear();
+            marks(revision).putAll(swapMarks);
+            links.computeIfAbsent(rosterId, any -> new HashMap<>()).put(revision, new HashMap<>(scheduleIds));
+            Roster roster = rosters.get(rosterId);
+            rosters.put(
+                    rosterId,
+                    new Roster(
+                            roster.id(),
+                            roster.teamId(),
+                            roster.title(),
+                            roster.startDate(),
+                            roster.endDate(),
+                            roster.mode(),
+                            roster.status(),
+                            roster.requestDeadline(),
+                            roster.rules(),
+                            roster.templateId(),
+                            revision,
+                            roster.createdBy(),
+                            roster.createdAt(),
+                            now,
+                            roster.timezone(),
+                            roster.details(),
+                            roster.appliedReminders()));
         }
 
         @Override
@@ -351,6 +416,8 @@ public class InMemoryRosters implements Rosters {
             List<RosterAssignment> next = cells(revision + 1);
             next.clear();
             next.addAll(cells(revision));
+            marks(revision + 1).clear();
+            marks(revision + 1).putAll(marks(revision));
             onPublish.accept(rosterId);
         }
 
@@ -388,6 +455,11 @@ public class InMemoryRosters implements Rosters {
 
         private List<RosterAssignment> cells(int revision) {
             return assignments.get(rosterId).computeIfAbsent(revision, any -> new ArrayList<>());
+        }
+
+        private Map<CellKey, UUID> marks(int revision) {
+            return swapIds.computeIfAbsent(rosterId, any -> new HashMap<>())
+                    .computeIfAbsent(revision, any -> new HashMap<>());
         }
     }
 }

@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
 import com.jaeychoi.omnime.domain.roster.publish.RosterMemberLeft;
 import com.jaeychoi.omnime.domain.roster.publish.RosterNotice;
 import com.jaeychoi.omnime.domain.roster.publish.ShiftEntry;
+import com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps;
 
 import lombok.RequiredArgsConstructor;
 
@@ -37,6 +38,8 @@ import lombok.RequiredArgsConstructor;
  * 그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로).
  *
  * <p>상한(S7)은 근무표 행을 잠근 채 센다 — 동시에 넣은 두 사람이 한도를 넘지 않게.
+ *
+ * <p>게시된 근무표에서 빠지거나 모임을 떠난 사람이 걸린 열린 근무 바꾸기는 같은 잠금 안에서 STALE로 닫는다.
  */
 @RequiredArgsConstructor
 public class EditRosterMembers {
@@ -46,6 +49,7 @@ public class EditRosterMembers {
     private final RosterLimits limits;
     private final RosterCalendar calendar;
     private final RosterEvents events;
+    private final CloseStaleRosterSwaps staleSwaps;
     private final Clock clock;
 
     /**
@@ -109,6 +113,7 @@ public class EditRosterMembers {
                     }
                     locked.markLeft(
                             memberId, roster.draftRevision(), roster.firstChangeableDay(now), LeftReason.REMOVED, now);
+                    staleSwaps.memberLeft(roster, memberId, now);
                     leavePublished(locked, roster, team, userId, memberId, now);
                     return true;
                 })
@@ -149,6 +154,7 @@ public class EditRosterMembers {
                         LocalDate today = LocalDate.ofInstant(
                                 now, roster.timezone() == null ? ZoneOffset.UTC : roster.timezone());
                         int emptied = locked.markLeft(userId, roster.draftRevision(), today, LeftReason.TEAM_LEFT, now);
+                        staleSwaps.memberLeft(roster, userId, now);
                         if (roster.isPublished()) {
                             removeUpcomingShifts(locked, roster, userId, userId, now);
                         }

@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +27,7 @@ import com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns;
 import com.jaeychoi.omnime.domain.roster.solve.RunStatus;
 import com.jaeychoi.omnime.domain.roster.solve.SolveKind;
 import com.jaeychoi.omnime.domain.roster.solve.SolveOutcome;
+import com.jaeychoi.omnime.domain.roster.swap.RosterSwaps;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,7 +38,8 @@ import lombok.RequiredArgsConstructor;
  *   <li>모임장 — 지우지 않은 근무표 전부. 만드는 중·다듬기면 경고 수, 신청 받기면 멤버 수·보낸 사람 수·마감, 게시됐으면 오늘 근무. 모임장도
  *       근무하면 내 다음 근무가 붙는다. 대안 고르기는 마지막 대안 다섯(FULL) 계산이 카드를 정한다 — 도는 중이면 계산 중(SOLVING), 찾았으면
  *       대안 고르기와 대안 수, 못 찾았으면 계산 실패(SOLVE_FAILED)와 결과. 다듬기 중·게시 뒤의 다시 짜기도 도는 동안은 계산 중이다(게시된
- *       근무표는 오늘 근무를 그대로 싣는다). 빈 칸만 채우기·WHAT_IF는 카드를 바꾸지 않는다.
+ *       근무표는 오늘 근무를 그대로 싣는다). 빈 칸만 채우기·WHAT_IF는 카드를 바꾸지 않는다. 게시된 카드에는 승인을 기다리는 근무
+ *       바꾸기 수가 붙는다.
  *   <li>근무할 멤버 — 줄이 있는(떠나지 않은) 근무표만. 직접 배정은 게시 전에 보이지 않는다. 신청 받기는 마감 전이면 마감과 내가 보낸 때만,
  *       마감 뒤 게시 전이면 이름과 "만들고 있어요"(PREPARING)만, 게시됐으면 내 다음 근무·오늘 근무·내 근무 수.
  *   <li>근무하지 않는 멤버 — 아무것도 없다.
@@ -52,6 +55,7 @@ public class ListRosterCards {
     private final CheckRoster check;
     private final RosterRequests requests;
     private final RosterSolveRuns runs;
+    private final RosterSwaps swaps;
     private final Clock clock;
 
     public RosterCards of(UUID userId, UUID teamId) {
@@ -60,9 +64,17 @@ public class ListRosterCards {
         Instant now = clock.instant();
         // 근무할 멤버인지는 한 번에 묻는다 — 끝난 근무표는 스냅샷을 읽지 않고 센다.
         Set<UUID> mine = rosters.rostersWithMember(teamId, userId);
+        List<RosterSummary> summaries = rosters.listByTeam(teamId);
+        Map<UUID, Integer> approvals = owner
+                ? swaps.pendingApprovals(summaries.stream()
+                        .map(RosterSummary::roster)
+                        .filter(Roster::isPublished)
+                        .map(Roster::id)
+                        .toList())
+                : Map.of();
         List<RosterCard> cards = new ArrayList<>();
         int past = 0;
-        for (RosterSummary summary : rosters.listByTeam(teamId)) {
+        for (RosterSummary summary : summaries) {
             Roster roster = summary.roster();
             boolean member = mine.contains(roster.id());
             if (!owner && !member) {
@@ -75,9 +87,10 @@ public class ListRosterCards {
                 }
                 RosterCardState state =
                         owner && fullRunActive(roster) ? RosterCardState.SOLVING : RosterCardState.PUBLISHED;
+                Integer pending = owner ? approvals.getOrDefault(roster.id(), 0) : null;
                 rosters.publishedSnapshot(roster.id())
                         .map(PublishedShifts::of)
-                        .ifPresent(shifts -> cards.add(publishedCard(shifts, state, userId, member, now)));
+                        .ifPresent(shifts -> cards.add(publishedCard(shifts, state, userId, member, pending, now)));
             } else if (owner) {
                 cards.add(ownerDraftCard(roster, summary.memberCount(), member ? userId : null));
             } else {
@@ -90,9 +103,17 @@ public class ListRosterCards {
         return new RosterCards(cards, past, owner);
     }
 
-    /** @param state 게시됨, 모임장에게는 게시 뒤 다시 짜기(대안 다섯)가 도는 동안 계산 중 — 게시된 표의 칸은 그대로 싣는다 */
+    /**
+     * @param state 게시됨, 모임장에게는 게시 뒤 다시 짜기(대안 다섯)가 도는 동안 계산 중 — 게시된 표의 칸은 그대로 싣는다
+     * @param pendingSwapApprovals 모임장에게만 — 승인을 기다리는 근무 바꾸기 수
+     */
     private static RosterCard publishedCard(
-            PublishedShifts shifts, RosterCardState state, UUID userId, boolean member, Instant now) {
+            PublishedShifts shifts,
+            RosterCardState state,
+            UUID userId,
+            boolean member,
+            Integer pendingSwapApprovals,
+            Instant now) {
         return new RosterCard(
                 shifts.roster(),
                 state,
@@ -102,7 +123,12 @@ public class ListRosterCards {
                 shifts.on(shifts.today(now)),
                 member ? shifts.nextOf(userId, now).orElse(null) : null,
                 member ? shifts.workDaysOf(userId) : null,
-                member ? shifts.weekendDaysOf(userId) : null);
+                member ? shifts.weekendDaysOf(userId) : null,
+                null,
+                null,
+                null,
+                null,
+                pendingSwapApprovals);
     }
 
     /** @param me 모임장도 근무할 멤버면 모임장, 아니면 비어 있다 — 내가 보낸 때를 싣는다 */
