@@ -38,6 +38,10 @@ public final class DismissProposalTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
+        Optional<ToolOutput> refused = AutoApply.refusedWhenTainted(context, "not_dismissed");
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         UUID card = input.ref("proposal");
         Optional<ToolOutput> notWaiting = settled.outcomeOf(context, card, "not_dismissed");
         if (notWaiting.isPresent()) {

@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
 import java.util.List;
+import java.util.Optional;
 
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
@@ -37,6 +38,10 @@ public final class SetTeamScheduleHiddenTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
+        Optional<ToolOutput> refused = AutoApply.refusedWhenTainted(context, "not_changed");
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         boolean hide = input.bool("hidden").orElse(true);
         try {
             if (hide) {

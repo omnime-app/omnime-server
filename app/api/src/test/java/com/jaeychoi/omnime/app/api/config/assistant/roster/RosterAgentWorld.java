@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.AutoApply;
+import com.jaeychoi.omnime.app.api.config.assistant.DismissCardTool;
 import com.jaeychoi.omnime.app.api.config.assistant.LastingActionFailures;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterConfirmTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterRuleConfirmTool;
@@ -376,6 +377,7 @@ final class RosterAgentWorld {
         actions = new PendingActions(
                 store, handlers, clock, Duration.ofHours(24), new LastingActionFailures(), Duration.ofDays(7));
         holder[0] = actions;
+        tools.add(new DismissCardTool(() -> actions));
         toolGate = new ToolGate(
                 tools,
                 refs,
@@ -395,6 +397,20 @@ final class RosterAgentWorld {
                     AssistantAgents.ROSTER,
                     contextOf(userId, said),
                     new ToolCall("c1", tool, json.readTree(arguments)));
+        } catch (IOException invalid) {
+            throw new IllegalArgumentException(invalid);
+        }
+    }
+
+    /** 한 턴 — 같은 턴에서 여러 도구를 부를 때(오염 표시가 이어진다). */
+    ToolContext turn(UUID userId, String said) {
+        return contextOf(userId, said);
+    }
+
+    /** 그 턴에서 도구 하나를 부른다. */
+    ToolResult call(ToolContext turn, String tool, String arguments) {
+        try {
+            return toolGate.call(AssistantAgents.ROSTER, turn, new ToolCall("c1", tool, json.readTree(arguments)));
         } catch (IOException invalid) {
             throw new IllegalArgumentException(invalid);
         }

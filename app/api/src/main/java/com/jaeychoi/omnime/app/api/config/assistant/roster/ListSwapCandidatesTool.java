@@ -56,6 +56,12 @@ public final class ListSwapCandidatesTool implements AgentTool {
         return SPEC;
     }
 
+    /** 근무 도구는 남의 닉네임·하고 싶은 말·근무 바꾸기의 말·모임장이 지은 이름을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
+    @Override
+    public boolean surfacesOthersText() {
+        return true;
+    }
+
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         LocalDate date = RosterDesk.dateOf(input.requireText("date"));

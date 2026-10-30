@@ -34,6 +34,12 @@ public final class ListJoinRequestsTool implements AgentTool {
         return SPEC;
     }
 
+    /** 다른 사람이 지은 이름·제목·닉네임을 낸다 — 턴을 오염시킨다({@code TurnTaint}). */
+    @Override
+    public boolean surfacesOthersText() {
+        return true;
+    }
+
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         UUID teamId = input.ref("team");

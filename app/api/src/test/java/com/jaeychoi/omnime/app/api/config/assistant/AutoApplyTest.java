@@ -120,6 +120,30 @@ class AutoApplyTest {
                 .isFalse();
     }
 
+    /**
+     * 남의 글을 읽은 턴이면 표·모드·확신이 다 맞아도 카드다 — 그 글의 숨은 지시에 끌려간 일일 수 있다. 카드 없는 쓰기는 {@code READ_OTHERS_TEXT}로
+     * 막힌다.
+     */
+    @Test
+    void aTurnThatReadSomeoneElsesTextNeverApplies() {
+        automatic(0.5);
+        ToolContext turn = app();
+
+        assertThat(autoApply.allows(turn, "complete", Optional.of(1.0))).isTrue();
+        assertThat(AutoApply.refusedWhenTainted(turn, "not_dismissed")).isEmpty();
+
+        turn.taint().mark();
+
+        assertThat(autoApply.allows(turn, "complete", Optional.of(1.0))).isFalse();
+        assertThat(autoApply.allows(turn.delegatedTo("schedule"), "complete", Optional.of(1.0)))
+                .as("맡긴 쪽도 같은 턴")
+                .isFalse();
+        assertThat(AutoApply.refusedWhenTainted(turn, "not_dismissed")
+                        .orElseThrow()
+                        .notes())
+                .containsEntry("not_dismissed", AutoApply.READ_OTHERS_TEXT);
+    }
+
     /** 확신을 내지 않으면 카드다 — 모르면 묻는다. */
     @Test
     void noConfidenceMeansACard() {

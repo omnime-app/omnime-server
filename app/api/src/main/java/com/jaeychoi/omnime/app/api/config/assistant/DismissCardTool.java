@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -44,6 +45,10 @@ public final class DismissCardTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
+        Optional<ToolOutput> refused = AutoApply.refusedWhenTainted(context, "not_dismissed");
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         UUID request = context.requestId().orElse(null);
         UUID userId = context.principal().userId();
         UUID card = input.ref("card");

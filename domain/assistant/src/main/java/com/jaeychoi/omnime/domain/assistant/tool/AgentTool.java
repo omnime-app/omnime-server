@@ -19,4 +19,12 @@ public interface AgentTool {
     default boolean proposes() {
         return false;
     }
+
+    /**
+     * 이 도구의 결과에 늘 다른 사람이 쓴 글(남의 닉네임·하고 싶은 말·근무 바꾸기의 말·남이 지은 이름)이 실릴 수 있는가. 참이면 관문이 결과를 낼 때마다
+     * 턴에 오염 표시를 단다({@link TurnTaint}). 결과마다 다르면 {@link ToolOutput#withOthersText}로 밝힌다.
+     */
+    default boolean surfacesOthersText() {
+        return false;
+    }
 }

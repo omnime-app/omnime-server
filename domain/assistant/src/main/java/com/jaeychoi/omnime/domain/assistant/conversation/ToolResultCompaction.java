@@ -9,7 +9,9 @@ import java.util.Optional;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.AgentMessage;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 
 /**
  * 앞 턴의 도구 결과를 다시 보낼 때 짧게 줄인다. 사람 말과 Omni 답은 그대로 둔다.
@@ -17,6 +19,10 @@ import com.jaeychoi.omnime.domain.assistant.AgentMessage;
  * <p>앞 대화의 글자 수 상한은 줄 전부를 센다. 일정 목록 같은 도구 결과 하나가 수천 자라 그대로 보내면 상한이 금방 차고, 정작 이어 갈 앞의 사람
  * 말이 먼저 빠진다(2026-10-28). 앞 결과에서 모델에게 남아야 하는 것은 무엇을 불렀고 어떻게 끝났는지, 까닭 코드, 그리고 다시 가리킬 참조와
  * 알아볼 이름·날짜뿐이다 — 자세한 칸이 필요하면 모델이 참조로 다시 부른다. 참조는 대화마다 저장되어 있어 글을 줄여도 그대로 풀린다.
+ *
+ * <p><b>남의 글은 길이와 상관없이 지운다</b>({@code {"user_text": …}}, {@link ToolOutput#userText}). 다른 사람이 쓴 하고 싶은 말·근무
+ * 바꾸기의 말은 그 턴의 자료였을 뿐이다 — 다음 턴까지 실어 가면 그 글에 숨은 지시가 오염 표시({@code TurnTaint}) 없는 새 턴에 들어간다. 필요하면
+ * 모델이 도구를 다시 부른다(그 턴은 다시 오염된다).
  *
  * <p>저장된 줄은 고치지 않는다. 요청에 실을 때만 줄인다. 줄 수와 짝(도구 호출 id)도 그대로다 — 호출과 결과 중 하나만 빠지면 모델 API가
  * 거절한다.
@@ -69,8 +75,12 @@ public final class ToolResultCompaction {
         return List.copyOf(compacted);
     }
 
-    /** 상한 안이면 그대로 둔다 — 짧은 결과는 줄일수록 잃기만 한다. */
-    String compact(String toolName, String content) {
+    /** 남의 글을 지운 자리. */
+    static final String REMOVED = "(removed: another person's text)";
+
+    /** 남의 글을 지우고, 상한 안이면 그대로 둔다 — 짧은 결과는 줄일수록 잃기만 한다. */
+    String compact(String toolName, String original) {
+        String content = withoutOthersText(original);
         if (content.length() <= maxChars) {
             return content;
         }
@@ -151,6 +161,41 @@ public final class ToolResultCompaction {
             return single;
         }
         return single.substring(0, limit - 1) + "…";
+    }
+
+    /** {@code {"user_text": …}}의 글을 지운다. JSON이 아니거나 그런 칸이 없으면 그대로다. */
+    private static String withoutOthersText(String content) {
+        if (!content.contains(ToolOutput.USER_TEXT)) {
+            return content;
+        }
+        JsonNode body = parsed(content).orElse(null);
+        if (body == null || !scrub(body)) {
+            return content;
+        }
+        try {
+            return JSON.writeValueAsString(body);
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("could not rewrite a tool result", failure);
+        }
+    }
+
+    /** @return 지운 것이 있다 */
+    private static boolean scrub(JsonNode node) {
+        boolean changed = false;
+        if (node instanceof ObjectNode object) {
+            if (object.has(ToolOutput.USER_TEXT)) {
+                object.put(ToolOutput.USER_TEXT, REMOVED);
+                changed = true;
+            }
+            for (JsonNode child : object) {
+                changed |= scrub(child);
+            }
+        } else if (node.isArray()) {
+            for (JsonNode child : node) {
+                changed |= scrub(child);
+            }
+        }
+        return changed;
     }
 
     private static Optional<JsonNode> parsed(String content) {
