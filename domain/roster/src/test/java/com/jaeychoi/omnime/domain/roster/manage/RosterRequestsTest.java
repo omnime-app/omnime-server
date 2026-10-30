@@ -407,6 +407,56 @@ class RosterRequestsTest {
         assertThat(world.requestNotices).isEmpty();
     }
 
+    /**
+     * 부족(SHORTAGE) 뒤 대안 고르기에서 "“안 돼요”를 낸 멤버에게 다시 묻기"(화면 4-1 ②) — 수락하면 그날 "안 돼요"가 빠지고 그 칸이 다듬기
+     * revision에 직접 고친 칸으로 들어가, 다음 대안 다섯 계산이 그 칸을 고정한다.
+     */
+    @Test
+    void anAcceptedAskWhileChoosingIsKeptByTheNextSolve() {
+        Roster roster = open();
+        for (UUID member : List.of(minji, seoyeon)) {
+            world.submit.submit(
+                    member,
+                    roster.id(),
+                    new RequestInput(List.of(new RequestDay(DEC_3, RequestKind.UNAVAILABLE, null)), null, null));
+        }
+        world.window.close(world.owner, roster.id());
+        assertThat(world.view.get(world.owner, roster.id()).roster().status()).isEqualTo(RosterStatus.CHOOSING);
+        assertThat(world.solveRuns.all()).singleElement().satisfies(run -> assertThat(run.outcome())
+                .isEqualTo(SolveOutcome.SHORTAGE));
+
+        RosterAsk ask = world.ask.ask(world.owner, roster.id(), new NewAsk(minji, DEC_3, OPEN, BARISTA));
+        world.ask.accept(minji, ask.id());
+
+        assertThat(world.requests.find(roster.id(), minji).orElseThrow().has(DEC_3, RequestKind.UNAVAILABLE))
+                .isFalse();
+        assertThat(world.view.get(world.owner, roster.id()).assignments())
+                .singleElement()
+                .satisfies(cell -> {
+                    assertThat(cell.userId()).isEqualTo(minji);
+                    assertThat(cell.date()).isEqualTo(DEC_3);
+                    assertThat(cell.origin()).isEqualTo(com.jaeychoi.omnime.domain.roster.AssignmentOrigin.MANUAL);
+                });
+
+        com.jaeychoi.omnime.domain.roster.solve.RosterSolveRun run = world.startSolve.start(
+                world.owner,
+                roster.id(),
+                new com.jaeychoi.omnime.domain.roster.solve.StartRosterSolve.Command(
+                        SolveKind.FULL, null, null, null, null, null));
+        world.drainSolves();
+        assertThat(world.solveRuns.find(run.id()).orElseThrow().outcome()).isEqualTo(SolveOutcome.FOUND);
+        var candidate = world.solveRuns.candidates(run.id()).getFirst();
+        assertThat(candidate.cells())
+                .anyMatch(cell -> cell.userId().equals(minji) && cell.date().equals(DEC_3));
+
+        world.choose.choose(world.owner, roster.id(), candidate.id(), false);
+        assertThat(world.view.get(world.owner, roster.id()).assignments())
+                .filteredOn(cell -> cell.date().equals(DEC_3))
+                .singleElement()
+                .satisfies(cell ->
+                        assertThat(cell.origin()).isEqualTo(com.jaeychoi.omnime.domain.roster.AssignmentOrigin.MANUAL));
+    }
+
     @Test
     void theOwnerCanCloseEarlyIntoChoosing() {
         Roster roster = open();

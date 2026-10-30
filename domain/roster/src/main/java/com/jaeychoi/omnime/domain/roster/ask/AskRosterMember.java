@@ -32,9 +32,10 @@ import lombok.RequiredArgsConstructor;
  * 물어보기(화면 5절 "추가할 수 없어요 · 물어보기") — 모임장이 한 사람에게 칸 하나를 맡아 줄 수 있는지 묻고, 그 사람이 수락하거나 거절한다.
  *
  * <ul>
- *   <li>묻기 — 모임장만, 다듬기·게시 뒤 편집에서. 그 사람이 지금 근무할 멤버이고, 날이 기간 안이고, 근무·포지션이 근무표에 있고, 그 사람이 그
+ *   <li>묻기 — 모임장만, 다듬기·게시 뒤 편집·대안 고르기에서. 그 사람이 지금 근무할 멤버이고, 날이 기간 안이고, 근무·포지션이 근무표에 있고, 그 사람이 그
  *       포지션을 할 수 있어야 한다. 같은 칸(사람·날·근무)에 대기 중인 물어보기가 있으면 그것을 돌려준다 — 알림은 한 번이다.
- *   <li>수락 — 그 칸이 다듬기 revision에 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로). 그날의 "안 돼요"는 신청에서 빠진다(지움
+ *   <li>수락 — 그 칸이 다듬기 revision에 직접 고친 칸으로 들어간다(조건 무시 표시 없이, 그날 다른 근무는 그대로). 대안 고르기에서는 다음
+ *       대안 다섯 계산이 그 칸을 고정한다(직접 고친 칸 남기기). 그날의 "안 돼요"는 신청에서 빠진다(지움
  *       표시). 모임장에게 알린다.
  *   <li>거절 — 모임장에게 알린다.
  * </ul>
@@ -57,7 +58,7 @@ public class AskRosterMember {
     public record NewAsk(UUID userId, LocalDate date, String shiftId, String positionId) {}
 
     /**
-     * @throws RosterStateException 다듬기·게시 뒤 편집이 아니다({@code NOT_EDITING})
+     * @throws RosterStateException 다듬기·게시 뒤 편집·대안 고르기가 아니다({@code NOT_EDITING})
      * @throws InvalidRosterException 근무할 멤버가 아니거나 칸이 근무표에 없거나 그 포지션을 할 수 없다
      */
     public RosterAsk ask(UUID ownerId, UUID rosterId, NewAsk input) {
@@ -127,7 +128,7 @@ public class AskRosterMember {
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = snapshot.roster();
                     boolean stillAskable = activeMember(snapshot, userId).isPresent()
-                            && (roster.status() == RosterStatus.EDITING || roster.status() == RosterStatus.PUBLISHED)
+                            && askable(roster.status())
                             && roster.contains(current.date())
                             && roster.rules().shifts().stream()
                                     .anyMatch(shift -> shift.id().equals(current.shiftId()));
@@ -152,6 +153,14 @@ public class AskRosterMember {
                     asked.rosterId(), RosterStatus.EDITING, RosterStateException.Reason.ASK_CLOSED);
         }
         return outcome.ask();
+    }
+
+    /**
+     * 물어볼 수 있는 상태 — 다듬기·게시 뒤 편집, 그리고 대안 고르기(화면 4-1 ② "“안 돼요”를 낸 멤버에게 다시 묻기"). 대안 고르기에서 수락한 칸도
+     * 다듬기 revision에 직접 고친 칸(MANUAL)으로 들어간다 — 다음 대안 다섯 계산이 "직접 고친 칸 남기기"로 그 칸을 고정한다.
+     */
+    private static boolean askable(RosterStatus status) {
+        return status == RosterStatus.EDITING || status == RosterStatus.PUBLISHED || status == RosterStatus.CHOOSING;
     }
 
     /** @param answered 이번에 답했다 — 거짓이면 이미 답했거나 닫혔다(닫은 것은 남긴다) */
@@ -185,7 +194,7 @@ public class AskRosterMember {
     }
 
     private static Roster requireEditing(Roster roster) {
-        if (roster.status() != RosterStatus.EDITING && roster.status() != RosterStatus.PUBLISHED) {
+        if (!askable(roster.status())) {
             throw new RosterStateException(roster.id(), roster.status(), RosterStateException.Reason.NOT_EDITING);
         }
         return roster;
