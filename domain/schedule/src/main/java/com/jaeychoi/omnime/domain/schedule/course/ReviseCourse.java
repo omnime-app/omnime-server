@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.jaeychoi.omnime.domain.schedule.model.ItineraryDays;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -48,7 +49,21 @@ public class ReviseCourse {
 
     /** {@code ownerId}는 일정 소유자다 — 공유받은 편집자의 수락도 소유자의 일정을 고친다. 돌려주는 것은 고친 뒤의 코스다. */
     public List<CourseStop> revise(UUID ownerId, UUID scheduleId, CourseRevision revision) {
-        itinerary.daysOf(ownerId, scheduleId);
+        return revise(ownerId, scheduleId, revision, false);
+    }
+
+    /**
+     * 사람이 코스 편집 화면에서 저장한 고치기를 한 번에 반영한다(코스 고치기 제안의 "수정하기"). {@link #revise}와 같이 전부 확인한 뒤에
+     * 쓰되, 규칙은 앱의 코스 입력({@link AddCourseStops#add}·{@link ChangeCourseStop#change})과 같다 — 더하는 곳과 날을 바꾸는 곳은
+     * 여정 기간 안이어야 하고(422 {@code COURSE_STOP_OUT_OF_RANGE}), 메모는 사람이 보낸 값으로 바꾼다. 같은 줄을 두 번 바꾸거나 빼면
+     * 거절한다.
+     */
+    public List<CourseStop> reviseByPerson(UUID ownerId, UUID scheduleId, CourseRevision revision) {
+        return revise(ownerId, scheduleId, revision, true);
+    }
+
+    private List<CourseStop> revise(UUID ownerId, UUID scheduleId, CourseRevision revision, boolean byPerson) {
+        ItineraryDays days = itinerary.daysOf(ownerId, scheduleId);
         List<CourseStop> current = courseStops.of(scheduleId);
         if (revision.isEmpty()) {
             return current;
@@ -61,23 +76,35 @@ public class ReviseCourse {
             }
         }
         List<CourseStop> changed = new ArrayList<>();
+        Set<UUID> changedIds = new HashSet<>();
         for (CourseRevision.Change change : revision.changes()) {
             CourseStop previous = byId.get(change.stopId());
             if (previous == null || removed.contains(change.stopId())) {
                 throw new CourseStopNotFoundException(change.stopId());
+            }
+            if (byPerson && !changedIds.add(change.stopId())) {
+                throw new InvalidCourseStopException("stop changed twice");
             }
             CourseStopDraft draft = new CourseStopDraft(
                     change.draft().day(),
                     change.draft().time(),
                     change.draft().title(),
                     change.draft().location(),
-                    previous.memo());
-            requireDay(draft);
+                    byPerson ? change.draft().memo() : previous.memo());
+            if (byPerson && !previous.day().equals(draft.day())) {
+                AddCourseStops.requireWithin(days, draft);
+            } else {
+                requireDay(draft);
+            }
             CourseTextRules.check(limits, draft, previous);
             changed.add(previous.changedTo(draft));
         }
         revision.additions().forEach(draft -> {
-            requireDay(draft);
+            if (byPerson) {
+                AddCourseStops.requireWithin(days, draft);
+            } else {
+                requireDay(draft);
+            }
             CourseTextRules.check(limits, draft, null);
         });
         int growth = revision.additions().size() - removed.size();

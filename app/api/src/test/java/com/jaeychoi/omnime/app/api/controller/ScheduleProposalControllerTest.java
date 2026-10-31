@@ -248,7 +248,12 @@ class ScheduleProposalControllerTest {
                             com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership
                                     .allowingAll()),
                     null,
-                    proposal -> ScheduleOrigin.none()),
+                    proposal -> ScheduleOrigin.none(),
+                    // 하위 작업·코스의 고쳐서 반영은 ProposalEditedAcceptE2ETest가 실제 조립으로 본다.
+                    null,
+                    null,
+                    null,
+                    null),
             new com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes(ownerId -> 500),
             // 모임 제안을 섞는 것은 TeamProposalControllerTest가 본다. 여기서는 모임이 없다.
             new com.jaeychoi.omnime.app.api.config.TeamProposalDecisions(

@@ -14,7 +14,11 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdit;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopSet;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotEditableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
@@ -198,6 +202,124 @@ class AcceptScheduleProposalTest {
                 .isInstanceOf(
                         com.jaeychoi.omnime.domain.interpretation.proposal.exception
                                 .ScheduleProposalNotEditableException.class);
+    }
+
+    /**
+     * 하위 작업·코스·변경 제안의 "수정하기" — 화면이 저장한 것을 부른 쪽이 대상에 적고, 제안은 고쳐서 받아들인 것으로 닫힌다. 다시 읽어도 그 표시가
+     * 남는다. 제안이 말한 고치기는 따로 반영하지 않는다.
+     */
+    @Test
+    void acceptingEditedStepsCourseOrChangeWritesThroughTheCallerAndMarksTheProposal() {
+        UUID report = UUID.randomUUID();
+        UUID plan = UUID.randomUUID();
+        UUID trip = UUID.randomUUID();
+        UUID meeting = UUID.randomUUID();
+        ScheduleProposal add = proposals.save(editing(ProposalType.ADD_STEPS, List.of(report)));
+        ScheduleProposal edit = proposals.save(editing(ProposalType.EDIT_STEPS, List.of(plan)));
+        ScheduleProposal course = proposals.save(editing(ProposalType.EDIT_COURSE, List.of(trip)));
+        ScheduleProposal change = proposals.save(pendingOf(ProposalType.UPDATE, List.of(meeting)));
+        List<UUID> written = new ArrayList<>();
+
+        ScheduleProposalAcceptResult added = acceptScheduleProposal.acceptEditedSteps(USER_ID, add.id(), target -> {
+            written.add(target);
+            return target;
+        });
+        acceptScheduleProposal.acceptEditedSteps(USER_ID, edit.id(), target -> {
+            written.add(target);
+            return target;
+        });
+        acceptScheduleProposal.acceptEditedCourse(USER_ID, course.id(), target -> {
+            written.add(target);
+            return target;
+        });
+        acceptScheduleProposal.acceptEditedChange(USER_ID, change.id(), target -> {
+            written.add(target);
+            return target;
+        });
+
+        assertThat(added.appliedScheduleIds()).containsExactly(report);
+        assertThat(written).containsExactly(report, plan, trip, meeting);
+        assertThat(stepsAddedTo).as("제안이 말한 줄은 반영하지 않는다").isEmpty();
+        assertThat(updated).isEmpty();
+        for (ScheduleProposal proposal : List.of(add, edit, course, change)) {
+            ScheduleProposal reread =
+                    proposals.findByIdAndUserId(proposal.id(), USER_ID).orElseThrow();
+            assertThat(reread.status()).isEqualTo(ProposalStatus.ACCEPTED);
+            assertThat(reread.acceptedEdited())
+                    .as(proposal.type() + " 화면에서 저장했어요")
+                    .isTrue();
+        }
+    }
+
+    /** 그냥 받아들인 제안에는 고쳐서 받아들임 표시가 없다 — 둘을 가를 수 있어야 한다. */
+    @Test
+    void plainAcceptanceIsNotMarkedAsEdited() {
+        UUID report = UUID.randomUUID();
+        ScheduleProposal add = proposals.save(editing(ProposalType.ADD_STEPS, List.of(report)));
+
+        acceptScheduleProposal.accept(USER_ID, add.id(), ScheduleAcceptChoices.none());
+
+        ScheduleProposal reread = proposals.findByIdAndUserId(add.id(), USER_ID).orElseThrow();
+        assertThat(reread.status()).isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(reread.acceptedEdited()).isFalse();
+    }
+
+    /** 적지 못하면 제안은 대기로 돌아가고 표시도 지워진다 — 다시 고쳐서 받거나 그냥 받을 수 있다. */
+    @Test
+    void acceptingEditedStepsReopensTheProposalWhenWritingFails() {
+        ScheduleProposal add = proposals.save(editing(ProposalType.ADD_STEPS, List.of(UUID.randomUUID())));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEditedSteps(USER_ID, add.id(), target -> {
+                    throw new IllegalStateException("too many steps");
+                }))
+                .isInstanceOf(IllegalStateException.class);
+
+        ScheduleProposal reread = proposals.findByIdAndUserId(add.id(), USER_ID).orElseThrow();
+        assertThat(reread.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(reread.acceptedEdited()).isFalse();
+    }
+
+    /**
+     * 종류가 다른 길, 대상이 하나로 정해지지 않은 제안, 이미 처리한 제안, 남의 제안은 고쳐서 받지 않는다. 적는 일은 부르지 않고 제안은 그대로다.
+     */
+    @Test
+    void acceptingEditedRefusesWrongKindsUnsettledTargetsResolvedAndOthersProposals() {
+        ScheduleProposal steps = proposals.save(editing(ProposalType.ADD_STEPS, List.of(UUID.randomUUID())));
+        ScheduleProposal course = proposals.save(editing(ProposalType.EDIT_COURSE, List.of(UUID.randomUUID())));
+        ScheduleProposal cancel = proposals.save(pendingOf(ProposalType.CANCEL, List.of(UUID.randomUUID())));
+        ScheduleProposal unsettled = proposals.save(editing(ProposalType.EDIT_STEPS, List.of()));
+        ScheduleProposal done = proposals.save(editing(ProposalType.EDIT_COURSE, List.of(UUID.randomUUID())));
+        acceptScheduleProposal.acceptEditedCourse(USER_ID, done.id(), target -> target);
+        List<UUID> written = new ArrayList<>();
+        java.util.function.Function<UUID, UUID> write = target -> {
+            written.add(target);
+            return target;
+        };
+
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEditedSteps(USER_ID, course.id(), write))
+                .isInstanceOf(ScheduleProposalNotEditableException.class);
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEditedCourse(USER_ID, steps.id(), write))
+                .isInstanceOf(ScheduleProposalNotEditableException.class);
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEditedChange(USER_ID, steps.id(), write))
+                .isInstanceOf(ScheduleProposalNotEditableException.class);
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEditedSteps(USER_ID, cancel.id(), write))
+                .isInstanceOf(ScheduleProposalNotEditableException.class);
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEditedSteps(USER_ID, unsettled.id(), write))
+                .isInstanceOf(ScheduleProposalNotEditableException.class);
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEditedCourse(USER_ID, done.id(), write))
+                .isInstanceOf(ScheduleProposalAlreadyResolvedException.class);
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEditedSteps(UUID.randomUUID(), steps.id(), write))
+                .as("남의 제안은 있는지도 알리지 않는다")
+                .isInstanceOf(ScheduleProposalNotFoundException.class);
+
+        assertThat(written).isEmpty();
+        for (ScheduleProposal proposal : List.of(steps, course, cancel, unsettled)) {
+            assertThat(proposals
+                            .findByIdAndUserId(proposal.id(), USER_ID)
+                            .orElseThrow()
+                            .status())
+                    .isEqualTo(ProposalStatus.PENDING);
+        }
     }
 
     /** 참여 답 카드 — AI가 읽은 답으로 답한다. 누른 버튼이 오면 그것이 이긴다. */
@@ -916,6 +1038,31 @@ class AcceptScheduleProposalTest {
                 StepEdits.none(),
                 null,
                 0);
+    }
+
+    /** 하위 작업·코스 제안. 대상이 비었으면 서버가 정하지 못한 것이다. */
+    private static ScheduleProposal editing(ProposalType type, List<UUID> targetScheduleIds) {
+        return ScheduleProposal.pending(
+                USER_ID,
+                null,
+                type,
+                targetScheduleIds,
+                List.of(),
+                targetScheduleIds.isEmpty() ? ProposalReviewReason.TARGET_AMBIGUOUS : null,
+                0.92,
+                false,
+                "발표 준비에 팀원 미팅 추가해줘",
+                List.of(),
+                new ScheduleDraft(
+                        "발표 준비", null, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                InterpretationTrace.unknown(),
+                type.touchesSteps() ? List.of("팀원 미팅") : List.of(),
+                StepEdits.none(),
+                null,
+                0,
+                type.touchesCourse()
+                        ? CourseEdits.said(List.of(CourseEdit.add(new CourseStopSet(null, 1, null, "경포대", null))))
+                        : CourseEdits.none());
     }
 
     /** 서버가 대상을 정한 제안. 후보는 남지 않는다. */

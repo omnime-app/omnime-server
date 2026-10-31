@@ -21,13 +21,17 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
     private final Map<UUID, ScheduleProposal> stored = new LinkedHashMap<>();
     /** 닫은 제안 → 닫은 요청. 도메인 모델에 없는 칸이라 따로 든다. */
     private final Map<UUID, UUID> dismissedBy = new LinkedHashMap<>();
-    /** 고쳐서 수락한 제안. 도메인 모델에 없는 칸이라 따로 든다. 대기로 돌아가면 빠진다. */
+    /**
+     * 고쳐서 수락한 제안. 실제 어댑터처럼 저장({@link #save})으로는 바뀌지 않고 {@link #acceptEdited}만 적으며, 대기로 돌아가면 빠진다.
+     * 읽는 제안의 {@link ScheduleProposal#acceptedEdited()}가 이 칸을 따른다.
+     */
     private final Set<UUID> acceptedEdited = new HashSet<>();
 
     @Override
-    public ScheduleProposal save(ScheduleProposal proposal) {
-        stored.put(proposal.id(), proposal);
-        return proposal;
+    public synchronized ScheduleProposal save(ScheduleProposal proposal) {
+        ScheduleProposal kept = flagged(proposal, acceptedEdited.contains(proposal.id()));
+        stored.put(proposal.id(), kept);
+        return kept;
     }
 
     /** 실제 어댑터의 조건부 UPDATE와 같은 계약이다 -- 기대한 상태일 때만 옮기고, 옮겼는지를 돌려준다. */
@@ -51,6 +55,7 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
             return false;
         }
         acceptedEdited.add(id);
+        stored.put(id, flagged(stored.get(id), true));
         return true;
     }
 
@@ -139,7 +144,41 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
                 proposal.undo(),
                 correctedById,
                 proposal.courseEdits(),
-                proposal.team());
+                proposal.team(),
+                null,
+                // 실제 어댑터의 트리거처럼 대기로 돌아가면 지우고, 그 밖에는 그대로 둔다.
+                status != ProposalStatus.PENDING && proposal.acceptedEdited());
+    }
+
+    /** 고쳐서 받아들임 표시만 바꾼 사본. */
+    private static ScheduleProposal flagged(ScheduleProposal proposal, boolean edited) {
+        return new ScheduleProposal(
+                proposal.id(),
+                proposal.userId(),
+                proposal.groupId(),
+                proposal.type(),
+                proposal.targetScheduleIds(),
+                proposal.targetCandidateIds(),
+                proposal.status(),
+                proposal.reviewReason(),
+                proposal.confidence(),
+                proposal.truncated(),
+                proposal.originalMessage(),
+                proposal.sourceAssetIds(),
+                proposal.proposedSchedule(),
+                proposal.proposedSteps(),
+                proposal.trace(),
+                proposal.stepEdits(),
+                proposal.stepRoom(),
+                proposal.stepsMovedToNote(),
+                proposal.stepsBefore(),
+                proposal.targetSearch(),
+                proposal.undo(),
+                proposal.correctedById(),
+                proposal.courseEdits(),
+                proposal.team(),
+                proposal.inviteAnswer(),
+                edited);
     }
 
     @Override

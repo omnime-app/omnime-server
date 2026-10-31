@@ -2792,9 +2792,20 @@ public class DomainConfig {
             AcceptScheduleProposal acceptScheduleProposal,
             CreateSchedule createSchedule,
             CreateItinerary createItinerary,
-            ProposalOriginLookup proposalOriginLookup) {
+            ProposalOriginLookup proposalOriginLookup,
+            EditSharedSchedule editSharedSchedule,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ReviseCourse reviseCourse,
+            PlatformTransactionManager transactionManager) {
         return new AcceptEditedProposal(
-                acceptScheduleProposal, createSchedule, createItinerary, proposalOriginLookup::of);
+                acceptScheduleProposal,
+                createSchedule,
+                createItinerary,
+                proposalOriginLookup::of,
+                editSharedSchedule,
+                replaceScheduleSteps,
+                reviseCourse,
+                new TransactionTemplate(transactionManager));
     }
 
     @Bean

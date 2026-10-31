@@ -148,6 +148,13 @@ public record ScheduleProposalResponse(
          * 대화({@code GET /v1/ai-conversation})에는 남는다 — 앱이 "고쳐졌어요"로 접는다.
          */
         ProposalStatus status,
+        /**
+         * 사람이 카드의 [수정하기]로 연 앱 화면에서 <b>고친 값으로</b> 받아들였는지 — {@code accept-edited}(새 일정)·
+         * {@code accept-edited-change}(변경)·{@code accept-edited-steps}(하위 작업)·{@code accept-edited-course}(코스)로 수락했다. 그때만
+         * 참이고 {@code status}는 그냥 받아들인 것과 같은 {@code ACCEPTED}다(옛 앱이 모르는 상태를 대기로 읽어 상태로 가르지 않는다). 앱은 이
+         * 값으로 접힌 줄에 "화면에서 저장했어요"를 띄운다. 다시 불러와도, 대화·받은함·제안 모음 어디서 읽어도 같다.
+         */
+        boolean acceptedEdited,
         /** 제안으로 지운 일정을 되돌린 때. 되돌린 제안에만 있다 — 이 값이 있으면 {@code status}의 REJECTED는 "되돌림"이다. */
         Instant revertedAt,
         /**
@@ -505,6 +512,7 @@ public record ScheduleProposalResponse(
                         ? proposal.proposedSchedule().unmatchedCategory()
                         : null,
                 proposal.status() == ProposalStatus.REVERTED ? ProposalStatus.REJECTED : proposal.status(),
+                proposal.acceptedEdited(),
                 proposal.undo().revertedAt(),
                 undoableUntilOf(proposal),
                 proposal.correctedById(),

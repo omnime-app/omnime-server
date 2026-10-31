@@ -124,7 +124,14 @@ public record ScheduleProposal(
          * 참여 답({@link ProposalType#ANSWER_INVITE})이 읽은 답 — {@code JOIN}·{@code DECLINE}. 확신하지 못했으면 비어 있고, 카드가 두
          * 버튼을 다 둔다. 받아들일 때 사용자가 누른 답이 이것을 대신한다. 그 밖의 종류에는 없다.
          */
-        String inviteAnswer) {
+        String inviteAnswer,
+        /**
+         * 사람이 앱 화면에서 <b>고친 값으로</b> 받아들였다 — 카드의 [수정하기]로 연 화면에서 저장했다({@code accept-edited*}). 그냥 받아들인
+         * 것과 같은 {@link ProposalStatus#ACCEPTED}이고 이 표시로만 가른다. 상태로 가르지 않는 까닭은 이미 나간 앱이 모르는 상태를 대기로
+         * 읽기 때문이다. 대기로 돌아가면(반영하다 실패해 되돌림) 함께 지워진다. 저장으로는 쓰지 않는다 — 수락과 한 문장으로만 적힌다
+         * ({@link ScheduleProposalRepository#acceptEdited}).
+         */
+        boolean acceptedEdited) {
 
     /**
      * 한 번에 채울 하위 작업 수의 안전 상한. 사용자마다의 한도(요금제)는 해석이 먼저 자르고, 여기는 모델이
@@ -164,6 +171,62 @@ public record ScheduleProposal(
         if (type == ProposalType.EDIT_COURSE && courseEdits.isEmpty()) {
             throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
         }
+    }
+
+    /** 고쳐서 받아들임 표시가 생기기 전의 모양 — 표시가 없다(새 제안, 시험). */
+    public ScheduleProposal(
+            UUID id,
+            UUID userId,
+            UUID groupId,
+            ProposalType type,
+            List<UUID> targetScheduleIds,
+            List<UUID> targetCandidateIds,
+            ProposalStatus status,
+            ProposalReviewReason reviewReason,
+            double confidence,
+            boolean truncated,
+            String originalMessage,
+            List<UUID> sourceAssetIds,
+            ScheduleDraft proposedSchedule,
+            List<String> proposedSteps,
+            InterpretationTrace trace,
+            StepEdits stepEdits,
+            Integer stepRoom,
+            int stepsMovedToNote,
+            List<StepLine> stepsBefore,
+            TargetSearch targetSearch,
+            UndoRecord undo,
+            UUID correctedById,
+            CourseEdits courseEdits,
+            ProposalTeam team,
+            String inviteAnswer) {
+        this(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo,
+                correctedById,
+                courseEdits,
+                team,
+                inviteAnswer,
+                false);
     }
 
     /** 참여 답 칸이 생기기 전의 모양. */
@@ -577,7 +640,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     /**
@@ -640,7 +704,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                answer);
+                answer,
+                acceptedEdited);
     }
 
     /** 원문을 뺀 사본 — 모임 방 턴을 대화에 실을 때 쓴다. 방의 글은 남이 쓴 것이라 대화에는 싣지 않는다(2026-10-28 Q1). */
@@ -670,7 +735,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     /** 모임 제안인지. 개인 경로(수락·거절·되돌리기)는 모임 제안을 찾지 못한다. */
@@ -748,7 +814,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     /** 서버가 내민 고를 후보인지. */
@@ -783,7 +850,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     /**
@@ -833,7 +901,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     /** 반영하기 직전의 하위 작업 목록을 남긴 사본. 되돌리기의 재료다. */
@@ -863,7 +932,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     /**
@@ -895,7 +965,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     /**
@@ -928,7 +999,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     /** 묶음에 넣은 사본. 혼자였던 제안에 이어서 불러온 제안이 붙을 때 쓴다. */
@@ -958,7 +1030,8 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     /** 코스 고치기를 채운 사본. 해석이 제안을 만든 직후와, 반영하기 직전의 코스를 남길 때 쓴다. */
@@ -988,7 +1061,8 @@ public record ScheduleProposal(
                 correctedById,
                 edits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 
     public ScheduleProposal rejected() {
@@ -1026,6 +1100,7 @@ public record ScheduleProposal(
                 correctedById,
                 courseEdits,
                 team,
-                inviteAnswer);
+                inviteAnswer,
+                acceptedEdited);
     }
 }

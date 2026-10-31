@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,6 +32,7 @@ import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.app.api.config.TeamProposalDecisions;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.CourseStopRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalResponse.TeamTagResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
@@ -43,6 +46,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAcceptResult;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.course.CourseRevision;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
@@ -220,6 +224,40 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     }
 
     /**
+     * 대상이 하나로 정해진 하위 작업 제안({@code ADD_STEPS}·{@code EDIT_STEPS})을 사용자가 하위 작업 편집 화면에서 고친 모양으로 수락한다(카드의
+     * "수정하기"). 본문과 적는 길은 하위 작업 저장({@code PUT /v1/schedules/{id}/steps})과 같다 — 목록을 통째로 바꾸고, 체크와 줄 id는
+     * 제목을 따라 물려받는다. 제안이 말한 줄은 쓰지 않는다(화면이 얹어 보냈다).
+     */
+    @Override
+    @PostMapping("/{id}/accept-edited-steps")
+    public ScheduleProposalAcceptResponse acceptEditedSteps(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ScheduleController.ReplaceStepsRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        ScheduleProposalAcceptResult result = acceptEditedProposal.acceptSteps(userId, id, request.titles());
+        Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
+        return new ScheduleProposalAcceptResponse(responsesOf(userId, result.appliedScheduleIds(), origin), List.of());
+    }
+
+    /**
+     * 대상이 하나로 정해진 코스 고치기 제안({@code EDIT_COURSE})을 사용자가 코스 편집 화면에서 고친 모양으로 수락한다(카드의 "수정하기").
+     * 화면에서 더한 곳·바꾼 곳·뺀 곳을 한 번에 보낸다 — 한 트랜잭션에 쓰고, 하나라도 어긋나면 아무것도 쓰지 않는다. 줄 하나의 규칙은 코스
+     * 입력({@code POST /v1/schedules/{id}/course-stops}·{@code PUT …/course-stops/{stopId}})과 같다.
+     */
+    @Override
+    @PostMapping("/{id}/accept-edited-course")
+    public ScheduleProposalAcceptResponse acceptEditedCourse(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody AcceptEditedCourseRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        ScheduleProposalAcceptResult result = acceptEditedProposal.acceptCourse(userId, id, request.toRevision());
+        Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
+        return new ScheduleProposalAcceptResponse(responsesOf(userId, result.appliedScheduleIds(), origin), List.of());
+    }
+
+    /**
      * 제안으로 지운 일정을 되돌린다. 지움 표시를 지워 <b>같은 id로</b> 돌려준다 — 공유·모임·수정 기록이 붙은 채다. 외부 캘린더로
      * 내보내는 일은 앱의 동기화가 다시 한다. 하위 작업 제안이면 고치기 직전 목록으로 돌려놓고 그 일정을 돌려준다 — 그 뒤에 바뀌었으면 409
      * {@code STEPS_CHANGED}다.
@@ -306,6 +344,36 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
             return targetScheduleId == null ? List.of() : List.of(targetScheduleId);
         }
     }
+
+    /**
+     * 코스 편집 화면에서 저장한 고치기. 셋 다 비워도 된다(바꾼 것 없이 저장) — 그때도 제안은 고쳐서 받아들인 것으로 닫힌다.
+     *
+     * @param added 더한 곳. 기간 안의 날이어야 한다
+     * @param changed 바꾼 곳 — 줄 id와 그 줄의 새 모습(통째). 날을 바꿀 때만 기간을 본다. 메모도 보낸 값으로 바뀐다
+     * @param removed 뺀 곳의 줄 id
+     */
+    public record AcceptEditedCourseRequest(
+            @Size(max = 100) List<@NotNull @Valid CourseStopRequest> added,
+            @Size(max = 100) List<@NotNull @Valid CourseStopChangeRequest> changed,
+            @Size(max = 100) List<@NotNull UUID> removed) {
+
+        CourseRevision toRevision() {
+            return new CourseRevision(
+                    added == null
+                            ? List.of()
+                            : added.stream().map(CourseStopRequest::toDraft).toList(),
+                    changed == null
+                            ? List.of()
+                            : changed.stream()
+                                    .map(change -> new CourseRevision.Change(
+                                            change.stopId(), change.stop().toDraft()))
+                                    .toList(),
+                    removed);
+        }
+    }
+
+    /** 바꾼 곳 하나 — 줄 id와 새 모습. 새 모습의 모양은 코스 한 줄 고치기({@code PUT …/course-stops/{stopId}})의 본문과 같다. */
+    public record CourseStopChangeRequest(@NotNull UUID stopId, @NotNull @Valid CourseStopRequest stop) {}
 
     /**
      * 수락의 결과. <b>일부만 반영될 수 있다</b> — 대상이 셋인 변경에서 한 건이 이미 지워져 있으면 나머지
