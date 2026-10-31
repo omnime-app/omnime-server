@@ -58,6 +58,23 @@ final class JdbcShiftOvertimes implements ShiftOvertimes {
     }
 
     @Override
+    public Optional<Instant> recordedAt(UUID scheduleId, UUID userId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT o.updated_at
+                          FROM shift_overtimes o
+                          JOIN schedules s ON s.id = o.schedule_id AND s.user_id = o.user_id AND s.deleted_at IS NULL
+                         WHERE o.user_id = :userId AND o.schedule_id = :scheduleId
+                        """,
+                        new MapSqlParameterSource("userId", userId).addValue("scheduleId", scheduleId),
+                        (rs, rowNum) -> rs.getObject("updated_at", java.time.OffsetDateTime.class)
+                                .toInstant())
+                .stream()
+                .findFirst();
+    }
+
+    @Override
     public void put(UUID scheduleId, UUID userId, ShiftOvertime overtime, Instant at) {
         jdbc.update(
                 """

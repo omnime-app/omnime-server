@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.roster.swap.ViewRosterSwaps;
 import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypes;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
@@ -41,6 +42,7 @@ import com.jaeychoi.omnime.support.common.DomainException;
  *   <li>메모: 내 메모(앱의 메모 보기와 같은 {@link GetMemo})
  *   <li>근무표: 그 모임의 모임장이거나 그 근무표의 근무할 멤버(앱의 근무표 카드와 같다)
  *   <li>근무 바꾸기: 앱의 요청 화면과 같은 {@link ViewRosterSwaps#get}(요청한 사람·상대·모임장·물은 사람)
+ *   <li>근무 종류: 내 종류이고 성격이 지금 근무({@link ShiftTypes#shiftCategory})
  * </ul>
  */
 public final class AssistantVisibility {
@@ -59,6 +61,34 @@ public final class AssistantVisibility {
             Rosters rosters,
             RosterTeams rosterTeams,
             ViewRosterSwaps rosterSwaps) {
+        return of(
+                viewSchedule,
+                teams,
+                proposals,
+                actions,
+                memos,
+                jobs,
+                polls,
+                deletedSchedules,
+                rosters,
+                rosterTeams,
+                rosterSwaps,
+                ShiftTypes.NONE);
+    }
+
+    public static EntityVisibility of(
+            ViewSchedule viewSchedule,
+            TeamDirectory teams,
+            ScheduleProposalRepository proposals,
+            PendingActionStore actions,
+            GetMemo memos,
+            InterpretationJobRepository jobs,
+            PollDesk polls,
+            DeletedSchedules deletedSchedules,
+            Rosters rosters,
+            RosterTeams rosterTeams,
+            ViewRosterSwaps rosterSwaps,
+            ShiftTypes shiftTypes) {
         EntityVisibility schedule = (principal, kind, id) -> scheduleVisible(viewSchedule, principal, id);
         return EntityVisibility.byKind(Map.<EntityKind, EntityVisibility>ofEntries(
                 Map.entry(AssistantKinds.SCHEDULE, schedule),
@@ -79,8 +109,10 @@ public final class AssistantVisibility {
                 Map.entry(
                         AssistantKinds.ROSTER,
                         (principal, kind, id) -> rosterVisible(rosters, rosterTeams, principal, id)),
-                Map.entry(
-                        AssistantKinds.ROSTER_SWAP, (principal, kind, id) -> swapVisible(rosterSwaps, principal, id))));
+                Map.entry(AssistantKinds.ROSTER_SWAP, (principal, kind, id) -> swapVisible(rosterSwaps, principal, id)),
+                Map.entry(AssistantKinds.SHIFT_CATEGORY, (principal, kind, id) -> shiftTypes
+                        .shiftCategory(principal.userId(), id)
+                        .isPresent())));
     }
 
     private static boolean scheduleVisible(ViewSchedule viewSchedule, AgentPrincipal principal, UUID scheduleId) {

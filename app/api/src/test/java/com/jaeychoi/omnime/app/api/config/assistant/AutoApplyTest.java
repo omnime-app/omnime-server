@@ -35,7 +35,8 @@ class AutoApplyTest {
     /**
      * 표는 기획 3절 그대로다(근무는 내 신청 칠하기만, 근무 에이전트 기획 4절). 여기 없는 종류(모임 관리·공유·초대·가입·조율 관리·모임 일정·나가기·설정·
      * 근무표의 칸·진행·근무 바꾸기)는 언제나 카드다. 메모 끝냄도 언제나
-     * 카드다 — 메모는 지우면 되살릴 길이 없다(2026-10-29 사용자).
+     * 카드다 — 메모는 지우면 되살릴 길이 없다(2026-10-29 사용자). 개인 근무 넣기는 새 일정 제안과 같은 판정(사람의 최소 신뢰도), 연장은 0.90,
+     * 근무 시간대 저장은 설정이라 언제나 카드다(2026-11-01).
      */
     @Test
     void theTableHoldsOnlyWhatTouchesNobodyElse() {
@@ -45,7 +46,9 @@ class AutoApplyTest {
                         "restore_cancelled", 0.90,
                         "poll_answer", 0.90,
                         "create_team", 0.90,
-                        "roster_request", 0.90));
+                        "roster_request", 0.90,
+                        "shift_plan", 0.0,
+                        "shift_overtime", 0.90));
         automatic(0.5);
         for (String kind : new String[] {
             "settings",
@@ -58,6 +61,7 @@ class AutoApplyTest {
             "roster_swap_decision",
             "roster_owner_alert",
             "roster_ask_answer",
+            "shift_types",
             "delete_team",
             "edit_team",
             "restore_team",
