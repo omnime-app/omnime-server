@@ -7483,6 +7483,8 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 성격을 바꾸고 그 종류의 일정을 한 단위로 정리한다.
 단계는 메모 맨 아래로 옮겨 적고 표에서 지운다. **완료 기록은 지우지 않는다** — 되돌리면 되살아나야 한다.
 챌린지로 갈 때 오는 쪽에 반복이 없으면 recurrence를 함께 보내야 하고, 없으면 400이다.
+일정이 든 종류는 근무(SHIFT)로 바꿀 수 없다(400 SHIFT_TYPE_CHANGE_HAS_SCHEDULES) — 그 일정들에는 근무 시간대가 없다.
+근무로 옮기려면 일정마다 수정(PATCH /v1/schedules/{id})에서 근무 종류와 shiftTypeId를 함께 보낸다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -7519,7 +7521,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
-응답 400 (챌린지로 바꾸는데 반복을 주지 않음):
+응답 400 (챌린지로 바꾸는데 반복을 주지 않음 · SHIFT_TYPE_CHANGE_HAS_SCHEDULES(일정이 든 종류를 근무로 바꾸려 함)):
 ```json
 {
   "builtIn": "boolean",
@@ -7577,6 +7579,8 @@ affected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 
 (지우는 것이 아니라 옮기는 것이다).
 needsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.
 loses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하는 것들이다.
+blocked가 참이면 이 바꾸기는 막힌다 — 일정이 든 종류(affected > 0)는 근무(SHIFT)로 바꿀 수 없다
+(바꾸기는 400 SHIFT_TYPE_CHANGE_HAS_SCHEDULES). 빈 종류는 바꿀 수 있다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -7586,6 +7590,7 @@ loses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하�
 ```json
 {
   "affected": "integer(int32)",
+  "blocked": "boolean",
   "loses": [
     "string"
   ],
@@ -7597,6 +7602,7 @@ loses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하�
 ```json
 {
   "affected": "integer(int32)",
+  "blocked": "boolean",
   "loses": [
     "string"
   ],
@@ -17571,6 +17577,123 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
   "version": "integer(int64)"
 }
 ```
+응답 400 (SHIFT_TYPE_REQUIRED — categoryId가 근무 종류임. 근무 일정은 POST /v1/categories/{id}/shift-schedules로 만든다):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "blocked": "boolean",
+    "byMe": "boolean",
+    "name": "string",
+    "photoUrl": "string"
+  },
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "readOnly": "boolean",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "sharing": {
+    "categoryType": "string",
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
+    "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
+    "ownerName": "string",
+    "role": "string",
+    "together": "..."
+  },
+  "shift": {
+    "breakMinutes": "integer(int32)",
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
+  },
+  "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "participantsCanEdit": "boolean",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "...",
+    "shift": "..."
+  },
+  "timezone": "string",
+  "title": "string",
+  "version": "integer(int64)"
+}
+```
 응답 402 (메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
 ```json
 {
@@ -17700,7 +17823,8 @@ results는 보낸 순서대로이고, 만들었으면 schedule이, 거절됐으�
 같은 외부 캘린더 짝으로 이미 있는 일정은 새로 만들지 않고 그것을 돌려준다 — 응답을 못 받고 다시 보내도 두 벌이 되지
 않는다. 한 묶음에 같은 짝이 두 번 오면 둘 다 같은 일정을 받는다. 저장하는 사이 다른 기기가 같은 짝을 먼저 만들면
 이 요청은 아무것도 저장하지 않고 409로 끝난다 — 다시 보내면 이미 있는 일정으로 잡힌다. 메모 규칙은 한 건 생성과
-같다(fromCalendarSync).
+같다(fromCalendarSync). 근무 종류(categoryId)의 항목은 근무 시간대를 실을 수 없어 그 항목만 거절한다
+(한 건 생성의 400 SHIFT_TYPE_REQUIRED와 같은 규칙).
 
 요청 본문:
 ```json
@@ -18701,7 +18825,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "version": "integer(int64)"
 }
 ```
-응답 400 (SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님)):
+응답 400 (SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님) · SHIFT_TYPE_REQUIRED(고친 결과가 근무 종류인데 개인 근무(shift)가 없음 — 다른 종류에서 근무 종류로 옮기려면 shiftTypeId를 함께 보낸다)):
 ```json
 {
   "allDay": "boolean",

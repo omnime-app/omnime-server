@@ -107,6 +107,39 @@ class ChangeCategoryTypeTest {
         assertThat(effects.loses()).isEmpty();
     }
 
+    /** 일정이 든 종류는 근무로 바꿀 수 없다 — 그 일정들에는 근무 시간대가 없다. 미리 보기도 같은 규칙으로 막힘을 알린다. */
+    @Test
+    void refusesTurningACategoryWithSchedulesIntoAShiftCategory() {
+        ScheduleCategory category = given(CategoryType.PLAIN);
+        plan.effects = new CategoryTypeChangeEffects(2, 0, false, Set.of(CategoryTypeLoss.CHECK));
+
+        assertThatThrownBy(() -> changeType.change(userId, category.id(), CategoryType.SHIFT, null))
+                .isInstanceOf(ShiftTypeChangeHasSchedulesException.class);
+        assertThat(plan.applied).isEmpty();
+        assertThat(categories
+                        .findByIdAndUserId(category.id(), userId)
+                        .orElseThrow()
+                        .type())
+                .isEqualTo(CategoryType.PLAIN);
+        assertThat(new PreviewCategoryTypeChange(categories, plan)
+                        .preview(userId, category.id(), CategoryType.SHIFT)
+                        .blocksChangeTo(CategoryType.SHIFT))
+                .isTrue();
+        assertThat(plan.effects.blocksChangeTo(CategoryType.TODO))
+                .as("다른 성격은 그대로")
+                .isFalse();
+    }
+
+    @Test
+    void turnsAnEmptyCategoryIntoAShiftCategory() {
+        ScheduleCategory category = given(CategoryType.PLAIN);
+
+        ScheduleCategory changed = changeType.change(userId, category.id(), CategoryType.SHIFT, null);
+
+        assertThat(changed.type()).isEqualTo(CategoryType.SHIFT);
+        assertThat(plan.applied).containsExactly("PLAIN→SHIFT");
+    }
+
     private static final class RecordingPlan implements CategoryTypeChangePlan {
         private final List<String> applied = new ArrayList<>();
         private boolean needsRecurrence;

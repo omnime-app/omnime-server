@@ -21,7 +21,7 @@ public class CreateSchedule {
     private final ItineraryCategories itineraries;
     /** 수정 기록의 첫 줄("만들었다"). */
     private final RecordScheduleEdit edits;
-    /** 근무 종류의 일정은 반복하지 않는다. */
+    /** 근무 종류의 일정은 반복하지 않고 근무 시간대 없이 만들 수 없다. */
     private final ShiftTypes shiftTypes;
 
     public CreateSchedule(
@@ -82,8 +82,7 @@ public class CreateSchedule {
                 return paired.get();
             }
         }
-        return created(schedules.save(
-                itineraries.shaped(userId, shiftTypes.requireNoRecurrence(userId, Schedule.create(userId, input)))));
+        return created(schedules.save(itineraries.shaped(userId, shiftRules(userId, Schedule.create(userId, input)))));
     }
 
     /**
@@ -95,8 +94,12 @@ public class CreateSchedule {
         requireOwnedCategory(userId, input);
         return created(schedules.save(itineraries.shaped(
                 userId,
-                shiftTypes.requireNoRecurrence(
-                        userId, Schedule.createFromInterpretation(userId, input, interpretationId, origin)))));
+                shiftRules(userId, Schedule.createFromInterpretation(userId, input, interpretationId, origin)))));
+    }
+
+    /** 근무 종류의 일정은 반복하지 않고, 근무 시간대 없이 만들 수 없다 — 이 길은 시간대를 싣지 못하므로 근무 종류면 막힌다. */
+    private Schedule shiftRules(UUID userId, Schedule schedule) {
+        return shiftTypes.requireShiftType(userId, shiftTypes.requireNoRecurrence(userId, schedule));
     }
 
     private Schedule created(Schedule schedule) {

@@ -16,6 +16,14 @@ import java.util.Set;
 public record CategoryTypeChangeEffects(
         int affected, int movesToDescription, boolean needsRecurrence, Set<CategoryTypeLoss> loses) {
 
+    /**
+     * 이 바꾸기가 막히는지 — <b>일정이 든 종류는 성격을 근무로 바꿀 수 없다</b>({@link ShiftTypeChangeHasSchedulesException}). 그 일정들에는
+     * 근무 시간대가 없다. 빈 종류는 바꿀 수 있다. 미리 보기와 바꾸기가 같은 규칙을 쓴다.
+     */
+    public boolean blocksChangeTo(CategoryType to) {
+        return to == CategoryType.SHIFT && affected > 0;
+    }
+
     public static CategoryTypeChangeEffects nothing() {
         return new CategoryTypeChangeEffects(0, 0, false, Set.of());
     }

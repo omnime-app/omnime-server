@@ -18,6 +18,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftRecurrenceNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypeRequiredException;
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypes;
 import com.jaeychoi.omnime.support.common.DomainException;
 
@@ -97,6 +98,10 @@ public class CreateSchedules {
                         && schedule.recurrence() != ScheduleRecurrence.NONE
                         && shiftCategoryIds.contains(schedule.categoryId())) {
                     throw new ShiftRecurrenceNotAllowedException(schedule.categoryId());
+                }
+                // 근무 시간대 없이 근무 종류에 넣지 않는다(ShiftTypes#requireShiftType과 같은 규칙) — 이 길은 시간대를 싣지 못한다.
+                if (schedule.categoryId() != null && shiftCategoryIds.contains(schedule.categoryId())) {
+                    throw new ShiftTypeRequiredException(schedule.categoryId());
                 }
             } catch (DomainException invalid) {
                 // 시각·시간대·알림·반복 규칙은 모델이 만들며 확인한다. 하나 때문에 묶음 전체가 400이면 다음 맞추기도 같은

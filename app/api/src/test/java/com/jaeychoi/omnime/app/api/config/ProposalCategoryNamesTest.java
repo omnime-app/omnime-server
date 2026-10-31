@@ -52,6 +52,17 @@ class ProposalCategoryNamesTest {
         assertThat(names.categoryNamed(USER_ID, "PLAIN")).contains(plain.id());
     }
 
+    /** 근무 종류는 이름으로도 성격으로도 맞추지 않는다 — 일반 일정의 변경은 근무 시간대를 싣지 못한다. */
+    @Test
+    void neverMatchesAShiftCategory() {
+        categories.save(category("근무", CategoryType.SHIFT));
+        ScheduleCategory plain = categories.save(category("근무 메모", CategoryType.PLAIN));
+
+        assertThat(names.categoryNamed(USER_ID, "근무")).isEmpty();
+        assertThat(names.categoryNamed(USER_ID, "SHIFT")).isEmpty();
+        assertThat(names.categoryNamed(USER_ID, "근무 메모")).contains(plain.id());
+    }
+
     private static ScheduleCategory category(String name, CategoryType type) {
         return ScheduleCategory.createUserCategory(USER_ID, name, "#000000", type, 0);
     }

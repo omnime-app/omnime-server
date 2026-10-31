@@ -78,6 +78,7 @@ import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.category.InvalidChallengeRecurrenceException;
 import com.jaeychoi.omnime.domain.category.RecurrenceRequiredException;
+import com.jaeychoi.omnime.domain.category.ShiftTypeChangeHasSchedulesException;
 import com.jaeychoi.omnime.domain.category.shift.CategoryNotShiftException;
 import com.jaeychoi.omnime.domain.category.shift.CategoryShiftTypeNotFoundException;
 import com.jaeychoi.omnime.domain.category.shift.InvalidShiftTypeException;
@@ -212,6 +213,7 @@ import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimitExceededExceptio
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftCategoryRequiredException;
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftRecurrenceNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypeNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypeRequiredException;
 import com.jaeychoi.omnime.domain.schedule.step.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
@@ -1956,6 +1958,20 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleShiftRecurrence(
             ShiftRecurrenceNotAllowedException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, "근무는 반복할 수 없어요.", request, "SHIFT_NO_RECURRENCE");
+    }
+
+    /** 근무 종류의 일정은 근무 시간대가 있어야 한다 — 일반 일정 만들기로 근무 종류를 골랐거나, 시간대 없이 근무 종류로 옮겼다. */
+    /** 일정이 든 종류는 성격을 근무로 바꿀 수 없다 — 그 일정들에는 근무 시간대가 없다. */
+    @ExceptionHandler(ShiftTypeChangeHasSchedulesException.class)
+    ResponseEntity<ErrorResponse> handleShiftTypeChangeHasSchedules(
+            ShiftTypeChangeHasSchedulesException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.BAD_REQUEST, e, "일정이 있는 종류는 근무로 변경할 수 없어요.", request, "SHIFT_TYPE_CHANGE_HAS_SCHEDULES");
+    }
+
+    @ExceptionHandler(ShiftTypeRequiredException.class)
+    ResponseEntity<ErrorResponse> handleShiftTypeRequired(ShiftTypeRequiredException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "근무 종류의 일정은 근무 시간대를 선택해야 저장할 수 있어요.", request, "SHIFT_TYPE_REQUIRED");
     }
 
     @ExceptionHandler(InvalidShiftTimeException.class)
