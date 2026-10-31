@@ -38,9 +38,12 @@ class RosterBenchFindingsTest {
 
     // ---- 지어낸 모임 참조 ----
 
-    /** 도구가 준 적 없는 {@code team:"t1"}이 근무표 참조와 함께 오면 빼고 부른다 — 근무표가 모임을 정한다. 근무표 참조가 없으면 그대로 막는다. */
+    /**
+     * 도구가 준 적 없는 {@code team:"t1"}은 빼고 부른다 — 근무표 참조와 함께 와도, 혼자 와도(실측 10-31 두 번째: {@code list_my_shifts}·
+     * {@code propose_roster_ask_answer}가 근무표 칸 없이 지어낸 모임으로 NOT_FOUND였다). 그 사람의 모임 전부에서 찾는다.
+     */
     @Test
-    void anInventedTeamRefBesideARosterRefIsIgnored() {
+    void anInventedTeamRefIsIgnored() {
         String r1 = world.ref(world.owner, AssistantKinds.ROSTER, world.published.id());
 
         var card = world.call(
@@ -54,7 +57,8 @@ class RosterBenchFindingsTest {
         assertThat(card.outcome()).as(card.content()).isEqualTo(ToolCallOutcome.OK);
         assertThat(card.content()).contains("\"waiting_for\"");
         assertThat(world.card(world.owner).kind()).isEqualTo(ProposeRosterCellsTool.KIND);
-        assertThat(alone.outcome()).isEqualTo(ToolCallOutcome.NOT_FOUND);
+        assertThat(alone.outcome()).as(alone.content()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(alone.content()).contains("\"work_days\"");
     }
 
     // ---- 기간 말 ----
@@ -98,6 +102,12 @@ class RosterBenchFindingsTest {
                 .isEqualTo(new RosterPeriod(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)));
         assertThat(RosterPeriod.of("LAST_MONTH", saturday, DayOfWeek.MONDAY))
                 .isEqualTo(new RosterPeriod(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)));
+        assertThat(RosterPeriod.of("2026-11", saturday, DayOfWeek.MONDAY))
+                .as("이름 붙은 달은 그 달 그대로 — 지난달·다음 달로 옮기지 않는다")
+                .isEqualTo(new RosterPeriod(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)));
+        assertThat(world.call(world.haeun, "x", "list_my_shifts", "{\"period\":\"2026-13\"}")
+                        .outcome())
+                .isEqualTo(ToolCallOutcome.INVALID_INPUT);
         assertThat(world.call(world.haeun, "x", "list_my_shifts", "{\"period\":\"SOMEDAY\"}")
                         .outcome())
                 .isEqualTo(ToolCallOutcome.INVALID_INPUT);
@@ -250,6 +260,70 @@ class RosterBenchFindingsTest {
         assertThat(started).contains("\"session\":\"started\"");
     }
 
+    // ---- 날 수만 말한 하루(실측 10-31 두 번째) ----
+
+    /** 날 수만 말하면 오늘부터 가장 가까운 그날 — 이번 달의 그날이 지났으면 다음 달, 그날이 없는 달은 건너뛴다. */
+    @Test
+    void aBareDayNumberIsTheNearestComingDay() {
+        LocalDate halloween = LocalDate.of(2026, 10, 31);
+
+        assertThat(RosterDesk.dayOf("10", halloween)).isEqualTo(LocalDate.of(2026, 11, 10));
+        assertThat(RosterDesk.dayOf("10일", halloween)).isEqualTo(LocalDate.of(2026, 11, 10));
+        assertThat(RosterDesk.dayOf("31", halloween)).as("오늘이면 오늘").isEqualTo(halloween);
+        assertThat(RosterDesk.dayOf("31", LocalDate.of(2026, 11, 5))).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(RosterDesk.dayOf("2026-10-10", halloween)).as("날짜를 다 주면 그대로").isEqualTo(LocalDate.of(2026, 10, 10));
+        assertThat(world.call(world.owner, "x", "get_roster_day", "{\"date\":\"40\"}")
+                        .outcome())
+                .isEqualTo(ToolCallOutcome.INVALID_INPUT);
+    }
+
+    /** 11월 20일에 "12일 근무 누구야?" — 이번 달 12일은 지났으니 12월 12일이 든 근무표를 본다. */
+    @Test
+    void aBareDayReachesTheRosterOfTheComingMonth() {
+        String said = world.call(world.owner, "12일 근무 누구야?", "get_roster_day", "{\"date\":\"12\"}")
+                .content();
+
+        assertThat(said).contains("12월 12일");
+    }
+
+    /** 물어보기가 없는데 "맡을게"를 물어보기 답으로 부르면 같은 답으로 근무 바꾸기 답 도구를 이어 부르게 한다. */
+    @Test
+    void anAnswerWithNoOpenAskPointsToTheSwapAnswer() {
+        JsonNode result = world.json(world.call(
+                world.junho, "민지 근무 맡을게", "propose_roster_ask_answer", "{\"answer\":\"ACCEPT\",\"team\":\"t1\"}"));
+
+        assertThat(result.path("not_done").asText()).isEqualTo("NO_OPEN_ASK");
+        assertThat(result.path("call_next").asText()).isEqualTo("propose_roster_swap_answer");
+        assertThat(result.path("arguments").path("answer").asText()).isEqualTo("ACCEPT");
+    }
+
+    /** "어느 날 근무를 바꿀까요?" 고르기 카드에 말로 답하고("12일") 모델이 그 카드를 replaces로 가리키면 막지 않고 고르기 카드를 닫는다. */
+    @Test
+    void answeringADayChoiceInWordsClosesTheChoiceCard() {
+        String r1 = world.ref(world.owner, AssistantKinds.ROSTER, world.published.id());
+        world.call(
+                world.owner,
+                "민지 근무 빼 줘",
+                "propose_roster_cells",
+                "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"roster\":\"" + r1 + "\"}");
+        PendingAction choice = world.card(world.owner);
+        assertThat(choice.kind()).isEqualTo(RosterDesk.ChoiceCards.KIND);
+
+        String result = world.call(
+                        world.owner,
+                        "12일",
+                        "propose_roster_cells",
+                        "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"date\":\"12\",\"roster\":\"" + r1 + "\",\"replaces\":\""
+                                + refOf(choice) + "\"}")
+                .content();
+
+        assertThat(result).contains("\"waiting_for\"");
+        assertThat(world.card(world.owner).kind()).isEqualTo(ProposeRosterCellsTool.KIND);
+        assertThat(world.actions.pending(world.owner))
+                .extracting(PendingAction::kind)
+                .containsExactly(ProposeRosterCellsTool.KIND);
+    }
+
     // ---- 고친 카드 ----
 
     /** "민지 12일 빼 줘" → "아니 13일로" — 고친다고 가리킨(replaces) 앞 카드만 닫히고 기다리는 카드는 하나다. */
@@ -329,20 +403,15 @@ class RosterBenchFindingsTest {
                 "propose_roster_cells",
                 "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"roster\":\"" + r1 + "\"}");
         PendingAction choice = world.card(world.owner);
-        String notCells = world.call(
-                        world.owner,
-                        "아니 13일로",
-                        "propose_roster_cells",
-                        "{\"edit\":\"CLEAR\",\"name\":\"민지\",\"date\":\"" + thirteenth() + "\",\"replaces\":\""
-                                + refOf(choice) + "\"}")
-                .content();
 
-        for (String result : List.of(otherKind, otherPerson, notCells)) {
+        for (String result : List.of(otherKind, otherPerson)) {
             assertThat(result).as(result).contains(ProposeRosterCellsTool.NOT_THE_SAME_CARD);
         }
+        // 고르기 카드를 가리킨 것은 그 물음에 말로 답한 것이다 — 막지 않는다(answeringADayChoiceInWordsClosesTheChoiceCard).
         assertThat(world.actions.pending(world.owner))
                 .extracting(PendingAction::kind)
                 .containsExactlyInAnyOrder(ProposeRosterCellsTool.KIND, RosterDesk.ChoiceCards.KIND);
+        assertThat(choice.kind()).isEqualTo(RosterDesk.ChoiceCards.KIND);
         assertThat(world.store.find(world.owner, first.id()).orElseThrow().status())
                 .isEqualTo(PendingAction.Status.PENDING);
     }

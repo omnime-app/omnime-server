@@ -182,6 +182,10 @@ final class OpenAiCompatibleAgentModel implements AgentModel {
         body.put("messages", messages);
         if (!request.tools().isEmpty()) {
             body.put("tools", request.tools().stream().map(this::toolOf).toList());
+            if (request.answerOnly()) {
+                // 상한 앞 마지막 부르기 — 도구 정의는 두고(앞 줄의 호출을 읽고 캐시도 맞게) 고르기만 끈다. 말로 답한다.
+                body.put("tool_choice", "none");
+            }
         }
         return body;
     }

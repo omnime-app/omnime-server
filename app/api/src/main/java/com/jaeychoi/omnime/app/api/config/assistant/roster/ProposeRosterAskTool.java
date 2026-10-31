@@ -44,7 +44,7 @@ public final class ProposeRosterAskTool implements AgentTool, ActionHandler {
             "For the group leader: ask a member who said 안 돼요 that day whether they can take one shift after all.",
             List.of(
                     ToolParam.text("name", "the member to ask"),
-                    ToolParam.text("date", "the day, YYYY-MM-DD"),
+                    ToolParam.text("date", "the day, " + RosterDesk.DAY_FORMAT),
                     ToolParam.text("shift", "the shift name"),
                     ToolParam.optionalText("position", "the position, when the roster has several"),
                     RosterDesk.ROSTER,
@@ -74,7 +74,7 @@ public final class ProposeRosterAskTool implements AgentTool, ActionHandler {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
-        LocalDate date = RosterDesk.dateOf(input.requireText("date"));
+        LocalDate date = desk.dayOf(context, input.requireText("date"));
         RosterDesk.Lookup lookup = desk.find(context, input, RosterDesk.Need.OWNER, Optional.of(date));
         if (lookup instanceof RosterDesk.Stop stop) {
             return stop.output();

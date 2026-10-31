@@ -24,6 +24,13 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  * </ul>
  */
 public final class AssistantAgents {
+    /**
+     * 카드를 만드는 에이전트(일정·모임·근무)의 상한. 모델 부르기는 다섯 번 그대로이고 도구 호출만 넉넉히 둔다 — 한 응답의 카드 상한(5)과 날마다 하나씩
+     * 살펴보기를 함께 하면 8번으로는 모자랐다(실측 10-31: "월화수목금토 조깅" 살펴보기 여섯에 카드 둘을 만들고 멈췄다). 도구 결과 하나는 그대로
+     * 4000자이고, 마지막 부르기는 늘 말로 답한다({@code AgentRunner}).
+     */
+    private static final AgentLimits CARD_AGENT_LIMITS = new AgentLimits(5, 6, 12, 4000);
+
     public static final AgentDefinition SCHEDULE = new AgentDefinition(
             "schedule",
             "agent-schedule",
@@ -64,7 +71,7 @@ public final class AssistantAgents {
                     "get_team_responses",
                     "get_settings",
                     "propose_settings"),
-            new AgentLimits(5, 4, 8, 4000),
+            CARD_AGENT_LIMITS,
             true);
 
     public static final AgentDefinition TEAM = new AgentDefinition(
@@ -105,7 +112,7 @@ public final class AssistantAgents {
                     "propose_revision",
                     "dismiss_proposal",
                     "dismiss_card"),
-            new AgentLimits(5, 4, 8, 4000),
+            CARD_AGENT_LIMITS,
             true);
 
     /**
@@ -146,7 +153,7 @@ public final class AssistantAgents {
                     "roster_rule_confirm",
                     "roster_confirm",
                     "dismiss_card"),
-            new AgentLimits(5, 4, 8, 4000),
+            CARD_AGENT_LIMITS,
             true);
 
     /**

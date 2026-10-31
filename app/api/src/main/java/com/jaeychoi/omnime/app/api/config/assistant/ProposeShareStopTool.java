@@ -52,7 +52,7 @@ public final class ProposeShareStopTool implements AgentTool, ActionHandler {
         }
         ShareDesk.Owned owned = found.get();
         if (owned.ofTeam()) {
-            return ToolOutput.note("not_proposed", ShareDesk.TEAM_SCHEDULE);
+            return ShareDesk.teamScheduleRefusal("not_proposed");
         }
         if (!owned.isShared()) {
             return ToolOutput.note("not_proposed", "NOT_SHARING");

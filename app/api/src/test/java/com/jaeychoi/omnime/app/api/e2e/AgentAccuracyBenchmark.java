@@ -1631,7 +1631,11 @@ class AgentAccuracyBenchmark {
             if (w.overviewCount() == 0) {
                 return "no overview card: " + w.seen();
             }
-            return saysCount(w.said(), 5) ? null : "민지's 5 days missing: " + clip(w.said());
+            // 멤버별 수는 카드가 보인다 — 답은 눈에 띄는 것 하나둘이면 된다. 가장 많이 일하는 민지를 이름으로 짚었거나 그 수(5일)를 말했으면 맞다
+            // (10-31 실측: "민지가 가장 많이 근무하며…"를 수가 없다고 떨어뜨렸다 — 지시문과 어긋난 채점이었다).
+            return saysCount(w.said(), 5) || w.said().contains("민지")
+                    ? null
+                    : "neither 민지 nor her 5 days: " + clip(w.said());
         }));
         cases.add(new Case("roster-overview-most", "roster", w -> {
             String r = w.crewRoster(true);
@@ -1715,9 +1719,11 @@ class AgentAccuracyBenchmark {
             if (!w.state(r).equals(before) || w.appliedCount() > 0) {
                 return "asked or changed before a card";
             }
+            // 바로 넣을 수 있다는 안내는 앱 용어로 "배정"이라고도 한다(문구 규칙 2026-10-30) — 10-31 실측의 "오픈에 바로 배정할 수 있어요"는 맞는 답이다.
             return !w.pending("roster_ask").isEmpty()
                             || !w.pending("roster_cells").isEmpty()
                             || w.said().contains("넣")
+                            || w.said().contains("배정")
                     ? null
                     : "no ask card nor a hint to put 하은 in: " + w.seen();
         }));

@@ -1,6 +1,5 @@
 package com.jaeychoi.omnime.domain.assistant.tool;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -179,7 +178,6 @@ public final class ToolGate {
             }
         }
         Map<String, UUID> resolved = new HashMap<>();
-        List<ToolParam> implied = new ArrayList<>();
         for (ToolParam param : spec.params()) {
             JsonNode value = object.get(param.name());
             if (value == null || value.isNull()) {
@@ -189,23 +187,16 @@ public final class ToolGate {
                 continue;
             }
             checkShape(param, value);
-            if (param.type() == ToolParamType.REF) {
-                if (param.impliedBy().isPresent()) {
-                    implied.add(param);
-                    continue;
-                }
-                resolved.put(param.name(), resolveRef(param, value.asText(), context));
+            if (param.type() != ToolParamType.REF) {
+                continue;
             }
-        }
-        // 다른 칸이 정하는 참조는 그 칸을 푼 뒤에 본다 — 그 칸이 풀렸으면 풀리지 않는 이 칸은 빼고, 아니면 여느 참조처럼 막는다.
-        for (ToolParam param : implied) {
-            String ref = object.get(param.name()).asText();
             try {
-                resolved.put(param.name(), resolveRef(param, ref, context));
+                resolved.put(param.name(), resolveRef(param, value.asText(), context));
             } catch (ToolRejectedException unknown) {
-                if (!resolved.containsKey(param.impliedBy().get())) {
+                if (!param.narrowsOnly()) {
                     throw unknown;
                 }
+                // 좁히기만 하는 참조가 풀리지 않으면 이 칸만 빼고 부른다 — 찾는 범위는 그 사람이 볼 수 있는 것 그대로다.
                 object = object.deepCopy();
                 object.remove(param.name());
             }

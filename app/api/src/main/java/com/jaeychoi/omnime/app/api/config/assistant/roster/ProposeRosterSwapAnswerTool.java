@@ -49,7 +49,7 @@ public final class ProposeRosterSwapAnswerTool implements AgentTool, ActionHandl
                     ToolParam.text("answer", "ACCEPT, DECLINE or CANCEL"),
                     ToolParam.optionalRef("swap", AssistantKinds.ROSTER_SWAP, "the swap, from list_my_roster_swaps"),
                     ToolParam.optionalText("name", "the other person in the swap"),
-                    ToolParam.optionalText("date", "a day of a shift in the swap, YYYY-MM-DD"),
+                    ToolParam.optionalText("date", "a day of a shift in the swap, " + RosterDesk.DAY_FORMAT),
                     RosterDesk.TEAM),
             "근무 바꾸기 답 준비 중");
 
@@ -174,7 +174,7 @@ public final class ProposeRosterSwapAnswerTool implements AgentTool, ActionHandl
     /** 요청을 이름·날짜로 찾는다 — 하나면 그것, 여럿이면 고르기 카드, 없으면 "찾지 못했어요". */
     private Picked pick(ToolContext context, ToolInput input, String said, UUID me) {
         Optional<String> name = input.text("name").filter(text -> !text.isBlank());
-        Optional<LocalDate> date = RosterDesk.optionalDate(input, "date");
+        Optional<LocalDate> date = desk.optionalDay(context, input, "date");
         List<SwapView> open = new ArrayList<>();
         Map<UUID, String> people = new LinkedHashMap<>();
         for (RosterDesk.TeamLabel team : desk.teams(context, input)) {

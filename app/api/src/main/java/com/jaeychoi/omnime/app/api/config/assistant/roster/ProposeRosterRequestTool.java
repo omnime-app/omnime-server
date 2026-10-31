@@ -58,7 +58,8 @@ public final class ProposeRosterRequestTool implements AgentTool, ActionHandler 
             "propose_roster_request",
             "Paint the user's own shift request on a roster that takes requests: days they cannot work (안 돼요), days"
                     + " they wish off (휴무 희망), shifts they want (원해요), days to unmark, how many shifts they want and a"
-                    + " note. Days can be YYYY-MM-DD, a range YYYY-MM-DD..YYYY-MM-DD, or a weekday MON..SUN (every one in"
+                    + " note. Days can be YYYY-MM-DD, a day number (\"14\", that day in the roster), a range"
+                    + " YYYY-MM-DD..YYYY-MM-DD, or a weekday MON..SUN (every one in"
                     + " the roster). Sent right away when the user's settings allow it; otherwise a card.",
             List.of(
                     ToolParam.texts("unavailable", "days the user cannot work"),

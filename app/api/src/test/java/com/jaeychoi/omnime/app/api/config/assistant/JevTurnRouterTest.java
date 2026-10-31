@@ -164,6 +164,31 @@ class JevTurnRouterTest {
                 .isEqualTo("roster");
     }
 
+    /**
+     * 근무표 일에 쓰는 말(신청·마감·요청·"온 거")은 앞문이 근무 아닌 쪽으로 확신해도(0.95) 근무표 일이 있는 사람이면 안내가 받는다(실측 10-31 두 번째:
+     * "신청 마감 이틀 늘려 줘"가 일정 에이전트로, "나한테 온 거 있어?"가 읽기 안내로 갔다). 그런 말이 없는 확신 있는 말은 그대로 바로 간다.
+     */
+    @Test
+    void rosterWordsOfSomeoneWithRosterWorkReachTheGuideEvenWhenSure() {
+        for (String[] talk : List.of(
+                new String[] {"신청 마감 이틀 늘려 줘", "MODIFY"},
+                new String[] {"내 요청 취소해 줘", "MODIFY"},
+                new String[] {"나한테 온 거 있어?", "VIEW"},
+                new String[] {"민지 근무 맡을게", "NONE"})) {
+            assertThat(route(router(talk[1], 0.95, 0.0, userId -> true), talk[0])
+                            .reason())
+                    .as(talk[0])
+                    .isEqualTo("guide-roster-context");
+            assertThat(route(router(talk[1], 0.95, 0.0, userId -> false), talk[0])
+                            .reason())
+                    .as("근무표 일이 없으면 " + talk[0])
+                    .isNotEqualTo("guide-roster-context");
+        }
+        assertThat(route(router("MODIFY", 0.95, 0.0, userId -> true), "치과 다음 주 화요일로 옮겨 줘")
+                        .reason())
+                .isEqualTo("schedule-direct");
+    }
+
     /** 근무표 일이 없으면 같은 판정이 전과 같은 길이다 — 맥락은 근무 쪽으로 기울이기만 하고 모르는 사람의 길은 바꾸지 않는다. */
     @Test
     void withoutRosterWorkTheSameDecisionsRouteAsBefore() {

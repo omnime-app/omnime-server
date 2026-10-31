@@ -48,6 +48,10 @@ class AgentPromptTextTest {
                         "call OPEN_CALL directly, no list first",
                         "A result with call_next: call that tool now",
                         "never read them all out",
-                        "also pass replaces with that card's ref, only when the user corrects it");
+                        "also pass replaces with that card's ref, only when the user corrects it",
+                        "a day said only as a number (10일) goes as \"10\"",
+                        "a named month goes in period too (11월 -> 2026-11)");
+        assertThat(PromptCatalog.bundled().text("agent-team", now))
+                .contains("Still call propose_poll_answer with your best reading instead of asking first");
     }
 }

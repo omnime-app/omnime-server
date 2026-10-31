@@ -51,7 +51,7 @@ public final class ListSharingTool implements AgentTool {
         }
         ShareDesk.Owned owned = found.get();
         if (owned.ofTeam()) {
-            return ToolOutput.note("not_shown", ShareDesk.TEAM_SCHEDULE);
+            return ShareDesk.teamScheduleRefusal("not_shown");
         }
         Map<UUID, ScheduleRole> roles = new LinkedHashMap<>();
         for (SharedMember person : owned.sharing().people()) {

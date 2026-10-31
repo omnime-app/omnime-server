@@ -48,7 +48,7 @@ public final class ProposeRosterSwapTool implements AgentTool, ActionHandler {
                     + " the rules; the user sends it from a card.",
             List.of(
                     ToolParam.text("kind", "SWAP, GIVE or OPEN_CALL"),
-                    ToolParam.text("date", "the day of the user's shift, YYYY-MM-DD"),
+                    ToolParam.text("date", "the day of the user's shift, " + RosterDesk.DAY_FORMAT),
                     ToolParam.optionalText("shift", "the user's shift name that day, when they work twice"),
                     ToolParam.optionalText("name", "the other member (SWAP, GIVE)"),
                     ToolParam.optionalText("other_date", "SWAP: the other member's day, when not the same day"),
@@ -82,7 +82,7 @@ public final class ProposeRosterSwapTool implements AgentTool, ActionHandler {
     public ToolOutput execute(ToolInput input, ToolContext context) {
         SwapKind kind = ListSwapCandidatesTool.kindOf(input)
                 .orElseThrow(() -> ToolRejectedException.invalidInput("kind is SWAP, GIVE or OPEN_CALL"));
-        LocalDate date = RosterDesk.dateOf(input.requireText("date"));
+        LocalDate date = desk.dayOf(context, input.requireText("date"));
         RosterDesk.Lookup lookup = desk.find(context, input, RosterDesk.Need.WORKING_PUBLISHED, Optional.of(date));
         if (lookup instanceof RosterDesk.Stop stop) {
             return stop.output();
@@ -169,7 +169,7 @@ public final class ProposeRosterSwapTool implements AgentTool, ActionHandler {
                 .filter(candidate -> candidate.userId().equals(one.userId()))
                 .toList();
         if (kind == SwapKind.SWAP) {
-            Optional<LocalDate> otherDate = RosterDesk.optionalDate(input, "other_date");
+            Optional<LocalDate> otherDate = desk.optionalDay(context, input, "other_date");
             Optional<String> otherShift = input.text("other_shift").filter(text -> !text.isBlank());
             List<String> shifts = otherShift
                     .map(text -> RosterDesk.shifts(roster.rules(), text).stream()
