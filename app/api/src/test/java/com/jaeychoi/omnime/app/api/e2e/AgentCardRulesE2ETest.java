@@ -190,9 +190,9 @@ class AgentCardRulesE2ETest {
     void aLunarBirthdayKeepsTheWrittenDayAsAYearlyAnniversary() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"음력 3월 3일 엄마 생신\"}")))
                 .then(request -> calls(call(
-                        "propose_create",
-                        "{\"title\":\"엄마 생신\",\"start\":\"2027-04-09\",\"kind\":\"PLAIN\",\"repeat\":\"YEARLY\","
-                                + "\"confidence\":70}")))
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"엄마 생신\",\"start\":\"2027-04-09\",\"kind\":\"PLAIN\","
+                                + "\"repeat\":\"YEARLY\",\"confidence\":70}]}")))
                 .then(request -> AgentModelReply.answer("제안함"))
                 .then(request -> AgentModelReply.answer("엄마 생신을 제안했어요."));
         String job = submit(alice, "음력 3월 3일 엄마 생신");
@@ -216,9 +216,10 @@ class AgentCardRulesE2ETest {
     void aStopLineWithAnExtraBarStillBecomesAStop() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"강릉 여행\"}")))
                 .then(request -> calls(call(
-                        "propose_create",
-                        "{\"title\":\"강릉 여행\",\"start\":\"2026-11-07\",\"end\":\"2026-11-08\",\"kind\":\"ITINERARY\","
-                                + "\"stops\":[\"|||안목 카페|\",\"2026-11-08|||경포대|경포\"],\"confidence\":95}")))
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"강릉 여행\",\"start\":\"2026-11-07\",\"end\":\"2026-11-08\","
+                                + "\"kind\":\"ITINERARY\",\"stops\":[\"|||안목 카페|\",\"2026-11-08|||경포대|경포\"],"
+                                + "\"confidence\":95}]}")))
                 .then(request -> AgentModelReply.answer("제안함"))
                 .then(request -> AgentModelReply.answer("강릉 여행을 제안했어요."));
         String job = submit(alice, "다음 주 토요일부터 1박 2일 강릉 여행, 안목 카페 가고 경포대도 갈래");
@@ -234,13 +235,10 @@ class AgentCardRulesE2ETest {
     void theSameScheduleOnTheSameDayIsNotProposedTwice() {
         createSchedule(alice, "E2E 치과", null);
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"4일 10시 치과\"}")))
-                .then(request -> calls(
-                        call(
-                                "propose_create",
-                                "{\"title\":\"e2e  치과\",\"start\":\"2026-11-04T10:00\",\"confidence\":90}"),
-                        call(
-                                "propose_create",
-                                "{\"title\":\"E2E 치과\",\"start\":\"2026-11-04T15:00\",\"confidence\":90}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"e2e  치과\",\"start\":\"2026-11-04T10:00\",\"confidence\":90},"
+                                + "{\"title\":\"E2E 치과\",\"start\":\"2026-11-04T15:00\",\"confidence\":90}]}")))
                 .then(request -> AgentModelReply.answer("하나는 이미 있음"))
                 .then(request -> AgentModelReply.answer("10시 치과는 이미 있어요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "4일 10시 치과")));
@@ -426,12 +424,11 @@ class AgentCardRulesE2ETest {
     }
 
     @Test
-    @DisplayName("한 응답은 제안·카드를 열다섯까지 — 맡긴 에이전트를 두 번 불러도 함께 세고, 열여섯째부터는 만들지 않고 모델에게 상한을 알린다")
+    @DisplayName("한 응답은 제안·카드를 열다섯까지 — 맡긴 에이전트를 두 번 불러도 함께 세고, 넘는 것은 만들지 않고 더 있다고 알린다")
     void oneAnswerMakesAtMostFifteenProposals() {
-        // 일정 에이전트 한 번은 도구를 12번까지 부른다(AssistantAgents.CARD_AGENT_LIMITS) — 열다섯을 넘기려면 안내가 두 번 맡긴다.
+        // 안내가 두 번 맡긴다 — 앞 응답이 만든 12장을 뒤 호출의 상한에서 뺀다(ToolInput#proposalsLeft).
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"열여섯 개 넣어 줘\"}")))
-                .then(request -> calls(creates(1, 6)))
-                .then(request -> calls(creates(7, 12)))
+                .then(request -> calls(creates(1, 12)))
                 .then(request -> AgentModelReply.answer("열두 개를 만들었어요"))
                 .then(request -> calls(call("ask_schedule", "{\"task\":\"나머지 네 개 넣어 줘\"}")))
                 .then(request -> calls(creates(13, 16)))
@@ -439,22 +436,23 @@ class AgentCardRulesE2ETest {
                 .then(request -> AgentModelReply.answer("열다섯 개를 만들었어요. 더 있어요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "열여섯 개 넣어 줘")));
 
-        assertThat(model.everythingSent()).contains("PROPOSAL_LIMIT_REACHED");
+        assertThat(model.everythingSent())
+                .contains("\"proposed\":3,\"more\":true,\"left_out\":1,\"made_until\":\"2026-12-15T10:00\"");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM interpretations WHERE user_id = ?", Integer.class, alice))
                 .isEqualTo(15);
     }
 
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
 
-    /** 일정 에이전트의 새 일정 카드 from~to번 — 12월 그날 10시. */
-    private ToolCall[] creates(int from, int to) {
-        List<ToolCall> calls = new ArrayList<>();
+    /** 일정 에이전트의 새 일정 카드 from~to번을 한 호출로 — 12월 그날 10시. */
+    private ToolCall creates(int from, int to) {
+        StringBuilder items = new StringBuilder();
         for (int i = from; i <= to; i++) {
-            calls.add(call(
-                    "propose_create",
-                    "{\"title\":\"E2E 상한 %d\",\"start\":\"2026-12-%02dT10:00\",\"confidence\":90}".formatted(i, i)));
+            items.append(i == from ? "" : ",")
+                    .append("{\"title\":\"E2E 상한 %d\",\"start\":\"2026-12-%02dT10:00\",\"confidence\":90}"
+                            .formatted(i, i));
         }
-        return calls.toArray(ToolCall[]::new);
+        return call("propose_creates", "{\"items\":[" + items + "]}");
     }
 
     /** 안내 → 모임 에이전트(모임 목록 → 주어진 호출) → 말 답. */

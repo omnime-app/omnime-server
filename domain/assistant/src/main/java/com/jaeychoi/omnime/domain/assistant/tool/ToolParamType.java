@@ -6,5 +6,10 @@ public enum ToolParamType {
     INTEGER,
     BOOLEAN,
     TEXT_LIST,
-    REF
+    REF,
+    /**
+     * 같은 모양의 항목 여럿 — 항목마다 칸이 {@link ToolParam#fields}다. 항목 하나가 어긋나도 호출 전체를 막지 않고 그 항목만 까닭과 함께 뺀다
+     * ({@link ToolInput#items}). 참조 칸과 겹친 목록은 항목에 두지 않는다.
+     */
+    OBJECT_LIST
 }

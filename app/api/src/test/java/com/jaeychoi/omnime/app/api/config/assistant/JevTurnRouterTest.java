@@ -318,7 +318,7 @@ class JevTurnRouterTest {
 
         assertThat(JevTurnRouter.cardMaker(List.of(
                         AgentMessage.user("내일 3시 미용실"),
-                        AgentMessage.assistant("", List.of(new ToolCall("c1", "propose_create", nodes.objectNode()))),
+                        AgentMessage.assistant("", List.of(new ToolCall("c1", "propose_creates", nodes.objectNode()))),
                         AgentMessage.toolResult("c1", waiting))))
                 .contains("schedule");
         assertThat(JevTurnRouter.cardMaker(List.of(

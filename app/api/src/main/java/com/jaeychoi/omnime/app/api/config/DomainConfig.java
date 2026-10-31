@@ -66,6 +66,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeCompleteTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreatesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeDeleteTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeEditTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeInviteAnswerTool;
@@ -6014,6 +6015,9 @@ public class DomainConfig {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
         SettledCards settledCards =
                 new SettledCards(scheduleProposalRepository, scheduleRepository, viewSchedule, interpretationTimezones);
+        // 새 일정 하나(메신저)와 여럿(일정 에이전트)이 같은 길이다 — 여럿은 항목마다 하나짜리를 부른다.
+        ProposeCreateTool proposeCreateTool =
+                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops, clock);
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
@@ -6024,7 +6028,8 @@ public class DomainConfig {
                 new ListTeamsTool(listMyTeams),
                 new ListTeamMembersTool(askedTeamMembers),
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
-                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops, clock),
+                proposeCreateTool,
+                new ProposeCreatesTool(proposeCreateTool),
                 new ProposeChangeTool(
                         agentProposalDesk,
                         objectMapper,

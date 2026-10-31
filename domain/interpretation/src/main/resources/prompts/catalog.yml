@@ -32,8 +32,9 @@ prompts:
     text: agent/guide.txt
     values: [today, zone]
   # 10-31b: 카드 상한 5 → 15(PROPOSAL_LIMIT_REACHED 설명의 숫자만).
+  # 10-31c: 새 일정은 하나든 여럿이든 propose_creates 한 번(propose_create를 갈음) — 더 있음(more)이면 만든 수와 "더 있어요", 같은 날 보기는 범위 한 번.
   agent-schedule:
-    version: agent-schedule-2026-10-31b
+    version: agent-schedule-2026-10-31c
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]

@@ -31,7 +31,7 @@ class ScheduleAgentToolsTest {
                         "get_schedule",
                         "find_free_time",
                         "list_holidays",
-                        "propose_create",
+                        "propose_creates",
                         "propose_update",
                         "propose_cancel",
                         "propose_steps",
@@ -55,6 +55,18 @@ class ScheduleAgentToolsTest {
                         "get_edit_history",
                         "get_settings",
                         "propose_settings");
+    }
+
+    /**
+     * 새 일정은 하나든 여럿이든 {@code propose_creates} 한 번이다(2026-10-31) — 하나짜리를 함께 두면 도구가 늘고 모델이 하나씩 부르는 길이 남는다.
+     * 메신저 에이전트는 하나짜리를 그대로 쓴다.
+     */
+    @Test
+    void theScheduleAgentMakesNewSchedulesOnlyThroughTheBatchTool() {
+        assertThat(AssistantAgents.SCHEDULE.allows("propose_creates")).isTrue();
+        assertThat(AssistantAgents.SCHEDULE.allows("propose_create")).isFalse();
+        assertThat(AssistantAgents.MESSENGER.allows("propose_create")).isTrue();
+        assertThat(AssistantAgents.MESSENGER.allows("propose_creates")).isFalse();
     }
 
     @Test
