@@ -11,11 +11,11 @@ class ThemeColorsTest {
     void acceptsOnlyUppercaseSixDigitHex() {
         assertThatThrownBy(() -> new ThemeColors(
                         "#fbf7ef", "#FFFDF8", "#EFE7DA", "#3B2F25", "#7D6D5C", "#A79886", "#E6DCCB", "#7A4A2B",
-                        "#5E3820", "#FFFFFF", "#C2553D", "#3F6FB0"))
+                        "#5E3820", "#FFFFFF", "#BA5139", "#3F6FB0"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ThemeColors(
                         "#FFF", "#FFFDF8", "#EFE7DA", "#3B2F25", "#7D6D5C", "#A79886", "#E6DCCB", "#7A4A2B", "#5E3820",
-                        "#FFFFFF", "#C2553D", "#3F6FB0"))
+                        "#FFFFFF", "#BA5139", "#3F6FB0"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
