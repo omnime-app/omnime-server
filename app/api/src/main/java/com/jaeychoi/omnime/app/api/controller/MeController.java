@@ -27,6 +27,7 @@ import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
 import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.account.ChangeProfilePhoto;
 import com.jaeychoi.omnime.domain.user.account.ChangeUserTimezone;
@@ -57,6 +58,7 @@ public class MeController implements MeApiSpec {
     private final PeoplePhotos photos;
     private final VisibleTextGuard guard;
     private final RosterLimits rosterLimits;
+    private final ShiftBatchLimit shiftBatchLimit;
 
     @Override
     @GetMapping
@@ -104,7 +106,10 @@ public class MeController implements MeApiSpec {
     @GetMapping("/plan")
     public PlanResponse plan(@AuthenticationPrincipal Jwt accessToken) {
         return PlanResponse.from(
-                resolveUserPlan.of(AuthenticatedUserId.of(accessToken)), productCatalog.purchasable(), rosterLimits);
+                resolveUserPlan.of(AuthenticatedUserId.of(accessToken)),
+                productCatalog.purchasable(),
+                rosterLimits,
+                shiftBatchLimit);
     }
 
     @Override

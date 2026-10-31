@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypes;
 
 public class CreateSchedule {
 
@@ -20,16 +21,29 @@ public class CreateSchedule {
     private final ItineraryCategories itineraries;
     /** 수정 기록의 첫 줄("만들었다"). */
     private final RecordScheduleEdit edits;
+    /** 근무 종류의 일정은 반복하지 않는다. */
+    private final ShiftTypes shiftTypes;
 
     public CreateSchedule(
             ScheduleRepository schedules,
             ScheduleCategoryOwnership categories,
             ItineraryCategories itineraries,
-            RecordScheduleEdit edits) {
+            RecordScheduleEdit edits,
+            ShiftTypes shiftTypes) {
         this.schedules = schedules;
         this.categories = categories;
         this.itineraries = itineraries;
         this.edits = edits;
+        this.shiftTypes = shiftTypes;
+    }
+
+    /** 근무 종류를 모르는 조립. */
+    public CreateSchedule(
+            ScheduleRepository schedules,
+            ScheduleCategoryOwnership categories,
+            ItineraryCategories itineraries,
+            RecordScheduleEdit edits) {
+        this(schedules, categories, itineraries, edits, ShiftTypes.NONE);
     }
 
     /** 수정 기록을 모르는 조립. */
@@ -68,7 +82,8 @@ public class CreateSchedule {
                 return paired.get();
             }
         }
-        return created(schedules.save(itineraries.shaped(userId, Schedule.create(userId, input))));
+        return created(schedules.save(
+                itineraries.shaped(userId, shiftTypes.requireNoRecurrence(userId, Schedule.create(userId, input)))));
     }
 
     /**
@@ -79,7 +94,9 @@ public class CreateSchedule {
             UUID userId, NewSchedule input, UUID interpretationId, ScheduleOrigin origin) {
         requireOwnedCategory(userId, input);
         return created(schedules.save(itineraries.shaped(
-                userId, Schedule.createFromInterpretation(userId, input, interpretationId, origin))));
+                userId,
+                shiftTypes.requireNoRecurrence(
+                        userId, Schedule.createFromInterpretation(userId, input, interpretationId, origin)))));
     }
 
     private Schedule created(Schedule schedule) {

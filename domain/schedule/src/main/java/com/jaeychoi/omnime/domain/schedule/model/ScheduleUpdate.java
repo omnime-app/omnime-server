@@ -22,6 +22,10 @@ import java.util.List;
  * <p>{@code recurrenceEndAt}에도 {@code categoryId}와 같은 문제가 있다 — {@code null}이 "그대로
  * 두기"라, 반복은 그대로 두고 끝나는 날만 없애는(계속 반복) 수정을 표현할 길이 없다. 그래서
  * {@code clearRecurrenceEndAt}을 따로 둔다. 이 값이 참이면 {@code recurrenceEndAt}은 무시된다.
+ *
+ * <p>{@code shiftTypeId}는 개인 근무의 시간대를 바꾼다(D → N, 개인 근무 서버 설계 Q4). 근무 종류의 시간대여야 하고, 바꾸면 약칭·이름·색을
+ * 새 시간대에서 다시 복사하고 시각도 새 시간대로 채운다({@code UpdateSchedule}). 소유자의 수정만 싣는다 — 함께하는 사람의 몫과 모임 일정
+ * 몫으로 가르는 길은 이 칸을 버린다.
  */
 public record ScheduleUpdate(
         String title,
@@ -42,10 +46,55 @@ public record ScheduleUpdate(
         OffsetDateTime recurrenceEndAt,
         boolean clearRecurrenceEndAt,
         ExternalCalendarLink externalCalendar,
-        boolean clearExternalCalendar) {
+        boolean clearExternalCalendar,
+        java.util.UUID shiftTypeId) {
 
     public ScheduleUpdate {
         color = ScheduleColor.validated(color);
+    }
+
+    /** 근무 시간대를 건드리지 않는 수정 — 개인 근무가 생기기 전의 모든 길. */
+    public ScheduleUpdate(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            java.util.UUID categoryId,
+            boolean clearCategory,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
+            OffsetDateTime recurrenceEndAt,
+            boolean clearRecurrenceEndAt,
+            ExternalCalendarLink externalCalendar,
+            boolean clearExternalCalendar) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                clearCategory,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                recurrenceEndAt,
+                clearRecurrenceEndAt,
+                externalCalendar,
+                clearExternalCalendar,
+                null);
     }
 
     /** 기념일의 두 칸을 건드리지 않는 수정. 기념일이 아닌 일정은 그 칸을 쓸 일이 없다. */
@@ -226,6 +275,7 @@ public record ScheduleUpdate(
                 && reminderMinutesBeforeList == null
                 && recurrence == null
                 && recurrenceEndAt == null
-                && !clearRecurrenceEndAt;
+                && !clearRecurrenceEndAt
+                && shiftTypeId == null;
     }
 }

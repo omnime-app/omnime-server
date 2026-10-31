@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
 import com.jaeychoi.omnime.domain.user.account.ChangeUserTimezone;
 import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
@@ -42,7 +43,8 @@ class MeTimezoneTest {
                     null,
                     NoPeoplePhotos.create(),
                     TestGuards.allowing(),
-                    null))
+                    null,
+                    new ShiftBatchLimit(62)))
             .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-09-21T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();

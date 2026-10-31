@@ -127,3 +127,8 @@ plans:
     max-member-days: ${PLAN_ROSTER_MAX_MEMBER_DAYS:1240}
     # 기간 일수(두 달).
     max-period-days: ${PLAN_ROSTER_MAX_PERIOD_DAYS:62}
+  # 개인 근무 여러 날 만들기(POST /v1/categories/{id}/shift-schedules) 한 번에 담는 날 수(개인 근무 서버 설계 4절). 두 달(월간 화면을
+  # ‹ ›로 이어 채워도 개수로 묶인다). 요금제마다 다르지 않아 한 벌이다. 넘으면 400 SHIFT_BATCH_LIMIT "한 번에 최대 62개까지 추가할 수
+  # 있어요."(details[0].limit). 앱은 GET /v1/me/plan의 limits.maxShiftDaysPerBatch로 읽어 미리 막는다. Omni 근무 카드도 같은 값이다.
+  shift:
+    max-days-per-batch: ${PLAN_SHIFT_MAX_DAYS_PER_BATCH:62}

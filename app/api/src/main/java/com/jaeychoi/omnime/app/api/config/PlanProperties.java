@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
 
 /**
  * 요금제마다의 상한({@code application-plan.yml}). 값이 곧 요금제라 설정으로 둔다.
@@ -18,9 +19,18 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
  * <p>요금제 이름을 키로 받는 대신 요금제마다 칸을 둔다 — 키가 열려 있으면 오타 난 요금제가 조용히 무시된다.
  *
  * @param roster 근무표 하나의 크기 상한(S7). 상한 값은 모두 이 파일에 둔다 — 지금은 요금제마다 다르지 않아 한 벌이다
+ * @param shift 개인 근무 여러 날 만들기의 날 수 상한. 요금제마다 다르지 않아 한 벌이다
  */
 @ConfigurationProperties(prefix = "plans")
-public record PlanProperties(Limits free, Limits plus, Roster roster) {
+public record PlanProperties(Limits free, Limits plus, Roster roster, Shift shift) {
+
+    /** @param maxDaysPerBatch 근무 여러 날 만들기 한 번에 담는 날 수(개인 근무 서버 설계 4절) */
+    public record Shift(int maxDaysPerBatch) {
+
+        ShiftBatchLimit toDomain() {
+            return new ShiftBatchLimit(maxDaysPerBatch);
+        }
+    }
 
     /**
      * @param maxMembers 근무표 하나의 근무할 멤버 수
