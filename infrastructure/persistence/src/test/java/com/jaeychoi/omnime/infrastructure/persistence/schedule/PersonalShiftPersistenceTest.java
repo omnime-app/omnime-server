@@ -44,7 +44,7 @@ import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
- * 개인 근무 칸을 실제 Postgres에 건다(V20261031_2049) — 복사값·근무 날·연장이 그대로 돌아오고, 같은 날 같은 시간대는 부분 유니크
+ * 개인 근무 칸을 실제 Postgres에 건다(V20261031_2049, 휴게 V20261101_0649) — 복사값(휴게 포함)·근무 날·연장이 그대로 돌아오고, 같은 날 같은 시간대는 부분 유니크
  * 인덱스가 막고(지운 일정은 빠진다), 시간대를 지우면 id만 비고 복사값은 남는다. 연장은 따로 된 표다({@code ShiftOvertimesPersistenceTest}).
  */
 @DataJpaTest
@@ -146,7 +146,8 @@ class PersonalShiftPersistenceTest {
                         ExternalCalendarLink.none(),
                         List.of()));
         return plain.withPersonalShift(
-                PersonalShift.copyOf(typeId, code, code.equals("D") ? "데이" : "나이트", "#7C3AED"),
+                PersonalShift.copyOf(
+                        typeId, code, code.equals("D") ? "데이" : "나이트", "#7C3AED", code.equals("D") ? 30 : 60),
                 span.start(),
                 span.end());
     }
@@ -159,7 +160,10 @@ class PersonalShiftPersistenceTest {
         Schedule read = schedules.findByIdAndUserId(saved.id(), owner).orElseThrow();
 
         assertThat(read.personalShift())
-                .isEqualTo(new PersonalShift(night, "N", "나이트", "#7C3AED", LocalDate.parse("2026-11-03")));
+                .isEqualTo(new PersonalShift(night, "N", "나이트", "#7C3AED", 60, LocalDate.parse("2026-11-03")));
+        assertThat(jdbc.queryForObject(
+                        "SELECT shift_break_minutes FROM schedules WHERE id = ?", Integer.class, read.id()))
+                .isEqualTo(60);
         assertThat(read.endAt()).isEqualTo(OffsetDateTime.parse("2026-11-04T07:00+09:00"));
         assertThat(jdbc.queryForObject("SELECT shift_date FROM schedules WHERE id = ?", LocalDate.class, read.id()))
                 .isEqualTo(LocalDate.parse("2026-11-03"));
@@ -237,6 +241,7 @@ class PersonalShiftPersistenceTest {
         assertThat(kept.typeId()).isNull();
         assertThat(kept.code()).isEqualTo("N");
         assertThat(kept.name()).isEqualTo("나이트");
+        assertThat(kept.breakMinutes()).as("휴게도 복사값이라 남는다").isEqualTo(60);
     }
 
     @Test
@@ -271,6 +276,16 @@ class PersonalShiftPersistenceTest {
                 .id();
 
         assertRefused("UPDATE schedules SET shift_code = 'D' WHERE id = ?", plain);
+        assertRefused("UPDATE schedules SET shift_break_minutes = 30 WHERE id = ?", plain);
+    }
+
+    @Test
+    void refusesANegativeBreak() {
+        Schedule saved = schedules
+                .insertAll(List.of(shift(day, "D", "2026-11-02", "07:00", "15:00")))
+                .getFirst();
+
+        assertRefused("UPDATE schedules SET shift_break_minutes = -1 WHERE id = ?", saved.id());
     }
 
     private void assertRefused(String sql, UUID id) {

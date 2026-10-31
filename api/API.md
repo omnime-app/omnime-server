@@ -5644,6 +5644,27 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
   서버는 기기 몫을 모르고 카드를 끝냄으로만 남긴다. 계정 몫(`details.account`)은 서버가 설정 화면과 같은 처리로
   바꾸고(이미 쓰는 이름 409·금칙어 422 `CONTENT_NOT_ALLOWED` 등 설정 화면과 같다), `result.accountChanged`가
   거짓이면 그사이 이미 같은 값이었다. 바꾼 뒤 알림·Omni 일정 변환·시간대·프로필 화면은 다시 읽는다
+- `shift_plan`(Omni 개인 근무 넣기, 근무 종류 하나에 카드 한 장): 본문 없음이면 카드의 날 그대로 넣는다. [수정하기]로 고친 날은
+  `{"days": [{"date", "shiftTypeId", "start"?, "end"?}], "title"?}`(근무 넣기 끝점의 `days`와 같은 모양)로 보낸다 — 서버가
+  근무 넣기와 같은 규칙(최대 `limits.maxShiftDaysPerBatch`개 400 `SHIFT_BATCH_LIMIT`·내 근무 종류·시간대)으로 다시 센다.
+  그사이 넣은 같은 날 같은 시간대는 `ALREADY_EXISTS`, 지운 시간대의 날은 `SHIFT_TYPE_GONE`으로 빼고 나머지를 넣는다.
+  `result` = `{created, createdIds, skipped: [{date, code, reason}], edited, message}`(message 예 "근무 7개를 추가했어요.
+  이미 있는 근무 2개는 제외했어요."). [수정하기] 화면에서 근무 넣기 끝점으로 직접 저장했으면 `done-in-app`으로 닫는다.
+  `details`: `categoryId`·`categoryName`·`title`·`from`·`to`·`period`("11월 2일~30일")·`days[{date, shiftTypeId, code,
+  name, start, end, endsNextDay, color}]`·`summary{total, days, byCode, line}`(line 예 "근무 9회 · 데이 3회 · 나이트 4회")·
+  `excluded{existing, unknownShifts}`·`notices[]`(예 "이미 있는 근무 2개는 제외했어요.")·`more{leftOut, madeUntil}`?·`open`·`edit`
+  (`{screen: "shift_batch", categoryId, month, prefill: {title, days}}`). 바로 넣은 카드의 되돌리기는 만든 근무만 삭제한다
+- `shift_types`(근무 시간대 저장, 늘 카드): 본문 없음. 누를 때의 목록에 얹어 저장한다(같은 약칭은 그 시간대를 고친다) —
+  근무 시간대 저장과 같은 오류(400 `SHIFT_TYPE_INVALID`·`SHIFT_TYPE_LIMIT`). `details`: `categoryId`·`categoryName`·
+  `types[{name, code, start, end, breakMinutes, updates, endsNextDay, label}]`·`open`·`edit`(`{screen: "shift_types",
+  categoryId, prefill: {types}}`)
+- `shift_overtime`(Omni 연장 남기기): 본문 없음이면 카드의 값. 카드에서 고쳤으면 `{"minutes", "side"?, "note"?}`. 연장
+  입력 창과 같은 규칙(1~720분 400 `SHIFT_OVERTIME_INVALID`, 개인 근무는 주인·모임 근무는 배정된 본인만 404)이고, 카드를 만든
+  뒤 그 근무의 연장이 바뀌었으면 덮지 않고 409 `SHIFT_OVERTIME_PLAN_CHANGED`다. `details`: `scheduleId`·`date`·`kind`
+  (`PERSONAL`|`TEAM`)·`categoryName` 또는 `teamId`·`teamName`·`shiftName`·`shiftCode`·`start`·`end`·`minutes`·`label`
+  ("연장 2시간 15분")·`side`·`note`?·`before`(이미 있던 연장 `{minutes, side, planned, label}` 또는 null — 있으면 `question`
+  "연장 예정 2시간 → 2시간 15분으로 변경할까요?")·`open`(`schedule_detail`)·`edit`(`{screen: "shift_overtime", scheduleId,
+  prefill: {minutes, side, note?}}`). 바로 남긴 카드의 되돌리기는 그 연장을 지운다(그사이 고쳤으면 409 `NOT_UNDOABLE`)
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -7483,6 +7504,8 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 성격을 바꾸고 그 종류의 일정을 한 단위로 정리한다.
 단계는 메모 맨 아래로 옮겨 적고 표에서 지운다. **완료 기록은 지우지 않는다** — 되돌리면 되살아나야 한다.
 챌린지로 갈 때 오는 쪽에 반복이 없으면 recurrence를 함께 보내야 하고, 없으면 400이다.
+일정이 든 종류는 근무(SHIFT)로 바꿀 수 없다(400 SHIFT_TYPE_CHANGE_HAS_SCHEDULES) — 그 일정들에는 근무 시간대가 없다.
+근무로 옮기려면 일정마다 수정(PATCH /v1/schedules/{id})에서 근무 종류와 shiftTypeId를 함께 보낸다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -7519,7 +7542,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
-응답 400 (챌린지로 바꾸는데 반복을 주지 않음):
+응답 400 (챌린지로 바꾸는데 반복을 주지 않음 · SHIFT_TYPE_CHANGE_HAS_SCHEDULES(일정이 든 종류를 근무로 바꾸려 함)):
 ```json
 {
   "builtIn": "boolean",
@@ -7577,6 +7600,8 @@ affected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 
 (지우는 것이 아니라 옮기는 것이다).
 needsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.
 loses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하는 것들이다.
+blocked가 참이면 이 바꾸기는 막힌다 — 일정이 든 종류(affected > 0)는 근무(SHIFT)로 바꿀 수 없다
+(바꾸기는 400 SHIFT_TYPE_CHANGE_HAS_SCHEDULES). 빈 종류는 바꿀 수 있다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -7586,6 +7611,7 @@ loses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하�
 ```json
 {
   "affected": "integer(int32)",
+  "blocked": "boolean",
   "loses": [
     "string"
   ],
@@ -7597,6 +7623,7 @@ loses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하�
 ```json
 {
   "affected": "integer(int32)",
+  "blocked": "boolean",
   "loses": [
     "string"
   ],
@@ -17523,6 +17550,124 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
+  },
+  "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "participantsCanEdit": "boolean",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "...",
+    "shift": "..."
+  },
+  "timezone": "string",
+  "title": "string",
+  "version": "integer(int64)"
+}
+```
+응답 400 (SHIFT_TYPE_REQUIRED — categoryId가 근무 종류임. 근무 일정은 POST /v1/categories/{id}/shift-schedules로 만든다):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "blocked": "boolean",
+    "byMe": "boolean",
+    "name": "string",
+    "photoUrl": "string"
+  },
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "readOnly": "boolean",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "sharing": {
+    "categoryType": "string",
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
+    "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
+    "ownerName": "string",
+    "role": "string",
+    "together": "..."
+  },
+  "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -17639,6 +17784,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -17698,7 +17844,8 @@ results는 보낸 순서대로이고, 만들었으면 schedule이, 거절됐으�
 같은 외부 캘린더 짝으로 이미 있는 일정은 새로 만들지 않고 그것을 돌려준다 — 응답을 못 받고 다시 보내도 두 벌이 되지
 않는다. 한 묶음에 같은 짝이 두 번 오면 둘 다 같은 일정을 받는다. 저장하는 사이 다른 기기가 같은 짝을 먼저 만들면
 이 요청은 아무것도 저장하지 않고 409로 끝난다 — 다시 보내면 이미 있는 일정으로 잡힌다. 메모 규칙은 한 건 생성과
-같다(fromCalendarSync).
+같다(fromCalendarSync). 근무 종류(categoryId)의 항목은 근무 시간대를 실을 수 없어 그 항목만 거절한다
+(한 건 생성의 400 SHIFT_TYPE_REQUIRED와 같은 규칙).
 
 요청 본문:
 ```json
@@ -17895,6 +18042,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "together": "..."
     },
     "shift": {
+      "breakMinutes": "...",
       "code": "...",
       "color": "...",
       "name": "...",
@@ -17972,6 +18120,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "together": "..."
     },
     "shift": {
+      "breakMinutes": "...",
       "code": "...",
       "color": "...",
       "name": "...",
@@ -18102,6 +18251,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "together": "..."
     },
     "shift": {
+      "breakMinutes": "...",
       "code": "...",
       "color": "...",
       "name": "...",
@@ -18171,6 +18321,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "together": "..."
     },
     "shift": {
+      "breakMinutes": "...",
       "code": "...",
       "color": "...",
       "name": "...",
@@ -18368,6 +18519,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18484,6 +18636,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18645,6 +18798,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18692,7 +18846,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "version": "integer(int64)"
 }
 ```
-응답 400 (SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님)):
+응답 400 (SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님) · SHIFT_TYPE_REQUIRED(고친 결과가 근무 종류인데 개인 근무(shift)가 없음 — 다른 종류에서 근무 종류로 옮기려면 shiftTypeId를 함께 보낸다)):
 ```json
 {
   "allDay": "boolean",
@@ -18761,6 +18915,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18877,6 +19032,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18993,6 +19149,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -19109,6 +19266,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -19225,6 +19383,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",

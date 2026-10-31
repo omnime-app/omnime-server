@@ -98,6 +98,7 @@ class CreateShiftSchedulesTest {
         assertThat(first.personalShift().code()).isEqualTo("D");
         assertThat(first.personalShift().name()).isEqualTo("데이");
         assertThat(first.personalShift().color()).isEqualTo("#2563EB");
+        assertThat(first.personalShift().breakMinutes()).as("휴게를 넣을 때 복사한다").isEqualTo(60);
         assertThat(first.personalShift().date()).isEqualTo(LocalDate.parse("2026-11-02"));
     }
 

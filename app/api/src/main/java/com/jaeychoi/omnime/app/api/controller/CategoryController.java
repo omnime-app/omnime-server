@@ -138,7 +138,8 @@ public class CategoryController implements CategoryApiSpec {
     @GetMapping("/{id}/type-change")
     public TypeChangePreviewResponse previewTypeChange(
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id, @RequestParam CategoryType to) {
-        return TypeChangePreviewResponse.from(previewTypeChange.preview(AuthenticatedUserId.of(accessToken), id, to));
+        return TypeChangePreviewResponse.from(
+                previewTypeChange.preview(AuthenticatedUserId.of(accessToken), id, to), to);
     }
 
     /**
@@ -201,16 +202,18 @@ public class CategoryController implements CategoryApiSpec {
      * @param needsRecurrence 참이면 앱이 반복을 먼저 받아야 한다
      * @param loses 무엇을 잃는지 — {@code RECURRENCE}/{@code STEPS}/{@code STREAK}/{@code CHECK}/{@code COURSE_HIDDEN}/
      *     {@code SHIFT_HIDDEN}
+     * @param blocked 참이면 이 바꾸기는 막힌다 — 일정이 든 종류를 근무로 바꾸려 함(바꾸기는 400 {@code SHIFT_TYPE_CHANGE_HAS_SCHEDULES})
      */
     public record TypeChangePreviewResponse(
-            int affected, int movesToDescription, boolean needsRecurrence, List<String> loses) {
+            int affected, int movesToDescription, boolean needsRecurrence, List<String> loses, boolean blocked) {
 
-        static TypeChangePreviewResponse from(CategoryTypeChangeEffects effects) {
+        static TypeChangePreviewResponse from(CategoryTypeChangeEffects effects, CategoryType to) {
             return new TypeChangePreviewResponse(
                     effects.affected(),
                     effects.movesToDescription(),
                     effects.needsRecurrence(),
-                    effects.loses().stream().map(Enum::name).sorted().toList());
+                    effects.loses().stream().map(Enum::name).sorted().toList(),
+                    effects.blocksChangeTo(to));
         }
     }
 

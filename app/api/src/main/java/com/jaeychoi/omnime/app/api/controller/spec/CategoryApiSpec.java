@@ -123,6 +123,8 @@ public interface CategoryApiSpec {
                     (지우는 것이 아니라 옮기는 것이다).
                     needsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.
                     loses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하는 것들이다.
+                    blocked가 참이면 이 바꾸기는 막힌다 — 일정이 든 종류(affected > 0)는 근무(SHIFT)로 바꿀 수 없다
+                    (바꾸기는 400 SHIFT_TYPE_CHANGE_HAS_SCHEDULES). 빈 종류는 바꿀 수 있다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 카테고리이거나 존재하지 않음")
@@ -135,9 +137,13 @@ public interface CategoryApiSpec {
                     성격을 바꾸고 그 종류의 일정을 한 단위로 정리한다.
                     단계는 메모 맨 아래로 옮겨 적고 표에서 지운다. **완료 기록은 지우지 않는다** — 되돌리면 되살아나야 한다.
                     챌린지로 갈 때 오는 쪽에 반복이 없으면 recurrence를 함께 보내야 하고, 없으면 400이다.
+                    일정이 든 종류는 근무(SHIFT)로 바꿀 수 없다(400 SHIFT_TYPE_CHANGE_HAS_SCHEDULES) — 그 일정들에는 근무 시간대가 없다.
+                    근무로 옮기려면 일정마다 수정(PATCH /v1/schedules/{id})에서 근무 종류와 shiftTypeId를 함께 보낸다.
                     """)
     @ApiResponse(responseCode = "200", description = "바꾼 카테고리")
-    @ApiResponse(responseCode = "400", description = "챌린지로 바꾸는데 반복을 주지 않음")
+    @ApiResponse(
+            responseCode = "400",
+            description = "챌린지로 바꾸는데 반복을 주지 않음 · SHIFT_TYPE_CHANGE_HAS_SCHEDULES(일정이 든 종류를 근무로 바꾸려 함)")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 카테고리이거나 존재하지 않음")
     CategoryResponse changeType(Jwt accessToken, UUID id, ChangeTypeRequest request);
 }

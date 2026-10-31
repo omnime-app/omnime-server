@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -32,7 +33,10 @@ import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
@@ -59,6 +63,8 @@ import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
+import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -124,8 +130,13 @@ class PersonalShiftControllerTest {
     private final RecordShiftOvertime recordOvertime = new RecordShiftOvertime(schedules, overtimes, CLOCK);
 
     private final ScheduleController schedulesController = new ScheduleController(
-            null,
-            null,
+            new CreateSchedule(schedules, ownership, ItineraryCategories.NONE, RecordScheduleEdit.none(), shiftTypes),
+            new CreateSchedules(
+                    schedules,
+                    ownership,
+                    ItineraryCategories.NONE,
+                    new SaveNewSchedules(schedules, RecordScheduleEdit.none()),
+                    shiftTypes),
             null,
             null,
             new ListSchedulesInRange(schedules),
@@ -232,6 +243,7 @@ class PersonalShiftControllerTest {
                 .andExpect(jsonPath("$.created[0].shift.code").value("D"))
                 .andExpect(jsonPath("$.created[0].shift.name").value("데이"))
                 .andExpect(jsonPath("$.created[0].shift.color").value("#2563EB"))
+                .andExpect(jsonPath("$.created[0].shift.breakMinutes").value(60))
                 .andExpect(jsonPath("$.created[0].shift.overtime").doesNotExist())
                 .andExpect(jsonPath("$.created[1].endAt").value("2026-11-04T07:00:00+09:00"))
                 .andExpect(jsonPath("$.created[4].startAt").value("2026-11-12T22:00:00+09:00"))
@@ -306,13 +318,15 @@ class PersonalShiftControllerTest {
 
         mvc().perform(get("/v1/schedules/{id}", shift.id()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.shift.code").value("N"));
+                .andExpect(jsonPath("$.shift.code").value("N"))
+                .andExpect(jsonPath("$.shift.breakMinutes").value(60));
         mvc().perform(get("/v1/schedules/range")
                         .param("from", "2026-11-01T00:00:00+09:00")
                         .param("to", "2026-12-01T00:00:00+09:00"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].shift.code").value("N"))
-                .andExpect(jsonPath("$[0].shift.name").value("나이트"));
+                .andExpect(jsonPath("$[0].shift.name").value("나이트"))
+                .andExpect(jsonPath("$[0].shift.breakMinutes").value(60));
 
         shiftCategories.clear();
 
@@ -400,5 +414,98 @@ class PersonalShiftControllerTest {
                 .andExpect(status().isOk())
                 // 사람이 저장한 제목은 그대로다.
                 .andExpect(jsonPath("$.title").value("야간 · N"));
+    }
+
+    private static String meetingIn(UUID category) {
+        return """
+                {"title": "회의", "startAt": "2026-11-03T09:00:00+09:00", "endAt": "2026-11-03T10:00:00+09:00",
+                 "timezone": "Asia/Seoul", "categoryId": "%s"}
+                """
+                .formatted(category);
+    }
+
+    @Test
+    void refusesAPlainScheduleInAShiftCategoryAndKeepsTheShiftScheduleEndpoint() throws Exception {
+        mvc().perform(post("/v1/schedules")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(meetingIn(SHIFT_CATEGORY)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SHIFT_TYPE_REQUIRED"))
+                .andExpect(jsonPath("$.message").value("근무 종류의 일정은 근무 시간대를 선택해야 저장할 수 있어요."));
+        mvc().perform(post("/v1/schedules/batch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"schedules\": [%s, %s]}"
+                                .formatted(meetingIn(PLAIN_CATEGORY), meetingIn(SHIFT_CATEGORY))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results[0].schedule.categoryId").value(PLAIN_CATEGORY.toString()))
+                .andExpect(jsonPath("$.results[1].schedule").doesNotExist())
+                .andExpect(jsonPath("$.results[1].rejection")
+                        .value("Shift category schedules need a shift type: " + SHIFT_CATEGORY));
+        assertThat(schedules.findAllByCategoryId(ME.id(), SHIFT_CATEGORY)).isEmpty();
+
+        mvc().perform(post("/v1/categories/{id}/shift-schedules", SHIFT_CATEGORY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(dayOf("2026-11-03", day))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.created.length()").value(1));
+    }
+
+    @Test
+    void movesIntoAShiftCategoryOnlyWithAShiftTypeAndAlwaysLetsItOut() throws Exception {
+        mvc().perform(post("/v1/schedules")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(meetingIn(PLAIN_CATEGORY)))
+                .andExpect(status().isCreated());
+        Schedule plain = schedules.findAllByCategoryId(ME.id(), PLAIN_CATEGORY).getFirst();
+
+        mvc().perform(patch("/v1/schedules/{id}", plain.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\": \"%s\"}".formatted(SHIFT_CATEGORY)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SHIFT_TYPE_REQUIRED"));
+        mvc().perform(patch("/v1/schedules/{id}", plain.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\": \"%s\", \"shiftTypeId\": \"%s\"}"
+                                .formatted(SHIFT_CATEGORY, day.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categoryId").value(SHIFT_CATEGORY.toString()))
+                .andExpect(jsonPath("$.shift.code").value("D"));
+        mvc().perform(patch("/v1/schedules/{id}", plain.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\": \"%s\"}".formatted(PLAIN_CATEGORY)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categoryId").value(PLAIN_CATEGORY.toString()));
+    }
+
+    @Test
+    void refusesEditingAScheduleInAShiftCategoryThatHasNoShiftType() throws Exception {
+        Schedule typeless = schedules.save(Schedule.create(
+                ME.id(),
+                new NewSchedule(
+                        "옛 근무",
+                        null,
+                        OffsetDateTime.parse("2026-11-03T09:00:00+09:00"),
+                        OffsetDateTime.parse("2026-11-03T18:00:00+09:00"),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        SHIFT_CATEGORY,
+                        List.of(),
+                        ScheduleRecurrence.NONE,
+                        null,
+                        ExternalCalendarLink.none(),
+                        List.of())));
+
+        mvc().perform(patch("/v1/schedules/{id}", typeless.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"주간 근무\", \"categoryId\": \"%s\"}".formatted(SHIFT_CATEGORY)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SHIFT_TYPE_REQUIRED"));
+        mvc().perform(patch("/v1/schedules/{id}", typeless.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\": \"%s\"}".formatted(PLAIN_CATEGORY)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categoryId").value(PLAIN_CATEGORY.toString()));
     }
 }

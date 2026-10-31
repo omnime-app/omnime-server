@@ -20,6 +20,9 @@ import lombok.RequiredArgsConstructor;
  * <p><b>이름이 아니라 성격({@code TODO}·{@code CHALLENGE}…)이 오면</b> 그 성격의 종류를 새 일정 추천과 같은 규칙으로 고른다
  * (하나뿐이면 그것, 여럿이면 많이 쓴 것 — 일반 일정은 비운다, 갈리면 비운다). 분석 지시문은 일정의 종류를 성격으로 보여 주고 고칠 것도 성격으로
  * 답한다. 같은 이름의 종류가 있으면 이름이 이긴다.
+ *
+ * <p><b>근무 종류는 맞추지 않는다.</b> 일반 일정의 변경은 근무 시간대를 싣지 못하므로 근무 종류로 옮기면 받아들일 때 막힌다
+ * ({@code ShiftTypes#requireShiftTypeOnMove}). 근무는 근무 에이전트의 도구가 시간대와 함께 다룬다.
  */
 @RequiredArgsConstructor
 final class ProposalCategoryNames implements CategoryNameLookup {
@@ -28,7 +31,13 @@ final class ProposalCategoryNames implements CategoryNameLookup {
 
     @Override
     public Optional<UUID> categoryNamed(UUID userId, String name) {
-        RecommendCategory.Recommendations recommendations = recommend.forUser(userId);
+        RecommendCategory.Recommendations all = recommend.forUser(userId);
+        // 근무 종류는 후보가 아니다 — 근무 시간대 없이 근무 종류로 옮길 수 없고(400 SHIFT_TYPE_REQUIRED), 근무는 근무 에이전트가 맡는다.
+        RecommendCategory.Recommendations recommendations = new RecommendCategory.Recommendations(
+                all.all().stream()
+                        .filter(category -> category.type() != CategoryType.SHIFT)
+                        .toList(),
+                all.counts());
         return recommendations
                 .named(name)
                 .or(() -> typeNamed(name).flatMap(type -> recommendations.pick(type, List.of())))

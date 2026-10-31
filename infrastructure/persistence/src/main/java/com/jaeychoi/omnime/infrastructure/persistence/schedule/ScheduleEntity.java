@@ -240,6 +240,10 @@ class ScheduleEntity {
     @Column(name = "shift_date")
     private LocalDate shiftDate;
 
+    /** 넣을 때 복사한 휴게(분). 이 칸 전에 넣었고 그때 시간대가 이미 지워진 근무는 비어 있다. */
+    @Column(name = "shift_break_minutes")
+    private Integer shiftBreakMinutes;
+
     /**
      * 지운 때. <b>읽기만 한다</b> — 쓰는 일은 {@link ScheduleDeletionSql}만 한다. 엔티티 읽기는 {@code @SQLRestriction}이 이미 거르고,
      * 이 칸은 벌크 JPQL(버전 올리기)이 지운 행을 건드리지 않게 조건에 적으려고 둔다.
@@ -350,13 +354,14 @@ class ScheduleEntity {
         this.shiftName = shift == null ? null : shift.name();
         this.shiftColor = shift == null ? null : shift.color();
         this.shiftDate = shift == null ? null : shift.date();
+        this.shiftBreakMinutes = shift == null ? null : shift.breakMinutes();
     }
 
     private PersonalShift readShift() {
         if (shiftCode == null) {
             return null;
         }
-        return new PersonalShift(shiftTypeId, shiftCode, shiftName, shiftColor, shiftDate);
+        return new PersonalShift(shiftTypeId, shiftCode, shiftName, shiftColor, shiftBreakMinutes, shiftDate);
     }
 
     /**

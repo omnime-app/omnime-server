@@ -26,8 +26,9 @@ prompts:
   # 10-31b: 끝에 붙는 근무 맥락 줄(CONTEXT: has_active_roster=…, RosterContextPrompts)이 있으면 맥락 없는 짧은 근무 말을 ask_roster로.
   # 10-31c: 일정에 대한 사실("2019년부터 센 거야")은 ask_schedule — "기억할게요" 금지, 근무를 때로만 쓰는 새 일정("근무 끝나고 영화")도 ask_schedule.
   # 10-31d: 한 응답의 카드 상한 5 → 15(interpretation.max-events, 2026-10-31 사용자) — 숫자만 맞췄다.
+  # 11-01: 근무 줄에 개인 근무 넣기·연장("2시간 연장했어", "근무 끝", "퇴근")·근무 시간 합계도 ask_roster로(개인 근무는 근무 에이전트가 맡는다, 10-31 정정).
   agent-guide:
-    version: agent-guide-2026-10-31d
+    version: agent-guide-2026-11-01
     schema: 1
     text: agent/guide.txt
     values: [today, zone]
@@ -71,15 +72,19 @@ prompts:
   # 날 수만 말한 것은 채운 것이 아니라 말한 것이다(신청 확신).
   # 10-31g: 카드 상한 5 → 15(숫자만).
   # 10-31h: 카드 닫기가 일정 제안 카드(p1)까지 받는 도구가 되어, 근무는 확인 카드를 card(a1)로 준다고 밝혔다(p1은 코드가 막는다).
+  # 11-01: 개인 근무(개인 근무 서버 설계 8절 · 10-31 정정: 근무 에이전트가 든다) — 넣기는 list_shift_types → propose_shifts 한 번, 시간대가 없고 시각을
+  # 말했으면 propose_shift_types, 연장은 propose_shift_overtime(길이·끝난 때 말 꼴만, 분은 서버가 센다), 합계는 get_shift_totals. 보기는 list_my_shifts +
+  # list_schedules(개인 근무에 shift 칸). not_proposed 메시지와 more도 그대로 옮긴다.
   agent-roster:
-    version: agent-roster-2026-10-31h
+    version: agent-roster-2026-11-01
     schema: 1
     text: agent/roster.txt
     values: [today, zone]
   # 에이전트 앞문(2026-10-27). Jev가 이 턴을 누가 맡을지 고른다 — 한 건 만들기·바꾸기는 일정 에이전트로 바로, 보기 질문은 읽기
   # 도구만 쓰는 안내로, 잡담은 정해 둔 한 줄로. 확신이 낮거나 여러 일이 섞이면 안내다. 실측 10-27: 요청 하나 0.58 → 0.38원, 54/54 그대로.
+  # 11-01: ROSTER에 연장·퇴근과 내 근무를 달력에 넣는 말("11월 근무 넣어 줘 D D N N")을 더했다 — 개인 근무도 근무 에이전트다.
   agent-route:
-    version: agent-route-2026-10-30
+    version: agent-route-2026-11-01
     schema: 1
     text: decide/agent-route.txt
   agent-mixed:

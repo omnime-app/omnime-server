@@ -6,7 +6,7 @@
     "version" : "v1"
   },
   "servers" : [ {
-    "url" : "http://localhost:18093",
+    "url" : "http://localhost:8080",
     "description" : "Generated server url"
   } ],
   "security" : [ {
@@ -4233,7 +4233,7 @@
     },
     "/v1/ai-actions/{id}/confirm" : {
       "post" : {
-        "description" : "누른 사람의 권한으로 **그때 다시 검사하고** 실행한다 — 앱의 같은 화면(모임 만들기, 가입 신청 받기 등)과 같은\n규칙과 오류 코드다(예: 모임장이 아니면 403 `TEAM_OWNER_ONLY`, 앞으로 일정이 있으면 409, 금칙어면 422\n`CONTENT_NOT_ALLOWED`). 규칙에 걸리면 아무것도 바뀌지 않고 카드는 다시 기다림(`PENDING`)이다 — 고쳐 다시\n누르거나 거절한다. 두 기기에서 함께 눌러도 한 번만 실행된다.\n\n**다시 눌러도 될 수 없는 까닭**(끝난·없어진 모임, 꽉 찬 모임, 마감·확정된 조율, 없어진 일정·메모, 이미 정해진 가입\n신청)으로 막히면 서버가 카드를 닫는다 — 오류는 그대로 돌려주고(그 일의 상태 코드·`message`), 카드는 `DECLINED` +\n`closedReason` `CANNOT_SUCCEED` + `closedMessage`(같은 한 줄)다. 실행하면 같은 종류·같은 대상의 다른 기다리는 카드도\n닫힌다(`SIBLING_DONE`). AI가 같은 대상의 새 카드를 내면 앞 카드가 닫힌다(`SUPERSEDED`, 그 턴의 `closedActions`).\n\n본문은 카드에서 사람이 채운 값이다. 채울 것이 없는 카드는 본문 없이 부른다.\n- `time_poll`: `{\"myAnswer\": {\"none\": false, \"slotStarts\": [...], \"days\": [...]}}` — 일정 조율 만들기의 `myAnswer`와\n  같은 모양. 카드의 `details.myAnswer`가 비어 있으면(말에 내 시간이 없었다) 칠해서 보내야 한다(없으면 400\n  `TIME_POLL_CREATOR_ANSWER_REQUIRED`). 보내면 카드의 값보다 앞선다\n- `settings`(설정 바꾸기): 본문 없음. `details.device`의 기기 설정은 앱이 그 폰에서 **먼저** 바꾸고 확인을 보낸다 —\n  서버는 기기 몫을 모르고 카드를 끝냄으로만 남긴다. 계정 몫(`details.account`)은 서버가 설정 화면과 같은 처리로\n  바꾸고(이미 쓰는 이름 409·금칙어 422 `CONTENT_NOT_ALLOWED` 등 설정 화면과 같다), `result.accountChanged`가\n  거짓이면 그사이 이미 같은 값이었다. 바꾼 뒤 알림·Omni 일정 변환·시간대·프로필 화면은 다시 읽는다\n",
+        "description" : "누른 사람의 권한으로 **그때 다시 검사하고** 실행한다 — 앱의 같은 화면(모임 만들기, 가입 신청 받기 등)과 같은\n규칙과 오류 코드다(예: 모임장이 아니면 403 `TEAM_OWNER_ONLY`, 앞으로 일정이 있으면 409, 금칙어면 422\n`CONTENT_NOT_ALLOWED`). 규칙에 걸리면 아무것도 바뀌지 않고 카드는 다시 기다림(`PENDING`)이다 — 고쳐 다시\n누르거나 거절한다. 두 기기에서 함께 눌러도 한 번만 실행된다.\n\n**다시 눌러도 될 수 없는 까닭**(끝난·없어진 모임, 꽉 찬 모임, 마감·확정된 조율, 없어진 일정·메모, 이미 정해진 가입\n신청)으로 막히면 서버가 카드를 닫는다 — 오류는 그대로 돌려주고(그 일의 상태 코드·`message`), 카드는 `DECLINED` +\n`closedReason` `CANNOT_SUCCEED` + `closedMessage`(같은 한 줄)다. 실행하면 같은 종류·같은 대상의 다른 기다리는 카드도\n닫힌다(`SIBLING_DONE`). AI가 같은 대상의 새 카드를 내면 앞 카드가 닫힌다(`SUPERSEDED`, 그 턴의 `closedActions`).\n\n본문은 카드에서 사람이 채운 값이다. 채울 것이 없는 카드는 본문 없이 부른다.\n- `time_poll`: `{\"myAnswer\": {\"none\": false, \"slotStarts\": [...], \"days\": [...]}}` — 일정 조율 만들기의 `myAnswer`와\n  같은 모양. 카드의 `details.myAnswer`가 비어 있으면(말에 내 시간이 없었다) 칠해서 보내야 한다(없으면 400\n  `TIME_POLL_CREATOR_ANSWER_REQUIRED`). 보내면 카드의 값보다 앞선다\n- `settings`(설정 바꾸기): 본문 없음. `details.device`의 기기 설정은 앱이 그 폰에서 **먼저** 바꾸고 확인을 보낸다 —\n  서버는 기기 몫을 모르고 카드를 끝냄으로만 남긴다. 계정 몫(`details.account`)은 서버가 설정 화면과 같은 처리로\n  바꾸고(이미 쓰는 이름 409·금칙어 422 `CONTENT_NOT_ALLOWED` 등 설정 화면과 같다), `result.accountChanged`가\n  거짓이면 그사이 이미 같은 값이었다. 바꾼 뒤 알림·Omni 일정 변환·시간대·프로필 화면은 다시 읽는다\n- `shift_plan`(Omni 개인 근무 넣기, 근무 종류 하나에 카드 한 장): 본문 없음이면 카드의 날 그대로 넣는다. [수정하기]로 고친 날은\n  `{\"days\": [{\"date\", \"shiftTypeId\", \"start\"?, \"end\"?}], \"title\"?}`(근무 넣기 끝점의 `days`와 같은 모양)로 보낸다 — 서버가\n  근무 넣기와 같은 규칙(최대 `limits.maxShiftDaysPerBatch`개 400 `SHIFT_BATCH_LIMIT`·내 근무 종류·시간대)으로 다시 센다.\n  그사이 넣은 같은 날 같은 시간대는 `ALREADY_EXISTS`, 지운 시간대의 날은 `SHIFT_TYPE_GONE`으로 빼고 나머지를 넣는다.\n  `result` = `{created, createdIds, skipped: [{date, code, reason}], edited, message}`(message 예 \"근무 7개를 추가했어요.\n  이미 있는 근무 2개는 제외했어요.\"). [수정하기] 화면에서 근무 넣기 끝점으로 직접 저장했으면 `done-in-app`으로 닫는다.\n  `details`: `categoryId`·`categoryName`·`title`·`from`·`to`·`period`(\"11월 2일~30일\")·`days[{date, shiftTypeId, code,\n  name, start, end, endsNextDay, color}]`·`summary{total, days, byCode, line}`(line 예 \"근무 9회 · 데이 3회 · 나이트 4회\")·\n  `excluded{existing, unknownShifts}`·`notices[]`(예 \"이미 있는 근무 2개는 제외했어요.\")·`more{leftOut, madeUntil}`?·`open`·`edit`\n  (`{screen: \"shift_batch\", categoryId, month, prefill: {title, days}}`). 바로 넣은 카드의 되돌리기는 만든 근무만 삭제한다\n- `shift_types`(근무 시간대 저장, 늘 카드): 본문 없음. 누를 때의 목록에 얹어 저장한다(같은 약칭은 그 시간대를 고친다) —\n  근무 시간대 저장과 같은 오류(400 `SHIFT_TYPE_INVALID`·`SHIFT_TYPE_LIMIT`). `details`: `categoryId`·`categoryName`·\n  `types[{name, code, start, end, breakMinutes, updates, endsNextDay, label}]`·`open`·`edit`(`{screen: \"shift_types\",\n  categoryId, prefill: {types}}`)\n- `shift_overtime`(Omni 연장 남기기): 본문 없음이면 카드의 값. 카드에서 고쳤으면 `{\"minutes\", \"side\"?, \"note\"?}`. 연장\n  입력 창과 같은 규칙(1~720분 400 `SHIFT_OVERTIME_INVALID`, 개인 근무는 주인·모임 근무는 배정된 본인만 404)이고, 카드를 만든\n  뒤 그 근무의 연장이 바뀌었으면 덮지 않고 409 `SHIFT_OVERTIME_PLAN_CHANGED`다. `details`: `scheduleId`·`date`·`kind`\n  (`PERSONAL`|`TEAM`)·`categoryName` 또는 `teamId`·`teamName`·`shiftName`·`shiftCode`·`start`·`end`·`minutes`·`label`\n  (\"연장 2시간 15분\")·`side`·`note`?·`before`(이미 있던 연장 `{minutes, side, planned, label}` 또는 null — 있으면 `question`\n  \"연장 예정 2시간 → 2시간 15분으로 변경할까요?\")·`open`(`schedule_detail`)·`edit`(`{screen: \"shift_overtime\", scheduleId,\n  prefill: {minutes, side, note?}}`). 바로 남긴 카드의 되돌리기는 그 연장을 지운다(그사이 고쳤으면 409 `NOT_UNDOABLE`)\n",
         "operationId" : "confirm",
         "parameters" : [ {
           "in" : "path",
@@ -5741,7 +5741,7 @@
     },
     "/v1/categories/{id}/type" : {
       "patch" : {
-        "description" : "성격을 바꾸고 그 종류의 일정을 한 단위로 정리한다.\n단계는 메모 맨 아래로 옮겨 적고 표에서 지운다. **완료 기록은 지우지 않는다** — 되돌리면 되살아나야 한다.\n챌린지로 갈 때 오는 쪽에 반복이 없으면 recurrence를 함께 보내야 하고, 없으면 400이다.\n",
+        "description" : "성격을 바꾸고 그 종류의 일정을 한 단위로 정리한다.\n단계는 메모 맨 아래로 옮겨 적고 표에서 지운다. **완료 기록은 지우지 않는다** — 되돌리면 되살아나야 한다.\n챌린지로 갈 때 오는 쪽에 반복이 없으면 recurrence를 함께 보내야 하고, 없으면 400이다.\n일정이 든 종류는 근무(SHIFT)로 바꿀 수 없다(400 SHIFT_TYPE_CHANGE_HAS_SCHEDULES) — 그 일정들에는 근무 시간대가 없다.\n근무로 옮기려면 일정마다 수정(PATCH /v1/schedules/{id})에서 근무 종류와 shiftTypeId를 함께 보낸다.\n",
         "operationId" : "changeType",
         "parameters" : [ {
           "in" : "path",
@@ -5781,7 +5781,7 @@
                 }
               }
             },
-            "description" : "챌린지로 바꾸는데 반복을 주지 않음"
+            "description" : "챌린지로 바꾸는데 반복을 주지 않음 · SHIFT_TYPE_CHANGE_HAS_SCHEDULES(일정이 든 종류를 근무로 바꾸려 함)"
           },
           "404" : {
             "content" : {
@@ -5800,7 +5800,7 @@
     },
     "/v1/categories/{id}/type-change" : {
       "get" : {
-        "description" : "**아무것도 바꾸지 않는다.** 확인 창의 재료만 돌려준다.\naffected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 옮겨 적을 단계 수다\n(지우는 것이 아니라 옮기는 것이다).\nneedsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.\nloses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하는 것들이다.\n",
+        "description" : "**아무것도 바꾸지 않는다.** 확인 창의 재료만 돌려준다.\naffected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 옮겨 적을 단계 수다\n(지우는 것이 아니라 옮기는 것이다).\nneedsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.\nloses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하는 것들이다.\nblocked가 참이면 이 바꾸기는 막힌다 — 일정이 든 종류(affected > 0)는 근무(SHIFT)로 바꿀 수 없다\n(바꾸기는 400 SHIFT_TYPE_CHANGE_HAS_SCHEDULES). 빈 종류는 바꿀 수 있다.\n",
         "operationId" : "previewTypeChange",
         "parameters" : [ {
           "in" : "path",
@@ -10921,6 +10921,16 @@
             },
             "description" : "생성 성공"
           },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleResponse"
+                }
+              }
+            },
+            "description" : "SHIFT_TYPE_REQUIRED — categoryId가 근무 종류임. 근무 일정은 POST /v1/categories/{id}/shift-schedules로 만든다"
+          },
           "402" : {
             "content" : {
               "*/*" : {
@@ -10938,7 +10948,7 @@
     },
     "/v1/schedules/batch" : {
       "post" : {
-        "description" : "기기 캘린더 동기화가 일정을 묶음으로 만든다. schedules는 한 건 생성(POST /v1/schedules)의 본문과 같은 모양이고\n**최대 200개**다(넘으면 400). 형식·메모·카테고리가 틀린 항목은 저장 전에 그 항목만 거절하고,\n**남은 것은 한 번에 저장한다** — 하나가 거절돼도 나머지는 만든다.\nresults는 보낸 순서대로이고, 만들었으면 schedule이, 거절됐으면 rejection(영문 사유)이 찬다.\n같은 외부 캘린더 짝으로 이미 있는 일정은 새로 만들지 않고 그것을 돌려준다 — 응답을 못 받고 다시 보내도 두 벌이 되지\n않는다. 한 묶음에 같은 짝이 두 번 오면 둘 다 같은 일정을 받는다. 저장하는 사이 다른 기기가 같은 짝을 먼저 만들면\n이 요청은 아무것도 저장하지 않고 409로 끝난다 — 다시 보내면 이미 있는 일정으로 잡힌다. 메모 규칙은 한 건 생성과\n같다(fromCalendarSync).\n",
+        "description" : "기기 캘린더 동기화가 일정을 묶음으로 만든다. schedules는 한 건 생성(POST /v1/schedules)의 본문과 같은 모양이고\n**최대 200개**다(넘으면 400). 형식·메모·카테고리가 틀린 항목은 저장 전에 그 항목만 거절하고,\n**남은 것은 한 번에 저장한다** — 하나가 거절돼도 나머지는 만든다.\nresults는 보낸 순서대로이고, 만들었으면 schedule이, 거절됐으면 rejection(영문 사유)이 찬다.\n같은 외부 캘린더 짝으로 이미 있는 일정은 새로 만들지 않고 그것을 돌려준다 — 응답을 못 받고 다시 보내도 두 벌이 되지\n않는다. 한 묶음에 같은 짝이 두 번 오면 둘 다 같은 일정을 받는다. 저장하는 사이 다른 기기가 같은 짝을 먼저 만들면\n이 요청은 아무것도 저장하지 않고 409로 끝난다 — 다시 보내면 이미 있는 일정으로 잡힌다. 메모 규칙은 한 건 생성과\n같다(fromCalendarSync). 근무 종류(categoryId)의 항목은 근무 시간대를 실을 수 없어 그 항목만 거절한다\n(한 건 생성의 400 SHIFT_TYPE_REQUIRED와 같은 규칙).\n",
         "operationId" : "createAll",
         "requestBody" : {
           "content" : {
@@ -11352,7 +11362,7 @@
                 }
               }
             },
-            "description" : "SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님)"
+            "description" : "SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님) · SHIFT_TYPE_REQUIRED(고친 결과가 근무 종류인데 개인 근무(shift)가 없음 — 다른 종류에서 근무 종류로 옮기려면 shiftTypeId를 함께 보낸다)"
           },
           "402" : {
             "content" : {
@@ -24070,6 +24080,10 @@
       "PersonalShiftResponse" : {
         "type" : "object",
         "properties" : {
+          "breakMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "code" : {
             "type" : "string"
           },
@@ -26776,6 +26790,10 @@
       "ScheduleShiftResponse" : {
         "type" : "object",
         "properties" : {
+          "breakMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "code" : {
             "type" : "string"
           },
@@ -29484,6 +29502,9 @@
           "affected" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "blocked" : {
+            "type" : "boolean"
           },
           "loses" : {
             "type" : "array",

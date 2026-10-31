@@ -123,8 +123,8 @@ class ShiftOvertimesPersistenceTest {
                         ScheduleRecurrence.NONE,
                         null));
         return schedules
-                .insertAll(List.of(
-                        plain.withPersonalShift(PersonalShift.copyOf(null, "D", "데이", null), span.start(), span.end())))
+                .insertAll(List.of(plain.withPersonalShift(
+                        PersonalShift.copyOf(null, "D", "데이", null, 60), span.start(), span.end())))
                 .getFirst();
     }
 
@@ -143,8 +143,11 @@ class ShiftOvertimesPersistenceTest {
         byte[] note = jdbc.queryForObject(
                 "SELECT note_enc FROM shift_overtimes WHERE schedule_id = ?", byte[].class, shift.id());
         assertThat(new String(note, StandardCharsets.UTF_8)).as("메모는 잠근다").doesNotContain("출근");
+        assertThat(overtimes.recordedAt(shift.id(), owner)).as("마지막으로 고친 때").contains(AT.plusSeconds(60));
+        assertThat(overtimes.recordedAt(shift.id(), other)).as("남의 줄은 없다").isEmpty();
         assertThat(overtimes.remove(shift.id(), owner)).isTrue();
         assertThat(overtimes.remove(shift.id(), owner)).isFalse();
+        assertThat(overtimes.recordedAt(shift.id(), owner)).isEmpty();
     }
 
     @Test

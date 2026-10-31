@@ -23,6 +23,8 @@ public final class AssistantKinds {
     public static final EntityKind ROSTER = new EntityKind("roster", "r");
     /** 근무 바꾸기 요청. 요청한 사람·상대·모임장, 대신할 사람 찾기의 물은 사람만 본다(앱의 요청 화면과 같다). */
     public static final EntityKind ROSTER_SWAP = new EntityKind("roster_swap", "w");
+    /** 내 근무 종류(성격이 근무인 일정 종류). 나만 본다 — 근무 넣기·근무 시간대 카드가 가리킨다. */
+    public static final EntityKind SHIFT_CATEGORY = new EntityKind("shift_category", "k");
 
     private AssistantKinds() {}
 }
