@@ -140,6 +140,12 @@ import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSession
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionSetTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionStartTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessions;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.GetShiftTotalsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ListShiftTypesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ProposeShiftOvertimeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ProposeShiftTypesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ProposeShiftsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ShiftDesk;
 import com.jaeychoi.omnime.app.api.config.support.RoutedCaseTriager;
 import com.jaeychoi.omnime.app.api.config.support.SupportDecisions;
 import com.jaeychoi.omnime.app.api.config.support.SupportTriageAgents;
@@ -5492,10 +5498,52 @@ public class DomainConfig {
                 rosterLimits);
     }
 
+    /** 근무 에이전트가 개인 근무·연장을 다루는 자리(2026-11-01) — 내 근무 종류와 내 근무(개인·배정된 모임 근무)를 앱과 같은 저장소에서 읽는다. */
+    @Bean
+    ShiftDesk agentShiftDesk(
+            ShiftTypes shiftTypes, ScheduleRepository scheduleRepository, Rosters rosters, RosterDesk agentRosterDesk) {
+        return new ShiftDesk(shiftTypes, scheduleRepository, rosters, agentRosterDesk);
+    }
+
+    /** 말로 개인 근무 넣기 — 근무 종류 하나에 카드 한 장, 누르면 앱의 근무 넣기와 같은 유스케이스(개인 근무 서버 설계 8-2·8-3). */
+    @Bean
+    ProposeShiftsTool proposeShiftsTool(
+            ShiftDesk agentShiftDesk,
+            ShiftDays shiftDays,
+            CreateShiftSchedules createShiftSchedules,
+            DeleteSchedule deleteSchedule,
+            ShiftBatchLimit shiftBatchLimit,
+            AutoApply agentAutoApply) {
+        return new ProposeShiftsTool(
+                agentShiftDesk, shiftDays, createShiftSchedules, deleteSchedule, shiftBatchLimit, agentAutoApply);
+    }
+
+    /** 근무 시간대 저장 확인 카드 — 설정이라 늘 카드, 누르면 앱의 근무 시간대 저장과 같은 유스케이스. */
+    @Bean
+    ProposeShiftTypesTool proposeShiftTypesTool(
+            ShiftDesk agentShiftDesk,
+            ListCategoryShiftTypes listCategoryShiftTypes,
+            ReplaceCategoryShiftTypes replaceCategoryShiftTypes) {
+        return new ProposeShiftTypesTool(agentShiftDesk, listCategoryShiftTypes, replaceCategoryShiftTypes);
+    }
+
+    /** 말로 연장 남기기 — 앱의 연장 입력 창과 같은 {@link RecordShiftOvertime}(연장 기획 5절, 2026-11-01). */
+    @Bean
+    ProposeShiftOvertimeTool proposeShiftOvertimeTool(
+            ShiftDesk agentShiftDesk,
+            RecordShiftOvertime recordShiftOvertime,
+            ShiftOvertimes shiftOvertimes,
+            AutoApply agentAutoApply) {
+        return new ProposeShiftOvertimeTool(
+                agentShiftDesk, recordShiftOvertime, shiftOvertimes, agentAutoApply, Clock.systemUTC());
+    }
+
     /** 근무 에이전트의 읽기 도구와 세션 도구(카드를 내지 않는 것) — 관문이 함께 든다. */
     @Bean
     RosterDesk.ReadTools agentRosterReadTools(
             RosterDesk agentRosterDesk,
+            ShiftDesk agentShiftDesk,
+            ShiftOvertimes shiftOvertimes,
             RosterSessionDesk agentRosterSessionDesk,
             ViewPublishedRoster viewPublishedRoster,
             ViewRosters viewRosters,
@@ -5524,7 +5572,9 @@ public class DomainConfig {
                 new GetRosterRequestsTool(agentRosterDesk, viewRosterRequests, submitRosterRequest),
                 new ListMyRosterSwapsTool(agentRosterDesk, viewRosterSwaps, askRosterMember),
                 new ListRosterSwapApprovalsTool(agentRosterDesk, viewRosterSwaps),
-                new ListSwapCandidatesTool(agentRosterDesk, viewPublishedRoster, requestRosterSwap)));
+                new ListSwapCandidatesTool(agentRosterDesk, viewPublishedRoster, requestRosterSwap),
+                new ListShiftTypesTool(agentShiftDesk),
+                new GetShiftTotalsTool(agentShiftDesk, shiftOvertimes, Clock.systemUTC())));
     }
 
     @Bean
@@ -6116,6 +6166,7 @@ public class DomainConfig {
             Rosters rosters,
             RosterTeams rosterTeams,
             ViewRosterSwaps viewRosterSwaps,
+            ShiftTypes shiftTypes,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops,
             Clock clock) {
@@ -6174,9 +6225,10 @@ public class DomainConfig {
                         conversationRefs),
                 new AskAgentTool(
                         AssistantAgents.ROSTER,
-                        "Hand roster work (근무표: shifts, requests, changing cells, publishing, shift swaps) to the roster"
-                                + " agent. It finds the roster and people, answers or makes cards, then reports back in"
-                                + " one line.",
+                        "Hand roster and shift work (근무표: shifts, requests, changing cells, publishing, shift swaps;"
+                                + " the user's own shifts: putting them on the calendar, overtime, hour totals) to the"
+                                + " roster agent. It finds the roster and people, answers or makes cards, then reports"
+                                + " back in one line.",
                         "근무 일 맡기는 중",
                         agentRunner::getObject,
                         conversationRefs),
@@ -6215,7 +6267,8 @@ public class DomainConfig {
                         deletedSchedules,
                         rosters,
                         rosterTeams,
-                        viewRosterSwaps),
+                        viewRosterSwaps,
+                        shiftTypes),
                 new LoggedToolCalls(),
                 objectMapper,
                 maxSuggestions,

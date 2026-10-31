@@ -18,6 +18,7 @@ public final class InMemoryShiftOvertimes implements ShiftOvertimes {
     private record Key(UUID scheduleId, UUID userId) {}
 
     private final Map<Key, ShiftOvertime> rows = new HashMap<>();
+    private final Map<Key, Instant> recorded = new HashMap<>();
     private final ScheduleRepository schedules;
 
     public InMemoryShiftOvertimes(ScheduleRepository schedules) {
@@ -43,8 +44,14 @@ public final class InMemoryShiftOvertimes implements ShiftOvertimes {
     }
 
     @Override
+    public Optional<Instant> recordedAt(UUID scheduleId, UUID userId) {
+        return find(scheduleId, userId).map(found -> recorded.get(new Key(scheduleId, userId)));
+    }
+
+    @Override
     public void put(UUID scheduleId, UUID userId, ShiftOvertime overtime, Instant at) {
         rows.put(new Key(scheduleId, userId), overtime);
+        recorded.put(new Key(scheduleId, userId), at);
     }
 
     @Override

@@ -31,6 +31,11 @@ public interface ShiftOvertimes {
         }
 
         @Override
+        public Optional<Instant> recordedAt(UUID scheduleId, UUID userId) {
+            return Optional.empty();
+        }
+
+        @Override
         public void put(UUID scheduleId, UUID userId, ShiftOvertime overtime, Instant at) {
             throw new UnsupportedOperationException("no overtime store");
         }
@@ -55,6 +60,12 @@ public interface ShiftOvertimes {
 
     /** 그 사람이 그 일정에 남긴 연장. {@link #mineOf}와 같은 범위다. */
     Optional<ShiftOvertime> find(UUID scheduleId, UUID userId);
+
+    /**
+     * 그 연장을 마지막으로 남기거나 고친 때. {@link #find}와 같은 범위다. 근무가 끝나기 전에 남긴 것이 "연장 예정"이다 — Omni가 "연장 예정
+     * 2시간 → 2시간 15분으로 변경할까요?"를 묻는 재료.
+     */
+    Optional<Instant> recordedAt(UUID scheduleId, UUID userId);
 
     /** 남기거나 고친다(한 사람 한 근무에 하나 — 있으면 덮는다). */
     void put(UUID scheduleId, UUID userId, ShiftOvertime overtime, Instant at);
