@@ -8,7 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -18,8 +20,12 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.jaeychoi.omnime.domain.category.BuiltInCategory;
 import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.CategoryTypeChangeEffects;
+import com.jaeychoi.omnime.domain.category.CategoryTypeChangePlan;
+import com.jaeychoi.omnime.domain.category.ChangeCategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.ListCategories;
+import com.jaeychoi.omnime.domain.category.PreviewCategoryTypeChange;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
@@ -38,13 +44,26 @@ class CategoryControllerTest {
     private final InMemoryScheduleCategoryRepository categories = new InMemoryScheduleCategoryRepository();
     private final InMemoryCategoryShiftTypes shiftTypes = new InMemoryCategoryShiftTypes();
 
+    /** 종류마다 든 일정 수. 성격 바꾸기의 정리는 이 시험이 보지 않는다. */
+    private final Map<UUID, Integer> scheduleCounts = new HashMap<>();
+
+    private final CategoryTypeChangePlan plan = new CategoryTypeChangePlan() {
+        @Override
+        public CategoryTypeChangeEffects preview(UUID userId, UUID categoryId, CategoryType from, CategoryType to) {
+            return new CategoryTypeChangeEffects(scheduleCounts.getOrDefault(categoryId, 0), 0, false, Set.of());
+        }
+
+        @Override
+        public void apply(UUID userId, UUID categoryId, CategoryType from, CategoryType to, String recurrence) {}
+    };
+
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new CategoryController(
                     new ListCategories(categories, ids -> Map.of()),
                     null,
                     new UpdateCategory(categories),
                     null,
-                    null,
-                    null,
+                    new PreviewCategoryTypeChange(categories, plan),
+                    new ChangeCategoryType(categories, plan),
                     null,
                     new ListCategoryShiftTypes(categories, shiftTypes),
                     new ReplaceCategoryShiftTypes(categories, shiftTypes)))
@@ -162,6 +181,41 @@ class CategoryControllerTest {
         mockMvc.perform(get("/v1/categories/{id}/shift-types", java.util.UUID.randomUUID()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("CATEGORY_NOT_FOUND"));
+    }
+
+    @Test
+    void refusesTurningACategoryWithSchedulesIntoAShiftCategoryAndSaysSoInThePreview() throws Exception {
+        ScheduleCategory busy =
+                categories.save(ScheduleCategory.createUserCategory(USER_ID, "알바", "#E64545", CategoryType.PLAIN, 0));
+        ScheduleCategory empty =
+                categories.save(ScheduleCategory.createUserCategory(USER_ID, "새 근무", "#E64545", CategoryType.PLAIN, 1));
+        scheduleCounts.put(busy.id(), 2);
+
+        mockMvc.perform(get("/v1/categories/{id}/type-change", busy.id()).param("to", "SHIFT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.affected").value(2))
+                .andExpect(jsonPath("$.blocked").value(true));
+        mockMvc.perform(get("/v1/categories/{id}/type-change", busy.id()).param("to", "TODO"))
+                .andExpect(jsonPath("$.blocked").value(false));
+        mockMvc.perform(patch("/v1/categories/{id}/type", busy.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\": \"SHIFT\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SHIFT_TYPE_CHANGE_HAS_SCHEDULES"))
+                .andExpect(jsonPath("$.message").value("일정이 있는 종류는 근무로 변경할 수 없어요."));
+        assertThat(categories
+                        .findByIdAndUserId(busy.id(), USER_ID)
+                        .orElseThrow()
+                        .type())
+                .isEqualTo(CategoryType.PLAIN);
+
+        mockMvc.perform(get("/v1/categories/{id}/type-change", empty.id()).param("to", "SHIFT"))
+                .andExpect(jsonPath("$.blocked").value(false));
+        mockMvc.perform(patch("/v1/categories/{id}/type", empty.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\": \"SHIFT\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("SHIFT"));
     }
 
     private ScheduleCategory shiftCategory() {

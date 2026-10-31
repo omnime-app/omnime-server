@@ -46,4 +46,21 @@ public interface ShiftTypes {
         }
         return schedule;
     }
+
+    /**
+     * <b>근무 종류에 놓이는 일정에는 개인 근무 칸(시간대에서 복사한 값)이 있다.</b> 근무 시간대 없는 근무는 근무 시간 합계·근무 띠에서
+     * 셀 수 없다. 만들기·고치기의 결과가 모두 이 자리를 지난다 — 일반 일정 만들기(앱·묶음·AI 제안 받아들이기)는 시간대를 싣지 못하므로
+     * 근무 종류를 고르면 막히고(근무는 근무 넣기로 만든다), 고치기로 근무 종류에 넣으려면 {@code shiftTypeId}를 함께 보낸다. 시간대를
+     * 나중에 지워 {@code typeId}만 빈 근무는 복사값이 남아 있어 근무로 본다.
+     *
+     * @throws ShiftTypeRequiredException 근무 종류인데 근무 시간대가 없다
+     */
+    default Schedule requireShiftType(UUID userId, Schedule schedule) {
+        if (schedule.categoryId() != null
+                && schedule.personalShift() == null
+                && shiftCategoryIds(userId).contains(schedule.categoryId())) {
+            throw new ShiftTypeRequiredException(schedule.categoryId());
+        }
+        return schedule;
+    }
 }

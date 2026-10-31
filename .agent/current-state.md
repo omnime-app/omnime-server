@@ -70,6 +70,9 @@
 - **개인 근무**(2026-10-31, PR2): 근무 종류의 시간대 `GET/PUT /v1/categories/{id}/shift-types`, 여러 날 `POST …/shift-schedules`
   (`CreateShiftSchedules`, 상한 `plans.shift.max-days-per-batch`). 일정 칸 `shift_*`(넣을 때 휴게 `shift_break_minutes`까지 복사 — 근무 시간 합계용). 연장은 일정 + 사람 단위 표 `shift_overtimes`
   (개인·모임 근무 모두, 남긴 사람만 봄 — `RecordShiftOvertime`이 주인·배정 멤버만 받는다, 끝점 `PUT/DELETE /v1/schedules/{id}/overtime`). 개인 근무는 `Schedule#personalShift`이고 모임 근무(`isShift`, roster_id)와 다르다 — 마음대로 고친다.
+  **근무 종류에 놓이는 일정에는 개인 근무 칸이 있다**(2026-11-01, 400 `SHIFT_TYPE_REQUIRED`, `ShiftTypes#requireShiftType`) — 만들기·묶음·AI 받아들이기·고치기의 결과가 지난다.
+  일반 만들기는 근무 종류면 막히고, 근무 종류로 옮기려면 `shiftTypeId`를 함께 보낸다. 일정이 든 종류는 성격을 근무로 바꿀 수 없다(400 `SHIFT_TYPE_CHANGE_HAS_SCHEDULES`).
+  Omni의 종류 이름 맞추기(`ProposalCategoryNames`)는 근무 종류를 후보에서 뺀다. 일정을 만들거나 종류를 바꾸는 새 길은 이 문을 지난다.
 - **Omni 개인 근무는 근무 에이전트가 든다**(2026-11-01, `assistant/roster/shift`). 넣기 `propose_shifts`는 근무 종류 하나에 확인 카드 한 장(`shift_plan`,
   제안 표가 아니다), 누르면 `CreateShiftSchedules`로 다시 센다. 연장 `propose_shift_overtime`(`shift_overtime`)은 어느 근무인지·몇 분인지를 코드가 센다
   ("근무 끝"은 서버가 받은 때 = 요청 id의 UUIDv7 시각) — 이미 연장이 있으면 늘 카드. 근무 시간대 저장 `propose_shift_types`는 늘 카드, 합계 `get_shift_totals`(휴게는 일정에 복사된 값).

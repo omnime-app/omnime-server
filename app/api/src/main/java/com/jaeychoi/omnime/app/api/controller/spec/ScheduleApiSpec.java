@@ -54,6 +54,10 @@ public interface ScheduleApiSpec {
                     `fromCalendarSync: true`를 싣는다 — 그때는 한도와 상관없이 받고, 20,000자를 넘는 부분만 잘라 저장한다.
                     """)
     @ApiResponse(responseCode = "201", description = "생성 성공")
+    @ApiResponse(
+            responseCode = "400",
+            description =
+                    "SHIFT_TYPE_REQUIRED — categoryId가 근무 종류임. 근무 일정은 POST /v1/categories/{id}/shift-schedules로 만든다")
     @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     ResponseEntity<ScheduleResponse> create(Jwt accessToken, CreateScheduleRequest request);
 
@@ -68,7 +72,8 @@ public interface ScheduleApiSpec {
                     같은 외부 캘린더 짝으로 이미 있는 일정은 새로 만들지 않고 그것을 돌려준다 — 응답을 못 받고 다시 보내도 두 벌이 되지
                     않는다. 한 묶음에 같은 짝이 두 번 오면 둘 다 같은 일정을 받는다. 저장하는 사이 다른 기기가 같은 짝을 먼저 만들면
                     이 요청은 아무것도 저장하지 않고 409로 끝난다 — 다시 보내면 이미 있는 일정으로 잡힌다. 메모 규칙은 한 건 생성과
-                    같다(fromCalendarSync).
+                    같다(fromCalendarSync). 근무 종류(categoryId)의 항목은 근무 시간대를 실을 수 없어 그 항목만 거절한다
+                    (한 건 생성의 400 SHIFT_TYPE_REQUIRED와 같은 규칙).
                     """)
     @ApiResponse(responseCode = "200", description = "처리함(항목별 결과는 results)")
     CreateSchedulesResponse createAll(Jwt accessToken, CreateSchedulesRequest request);
@@ -150,7 +155,9 @@ public interface ScheduleApiSpec {
                     + " 근무 종류의 일정에는 반복을 붙일 수 없다. fromCalendarSync=true인 제목 끝의 \" · {약칭}\"은 떼고 적는다.")
     @ApiResponse(
             responseCode = "400",
-            description = "SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님)")
+            description =
+                    "SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님) · SHIFT_TYPE_REQUIRED(고친 결과가"
+                            + " 근무 종류인데 개인 근무(shift)가 없음 — 다른 종류에서 근무 종류로 옮기려면 shiftTypeId를 함께 보낸다)")
     @ApiResponse(responseCode = "409", description = "SHIFT_ALREADY_EXISTS — 그날 같은 시간대 근무가 이미 있음")
     @ApiResponse(responseCode = "200", description = "수정 성공")
     @ApiResponse(responseCode = "402", description = "메모가 소유자의 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")

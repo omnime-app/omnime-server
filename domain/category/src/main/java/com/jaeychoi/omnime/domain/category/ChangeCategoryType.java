@@ -41,6 +41,9 @@ public class ChangeCategoryType {
         }
 
         CategoryTypeChangeEffects effects = plan.preview(userId, categoryId, current.type(), to);
+        if (effects.blocksChangeTo(to)) {
+            throw new ShiftTypeChangeHasSchedulesException(categoryId);
+        }
         if (effects.needsRecurrence() && recurrence == null) {
             throw new RecurrenceRequiredException(to);
         }

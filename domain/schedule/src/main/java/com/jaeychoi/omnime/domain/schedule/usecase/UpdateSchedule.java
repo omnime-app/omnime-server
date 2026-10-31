@@ -63,14 +63,17 @@ public class UpdateSchedule {
         }
         return schedules
                 // 여정 종류로 옮기거나 여정에 시각·반복을 붙이는 수정도 여정의 모양으로 접는다 — 저장된 값이
-                // 언제나 여정 규칙을 지키게. 근무 종류로 옮기거나 근무에 반복을 붙이는 수정은 막는다.
+                // 언제나 여정 규칙을 지키게. 근무 종류로 옮기거나 근무에 반복을 붙이는 수정은 막는다. 고친 결과가
+                // 근무 종류면 개인 근무 칸이 있어야 한다 — 근무 종류로 옮기려면 근무 시간대를 함께 보낸다.
                 .update(
                         id,
                         userId,
                         current -> itineraries.shaped(
                                 userId,
-                                shiftTypes.requireNoRecurrence(
-                                        userId, retyped(userId, current, current.applying(update), update))))
+                                shiftTypes.requireShiftType(
+                                        userId,
+                                        shiftTypes.requireNoRecurrence(
+                                                userId, retyped(userId, current, current.applying(update), update)))))
                 .orElseThrow(() -> new ScheduleNotFoundException(id));
     }
 

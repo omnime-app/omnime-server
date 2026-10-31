@@ -14,11 +14,13 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.history.RecordScheduleEdit;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.PersonalShift;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
@@ -26,11 +28,14 @@ import com.jaeychoi.omnime.domain.schedule.overtime.InMemoryShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.overtime.RecordShiftOvertime;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.SaveNewSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 
-/** 만든 뒤의 개인 근무 — PATCH 규칙(시각 옮기기·시간대 바꾸기·반복 막기)과 외부 캘린더 제목. */
+/** 만든 뒤의 개인 근무 — PATCH 규칙(시각 옮기기·시간대 바꾸기·반복 막기·시간대 없이 근무 종류에 넣기 막기)과 외부 캘린더 제목. */
 class PersonalShiftScheduleTest {
 
     private static final UUID USER = UUID.randomUUID();
@@ -269,5 +274,146 @@ class PersonalShiftScheduleTest {
         assertThat(PersonalShift.importedTitle(" · N", "N"))
                 .as("떼고 남는 것이 없으면 그대로")
                 .isEqualTo(" · N");
+    }
+
+    private CreateSchedule createSchedule() {
+        return new CreateSchedule(
+                schedules,
+                InMemoryScheduleCategoryOwnership.allowingAll(),
+                ItineraryCategories.NONE,
+                RecordScheduleEdit.none(),
+                shiftTypes);
+    }
+
+    private static NewSchedule meeting(UUID category) {
+        return input(
+                category,
+                OffsetDateTime.parse("2026-11-03T09:00+09:00"),
+                OffsetDateTime.parse("2026-11-03T10:00+09:00"),
+                ScheduleRecurrence.NONE);
+    }
+
+    private static ScheduleUpdate moveTo(UUID category, UUID shiftTypeId) {
+        return new ScheduleUpdate(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                category,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                false,
+                shiftTypeId);
+    }
+
+    private static ScheduleUpdate retitled(String title) {
+        return new ScheduleUpdate(
+                title, null, null, null, null, null, null, null, null, false, null, null, null, null, null, null, false,
+                null, false, null);
+    }
+
+    /** 근무 종류에 시간대 없는 일정을 바로 둔다 — 이 규칙 전에 만들어졌을 수 있는 모양. */
+    private Schedule typelessInShiftCategory() {
+        return schedules.save(Schedule.create(USER, meeting(SHIFT_CATEGORY)));
+    }
+
+    @Test
+    void refusesCreatingAScheduleInAShiftCategoryWithoutAShiftType() {
+        CreateSchedule create = createSchedule();
+
+        assertThatThrownBy(() -> create.create(USER, meeting(SHIFT_CATEGORY)))
+                .isInstanceOf(ShiftTypeRequiredException.class);
+        assertThatThrownBy(() -> create.createFromInterpretation(
+                        USER, meeting(SHIFT_CATEGORY), UUID.randomUUID(), ScheduleOrigin.none()))
+                .as("AI 제안을 받아들이는 길도 같다")
+                .isInstanceOf(ShiftTypeRequiredException.class);
+        assertThat(schedules.saved()).isEmpty();
+        assertThat(create.create(USER, meeting(PLAIN_CATEGORY)).categoryId()).isEqualTo(PLAIN_CATEGORY);
+    }
+
+    @Test
+    void refusesOnlyTheShiftCategoryItemOfABatch() {
+        CreateSchedules createAll = new CreateSchedules(
+                schedules,
+                InMemoryScheduleCategoryOwnership.allowingAll(),
+                ItineraryCategories.NONE,
+                new SaveNewSchedules(schedules, RecordScheduleEdit.none()),
+                shiftTypes);
+
+        List<CreateSchedules.Outcome> outcomes =
+                createAll.createAll(USER, List.of(meeting(PLAIN_CATEGORY), meeting(SHIFT_CATEGORY), meeting(null)));
+
+        assertThat(outcomes.get(0).schedule()).isPresent();
+        assertThat(outcomes.get(1).rejection())
+                .hasValue("Shift category schedules need a shift type: " + SHIFT_CATEGORY);
+        assertThat(outcomes.get(2).schedule()).isPresent();
+        assertThat(schedules.saved()).hasSize(2);
+    }
+
+    @Test
+    void refusesMovingIntoAShiftCategoryWithoutAShiftType() {
+        Schedule plain = schedules.save(Schedule.create(USER, meeting(PLAIN_CATEGORY)));
+
+        assertThatThrownBy(() -> update.update(USER, plain.id(), moveTo(SHIFT_CATEGORY, null)))
+                .isInstanceOf(ShiftTypeRequiredException.class);
+        assertThat(schedules.findByIdAndUserId(plain.id(), USER).orElseThrow().categoryId())
+                .isEqualTo(PLAIN_CATEGORY);
+    }
+
+    @Test
+    void movesIntoAShiftCategoryWithAShiftType() {
+        Schedule plain = schedules.save(Schedule.create(USER, meeting(PLAIN_CATEGORY)));
+
+        Schedule moved = update.update(USER, plain.id(), moveTo(SHIFT_CATEGORY, day.id()));
+
+        assertThat(moved.categoryId()).isEqualTo(SHIFT_CATEGORY);
+        assertThat(moved.personalShift().typeId()).isEqualTo(day.id());
+        assertThat(moved.startAt()).isEqualTo(OffsetDateTime.parse("2026-11-03T07:00+09:00"));
+    }
+
+    /** 고친 결과가 근무 종류면 개인 근무 칸이 있어야 한다 — 이미 근무 종류에 있던 시간대 없는 일정도 마찬가지다. */
+    @Test
+    void refusesEditingAScheduleThatStaysInAShiftCategoryWithoutAShiftType() {
+        Schedule typeless = typelessInShiftCategory();
+
+        assertThatThrownBy(() -> update.update(USER, typeless.id(), retitled("회의 메모")))
+                .isInstanceOf(ShiftTypeRequiredException.class);
+        Schedule typed = update.update(USER, typeless.id(), moveTo(SHIFT_CATEGORY, night.id()));
+        assertThat(typed.personalShift().typeId()).as("시간대를 고르면 근무가 된다").isEqualTo(night.id());
+    }
+
+    /** 시간대를 나중에 지워 typeId만 빈 근무는 복사값이 남아 있어 근무다 — 고칠 수 있다. */
+    @Test
+    void editsAShiftWhoseShiftTypeWasDeleted() {
+        Schedule shift = dayShiftOn("2026-11-03");
+        schedules.save(shift.withPersonalShift(
+                PersonalShift.copyOf(null, "D", "데이", "#2563EB", 60), shift.startAt(), shift.endAt()));
+
+        Schedule edited = update.update(USER, shift.id(), retitled("데이 근무"));
+
+        assertThat(edited.title()).isEqualTo("데이 근무");
+    }
+
+    @Test
+    void movesOutOfAShiftCategoryAndDeletesAShift() {
+        Schedule typeless = typelessInShiftCategory();
+        Schedule shift = dayShiftOn("2026-11-04");
+
+        Schedule movedOut = update.update(USER, typeless.id(), moveTo(PLAIN_CATEGORY, null));
+        new DeleteSchedule(schedules).delete(USER, shift.id(), ScheduleDeletedVia.APP);
+
+        assertThat(movedOut.categoryId()).isEqualTo(PLAIN_CATEGORY);
+        assertThat(schedules.findByIdAndUserId(shift.id(), USER)).isEmpty();
     }
 }
