@@ -172,7 +172,7 @@ class AgentCardRulesE2ETest {
                 .then(request -> calls(call("list_schedules", "{\"from\":\"2026-11-04\",\"to\":\"2026-11-04\"}")))
                 .then(request -> calls(
                         call("propose_memo", "{\"text\":\"" + long1 + "\"}"),
-                        call("propose_share_stop", "{\"schedule\":\"s1\"}"),
+                        call("propose_share", "{\"action\":\"STOP\",\"schedule\":\"s1\"}"),
                         call("propose_complete", "{\"schedule\":\"s1\",\"date\":\"2026-11-04\"}")))
                 .then(request -> AgentModelReply.answer("못 함"))
                 .then(request -> AgentModelReply.answer("할 수 없었어요."));
