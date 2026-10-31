@@ -17,6 +17,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -155,6 +156,11 @@ class SchedulePersistenceConfiguration {
     @Bean
     ShiftDays shiftDays(NamedParameterJdbcTemplate jdbc) {
         return new JdbcShiftDays(jdbc);
+    }
+
+    @Bean
+    ShiftOvertimes shiftOvertimes(NamedParameterJdbcTemplate jdbc, DataCipher cipher) {
+        return new JdbcShiftOvertimes(jdbc, cipher);
     }
 
     @Bean

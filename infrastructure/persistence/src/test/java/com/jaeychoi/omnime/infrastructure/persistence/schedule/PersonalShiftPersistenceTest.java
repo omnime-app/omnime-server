@@ -37,7 +37,6 @@ import com.jaeychoi.omnime.domain.schedule.model.PersonalShift;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
-import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftAlreadyExistsException;
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftDayKey;
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftSpan;
@@ -46,7 +45,7 @@ import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
  * 개인 근무 칸을 실제 Postgres에 건다(V20261031_2049) — 복사값·근무 날·연장이 그대로 돌아오고, 같은 날 같은 시간대는 부분 유니크
- * 인덱스가 막고(지운 일정은 빠진다), 시간대를 지우면 id만 비고 복사값은 남는다. 연장 칸의 CHECK도 여기서 본다.
+ * 인덱스가 막고(지운 일정은 빠진다), 시간대를 지우면 id만 비고 복사값은 남는다. 연장은 따로 된 표다({@code ShiftOvertimesPersistenceTest}).
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -153,30 +152,15 @@ class PersonalShiftPersistenceTest {
     }
 
     @Test
-    void readsBackTheCopiedValuesTheShiftDayAndTheOvertime() {
-        Schedule night3 = shift(night, "N", "2026-11-03", "23:00", "07:00");
-        Schedule withOvertime = night3.withPersonalShift(
-                night3.personalShift().withOvertime(new ShiftOvertime(100, ShiftOvertime.Side.AFTER, "재고 정리")),
-                night3.startAt(),
-                night3.endAt());
-
-        Schedule saved = schedules.insertAll(List.of(withOvertime)).getFirst();
+    void readsBackTheCopiedValuesAndTheShiftDay() {
+        Schedule saved = schedules
+                .insertAll(List.of(shift(night, "N", "2026-11-03", "23:00", "07:00")))
+                .getFirst();
         Schedule read = schedules.findByIdAndUserId(saved.id(), owner).orElseThrow();
 
         assertThat(read.personalShift())
-                .isEqualTo(new PersonalShift(
-                        night,
-                        "N",
-                        "나이트",
-                        "#7C3AED",
-                        LocalDate.parse("2026-11-03"),
-                        new ShiftOvertime(100, ShiftOvertime.Side.AFTER, "재고 정리")));
+                .isEqualTo(new PersonalShift(night, "N", "나이트", "#7C3AED", LocalDate.parse("2026-11-03")));
         assertThat(read.endAt()).isEqualTo(OffsetDateTime.parse("2026-11-04T07:00+09:00"));
-        byte[] note =
-                jdbc.queryForObject("SELECT overtime_note_enc FROM schedules WHERE id = ?", byte[].class, read.id());
-        assertThat(new String(note, java.nio.charset.StandardCharsets.UTF_8))
-                .as("연장 메모는 잠근다")
-                .doesNotContain("재고");
         assertThat(jdbc.queryForObject("SELECT shift_date FROM schedules WHERE id = ?", LocalDate.class, read.id()))
                 .isEqualTo(LocalDate.parse("2026-11-03"));
     }
@@ -246,8 +230,6 @@ class PersonalShiftPersistenceTest {
         Schedule saved = schedules
                 .insertAll(List.of(shift(night, "N", "2026-11-03", "23:00", "07:00")))
                 .getFirst();
-        jdbc.update("UPDATE schedules SET overtime_minutes = 30, overtime_side = 'BEFORE' WHERE id = ?", saved.id());
-
         jdbc.update("DELETE FROM category_shift_types WHERE id = ?", night);
 
         PersonalShift kept =
@@ -255,7 +237,6 @@ class PersonalShiftPersistenceTest {
         assertThat(kept.typeId()).isNull();
         assertThat(kept.code()).isEqualTo("N");
         assertThat(kept.name()).isEqualTo("나이트");
-        assertThat(kept.overtime().minutes()).isEqualTo(30);
     }
 
     @Test
@@ -273,10 +254,7 @@ class PersonalShiftPersistenceTest {
     }
 
     @Test
-    void checksTheOvertimeColumns() {
-        Schedule saved = schedules
-                .insertAll(List.of(shift(day, "D", "2026-11-02", "07:00", "15:00")))
-                .getFirst();
+    void refusesACodeWithoutAShiftDay() {
         UUID plain = schedules
                 .save(Schedule.create(
                         owner,
@@ -292,22 +270,7 @@ class PersonalShiftPersistenceTest {
                                 List.of())))
                 .id();
 
-        assertRefused("UPDATE schedules SET overtime_minutes = 0, overtime_side = 'AFTER' WHERE id = ?", saved.id());
-        assertRefused("UPDATE schedules SET overtime_minutes = 721, overtime_side = 'AFTER' WHERE id = ?", saved.id());
-        assertRefused("UPDATE schedules SET overtime_minutes = 60 WHERE id = ?", saved.id());
-        assertRefused("UPDATE schedules SET overtime_side = 'AFTER' WHERE id = ?", saved.id());
-        assertRefused("UPDATE schedules SET overtime_minutes = 60, overtime_side = 'DURING' WHERE id = ?", saved.id());
-        assertRefused("UPDATE schedules SET overtime_note_enc = '\\x00'::bytea WHERE id = ?", saved.id());
-        assertRefused("UPDATE schedules SET overtime_minutes = 60, overtime_side = 'AFTER' WHERE id = ?", plain);
         assertRefused("UPDATE schedules SET shift_code = 'D' WHERE id = ?", plain);
-
-        assertThat(jdbc.update(
-                        "UPDATE schedules SET overtime_minutes = 1, overtime_side = 'BEFORE' WHERE id = ?", saved.id()))
-                .isEqualTo(1);
-        assertThat(jdbc.update(
-                        "UPDATE schedules SET overtime_minutes = 720, overtime_side = 'AFTER' WHERE id = ?",
-                        saved.id()))
-                .isEqualTo(1);
     }
 
     private void assertRefused(String sql, UUID id) {

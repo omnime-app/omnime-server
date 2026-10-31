@@ -128,7 +128,9 @@ public interface ScheduleApiSpec {
                     + " 반복 계열의 steps[].done은 회차마다다 — occurrenceDate(회차의 원래 날짜)를 주면 그 회차, 없으면 '지금 회차'"
                     + "(사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차, 지운 회차는 건너뜀)의 체크다."
                     + " 함께 보는 일정이면 sharing(내 자리·함께하는 사람 수·소유자 닉네임)과 lastEdit(함께 보는 값의 마지막 수정)이"
-                    + " 실린다. 함께하는 사람에게 categoryId·reminderMinutesBeforeList는 그 사람의 것이고, 외부 캘린더 짝과 근거는 비어 있다.")
+                    + " 실린다. 함께하는 사람에게 categoryId·reminderMinutesBeforeList는 그 사람의 것이고, 외부 캘린더 짝과 근거는 비어 있다."
+                    + " 근무의 연장(개인 근무 shift.overtime · 모임 근무 team.shift.overtime)은 보는 사람 자신이 남긴 것만 실린다"
+                    + " — 함께하는 사람·모임장·다른 멤버에게는 빠진다. 목록(/range·/occurrences·검색)도 같다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     ScheduleResponse detail(Jwt accessToken, UUID id, LocalDate occurrenceDate);

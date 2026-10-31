@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -10,11 +11,15 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
+import com.jaeychoi.omnime.domain.schedule.overtime.RecordShiftOvertime;
 
 /**
  * 근무표 게시가 실제 저장소·일정·알림을 지나 닿는 모습(근무표 서버 설계 4·6절). 칸 하나 = 그 멤버의 모임 일정 하나이고 일정 응답의
@@ -24,6 +29,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
 
     private final LocalDate start = LocalDate.now(SEOUL).plusDays(7);
+
+    @Autowired
+    private RecordShiftOvertime recordOvertime;
 
     @Test
     void publishingPutsEachShiftOnlyOnItsMembersCalendarAndRepublishingAppliesTheDifference() throws Exception {
@@ -131,6 +139,69 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
         assertThat(delete("/v1/rosters/" + rosterId, as(owner)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(shiftsOf(minji)).isEmpty();
         assertThat(shiftsOf(seoyeon)).isEmpty();
+    }
+
+    @Test
+    void onlyTheAssignedMemberKeepsAndSeesOvertimeOnATeamShift() throws Exception {
+        UUID owner = person("모임장");
+        UUID minji = person("민지");
+        UUID seoyeon = person("서연");
+        JsonNode team = team(owner, "카페팀");
+        joined(minji, team);
+        joined(seoyeon, team);
+        String rosterId = roster(owner, idOf(team), List.of(minji, seoyeon));
+        post("/v1/rosters/" + rosterId + "/start", as(owner), "{}");
+        paint(owner, rosterId, minji, start, "open");
+        assertThat(publish(owner, rosterId, openWarnings(owner, rosterId)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        UUID shiftId = UUID.fromString(onlyShift(minji).get("id").asText());
+        ShiftOvertime twoHours = new ShiftOvertime(120, ShiftOvertime.Side.AFTER, "마감 정리");
+
+        assertThatThrownBy(() -> recordOvertime.record(owner, shiftId, twoHours))
+                .as("모임장은 멤버의 근무에 연장을 남기지 못한다")
+                .isInstanceOf(ScheduleNotFoundException.class);
+        assertThatThrownBy(() -> recordOvertime.record(seoyeon, shiftId, twoHours))
+                .isInstanceOf(ScheduleNotFoundException.class);
+        recordOvertime.record(minji, shiftId, twoHours);
+
+        JsonNode mine = onlyShift(minji);
+        assertThat(mine.at("/team/shift/overtime/minutes").asInt()).isEqualTo(120);
+        assertThat(mine.at("/team/shift/overtime/side").asText()).isEqualTo("AFTER");
+        assertThat(mine.at("/team/shift/overtime/note").asText()).isEqualTo("마감 정리");
+        assertThat(mine.has("shift")).as("개인 근무 자리는 비어 있다").isFalse();
+        JsonNode detail = read(minji, "/v1/schedules/" + shiftId);
+        assertThat(detail.at("/team/shift/overtime/minutes").asInt()).isEqualTo(120);
+        ResponseEntity<String> ownerView = get("/v1/schedules/" + shiftId, as(owner));
+        if (ownerView.getStatusCode().is2xxSuccessful()) {
+            assertThat(json.readTree(ownerView.getBody())
+                            .at("/team/shift/overtime")
+                            .isMissingNode())
+                    .as("모임장이 근무를 봐도 멤버의 연장은 실리지 않는다")
+                    .isTrue();
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT note_enc FROM shift_overtimes WHERE schedule_id = ? AND user_id = ?",
+                        byte[].class,
+                        shiftId,
+                        minji))
+                .as("메모는 잠근다")
+                .isNotEqualTo("마감 정리".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        // 같은 사람의 근무가 그대로인 다시 게시 — 일정이 같은 id로 이어져 연장도 그대로다.
+        paint(owner, rosterId, seoyeon, start.plusDays(1), "open");
+        assertThat(publish(owner, rosterId, openWarnings(owner, rosterId)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        JsonNode kept = onlyShift(minji);
+        assertThat(kept.get("id").asText()).isEqualTo(shiftId.toString());
+        assertThat(kept.at("/team/shift/overtime/minutes").asInt()).isEqualTo(120);
+
+        // 근무가 바뀌면(오픈 → 마감) 근무표는 일정을 지우고 새로 만든다 — 새 근무에 옛 연장이 붙지 않는다.
+        paint(owner, rosterId, minji, start, "close");
+        assertThat(publish(owner, rosterId, openWarnings(owner, rosterId)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        JsonNode changed = onlyShift(minji);
+        assertThat(changed.get("id").asText()).isNotEqualTo(shiftId.toString());
+        assertThat(changed.at("/team/shift/overtime").isMissingNode()).isTrue();
     }
 
     @Test

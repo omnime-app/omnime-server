@@ -74,6 +74,7 @@ import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.PairRequest;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
@@ -155,6 +156,8 @@ public class ScheduleController implements ScheduleApiSpec {
     private final ItineraryCategories itineraries;
     /** 개인 근무 표시({@code shift}). 근무 종류(소유자의 것)일 때만 싣는다 — {@link #showsShift}. */
     private final ShiftTypes shiftTypes;
+    /** 근무의 연장({@code shift.overtime}·{@code team.shift.overtime}). 보는 사람 자신의 것만 싣는다. */
+    private final ShiftOvertimes shiftOvertimes;
 
     private final InterpretationProvenanceLookup provenance;
     private final ListScheduleOccurrences listScheduleOccurrences;
@@ -807,6 +810,7 @@ public class ScheduleController implements ScheduleApiSpec {
                 .withCourseStops(courseStopsOf(
                         schedule, showsCourse(ScheduleRole.OWNER, null, schedule, () -> itineraries.idsFor(userId))))
                 .withShift(shiftOf(
+                        userId,
                         schedule,
                         showsShift(ScheduleRole.OWNER, null, schedule, () -> shiftTypes.shiftCategoryIds(userId))));
     }
@@ -826,6 +830,7 @@ public class ScheduleController implements ScheduleApiSpec {
                                 viewed.schedule(),
                                 () -> itineraries.idsFor(userId))))
                 .withShift(shiftOf(
+                        userId,
                         viewed.schedule(),
                         showsShift(
                                 viewed.access().role(),
@@ -935,25 +940,37 @@ public class ScheduleController implements ScheduleApiSpec {
         return schedule.categoryId() != null && myItineraries.get().contains(schedule.categoryId());
     }
 
-    private static PersonalShiftResponse shiftOf(Schedule schedule, boolean shows) {
-        return shows ? PersonalShiftResponse.of(schedule.personalShift()) : null;
+    /** 연장은 보는 사람 자신이 남긴 것만 — 함께하는 사람이 주인의 근무를 봐도 주인의 연장은 실리지 않는다. */
+    private PersonalShiftResponse shiftOf(UUID userId, Schedule schedule, boolean shows) {
+        if (!shows || schedule.personalShift() == null) {
+            return null;
+        }
+        return PersonalShiftResponse.of(
+                schedule.personalShift(),
+                shiftOvertimes.find(schedule.id(), userId).orElse(null));
     }
 
-    /** 목록의 개인 근무마다 근무 표시. 근무 종류 id는 한 번만 읽는다. */
+    /** 목록의 개인 근무마다 근무 표시. 근무 종류 id와 내 연장은 한 번씩만 읽는다. */
     private Map<UUID, PersonalShiftResponse> shiftsOf(
             UUID userId, Collection<Schedule> schedules, Map<UUID, SharingBadge> badges, Map<UUID, TeamBadge> teams) {
         if (schedules.stream().noneMatch(schedule -> schedule.personalShift() != null)) {
             return Map.of();
         }
         Set<UUID> mine = shiftTypes.shiftCategoryIds(userId);
-        Map<UUID, PersonalShiftResponse> shifts = new HashMap<>();
+        List<Schedule> shown = new ArrayList<>();
         for (Schedule schedule : schedules) {
             SharingBadge badge = badges.get(schedule.id());
             TeamBadge team = teams.get(schedule.id());
             String type = team != null ? team.categoryType().name() : badge == null ? null : badge.ownerCategoryType();
             if (showsShift(badge == null ? ScheduleRole.OWNER : badge.role(), type, schedule, () -> mine)) {
-                shifts.put(schedule.id(), PersonalShiftResponse.of(schedule.personalShift()));
+                shown.add(schedule);
             }
+        }
+        Map<UUID, ShiftOvertime> overtimes =
+                shiftOvertimes.mineOf(userId, shown.stream().map(Schedule::id).toList());
+        Map<UUID, PersonalShiftResponse> shifts = new HashMap<>();
+        for (Schedule schedule : shown) {
+            shifts.put(schedule.id(), PersonalShiftResponse.of(schedule.personalShift(), overtimes.get(schedule.id())));
         }
         return shifts;
     }
@@ -1935,21 +1952,17 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param code 넣을 때의 약칭("N")
      * @param name 넣을 때의 이름("나이트") — 상세의 "나이트(N) · 23:00 ~ 다음 날 07:00"
      * @param color 넣을 때의 색. 없으면 빠진다
-     * @param overtime 연장. 없으면 빠진다
+     * @param overtime 보는 사람 자신이 남긴 연장. 없으면 빠진다 — 함께하는 사람에게는 늘 빠진다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PersonalShiftResponse(
             UUID typeId, String code, String name, String color, OvertimeResponse overtime) {
 
-        static PersonalShiftResponse of(PersonalShift shift) {
+        static PersonalShiftResponse of(PersonalShift shift, ShiftOvertime mine) {
             return shift == null
                     ? null
                     : new PersonalShiftResponse(
-                            shift.typeId(),
-                            shift.code(),
-                            shift.name(),
-                            shift.color(),
-                            OvertimeResponse.of(shift.overtime()));
+                            shift.typeId(), shift.code(), shift.name(), shift.color(), OvertimeResponse.of(mine));
         }
     }
 
@@ -1980,6 +1993,7 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param color 근무 규칙에 적힌 색 이름. 없으면 빠진다
      * @param swap 이 근무에 진행 중인 근무 바꾸기 — 근무 상세의 "바꾸는 중 · 서연의 수락을 기다려요 ›". 그 요청의 두 사람과 모임장에게만,
      *     없으면 빠진다(게시된 표의 {@code assignments[].swap}과 같은 범위)
+     * @param overtime 보는 사람 자신이 이 근무에 남긴 연장 — 배정된 멤버 본인에게만. 모임장·다른 멤버에게는 빠진다. 없으면 빠진다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ScheduleShiftResponse(
@@ -1989,7 +2003,8 @@ public class ScheduleController implements ScheduleApiSpec {
             String name,
             String positionName,
             String color,
-            ShiftSwapResponse swap) {
+            ShiftSwapResponse swap,
+            OvertimeResponse overtime) {
 
         static ScheduleShiftResponse of(ShiftBadge shift) {
             return shift == null
@@ -2001,7 +2016,8 @@ public class ScheduleController implements ScheduleApiSpec {
                             shift.name(),
                             shift.positionName(),
                             shift.color(),
-                            ShiftSwapResponse.of(shift.swap()));
+                            ShiftSwapResponse.of(shift.swap()),
+                            OvertimeResponse.of(shift.overtime()));
         }
     }
 

@@ -34,6 +34,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
@@ -145,6 +146,7 @@ class ShareLinkOptionsControllerTest {
             null,
             ItineraryCategories.NONE,
             ShiftTypes.NONE,
+            ShiftOvertimes.NONE,
             new InterpretationProvenanceLookup(null, null),
             new ListScheduleOccurrences(visible, overrides),
             new GetUserProfile(InMemoryUsers.with(OWNER, HIDDEN_FROM, CHECKER)),

@@ -101,12 +101,8 @@ public class UpdateSchedule {
         if (after.personalShift() != null && typeId.equals(after.personalShift().typeId())) {
             return after;
         }
-        // 연장은 근무에 붙은 것이라 시간대를 바꿔도 남는다.
-        PersonalShift copied = type.copy()
-                .withOvertime(
-                        current.personalShift() == null
-                                ? null
-                                : current.personalShift().overtime());
+        // 연장은 따로 된 표(근무 일정 + 사람)라 시간대를 바꿔도 그대로 남는다.
+        PersonalShift copied = type.copy();
         boolean timesUntouched =
                 sameInstant(update.startAt(), current.startAt()) && sameInstant(update.endAt(), current.endAt());
         if (!timesUntouched) {

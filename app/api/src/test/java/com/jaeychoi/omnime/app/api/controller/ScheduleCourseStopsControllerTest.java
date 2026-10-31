@@ -36,6 +36,7 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
@@ -114,6 +115,7 @@ class ScheduleCourseStopsControllerTest {
             null,
             itineraries,
             ShiftTypes.NONE,
+            ShiftOvertimes.NONE,
             new InterpretationProvenanceLookup(null, null),
             new ListScheduleOccurrences(schedules, overrides),
             new GetUserProfile(InMemoryUsers.with(USER)),

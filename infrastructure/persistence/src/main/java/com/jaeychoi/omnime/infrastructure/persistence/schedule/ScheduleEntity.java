@@ -27,7 +27,6 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
-import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
@@ -241,17 +240,6 @@ class ScheduleEntity {
     @Column(name = "shift_date")
     private LocalDate shiftDate;
 
-    /** 개인 근무의 연장 — 분(1~720)과 붙는 쪽(BEFORE·AFTER), 잠근 한 줄 메모. 연장이 없으면 셋 다 비어 있다. */
-    @Column(name = "overtime_minutes")
-    private Integer overtimeMinutes;
-
-    @Column(name = "overtime_side")
-    private String overtimeSide;
-
-    @Convert(converter = SealedTextConverter.class)
-    @Column(name = "overtime_note_enc")
-    private SealedText overtimeNoteEnc;
-
     /**
      * 지운 때. <b>읽기만 한다</b> — 쓰는 일은 {@link ScheduleDeletionSql}만 한다. 엔티티 읽기는 {@code @SQLRestriction}이 이미 거르고,
      * 이 칸은 벌크 JPQL(버전 올리기)이 지운 행을 건드리지 않게 조건에 적으려고 둔다.
@@ -362,21 +350,13 @@ class ScheduleEntity {
         this.shiftName = shift == null ? null : shift.name();
         this.shiftColor = shift == null ? null : shift.color();
         this.shiftDate = shift == null ? null : shift.date();
-        ShiftOvertime overtime = shift == null ? null : shift.overtime();
-        this.overtimeMinutes = overtime == null ? null : overtime.minutes();
-        this.overtimeSide = overtime == null ? null : overtime.side().name();
-        this.overtimeNoteEnc = SealedText.of(overtime == null ? null : overtime.note());
     }
 
     private PersonalShift readShift() {
         if (shiftCode == null) {
             return null;
         }
-        ShiftOvertime overtime = overtimeMinutes == null
-                ? null
-                : new ShiftOvertime(
-                        overtimeMinutes, ShiftOvertime.Side.valueOf(overtimeSide), SealedText.textOf(overtimeNoteEnc));
-        return new PersonalShift(shiftTypeId, shiftCode, shiftName, shiftColor, shiftDate, overtime);
+        return new PersonalShift(shiftTypeId, shiftCode, shiftName, shiftColor, shiftDate);
     }
 
     /**

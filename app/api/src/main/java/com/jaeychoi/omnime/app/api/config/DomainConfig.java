@@ -581,6 +581,8 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
+import com.jaeychoi.omnime.domain.schedule.overtime.RecordShiftOvertime;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
@@ -2395,6 +2397,13 @@ public class DomainConfig {
         return new ShiftCategoryLookup(categories, categoryShiftTypes);
     }
 
+    /** 근무의 연장 남기기·지우기 — 개인 근무는 주인만, 모임 근무는 배정된 멤버 본인만(연장 기획 2026-10-31). 끝점은 다음 PR. */
+    @Bean
+    RecordShiftOvertime recordShiftOvertime(
+            ScheduleRepository scheduleRepository, ShiftOvertimes shiftOvertimes, Clock clock) {
+        return new RecordShiftOvertime(scheduleRepository, shiftOvertimes, clock);
+    }
+
     @Bean
     ShiftBatchLimit shiftBatchLimit(PlanProperties plans) {
         return plans.shift().toDomain();
@@ -3316,8 +3325,11 @@ public class DomainConfig {
 
     @Bean
     TeamScheduleBadges teamScheduleBadges(
-            TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory, ScheduleShifts scheduleShifts) {
-        return new TeamScheduleBadges(teamScheduleRecords, teamDirectory, scheduleShifts);
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            ScheduleShifts scheduleShifts,
+            ShiftOvertimes shiftOvertimes) {
+        return new TeamScheduleBadges(teamScheduleRecords, teamDirectory, scheduleShifts, shiftOvertimes);
     }
 
     /** 모임 일정의 "참여자도 수정할 수 있어요" 바꾸기. 주인만. */

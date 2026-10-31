@@ -99,7 +99,6 @@ class CreateShiftSchedulesTest {
         assertThat(first.personalShift().name()).isEqualTo("데이");
         assertThat(first.personalShift().color()).isEqualTo("#2563EB");
         assertThat(first.personalShift().date()).isEqualTo(LocalDate.parse("2026-11-02"));
-        assertThat(first.personalShift().overtime()).isNull();
     }
 
     @Test
