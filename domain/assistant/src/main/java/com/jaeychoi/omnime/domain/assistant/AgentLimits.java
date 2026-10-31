@@ -18,10 +18,10 @@ import java.time.Duration;
 public record AgentLimits(
         int maxSteps, int maxToolCallsPerStep, int maxToolCalls, int toolResultChars, Duration maxDuration) {
     /**
-     * 시간 상한의 기본값. 멈추는 것은 다음 모델 부르기 앞이라 마지막 부르기가 읽기 제한(20초)만큼 더 걸릴 수 있다 — 35 + 20이
-     * 작업 처리기의 진행 중 제한(60초) 안에 든다.
+     * 시간 상한의 기본값. 멈추는 것은 다음 모델 부르기 앞이라 마지막 부르기가 주 모델 읽기 제한(40초)과 보조(20초)만큼 더 걸릴 수
+     * 있다 — 50 + 40 + 20 + 연결 10이 작업 처리기의 진행 중 제한(120초) 안에 든다. 셋 중 하나를 바꾸면 나머지도 같이 본다.
      */
-    public static final Duration DEFAULT_DURATION = Duration.ofSeconds(35);
+    public static final Duration DEFAULT_DURATION = Duration.ofSeconds(50);
 
     public AgentLimits {
         if (maxSteps < 1 || maxToolCallsPerStep < 1 || maxToolCalls < 1 || toolResultChars < 64) {

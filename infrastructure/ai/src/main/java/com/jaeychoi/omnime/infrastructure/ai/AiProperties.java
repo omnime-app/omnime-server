@@ -167,9 +167,9 @@ public record AiProperties(
         private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(5);
 
         /**
-         * 답이 올 때까지. <b>주 제공자와 보조 제공자가 차례로 다 기다려도 잡의 실행 제한(60초) 안에 끝나야</b>
-         * 한다 — 20초씩이면 40초다. 넘으면 워커가 잡을 죽은 것으로 보고 다시 줄 세워 같은 호출을 한 번 더 낸다.
-         * 사진을 읽는 가장 느린 호출도 실측 6.4초였다(2026-09-28).
+         * 답이 올 때까지 — 설정에 값이 없을 때만 쓴다. 실제 값은 {@code application-ai.yml}에 제공자마다 있다(주 40초·보조 20초).
+         * <b>에이전트 실행 상한 뒤 마지막 부르기가 주·보조를 차례로 다 기다려도 잡의 실행 제한(120초) 안에 끝나야</b> 한다 — 넘으면
+         * 워커가 잡을 죽은 것으로 보고 다시 줄 세워 같은 호출을 한 번 더 낸다({@code AgentLimits#DEFAULT_DURATION}).
          */
         private static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(20);
 

@@ -3,9 +3,11 @@ ai:
     base-url: https://openrouter.ai/api/v1
     api-key: ${OPENROUTER_API_KEY:}
     image-detail: ${OPENROUTER_IMAGE_DETAIL:low}
-    # 주·보조가 차례로 다 기다려도 잡 실행 제한(worker.running-timeout 60s) 안에 끝나게 잡는다.
+    # 에이전트 실행 상한(AgentLimits 50초) 뒤 마지막 부르기가 주(40초)·보조(20초)를 차례로 다 기다려도 잡 실행 제한
+    # (worker.running-timeout 120s) 안에 끝나게 잡는다. 20초였을 때 모델 한 번이 20초를 넘겨 답 없이 끝난 일이 실측에서
+    # 네 건 있었다(2026-10-31) — 느려도 기다리는 편이 답이 없는 것보다 낫다.
     connect-timeout: ${OPENROUTER_CONNECT_TIMEOUT:5s}
-    read-timeout: ${OPENROUTER_READ_TIMEOUT:20s}
+    read-timeout: ${OPENROUTER_READ_TIMEOUT:40s}
   # 보기 고르기·예/아니오 모델(TypeSafe Jev, OpenRouter의 /systemone). 주소·열쇠는 openrouter 것을 쓴다. 에이전트 앞문·메신저 거르기·종류 추천에 쓴다.
   # 시간 제한이 짧은 이유: 늦으면 부르는 쪽이 답 없이 지나가는 편이 사용자에게 빠르다(시험 중간값 0.44초, 2026-10-16).
   decisions:

@@ -142,7 +142,8 @@ class AgentRunnerTest {
         };
         ScriptedAgentModel model = new ScriptedAgentModel()
                 .then(request -> {
-                    now.set(now.get().plusSeconds(40));
+                    // 기본 상한(AgentLimits.DEFAULT_DURATION, 50초)을 넘긴다.
+                    now.set(now.get().plus(AgentLimits.DEFAULT_DURATION).plusSeconds(5));
                     return AgentModelReply.calls(world.call("list_notes", "{}"));
                 })
                 .then(AgentModelReply.answer("늦은 답"));
