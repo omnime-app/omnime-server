@@ -142,7 +142,14 @@ public interface ScheduleApiSpec {
                     + " 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다),"
                     + " 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다)."
                     + " 메모 길이 규칙은 생성과 같다 — 공유 일정도 소유자의 요금제로 재고, fromCalendarSync=true면 한도 없이 받는다."
-                    + " description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다.")
+                    + " description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다."
+                    + " 개인 근무: 시각만 바꾸면 시간대·약칭·이름·색은 그대로이고 근무 날만 새 시작으로 다시 센다. shiftTypeId를 실으면"
+                    + " 시간대를 바꾸고 약칭·이름·색을 다시 복사하며, 함께 보낸 시각이 지금과 같으면 새 시간대의 시각으로 채운다."
+                    + " 근무 종류의 일정에는 반복을 붙일 수 없다. fromCalendarSync=true인 제목 끝의 \" · {약칭}\"은 떼고 적는다.")
+    @ApiResponse(
+            responseCode = "400",
+            description = "SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님)")
+    @ApiResponse(responseCode = "409", description = "SHIFT_ALREADY_EXISTS — 그날 같은 시간대 근무가 이미 있음")
     @ApiResponse(responseCode = "200", description = "수정 성공")
     @ApiResponse(responseCode = "402", description = "메모가 소유자의 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     @ApiResponse(responseCode = "403", description = "보기만 가능한데 함께 보는 값을 바꾸려 함 (code SCHEDULE_VIEW_ONLY)")

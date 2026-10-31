@@ -16,6 +16,9 @@
     "description" : "겹치는 내 일정 — 어떤 시간에 이미 있는 내 일정",
     "name" : "Schedule conflicts"
   }, {
+    "description" : "개인 근무 — 근무 종류에 근무를 여러 날 한 번에 넣기",
+    "name" : "Shift"
+  }, {
     "description" : "모임 근무표 — 만들기·근무할 멤버·특정 날 인원·직접 배정·다듬기 경고·칸 후보·사전 점검·게시. 게시 전 근무표는 모임장만 쓰고 본다. 게시된 근무표(전체 표·오늘 근무·내 근무)는 모임장과 그 근무표의 근무할 멤버만 본다 — 근무하지 않는 모임 멤버에게는 없는 근무표다(404 ROSTER_NOT_FOUND). 신청 받기는 Roster requests, 계산은 Roster solve",
     "name" : "Rosters"
   }, {
@@ -3362,7 +3365,7 @@
       },
       "post" : {
         "description" : "OPERATOR 이상. 글자 대비가 모자라면 저장하지 않는다. CREATE_COLOR_THEME이 감사 로그에 남는다.",
-        "operationId" : "create_6",
+        "operationId" : "create_7",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -5334,7 +5337,7 @@
     },
     "/v1/categories" : {
       "get" : {
-        "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 6개(성격마다 하나, 근무가 맨 끝)를 포함하며, 그것은 builtIn=true로 표시된다.\nscheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라\n0이면 지워도 잃을 것이 없다는 뜻이다.\n",
+        "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 6개(성격마다 하나, 근무가 맨 끝)를 포함하며, 그것은 builtIn=true로 표시된다.\nscheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라\n0이면 지워도 잃을 것이 없다는 뜻이다.\nshiftTypes는 근무 종류(type SHIFT)의 근무 시간대 목록(차례대로)이고 다른 성격은 빈 배열이다.\n",
         "operationId" : "list_8",
         "responses" : {
           "200" : {
@@ -5461,6 +5464,75 @@
         "tags" : [ "Category" ]
       }
     },
+    "/v1/categories/{categoryId}/shift-schedules" : {
+      "post" : {
+        "description" : "근무 종류(type SHIFT)에 근무를 여러 날 한 번에 넣는다. 날마다 개인 일정 하나이고, 고른 근무 시간대의 약칭·이름·색을\n값으로 복사해 응답의 shift에 싣는다(시간대를 나중에 고쳐도 그대로). 하루 만들기도 days 하나로 부른다.\n시각: start·end를 비우면 시간대의 시각, 끝이 시작보다 이르면 다음 날 끝난다. timezone으로 순간을 만든다(서머타임으로\n없는 시각이면 뒤로 민다). 반복은 없다. title을 비우면 그 순간의 종류 이름이다.\n같은 날 같은 시간대가 이미 있거나 요청 안에 두 번 오면 그것만 빼고 나머지를 만들고 skipped(reason ALREADY_EXISTS)로\n돌려준다 — 다시 보내도 두 벌이 생기지 않는다. 다른 시간대면 같은 날 여럿이 된다. 시간이 겹치는 것은 막지 않는다.\n종류·시간대·날 수가 하나라도 틀리면 아무것도 만들지 않는다. 한 트랜잭션이다.\n",
+        "operationId" : "create_6",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "categoryId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateShiftSchedulesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreateShiftSchedulesResponse"
+                }
+              }
+            },
+            "description" : "created(날짜·시작 차례)와 skipped"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreateShiftSchedulesResponse"
+                }
+              }
+            },
+            "description" : "CATEGORY_NOT_SHIFT(근무 종류가 아님) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님, details[].date) · SHIFT_BATCH_LIMIT(days가 limits.maxShiftDaysPerBatch 초과, details[0].limit) · SHIFT_TIME_INVALID(이날만 바꾼 시작=끝) · 형식 오류(days 비었음 등)"
+          },
+          "402" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreateShiftSchedulesResponse"
+                }
+              }
+            },
+            "description" : "SCHEDULE_NOTES_LIMIT — 메모가 요금제 한도를 넘음"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreateShiftSchedulesResponse"
+                }
+              }
+            },
+            "description" : "CATEGORY_NOT_FOUND — 내 종류가 아님"
+          }
+        },
+        "summary" : "근무 여러 날 만들기",
+        "tags" : [ "Shift" ]
+      }
+    },
     "/v1/categories/{id}" : {
       "delete" : {
         "description" : "카테고리를 지운다. 그 카테고리를 쓰던 일정은 무카테고리가 된다.",
@@ -5550,6 +5622,117 @@
           }
         },
         "summary" : "카테고리 수정",
+        "tags" : [ "Category" ]
+      }
+    },
+    "/v1/categories/{id}/shift-types" : {
+      "get" : {
+        "description" : "근무 종류의 근무 시간대(차례대로). 성격이 근무가 아닌 종류는 빈 배열이다(근무에서 바꾼 종류의 시간대는 숨길 뿐\n지우지 않아, 다시 근무로 바꾸면 돌아온다). start·end는 \"HH:mm\"이고 끝이 시작보다 이르면 다음 날 끝난다.\n",
+        "operationId" : "shiftTypes",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ShiftTypeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ShiftTypeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "CATEGORY_NOT_FOUND — 내 종류가 아님"
+          }
+        },
+        "summary" : "근무 시간대 목록",
+        "tags" : [ "Category" ]
+      },
+      "put" : {
+        "description" : "화면의 목록 그대로 보낸다 — id가 있으면 고치기, 없으면 새로, 빠진 것은 지우기. 한 트랜잭션이고 응답은 저장된\n목록이다. 종류당 최대 6개. 이름 1~20자·약칭 1~3자(한 종류 안에서 겹치지 않음, 대소문자 무시)·시작≠끝·\n휴게 < 근무 길이·색 16자 이하. night를 비우면 22시~06시와 3시간 이상 겹칠 때 야간이다.\n고친 시간대는 앞으로 넣는 근무에만 쓰이고 이미 넣은 근무의 약칭·이름·색·시각은 그대로다. 지운 시간대로 넣은\n근무는 shift.typeId만 빠지고 약칭·이름·색은 남는다.\n",
+        "operationId" : "replaceShiftTypes",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReplaceShiftTypesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ShiftTypeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "저장된 목록"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ShiftTypeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "CATEGORY_NOT_SHIFT(근무 종류가 아님) · SHIFT_TYPE_LIMIT(7개 이상, details[0].limit=6) · SHIFT_TYPE_INVALID(details[0].reason: INVALID_NAME·INVALID_CODE·INVALID_TIME·INVALID_BREAK·INVALID_COLOR·DUPLICATE_CODE) · SHIFT_TYPE_NOT_FOUND(이 종류에 없는 id)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ShiftTypeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "CATEGORY_NOT_FOUND — 내 종류가 아님"
+          }
+        },
+        "summary" : "근무 시간대 저장(목록 통째)",
         "tags" : [ "Category" ]
       }
     },
@@ -6705,7 +6888,7 @@
     },
     "/v1/me/plan" : {
       "get" : {
-        "description" : "지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다. 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다. source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다. limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays는 근무표 하나의 크기 상한(설정값, 지금은 요금제와 관계없이 같다)이다. 앱이 근무표 만들기·근무할 멤버 편집에서 미리 막고, 서버도 400으로 막는다.",
+        "description" : "지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다. 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다. source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다. limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays는 근무표 하나의 크기 상한(설정값, 지금은 요금제와 관계없이 같다)이다. 앱이 근무표 만들기·근무할 멤버 편집에서 미리 막고, 서버도 400으로 막는다. limits.maxShiftDaysPerBatch는 개인 근무 여러 날 만들기 한 번에 담는 날 수(설정값, 기본 62)다 — 앱이 미리 막고 서버도 400 SHIFT_BATCH_LIMIT로 막는다.",
         "operationId" : "plan",
         "responses" : {
           "200" : {
@@ -11126,7 +11309,7 @@
         "tags" : [ "Schedule" ]
       },
       "patch" : {
-        "description" : "준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다. 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다), 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다). 메모 길이 규칙은 생성과 같다 — 공유 일정도 소유자의 요금제로 재고, fromCalendarSync=true면 한도 없이 받는다. description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다.",
+        "description" : "준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다. 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다), 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다). 메모 길이 규칙은 생성과 같다 — 공유 일정도 소유자의 요금제로 재고, fromCalendarSync=true면 한도 없이 받는다. description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다. 개인 근무: 시각만 바꾸면 시간대·약칭·이름·색은 그대로이고 근무 날만 새 시작으로 다시 센다. shiftTypeId를 실으면 시간대를 바꾸고 약칭·이름·색을 다시 복사하며, 함께 보낸 시각이 지금과 같으면 새 시간대의 시각으로 채운다. 근무 종류의 일정에는 반복을 붙일 수 없다. fromCalendarSync=true인 제목 끝의 \" · {약칭}\"은 떼고 적는다.",
         "operationId" : "update",
         "parameters" : [ {
           "in" : "path",
@@ -11158,6 +11341,16 @@
             },
             "description" : "수정 성공"
           },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleResponse"
+                }
+              }
+            },
+            "description" : "SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님)"
+          },
           "402" : {
             "content" : {
               "*/*" : {
@@ -11187,6 +11380,16 @@
               }
             },
             "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleResponse"
+                }
+              }
+            },
+            "description" : "SHIFT_ALREADY_EXISTS — 그날 같은 시간대 근무가 이미 있음"
           }
         },
         "summary" : "일정 수정",
@@ -18900,6 +19103,12 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "shiftTypes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ShiftTypeResponse"
+            }
+          },
           "sortOrder" : {
             "type" : "integer",
             "format" : "int32"
@@ -19748,6 +19957,60 @@
           },
           "untilRevoked" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "CreateShiftSchedulesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "days" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ShiftDayRequest"
+            },
+            "minItems" : 1
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "location" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "reminderMinutesBeforeList" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "timezone" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "title" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "days", "timezone" ]
+      },
+      "CreateShiftSchedulesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "created" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ScheduleResponse"
+            }
+          },
+          "skipped" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SkippedShiftResponse"
+            }
           }
         }
       },
@@ -21852,6 +22115,10 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "maxShiftDaysPerBatch" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "maxStepsPerSchedule" : {
             "type" : "integer",
             "format" : "int32"
@@ -23367,6 +23634,21 @@
           }
         }
       },
+      "OvertimeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "minutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "side" : {
+            "type" : "string"
+          }
+        }
+      },
       "OwnedTeamResponse" : {
         "type" : "object",
         "properties" : {
@@ -23616,6 +23898,27 @@
             "type" : "string"
           },
           "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "PersonalShiftResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "color" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "overtime" : {
+            "$ref" : "#/components/schemas/OvertimeResponse"
+          },
+          "typeId" : {
             "type" : "string",
             "format" : "uuid"
           }
@@ -24411,6 +24714,18 @@
             "format" : "int32"
           }
         }
+      },
+      "ReplaceShiftTypesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "shiftTypes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ShiftTypeRequest"
+            }
+          }
+        },
+        "required" : [ "shiftTypes" ]
       },
       "ReplaceStepsRequest" : {
         "type" : "object",
@@ -25886,6 +26201,9 @@
           "sharing" : {
             "$ref" : "#/components/schemas/SharingSummaryResponse"
           },
+          "shift" : {
+            "$ref" : "#/components/schemas/PersonalShiftResponse"
+          },
           "startAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -26216,6 +26534,9 @@
           "sharing" : {
             "$ref" : "#/components/schemas/SharingResponse"
           },
+          "shift" : {
+            "$ref" : "#/components/schemas/PersonalShiftResponse"
+          },
           "source" : {
             "type" : "string"
           },
@@ -26421,6 +26742,9 @@
           },
           "sharing" : {
             "$ref" : "#/components/schemas/SharingSummaryResponse"
+          },
+          "shift" : {
+            "$ref" : "#/components/schemas/PersonalShiftResponse"
           },
           "startAt" : {
             "type" : "string",
@@ -26864,6 +27188,26 @@
           }
         }
       },
+      "ShiftDayRequest" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "end" : {
+            "type" : "string"
+          },
+          "shiftTypeId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "start" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "shiftTypeId" ]
+      },
       "ShiftLoadBody" : {
         "type" : "object",
         "properties" : {
@@ -26920,6 +27264,69 @@
             "type" : "string"
           },
           "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ShiftTypeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "breakMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "color" : {
+            "type" : "string"
+          },
+          "end" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "night" : {
+            "type" : "boolean"
+          },
+          "start" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "end", "start" ]
+      },
+      "ShiftTypeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "breakMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "color" : {
+            "type" : "string"
+          },
+          "end" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "night" : {
+            "type" : "boolean"
+          },
+          "start" : {
             "type" : "string"
           }
         }
@@ -27006,6 +27413,25 @@
           }
         },
         "required" : [ "signupToken", "timezone" ]
+      },
+      "SkippedShiftResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "shiftTypeId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
       },
       "SolveRunCreated" : {
         "type" : "object",
@@ -29068,6 +29494,10 @@
               "type" : "integer",
               "format" : "int32"
             }
+          },
+          "shiftTypeId" : {
+            "type" : "string",
+            "format" : "uuid"
           },
           "startAt" : {
             "type" : "string",

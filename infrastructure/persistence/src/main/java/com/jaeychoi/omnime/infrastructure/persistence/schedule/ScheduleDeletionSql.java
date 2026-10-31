@@ -54,6 +54,20 @@ final class ScheduleDeletionSql {
                          WHERE t.id = schedules.team_id AND t.status = 'ACTIVE' AND t.moderated_hidden_at IS NULL))
             """;
 
+    /**
+     * 개인 근무인데 그날 같은 시간대 근무가 이미 다시 살아 있다 — 되살리면 부분 유니크 인덱스({@code ux_schedules_shift_day})에
+     * 걸린다. 미리 보고 {@link RestoreOutcome#SHIFT_TAKEN}으로 알린다. {@code schedules}를 별칭 없이 읽는 문장에 붙인다.
+     */
+    static final String SHIFT_TAKEN =
+            """
+            (schedules.shift_type_id IS NOT NULL
+             AND EXISTS (SELECT 1 FROM schedules live
+                          WHERE live.shift_type_id = schedules.shift_type_id
+                            AND live.shift_date = schedules.shift_date
+                            AND live.deleted_at IS NULL
+                            AND live.id <> schedules.id))
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     ScheduleDeletionSql(NamedParameterJdbcTemplate jdbc) {
@@ -169,7 +183,9 @@ final class ScheduleDeletionSql {
                 """
                         + RESTORABLE
                         + " AND "
-                        + TEAM_AVAILABLE,
+                        + TEAM_AVAILABLE
+                        + " AND NOT "
+                        + SHIFT_TAKEN,
                 params);
         if (restored > 0) {
             return RestoreOutcome.RESTORED;
@@ -177,6 +193,10 @@ final class ScheduleDeletionSql {
         String state = jdbc
                 .queryForList(
                         "SELECT CASE WHEN deleted_at IS NULL THEN 'LIVE' WHEN "
+                                + RESTORABLE
+                                + " AND "
+                                + SHIFT_TAKEN
+                                + " THEN 'SHIFT' WHEN "
                                 + RESTORABLE
                                 + " THEN 'TEAM' ELSE 'GONE' END FROM schedules"
                                 + " WHERE id = :id AND user_id = :ownerId",
@@ -188,6 +208,7 @@ final class ScheduleDeletionSql {
         return switch (state) {
             case "LIVE" -> RestoreOutcome.RESTORED;
             case "TEAM" -> RestoreOutcome.TEAM_UNAVAILABLE;
+            case "SHIFT" -> RestoreOutcome.SHIFT_TAKEN;
             default -> RestoreOutcome.NOT_FOUND;
         };
     }

@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftAlreadyExistsException;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 
 import lombok.RequiredArgsConstructor;
@@ -98,6 +99,8 @@ final class CancelledScheduleRecords implements CancelledSchedules {
                     cancelled.scheduleId(), new ScheduleNotFoundException(cancelled.scheduleId()));
                 // 돌아갈 모임이 없다 — 되돌리기는 이 까닭(409 TEAM_SCHEDULE_NOT_RESTORABLE)으로 실패한다.
             case TEAM_UNAVAILABLE -> throw new TeamScheduleNotRestorableException(cancelled.scheduleId());
+                // 그날 같은 시간대 근무가 이미 다시 있다 — 되돌리면 같은 근무가 둘이 된다(409 SHIFT_ALREADY_EXISTS).
+            case SHIFT_TAKEN -> throw ShiftAlreadyExistsException.onRestore();
         };
     }
 

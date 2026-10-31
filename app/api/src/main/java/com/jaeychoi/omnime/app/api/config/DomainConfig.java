@@ -312,6 +312,9 @@ import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.SharedCategoryColor;
 import com.jaeychoi.omnime.domain.category.SharedCategoryColors;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
+import com.jaeychoi.omnime.domain.category.shift.CategoryShiftTypes;
+import com.jaeychoi.omnime.domain.category.shift.ListCategoryShiftTypes;
+import com.jaeychoi.omnime.domain.category.shift.ReplaceCategoryShiftTypes;
 import com.jaeychoi.omnime.domain.holiday.BackfillHolidays;
 import com.jaeychoi.omnime.domain.holiday.HolidayCalendarSource;
 import com.jaeychoi.omnime.domain.holiday.HolidayRepository;
@@ -611,6 +614,10 @@ import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckOccurrence;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherLedger;
+import com.jaeychoi.omnime.domain.schedule.shift.CreateShiftSchedules;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftDays;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypes;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
@@ -2366,8 +2373,9 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleCategoryOwnership categories,
             ItineraryCategories itineraries,
-            RecordScheduleEdit recordScheduleEdit) {
-        return new CreateSchedule(schedules, categories, itineraries, recordScheduleEdit);
+            RecordScheduleEdit recordScheduleEdit,
+            ShiftTypes shiftTypes) {
+        return new CreateSchedule(schedules, categories, itineraries, recordScheduleEdit, shiftTypes);
     }
 
     /** 캘린더 동기화의 묶음 만들기. 확인은 트랜잭션 밖, 쓰기는 {@link SaveNewSchedules}의 트랜잭션 하나. */
@@ -2376,8 +2384,43 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleCategoryOwnership categories,
             ItineraryCategories itineraries,
-            SaveNewSchedules saveNewSchedules) {
-        return new CreateSchedules(schedules, categories, itineraries, saveNewSchedules);
+            SaveNewSchedules saveNewSchedules,
+            ShiftTypes shiftTypes) {
+        return new CreateSchedules(schedules, categories, itineraries, saveNewSchedules, shiftTypes);
+    }
+
+    /** 근무 종류와 그 시간대 — 일정 쪽이 묻는다(반복 막기·근무 만들기·시간대 바꾸기). */
+    @Bean
+    ShiftTypes shiftTypes(ScheduleCategoryRepository categories, CategoryShiftTypes categoryShiftTypes) {
+        return new ShiftCategoryLookup(categories, categoryShiftTypes);
+    }
+
+    @Bean
+    ShiftBatchLimit shiftBatchLimit(PlanProperties plans) {
+        return plans.shift().toDomain();
+    }
+
+    /** 근무 여러 날 만들기. 확인은 트랜잭션 밖, 쓰기는 {@link SaveNewSchedules}의 트랜잭션 하나. */
+    @Bean
+    CreateShiftSchedules createShiftSchedules(
+            ScheduleCategoryOwnership categories,
+            ShiftTypes shiftTypes,
+            ShiftDays shiftDays,
+            SaveNewSchedules saveNewSchedules,
+            ShiftBatchLimit shiftBatchLimit) {
+        return new CreateShiftSchedules(categories, shiftTypes, shiftDays, saveNewSchedules, shiftBatchLimit);
+    }
+
+    @Bean
+    ListCategoryShiftTypes listCategoryShiftTypes(
+            ScheduleCategoryRepository categories, CategoryShiftTypes categoryShiftTypes) {
+        return new ListCategoryShiftTypes(categories, categoryShiftTypes);
+    }
+
+    @Bean
+    ReplaceCategoryShiftTypes replaceCategoryShiftTypes(
+            ScheduleCategoryRepository categories, CategoryShiftTypes categoryShiftTypes) {
+        return new ReplaceCategoryShiftTypes(categories, categoryShiftTypes);
     }
 
     @Bean
@@ -2523,8 +2566,11 @@ public class DomainConfig {
 
     @Bean
     UpdateSchedule updateSchedule(
-            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
-        return new UpdateSchedule(schedules, categories, itineraries);
+            ScheduleRepository schedules,
+            ScheduleCategoryOwnership categories,
+            ItineraryCategories itineraries,
+            ShiftTypes shiftTypes) {
+        return new UpdateSchedule(schedules, categories, itineraries, shiftTypes);
     }
 
     @Bean

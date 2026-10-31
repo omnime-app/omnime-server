@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InMemoryInterpretationJobs;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
 import com.jaeychoi.omnime.support.common.QuotaPeriod;
 
 /**
@@ -45,7 +46,8 @@ class MeUsageTest {
                     null,
                     null,
                     TestGuards.allowing(),
-                    null))
+                    null,
+                    new ShiftBatchLimit(62)))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();

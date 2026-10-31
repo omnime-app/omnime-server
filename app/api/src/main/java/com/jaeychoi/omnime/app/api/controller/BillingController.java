@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.billing.notification.HandleStoreNotification;
 import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
 
 import lombok.RequiredArgsConstructor;
 
@@ -32,6 +33,7 @@ public class BillingController implements BillingApiSpec {
     private final ResolveUserPlan resolveUserPlan;
     private final HandleStoreNotification handleStoreNotification;
     private final RosterLimits rosterLimits;
+    private final ShiftBatchLimit shiftBatchLimit;
 
     /**
      * 파는 상품 ID와 각각이 켜 주는 것. <b>가격은 싣지 않는다</b> — 나라마다 다른 값을 App Store가 들고 있고,
@@ -60,7 +62,8 @@ public class BillingController implements BillingApiSpec {
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody AppStoreTransactionRequest request) {
         var userId = AuthenticatedUserId.of(accessToken);
         recordStorePurchase.record(userId, request.signedTransaction());
-        return PlanResponse.from(resolveUserPlan.of(userId), productCatalog.purchasable(), rosterLimits);
+        return PlanResponse.from(
+                resolveUserPlan.of(userId), productCatalog.purchasable(), rosterLimits, shiftBatchLimit);
     }
 
     /**

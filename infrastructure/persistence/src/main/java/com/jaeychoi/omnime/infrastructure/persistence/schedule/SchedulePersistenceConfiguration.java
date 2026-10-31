@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.MySharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherLedger;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftDays;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
@@ -149,6 +150,11 @@ class SchedulePersistenceConfiguration {
             PlatformTransactionManager transactionManager) {
         return new JpaJoinedScheduleQueries(
                 new JpaScheduleRepository(schedules, reminders, new TransactionTemplate(transactionManager)));
+    }
+
+    @Bean
+    ShiftDays shiftDays(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcShiftDays(jdbc);
     }
 
     @Bean

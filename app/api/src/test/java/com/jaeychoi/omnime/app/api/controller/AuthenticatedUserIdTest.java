@@ -20,6 +20,7 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 
 /**
@@ -31,7 +32,20 @@ import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectE
 class AuthenticatedUserIdTest {
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MeController(
-                    null, null, null, null, null, null, null, null, null, null, null, TestGuards.allowing(), null))
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    TestGuards.allowing(),
+                    null,
+                    new ShiftBatchLimit(62)))
             .setCustomArgumentResolvers(new AccessTokenWithSubject("kakao-sub-1"))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();

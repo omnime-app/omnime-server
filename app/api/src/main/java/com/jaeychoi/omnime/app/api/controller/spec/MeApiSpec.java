@@ -39,7 +39,9 @@ public interface MeApiSpec {
                     + " 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다."
                     + " source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다."
                     + " limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays는 근무표 하나의 크기 상한(설정값,"
-                    + " 지금은 요금제와 관계없이 같다)이다. 앱이 근무표 만들기·근무할 멤버 편집에서 미리 막고, 서버도 400으로 막는다.")
+                    + " 지금은 요금제와 관계없이 같다)이다. 앱이 근무표 만들기·근무할 멤버 편집에서 미리 막고, 서버도 400으로 막는다."
+                    + " limits.maxShiftDaysPerBatch는 개인 근무 여러 날 만들기 한 번에 담는 날 수(설정값, 기본 62)다 — 앱이 미리 막고"
+                    + " 서버도 400 SHIFT_BATCH_LIMIT로 막는다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     PlanResponse plan(Jwt accessToken);
 

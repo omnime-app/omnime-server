@@ -13,9 +13,12 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftRecurrenceNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypes;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 /**
@@ -34,16 +37,28 @@ public class CreateSchedules {
     private final ScheduleCategoryOwnership categories;
     private final ItineraryCategories itineraries;
     private final SaveNewSchedules saveNew;
+    private final ShiftTypes shiftTypes;
 
     public CreateSchedules(
             ScheduleRepository schedules,
             ScheduleCategoryOwnership categories,
             ItineraryCategories itineraries,
-            SaveNewSchedules saveNew) {
+            SaveNewSchedules saveNew,
+            ShiftTypes shiftTypes) {
         this.schedules = schedules;
         this.categories = categories;
         this.itineraries = itineraries;
         this.saveNew = saveNew;
+        this.shiftTypes = shiftTypes;
+    }
+
+    /** 근무 종류를 모르는 조립. */
+    public CreateSchedules(
+            ScheduleRepository schedules,
+            ScheduleCategoryOwnership categories,
+            ItineraryCategories itineraries,
+            SaveNewSchedules saveNew) {
+        this(schedules, categories, itineraries, saveNew, ShiftTypes.NONE);
     }
 
     /** 보낸 순서대로 하나씩. 같은 짝이 한 묶음에 두 번 오면 둘 다 같은 일정을 받는다. */
@@ -51,6 +66,7 @@ public class CreateSchedules {
         Map<UUID, String> refusedCategories = refusedCategories(userId, inputs);
         Map<ExternalCalendarLink, Schedule> paired = pairedByEvent(userId, inputs);
         Set<UUID> itineraryCategoryIds = itineraries.idsFor(userId);
+        Set<UUID> shiftCategoryIds = shiftTypes.shiftCategoryIds(userId);
 
         Outcome[] outcomes = new Outcome[inputs.size()];
         Map<ExternalCalendarLink, Integer> firstInBatch = new HashMap<>();
@@ -76,6 +92,12 @@ public class CreateSchedules {
             Schedule schedule;
             try {
                 schedule = shaped(itineraryCategoryIds, Schedule.create(userId, input));
+                // 근무 종류의 일정은 반복하지 않는다(ShiftTypes#requireNoRecurrence와 같은 규칙, 종류 id를 한 번만 읽는다).
+                if (schedule.categoryId() != null
+                        && schedule.recurrence() != ScheduleRecurrence.NONE
+                        && shiftCategoryIds.contains(schedule.categoryId())) {
+                    throw new ShiftRecurrenceNotAllowedException(schedule.categoryId());
+                }
             } catch (DomainException invalid) {
                 // 시각·시간대·알림·반복 규칙은 모델이 만들며 확인한다. 하나 때문에 묶음 전체가 400이면 다음 맞추기도 같은
                 // 자리에서 막혀 동기화가 영영 멈춘다 — 한 건 만들기처럼 그 항목만 거절한다.

@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.jaeychoi.omnime.app.api.controller.spec.CategoryApiSpec;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.CategoryTypeChangeEffects;
@@ -37,6 +40,10 @@ import com.jaeychoi.omnime.domain.category.PreviewCategoryTypeChange;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.SharedCategoryColor;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
+import com.jaeychoi.omnime.domain.category.shift.CategoryShiftType;
+import com.jaeychoi.omnime.domain.category.shift.ListCategoryShiftTypes;
+import com.jaeychoi.omnime.domain.category.shift.ReplaceCategoryShiftTypes;
+import com.jaeychoi.omnime.domain.category.shift.ShiftTypeDraft;
 
 import lombok.RequiredArgsConstructor;
 
@@ -52,13 +59,42 @@ public class CategoryController implements CategoryApiSpec {
     private final PreviewCategoryTypeChange previewTypeChange;
     private final ChangeCategoryType changeType;
     private final SharedCategoryColor sharedCategoryColor;
+    private final ListCategoryShiftTypes listShiftTypes;
+    private final ReplaceCategoryShiftTypes replaceShiftTypes;
 
+    /** 근무 종류에는 근무 시간대를 함께 싣는다 — 종류 편집의 "근무 시간대 D E N ›"와 새 일정 1장이 따로 부르지 않는다. */
     @Override
     @GetMapping
     public List<CategoryResponse> list(@AuthenticationPrincipal Jwt accessToken) {
-        return listCategories.list(AuthenticatedUserId.of(accessToken)).stream()
-                .map(CategoryResponse::from)
+        List<CategoryWithUsage> listed = listCategories.list(AuthenticatedUserId.of(accessToken));
+        Map<UUID, List<CategoryShiftType>> shiftTypes = listShiftTypes.of(
+                listed.stream().map(CategoryWithUsage::category).toList());
+        return listed.stream()
+                .map(entry -> CategoryResponse.from(
+                        entry, shiftTypes.getOrDefault(entry.category().id(), List.of())))
                 .toList();
+    }
+
+    @Override
+    @GetMapping("/{id}/shift-types")
+    public List<ShiftTypeResponse> shiftTypes(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return ShiftTypeResponse.listOf(listShiftTypes.list(AuthenticatedUserId.of(accessToken), id));
+    }
+
+    /**
+     * 근무 시간대를 목록 통째로 저장한다 — id가 있으면 고치기, 없으면 새로, 빠진 것은 지우기. 고친 시간대는 앞으로 넣는 근무에만
+     * 쓰인다(이미 넣은 근무의 약칭·이름·색은 그대로).
+     */
+    @Override
+    @PutMapping("/{id}/shift-types")
+    public List<ShiftTypeResponse> replaceShiftTypes(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ReplaceShiftTypesRequest request) {
+        return ShiftTypeResponse.listOf(replaceShiftTypes.replace(
+                AuthenticatedUserId.of(accessToken),
+                id,
+                request.shiftTypes().stream().map(ShiftTypeRequest::toDraft).toList()));
     }
 
     @Override
@@ -89,9 +125,9 @@ public class CategoryController implements CategoryApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @Valid @RequestBody UpdateCategoryRequest request) {
-        ScheduleCategory category =
-                updateCategory.update(AuthenticatedUserId.of(accessToken), id, request.toCategoryUpdate());
-        return CategoryResponse.from(category);
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        ScheduleCategory category = updateCategory.update(userId, id, request.toCategoryUpdate());
+        return CategoryResponse.from(category, shiftTypesOf(category));
     }
 
     /**
@@ -119,7 +155,11 @@ public class CategoryController implements CategoryApiSpec {
             @Valid @RequestBody ChangeTypeRequest request) {
         ScheduleCategory category =
                 changeType.change(AuthenticatedUserId.of(accessToken), id, request.type(), request.recurrence());
-        return CategoryResponse.from(category);
+        return CategoryResponse.from(category, shiftTypesOf(category));
+    }
+
+    private List<CategoryShiftType> shiftTypesOf(ScheduleCategory category) {
+        return listShiftTypes.of(List.of(category)).getOrDefault(category.id(), List.of());
     }
 
     @Override
@@ -188,22 +228,97 @@ public class CategoryController implements CategoryApiSpec {
         }
     }
 
+    /** 근무 시간대 목록 통째. 최대 6개({@code SHIFT_TYPE_LIMIT}은 도메인이 센다 — 여기서 막으면 오류 본문이 두 갈래가 된다). */
+    public record ReplaceShiftTypesRequest(@NotNull List<@NotNull @Valid ShiftTypeRequest> shiftTypes) {}
+
+    /**
+     * 근무 시간대 한 줄 — 앱 근무 시간대 화면(모임 근무 규칙과 같은 화면)이 보내는 값.
+     *
+     * @param id 있으면 그 시간대를 고친다. 없으면 새로 만든다
+     * @param start 시작("07:00")
+     * @param end 끝("15:00"). 시작보다 이르면 다음 날 끝난다
+     * @param breakMinutes 휴게(분). 비우면 0
+     * @param night 야간 근무. 비우면 시각으로 정한다(22시~06시와 3시간 이상 겹치면 야간)
+     * @param color 색(#RRGGBB). 서버는 길이(16자)만 잰다
+     */
+    public record ShiftTypeRequest(
+            UUID id,
+            String name,
+            String code,
+            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime start,
+            @NotNull @JsonFormat(pattern = "HH:mm") LocalTime end,
+            Integer breakMinutes,
+            Boolean night,
+            String color) {
+
+        ShiftTypeDraft toDraft() {
+            return new ShiftTypeDraft(
+                    id, name, code, start, end, breakMinutes == null ? 0 : breakMinutes, night, color);
+        }
+    }
+
+    /**
+     * 근무 시간대 하나.
+     *
+     * @param start 시작 "HH:mm"
+     * @param end 끝 "HH:mm". 시작보다 이르면 다음 날 끝난다
+     * @param night 야간 근무(보낸 값, 비워 보냈으면 시각으로 정한 값)
+     */
+    public record ShiftTypeResponse(
+            UUID id,
+            String name,
+            String code,
+            @JsonFormat(pattern = "HH:mm") LocalTime start,
+            @JsonFormat(pattern = "HH:mm") LocalTime end,
+            int breakMinutes,
+            boolean night,
+            String color) {
+
+        static List<ShiftTypeResponse> listOf(List<CategoryShiftType> types) {
+            return types.stream()
+                    .map(type -> new ShiftTypeResponse(
+                            type.id(),
+                            type.name(),
+                            type.code(),
+                            type.start(),
+                            type.end(),
+                            type.breakMinutes(),
+                            type.night(),
+                            type.color()))
+                    .toList();
+        }
+    }
+
     /**
      * @param builtIn 가입 때 심어 준 여섯인지. 동작은 사용자가 만든 것과 같고, <b>한도를 셀 때만</b> 갈린다 —
      *     앱이 "5개 중 3개"를 세려면 어느 것이 심어 준 것인지 알아야 한다
      */
     public record CategoryResponse(
-            UUID id, String name, String color, CategoryType type, boolean builtIn, int sortOrder, long scheduleCount) {
+            UUID id,
+            String name,
+            String color,
+            CategoryType type,
+            boolean builtIn,
+            int sortOrder,
+            long scheduleCount,
+            /// 근무 종류(type SHIFT)의 근무 시간대(차례대로). 다른 성격은 빈 배열이다 — 근무에서 다른 성격으로 바꾼 종류도 빈 배열이고,
+            /// 다시 근무로 바꾸면 돌아온다.
+            List<ShiftTypeResponse> shiftTypes) {
 
         static CategoryResponse from(ScheduleCategory category) {
-            return from(category, 0);
+            return from(category, 0, List.of());
         }
 
-        static CategoryResponse from(CategoryWithUsage entry) {
-            return from(entry.category(), entry.scheduleCount());
+        static CategoryResponse from(ScheduleCategory category, List<CategoryShiftType> shiftTypes) {
+            return from(category, 0, shiftTypes);
         }
 
-        private static CategoryResponse from(ScheduleCategory category, long scheduleCount) {
+        static CategoryResponse from(CategoryWithUsage entry, List<CategoryShiftType> shiftTypes) {
+            return from(entry.category(), entry.scheduleCount(), shiftTypes);
+        }
+
+        private static CategoryResponse from(
+                ScheduleCategory category, long scheduleCount, List<CategoryShiftType> shiftTypes) {
             return new CategoryResponse(
                     category.id(),
                     category.name(),
@@ -211,7 +326,8 @@ public class CategoryController implements CategoryApiSpec {
                     category.type(),
                     category.isBuiltIn(),
                     category.sortOrder(),
-                    scheduleCount);
+                    scheduleCount,
+                    ShiftTypeResponse.listOf(shiftTypes));
         }
     }
 }
