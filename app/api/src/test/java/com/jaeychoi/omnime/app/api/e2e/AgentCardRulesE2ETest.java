@@ -426,33 +426,36 @@ class AgentCardRulesE2ETest {
     }
 
     @Test
-    @DisplayName("한 응답은 제안·카드를 다섯까지 — 여섯째부터는 만들지 않고 모델에게 상한을 알린다")
-    void oneAnswerMakesAtMostFiveProposals() {
-        List<ToolCall> six = new ArrayList<>();
-        for (int i = 1; i <= 4; i++) {
-            six.add(call(
-                    "propose_create",
-                    "{\"title\":\"E2E 상한 " + i + "\",\"start\":\"2026-11-1" + i + "T10:00\",\"confidence\":90}"));
-        }
-        List<ToolCall> more = new ArrayList<>();
-        for (int i = 5; i <= 6; i++) {
-            more.add(call(
-                    "propose_create",
-                    "{\"title\":\"E2E 상한 " + i + "\",\"start\":\"2026-11-1" + i + "T10:00\",\"confidence\":90}"));
-        }
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"여섯 개 넣어 줘\"}")))
-                .then(request -> calls(six.toArray(ToolCall[]::new)))
-                .then(request -> calls(more.toArray(ToolCall[]::new)))
-                .then(request -> AgentModelReply.answer("다섯 개만"))
-                .then(request -> AgentModelReply.answer("다섯 개를 만들었어요. 더 있어요."));
-        runInterpretationJob.run(UUID.fromString(submit(alice, "여섯 개 넣어 줘")));
+    @DisplayName("한 응답은 제안·카드를 열다섯까지 — 맡긴 에이전트를 두 번 불러도 함께 세고, 열여섯째부터는 만들지 않고 모델에게 상한을 알린다")
+    void oneAnswerMakesAtMostFifteenProposals() {
+        // 일정 에이전트 한 번은 도구를 12번까지 부른다(AssistantAgents.CARD_AGENT_LIMITS) — 열다섯을 넘기려면 안내가 두 번 맡긴다.
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"열여섯 개 넣어 줘\"}")))
+                .then(request -> calls(creates(1, 6)))
+                .then(request -> calls(creates(7, 12)))
+                .then(request -> AgentModelReply.answer("열두 개를 만들었어요"))
+                .then(request -> calls(call("ask_schedule", "{\"task\":\"나머지 네 개 넣어 줘\"}")))
+                .then(request -> calls(creates(13, 16)))
+                .then(request -> AgentModelReply.answer("세 개만"))
+                .then(request -> AgentModelReply.answer("열다섯 개를 만들었어요. 더 있어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "열여섯 개 넣어 줘")));
 
         assertThat(model.everythingSent()).contains("PROPOSAL_LIMIT_REACHED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM interpretations WHERE user_id = ?", Integer.class, alice))
-                .isEqualTo(5);
+                .isEqualTo(15);
     }
 
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
+
+    /** 일정 에이전트의 새 일정 카드 from~to번 — 12월 그날 10시. */
+    private ToolCall[] creates(int from, int to) {
+        List<ToolCall> calls = new ArrayList<>();
+        for (int i = from; i <= to; i++) {
+            calls.add(call(
+                    "propose_create",
+                    "{\"title\":\"E2E 상한 %d\",\"start\":\"2026-12-%02dT10:00\",\"confidence\":90}".formatted(i, i)));
+        }
+        return calls.toArray(ToolCall[]::new);
+    }
 
     /** 안내 → 모임 에이전트(모임 목록 → 주어진 호출) → 말 답. */
     private void teamTurn(UUID user, String said, ToolCall... proposing) {

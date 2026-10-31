@@ -32,7 +32,7 @@ import com.jaeychoi.omnime.domain.assistant.ref.RefAlias;
  * </ol>
  *
  * <p>제안·카드를 만드는 도구({@link AgentTool#proposes})는 한 응답(맡긴 에이전트까지 같은 {@link RunTrail})이 이미 상한만큼
- * 만들었으면 실행하지 않고 {@value #PROPOSAL_LIMIT_REACHED}를 돌려준다 — 지시문이 아니라 여기서 센다(2026-10-28 사용자: 5개).
+ * 만들었으면 실행하지 않고 {@value #PROPOSAL_LIMIT_REACHED}를 돌려준다 — 지시문이 아니라 여기서 센다(2026-10-28 사용자: 5개, 2026-10-31 15개).
  *
  * <p>걸리면 실행을 멈추지 않고 모델에게 짧은 오류를 돌려준다. 결과 글에 id 모양이 있으면 {@value #MASKED}로 가려 보낸다 —
  * 도구가 id를 잘못 담았어도 모델에게 가지 않고, 사람이 쓴 글(일정 제목·메모·닉네임)에 id 모양이 있어도 실행이 멈추지 않는다
