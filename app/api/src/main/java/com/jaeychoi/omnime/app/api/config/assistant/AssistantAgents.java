@@ -17,6 +17,8 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  *       두 도구를 함께 든 쪽이 가른다. 앞문은 설정 말을 곧바로 이리 보낸다. 모임 일정 조율·모임 일정 목록·참여 답·사용량·보관함 읽기는 두지 않는다
  *       (2026-10-31) — 지시문에 쓰는 법이 없고 그 말은 앞문이 모임·안내로 보낸다. 모임 일정을 바꾸거나 지울 대상은 {@code list_schedules}·
  *       {@code search_schedules}가 보여 준다
+ *       새 일정은 하나든 여럿이든 {@code propose_creates} 한 번이다(2026-10-31) — 하나짜리({@code propose_create})를 함께 두지 않아 도구 수는
+ *       그대로이고, 사진 한 장의 일정 열다섯이 도구 호출 한 번이다
  *   <li>모임: 모임 일정(만들기·바꾸기·지우기 — 바꾸기·지우기는 일정 에이전트와 같은 도구다)·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
  *       나가기·모임장 넘기기·되살리기)를 카드로 만든다. 남에게 닿거나
  *       되돌리기 어려운 일이라 언제나 사람이 누른다. 근무표 일은 하지 않는다(근무 에이전트)
@@ -43,7 +45,7 @@ public final class AssistantAgents {
                     "get_schedule",
                     "find_free_time",
                     "list_holidays",
-                    "propose_create",
+                    "propose_creates",
                     "propose_update",
                     "propose_cancel",
                     "propose_steps",

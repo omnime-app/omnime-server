@@ -47,8 +47,16 @@ final class CannedAgentModel implements AgentModel {
                     team.find() ? "ask_team" : "ask_schedule",
                     JSON.createObjectNode().put("task", said.strip()));
             case "team" -> team.find() ? call("propose_team_event", meeting.put("team", team.group(1))) : done();
-            default -> call("propose_create", meeting);
+            case "messenger" -> call("propose_create", meeting);
+            default -> call("propose_creates", items(meeting));
         };
+    }
+
+    /** 일정 에이전트는 새 일정을 여럿 받는 도구로 낸다 — 하나여도 항목 하나짜리 목록이다. */
+    private static ObjectNode items(ObjectNode schedule) {
+        ObjectNode arguments = JSON.createObjectNode();
+        arguments.putArray("items").add(schedule);
+        return arguments;
     }
 
     private static AgentModelReply call(String tool, ObjectNode arguments) {

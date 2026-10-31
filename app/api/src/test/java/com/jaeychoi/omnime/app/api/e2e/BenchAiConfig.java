@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.AgentMessage;
 import com.jaeychoi.omnime.domain.assistant.AgentModel;
 import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
@@ -53,7 +54,7 @@ class BenchAiConfig {
 
     /**
      * 에이전트 모델 대역. 앞문({@link #benchDecisionGateway()})이 일정 에이전트로 곧장 보내므로 한 표본에 두 번 불린다 — 처음에
-     * 지연을 물고 새 일정 하나(확신 0.95)를 {@code propose_create}로 내밀고, 도구 결과가 돌아오면 말로 끝낸다. 지연과 셈은 처음
+     * 지연을 물고 새 일정 하나(확신 0.95)를 {@code propose_creates}로 내밀고, 도구 결과가 돌아오면 말로 끝낸다. 지연과 셈은 처음
      * 한 번에만 건다(한 표본 = 한 번).
      */
     @Bean
@@ -66,15 +67,16 @@ class BenchAiConfig {
             }
             CALLS.incrementAndGet();
             sleep();
-            return AgentModelReply.calls(new ToolCall(
-                    UUID.randomUUID().toString(),
-                    "propose_create",
-                    json.createObjectNode()
-                            .put("title", "실측용 회의")
-                            .put("start", "2026-11-12T15:00")
-                            .put("end", "2026-11-12T16:00")
-                            .put("location", "회의실 A")
-                            .put("confidence", 95)));
+            ObjectNode arguments = json.createObjectNode();
+            arguments
+                    .putArray("items")
+                    .addObject()
+                    .put("title", "실측용 회의")
+                    .put("start", "2026-11-12T15:00")
+                    .put("end", "2026-11-12T16:00")
+                    .put("location", "회의실 A")
+                    .put("confidence", 95);
+            return AgentModelReply.calls(new ToolCall(UUID.randomUUID().toString(), "propose_creates", arguments));
         };
     }
 

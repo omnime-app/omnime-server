@@ -140,8 +140,9 @@ class AgentCrossUserSweepE2ETest {
         // 밥의 제안 카드 하나와 그 요청 — 되살리기·카드 닫기·보관함 참조의 대상이다.
         model.then(request -> AgentModelReply.calls(call("ask_schedule", "{\"task\":\"x\"}")))
                 .then(request -> AgentModelReply.calls(call(
-                        "propose_create",
-                        "{\"title\":\"" + CANARY + " 카드\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}")))
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"" + CANARY
+                                + " 카드\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}]}")))
                 .then(request -> AgentModelReply.answer("카드"))
                 .then(request -> AgentModelReply.answer("카드를 만들었어요."));
         UUID job = UUID.fromString(submit(bob, "금요일 3시 " + CANARY));

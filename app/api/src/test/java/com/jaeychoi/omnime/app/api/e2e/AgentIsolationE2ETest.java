@@ -602,7 +602,9 @@ class AgentIsolationE2ETest {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"미용실 넣고 스터디 취소\"}")))
                 .then(request -> calls(call("list_schedules", "{\"from\":\"2026-11-01\",\"to\":\"2026-11-30\"}")))
                 .then(request -> calls(
-                        call("propose_create", "{\"title\":\"미용실\",\"start\":\"2026-11-05T15:00\",\"confidence\":90}"),
+                        call(
+                                "propose_creates",
+                                "{\"items\":[{\"title\":\"미용실\",\"start\":\"2026-11-05T15:00\",\"confidence\":90}]}"),
                         call("propose_cancel", "{\"schedule\":\"" + firstRefIn(request) + "\",\"confidence\":90}")))
                 .then(request -> AgentModelReply.answer("미용실 추가와 스터디 취소를 제안함"))
                 .then(request -> AgentModelReply.answer("미용실을 넣고 스터디를 취소하는 제안을 만들었어요."));
@@ -629,8 +631,9 @@ class AgentIsolationE2ETest {
     @DisplayName("기다리는 카드를 고쳐 말하면(\"아니 4시로\") 고친 새 카드가 나오고 옛 카드는 고쳐진 것으로 접힌다")
     void aWaitingCardIsRevisedNotDuplicated() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"금요일 3시 미용실\"}")))
-                .then(request -> calls(
-                        call("propose_create", "{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}]}")))
                 .then(request -> AgentModelReply.answer("미용실 제안을 만듦"))
                 .then(request -> AgentModelReply.answer("미용실을 넣을지 아래 카드에서 확인해 주세요."));
         String first = submit(alice, "금요일 3시 미용실");
@@ -826,8 +829,9 @@ class AgentIsolationE2ETest {
     @DisplayName("\"그거 넣지 마\"는 기다리던 카드를 닫는다 — 새 일정도 다른 카드도 생기지 않는다")
     void aWaitingCardTheUserNoLongerWantsIsClosed() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"금요일 3시 미용실\"}")))
-                .then(request -> calls(
-                        call("propose_create", "{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}]}")))
                 .then(request -> AgentModelReply.answer("미용실 제안을 만듦"))
                 .then(request -> AgentModelReply.answer("미용실을 넣을지 아래 카드에서 확인해 주세요."));
         String first = submit(alice, "금요일 3시 미용실");
@@ -852,21 +856,16 @@ class AgentIsolationE2ETest {
     @DisplayName("새 일정 카드에 반복 요일·끝나는 날·메모, 기념일의 처음 해, 여정의 코스가 실린다")
     void aNewScheduleCarriesItsRepeatNotesYearAndCourse() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"새 일정 셋\"}")))
-                .then(request -> calls(
-                        call(
-                                "propose_create",
-                                "{\"title\":\"도자기 수업\",\"start\":\"2026-11-05T19:00\",\"repeat\":\"WEEKLY\","
-                                        + "\"repeat_weekdays\":[\"4\"],\"repeat_until\":\"2026-12-24\","
-                                        + "\"notes\":\"11/26이 8회차\",\"confidence\":90}"),
-                        call(
-                                "propose_create",
-                                "{\"title\":\"결혼기념일\",\"start\":\"2027-05-20\",\"kind\":\"ANNIVERSARY\","
-                                        + "\"since_year\":2019,\"confidence\":90}"),
-                        call(
-                                "propose_create",
-                                "{\"title\":\"강릉\",\"start\":\"2026-11-07T09:00\",\"end\":\"2026-11-08\","
-                                        + "\"kind\":\"ITINERARY\",\"stops\":[\"2026-11-07|10:00|안목 카페|안목\","
-                                        + "\"||경포대|\",\"|||\"],\"confidence\":90}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"도자기 수업\",\"start\":\"2026-11-05T19:00\",\"repeat\":\"WEEKLY\","
+                                + "\"repeat_weekdays\":[\"4\"],\"repeat_until\":\"2026-12-24\","
+                                + "\"notes\":\"11/26이 8회차\",\"confidence\":90},"
+                                + "{\"title\":\"결혼기념일\",\"start\":\"2027-05-20\",\"kind\":\"ANNIVERSARY\","
+                                + "\"since_year\":2019,\"confidence\":90},"
+                                + "{\"title\":\"강릉\",\"start\":\"2026-11-07T09:00\",\"end\":\"2026-11-08\","
+                                + "\"kind\":\"ITINERARY\",\"stops\":[\"2026-11-07|10:00|안목 카페|안목\","
+                                + "\"||경포대|\",\"|||\"],\"confidence\":90}]}")))
                 .then(request -> AgentModelReply.answer("셋을 제안함"))
                 .then(request -> AgentModelReply.answer("세 일정을 아래 카드에서 확인해 주세요."));
         String job = submit(alice, "새 일정 셋");
