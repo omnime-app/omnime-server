@@ -197,9 +197,8 @@ final class PollAnswerClarity {
 
     private static Span spanOf(String chunk) {
         String[] parts = chunk.split("/");
-        LocalDateTime from = LocalDateTime.parse(parts[0]);
-        LocalTime to = LocalTime.parse(parts[1]);
-        return new Span(from, endOf(from.toLocalDate(), to));
+        LocalDateTime from = LocalDateTime.parse(parts[0].strip());
+        return new Span(from, ProposeTimePollTool.endOf(from, parts[1].strip()));
     }
 
     private static LocalDateTime endOf(LocalDate day, LocalTime at) {
