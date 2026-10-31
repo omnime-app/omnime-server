@@ -1,13 +1,16 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.assistant.AgentChannel;
+import com.jaeychoi.omnime.domain.assistant.AgentDefinition;
 import com.jaeychoi.omnime.domain.assistant.AgentMessage;
 import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
 import com.jaeychoi.omnime.domain.assistant.conversation.TurnRouter;
@@ -44,6 +47,10 @@ import lombok.extern.slf4j.Slf4j;
  * 안내는 지시문 끝의 근무 맥락 줄을 보고 {@code ask_roster}로 맡긴다. 맥락만으로 근무로 바로 보내지는 않는다 — 근무 바로 가기는 판정이 근무라고 할
  * 때뿐이다. 일정을 집어 온 말(#치과[s2])의 바꾸기·만들기와 설정은 그대로다. 근무표 일에 쓰는 말({@link #ROSTER_WORDS} — 신청·마감·요청·"온 거")이
  * 들었으면 확신이 높아도 안내가 받는다.
+ *
+ * <p><b>앞 카드를 고쳐 말하면 그 카드를 만든 에이전트가 받는다</b>({@link #cardMaker}, 판정 전에 코드가 본다) — "아니 러닝클럽으로"가 판정으로
+ * 일정 에이전트에 가서 모임 카드를 고치지 못하고 되물었다(실측 10-31). 고쳐 말하는 말({@link #CORRECTION})이고 최근 몇 턴에 기다리는 카드가
+ * 있을 때만이다. 받은 에이전트는 앞 대화에서 그 카드의 참조를 본다.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -61,6 +68,21 @@ public final class JevTurnRouter implements TurnRouter {
      * 근무로 맡기거나 일정으로 맡긴다 — 근무로 바로 보내지는 않는다.
      */
     private static final Pattern ROSTER_WORDS = Pattern.compile("근무|교대|대타|신청|마감|승인|요청|물어본|휴무|온\\s*거|온\\s*것|들어온");
+
+    /**
+     * 근무를 때로만 쓰는 말 — "토요일 근무 끝나고 7시 영화"는 근무 일이 아니라 새 일정이다. 근무 말이 들었어도 판정이 만들기면 일정 에이전트가
+     * 받는다(실측 10-31: 안내를 거쳐 근무 에이전트로 가서 아무것도 만들지 못했다).
+     */
+    private static final Pattern AFTER_WORK =
+            Pattern.compile("(근무|교대|알바|출근|퇴근)\\s*(끝나고|마치고|끝난\\s*(뒤|후|다음)|후에?|다음에|전에|가기\\s*전)|퇴근\\s*(하고|길)");
+
+    /** 앞에서 한 것을 고쳐 말하는 말 — "아니 러닝클럽으로", "말고 4시", "아까 미용실 5시로". */
+    private static final Pattern CORRECTION = Pattern.compile("^\\s*(아니|아냐|아뇨|말고|그거\\s*말고|그게\\s*아니라|정정)|아까|방금");
+    /** 기다리는 카드를 찾아 거슬러 보는 사람 말의 수. */
+    private static final int CARD_TURNS_BACK = 3;
+    /** 카드를 만드는 에이전트 — 고쳐 말하면 만든 쪽이 받는다. */
+    private static final List<AgentDefinition> CARD_AGENTS =
+            List.of(AssistantAgents.SCHEDULE, AssistantAgents.TEAM, AssistantAgents.ROSTER);
 
     /** 사람이 앱에서 일정·제안·메모를 집어 온 자리(#치과[s2]) — 바꾸기·만들기의 대상이 분명하다. */
     private static final Pattern PICKED_ITEM = Pattern.compile("\\[[spmd]\\d+[\\],]");
@@ -92,6 +114,12 @@ public final class JevTurnRouter implements TurnRouter {
                 || !AssistantAgents.GUIDE.key().equals(defaultAgentKey)) {
             return Route.to(defaultAgentKey, "not-routed");
         }
+        if (CORRECTION.matcher(text).find()) {
+            Optional<String> maker = cardMaker(history);
+            if (maker.isPresent()) {
+                return Route.to(maker.get(), "card-correction");
+            }
+        }
         Decision decision;
         try {
             decision = decisions.decide(new DecisionRequest(
@@ -115,8 +143,10 @@ public final class JevTurnRouter implements TurnRouter {
         if (action == null || action.confidence() < CONFIDENT || mixed >= MIXED) {
             return Route.to(defaultAgentKey, "guide");
         }
-        boolean pickedScheduleWork =
-                isScheduleWork(action.choice()) && PICKED_ITEM.matcher(text).find();
+        boolean pickedScheduleWork = isScheduleWork(action.choice())
+                && (PICKED_ITEM.matcher(text).find()
+                        || action.choice().equals("CREATE")
+                                && AFTER_WORK.matcher(text).find());
         if (ROSTER_LOOKALIKES.contains(action.choice()) && !pickedScheduleWork) {
             boolean lowForRoster = action.confidence() < CONFIDENT_WITH_ROSTER;
             boolean rosterWords = ROSTER_WORDS.matcher(text).find();
@@ -133,6 +163,49 @@ public final class JevTurnRouter implements TurnRouter {
             case "NONE" -> Route.answered(defaultAgentKey, OFF_TOPIC, "fixed");
             default -> Route.to(defaultAgentKey, "guide");
         };
+    }
+
+    /**
+     * 최근 {@value #CARD_TURNS_BACK}턴 안에서 마지막으로 기다리는 카드를 낸 에이전트. 맡긴 턴이면 맡기기 도구({@code ask_team})로, 바로 맡은 턴이면
+     * 카드 도구를 가진 에이전트가 하나뿐일 때 그 에이전트로 안다. 기다리는지는 도구 결과의 칸({@code waiting_for}·{@code waiting_because})으로
+     * 본다 — 그사이 앱에서 정했을 수 있지만, 그러면 받은 에이전트의 도구가 정해졌다고 알린다.
+     */
+    static Optional<String> cardMaker(List<AgentMessage> history) {
+        Map<String, String> calls = new HashMap<>();
+        history.forEach(message -> message.toolCalls().forEach(call -> calls.put(call.id(), call.name())));
+        int users = 0;
+        for (int i = history.size() - 1; i >= 0 && users < CARD_TURNS_BACK; i--) {
+            AgentMessage message = history.get(i);
+            if (message.role() == AgentMessage.Role.USER) {
+                users++;
+                continue;
+            }
+            if (message.role() != AgentMessage.Role.TOOL
+                    || !(message.text().contains("waiting_for")
+                            || message.text().contains("waiting_because"))) {
+                continue;
+            }
+            Optional<String> maker = message.toolCallId().map(calls::get).flatMap(JevTurnRouter::agentOfTool);
+            if (maker.isPresent()) {
+                return maker;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> agentOfTool(String toolName) {
+        if (toolName.startsWith("ask_")) {
+            String key = toolName.substring("ask_".length());
+            return CARD_AGENTS.stream()
+                    .map(AgentDefinition::key)
+                    .filter(key::equals)
+                    .findFirst();
+        }
+        List<String> having = CARD_AGENTS.stream()
+                .filter(agent -> agent.allows(toolName))
+                .map(AgentDefinition::key)
+                .toList();
+        return having.size() == 1 ? Optional.of(having.getFirst()) : Optional.empty();
     }
 
     private static boolean isScheduleWork(String choice) {
