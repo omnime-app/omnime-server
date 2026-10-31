@@ -6,10 +6,11 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException.Reason;
+import com.jaeychoi.omnime.support.common.ShiftClock;
 
 /**
  * 근무 시간대 하나(오픈·마감·나이트). <b>끝이 시작보다 이르면 다음 날 끝난다.</b> 시작과 끝이 같은 근무는 받지 않는다 — 0시간인지
- * 24시간인지 가를 수 없다.
+ * 24시간인지 가를 수 없다. 시각 규칙(다음 날·길이·야간 자동 판정)은 {@link ShiftClock}에 있고 개인 근무 종류의 시간대와 함께 쓴다.
  *
  * @param code 약칭("D"). 배정 표 칸과 월 보기에 보인다. 근무 규칙 안에서 겹치지 않는다
  * @param breakMinutes 휴게 시간. 근무 시간 합계에서 뺀다
@@ -30,11 +31,8 @@ public record ShiftType(
     static final int MAX_CODE_LENGTH = 3;
     static final int MAX_COLOR_LENGTH = 16;
 
-    /** 22시~06시에 이만큼 넘게 걸치면 따로 정하지 않아도 야간 근무로 본다. */
-    static final Duration AUTO_NIGHT_OVERLAP = Duration.ofHours(3);
-
-    private static final LocalTime NIGHT_START = LocalTime.of(22, 0);
-    private static final int NIGHT_LENGTH_MINUTES = 8 * 60;
+    /** 22시~06시에 이만큼 넘게 걸치면 따로 정하지 않아도 야간 근무로 본다({@link ShiftClock#AUTO_NIGHT_OVERLAP}). */
+    static final Duration AUTO_NIGHT_OVERLAP = ShiftClock.AUTO_NIGHT_OVERLAP;
 
     public ShiftType {
         RuleBook.requireId(id);
@@ -71,24 +69,13 @@ public record ShiftType(
         return new ShiftType(id, name, code, start, end, breakMinutes, resolved, color);
     }
 
+    /** 시각 규칙은 {@link ShiftClock} 한 곳에 있다 — 개인 근무 종류의 시간대도 같은 것을 부른다. */
     static boolean autoNight(LocalTime start, LocalTime end) {
-        if (start.equals(end)) {
-            return false;
-        }
-        int from = start.toSecondOfDay() / 60;
-        int to = from + lengthMinutes(start, end);
-        int overlap = 0;
-        // 전날 밤 창(-2h~6h)과 그날 밤 창(22h~30h), 다음 날 밤 창(46h~54h)까지 본다.
-        for (int nightFrom = NIGHT_START.toSecondOfDay() / 60 - 24 * 60; nightFrom <= 48 * 60; nightFrom += 24 * 60) {
-            int nightTo = nightFrom + NIGHT_LENGTH_MINUTES;
-            overlap += Math.max(0, Math.min(to, nightTo) - Math.max(from, nightFrom));
-        }
-        return overlap >= AUTO_NIGHT_OVERLAP.toMinutes();
+        return ShiftClock.autoNight(start, end);
     }
 
     private static int lengthMinutes(LocalTime start, LocalTime end) {
-        int minutes = (end.toSecondOfDay() - start.toSecondOfDay()) / 60;
-        return minutes > 0 ? minutes : minutes + 24 * 60;
+        return ShiftClock.lengthMinutes(start, end);
     }
 
     /** 시작부터 끝까지(휴게 포함). */
@@ -102,10 +89,10 @@ public record ShiftType(
     }
 
     public LocalDateTime startOn(LocalDate date) {
-        return date.atTime(start);
+        return ShiftClock.startOn(date, start);
     }
 
     public LocalDateTime endOn(LocalDate date) {
-        return startOn(date).plusMinutes(lengthMinutes());
+        return ShiftClock.endOn(date, start, end);
     }
 }
