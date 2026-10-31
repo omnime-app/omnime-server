@@ -1952,17 +1952,24 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param code 넣을 때의 약칭("N")
      * @param name 넣을 때의 이름("나이트") — 상세의 "나이트(N) · 23:00 ~ 다음 날 07:00"
      * @param color 넣을 때의 색. 없으면 빠진다
+     * @param breakMinutes 넣을 때 시간대에서 복사한 휴게(분) — 근무 시간 합계는 길이 − 휴게. 시간대를 나중에 고쳐도 그대로다. 이 칸이
+     *     생기기 전에 넣었고 그때 시간대가 이미 지워진 근무는 빠진다
      * @param overtime 보는 사람 자신이 남긴 연장. 없으면 빠진다 — 함께하는 사람에게는 늘 빠진다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PersonalShiftResponse(
-            UUID typeId, String code, String name, String color, OvertimeResponse overtime) {
+            UUID typeId, String code, String name, String color, Integer breakMinutes, OvertimeResponse overtime) {
 
         static PersonalShiftResponse of(PersonalShift shift, ShiftOvertime mine) {
             return shift == null
                     ? null
                     : new PersonalShiftResponse(
-                            shift.typeId(), shift.code(), shift.name(), shift.color(), OvertimeResponse.of(mine));
+                            shift.typeId(),
+                            shift.code(),
+                            shift.name(),
+                            shift.color(),
+                            shift.breakMinutes(),
+                            OvertimeResponse.of(mine));
         }
     }
 
@@ -1991,6 +1998,7 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param name 근무 이름("오픈")
      * @param positionName 포지션 이름("바리스타"). 포지션 없는 근무 규칙이면 빠진다
      * @param color 근무 규칙에 적힌 색 이름. 없으면 빠진다
+     * @param breakMinutes 근무 규칙의 휴게(분) — 근무 시간 합계는 길이 − 휴게. 그 근무표에 담긴 근무 규칙의 값이고 늘 있다(없으면 0)
      * @param swap 이 근무에 진행 중인 근무 바꾸기 — 근무 상세의 "바꾸는 중 · 서연의 수락을 기다려요 ›". 그 요청의 두 사람과 모임장에게만,
      *     없으면 빠진다(게시된 표의 {@code assignments[].swap}과 같은 범위)
      * @param overtime 보는 사람 자신이 이 근무에 남긴 연장 — 배정된 멤버 본인에게만. 모임장·다른 멤버에게는 빠진다. 없으면 빠진다
@@ -2003,6 +2011,7 @@ public class ScheduleController implements ScheduleApiSpec {
             String name,
             String positionName,
             String color,
+            int breakMinutes,
             ShiftSwapResponse swap,
             OvertimeResponse overtime) {
 
@@ -2016,6 +2025,7 @@ public class ScheduleController implements ScheduleApiSpec {
                             shift.name(),
                             shift.positionName(),
                             shift.color(),
+                            shift.breakMinutes(),
                             ShiftSwapResponse.of(shift.swap()),
                             OvertimeResponse.of(shift.overtime()));
         }

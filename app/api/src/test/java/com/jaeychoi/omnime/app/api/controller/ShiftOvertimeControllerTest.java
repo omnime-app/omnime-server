@@ -78,7 +78,7 @@ class ShiftOvertimeControllerTest {
     private Schedule personalShift(UUID owner) {
         Schedule schedule = plain(owner);
         return schedules.save(schedule.withPersonalShift(
-                PersonalShift.copyOf(UUID.randomUUID(), "D", "데이", null), schedule.startAt(), schedule.endAt()));
+                PersonalShift.copyOf(UUID.randomUUID(), "D", "데이", null, 60), schedule.startAt(), schedule.endAt()));
     }
 
     private Schedule teamShiftOf(UUID member) {

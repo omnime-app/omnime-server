@@ -131,8 +131,8 @@ class ShiftOvertimeAsksPersistenceTest {
                         ScheduleRecurrence.NONE,
                         null));
         Schedule saved = schedules
-                .insertAll(List.of(
-                        plain.withPersonalShift(PersonalShift.copyOf(null, "D", "데이", null), span.start(), span.end())))
+                .insertAll(List.of(plain.withPersonalShift(
+                        PersonalShift.copyOf(null, "D", "데이", null, 60), span.start(), span.end())))
                 .getFirst();
         touchedAt(saved, END.minus(Duration.ofDays(1)));
         return saved;

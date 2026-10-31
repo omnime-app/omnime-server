@@ -60,7 +60,7 @@ class RecordShiftOvertimeTest {
     private Schedule personalShift(UUID owner) {
         Schedule schedule = plain(owner);
         return schedules.save(schedule.withPersonalShift(
-                PersonalShift.copyOf(UUID.randomUUID(), "D", "데이", null), schedule.startAt(), schedule.endAt()));
+                PersonalShift.copyOf(UUID.randomUUID(), "D", "데이", null, 60), schedule.startAt(), schedule.endAt()));
     }
 
     /** 근무표가 만든 근무 — 배정 한 칸 = 그 멤버 한 사람만의 모임 일정 하나, 주인은 배정된 멤버다. */

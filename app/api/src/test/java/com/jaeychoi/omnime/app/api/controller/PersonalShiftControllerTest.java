@@ -232,6 +232,7 @@ class PersonalShiftControllerTest {
                 .andExpect(jsonPath("$.created[0].shift.code").value("D"))
                 .andExpect(jsonPath("$.created[0].shift.name").value("데이"))
                 .andExpect(jsonPath("$.created[0].shift.color").value("#2563EB"))
+                .andExpect(jsonPath("$.created[0].shift.breakMinutes").value(60))
                 .andExpect(jsonPath("$.created[0].shift.overtime").doesNotExist())
                 .andExpect(jsonPath("$.created[1].endAt").value("2026-11-04T07:00:00+09:00"))
                 .andExpect(jsonPath("$.created[4].startAt").value("2026-11-12T22:00:00+09:00"))
@@ -306,13 +307,15 @@ class PersonalShiftControllerTest {
 
         mvc().perform(get("/v1/schedules/{id}", shift.id()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.shift.code").value("N"));
+                .andExpect(jsonPath("$.shift.code").value("N"))
+                .andExpect(jsonPath("$.shift.breakMinutes").value(60));
         mvc().perform(get("/v1/schedules/range")
                         .param("from", "2026-11-01T00:00:00+09:00")
                         .param("to", "2026-12-01T00:00:00+09:00"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].shift.code").value("N"))
-                .andExpect(jsonPath("$[0].shift.name").value("나이트"));
+                .andExpect(jsonPath("$[0].shift.name").value("나이트"))
+                .andExpect(jsonPath("$[0].shift.breakMinutes").value(60));
 
         shiftCategories.clear();
 

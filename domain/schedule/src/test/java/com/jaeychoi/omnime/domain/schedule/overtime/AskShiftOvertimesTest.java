@@ -109,7 +109,7 @@ class AskShiftOvertimesTest {
         asks.ended(new ShiftEnded(open, ME, null, true, planned));
 
         asking((viewer, ids) ->
-                        Map.of(open, new ShiftBadge(UUID.randomUUID(), "12월 근무표", "D", "오픈", "바리스타", null, null)))
+                        Map.of(open, new ShiftBadge(UUID.randomUUID(), "12월 근무표", "D", "오픈", "바리스타", null, 60, null)))
                 .askDue(10);
 
         assertThat(sent).singleElement().satisfies(ask -> {

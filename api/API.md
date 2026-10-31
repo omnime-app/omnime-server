@@ -17523,6 +17523,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -17639,6 +17640,7 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -17895,6 +17897,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "together": "..."
     },
     "shift": {
+      "breakMinutes": "...",
       "code": "...",
       "color": "...",
       "name": "...",
@@ -17972,6 +17975,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "together": "..."
     },
     "shift": {
+      "breakMinutes": "...",
       "code": "...",
       "color": "...",
       "name": "...",
@@ -18102,6 +18106,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "together": "..."
     },
     "shift": {
+      "breakMinutes": "...",
       "code": "...",
       "color": "...",
       "name": "...",
@@ -18171,6 +18176,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "together": "..."
     },
     "shift": {
+      "breakMinutes": "...",
       "code": "...",
       "color": "...",
       "name": "...",
@@ -18368,6 +18374,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18484,6 +18491,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18645,6 +18653,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18761,6 +18770,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18877,6 +18887,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -18993,6 +19004,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -19109,6 +19121,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",
@@ -19225,6 +19238,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "together": "..."
   },
   "shift": {
+    "breakMinutes": "integer(int32)",
     "code": "string",
     "color": "string",
     "name": "string",

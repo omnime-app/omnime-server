@@ -212,6 +212,7 @@ class RosterSideScheduleShiftsTest {
                 .isEqualTo("준호");
         ShiftBadge others = shifts.of(SEOYEON, List.of(minjiShift)).get(minjiShift);
         assertThat(others.code()).isEqualTo("D");
+        assertThat(others.breakMinutes()).as("근무 규칙의 휴게").isEqualTo(60);
         assertThat(others.swap()).as("그 요청에 걸리지 않은 멤버에게는 없다").isNull();
     }
 

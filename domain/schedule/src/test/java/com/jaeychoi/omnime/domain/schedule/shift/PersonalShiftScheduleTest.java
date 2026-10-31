@@ -40,7 +40,7 @@ class PersonalShiftScheduleTest {
     private ShiftTypeRef day =
             new ShiftTypeRef(UUID.randomUUID(), "데이", "D", LocalTime.of(7, 0), LocalTime.of(15, 0), 60, "#2563EB");
     private final ShiftTypeRef night =
-            new ShiftTypeRef(UUID.randomUUID(), "나이트", "N", LocalTime.of(23, 0), LocalTime.of(7, 0), 60, "#7C3AED");
+            new ShiftTypeRef(UUID.randomUUID(), "나이트", "N", LocalTime.of(23, 0), LocalTime.of(7, 0), 90, "#7C3AED");
 
     private final ShiftTypes shiftTypes = new ShiftTypes() {
         @Override
@@ -136,6 +136,7 @@ class PersonalShiftScheduleTest {
         assertThat(retyped.personalShift().code()).isEqualTo("N");
         assertThat(retyped.personalShift().name()).isEqualTo("나이트");
         assertThat(retyped.personalShift().color()).isEqualTo("#7C3AED");
+        assertThat(retyped.personalShift().breakMinutes()).as("휴게도 새 시간대 값으로").isEqualTo(90);
         assertThat(retyped.startAt())
                 .as("앱이 다시 보낸 같은 시각은 고치지 않은 것")
                 .isEqualTo(OffsetDateTime.parse("2026-11-03T23:00+09:00"));
@@ -181,6 +182,9 @@ class PersonalShiftScheduleTest {
 
         assertThat(same.personalShift().code()).as("그 사이 시간대를 고쳐도 지난 근무는 그대로").isEqualTo("D");
         assertThat(same.personalShift().name()).isEqualTo("데이");
+        assertThat(same.personalShift().breakMinutes())
+                .as("휴게도 그대로 — 지난 근무의 근무 시간 합계가 바뀌지 않는다")
+                .isEqualTo(60);
     }
 
     @Test
@@ -253,7 +257,7 @@ class PersonalShiftScheduleTest {
 
     @Test
     void writesTheCodeAfterTheTitleForAnExternalCalendarAndTakesItOffWhenReadingBack() {
-        PersonalShift shift = PersonalShift.copyOf(night.id(), "N", "나이트", null);
+        PersonalShift shift = PersonalShift.copyOf(night.id(), "N", "나이트", null, 90);
 
         String exported = shift.exportTitle("근무");
 
