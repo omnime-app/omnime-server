@@ -127,6 +127,44 @@ class RosterBenchFindingsTest {
         assertThat(status.get(1).path("counted").asText()).isEqualTo("12월 15일~28일");
     }
 
+    /**
+     * 사람이 기간을 말하지 않았는데 모델이 넣은 기간에 근무표가 없으면 지금 근무표로 본다(실측 10-31 세 번째: "이번 근무표 주말 근무 몇 번?"에 이번 달을
+     * 넣어 "찾지 못했어요"). 사람이 말한 기간("11월")이면 그대로 찾지 못했다고 한다. 오늘은 11월 20일, 근무표는 12월이다.
+     */
+    @Test
+    void aPeriodTheUserNeverSaidFallsBackToTheCurrentRoster() {
+        String said = "이번 근무표 주말 근무 몇 번이에요?";
+
+        String status = world.call(world.minji, said, "get_roster_status", "{\"period\":\"THIS_MONTH\"}")
+                .content();
+        JsonNode shifts = world.json(world.call(world.minji, said, "list_my_shifts", "{\"period\":\"THIS_MONTH\"}"));
+
+        assertThat(status).doesNotContain("NO_ROSTER_IN_THAT_PERIOD").contains("12월 1일~14일");
+        assertThat(shifts.path("items").get(0).path("shifts").toString()).contains("12월 12일");
+        assertThat(world.call(world.minji, "11월 근무 상황 보여 줘", "get_roster_status", "{\"period\":\"THIS_MONTH\"}")
+                        .content())
+                .as("사람이 말한 기간이면 그대로")
+                .contains("NO_ROSTER_IN_THAT_PERIOD");
+    }
+
+    /**
+     * 맞바꿀 상대가 그날 쉬면 막고 끝내지 않고 넘기기(근무 바꾸기)와 상대가 일하는 날을 알린다(실측 10-31 세 번째: "바꿀 근무가 없어요"로 끝났다). 하은은
+     * 12일에 쉬고 9일에 일한다.
+     */
+    @Test
+    void aSwapWithSomeoneOffThatDayPointsToGivingAndTheirWorkDays() {
+        JsonNode refused = world.json(world.call(
+                world.minji,
+                "내 12일 근무 하은이랑 바꿔 놔",
+                "propose_roster_swap",
+                "{\"kind\":\"SWAP\",\"date\":\"2026-12-12\",\"name\":\"하은\"}"));
+
+        assertThat(refused.path("not_done").asText()).isEqualTo("NO_SHIFT_TO_SWAP");
+        assertThat(refused.path("message").asText()).contains("근무 바꾸기");
+        assertThat(refused.path("instead").asText()).contains("GIVE");
+        assertThat(refused.path("their_shifts_to_swap_with").toString()).contains("12월 9일");
+    }
+
     // ---- 도구 고르기 ----
 
     /** 날 없는 칸 바꾸기는 말로 되묻지 않는다 — 도구가 앞으로의 날을 고르기 카드로 묻는다. */
