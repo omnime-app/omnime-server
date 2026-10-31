@@ -42,7 +42,8 @@ import lombok.extern.slf4j.Slf4j;
  * <p><b>근무표 일이 있는 사람</b>(코드가 센다, {@link RosterWork})의 근무 아닌 바로 가기는 더 확신할 때만이다({@value #CONFIDENT_WITH_ROSTER}) —
  * "신청 마감해 줘"·"다 승인해 줘"·"14일도 안 돼"처럼 맥락 없는 짧은 말이 모임·일정·잡담으로 확신 있게 갔다(실측 10-31, 11건). 애매하면 안내가 받고,
  * 안내는 지시문 끝의 근무 맥락 줄을 보고 {@code ask_roster}로 맡긴다. 맥락만으로 근무로 바로 보내지는 않는다 — 근무 바로 가기는 판정이 근무라고 할
- * 때뿐이다. 일정을 집어 온 말(#치과[s2])의 바꾸기·만들기와 설정은 그대로다.
+ * 때뿐이다. 일정을 집어 온 말(#치과[s2])의 바꾸기·만들기와 설정은 그대로다. 근무표 일에 쓰는 말({@link #ROSTER_WORDS} — 신청·마감·요청·"온 거")이
+ * 들었으면 확신이 높아도 안내가 받는다.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -54,6 +55,13 @@ public final class JevTurnRouter implements TurnRouter {
     static final double MIXED = 0.5;
     /** 근무 맥락이 있으면 문턱이 오르는 판정 — 근무 말을 잘못 받을 수 있는 쪽. */
     private static final Set<String> ROSTER_LOOKALIKES = Set.of("GROUP", "NONE", "VIEW", "MODIFY", "CREATE");
+    /**
+     * 근무표 일에 쓰는 말 — 근무표 일이 있는 사람이 이런 말을 하면 판정이 근무가 아니라고 확신해도 안내가 받는다(실측 10-31 두 번째: "신청 마감 이틀
+     * 늘려 줘"가 일정으로, "내 요청 취소해 줘"가 일정으로, "나한테 온 거 있어?"가 모임 초대만 보는 읽기 안내로 갔다). 안내는 끝의 근무 맥락 줄을 보고
+     * 근무로 맡기거나 일정으로 맡긴다 — 근무로 바로 보내지는 않는다.
+     */
+    private static final Pattern ROSTER_WORDS = Pattern.compile("근무|교대|대타|신청|마감|승인|요청|물어본|휴무|온\\s*거|온\\s*것|들어온");
+
     /** 사람이 앱에서 일정·제안·메모를 집어 온 자리(#치과[s2]) — 바꾸기·만들기의 대상이 분명하다. */
     private static final Pattern PICKED_ITEM = Pattern.compile("\\[[spmd]\\d+[\\],]");
 
@@ -107,12 +115,14 @@ public final class JevTurnRouter implements TurnRouter {
         if (action == null || action.confidence() < CONFIDENT || mixed >= MIXED) {
             return Route.to(defaultAgentKey, "guide");
         }
-        if (action.confidence() < CONFIDENT_WITH_ROSTER
-                && ROSTER_LOOKALIKES.contains(action.choice())
-                && !(isScheduleWork(action.choice())
-                        && PICKED_ITEM.matcher(text).find())
-                && rosterWork.active(principal.userId())) {
-            return Route.to(defaultAgentKey, "guide-roster-context");
+        boolean pickedScheduleWork =
+                isScheduleWork(action.choice()) && PICKED_ITEM.matcher(text).find();
+        if (ROSTER_LOOKALIKES.contains(action.choice()) && !pickedScheduleWork) {
+            boolean lowForRoster = action.confidence() < CONFIDENT_WITH_ROSTER;
+            boolean rosterWords = ROSTER_WORDS.matcher(text).find();
+            if ((lowForRoster || rosterWords) && rosterWork.active(principal.userId())) {
+                return Route.to(defaultAgentKey, "guide-roster-context");
+            }
         }
         return switch (action.choice()) {
             case "CREATE", "MODIFY" -> Route.to(AssistantAgents.SCHEDULE.key(), "schedule-direct");
