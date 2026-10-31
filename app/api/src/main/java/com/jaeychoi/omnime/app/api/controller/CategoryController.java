@@ -159,7 +159,8 @@ public class CategoryController implements CategoryApiSpec {
      * @param affected 이 종류로 지정한 일정 수
      * @param movesToDescription 메모로 옮겨 적을 단계 수. <b>지우는 것이 아니라 옮기는 것이다</b>
      * @param needsRecurrence 참이면 앱이 반복을 먼저 받아야 한다
-     * @param loses 무엇을 잃는지 — {@code RECURRENCE}/{@code STEPS}/{@code STREAK}/{@code CHECK}
+     * @param loses 무엇을 잃는지 — {@code RECURRENCE}/{@code STEPS}/{@code STREAK}/{@code CHECK}/{@code COURSE_HIDDEN}/
+     *     {@code SHIFT_HIDDEN}
      */
     public record TypeChangePreviewResponse(
             int affected, int movesToDescription, boolean needsRecurrence, List<String> loses) {
@@ -173,16 +174,22 @@ public class CategoryController implements CategoryApiSpec {
         }
     }
 
-    /** {@code null} 칸은 그대로 둔다는 뜻이다 — 성격도 같다. */
-    public record UpdateCategoryRequest(@Size(max = 10) String name, String color, CategoryType type) {
+    /**
+     * 이름·색만 바꾼다. {@code null} 칸은 그대로 둔다는 뜻이다.
+     *
+     * <p><b>성격 칸은 없다.</b> 앱이 {@code type}을 실어 보내도 읽지 않는다 — 성격은 {@code PATCH /{id}/type}으로만 바뀐다.
+     * 모르는 성격(근무)을 기본으로 읽는 옛 앱이 이름만 고쳐도 성격을 함께 보내 근무가 기본이 되던 틈과, 일정 정리 없이 성격이
+     * 바뀌던 틈을 함께 닫는다(개인 근무 서버 설계 Q3).
+     */
+    public record UpdateCategoryRequest(@Size(max = 10) String name, String color) {
 
         CategoryUpdate toCategoryUpdate() {
-            return new CategoryUpdate(name, color, type);
+            return new CategoryUpdate(name, color);
         }
     }
 
     /**
-     * @param builtIn 가입 때 심어 준 다섯인지. 동작은 사용자가 만든 것과 같고, <b>한도를 셀 때만</b> 갈린다 —
+     * @param builtIn 가입 때 심어 준 여섯인지. 동작은 사용자가 만든 것과 같고, <b>한도를 셀 때만</b> 갈린다 —
      *     앱이 "5개 중 3개"를 세려면 어느 것이 심어 준 것인지 알아야 한다
      */
     public record CategoryResponse(

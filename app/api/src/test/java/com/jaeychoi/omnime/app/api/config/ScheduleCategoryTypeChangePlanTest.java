@@ -122,6 +122,35 @@ class ScheduleCategoryTypeChangePlanTest {
                 .doesNotContain(CategoryTypeLoss.COURSE_HIDDEN);
     }
 
+    /** 근무는 반복하지 않는다. 반복 계열은 첫 회차 하나로 남고, 시각은 그대로다(여정과 달리 하루 종일로 접지 않는다). */
+    @Test
+    void aRepeatingScheduleStopsRepeatingWhenItsCategoryBecomesAShift() {
+        Schedule weekly = schedules.save(Schedule.create(USER, repeating("주말 알바", ScheduleRecurrence.WEEKLY)));
+
+        CategoryTypeChangeEffects effects = plan.preview(USER, CATEGORY, CategoryType.PLAIN, CategoryType.SHIFT);
+        plan.apply(USER, CATEGORY, CategoryType.PLAIN, CategoryType.SHIFT, null);
+
+        Schedule changed = schedules.findById(weekly.id()).orElseThrow();
+        assertThat(effects.loses()).contains(CategoryTypeLoss.RECURRENCE).doesNotContain(CategoryTypeLoss.SHIFT_HIDDEN);
+        assertThat(changed.recurrence()).isEqualTo(ScheduleRecurrence.NONE);
+        assertThat(changed.allDay()).isFalse();
+        assertThat(changed.startAt()).isEqualTo(weekly.startAt());
+    }
+
+    /** 근무에서 나가면 약칭이 보이지 않게 된다고 알린다. 지우지 않으니 되돌리면 다시 보인다. 빈 종류면 말하지 않는다. */
+    @Test
+    void leavingAShiftSaysTheShiftCodeWillBeHiddenOnlyWhenThereIsASchedule() {
+        assertThat(plan.preview(USER, CATEGORY, CategoryType.SHIFT, CategoryType.PLAIN)
+                        .loses())
+                .doesNotContain(CategoryTypeLoss.SHIFT_HIDDEN);
+
+        schedules.save(Schedule.create(USER, input("근무", null)));
+
+        assertThat(plan.preview(USER, CATEGORY, CategoryType.SHIFT, CategoryType.PLAIN)
+                        .loses())
+                .contains(CategoryTypeLoss.SHIFT_HIDDEN);
+    }
+
     private static NewSchedule repeating(String title, ScheduleRecurrence recurrence) {
         OffsetDateTime startAt = OffsetDateTime.parse("2026-09-26T10:00:00+09:00");
         return new NewSchedule(

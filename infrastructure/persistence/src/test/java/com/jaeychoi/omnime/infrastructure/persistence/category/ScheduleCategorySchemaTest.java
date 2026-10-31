@@ -87,7 +87,9 @@ class ScheduleCategorySchemaTest {
         migrate(schema, MigrationVersion.LATEST);
 
         try (Connection connection = connect(schema)) {
-            assertThat(colorsOf(connection, userId)).containsExactlyInAnyOrder("#6366F2", "#F2941A", "#1AA6AD");
+            // 마지막 줄은 지금 회원에게 근무를 넣는 마이그레이션(V20261031_2012)이 더한 것이다.
+            assertThat(colorsOf(connection, userId))
+                    .containsExactlyInAnyOrder("#6366F2", "#F2941A", "#1AA6AD", "#637387");
         }
     }
 

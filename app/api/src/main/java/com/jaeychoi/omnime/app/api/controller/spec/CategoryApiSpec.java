@@ -26,7 +26,7 @@ public interface CategoryApiSpec {
             summary = "카테고리 목록 조회",
             description =
                     """
-                    사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 5개(성격마다 하나)를 포함하며, 그것은 builtIn=true로 표시된다.
+                    사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 6개(성격마다 하나, 근무가 맨 끝)를 포함하며, 그것은 builtIn=true로 표시된다.
                     scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라
                     0이면 지워도 잃을 것이 없다는 뜻이다.
                     """)
@@ -39,8 +39,8 @@ public interface CategoryApiSpec {
                     """
                     카테고리를 만든다. 색은 #RRGGBB 헥스다.
                     type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다
-                    (PLAIN/TODO/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**
-                    개수 상한은 요금제가 정하고, 가입 시 만들어진 5개도 센다.
+                    (PLAIN/TODO/CHALLENGE/ANNIVERSARY/ITINERARY/SHIFT). **보내지 않으면 PLAIN이다.**
+                    개수 상한은 요금제가 정하고(GET /v1/me/plan의 limits.maxCategories), 가입 시 만들어진 6개도 센다.
                     """)
     @ApiResponse(responseCode = "201", description = "생성 성공")
     @ApiResponse(responseCode = "400", description = "색이 #RRGGBB 형식이 아님")
@@ -63,7 +63,13 @@ public interface CategoryApiSpec {
     @ApiResponse(responseCode = "400", description = "#RRGGBB가 아님")
     SharedCategoryResponse changeShared(Jwt accessToken, ChangeSharedCategoryRequest request);
 
-    @Operation(summary = "카테고리 수정", description = "이름·색·성격을 바꾼다. 색은 #RRGGBB 헥스다. 보내지 않은 칸은 그대로 둔다.")
+    @Operation(
+            summary = "카테고리 수정",
+            description =
+                    """
+                    이름·색을 바꾼다. 색은 #RRGGBB 헥스다. 보내지 않은 칸은 그대로 둔다.
+                    **성격(type)은 실어 보내도 읽지 않는다** — 성격은 PATCH /v1/categories/{id}/type으로만 바뀐다.
+                    """)
     @ApiResponse(responseCode = "200", description = "수정 성공")
     @ApiResponse(responseCode = "400", description = "색이 #RRGGBB 형식이 아님")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 카테고리이거나 존재하지 않음")
@@ -83,7 +89,7 @@ public interface CategoryApiSpec {
                     affected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 옮겨 적을 단계 수다
                     (지우는 것이 아니라 옮기는 것이다).
                     needsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.
-                    loses는 RECURRENCE/STEPS/STREAK/CHECK 중 해당하는 것들이다.
+                    loses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하는 것들이다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 카테고리이거나 존재하지 않음")

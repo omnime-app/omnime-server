@@ -24,6 +24,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import com.jaeychoi.omnime.domain.category.BuiltInCategory;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.CategoryUpdate;
+import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
@@ -55,8 +56,11 @@ class ScheduleCategoryRepositoryBoundaryTest {
     private static final String INDIGO = "#6366F2";
     private static final OffsetDateTime EARLY = OffsetDateTime.parse("2026-01-01T00:00:00Z");
 
-    /** 사용자당 카테고리 상한. 상한을 강제하는 것은 유스케이스지만, 그 개수가 실제로 저장되고 순서대로 나오는지는 여기서 본다. */
-    private static final int CATEGORY_CEILING = 20;
+    /**
+     * 자리 번호 수(DB {@code ck_schedule_categories_slot_range} 0~255). 코드 {@link CreateCategory#MAX_SORT_SLOTS}와 같아야
+     * 한다 — 전에는 DB 20·코드 50이라 Plus 30의 21번째가 DB 오류로 떨어졌다. 그 개수가 실제로 저장되고 순서대로 나오는지는 여기서 본다.
+     */
+    private static final int CATEGORY_CEILING = CreateCategory.MAX_SORT_SLOTS;
 
     @Autowired
     private ScheduleCategoryJpaRepository categoryJpaRepository;
@@ -84,8 +88,8 @@ class ScheduleCategoryRepositoryBoundaryTest {
 
     /**
      * <b>한 자리에 둘이 들어가지 않는다.</b> 상한을 애플리케이션이 세는 것으로 지키면 동시에 들어온
-     * 요청들이 모두 같은 개수를 보고 모두 저장해 20개를 넘는다. 자리를 잡는 것으로 바꿨으므로 판정은
-     * 여기 유니크 제약이 하고, 자리가 20개뿐이라 행도 20개를 넘을 수 없다.
+     * 요청들이 모두 같은 개수를 보고 모두 저장해 상한을 넘는다. 자리를 잡는 것으로 바꿨으므로 판정은
+     * 여기 유니크 제약이 하고, 자리가 256개뿐이라 행도 256개를 넘을 수 없다.
      */
     @Test
     void refusesTwoCategoriesInTheSameSlot() {
@@ -114,18 +118,19 @@ class ScheduleCategoryRepositoryBoundaryTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    /** 사용자당 20개가 상한이다. 그 20개가 전부 저장되고 정한 순서 그대로 나오는지 상한에서 한 번 확인한다. */
+    /** 자리 끝까지(256개) 전부 저장되고 정한 순서 그대로 나오는지 상한에서 한 번 확인한다. 20번 이후도 들어간다. */
     @Test
     void returnsEveryCategoryUpToTheCeilingInOrder() {
         for (int index = 0; index < CATEGORY_CEILING; index++) {
             categories.save(ScheduleCategory.createUserCategory(
-                    userId, "분류%02d".formatted(index), INDIGO, CategoryType.PLAIN, index));
+                    userId, "분류%03d".formatted(index), INDIGO, CategoryType.PLAIN, index));
         }
 
         assertThat(categories.countByUserId(userId)).isEqualTo(CATEGORY_CEILING);
         assertThat(namesOf(categories.findAllByUserId(userId)))
-                .startsWith("분류00", "분류01")
-                .endsWith("분류19");
+                .startsWith("분류000", "분류001")
+                .contains("분류020", "분류199")
+                .endsWith("분류255");
     }
 
     /** 무카테고리가 정상 상태이므로 카테고리가 0개인 사용자도 정상이다. 빈 목록이지 {@code null}이 아니다. */
@@ -270,7 +275,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
         UUID firstId = insertCategory(userId, "먼저", INDIGO, 0, EARLY);
 
         ScheduleCategory first = categories.findByIdAndUserId(firstId, userId).orElseThrow();
-        categories.save(first.applying(new CategoryUpdate("이름 변경", null, null)));
+        categories.save(first.applying(new CategoryUpdate("이름 변경", null)));
 
         // 도메인 모델은 생성 시각을 들고 있지 않다. 정렬이 읽는 것은 컬럼이므로 컬럼을 본다.
         assertThat(createdAtOf(firstId))
@@ -290,7 +295,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
     void leavesTheBuiltInKeyAndSortOrderUntouchedOnUpdate() {
         ScheduleCategory builtIn = categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.TODO, 7));
 
-        ScheduleCategory renamed = categories.save(builtIn.applying(new CategoryUpdate("업무", "#21B273", null)));
+        ScheduleCategory renamed = categories.save(builtIn.applying(new CategoryUpdate("업무", "#21B273")));
 
         assertThat(renamed.name()).isEqualTo("업무");
         assertThat(renamed.color()).isEqualTo("#21B273");
@@ -305,7 +310,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
         ScheduleCategory saved =
                 categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
-        categories.save(saved.applying(new CategoryUpdate("회의록", null, null)));
+        categories.save(saved.applying(new CategoryUpdate("회의록", null)));
 
         assertThat(categories.countByUserId(userId)).isEqualTo(1);
         assertThat(namesOf(categories.findAllByUserId(userId))).containsExactly("회의록");

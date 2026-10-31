@@ -46,6 +46,6 @@ public class ChangeCategoryType {
         }
 
         plan.apply(userId, categoryId, current.type(), to, recurrence);
-        return categories.save(current.applying(new CategoryUpdate(null, null, to)));
+        return categories.save(current.withType(to));
     }
 }

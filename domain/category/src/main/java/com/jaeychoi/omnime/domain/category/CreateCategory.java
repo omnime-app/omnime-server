@@ -16,8 +16,11 @@ public class CreateCategory {
      * <p>자리는 "같은 번호를 둘이 못 잡게" 하는 장치일 뿐이라 요금제와 무관하게 넉넉히 둔다. 자리 수를 곧
      * 한도로 쓰면 구독이 끝난 사람의 자리가 30에서 5로 줄어드는데, 이미 12번을 쓰는 카테고리가 규칙 밖에
      * 놓인다 — 조회·수정·삭제가 전부 그 상태를 만난다.
+     *
+     * <p>DB 제약 {@code ck_schedule_categories_slot_range}(0~255)와 같은 값이어야 한다. 전에는 코드가 50, DB가 20이라 Plus
+     * 30의 21번째가 DB 오류로 떨어졌다(2026-10-31, Plus 200에 맞춰 함께 넓힘).
      */
-    private static final int MAX_SORT_SLOTS = 50;
+    public static final int MAX_SORT_SLOTS = 256;
 
     private final ScheduleCategoryRepository categories;
     private final CategoryLimit limit;

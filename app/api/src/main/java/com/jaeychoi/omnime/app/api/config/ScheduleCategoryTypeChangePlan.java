@@ -123,7 +123,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
     }
 
     /**
-     * 챌린지로 가면 받은 반복을, 기념일로 가면 매년을, 해낼 것·여정으로 가면 반복을 끊는다.
+     * 챌린지로 가면 받은 반복을, 기념일로 가면 매년을, 해낼 것·여정·근무로 가면 반복을 끊는다.
      *
      * <p>바꿀 것이 없으면 {@code null}이라 그 일정은 저장을 건너뛴다.
      */
@@ -136,6 +136,8 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
                     case TODO -> ScheduleRecurrence.NONE;
                         // 여정은 한 번 가는 나들이다. 반복 계열은 첫 회차 하나로 남는다.
                     case ITINERARY -> ScheduleRecurrence.NONE;
+                        // 근무는 반복하지 않는다 — 날마다 다른 시간대를 고른다. 반복 계열은 첫 회차 하나로 남는다.
+                    case SHIFT -> ScheduleRecurrence.NONE;
                     case PLAIN -> null;
                 };
         return target == schedule.recurrence() ? null : target;
@@ -189,10 +191,13 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
             loses.add(CategoryTypeLoss.STREAK);
             loses.add(CategoryTypeLoss.RECURRENCE);
         }
-        if (to == CategoryType.PLAIN || to == CategoryType.ANNIVERSARY || to == CategoryType.ITINERARY) {
+        if (to == CategoryType.PLAIN
+                || to == CategoryType.ANNIVERSARY
+                || to == CategoryType.ITINERARY
+                || to == CategoryType.SHIFT) {
             loses.add(CategoryTypeLoss.CHECK);
         }
-        if (to == CategoryType.ITINERARY
+        if ((to == CategoryType.ITINERARY || to == CategoryType.SHIFT)
                 && affected.stream().anyMatch(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE)) {
             loses.add(CategoryTypeLoss.RECURRENCE);
         }
@@ -200,6 +205,11 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
         if (from == CategoryType.ITINERARY
                 && affected.stream().anyMatch(schedule -> courseCount.applyAsInt(schedule.id()) > 0)) {
             loses.add(CategoryTypeLoss.COURSE_HIDDEN);
+        }
+        // 근무 약칭도 지우지 않는다 — 근무가 아니면 싣지 않을 뿐이라 다시 근무로 바꾸면 그대로 보인다. 일정이 하나라도 있을
+        // 때만 알린다(빈 종류에는 감출 것이 없다).
+        if (from == CategoryType.SHIFT && !affected.isEmpty()) {
+            loses.add(CategoryTypeLoss.SHIFT_HIDDEN);
         }
         if (from == CategoryType.ANNIVERSARY && to != CategoryType.CHALLENGE) {
             loses.add(CategoryTypeLoss.RECURRENCE);
