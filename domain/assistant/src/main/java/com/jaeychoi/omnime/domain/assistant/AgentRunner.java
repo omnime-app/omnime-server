@@ -24,11 +24,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class AgentRunner {
     /**
-     * 상한 앞 마지막 부르기에 붙는 덧말 — 이번에는 도구 없이, 한 것과 못 한 것을 말로. 그 부르기에만 실린다.
+     * 상한에 닿은 뒤 한 번 더 부를 때 붙는 덧말 — 이번에는 도구 없이 위의 도구 결과대로 말로. 그 부르기에만 실린다. "못 한 것"을 앞세우면 카드를
+     * 만들어 놓고도 "등록하지 못했어요"라고 했다(실측 10-31 세 번째) — 결과에 있는 대로 말하게 한다.
      */
-    static final String WRAP_UP =
-            "(No more tool calls are possible in this turn. Answer the user now in words: say what"
-                    + " was done and what was not, and that they can ask again for the rest.)";
+    static final String WRAP_UP = "(No more tool calls are possible in this turn. Answer the user now in words,"
+            + " exactly as the tool results above show: what was made or done, and only if something the user asked"
+            + " was not reached yet, that they can ask again for it.)";
 
     private final AgentModel model;
     private final ToolGate gate;
@@ -70,15 +71,17 @@ public final class AgentRunner {
         int madeBefore = context.trail().all().size();
         boolean checked = false;
 
-        int steps = limits.maxSteps();
+        // 도구를 부를 수 있는 부르기는 maxSteps번이고, 상한에 닿으면 도구 없이 말로만 답하는 부르기를 한 번 더 한다 — 상한에서 그냥 멈추면 만든
+        // 카드가 있어도 말 한마디 없이 끝난다(실측 10-31: 조깅 다섯 건 중 두 건을 만들고 도구 호출 상한에서 빈 답). 말로만 답하는 부르기를 상한
+        // 안에 두었더니 도구 한 번이 줄어, 거절된 부르기를 고쳐 다시 부를 틈이 없었다(실측 10-31 세 번째: 조율 답을 한 번 거절당하고 끝). 덧말은
+        // 그 부르기에만 실리고 대화에는 남지 않는다.
+        int steps = limits.maxSteps() + 1;
         boolean wrapUpSaid = false;
         for (int step = 0; step < steps; step++) {
             if (!clock.instant().isBefore(deadline)) {
                 return new AgentOutcome(Optional.empty(), added, AgentOutcome.Ending.TIME_LIMIT, toolCalls);
             }
-            // 상한 앞 마지막 부르기는 도구 없이 말로 답하게 한다 — 상한에서 그냥 멈추면 만든 카드가 있어도 말 한마디 없이 끝난다(실측 10-31:
-            // 조깅 다섯 건 중 두 건을 만들고 도구 호출 상한에서 빈 답). 그 부르기에만 실리는 덧말이고 대화에는 남지 않는다.
-            boolean answerOnly = step == steps - 1 || toolCalls >= limits.maxToolCalls();
+            boolean answerOnly = step >= limits.maxSteps() || toolCalls >= limits.maxToolCalls();
             if (answerOnly && !wrapUpSaid && definition.answersInWords()) {
                 wrapUpSaid = true;
                 messages.add(AgentMessage.user(WRAP_UP));

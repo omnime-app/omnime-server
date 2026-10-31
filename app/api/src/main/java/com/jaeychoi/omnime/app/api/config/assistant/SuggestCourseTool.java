@@ -53,20 +53,20 @@ public final class SuggestCourseTool implements AgentTool {
                 json.createObjectNode().put("type", "COURSE").put("confidence", ProposalDesk.confidenceOf(input));
         var add = suggestion.putObject("course").putArray("add");
         for (String line : stops) {
-            String[] parts = line.split("\\|", -1);
-            if (parts.length != 4 || parts[2].isBlank()) {
-                throw ToolRejectedException.invalidInput("each stop must look like day|time|name|place with a name");
+            CourseStopLine parsed = CourseStopLine.of(line);
+            if (!parsed.hasName()) {
+                throw ToolRejectedException.invalidInput("each stop needs a name: " + CourseStopLine.FORMAT);
             }
             ObjectNode stop = add.addObject();
-            if (!parts[0].isBlank()) {
-                stop.put("day", parts[0].strip());
+            if (!parsed.day().isEmpty()) {
+                stop.put("day", parsed.day());
             }
-            if (!parts[1].isBlank()) {
-                stop.put("at", parts[1].strip());
+            if (!parsed.time().isEmpty()) {
+                stop.put("at", parsed.time());
             }
-            stop.put("title", parts[2].strip());
-            if (!parts[3].isBlank()) {
-                stop.put("place", parts[3].strip());
+            stop.put("title", parsed.name());
+            if (!parsed.place().isEmpty()) {
+                stop.put("place", parsed.place());
             }
         }
         return desk.suggest(context, suggestion);

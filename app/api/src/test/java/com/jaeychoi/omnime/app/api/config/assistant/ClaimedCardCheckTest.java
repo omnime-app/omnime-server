@@ -42,4 +42,19 @@ class ClaimedCardCheckTest {
     void wordsThatDoNotClaimACardPass(String answer) {
         assertThat(check.correctionOf(answer, List.of())).isEmpty();
     }
+
+    /** 실측 10-31: 도구 없이 "기억할게요" — 기억하는 곳이 없다. 일정을 바꾸는 도구로 다시 하게 한다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"알겠어요. 결혼기념일은 2019년부터 세는 것으로 기억할게요.", "네, 기억해 둘게요.", "앞으로 그렇게 기억하겠습니다."})
+    void aPromiseToRememberWithNoToolIsAskedAgain(String answer) {
+        assertThat(check.correctionOf(answer, List.of())).contains(ClaimedCardCheck.REMEMBER_CORRECTION);
+    }
+
+    @Test
+    void aPromiseToRememberAfterACardLetsTheAnswerGo() {
+        assertThat(check.correctionOf(
+                        "2019년부터로 바꾸는 카드를 만들었어요. 기억해 둘게요.",
+                        List.of(new RunTrail.Produced(AssistantKinds.PROPOSAL, UUID.randomUUID()))))
+                .isEmpty();
+    }
 }

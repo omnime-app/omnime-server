@@ -177,15 +177,15 @@ public final class ProposeRosterSwapTool implements AgentTool, ActionHandler {
                             .toList())
                     .orElse(List.of());
             LocalDate day = otherDate.orElse(date);
+            List<SwapCandidate> theirOtherDays = theirs;
             theirs = theirs.stream()
                     .filter(candidate -> candidate.to().date().equals(day))
                     .filter(candidate ->
                             shifts.isEmpty() || shifts.contains(candidate.to().shiftId()))
                     .toList();
             if (theirs.isEmpty()) {
-                return RosterDesk.refusal(
-                        "NO_SHIFT_TO_SWAP",
-                        pickable.get(one.userId()) + "님은 " + RosterDesk.dayLabel(day) + "에 바꿀 근무가 없어요.");
+                return noShiftToSwap(
+                        me, roster, date, from, day, pickable.get(one.userId()), one.userId(), theirOtherDays);
             }
             if (theirs.size() > 1) {
                 return desk.choose(
@@ -247,6 +247,50 @@ public final class ProposeRosterSwapTool implements AgentTool, ActionHandler {
         String verb = kind == SwapKind.SWAP ? "님에게 근무를 바꾸자고 해요" : "님에게 근무를 넘겨요";
         return desk.offer(
                 context, KIND, payload, shown.path("from").asText() + " · " + pickable.get(one.userId()) + verb);
+    }
+
+    /**
+     * 맞바꿀 상대 근무가 그날 없다 — 막고 끝내지 않고 길을 알린다(실측 10-31: "내 10일 근무 하은이랑 바꿔 놔"에 하은은 그날 쉬는데 "바꿀 근무가
+     * 없어요"로 끝났다). 상대가 내 근무를 맡을 수 있으면 근무 바꾸기의 넘기기({@code GIVE})를, 상대가 다른 날 일하면 그날들을 알린다. 넘기기는 사람이
+     * 원할 때만이다 — 맞바꾸기와 뜻이 달라(내 근무가 하나 준다) 바로 카드를 만들지 않는다.
+     */
+    private ToolOutput noShiftToSwap(
+            UUID me,
+            Roster roster,
+            LocalDate date,
+            RosterAssignment from,
+            LocalDate day,
+            String name,
+            UUID other,
+            List<SwapCandidate> theirOtherDays) {
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put("not_done", "NO_SHIFT_TO_SWAP");
+        boolean canGive;
+        try {
+            canGive = requests.candidates(me, roster.id(), date, from.shiftId(), SwapKind.GIVE).candidates().stream()
+                    .anyMatch(candidate -> candidate.userId().equals(other) && candidate.selectable());
+        } catch (DomainException refused) {
+            canGive = false;
+        }
+        String message = name + "님은 " + RosterDesk.dayLabel(day) + "에 근무가 없어 맞바꿀 수 없어요.";
+        if (canGive) {
+            message += " 대신 근무 바꾸기의 넘기기로 " + name + "님에게 이 근무를 넘겨 달라고 보낼 수 있어요.";
+            notes.put(
+                    "instead",
+                    "offer GIVE: if the user wants it, propose_roster_swap with kind GIVE, the same date and name");
+        }
+        List<String> otherDays = theirOtherDays.stream()
+                .filter(candidate -> candidate.to() != null && candidate.selectable())
+                .map(candidate -> RosterDesk.dayLabel(candidate.to().date()) + " "
+                        + RosterDesk.cellLabel(roster.rules(), candidate.to()))
+                .distinct()
+                .limit(RosterDesk.MAX_CHOICES)
+                .toList();
+        if (!otherDays.isEmpty()) {
+            notes.put("their_shifts_to_swap_with", otherDays);
+        }
+        notes.put("message", message);
+        return new ToolOutput(List.of(), notes);
     }
 
     /** 모임장은 근무 바꾸기 요청을 보내지 않는다 — 자기 칸도 칸 바꾸기로. */

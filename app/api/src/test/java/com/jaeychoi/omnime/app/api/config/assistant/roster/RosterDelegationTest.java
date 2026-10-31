@@ -140,7 +140,7 @@ class RosterDelegationTest {
                 world.tools.stream().map(tool -> tool.spec().name()).collect(Collectors.toSet()),
                 AssistantAgents.ROSTER.limits(),
                 true);
-        tools.add(new AskAgentTool(roster, "roster work", "근무 일 맡기는 중", runner::get));
+        tools.add(new AskAgentTool(roster, "roster work", "근무 일 맡기는 중", runner::get, world.refs));
         ToolGate gate = new ToolGate(
                 tools,
                 world.refs,

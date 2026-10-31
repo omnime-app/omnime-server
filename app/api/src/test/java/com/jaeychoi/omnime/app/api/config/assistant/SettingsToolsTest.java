@@ -115,7 +115,13 @@ class SettingsToolsTest {
     }
 
     private ToolResult call(String name, String arguments, Optional<TurnDevice.Settings> device) throws Exception {
+        return call(name, arguments, device, "");
+    }
+
+    private ToolResult call(String name, String arguments, Optional<TurnDevice.Settings> device, String said)
+            throws Exception {
         ToolContext context = ToolContext.root(AgentPrincipal.of(me, AgentChannel.APP), conversation, "schedule")
+                .forTurn(said, Optional.empty(), Optional.empty())
                 .withDevice(device.map(settings -> new TurnDevice(Optional.of(settings))));
         ToolGate gate = new ToolGate(
                 List.of(new GetSettingsTool(desk), propose), refs, (principal, kind, id) -> true, call -> {}, json);
@@ -274,6 +280,33 @@ class SettingsToolsTest {
         assertThat(cards()).isEmpty();
 
         propose("{\"push\":true,\"team\":true}");
+        assertThat(onlyCard().at("/account/notifications/pushEnabled").asBoolean())
+                .isTrue();
+    }
+
+    /** "모임 알림 켜 줘"에 말하지 않은 푸시까지 실으면 막는다(실측 10-31). 푸시를 말했거나 갈래를 말하지 않은 답("응, 켜 줘")은 그대로다. */
+    @Test
+    void pushTheUserDidNotAskForIsNotTurnedOnWithABranch() throws Exception {
+        updateNotifications.update(me, NotificationSettingsUpdate.pushOnly(false));
+        updateNotifications.update(me, new NotificationSettingsUpdate(null, null, null, null, null, null, null, false));
+
+        assertThat(call("propose_settings", "{\"push\":true,\"team\":true}", Optional.of(PHONE), "모임 알림 켜 줘")
+                        .content())
+                .contains(SettingsDesk.PUSH_OFF);
+        assertThat(cards()).isEmpty();
+
+        call("propose_settings", "{\"push\":true,\"team\":true}", Optional.of(PHONE), "모임 알림이랑 푸시도 켜 줘");
+        assertThat(onlyCard().at("/account/notifications/pushEnabled").asBoolean())
+                .isTrue();
+    }
+
+    @Test
+    void aYesToTurningPushOnWithTheBranchMakesTheCard() throws Exception {
+        updateNotifications.update(me, NotificationSettingsUpdate.pushOnly(false));
+        updateNotifications.update(me, new NotificationSettingsUpdate(null, null, null, null, null, null, null, false));
+
+        call("propose_settings", "{\"push\":true,\"team\":true}", Optional.of(PHONE), "응 같이 켜 줘");
+
         assertThat(onlyCard().at("/account/notifications/pushEnabled").asBoolean())
                 .isTrue();
     }

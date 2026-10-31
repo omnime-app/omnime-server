@@ -69,28 +69,38 @@ class AgentRunnerTest {
         AgentOutcome outcome = runner(model).run(tight, world.contextOf(world.alice), List.of(), "계속 찾아 줘");
 
         assertThat(outcome.ending()).as("도구를 끄라고 해도 부르면 실행하지 않고 멈춘다").isEqualTo(AgentOutcome.Ending.STEP_LIMIT);
-        assertThat(model.requests()).hasSize(3);
-        assertThat(model.requests().get(1).answerOnly()).isFalse();
-        assertThat(model.requests().get(2).answerOnly()).as("마지막 부르기는 말로만").isTrue();
-        assertThat(world.log).hasSize(2);
+        assertThat(model.requests()).as("도구를 부를 수 있는 세 번 + 말로만 한 번").hasSize(4);
+        assertThat(model.requests().get(2).answerOnly())
+                .as("상한 안의 부르기는 모두 도구를 쓸 수 있다")
+                .isFalse();
+        assertThat(model.requests().get(3).answerOnly()).as("상한 뒤 한 번은 말로만").isTrue();
+        assertThat(world.log).hasSize(3);
         assertThat(outcome.answer()).isEmpty();
     }
 
-    /** 상한 앞 마지막 부르기에서 모델이 말로 답하면 그 답으로 끝난다 — 카드를 만들고도 말 없이 끝나지 않게(실측 10-31). */
+    /**
+     * 상한 뒤 한 번 더 부를 때 모델이 말로 답하면 그 답으로 끝난다 — 카드를 만들고도 말 없이 끝나지 않게(실측 10-31). 그 한 번은 상한 밖이라
+     * 상한 안의 마지막 부르기에서도 도구를 쓸 수 있다 — 거절된 부르기를 고쳐 다시 부를 틈(실측 10-31 세 번째).
+     */
     @Test
     void theLastStepAnswersInWordsInsteadOfStoppingSilently() {
         ScriptedAgentModel model = new ScriptedAgentModel()
                 .then(AgentModelReply.calls(world.call("list_notes", "{}")))
                 .then(AgentModelReply.calls(world.call("list_notes", "{}")))
-                .then(AgentModelReply.answer("두 번 찾았는데 더는 못 찾았어요."));
+                .then(AgentModelReply.calls(world.call("list_notes", "{}")))
+                .then(AgentModelReply.answer("세 번 찾았는데 더는 못 찾았어요."));
         AgentDefinition tight =
                 new AgentDefinition("notes", "notes", Set.of("list_notes"), new AgentLimits(3, 4, 50, 2000), true);
 
         AgentOutcome outcome = runner(model).run(tight, world.contextOf(world.alice), List.of(), "계속 찾아 줘");
 
         assertThat(outcome.ending()).isEqualTo(AgentOutcome.Ending.ANSWERED);
-        assertThat(outcome.answer()).contains("두 번 찾았는데 더는 못 찾았어요.");
-        assertThat(model.requests().get(2).messages().getLast().text()).isEqualTo(AgentRunner.WRAP_UP);
+        assertThat(outcome.answer()).contains("세 번 찾았는데 더는 못 찾았어요.");
+        assertThat(world.log).hasSize(3);
+        assertThat(model.requests().get(2).messages().getLast().text())
+                .as("상한 안에서는 덧말이 없다")
+                .isNotEqualTo(AgentRunner.WRAP_UP);
+        assertThat(model.requests().get(3).messages().getLast().text()).isEqualTo(AgentRunner.WRAP_UP);
         assertThat(outcome.added())
                 .as("덧말은 대화에 남지 않는다")
                 .noneMatch(message -> AgentRunner.WRAP_UP.equals(message.text()));

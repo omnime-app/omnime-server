@@ -214,11 +214,8 @@ public final class ProposalDesk {
         }
         var stops = schedule.putArray("courseStops");
         for (String line : lines) {
-            String[] parts = line.split("\\|", -1);
-            if (parts.length != 4) {
-                throw ToolRejectedException.invalidInput("each stop must look like day|time|name|place");
-            }
-            String title = parts[2].isBlank() ? parts[3].strip() : parts[2].strip();
+            CourseStopLine parsed = CourseStopLine.of(line);
+            String title = parsed.title();
             if (title.isEmpty()) {
                 continue;
             }
@@ -227,14 +224,14 @@ public final class ProposalDesk {
                 break;
             }
             ObjectNode stop = stops.addObject().put("title", title);
-            if (!parts[0].isBlank()) {
-                stop.put("day", parts[0].strip());
+            if (!parsed.day().isEmpty()) {
+                stop.put("day", parsed.day());
             }
-            if (!parts[1].isBlank()) {
-                stop.put("time", parts[1].strip());
+            if (!parsed.time().isEmpty()) {
+                stop.put("time", parsed.time());
             }
-            if (!parts[3].isBlank()) {
-                stop.put("location", parts[3].strip());
+            if (!parsed.place().isEmpty()) {
+                stop.put("location", parsed.place());
             }
         }
     }

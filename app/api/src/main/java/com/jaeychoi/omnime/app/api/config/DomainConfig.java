@@ -5998,7 +5998,8 @@ public class DomainConfig {
             RosterTeams rosterTeams,
             ViewRosterSwaps viewRosterSwaps,
             @Value("${interpretation.max-events}") int maxSuggestions,
-            @Value("${interpretation.max-course-stops}") int maxCourseStops) {
+            @Value("${interpretation.max-course-stops}") int maxCourseStops,
+            Clock clock) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
         SettledCards settledCards =
                 new SettledCards(scheduleProposalRepository, scheduleRepository, viewSchedule, interpretationTimezones);
@@ -6012,7 +6013,7 @@ public class DomainConfig {
                 new ListTeamsTool(listMyTeams),
                 new ListTeamMembersTool(askedTeamMembers),
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
-                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops),
+                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops, clock),
                 new ProposeChangeTool(
                         agentProposalDesk,
                         objectMapper,
@@ -6046,21 +6047,24 @@ public class DomainConfig {
                         "Hand group work (a new group schedule, an answer to a group invite) to the group agent. "
                                 + "It finds the group and makes cards the user sends, then reports back in one line.",
                         "모임 일 맡기는 중",
-                        agentRunner::getObject),
+                        agentRunner::getObject,
+                        conversationRefs),
                 new AskAgentTool(
                         AssistantAgents.ROSTER,
                         "Hand roster work (근무표: shifts, requests, changing cells, publishing, shift swaps) to the roster"
                                 + " agent. It finds the roster and people, answers or makes cards, then reports back in"
                                 + " one line.",
                         "근무 일 맡기는 중",
-                        agentRunner::getObject),
+                        agentRunner::getObject,
+                        conversationRefs),
                 new AskAgentTool(
                         AssistantAgents.SCHEDULE,
                         "Hand a task that adds, changes, cancels or adds sub-tasks, a memo, or sharing a schedule to the "
                                 + "schedule agent. "
                                 + "It looks up the right schedule and makes proposals, then reports back in one line.",
                         "일정 맡기는 중",
-                        agentRunner::getObject)));
+                        agentRunner::getObject,
+                        conversationRefs)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
         tools.addAll(agentRosterReadTools.tools());
         AnalysisDesk analysisDesk =

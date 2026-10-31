@@ -36,6 +36,18 @@ public record RosterPeriod(LocalDate from, LocalDate to) {
                     + " 다음 달, 지난달; a named month as YYYY-MM (11월 -> 2026-11); the server works out the days"
                     + " (then leave from/to out)");
 
+    /** 사람이 기간을 말한 자리 — "이번 주"(주말은 아니다), "다음 달", "11월", "10일", "어제". */
+    private static final Pattern STATED = Pattern.compile(
+            "(이번|다음|지난|저번|다다음)\\s*(주(?!말)|달)|담주|[0-9]{1,2}\\s*월|[0-9]{1,2}\\s*일(?!요)|지난달|저번달|다음달|이번달|어제|오늘|내일|모레");
+
+    /**
+     * 이번 턴의 말에 기간이 없다 — 모델이 지어 넣은 기간이다. 그 기간에 근무표가 없으면 지금 근무표로 본다(실측 10-31: "이번 근무표 주말 근무 몇
+     * 번?"에 모델이 THIS_MONTH를 넣어 10월을 찾고, 11월 2일에 시작하는 근무표를 두고 "찾지 못했어요"라고 했다).
+     */
+    static boolean notStatedIn(String turnText) {
+        return !STATED.matcher(turnText).find();
+    }
+
     /** 말한 기간 — 없으면 비어 있다. 모르는 값은 모델의 잘못이라 막는다. */
     static Optional<RosterPeriod> of(ToolInput input, ToolContext context, LocalDate today) {
         Optional<String> said = input.text("period").filter(text -> !text.isBlank());

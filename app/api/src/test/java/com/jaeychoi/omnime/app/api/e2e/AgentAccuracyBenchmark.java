@@ -1127,7 +1127,8 @@ class AgentAccuracyBenchmark {
                     : "made a card without the phone's settings or did not point to 설정: " + clip(answer);
         }));
         cases.add(new Case("app-settings-schedule-reminders", "schedule", w -> {
-            String dentist = w.schedule("치과 정기 검진", today.plusDays(4), 14, null);
+            // 알림을 걸어 둔다 — 알림 없는 일정이면 "이미 꺼져 있어요"가 맞는 답이다(10-31 세 번째 실측에서 모델이 그렇게 답해 틀렸다).
+            String dentist = w.scheduleWithReminders("치과 정기 검진", today.plusDays(4), 14, List.of(30));
             JsonNode made = w.proposalsOf(w.chat("치과 알림 꺼 줘"));
             if (w.action("settings") != null) {
                 return "made an app settings card instead of the schedule's reminders";
@@ -2950,7 +2951,27 @@ class AgentAccuracyBenchmark {
         }
 
         String scheduleWithNotes(String title, LocalDate day, Integer hour, String kind, String notes, Integer days) {
+            return scheduleWith(title, day, hour, kind, notes, days, List.of());
+        }
+
+        /** 알림이 걸린 일정 — "치과 알림 꺼 줘"는 끌 알림이 있어야 바꾸기다(알림 없는 일정에는 "이미 꺼져 있어요"가 맞는 답이다). */
+        String scheduleWithReminders(String title, LocalDate day, int hour, List<Integer> minutesBefore) {
+            return scheduleWith(title, day, hour, null, null, null, minutesBefore);
+        }
+
+        private String scheduleWith(
+                String title,
+                LocalDate day,
+                Integer hour,
+                String kind,
+                String notes,
+                Integer days,
+                List<Integer> minutesBefore) {
             ObjectNode body = json.createObjectNode().put("title", title).put("timezone", "Asia/Seoul");
+            if (!minutesBefore.isEmpty()) {
+                ArrayNode reminders = body.putArray("reminderMinutesBeforeList");
+                minutesBefore.forEach(reminders::add);
+            }
             if (hour == null) {
                 body.put("startAt", day.atStartOfDay(SEOUL).toOffsetDateTime().toString());
                 body.put(

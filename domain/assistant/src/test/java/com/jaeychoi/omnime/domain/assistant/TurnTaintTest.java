@@ -109,8 +109,8 @@ class TurnTaintTest {
         List<AgentTool> tools = new ArrayList<>(world.tools());
         tools.add(readsOthers(true));
         tools.add(writes());
-        tools.add(new AskAgentTool(reader, "reads", "읽는 중", runner::get));
-        tools.add(new AskAgentTool(writer, "writes", "쓰는 중", runner::get));
+        tools.add(new AskAgentTool(reader, "reads", "읽는 중", runner::get, world.refs));
+        tools.add(new AskAgentTool(writer, "writes", "쓰는 중", runner::get, world.refs));
         runner.set(new AgentRunner(
                 model,
                 new ToolGate(tools, world.refs, world.visibility(), world.log::add, world.json),
