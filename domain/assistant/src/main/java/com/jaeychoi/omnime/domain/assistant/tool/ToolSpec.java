@@ -31,8 +31,12 @@ public record ToolSpec(String name, String description, List<ToolParam> params, 
         }
     }
 
-    /** JSON Schema. 모르는 칸을 받지 않는다({@code additionalProperties: false}). */
+    /** JSON Schema. 모르는 칸을 받지 않는다({@code additionalProperties: false}) — 항목 목록의 항목도 같다. */
     public ObjectNode inputSchema(ObjectMapper json) {
+        return objectSchema(json, params);
+    }
+
+    private static ObjectNode objectSchema(ObjectMapper json, List<ToolParam> params) {
         ObjectNode schema = json.createObjectNode().put("type", "object");
         ObjectNode properties = schema.putObject("properties");
         ArrayNode required = schema.putArray("required");
@@ -45,6 +49,7 @@ public record ToolSpec(String name, String description, List<ToolParam> params, 
                 case TEXT_LIST -> property.put("type", "array")
                         .putObject("items")
                         .put("type", "string");
+                case OBJECT_LIST -> property.put("type", "array").set("items", objectSchema(json, param.fields()));
             }
             String description = param.refKind()
                     .map(kind -> param.description() + " (a " + kind.name() + " ref such as " + kind.refPrefix() + "1)")

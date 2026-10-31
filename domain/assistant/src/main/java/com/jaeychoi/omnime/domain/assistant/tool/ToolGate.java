@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.assistant.tool;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -148,7 +149,11 @@ public final class ToolGate {
             return delivered(definition, context, call, ToolOutput.note("not_proposed", PROPOSAL_LIMIT_REACHED));
         }
         try {
-            ToolInput input = inputOf(tool, call.arguments(), context);
+            ToolInput input = inputOf(
+                    tool,
+                    call.arguments(),
+                    context,
+                    maxProposals - context.trail().all().size());
             ToolOutput output = tool.execute(input, context);
             if (tool.surfacesOthersText() || output.othersText()) {
                 // 결과가 모델에게 가기 전에 단다 — 이 결과를 읽은 모델의 다음 호출부터 바로 하기가 막힌다.
@@ -160,7 +165,7 @@ public final class ToolGate {
         }
     }
 
-    private ToolInput inputOf(AgentTool tool, JsonNode arguments, ToolContext context) {
+    private ToolInput inputOf(AgentTool tool, JsonNode arguments, ToolContext context, int proposalsLeft) {
         if (!arguments.isObject()) {
             throw ToolRejectedException.invalidInput("arguments must be an object");
         }
@@ -178,6 +183,7 @@ public final class ToolGate {
             }
         }
         Map<String, UUID> resolved = new HashMap<>();
+        Map<String, List<ToolItem>> items = new HashMap<>();
         for (ToolParam param : spec.params()) {
             JsonNode value = object.get(param.name());
             if (value == null || value.isNull()) {
@@ -187,6 +193,10 @@ public final class ToolGate {
                 continue;
             }
             checkShape(param, value);
+            if (param.type() == ToolParamType.OBJECT_LIST) {
+                items.put(param.name(), itemsOf(param, (ArrayNode) value));
+                continue;
+            }
             if (param.type() != ToolParamType.REF) {
                 continue;
             }
@@ -201,21 +211,59 @@ public final class ToolGate {
                 object.remove(param.name());
             }
         }
-        return new ToolInput(object, resolved);
+        return new ToolInput(object, resolved, items, proposalsLeft);
     }
 
-    private void checkShape(ToolParam param, JsonNode value) {
+    /**
+     * 항목마다 따로 검사한다 — 모르는 칸·빠진 칸·모양이 다른 값·id 모양의 글자는 그 항목만 까닭과 함께 뺀다. 항목에는 참조 칸이 없다
+     * ({@link ToolParam#objects}).
+     */
+    private static List<ToolItem> itemsOf(ToolParam list, ArrayNode values) {
+        Map<String, ToolParam> fields =
+                list.fields().stream().collect(Collectors.toMap(ToolParam::name, Function.identity()));
+        List<ToolItem> items = new ArrayList<>();
+        int position = 0;
+        for (JsonNode value : values) {
+            position++;
+            ObjectNode item = (ObjectNode) value;
+            try {
+                for (String name : (Iterable<String>) item::fieldNames) {
+                    if (!fields.containsKey(name)) {
+                        throw ToolRejectedException.invalidInput("unknown field: " + name);
+                    }
+                }
+                for (ToolParam field : list.fields()) {
+                    JsonNode fieldValue = item.get(field.name());
+                    if (fieldValue == null || fieldValue.isNull()) {
+                        if (field.required()) {
+                            throw ToolRejectedException.invalidInput("missing field: " + field.name());
+                        }
+                        continue;
+                    }
+                    checkShape(field, fieldValue);
+                }
+                items.add(ToolItem.valid(position, new ToolInput(item, Map.of())));
+            } catch (ToolRejectedException wrong) {
+                items.add(ToolItem.invalid(position, wrong.detail()));
+            }
+        }
+        return List.copyOf(items);
+    }
+
+    private static void checkShape(ToolParam param, JsonNode value) {
         boolean fits =
                 switch (param.type()) {
                     case TEXT, REF -> value.isTextual();
                     case INTEGER -> value.isIntegralNumber();
                     case BOOLEAN -> value.isBoolean();
                     case TEXT_LIST -> value.isArray() && allTextual((ArrayNode) value);
+                    case OBJECT_LIST -> value.isArray() && allObjects((ArrayNode) value);
                 };
         if (!fits) {
             throw ToolRejectedException.invalidInput("wrong type: " + param.name());
         }
-        if (containsUuid(value)) {
+        // 항목 목록은 항목마다 본다 — 한 항목의 id 모양 글자가 나머지를 막지 않는다(itemsOf).
+        if (param.type() != ToolParamType.OBJECT_LIST && containsUuid(value)) {
             throw ToolRejectedException.invalidInput("ids are not accepted, use a ref: " + param.name());
         }
     }
@@ -314,6 +362,15 @@ public final class ToolGate {
         }
         log.record(new ToolCallLog.Entry(context.principal(), context.agentKey(), call.name(), outcome, 0, 0));
         return new ToolResult(write(body), outcome);
+    }
+
+    private static boolean allObjects(ArrayNode array) {
+        for (JsonNode item : array) {
+            if (!item.isObject()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean allTextual(ArrayNode array) {
