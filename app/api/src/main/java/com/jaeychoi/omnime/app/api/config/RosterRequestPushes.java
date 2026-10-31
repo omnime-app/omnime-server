@@ -45,7 +45,7 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>{@code data.type}: 열기·마감 하루 전·다시 알리기·마감 바뀜은 {@code roster_requests}(rosterId·teamId), 물어보기는 물어본 사람에게
  * {@code roster_ask}(askId·rosterId·teamId), 물어보기 답은 모임장에게 {@code roster_ask_answered}(rosterId·teamId·askId·status
- * accepted|declined).
+ * accepted|declined·date·shiftId — 그 칸의 날과 근무, {@code roster_swap_no_candidates}와 같은 이름).
  *
  * <p><b>차단 관계를 보지 않는다</b> — 근무표 알림은 일의 알림이다. 멤버에게 가는 문구는 남을 싣지 않고, 모임장에게 가는 답만 답한 사람의
  * 이름을 싣는다(모임장은 근무를 짜는 사람이라 이름을 본다). 같은 알림은 열쇠가 막고, 커밋된 뒤에만 보낸다. 사용자가 쓴 이름은 로그에 남기지
@@ -164,7 +164,7 @@ final class RosterRequestPushes implements RosterRequestEvents {
 
     /**
      * 모임장에게 가는 답 — 물어본 사람의 알림({@code roster_ask})과 갈래가 다르다. {@code GET /v1/roster-asks/{askId}}는 물어본 사람만 열 수
-     * 있어 모임장 앱은 그 시트를 열지 못한다 — {@code roster_ask_answered}로 근무표(rosterId)를 열고, 답(status)을 함께 싣는다.
+     * 있어 모임장 앱은 그 시트를 열지 못한다 — {@code roster_ask_answered}로 근무표(rosterId)를 열고, 답(status)과 그 칸(date·shiftId)을 함께 싣는다.
      */
     static PushNotification answeredNotice(Roster roster, RosterAsk ask, String teamName, String name) {
         String shift = new QuotedTitle(shiftNameOf(roster, ask)).unquotedWithObjectParticle();
@@ -180,7 +180,9 @@ final class RosterRequestPushes implements RosterRequestEvents {
                         "rosterId", roster.id().toString(),
                         "teamId", roster.teamId().toString(),
                         "askId", ask.id().toString(),
-                        "status", answerOf(ask)));
+                        "status", answerOf(ask),
+                        "date", ask.date().toString(),
+                        "shiftId", ask.shiftId()));
     }
 
     /** 답 — {@code accepted}·{@code declined}. 알림 열쇠의 끝과 같다. */
