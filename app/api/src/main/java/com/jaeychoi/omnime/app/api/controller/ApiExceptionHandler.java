@@ -194,6 +194,9 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundExceptio
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitNotSupportedException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.TooManyOccurrenceOverridesException;
+import com.jaeychoi.omnime.domain.schedule.overtime.InvalidShiftOvertimeException;
+import com.jaeychoi.omnime.domain.schedule.overtime.NotAShiftException;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimePlanChangedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.OwnerCannotLeaveScheduleException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleChangedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
@@ -1858,6 +1861,31 @@ public class ApiExceptionHandler {
     @ExceptionHandler(CategoryNotFoundException.class)
     ResponseEntity<ErrorResponse> handleCategoryNotFound(CategoryNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "CATEGORY_NOT_FOUND");
+    }
+
+    /** 연장은 근무(개인 근무·모임 근무)에만 붙는다. */
+    @ExceptionHandler(NotAShiftException.class)
+    ResponseEntity<ErrorResponse> handleNotAShift(NotAShiftException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "근무에만 연장을 기록할 수 있어요.", request, "NOT_A_SHIFT");
+    }
+
+    /** 연장 값이 규칙 밖이다 — 1~720분, 쪽 필수, 메모 200자. 근무 종료 알림의 답이 비었을 때도 같다. */
+    @ExceptionHandler(InvalidShiftOvertimeException.class)
+    ResponseEntity<ErrorResponse> handleInvalidShiftOvertime(
+            InvalidShiftOvertimeException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                "연장 시간은 1분부터 최대 12시간까지, 메모는 최대 200자까지 입력할 수 있어요.",
+                request,
+                "SHIFT_OVERTIME_INVALID");
+    }
+
+    /** [예정대로 기록]을 눌렀는데 알림 뒤에 연장 예정이 바뀌었거나 지워졌다. 앱은 근무를 다시 읽어 입력 창을 연다. */
+    @ExceptionHandler(ShiftOvertimePlanChangedException.class)
+    ResponseEntity<ErrorResponse> handleShiftOvertimePlanChanged(
+            ShiftOvertimePlanChangedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "연장 예정이 변경됐어요. 다시 확인해 주세요.", request, "SHIFT_OVERTIME_PLAN_CHANGED");
     }
 
     /** 근무 시간대·근무 일정은 근무 종류에서만. */

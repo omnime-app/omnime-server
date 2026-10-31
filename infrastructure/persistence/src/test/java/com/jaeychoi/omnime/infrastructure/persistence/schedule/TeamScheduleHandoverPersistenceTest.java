@@ -223,6 +223,33 @@ class TeamScheduleHandoverPersistenceTest {
         assertThat(schedules.findByIdAndUserId(personal.id(), owner)).isPresent();
     }
 
+    /** 넘긴 사람이 남긴 연장·근무 종료 알림 상태는 새 주인에게 옮기지 않고 지운다(#533 설계 메모 3-c). */
+    @Test
+    void handingOverDropsTheOvertimeAndAskStateLeftByTheFormerOwner() {
+        Schedule meeting = teamSchedule(owner, "회의", List.of());
+        jdbc.update(
+                "INSERT INTO shift_overtimes (schedule_id, user_id, minutes, side) VALUES (?, ?, 100, 'AFTER')",
+                meeting.id(),
+                owner);
+        jdbc.update(
+                "INSERT INTO shift_overtime_asks (schedule_id, user_id, answer, answered_at) VALUES (?, ?, 'NONE', now())",
+                meeting.id(),
+                owner);
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', now())",
+                meeting.id(),
+                member);
+
+        owners.handOver(meeting.id(), owner, member, NOW);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM shift_overtimes WHERE schedule_id = ?", Integer.class, meeting.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM shift_overtime_asks WHERE schedule_id = ?", Integer.class, meeting.id()))
+                .isZero();
+    }
+
     private Schedule teamSchedule(UUID by, String title, List<Integer> reminders) {
         Schedule saved = schedules.save(Schedule.create(
                 by,

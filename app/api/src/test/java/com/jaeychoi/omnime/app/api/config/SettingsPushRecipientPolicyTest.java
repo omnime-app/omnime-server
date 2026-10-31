@@ -75,6 +75,21 @@ class SettingsPushRecipientPolicyTest {
         assertThat(policy.acceptsPush(userId, NotificationCategory.TEAM)).isFalse();
     }
 
+    /** "근무 종료 후 연장 여부 묻기"를 끄면 그 알림만 멈춘다. 근무표 알림(모임 갈래)은 그대로 온다. */
+    @Test
+    void answersTheShiftOvertimeAskFromItsOwnSwitchUnderTheMaster() {
+        settings.save(new NotificationSettings(userId, true, true, true, true, true, null, true, true, false));
+
+        assertThat(policy.acceptsPush(userId, NotificationCategory.SHIFT_OVERTIME_ASK))
+                .isFalse();
+        assertThat(policy.acceptsPush(userId, NotificationCategory.TEAM)).isTrue();
+
+        settings.save(new NotificationSettings(userId, false, true, true, true, true, null, true, true, true));
+
+        assertThat(policy.acceptsPush(userId, NotificationCategory.SHIFT_OVERTIME_ASK))
+                .isFalse();
+    }
+
     /**
      * 광고성 정보만 조건이 둘이다. 동의 없이 나가면 스위치가 켜져 있었다는 것은 변명이 되지 않는다 —
      * 동의는 채널과 무관한 의사표시고, 스위치는 그중 푸시로도 받을지일 뿐이다.

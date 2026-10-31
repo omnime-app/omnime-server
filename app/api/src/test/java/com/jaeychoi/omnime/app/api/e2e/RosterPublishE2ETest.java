@@ -17,8 +17,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
+import com.jaeychoi.omnime.domain.schedule.overtime.AskShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.overtime.RecordShiftOvertime;
 
 /**
@@ -32,6 +34,9 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
 
     @Autowired
     private RecordShiftOvertime recordOvertime;
+
+    @Autowired
+    private AskShiftOvertimes askOvertimes;
 
     @Test
     void publishingPutsEachShiftOnlyOnItsMembersCalendarAndRepublishingAppliesTheDifference() throws Exception {
@@ -202,6 +207,219 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
         JsonNode changed = onlyShift(minji);
         assertThat(changed.get("id").asText()).isNotEqualTo(shiftId.toString());
         assertThat(changed.at("/team/shift/overtime").isMissingNode()).isTrue();
+    }
+
+    /**
+     * 연장 끝점(HTTP)과 근무표가 근무를 바꿀 때(#533 설계 메모 1~3): 배정된 멤버만 남기고, 같은 칸을 다시 게시하면 연장이 남고, 근무 종류가 바뀌면
+     * (오픈 → 마감) 연장을 지우고 남긴 사람에게 한 번 알린다. 지난날 근무의 연장은 근무표를 지워도 남는다.
+     */
+    @Test
+    void aChangedShiftDropsItsOvertimeOnceAndAPastShiftKeepsIt() throws Exception {
+        UUID owner = person("모임장");
+        UUID minji = person("민지");
+        UUID seoyeon = person("서연");
+        JsonNode team = team(owner, "카페팀");
+        joined(minji, team);
+        joined(seoyeon, team);
+        String rosterId = roster(owner, idOf(team), List.of(minji, seoyeon));
+        post("/v1/rosters/" + rosterId + "/start", as(owner), "{}");
+        paint(owner, rosterId, minji, start, "open");
+        assertThat(publish(owner, rosterId, openWarnings(owner, rosterId)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        String shiftId = onlyShift(minji).get("id").asText();
+        String overtime = "/v1/schedules/" + shiftId + "/overtime";
+        String twoHours = "{\"minutes\": 120, \"side\": \"AFTER\", \"note\": \"마감 정리\"}";
+
+        assertThat(send(owner, HttpMethod.PUT, overtime, twoHours).getStatusCode())
+                .as("모임장은 멤버의 근무에 연장을 남기지 못한다")
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(send(seoyeon, HttpMethod.PUT, overtime, twoHours).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        ResponseEntity<String> recorded = send(minji, HttpMethod.PUT, overtime, twoHours);
+        assertThat(recorded.getStatusCode()).as(recorded.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(json.readTree(recorded.getBody()).get("minutes").asInt()).isEqualTo(120);
+        assertThat(onlyShift(minji).at("/team/shift/overtime/minutes").asInt()).isEqualTo(120);
+
+        paint(owner, rosterId, seoyeon, start.plusDays(1), "open");
+        assertThat(publish(owner, rosterId, openWarnings(owner, rosterId)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(onlyShift(minji).at("/team/shift/overtime/minutes").asInt())
+                .as("같은 칸은 같은 일정이라 연장이 남는다")
+                .isEqualTo(120);
+
+        pushes.clear();
+        paint(owner, rosterId, minji, start, "close");
+        assertThat(publish(owner, rosterId, openWarnings(owner, rosterId)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM shift_overtimes WHERE schedule_id = ?::uuid", Integer.class, shiftId))
+                .isZero();
+        awaitUntil(Duration.ofSeconds(5), () -> !overtimePushesTo(minji, "shift_overtime_dropped")
+                .isEmpty());
+        awaitStaysFalse(
+                Duration.ofMillis(300),
+                () -> overtimePushesTo(minji, "shift_overtime_dropped").size() > 1);
+        PushNotification dropped =
+                overtimePushesTo(minji, "shift_overtime_dropped").getFirst();
+        assertThat(dropped.title()).isEqualTo("카페팀");
+        assertThat(dropped.body())
+                .isEqualTo(start.getMonthValue() + "월 " + start.getDayOfMonth() + "일 근무가 바뀌어 남긴 연장 2시간을 삭제했어요.");
+        assertThat(dropped.data()).containsEntry("scheduleId", shiftId).containsEntry("date", start.toString());
+        assertThat(overtimePushesTo(seoyeon, "shift_overtime_dropped")).isEmpty();
+
+        // 지난날 근무 — 근무표를 지워 근무가 지움 표시돼도 그 연장 기록은 남고 알리지 않는다.
+        String closeId = onlyShift(minji).get("id").asText();
+        assertThat(send(
+                                minji,
+                                HttpMethod.PUT,
+                                "/v1/schedules/" + closeId + "/overtime",
+                                "{\"minutes\": 30, \"side\": \"BEFORE\"}")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        jdbc.update(
+                "UPDATE schedules SET start_at = start_at - INTERVAL '30 days', end_at = end_at - INTERVAL '30 days'"
+                        + " WHERE id = ?::uuid",
+                closeId);
+        pushes.clear();
+
+        assertThat(delete("/v1/rosters/" + rosterId, as(owner)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM shift_overtimes WHERE schedule_id = ?::uuid", Integer.class, closeId))
+                .isEqualTo(1);
+        awaitStaysFalse(Duration.ofMillis(300), () -> !overtimePushesTo(minji, "shift_overtime_dropped")
+                .isEmpty());
+    }
+
+    /**
+     * 근무 종료 알림(Q1·Q3): 근무가 끝나면 배정된 멤버에게 한 번 — 정기 작업이 두 번 돌아도 한 통이다. 연장 예정이 있으면 예정이 끝날 때 예정 문구로
+     * 간다. [안 했어요]·[예정대로 기록]은 앱을 열지 않는 끝점이 받는다. 설정을 끈 사람에게는 가지 않는다.
+     */
+    @Test
+    void theShiftEndAskGoesOncePerShiftAndItsButtonsAnswerWithoutTheApp() throws Exception {
+        UUID owner = person("모임장");
+        UUID minji = person("민지");
+        UUID seoyeon = person("서연");
+        UUID jiwoo = person("지우");
+        JsonNode team = team(owner, "카페팀");
+        for (UUID member : List.of(minji, seoyeon, jiwoo)) {
+            joined(member, team);
+        }
+        String rosterId = roster(owner, idOf(team), List.of(minji, seoyeon, jiwoo));
+        post("/v1/rosters/" + rosterId + "/start", as(owner), "{}");
+        paint(owner, rosterId, minji, start, "open");
+        paint(owner, rosterId, seoyeon, start.plusDays(1), "open");
+        paint(owner, rosterId, jiwoo, start.plusDays(2), "open");
+        assertThat(publish(owner, rosterId, openWarnings(owner, rosterId)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        String minjiShift = onlyShift(minji).get("id").asText();
+        String seoyeonShift = onlyShift(seoyeon).get("id").asText();
+        String jiwooShift = onlyShift(jiwoo).get("id").asText();
+        // 서연은 근무 전에 연장 예정 1시간을 남겼다.
+        assertThat(send(
+                                seoyeon,
+                                HttpMethod.PUT,
+                                "/v1/schedules/" + seoyeonShift + "/overtime",
+                                "{\"minutes\": 60, \"side\": \"AFTER\"}")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        // 지우는 설정에서 "근무 종료 후 연장 여부 묻기"를 껐다.
+        assertThat(send(jiwoo, HttpMethod.PATCH, "/v1/me/notification-settings", "{\"shiftOvertimeAskEnabled\": false}")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        // 미리 넣은 근무가 방금 끝났다(민지·지우 1분 전, 서연은 근무 61분 전 + 예정 60분).
+        endedAgo(minjiShift, 1);
+        endedAgo(jiwooShift, 1);
+        endedAgo(seoyeonShift, 61);
+        jdbc.update(
+                "UPDATE shift_overtimes SET updated_at = NOW() - INTERVAL '3 hours' WHERE schedule_id = ?::uuid",
+                seoyeonShift);
+        pushes.clear();
+
+        askOvertimes.askDue(100);
+        askOvertimes.askDue(100);
+
+        assertThat(overtimePushesTo(minji, "shift_overtime_ask"))
+                .singleElement()
+                .satisfies(ask -> {
+                    assertThat(ask.title()).isEqualTo("Omnime");
+                    assertThat(ask.body()).isEqualTo("오늘 ‘오픈’ 근무가 종료됐어요. 연장 근무를 했나요?");
+                    assertThat(ask.actions()).isEqualTo("SHIFT_OVERTIME_ASK");
+                    assertThat(ask.data())
+                            .containsEntry("scheduleId", minjiShift)
+                            .containsEntry("userId", minji.toString())
+                            .doesNotContainKey("plannedMinutes");
+                });
+        assertThat(overtimePushesTo(seoyeon, "shift_overtime_ask"))
+                .singleElement()
+                .satisfies(ask -> {
+                    assertThat(ask.body()).isEqualTo("오늘 ‘오픈’ 근무가 종료됐어요. 연장 예정 1시간대로 근무했나요?");
+                    assertThat(ask.actions()).isEqualTo("SHIFT_OVERTIME_PLANNED");
+                    assertThat(ask.data()).containsEntry("plannedMinutes", "60").containsEntry("plannedSide", "AFTER");
+                });
+        assertThat(overtimePushesTo(jiwoo, "shift_overtime_ask"))
+                .as("끈 사람에게는 가지 않는다")
+                .isEmpty();
+        assertThat(overtimePushesTo(owner, "shift_overtime_ask"))
+                .as("모임장에게는 가지 않는다")
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM push_deliveries WHERE user_id = ? AND notification_key = ?",
+                        Integer.class,
+                        minji,
+                        "shift_overtime_ask:" + minjiShift))
+                .isEqualTo(1);
+
+        ResponseEntity<String> none =
+                post("/v1/schedules/" + minjiShift + "/overtime/answer", as(minji), "{\"answer\": \"NONE\"}");
+        assertThat(none.getStatusCode()).as(none.getBody()).isEqualTo(HttpStatus.NO_CONTENT);
+        ResponseEntity<String> changed = post(
+                "/v1/schedules/" + seoyeonShift + "/overtime/answer",
+                as(seoyeon),
+                "{\"answer\": \"AS_PLANNED\", \"plannedMinutes\": 90}");
+        assertThat(code(changed)).isEqualTo("SHIFT_OVERTIME_PLAN_CHANGED");
+        ResponseEntity<String> asPlanned = post(
+                "/v1/schedules/" + seoyeonShift + "/overtime/answer",
+                as(seoyeon),
+                "{\"answer\": \"AS_PLANNED\", \"plannedMinutes\": 60}");
+        assertThat(asPlanned.getStatusCode()).as(asPlanned.getBody()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(jdbc.queryForObject(
+                        "SELECT answer FROM shift_overtime_asks WHERE schedule_id = ?::uuid AND user_id = ?",
+                        String.class,
+                        minjiShift,
+                        minji))
+                .isEqualTo("NONE");
+        assertThat(post("/v1/schedules/" + minjiShift + "/overtime/answer", as(owner), "{\"answer\": \"NONE\"}")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        // 답한 뒤 다른 회차가 돌아도 다시 묻지 않는다.
+        pushes.clear();
+        askOvertimes.askDue(100);
+        assertThat(overtimePushesTo(minji, "shift_overtime_ask")).isEmpty();
+        assertThat(overtimePushesTo(seoyeon, "shift_overtime_ask")).isEmpty();
+    }
+
+    /** 미리 넣은 근무가 {@code minutesAgo}분 전에 끝난 것으로 옮긴다 — 마지막으로 고친 때는 근무 시작 전이다. */
+    private void endedAgo(String scheduleId, int minutesAgo) {
+        jdbc.update(
+                "UPDATE schedules SET end_at = NOW() - make_interval(mins => ?),"
+                        + " start_at = NOW() - make_interval(mins => ?) - INTERVAL '8 hours',"
+                        + " updated_at = NOW() - make_interval(mins => ?) - INTERVAL '9 hours'"
+                        + " WHERE id = ?::uuid",
+                minutesAgo,
+                minutesAgo,
+                minutesAgo,
+                scheduleId);
+    }
+
+    /** 그 사람에게 간 근무 연장 알림(type으로 가른다). */
+    private List<PushNotification> overtimePushesTo(UUID userId, String type) {
+        return pushes.deliveriesTo(userId).stream()
+                .map(RecordingPushGateway.Delivery::notification)
+                .filter(notification -> type.equals(notification.data().get("type")))
+                .toList();
     }
 
     @Test

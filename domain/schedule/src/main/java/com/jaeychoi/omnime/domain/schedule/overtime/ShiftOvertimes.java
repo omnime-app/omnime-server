@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.schedule.overtime;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,11 @@ public interface ShiftOvertimes {
         public boolean remove(UUID scheduleId, UUID userId) {
             return false;
         }
+
+        @Override
+        public List<RemovedShiftOvertime> removeAll(UUID scheduleId) {
+            return List.of();
+        }
     };
 
     /**
@@ -55,4 +61,12 @@ public interface ShiftOvertimes {
 
     /** @return 지웠나 — 없었으면 거짓 */
     boolean remove(UUID scheduleId, UUID userId);
+
+    /**
+     * 그 근무의 연장 줄을 남긴 사람과 상관없이 모두 지운다 — 근무표가 근무를 지울 때({@link DropShiftOvertimes}). 읽기 범위(살아 있는 일정의
+     * 주인)를 보지 않는다 — 막 지움 표시한 일정의 줄도 지운다.
+     *
+     * @return 지운 줄(남긴 사람·길이)
+     */
+    List<RemovedShiftOvertime> removeAll(UUID scheduleId);
 }

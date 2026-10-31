@@ -8850,7 +8850,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
 알림 설정 조회
 인증: 필요 (Bearer)
 
-푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 여섯이다 — requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지), team(모임 — 가입 신청·승인·거절, 참여·내보냄, 모임장 넘김, 삭제·되살림, 곧 종료, 모임에 연동한 메신저에서 찾은 일정), 옛 connectedSource(연동 일정)는 없앴다, marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.
+푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 일곱이다 — requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지), team(모임 — 가입 신청·승인·거절, 참여·내보냄, 모임장 넘김, 삭제·되살림, 곧 종료, 모임에 연동한 메신저에서 찾은 일정), 옛 connectedSource(연동 일정)는 없앴다, shiftOvertimeAsk(근무 종료 후 연장 여부 묻기 — 근무가 끝나면 '연장 근무를 했나요?', 기본 켬), marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.
 
 응답 200 (조회 성공):
 ```json
@@ -8862,6 +8862,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean",
   "sharedChallengeEnabled": "boolean",
+  "shiftOvertimeAskEnabled": "boolean",
   "teamEnabled": "boolean"
 }
 ```
@@ -8882,6 +8883,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean",
   "sharedChallengeEnabled": "boolean",
+  "shiftOvertimeAskEnabled": "boolean",
   "teamEnabled": "boolean"
 }
 ```
@@ -8896,6 +8898,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean",
   "sharedChallengeEnabled": "boolean",
+  "shiftOvertimeAskEnabled": "boolean",
   "teamEnabled": "boolean"
 }
 ```
@@ -21853,6 +21856,94 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   ]
 }
 ```
+
+## PUT /v1/schedules/{scheduleId}/overtime
+연장 남기기·고치기
+인증: 필요 (Bearer)
+
+근무 일정 하나에 내 연장을 남긴다. 이미 있으면 덮는다(근무 하나 × 사람 하나에 연장 하나). 남긴 사람만 본다 — 일정 응답의
+shift.overtime(개인 근무)·team.shift.overtime(모임 근무)에 보는 사람 자신의 것만 실린다.
+언제든 남긴다. 근무가 끝나기 전(지금 < 일정 endAt)에 남긴 것은 "연장 예정"이고 끝난 뒤에는 그냥 "연장"이다 — 따로 칸이
+없고 앱이 일정 endAt과 지금으로 가른다. 연장 예정(근무 종료 후)이 있으면 근무 종료 알림은 예정이 끝나는 시각에
+"연장 예정 {길이}대로 근무했나요?"로 간다. 근무가 끝난 뒤에 남기거나 고치면 그 근무에는 근무 종료 알림이 가지 않는다.
+누가: 개인 근무(응답에 shift가 있는 일정)는 그 일정 주인만, 모임 근무(team.shift가 있는 일정)는 그 근무에 배정된 멤버 본인만. 모임장·다른 멤버·남의 일정·지운 일정은 404(없는 일정과 같다), 근무가 아닌 일정은 400 NOT_A_SHIFT.
+
+파라미터:
+- `scheduleId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "minutes": "integer(int32)",
+  "note": "string",
+  "side": "BEFORE | AFTER"
+}
+```
+
+응답 200 (남긴 연장 {minutes, side, note?}):
+```json
+{
+  "minutes": "integer(int32)",
+  "note": "string",
+  "side": "string"
+}
+```
+응답 400 (SHIFT_OVERTIME_INVALID(minutes 1~720 밖·side 없음·note 200자 초과) · NOT_A_SHIFT · 형식 오류(side가 BEFORE|AFTER 밖)):
+```json
+{
+  "minutes": "integer(int32)",
+  "note": "string",
+  "side": "string"
+}
+```
+응답 404 (없거나 지웠거나 내가 남길 수 없는 근무):
+```json
+{
+  "minutes": "integer(int32)",
+  "note": "string",
+  "side": "string"
+}
+```
+
+## DELETE /v1/schedules/{scheduleId}/overtime
+연장 지우기
+인증: 필요 (Bearer)
+
+내 연장을 지운다. 없었어도 204다. 근무 종료 알림을 받기 전에 지우면 알림은 연장 없는 문구로 간다.누가: 개인 근무(응답에 shift가 있는 일정)는 그 일정 주인만, 모임 근무(team.shift가 있는 일정)는 그 근무에 배정된 멤버 본인만. 모임장·다른 멤버·남의 일정·지운 일정은 404(없는 일정과 같다), 근무가 아닌 일정은 400 NOT_A_SHIFT.
+
+파라미터:
+- `scheduleId` (path, 필수): string(uuid)
+
+응답 204: 지웠음(없었어도)
+응답 400: NOT_A_SHIFT
+응답 404: 없거나 지웠거나 내가 남길 수 없는 근무
+
+## POST /v1/schedules/{scheduleId}/overtime/answer
+근무 종료 알림의 답
+인증: 필요 (Bearer)
+
+근무 종료 알림에서 앱을 열지 않고 누르는 두 버튼의 답. 그 뒤로 이 근무에는 다시 묻지 않는다. 같은 답을 다시 보내도 204다.
+NONE([안 했어요]) — 연장을 건드리지 않는다(그사이 남긴 연장이 있으면 그대로).
+AS_PLANNED([예정대로 기록]) — plannedMinutes(알림 data의 plannedMinutes)를 지금 예정과 맞춰 본다. 같으면 예정이
+그대로 기록이다(연장 값은 바뀌지 않는다). 그사이 예정을 고쳤거나 지웠으면 409 SHIFT_OVERTIME_PLAN_CHANGED.
+[했어요]·[시간 변경]은 이 끝점이 아니라 앱을 열어 연장 입력 창 → PUT /v1/schedules/{scheduleId}/overtime이다.
+누가: 개인 근무(응답에 shift가 있는 일정)는 그 일정 주인만, 모임 근무(team.shift가 있는 일정)는 그 근무에 배정된 멤버 본인만. 모임장·다른 멤버·남의 일정·지운 일정은 404(없는 일정과 같다), 근무가 아닌 일정은 400 NOT_A_SHIFT.
+
+파라미터:
+- `scheduleId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "answer": "NONE | AS_PLANNED",
+  "plannedMinutes": "integer(int32)"
+}
+```
+
+응답 204: 답을 남겼음
+응답 400: SHIFT_OVERTIME_INVALID(answer 없음·AS_PLANNED인데 plannedMinutes 없음) · NOT_A_SHIFT · 형식 오류
+응답 404: 없거나 지웠거나 내가 남길 수 없는 근무
+응답 409: SHIFT_OVERTIME_PLAN_CHANGED — 알림 뒤에 연장 예정이 바뀌었거나 지워졌음
 
 ## POST /v1/share-links/accept
 초대 링크로 참여

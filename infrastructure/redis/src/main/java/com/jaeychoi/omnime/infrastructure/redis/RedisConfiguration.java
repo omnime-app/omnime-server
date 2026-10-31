@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscrib
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestLock;
 import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAskLock;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.TeamScheduleRequestLock;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollLock;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
@@ -101,6 +102,12 @@ public class RedisConfiguration {
     @Bean
     RosterRequestLock rosterRequestLock(StringRedisTemplate redisTemplate) {
         return new RedisRosterRequestLock(redisTemplate);
+    }
+
+    /** 근무 종료 알림 정기 작업 한 회차를 한 대만 돌게 한다. 다른 정기 작업 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    ShiftOvertimeAskLock shiftOvertimeAskLock(StringRedisTemplate redisTemplate) {
+        return new RedisShiftOvertimeAskLock(redisTemplate);
     }
 
     /**

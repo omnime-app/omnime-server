@@ -11,7 +11,9 @@ import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.overtime.DropShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
@@ -24,6 +26,9 @@ import lombok.RequiredArgsConstructor;
  * 앱의 길(권한 문)을 지나지 않고 일정 저장소에 바로 한다: 근무는 앱에서 보기만이라(그 문이 막는다) 근무표만 고친다. 지우기는 지움 표시다
  * ({@link ScheduleDeletedVia#ROSTER}, 되살리지 않는다).
  *
+ * <p>근무를 지울 때 그 근무의 연장 줄도 같은 트랜잭션에서 지우고 남긴 사람에게 커밋 뒤 한 통 알린다({@link DropShiftOvertimes} — 지난날
+ * 근무의 연장은 남는다). 칸이 그대로면 일정 id를 이어 고치므로 연장도 그대로다.
+ *
  * <p>근무표를 잠근 트랜잭션 안에서 불린다 — 일정과 근무표의 칸이 한 커밋이다.
  */
 @RequiredArgsConstructor
@@ -33,6 +38,7 @@ final class ScheduleSideRosterCalendar implements RosterCalendar {
     private final ScheduleRepository schedules;
     private final TeamScheduleRecords records;
     private final TeamDirectory teams;
+    private final DropShiftOvertimes dropOvertimes;
 
     @Override
     public Optional<UUID> create(ShiftEntry entry) {
@@ -89,10 +95,15 @@ final class ScheduleSideRosterCalendar implements RosterCalendar {
     /** 살아 있던 근무만 지웠다고 센다 — 이미 지운 근무(빼는 순간 지웠다)는 다시 세지 않는다. */
     @Override
     public boolean remove(UUID scheduleId, UUID by) {
-        if (!isAlive(scheduleId)) {
+        Optional<ScheduleTeam> team = records.teamOf(scheduleId);
+        if (team.isEmpty()) {
             return false;
         }
+        Optional<Schedule> shift =
+                schedules.findByIdAndUserId(scheduleId, team.get().ownerId());
         schedules.deleteById(scheduleId, ScheduleDeletion.by(by, ScheduleDeletedVia.ROSTER));
+        shift.ifPresent(
+                removed -> dropOvertimes.rosterRemoved(removed, team.get().teamId()));
         return true;
     }
 

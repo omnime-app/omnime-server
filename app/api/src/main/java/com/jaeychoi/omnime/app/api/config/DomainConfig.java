@@ -581,7 +581,11 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
+import com.jaeychoi.omnime.domain.schedule.overtime.AskShiftOvertimes;
+import com.jaeychoi.omnime.domain.schedule.overtime.DropShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.overtime.RecordShiftOvertime;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAsks;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeEvents;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
@@ -793,7 +797,8 @@ import com.jaeychoi.omnime.support.common.UserLimit;
     SharingProperties.class,
     TeamProperties.class,
     RosterProperties.class,
-    SupportProperties.class
+    SupportProperties.class,
+    ShiftOvertimeProperties.class
 })
 public class DomainConfig {
 
@@ -2397,11 +2402,42 @@ public class DomainConfig {
         return new ShiftCategoryLookup(categories, categoryShiftTypes);
     }
 
-    /** 근무의 연장 남기기·지우기 — 개인 근무는 주인만, 모임 근무는 배정된 멤버 본인만(연장 기획 2026-10-31). 끝점은 다음 PR. */
+    /**
+     * 근무의 연장 남기기·고치기·지우기와 근무 종료 알림의 답 — 개인 근무는 주인만, 모임 근무는 배정된 멤버 본인만(연장 기획 2026-10-31).
+     */
     @Bean
     RecordShiftOvertime recordShiftOvertime(
-            ScheduleRepository scheduleRepository, ShiftOvertimes shiftOvertimes, Clock clock) {
-        return new RecordShiftOvertime(scheduleRepository, shiftOvertimes, clock);
+            ScheduleRepository scheduleRepository,
+            ShiftOvertimes shiftOvertimes,
+            ShiftOvertimeAsks shiftOvertimeAsks,
+            Clock clock) {
+        return new RecordShiftOvertime(scheduleRepository, shiftOvertimes, shiftOvertimeAsks, clock);
+    }
+
+    /** 근무 연장 알림 — 근무 종료 알림(근무마다 한 번)과 근무표가 근무를 바꿔 연장을 지운 소식(커밋 뒤). */
+    @Bean
+    ShiftOvertimeEvents shiftOvertimeEvents(
+            SendPushNotification sendPushNotification, TeamDirectory teamDirectory, AfterCommit afterCommit) {
+        return new ShiftOvertimePushes(sendPushNotification, teamDirectory, afterCommit);
+    }
+
+    /** 근무 종료 알림 정기 작업의 본체 — 실제 끝이 지난 근무에 한 번 묻는다. 같은 알림은 상태 줄과 발송 원장이 막는다. */
+    @Bean
+    AskShiftOvertimes askShiftOvertimes(
+            ShiftOvertimeAsks shiftOvertimeAsks,
+            ScheduleShifts scheduleShifts,
+            ShiftOvertimeEvents shiftOvertimeEvents,
+            Clock clock,
+            ShiftOvertimeProperties properties) {
+        return new AskShiftOvertimes(
+                shiftOvertimeAsks, scheduleShifts, shiftOvertimeEvents, clock, properties.lookback());
+    }
+
+    /** 근무표가 근무를 지울 때 그 연장도 지우고 알린다. 지난날 근무의 연장은 남는다. */
+    @Bean
+    DropShiftOvertimes dropShiftOvertimes(
+            ShiftOvertimes shiftOvertimes, ShiftOvertimeEvents shiftOvertimeEvents, Clock clock) {
+        return new DropShiftOvertimes(shiftOvertimes, shiftOvertimeEvents, clock);
     }
 
     @Bean
@@ -4340,8 +4376,10 @@ public class DomainConfig {
             CreateTeamSchedule createTeamSchedule,
             ScheduleRepository schedules,
             TeamScheduleRecords teamScheduleRecords,
-            TeamDirectory teamDirectory) {
-        return new ScheduleSideRosterCalendar(createTeamSchedule, schedules, teamScheduleRecords, teamDirectory);
+            TeamDirectory teamDirectory,
+            DropShiftOvertimes dropShiftOvertimes) {
+        return new ScheduleSideRosterCalendar(
+                createTeamSchedule, schedules, teamScheduleRecords, teamDirectory, dropShiftOvertimes);
     }
 
     /** 근무표 알림 — 게시·바뀜·빠짐. 커밋 뒤에, 한 사람에게 한 revision에 한 통. */

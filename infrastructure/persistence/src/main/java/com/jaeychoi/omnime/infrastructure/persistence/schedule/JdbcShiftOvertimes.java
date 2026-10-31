@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
+import com.jaeychoi.omnime.domain.schedule.overtime.RemovedShiftOvertime;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -80,6 +81,14 @@ final class JdbcShiftOvertimes implements ShiftOvertimes {
                         "DELETE FROM shift_overtimes WHERE schedule_id = :scheduleId AND user_id = :userId",
                         new MapSqlParameterSource("scheduleId", scheduleId).addValue("userId", userId))
                 > 0;
+    }
+
+    @Override
+    public List<RemovedShiftOvertime> removeAll(UUID scheduleId) {
+        return jdbc.query(
+                "DELETE FROM shift_overtimes WHERE schedule_id = :scheduleId RETURNING user_id, minutes",
+                new MapSqlParameterSource("scheduleId", scheduleId),
+                (rs, rowNum) -> new RemovedShiftOvertime(rs.getObject("user_id", UUID.class), rs.getInt("minutes")));
     }
 
     private ShiftOvertime overtimeOf(ResultSet rs) throws SQLException {

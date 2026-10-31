@@ -165,7 +165,8 @@ final class ApnsPushGateway implements PushGateway {
 
     /**
      * APNs 페이로드. 화면에 뜨는 것은 {@code aps} 안에 있고, 앱이 탭을 받아 어디로 갈지 정하는 값은
-     * 그 바깥의 최상위 키다. {@code aps}라는 이름은 예약돼 있어 덮어쓰지 않는다.
+     * 그 바깥의 최상위 키다. {@code aps}라는 이름은 예약돼 있어 덮어쓰지 않는다. 버튼 묶음이 있으면 {@code aps.category}에 싣는다 —
+     * 앱이 그 이름으로 등록해 둔 버튼이 알림에 붙는다.
      */
     private String payloadOf(PushNotification notification) {
         ObjectNode root = json.createObjectNode();
@@ -176,6 +177,9 @@ final class ApnsPushGateway implements PushGateway {
             alert.put("body", notification.body());
         }
         aps.put("sound", "default");
+        if (notification.actions() != null) {
+            aps.put("category", notification.actions());
+        }
         for (Map.Entry<String, String> entry : notification.data().entrySet()) {
             if (!"aps".equals(entry.getKey())) {
                 root.put(entry.getKey(), entry.getValue());

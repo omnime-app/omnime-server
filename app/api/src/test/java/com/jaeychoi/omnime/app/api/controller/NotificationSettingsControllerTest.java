@@ -64,6 +64,25 @@ class NotificationSettingsControllerTest {
                 .andExpect(jsonPath("$.teamEnabled").value(false));
     }
 
+    /** 설정 › 알림의 "근무 종료 후 연장 여부 묻기" — 처음엔 켜져 있고, 그것만 끄면 다른 갈래는 그대로다. */
+    @Test
+    void theShiftOvertimeAskStartsOnAndTurnsOffAlone() throws Exception {
+        mockMvc.perform(get("/v1/me/notification-settings"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shiftOvertimeAskEnabled").value(true));
+
+        mockMvc.perform(patch("/v1/me/notification-settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shiftOvertimeAskEnabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shiftOvertimeAskEnabled").value(false))
+                .andExpect(jsonPath("$.teamEnabled").value(true))
+                .andExpect(jsonPath("$.pushEnabled").value(true));
+
+        mockMvc.perform(get("/v1/me/notification-settings"))
+                .andExpect(jsonPath("$.shiftOvertimeAskEnabled").value(false));
+    }
+
     private User register() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         return users.register(
