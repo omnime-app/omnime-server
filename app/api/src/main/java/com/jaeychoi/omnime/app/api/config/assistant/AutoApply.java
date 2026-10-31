@@ -7,6 +7,8 @@ import java.util.Optional;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterRequestTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ProposeShiftOvertimeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ProposeShiftsTool;
 import com.jaeychoi.omnime.domain.assistant.AgentChannel;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
@@ -29,7 +31,7 @@ import lombok.RequiredArgsConstructor;
  * <p>바로 하는 조건은 다섯 다다.
  *
  * <ol>
- *   <li>카드 종류가 {@link #FLOORS}에 있다. 없는 종류(모임 관리·공유·초대·가입 답·조율 열기/마감/확정/다시 알림·모임 일정·나가기·
+ *   <li>카드 종류가 {@link #FLOORS}에 있다(개인 근무 넣기·연장은 2026-11-01, 근무 시간대 저장은 설정이라 늘 카드). 없는 종류(모임 관리·공유·초대·가입 답·조율 열기/마감/확정/다시 알림·모임 일정·나가기·
  *       설정·근무표의 칸·진행·근무 바꾸기)는 언제나 카드다 — 남에게 닿거나 되돌리기 어렵다. 메모 끝냄도 언제나 카드다 — 메모는 지우면 행이 없어져(지움 표시가 없다)
  *       되살릴 길이 없다(2026-10-29 사용자)
  *   <li>사람이 보고 있는 앱의 대화다({@link AgentChannel#APP}, 연동 없음). 메신저·분석·바깥 앱은 언제나 카드다
@@ -53,7 +55,10 @@ public final class AutoApply {
             ProposeRestoreTool.KIND, 0.90,
             ProposePollAnswerTool.KIND, 0.90,
             ProposeCreateTeamTool.KIND, 0.90,
-            ProposeRosterRequestTool.KIND, 0.90);
+            ProposeRosterRequestTool.KIND, 0.90,
+            // 개인 근무 넣기는 새 일정 제안과 같은 판정이다 — 종류의 하한 없이 사람의 최소 신뢰도(개인 근무 서버 설계 8-4).
+            ProposeShiftsTool.KIND, 0.0,
+            ProposeShiftOvertimeTool.KIND, 0.90);
 
     /**
      * 남의 글을 읽은 턴이라 바로 하지 않았다는 까닭. 카드 없는 쓰기(메모 쓰기·고치기·모임 일정 숨기기)는 같은 일을 하는 확인 카드가 되고 결과에 이 까닭이

@@ -5644,6 +5644,27 @@ AI 대화에서 AI가 남긴 확인 카드 중 **기다리는 것**, 남긴 차�
   서버는 기기 몫을 모르고 카드를 끝냄으로만 남긴다. 계정 몫(`details.account`)은 서버가 설정 화면과 같은 처리로
   바꾸고(이미 쓰는 이름 409·금칙어 422 `CONTENT_NOT_ALLOWED` 등 설정 화면과 같다), `result.accountChanged`가
   거짓이면 그사이 이미 같은 값이었다. 바꾼 뒤 알림·Omni 일정 변환·시간대·프로필 화면은 다시 읽는다
+- `shift_plan`(Omni 개인 근무 넣기, 근무 종류 하나에 카드 한 장): 본문 없음이면 카드의 날 그대로 넣는다. [수정하기]로 고친 날은
+  `{"days": [{"date", "shiftTypeId", "start"?, "end"?}], "title"?}`(근무 넣기 끝점의 `days`와 같은 모양)로 보낸다 — 서버가
+  근무 넣기와 같은 규칙(최대 `limits.maxShiftDaysPerBatch`개 400 `SHIFT_BATCH_LIMIT`·내 근무 종류·시간대)으로 다시 센다.
+  그사이 넣은 같은 날 같은 시간대는 `ALREADY_EXISTS`, 지운 시간대의 날은 `SHIFT_TYPE_GONE`으로 빼고 나머지를 넣는다.
+  `result` = `{created, createdIds, skipped: [{date, code, reason}], edited, message}`(message 예 "근무 7개를 추가했어요.
+  이미 있는 근무 2개는 제외했어요."). [수정하기] 화면에서 근무 넣기 끝점으로 직접 저장했으면 `done-in-app`으로 닫는다.
+  `details`: `categoryId`·`categoryName`·`title`·`from`·`to`·`period`("11월 2일~30일")·`days[{date, shiftTypeId, code,
+  name, start, end, endsNextDay, color}]`·`summary{total, days, byCode, line}`(line 예 "근무 9회 · 데이 3회 · 나이트 4회")·
+  `excluded{existing, unknownShifts}`·`notices[]`(예 "이미 있는 근무 2개는 제외했어요.")·`more{leftOut, madeUntil}`?·`open`·`edit`
+  (`{screen: "shift_batch", categoryId, month, prefill: {title, days}}`). 바로 넣은 카드의 되돌리기는 만든 근무만 삭제한다
+- `shift_types`(근무 시간대 저장, 늘 카드): 본문 없음. 누를 때의 목록에 얹어 저장한다(같은 약칭은 그 시간대를 고친다) —
+  근무 시간대 저장과 같은 오류(400 `SHIFT_TYPE_INVALID`·`SHIFT_TYPE_LIMIT`). `details`: `categoryId`·`categoryName`·
+  `types[{name, code, start, end, breakMinutes, updates, endsNextDay, label}]`·`open`·`edit`(`{screen: "shift_types",
+  categoryId, prefill: {types}}`)
+- `shift_overtime`(Omni 연장 남기기): 본문 없음이면 카드의 값. 카드에서 고쳤으면 `{"minutes", "side"?, "note"?}`. 연장
+  입력 창과 같은 규칙(1~720분 400 `SHIFT_OVERTIME_INVALID`, 개인 근무는 주인·모임 근무는 배정된 본인만 404)이고, 카드를 만든
+  뒤 그 근무의 연장이 바뀌었으면 덮지 않고 409 `SHIFT_OVERTIME_PLAN_CHANGED`다. `details`: `scheduleId`·`date`·`kind`
+  (`PERSONAL`|`TEAM`)·`categoryName` 또는 `teamId`·`teamName`·`shiftName`·`shiftCode`·`start`·`end`·`minutes`·`label`
+  ("연장 2시간 15분")·`side`·`note`?·`before`(이미 있던 연장 `{minutes, side, planned, label}` 또는 null — 있으면 `question`
+  "연장 예정 2시간 → 2시간 15분으로 변경할까요?")·`open`(`schedule_detail`)·`edit`(`{screen: "shift_overtime", scheduleId,
+  prefill: {minutes, side, note?}}`). 바로 남긴 카드의 되돌리기는 그 연장을 지운다(그사이 고쳤으면 409 `NOT_UNDOABLE`)
 
 파라미터:
 - `id` (path, 필수): string(uuid)

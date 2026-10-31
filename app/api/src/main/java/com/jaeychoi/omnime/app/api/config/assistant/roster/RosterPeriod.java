@@ -30,7 +30,7 @@ public record RosterPeriod(LocalDate from, LocalDate to) {
     /** 이름 붙은 달 — "2026-11". */
     private static final Pattern MONTH = Pattern.compile("[0-9]{4}-[0-9]{2}");
 
-    static final ToolParam PARAM = ToolParam.optionalText(
+    public static final ToolParam PARAM = ToolParam.optionalText(
             "period",
             "THIS_WEEK, NEXT_WEEK, LAST_WEEK, THIS_MONTH, NEXT_MONTH or LAST_MONTH for 이번 주, 다음 주, 지난주, 이번 달,"
                     + " 다음 달, 지난달; a named month as YYYY-MM (11월 -> 2026-11); the server works out the days"
@@ -49,7 +49,7 @@ public record RosterPeriod(LocalDate from, LocalDate to) {
     }
 
     /** 말한 기간 — 없으면 비어 있다. 모르는 값은 모델의 잘못이라 막는다. */
-    static Optional<RosterPeriod> of(ToolInput input, ToolContext context, LocalDate today) {
+    public static Optional<RosterPeriod> of(ToolInput input, ToolContext context, LocalDate today) {
         Optional<String> said = input.text("period").filter(text -> !text.isBlank());
         if (said.isEmpty()) {
             return Optional.empty();

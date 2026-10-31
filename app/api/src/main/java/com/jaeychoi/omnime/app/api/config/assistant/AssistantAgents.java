@@ -26,7 +26,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  *   <li>모임: 모임 일정(만들기·바꾸기·지우기 — 바꾸기·지우기는 일정 에이전트와 같은 도구다)·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
  *       나가기·모임장 넘기기·되살리기)를 카드로 만든다. 남에게 닿거나
  *       되돌리기 어려운 일이라 언제나 사람이 누른다. 근무표 일은 하지 않는다(근무 에이전트)
- *   <li>근무(2026-10-30): 근무표·교대·근무 신청·근무 바꾸기. 보기는 바로, 내 신청 칠하기는 자동 모드·확신 높음이면 바로, 나머지는 늘 카드.
+ *   <li>근무(2026-10-30): 근무표·교대·근무 신청·근무 바꾸기, 개인 근무 넣기·연장·합계(2026-11-01). 보기는 바로, 내 신청 칠하기는 자동 모드·확신 높음이면 바로, 나머지는 늘 카드.
  *       모임장인지·지난날인지·마감인지·조건 위반인지는 도구 안 코드가 가른다. 맡은 일 밖(내 일정 만들기 등)은 하지 않고 말로 가른다 —
  *       다시 맡기지 못한다(내 일정·모임 멤버는 자기 읽기 도구로 본다)
  * </ul>
@@ -116,6 +116,9 @@ public final class AssistantAgents {
      * 근무 에이전트(기획 2026-10-30) — 앞문이 근무 말을 곧바로 보내거나 안내가 {@code ask_roster}로 맡긴다. 읽기 도구는 근무표 아홉과 내
      * 일정·모임·공휴일 넷, 근무표 만들기 세션(7-2절) 셋(시작·채우기·되돌아가기), 카드 도구는 근무표 열과 세션 확인 카드 둘(근무 규칙·근무표),
      * 카드 닫기다. 세션은 서버가 들고 매 턴 지시문 끝에 붙는다.
+     *
+     * <p>개인 근무도 여기다(2026-10-31 정정, 개인 근무 서버 설계 8절) — 내 근무 종류·시간대 보기, 근무·연장 합계, 근무 넣기(근무 종류 하나에 카드
+     * 한 장), 근무 시간대 저장(늘 카드), 연장 남기기(2026-11-01). 개인 근무를 보는 것은 {@code list_schedules}다(근무 시간대가 실린다).
      */
     public static final AgentDefinition ROSTER = new AgentDefinition(
             "roster",
@@ -144,6 +147,11 @@ public final class AssistantAgents {
                     "propose_roster_swap_answer",
                     "propose_roster_ask_answer",
                     "propose_roster_owner_alert",
+                    "list_shift_types",
+                    "get_shift_totals",
+                    "propose_shifts",
+                    "propose_shift_types",
+                    "propose_shift_overtime",
                     "roster_session_start",
                     "roster_session_set",
                     "roster_session_back",

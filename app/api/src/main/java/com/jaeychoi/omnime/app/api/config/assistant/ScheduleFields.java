@@ -37,6 +37,7 @@ final class ScheduleFields {
             location(fields, occurrence.location());
         }
         fields.put("repeats", occurrence.schedule().recurrence() != ScheduleRecurrence.NONE);
+        personalShift(fields, occurrence.schedule());
         return new ToolEntity(AssistantKinds.SCHEDULE, occurrence.schedule().id(), fields);
     }
 
@@ -48,6 +49,7 @@ final class ScheduleFields {
             location(fields, schedule.location());
         }
         fields.put("repeats", schedule.recurrence() != ScheduleRecurrence.NONE);
+        personalShift(fields, schedule);
         return new ToolEntity(AssistantKinds.SCHEDULE, schedule.id(), fields);
     }
 
@@ -74,6 +76,18 @@ final class ScheduleFields {
     /** 모델에게 자유 글(장소·메모)을 싣지 않는 일정인가 — 근무표가 만든 근무다. 이름(근무·포지션)과 시각은 싣는다. */
     static boolean withoutFreeText(Schedule schedule) {
         return schedule.isShift();
+    }
+
+    /**
+     * 개인 근무면 넣을 때 복사한 근무 시간대 "데이(D)"를 싣는다 — 제목은 종류 이름("근무")뿐이라 이것이 없으면 D와 N을 가르지 못한다(2026-11-01,
+     * 근무 에이전트가 개인 근무를 본다). 내가 지은 이름이라 남의 글이 아니다.
+     */
+    private static void personalShift(Map<String, Object> fields, Schedule schedule) {
+        if (schedule.personalShift() != null) {
+            String name = schedule.personalShift().name();
+            String code = schedule.personalShift().code();
+            fields.put("shift", name == null || name.isBlank() ? code : name + "(" + code + ")");
+        }
     }
 
     static void when(

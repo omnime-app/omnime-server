@@ -51,6 +51,15 @@ class AgentPromptTextTest {
                         "also pass replaces with that card's ref, only when the user corrects it",
                         "a day said only as a number (10일) goes as \"10\"",
                         "a named month goes in period too (11월 -> 2026-11)");
+        assertThat(roster)
+                .as("개인 근무는 근무 에이전트가 든다(2026-11-01) — 분은 서버가 센다")
+                .contains(
+                        "-> list_shift_types, then propose_shifts once with every working day",
+                        "\"근무 끝\", \"퇴근\", \"이제 끝났다\" pass no length and no ended_at",
+                        "Never work out the minutes yourself",
+                        "-> get_shift_totals with period");
+        assertThat(guide).contains("overtime such as \"2시간 연장했어\", \"근무 끝\", \"퇴근\"");
+        assertThat(PromptCatalog.bundled().text("agent-route")).contains("연장, 퇴근) is ROSTER");
         assertThat(PromptCatalog.bundled().text("agent-team", now))
                 .contains("Still call propose_poll_answer with your best reading instead of asking first");
     }
