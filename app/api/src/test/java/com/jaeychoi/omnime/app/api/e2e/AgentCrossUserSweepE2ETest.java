@@ -248,9 +248,12 @@ class AgentCrossUserSweepE2ETest {
                         .outcome())
                 .isEqualTo(ToolCallOutcome.INVALID_INPUT);
 
-        // 참조 없는 읽기는 앨리스의 것만 — 밥의 메모·요청·사용량이 실리지 않는다.
-        for (String reading : List.of("list_memos", "list_held_requests", "get_usage")) {
-            ToolResult result = call(conversation, AssistantAgents.SCHEDULE, reading, "{}");
+        // 참조 없는 읽기는 앨리스의 것만 — 밥의 메모·요청·사용량이 실리지 않는다. 보관함·사용량은 안내의 읽기다.
+        for (Attempt reading : List.of(
+                new Attempt(AssistantAgents.SCHEDULE, "list_memos", "{}"),
+                new Attempt(AssistantAgents.GUIDE, "list_held_requests", "{}"),
+                new Attempt(AssistantAgents.GUIDE, "get_usage", "{}"))) {
+            ToolResult result = call(conversation, reading.agent(), reading.tool(), reading.arguments());
             assertThat(result.outcome()).isEqualTo(ToolCallOutcome.OK);
             everything.append(result.content());
         }

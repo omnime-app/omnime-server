@@ -1,0 +1,76 @@
+package com.jaeychoi.omnime.app.api.config.assistant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * 일정 에이전트의 도구 목록(2026-10-31 역할 점검). 도구 하나하나가 모델을 부를 때마다 맨 앞에 붙는 글이라, 지시문에 쓰는 법이 없는 도구는 무게만
+ * 더한다. 목록을 그대로 적어 두어 도구를 더하거나 빼면 이 시험이 먼저 깨진다 — 고칠 때는 일정 지시문에 그 도구 쓰는 법이 있는지부터 본다.
+ */
+class ScheduleAgentToolsTest {
+
+    /** 모임 일정 조율·모임 일정 목록·참여 답·사용량·보관함 읽기. 그 말은 앞문이 모임·안내로 보낸다. */
+    private static final List<String> TEAM_AND_GUIDE_READS = List.of(
+            "list_time_polls",
+            "get_time_poll",
+            "list_team_schedules",
+            "get_team_responses",
+            "get_usage",
+            "list_held_requests");
+
+    @Test
+    void theScheduleAgentHoldsOnlyItsOwnTools() {
+        assertThat(AssistantAgents.SCHEDULE.toolNames())
+                .containsExactlyInAnyOrder(
+                        "list_schedules",
+                        "search_schedules",
+                        "list_deleted_schedules",
+                        "get_schedule",
+                        "find_free_time",
+                        "list_holidays",
+                        "propose_create",
+                        "propose_update",
+                        "propose_cancel",
+                        "propose_steps",
+                        "propose_revision",
+                        "dismiss_proposal",
+                        "dismiss_card",
+                        "list_memos",
+                        "write_memo",
+                        "propose_memo",
+                        "propose_memo_done",
+                        "list_sharing",
+                        "propose_share_link",
+                        "propose_share_role",
+                        "propose_share_remove",
+                        "propose_share_stop",
+                        "propose_course",
+                        "propose_complete",
+                        "propose_restore",
+                        "propose_leave_schedule",
+                        "edit_memo",
+                        "get_edit_history",
+                        "get_settings",
+                        "propose_settings");
+    }
+
+    @Test
+    void groupAndUsageReadsLiveWithTheGroupAgentAndTheGuideNotTheScheduleAgent() {
+        for (String tool : TEAM_AND_GUIDE_READS) {
+            assertThat(AssistantAgents.SCHEDULE.allows(tool)).as(tool).isFalse();
+            assertThat(AssistantAgents.GUIDE.allows(tool)).as(tool).isTrue();
+        }
+        assertThat(TEAM_AND_GUIDE_READS.subList(0, 4)).allMatch(AssistantAgents.TEAM::allows);
+        assertThat(AssistantAgents.GUIDE_READ_ONLY.toolNames()).contains("get_usage", "list_held_requests");
+    }
+
+    /** 모임 일정을 바꾸거나 지울 대상은 일정 에이전트가 날짜·낱말로 찾는다 — 모임 일정 목록 없이도 고칠 수 있다. */
+    @Test
+    void theScheduleAgentStillFindsGroupSchedulesToChangeByDateOrWords() {
+        assertThat(AssistantAgents.SCHEDULE.toolNames())
+                .contains("list_schedules", "search_schedules", "propose_update", "propose_cancel");
+    }
+}
