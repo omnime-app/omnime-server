@@ -194,7 +194,7 @@ class AgentCrossUserSweepE2ETest {
                 new Attempt(AssistantAgents.SCHEDULE, "edit_memo", "{\"memo\":\"" + m + "\",\"text\":\"바꿈\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "propose_memo_done", "{\"memo\":\"" + m + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "propose_restore", "{\"proposal\":\"" + p + "\"}"),
-                new Attempt(AssistantAgents.SCHEDULE, "dismiss_proposal", "{\"proposal\":\"" + p + "\"}"),
+                new Attempt(AssistantAgents.SCHEDULE, "dismiss_card", "{\"proposal\":\"" + p + "\"}"),
                 new Attempt(AssistantAgents.TEAM, "list_time_polls", "{\"team\":\"" + t + "\"}"),
                 new Attempt(AssistantAgents.TEAM, "get_time_poll", "{\"poll\":\"" + v + "\"}"),
                 new Attempt(AssistantAgents.TEAM, "propose_poll_answer", "{\"poll\":\"" + v + "\",\"none\":true}"),

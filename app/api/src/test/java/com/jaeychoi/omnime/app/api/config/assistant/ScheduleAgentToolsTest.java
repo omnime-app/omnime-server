@@ -36,7 +36,6 @@ class ScheduleAgentToolsTest {
                         "propose_cancel",
                         "propose_steps",
                         "propose_revision",
-                        "dismiss_proposal",
                         "dismiss_card",
                         "list_memos",
                         "write_memo",
@@ -84,5 +83,16 @@ class ScheduleAgentToolsTest {
     void theScheduleAgentStillFindsGroupSchedulesToChangeByDateOrWords() {
         assertThat(AssistantAgents.SCHEDULE.toolNames())
                 .contains("list_schedules", "search_schedules", "propose_update", "propose_cancel");
+    }
+
+    /**
+     * 카드 닫기는 도구 하나(2026-10-31 역할 점검 Q1) — 일정 제안 카드(p1)든 확인 카드(a1)든 {@code dismiss_card}다. 카드를 만드는 세 에이전트가 모두 든다.
+     */
+    @Test
+    void closingAWaitingCardIsOneToolForEveryCardAgent() {
+        for (var agent : List.of(AssistantAgents.SCHEDULE, AssistantAgents.TEAM, AssistantAgents.ROSTER)) {
+            assertThat(agent.allows("dismiss_card")).as(agent.key()).isTrue();
+            assertThat(agent.allows("dismiss_proposal")).as(agent.key()).isFalse();
+        }
     }
 }

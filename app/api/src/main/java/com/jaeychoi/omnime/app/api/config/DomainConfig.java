@@ -32,7 +32,6 @@ import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.AutoApply;
 import com.jaeychoi.omnime.app.api.config.assistant.ClaimedCardCheck;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissCardTool;
-import com.jaeychoi.omnime.app.api.config.assistant.DismissProposalTool;
 import com.jaeychoi.omnime.app.api.config.assistant.EditMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetEditHistoryTool;
@@ -6042,8 +6041,7 @@ public class DomainConfig {
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper, settledCards),
                 new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops),
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
-                new DismissProposalTool(rejectScheduleProposal, settledCards),
-                new DismissCardTool(pendingActions::getObject),
+                new DismissCardTool(rejectScheduleProposal, settledCards, pendingActions::getObject),
                 new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones, scheduleMembers),
                 new ListMemosTool(listMemos, interpretationTimezones),
                 new WriteMemoTool(writeMemo, proposeMemoTool),

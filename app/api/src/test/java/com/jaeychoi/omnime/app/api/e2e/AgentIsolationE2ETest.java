@@ -839,9 +839,25 @@ class AgentIsolationE2ETest {
         UUID card = jdbc.queryForObject(
                 "SELECT interpretation_id FROM interpretation_jobs WHERE id = ?", UUID.class, UUID.fromString(first));
 
+        // 카드 닫기는 도구 하나(2026-10-31 역할 점검 Q1)지만 일정 제안 카드는 묶기 전처럼 일정·모임 에이전트만 닫는다. 칸은 둘 중 하나만.
+        model.reset();
+        model.then(request -> calls(call("ask_roster", "{\"task\":\"p1 카드 넣지 마\"}")))
+                .then(request -> calls(call("dismiss_card", "{\"proposal\":\"p1\"}")))
+                .then(request -> AgentModelReply.answer("못 닫음"))
+                .then(request -> calls(call("ask_schedule", "{\"task\":\"p1 카드 넣지 마\"}")))
+                .then(request -> calls(call("dismiss_card", "{}")))
+                .then(request -> AgentModelReply.answer("못 닫음"))
+                .then(request -> AgentModelReply.answer("닫지 못했어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "그거 넣지 마")));
+        assertThat(model.everythingSent())
+                .contains("this agent closes only confirm cards")
+                .contains("give exactly one of proposal (p1) or card (a1)");
+        assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, card))
+                .isEqualTo("PENDING");
+
         model.reset();
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"p1 카드 넣지 마\"}")))
-                .then(request -> calls(call("dismiss_proposal", "{\"proposal\":\"p1\"}")))
+                .then(request -> calls(call("dismiss_card", "{\"proposal\":\"p1\"}")))
                 .then(request -> AgentModelReply.answer("카드를 닫음"))
                 .then(request -> AgentModelReply.answer("미용실은 넣지 않았어요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "그거 넣지 마")));

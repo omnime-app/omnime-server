@@ -19,6 +19,8 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  *       {@code search_schedules}가 보여 준다
  *       새 일정은 하나든 여럿이든 {@code propose_creates} 한 번이다(2026-10-31) — 하나짜리({@code propose_create})를 함께 두지 않아 도구 수는
  *       그대로이고, 사진 한 장의 일정 열다섯이 도구 호출 한 번이다
+ *       기다리는 카드 닫기는 일정 제안 카드(p1)든 확인 카드(a1)든 {@code dismiss_card} 하나다(2026-10-31) — 모임·근무도 같은 도구다.
+ *       일정 제안 카드를 닫는 것은 묶기 전처럼 일정·모임뿐이고, 그 가름은 도구 안 코드가 한다
  *   <li>모임: 모임 일정(만들기·바꾸기·지우기 — 바꾸기·지우기는 일정 에이전트와 같은 도구다)·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
  *       나가기·모임장 넘기기·되살리기)를 카드로 만든다. 남에게 닿거나
  *       되돌리기 어려운 일이라 언제나 사람이 누른다. 근무표 일은 하지 않는다(근무 에이전트)
@@ -50,7 +52,6 @@ public final class AssistantAgents {
                     "propose_cancel",
                     "propose_steps",
                     "propose_revision",
-                    "dismiss_proposal",
                     "dismiss_card",
                     "list_memos",
                     "write_memo",
@@ -108,7 +109,6 @@ public final class AssistantAgents {
                     "propose_transfer_owner",
                     "propose_restore_team",
                     "propose_revision",
-                    "dismiss_proposal",
                     "dismiss_card"),
             CARD_AGENT_LIMITS,
             true);

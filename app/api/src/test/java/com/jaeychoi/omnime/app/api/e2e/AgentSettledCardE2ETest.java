@@ -122,7 +122,7 @@ class AgentSettledCardE2ETest {
 
         model.reset();
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"p1 러닝 지워줘\"}")))
-                .then(request -> calls(call("dismiss_proposal", "{\"proposal\":\"p1\"}")))
+                .then(request -> calls(call("dismiss_card", "{\"proposal\":\"p1\"}")))
                 .then(request -> calls(call(
                         "propose_cancel",
                         "{\"schedule\":\""
