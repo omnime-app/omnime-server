@@ -949,13 +949,22 @@ public class RosterController implements RosterApiSpec {
                     summary.requestsMet(),
                     summary.requestsTotal(),
                     summary.unmet().stream()
-                            .map(unmet -> new UnmetReasonBody(unmet.date(), unmet.kind(), reasonOf(unmet, rules)))
+                            .map(unmet -> new UnmetReasonBody(
+                                    unmet.date(), unmet.kind(), wishedShiftOf(unmet), reasonOf(unmet, rules)))
                             .toList());
         }
     }
 
-    /** @param reason 그날 왜 그렇게 됐는지 서버가 만든 한 문장 — 다른 사람을 가리키지 않고 수만 말한다 */
-    public record UnmetReasonBody(LocalDate date, RequestKind kind, String reason) {}
+    /**
+     * @param shiftId 원해요(SHIFT_WISH)면 원한 근무 시간대 — 신청의 days[].shiftId와 같다. 휴무 희망이면 비어 있다
+     * @param reason 그날 왜 그렇게 됐는지 서버가 만든 한 문장 — 다른 사람을 가리키지 않고 수만 말한다
+     */
+    public record UnmetReasonBody(LocalDate date, RequestKind kind, String shiftId, String reason) {}
+
+    /** 원해요면 원한 근무, 휴무 희망이면 없다 — 휴무 희망의 {@link UnmetRequest#shiftId}는 그날 든 근무라 뜻이 달라 싣지 않는다. */
+    static String wishedShiftOf(UnmetRequest unmet) {
+        return unmet.kind() == RequestKind.SHIFT_WISH ? unmet.shiftId() : null;
+    }
 
     /**
      * 못 들어준 신청의 까닭(화면 6절) — 같은 신청이 둘 이상이면 그 수를, 아니면 그 칸의 필요 인원을 말한다. 예: "그날 바리스타 휴무 희망이
@@ -1190,12 +1199,13 @@ public class RosterController implements RosterApiSpec {
                     tally.requestsMet(),
                     tally.requestsTotal(),
                     tally.unmet().stream()
-                            .map(unmet -> new UnmetBody(unmet.date(), unmet.kind()))
+                            .map(unmet -> new UnmetBody(unmet.date(), unmet.kind(), wishedShiftOf(unmet)))
                             .toList());
         }
     }
 
-    public record UnmetBody(LocalDate date, RequestKind kind) {}
+    /** @param shiftId 원해요(SHIFT_WISH)면 원한 근무 시간대. 휴무 희망이면 비어 있다 */
+    public record UnmetBody(LocalDate date, RequestKind kind, String shiftId) {}
 
     public record CellCandidatesResponse(
             LocalDate date,

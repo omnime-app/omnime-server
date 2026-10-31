@@ -31,6 +31,9 @@
     "description" : "이용약관·개인정보 처리방침 문서 조회",
     "name" : "Policy"
   }, {
+    "description" : "근무표 신청 받기 — 열기·닫기, 멤버의 신청(안 돼요·휴무 희망·원해요), 모임장의 신청 현황·다시 알리기, 물어보기. 상태: DRAFT --open-requests--> REQUESTING --(마감 정기 작업 | close-requests: 계산이 저절로 실린다)--> CHOOSING --choose--> EDITING --publish--> PUBLISHED. 계산은 Roster solve. 남의 신청은 모임장만 본다. 신청 화면은 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버에게는 없는 근무표다 (404 ROSTER_NOT_FOUND). 알림 data.type: 열기·마감 하루 전·다시 알리기·마감 바뀜은 roster_requests {rosterId, teamId}, 물어보기는 물어본 사람에게 roster_ask {askId, rosterId, teamId}(앱은 GET /v1/roster-asks/{askId}를 연다), 물어보기 답은 모임장에게 roster_ask_answered {rosterId, teamId, askId, status: accepted|declined, date, shiftId}(모임장은 물어보기 시트를 열 수 없다 — 근무표를 연다).",
+    "name" : "Roster requests"
+  }, {
     "description" : "모임 근무 규칙(틀) — 포지션·근무 시간대·필요 인원·근무 조건·짝. 모임장만",
     "name" : "Roster templates"
   }, {
@@ -105,9 +108,6 @@
   }, {
     "description" : "AI Inbox. AI가 찾아낸 일정 제안 조회·수락·거절",
     "name" : "ScheduleProposal"
-  }, {
-    "description" : "근무표 신청 받기 — 열기·닫기, 멤버의 신청(안 돼요·휴무 희망·원해요), 모임장의 신청 현황·다시 알리기, 물어보기. 상태: DRAFT --open-requests--> REQUESTING --(마감 정기 작업 | close-requests: 계산이 저절로 실린다)--> CHOOSING --choose--> EDITING --publish--> PUBLISHED. 계산은 Roster solve. 남의 신청은 모임장만 본다. 신청 화면은 그 근무표의 근무할 멤버만 — 근무하지 않는 모임 멤버에게는 없는 근무표다 (404 ROSTER_NOT_FOUND). 알림 data.type: 열기·마감 하루 전·다시 알리기·마감 바뀜은 roster_requests {rosterId, teamId}, 물어보기는 물어본 사람에게 roster_ask {askId, rosterId, teamId}(앱은 GET /v1/roster-asks/{askId}를 연다), 물어보기 답은 모임장에게 roster_ask_answered {rosterId, teamId, askId, status: accepted|declined}(모임장은 물어보기 시트를 열 수 없다 — 근무표를 연다).",
-    "name" : "Roster requests"
   }, {
     "description" : "모임 일정 조율(시간 정하기) — 멤버의 가능한 시간 모으기: 만들기·모임별 목록·상세·답하기·참여 신청·지금 마감·마감 시각 바꾸기·다시 알리기·정하기·취소",
     "name" : "Team time polls"
@@ -8854,7 +8854,7 @@
     },
     "/v1/rosters/{rosterId}/me" : {
       "get" : {
-        "description" : "게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수, 신청 반영(requestsMet/requestsTotal — 휴무 희망·원해요)과 못 들어준 신청(unmet: date·kind·reason — 서버가 만든 한 문장, 수만 말한다). 근무할 멤버만(모임장도 근무하지 않으면 404).",
+        "description" : "게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수, 신청 반영(requestsMet/requestsTotal — 휴무 희망·원해요)과 못 들어준 신청(unmet: date·kind·shiftId(원해요만)·reason — 서버가 만든 한 문장, 수만 말한다). 근무할 멤버만(모임장도 근무하지 않으면 404).",
         "operationId" : "getMyRosterSummary",
         "parameters" : [ {
           "in" : "path",
@@ -9958,7 +9958,7 @@
     },
     "/v1/rosters/{rosterId}/warnings" : {
       "get" : {
-        "description" : "부족(shortages: 날·근무·포지션마다 필요 인원보다 적은 칸. 필요 인원은 특정 날 인원 → 근무 규칙의 평일·주말 숫자, 공휴일은\nholidayMode)과 반드시 지킬 근무 조건의 어김(violations: kind, 누구·언제·어느 칸, limit·actual, waived). \"되도록\"은\n경고하지 않고 사람마다 합계(tallies)로만 보인다. 근무표 경계: 같은 모임의 게시된 다른 근무표에서 같은 사람이 한 근무를 함께\n센다 — 연속 근무·근무 사이 휴식·야간 뒤 휴식은 앞뒤 근무표로 잇고, 한 주(월~일)·한 달 야간은 근무표를 가로질러 센다.\n어김은 이 근무표의 칸으로만 알린다. 다듬는 중인 다른 근무표는 세지 않는다. 한 주 최소는 온전한 주만 본다(다른 게시된\n근무표가 나머지 날을 덮으면 온전하다). 개인 한 주 최대(weeklyMaxDays)는 늘 반드시다. 모임을 떠난(left) 멤버의 지난 칸은\n필요 인원에만 센다. 신청: \"안 돼요\"를 낸 날에는 칸이 생기지 않는다(칠하기가 막는다). 휴무 희망·원해요는 경고가 아니라\ntallies의 requestsMet·requestsTotal·unmet[{date, kind}]으로 보인다.\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "description" : "부족(shortages: 날·근무·포지션마다 필요 인원보다 적은 칸. 필요 인원은 특정 날 인원 → 근무 규칙의 평일·주말 숫자, 공휴일은\nholidayMode)과 반드시 지킬 근무 조건의 어김(violations: kind, 누구·언제·어느 칸, limit·actual, waived). \"되도록\"은\n경고하지 않고 사람마다 합계(tallies)로만 보인다. 근무표 경계: 같은 모임의 게시된 다른 근무표에서 같은 사람이 한 근무를 함께\n센다 — 연속 근무·근무 사이 휴식·야간 뒤 휴식은 앞뒤 근무표로 잇고, 한 주(월~일)·한 달 야간은 근무표를 가로질러 센다.\n어김은 이 근무표의 칸으로만 알린다. 다듬는 중인 다른 근무표는 세지 않는다. 한 주 최소는 온전한 주만 본다(다른 게시된\n근무표가 나머지 날을 덮으면 온전하다). 개인 한 주 최대(weeklyMaxDays)는 늘 반드시다. 모임을 떠난(left) 멤버의 지난 칸은\n필요 인원에만 센다. 신청: \"안 돼요\"를 낸 날에는 칸이 생기지 않는다(칠하기가 막는다). 휴무 희망·원해요는 경고가 아니라\ntallies의 requestsMet·requestsTotal·unmet[{date, kind, shiftId — 원해요만}]으로 보인다.\n 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
         "operationId" : "rosterWarnings",
         "parameters" : [ {
           "in" : "path",
@@ -28693,6 +28693,9 @@
           "kind" : {
             "type" : "string",
             "enum" : [ "UNAVAILABLE", "OFF_WISH", "SHIFT_WISH" ]
+          },
+          "shiftId" : {
+            "type" : "string"
           }
         }
       },
@@ -28708,6 +28711,9 @@
             "enum" : [ "UNAVAILABLE", "OFF_WISH", "SHIFT_WISH" ]
           },
           "reason" : {
+            "type" : "string"
+          },
+          "shiftId" : {
             "type" : "string"
           }
         }

@@ -220,7 +220,7 @@ public interface RosterApiSpec {
                     어김은 이 근무표의 칸으로만 알린다. 다듬는 중인 다른 근무표는 세지 않는다. 한 주 최소는 온전한 주만 본다(다른 게시된
                     근무표가 나머지 날을 덮으면 온전하다). 개인 한 주 최대(weeklyMaxDays)는 늘 반드시다. 모임을 떠난(left) 멤버의 지난 칸은
                     필요 인원에만 센다. 신청: "안 돼요"를 낸 날에는 칸이 생기지 않는다(칠하기가 막는다). 휴무 희망·원해요는 경고가 아니라
-                    tallies의 requestsMet·requestsTotal·unmet[{date, kind}]으로 보인다.
+                    tallies의 requestsMet·requestsTotal·unmet[{date, kind, shiftId — 원해요만}]으로 보인다.
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -317,7 +317,7 @@ public interface RosterApiSpec {
     @Operation(
             summary = "내 근무 요약",
             description = "게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수, 신청 반영(requestsMet/"
-                    + "requestsTotal — 휴무 희망·원해요)과 못 들어준 신청(unmet: date·kind·reason — 서버가 만든 한 문장, 수만 말한다)."
+                    + "requestsTotal — 휴무 희망·원해요)과 못 들어준 신청(unmet: date·kind·shiftId(원해요만)·reason — 서버가 만든 한 문장, 수만 말한다)."
                     + " 근무할 멤버만(모임장도 근무하지 않으면 404).")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "없거나 볼 수 없는 근무표, 근무할 멤버가 아니다 (ROSTER_NOT_FOUND)")
