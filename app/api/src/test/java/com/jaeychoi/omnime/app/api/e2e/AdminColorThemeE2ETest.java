@@ -151,7 +151,7 @@ class AdminColorThemeE2ETest {
                 "name":"OCEAN","brightness":"LIGHT","tier":"FREE","sortOrder":900,"published":%s,
                 "colors":{"background":"#F0F6FC","surface":"#FFFFFF","fill":"#DCE9F6","textPrimary":"%s",
                 "textSecondary":"#5E7188","textTertiary":"#93A5BA","border":"#D9E5F1","accent":"#2F6FB5",
-                "accentPressed":"#245A95","onAccent":"#FFFFFF","holiday":"#D2504A","saturday":"#2F6FB5"}}
+                "accentPressed":"#245A95","onAccent":"#FFFFFF","holiday":"#C04741","saturday":"#2F6FB5"}}
                 """
                         .formatted(published, textPrimary);
     }

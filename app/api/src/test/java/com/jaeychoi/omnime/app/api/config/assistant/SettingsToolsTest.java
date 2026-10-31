@@ -76,7 +76,7 @@ class SettingsToolsTest {
             10,
             new ThemeColors(
                     "#FBF7EF", "#FFFDF8", "#EFE7DA", "#3B2F25", "#7D6D5C", "#A79886", "#E6DCCB", "#7A4A2B", "#5E3820",
-                    "#FFFFFF", "#C2553D", "#3F6FB0"));
+                    "#FFFFFF", "#BA5139", "#3F6FB0"));
     private static final ColorTheme MIDNIGHT =
             new ColorTheme("midnight", "자정", ThemeBrightness.DARK, ThemeTier.PLUS, 20, LATTE.colors());
     private static final TurnDevice.Settings PHONE = new TurnDevice.Settings(
