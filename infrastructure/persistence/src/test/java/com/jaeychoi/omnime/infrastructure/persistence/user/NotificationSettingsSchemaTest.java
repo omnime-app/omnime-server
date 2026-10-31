@@ -123,6 +123,25 @@ class NotificationSettingsSchemaTest {
         }
     }
 
+    /** "근무 종료 후 연장 여부 묻기"도 켠 채로 붙는다(기획 Q1 기본 켬). */
+    @Test
+    void addsTheShiftOvertimeAskSwitchedOnForExistingRows() throws SQLException {
+        String schema = "shift_overtime_ask_notifications";
+        migrate(schema, MigrationVersion.fromVersion("20261031.2049"));
+
+        UUID existing;
+        try (Connection connection = connect(schema)) {
+            existing = insertCategorylessSettings(connection, true);
+        }
+
+        migrate(schema, MigrationVersion.LATEST);
+
+        try (Connection connection = connect(schema)) {
+            assertThat(flagOf(connection, existing, "shift_overtime_ask_enabled"))
+                    .isTrue();
+        }
+    }
+
     private static UUID insertCategorylessSettings(Connection connection, boolean pushEnabled) throws SQLException {
         UUID userId = UUID.randomUUID();
         try (PreparedStatement statement =

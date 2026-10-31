@@ -42,11 +42,12 @@ interface NotificationSettingsJpaRepository extends JpaRepository<NotificationSe
                     INSERT INTO notification_settings (
                         user_id, push_enabled, requested_analysis_enabled,
                         event_reminder_enabled, held_request_enabled, marketing_push_enabled,
-                        marketing_agreed_at, shared_challenge_enabled, team_enabled, updated_at)
+                        marketing_agreed_at, shared_challenge_enabled, team_enabled, shift_overtime_ask_enabled, updated_at)
                     VALUES (
                         :userId, :pushEnabled, :requestedAnalysisEnabled,
                         :eventReminderEnabled, :heldRequestEnabled, :marketingPushEnabled,
-                        CAST(:marketingAgreedAt AS TIMESTAMPTZ), :sharedChallengeEnabled, :teamEnabled, NOW())
+                        CAST(:marketingAgreedAt AS TIMESTAMPTZ), :sharedChallengeEnabled, :teamEnabled,
+                        :shiftOvertimeAskEnabled, NOW())
                     ON CONFLICT (user_id) DO UPDATE SET
                         push_enabled = CASE WHEN :writePushEnabled
                             THEN EXCLUDED.push_enabled ELSE notification_settings.push_enabled END,
@@ -71,10 +72,14 @@ interface NotificationSettingsJpaRepository extends JpaRepository<NotificationSe
                         team_enabled = CASE WHEN :writeTeamEnabled
                             THEN EXCLUDED.team_enabled
                             ELSE notification_settings.team_enabled END,
+                        shift_overtime_ask_enabled = CASE WHEN :writeShiftOvertimeAskEnabled
+                            THEN EXCLUDED.shift_overtime_ask_enabled
+                            ELSE notification_settings.shift_overtime_ask_enabled END,
                         updated_at = CASE WHEN :writePushEnabled
                                 OR :writeRequestedAnalysisEnabled OR :writeEventReminderEnabled
                                 OR :writeHeldRequestEnabled OR :writeMarketingPushEnabled
                                 OR :writeMarketingAgreedAt OR :writeSharedChallengeEnabled OR :writeTeamEnabled
+                                OR :writeShiftOvertimeAskEnabled
                             THEN CLOCK_TIMESTAMP() ELSE notification_settings.updated_at END
                     """,
             nativeQuery = true)
@@ -88,6 +93,7 @@ interface NotificationSettingsJpaRepository extends JpaRepository<NotificationSe
             @Param("marketingAgreedAt") Instant marketingAgreedAt,
             @Param("sharedChallengeEnabled") boolean sharedChallengeEnabled,
             @Param("teamEnabled") boolean teamEnabled,
+            @Param("shiftOvertimeAskEnabled") boolean shiftOvertimeAskEnabled,
             @Param("writePushEnabled") boolean writePushEnabled,
             @Param("writeRequestedAnalysisEnabled") boolean writeRequestedAnalysisEnabled,
             @Param("writeEventReminderEnabled") boolean writeEventReminderEnabled,
@@ -95,5 +101,6 @@ interface NotificationSettingsJpaRepository extends JpaRepository<NotificationSe
             @Param("writeMarketingPushEnabled") boolean writeMarketingPushEnabled,
             @Param("writeMarketingAgreedAt") boolean writeMarketingAgreedAt,
             @Param("writeSharedChallengeEnabled") boolean writeSharedChallengeEnabled,
-            @Param("writeTeamEnabled") boolean writeTeamEnabled);
+            @Param("writeTeamEnabled") boolean writeTeamEnabled,
+            @Param("writeShiftOvertimeAskEnabled") boolean writeShiftOvertimeAskEnabled);
 }

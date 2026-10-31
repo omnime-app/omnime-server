@@ -9,7 +9,30 @@ public record NotificationSettingsUpdate(
         Boolean marketingPushEnabled,
         Boolean marketingEnabled,
         Boolean sharedChallengeEnabled,
-        Boolean teamEnabled) {
+        Boolean teamEnabled,
+        Boolean shiftOvertimeAskEnabled) {
+
+    /** 근무 연장 묻기 갈래가 생기기 전의 모양 — 그 갈래는 그대로 둔다. */
+    public NotificationSettingsUpdate(
+            Boolean pushEnabled,
+            Boolean requestedAnalysisEnabled,
+            Boolean eventReminderEnabled,
+            Boolean heldRequestEnabled,
+            Boolean marketingPushEnabled,
+            Boolean marketingEnabled,
+            Boolean sharedChallengeEnabled,
+            Boolean teamEnabled) {
+        this(
+                pushEnabled,
+                requestedAnalysisEnabled,
+                eventReminderEnabled,
+                heldRequestEnabled,
+                marketingPushEnabled,
+                marketingEnabled,
+                sharedChallengeEnabled,
+                teamEnabled,
+                null);
+    }
 
     /** 함께하는 챌린지·모임 갈래가 생기기 전의 모양 — 그 갈래들은 그대로 둔다. */
     public NotificationSettingsUpdate(
@@ -26,6 +49,7 @@ public record NotificationSettingsUpdate(
                 heldRequestEnabled,
                 marketingPushEnabled,
                 marketingEnabled,
+                null,
                 null,
                 null);
     }

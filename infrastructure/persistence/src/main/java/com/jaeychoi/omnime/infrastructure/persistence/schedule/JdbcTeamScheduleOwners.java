@@ -20,6 +20,10 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>함께 옮기는 것: 새 주인의 멤버 알림 → 주인 알림({@code schedule_reminders}), 회차 예외의 주인 칸. 새 주인의 체크 기간은 멤버
  * 줄을 지울 때처럼 닫는다(주인은 기간 없이 센다). 외부 캘린더 짝은 넘긴 사람의 기기 것이라 비운다 — 새 주인의 짝 고유 색인에 걸리지 않게도.
+ *
+ * <p>근무의 연장 기록({@code shift_overtimes})과 근무 종료 알림 상태({@code shift_overtime_asks})는 옮기지 않고 지운다 — 넘긴 사람이 남긴
+ * 개인 기록이라 새 주인의 것이 아니다(#533 설계 메모 3-c). 근무(근무표가 만든 일정)는 참여자가 없어 지금은 넘기기에 닿지 않지만, 주인이 바뀌는
+ * 유일한 길이라 여기서 막는다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
@@ -72,5 +76,7 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
                             .addValue("minutes", minutes));
         }
         jdbc.update("UPDATE schedule_occurrence_overrides SET user_id = :to WHERE schedule_id = :scheduleId", params);
+        jdbc.update("DELETE FROM shift_overtimes WHERE schedule_id = :scheduleId", params);
+        jdbc.update("DELETE FROM shift_overtime_asks WHERE schedule_id = :scheduleId", params);
     }
 }

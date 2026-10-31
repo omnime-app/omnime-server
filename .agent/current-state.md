@@ -69,4 +69,7 @@
   근무 규칙 저장·근무표 만들기는 늘 카드이고 앱과 같은 `SaveRosterTemplate`·`CreateRoster`(+ 신청 열기/다듬기 시작, 한 트랜잭션)를 누른 사람으로 부른다.
 - **개인 근무**(2026-10-31, PR2): 근무 종류의 시간대 `GET/PUT /v1/categories/{id}/shift-types`, 여러 날 `POST …/shift-schedules`
   (`CreateShiftSchedules`, 상한 `plans.shift.max-days-per-batch`). 일정 칸 `shift_*`. 연장은 일정 + 사람 단위 표 `shift_overtimes`
-  (개인·모임 근무 모두, 남긴 사람만 봄 — `RecordShiftOvertime`이 주인·배정 멤버만 받는다. 끝점·알림·합계는 다음 PR). 개인 근무는 `Schedule#personalShift`이고 모임 근무(`isShift`, roster_id)와 다르다 — 마음대로 고친다. Omni 근무 도구는 PR3.
+  (개인·모임 근무 모두, 남긴 사람만 봄 — `RecordShiftOvertime`이 주인·배정 멤버만 받는다, 끝점 `PUT/DELETE /v1/schedules/{id}/overtime`). 개인 근무는 `Schedule#personalShift`이고 모임 근무(`isShift`, roster_id)와 다르다 — 마음대로 고친다. Omni 근무 도구는 PR3.
+- **근무 연장 알림**(2026-10-31): 근무 종료 알림은 `ShiftOvertimeAskWorker`(1분) → `AskShiftOvertimes`, 근무마다 한 번 — `shift_overtime_asks` 줄을 먼저 넣은
+  쪽만 보내고 열쇠 `shift_overtime_ask:{일정}`이 둘째 겹이다(재시도 없음). 근무 끝 시각 뒤에 만들거나 고친 근무는 묻지 않는다(`schedules.updated_at`).
+  근무표가 근무를 지우면(`ScheduleSideRosterCalendar.remove`) 오늘·앞으로 근무의 연장도 지우고 알린다(`DropShiftOvertimes`) — 근무를 지우는 새 길은 이것을 지난다.

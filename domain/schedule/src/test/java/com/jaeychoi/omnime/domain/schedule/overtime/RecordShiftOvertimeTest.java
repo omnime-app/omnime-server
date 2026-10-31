@@ -35,8 +35,9 @@ class RecordShiftOvertimeTest {
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryShiftOvertimes overtimes = new InMemoryShiftOvertimes(schedules);
+    private final InMemoryShiftOvertimeAsks asks = new InMemoryShiftOvertimeAsks();
     private final RecordShiftOvertime record = new RecordShiftOvertime(
-            schedules, overtimes, Clock.fixed(Instant.parse("2026-11-03T08:00:00Z"), ZoneOffset.UTC));
+            schedules, overtimes, asks, Clock.fixed(Instant.parse("2026-11-03T08:00:00Z"), ZoneOffset.UTC));
 
     private Schedule plain(UUID owner) {
         return Schedule.create(
@@ -151,5 +152,68 @@ class RecordShiftOvertimeTest {
         assertThat(overtimes.mineOf(ME, List.of(shift.id()))).isEmpty();
         assertThatThrownBy(() -> record.record(ME, shift.id(), TWO_HOURS))
                 .isInstanceOf(ScheduleNotFoundException.class);
+    }
+
+    @Test
+    void outOfRangeOvertimeIsRefusedAsInvalid() {
+        assertThatThrownBy(() -> new ShiftOvertime(0, ShiftOvertime.Side.AFTER, null))
+                .isInstanceOf(InvalidShiftOvertimeException.class);
+        assertThatThrownBy(() -> new ShiftOvertime(721, ShiftOvertime.Side.AFTER, null))
+                .isInstanceOf(InvalidShiftOvertimeException.class);
+        assertThatThrownBy(() -> new ShiftOvertime(60, null, null)).isInstanceOf(InvalidShiftOvertimeException.class);
+        assertThatThrownBy(() -> new ShiftOvertime(60, ShiftOvertime.Side.AFTER, "가".repeat(201)))
+                .isInstanceOf(InvalidShiftOvertimeException.class);
+        assertThat(new ShiftOvertime(720, ShiftOvertime.Side.BEFORE, "😀".repeat(200)).minutes())
+                .as("메모는 글자 수(코드 포인트)로 센다")
+                .isEqualTo(720);
+    }
+
+    /** [안 했어요] — 답을 남기고 연장은 건드리지 않는다. 같은 답을 두 번 보내도 된다. */
+    @Test
+    void answeringNoneStoresTheAnswerAndLeavesTheOvertimeAlone() {
+        Schedule shift = personalShift(ME);
+
+        record.answer(ME, shift.id(), ShiftOvertimeAnswer.NONE, null);
+        record.answer(ME, shift.id(), ShiftOvertimeAnswer.NONE, null);
+
+        assertThat(asks.rowOf(shift.id(), ME).answer()).isEqualTo(ShiftOvertimeAnswer.NONE);
+        assertThat(overtimes.size()).isZero();
+    }
+
+    /** [예정대로 기록] — 알림이 보여 준 예정이 지금 예정과 같을 때만. 연장 줄은 그대로다. */
+    @Test
+    void answeringAsPlannedChecksThePlanTheNoticeShowed() {
+        Schedule shift = teamShiftOf(ME);
+        record.record(ME, shift.id(), TWO_HOURS);
+
+        assertThatThrownBy(() -> record.answer(ME, shift.id(), ShiftOvertimeAnswer.AS_PLANNED, 90))
+                .isInstanceOf(ShiftOvertimePlanChangedException.class);
+        assertThatThrownBy(() -> record.answer(ME, shift.id(), ShiftOvertimeAnswer.AS_PLANNED, null))
+                .isInstanceOf(InvalidShiftOvertimeException.class);
+        assertThat(asks.rowOf(shift.id(), ME)).isNull();
+
+        record.answer(ME, shift.id(), ShiftOvertimeAnswer.AS_PLANNED, 120);
+
+        assertThat(asks.rowOf(shift.id(), ME).answer()).isEqualTo(ShiftOvertimeAnswer.AS_PLANNED);
+        assertThat(record.mine(ME, shift.id())).contains(TWO_HOURS);
+    }
+
+    @Test
+    void answeringAsPlannedAfterThePlanWasClearedIsAConflict() {
+        Schedule shift = personalShift(ME);
+
+        assertThatThrownBy(() -> record.answer(ME, shift.id(), ShiftOvertimeAnswer.AS_PLANNED, 120))
+                .isInstanceOf(ShiftOvertimePlanChangedException.class);
+    }
+
+    @Test
+    void onlyTheShiftsOwnPersonAnswers() {
+        Schedule shift = teamShiftOf(ME);
+
+        assertThatThrownBy(() -> record.answer(LEADER, shift.id(), ShiftOvertimeAnswer.NONE, null))
+                .isInstanceOf(ScheduleNotFoundException.class);
+        assertThatThrownBy(() -> record.answer(ME, schedules.save(plain(ME)).id(), ShiftOvertimeAnswer.NONE, null))
+                .isInstanceOf(NotAShiftException.class);
+        assertThat(asks.rowOf(shift.id(), LEADER)).isNull();
     }
 }

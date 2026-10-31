@@ -1,8 +1,10 @@
 package com.jaeychoi.omnime.domain.schedule.overtime;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,6 +50,20 @@ public final class InMemoryShiftOvertimes implements ShiftOvertimes {
     @Override
     public boolean remove(UUID scheduleId, UUID userId) {
         return rows.remove(new Key(scheduleId, userId)) != null;
+    }
+
+    @Override
+    public List<RemovedShiftOvertime> removeAll(UUID scheduleId) {
+        List<RemovedShiftOvertime> removed = new ArrayList<>();
+        rows.entrySet().removeIf(row -> {
+            if (!row.getKey().scheduleId().equals(scheduleId)) {
+                return false;
+            }
+            removed.add(new RemovedShiftOvertime(
+                    row.getKey().userId(), row.getValue().minutes()));
+            return true;
+        });
+        return removed;
     }
 
     /** 남은 줄 수 — 읽기 범위와 상관없이 표에 있는 것. */
