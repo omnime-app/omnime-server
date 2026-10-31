@@ -23,6 +23,13 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor
 public final class AgentRunner {
+    /**
+     * 상한 앞 마지막 부르기에 붙는 덧말 — 이번에는 도구 없이, 한 것과 못 한 것을 말로. 그 부르기에만 실린다.
+     */
+    static final String WRAP_UP =
+            "(No more tool calls are possible in this turn. Answer the user now in words: say what"
+                    + " was done and what was not, and that they can ask again for the rest.)";
+
     private final AgentModel model;
     private final ToolGate gate;
     private final AgentPrompts prompts;
@@ -63,12 +70,27 @@ public final class AgentRunner {
         int madeBefore = context.trail().all().size();
         boolean checked = false;
 
-        for (int step = 0; step < limits.maxSteps(); step++) {
+        int steps = limits.maxSteps();
+        boolean wrapUpSaid = false;
+        for (int step = 0; step < steps; step++) {
             if (!clock.instant().isBefore(deadline)) {
                 return new AgentOutcome(Optional.empty(), added, AgentOutcome.Ending.TIME_LIMIT, toolCalls);
             }
+            // 상한 앞 마지막 부르기는 도구 없이 말로 답하게 한다 — 상한에서 그냥 멈추면 만든 카드가 있어도 말 한마디 없이 끝난다(실측 10-31:
+            // 조깅 다섯 건 중 두 건을 만들고 도구 호출 상한에서 빈 답). 그 부르기에만 실리는 덧말이고 대화에는 남지 않는다.
+            boolean answerOnly = step == steps - 1 || toolCalls >= limits.maxToolCalls();
+            if (answerOnly && !wrapUpSaid && definition.answersInWords()) {
+                wrapUpSaid = true;
+                messages.add(AgentMessage.user(WRAP_UP));
+            }
             AgentModelReply reply = model.next(new AgentModelRequest(
-                    definition.key(), systemPrompt, messages, tools, context.principal(), context.images()));
+                    definition.key(),
+                    systemPrompt,
+                    messages,
+                    tools,
+                    context.principal(),
+                    context.images(),
+                    answerOnly));
             if (!reply.hasToolCalls()) {
                 if (!checked) {
                     checked = true;
@@ -79,6 +101,8 @@ public final class AgentRunner {
                         // 어긋난 답과 고칠 말은 이번 물음에만 싣고 대화에는 남기지 않는다 — 다음 턴이 틀린 답을 앞 말로 읽지 않게.
                         messages.add(AgentMessage.assistant(reply.text(), List.of()));
                         messages.add(AgentMessage.user(correction.get()));
+                        // 고칠 기회는 한 번 — 마지막 부르기에서 걸렸으면 한 번 더 부른다(그것도 말로만).
+                        steps = Math.max(steps, step + 2);
                         continue;
                     }
                 }
@@ -88,6 +112,10 @@ public final class AgentRunner {
                                 ? Optional.of(reply.text())
                                 : Optional.empty();
                 return new AgentOutcome(answer, added, AgentOutcome.Ending.ANSWERED, toolCalls);
+            }
+            if (answerOnly) {
+                // 도구를 끄라고 했는데도 불렀다 — 실행하지 않고 상한으로 끝낸다.
+                break;
             }
 
             int room = Math.min(limits.maxToolCallsPerStep(), limits.maxToolCalls() - toolCalls);
@@ -99,11 +127,12 @@ public final class AgentRunner {
                 append(messages, added, AgentMessage.toolResult(call.id(), result.content()));
                 toolCalls++;
             }
-            if (toolCalls >= limits.maxToolCalls()) {
-                return new AgentOutcome(Optional.empty(), added, AgentOutcome.Ending.TOOL_LIMIT, toolCalls);
-            }
         }
-        return new AgentOutcome(Optional.empty(), added, AgentOutcome.Ending.STEP_LIMIT, toolCalls);
+        return new AgentOutcome(
+                Optional.empty(),
+                added,
+                toolCalls >= limits.maxToolCalls() ? AgentOutcome.Ending.TOOL_LIMIT : AgentOutcome.Ending.STEP_LIMIT,
+                toolCalls);
     }
 
     private static void append(List<AgentMessage> messages, List<AgentMessage> added, AgentMessage message) {
