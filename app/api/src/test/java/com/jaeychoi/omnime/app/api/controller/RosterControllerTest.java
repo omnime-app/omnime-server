@@ -1102,7 +1102,9 @@ class RosterControllerTest {
                 .andExpect(jsonPath("$.tallies[?(@.userId == '" + minji + "')].requestsMet")
                         .value(0))
                 .andExpect(jsonPath("$.tallies[?(@.userId == '" + minji + "')].unmet[0].kind")
-                        .value("SHIFT_WISH"));
+                        .value("SHIFT_WISH"))
+                .andExpect(jsonPath("$.tallies[?(@.userId == '" + minji + "')].unmet[0].shiftId")
+                        .value("open"));
 
         org.assertj.core.api.Assertions.assertThat(requestNotices)
                 .contains("opened:" + minji, "asked:" + minji, "ACCEPTED:" + minji)
@@ -1279,6 +1281,30 @@ class RosterControllerTest {
                         new com.jaeychoi.omnime.domain.roster.check.UnmetRequest(day, wish, "close", null, 1, 3),
                         rules))
                 .isEqualTo("그날 마감 근무에 필요한 인원은 3명이었어요.");
+    }
+
+    /** 원해요는 원한 근무를 싣고, 휴무 희망은 싣지 않는다 — 휴무 희망의 shiftId는 그날 든 근무라 뜻이 다르다. */
+    @Test
+    void unmetCarriesTheWishedShiftOnlyForShiftWishes() {
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 19);
+        org.assertj.core.api.Assertions.assertThat(
+                        RosterController.wishedShiftOf(new com.jaeychoi.omnime.domain.roster.check.UnmetRequest(
+                                day,
+                                com.jaeychoi.omnime.domain.roster.request.RequestKind.SHIFT_WISH,
+                                "close",
+                                null,
+                                1,
+                                3)))
+                .isEqualTo("close");
+        org.assertj.core.api.Assertions.assertThat(
+                        RosterController.wishedShiftOf(new com.jaeychoi.omnime.domain.roster.check.UnmetRequest(
+                                day,
+                                com.jaeychoi.omnime.domain.roster.request.RequestKind.OFF_WISH,
+                                "open",
+                                "barista",
+                                1,
+                                2)))
+                .isNull();
     }
 
     private static String requestsRosterBody(String templateId, List<UUID> members, String deadline, String timezone) {
