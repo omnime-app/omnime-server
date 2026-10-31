@@ -115,7 +115,7 @@ public final class AutoApply {
     /** 이 카드를 기다리지 않고 바로 해도 되는가. */
     boolean allows(ToolContext context, String kind, Optional<Double> confidence) {
         Double floor = FLOORS.get(kind);
-        if (floor == null || confidence.isEmpty() || context.tainted()) {
+        if (floor == null || confidence.isEmpty() || context.tainted() || context.guessedTarget()) {
             return false;
         }
         if (context.principal().channel() != AgentChannel.APP

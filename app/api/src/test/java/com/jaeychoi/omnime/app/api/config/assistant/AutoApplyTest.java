@@ -147,6 +147,24 @@ class AutoApplyTest {
                 .containsEntry("user_can", AutoApply.CLOSE_IT_ON_THE_CARD);
     }
 
+    /**
+     * 낱말에 맞는 제목이 없어 대상을 뜻으로 골랐을 수 있는 턴이면 바로 하지 않는다 — "병원 지워 줘"에 치과를 짐작해 묻지 않고 지우지 않게. 남의 글
+     * 표시와 달리 카드 닫기는 막지 않는다.
+     */
+    @Test
+    void aTurnThatGuessedItsTargetNeverApplies() {
+        automatic(0.5);
+        ToolContext turn = app();
+
+        turn.taint().markGuessed();
+
+        assertThat(autoApply.allows(turn, "complete", Optional.of(1.0))).isFalse();
+        assertThat(autoApply.allows(turn.delegatedTo("schedule"), "complete", Optional.of(1.0)))
+                .as("맡긴 쪽도 같은 턴")
+                .isFalse();
+        assertThat(AutoApply.refusedWhenTainted(turn, "not_dismissed")).isEmpty();
+    }
+
     /** 확신을 내지 않으면 카드다 — 모르면 묻는다. */
     @Test
     void noConfidenceMeansACard() {

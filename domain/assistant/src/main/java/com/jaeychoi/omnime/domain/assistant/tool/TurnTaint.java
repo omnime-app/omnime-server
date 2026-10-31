@@ -25,6 +25,13 @@ public final class TurnTaint {
     private final AtomicBoolean marked = new AtomicBoolean();
 
     /**
+     * 이번 턴에 사람이 한 말과 글자로 맞지 않는 일정을 모델이 뜻으로 골랐을 수 있다는 표시. 찾기가 낱말에 맞는 제목이 없어 그 기간의 일정을 모두
+     * 내줬을 때 선다({@code ListSchedulesTool}). 서면 바로 하기는 모두 확인 카드가 된다 — "병원 지워 줘"에 치과를 짐작해 묻지 않고 지우지 않게.
+     * 남의 글 표시와 달리 카드 닫기나 요약은 막지 않는다.
+     */
+    private final AtomicBoolean guessed = new AtomicBoolean();
+
+    /**
      * 남이 쓴 글 중 이 턴에 사람이 한 말에 들지 않은 것이 있는가 — 그런 글만 모델에게 새로 가는 남의 글이다. 사람이 "러닝크루 회식 조율 7일 돼"라고
      * 했으면 남이 지은 조율 제목 "회식"은 이미 그 사람의 말에 있어 숨은 지시를 실어 올 수 없다(실측 10-31 auto-poll-clear: 제목 하나로 바로 답하기가
      * 막혔다). 띄어쓰기와 대소문자만 무시하고 글자 그대로 견준다. 빈 글은 세지 않는다.
@@ -49,5 +56,14 @@ public final class TurnTaint {
 
     public boolean marked() {
         return marked.get();
+    }
+
+    /** 대상을 낱말이 아니라 뜻으로 골랐을 수 있다. */
+    public void markGuessed() {
+        guessed.set(true);
+    }
+
+    public boolean guessed() {
+        return guessed.get();
     }
 }

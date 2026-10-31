@@ -92,10 +92,13 @@ public final class ListSchedulesTool implements AgentTool {
         Map<String, Object> notes = new LinkedHashMap<>();
         notes.put("count", entities.size());
         if (noTitleMatch) {
+            // 뜻으로 고른 대상은 짐작일 수 있다 — 이 턴의 바로 하기는 모두 확인 카드가 된다(자동 모드의 지우기 0.95도).
+            context.taint().markGuessed();
             notes.put(
                     "no_title_match",
                     "no title or place has those words; every schedule in the range is listed instead: pick the one"
-                            + " that fits by meaning (병원 -> 치과), or say it was not found");
+                            + " that fits by meaning (병원 -> 치과), or say it was not found. Any change to one picked"
+                            + " this way waits on a card for the user to confirm");
         }
         if (entities.isEmpty()) {
             // 기간을 잘못 잡았거나 날을 모르는 채 찾았을 수 있다. 지시문에 적어도 모델이 그냥 포기했다(실측 10-28) — 결과에 바로 알린다.
