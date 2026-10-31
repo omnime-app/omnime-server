@@ -2,6 +2,10 @@ package com.jaeychoi.omnime.app.api.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
+import java.time.MonthDay;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -27,6 +31,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
@@ -43,6 +48,7 @@ import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 class AgentCardRulesE2ETest {
     private static final Pattern JOB_ID = Pattern.compile("\"jobId\":\"([^\"]+)\"");
     private static final Pattern ID = Pattern.compile("\"id\":\"([^\"]+)\"");
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     @DynamicPropertySource
     static void containers(DynamicPropertyRegistry registry) {
@@ -177,6 +183,50 @@ class AgentCardRulesE2ETest {
                 .contains("NOT_SHARING")
                 .contains("ALREADY_DONE_THAT_DAY");
         assertThat(pendingCards(alice)).isZero();
+    }
+
+    @Test
+    @DisplayName("음력 생일은 적힌 달·날의 해마다 도는 기념일이 된다 — 모델이 양력으로 바꾼 보통 일정을 코드가 되돌린다")
+    void aLunarBirthdayKeepsTheWrittenDayAsAYearlyAnniversary() throws Exception {
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"음력 3월 3일 엄마 생신\"}")))
+                .then(request -> calls(call(
+                        "propose_create",
+                        "{\"title\":\"엄마 생신\",\"start\":\"2027-04-09\",\"kind\":\"PLAIN\",\"repeat\":\"YEARLY\","
+                                + "\"confidence\":70}")))
+                .then(request -> AgentModelReply.answer("제안함"))
+                .then(request -> AgentModelReply.answer("엄마 생신을 제안했어요."));
+        String job = submit(alice, "음력 3월 3일 엄마 생신");
+        runInterpretationJob.run(UUID.fromString(job));
+
+        JsonNode proposed = proposalsOf(alice, job).get(0).path("proposedSchedule");
+        LocalDate today = LocalDate.now(SEOUL);
+        LocalDate expected = MonthDay.of(3, 3).atYear(today.getYear()).isBefore(today)
+                ? LocalDate.of(today.getYear() + 1, 3, 3)
+                : LocalDate.of(today.getYear(), 3, 3);
+        assertThat(proposed.path("kind").asText()).isEqualTo("ANNIVERSARY");
+        assertThat(proposed.path("description").asText()).contains("음력 3월 3일");
+        assertThat(OffsetDateTime.parse(proposed.path("startAt").asText())
+                        .atZoneSameInstant(SEOUL)
+                        .toLocalDate())
+                .isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("코스 줄에 칸이 하나 더 붙어도 여정의 코스가 된다 — 거절하지 않는다")
+    void aStopLineWithAnExtraBarStillBecomesAStop() throws Exception {
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"강릉 여행\"}")))
+                .then(request -> calls(call(
+                        "propose_create",
+                        "{\"title\":\"강릉 여행\",\"start\":\"2026-11-07\",\"end\":\"2026-11-08\",\"kind\":\"ITINERARY\","
+                                + "\"stops\":[\"|||안목 카페|\",\"2026-11-08|||경포대|경포\"],\"confidence\":95}")))
+                .then(request -> AgentModelReply.answer("제안함"))
+                .then(request -> AgentModelReply.answer("강릉 여행을 제안했어요."));
+        String job = submit(alice, "다음 주 토요일부터 1박 2일 강릉 여행, 안목 카페 가고 경포대도 갈래");
+        runInterpretationJob.run(UUID.fromString(job));
+
+        assertThat(model.everythingSent()).doesNotContain("INVALID_INPUT");
+        JsonNode stops = proposalsOf(alice, job).get(0).path("proposedSchedule").path("courseStops");
+        assertThat(stops.findValuesAsText("title")).containsExactly("안목 카페", "경포대");
     }
 
     @Test
@@ -494,6 +544,12 @@ class AgentCardRulesE2ETest {
         Matcher matcher = JOB_ID.matcher(sent.getBody());
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
+    }
+
+    private JsonNode proposalsOf(UUID user, String job) throws Exception {
+        ResponseEntity<String> found = get("/v1/interpretation-jobs/" + job + "/proposals", user);
+        assertThat(found.getStatusCode().is2xxSuccessful()).as(found.getBody()).isTrue();
+        return json.readTree(found.getBody());
     }
 
     private ResponseEntity<String> get(String path, UUID user) {

@@ -5998,7 +5998,8 @@ public class DomainConfig {
             RosterTeams rosterTeams,
             ViewRosterSwaps viewRosterSwaps,
             @Value("${interpretation.max-events}") int maxSuggestions,
-            @Value("${interpretation.max-course-stops}") int maxCourseStops) {
+            @Value("${interpretation.max-course-stops}") int maxCourseStops,
+            Clock clock) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
         SettledCards settledCards =
                 new SettledCards(scheduleProposalRepository, scheduleRepository, viewSchedule, interpretationTimezones);
@@ -6012,7 +6013,7 @@ public class DomainConfig {
                 new ListTeamsTool(listMyTeams),
                 new ListTeamMembersTool(askedTeamMembers),
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
-                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops),
+                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops, clock),
                 new ProposeChangeTool(
                         agentProposalDesk,
                         objectMapper,
