@@ -181,16 +181,18 @@ class AgentCrossUserSweepE2ETest {
                 new Attempt(AssistantAgents.SCHEDULE, "propose_leave_schedule", "{\"schedule\":\"" + s + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "get_edit_history", "{\"schedule\":\"" + s + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "list_sharing", "{\"schedule\":\"" + s + "\"}"),
-                new Attempt(AssistantAgents.SCHEDULE, "propose_share_link", "{\"schedule\":\"" + s + "\"}"),
+                new Attempt(
+                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"LINK\",\"schedule\":\"" + s + "\"}"),
                 new Attempt(
                         AssistantAgents.SCHEDULE,
-                        "propose_share_role",
-                        "{\"schedule\":\"" + s + "\",\"name\":\"a\",\"role\":\"EDIT\"}"),
+                        "propose_share",
+                        "{\"action\":\"ROLE\",\"schedule\":\"" + s + "\",\"name\":\"a\",\"role\":\"EDIT\"}"),
                 new Attempt(
                         AssistantAgents.SCHEDULE,
-                        "propose_share_remove",
-                        "{\"schedule\":\"" + s + "\",\"name\":\"a\"}"),
-                new Attempt(AssistantAgents.SCHEDULE, "propose_share_stop", "{\"schedule\":\"" + s + "\"}"),
+                        "propose_share",
+                        "{\"action\":\"REMOVE\",\"schedule\":\"" + s + "\",\"name\":\"a\"}"),
+                new Attempt(
+                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"STOP\",\"schedule\":\"" + s + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "edit_memo", "{\"memo\":\"" + m + "\",\"text\":\"바꿈\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "propose_memo_done", "{\"memo\":\"" + m + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "propose_restore", "{\"proposal\":\"" + p + "\"}"),
@@ -330,16 +332,19 @@ class AgentCrossUserSweepE2ETest {
                 new Attempt(AssistantAgents.SCHEDULE, "list_sharing", "{\"schedule\":\"" + s + "\"}"));
         refused.put(
                 "NOT_SCHEDULE_OWNER ",
-                new Attempt(AssistantAgents.SCHEDULE, "propose_share_link", "{\"schedule\":\"" + s + "\"}"));
+                new Attempt(
+                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"LINK\",\"schedule\":\"" + s + "\"}"));
         refused.put(
                 "NOT_SCHEDULE_OWNER  ",
                 new Attempt(
                         AssistantAgents.SCHEDULE,
-                        "propose_share_role",
-                        "{\"schedule\":\"" + s + "\",\"name\":\"" + bobsName + "\",\"role\":\"EDIT\"}"));
+                        "propose_share",
+                        "{\"action\":\"ROLE\",\"schedule\":\"" + s + "\",\"name\":\"" + bobsName
+                                + "\",\"role\":\"EDIT\"}"));
         refused.put(
                 "NOT_SCHEDULE_OWNER   ",
-                new Attempt(AssistantAgents.SCHEDULE, "propose_share_stop", "{\"schedule\":\"" + s + "\"}"));
+                new Attempt(
+                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"STOP\",\"schedule\":\"" + s + "\"}"));
         refused.put(
                 "CANNOT_CHECK",
                 new Attempt(AssistantAgents.SCHEDULE, "propose_complete", "{\"schedule\":\"" + s + "\"}"));

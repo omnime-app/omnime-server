@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -281,8 +283,8 @@ class AgentCardEntryE2ETest extends BlockBoundaryE2ESupport {
         JsonNode link = card(
                 owner,
                 AssistantAgents.SCHEDULE,
-                "propose_share_link",
-                "{\"schedule\":\"" + s + "\",\"role\":\"EDIT\"}");
+                "propose_share",
+                "{\"action\":\"LINK\",\"schedule\":\"" + s + "\",\"role\":\"EDIT\"}");
         assertThat(link.path("open").toString()).isEqualTo(detail);
         assertThat(link.at("/edit/screen").asText()).isEqualTo("schedule_detail");
         assertThat(link.at("/edit/prefill").toString()).isEqualTo("{\"role\":\"EDITOR\"}");
@@ -290,8 +292,9 @@ class AgentCardEntryE2ETest extends BlockBoundaryE2ESupport {
         JsonNode role = card(
                 owner,
                 AssistantAgents.SCHEDULE,
-                "propose_share_role",
-                "{\"schedule\":\"" + s + "\",\"name\":\"" + nicknameOf(friend) + "\",\"role\":\"EDIT\"}");
+                "propose_share",
+                "{\"action\":\"ROLE\",\"schedule\":\"" + s + "\",\"name\":\"" + nicknameOf(friend)
+                        + "\",\"role\":\"EDIT\"}");
         String pointed = screen("schedule_detail", "scheduleId", schedule, "userId", friend.toString());
         assertThat(role.path("open").toString()).isEqualTo(pointed);
         assertThat(role.at("/edit/userId").asText()).isEqualTo(friend.toString());
@@ -300,14 +303,32 @@ class AgentCardEntryE2ETest extends BlockBoundaryE2ESupport {
         JsonNode remove = card(
                 owner,
                 AssistantAgents.SCHEDULE,
-                "propose_share_remove",
-                "{\"schedule\":\"" + s + "\",\"name\":\"" + nicknameOf(friend) + "\"}");
+                "propose_share",
+                "{\"action\":\"REMOVE\",\"schedule\":\"" + s + "\",\"name\":\"" + nicknameOf(friend) + "\"}");
         assertThat(remove.path("open").toString()).isEqualTo(pointed);
         assertThat(remove.path("edit").isNull()).isTrue();
 
-        JsonNode stop = card(owner, AssistantAgents.SCHEDULE, "propose_share_stop", "{\"schedule\":\"" + s + "\"}");
+        JsonNode stop = card(
+                owner, AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"STOP\",\"schedule\":\"" + s + "\"}");
         assertThat(stop.path("open").toString()).isEqualTo(detail);
         assertThat(stop.path("edit").isNull()).isTrue();
+
+        // 도구는 propose_share 하나로 묶였어도 앱이 받는 카드 종류는 묶기 전 넷 그대로다(2026-10-31 역할 점검 Q2).
+        List<String> kinds = new ArrayList<>();
+        read(owner, "/v1/ai-actions")
+                .forEach(action -> kinds.add(action.path("kind").asText()));
+        assertThat(kinds).contains("share_link", "share_role", "share_remove", "share_stop");
+        // 묶기 전 그 도구의 필수 칸이던 것은 여전히 막힌다 — 모르는 일, 이름 없는 자리 바꾸기·빼기, 자리 없는 자리 바꾸기.
+        for (String wrong : List.of(
+                "{\"action\":\"INVITE\",\"schedule\":\"" + s + "\"}",
+                "{\"action\":\"ROLE\",\"schedule\":\"" + s + "\",\"role\":\"EDIT\"}",
+                "{\"action\":\"ROLE\",\"schedule\":\"" + s + "\",\"name\":\"" + nicknameOf(friend) + "\"}",
+                "{\"action\":\"REMOVE\",\"schedule\":\"" + s + "\"}")) {
+            assertThat(call(owner, AssistantAgents.SCHEDULE, "propose_share", wrong)
+                            .outcome())
+                    .as(wrong)
+                    .isEqualTo(ToolCallOutcome.INVALID_INPUT);
+        }
 
         JsonNode leave = card(
                 friend,

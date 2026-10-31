@@ -957,7 +957,8 @@ class AgentIsolationE2ETest {
 
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"저녁 모임 링크 만들어 줘\"}")))
                 .then(request -> calls(call("search_schedules", "{\"query\":\"저녁 모임\",\"period\":\"all\"}")))
-                .then(request -> calls(call("propose_share_link", "{\"schedule\":\"" + firstRefIn(request) + "\"}")))
+                .then(request -> calls(
+                        call("propose_share", "{\"action\":\"LINK\",\"schedule\":\"" + firstRefIn(request) + "\"}")))
                 .then(request -> AgentModelReply.answer("주인이 아니라 링크를 만들 수 없음"))
                 .then(request -> AgentModelReply.answer("일정 주인만 공유 링크를 만들 수 있어요."));
         runInterpretationJob.run(UUID.fromString(submit(bob, "저녁 모임 링크 만들어 줘")));
@@ -971,9 +972,10 @@ class AgentIsolationE2ETest {
                 .then(request -> calls(call("list_sharing", "{\"schedule\":\"" + firstRefIn(request) + "\"}")))
                 .then(request -> calls(
                         call(
-                                "propose_share_role",
-                                "{\"schedule\":\"s1\",\"name\":\"" + bobsName + "님\",\"role\":\"EDIT\"}"),
-                        call("propose_share_link", "{\"schedule\":\"s1\",\"role\":\"VIEW\"}")))
+                                "propose_share",
+                                "{\"action\":\"ROLE\",\"schedule\":\"s1\",\"name\":\"" + bobsName
+                                        + "님\",\"role\":\"EDIT\"}"),
+                        call("propose_share", "{\"action\":\"LINK\",\"schedule\":\"s1\",\"role\":\"VIEW\"}")))
                 .then(request -> AgentModelReply.answer("카드 둘을 남김"))
                 .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "저녁 모임 공유 바꿔 줘")));
