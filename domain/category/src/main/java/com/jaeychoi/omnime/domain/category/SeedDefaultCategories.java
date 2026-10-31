@@ -5,7 +5,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 가입 직후 기본 카테고리 5개(일정/할 일/챌린지/기념일/여행 — 성격마다 하나)를 만든다.
+ * 가입 직후 기본 카테고리 6개(일정/할 일/챌린지/기념일/여행/근무 — 성격마다 하나)를 만든다.
  *
  * <p>{@code domain:user}가 이 클래스를 직접 부르지 않는다 — 도메인 모듈끼리는 의존하지 않는다.
  * {@code app:api}가 {@code UserProvisioner} 포트를 이 유스케이스에 위임해 엮는다.

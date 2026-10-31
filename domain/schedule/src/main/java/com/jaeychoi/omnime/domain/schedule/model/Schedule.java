@@ -56,7 +56,62 @@ public record Schedule(
         List<Integer> recurrenceWeekdays,
         Integer anniversarySinceYear,
         List<Integer> milestoneDays,
-        UUID rosterId) {
+        UUID rosterId,
+        PersonalShift personalShift) {
+
+    /** 개인 근무가 아닌 일정 — 개인 근무 칸이 생기기 전의 모든 길이 이 모양으로 만든다. */
+    public Schedule(
+            UUID id,
+            UUID userId,
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            ZoneId timezone,
+            String location,
+            String color,
+            UUID categoryId,
+            ScheduleSource source,
+            boolean readOnly,
+            UUID interpretationId,
+            ScheduleOrigin origin,
+            ExternalCalendarLink externalCalendar,
+            ScheduleStatus status,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
+            UUID rosterId) {
+        this(
+                id,
+                userId,
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                status,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                rosterId,
+                null);
+    }
 
     /** 근무가 아닌 일정 — 근무표 칸이 생기기 전의 모든 길이 이 모양으로 만든다. */
     public Schedule(
@@ -107,7 +162,7 @@ public record Schedule(
                 recurrenceWeekdays,
                 anniversarySinceYear,
                 milestoneDays,
-                null);
+                (UUID) null);
     }
 
     /**
@@ -201,6 +256,10 @@ public record Schedule(
                 recurrence == ScheduleRecurrence.YEARLY ? validatedSinceYear(anniversarySinceYear) : null;
         milestoneDays = recurrence == ScheduleRecurrence.NONE ? normalizeMilestones(milestoneDays) : List.of();
         externalCalendar = externalCalendar == null ? ExternalCalendarLink.none() : externalCalendar;
+        // 근무 날은 시작 시각을 일정의 시간대로 읽은 날짜다 — 시각을 옮기면 저절로 다시 센다(앱이 보내지 않는다).
+        if (personalShift != null && startAt != null && timezone != null) {
+            personalShift = personalShift.on(startAt.atZoneSameInstant(timezone).toLocalDate());
+        }
     }
 
     /**
@@ -301,7 +360,8 @@ public record Schedule(
                 recurrenceWeekdays,
                 anniversarySinceYear,
                 milestoneDays,
-                rosterId);
+                rosterId,
+                personalShift);
     }
 
     private static Schedule create(
@@ -400,11 +460,46 @@ public record Schedule(
                 update.recurrenceWeekdays() != null ? update.recurrenceWeekdays() : recurrenceWeekdays,
                 update.anniversarySinceYear() != null ? update.anniversarySinceYear() : anniversarySinceYear,
                 update.milestoneDays() != null ? update.milestoneDays() : milestoneDays,
-                rosterId);
+                rosterId,
+                personalShift);
         if (isShift() && !after.sameContentAs(this)) {
             throw new ReadOnlyScheduleException(id);
         }
         return after;
+    }
+
+    /**
+     * 개인 근무로 — 근무 시간대에서 복사한 값과 그 시간대가 정한 시각을 함께 얹는다. 여러 날 만들기와 시간대 바꾸기(PATCH
+     * {@code shiftTypeId})가 부른다. 근무 날은 새 시작 시각으로 다시 센다.
+     */
+    public Schedule withPersonalShift(PersonalShift shift, OffsetDateTime newStartAt, OffsetDateTime newEndAt) {
+        validateTimeRange(false, newStartAt, newEndAt);
+        return new Schedule(
+                id,
+                userId,
+                title,
+                description,
+                newStartAt,
+                newEndAt,
+                false,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                status,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                rosterId,
+                shift);
     }
 
     /** 근무표가 만든 근무인가. */
@@ -451,7 +546,8 @@ public record Schedule(
                 recurrenceWeekdays,
                 anniversarySinceYear,
                 milestoneDays,
-                roster);
+                roster,
+                personalShift);
     }
 
     /**
@@ -495,7 +591,8 @@ public record Schedule(
                 recurrenceWeekdays,
                 anniversarySinceYear,
                 milestoneDays,
-                rosterId);
+                rosterId,
+                personalShift);
     }
 
     /** 사람이 보는 내용이 같은가 — 자기 알림과 외부 캘린더 짝은 내용이 아니다. */
@@ -570,7 +667,8 @@ public record Schedule(
                 List.of(),
                 null,
                 List.of(),
-                rosterId);
+                rosterId,
+                personalShift);
     }
 
     /**

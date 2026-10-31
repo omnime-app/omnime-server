@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Arrays;
@@ -20,6 +21,7 @@ import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.SQLRestriction;
 
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
+import com.jaeychoi.omnime.domain.schedule.model.PersonalShift;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -219,6 +221,26 @@ class ScheduleEntity {
     private UUID rosterId;
 
     /**
+     * 개인 근무(근무 종류의 일정)면 넣을 때 고른 근무 시간대와 그때의 약칭·이름·색, 그리고 근무 날. 시간대를 지우면 DB가 id만
+     * 비운다(SET NULL). 근무 날은 도메인이 시작 시각으로 센 값이다 — 같은 날 같은 시간대 유니크({@code ux_schedules_shift_day})의
+     * 재료다.
+     */
+    @Column(name = "shift_type_id")
+    private UUID shiftTypeId;
+
+    @Column(name = "shift_code")
+    private String shiftCode;
+
+    @Column(name = "shift_name")
+    private String shiftName;
+
+    @Column(name = "shift_color")
+    private String shiftColor;
+
+    @Column(name = "shift_date")
+    private LocalDate shiftDate;
+
+    /**
      * 지운 때. <b>읽기만 한다</b> — 쓰는 일은 {@link ScheduleDeletionSql}만 한다. 엔티티 읽기는 {@code @SQLRestriction}이 이미 거르고,
      * 이 칸은 벌크 JPQL(버전 올리기)이 지운 행을 건드리지 않게 조건에 적으려고 둔다.
      */
@@ -318,7 +340,23 @@ class ScheduleEntity {
         entity.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
         entity.anniversarySinceYear = schedule.anniversarySinceYear();
         entity.milestoneDays = joinWeekdays(schedule.milestoneDays());
+        entity.writeShift(schedule.personalShift());
         return entity;
+    }
+
+    private void writeShift(PersonalShift shift) {
+        this.shiftTypeId = shift == null ? null : shift.typeId();
+        this.shiftCode = shift == null ? null : shift.code();
+        this.shiftName = shift == null ? null : shift.name();
+        this.shiftColor = shift == null ? null : shift.color();
+        this.shiftDate = shift == null ? null : shift.date();
+    }
+
+    private PersonalShift readShift() {
+        if (shiftCode == null) {
+            return null;
+        }
+        return new PersonalShift(shiftTypeId, shiftCode, shiftName, shiftColor, shiftDate);
     }
 
     /**
@@ -353,6 +391,7 @@ class ScheduleEntity {
         this.anniversarySinceYear = schedule.anniversarySinceYear();
         this.milestoneDays = joinWeekdays(schedule.milestoneDays());
         this.recurrenceEndAt = schedule.recurrenceEndAt();
+        writeShift(schedule.personalShift());
     }
 
     /**
@@ -408,7 +447,8 @@ class ScheduleEntity {
                 splitWeekdays(recurrenceWeekdays),
                 anniversarySinceYear,
                 splitWeekdays(milestoneDays),
-                rosterId);
+                rosterId,
+                readShift());
     }
 
     /**

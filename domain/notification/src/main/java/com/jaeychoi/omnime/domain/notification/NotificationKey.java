@@ -278,6 +278,24 @@ public record NotificationKey(String value) {
                 shiftId));
     }
 
+    /**
+     * 근무 종료 알림 "연장 근무를 했나요?" 한 통 — {@code shift_overtime_ask:{근무 일정}}(연장 기획 Q1). <b>근무마다 한 번</b>이다. 받는 사람마다
+     * 장부가 따로이고 근무 일정 하나에는 물을 사람이 한 명(주인)이라 사람은 열쇠에 넣지 않는다. 근무 종료 알림 상태({@code
+     * shift_overtime_asks})가 첫 겹이고 이 열쇠가 둘째 겹이다.
+     */
+    public static NotificationKey shiftOvertimeAsk(UUID scheduleId) {
+        return new NotificationKey(join(NotificationCategory.SHIFT_OVERTIME_ASK, scheduleId.toString()));
+    }
+
+    /**
+     * 근무표가 근무를 바꿔 남긴 연장을 지웠다는 한 통 — {@code team:shift-overtime-dropped:{근무 일정}:{사람}}(#533 설계 메모 1). 근무 일정 하나의
+     * 연장은 한 번만 지워진다(지운 일정은 되살리지 않는다) — 같은 근무를 두 번 지우는 길이 겹쳐도 한 번이다.
+     */
+    public static NotificationKey shiftOvertimeDropped(UUID scheduleId, UUID userId) {
+        return new NotificationKey(
+                join(NotificationCategory.TEAM, "shift-overtime-dropped", scheduleId.toString(), userId.toString()));
+    }
+
     private static NotificationKey rosterPart(UUID rosterId, String... parts) {
         String[] all = new String[parts.length + 2];
         all[0] = "roster";

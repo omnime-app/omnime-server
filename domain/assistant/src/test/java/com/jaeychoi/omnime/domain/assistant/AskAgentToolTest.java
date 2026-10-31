@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -12,7 +13,10 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.AskAgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCallOutcome;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 
 class AskAgentToolTest {
     private final NotesWorld world = new NotesWorld();
@@ -79,10 +83,57 @@ class AskAgentToolTest {
         assertThat(model.requests()).hasSize(4);
     }
 
+    /**
+     * 맡은 쪽이 만든 카드는 돌아온 결과에 참조와 칸 그대로 실린다 — 맡은 쪽의 도구 결과는 대화에 남지 않으니, 다음 턴이 앞 카드(p1·a1)를 가리킬 수
+     * 있게(실측 10-31: "아까 미용실 5시로 해줘"가 기다리는 카드를 몰라 하나 더 만들었다).
+     */
+    @Test
+    void whatTheSpecialistMadeComesBackAsRefs() {
+        NotesWorld.Note made = world.add(world.alice, "card");
+        AgentTool card =
+                NotesWorld.tool(new ToolSpec("make_card", "make a card", List.of(), "카드 만드는 중"), (input, context) -> {
+                    context.trail().produced(NotesWorld.NOTE, made.id());
+                    return ToolOutput.of(List.of(new ToolEntity(
+                            NotesWorld.NOTE,
+                            made.id(),
+                            Map.of("kind", "edit_team", "waiting_for", "the user to confirm on the card"))));
+                });
+        AgentDefinition maker = new AgentDefinition(
+                "note_keeper", "note_keeper", Set.of("make_card"), new AgentLimits(4, 4, 6, 2000), true);
+        ScriptedAgentModel model = new ScriptedAgentModel()
+                .then(AgentModelReply.calls(world.call("ask_note_keeper", "{\"task\":\"카드\"}")))
+                .then(AgentModelReply.calls(world.call("make_card", "{}")))
+                .then(AgentModelReply.answer("카드를 만들었어요"))
+                .then(AgentModelReply.answer("카드를 만들었어요."));
+        AtomicReference<AgentRunner> runner = new AtomicReference<>();
+        List<AgentTool> tools = new ArrayList<>(world.tools());
+        tools.add(card);
+        tools.add(new AskAgentTool(maker, "makes cards", "맡기는 중", runner::get, world.refs));
+        runner.set(new AgentRunner(
+                model,
+                new ToolGate(tools, world.refs, world.visibility(), world.log::add, world.json),
+                (key, context) -> "",
+                AgentProgress.NONE));
+
+        AgentOutcome outcome = runner.get().run(guide, world.contextOf(world.alice), List.of(), "카드");
+
+        String handedBack = outcome.added().stream()
+                .filter(message -> message.role() == AgentMessage.Role.TOOL)
+                .map(AgentMessage::text)
+                .findFirst()
+                .orElseThrow();
+        String ref = world.refs.register(world.conversation, world.alice, NotesWorld.NOTE, made.id());
+        assertThat(handedBack)
+                .contains("\"ref\":\"" + ref + "\"")
+                .contains("\"kind\":\"edit_team\"")
+                .contains("waiting_for")
+                .contains("카드를 만들었어요");
+    }
+
     private AgentRunner runnerWith(ScriptedAgentModel model, AgentDefinition delegate) {
         AtomicReference<AgentRunner> runner = new AtomicReference<>();
         List<AgentTool> tools = new ArrayList<>(world.tools());
-        tools.add(new AskAgentTool(delegate, "keeps notes", "메모 맡기는 중", runner::get));
+        tools.add(new AskAgentTool(delegate, "keeps notes", "메모 맡기는 중", runner::get, world.refs));
         ToolGate gate = new ToolGate(tools, world.refs, world.visibility(), world.log::add, world.json);
         runner.set(new AgentRunner(model, gate, (key, context) -> "prompt " + key, AgentProgress.NONE));
         return runner.get();

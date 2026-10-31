@@ -122,7 +122,7 @@ class AgentSettledCardE2ETest {
 
         model.reset();
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"p1 러닝 지워줘\"}")))
-                .then(request -> calls(call("dismiss_proposal", "{\"proposal\":\"p1\"}")))
+                .then(request -> calls(call("dismiss_card", "{\"proposal\":\"p1\"}")))
                 .then(request -> calls(call(
                         "propose_cancel",
                         "{\"schedule\":\""
@@ -259,8 +259,9 @@ class AgentSettledCardE2ETest {
 
     private void createRunningCard() {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"다음주 비는 시간에 러닝\"}")))
-                .then(request -> calls(
-                        call("propose_create", "{\"title\":\"러닝\",\"start\":\"2026-11-02T19:00\",\"confidence\":90}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"러닝\",\"start\":\"2026-11-02T19:00\",\"confidence\":90}]}")))
                 .then(request -> AgentModelReply.answer("러닝 카드"))
                 .then(request -> AgentModelReply.answer("러닝을 아래 카드에서 확인해 주세요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "그럼 다음주 비는 시간에 러닝 일정 잡아줘")));

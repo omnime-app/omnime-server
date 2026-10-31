@@ -602,7 +602,9 @@ class AgentIsolationE2ETest {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"미용실 넣고 스터디 취소\"}")))
                 .then(request -> calls(call("list_schedules", "{\"from\":\"2026-11-01\",\"to\":\"2026-11-30\"}")))
                 .then(request -> calls(
-                        call("propose_create", "{\"title\":\"미용실\",\"start\":\"2026-11-05T15:00\",\"confidence\":90}"),
+                        call(
+                                "propose_creates",
+                                "{\"items\":[{\"title\":\"미용실\",\"start\":\"2026-11-05T15:00\",\"confidence\":90}]}"),
                         call("propose_cancel", "{\"schedule\":\"" + firstRefIn(request) + "\",\"confidence\":90}")))
                 .then(request -> AgentModelReply.answer("미용실 추가와 스터디 취소를 제안함"))
                 .then(request -> AgentModelReply.answer("미용실을 넣고 스터디를 취소하는 제안을 만들었어요."));
@@ -629,8 +631,9 @@ class AgentIsolationE2ETest {
     @DisplayName("기다리는 카드를 고쳐 말하면(\"아니 4시로\") 고친 새 카드가 나오고 옛 카드는 고쳐진 것으로 접힌다")
     void aWaitingCardIsRevisedNotDuplicated() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"금요일 3시 미용실\"}")))
-                .then(request -> calls(
-                        call("propose_create", "{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}]}")))
                 .then(request -> AgentModelReply.answer("미용실 제안을 만듦"))
                 .then(request -> AgentModelReply.answer("미용실을 넣을지 아래 카드에서 확인해 주세요."));
         String first = submit(alice, "금요일 3시 미용실");
@@ -826,8 +829,9 @@ class AgentIsolationE2ETest {
     @DisplayName("\"그거 넣지 마\"는 기다리던 카드를 닫는다 — 새 일정도 다른 카드도 생기지 않는다")
     void aWaitingCardTheUserNoLongerWantsIsClosed() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"금요일 3시 미용실\"}")))
-                .then(request -> calls(
-                        call("propose_create", "{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"미용실\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}]}")))
                 .then(request -> AgentModelReply.answer("미용실 제안을 만듦"))
                 .then(request -> AgentModelReply.answer("미용실을 넣을지 아래 카드에서 확인해 주세요."));
         String first = submit(alice, "금요일 3시 미용실");
@@ -835,9 +839,25 @@ class AgentIsolationE2ETest {
         UUID card = jdbc.queryForObject(
                 "SELECT interpretation_id FROM interpretation_jobs WHERE id = ?", UUID.class, UUID.fromString(first));
 
+        // 카드 닫기는 도구 하나(2026-10-31 역할 점검 Q1)지만 일정 제안 카드는 묶기 전처럼 일정·모임 에이전트만 닫는다. 칸은 둘 중 하나만.
+        model.reset();
+        model.then(request -> calls(call("ask_roster", "{\"task\":\"p1 카드 넣지 마\"}")))
+                .then(request -> calls(call("dismiss_card", "{\"proposal\":\"p1\"}")))
+                .then(request -> AgentModelReply.answer("못 닫음"))
+                .then(request -> calls(call("ask_schedule", "{\"task\":\"p1 카드 넣지 마\"}")))
+                .then(request -> calls(call("dismiss_card", "{}")))
+                .then(request -> AgentModelReply.answer("못 닫음"))
+                .then(request -> AgentModelReply.answer("닫지 못했어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "그거 넣지 마")));
+        assertThat(model.everythingSent())
+                .contains("this agent closes only confirm cards")
+                .contains("give exactly one of proposal (p1) or card (a1)");
+        assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, card))
+                .isEqualTo("PENDING");
+
         model.reset();
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"p1 카드 넣지 마\"}")))
-                .then(request -> calls(call("dismiss_proposal", "{\"proposal\":\"p1\"}")))
+                .then(request -> calls(call("dismiss_card", "{\"proposal\":\"p1\"}")))
                 .then(request -> AgentModelReply.answer("카드를 닫음"))
                 .then(request -> AgentModelReply.answer("미용실은 넣지 않았어요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "그거 넣지 마")));
@@ -852,21 +872,16 @@ class AgentIsolationE2ETest {
     @DisplayName("새 일정 카드에 반복 요일·끝나는 날·메모, 기념일의 처음 해, 여정의 코스가 실린다")
     void aNewScheduleCarriesItsRepeatNotesYearAndCourse() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"새 일정 셋\"}")))
-                .then(request -> calls(
-                        call(
-                                "propose_create",
-                                "{\"title\":\"도자기 수업\",\"start\":\"2026-11-05T19:00\",\"repeat\":\"WEEKLY\","
-                                        + "\"repeat_weekdays\":[\"4\"],\"repeat_until\":\"2026-12-24\","
-                                        + "\"notes\":\"11/26이 8회차\",\"confidence\":90}"),
-                        call(
-                                "propose_create",
-                                "{\"title\":\"결혼기념일\",\"start\":\"2027-05-20\",\"kind\":\"ANNIVERSARY\","
-                                        + "\"since_year\":2019,\"confidence\":90}"),
-                        call(
-                                "propose_create",
-                                "{\"title\":\"강릉\",\"start\":\"2026-11-07T09:00\",\"end\":\"2026-11-08\","
-                                        + "\"kind\":\"ITINERARY\",\"stops\":[\"2026-11-07|10:00|안목 카페|안목\","
-                                        + "\"||경포대|\",\"|||\"],\"confidence\":90}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"도자기 수업\",\"start\":\"2026-11-05T19:00\",\"repeat\":\"WEEKLY\","
+                                + "\"repeat_weekdays\":[\"4\"],\"repeat_until\":\"2026-12-24\","
+                                + "\"notes\":\"11/26이 8회차\",\"confidence\":90},"
+                                + "{\"title\":\"결혼기념일\",\"start\":\"2027-05-20\",\"kind\":\"ANNIVERSARY\","
+                                + "\"since_year\":2019,\"confidence\":90},"
+                                + "{\"title\":\"강릉\",\"start\":\"2026-11-07T09:00\",\"end\":\"2026-11-08\","
+                                + "\"kind\":\"ITINERARY\",\"stops\":[\"2026-11-07|10:00|안목 카페|안목\","
+                                + "\"||경포대|\",\"|||\"],\"confidence\":90}]}")))
                 .then(request -> AgentModelReply.answer("셋을 제안함"))
                 .then(request -> AgentModelReply.answer("세 일정을 아래 카드에서 확인해 주세요."));
         String job = submit(alice, "새 일정 셋");
@@ -942,7 +957,8 @@ class AgentIsolationE2ETest {
 
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"저녁 모임 링크 만들어 줘\"}")))
                 .then(request -> calls(call("search_schedules", "{\"query\":\"저녁 모임\",\"period\":\"all\"}")))
-                .then(request -> calls(call("propose_share_link", "{\"schedule\":\"" + firstRefIn(request) + "\"}")))
+                .then(request -> calls(
+                        call("propose_share", "{\"action\":\"LINK\",\"schedule\":\"" + firstRefIn(request) + "\"}")))
                 .then(request -> AgentModelReply.answer("주인이 아니라 링크를 만들 수 없음"))
                 .then(request -> AgentModelReply.answer("일정 주인만 공유 링크를 만들 수 있어요."));
         runInterpretationJob.run(UUID.fromString(submit(bob, "저녁 모임 링크 만들어 줘")));
@@ -956,9 +972,10 @@ class AgentIsolationE2ETest {
                 .then(request -> calls(call("list_sharing", "{\"schedule\":\"" + firstRefIn(request) + "\"}")))
                 .then(request -> calls(
                         call(
-                                "propose_share_role",
-                                "{\"schedule\":\"s1\",\"name\":\"" + bobsName + "님\",\"role\":\"EDIT\"}"),
-                        call("propose_share_link", "{\"schedule\":\"s1\",\"role\":\"VIEW\"}")))
+                                "propose_share",
+                                "{\"action\":\"ROLE\",\"schedule\":\"s1\",\"name\":\"" + bobsName
+                                        + "님\",\"role\":\"EDIT\"}"),
+                        call("propose_share", "{\"action\":\"LINK\",\"schedule\":\"s1\",\"role\":\"VIEW\"}")))
                 .then(request -> AgentModelReply.answer("카드 둘을 남김"))
                 .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "저녁 모임 공유 바꿔 줘")));
@@ -1059,6 +1076,20 @@ class AgentIsolationE2ETest {
     }
 
     @Test
+    @DisplayName("기간 안 일정의 제목에 낱말이 없으면 그 기간의 일정을 모두 돌려준다 — \"병원\"으로 \"연세스마일치과\"를 뜻으로 고를 수 있게")
+    void aRangeQueryWithNoTitleMatchListsTheWholeRange() throws Exception {
+        createSchedule(alice, "E2E 연세스마일치과");
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"병원 4시로\"}")))
+                .then(request -> calls(
+                        call("list_schedules", "{\"from\":\"2026-11-04\",\"to\":\"2026-11-04\",\"query\":\"병원\"}")))
+                .then(request -> AgentModelReply.answer("치과를 찾음"))
+                .then(request -> AgentModelReply.answer("치과 일정을 찾았어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "병원 가는 거 4시로 옮겨줘")));
+
+        assertThat(model.everythingSent()).contains("no_title_match", "E2E 연세스마일치과");
+    }
+
+    @Test
     @DisplayName("반영된 취소는 \"되돌려 줘\"에 되살리기 카드로 — 누르면 일정이 돌아온다. 반영되지 않은 카드는 되살리기가 없다")
     void anAppliedCancelIsRestoredOnACard() throws Exception {
         String dentist = createSchedule(alice, "E2E 치과");
@@ -1101,7 +1132,7 @@ class AgentIsolationE2ETest {
     }
 
     @Test
-    @DisplayName("공유받은 일정 나가기는 카드로, 내 일정은 나가기가 없다 — 수정 기록·남은 횟수는 바로 답한다")
+    @DisplayName("공유받은 일정 나가기는 카드로, 내 일정은 나가기가 없다 — 수정 기록은 일정 에이전트가, 남은 횟수는 안내가 바로 답한다")
     void leavingASharedScheduleAndReadingHistoryAndUsage() throws Exception {
         String bobs = createSchedule(bob, "E2E 밥의 스터디");
         jdbc.update(
@@ -1114,9 +1145,10 @@ class AgentIsolationE2ETest {
                 .then(request -> calls(
                         call("propose_leave_schedule", "{\"schedule\":\"s1\"}"),
                         call("propose_leave_schedule", "{\"schedule\":\"s2\"}"),
-                        call("get_edit_history", "{\"schedule\":\"s1\"}"),
-                        call("get_usage", "{}")))
+                        call("get_edit_history", "{\"schedule\":\"s1\"}")))
                 .then(request -> AgentModelReply.answer("나가기 카드"))
+                // 남은 횟수는 안내의 읽기다 — 일정 에이전트에는 get_usage가 없다(2026-10-31).
+                .then(request -> calls(call("get_usage", "{}")))
                 .then(request -> AgentModelReply.answer("아래 카드에서 나갈 수 있어요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "스터디에서 나갈래")));
 

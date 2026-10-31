@@ -82,6 +82,13 @@ public final class ListMyShiftsTool implements AgentTool {
                         : !seat.roster().endDate().isBefore(from.get())
                                 && !seat.roster().startDate().isAfter(to.orElse(from.get())))
                 .toList();
+        // 사람이 말하지 않은 기간에 근무표가 없으면 지금 근무표 전체로 본다("이번 근무표 주말 몇 번?"에 모델이 이번 달을 넣었다, 실측 10-31).
+        boolean wholeRoster = seats.isEmpty() && from.isPresent() && RosterPeriod.notStatedIn(context.turnText());
+        if (wholeRoster) {
+            seats = desk.all(context, input, RosterDesk.Need.MY_SHIFTS).stream()
+                    .filter(seat -> !seat.finished())
+                    .toList();
+        }
         if (seats.isEmpty()) {
             return RosterDesk.refusal("NO_PUBLISHED_SHIFTS", "게시된 내 근무표를 찾지 못했어요.");
         }
@@ -89,8 +96,10 @@ public final class ListMyShiftsTool implements AgentTool {
         List<ToolEntity> found = new ArrayList<>();
         int[] total = new int[3];
         for (RosterDesk.Seat seat : seats) {
-            LocalDate start = from.orElse(desk.today(context, seat.roster()));
-            LocalDate end = to.orElse(from.isPresent() ? start : start.plusDays(DEFAULT_DAYS - 1));
+            LocalDate start = wholeRoster ? seat.roster().startDate() : from.orElse(desk.today(context, seat.roster()));
+            LocalDate end = wholeRoster
+                    ? seat.roster().endDate()
+                    : to.orElse(from.isPresent() ? start : start.plusDays(DEFAULT_DAYS - 1));
             if (end.isBefore(start)) {
                 throw ToolRejectedException.invalidInput("to is before from");
             }

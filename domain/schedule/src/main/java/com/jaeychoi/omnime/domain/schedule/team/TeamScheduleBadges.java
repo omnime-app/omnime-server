@@ -10,6 +10,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 
 /**
  * 일정 응답의 모임 표시({@link TeamBadge}). 목록 하나에 조회가 많아야 셋이다 — 모임 칸(일정 id로 한 번), 모임 이름·색(모임마다),
@@ -20,11 +22,19 @@ public class TeamScheduleBadges {
     private final TeamScheduleRecords records;
     private final TeamDirectory teams;
     private final ScheduleShifts shifts;
+    private final ShiftOvertimes overtimes;
 
-    public TeamScheduleBadges(TeamScheduleRecords records, TeamDirectory teams, ScheduleShifts shifts) {
+    public TeamScheduleBadges(
+            TeamScheduleRecords records, TeamDirectory teams, ScheduleShifts shifts, ShiftOvertimes overtimes) {
         this.records = records;
         this.teams = teams;
         this.shifts = shifts;
+        this.overtimes = overtimes;
+    }
+
+    /** 연장을 모르는 조립(시험). */
+    public TeamScheduleBadges(TeamScheduleRecords records, TeamDirectory teams, ScheduleShifts shifts) {
+        this(records, teams, shifts, ShiftOvertimes.NONE);
     }
 
     /** 근무를 모르는 조립(시험). */
@@ -100,13 +110,27 @@ public class TeamScheduleBadges {
         return teams.cardsOf(teamIds);
     }
 
-    /** 근무인 일정만 묻는다 — 근무가 없는 목록은 조회가 늘지 않는다. */
+    /**
+     * 근무인 일정만 묻는다 — 근무가 없는 목록은 조회가 늘지 않는다. 연장은 보는 사람 자신의 것만 얹는다({@link ShiftOvertimes#mineOf} — 남긴
+     * 사람 = 일정 주인 = 보는 사람). 모임장이 멤버의 근무를 봐도 그 멤버의 연장은 실리지 않는다.
+     */
     private Map<UUID, ShiftBadge> shiftsOf(UUID userId, Collection<ScheduleTeam> found) {
         Set<UUID> shiftIds = found.stream()
                 .filter(ScheduleTeam::isShift)
                 .map(ScheduleTeam::scheduleId)
                 .collect(Collectors.toSet());
-        return shiftIds.isEmpty() ? Map.of() : shifts.of(userId, shiftIds);
+        if (shiftIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, ShiftBadge> badges = shifts.of(userId, shiftIds);
+        Map<UUID, ShiftOvertime> mine = overtimes.mineOf(userId, badges.keySet());
+        if (mine.isEmpty()) {
+            return badges;
+        }
+        Map<UUID, ShiftBadge> withOvertime = new HashMap<>(badges);
+        mine.forEach((scheduleId, overtime) ->
+                withOvertime.computeIfPresent(scheduleId, (id, badge) -> badge.withOvertime(overtime)));
+        return withOvertime;
     }
 
     private static TeamBadge badge(

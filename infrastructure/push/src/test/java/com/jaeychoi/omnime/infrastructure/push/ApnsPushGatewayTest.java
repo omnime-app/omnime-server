@@ -101,6 +101,32 @@ class ApnsPushGatewayTest {
         server.verify();
     }
 
+    /** 버튼이 붙는 알림(근무 종료 알림)은 앱이 등록해 둔 버튼 묶음 이름을 aps.category로 싣는다. */
+    @Test
+    void carriesTheActionsAsTheApsCategory() {
+        deviceTokens.add(device(SANDBOX_TOKEN, PushEnvironment.SANDBOX));
+        server.expect(requestTo("https://api.sandbox.push.apple.com/3/device/" + SANDBOX_TOKEN))
+                .andExpect(
+                        content()
+                                .json(
+                                        """
+                                {"aps":{"alert":{"title":"Omnime","body":"오늘 ‘데이’ 근무가 종료됐어요. 연장 근무를 했나요?"},
+                                        "sound":"default","category":"SHIFT_OVERTIME_ASK"},
+                                 "type":"shift_overtime_ask"}
+                                """))
+                .andRespond(withSuccess());
+
+        gateway.send(
+                USER_ID,
+                new PushNotification(
+                        "Omnime",
+                        "오늘 ‘데이’ 근무가 종료됐어요. 연장 근무를 했나요?",
+                        Map.of("type", "shift_overtime_ask"),
+                        "SHIFT_OVERTIME_ASK"));
+
+        server.verify();
+    }
+
     /** 인증 토큰을 기기마다 새로 만들면 APNs가 20분 규칙으로 거절한다. 한 번 만든 것을 그대로 쓴다. */
     @Test
     void reusesOneProviderTokenAcrossEveryDeviceOfTheUser() {

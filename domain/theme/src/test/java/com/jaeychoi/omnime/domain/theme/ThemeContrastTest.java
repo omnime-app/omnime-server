@@ -23,7 +23,7 @@ class ThemeContrastTest {
     void faintTextOnAPaleBackgroundIsReported() {
         ThemeColors faint = new ThemeColors(
                 "#FBF7EF", "#FFFDF8", "#EFE7DA", "#C9BFB2", "#7D6D5C", "#A79886", "#E6DCCB", "#7A4A2B", "#5E3820",
-                "#FFFFFF", "#C2553D", "#3F6FB0");
+                "#FFFFFF", "#BA5139", "#3F6FB0");
 
         assertThat(ThemeContrast.problems(faint)).anyMatch(problem -> problem.startsWith("본문 글자 / 바탕"));
     }

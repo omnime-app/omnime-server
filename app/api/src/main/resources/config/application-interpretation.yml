@@ -1,8 +1,9 @@
 interpretation:
   # 한 입력에서 뽑을 일정 수의 상한. 상수가 아니라 설정인 이유는 이 값이 나중에 무료/유료 경계가 되기
   # 때문이다 — 배포 없이 움직일 수 있어야 한다. 지금은 모두 free라 이 값이 곧 free의 상한이다.
-  # 에이전트 한 응답이 내미는 제안·확인 카드 수의 상한도 이 값이다(관문이 센다, 보기 도구는 세지 않는다). 2026-10-28 3 → 5(사용자).
-  max-events: ${INTERPRETATION_MAX_EVENTS:5}
+  # 에이전트 한 응답이 내미는 제안·확인 카드 수의 상한도 이 값이다(관문이 센다, 보기 도구는 세지 않는다).
+  # 2026-10-28 3 → 5(사용자), 2026-10-31 5 → 15(사용자).
+  max-events: ${INTERPRETATION_MAX_EVENTS:15}
   # 새 여정 제안 하나에 담는 코스 수. 모델이 더 말하면 앞의 것만 남기고 제안에 courseTruncated를 세운다 — 앱이 "코스가 더
   # 있었어요"라고 알린다. 확정 여정의 한도(schedule.course.max-stops)보다 작아야 수락이 한도에 걸리지 않는다.
   max-course-stops: ${INTERPRETATION_MAX_COURSE_STOPS:30}
@@ -82,10 +83,11 @@ omnime:
     poll-timeout: ${WORKER_POLL_TIMEOUT:5s}
     sweep-interval: ${WORKER_SWEEP_INTERVAL:60s}
     pending-timeout: ${WORKER_PENDING_TIMEOUT:30s}
-    # 워커가 죽은 것으로 보고 잡을 되찾는 시각. **관측된 정상 처리 시간이 1.2~7.7초**라 60초면
-    # 스무 배 여유이고, 그만큼 죽은 워커를 빨리 되찾는다. 예전 값(5분)은 아래 job-deadline 안에서
-    # 재시도가 한 번도 돌지 못하게 만들었다.
-    running-timeout: ${WORKER_RUNNING_TIMEOUT:60s}
+    # 워커가 죽은 것으로 보고 잡을 되찾는 시각. **에이전트 한 번의 최악 시간보다 길어야 한다** — 짧으면 아직 도는
+    # 잡을 다시 돌려 같은 요청이 두 번 처리된다. 최악은 실행 상한 50초(AgentLimits) + 마지막 부르기의 주 모델 40초 +
+    # 보조 20초 + 연결 10초 = 120초다(2026-10-31, 모델 읽기 제한을 20→40초로 올리며 60→120초). 예전 값(5분)은 아래
+    # job-deadline 안에서 재시도가 한 번도 돌지 못하게 만들었다.
+    running-timeout: ${WORKER_RUNNING_TIMEOUT:120s}
     # **한 건에 허용하는 총 시간.** 잡이 만들어진 순간부터 재고, 넘으면 남은 시도 횟수와 무관하게
     # 실패로 고정한다.
     #

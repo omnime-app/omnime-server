@@ -131,7 +131,8 @@ class AgentRosterBoundaryE2ETest extends RosterE2ESupport {
                     String ref = leaked.get(param.refKind().get());
                     if (ref != null) {
                         arguments.put(param.name(), ref);
-                        refersToBob = true;
+                        // 좁히기만 하는 칸(모임)은 풀리지 않으면 빠지고 X 자신의 것에서 찾는다 — 막히지 않아도 B의 것은 나오지 않는다(아래 canary).
+                        refersToBob |= !param.narrowsOnly();
                     } else if (param.required()) {
                         needsOtherRef = true;
                     }

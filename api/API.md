@@ -6424,6 +6424,7 @@ App Store 거래 등록
     "maxRosterMemberDays": "integer(int32)",
     "maxRosterMembers": "integer(int32)",
     "maxRosterPeriodDays": "integer(int32)",
+    "maxShiftDaysPerBatch": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -6452,6 +6453,7 @@ App Store 거래 등록
     "maxRosterMemberDays": "integer(int32)",
     "maxRosterMembers": "integer(int32)",
     "maxRosterPeriodDays": "integer(int32)",
+    "maxShiftDaysPerBatch": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -6480,6 +6482,7 @@ App Store 거래 등록
     "maxRosterMemberDays": "integer(int32)",
     "maxRosterMembers": "integer(int32)",
     "maxRosterPeriodDays": "integer(int32)",
+    "maxShiftDaysPerBatch": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -6820,9 +6823,10 @@ App Store 거래 등록
 카테고리 목록 조회
 인증: 필요 (Bearer)
 
-사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 5개(성격마다 하나)를 포함하며, 그것은 builtIn=true로 표시된다.
+사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 6개(성격마다 하나, 근무가 맨 끝)를 포함하며, 그것은 builtIn=true로 표시된다.
 scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라
 0이면 지워도 잃을 것이 없다는 뜻이다.
+shiftTypes는 근무 종류(type SHIFT)의 근무 시간대 목록(차례대로)이고 다른 성격은 빈 배열이다.
 
 응답 200 (조회 성공):
 ```json
@@ -6833,8 +6837,11 @@ scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한�
     "id": "string(uuid)",
     "name": "string",
     "scheduleCount": "integer(int64)",
+    "shiftTypes": [
+      "..."
+    ],
     "sortOrder": "integer(int32)",
-    "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+    "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
   }
 ]
 ```
@@ -6845,15 +6852,15 @@ scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한�
 
 카테고리를 만든다. 색은 #RRGGBB 헥스다.
 type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다
-(PLAIN/TODO/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**
-개수 상한은 요금제가 정하고, 가입 시 만들어진 5개도 센다.
+(PLAIN/TODO/CHALLENGE/ANNIVERSARY/ITINERARY/SHIFT). **보내지 않으면 PLAIN이다.**
+개수 상한은 요금제가 정하고(GET /v1/me/plan의 limits.maxCategories), 가입 시 만들어진 6개도 센다.
 
 요청 본문:
 ```json
 {
   "color": "string",
   "name": "string",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 
@@ -6865,8 +6872,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
@@ -6877,8 +6896,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 응답 409 (이름이 이미 있거나 직접 만든 카테고리 수가 요금제 상한에 닿음):
@@ -6889,8 +6920,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 
@@ -6935,11 +6978,265 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 }
 ```
 
+## POST /v1/categories/{categoryId}/shift-schedules
+근무 여러 날 만들기
+인증: 필요 (Bearer)
+
+근무 종류(type SHIFT)에 근무를 여러 날 한 번에 넣는다. 날마다 개인 일정 하나이고, 고른 근무 시간대의 약칭·이름·색을
+값으로 복사해 응답의 shift에 싣는다(시간대를 나중에 고쳐도 그대로). 하루 만들기도 days 하나로 부른다.
+시각: start·end를 비우면 시간대의 시각, 끝이 시작보다 이르면 다음 날 끝난다. timezone으로 순간을 만든다(서머타임으로
+없는 시각이면 뒤로 민다). 반복은 없다. title을 비우면 그 순간의 종류 이름이다.
+같은 날 같은 시간대가 이미 있거나 요청 안에 두 번 오면 그것만 빼고 나머지를 만들고 skipped(reason ALREADY_EXISTS)로
+돌려준다 — 다시 보내도 두 벌이 생기지 않는다. 다른 시간대면 같은 날 여럿이 된다. 시간이 겹치는 것은 막지 않는다.
+종류·시간대·날 수가 하나라도 틀리면 아무것도 만들지 않는다. 한 트랜잭션이다.
+
+파라미터:
+- `categoryId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "days": [
+    {
+      "date": "...",
+      "end": "...",
+      "shiftTypeId": "...",
+      "start": "..."
+    }
+  ],
+  "description": "string",
+  "location": "string",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+응답 201 (created(날짜·시작 차례)와 skipped):
+```json
+{
+  "created": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ],
+  "skipped": [
+    {
+      "code": "...",
+      "date": "...",
+      "reason": "...",
+      "shiftTypeId": "..."
+    }
+  ]
+}
+```
+응답 400 (CATEGORY_NOT_SHIFT(근무 종류가 아님) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님, details[].date) · SHIFT_BATCH_LIMIT(days가 limits.maxShiftDaysPerBatch 초과, details[0].limit) · SHIFT_TIME_INVALID(이날만 바꾼 시작=끝) · 형식 오류(days 비었음 등)):
+```json
+{
+  "created": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ],
+  "skipped": [
+    {
+      "code": "...",
+      "date": "...",
+      "reason": "...",
+      "shiftTypeId": "..."
+    }
+  ]
+}
+```
+응답 402 (SCHEDULE_NOTES_LIMIT — 메모가 요금제 한도를 넘음):
+```json
+{
+  "created": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ],
+  "skipped": [
+    {
+      "code": "...",
+      "date": "...",
+      "reason": "...",
+      "shiftTypeId": "..."
+    }
+  ]
+}
+```
+응답 404 (CATEGORY_NOT_FOUND — 내 종류가 아님):
+```json
+{
+  "created": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ],
+  "skipped": [
+    {
+      "code": "...",
+      "date": "...",
+      "reason": "...",
+      "shiftTypeId": "..."
+    }
+  ]
+}
+```
+
 ## PATCH /v1/categories/{id}
 카테고리 수정
 인증: 필요 (Bearer)
 
-이름·색·성격을 바꾼다. 색은 #RRGGBB 헥스다. 보내지 않은 칸은 그대로 둔다.
+이름·색을 바꾼다. 색은 #RRGGBB 헥스다. 보내지 않은 칸은 그대로 둔다.
+**성격(type)은 실어 보내도 읽지 않는다** — 성격은 PATCH /v1/categories/{id}/type으로만 바뀐다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -6948,8 +7245,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 ```json
 {
   "color": "string",
-  "name": "string",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "name": "string"
 }
 ```
 
@@ -6961,8 +7257,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
@@ -6973,8 +7281,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
@@ -6985,8 +7305,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 응답 409 (바꾸려는 이름이 이미 있음):
@@ -6997,8 +7329,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 
@@ -7013,6 +7357,124 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 
 응답 204: 삭제 성공
 응답 404: 다른 사용자의 카테고리이거나 존재하지 않음
+
+## GET /v1/categories/{id}/shift-types
+근무 시간대 목록
+인증: 필요 (Bearer)
+
+근무 종류의 근무 시간대(차례대로). 성격이 근무가 아닌 종류는 빈 배열이다(근무에서 바꾼 종류의 시간대는 숨길 뿐
+지우지 않아, 다시 근무로 바꾸면 돌아온다). start·end는 "HH:mm"이고 끝이 시작보다 이르면 다음 날 끝난다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "breakMinutes": "integer(int32)",
+    "code": "string",
+    "color": "string",
+    "end": "string",
+    "id": "string(uuid)",
+    "name": "string",
+    "night": "boolean",
+    "start": "string"
+  }
+]
+```
+응답 404 (CATEGORY_NOT_FOUND — 내 종류가 아님):
+```json
+[
+  {
+    "breakMinutes": "integer(int32)",
+    "code": "string",
+    "color": "string",
+    "end": "string",
+    "id": "string(uuid)",
+    "name": "string",
+    "night": "boolean",
+    "start": "string"
+  }
+]
+```
+
+## PUT /v1/categories/{id}/shift-types
+근무 시간대 저장(목록 통째)
+인증: 필요 (Bearer)
+
+화면의 목록 그대로 보낸다 — id가 있으면 고치기, 없으면 새로, 빠진 것은 지우기. 한 트랜잭션이고 응답은 저장된
+목록이다. 종류당 최대 6개. 이름 1~20자·약칭 1~3자(한 종류 안에서 겹치지 않음, 대소문자 무시)·시작≠끝·
+휴게 < 근무 길이·색 16자 이하. night를 비우면 22시~06시와 3시간 이상 겹칠 때 야간이다.
+고친 시간대는 앞으로 넣는 근무에만 쓰이고 이미 넣은 근무의 약칭·이름·색·시각은 그대로다. 지운 시간대로 넣은
+근무는 shift.typeId만 빠지고 약칭·이름·색은 남는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ]
+}
+```
+
+응답 200 (저장된 목록):
+```json
+[
+  {
+    "breakMinutes": "integer(int32)",
+    "code": "string",
+    "color": "string",
+    "end": "string",
+    "id": "string(uuid)",
+    "name": "string",
+    "night": "boolean",
+    "start": "string"
+  }
+]
+```
+응답 400 (CATEGORY_NOT_SHIFT(근무 종류가 아님) · SHIFT_TYPE_LIMIT(7개 이상, details[0].limit=6) · SHIFT_TYPE_INVALID(details[0].reason: INVALID_NAME·INVALID_CODE·INVALID_TIME·INVALID_BREAK·INVALID_COLOR·DUPLICATE_CODE) · SHIFT_TYPE_NOT_FOUND(이 종류에 없는 id)):
+```json
+[
+  {
+    "breakMinutes": "integer(int32)",
+    "code": "string",
+    "color": "string",
+    "end": "string",
+    "id": "string(uuid)",
+    "name": "string",
+    "night": "boolean",
+    "start": "string"
+  }
+]
+```
+응답 404 (CATEGORY_NOT_FOUND — 내 종류가 아님):
+```json
+[
+  {
+    "breakMinutes": "integer(int32)",
+    "code": "string",
+    "color": "string",
+    "end": "string",
+    "id": "string(uuid)",
+    "name": "string",
+    "night": "boolean",
+    "start": "string"
+  }
+]
+```
 
 ## PATCH /v1/categories/{id}/type
 성격 바꾸기
@@ -7029,7 +7491,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 ```json
 {
   "recurrence": "string",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 
@@ -7041,8 +7503,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 응답 400 (챌린지로 바꾸는데 반복을 주지 않음):
@@ -7053,8 +7527,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
@@ -7065,8 +7551,20 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "id": "string(uuid)",
   "name": "string",
   "scheduleCount": "integer(int64)",
+  "shiftTypes": [
+    {
+      "breakMinutes": "...",
+      "code": "...",
+      "color": "...",
+      "end": "...",
+      "id": "...",
+      "name": "...",
+      "night": "...",
+      "start": "..."
+    }
+  ],
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT"
 }
 ```
 
@@ -7078,11 +7576,11 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 affected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 옮겨 적을 단계 수다
 (지우는 것이 아니라 옮기는 것이다).
 needsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.
-loses는 RECURRENCE/STEPS/STREAK/CHECK 중 해당하는 것들이다.
+loses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하는 것들이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
-- `to` (query, 필수): PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY
+- `to` (query, 필수): PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY | SHIFT
 
 응답 200 (조회 성공):
 ```json
@@ -7631,6 +8129,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 ```json
 [
   {
+    "acceptedEdited": "boolean",
     "categoryNotFound": "string",
     "changeUnclearReason": "END_BEFORE_START | SERIES_DATE_FIXED | OCCURRENCE_COLLIDES | ANNIVERSARY_TIME | MULTI_DAY_ALL_DAY_TIME | NO_TIME_GIVEN",
     "confidence": "number(double)",
@@ -7727,6 +8226,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 ```json
 [
   {
+    "acceptedEdited": "boolean",
     "categoryNotFound": "string",
     "changeUnclearReason": "END_BEFORE_START | SERIES_DATE_FIXED | OCCURRENCE_COLLIDES | ANNIVERSARY_TIME | MULTI_DAY_ALL_DAY_TIME | NO_TIME_GIVEN",
     "confidence": "number(double)",
@@ -8350,7 +8850,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
 알림 설정 조회
 인증: 필요 (Bearer)
 
-푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 여섯이다 — requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지), team(모임 — 가입 신청·승인·거절, 참여·내보냄, 모임장 넘김, 삭제·되살림, 곧 종료, 모임에 연동한 메신저에서 찾은 일정), 옛 connectedSource(연동 일정)는 없앴다, marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.
+푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 일곱이다 — requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지), team(모임 — 가입 신청·승인·거절, 참여·내보냄, 모임장 넘김, 삭제·되살림, 곧 종료, 모임에 연동한 메신저에서 찾은 일정), 옛 connectedSource(연동 일정)는 없앴다, shiftOvertimeAsk(근무 종료 후 연장 여부 묻기 — 근무가 끝나면 '연장 근무를 했나요?', 기본 켬), marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.
 
 응답 200 (조회 성공):
 ```json
@@ -8362,6 +8862,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean",
   "sharedChallengeEnabled": "boolean",
+  "shiftOvertimeAskEnabled": "boolean",
   "teamEnabled": "boolean"
 }
 ```
@@ -8382,6 +8883,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean",
   "sharedChallengeEnabled": "boolean",
+  "shiftOvertimeAskEnabled": "boolean",
   "teamEnabled": "boolean"
 }
 ```
@@ -8396,6 +8898,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean",
   "sharedChallengeEnabled": "boolean",
+  "shiftOvertimeAskEnabled": "boolean",
   "teamEnabled": "boolean"
 }
 ```
@@ -8404,7 +8907,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
 내 요금제
 인증: 필요 (Bearer)
 
-지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다. 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다. source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다. limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays는 근무표 하나의 크기 상한(설정값, 지금은 요금제와 관계없이 같다)이다. 앱이 근무표 만들기·근무할 멤버 편집에서 미리 막고, 서버도 400으로 막는다.
+지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다. 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다. source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다. limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays는 근무표 하나의 크기 상한(설정값, 지금은 요금제와 관계없이 같다)이다. 앱이 근무표 만들기·근무할 멤버 편집에서 미리 막고, 서버도 400으로 막는다. limits.maxShiftDaysPerBatch는 개인 근무 여러 날 만들기 한 번에 담는 날 수(설정값, 기본 62)다 — 앱이 미리 막고 서버도 400 SHIFT_BATCH_LIMIT로 막는다.
 
 응답 200 (조회 성공):
 ```json
@@ -8423,6 +8926,7 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
     "maxRosterMemberDays": "integer(int32)",
     "maxRosterMembers": "integer(int32)",
     "maxRosterPeriodDays": "integer(int32)",
+    "maxShiftDaysPerBatch": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -12547,7 +13051,7 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
 내 근무 요약
 인증: 필요 (Bearer)
 
-게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수, 신청 반영(requestsMet/requestsTotal — 휴무 희망·원해요)과 못 들어준 신청(unmet: date·kind·reason — 서버가 만든 한 문장, 수만 말한다). 근무할 멤버만(모임장도 근무하지 않으면 404).
+게시된 revision으로 센 내 근무 — 날 수·근무 시간(휴게 제외)·주말 날 수와 근무할 멤버 평균·야간 수, 신청 반영(requestsMet/requestsTotal — 휴무 희망·원해요)과 못 들어준 신청(unmet: date·kind·shiftId(원해요만)·reason — 서버가 만든 한 문장, 수만 말한다). 근무할 멤버만(모임장도 근무하지 않으면 404).
 
 파라미터:
 - `rosterId` (path, 필수): string(uuid)
@@ -12574,7 +13078,8 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
     {
       "date": "...",
       "kind": "...",
-      "reason": "..."
+      "reason": "...",
+      "shiftId": "..."
     }
   ],
   "weekendDays": "integer(int32)",
@@ -12604,7 +13109,8 @@ CHOOSING·EDITING·PUBLISHED에서. 다듬기에서 직접 고친 칸(MANUAL)이
     {
       "date": "...",
       "kind": "...",
-      "reason": "..."
+      "reason": "...",
+      "shiftId": "..."
     }
   ],
   "weekendDays": "integer(int32)",
@@ -14801,7 +15307,7 @@ holidayMode)과 반드시 지킬 근무 조건의 어김(violations: kind, 누�
 어김은 이 근무표의 칸으로만 알린다. 다듬는 중인 다른 근무표는 세지 않는다. 한 주 최소는 온전한 주만 본다(다른 게시된
 근무표가 나머지 날을 덮으면 온전하다). 개인 한 주 최대(weeklyMaxDays)는 늘 반드시다. 모임을 떠난(left) 멤버의 지난 칸은
 필요 인원에만 센다. 신청: "안 돼요"를 낸 날에는 칸이 생기지 않는다(칠하기가 막는다). 휴무 희망·원해요는 경고가 아니라
-tallies의 requestsMet·requestsTotal·unmet[{date, kind}]으로 보인다.
+tallies의 requestsMet·requestsTotal·unmet[{date, kind, shiftId — 원해요만}]으로 보인다.
  403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.
 
 파라미터:
@@ -15057,6 +15563,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 ```json
 [
   {
+    "acceptedEdited": "boolean",
     "categoryNotFound": "string",
     "changeUnclearReason": "END_BEFORE_START | SERIES_DATE_FIXED | OCCURRENCE_COLLIDES | ANNIVERSARY_TIME | MULTI_DAY_ALL_DAY_TIME | NO_TIME_GIVEN",
     "confidence": "number(double)",
@@ -15214,6 +15721,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15265,6 +15773,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15316,6 +15825,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15367,6 +15877,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15467,6 +15978,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15518,6 +16030,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15569,6 +16082,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15620,6 +16134,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15671,6 +16186,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15725,6 +16241,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "shiftTypeId": "string(uuid)",
   "startAt": "string(date-time)",
   "timezone": "string",
   "title": "string",
@@ -15766,6 +16283,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15817,6 +16335,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15868,6 +16387,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15919,6 +16439,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -15970,6 +16491,684 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/schedule-proposals/{id}/accept-edited-course
+코스 고치기 제안 고쳐서 반영
+인증: 필요 (Bearer)
+
+대상이 하나로 정해진 코스 고치기 제안(EDIT_COURSE)을 사용자가 코스 편집 화면에서 고친 모양으로 수락한다(카드의 "수정하기"). 본문은 화면에서 더한 곳(added: 코스 한 줄 본문), 바꾼 곳(changed: {stopId, stop: 코스 한 줄 본문}, 통째로 바꾸며 메모도 보낸 값이 된다), 뺀 곳(removed: 줄 id)이다. 셋 다 비어도 된다. 한 트랜잭션에 쓰고 하나라도 어긋나면 아무것도 쓰지 않는다 — 규칙은 코스 입력과 같다: 더하는 곳과 날을 바꾸는 곳은 여정 기간 안, 글자 수 한도, 늘어날 때만 100곳 한도, 같은 줄을 두 번 바꾸면 400. 제안이 말한 고치기는 쓰지 않는다(화면이 얹어 보낸다). 코스를 고치고 제안을 ACCEPTED로 바꾸는 것이 한 요청이고, 고치지 못하면 제안은 PENDING으로 남는다. 닫힌 제안은 목록·대화에서 acceptedEdited=true로 읽힌다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "added": [
+    {
+      "day": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "changed": [
+    {
+      "stop": "...",
+      "stopId": "..."
+    }
+  ],
+  "removed": [
+    "string(uuid)"
+  ]
+}
+```
+
+응답 200 (고친 여정(schedules 하나, courseStops 포함). failures는 늘 비어 있다):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 400 (이름이 비었거나 글자 수를 넘음, 시각 모양이 틀림, 같은 줄을 두 번 바꿈):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 403 (보기만·체크만 가능한 자리(code SCHEDULE_VIEW_ONLY·SCHEDULE_CHECK_ONLY), readOnly 일정(code SCHEDULE_READ_ONLY)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 404 (다른 사용자의 제안이거나 존재하지 않음, 대상 일정이 사라졌다, 바꾸거나 뺄 줄이 그 여정에 없다):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 대상이 하나로 정해진 코스 고치기 제안이 아니다(code NOT_EDITABLE)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 422 (여정이 아님(code NOT_ITINERARY), 여정 기간 밖의 날(code COURSE_STOP_OUT_OF_RANGE), 100곳을 넘김(code TOO_MANY_COURSE_STOPS)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/schedule-proposals/{id}/accept-edited-steps
+하위 작업 제안 고쳐서 반영
+인증: 필요 (Bearer)
+
+대상이 하나로 정해진 하위 작업 제안(ADD_STEPS·EDIT_STEPS)을 사용자가 하위 작업 편집 화면에서 고친 모양으로 수락한다(카드의 "수정하기"). 본문과 적는 길은 하위 작업 저장(PUT /v1/schedules/{id}/steps)과 같다 — titles가 화면의 차례대로 목록을 통째로 바꾸고, 체크와 줄 id는 제목을 따라 물려받는다. 함께 편집하는 일정은 소유자의 일정에 적고, 하위 작업을 가린 사람은 못 한다. 제안이 말한 줄은 쓰지 않는다(화면이 얹어 보낸다). 하위 작업을 고치고 제안을 ACCEPTED로 바꾸는 것이 한 요청이고, 고치지 못하면 제안은 PENDING으로 남는다. 닫힌 제안은 목록·대화에서 acceptedEdited=true로 읽힌다. 되돌리기(undo)는 없다 — 사람이 화면에서 직접 고친 것이다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "titles": [
+    "string"
+  ]
+}
+```
+
+응답 200 (고친 일정(schedules 하나, steps 포함). failures는 늘 비어 있다):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 400 (제목이 비었거나, 새로 쓴 제목이 글자 수를 넘음):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 403 (보기만·체크만 가능한 자리(code SCHEDULE_VIEW_ONLY·SCHEDULE_CHECK_ONLY), 하위 작업을 가린 사람(code SCHEDULE_FIELD_HIDDEN), readOnly 일정(code SCHEDULE_READ_ONLY)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 404 (다른 사용자의 제안이거나 존재하지 않음, 대상 일정이 사라졌다):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 대상이 하나로 정해진 하위 작업 제안이 아니다(code NOT_EDITABLE)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "team": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 422 (요금제 한도를 넘게 늘리려 함(code TOO_MANY_SCHEDULE_STEPS)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -16038,6 +17237,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -16083,6 +17283,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -16128,6 +17329,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -16181,6 +17383,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "startAt": "...",
       "status": "...",
       "stepDone": "...",
@@ -16319,6 +17522,13 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "role": "string",
     "together": "..."
   },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -16427,6 +17637,13 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
     "ownerName": "string",
     "role": "string",
     "together": "..."
+  },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
   },
   "source": "string",
   "sourceAssets": [
@@ -16598,6 +17815,7 @@ ids(최대 200)의 상세를 메모까지 담아 돌려준다. 상세(GET /v1/sc
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -16676,6 +17894,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "role": "...",
       "together": "..."
     },
+    "shift": {
+      "code": "...",
+      "color": "...",
+      "name": "...",
+      "overtime": "...",
+      "typeId": "..."
+    },
     "startAt": "string(date-time)",
     "status": "string",
     "stepDone": "integer(int32)",
@@ -16746,6 +17971,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "role": "...",
       "together": "..."
     },
+    "shift": {
+      "code": "...",
+      "color": "...",
+      "name": "...",
+      "overtime": "...",
+      "typeId": "..."
+    },
     "startAt": "string(date-time)",
     "status": "string",
     "stepDone": "integer(int32)",
@@ -16804,6 +18036,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "startAt": "...",
       "status": "...",
       "stepDone": "...",
@@ -16868,6 +18101,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "role": "...",
       "together": "..."
     },
+    "shift": {
+      "code": "...",
+      "color": "...",
+      "name": "...",
+      "overtime": "...",
+      "typeId": "..."
+    },
     "startAt": "string(date-time)",
     "status": "string",
     "stepDone": "integer(int32)",
@@ -16930,6 +18170,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "role": "...",
       "together": "..."
     },
+    "shift": {
+      "code": "...",
+      "color": "...",
+      "name": "...",
+      "overtime": "...",
+      "typeId": "..."
+    },
     "startAt": "string(date-time)",
     "status": "string",
     "stepDone": "integer(int32)",
@@ -16989,6 +18236,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "startAt": "...",
       "status": "...",
       "stepDone": "...",
@@ -17026,6 +18274,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "sharing": "...",
+      "shift": "...",
       "startAt": "...",
       "status": "...",
       "stepDone": "...",
@@ -17044,7 +18293,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 일정 상세 조회
 인증: 필요 (Bearer)
 
-일정 하나를 id로 조회한다. 반복 계열이면 occurrenceOverrides(회차 예외 전부)가 목록(/range)과 같은 모양으로 실린다. 반복 계열의 steps[].done은 회차마다다 — occurrenceDate(회차의 원래 날짜)를 주면 그 회차, 없으면 '지금 회차'(사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차, 지운 회차는 건너뜀)의 체크다. 함께 보는 일정이면 sharing(내 자리·함께하는 사람 수·소유자 닉네임)과 lastEdit(함께 보는 값의 마지막 수정)이 실린다. 함께하는 사람에게 categoryId·reminderMinutesBeforeList는 그 사람의 것이고, 외부 캘린더 짝과 근거는 비어 있다.
+일정 하나를 id로 조회한다. 반복 계열이면 occurrenceOverrides(회차 예외 전부)가 목록(/range)과 같은 모양으로 실린다. 반복 계열의 steps[].done은 회차마다다 — occurrenceDate(회차의 원래 날짜)를 주면 그 회차, 없으면 '지금 회차'(사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차, 지운 회차는 건너뜀)의 체크다. 함께 보는 일정이면 sharing(내 자리·함께하는 사람 수·소유자 닉네임)과 lastEdit(함께 보는 값의 마지막 수정)이 실린다. 함께하는 사람에게 categoryId·reminderMinutesBeforeList는 그 사람의 것이고, 외부 캘린더 짝과 근거는 비어 있다. 근무의 연장(개인 근무 shift.overtime · 모임 근무 team.shift.overtime)은 보는 사람 자신이 남긴 것만 실린다 — 함께하는 사람·모임장·다른 멤버에게는 빠진다. 목록(/range·/occurrences·검색)도 같다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -17117,6 +18366,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "ownerName": "string",
     "role": "string",
     "together": "..."
+  },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
   },
   "source": "string",
   "sourceAssets": [
@@ -17227,6 +18483,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "role": "string",
     "together": "..."
   },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -17273,7 +18536,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 일정 수정
 인증: 필요 (Bearer)
 
-준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다. 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다), 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다). 메모 길이 규칙은 생성과 같다 — 공유 일정도 소유자의 요금제로 재고, fromCalendarSync=true면 한도 없이 받는다. description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다.
+준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다. 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다), 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다). 메모 길이 규칙은 생성과 같다 — 공유 일정도 소유자의 요금제로 재고, fromCalendarSync=true면 한도 없이 받는다. description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다. 개인 근무: 시각만 바꾸면 시간대·약칭·이름·색은 그대로이고 근무 날만 새 시작으로 다시 센다. shiftTypeId를 실으면 시간대를 바꾸고 약칭·이름·색을 다시 복사하며, 함께 보낸 시각이 지금과 같으면 새 시간대의 시각으로 채운다. 근무 종류의 일정에는 반복을 붙일 수 없다. fromCalendarSync=true인 제목 끝의 " · {약칭}"은 떼고 적는다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -17305,6 +18568,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "shiftTypeId": "string(uuid)",
   "startAt": "string(date-time)",
   "timezone": "string",
   "title": "string",
@@ -17379,6 +18643,129 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "ownerName": "string",
     "role": "string",
     "together": "..."
+  },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
+  },
+  "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "participantsCanEdit": "boolean",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "...",
+    "shift": "..."
+  },
+  "timezone": "string",
+  "title": "string",
+  "version": "integer(int64)"
+}
+```
+응답 400 (SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "blocked": "boolean",
+    "byMe": "boolean",
+    "name": "string",
+    "photoUrl": "string"
+  },
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "readOnly": "boolean",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "sharing": {
+    "categoryType": "string",
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
+    "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
+    "ownerName": "string",
+    "role": "string",
+    "together": "..."
+  },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
   },
   "source": "string",
   "sourceAssets": [
@@ -17489,6 +18876,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "role": "string",
     "together": "..."
   },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -17598,6 +18992,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "role": "string",
     "together": "..."
   },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -17706,6 +19107,129 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "ownerName": "string",
     "role": "string",
     "together": "..."
+  },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
+  },
+  "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
+  "team": {
+    "categoryType": "string",
+    "color": "string",
+    "handedOver": "boolean",
+    "id": "string(uuid)",
+    "myPlace": "string",
+    "name": "string",
+    "participantsCanEdit": "boolean",
+    "pendingApplicationCount": "integer(int32)",
+    "reconfirm": "...",
+    "shift": "..."
+  },
+  "timezone": "string",
+  "title": "string",
+  "version": "integer(int64)"
+}
+```
+응답 409 (SHIFT_ALREADY_EXISTS — 그날 같은 시간대 근무가 이미 있음):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "blocked": "boolean",
+    "byMe": "boolean",
+    "name": "string",
+    "photoUrl": "string"
+  },
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "readOnly": "boolean",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "sharing": {
+    "categoryType": "string",
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
+    "memberCount": "integer(int32)",
+    "ownerBlocked": "boolean",
+    "ownerName": "string",
+    "role": "string",
+    "together": "..."
+  },
+  "shift": {
+    "code": "string",
+    "color": "string",
+    "name": "string",
+    "overtime": "...",
+    "typeId": "string(uuid)"
   },
   "source": "string",
   "sourceAssets": [
@@ -18447,6 +19971,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "shiftTypeId": "string(uuid)",
   "startAt": "string(date-time)",
   "timezone": "string",
   "title": "string",
@@ -18493,6 +20018,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -18547,6 +20073,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -18606,6 +20133,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -18660,6 +20188,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -18719,6 +20248,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -18773,6 +20303,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -18832,6 +20363,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -18886,6 +20418,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -18945,6 +20478,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -18999,6 +20533,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -19058,6 +20593,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -19112,6 +20648,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -19171,6 +20708,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -19225,6 +20763,7 @@ null, 나를 차단한 사람은 이름·사진만 null.
       "..."
     ],
     "sharing": "...",
+    "shift": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -19284,6 +20823,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "shiftTypeId": "string(uuid)",
   "startAt": "string(date-time)",
   "timezone": "string",
   "title": "string",
@@ -20316,6 +21856,94 @@ myPlace가 CAN_APPLY인 일정을 내 "참여할 수 있는 일정" 칸에서 �
   ]
 }
 ```
+
+## PUT /v1/schedules/{scheduleId}/overtime
+연장 남기기·고치기
+인증: 필요 (Bearer)
+
+근무 일정 하나에 내 연장을 남긴다. 이미 있으면 덮는다(근무 하나 × 사람 하나에 연장 하나). 남긴 사람만 본다 — 일정 응답의
+shift.overtime(개인 근무)·team.shift.overtime(모임 근무)에 보는 사람 자신의 것만 실린다.
+언제든 남긴다. 근무가 끝나기 전(지금 < 일정 endAt)에 남긴 것은 "연장 예정"이고 끝난 뒤에는 그냥 "연장"이다 — 따로 칸이
+없고 앱이 일정 endAt과 지금으로 가른다. 연장 예정(근무 종료 후)이 있으면 근무 종료 알림은 예정이 끝나는 시각에
+"연장 예정 {길이}대로 근무했나요?"로 간다. 근무가 끝난 뒤에 남기거나 고치면 그 근무에는 근무 종료 알림이 가지 않는다.
+누가: 개인 근무(응답에 shift가 있는 일정)는 그 일정 주인만, 모임 근무(team.shift가 있는 일정)는 그 근무에 배정된 멤버 본인만. 모임장·다른 멤버·남의 일정·지운 일정은 404(없는 일정과 같다), 근무가 아닌 일정은 400 NOT_A_SHIFT.
+
+파라미터:
+- `scheduleId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "minutes": "integer(int32)",
+  "note": "string",
+  "side": "BEFORE | AFTER"
+}
+```
+
+응답 200 (남긴 연장 {minutes, side, note?}):
+```json
+{
+  "minutes": "integer(int32)",
+  "note": "string",
+  "side": "string"
+}
+```
+응답 400 (SHIFT_OVERTIME_INVALID(minutes 1~720 밖·side 없음·note 200자 초과) · NOT_A_SHIFT · 형식 오류(side가 BEFORE|AFTER 밖)):
+```json
+{
+  "minutes": "integer(int32)",
+  "note": "string",
+  "side": "string"
+}
+```
+응답 404 (없거나 지웠거나 내가 남길 수 없는 근무):
+```json
+{
+  "minutes": "integer(int32)",
+  "note": "string",
+  "side": "string"
+}
+```
+
+## DELETE /v1/schedules/{scheduleId}/overtime
+연장 지우기
+인증: 필요 (Bearer)
+
+내 연장을 지운다. 없었어도 204다. 근무 종료 알림을 받기 전에 지우면 알림은 연장 없는 문구로 간다.누가: 개인 근무(응답에 shift가 있는 일정)는 그 일정 주인만, 모임 근무(team.shift가 있는 일정)는 그 근무에 배정된 멤버 본인만. 모임장·다른 멤버·남의 일정·지운 일정은 404(없는 일정과 같다), 근무가 아닌 일정은 400 NOT_A_SHIFT.
+
+파라미터:
+- `scheduleId` (path, 필수): string(uuid)
+
+응답 204: 지웠음(없었어도)
+응답 400: NOT_A_SHIFT
+응답 404: 없거나 지웠거나 내가 남길 수 없는 근무
+
+## POST /v1/schedules/{scheduleId}/overtime/answer
+근무 종료 알림의 답
+인증: 필요 (Bearer)
+
+근무 종료 알림에서 앱을 열지 않고 누르는 두 버튼의 답. 그 뒤로 이 근무에는 다시 묻지 않는다. 같은 답을 다시 보내도 204다.
+NONE([안 했어요]) — 연장을 건드리지 않는다(그사이 남긴 연장이 있으면 그대로).
+AS_PLANNED([예정대로 기록]) — plannedMinutes(알림 data의 plannedMinutes)를 지금 예정과 맞춰 본다. 같으면 예정이
+그대로 기록이다(연장 값은 바뀌지 않는다). 그사이 예정을 고쳤거나 지웠으면 409 SHIFT_OVERTIME_PLAN_CHANGED.
+[했어요]·[시간 변경]은 이 끝점이 아니라 앱을 열어 연장 입력 창 → PUT /v1/schedules/{scheduleId}/overtime이다.
+누가: 개인 근무(응답에 shift가 있는 일정)는 그 일정 주인만, 모임 근무(team.shift가 있는 일정)는 그 근무에 배정된 멤버 본인만. 모임장·다른 멤버·남의 일정·지운 일정은 404(없는 일정과 같다), 근무가 아닌 일정은 400 NOT_A_SHIFT.
+
+파라미터:
+- `scheduleId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "answer": "NONE | AS_PLANNED",
+  "plannedMinutes": "integer(int32)"
+}
+```
+
+응답 204: 답을 남겼음
+응답 400: SHIFT_OVERTIME_INVALID(answer 없음·AS_PLANNED인데 plannedMinutes 없음) · NOT_A_SHIFT · 형식 오류
+응답 404: 없거나 지웠거나 내가 남길 수 없는 근무
+응답 409: SHIFT_OVERTIME_PLAN_CHANGED — 알림 뒤에 연장 예정이 바뀌었거나 지워졌음
 
 ## POST /v1/share-links/accept
 초대 링크로 참여
@@ -22345,6 +23973,7 @@ AI가 찾은 일정
 ```json
 [
   {
+    "acceptedEdited": "boolean",
     "categoryNotFound": "string",
     "changeUnclearReason": "END_BEFORE_START | SERIES_DATE_FIXED | OCCURRENCE_COLLIDES | ANNIVERSARY_TIME | MULTI_DAY_ALL_DAY_TIME | NO_TIME_GIVEN",
     "confidence": "number(double)",
@@ -22441,6 +24070,7 @@ AI가 찾은 일정
 ```json
 [
   {
+    "acceptedEdited": "boolean",
     "categoryNotFound": "string",
     "changeUnclearReason": "END_BEFORE_START | SERIES_DATE_FIXED | OCCURRENCE_COLLIDES | ANNIVERSARY_TIME | MULTI_DAY_ALL_DAY_TIME | NO_TIME_GIVEN",
     "confidence": "number(double)",

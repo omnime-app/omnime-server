@@ -32,7 +32,6 @@ import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.AutoApply;
 import com.jaeychoi.omnime.app.api.config.assistant.ClaimedCardCheck;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissCardTool;
-import com.jaeychoi.omnime.app.api.config.assistant.DismissProposalTool;
 import com.jaeychoi.omnime.app.api.config.assistant.EditMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetEditHistoryTool;
@@ -66,6 +65,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeCompleteTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreatesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeDeleteTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeEditTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeInviteAnswerTool;
@@ -81,10 +81,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeSettingsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareLinkTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRemoveTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRoleTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareStopTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamApplyTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamEventTool;
@@ -100,6 +97,10 @@ import com.jaeychoi.omnime.app.api.config.assistant.SettingsDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.SettledCards;
 import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
 import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.ShareLinkCard;
+import com.jaeychoi.omnime.app.api.config.assistant.ShareRemoveCard;
+import com.jaeychoi.omnime.app.api.config.assistant.ShareRoleCard;
+import com.jaeychoi.omnime.app.api.config.assistant.ShareStopCard;
 import com.jaeychoi.omnime.app.api.config.assistant.ShowSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
@@ -311,6 +312,9 @@ import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.SharedCategoryColor;
 import com.jaeychoi.omnime.domain.category.SharedCategoryColors;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
+import com.jaeychoi.omnime.domain.category.shift.CategoryShiftTypes;
+import com.jaeychoi.omnime.domain.category.shift.ListCategoryShiftTypes;
+import com.jaeychoi.omnime.domain.category.shift.ReplaceCategoryShiftTypes;
 import com.jaeychoi.omnime.domain.holiday.BackfillHolidays;
 import com.jaeychoi.omnime.domain.holiday.HolidayCalendarSource;
 import com.jaeychoi.omnime.domain.holiday.HolidayRepository;
@@ -577,6 +581,12 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
+import com.jaeychoi.omnime.domain.schedule.overtime.AskShiftOvertimes;
+import com.jaeychoi.omnime.domain.schedule.overtime.DropShiftOvertimes;
+import com.jaeychoi.omnime.domain.schedule.overtime.RecordShiftOvertime;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAsks;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeEvents;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.BlockedPeople;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
@@ -610,6 +620,10 @@ import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckOccurrence;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherLedger;
+import com.jaeychoi.omnime.domain.schedule.shift.CreateShiftSchedules;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftDays;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypes;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
@@ -783,7 +797,8 @@ import com.jaeychoi.omnime.support.common.UserLimit;
     SharingProperties.class,
     TeamProperties.class,
     RosterProperties.class,
-    SupportProperties.class
+    SupportProperties.class,
+    ShiftOvertimeProperties.class
 })
 public class DomainConfig {
 
@@ -2365,8 +2380,9 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleCategoryOwnership categories,
             ItineraryCategories itineraries,
-            RecordScheduleEdit recordScheduleEdit) {
-        return new CreateSchedule(schedules, categories, itineraries, recordScheduleEdit);
+            RecordScheduleEdit recordScheduleEdit,
+            ShiftTypes shiftTypes) {
+        return new CreateSchedule(schedules, categories, itineraries, recordScheduleEdit, shiftTypes);
     }
 
     /** 캘린더 동기화의 묶음 만들기. 확인은 트랜잭션 밖, 쓰기는 {@link SaveNewSchedules}의 트랜잭션 하나. */
@@ -2375,8 +2391,81 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleCategoryOwnership categories,
             ItineraryCategories itineraries,
-            SaveNewSchedules saveNewSchedules) {
-        return new CreateSchedules(schedules, categories, itineraries, saveNewSchedules);
+            SaveNewSchedules saveNewSchedules,
+            ShiftTypes shiftTypes) {
+        return new CreateSchedules(schedules, categories, itineraries, saveNewSchedules, shiftTypes);
+    }
+
+    /** 근무 종류와 그 시간대 — 일정 쪽이 묻는다(반복 막기·근무 만들기·시간대 바꾸기). */
+    @Bean
+    ShiftTypes shiftTypes(ScheduleCategoryRepository categories, CategoryShiftTypes categoryShiftTypes) {
+        return new ShiftCategoryLookup(categories, categoryShiftTypes);
+    }
+
+    /**
+     * 근무의 연장 남기기·고치기·지우기와 근무 종료 알림의 답 — 개인 근무는 주인만, 모임 근무는 배정된 멤버 본인만(연장 기획 2026-10-31).
+     */
+    @Bean
+    RecordShiftOvertime recordShiftOvertime(
+            ScheduleRepository scheduleRepository,
+            ShiftOvertimes shiftOvertimes,
+            ShiftOvertimeAsks shiftOvertimeAsks,
+            Clock clock) {
+        return new RecordShiftOvertime(scheduleRepository, shiftOvertimes, shiftOvertimeAsks, clock);
+    }
+
+    /** 근무 연장 알림 — 근무 종료 알림(근무마다 한 번)과 근무표가 근무를 바꿔 연장을 지운 소식(커밋 뒤). */
+    @Bean
+    ShiftOvertimeEvents shiftOvertimeEvents(
+            SendPushNotification sendPushNotification, TeamDirectory teamDirectory, AfterCommit afterCommit) {
+        return new ShiftOvertimePushes(sendPushNotification, teamDirectory, afterCommit);
+    }
+
+    /** 근무 종료 알림 정기 작업의 본체 — 실제 끝이 지난 근무에 한 번 묻는다. 같은 알림은 상태 줄과 발송 원장이 막는다. */
+    @Bean
+    AskShiftOvertimes askShiftOvertimes(
+            ShiftOvertimeAsks shiftOvertimeAsks,
+            ScheduleShifts scheduleShifts,
+            ShiftOvertimeEvents shiftOvertimeEvents,
+            Clock clock,
+            ShiftOvertimeProperties properties) {
+        return new AskShiftOvertimes(
+                shiftOvertimeAsks, scheduleShifts, shiftOvertimeEvents, clock, properties.lookback());
+    }
+
+    /** 근무표가 근무를 지울 때 그 연장도 지우고 알린다. 지난날 근무의 연장은 남는다. */
+    @Bean
+    DropShiftOvertimes dropShiftOvertimes(
+            ShiftOvertimes shiftOvertimes, ShiftOvertimeEvents shiftOvertimeEvents, Clock clock) {
+        return new DropShiftOvertimes(shiftOvertimes, shiftOvertimeEvents, clock);
+    }
+
+    @Bean
+    ShiftBatchLimit shiftBatchLimit(PlanProperties plans) {
+        return plans.shift().toDomain();
+    }
+
+    /** 근무 여러 날 만들기. 확인은 트랜잭션 밖, 쓰기는 {@link SaveNewSchedules}의 트랜잭션 하나. */
+    @Bean
+    CreateShiftSchedules createShiftSchedules(
+            ScheduleCategoryOwnership categories,
+            ShiftTypes shiftTypes,
+            ShiftDays shiftDays,
+            SaveNewSchedules saveNewSchedules,
+            ShiftBatchLimit shiftBatchLimit) {
+        return new CreateShiftSchedules(categories, shiftTypes, shiftDays, saveNewSchedules, shiftBatchLimit);
+    }
+
+    @Bean
+    ListCategoryShiftTypes listCategoryShiftTypes(
+            ScheduleCategoryRepository categories, CategoryShiftTypes categoryShiftTypes) {
+        return new ListCategoryShiftTypes(categories, categoryShiftTypes);
+    }
+
+    @Bean
+    ReplaceCategoryShiftTypes replaceCategoryShiftTypes(
+            ScheduleCategoryRepository categories, CategoryShiftTypes categoryShiftTypes) {
+        return new ReplaceCategoryShiftTypes(categories, categoryShiftTypes);
     }
 
     @Bean
@@ -2522,8 +2611,11 @@ public class DomainConfig {
 
     @Bean
     UpdateSchedule updateSchedule(
-            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
-        return new UpdateSchedule(schedules, categories, itineraries);
+            ScheduleRepository schedules,
+            ScheduleCategoryOwnership categories,
+            ItineraryCategories itineraries,
+            ShiftTypes shiftTypes) {
+        return new UpdateSchedule(schedules, categories, itineraries, shiftTypes);
     }
 
     @Bean
@@ -2792,9 +2884,20 @@ public class DomainConfig {
             AcceptScheduleProposal acceptScheduleProposal,
             CreateSchedule createSchedule,
             CreateItinerary createItinerary,
-            ProposalOriginLookup proposalOriginLookup) {
+            ProposalOriginLookup proposalOriginLookup,
+            EditSharedSchedule editSharedSchedule,
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ReviseCourse reviseCourse,
+            PlatformTransactionManager transactionManager) {
         return new AcceptEditedProposal(
-                acceptScheduleProposal, createSchedule, createItinerary, proposalOriginLookup::of);
+                acceptScheduleProposal,
+                createSchedule,
+                createItinerary,
+                proposalOriginLookup::of,
+                editSharedSchedule,
+                replaceScheduleSteps,
+                reviseCourse,
+                new TransactionTemplate(transactionManager));
     }
 
     @Bean
@@ -3258,8 +3361,11 @@ public class DomainConfig {
 
     @Bean
     TeamScheduleBadges teamScheduleBadges(
-            TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory, ScheduleShifts scheduleShifts) {
-        return new TeamScheduleBadges(teamScheduleRecords, teamDirectory, scheduleShifts);
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            ScheduleShifts scheduleShifts,
+            ShiftOvertimes shiftOvertimes) {
+        return new TeamScheduleBadges(teamScheduleRecords, teamDirectory, scheduleShifts, shiftOvertimes);
     }
 
     /** 모임 일정의 "참여자도 수정할 수 있어요" 바꾸기. 주인만. */
@@ -4270,8 +4376,10 @@ public class DomainConfig {
             CreateTeamSchedule createTeamSchedule,
             ScheduleRepository schedules,
             TeamScheduleRecords teamScheduleRecords,
-            TeamDirectory teamDirectory) {
-        return new ScheduleSideRosterCalendar(createTeamSchedule, schedules, teamScheduleRecords, teamDirectory);
+            TeamDirectory teamDirectory,
+            DropShiftOvertimes dropShiftOvertimes) {
+        return new ScheduleSideRosterCalendar(
+                createTeamSchedule, schedules, teamScheduleRecords, teamDirectory, dropShiftOvertimes);
     }
 
     /** 근무표 알림 — 게시·바뀜·빠짐. 커밋 뒤에, 한 사람에게 한 revision에 한 통. */
@@ -5723,6 +5831,7 @@ public class DomainConfig {
     }
 
     // 개인 일정 공유 카드 — 링크 만들기·자리 바꾸기·빼기·멈추기. 앱의 공유 화면처럼 주인만 하고, 누르면 그 사람으로 실행한다.
+    // 카드 넷은 실행기이고, 모델은 propose_share 하나로 고른다.
 
     @Bean
     ShareDesk agentShareDesk(
@@ -5734,33 +5843,42 @@ public class DomainConfig {
     }
 
     @Bean
-    ProposeShareLinkTool proposeShareLinkTool(
+    ShareLinkCard shareLinkCard(
             ShareDesk agentShareDesk,
             CreateShareLink createShareLink,
             ViewSchedule viewSchedule,
             ContentFilter contentFilter,
             SharingProperties sharingProperties,
             ObjectMapper objectMapper) {
-        return new ProposeShareLinkTool(
+        return new ShareLinkCard(
                 agentShareDesk, createShareLink, viewSchedule, contentFilter, sharingProperties, objectMapper);
     }
 
     @Bean
-    ProposeShareRoleTool proposeShareRoleTool(
+    ShareRoleCard shareRoleCard(
             ShareDesk agentShareDesk, ManageScheduleMembers manageScheduleMembers, ObjectMapper objectMapper) {
-        return new ProposeShareRoleTool(agentShareDesk, manageScheduleMembers, objectMapper);
+        return new ShareRoleCard(agentShareDesk, manageScheduleMembers, objectMapper);
     }
 
     @Bean
-    ProposeShareRemoveTool proposeShareRemoveTool(
+    ShareRemoveCard shareRemoveCard(
             ShareDesk agentShareDesk, ManageScheduleMembers manageScheduleMembers, ObjectMapper objectMapper) {
-        return new ProposeShareRemoveTool(agentShareDesk, manageScheduleMembers, objectMapper);
+        return new ShareRemoveCard(agentShareDesk, manageScheduleMembers, objectMapper);
     }
 
     @Bean
-    ProposeShareStopTool proposeShareStopTool(
-            ShareDesk agentShareDesk, StopSharing stopSharing, ObjectMapper objectMapper) {
-        return new ProposeShareStopTool(agentShareDesk, stopSharing, objectMapper);
+    ShareStopCard shareStopCard(ShareDesk agentShareDesk, StopSharing stopSharing, ObjectMapper objectMapper) {
+        return new ShareStopCard(agentShareDesk, stopSharing, objectMapper);
+    }
+
+    /** 모델이 보는 공유 도구는 이것 하나다(2026-10-31 역할 점검 Q2) — 고른 일은 위 카드가 맡고, 카드 종류와 실행은 그대로다. */
+    @Bean
+    ProposeShareTool proposeShareTool(
+            ShareLinkCard shareLinkCard,
+            ShareRoleCard shareRoleCard,
+            ShareRemoveCard shareRemoveCard,
+            ShareStopCard shareStopCard) {
+        return new ProposeShareTool(shareLinkCard, shareRoleCard, shareRemoveCard, shareStopCard);
     }
 
     // 일정 카드 — 완료 체크·지운 일정 되살리기·공유받은 일정 나가기. 앱의 같은 버튼과 같은 유스케이스를 누른 사람으로 부른다.
@@ -5975,6 +6093,7 @@ public class DomainConfig {
             WriteMemo writeMemo,
             GetMemo getMemo,
             ShareDesk agentShareDesk,
+            ProposeShareTool proposeShareTool,
             ProposeMemoTool proposeMemoTool,
             InterpretationQuota interpretationQuota,
             HeldInterpretations heldInterpretations,
@@ -5998,10 +6117,14 @@ public class DomainConfig {
             RosterTeams rosterTeams,
             ViewRosterSwaps viewRosterSwaps,
             @Value("${interpretation.max-events}") int maxSuggestions,
-            @Value("${interpretation.max-course-stops}") int maxCourseStops) {
+            @Value("${interpretation.max-course-stops}") int maxCourseStops,
+            Clock clock) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
         SettledCards settledCards =
                 new SettledCards(scheduleProposalRepository, scheduleRepository, viewSchedule, interpretationTimezones);
+        // 새 일정 하나(메신저)와 여럿(일정 에이전트)이 같은 길이다 — 여럿은 항목마다 하나짜리를 부른다.
+        ProposeCreateTool proposeCreateTool =
+                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops, clock);
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
@@ -6012,7 +6135,8 @@ public class DomainConfig {
                 new ListTeamsTool(listMyTeams),
                 new ListTeamMembersTool(askedTeamMembers),
                 new ListOpenInvitesTool(openInvites, interpretationTimezones),
-                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops),
+                proposeCreateTool,
+                new ProposeCreatesTool(proposeCreateTool),
                 new ProposeChangeTool(
                         agentProposalDesk,
                         objectMapper,
@@ -6025,12 +6149,12 @@ public class DomainConfig {
                 new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper, settledCards),
                 new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops),
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
-                new DismissProposalTool(rejectScheduleProposal, settledCards),
-                new DismissCardTool(pendingActions::getObject),
+                new DismissCardTool(rejectScheduleProposal, settledCards, pendingActions::getObject),
                 new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones, scheduleMembers),
                 new ListMemosTool(listMemos, interpretationTimezones),
                 new WriteMemoTool(writeMemo, proposeMemoTool),
                 new ListSharingTool(agentShareDesk),
+                proposeShareTool,
                 new ProposeCourseTool(agentProposalDesk, objectMapper),
                 new GetUsageTool(interpretationQuota, interpretationTimezones),
                 new GetSettingsTool(agentSettingsDesk),
@@ -6046,21 +6170,24 @@ public class DomainConfig {
                         "Hand group work (a new group schedule, an answer to a group invite) to the group agent. "
                                 + "It finds the group and makes cards the user sends, then reports back in one line.",
                         "모임 일 맡기는 중",
-                        agentRunner::getObject),
+                        agentRunner::getObject,
+                        conversationRefs),
                 new AskAgentTool(
                         AssistantAgents.ROSTER,
                         "Hand roster work (근무표: shifts, requests, changing cells, publishing, shift swaps) to the roster"
                                 + " agent. It finds the roster and people, answers or makes cards, then reports back in"
                                 + " one line.",
                         "근무 일 맡기는 중",
-                        agentRunner::getObject),
+                        agentRunner::getObject,
+                        conversationRefs),
                 new AskAgentTool(
                         AssistantAgents.SCHEDULE,
                         "Hand a task that adds, changes, cancels or adds sub-tasks, a memo, or sharing a schedule to the "
                                 + "schedule agent. "
                                 + "It looks up the right schedule and makes proposals, then reports back in one line.",
                         "일정 맡기는 중",
-                        agentRunner::getObject)));
+                        agentRunner::getObject,
+                        conversationRefs)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
         tools.addAll(agentRosterReadTools.tools());
         AnalysisDesk analysisDesk =

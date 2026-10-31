@@ -5,6 +5,7 @@ import java.time.Instant;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.UserPlan;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
 
 /**
  * 한 사람의 요금제. 내 요금제 조회와 구매 직후 응답이 같은 모양을 준다 — 앱은 산 직후 받은 이것으로 바로
@@ -18,14 +19,15 @@ import com.jaeychoi.omnime.domain.roster.RosterLimits;
 public record PlanResponse(
         String plan, String source, Instant expiresAt, boolean adFree, boolean purchasable, Limits limits) {
 
-    static PlanResponse from(UserPlan plan, boolean purchasable, RosterLimits rosterLimits) {
+    static PlanResponse from(
+            UserPlan plan, boolean purchasable, RosterLimits rosterLimits, ShiftBatchLimit shiftBatchLimit) {
         return new PlanResponse(
                 plan.plan().key(),
                 plan.source().name(),
                 plan.expiresAt(),
                 plan.adFree(),
                 purchasable,
-                Limits.from(plan.limits(), rosterLimits));
+                Limits.from(plan.limits(), rosterLimits, shiftBatchLimit));
     }
 
     /**
@@ -55,6 +57,9 @@ public record PlanResponse(
      * ({@code plans.roster})이다. 지금은 요금제마다 다르지 않지만 앱이 상한을 읽는 자리가 여기라 함께 싣는다. 앱은 만들기 폼·근무할
      * 멤버 편집에서 이 수로 미리 막고, 서버도 400 {@code ROSTER_MEMBER_LIMIT}·{@code ROSTER_PERIOD_TOO_LONG}·
      * {@code ROSTER_MEMBER_DAYS_LIMIT}로 막는다.
+     *
+     * <p>{@code maxShiftDaysPerBatch}는 개인 근무 여러 날 만들기 한 번에 담는 날 수({@code plans.shift}, 기본 62)다. 요금제마다 다르지
+     * 않다. 앱이 2장(주간·월간 채우기)에서 미리 막고, 서버도 400 {@code SHIFT_BATCH_LIMIT}로 막는다.
      */
     public record Limits(
             int monthlyInterpretations,
@@ -72,9 +77,10 @@ public record PlanResponse(
             int maxMembersPerTeam,
             int maxRosterMembers,
             int maxRosterPeriodDays,
-            int maxRosterMemberDays) {
+            int maxRosterMemberDays,
+            int maxShiftDaysPerBatch) {
 
-        static Limits from(PlanLimits limits, RosterLimits roster) {
+        static Limits from(PlanLimits limits, RosterLimits roster, ShiftBatchLimit shift) {
             return new Limits(
                     limits.monthlyInterpretations(),
                     limits.maxIntegrations(),
@@ -91,7 +97,8 @@ public record PlanResponse(
                     limits.maxMembersPerTeam(),
                     roster.maxMembers(),
                     roster.maxPeriodDays(),
-                    roster.maxMemberDays());
+                    roster.maxMemberDays(),
+                    shift.maxDaysPerBatch());
         }
     }
 }

@@ -40,9 +40,9 @@ public final class ToolResultCompaction {
     /** 항목 하나(참조 + 칸들)의 글자 수. */
     private static final int ITEM_CHARS = 80;
 
-    /** 항목에서 남기는 칸 — 알아볼 이름, 언제, 제안의 종류와 상태. 나머지(장소·반복·참여자…)는 참조로 다시 부르면 된다. */
-    private static final List<String> LABELS =
-            List.of("title", "name", "text", "start", "date", "type", "status", "applied", "waiting_because");
+    /** 항목에서 남기는 칸 — 알아볼 이름, 언제, 제안의 종류와 상태, 확인을 기다리는 카드인지. 나머지(장소·반복·참여자…)는 참조로 다시 부르면 된다. */
+    private static final List<String> LABELS = List.of(
+            "title", "name", "text", "start", "date", "type", "status", "applied", "waiting_because", "waiting_for");
 
     private static final String SHORTENED = "(shortened) ";
     private static final ObjectMapper JSON = new ObjectMapper();

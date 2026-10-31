@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -94,6 +95,11 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
                     ToolParam.flag("timezone_follows_device", "follow the phone's time zone")),
             "설정 바꾸기 준비 중");
 
+    /** 푸시 전체를 말하는 말 — "푸시", "알림 전부", "모든 알림". */
+    private static final Pattern PUSH_WORDS = Pattern.compile("푸시|전체|전부|모든|모두|다\\s*켜");
+    /** 알림 갈래 하나를 말하는 말 — "모임 알림", "일정 알림", "요청 처리 결과", "보관함", "챌린지". */
+    private static final Pattern BRANCH_WORDS = Pattern.compile("모임|일정\\s*알림|요청|보관함|챌린지|분석");
+
     /** 기기 몫의 칸. 하나라도 말하면 기기 문맥이 있어야 한다. */
     private static final List<String> DEVICE_PARAMS = List.of(
             "theme", "text_step", "week_start", "colored_weekends", "holidays_visible", "timezone_follows_device");
@@ -143,7 +149,7 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
 
         SettingsDesk.Account now = desk.accountOf(context.principal().userId());
         Card card = new Card(json);
-        if (notifications(input, now, card)) {
+        if (pushNotAsked(input, now, context.turnText()) || notifications(input, now, card)) {
             return ToolOutput.note("not_proposed", SettingsDesk.PUSH_OFF);
         }
         automation(input, now, card);
@@ -182,6 +188,23 @@ public final class ProposeSettingsTool implements AgentTool, ActionHandler {
             return ToolOutput.note("not_proposed", SettingsDesk.ALREADY_SET);
         }
         return ActionCards.offer(actions.get(), context, KIND, card.payload(), "설정을 바꿔요");
+    }
+
+    /**
+     * 푸시가 꺼진 채 갈래 하나("모임 알림 켜 줘")를 켜면서 사람이 말하지 않은 푸시까지 켜려 했다 — 푸시는 기기의 모든 알림을 여는 큰 스위치라 말없이
+     * 켜지 않는다(실측 10-31: 꺼진 푸시를 보고 {team, push}를 함께 실었다). {@code PUSH_OFF}로 돌려 푸시가 꺼져 있다고 말하고 함께 켤지 묻게
+     * 한다. 갈래를 말하지 않은 답("응, 켜 줘")은 그 물음에 대한 답이라 막지 않는다.
+     */
+    private static boolean pushNotAsked(ToolInput input, SettingsDesk.Account now, String said) {
+        if (!input.bool("push").orElse(false) || now.notifications().pushEnabled()) {
+            return false;
+        }
+        boolean branchOn = SettingsDesk.BRANCHES.stream()
+                .filter(branch -> !branch.param().equals("push"))
+                .anyMatch(branch -> input.bool(branch.param()).orElse(false));
+        return branchOn
+                && BRANCH_WORDS.matcher(said).find()
+                && !PUSH_WORDS.matcher(said).find();
     }
 
     /** @return 푸시 전체가 꺼진 채 갈래를 켜려 했다 — 설정 화면은 그때 갈래를 잠근다 */

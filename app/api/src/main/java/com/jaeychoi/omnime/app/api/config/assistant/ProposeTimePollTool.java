@@ -353,19 +353,16 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
                 throw ToolRejectedException.invalidInput("my_times must look like 2026-11-07T14:00/18:00");
             }
             LocalDateTime from;
-            LocalTime to;
+            LocalDateTime end;
             try {
-                from = LocalDateTime.parse(parts[0]);
-                to = LocalTime.parse(parts[1]);
+                from = LocalDateTime.parse(parts[0].strip());
+                end = endOf(from, parts[1].strip());
             } catch (DateTimeParseException wrong) {
                 throw ToolRejectedException.invalidInput("my_times must look like 2026-11-07T14:00/18:00");
             }
             if (!allowed.contains(from.toLocalDate())) {
                 continue;
             }
-            LocalDateTime end = to.equals(LocalTime.MIDNIGHT)
-                    ? from.toLocalDate().plusDays(1).atStartOfDay()
-                    : from.toLocalDate().atTime(to);
             LocalDateTime windowFrom = from.toLocalDate().atTime(windowStart);
             LocalDateTime windowTo = windowEnd.equals(LocalTime.MIDNIGHT)
                     ? from.toLocalDate().plusDays(1).atStartOfDay()
@@ -379,6 +376,20 @@ public final class ProposeTimePollTool implements AgentTool, ActionHandler {
             }
         }
         return cells.stream().distinct().toList();
+    }
+
+    /**
+     * 끝 시각 — "18:00"이 본 모양이고 "2026-11-07T21:00"처럼 날을 붙여도 받는다(실측 10-31: 날을 붙인 끝을 거절당하고 다시 부를 틈 없이 "등록하지
+     * 못했어요"로 끝났다). 자정은 다음 날 0시다.
+     */
+    static LocalDateTime endOf(LocalDateTime from, String text) {
+        if (text.contains("T")) {
+            return LocalDateTime.parse(text);
+        }
+        LocalTime to = LocalTime.parse(text);
+        return to.equals(LocalTime.MIDNIGHT)
+                ? from.toLocalDate().plusDays(1).atStartOfDay()
+                : from.toLocalDate().atTime(to);
     }
 
     private static LocalDateTime alignUp(LocalDateTime at) {

@@ -71,7 +71,8 @@ public record ScheduleMember(
                 schedule.recurrenceWeekdays(),
                 schedule.anniversarySinceYear(),
                 schedule.milestoneDays(),
-                schedule.rosterId()));
+                schedule.rosterId(),
+                schedule.personalShift()));
     }
 
     /** 자리만 바꾼 이 사람. */

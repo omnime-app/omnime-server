@@ -377,7 +377,7 @@ final class RosterAgentWorld {
         actions = new PendingActions(
                 store, handlers, clock, Duration.ofHours(24), new LastingActionFailures(), Duration.ofDays(7));
         holder[0] = actions;
-        tools.add(new DismissCardTool(() -> actions));
+        tools.add(new DismissCardTool(null, null, () -> actions));
         toolGate = new ToolGate(
                 tools,
                 refs,

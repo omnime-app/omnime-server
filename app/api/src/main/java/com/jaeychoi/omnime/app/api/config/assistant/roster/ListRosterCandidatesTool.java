@@ -35,7 +35,7 @@ public final class ListRosterCandidatesTool implements AgentTool {
             "Who could fill one shift on one day, for the group leader, in four groups: can add, can move from another"
                     + " shift, would break a rule, cannot (with why; people who said 안 돼요 can be asked).",
             List.of(
-                    ToolParam.text("date", "the day, YYYY-MM-DD"),
+                    ToolParam.text("date", "the day, " + RosterDesk.DAY_FORMAT),
                     ToolParam.text("shift", "the shift name (오픈, 마감)"),
                     ToolParam.optionalText("position", "the position name, when the roster has several"),
                     RosterDesk.ROSTER,
@@ -58,7 +58,7 @@ public final class ListRosterCandidatesTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
-        LocalDate date = RosterDesk.dateOf(input.requireText("date"));
+        LocalDate date = desk.dayOf(context, input.requireText("date"));
         RosterDesk.Lookup lookup = desk.find(context, input, RosterDesk.Need.OWNER, Optional.of(date));
         if (lookup instanceof RosterDesk.Stop stop) {
             return stop.output();

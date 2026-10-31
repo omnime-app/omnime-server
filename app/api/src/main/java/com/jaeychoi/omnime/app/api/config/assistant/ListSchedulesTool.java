@@ -70,13 +70,20 @@ public final class ListSchedulesTool implements AgentTool {
                 .map(text -> text.toLowerCase(Locale.ROOT).strip())
                 .orElse("");
 
-        List<ToolEntity> entities = found.stream()
+        List<ScheduleOccurrence> shown = found.stream()
                 .map(occurrence -> hidden.getOrDefault(occurrence.schedule().id(), HiddenFields.none())
                         .applyTo(occurrence))
-                .filter(occurrence -> matches(occurrence, query))
-                .limit(MAX_ITEMS)
-                .map(occurrence -> ScheduleFields.of(occurrence, zone))
                 .toList();
+        List<ScheduleOccurrence> matched =
+                shown.stream().filter(occurrence -> matches(occurrence, query)).toList();
+        // 낱말이 어느 제목에도 없으면 그 기간의 일정을 모두 돌려준다 — 사람은 "병원"이라 하고 일정은 "연세스마일치과"다(실측 10-31: 일주일 목록을 본
+        // 뒤 "그중 병원 가는 거 4시로"에 낱말로만 찾아 빈손이었다). 뜻으로 고르는 것은 모델이, 기간은 말한 그대로다.
+        boolean noTitleMatch = !query.isEmpty() && matched.isEmpty() && !shown.isEmpty();
+        List<ToolEntity> entities = (noTitleMatch ? shown : matched)
+                .stream()
+                        .limit(MAX_ITEMS)
+                        .map(occurrence -> ScheduleFields.of(occurrence, zone))
+                        .toList();
         Map<UUID, String> kinds = members.ownerCategoryTypesOf(
                 entities.stream().map(ToolEntity::id).distinct().toList());
         entities = entities.stream()
@@ -84,6 +91,15 @@ public final class ListSchedulesTool implements AgentTool {
                 .toList();
         Map<String, Object> notes = new LinkedHashMap<>();
         notes.put("count", entities.size());
+        if (noTitleMatch) {
+            // 뜻으로 고른 대상은 짐작일 수 있다 — 이 턴의 바로 하기는 모두 확인 카드가 된다(자동 모드의 지우기 0.95도).
+            context.taint().markGuessed();
+            notes.put(
+                    "no_title_match",
+                    "no title or place has those words; every schedule in the range is listed instead: pick the one"
+                            + " that fits by meaning (병원 -> 치과), or say it was not found. Any change to one picked"
+                            + " this way waits on a card for the user to confirm");
+        }
         if (entities.isEmpty()) {
             // 기간을 잘못 잡았거나 날을 모르는 채 찾았을 수 있다. 지시문에 적어도 모델이 그냥 포기했다(실측 10-28) — 결과에 바로 알린다.
             notes.put("hint", "nothing in this range; search_schedules finds by words across all dates");

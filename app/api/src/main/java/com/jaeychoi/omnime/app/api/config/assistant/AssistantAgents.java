@@ -14,7 +14,15 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  *       근무 읽기 도구가 없다. 말로 답한다
  *   <li>일정: 맡은 일을 찾아보고 제안으로 만든다. 때가 없는 일은 메모로 묻는다. 내 일정의 공유는 카드로 만든다. 안내에게 한 줄로 알린다.
  *       설정 바꾸기 카드도 여기다(2026-10-29) — "알림 꺼 줘"가 일정 하나의 알림(propose_update)인지 앱 알림(propose_settings)인지
- *       두 도구를 함께 든 쪽이 가른다. 앞문은 설정 말을 곧바로 이리 보낸다
+ *       두 도구를 함께 든 쪽이 가른다. 앞문은 설정 말을 곧바로 이리 보낸다. 모임 일정 조율·모임 일정 목록·참여 답·사용량·보관함 읽기는 두지 않는다
+ *       (2026-10-31) — 지시문에 쓰는 법이 없고 그 말은 앞문이 모임·안내로 보낸다. 모임 일정을 바꾸거나 지울 대상은 {@code list_schedules}·
+ *       {@code search_schedules}가 보여 준다.
+ *       내 일정 공유(새 링크·자리·한 사람 빼기·멈추기)는 {@code propose_share} 하나다(2026-10-31) — 대상·권한·처리가 같아 넷을 묶었고 카드
+ *       종류는 그대로다. 공유받은 일정 나가기({@code propose_leave_schedule})는 권한이 반대라 따로다.
+ *       새 일정은 하나든 여럿이든 {@code propose_creates} 한 번이다(2026-10-31) — 하나짜리({@code propose_create})를 함께 두지 않아 도구 수는
+ *       그대로이고, 사진 한 장의 일정 열다섯이 도구 호출 한 번이다
+ *       기다리는 카드 닫기는 일정 제안 카드(p1)든 확인 카드(a1)든 {@code dismiss_card} 하나다(2026-10-31) — 모임·근무도 같은 도구다.
+ *       일정 제안 카드를 닫는 것은 묶기 전처럼 일정·모임뿐이고, 그 가름은 도구 안 코드가 한다
  *   <li>모임: 모임 일정(만들기·바꾸기·지우기 — 바꾸기·지우기는 일정 에이전트와 같은 도구다)·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
  *       나가기·모임장 넘기기·되살리기)를 카드로 만든다. 남에게 닿거나
  *       되돌리기 어려운 일이라 언제나 사람이 누른다. 근무표 일은 하지 않는다(근무 에이전트)
@@ -24,6 +32,13 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  * </ul>
  */
 public final class AssistantAgents {
+    /**
+     * 카드를 만드는 에이전트(일정·모임·근무)의 상한. 도구를 부를 수 있는 모델 부르기는 다섯 번 그대로이고 도구 호출만 넉넉히 둔다 — 한 응답의 카드 상한(당시 5, 지금은 interpretation.max-events)과 날마다 하나씩
+     * 살펴보기를 함께 하면 8번으로는 모자랐다(실측 10-31: "월화수목금토 조깅" 살펴보기 여섯에 카드 둘을 만들고 멈췄다). 도구 결과 하나는 그대로
+     * 4000자이고, 상한에 닿으면 도구 없이 말로 답하는 부르기가 한 번 더 붙는다({@code AgentRunner}).
+     */
+    private static final AgentLimits CARD_AGENT_LIMITS = new AgentLimits(5, 6, 12, 4000);
+
     public static final AgentDefinition SCHEDULE = new AgentDefinition(
             "schedule",
             "agent-schedule",
@@ -34,37 +49,27 @@ public final class AssistantAgents {
                     "get_schedule",
                     "find_free_time",
                     "list_holidays",
-                    "propose_create",
+                    "propose_creates",
                     "propose_update",
                     "propose_cancel",
                     "propose_steps",
                     "propose_revision",
-                    "dismiss_proposal",
                     "dismiss_card",
                     "list_memos",
                     "write_memo",
                     "propose_memo",
                     "propose_memo_done",
                     "list_sharing",
-                    "propose_share_link",
-                    "propose_share_role",
-                    "propose_share_remove",
-                    "propose_share_stop",
+                    "propose_share",
                     "propose_course",
                     "propose_complete",
                     "propose_restore",
                     "propose_leave_schedule",
                     "edit_memo",
                     "get_edit_history",
-                    "get_usage",
-                    "list_held_requests",
-                    "list_time_polls",
-                    "get_time_poll",
-                    "list_team_schedules",
-                    "get_team_responses",
                     "get_settings",
                     "propose_settings"),
-            new AgentLimits(5, 4, 8, 4000),
+            CARD_AGENT_LIMITS,
             true);
 
     public static final AgentDefinition TEAM = new AgentDefinition(
@@ -103,9 +108,8 @@ public final class AssistantAgents {
                     "propose_transfer_owner",
                     "propose_restore_team",
                     "propose_revision",
-                    "dismiss_proposal",
                     "dismiss_card"),
-            new AgentLimits(5, 4, 8, 4000),
+            CARD_AGENT_LIMITS,
             true);
 
     /**
@@ -146,7 +150,7 @@ public final class AssistantAgents {
                     "roster_rule_confirm",
                     "roster_confirm",
                     "dismiss_card"),
-            new AgentLimits(5, 4, 8, 4000),
+            CARD_AGENT_LIMITS,
             true);
 
     /**

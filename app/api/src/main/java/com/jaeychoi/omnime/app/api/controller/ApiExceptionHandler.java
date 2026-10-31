@@ -78,6 +78,10 @@ import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.category.InvalidChallengeRecurrenceException;
 import com.jaeychoi.omnime.domain.category.RecurrenceRequiredException;
+import com.jaeychoi.omnime.domain.category.shift.CategoryNotShiftException;
+import com.jaeychoi.omnime.domain.category.shift.CategoryShiftTypeNotFoundException;
+import com.jaeychoi.omnime.domain.category.shift.InvalidShiftTypeException;
+import com.jaeychoi.omnime.domain.category.shift.ShiftTypeLimitExceededException;
 import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
 import com.jaeychoi.omnime.domain.inquiry.InquiryNotFoundException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
@@ -190,6 +194,9 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundExceptio
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitNotSupportedException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.TooManyOccurrenceOverridesException;
+import com.jaeychoi.omnime.domain.schedule.overtime.InvalidShiftOvertimeException;
+import com.jaeychoi.omnime.domain.schedule.overtime.NotAShiftException;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimePlanChangedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.OwnerCannotLeaveScheduleException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleChangedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
@@ -199,6 +206,12 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkGoneException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareSeatsFullException;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.ScheduleMemberNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.shift.InvalidShiftTimeException;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftAlreadyExistsException;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimitExceededException;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftCategoryRequiredException;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftRecurrenceNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypeNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
@@ -1841,10 +1854,120 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
-    /** 다른 사용자의 카테고리에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
+    /**
+     * 다른 사용자의 카테고리에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. 코드 {@code CATEGORY_NOT_FOUND}는 근무
+     * 시간대·근무 여러 날 만들기와 함께 더했다(전에는 비어 있었다 — 모양만 늘었다).
+     */
     @ExceptionHandler(CategoryNotFoundException.class)
     ResponseEntity<ErrorResponse> handleCategoryNotFound(CategoryNotFoundException e, HttpServletRequest request) {
-        return respond(HttpStatus.NOT_FOUND, e, request);
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "CATEGORY_NOT_FOUND");
+    }
+
+    /** 연장은 근무(개인 근무·모임 근무)에만 붙는다. */
+    @ExceptionHandler(NotAShiftException.class)
+    ResponseEntity<ErrorResponse> handleNotAShift(NotAShiftException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "근무에만 연장을 기록할 수 있어요.", request, "NOT_A_SHIFT");
+    }
+
+    /** 연장 값이 규칙 밖이다 — 1~720분, 쪽 필수, 메모 200자. 근무 종료 알림의 답이 비었을 때도 같다. */
+    @ExceptionHandler(InvalidShiftOvertimeException.class)
+    ResponseEntity<ErrorResponse> handleInvalidShiftOvertime(
+            InvalidShiftOvertimeException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                "연장 시간은 1분부터 최대 12시간까지, 메모는 최대 200자까지 입력할 수 있어요.",
+                request,
+                "SHIFT_OVERTIME_INVALID");
+    }
+
+    /** [예정대로 기록]을 눌렀는데 알림 뒤에 연장 예정이 바뀌었거나 지워졌다. 앱은 근무를 다시 읽어 입력 창을 연다. */
+    @ExceptionHandler(ShiftOvertimePlanChangedException.class)
+    ResponseEntity<ErrorResponse> handleShiftOvertimePlanChanged(
+            ShiftOvertimePlanChangedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "연장 예정이 변경됐어요. 다시 확인해 주세요.", request, "SHIFT_OVERTIME_PLAN_CHANGED");
+    }
+
+    /** 근무 시간대·근무 일정은 근무 종류에서만. */
+    @ExceptionHandler({CategoryNotShiftException.class, ShiftCategoryRequiredException.class})
+    ResponseEntity<ErrorResponse> handleCategoryNotShift(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "근무 종류에서만 근무 시간대를 설정할 수 있어요.", request, "CATEGORY_NOT_SHIFT");
+    }
+
+    /** 근무 종류 하나의 근무 시간대 수 상한. 상한을 {@code details}에 싣는다. */
+    @ExceptionHandler(ShiftTypeLimitExceededException.class)
+    ResponseEntity<ErrorResponse> handleShiftTypeLimit(ShiftTypeLimitExceededException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.BAD_REQUEST, e, "근무 시간대는 최대 " + e.limit() + "개까지 추가할 수 있어요.", request, "SHIFT_TYPE_LIMIT");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new LimitDetail(e.limit()))));
+    }
+
+    /** 근무 시간대 하나가 규칙을 어겼다. 까닭을 {@code details}에 싣는다({@link ShiftTypeReasonDetail}). 문구는 모임 근무 규칙과 같다. */
+    @ExceptionHandler(InvalidShiftTypeException.class)
+    ResponseEntity<ErrorResponse> handleInvalidShiftType(InvalidShiftTypeException e, HttpServletRequest request) {
+        String message =
+                switch (e.reason()) {
+                    case INVALID_TIME -> "근무 시간대의 시작과 끝을 다르게 정해 주세요.";
+                    case INVALID_BREAK -> "휴게 시간은 근무 시간보다 짧아야 해요.";
+                    case INVALID_NAME -> "근무 이름은 최대 20자까지 입력할 수 있어요.";
+                    case INVALID_CODE -> "근무 약칭은 최대 3자까지 입력할 수 있어요.";
+                    case INVALID_COLOR -> "근무 색을 다시 선택해 주세요.";
+                    case DUPLICATE_CODE -> "같은 근무 약칭이 이미 있어요.";
+                };
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.BAD_REQUEST, e, message, request, "SHIFT_TYPE_INVALID");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(
+                                List.of(new ShiftTypeReasonDetail(e.reason().name()))));
+    }
+
+    public record ShiftTypeReasonDetail(String reason) {}
+
+    /** 고른 근무 시간대가 그 종류의 것이 아니다. 근무 일정이면 걸린 날짜들을 {@code details}에 싣는다({@link ShiftDateDetail}). */
+    @ExceptionHandler({ShiftTypeNotFoundException.class, CategoryShiftTypeNotFoundException.class})
+    ResponseEntity<ErrorResponse> handleShiftTypeNotFound(RuntimeException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.BAD_REQUEST, e, "근무 시간대를 찾지 못했어요.", request, "SHIFT_TYPE_NOT_FOUND");
+        if (e instanceof ShiftTypeNotFoundException notFound) {
+            return ResponseEntity.status(response.getStatusCode())
+                    .body(response.getBody()
+                            .withDetails(notFound.dates().stream()
+                                    .map(ShiftDateDetail::new)
+                                    .toList()));
+        }
+        return response;
+    }
+
+    public record ShiftDateDetail(LocalDate date) {}
+
+    /** 근무 여러 날 만들기 한 번의 날 수 상한. 상한을 {@code details}에 싣는다. */
+    @ExceptionHandler(ShiftBatchLimitExceededException.class)
+    ResponseEntity<ErrorResponse> handleShiftBatchLimit(
+            ShiftBatchLimitExceededException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.BAD_REQUEST, e, "한 번에 최대 " + e.limit() + "개까지 추가할 수 있어요.", request, "SHIFT_BATCH_LIMIT");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new LimitDetail(e.limit()))));
+    }
+
+    @ExceptionHandler(ShiftRecurrenceNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleShiftRecurrence(
+            ShiftRecurrenceNotAllowedException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "근무는 반복할 수 없어요.", request, "SHIFT_NO_RECURRENCE");
+    }
+
+    @ExceptionHandler(InvalidShiftTimeException.class)
+    ResponseEntity<ErrorResponse> handleInvalidShiftTime(InvalidShiftTimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "근무의 시작과 종료 시각을 다르게 정해 주세요.", request, "SHIFT_TIME_INVALID");
+    }
+
+    /** 같은 날 같은 시간대 근무가 이미 있다(시각 옮기기·시간대 바꾸기·되살리기). */
+    @ExceptionHandler(ShiftAlreadyExistsException.class)
+    ResponseEntity<ErrorResponse> handleShiftAlreadyExists(ShiftAlreadyExistsException e, HttpServletRequest request) {
+        String message = e.restoring() ? "이미 같은 근무가 있어 되살리지 못했어요." : "겹치는 근무가 있어요. 확인해 주세요.";
+        return respond(HttpStatus.CONFLICT, e, message, request, "SHIFT_ALREADY_EXISTS");
     }
 
     @ExceptionHandler({CategoryNameAlreadyExistsException.class, CategoryLimitExceededException.class})

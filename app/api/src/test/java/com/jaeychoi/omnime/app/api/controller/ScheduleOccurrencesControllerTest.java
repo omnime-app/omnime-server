@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
+import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
@@ -38,6 +39,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.InMemoryTogetherLedger;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherEvents;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypes;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -94,6 +96,8 @@ class ScheduleOccurrencesControllerTest {
             null,
             null,
             ItineraryCategories.NONE,
+            ShiftTypes.NONE,
+            ShiftOvertimes.NONE,
             null,
             new ListScheduleOccurrences(schedules, overrides),
             new GetUserProfile(InMemoryUsers.with(USER)),

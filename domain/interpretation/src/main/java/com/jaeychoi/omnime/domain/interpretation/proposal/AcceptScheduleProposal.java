@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
@@ -234,17 +235,45 @@ public class AcceptScheduleProposal {
      * {@link #acceptEdited}와 같다.
      */
     public ScheduleProposalAcceptResult acceptEditedChange(UUID userId, UUID proposalId, Function<UUID, UUID> update) {
+        return acceptEditedOnTarget(userId, proposalId, type -> type == ProposalType.UPDATE, update);
+    }
+
+    /**
+     * 하위 작업 제안({@link ProposalType#ADD_STEPS}·{@link ProposalType#EDIT_STEPS})을 <b>사용자가 고친 모양으로</b> 수락한다(카드의
+     * "수정하기" → 하위 작업 편집 화면에서 저장). 대상이 하나로 정해진 제안만 받는다. 무엇을 적을지는 {@code write}가 정한다 — 앱이 편집
+     * 화면에서 저장한 목록을 앱의 하위 작업 저장과 같은 길로 적고 그 일정 id를 돌려준다. 차례와 되돌리기는 {@link #acceptEdited}와 같다.
+     *
+     * <p>제안이 말한 줄은 반영하지 않는다(화면이 얹어 보냈다). 되돌리기 기록도 남기지 않는다 — 사람이 화면에서 직접 고친 것이다.
+     */
+    public ScheduleProposalAcceptResult acceptEditedSteps(UUID userId, UUID proposalId, Function<UUID, UUID> write) {
+        return acceptEditedOnTarget(userId, proposalId, ProposalType::touchesSteps, write);
+    }
+
+    /**
+     * 코스 고치기 제안({@link ProposalType#EDIT_COURSE})을 <b>사용자가 고친 모양으로</b> 수락한다(카드의 "수정하기" → 코스 편집 화면에서
+     * 저장). 대상이 하나로 정해진 제안만 받는다. 무엇을 적을지는 {@code write}가 정한다. 차례는 {@link #acceptEditedSteps}와 같다.
+     */
+    public ScheduleProposalAcceptResult acceptEditedCourse(UUID userId, UUID proposalId, Function<UUID, UUID> write) {
+        return acceptEditedOnTarget(userId, proposalId, ProposalType::touchesCourse, write);
+    }
+
+    /**
+     * 대상이 하나로 정해진 제안을 고친 모양으로 수락한다. 남의 제안·모임 제안은 없는 것으로(404), 종류가 맞지 않거나 대상이 하나가 아닌
+     * 제안은 고칠 화면이 없는 것으로(409 {@code NOT_EDITABLE}), 이미 정해진 제안은 {@link #acceptEditedWith}가 거절한다. 판정은 모두
+     * 서버가 저장된 제안으로 한다 — 앱이 보낸 것은 적을 값뿐이고, 그 값은 {@code write}가 앱의 저장과 같은 규칙으로 다시 본다.
+     */
+    private ScheduleProposalAcceptResult acceptEditedOnTarget(
+            UUID userId, UUID proposalId, Predicate<ProposalType> editable, Function<UUID, UUID> write) {
         ScheduleProposal proposal = proposals
                 .findByIdAndUserId(proposalId, userId)
                 // AI 대화에서 모임을 골라 요청한 제안은 모임 일정이 될 것이라 개인 경로로 넣지 않는다 — 모임 제안 경로가 받는다.
                 .filter(found -> !found.ofTeam())
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
-        if (proposal.type() != ProposalType.UPDATE
-                || proposal.targetScheduleIds().size() != 1) {
+        if (!editable.test(proposal.type()) || proposal.targetScheduleIds().size() != 1) {
             throw new ScheduleProposalNotEditableException(proposalId);
         }
         UUID targetId = proposal.targetScheduleIds().getFirst();
-        return acceptEditedWith(proposal, accepted -> update.apply(targetId));
+        return acceptEditedWith(proposal, accepted -> write.apply(targetId));
     }
 
     private ScheduleProposalAcceptResult acceptEditedWith(

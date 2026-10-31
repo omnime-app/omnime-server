@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.InMemoryAssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.asset.StubAssetStorage;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
 import com.jaeychoi.omnime.domain.user.account.ChangeProfilePhoto;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.ProfilePhotoAssets;
@@ -77,7 +78,8 @@ class MeProfilePhotoTest {
                     new ChangeProfilePhoto(users, photoAssets),
                     new PeoplePhotos(users, readUrls),
                     TestGuards.allowing(),
-                    null))
+                    null,
+                    new ShiftBatchLimit(62)))
             .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-10-05T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();

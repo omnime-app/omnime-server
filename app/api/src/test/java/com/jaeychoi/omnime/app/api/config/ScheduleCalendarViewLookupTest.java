@@ -110,6 +110,22 @@ class ScheduleCalendarViewLookupTest {
         assertThat(found).extracting(CalendarEntry::occurrenceDate).containsOnlyNulls();
     }
 
+    /**
+     * 근무 종류는 지금 회원 모두가 갖는다(V20261031_2012). 보기 성격에 근무가 없으면 종류를 성격으로 옮기다 멈춰, 종류가 붙은
+     * 일정이 하나라도 있는 사람의 달력 보기가 통째로 실패한다.
+     */
+    @Test
+    void readsAShiftCategoryAsTheShiftKind() {
+        ScheduleCategory shift =
+                categories.save(ScheduleCategory.createUserCategory(ME, "근무", "#637387", CategoryType.SHIFT, 1));
+        save(ME, "근무", MONDAY.atTime(7, 0), shift.id(), ScheduleRecurrence.NONE);
+        save(ME, "보고서", MONDAY.atTime(11, 0), myTodo.id(), ScheduleRecurrence.NONE);
+
+        List<CalendarEntry> found = calendar.within(ME, dayStart(MONDAY), dayStart(MONDAY.plusDays(1)));
+
+        assertThat(found).extracting(CalendarEntry::kind).containsExactly(ViewKind.SHIFT, ViewKind.TODO);
+    }
+
     /** 체크는 달력과 같은 완료 기록이다. 반복 할 일은 회차마다, 한 번짜리 할 일은 기록이 있는지로. */
     @Test
     void readsTheSameCompletionsAsTheCalendar() {

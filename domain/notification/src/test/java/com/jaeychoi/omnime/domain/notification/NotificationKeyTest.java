@@ -106,4 +106,18 @@ class NotificationKeyTest {
         assertThat(NotificationKey.marketingCampaign(campaign))
                 .isNotEqualTo(NotificationKey.marketingCampaign(UUID.randomUUID()));
     }
+
+    /** 근무 종료 알림은 근무마다 한 통, 연장을 지운 소식은 근무 × 사람마다 한 통이다. 두 갈래는 이름 공간이 갈린다. */
+    @Test
+    void keysTheShiftOvertimeNoticesByTheShift() {
+        UUID shift = UUID.fromString("01928a7b-0000-7000-8000-000000000002");
+        UUID member = UUID.fromString("01928a7b-0000-7000-8000-000000000003");
+
+        assertThat(NotificationKey.shiftOvertimeAsk(shift).value())
+                .isEqualTo("shift_overtime_ask:01928a7b-0000-7000-8000-000000000002");
+        assertThat(NotificationKey.shiftOvertimeAsk(shift)).isEqualTo(NotificationKey.shiftOvertimeAsk(shift));
+        assertThat(NotificationKey.shiftOvertimeDropped(shift, member).value())
+                .isEqualTo("team:shift-overtime-dropped:01928a7b-0000-7000-8000-000000000002"
+                        + ":01928a7b-0000-7000-8000-000000000003");
+    }
 }

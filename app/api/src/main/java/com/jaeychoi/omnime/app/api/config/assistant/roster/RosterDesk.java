@@ -5,6 +5,7 @@ import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
@@ -23,6 +24,8 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -112,17 +115,25 @@ public final class RosterDesk {
 
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
+    /** 하루를 받는 칸의 모양 — 날만 말했으면 날 수만 넘기고 서버가 달을 고른다({@link #dayOf(ToolContext, String)}). */
+    static final String DAY_FORMAT =
+            "YYYY-MM-DD, or only the day number (\"10\") when the user said just the day (10일)";
+
+    /** 날만 말한 하루 — "10", "10일". */
+    private static final Pattern BARE_DAY = Pattern.compile("([0-9]{1,2})\\s*일?");
+
     /** 근무표를 고르는 칸 — 도구마다 같다. */
     static final ToolParam ROSTER = ToolParam.optionalRef(
             "roster", AssistantKinds.ROSTER, "the roster (from list_rosters); leave out to let the server pick");
 
     /**
-     * 모임을 고르는 칸. 근무표 칸이 함께 풀렸으면 근무표가 모임을 정한다 — 이 칸의 참조가 풀리지 않아도 막지 않고 뺀다(실측 10-31: 모델이 도구가 준 적
-     * 없는 {@code team:"t1"}을 붙여 근무 도구 넷이 NOT_FOUND였다). 근무표 칸이 없으면 여느 참조처럼 막는다.
+     * 모임을 고르는 칸 — 그 사람의 모임 안에서 좁히기만 한다. 참조가 풀리지 않으면 막지 않고 뺀다(실측 10-31: 모델이 도구가 준 적 없는
+     * {@code team:"t1"}을 붙여 근무 도구가 NOT_FOUND였다 — 근무표 칸 없이 온 {@code list_my_shifts}·{@code propose_roster_ask_answer}도).
+     * 빼면 그 사람의 모임 전부에서 찾고, 둘 이상 남으면 고르기 카드로 묻는다. 근무표 칸이 함께 풀렸으면 근무표가 모임을 정한다.
      */
     public static final ToolParam TEAM = ToolParam.optionalRef(
                     "team", AssistantKinds.TEAM, "the group, when the user named it")
-            .impliedBy("roster");
+            .narrowing();
 
     /** 고르기 카드에 싣는 보기 수. */
     public static final int MAX_CHOICES = 5;
@@ -502,6 +513,41 @@ public final class RosterDesk {
     }
 
     /**
+     * 사람이 말한 하루 — "2026-11-10", 또는 날만 말했으면 그 날 수("10"). 날 수는 그 사람의 오늘부터 가장 가까운 그날이다 — 이번 달의 그날이
+     * 지났으면 다음 달이다. 정해진 산수라 모델이 하지 않는다(실측 10-31: 10월 31일에 "내 10일 근무 바꿔 놔"를 모델이 10월로 옮겨 근무표를 찾지
+     * 못했고, "10일 근무 넘겨 줘"에는 몇 월인지 되물었다).
+     */
+    public LocalDate dayOf(ToolContext context, String text) {
+        return dayOf(text, LocalDate.now(clock.withZone(zoneOf(context))));
+    }
+
+    public Optional<LocalDate> optionalDay(ToolContext context, ToolInput input, String name) {
+        return input.text(name).filter(text -> !text.isBlank()).map(text -> dayOf(context, text));
+    }
+
+    static LocalDate dayOf(String text, LocalDate today) {
+        Matcher bare = BARE_DAY.matcher(text.strip());
+        if (!bare.matches()) {
+            return dateOf(text);
+        }
+        int day = Integer.parseInt(bare.group(1));
+        if (day < 1 || day > 31) {
+            throw ToolRejectedException.invalidInput("a day number is 1..31");
+        }
+        // 이번 달부터 그날이 있는 첫 달 — 31일은 30일까지인 달을 건너뛴다.
+        for (int months = 0; months <= 2; months++) {
+            YearMonth month = YearMonth.from(today).plusMonths(months);
+            if (day <= month.lengthOfMonth()) {
+                LocalDate candidate = month.atDay(day);
+                if (!candidate.isBefore(today)) {
+                    return candidate;
+                }
+            }
+        }
+        throw ToolRejectedException.invalidInput("a day number is 1..31");
+    }
+
+    /**
      * 범위 말을 날짜로 펼친다 — 하나하나는 "2026-12-24", 기간은 "2026-12-01..2026-12-07", 요일은 "SAT"(근무표 기간의 모든 토요일). 근무표 기간 밖은
      * 버리고 날짜 차례로 돌려준다. 정해진 산수라 모델이 하지 않는다.
      */
@@ -530,6 +576,18 @@ public final class RosterDesk {
                 }
                 for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
                     days.add(day);
+                }
+                continue;
+            }
+            Matcher bare = BARE_DAY.matcher(token);
+            if (bare.matches()) {
+                // 날 수만 — 근무표 기간에서 그날이 처음 오는 날.
+                int dayOfMonth = Integer.parseInt(bare.group(1));
+                for (LocalDate day = roster.startDate(); !day.isAfter(roster.endDate()); day = day.plusDays(1)) {
+                    if (day.getDayOfMonth() == dayOfMonth) {
+                        days.add(day);
+                        break;
+                    }
                 }
                 continue;
             }

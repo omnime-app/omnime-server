@@ -54,6 +54,7 @@ final class JpaNotificationSettingsRepository implements NotificationSettingsRep
                         : values.marketingAgreedAt().truncatedTo(ChronoUnit.MICROS),
                 values.sharedChallengeEnabled(),
                 values.teamEnabled(),
+                values.shiftOvertimeAskEnabled(),
                 patch.writes(NotificationSettingsField.PUSH_ENABLED),
                 patch.writes(NotificationSettingsField.REQUESTED_ANALYSIS_ENABLED),
                 patch.writes(NotificationSettingsField.EVENT_REMINDER_ENABLED),
@@ -61,7 +62,8 @@ final class JpaNotificationSettingsRepository implements NotificationSettingsRep
                 patch.writes(NotificationSettingsField.MARKETING_PUSH_ENABLED),
                 patch.writes(NotificationSettingsField.MARKETING_AGREED_AT),
                 patch.writes(NotificationSettingsField.SHARED_CHALLENGE_ENABLED),
-                patch.writes(NotificationSettingsField.TEAM_ENABLED));
+                patch.writes(NotificationSettingsField.TEAM_ENABLED),
+                patch.writes(NotificationSettingsField.SHIFT_OVERTIME_ASK_ENABLED));
         return findByUserId(values.userId())
                 .orElseThrow(() -> new IllegalStateException(
                         "notification settings vanished right after they were written: userId=" + values.userId()));

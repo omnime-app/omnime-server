@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentChannel;
 import com.jaeychoi.omnime.domain.assistant.AgentMessage;
 import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
 import com.jaeychoi.omnime.domain.assistant.conversation.TurnRouter;
+import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.ai.decision.Decision;
 import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionRequest;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
@@ -164,6 +165,31 @@ class JevTurnRouterTest {
                 .isEqualTo("roster");
     }
 
+    /**
+     * 근무표 일에 쓰는 말(신청·마감·요청·"온 거")은 앞문이 근무 아닌 쪽으로 확신해도(0.95) 근무표 일이 있는 사람이면 안내가 받는다(실측 10-31 두 번째:
+     * "신청 마감 이틀 늘려 줘"가 일정 에이전트로, "나한테 온 거 있어?"가 읽기 안내로 갔다). 그런 말이 없는 확신 있는 말은 그대로 바로 간다.
+     */
+    @Test
+    void rosterWordsOfSomeoneWithRosterWorkReachTheGuideEvenWhenSure() {
+        for (String[] talk : List.of(
+                new String[] {"신청 마감 이틀 늘려 줘", "MODIFY"},
+                new String[] {"내 요청 취소해 줘", "MODIFY"},
+                new String[] {"나한테 온 거 있어?", "VIEW"},
+                new String[] {"민지 근무 맡을게", "NONE"})) {
+            assertThat(route(router(talk[1], 0.95, 0.0, userId -> true), talk[0])
+                            .reason())
+                    .as(talk[0])
+                    .isEqualTo("guide-roster-context");
+            assertThat(route(router(talk[1], 0.95, 0.0, userId -> false), talk[0])
+                            .reason())
+                    .as("근무표 일이 없으면 " + talk[0])
+                    .isNotEqualTo("guide-roster-context");
+        }
+        assertThat(route(router("MODIFY", 0.95, 0.0, userId -> true), "치과 다음 주 화요일로 옮겨 줘")
+                        .reason())
+                .isEqualTo("schedule-direct");
+    }
+
     /** 근무표 일이 없으면 같은 판정이 전과 같은 길이다 — 맥락은 근무 쪽으로 기울이기만 하고 모르는 사람의 길은 바꾸지 않는다. */
     @Test
     void withoutRosterWorkTheSameDecisionsRouteAsBefore() {
@@ -234,5 +260,71 @@ class JevTurnRouterTest {
         assertThat(route(router("MODIFY", 0.85, 0.0, userId -> true), "#치과[s2, 메모] 4시로")
                         .reason())
                 .isEqualTo("schedule-direct");
+    }
+
+    /** 근무를 때로만 쓴 만들기("토요일 근무 끝나고 7시 영화")는 근무표 일이 있어도 일정 에이전트가 받는다(실측 10-31). */
+    @Test
+    void aPlanAfterWorkIsANewScheduleEvenWithRosterWork() {
+        assertThat(route(router("CREATE", 0.9, 0.0, userId -> true), "토요일 근무 끝나고 7시 영화")
+                        .reason())
+                .isEqualTo("schedule-direct");
+        assertThat(route(router("CREATE", 0.9, 0.0, userId -> true), "퇴근하고 헬스").reason())
+                .isEqualTo("schedule-direct");
+        assertThat(route(router("MODIFY", 0.9, 0.0, userId -> true), "토요일 근무 끝나고로 바꿔 줘")
+                        .reason())
+                .as("만들기가 아니면 그대로 안내")
+                .isEqualTo("guide-roster-context");
+    }
+
+    private static List<AgentMessage> askedTeamForACard() {
+        com.fasterxml.jackson.databind.node.JsonNodeFactory nodes =
+                com.fasterxml.jackson.databind.node.JsonNodeFactory.instance;
+        return List.of(
+                AgentMessage.user("러닝크루 이름 러닝으로 바꿔 줘"),
+                AgentMessage.assistant("", List.of(new ToolCall("c1", "ask_team", nodes.objectNode()))),
+                AgentMessage.toolResult(
+                        "c1",
+                        "{\"summary\":\"카드를 만들었어요.\",\"finished\":true,\"items\":[{\"kind\":\"edit_team\","
+                                + "\"ref\":\"a1\",\"waiting_for\":\"the user to confirm on the card\"}]}"),
+                AgentMessage.assistant("러닝으로 바꾸는 카드를 준비했어요.", List.of()));
+    }
+
+    /** 앞 카드를 고쳐 말하면 판정과 상관없이 그 카드를 만든 에이전트가 받는다 — "아니 러닝클럽으로"가 일정 에이전트로 갔다(실측 10-31). */
+    @Test
+    void aCorrectionOfAWaitingCardGoesToTheAgentThatMadeIt() {
+        TurnRouter.Route route = router("MODIFY", 0.95, 0.0).route(app, "guide", askedTeamForACard(), "아니 러닝클럽으로");
+
+        assertThat(route.agentKey()).isEqualTo("team");
+        assertThat(route.reason()).isEqualTo("card-correction");
+        assertThat(router("MODIFY", 0.95, 0.0)
+                        .route(app, "guide", askedTeamForACard(), "내일 3시 치과 넣어 줘")
+                        .reason())
+                .as("고쳐 말하는 말이 아니면 판정대로")
+                .isEqualTo("schedule-direct");
+        assertThat(router("MODIFY", 0.95, 0.0)
+                        .route(app, "guide", List.of(AgentMessage.user("목요일에 뭐 있어?")), "아니 금요일")
+                        .reason())
+                .as("기다리는 카드가 없으면 판정대로")
+                .isEqualTo("schedule-direct");
+    }
+
+    /** 바로 맡은 턴이면 카드 도구로 만든 에이전트를 안다 — 한 에이전트에만 있는 도구일 때. 여럿에 있는 도구(propose_update)는 모른다. */
+    @Test
+    void theCardMakerOfADirectTurnIsKnownByItsTool() {
+        com.fasterxml.jackson.databind.node.JsonNodeFactory nodes =
+                com.fasterxml.jackson.databind.node.JsonNodeFactory.instance;
+        String waiting = "{\"items\":[{\"kind\":\"proposal\",\"ref\":\"p1\",\"type\":\"CREATE\",\"applied\":false,"
+                + "\"waiting_because\":\"AUTOMATION_MODE\"}]}";
+
+        assertThat(JevTurnRouter.cardMaker(List.of(
+                        AgentMessage.user("내일 3시 미용실"),
+                        AgentMessage.assistant("", List.of(new ToolCall("c1", "propose_creates", nodes.objectNode()))),
+                        AgentMessage.toolResult("c1", waiting))))
+                .contains("schedule");
+        assertThat(JevTurnRouter.cardMaker(List.of(
+                        AgentMessage.user("치과 4시로"),
+                        AgentMessage.assistant("", List.of(new ToolCall("c1", "propose_update", nodes.objectNode()))),
+                        AgentMessage.toolResult("c1", waiting))))
+                .isEmpty();
     }
 }

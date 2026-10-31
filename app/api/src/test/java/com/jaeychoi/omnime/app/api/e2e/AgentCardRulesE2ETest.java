@@ -2,6 +2,10 @@ package com.jaeychoi.omnime.app.api.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
+import java.time.MonthDay;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -27,6 +31,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
@@ -43,6 +48,7 @@ import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 class AgentCardRulesE2ETest {
     private static final Pattern JOB_ID = Pattern.compile("\"jobId\":\"([^\"]+)\"");
     private static final Pattern ID = Pattern.compile("\"id\":\"([^\"]+)\"");
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     @DynamicPropertySource
     static void containers(DynamicPropertyRegistry registry) {
@@ -166,7 +172,7 @@ class AgentCardRulesE2ETest {
                 .then(request -> calls(call("list_schedules", "{\"from\":\"2026-11-04\",\"to\":\"2026-11-04\"}")))
                 .then(request -> calls(
                         call("propose_memo", "{\"text\":\"" + long1 + "\"}"),
-                        call("propose_share_stop", "{\"schedule\":\"s1\"}"),
+                        call("propose_share", "{\"action\":\"STOP\",\"schedule\":\"s1\"}"),
                         call("propose_complete", "{\"schedule\":\"s1\",\"date\":\"2026-11-04\"}")))
                 .then(request -> AgentModelReply.answer("못 함"))
                 .then(request -> AgentModelReply.answer("할 수 없었어요."));
@@ -180,17 +186,59 @@ class AgentCardRulesE2ETest {
     }
 
     @Test
+    @DisplayName("음력 생일은 적힌 달·날의 해마다 도는 기념일이 된다 — 모델이 양력으로 바꾼 보통 일정을 코드가 되돌린다")
+    void aLunarBirthdayKeepsTheWrittenDayAsAYearlyAnniversary() throws Exception {
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"음력 3월 3일 엄마 생신\"}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"엄마 생신\",\"start\":\"2027-04-09\",\"kind\":\"PLAIN\","
+                                + "\"repeat\":\"YEARLY\",\"confidence\":70}]}")))
+                .then(request -> AgentModelReply.answer("제안함"))
+                .then(request -> AgentModelReply.answer("엄마 생신을 제안했어요."));
+        String job = submit(alice, "음력 3월 3일 엄마 생신");
+        runInterpretationJob.run(UUID.fromString(job));
+
+        JsonNode proposed = proposalsOf(alice, job).get(0).path("proposedSchedule");
+        LocalDate today = LocalDate.now(SEOUL);
+        LocalDate expected = MonthDay.of(3, 3).atYear(today.getYear()).isBefore(today)
+                ? LocalDate.of(today.getYear() + 1, 3, 3)
+                : LocalDate.of(today.getYear(), 3, 3);
+        assertThat(proposed.path("kind").asText()).isEqualTo("ANNIVERSARY");
+        assertThat(proposed.path("description").asText()).contains("음력 3월 3일");
+        assertThat(OffsetDateTime.parse(proposed.path("startAt").asText())
+                        .atZoneSameInstant(SEOUL)
+                        .toLocalDate())
+                .isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("코스 줄에 칸이 하나 더 붙어도 여정의 코스가 된다 — 거절하지 않는다")
+    void aStopLineWithAnExtraBarStillBecomesAStop() throws Exception {
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"강릉 여행\"}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"강릉 여행\",\"start\":\"2026-11-07\",\"end\":\"2026-11-08\","
+                                + "\"kind\":\"ITINERARY\",\"stops\":[\"|||안목 카페|\",\"2026-11-08|||경포대|경포\"],"
+                                + "\"confidence\":95}]}")))
+                .then(request -> AgentModelReply.answer("제안함"))
+                .then(request -> AgentModelReply.answer("강릉 여행을 제안했어요."));
+        String job = submit(alice, "다음 주 토요일부터 1박 2일 강릉 여행, 안목 카페 가고 경포대도 갈래");
+        runInterpretationJob.run(UUID.fromString(job));
+
+        assertThat(model.everythingSent()).doesNotContain("INVALID_INPUT");
+        JsonNode stops = proposalsOf(alice, job).get(0).path("proposedSchedule").path("courseStops");
+        assertThat(stops.findValuesAsText("title")).containsExactly("안목 카페", "경포대");
+    }
+
+    @Test
     @DisplayName("같은 날 같은 이름·같은 시각의 새 일정은 제안하지 않고 있는 일정을 돌려준다 — 시각이 다르면 제안한다")
     void theSameScheduleOnTheSameDayIsNotProposedTwice() {
         createSchedule(alice, "E2E 치과", null);
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"4일 10시 치과\"}")))
-                .then(request -> calls(
-                        call(
-                                "propose_create",
-                                "{\"title\":\"e2e  치과\",\"start\":\"2026-11-04T10:00\",\"confidence\":90}"),
-                        call(
-                                "propose_create",
-                                "{\"title\":\"E2E 치과\",\"start\":\"2026-11-04T15:00\",\"confidence\":90}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"e2e  치과\",\"start\":\"2026-11-04T10:00\",\"confidence\":90},"
+                                + "{\"title\":\"E2E 치과\",\"start\":\"2026-11-04T15:00\",\"confidence\":90}]}")))
                 .then(request -> AgentModelReply.answer("하나는 이미 있음"))
                 .then(request -> AgentModelReply.answer("10시 치과는 이미 있어요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "4일 10시 치과")));
@@ -376,33 +424,36 @@ class AgentCardRulesE2ETest {
     }
 
     @Test
-    @DisplayName("한 응답은 제안·카드를 다섯까지 — 여섯째부터는 만들지 않고 모델에게 상한을 알린다")
-    void oneAnswerMakesAtMostFiveProposals() {
-        List<ToolCall> six = new ArrayList<>();
-        for (int i = 1; i <= 4; i++) {
-            six.add(call(
-                    "propose_create",
-                    "{\"title\":\"E2E 상한 " + i + "\",\"start\":\"2026-11-1" + i + "T10:00\",\"confidence\":90}"));
-        }
-        List<ToolCall> more = new ArrayList<>();
-        for (int i = 5; i <= 6; i++) {
-            more.add(call(
-                    "propose_create",
-                    "{\"title\":\"E2E 상한 " + i + "\",\"start\":\"2026-11-1" + i + "T10:00\",\"confidence\":90}"));
-        }
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"여섯 개 넣어 줘\"}")))
-                .then(request -> calls(six.toArray(ToolCall[]::new)))
-                .then(request -> calls(more.toArray(ToolCall[]::new)))
-                .then(request -> AgentModelReply.answer("다섯 개만"))
-                .then(request -> AgentModelReply.answer("다섯 개를 만들었어요. 더 있어요."));
-        runInterpretationJob.run(UUID.fromString(submit(alice, "여섯 개 넣어 줘")));
+    @DisplayName("한 응답은 제안·카드를 열다섯까지 — 맡긴 에이전트를 두 번 불러도 함께 세고, 넘는 것은 만들지 않고 더 있다고 알린다")
+    void oneAnswerMakesAtMostFifteenProposals() {
+        // 안내가 두 번 맡긴다 — 앞 응답이 만든 12장을 뒤 호출의 상한에서 뺀다(ToolInput#proposalsLeft).
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"열여섯 개 넣어 줘\"}")))
+                .then(request -> calls(creates(1, 12)))
+                .then(request -> AgentModelReply.answer("열두 개를 만들었어요"))
+                .then(request -> calls(call("ask_schedule", "{\"task\":\"나머지 네 개 넣어 줘\"}")))
+                .then(request -> calls(creates(13, 16)))
+                .then(request -> AgentModelReply.answer("세 개만"))
+                .then(request -> AgentModelReply.answer("열다섯 개를 만들었어요. 더 있어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "열여섯 개 넣어 줘")));
 
-        assertThat(model.everythingSent()).contains("PROPOSAL_LIMIT_REACHED");
+        assertThat(model.everythingSent())
+                .contains("\"proposed\":3,\"more\":true,\"left_out\":1,\"made_until\":\"2026-12-15T10:00\"");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM interpretations WHERE user_id = ?", Integer.class, alice))
-                .isEqualTo(5);
+                .isEqualTo(15);
     }
 
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
+
+    /** 일정 에이전트의 새 일정 카드 from~to번을 한 호출로 — 12월 그날 10시. */
+    private ToolCall creates(int from, int to) {
+        StringBuilder items = new StringBuilder();
+        for (int i = from; i <= to; i++) {
+            items.append(i == from ? "" : ",")
+                    .append("{\"title\":\"E2E 상한 %d\",\"start\":\"2026-12-%02dT10:00\",\"confidence\":90}"
+                            .formatted(i, i));
+        }
+        return call("propose_creates", "{\"items\":[" + items + "]}");
+    }
 
     /** 안내 → 모임 에이전트(모임 목록 → 주어진 호출) → 말 답. */
     private void teamTurn(UUID user, String said, ToolCall... proposing) {
@@ -494,6 +545,12 @@ class AgentCardRulesE2ETest {
         Matcher matcher = JOB_ID.matcher(sent.getBody());
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
+    }
+
+    private JsonNode proposalsOf(UUID user, String job) throws Exception {
+        ResponseEntity<String> found = get("/v1/interpretation-jobs/" + job + "/proposals", user);
+        assertThat(found.getStatusCode().is2xxSuccessful()).as(found.getBody()).isTrue();
+        return json.readTree(found.getBody());
     }
 
     private ResponseEntity<String> get(String path, UUID user) {

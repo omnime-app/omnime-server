@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,7 +47,7 @@ public final class ProposeRosterAskAnswerTool implements AgentTool, ActionHandle
                     + " the day and/or shift to pick the ask when the user has several.",
             List.of(
                     ToolParam.text("answer", "ACCEPT or DECLINE"),
-                    ToolParam.optionalText("date", "the day of the asked shift, YYYY-MM-DD"),
+                    ToolParam.optionalText("date", "the day of the asked shift, " + RosterDesk.DAY_FORMAT),
                     ToolParam.optionalText("shift", "the asked shift name"),
                     RosterDesk.TEAM),
             "물어보기 답 준비 중");
@@ -78,7 +79,7 @@ public final class ProposeRosterAskAnswerTool implements AgentTool, ActionHandle
             throw ToolRejectedException.invalidInput("answer is ACCEPT or DECLINE");
         }
         UUID me = context.principal().userId();
-        Optional<LocalDate> date = RosterDesk.optionalDate(input, "date");
+        Optional<LocalDate> date = desk.optionalDay(context, input, "date");
         Optional<String> shiftSaid = input.text("shift").filter(text -> !text.isBlank());
         List<Found> found = new ArrayList<>();
         for (RosterDesk.TeamLabel team : desk.teams(context, input)) {
@@ -97,7 +98,17 @@ public final class ProposeRosterAskAnswerTool implements AgentTool, ActionHandle
                     .forEach(view -> found.add(new Found(view, team)));
         }
         if (found.isEmpty()) {
-            return RosterDesk.refusal("NO_OPEN_ASK", "답할 물어보기를 찾지 못했어요.");
+            // 물어보기가 없으면 "맡을게"는 근무 바꾸기에 대한 답이다(실측 10-31: 민지가 보낸 근무 바꾸기에 "민지 근무 맡을게"를 물어보기 답으로
+            // 불렀다) — 같은 답으로 근무 바꾸기 답 도구를 이어 부르게 한다. 그쪽도 없으면 그 도구가 "찾지 못했어요"라고 한다.
+            Map<String, Object> notes = new LinkedHashMap<>();
+            notes.put("not_done", "NO_OPEN_ASK");
+            notes.put("message", "답할 물어보기를 찾지 못했어요.");
+            notes.put("call_next", "propose_roster_swap_answer");
+            Map<String, Object> arguments = new LinkedHashMap<>();
+            arguments.put("answer", answer);
+            input.text("date").filter(text -> !text.isBlank()).ifPresent(day -> arguments.put("date", day));
+            notes.put("arguments", arguments);
+            return new ToolOutput(List.of(), notes);
         }
         Instant now = clock.instant();
         List<Found> open = found.stream()

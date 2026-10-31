@@ -199,6 +199,14 @@ class ScheduleProposalEntity {
     @Column(name = "dismissed_by_request_id", insertable = false, updatable = false)
     private UUID dismissedByRequestId;
 
+    /**
+     * 앱 화면에서 고친 값으로 받아들였다({@code accept-edited*}). <b>저장으로는 쓰지 않는다</b> — 행 전체를 다시 쓰는 {@code save}가
+     * 지우지 않게 넣기·고치기에서 빼고, 수락하는 조건부 UPDATE({@link ScheduleProposalJpaRepository#acceptEdited})만 적는다. 대기로
+     * 돌아가면 트리거가 지운다. 읽어서 도메인으로 넘긴다 — 목록·대화가 "화면에서 저장했어요"를 가른다.
+     */
+    @Column(name = "accepted_edited", insertable = false, updatable = false)
+    private boolean acceptedEdited;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -529,7 +537,8 @@ class ScheduleProposalEntity {
                                         askedTeamId, StoredAskedTeamSettings.read(SealedText.textOf(askedTeamSettings)))
                                 .resolvedBy(resolvedBy)
                         : new ProposalTeam(teamId, sourceProviderKey, sourceRoomId, sourceRoomName, resolvedBy),
-                proposedAnswer);
+                proposedAnswer,
+                acceptedEdited);
     }
 
     /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */

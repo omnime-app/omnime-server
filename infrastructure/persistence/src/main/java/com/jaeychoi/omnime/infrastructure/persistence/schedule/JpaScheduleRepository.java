@@ -127,7 +127,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
         //
         // **있는 행이면 읽어서 얹는다.** 밖에서 만든 인스턴스를 그대로 merge하면 그 인스턴스의 버전
         // (언제나 0)이 실제 행의 버전과 부딪혀, 두 번째 저장부터 이유 없이 낙관적 잠금 실패가 난다.
-        return transactionTemplate.execute(status -> {
+        return ShiftDayConflict.translated(() -> transactionTemplate.execute(status -> {
             ScheduleEntity target = schedules.findById(schedule.id()).orElse(null);
             if (target == null) {
                 target = schedules.saveAndFlush(ScheduleEntity.from(schedule));
@@ -142,7 +142,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
             }
             syncReminders(target.id(), schedule.reminderMinutesBeforeList());
             return target.toDomain(schedule.reminderMinutesBeforeList());
-        });
+        }));
     }
 
     /**
@@ -178,7 +178,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
         if (batch.isEmpty()) {
             return List.of();
         }
-        return transactionTemplate.execute(status -> {
+        return ShiftDayConflict.translated(() -> transactionTemplate.execute(status -> {
             List<ScheduleEntity> entities =
                     batch.stream().map(ScheduleEntity::from).toList();
             schedules.persistAll(entities);
@@ -195,7 +195,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 saved.add(entities.get(i).toDomain(batch.get(i).reminderMinutesBeforeList()));
             }
             return saved;
-        });
+        }));
     }
 
     /**
@@ -206,10 +206,13 @@ final class JpaScheduleRepository implements ScheduleRepository {
      *
      * <p>{@code @Transactional}이 아니라 {@link TransactionTemplate}인 것은 이 클래스의 나머지와 같은
      * 이유다. 이 어댑터는 스프링 프록시 뒤가 아니라 도메인 포트로 노출된다.
+     *
+     * <p>개인 근무의 시각을 옮겨 그날 같은 시간대 근무와 겹치면 DB가 거절하고 {@code ShiftAlreadyExistsException}으로 올라간다
+     * ({@link ShiftDayConflict}). 쓰기 셋(한 건 저장·묶음 넣기·고치기)이 모두 같다.
      */
     @Override
     public Optional<Schedule> update(UUID id, UUID userId, UnaryOperator<Schedule> mutation) {
-        return Optional.ofNullable(transactionTemplate.execute(status -> {
+        return Optional.ofNullable(ShiftDayConflict.translated(() -> transactionTemplate.execute(status -> {
             ScheduleEntity entity = schedules.findByIdAndUserId(id, userId).orElse(null);
             if (entity == null) {
                 return null;
@@ -226,7 +229,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
             seriesOverrides.follow(userId, current, updated);
             syncReminders(id, updated.reminderMinutesBeforeList());
             return updated;
-        }));
+        })));
     }
 
     /**

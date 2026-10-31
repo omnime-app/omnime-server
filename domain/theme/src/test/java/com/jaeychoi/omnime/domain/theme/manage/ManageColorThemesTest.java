@@ -97,12 +97,12 @@ class ManageColorThemesTest {
     private static ThemeColors readable() {
         return new ThemeColors(
                 "#F0F6FC", "#FFFFFF", "#DCE9F6", "#1F2E40", "#5E7188", "#93A5BA", "#D9E5F1", "#2F6FB5", "#245A95",
-                "#FFFFFF", "#D2504A", "#2F6FB5");
+                "#FFFFFF", "#C04741", "#2F6FB5");
     }
 
     private static ThemeColors faintText() {
         return new ThemeColors(
                 "#F0F6FC", "#FFFFFF", "#DCE9F6", "#C8D2DC", "#5E7188", "#93A5BA", "#D9E5F1", "#2F6FB5", "#245A95",
-                "#FFFFFF", "#D2504A", "#2F6FB5");
+                "#FFFFFF", "#C04741", "#2F6FB5");
     }
 }

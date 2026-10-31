@@ -110,7 +110,9 @@ public final class GetRosterStatusTool implements AgentTool {
         if (from.isPresent() && to.get().isBefore(from.get())) {
             throw ToolRejectedException.invalidInput("to is before from");
         }
-        List<RosterDesk.Seat> seats;
+        List<RosterDesk.Seat> seats = List.of();
+        Optional<LocalDate> countFrom = from;
+        Optional<LocalDate> countTo = to;
         if (from.isPresent()) {
             seats = desk.all(context, input, RosterDesk.Need.STATUS).stream()
                     .filter(seat -> !seat.roster().endDate().isBefore(from.get())
@@ -118,11 +120,17 @@ public final class GetRosterStatusTool implements AgentTool {
                     .sorted(Comparator.comparing(seat -> seat.roster().startDate()))
                     .limit(MAX_ROSTERS)
                     .toList();
-            if (seats.isEmpty()) {
+            if (seats.isEmpty() && !RosterPeriod.notStatedIn(context.turnText())) {
                 return RosterDesk.refusal(
                         ListRostersTool.NO_ROSTER_IN_PERIOD, ListRostersTool.NO_ROSTER_IN_PERIOD_MESSAGE);
             }
-        } else {
+            if (seats.isEmpty()) {
+                // 사람이 말하지 않은 기간이었다 — 지금 근무표로 본다(그 근무표 전체).
+                countFrom = Optional.empty();
+                countTo = Optional.empty();
+            }
+        }
+        if (seats.isEmpty()) {
             RosterDesk.Lookup lookup = desk.find(context, input, RosterDesk.Need.STATUS, Optional.empty());
             if (lookup instanceof RosterDesk.Stop stop) {
                 return stop.output();
@@ -133,9 +141,10 @@ public final class GetRosterStatusTool implements AgentTool {
         List<String> others = new ArrayList<>();
         try {
             for (RosterDesk.Seat seat : seats) {
-                LocalDate start = from.filter(day -> day.isAfter(seat.roster().startDate()))
+                LocalDate start = countFrom
+                        .filter(day -> day.isAfter(seat.roster().startDate()))
                         .orElse(seat.roster().startDate());
-                LocalDate end = to.filter(day -> day.isBefore(seat.roster().endDate()))
+                LocalDate end = countTo.filter(day -> day.isBefore(seat.roster().endDate()))
                         .orElse(seat.roster().endDate());
                 found.add(
                         seat.owner()

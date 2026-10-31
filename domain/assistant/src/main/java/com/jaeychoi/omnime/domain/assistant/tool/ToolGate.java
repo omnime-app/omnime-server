@@ -33,7 +33,7 @@ import com.jaeychoi.omnime.domain.assistant.ref.RefAlias;
  * </ol>
  *
  * <p>제안·카드를 만드는 도구({@link AgentTool#proposes})는 한 응답(맡긴 에이전트까지 같은 {@link RunTrail})이 이미 상한만큼
- * 만들었으면 실행하지 않고 {@value #PROPOSAL_LIMIT_REACHED}를 돌려준다 — 지시문이 아니라 여기서 센다(2026-10-28 사용자: 5개).
+ * 만들었으면 실행하지 않고 {@value #PROPOSAL_LIMIT_REACHED}를 돌려준다 — 지시문이 아니라 여기서 센다(2026-10-28 사용자: 5개, 2026-10-31 15개).
  *
  * <p>걸리면 실행을 멈추지 않고 모델에게 짧은 오류를 돌려준다. 결과 글에 id 모양이 있으면 {@value #MASKED}로 가려 보낸다 —
  * 도구가 id를 잘못 담았어도 모델에게 가지 않고, 사람이 쓴 글(일정 제목·메모·닉네임)에 id 모양이 있어도 실행이 멈추지 않는다
@@ -149,7 +149,11 @@ public final class ToolGate {
             return delivered(definition, context, call, ToolOutput.note("not_proposed", PROPOSAL_LIMIT_REACHED));
         }
         try {
-            ToolInput input = inputOf(tool, call.arguments(), context);
+            ToolInput input = inputOf(
+                    tool,
+                    call.arguments(),
+                    context,
+                    maxProposals - context.trail().all().size());
             ToolOutput output = tool.execute(input, context);
             if (tool.surfacesOthersText() || output.othersText()) {
                 // 결과가 모델에게 가기 전에 단다 — 이 결과를 읽은 모델의 다음 호출부터 바로 하기가 막힌다.
@@ -161,7 +165,7 @@ public final class ToolGate {
         }
     }
 
-    private ToolInput inputOf(AgentTool tool, JsonNode arguments, ToolContext context) {
+    private ToolInput inputOf(AgentTool tool, JsonNode arguments, ToolContext context, int proposalsLeft) {
         if (!arguments.isObject()) {
             throw ToolRejectedException.invalidInput("arguments must be an object");
         }
@@ -179,7 +183,7 @@ public final class ToolGate {
             }
         }
         Map<String, UUID> resolved = new HashMap<>();
-        List<ToolParam> implied = new ArrayList<>();
+        Map<String, List<ToolItem>> items = new HashMap<>();
         for (ToolParam param : spec.params()) {
             JsonNode value = object.get(param.name());
             if (value == null || value.isNull()) {
@@ -189,42 +193,77 @@ public final class ToolGate {
                 continue;
             }
             checkShape(param, value);
-            if (param.type() == ToolParamType.REF) {
-                if (param.impliedBy().isPresent()) {
-                    implied.add(param);
-                    continue;
-                }
-                resolved.put(param.name(), resolveRef(param, value.asText(), context));
+            if (param.type() == ToolParamType.OBJECT_LIST) {
+                items.put(param.name(), itemsOf(param, (ArrayNode) value));
+                continue;
             }
-        }
-        // 다른 칸이 정하는 참조는 그 칸을 푼 뒤에 본다 — 그 칸이 풀렸으면 풀리지 않는 이 칸은 빼고, 아니면 여느 참조처럼 막는다.
-        for (ToolParam param : implied) {
-            String ref = object.get(param.name()).asText();
+            if (param.type() != ToolParamType.REF) {
+                continue;
+            }
             try {
-                resolved.put(param.name(), resolveRef(param, ref, context));
+                resolved.put(param.name(), resolveRef(param, value.asText(), context));
             } catch (ToolRejectedException unknown) {
-                if (!resolved.containsKey(param.impliedBy().get())) {
+                if (!param.narrowsOnly()) {
                     throw unknown;
                 }
+                // 좁히기만 하는 참조가 풀리지 않으면 이 칸만 빼고 부른다 — 찾는 범위는 그 사람이 볼 수 있는 것 그대로다.
                 object = object.deepCopy();
                 object.remove(param.name());
             }
         }
-        return new ToolInput(object, resolved);
+        return new ToolInput(object, resolved, items, proposalsLeft);
     }
 
-    private void checkShape(ToolParam param, JsonNode value) {
+    /**
+     * 항목마다 따로 검사한다 — 모르는 칸·빠진 칸·모양이 다른 값·id 모양의 글자는 그 항목만 까닭과 함께 뺀다. 항목에는 참조 칸이 없다
+     * ({@link ToolParam#objects}).
+     */
+    private static List<ToolItem> itemsOf(ToolParam list, ArrayNode values) {
+        Map<String, ToolParam> fields =
+                list.fields().stream().collect(Collectors.toMap(ToolParam::name, Function.identity()));
+        List<ToolItem> items = new ArrayList<>();
+        int position = 0;
+        for (JsonNode value : values) {
+            position++;
+            ObjectNode item = (ObjectNode) value;
+            try {
+                for (String name : (Iterable<String>) item::fieldNames) {
+                    if (!fields.containsKey(name)) {
+                        throw ToolRejectedException.invalidInput("unknown field: " + name);
+                    }
+                }
+                for (ToolParam field : list.fields()) {
+                    JsonNode fieldValue = item.get(field.name());
+                    if (fieldValue == null || fieldValue.isNull()) {
+                        if (field.required()) {
+                            throw ToolRejectedException.invalidInput("missing field: " + field.name());
+                        }
+                        continue;
+                    }
+                    checkShape(field, fieldValue);
+                }
+                items.add(ToolItem.valid(position, new ToolInput(item, Map.of())));
+            } catch (ToolRejectedException wrong) {
+                items.add(ToolItem.invalid(position, wrong.detail()));
+            }
+        }
+        return List.copyOf(items);
+    }
+
+    private static void checkShape(ToolParam param, JsonNode value) {
         boolean fits =
                 switch (param.type()) {
                     case TEXT, REF -> value.isTextual();
                     case INTEGER -> value.isIntegralNumber();
                     case BOOLEAN -> value.isBoolean();
                     case TEXT_LIST -> value.isArray() && allTextual((ArrayNode) value);
+                    case OBJECT_LIST -> value.isArray() && allObjects((ArrayNode) value);
                 };
         if (!fits) {
             throw ToolRejectedException.invalidInput("wrong type: " + param.name());
         }
-        if (containsUuid(value)) {
+        // 항목 목록은 항목마다 본다 — 한 항목의 id 모양 글자가 나머지를 막지 않는다(itemsOf).
+        if (param.type() != ToolParamType.OBJECT_LIST && containsUuid(value)) {
             throw ToolRejectedException.invalidInput("ids are not accepted, use a ref: " + param.name());
         }
     }
@@ -323,6 +362,15 @@ public final class ToolGate {
         }
         log.record(new ToolCallLog.Entry(context.principal(), context.agentKey(), call.name(), outcome, 0, 0));
         return new ToolResult(write(body), outcome);
+    }
+
+    private static boolean allObjects(ArrayNode array) {
+        for (JsonNode item : array) {
+            if (!item.isObject()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean allTextual(ArrayNode array) {

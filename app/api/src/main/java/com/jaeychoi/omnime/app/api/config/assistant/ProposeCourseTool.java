@@ -22,8 +22,7 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor
 public final class ProposeCourseTool implements AgentTool {
-    private static final String STOP_FORMAT =
-            "day|time|name|place, e.g. 2026-11-07|12:30|돼지국밥|서면; leave unknown parts empty";
+    private static final String STOP_FORMAT = CourseStopLine.FORMAT;
 
     private static final ToolSpec SPEC = new ToolSpec(
             "propose_course",
@@ -85,18 +84,15 @@ public final class ProposeCourseTool implements AgentTool {
     }
 
     private ObjectNode stopOf(String line, boolean needsName) {
-        String[] parts = line.split("\\|", -1);
-        if (parts.length != 4) {
-            throw ToolRejectedException.invalidInput("each stop must look like " + STOP_FORMAT);
-        }
-        if (needsName && parts[2].isBlank() && parts[3].isBlank()) {
-            throw ToolRejectedException.invalidInput("a new stop needs a name or a place");
+        CourseStopLine parsed = CourseStopLine.of(line);
+        if (needsName && parsed.title().isEmpty()) {
+            throw ToolRejectedException.invalidInput("a new stop needs a name or a place: " + STOP_FORMAT);
         }
         ObjectNode stop = json.createObjectNode();
-        putIfGiven(stop, "day", parts[0]);
-        putIfGiven(stop, "time", parts[1]);
-        putIfGiven(stop, "title", parts[2]);
-        putIfGiven(stop, "location", parts[3]);
+        putIfGiven(stop, "day", parsed.day());
+        putIfGiven(stop, "time", parsed.time());
+        putIfGiven(stop, "title", parsed.name());
+        putIfGiven(stop, "location", parsed.place());
         return stop;
     }
 

@@ -40,7 +40,7 @@ public final class ListSwapCandidatesTool implements AgentTool {
             "list_swap_candidates",
             "Who the user could swap or give one of their own published shifts to, with who cannot and why.",
             List.of(
-                    ToolParam.text("date", "the day of the user's shift, YYYY-MM-DD"),
+                    ToolParam.text("date", "the day of the user's shift, " + RosterDesk.DAY_FORMAT),
                     ToolParam.optionalText("shift", "the user's shift name that day, when they work twice"),
                     KIND,
                     RosterDesk.ROSTER,
@@ -64,7 +64,7 @@ public final class ListSwapCandidatesTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
-        LocalDate date = RosterDesk.dateOf(input.requireText("date"));
+        LocalDate date = desk.dayOf(context, input.requireText("date"));
         RosterDesk.Lookup lookup = desk.find(context, input, RosterDesk.Need.WORKING_PUBLISHED, Optional.of(date));
         if (lookup instanceof RosterDesk.Stop stop) {
             return stop.output();

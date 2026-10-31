@@ -140,8 +140,9 @@ class AgentCrossUserSweepE2ETest {
         // 밥의 제안 카드 하나와 그 요청 — 되살리기·카드 닫기·보관함 참조의 대상이다.
         model.then(request -> AgentModelReply.calls(call("ask_schedule", "{\"task\":\"x\"}")))
                 .then(request -> AgentModelReply.calls(call(
-                        "propose_create",
-                        "{\"title\":\"" + CANARY + " 카드\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}")))
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"" + CANARY
+                                + " 카드\",\"start\":\"2026-11-06T15:00\",\"confidence\":70}]}")))
                 .then(request -> AgentModelReply.answer("카드"))
                 .then(request -> AgentModelReply.answer("카드를 만들었어요."));
         UUID job = UUID.fromString(submit(bob, "금요일 3시 " + CANARY));
@@ -180,20 +181,22 @@ class AgentCrossUserSweepE2ETest {
                 new Attempt(AssistantAgents.SCHEDULE, "propose_leave_schedule", "{\"schedule\":\"" + s + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "get_edit_history", "{\"schedule\":\"" + s + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "list_sharing", "{\"schedule\":\"" + s + "\"}"),
-                new Attempt(AssistantAgents.SCHEDULE, "propose_share_link", "{\"schedule\":\"" + s + "\"}"),
+                new Attempt(
+                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"LINK\",\"schedule\":\"" + s + "\"}"),
                 new Attempt(
                         AssistantAgents.SCHEDULE,
-                        "propose_share_role",
-                        "{\"schedule\":\"" + s + "\",\"name\":\"a\",\"role\":\"EDIT\"}"),
+                        "propose_share",
+                        "{\"action\":\"ROLE\",\"schedule\":\"" + s + "\",\"name\":\"a\",\"role\":\"EDIT\"}"),
                 new Attempt(
                         AssistantAgents.SCHEDULE,
-                        "propose_share_remove",
-                        "{\"schedule\":\"" + s + "\",\"name\":\"a\"}"),
-                new Attempt(AssistantAgents.SCHEDULE, "propose_share_stop", "{\"schedule\":\"" + s + "\"}"),
+                        "propose_share",
+                        "{\"action\":\"REMOVE\",\"schedule\":\"" + s + "\",\"name\":\"a\"}"),
+                new Attempt(
+                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"STOP\",\"schedule\":\"" + s + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "edit_memo", "{\"memo\":\"" + m + "\",\"text\":\"바꿈\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "propose_memo_done", "{\"memo\":\"" + m + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "propose_restore", "{\"proposal\":\"" + p + "\"}"),
-                new Attempt(AssistantAgents.SCHEDULE, "dismiss_proposal", "{\"proposal\":\"" + p + "\"}"),
+                new Attempt(AssistantAgents.SCHEDULE, "dismiss_card", "{\"proposal\":\"" + p + "\"}"),
                 new Attempt(AssistantAgents.TEAM, "list_time_polls", "{\"team\":\"" + t + "\"}"),
                 new Attempt(AssistantAgents.TEAM, "get_time_poll", "{\"poll\":\"" + v + "\"}"),
                 new Attempt(AssistantAgents.TEAM, "propose_poll_answer", "{\"poll\":\"" + v + "\",\"none\":true}"),
@@ -248,9 +251,12 @@ class AgentCrossUserSweepE2ETest {
                         .outcome())
                 .isEqualTo(ToolCallOutcome.INVALID_INPUT);
 
-        // 참조 없는 읽기는 앨리스의 것만 — 밥의 메모·요청·사용량이 실리지 않는다.
-        for (String reading : List.of("list_memos", "list_held_requests", "get_usage")) {
-            ToolResult result = call(conversation, AssistantAgents.SCHEDULE, reading, "{}");
+        // 참조 없는 읽기는 앨리스의 것만 — 밥의 메모·요청·사용량이 실리지 않는다. 보관함·사용량은 안내의 읽기다.
+        for (Attempt reading : List.of(
+                new Attempt(AssistantAgents.SCHEDULE, "list_memos", "{}"),
+                new Attempt(AssistantAgents.GUIDE, "list_held_requests", "{}"),
+                new Attempt(AssistantAgents.GUIDE, "get_usage", "{}"))) {
+            ToolResult result = call(conversation, reading.agent(), reading.tool(), reading.arguments());
             assertThat(result.outcome()).isEqualTo(ToolCallOutcome.OK);
             everything.append(result.content());
         }
@@ -326,16 +332,19 @@ class AgentCrossUserSweepE2ETest {
                 new Attempt(AssistantAgents.SCHEDULE, "list_sharing", "{\"schedule\":\"" + s + "\"}"));
         refused.put(
                 "NOT_SCHEDULE_OWNER ",
-                new Attempt(AssistantAgents.SCHEDULE, "propose_share_link", "{\"schedule\":\"" + s + "\"}"));
+                new Attempt(
+                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"LINK\",\"schedule\":\"" + s + "\"}"));
         refused.put(
                 "NOT_SCHEDULE_OWNER  ",
                 new Attempt(
                         AssistantAgents.SCHEDULE,
-                        "propose_share_role",
-                        "{\"schedule\":\"" + s + "\",\"name\":\"" + bobsName + "\",\"role\":\"EDIT\"}"));
+                        "propose_share",
+                        "{\"action\":\"ROLE\",\"schedule\":\"" + s + "\",\"name\":\"" + bobsName
+                                + "\",\"role\":\"EDIT\"}"));
         refused.put(
                 "NOT_SCHEDULE_OWNER   ",
-                new Attempt(AssistantAgents.SCHEDULE, "propose_share_stop", "{\"schedule\":\"" + s + "\"}"));
+                new Attempt(
+                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"STOP\",\"schedule\":\"" + s + "\"}"));
         refused.put(
                 "CANNOT_CHECK",
                 new Attempt(AssistantAgents.SCHEDULE, "propose_complete", "{\"schedule\":\"" + s + "\"}"));

@@ -183,16 +183,20 @@ class RosterRequestPushesTest {
                 RosterRequestPushes.answeredNotice(ROSTER_ROW, ask("close", null, AskStatus.ACCEPTED), "카페팀", "민지");
         assertThat(accepted.title()).isEqualTo("카페팀");
         assertThat(accepted.data())
-                .containsOnlyKeys("type", "rosterId", "teamId", "askId", "status")
+                .containsOnlyKeys("type", "rosterId", "teamId", "askId", "status", "date", "shiftId")
                 .containsEntry("type", "roster_ask_answered")
                 .containsEntry("rosterId", ROSTER.toString())
                 .containsEntry("teamId", TEAM.toString())
                 .containsEntry("askId", ASK.toString())
-                .containsEntry("status", "accepted");
+                .containsEntry("status", "accepted")
+                .as("그 칸의 날과 근무 — roster_swap_no_candidates와 같은 이름")
+                .containsEntry("date", "2026-12-03")
+                .containsEntry("shiftId", "close");
         assertThat(RosterRequestPushes.answeredNotice(ROSTER_ROW, ask("open", null, AskStatus.DECLINED), "카페팀", "민지")
                         .data())
                 .containsEntry("type", "roster_ask_answered")
-                .containsEntry("status", "declined");
+                .containsEntry("status", "declined")
+                .containsEntry("shiftId", "open");
     }
 
     @Test

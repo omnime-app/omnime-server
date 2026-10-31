@@ -155,11 +155,11 @@ class ToolGateTest {
     }
 
     /**
-     * 다른 칸이 정하는 참조(근무표가 정하는 모임)는 그 칸이 풀렸을 때만 지어낸 참조를 빼고 부른다(실측 10-31: 도구가 준 적 없는 {@code team:"t1"}). 그 칸이
-     * 없으면 여느 참조처럼 막고, 풀리는 참조는 그대로 받는다.
+     * 좁히기만 하는 참조(근무 도구의 모임 칸)는 풀리지 않으면 빼고 부른다 — 다른 칸이 함께 왔든 아니든(실측 10-31: 근무표 칸 없이 지어낸 {@code team:"t1"}로
+     * {@code list_my_shifts}가 NOT_FOUND). 풀리는 참조는 그대로 받고, 대상을 가리키는 여느 참조는 여전히 막는다.
      */
     @Test
-    void anImpliedRefThatDoesNotResolveIsDroppedOnlyWhenItsImplyingRefResolved() {
+    void aNarrowingRefThatDoesNotResolveIsDroppedButATargetRefStillFails() {
         EntityKind group = new EntityKind("group", "g");
         List<ToolInput> seen = new ArrayList<>();
         ToolSpec spec = new ToolSpec(
@@ -167,7 +167,7 @@ class ToolGateTest {
                 "read",
                 List.of(
                         ToolParam.optionalRef("note", NotesWorld.NOTE, "the note"),
-                        ToolParam.optionalRef("group", group, "the group").impliedBy("note")),
+                        ToolParam.optionalRef("group", group, "the group").narrowing()),
                 "읽는 중");
         AgentTool reader = NotesWorld.tool(spec, (input, context) -> {
             seen.add(input);
@@ -181,7 +181,7 @@ class ToolGateTest {
         String n1 = world.refs.register(world.conversation, world.alice, NotesWorld.NOTE, note);
         String g1 = world.refs.register(world.conversation, world.alice, group, realGroup);
 
-        ToolResult invented = gate.call(
+        ToolResult withNote = gate.call(
                 agentWithReader,
                 world.contextOf(world.alice),
                 world.call("read_in_group", "{\"note\":\"" + n1 + "\",\"group\":\"g9\"}"));
@@ -190,16 +190,22 @@ class ToolGateTest {
         ToolResult real = gate.call(
                 agentWithReader,
                 world.contextOf(world.alice),
-                world.call("read_in_group", "{\"note\":\"" + n1 + "\",\"group\":\"" + g1 + "\"}"));
+                world.call("read_in_group", "{\"group\":\"" + g1 + "\"}"));
+        ToolResult inventedTarget = gate.call(
+                agentWithReader,
+                world.contextOf(world.alice),
+                world.call("read_in_group", "{\"note\":\"n9\",\"group\":\"" + g1 + "\"}"));
 
-        assertThat(invented.outcome()).isEqualTo(ToolCallOutcome.OK);
-        assertThat(alone.outcome()).as("정하는 칸이 없으면 여느 참조처럼 막는다").isEqualTo(ToolCallOutcome.NOT_FOUND);
+        assertThat(withNote.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(alone.outcome()).as("다른 칸이 없어도 뺀다 — 볼 수 있는 것 전부에서 찾는다").isEqualTo(ToolCallOutcome.OK);
         assertThat(real.outcome()).isEqualTo(ToolCallOutcome.OK);
-        assertThat(seen).hasSize(2);
+        assertThat(inventedTarget.outcome()).as("대상 칸은 여느 참조처럼 막는다").isEqualTo(ToolCallOutcome.NOT_FOUND);
+        assertThat(seen).hasSize(3);
         assertThat(seen.get(0).optionalRef("group")).as("지어낸 참조는 뺀다").isEmpty();
         assertThat(seen.get(0).text("group")).isEmpty();
         assertThat(seen.get(0).optionalRef("note")).contains(note);
-        assertThat(seen.get(1).optionalRef("group")).contains(realGroup);
+        assertThat(seen.get(1).optionalRef("group")).isEmpty();
+        assertThat(seen.get(2).optionalRef("group")).contains(realGroup);
     }
 
     @Test
@@ -329,5 +335,129 @@ class ToolGateTest {
         assertThat(third.content()).contains(ToolGate.PROPOSAL_LIMIT_REACHED);
         assertThat(context.trail().all()).hasSize(2);
         assertThat(reading.content()).contains("Alice dentist");
+    }
+
+    /**
+     * 항목 목록 칸은 항목마다 따로 본다 — 모르는 칸·빠진 칸·모양이 다른 값·id 모양 글자는 그 항목만 까닭과 함께 빠지고 나머지는 도구에 간다.
+     * 호출 전체를 막지 않는다(2026-10-31 여러 일정 한 번에).
+     */
+    @Test
+    void checksEachItemOfAnObjectListOnItsOwn() {
+        List<String> seen = new ArrayList<>();
+        AgentTool batch = NotesWorld.tool(
+                new ToolSpec(
+                        "propose_notes",
+                        "notes",
+                        List.of(ToolParam.objects(
+                                "items",
+                                "notes",
+                                List.of(ToolParam.text("title", "title"), ToolParam.optionalInteger("rank", "rank")))),
+                        "…"),
+                (input, context) -> {
+                    input.items("items")
+                            .forEach(item -> seen.add(item.position() + ":"
+                                    + item.input()
+                                            .map(fields -> fields.requireText("title"))
+                                            .orElse("x " + item.problem())));
+                    return ToolOutput.note("seen", seen.size());
+                });
+
+        ToolResult result = world.gateWith(batch)
+                .call(
+                        NotesWorld.agent("propose_notes"),
+                        world.contextOf(world.alice),
+                        world.call(
+                                "propose_notes",
+                                "{\"items\":[{\"title\":\"a\"},{\"rank\":1},{\"title\":\"b\",\"color\":\"red\"},"
+                                        + "{\"title\":\"c\",\"rank\":\"high\"},{\"title\":\""
+                                        + UUID.randomUUID() + "\"},{\"title\":\"d\",\"rank\":2}]}"));
+
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(seen)
+                .containsExactly(
+                        "1:a",
+                        "2:x missing field: title",
+                        "3:x unknown field: color",
+                        "4:x wrong type: rank",
+                        "5:x ids are not accepted, use a ref: title",
+                        "6:d");
+    }
+
+    @Test
+    void anObjectListThatIsNotAListOfObjectsIsRejectedAsAWhole() {
+        AgentTool batch = NotesWorld.tool(
+                new ToolSpec(
+                        "propose_notes",
+                        "notes",
+                        List.of(ToolParam.objects("items", "notes", List.of(ToolParam.text("title", "title")))),
+                        "…"),
+                (input, context) -> ToolOutput.note("ok", true));
+
+        ToolResult result = world.gateWith(batch)
+                .call(
+                        NotesWorld.agent("propose_notes"),
+                        world.contextOf(world.alice),
+                        world.call("propose_notes", "{\"items\":[\"a\"]}"));
+
+        assertThat(result.outcome()).isEqualTo(ToolCallOutcome.INVALID_INPUT);
+    }
+
+    @Test
+    void describesTheItemsOfAnObjectListAsClosedObjects() {
+        ToolSpec spec = new ToolSpec(
+                "propose_notes",
+                "notes",
+                List.of(ToolParam.objects("items", "notes", List.of(ToolParam.text("title", "title")))),
+                "…");
+
+        assertThat(spec.inputSchema(world.json).toString())
+                .isEqualTo("{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":"
+                        + "{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\",\"description\":\"title\"}},"
+                        + "\"required\":[\"title\"],\"additionalProperties\":false},\"description\":\"notes\"}},"
+                        + "\"required\":[\"items\"],\"additionalProperties\":false}");
+    }
+
+    @Test
+    void anItemHoldsNoRefAndNoNestedList() {
+        assertThatThrownBy(() -> ToolParam.objects("items", "x", List.of(ToolParam.ref("note", NotesWorld.NOTE, "n"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ToolParam.objects("items", "x", List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** 여럿을 한 번에 만드는 도구는 이 응답에 남은 카드 수를 받는다 — 상한에서 이 응답(맡긴 에이전트까지)이 이미 만든 수를 뺀 것이다. */
+    @Test
+    void aProposingToolIsToldHowManyCardsThisAnswerHasLeft() {
+        List<Integer> told = new ArrayList<>();
+        AgentTool proposing = new AgentTool() {
+            @Override
+            public ToolSpec spec() {
+                return new ToolSpec("propose_card", "make a card", List.of(), "카드 만드는 중");
+            }
+
+            @Override
+            public ToolOutput execute(ToolInput input, ToolContext context) {
+                told.add(input.proposalsLeft());
+                context.trail().produced(NotesWorld.NOTE, UUID.randomUUID());
+                context.trail().produced(NotesWorld.NOTE, UUID.randomUUID());
+                return ToolOutput.note("proposed", 2);
+            }
+
+            @Override
+            public boolean proposes() {
+                return true;
+            }
+        };
+        List<AgentTool> tools = new ArrayList<>(world.tools());
+        tools.add(proposing);
+        ToolGate gate = new ToolGate(tools, world.refs, (principal, kind, id) -> true, entry -> {}, world.json, 5);
+        AgentDefinition carding = NotesWorld.agent("propose_card");
+        ToolContext context = world.contextOf(world.alice);
+
+        gate.call(carding, context, world.call("propose_card", "{}"));
+        gate.call(carding, context.delegatedTo("schedule"), world.call("propose_card", "{}"));
+        gate.call(carding, context, world.call("propose_card", "{}"));
+
+        assertThat(told).containsExactly(5, 3, 1);
     }
 }

@@ -80,7 +80,8 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                     ToolParam.optionalText("other", "the second member (SWAP) or the one being replaced (ASSIGN)"),
                     ToolParam.optionalText(
                             "date",
-                            "the day, YYYY-MM-DD; leave out if the user did not say one, the server asks on a card"),
+                            "the day, " + RosterDesk.DAY_FORMAT
+                                    + "; leave out if the user did not say one, the server asks on a card"),
                     ToolParam.optionalText("other_date", "the other member's day for a SWAP across days"),
                     ToolParam.texts("days", "days for a range: YYYY-MM-DD, YYYY-MM-DD..YYYY-MM-DD or MON..SUN"),
                     ToolParam.optionalText("shift", "ASSIGN: the shift to put name on; CHANGE: the new shift"),
@@ -150,7 +151,7 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
         if (!List.of("SWAP", "ASSIGN", "CLEAR", "CHANGE", "DAY_OFF").contains(edit)) {
             throw ToolRejectedException.invalidInput("edit is SWAP, ASSIGN, CLEAR, CHANGE or DAY_OFF");
         }
-        Optional<LocalDate> date = RosterDesk.optionalDate(input, "date");
+        Optional<LocalDate> date = desk.optionalDay(context, input, "date");
         RosterDesk.Lookup lookup = desk.find(context, input, RosterDesk.Need.OWNER, date);
         if (lookup instanceof RosterDesk.Stop stop) {
             return stop.output();
@@ -249,9 +250,23 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
     /**
      * 고친다고 가리킨 카드({@code replaces}) — 이 사람의 기다리는 칸 바꾸기 카드이고, 같은 대화·같은 근무표·같은 바꿈·같은 사람들일 때만이다. "민지 6일 빼
      * 줘" → "아니 11일로"는 고침이지만 "민지 11일도 빼 줘"는 더하기라 모델이 {@code replaces}를 달지 않고, 달지 않으면 아무것도 닫지 않는다(실측 10-31:
-     * 고침을 열쇠로 짐작하면 더하기의 앞 카드를 말없이 닫는다 — 남는 카드는 해가 없고 잘못 닫힌 카드는 일을 잃는다).
+     * 고침을 열쇠로 짐작하면 더하기의 앞 카드를 말없이 닫는다 — 남는 카드는 해가 없고 잘못 닫힌 카드는 일을 잃는다). 같은 대화의 기다리는 고르기 카드를
+     * 가리켰으면 그 물음에 말로 답한 것이라 그 카드를 닫는다.
      */
     private Optional<PendingAction> replaceable(ToolContext context, UUID cardId, ObjectNode payload) {
+        Optional<PendingAction> choice = desk
+                .actions()
+                .pending(context.principal().userId())
+                .stream()
+                .filter(card -> card.id().equals(cardId))
+                .filter(card -> card.kind().equals(RosterDesk.ChoiceCards.KIND))
+                .filter(card -> card.conversationId().equals(context.conversationId()))
+                .findFirst();
+        if (choice.isPresent()) {
+            // 이 대화의 고르기 카드("어느 날 근무를 바꿀까요?")에 말로 답했다("4일") — 고르기 카드를 닫고 새 카드를 낸다(실측 10-31: 모델이 고르기
+            // 카드를 replaces로 가리켜 "고칠 카드를 찾지 못했어요"로 막혔다).
+            return choice;
+        }
         return desk.actions().pending(context.principal().userId()).stream()
                 .filter(card -> card.id().equals(cardId))
                 .filter(card -> card.kind().equals(KIND))
@@ -283,7 +298,7 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
             throw ToolRejectedException.invalidInput("SWAP needs other");
         }
         List<LocalDate> days = RosterDesk.expand(input.texts("days"), board.roster());
-        Optional<LocalDate> otherDate = RosterDesk.optionalDate(input, "other_date");
+        Optional<LocalDate> otherDate = desk.optionalDay(context, input, "other_date");
         if (!days.isEmpty()) {
             return sameDays(board, a, b.get(), days, true);
         }

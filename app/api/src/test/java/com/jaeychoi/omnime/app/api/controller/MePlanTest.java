@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.billing.purchase.InMemoryStorePurchases;
 import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.schedule.shift.ShiftBatchLimit;
 
 /**
  * 요금제 응답의 모양. 앱이 음성 한 번의 길이와 광고 표시를 이 본문에서 읽으므로 필드 이름이 계약이다.
@@ -104,7 +105,8 @@ class MePlanTest {
                             null,
                             null,
                             TestGuards.allowing(),
-                            rosterLimitsOfThePlanFile()))
+                            rosterLimitsOfThePlanFile(),
+                            new ShiftBatchLimit(62)))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, Instant.parse("2026-09-19T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
@@ -123,6 +125,7 @@ class MePlanTest {
                 .andExpect(jsonPath("$.limits.maxRoomsPerIntegration").value(3))
                 .andExpect(jsonPath("$.limits.voiceSeconds").value(30))
                 .andExpect(jsonPath("$.limits.voiceCharacters").value(1000))
+                .andExpect(jsonPath("$.limits.maxCategories").value(5))
                 .andExpect(jsonPath("$.limits.maxStepsPerSchedule").value(10))
                 .andExpect(jsonPath("$.limits.maxNotesLength").value(500))
                 .andExpect(jsonPath("$.limits.maxMemos").value(30))
@@ -132,7 +135,8 @@ class MePlanTest {
                 .andExpect(jsonPath("$.limits.maxMembersPerTeam").value(10))
                 .andExpect(jsonPath("$.limits.maxRosterMembers").value(20))
                 .andExpect(jsonPath("$.limits.maxRosterPeriodDays").value(62))
-                .andExpect(jsonPath("$.limits.maxRosterMemberDays").value(1240));
+                .andExpect(jsonPath("$.limits.maxRosterMemberDays").value(1240))
+                .andExpect(jsonPath("$.limits.maxShiftDaysPerBatch").value(62));
     }
 
     /**
