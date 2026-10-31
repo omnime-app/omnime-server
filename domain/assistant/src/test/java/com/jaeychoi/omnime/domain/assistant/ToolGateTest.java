@@ -155,11 +155,11 @@ class ToolGateTest {
     }
 
     /**
-     * 다른 칸이 정하는 참조(근무표가 정하는 모임)는 그 칸이 풀렸을 때만 지어낸 참조를 빼고 부른다(실측 10-31: 도구가 준 적 없는 {@code team:"t1"}). 그 칸이
-     * 없으면 여느 참조처럼 막고, 풀리는 참조는 그대로 받는다.
+     * 좁히기만 하는 참조(근무 도구의 모임 칸)는 풀리지 않으면 빼고 부른다 — 다른 칸이 함께 왔든 아니든(실측 10-31: 근무표 칸 없이 지어낸 {@code team:"t1"}로
+     * {@code list_my_shifts}가 NOT_FOUND). 풀리는 참조는 그대로 받고, 대상을 가리키는 여느 참조는 여전히 막는다.
      */
     @Test
-    void anImpliedRefThatDoesNotResolveIsDroppedOnlyWhenItsImplyingRefResolved() {
+    void aNarrowingRefThatDoesNotResolveIsDroppedButATargetRefStillFails() {
         EntityKind group = new EntityKind("group", "g");
         List<ToolInput> seen = new ArrayList<>();
         ToolSpec spec = new ToolSpec(
@@ -167,7 +167,7 @@ class ToolGateTest {
                 "read",
                 List.of(
                         ToolParam.optionalRef("note", NotesWorld.NOTE, "the note"),
-                        ToolParam.optionalRef("group", group, "the group").impliedBy("note")),
+                        ToolParam.optionalRef("group", group, "the group").narrowing()),
                 "읽는 중");
         AgentTool reader = NotesWorld.tool(spec, (input, context) -> {
             seen.add(input);
@@ -181,7 +181,7 @@ class ToolGateTest {
         String n1 = world.refs.register(world.conversation, world.alice, NotesWorld.NOTE, note);
         String g1 = world.refs.register(world.conversation, world.alice, group, realGroup);
 
-        ToolResult invented = gate.call(
+        ToolResult withNote = gate.call(
                 agentWithReader,
                 world.contextOf(world.alice),
                 world.call("read_in_group", "{\"note\":\"" + n1 + "\",\"group\":\"g9\"}"));
@@ -190,16 +190,22 @@ class ToolGateTest {
         ToolResult real = gate.call(
                 agentWithReader,
                 world.contextOf(world.alice),
-                world.call("read_in_group", "{\"note\":\"" + n1 + "\",\"group\":\"" + g1 + "\"}"));
+                world.call("read_in_group", "{\"group\":\"" + g1 + "\"}"));
+        ToolResult inventedTarget = gate.call(
+                agentWithReader,
+                world.contextOf(world.alice),
+                world.call("read_in_group", "{\"note\":\"n9\",\"group\":\"" + g1 + "\"}"));
 
-        assertThat(invented.outcome()).isEqualTo(ToolCallOutcome.OK);
-        assertThat(alone.outcome()).as("정하는 칸이 없으면 여느 참조처럼 막는다").isEqualTo(ToolCallOutcome.NOT_FOUND);
+        assertThat(withNote.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(alone.outcome()).as("다른 칸이 없어도 뺀다 — 볼 수 있는 것 전부에서 찾는다").isEqualTo(ToolCallOutcome.OK);
         assertThat(real.outcome()).isEqualTo(ToolCallOutcome.OK);
-        assertThat(seen).hasSize(2);
+        assertThat(inventedTarget.outcome()).as("대상 칸은 여느 참조처럼 막는다").isEqualTo(ToolCallOutcome.NOT_FOUND);
+        assertThat(seen).hasSize(3);
         assertThat(seen.get(0).optionalRef("group")).as("지어낸 참조는 뺀다").isEmpty();
         assertThat(seen.get(0).text("group")).isEmpty();
         assertThat(seen.get(0).optionalRef("note")).contains(note);
-        assertThat(seen.get(1).optionalRef("group")).contains(realGroup);
+        assertThat(seen.get(1).optionalRef("group")).isEmpty();
+        assertThat(seen.get(2).optionalRef("group")).contains(realGroup);
     }
 
     @Test

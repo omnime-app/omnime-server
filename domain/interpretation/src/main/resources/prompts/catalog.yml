@@ -47,8 +47,9 @@ prompts:
     schema: 1
     text: agent/messenger.txt
     values: [today, zone]
+  # 10-31b: 흐릿한 조율 답("토요일"인데 후보에 토요일이 둘)도 말로 되묻지 않고 propose_poll_answer로 — 서버가 카드로 남긴다(PollAnswerClarity).
   agent-team:
-    version: agent-team-2026-10-31
+    version: agent-team-2026-10-31b
     schema: 1
     text: agent/team.txt
     values: [today, zone]
@@ -58,8 +59,10 @@ prompts:
   # 10-31d: 실측 10-31 고침 — 기간 말은 period(코드가 편다), 날 없는 칸 바꾸기도 도구로(서버가 카드로 묻는다), 대신할 사람 찾기는 바로, call_next는
   # 모든 결과에서(모임장의 자기 근무 → 칸 바꾸기 값), 근무 현황은 짧게 말하고 표는 카드에.
   # 10-31e: 칸 바꾸기를 고칠 때만 replaces로 앞 카드를 가리킨다("아니 11일로") — 더하기("11일도")는 새 카드다.
+  # 10-31f: 날 수만 말한 하루(10일)는 "10"으로 — 서버가 오늘부터 가장 가까운 그날로 편다(RosterDesk#dayOf). 이름 붙은 달은 period 2026-11.
+  # 날 수만 말한 것은 채운 것이 아니라 말한 것이다(신청 확신).
   agent-roster:
-    version: agent-roster-2026-10-31e
+    version: agent-roster-2026-10-31f
     schema: 1
     text: agent/roster.txt
     values: [today, zone]

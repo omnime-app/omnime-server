@@ -35,7 +35,7 @@ public final class GetRosterDayTool implements AgentTool {
             "Who works on one day of a published roster, shift by shift. Only for the group leader and the people who"
                     + " work on that roster.",
             List.of(
-                    ToolParam.text("date", "the day, YYYY-MM-DD"),
+                    ToolParam.text("date", "the day, " + RosterDesk.DAY_FORMAT),
                     ToolParam.optionalText("shift", "a shift name the user said (오픈, 마감); leave out for every shift"),
                     RosterDesk.ROSTER,
                     RosterDesk.TEAM),
@@ -53,7 +53,7 @@ public final class GetRosterDayTool implements AgentTool {
 
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
-        LocalDate date = RosterDesk.dateOf(input.requireText("date"));
+        LocalDate date = desk.dayOf(context, input.requireText("date"));
         RosterDesk.Lookup lookup = desk.find(context, input, RosterDesk.Need.VIEW_PUBLISHED, Optional.of(date));
         if (lookup instanceof RosterDesk.Stop stop) {
             return stop.output();

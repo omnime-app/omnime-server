@@ -44,7 +44,7 @@ public final class ProposeRosterOwnerAlertTool implements AgentTool, ActionHandl
             "Tell the group leader that nobody can take the user's shift: either a shift nobody can be asked about"
                     + " (date), or a 'find someone' request that nobody took (swap).",
             List.of(
-                    ToolParam.optionalText("date", "the day of the user's shift, YYYY-MM-DD"),
+                    ToolParam.optionalText("date", "the day of the user's shift, " + RosterDesk.DAY_FORMAT),
                     ToolParam.optionalText("shift", "the user's shift name that day, when they work twice"),
                     ToolParam.optionalRef("swap", AssistantKinds.ROSTER_SWAP, "the closed request nobody took"),
                     RosterDesk.ROSTER,
@@ -114,7 +114,7 @@ public final class ProposeRosterOwnerAlertTool implements AgentTool, ActionHandl
             shown.putNull("edit");
             return desk.offer(context, KIND, payload, shown.path("label").asText() + " 대신할 사람이 없다고 모임장에게 알려요");
         }
-        LocalDate date = RosterDesk.optionalDate(input, "date")
+        LocalDate date = desk.optionalDay(context, input, "date")
                 .orElseThrow(() -> ToolRejectedException.invalidInput("give date or swap"));
         RosterDesk.Lookup lookup = desk.find(context, input, RosterDesk.Need.WORKING_PUBLISHED, Optional.of(date));
         if (lookup instanceof RosterDesk.Stop stop) {

@@ -23,7 +23,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 나에게 온 근무 바꾸기와 내가 보낸 것(2-5절 "내 근무 바꾸기 어떻게 됐어?" · "나한테 온 거 있어?") — 앱의 "답할 근무 바꾸기" 목록과 같은
  * {@link ViewRosterSwaps#mine}(Q3, 화면과 대화가 같은 수). 열린 요청만이다. 모임장이 내게 물어본 대기 중인 칸({@link
- * AskRosterMember#pendingFor})도 함께 알린다 — "맡을게"가 근무 바꾸기인지 물어보기인지 모델이 가를 수 있게.
+ * AskRosterMember#pendingFor})도 함께 알린다 — "맡을게"가 근무 바꾸기인지 물어보기인지 모델이 가를 수 있게. 모임장이면 승인할 근무 바꾸기의 수도
+ * 알리고, 내 것이 없으면 승인 목록 도구로 이어 가게 한다({@code call_next}).
  */
 @RequiredArgsConstructor
 public final class ListMyRosterSwapsTool implements AgentTool {
@@ -98,6 +99,19 @@ public final class ListMyRosterSwapsTool implements AgentTool {
         Map<String, Object> notes = new LinkedHashMap<>();
         notes.put("open_swaps", found.size());
         notes.put("leader_asks", asked);
+        // 모임장이 승인할 근무 바꾸기는 여기 없다 — 모임장의 "민지랑 서연 거 거절해 줘"가 이 도구로 와서 빈손이었다(실측 10-31). 승인할 것이
+        // 있으면 그 수와 함께 승인 목록 도구로 이어 가게 한다.
+        int toApprove = desk.all(context, input, RosterDesk.Need.OWNER).stream()
+                .map(RosterDesk.Seat::card)
+                .filter(card -> card != null && card.pendingSwapApprovals() != null)
+                .mapToInt(card -> card.pendingSwapApprovals())
+                .sum();
+        if (toApprove > 0) {
+            notes.put("swaps_to_approve", toApprove);
+            if (found.isEmpty() && asked.isEmpty()) {
+                notes.put("call_next", "list_roster_swap_approvals");
+            }
+        }
         return new ToolOutput(found, notes);
     }
 }
