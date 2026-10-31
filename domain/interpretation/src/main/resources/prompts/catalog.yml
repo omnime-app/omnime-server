@@ -34,8 +34,9 @@ prompts:
   # 10-31b: 카드 상한 5 → 15(PROPOSAL_LIMIT_REACHED 설명의 숫자만).
   # 10-31c: 새 일정은 하나든 여럿이든 propose_creates 한 번(propose_create를 갈음) — 더 있음(more)이면 만든 수와 "더 있어요", 같은 날 보기는 범위 한 번.
   # 10-31d: 공유 카드 도구 넷(propose_share_link·role·remove·stop)을 propose_share 하나로(LINK·ROLE·REMOVE·STOP) — 공유 줄의 도구 이름만.
+  # 10-31e: 카드 닫기 도구 둘(dismiss_proposal·dismiss_card)을 dismiss_card 하나로(proposal p1 또는 card a1) — 닫기 줄의 도구 이름만.
   agent-schedule:
-    version: agent-schedule-2026-10-31d
+    version: agent-schedule-2026-10-31e
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
@@ -54,8 +55,9 @@ prompts:
     values: [today, zone]
   # 10-31b: 흐릿한 조율 답("토요일"인데 후보에 토요일이 둘)도 말로 되묻지 않고 propose_poll_answer로 — 서버가 카드로 남긴다(PollAnswerClarity).
   # 10-31c: 카드 상한 5 → 15(PROPOSAL_LIMIT_REACHED 설명의 숫자만).
+  # 10-31d: 카드 닫기 도구 둘을 dismiss_card 하나로(proposal p1 또는 card a1) — 닫기 줄의 도구 이름만.
   agent-team:
-    version: agent-team-2026-10-31c
+    version: agent-team-2026-10-31d
     schema: 1
     text: agent/team.txt
     values: [today, zone]
@@ -68,8 +70,9 @@ prompts:
   # 10-31f: 날 수만 말한 하루(10일)는 "10"으로 — 서버가 오늘부터 가장 가까운 그날로 편다(RosterDesk#dayOf). 이름 붙은 달은 period 2026-11.
   # 날 수만 말한 것은 채운 것이 아니라 말한 것이다(신청 확신).
   # 10-31g: 카드 상한 5 → 15(숫자만).
+  # 10-31h: 카드 닫기가 일정 제안 카드(p1)까지 받는 도구가 되어, 근무는 확인 카드를 card(a1)로 준다고 밝혔다(p1은 코드가 막는다).
   agent-roster:
-    version: agent-roster-2026-10-31g
+    version: agent-roster-2026-10-31h
     schema: 1
     text: agent/roster.txt
     values: [today, zone]
