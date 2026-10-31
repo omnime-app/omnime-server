@@ -123,6 +123,7 @@ class MePlanTest {
                 .andExpect(jsonPath("$.limits.maxRoomsPerIntegration").value(3))
                 .andExpect(jsonPath("$.limits.voiceSeconds").value(30))
                 .andExpect(jsonPath("$.limits.voiceCharacters").value(1000))
+                .andExpect(jsonPath("$.limits.maxCategories").value(5))
                 .andExpect(jsonPath("$.limits.maxStepsPerSchedule").value(10))
                 .andExpect(jsonPath("$.limits.maxNotesLength").value(500))
                 .andExpect(jsonPath("$.limits.maxMemos").value(30))

@@ -41,18 +41,25 @@ class CategoryTypeTest {
                 .containsExactlyInAnyOrder(CategoryType.values());
     }
 
+    /**
+     * 이름·색 고치기는 성격을 바꾸지 못한다 — 성격은 {@link ChangeCategoryType}로만 바뀐다. 근무를 기본으로 읽는 옛 앱이 이름만
+     * 고쳐도 근무가 기본이 되던 길이다(개인 근무 서버 설계 Q3).
+     */
     @Test
-    void changesTheTypeAndLeavesTheOtherFieldsAlone() {
+    void renamingAShiftCategoryKeepsItAShift() {
         UUID userId = UUID.randomUUID();
-        ScheduleCategory created = new CreateCategory(categories, user -> 5)
-                .create(userId, new NewCategory("운동", "#1AA6AD", CategoryType.PLAIN));
+        new SeedDefaultCategories(categories).seed(userId);
+        ScheduleCategory shift = categories.findAllByUserId(userId).stream()
+                .filter(category -> category.builtInKey() == BuiltInCategory.SHIFT)
+                .findFirst()
+                .orElseThrow();
 
-        ScheduleCategory updated = new UpdateCategory(categories)
-                .update(userId, created.id(), new CategoryUpdate(null, null, CategoryType.CHALLENGE));
+        ScheduleCategory renamed =
+                new UpdateCategory(categories).update(userId, shift.id(), new CategoryUpdate("편의점 알바", "#E64545"));
 
-        assertThat(updated.type()).isEqualTo(CategoryType.CHALLENGE);
-        assertThat(updated.name()).isEqualTo("운동");
-        assertThat(updated.color()).isEqualTo("#1AA6AD");
+        assertThat(renamed.type()).isEqualTo(CategoryType.SHIFT);
+        assertThat(renamed.name()).isEqualTo("편의점 알바");
+        assertThat(renamed.color()).isEqualTo("#E64545");
     }
 
     @Test
@@ -62,26 +69,26 @@ class CategoryTypeTest {
                 .create(userId, new NewCategory("운동", "#1AA6AD", CategoryType.CHALLENGE));
 
         ScheduleCategory updated =
-                new UpdateCategory(categories).update(userId, created.id(), new CategoryUpdate("헬스", null, null));
+                new UpdateCategory(categories).update(userId, created.id(), new CategoryUpdate("헬스", null));
 
         assertThat(updated.type()).isEqualTo(CategoryType.CHALLENGE);
         assertThat(updated.name()).isEqualTo("헬스");
     }
 
     /**
-     * 심어 준 다섯도 이름·색·성격을 바꿀 수 있어 그 사람의 종류다. 목록에 일곱 줄이 보이는데 더
+     * 심어 준 여섯도 이름·색·성격을 바꿀 수 있어 그 사람의 종류다. 목록에 여덟 줄이 보이는데 더
      * 만들어지면 세는 규칙이 화면과 어긋난다.
      */
     @Test
-    void countsTheSeededFiveAgainstTheLimit() {
+    void countsTheSeededSixAgainstTheLimit() {
         UUID userId = UUID.randomUUID();
         new SeedDefaultCategories(categories).seed(userId);
-        CreateCategory createCategory = new CreateCategory(categories, user -> 7);
+        CreateCategory createCategory = new CreateCategory(categories, user -> 8);
 
         createCategory.create(userId, new NewCategory("운동", "#1AA6AD", null));
         createCategory.create(userId, new NewCategory("공부", "#2C90DB", null));
 
-        assertThat(categories.findAllByUserId(userId)).hasSize(7);
+        assertThat(categories.findAllByUserId(userId)).hasSize(8);
         assertThatThrownBy(() -> createCategory.create(userId, new NewCategory("독서", "#E85999", null)))
                 .isInstanceOf(CategoryLimitExceededException.class);
     }
@@ -115,5 +122,24 @@ class CategoryTypeTest {
         ScheduleCategory refilled = createCategory.create(userId, new NewCategory("넷", "#637387", null));
 
         assertThat(refilled.sortOrder()).isEqualTo(1);
+    }
+
+    /**
+     * Plus 200을 담으려면 자리가 20을 넘어야 한다. 전에는 코드 50·DB 20이라 21번째가 DB 오류로 떨어졌다. 자리 끝까지 채운
+     * 다음에는 한도와 상관없이 막는다(DB 제약 0~255와 같은 값).
+     */
+    @Test
+    void handsOutSlotsPastTwentyUpToTheSlotCount() {
+        UUID userId = UUID.randomUUID();
+        CreateCategory createCategory = new CreateCategory(categories, user -> 1000);
+        for (int i = 0; i < CreateCategory.MAX_SORT_SLOTS; i++) {
+            createCategory.create(userId, new NewCategory("c" + i, "#1AA6AD", null));
+        }
+
+        assertThat(categories.findAllByUserId(userId))
+                .extracting(ScheduleCategory::sortOrder)
+                .contains(20, 199, CreateCategory.MAX_SORT_SLOTS - 1);
+        assertThatThrownBy(() -> createCategory.create(userId, new NewCategory("넘침", "#1AA6AD", null)))
+                .isInstanceOf(CategoryLimitExceededException.class);
     }
 }

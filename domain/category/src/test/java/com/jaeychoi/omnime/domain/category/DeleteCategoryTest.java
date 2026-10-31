@@ -25,7 +25,7 @@ class DeleteCategoryTest {
         deleteCategory.delete(userId, schedule.id());
 
         assertThat(categories.findByIdAndUserId(schedule.id(), userId)).isEmpty();
-        assertThat(categories.findAllByUserId(userId)).hasSize(4);
+        assertThat(categories.findAllByUserId(userId)).hasSize(5);
     }
 
     @Test
@@ -49,7 +49,7 @@ class DeleteCategoryTest {
         // 그 카테고리를 쓰던 일정은 무카테고리가 된다. 다른 카테고리로 옮기지 않으므로
         // 여기서 확인할 것은 삭제뿐이다.
         assertThat(categories.findByIdAndUserId(custom.id(), userId)).isEmpty();
-        assertThat(categories.findAllByUserId(userId)).hasSize(5);
+        assertThat(categories.findAllByUserId(userId)).hasSize(6);
     }
 
     @Test

@@ -11,5 +11,7 @@ public enum CategoryTypeLoss {
     /** 체크칸이 사라진다. 해낼 것이 아닌 성격으로 가는 길이다. */
     CHECK,
     /** 여정의 코스가 보이지 않게 된다. <b>지우지 않는다</b> — 다시 여정으로 바꾸면 그대로 보인다. */
-    COURSE_HIDDEN
+    COURSE_HIDDEN,
+    /** 근무 약칭이 보이지 않게 된다. <b>지우지 않는다</b> — 다시 근무로 바꾸면 그대로 보인다. */
+    SHIFT_HIDDEN
 }

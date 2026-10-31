@@ -41,12 +41,16 @@ public record ScheduleCategory(
         return builtInKey != null;
     }
 
-    /** 준 필드만 바꾼 새 카테고리를 만든다. {@code builtInKey}/{@code sortOrder}는 이 수정 범위 밖이라 바뀌지 않는다. */
+    /** 준 필드만 바꾼 새 카테고리를 만든다. 성격·{@code builtInKey}·{@code sortOrder}는 이 수정 범위 밖이라 바뀌지 않는다. */
     public ScheduleCategory applying(CategoryUpdate update) {
         String newName = update.name() != null ? update.name() : name;
         String newColor = update.color() != null ? normalizedColor(update.color()) : color;
-        CategoryType newType = update.type() != null ? update.type() : type;
-        return new ScheduleCategory(id, userId, newName, newColor, newType, builtInKey, sortOrder);
+        return new ScheduleCategory(id, userId, newName, newColor, type, builtInKey, sortOrder);
+    }
+
+    /** 성격만 바꾼 새 카테고리. {@link ChangeCategoryType}만 부른다 — 일정 정리 없이 성격이 바뀌지 않게. */
+    ScheduleCategory withType(CategoryType newType) {
+        return new ScheduleCategory(id, userId, name, color, newType, builtInKey, sortOrder);
     }
 
     /** {@code #RGB} 축약, 색 이름, 알파 채널은 모두 거부한다. 저장 형태는 하나뿐이어야 한다. */

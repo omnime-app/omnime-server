@@ -5334,7 +5334,7 @@
     },
     "/v1/categories" : {
       "get" : {
-        "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 5개(성격마다 하나)를 포함하며, 그것은 builtIn=true로 표시된다.\nscheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라\n0이면 지워도 잃을 것이 없다는 뜻이다.\n",
+        "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 6개(성격마다 하나, 근무가 맨 끝)를 포함하며, 그것은 builtIn=true로 표시된다.\nscheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라\n0이면 지워도 잃을 것이 없다는 뜻이다.\n",
         "operationId" : "list_8",
         "responses" : {
           "200" : {
@@ -5355,7 +5355,7 @@
         "tags" : [ "Category" ]
       },
       "post" : {
-        "description" : "카테고리를 만든다. 색은 #RRGGBB 헥스다.\ntype은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다\n(PLAIN/TODO/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**\n개수 상한은 요금제가 정하고, 가입 시 만들어진 5개도 센다.\n",
+        "description" : "카테고리를 만든다. 색은 #RRGGBB 헥스다.\ntype은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다\n(PLAIN/TODO/CHALLENGE/ANNIVERSARY/ITINERARY/SHIFT). **보내지 않으면 PLAIN이다.**\n개수 상한은 요금제가 정하고(GET /v1/me/plan의 limits.maxCategories), 가입 시 만들어진 6개도 센다.\n",
         "operationId" : "create_5",
         "requestBody" : {
           "content" : {
@@ -5486,7 +5486,7 @@
         "tags" : [ "Category" ]
       },
       "patch" : {
-        "description" : "이름·색·성격을 바꾼다. 색은 #RRGGBB 헥스다. 보내지 않은 칸은 그대로 둔다.",
+        "description" : "이름·색을 바꾼다. 색은 #RRGGBB 헥스다. 보내지 않은 칸은 그대로 둔다.\n**성격(type)은 실어 보내도 읽지 않는다** — 성격은 PATCH /v1/categories/{id}/type으로만 바뀐다.\n",
         "operationId" : "update_3",
         "parameters" : [ {
           "in" : "path",
@@ -5614,7 +5614,7 @@
     },
     "/v1/categories/{id}/type-change" : {
       "get" : {
-        "description" : "**아무것도 바꾸지 않는다.** 확인 창의 재료만 돌려준다.\naffected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 옮겨 적을 단계 수다\n(지우는 것이 아니라 옮기는 것이다).\nneedsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.\nloses는 RECURRENCE/STEPS/STREAK/CHECK 중 해당하는 것들이다.\n",
+        "description" : "**아무것도 바꾸지 않는다.** 확인 창의 재료만 돌려준다.\naffected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 옮겨 적을 단계 수다\n(지우는 것이 아니라 옮기는 것이다).\nneedsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.\nloses는 RECURRENCE/STEPS/STREAK/CHECK/COURSE_HIDDEN/SHIFT_HIDDEN 중 해당하는 것들이다.\n",
         "operationId" : "previewTypeChange",
         "parameters" : [ {
           "in" : "path",
@@ -5630,7 +5630,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY", "SHIFT" ]
           }
         } ],
         "responses" : {
@@ -17739,7 +17739,7 @@
           },
           "categoryKind" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY", "SHIFT" ]
           },
           "done" : {
             "type" : "boolean"
@@ -17780,7 +17780,7 @@
           },
           "categoryKind" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY", "SHIFT" ]
           },
           "done" : {
             "type" : "boolean"
@@ -17826,7 +17826,7 @@
             "type" : "array",
             "items" : {
               "type" : "string",
-              "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+              "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY", "SHIFT" ]
             }
           },
           "next" : {
@@ -18906,7 +18906,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY", "SHIFT" ]
           }
         }
       },
@@ -19079,7 +19079,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY", "SHIFT" ]
           }
         },
         "required" : [ "type" ]
@@ -19593,7 +19593,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY", "SHIFT" ]
           }
         },
         "required" : [ "color", "name" ]
@@ -27650,7 +27650,7 @@
         "properties" : {
           "categoryKind" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY", "SHIFT" ]
           },
           "completed" : {
             "type" : "boolean"
@@ -28984,10 +28984,6 @@
             "type" : "string",
             "maxLength" : 10,
             "minLength" : 0
-          },
-          "type" : {
-            "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         }
       },
