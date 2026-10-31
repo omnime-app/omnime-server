@@ -24070,6 +24070,10 @@
       "PersonalShiftResponse" : {
         "type" : "object",
         "properties" : {
+          "breakMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "code" : {
             "type" : "string"
           },
@@ -26776,6 +26780,10 @@
       "ScheduleShiftResponse" : {
         "type" : "object",
         "properties" : {
+          "breakMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "code" : {
             "type" : "string"
           },

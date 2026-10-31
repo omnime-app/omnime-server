@@ -92,6 +92,7 @@ final class RosterSideScheduleShifts implements ScheduleShifts {
                 found.shift().name(),
                 position == null ? null : position.name(),
                 found.shift().color(),
+                found.shift().breakMinutes(),
                 swap);
     }
 }

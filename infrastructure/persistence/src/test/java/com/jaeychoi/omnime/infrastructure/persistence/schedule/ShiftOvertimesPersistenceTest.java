@@ -123,8 +123,8 @@ class ShiftOvertimesPersistenceTest {
                         ScheduleRecurrence.NONE,
                         null));
         return schedules
-                .insertAll(List.of(
-                        plain.withPersonalShift(PersonalShift.copyOf(null, "D", "데이", null), span.start(), span.end())))
+                .insertAll(List.of(plain.withPersonalShift(
+                        PersonalShift.copyOf(null, "D", "데이", null, 60), span.start(), span.end())))
                 .getFirst();
     }
 

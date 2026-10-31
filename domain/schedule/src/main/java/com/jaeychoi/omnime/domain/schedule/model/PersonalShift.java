@@ -9,6 +9,9 @@ import java.util.UUID;
  * <p><b>약칭·이름·색은 값으로 복사한다.</b> 시간대를 나중에 고치거나 지워도 이미 넣은 근무는 "근무 · N" 그대로 보인다(근무표의 "틀을
  * 고쳐도 근무표는 그대로"와 같은 원칙). 시간대를 지우면 {@code typeId}만 빈다.
  *
+ * <p>{@code breakMinutes}(휴게, 분)도 넣을 때 값으로 복사한다 — 앱의 근무 시간 합계(길이 − 휴게)가 시간대를 나중에 고쳐도 지난 근무에서
+ * 바뀌지 않게. 이 칸이 생기기 전에 넣은 근무 중 그때 이미 시간대가 지워진 것은 값을 알 수 없어 비어 있다({@code null}).
+ *
  * <p>{@code date}는 근무 날 — 시작 시각을 그 일정의 시간대로 읽은 날짜다. 일정이 스스로 다시 센다({@link Schedule}의 생성 규칙) — 앱이
  * 보내지 않는다. 같은 날 같은 시간대 유니크의 재료다.
  *
@@ -17,7 +20,7 @@ import java.util.UUID;
  *
  * <p>연장은 여기 없다 — 근무 일정 + 사람 단위의 따로 된 표다({@code ShiftOvertimes}). 모임 근무도 같은 표를 쓴다.
  */
-public record PersonalShift(UUID typeId, String code, String name, String color, LocalDate date) {
+public record PersonalShift(UUID typeId, String code, String name, String color, Integer breakMinutes, LocalDate date) {
 
     /** 외부 캘린더 제목에서 이름과 약칭 사이. 앱의 띠 글자 "근무 · N"과 같다. */
     public static final String TITLE_SEPARATOR = " · ";
@@ -26,15 +29,18 @@ public record PersonalShift(UUID typeId, String code, String name, String color,
         if (code == null || code.isBlank()) {
             throw new IllegalArgumentException("a personal shift keeps the code it was made with");
         }
+        if (breakMinutes != null && breakMinutes < 0) {
+            throw new IllegalArgumentException("a break cannot be negative");
+        }
     }
 
-    /** 근무 시간대에서 그때의 값을 복사한다. 날짜는 일정이 시작 시각으로 채운다. */
-    public static PersonalShift copyOf(UUID typeId, String code, String name, String color) {
-        return new PersonalShift(typeId, code, name, color, null);
+    /** 근무 시간대에서 그때의 값(휴게 포함)을 복사한다. 날짜는 일정이 시작 시각으로 채운다. */
+    public static PersonalShift copyOf(UUID typeId, String code, String name, String color, int breakMinutes) {
+        return new PersonalShift(typeId, code, name, color, breakMinutes, null);
     }
 
     PersonalShift on(LocalDate day) {
-        return new PersonalShift(typeId, code, name, color, day);
+        return new PersonalShift(typeId, code, name, color, breakMinutes, day);
     }
 
     /** 같은 날 같은 시간대인가 — 유니크와 같은 판정. 시간대를 지운 근무는 어느 것과도 겹치지 않는다. */

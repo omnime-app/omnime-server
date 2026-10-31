@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
  * @param name 근무 이름("오픈")
  * @param positionName 포지션 이름. 포지션 없는 근무 규칙이면 비어 있다
  * @param color 근무 규칙에 적힌 색 이름. 서버는 뜻을 보지 않는다
+ * @param breakMinutes 근무 규칙의 휴게(분) — 그 근무표에 담긴 근무 규칙의 값
  * @param swap 이 근무에 진행 중인 근무 바꾸기 — 그 요청의 두 사람과 모임장에게만. 없으면 비어 있다
  * @param overtime 보는 사람 자신이 이 근무에 남긴 연장 — 배정된 멤버 본인에게만. 모임장·다른 멤버에게는 비어 있다
  */
@@ -23,6 +24,7 @@ public record ShiftBadge(
         String name,
         String positionName,
         String color,
+        int breakMinutes,
         ShiftSwap swap,
         ShiftOvertime overtime) {
 
@@ -34,11 +36,12 @@ public record ShiftBadge(
             String name,
             String positionName,
             String color,
+            int breakMinutes,
             ShiftSwap swap) {
-        this(rosterId, rosterTitle, code, name, positionName, color, swap, null);
+        this(rosterId, rosterTitle, code, name, positionName, color, breakMinutes, swap, null);
     }
 
     public ShiftBadge withOvertime(ShiftOvertime mine) {
-        return new ShiftBadge(rosterId, rosterTitle, code, name, positionName, color, swap, mine);
+        return new ShiftBadge(rosterId, rosterTitle, code, name, positionName, color, breakMinutes, swap, mine);
     }
 }

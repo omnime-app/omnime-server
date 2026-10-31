@@ -74,6 +74,9 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
         assertThat(minjiShift.at("/team/shift/positionName").asText()).isEqualTo("바리스타");
         assertThat(minjiShift.at("/team/shift/rosterId").asText()).isEqualTo(rosterId);
         assertThat(minjiShift.at("/team/shift/rosterTitle").asText()).isEqualTo("12월 근무표");
+        assertThat(minjiShift.at("/team/shift/breakMinutes").asInt())
+                .as("근무 규칙의 휴게 — 앱의 근무 시간 합계 재료")
+                .isEqualTo(60);
         assertThat(OffsetDateTime.parse(minjiShift.get("startAt").asText()))
                 .isEqualTo(start.atTime(7, 0).atZone(SEOUL).toOffsetDateTime());
         String minjiShiftId = minjiShift.get("id").asText();
