@@ -1115,7 +1115,7 @@ class AgentIsolationE2ETest {
     }
 
     @Test
-    @DisplayName("공유받은 일정 나가기는 카드로, 내 일정은 나가기가 없다 — 수정 기록·남은 횟수는 바로 답한다")
+    @DisplayName("공유받은 일정 나가기는 카드로, 내 일정은 나가기가 없다 — 수정 기록은 일정 에이전트가, 남은 횟수는 안내가 바로 답한다")
     void leavingASharedScheduleAndReadingHistoryAndUsage() throws Exception {
         String bobs = createSchedule(bob, "E2E 밥의 스터디");
         jdbc.update(
@@ -1128,9 +1128,10 @@ class AgentIsolationE2ETest {
                 .then(request -> calls(
                         call("propose_leave_schedule", "{\"schedule\":\"s1\"}"),
                         call("propose_leave_schedule", "{\"schedule\":\"s2\"}"),
-                        call("get_edit_history", "{\"schedule\":\"s1\"}"),
-                        call("get_usage", "{}")))
+                        call("get_edit_history", "{\"schedule\":\"s1\"}")))
                 .then(request -> AgentModelReply.answer("나가기 카드"))
+                // 남은 횟수는 안내의 읽기다 — 일정 에이전트에는 get_usage가 없다(2026-10-31).
+                .then(request -> calls(call("get_usage", "{}")))
                 .then(request -> AgentModelReply.answer("아래 카드에서 나갈 수 있어요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "스터디에서 나갈래")));
 

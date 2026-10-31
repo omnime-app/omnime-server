@@ -14,7 +14,9 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  *       근무 읽기 도구가 없다. 말로 답한다
  *   <li>일정: 맡은 일을 찾아보고 제안으로 만든다. 때가 없는 일은 메모로 묻는다. 내 일정의 공유는 카드로 만든다. 안내에게 한 줄로 알린다.
  *       설정 바꾸기 카드도 여기다(2026-10-29) — "알림 꺼 줘"가 일정 하나의 알림(propose_update)인지 앱 알림(propose_settings)인지
- *       두 도구를 함께 든 쪽이 가른다. 앞문은 설정 말을 곧바로 이리 보낸다
+ *       두 도구를 함께 든 쪽이 가른다. 앞문은 설정 말을 곧바로 이리 보낸다. 모임 일정 조율·모임 일정 목록·참여 답·사용량·보관함 읽기는 두지 않는다
+ *       (2026-10-31) — 지시문에 쓰는 법이 없고 그 말은 앞문이 모임·안내로 보낸다. 모임 일정을 바꾸거나 지울 대상은 {@code list_schedules}·
+ *       {@code search_schedules}가 보여 준다
  *   <li>모임: 모임 일정(만들기·바꾸기·지우기 — 바꾸기·지우기는 일정 에이전트와 같은 도구다)·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
  *       나가기·모임장 넘기기·되살리기)를 카드로 만든다. 남에게 닿거나
  *       되돌리기 어려운 일이라 언제나 사람이 누른다. 근무표 일은 하지 않는다(근무 에이전트)
@@ -63,12 +65,6 @@ public final class AssistantAgents {
                     "propose_leave_schedule",
                     "edit_memo",
                     "get_edit_history",
-                    "get_usage",
-                    "list_held_requests",
-                    "list_time_polls",
-                    "get_time_poll",
-                    "list_team_schedules",
-                    "get_team_responses",
                     "get_settings",
                     "propose_settings"),
             CARD_AGENT_LIMITS,
