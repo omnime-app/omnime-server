@@ -459,6 +459,24 @@ class ShiftAgentToolsTest {
         assertThat(team.path("overtime").asText()).isEqualTo("없음");
     }
 
+    @Test
+    void totalsUseTheBreakCopiedIntoEachShiftSoEditingTheShiftTypeLaterChangesNothing() {
+        world.shift("2026-11-02", "D");
+        world.categoryShiftTypes.replace(
+                world.work.id(),
+                world.categoryShiftTypes.findByCategoryId(world.work.id()).stream()
+                        .map(type -> type.code().equals("D")
+                                ? com.jaeychoi.omnime.domain.category.shift.CategoryShiftType.of(
+                                        type.id(), type.name(), type.code(), type.start(), type.end(), 120, null, null)
+                                : type)
+                        .toList());
+
+        JsonNode totals = world.json(world.call("이번 달 근무 몇 시간이야?", "get_shift_totals", "{\"period\":\"THIS_MONTH\"}"))
+                .path("totals");
+
+        assertThat(totals.get(0).path("work_hours").asText()).as("넣을 때의 휴게 1시간").isEqualTo("7시간");
+    }
+
     // ---- 말 ----
 
     @Test

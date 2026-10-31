@@ -23,7 +23,6 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftCategory;
-import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypeRef;
 import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypes;
 
 /**
@@ -56,7 +55,7 @@ public final class ShiftDesk {
      * @param teamId 모임 근무면 그 모임, 개인 근무면 비어 있다
      * @param group 개인 근무면 근무 종류 이름(내가 지은 것), 모임 근무면 모임 이름
      * @param date 근무 날 — 개인 근무는 넣을 때 정한 날, 모임 근무는 근무표의 날
-     * @param breakMinutes 휴게 시간 — 개인 근무는 지금 그 근무 시간대의 값(시간대를 지웠으면 0), 모임 근무는 근무표의 근무 규칙 값
+     * @param breakMinutes 휴게 시간 — 개인 근무는 넣을 때 일정에 복사한 값(없으면 0), 모임 근무는 근무표의 근무 규칙 값
      */
     public record MyShift(
             Schedule schedule,
@@ -178,10 +177,8 @@ public final class ShiftDesk {
             Optional<ShiftCategory> category = schedule.categoryId() == null
                     ? Optional.empty()
                     : categories.computeIfAbsent(schedule.categoryId(), id -> shiftTypes.shiftCategory(userId, id));
-            int breakMinutes = category.flatMap(found2 ->
-                            personal.typeId() == null ? Optional.<ShiftTypeRef>empty() : found2.type(personal.typeId()))
-                    .map(ShiftTypeRef::breakMinutes)
-                    .orElse(0);
+            // 넣을 때 복사한 휴게 — 시간대를 나중에 고치거나 지워도 지난 근무의 합계가 바뀌지 않는다(앱 합계와 같은 값, #535).
+            int breakMinutes = personal.breakMinutes() == null ? 0 : personal.breakMinutes();
             mine.add(new MyShift(
                     schedule,
                     null,
