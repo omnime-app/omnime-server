@@ -1,6 +1,5 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -9,12 +8,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.app.api.config.SharingProperties;
 import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
-import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
-import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
-import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.moderation.word.ContentFilter;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
@@ -30,17 +26,8 @@ import lombok.RequiredArgsConstructor;
  * 앱과 같은 {@link CreateShareLink}가 막는다.
  */
 @RequiredArgsConstructor
-public final class ProposeShareLinkTool implements AgentTool, ActionHandler {
+public final class ShareLinkCard implements ActionHandler {
     static final String KIND = "share_link";
-
-    private static final ToolSpec SPEC = new ToolSpec(
-            "propose_share_link",
-            "Propose a new invite link for a personal schedule of the user. The user confirms it on a card and "
-                    + "gets the link there; you never see it.",
-            List.of(
-                    ToolParam.ref("schedule", AssistantKinds.SCHEDULE, "the schedule"),
-                    ToolParam.optionalText("role", "VIEW (default), CHECK (tick off only) or EDIT")),
-            "공유 링크 준비 중");
 
     private final ShareDesk desk;
     private final CreateShareLink createShareLink;
@@ -49,18 +36,8 @@ public final class ProposeShareLinkTool implements AgentTool, ActionHandler {
     private final SharingProperties sharing;
     private final ObjectMapper json;
 
-    @Override
-    public ToolSpec spec() {
-        return SPEC;
-    }
-
-    @Override
-    public boolean proposes() {
-        return true;
-    }
-
-    @Override
-    public ToolOutput execute(ToolInput input, ToolContext context) {
+    /** {@link ProposeShareTool}이 고른 일. 칸은 그 도구의 칸 그대로이고, 빠진 칸은 그 도구가 먼저 막았다. */
+    ToolOutput propose(ToolInput input, ToolContext context) {
         ScheduleRole role = ShareDesk.roleOf(input.text("role").orElse("VIEW"));
         Optional<ShareDesk.Owned> found = desk.owned(context, input.ref("schedule"));
         if (found.isEmpty()) {

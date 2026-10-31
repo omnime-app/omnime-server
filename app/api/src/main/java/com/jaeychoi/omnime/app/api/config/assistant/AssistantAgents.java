@@ -16,7 +16,9 @@ import com.jaeychoi.omnime.domain.assistant.AgentLimits;
  *       설정 바꾸기 카드도 여기다(2026-10-29) — "알림 꺼 줘"가 일정 하나의 알림(propose_update)인지 앱 알림(propose_settings)인지
  *       두 도구를 함께 든 쪽이 가른다. 앞문은 설정 말을 곧바로 이리 보낸다. 모임 일정 조율·모임 일정 목록·참여 답·사용량·보관함 읽기는 두지 않는다
  *       (2026-10-31) — 지시문에 쓰는 법이 없고 그 말은 앞문이 모임·안내로 보낸다. 모임 일정을 바꾸거나 지울 대상은 {@code list_schedules}·
- *       {@code search_schedules}가 보여 준다
+ *       {@code search_schedules}가 보여 준다.
+ *       내 일정 공유(새 링크·자리·한 사람 빼기·멈추기)는 {@code propose_share} 하나다(2026-10-31) — 대상·권한·처리가 같아 넷을 묶었고 카드
+ *       종류는 그대로다. 공유받은 일정 나가기({@code propose_leave_schedule})는 권한이 반대라 따로다.
  *       새 일정은 하나든 여럿이든 {@code propose_creates} 한 번이다(2026-10-31) — 하나짜리({@code propose_create})를 함께 두지 않아 도구 수는
  *       그대로이고, 사진 한 장의 일정 열다섯이 도구 호출 한 번이다
  *   <li>모임: 모임 일정(만들기·바꾸기·지우기 — 바꾸기·지우기는 일정 에이전트와 같은 도구다)·참여 답·참여 신청, 일정 조율(열기·답·관리)과 모임 관리(만들기·고치기·초대·가입 답·내보내기·지우기·
@@ -57,10 +59,7 @@ public final class AssistantAgents {
                     "propose_memo",
                     "propose_memo_done",
                     "list_sharing",
-                    "propose_share_link",
-                    "propose_share_role",
-                    "propose_share_remove",
-                    "propose_share_stop",
+                    "propose_share",
                     "propose_course",
                     "propose_complete",
                     "propose_restore",

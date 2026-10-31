@@ -43,10 +43,7 @@ class ScheduleAgentToolsTest {
                         "propose_memo",
                         "propose_memo_done",
                         "list_sharing",
-                        "propose_share_link",
-                        "propose_share_role",
-                        "propose_share_remove",
-                        "propose_share_stop",
+                        "propose_share",
                         "propose_course",
                         "propose_complete",
                         "propose_restore",
@@ -67,6 +64,19 @@ class ScheduleAgentToolsTest {
         assertThat(AssistantAgents.SCHEDULE.allows("propose_create")).isFalse();
         assertThat(AssistantAgents.MESSENGER.allows("propose_create")).isTrue();
         assertThat(AssistantAgents.MESSENGER.allows("propose_creates")).isFalse();
+    }
+
+    /**
+     * 내 일정 공유는 도구 하나(2026-10-31 역할 점검 Q2) — 묶기 전 넷이 돌아오면 모델이 고를 도구가 다시 는다. 공유받은 일정 나가기는 권한이 반대라 따로
+     * 남는다.
+     */
+    @Test
+    void sharingAPersonalScheduleIsOneToolAndLeavingStaysApart() {
+        for (String old :
+                List.of("propose_share_link", "propose_share_role", "propose_share_remove", "propose_share_stop")) {
+            assertThat(AssistantAgents.SCHEDULE.allows(old)).as(old).isFalse();
+        }
+        assertThat(AssistantAgents.SCHEDULE.toolNames()).contains("propose_share", "propose_leave_schedule");
     }
 
     @Test

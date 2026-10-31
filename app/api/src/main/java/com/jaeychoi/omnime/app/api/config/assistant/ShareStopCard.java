@@ -1,6 +1,5 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -8,44 +7,24 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
-import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
-import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
-import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
 
 import lombok.RequiredArgsConstructor;
 
 /** 공유 멈추기 카드 — 누르면 링크를 모두 지우고 함께하는 사람을 모두 뺀다. 내 일정은 남는다. 앱의 "공유 멈추기"와 같다. */
 @RequiredArgsConstructor
-public final class ProposeShareStopTool implements AgentTool, ActionHandler {
+public final class ShareStopCard implements ActionHandler {
     static final String KIND = "share_stop";
-
-    private static final ToolSpec SPEC = new ToolSpec(
-            "propose_share_stop",
-            "Propose stopping all sharing of a personal schedule: every link is removed and everyone leaves it. "
-                    + "The schedule stays. The user confirms it on a card.",
-            List.of(ToolParam.ref("schedule", AssistantKinds.SCHEDULE, "the schedule")),
-            "공유 멈추기 준비 중");
 
     private final ShareDesk desk;
     private final StopSharing stopSharing;
     private final ObjectMapper json;
 
-    @Override
-    public ToolSpec spec() {
-        return SPEC;
-    }
-
-    @Override
-    public boolean proposes() {
-        return true;
-    }
-
-    @Override
-    public ToolOutput execute(ToolInput input, ToolContext context) {
+    /** {@link ProposeShareTool}이 고른 일. 칸은 그 도구의 칸 그대로이고, 빠진 칸은 그 도구가 먼저 막았다. */
+    ToolOutput propose(ToolInput input, ToolContext context) {
         Optional<ShareDesk.Owned> found = desk.owned(context, input.ref("schedule"));
         if (found.isEmpty()) {
             return ToolOutput.note("not_proposed", ShareDesk.NOT_OWNER);

@@ -82,10 +82,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeSettingsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareLinkTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRemoveTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareRoleTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareStopTool;
+import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamApplyTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamEventTool;
@@ -101,6 +98,10 @@ import com.jaeychoi.omnime.app.api.config.assistant.SettingsDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.SettledCards;
 import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
 import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.ShareLinkCard;
+import com.jaeychoi.omnime.app.api.config.assistant.ShareRemoveCard;
+import com.jaeychoi.omnime.app.api.config.assistant.ShareRoleCard;
+import com.jaeychoi.omnime.app.api.config.assistant.ShareStopCard;
 import com.jaeychoi.omnime.app.api.config.assistant.ShowSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
@@ -5735,6 +5736,7 @@ public class DomainConfig {
     }
 
     // 개인 일정 공유 카드 — 링크 만들기·자리 바꾸기·빼기·멈추기. 앱의 공유 화면처럼 주인만 하고, 누르면 그 사람으로 실행한다.
+    // 카드 넷은 실행기이고, 모델은 propose_share 하나로 고른다.
 
     @Bean
     ShareDesk agentShareDesk(
@@ -5746,33 +5748,42 @@ public class DomainConfig {
     }
 
     @Bean
-    ProposeShareLinkTool proposeShareLinkTool(
+    ShareLinkCard shareLinkCard(
             ShareDesk agentShareDesk,
             CreateShareLink createShareLink,
             ViewSchedule viewSchedule,
             ContentFilter contentFilter,
             SharingProperties sharingProperties,
             ObjectMapper objectMapper) {
-        return new ProposeShareLinkTool(
+        return new ShareLinkCard(
                 agentShareDesk, createShareLink, viewSchedule, contentFilter, sharingProperties, objectMapper);
     }
 
     @Bean
-    ProposeShareRoleTool proposeShareRoleTool(
+    ShareRoleCard shareRoleCard(
             ShareDesk agentShareDesk, ManageScheduleMembers manageScheduleMembers, ObjectMapper objectMapper) {
-        return new ProposeShareRoleTool(agentShareDesk, manageScheduleMembers, objectMapper);
+        return new ShareRoleCard(agentShareDesk, manageScheduleMembers, objectMapper);
     }
 
     @Bean
-    ProposeShareRemoveTool proposeShareRemoveTool(
+    ShareRemoveCard shareRemoveCard(
             ShareDesk agentShareDesk, ManageScheduleMembers manageScheduleMembers, ObjectMapper objectMapper) {
-        return new ProposeShareRemoveTool(agentShareDesk, manageScheduleMembers, objectMapper);
+        return new ShareRemoveCard(agentShareDesk, manageScheduleMembers, objectMapper);
     }
 
     @Bean
-    ProposeShareStopTool proposeShareStopTool(
-            ShareDesk agentShareDesk, StopSharing stopSharing, ObjectMapper objectMapper) {
-        return new ProposeShareStopTool(agentShareDesk, stopSharing, objectMapper);
+    ShareStopCard shareStopCard(ShareDesk agentShareDesk, StopSharing stopSharing, ObjectMapper objectMapper) {
+        return new ShareStopCard(agentShareDesk, stopSharing, objectMapper);
+    }
+
+    /** 모델이 보는 공유 도구는 이것 하나다(2026-10-31 역할 점검 Q2) — 고른 일은 위 카드가 맡고, 카드 종류와 실행은 그대로다. */
+    @Bean
+    ProposeShareTool proposeShareTool(
+            ShareLinkCard shareLinkCard,
+            ShareRoleCard shareRoleCard,
+            ShareRemoveCard shareRemoveCard,
+            ShareStopCard shareStopCard) {
+        return new ProposeShareTool(shareLinkCard, shareRoleCard, shareRemoveCard, shareStopCard);
     }
 
     // 일정 카드 — 완료 체크·지운 일정 되살리기·공유받은 일정 나가기. 앱의 같은 버튼과 같은 유스케이스를 누른 사람으로 부른다.
@@ -5987,6 +5998,7 @@ public class DomainConfig {
             WriteMemo writeMemo,
             GetMemo getMemo,
             ShareDesk agentShareDesk,
+            ProposeShareTool proposeShareTool,
             ProposeMemoTool proposeMemoTool,
             InterpretationQuota interpretationQuota,
             HeldInterpretations heldInterpretations,
@@ -6048,6 +6060,7 @@ public class DomainConfig {
                 new ListMemosTool(listMemos, interpretationTimezones),
                 new WriteMemoTool(writeMemo, proposeMemoTool),
                 new ListSharingTool(agentShareDesk),
+                proposeShareTool,
                 new ProposeCourseTool(agentProposalDesk, objectMapper),
                 new GetUsageTool(interpretationQuota, interpretationTimezones),
                 new GetSettingsTool(agentSettingsDesk),
