@@ -54,6 +54,11 @@ public record ToolContext(
         return taint.marked();
     }
 
+    /** 이번 턴에 대상을 뜻으로 골랐을 수 있는가({@link TurnTaint#guessed}) — 그러면 바로 하기는 모두 카드다. */
+    public boolean guessedTarget() {
+        return taint.guessed();
+    }
+
     public static ToolContext root(AgentPrincipal principal, UUID conversationId, String agentKey) {
         return new ToolContext(
                 principal,

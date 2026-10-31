@@ -120,7 +120,7 @@ public final class ProposalDesk {
                         occurrence.map(day -> day.plusDays(1).atStartOfDay(zone).toOffsetDateTime()),
                         wholeSeries)
                 .withPhotos(photos.of(context))
-                .askingFirst(context.tainted());
+                .askingFirst(context.tainted() || context.guessedTarget());
         List<ScheduleProposal> made;
         try {
             made = interpretation.proposeForAgent(
