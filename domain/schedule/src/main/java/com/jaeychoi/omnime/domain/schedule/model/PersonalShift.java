@@ -15,10 +15,9 @@ import java.util.UUID;
  * <p>{@code schedules.roster_id}의 근무(모임 근무표가 만든 것, {@link Schedule#isShift})와는 다른 것이다 — 이쪽은 내가 내 달력에 적은
  * 개인 일정이고 마음대로 고친다.
  *
- * <p>{@code overtime}은 그 근무의 연장이다(없으면 비어 있다). 시간대를 바꿔도 남는다.
+ * <p>연장은 여기 없다 — 근무 일정 + 사람 단위의 따로 된 표다({@code ShiftOvertimes}). 모임 근무도 같은 표를 쓴다.
  */
-public record PersonalShift(
-        UUID typeId, String code, String name, String color, LocalDate date, ShiftOvertime overtime) {
+public record PersonalShift(UUID typeId, String code, String name, String color, LocalDate date) {
 
     /** 외부 캘린더 제목에서 이름과 약칭 사이. 앱의 띠 글자 "근무 · N"과 같다. */
     public static final String TITLE_SEPARATOR = " · ";
@@ -31,16 +30,11 @@ public record PersonalShift(
 
     /** 근무 시간대에서 그때의 값을 복사한다. 날짜는 일정이 시작 시각으로 채운다. */
     public static PersonalShift copyOf(UUID typeId, String code, String name, String color) {
-        return new PersonalShift(typeId, code, name, color, null, null);
+        return new PersonalShift(typeId, code, name, color, null);
     }
 
     PersonalShift on(LocalDate day) {
-        return new PersonalShift(typeId, code, name, color, day, overtime);
-    }
-
-    /** 연장을 그대로 둔 채(시간대를 바꿀 때) 또는 바꿔서. */
-    public PersonalShift withOvertime(ShiftOvertime newOvertime) {
-        return new PersonalShift(typeId, code, name, color, date, newOvertime);
+        return new PersonalShift(typeId, code, name, color, day);
     }
 
     /** 같은 날 같은 시간대인가 — 유니크와 같은 판정. 시간대를 지운 근무는 어느 것과도 겹치지 않는다. */

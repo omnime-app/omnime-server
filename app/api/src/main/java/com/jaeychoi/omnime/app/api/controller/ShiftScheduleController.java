@@ -69,7 +69,7 @@ public class ShiftScheduleController implements ShiftScheduleApiSpec {
                 .body(new CreateShiftSchedulesResponse(
                         result.created().stream()
                                 .map(schedule -> ScheduleResponse.from(schedule, null)
-                                        .withShift(PersonalShiftResponse.of(schedule.personalShift())))
+                                        .withShift(PersonalShiftResponse.of(schedule.personalShift(), null)))
                                 .toList(),
                         result.skipped().stream().map(SkippedShiftResponse::of).toList()));
     }

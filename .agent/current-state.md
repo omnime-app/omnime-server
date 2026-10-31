@@ -68,5 +68,5 @@
   물음·꼭 정할 것·사전 점검은 `RosterSessionDesk`가 정하고, 세션은 매 턴 근무 지시문 끝에 붙는다(`RosterSessionPrompts` — 맡긴 실행은 앞 대화가 없다).
   근무 규칙 저장·근무표 만들기는 늘 카드이고 앱과 같은 `SaveRosterTemplate`·`CreateRoster`(+ 신청 열기/다듬기 시작, 한 트랜잭션)를 누른 사람으로 부른다.
 - **개인 근무**(2026-10-31, PR2): 근무 종류의 시간대 `GET/PUT /v1/categories/{id}/shift-types`, 여러 날 `POST …/shift-schedules`
-  (`CreateShiftSchedules`, 상한 `plans.shift.max-days-per-batch`). 일정 칸 `shift_*`·연장 `overtime_*`(칸만 — 남기는 끝점·알림·합계는
-  다음 PR). 개인 근무는 `Schedule#personalShift`이고 모임 근무(`isShift`, roster_id)와 다르다 — 마음대로 고친다. Omni 근무 도구는 PR3.
+  (`CreateShiftSchedules`, 상한 `plans.shift.max-days-per-batch`). 일정 칸 `shift_*`. 연장은 일정 + 사람 단위 표 `shift_overtimes`
+  (개인·모임 근무 모두, 남긴 사람만 봄 — `RecordShiftOvertime`이 주인·배정 멤버만 받는다. 끝점·알림·합계는 다음 PR). 개인 근무는 `Schedule#personalShift`이고 모임 근무(`isShift`, roster_id)와 다르다 — 마음대로 고친다. Omni 근무 도구는 PR3.

@@ -36,6 +36,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.overtime.InMemoryShiftOvertimes;
+import com.jaeychoi.omnime.domain.schedule.overtime.RecordShiftOvertime;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
@@ -118,6 +120,9 @@ class PersonalShiftControllerTest {
             members,
             CLOCK);
 
+    private final InMemoryShiftOvertimes overtimes = new InMemoryShiftOvertimes(schedules);
+    private final RecordShiftOvertime recordOvertime = new RecordShiftOvertime(schedules, overtimes, CLOCK);
+
     private final ScheduleController schedulesController = new ScheduleController(
             null,
             null,
@@ -145,6 +150,7 @@ class PersonalShiftControllerTest {
             null,
             ItineraryCategories.NONE,
             shiftTypes,
+            overtimes,
             new InterpretationProvenanceLookup(null, null),
             new ListScheduleOccurrences(schedules, overrides),
             new GetUserProfile(InMemoryUsers.with(ME)),
@@ -320,21 +326,28 @@ class PersonalShiftControllerTest {
     }
 
     @Test
-    void carriesTheOvertimeInsideTheShift() throws Exception {
+    void carriesOnlyMyOwnOvertimeInsideTheShift() throws Exception {
         mvc().perform(post("/v1/categories/{id}/shift-schedules", SHIFT_CATEGORY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(dayOf("2026-11-03", day))))
                 .andExpect(status().isCreated());
         Schedule shift = only("2026-11-03");
-        schedules.save(shift.withPersonalShift(
-                shift.personalShift().withOvertime(new ShiftOvertime(100, ShiftOvertime.Side.AFTER, null)),
-                shift.startAt(),
-                shift.endAt()));
+        // 남이 남긴 줄(표에 있어도)은 실리지 않는다 — 남긴 사람 = 일정 주인 = 보는 사람인 줄만.
+        overtimes.put(shift.id(), UUID.randomUUID(), new ShiftOvertime(30, ShiftOvertime.Side.BEFORE, "남의 것"), NOW);
+
+        mvc().perform(get("/v1/schedules/{id}", shift.id()))
+                .andExpect(jsonPath("$.shift.overtime").doesNotExist());
+
+        recordOvertime.record(ME.id(), shift.id(), new ShiftOvertime(100, ShiftOvertime.Side.AFTER, null));
 
         mvc().perform(get("/v1/schedules/{id}", shift.id()))
                 .andExpect(jsonPath("$.shift.overtime.minutes").value(100))
                 .andExpect(jsonPath("$.shift.overtime.side").value("AFTER"))
                 .andExpect(jsonPath("$.shift.overtime.note").doesNotExist());
+        mvc().perform(get("/v1/schedules/range")
+                        .param("from", "2026-11-01T00:00:00+09:00")
+                        .param("to", "2026-12-01T00:00:00+09:00"))
+                .andExpect(jsonPath("$[0].shift.overtime.minutes").value(100));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.schedule.shift;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -21,6 +22,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
+import com.jaeychoi.omnime.domain.schedule.overtime.InMemoryShiftOvertimes;
+import com.jaeychoi.omnime.domain.schedule.overtime.RecordShiftOvertime;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -157,12 +160,15 @@ class PersonalShiftScheduleTest {
     void changingTheShiftTypeKeepsTheOvertime() {
         Schedule shift = dayShiftOn("2026-11-03");
         ShiftOvertime overtime = new ShiftOvertime(100, ShiftOvertime.Side.AFTER, "재고 정리");
-        Schedule withOvertime = schedules.save(
-                shift.withPersonalShift(shift.personalShift().withOvertime(overtime), shift.startAt(), shift.endAt()));
+        InMemoryShiftOvertimes overtimes = new InMemoryShiftOvertimes(schedules);
+        new RecordShiftOvertime(schedules, overtimes, Clock.systemUTC()).record(USER, shift.id(), overtime);
 
-        Schedule retyped = update.update(USER, withOvertime.id(), times(null, null, night.id()));
+        Schedule retyped = update.update(USER, shift.id(), times(null, null, night.id()));
 
-        assertThat(retyped.personalShift().overtime()).isEqualTo(overtime);
+        assertThat(retyped.personalShift().code()).isEqualTo("N");
+        assertThat(overtimes.find(shift.id(), USER))
+                .as("연장은 따로 된 표라 시간대를 바꿔도 남는다")
+                .contains(overtime);
     }
 
     @Test
