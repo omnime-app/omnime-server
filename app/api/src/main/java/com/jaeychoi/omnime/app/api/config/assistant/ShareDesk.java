@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -33,6 +34,20 @@ public final class ShareDesk {
     static final String NOT_OWNER = "NOT_SCHEDULE_OWNER";
     /** 모임 일정은 공유하지 않는다 — 사람은 모임의 요청·신청으로 들어온다. */
     static final String TEAM_SCHEDULE = "TEAM_SCHEDULE_NOT_SHAREABLE";
+
+    /**
+     * 모임 일정의 막힘에 붙이는 덧말 — "나만 고칠 수 있게"는 공유가 아니라 모임 일정의 참여자 편집 설정이다. 실측 10-31: 모임 일정을 공유 목록으로
+     * 보다가 막혀 아무 카드도 없이 끝났다.
+     */
+    static ToolOutput teamScheduleRefusal(String noteKey) {
+        return new ToolOutput(
+                List.of(),
+                Map.of(
+                        noteKey,
+                        TEAM_SCHEDULE,
+                        "instead",
+                        "who may edit a group schedule is a setting: propose_update with participants_can_edit"));
+    }
     /** 요금제가 그 자리(보기만·체크만·편집)를 내어 주지 않는다 — 앱은 402 {@code SHARE_OPTION_LIMIT}이다. */
     static final String ROLE_NOT_IN_PLAN = "SHARE_ROLE_NOT_IN_PLAN";
 

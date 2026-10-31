@@ -68,7 +68,7 @@ public final class ProposeShareLinkTool implements AgentTool, ActionHandler {
         }
         ShareDesk.Owned owned = found.get();
         if (owned.ofTeam()) {
-            return ToolOutput.note("not_proposed", ShareDesk.TEAM_SCHEDULE);
+            return ShareDesk.teamScheduleRefusal("not_proposed");
         }
         // 앱의 링크 만들기와 같은 요금제 규칙(CreateShareLink) — 내어 줄 수 있는 자리, 이 일정에 켜 둘 수 있는 링크 수. 공유 중인 일정
         // 수는 누를 때 본다.

@@ -53,7 +53,7 @@ public final class ProposeShareRemoveTool implements AgentTool, ActionHandler {
         }
         ShareDesk.Owned owned = found.get();
         if (owned.ofTeam()) {
-            return ToolOutput.note("not_proposed", ShareDesk.TEAM_SCHEDULE);
+            return ShareDesk.teamScheduleRefusal("not_proposed");
         }
         Optional<UUID> member = MemberNames.match(input.requireText("name"), owned.others());
         if (member.isEmpty()) {

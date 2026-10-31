@@ -56,7 +56,7 @@ public final class ProposeShareRoleTool implements AgentTool, ActionHandler {
         }
         ShareDesk.Owned owned = found.get();
         if (owned.ofTeam()) {
-            return ToolOutput.note("not_proposed", ShareDesk.TEAM_SCHEDULE);
+            return ShareDesk.teamScheduleRefusal("not_proposed");
         }
         if (!owned.allows(role)) {
             return ToolOutput.note("not_proposed", ShareDesk.ROLE_NOT_IN_PLAN);

@@ -1059,6 +1059,20 @@ class AgentIsolationE2ETest {
     }
 
     @Test
+    @DisplayName("기간 안 일정의 제목에 낱말이 없으면 그 기간의 일정을 모두 돌려준다 — \"병원\"으로 \"연세스마일치과\"를 뜻으로 고를 수 있게")
+    void aRangeQueryWithNoTitleMatchListsTheWholeRange() throws Exception {
+        createSchedule(alice, "E2E 연세스마일치과");
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"병원 4시로\"}")))
+                .then(request -> calls(
+                        call("list_schedules", "{\"from\":\"2026-11-04\",\"to\":\"2026-11-04\",\"query\":\"병원\"}")))
+                .then(request -> AgentModelReply.answer("치과를 찾음"))
+                .then(request -> AgentModelReply.answer("치과 일정을 찾았어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "병원 가는 거 4시로 옮겨줘")));
+
+        assertThat(model.everythingSent()).contains("no_title_match", "E2E 연세스마일치과");
+    }
+
+    @Test
     @DisplayName("반영된 취소는 \"되돌려 줘\"에 되살리기 카드로 — 누르면 일정이 돌아온다. 반영되지 않은 카드는 되살리기가 없다")
     void anAppliedCancelIsRestoredOnACard() throws Exception {
         String dentist = createSchedule(alice, "E2E 치과");
