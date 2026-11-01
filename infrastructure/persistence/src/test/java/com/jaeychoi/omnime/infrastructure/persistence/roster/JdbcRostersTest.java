@@ -47,6 +47,7 @@ import com.jaeychoi.omnime.domain.roster.DayDemand;
 import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.LeftReason;
+import com.jaeychoi.omnime.domain.roster.LockedRoster;
 import com.jaeychoi.omnime.domain.roster.MemberDay;
 import com.jaeychoi.omnime.domain.roster.MemberJoin;
 import com.jaeychoi.omnime.domain.roster.Roster;
@@ -303,6 +304,49 @@ class JdbcRostersTest {
                         .orElseThrow())
                 .as("되살린 멤버는 다시 처음 든 멤버다")
                 .containsExactly(seoyeon);
+    }
+
+    /** 빠진 칸이 가리키던 일정을 다시 이어 게시하면 새 칸을 넣지 않고 그 빠진 칸을 되살린다 — 일정 하나는 칸 하나다. */
+    @Test
+    void republishingARetiredCellsScheduleRevivesThatCell() {
+        UUID minji = user();
+        Roster roster = roster(RosterMode.DIRECT, null);
+        rosters.insert(roster, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        UUID kept = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone) VALUES (?, ?, ?, now(), 'Asia/Seoul')",
+                kept,
+                minji,
+                new byte[] {1});
+        RosterAssignment cell = RosterAssignment.manual(minji, DEC_1, OPEN, BARISTA);
+        MemberDay day = new MemberDay(minji, DEC_1);
+        java.time.ZoneId seoul = java.time.ZoneId.of("Asia/Seoul");
+        rosters.locked(roster.id(), locked -> {
+            locked.replaceDays(1, List.of(day), List.of(cell), NOW);
+            locked.publish(1, seoul, java.util.Map.of(cell.key(), kept), List.of(), NOW);
+            locked.replaceDays(2, List.of(day), List.of(), NOW);
+            locked.publish(2, seoul, java.util.Map.of(), List.of(), NOW);
+            return true;
+        });
+        assertThat(rosters.locked(roster.id(), LockedRoster::retiredSchedules).orElseThrow())
+                .containsExactly(java.util.Map.entry(cell.key(), kept));
+
+        rosters.locked(roster.id(), locked -> {
+            locked.replaceDays(3, List.of(day), List.of(cell), NOW);
+            locked.publish(3, seoul, java.util.Map.of(cell.key(), kept), List.of(), NOW);
+            return true;
+        });
+
+        assertThat(jdbc.queryForList(
+                        "SELECT schedule_id, retired_at IS NULL AS live FROM roster_cells WHERE roster_id = ?",
+                        roster.id()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.get("schedule_id")).isEqualTo(kept);
+                    assertThat(row.get("live")).isEqualTo(true);
+                });
+        assertThat(rosters.locked(roster.id(), LockedRoster::retiredSchedules).orElseThrow())
+                .isEmpty();
     }
 
     private RosterMember rowOf(Roster roster, UUID userId) {

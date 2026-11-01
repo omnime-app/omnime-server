@@ -113,6 +113,10 @@ class PersonalShiftPersistenceTest {
     }
 
     private Schedule shift(UUID typeId, String code, String date, String start, String end) {
+        return shift(typeId, code, date, start, end, ExternalCalendarLink.none());
+    }
+
+    private Schedule shift(UUID typeId, String code, String date, String start, String end, ExternalCalendarLink link) {
         ShiftSpan span = ShiftSpan.of(
                 LocalDate.parse(date), java.time.LocalTime.parse(start), java.time.LocalTime.parse(end), SEOUL);
         Schedule plain = Schedule.create(
@@ -130,7 +134,7 @@ class PersonalShiftPersistenceTest {
                         List.of(60),
                         ScheduleRecurrence.NONE,
                         null,
-                        ExternalCalendarLink.none(),
+                        link,
                         List.of()));
         return plain.withPersonalShift(
                 PersonalShift.copyOf(
@@ -217,6 +221,26 @@ class PersonalShiftPersistenceTest {
         assertThat(deleted.restore(owner, first.id())).isEqualTo(RestoreOutcome.SHIFT_TAKEN);
         schedules.deleteById(again.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
         assertThat(deleted.restore(owner, first.id())).isEqualTo(RestoreOutcome.RESTORED);
+    }
+
+    /** 기기 동기화를 다시 켤 때 되살리기도 같은 날 같은 시간대를 먼저 본다 — 이미 살아 있는 근무가 있으면 되살리지 않고, 요청은 거절되지 않는다. */
+    @Test
+    void syncReviveSkipsAShiftWhoseDayIsAlreadyTaken() {
+        ExternalCalendarLink link = new ExternalCalendarLink("apple_local", "EK-SHIFT");
+        Schedule paired = schedules
+                .insertAll(List.of(shift(day, "D", "2026-11-10", "07:00", "15:00", link)))
+                .getFirst();
+        jdbc.update("UPDATE schedules SET deleted_at = NOW(), deleted_via = 'SYNC' WHERE id = ?", paired.id());
+        Schedule again = schedules
+                .insertAll(List.of(shift(day, "D", "2026-11-10", "07:00", "15:00")))
+                .getFirst();
+
+        assertThat(schedules.reviveSyncDeleted(owner, List.of(link))).isEmpty();
+
+        schedules.deleteById(again.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.APP));
+        assertThat(schedules.reviveSyncDeleted(owner, List.of(link)))
+                .extracting(Schedule::id)
+                .containsExactly(paired.id());
     }
 
     /** 시간대를 고치면(revision+1, 직전 값은 이력) 지난 근무는 넣을 때의 revision을 가리켜 그 값으로 읽힌다(설계 4-1). */

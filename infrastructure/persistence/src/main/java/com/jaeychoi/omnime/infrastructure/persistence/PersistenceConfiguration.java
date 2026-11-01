@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence;
 
 import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -28,5 +29,11 @@ public class PersistenceConfiguration {
     @Bean
     AfterCommit afterCommit() {
         return new SpringAfterCommit();
+    }
+
+    /** 서버가 뜰 때 밀린 마이그레이션은 한 트랜잭션으로 — 하나가 멈추면 배포 전 DB 그대로다({@link PendingMigrations}). */
+    @Bean
+    FlywayMigrationStrategy pendingMigrationsInOneTransaction() {
+        return PendingMigrations::migrate;
     }
 }

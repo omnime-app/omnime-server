@@ -153,3 +153,27 @@ SELECT id, status FROM schedules WHERE status <> 'ACTIVE';
 -- check: read_only_is_server_import
 -- why: 설계 3-1 — read_only는 schedule_origins.kind = CALENDAR_SERVER로 옮긴다. 출처가 CALENDAR가 아닌데 읽기 전용이면 옮길 자리가 없다.
 SELECT id, source FROM schedules WHERE read_only AND source <> 'CALENDAR';
+
+-- check: anniversary_fields_only_on_anniversary_kind
+-- why: E 멈춤 미리 보기. 기념일 칸(처음 해·며칠째)은 성격이 정해진 일정이면 기념일일 때만 옮긴다. 옛 코드는 종류를 바꿔도 칸을 지우지 않아
+--      생길 수 있다 — 0이 아니면 V20261101_2330이 멈춘다. 값을 어떻게 할지 사용자에게 묻는다.
+SELECT s.id
+  FROM schedules s
+  LEFT JOIN schedule_categories c ON c.id = s.category_id
+ WHERE (s.anniversary_since_year IS NOT NULL OR s.milestone_days IS NOT NULL)
+   AND COALESCE(s.team_category_type, c.type) <> 'ANNIVERSARY';
+
+-- check: hidden_team_schedule_of_visible_team
+-- why: D 멈춤 미리 보기. 숨김 칸이 찍혔는데 모임은 보이는 일정 — 옮기면 모두에게 보인다. 0이 아니면 V20261101_2300이 멈춘다. 운영자가 본다.
+SELECT s.id
+  FROM schedules s JOIN teams t ON t.id = s.team_id
+ WHERE s.team_hidden_at IS NOT NULL AND NOT (t.status = 'PENDING_DELETE' OR t.moderated_hidden_at IS NOT NULL);
+
+-- check: roster_shift_one_alive_per_day
+-- why: C 멈춤 미리 보기. 같은 근무표의 같은 근무·같은 날에 한 사람의 살아 있는 일정이 둘 — 떠났다 돌아온 멤버의 이미 시작한 근무가 남은 채
+--      다시 게시된 모양. 0이 아니면 V20261101_2100이 멈춘다.
+SELECT a.roster_id, a.shift_id, a.work_date, s.user_id, COUNT(DISTINCT s.id) AS alive
+  FROM roster_assignments a JOIN schedules s ON s.id = a.schedule_id
+ WHERE s.deleted_at IS NULL
+ GROUP BY a.roster_id, a.shift_id, a.work_date, s.user_id
+HAVING COUNT(DISTINCT s.id) > 1;
