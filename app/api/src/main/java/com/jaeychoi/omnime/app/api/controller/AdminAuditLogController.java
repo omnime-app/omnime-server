@@ -4,8 +4,6 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.controller.spec.AdminAuditLogApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminPageRequest;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.audit.AdminAuditEntry;
 import com.jaeychoi.omnime.domain.admin.audit.ListAdminAuditLogs;
 import com.jaeychoi.omnime.support.common.PageResult;
@@ -27,13 +24,12 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/audit-logs")
 public class AdminAuditLogController implements AdminAuditLogApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ListAdminAuditLogs listAdminAuditLogs;
 
     @Override
+    @RequiresAdminRole(AdminRole.OWNER)
     @GetMapping
     public PageResult<AdminAuditEntry> list(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) UUID adminId,
             @RequestParam(required = false) String action,
             @RequestParam(required = false) String targetType,
@@ -42,7 +38,6 @@ public class AdminAuditLogController implements AdminAuditLogApiSpec {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer size) {
-        authorize.require(UUID.fromString(admin.getSubject()), AdminRole.OWNER);
         return listAdminAuditLogs.list(
                 adminId, action, targetType, targetId, from, to, new AdminPageRequest(page, size));
     }

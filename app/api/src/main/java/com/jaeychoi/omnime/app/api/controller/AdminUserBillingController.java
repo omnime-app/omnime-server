@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminUserBillingApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
@@ -50,7 +49,6 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/users/{id}/billing")
 public class AdminUserBillingController implements AdminUserBillingApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final GetUserBillingOverview getUserBillingOverview;
     private final GrantUserEntitlement grantUserEntitlement;
     private final RevokeUserEntitlement revokeUserEntitlement;
@@ -58,14 +56,14 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
 
     @Override
     @GetMapping
-    public AdminUserBillingResponse overview(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public AdminUserBillingResponse overview(@PathVariable UUID id) {
         // 없는 회원도 "무료, 산 것 없음"으로 답하던 것을 404로 — 회원 상세와 같게.
         getAdminUser.requireExists(id);
         return AdminUserBillingResponse.from(getUserBillingOverview.of(id));
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping("/grants")
     public AdminUserBillingResponse grant(
             @AuthenticationPrincipal Jwt admin,
@@ -73,7 +71,6 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
             @Valid @RequestBody GrantRequest request,
             HttpServletRequest http) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         getAdminUser.requireExists(id);
 
         grantUserEntitlement.grant(
@@ -82,6 +79,7 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @DeleteMapping("/grants/{grantId}")
     public AdminUserBillingResponse revoke(
             @AuthenticationPrincipal Jwt admin,
@@ -89,7 +87,6 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
             @PathVariable UUID grantId,
             HttpServletRequest http) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         revokeUserEntitlement.revoke(adminId, id, grantId, ClientIp.of(http));
         return AdminUserBillingResponse.from(getUserBillingOverview.of(id));
@@ -116,7 +113,6 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
             List<SubscriptionResponse> subscriptions,
             List<GrantResponse> grants,
             List<NotificationResponse> notifications) {
-
         static AdminUserBillingResponse from(UserBillingOverview overview) {
             return new AdminUserBillingResponse(
                     overview.plan().plan().key(),
@@ -145,7 +141,6 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
             Instant expiresAt,
             Instant revokedAt,
             boolean freeTrial) {
-
         static PurchaseResponse from(StorePurchase purchase) {
             return new PurchaseResponse(
                     purchase.transactionId(),
@@ -162,7 +157,6 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
 
     /** 구독 하나의 앞날. {@code autoRenew}가 거짓이면 해지 예정이다. */
     public record SubscriptionResponse(String originalTransactionId, boolean autoRenew, Instant gracePeriodExpiresAt) {
-
         static SubscriptionResponse from(SubscriptionState state) {
             return new SubscriptionResponse(
                     state.originalTransactionId(), state.autoRenew(), state.gracePeriodExpiresAt());
@@ -177,7 +171,6 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
             String reason,
             UUID grantedBy,
             Instant revokedAt) {
-
         static GrantResponse from(EntitlementGrant grant) {
             return new GrantResponse(
                     grant.id(),
@@ -198,7 +191,6 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
             String environment,
             String outcome,
             Instant receivedAt) {
-
         static NotificationResponse from(StoreNotificationRecord record) {
             return new NotificationResponse(
                     record.notificationId(),

@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminAiPromptApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.prompt.ActivateAiPrompt;
 import com.jaeychoi.omnime.domain.admin.prompt.AdminAiPrompt;
 import com.jaeychoi.omnime.domain.admin.prompt.AdminAiPromptActivation;
@@ -37,26 +36,23 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/ai/prompts")
 public class AdminAiPromptController implements AdminAiPromptApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ListAiPrompts listAiPrompts;
     private final ActivateAiPrompt activateAiPrompt;
 
     @Override
     @GetMapping
-    public List<AdminAiPrompt> list(@AuthenticationPrincipal Jwt admin) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public List<AdminAiPrompt> list() {
         return listAiPrompts.list();
     }
 
     @Override
     @GetMapping("/{key}/versions/{version}")
-    public AdminAiPromptText text(
-            @AuthenticationPrincipal Jwt admin, @PathVariable String key, @PathVariable String version) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public AdminAiPromptText text(@PathVariable String key, @PathVariable String version) {
         return listAiPrompts.text(key, version);
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OWNER)
     @PostMapping("/{key}/activations")
     public AdminAiPromptActivation activate(
             @AuthenticationPrincipal Jwt admin,
@@ -64,16 +60,15 @@ public class AdminAiPromptController implements AdminAiPromptApiSpec {
             @Valid @RequestBody ActivateAiPromptRequest request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OWNER);
         return activateAiPrompt.activate(adminId, key, request.version(), ClientIp.of(httpRequest));
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OWNER)
     @PostMapping("/{key}/rollback")
     public AdminAiPromptActivation rollBack(
             @AuthenticationPrincipal Jwt admin, @PathVariable String key, HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OWNER);
         return activateAiPrompt.rollBack(adminId, key, ClientIp.of(httpRequest));
     }
 

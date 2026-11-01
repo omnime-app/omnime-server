@@ -33,7 +33,7 @@ public interface AdminReportApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "모르는 status")
-    AdminReportPage list(Jwt admin, String status, int page, Integer size);
+    AdminReportPage list(String status, int page, Integer size);
 
     @Operation(
             summary = "신고 상세",
@@ -44,7 +44,7 @@ public interface AdminReportApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "그런 신고가 없다(REPORT_NOT_FOUND)")
-    AdminReportDetail detail(Jwt admin, UUID id);
+    AdminReportDetail detail(UUID id);
 
     @Operation(
             summary = "신고의 운영 건",
@@ -64,7 +64,7 @@ public interface AdminReportApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정")
     @ApiResponse(responseCode = "404", description = "운영 건이 없다(SUPPORT_CASE_NOT_FOUND)")
-    AdminSupportCase supportCase(Jwt admin, UUID id);
+    AdminSupportCase supportCase(UUID id);
 
     @Operation(
             summary = "신고 대상 원문 보기",
@@ -106,5 +106,5 @@ public interface AdminReportApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간이 거꾸로이거나 92일을 넘는다")
-    ModerationStats stats(Jwt admin, Instant from, Instant to);
+    ModerationStats stats(Instant from, Instant to);
 }

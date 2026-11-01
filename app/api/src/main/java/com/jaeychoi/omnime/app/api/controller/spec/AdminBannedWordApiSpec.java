@@ -32,7 +32,7 @@ public interface AdminBannedWordApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "모르는 category거나 page·size가 틀림")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    PageResult<AdminBannedWord> list(Jwt admin, String q, String category, int page, Integer size);
+    PageResult<AdminBannedWord> list(String q, String category, int page, Integer size);
 
     @Operation(
             summary = "금칙어 넣기(하나 또는 여럿)",

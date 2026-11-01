@@ -43,5 +43,5 @@ public interface AdminNoticeImageApiSpec {
     @ApiResponse(responseCode = "200", description = "다 올림으로 표시")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
     @ApiResponse(responseCode = "404", description = "그런 사진이 없다(정리됐거나 자리를 받지 않음)")
-    NoticeImageResponse complete(Jwt admin, UUID id);
+    NoticeImageResponse complete(UUID id);
 }

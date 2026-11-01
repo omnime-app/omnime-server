@@ -30,7 +30,7 @@ public interface AdminMarketingPushApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    MarketingAudienceResponse audience(Jwt admin);
+    MarketingAudienceResponse audience();
 
     @Operation(
             summary = "광고성 푸시 보내기",
@@ -68,5 +68,5 @@ public interface AdminMarketingPushApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "size가 1보다 작음")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    CursorPage<MarketingPushResponse> list(Jwt admin, String cursor, Integer size);
+    CursorPage<MarketingPushResponse> list(String cursor, Integer size);
 }

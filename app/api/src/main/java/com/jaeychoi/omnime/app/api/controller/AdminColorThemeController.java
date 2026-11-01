@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminColorThemeApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.theme.ColorTheme;
 import com.jaeychoi.omnime.domain.theme.ThemeBrightness;
 import com.jaeychoi.omnime.domain.theme.ThemeColors;
@@ -47,27 +46,25 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/themes")
 public class AdminColorThemeController implements AdminColorThemeApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ManageColorThemes manageColorThemes;
 
     /** 내린 것까지 모두. 줄마다 대비가 모자란 곳을 함께 준다 — 기준을 올리면 이미 있던 테마가 걸릴 수 있다. */
     @Override
     @GetMapping
-    public List<AdminColorThemeResponse> list(@AuthenticationPrincipal Jwt admin) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public List<AdminColorThemeResponse> list() {
         return manageColorThemes.list().stream()
                 .map(AdminColorThemeResponse::from)
                 .toList();
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping
     public ResponseEntity<AdminColorThemeResponse> create(
             @AuthenticationPrincipal Jwt admin,
             @Valid @RequestBody ColorThemeCreateRequest request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         ManagedColorTheme created = manageColorThemes.create(adminId, request.toManaged(), ClientIp.of(httpRequest));
         return ResponseEntity.status(HttpStatus.CREATED).body(AdminColorThemeResponse.from(created));
@@ -75,6 +72,7 @@ public class AdminColorThemeController implements AdminColorThemeApiSpec {
 
     /** id는 바꾸지 않는다. 나머지는 모두 보낸 값으로 덮는다. */
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PutMapping("/{id}")
     public AdminColorThemeResponse edit(
             @AuthenticationPrincipal Jwt admin,
@@ -82,7 +80,6 @@ public class AdminColorThemeController implements AdminColorThemeApiSpec {
             @Valid @RequestBody ColorThemeBody request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         return AdminColorThemeResponse.from(
                 manageColorThemes.edit(adminId, request.toManaged(id), ClientIp.of(httpRequest)));
@@ -101,7 +98,6 @@ public class AdminColorThemeController implements AdminColorThemeApiSpec {
             int sortOrder,
             boolean published,
             @NotNull @Valid ColorThemeColors colors) {
-
         ManagedColorTheme toManaged() {
             return new ColorThemeBody(name, brightness, tier, sortOrder, published, colors).toManaged(id);
         }
@@ -114,7 +110,6 @@ public class AdminColorThemeController implements AdminColorThemeApiSpec {
             int sortOrder,
             boolean published,
             @NotNull @Valid ColorThemeColors colors) {
-
         ManagedColorTheme toManaged(String id) {
             return new ManagedColorTheme(
                     new ColorTheme(id, name, brightness, tier, sortOrder, colors.toColors()), published);
@@ -135,7 +130,6 @@ public class AdminColorThemeController implements AdminColorThemeApiSpec {
             @NotNull @Pattern(regexp = HEX) String onAccent,
             @NotNull @Pattern(regexp = HEX) String holiday,
             @NotNull @Pattern(regexp = HEX) String saturday) {
-
         static final String HEX = "#[0-9A-F]{6}";
 
         ThemeColors toColors() {
@@ -164,7 +158,6 @@ public class AdminColorThemeController implements AdminColorThemeApiSpec {
             boolean published,
             ThemeColors colors,
             List<String> contrastProblems) {
-
         static AdminColorThemeResponse from(ManagedColorTheme managed) {
             ColorTheme theme = managed.theme();
             return new AdminColorThemeResponse(

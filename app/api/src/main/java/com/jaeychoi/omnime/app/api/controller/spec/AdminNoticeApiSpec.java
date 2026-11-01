@@ -33,7 +33,7 @@ public interface AdminNoticeApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "page 또는 size가 허용 범위를 벗어남")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    PageResult<AdminNoticeSummaryResponse> list(Jwt admin, int page, int size);
+    PageResult<AdminNoticeSummaryResponse> list(int page, int size);
 
     @Operation(
             summary = "공지 상세",
@@ -45,7 +45,7 @@ public interface AdminNoticeApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
     @ApiResponse(responseCode = "404", description = "그런 공지가 없다")
-    AdminNoticeDetailResponse detail(Jwt admin, UUID id);
+    AdminNoticeDetailResponse detail(UUID id);
 
     @Operation(
             summary = "공지 작성",

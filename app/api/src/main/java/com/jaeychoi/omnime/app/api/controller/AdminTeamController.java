@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.controller.spec.AdminTeamApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminPageRequest;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamDetail;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamOriginal;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamSummary;
@@ -39,7 +38,6 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/teams")
 public class AdminTeamController implements AdminTeamApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ListAdminTeams listAdminTeams;
     private final GetAdminTeam getAdminTeam;
     private final ModerateTeam moderateTeam;
@@ -48,55 +46,50 @@ public class AdminTeamController implements AdminTeamApiSpec {
     @Override
     @GetMapping
     public PageResult<AdminTeamSummary> list(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) UUID teamId,
             @RequestParam(required = false) UUID ownerId,
             @RequestParam(defaultValue = "false") boolean hiddenOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer size) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return listAdminTeams.list(teamId, ownerId, hiddenOnly, new AdminPageRequest(page, size));
     }
 
     @Override
     @GetMapping("/stats")
-    public TeamStats stats(
-            @AuthenticationPrincipal Jwt admin, @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public TeamStats stats(@RequestParam(defaultValue = "true") boolean excludeTestUsers) {
         return getTeamStats.now(excludeTestUsers);
     }
 
     @Override
     @GetMapping("/{id}")
-    public AdminTeamDetail detail(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public AdminTeamDetail detail(@PathVariable UUID id) {
         return getAdminTeam.detail(id);
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @GetMapping("/{id}/original")
     public AdminTeamOriginal original(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest request) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         return getAdminTeam.original(adminId, id, ClientIp.of(request));
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PutMapping("/{id}/hidden")
     public AdminTeamDetail hide(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest request) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         moderateTeam.hide(adminId, id, ClientIp.of(request));
         return getAdminTeam.detail(id);
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @DeleteMapping("/{id}/hidden")
     public AdminTeamDetail unhide(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest request) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         moderateTeam.unhide(adminId, id, ClientIp.of(request));
         return getAdminTeam.detail(id);
     }

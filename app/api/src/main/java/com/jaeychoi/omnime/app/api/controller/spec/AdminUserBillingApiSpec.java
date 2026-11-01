@@ -26,7 +26,7 @@ public interface AdminUserBillingApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    AdminUserBillingResponse overview(Jwt admin, UUID id);
+    AdminUserBillingResponse overview(UUID id);
 
     @Operation(
             summary = "권한 주기",
