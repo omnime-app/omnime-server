@@ -185,6 +185,10 @@ class ScheduleSqlFiltersDeletedTest {
                     "JdbcWithdrawnUserPurger.java",
                     "schedule_shifts",
                     "탈퇴 파기: 지운 일정을 포함해 아무 근무도 가리키지 않는 떼어 둔 시간대만 지운다"),
+            new Allowed(
+                    "JdbcOpsQueueReadings.java",
+                    "ai_pending_actions",
+                    "운영 상태판 스냅샷: 기다리는·실행 중인 카드 수와 가장 오래된 때만 센다 — 일정 내용을 읽지 않는다"),
             new Allowed("JdbcAdminReportRepository.java", "team_time_polls", "신고된 투표 원문(관리자)"),
             new Allowed("JdbcAdminUserDirectoryRepository.java", "calendar_event_links", "연결한 캘린더 제공자 이름(관리자)"),
             new Allowed("JdbcFeatureUsageRepository.java", "schedule_share_links", "관리자 지표: 기능을 쓴 횟수"),
