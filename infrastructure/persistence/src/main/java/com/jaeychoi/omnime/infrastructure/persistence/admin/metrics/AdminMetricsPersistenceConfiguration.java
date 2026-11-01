@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
 import com.jaeychoi.omnime.domain.admin.behavior.BehaviorEventRepository;
+import com.jaeychoi.omnime.domain.admin.catalog.UnclassifiedEventRepository;
 import com.jaeychoi.omnime.domain.admin.cost.AiCostRepository;
 import com.jaeychoi.omnime.domain.admin.feature.FeatureTrendRepository;
 import com.jaeychoi.omnime.domain.admin.feature.FeatureUsageRepository;
@@ -76,6 +77,12 @@ class AdminMetricsPersistenceConfiguration {
     @Bean
     FeatureTrendRepository featureTrendRepository(JdbcTemplate jdbc) {
         return new JdbcFeatureTrendRepository(jdbc);
+    }
+
+    /** 카탈로그에 없는데 들어온 이벤트의 이름과 수. */
+    @Bean
+    UnclassifiedEventRepository unclassifiedEventRepository(JdbcTemplate jdbc) {
+        return new JdbcUnclassifiedEventRepository(jdbc);
     }
 
     @Bean

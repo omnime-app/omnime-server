@@ -1,0 +1,1187 @@
+# 앱 이벤트 카탈로그 — 이벤트 이름·한국어 이름·뜻·속성·묶음·처음 보낸 앱 버전의 원천 하나다.
+#
+# 관리 콘솔의 이름표(GET /admin/v1/events/catalog)와 이벤트 탐색(GET /admin/v1/events/explore)이 여기서 읽는다. 새 이벤트는
+# 여기에 한 줄을 더하면 콘솔에 바로 보인다. 여기 없는 이벤트도 수집(POST /v1/events)은 그대로 받는다 — 보기 위한 목록이지
+# 막기 위한 목록이 아니다. 그런 이벤트는 "분류 안 된 이벤트"로 이름과 수만 보인다.
+#
+# 처음 채운 것(2026-11-01)은 기계적으로 옮긴 것이다: 이름·속성·형은 앱의 AnalyticsEvent*.swift에서, 한국어 이름은 콘솔의
+# labels.ts(FEATURE_LABELS·BREAKDOWN_LABELS)에서, 묶음은 서버의 기능 목록(GetFeatureUsage·BehaviorFeature)에서 왔다.
+# 뜻(meaning)·처음 보낸 버전(since)·빈 한국어 이름·빈 묶음은 앱 이벤트를 일괄 갱신한 뒤 채운다. 모르는 것은 비워 둔다 —
+# 짐작으로 채우지 않는다.
+#
+# 속성 형(type)은 string·int·bool이다. 속성 나눠 보기는 여기 적힌 속성 가운데 string·bool만 된다 — int(길이·초·개수)를
+# 나누면 값마다 한 칸이 생겨 쓸 수 없다. 앱은 int를 나눠 보고 싶으면 *_bucket 같은 string 구간으로 보낸다.
+
+groups:
+  - key: ai
+    name: "AI"
+  - key: manual
+    name: "직접 등록"
+  - key: voice
+    name: "음성"
+  - key: category
+    name: "일정 종류"
+  - key: event
+    name: "일정 다루기"
+  - key: memo
+    name: "메모장"
+  - key: share
+    name: "공유"
+  - key: calendar_sync
+    name: "캘린더 동기화"
+  - key: course
+    name: "여행 코스"
+  - key: challenge
+    name: "챌린지"
+  - key: recurring_drag
+    name: "반복 끌기"
+  - key: search
+    name: "검색"
+  - key: widget
+    name: "위젯"
+  - key: tabs
+    name: "탭 · 달력"
+  - key: notification
+    name: "알림"
+  - key: settings
+    name: "설정"
+  - key: team
+    name: "모임"
+  - key: safety
+    name: "신고 · 차단"
+
+events:
+  - name: event_check_toggled
+    koreanName: "일정 완료 체크"
+    meaning: ""
+    group: "event"
+    since: ""
+    properties:
+      - name: category_type
+        type: string
+        koreanName: "일정 성격"
+      - name: done
+        type: bool
+        koreanName: ""
+      - name: from
+        type: string
+        koreanName: ""
+  - name: category_created
+    koreanName: "일정 종류 만들기"
+    meaning: ""
+    group: "category"
+    since: ""
+    properties:
+      - name: category_type
+        type: string
+        koreanName: "일정 성격"
+  - name: category_type_changed
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: from_type
+        type: string
+        koreanName: ""
+      - name: to_type
+        type: string
+        koreanName: ""
+      - name: affected_bucket
+        type: string
+        koreanName: ""
+  - name: category_type_change_cancelled
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: from_type
+        type: string
+        koreanName: ""
+      - name: to_type
+        type: string
+        koreanName: ""
+  - name: category_type_guide_opened
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: current_type
+        type: string
+        koreanName: ""
+  - name: category_type_guide_chosen
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: from_type
+        type: string
+        koreanName: ""
+      - name: to_type
+        type: string
+        koreanName: ""
+  - name: challenge_stopped
+    koreanName: "챌린지 그만두기"
+    meaning: ""
+    group: "challenge"
+    since: ""
+    properties:
+      - name: total_bucket
+        type: string
+        koreanName: ""
+      - name: streak_bucket
+        type: string
+        koreanName: ""
+  - name: event_step_toggled
+    koreanName: "하위 작업 체크"
+    meaning: ""
+    group: "event"
+    since: ""
+    properties:
+      - name: done
+        type: bool
+        koreanName: ""
+  - name: event_steps_edited
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: count_bucket
+        type: string
+        koreanName: ""
+      - name: added
+        type: int
+        koreanName: ""
+      - name: removed
+        type: int
+        koreanName: ""
+  - name: proposal_resolved_elsewhere
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: ""
+      - name: action
+        type: string
+        koreanName: ""
+  - name: proposal_undone
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+      - name: outcome
+        type: string
+        koreanName: ""
+      - name: restored_count
+        type: int
+        koreanName: ""
+  - name: proposal_target_changed_shown
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: ""
+      - name: count
+        type: int
+        koreanName: ""
+  - name: proposal_target_changed_answered
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: ""
+      - name: applied
+        type: bool
+        koreanName: ""
+  - name: proposal_retry_sheet_abandoned
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: ""
+  - name: import_retried
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+      - name: outcome
+        type: string
+        koreanName: ""
+  - name: overdue_section_toggled
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: collapsed
+        type: bool
+        koreanName: ""
+  - name: widget_opened
+    koreanName: "위젯으로 열기"
+    meaning: ""
+    group: "widget"
+    since: ""
+    properties:
+      - name: target
+        type: string
+        koreanName: "위젯이 데려간 곳"
+  - name: search_opened
+    koreanName: "검색 열기"
+    meaning: ""
+    group: "search"
+    since: ""
+    properties:
+      - name: from_tab
+        type: string
+        koreanName: "연 탭"
+      - name: layout
+        type: string
+        koreanName: "화면 폭"
+  - name: calendar_import_connected
+    koreanName: "캘린더 연결"
+    meaning: ""
+    group: "calendar_sync"
+    since: ""
+    properties:
+      - name: provider
+        type: string
+        koreanName: "캘린더"
+      - name: result
+        type: string
+        koreanName: "결과"
+  - name: calendar_import_disconnected
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: provider
+        type: string
+        koreanName: ""
+  - name: calendar_import_synced
+    koreanName: "지금 가져오기"
+    meaning: ""
+    group: "calendar_sync"
+    since: ""
+    properties:
+      - name: provider
+        type: string
+        koreanName: "캘린더"
+      - name: result
+        type: string
+        koreanName: "결과"
+  - name: timezone_changed
+    koreanName: "시간대 바꾸기"
+    meaning: ""
+    group: "settings"
+    since: ""
+    properties:
+      - name: mode
+        type: string
+        koreanName: "시간대 방식"
+  - name: location_opened
+    koreanName: "장소 열기"
+    meaning: ""
+    group: "event"
+    since: ""
+    properties:
+      - name: target
+        type: string
+        koreanName: "연 지도"
+  - name: course_stops_added
+    koreanName: "코스 더하기"
+    meaning: ""
+    group: "course"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "더한 방법"
+      - name: count_bucket
+        type: string
+        koreanName: ""
+      - name: default_time_kept
+        type: int
+        koreanName: ""
+  - name: course_stop_edited
+    koreanName: "코스 고치기"
+    meaning: ""
+    group: "course"
+    since: ""
+    properties:
+      - name: by
+        type: string
+        koreanName: "고친 방법"
+      - name: changed
+        type: string
+        koreanName: ""
+  - name: course_stop_deleted
+    koreanName: "코스 빼기"
+    meaning: ""
+    group: "course"
+    since: ""
+    properties:
+      - name: undone
+        type: bool
+        koreanName: ""
+  - name: course_view_changed
+    koreanName: "코스 보기 바꾸기"
+    meaning: ""
+    group: "course"
+    since: ""
+    properties:
+      - name: mode
+        type: string
+        koreanName: "고른 보기"
+      - name: traveling
+        type: bool
+        koreanName: ""
+  - name: course_map_opened
+    koreanName: "코스 지도 열기"
+    meaning: ""
+    group: "course"
+    since: ""
+    properties:
+      - name: by
+        type: string
+        koreanName: "연 방법"
+  - name: report_submitted
+    koreanName: "신고 보내기"
+    meaning: ""
+    group: "safety"
+    since: ""
+    properties:
+      - name: target
+        type: string
+        koreanName: ""
+      - name: reason
+        type: string
+        koreanName: ""
+      - name: also_blocked
+        type: bool
+        koreanName: ""
+  - name: user_blocked
+    koreanName: "차단하기"
+    meaning: ""
+    group: "safety"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+      - name: kicked_bucket
+        type: string
+        koreanName: ""
+      - name: left_bucket
+        type: string
+        koreanName: ""
+      - name: cancelled_bucket
+        type: string
+        koreanName: ""
+      - name: removed_bucket
+        type: string
+        koreanName: ""
+  - name: user_unblocked
+    koreanName: "차단 풀기"
+    meaning: ""
+    group: "safety"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+  - name: team_opened
+    koreanName: "모임 열기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+  - name: team_limit_shown
+    koreanName: "모임 한도 안내 보기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: ""
+  - name: team_create_started
+    koreanName: "모임 만들기 시작"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: ""
+  - name: team_created
+    koreanName: "모임 만들기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: join_policy
+        type: string
+        koreanName: ""
+      - name: has_photo
+        type: bool
+        koreanName: ""
+      - name: has_description
+        type: bool
+        koreanName: ""
+      - name: has_end_date
+        type: bool
+        koreanName: ""
+  - name: team_create_cancelled
+    koreanName: "모임 만들기 그만두기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: filled_bucket
+        type: string
+        koreanName: ""
+  - name: team_invite_opened
+    koreanName: "초대 화면 열기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+  - name: team_invite_shared
+    koreanName: "초대 보내기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: method
+        type: string
+        koreanName: ""
+  - name: team_invite_renewed
+    koreanName: "초대 새로 만들기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties: []
+  - name: team_invite_revoked
+    koreanName: "초대 끄기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties: []
+  - name: team_invite_resolved
+    koreanName: "초대 열어 보기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: ""
+      - name: result
+        type: string
+        koreanName: ""
+  - name: team_join_tapped
+    koreanName: "참여 누르기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: policy
+        type: string
+        koreanName: ""
+  - name: team_joined
+    koreanName: "모임 참여"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: policy
+        type: string
+        koreanName: ""
+  - name: team_join_requested
+    koreanName: "가입 신청"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: policy
+        type: string
+        koreanName: ""
+  - name: team_join_request_cancelled
+    koreanName: "가입 신청 취소"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+  - name: team_join_request_decided
+    koreanName: "가입 신청 처리"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: decision
+        type: string
+        koreanName: ""
+  - name: team_member_removed
+    koreanName: "멤버 내보내기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties: []
+  - name: team_owner_transferred
+    koreanName: "모임장 넘기기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties: []
+  - name: team_left
+    koreanName: "모임 나가기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: member_bucket
+        type: string
+        koreanName: ""
+      - name: age_bucket
+        type: string
+        koreanName: ""
+  - name: team_deleted
+    koreanName: "모임 삭제"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: member_bucket
+        type: string
+        koreanName: ""
+      - name: age_bucket
+        type: string
+        koreanName: ""
+  - name: team_restored
+    koreanName: "모임 복구"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: member_bucket
+        type: string
+        koreanName: ""
+      - name: age_bucket
+        type: string
+        koreanName: ""
+  - name: team_integration_opened
+    koreanName: "모임 메신저 연결 열기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties: []
+  - name: team_schedule_create_started
+    koreanName: "모임 일정 만들기 시작"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: ""
+  - name: team_schedule_created
+    koreanName: "모임 일정 만들기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: category_type
+        type: string
+        koreanName: ""
+      - name: audience
+        type: string
+        koreanName: ""
+      - name: member_bucket
+        type: string
+        koreanName: ""
+  - name: team_schedule_responded
+    koreanName: "모임 일정 응답"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: action
+        type: string
+        koreanName: ""
+      - name: surface
+        type: string
+        koreanName: ""
+      - name: reconfirm
+        type: bool
+        koreanName: ""
+  - name: team_schedule_application_decided
+    koreanName: "모임 일정 신청 처리"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: decision
+        type: string
+        koreanName: ""
+  - name: team_schedule_dismissed
+    koreanName: "모임 일정 관심 없음"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties: []
+  - name: team_found_schedule_decided
+    koreanName: "메신저에서 찾은 모임 일정 처리"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: decision
+        type: string
+        koreanName: ""
+  - name: time_poll_created
+    koreanName: "일정 조율 보내기"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: date_bucket
+        type: string
+        koreanName: ""
+      - name: member_bucket
+        type: string
+        koreanName: ""
+  - name: time_poll_answered
+    koreanName: "일정 조율 응답"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: answer
+        type: string
+        koreanName: ""
+  - name: time_poll_decided
+    koreanName: "일정 조율 결정"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: ""
+  - name: time_poll_managed
+    koreanName: "일정 조율 관리"
+    meaning: ""
+    group: "team"
+    since: ""
+    properties:
+      - name: action
+        type: string
+        koreanName: ""
+  - name: import_blocked_no_text
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: source
+        type: string
+        koreanName: ""
+      - name: blocked_count
+        type: int
+        koreanName: ""
+      - name: total_count
+        type: int
+        koreanName: ""
+  - name: camera_no_text_shown
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties: []
+  - name: voice_support_checked
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: languages
+        type: string
+        koreanName: ""
+      - name: available
+        type: bool
+        koreanName: ""
+  - name: voice_capture_started
+    koreanName: "음성으로 말하기"
+    meaning: ""
+    group: "voice"
+    since: ""
+    properties:
+      - name: languages
+        type: string
+        koreanName: "언어"
+  - name: voice_capture_ended
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: reason
+        type: string
+        koreanName: ""
+      - name: language
+        type: string
+        koreanName: ""
+      - name: seconds
+        type: int
+        koreanName: ""
+      - name: text_length
+        type: int
+        koreanName: ""
+  - name: voice_capture_failed
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: reason
+        type: string
+        koreanName: ""
+  - name: ai_opened
+    koreanName: "AI 화면 열기"
+    meaning: ""
+    group: "ai"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: "AI를 연 곳"
+      - name: pending_bucket
+        type: string
+        koreanName: ""
+  - name: ai_closed
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: ""
+      - name: sent
+        type: bool
+        koreanName: ""
+  - name: proposal_card_shown
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: ""
+      - name: surface
+        type: string
+        koreanName: ""
+      - name: review_reason
+        type: string
+        koreanName: ""
+  - name: event_form_opened
+    koreanName: "직접 등록 열기"
+    meaning: ""
+    group: "manual"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: "직접 등록을 연 곳"
+      - name: tab
+        type: string
+        koreanName: ""
+  - name: memo_saved
+    koreanName: "메모 저장"
+    meaning: ""
+    group: "memo"
+    since: ""
+    properties:
+      - name: length_bucket
+        type: string
+        koreanName: "메모 길이"
+  - name: share_link_created
+    koreanName: "공유 링크 만들기"
+    meaning: ""
+    group: "share"
+    since: ""
+    properties:
+      - name: role
+        type: string
+        koreanName: "공유한 역할"
+      - name: seats_limited
+        type: bool
+        koreanName: ""
+      - name: duration
+        type: int
+        koreanName: ""
+  - name: share_link_changed
+    koreanName: "공유 링크 바꾸기"
+    meaning: ""
+    group: "share"
+    since: ""
+    properties:
+      - name: field
+        type: string
+        koreanName: "바꾼 항목"
+  - name: import_submitted
+    koreanName: "AI 요청 보내기"
+    meaning: ""
+    group: "ai"
+    since: ""
+    properties:
+      - name: source
+        type: string
+        koreanName: "AI에 넣은 방법"
+      - name: text_length
+        type: int
+        koreanName: ""
+      - name: image_count
+        type: int
+        koreanName: ""
+  - name: manual_event_created
+    koreanName: "직접 등록 저장"
+    meaning: ""
+    group: "manual"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: "직접 등록을 연 곳"
+      - name: is_all_day
+        type: bool
+        koreanName: ""
+      - name: has_category
+        type: bool
+        koreanName: ""
+      - name: category_type
+        type: string
+        koreanName: "일정 성격"
+      - name: has_steps
+        type: bool
+        koreanName: ""
+      - name: has_recurrence
+        type: bool
+        koreanName: ""
+      - name: reminder_count
+        type: int
+        koreanName: ""
+  - name: import_submit_failed
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: source
+        type: string
+        koreanName: ""
+      - name: reason
+        type: string
+        koreanName: ""
+  - name: proposal_accepted
+    koreanName: "제안 받아들이기"
+    meaning: ""
+    group: "ai"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "제안 종류"
+      - name: bulk
+        type: bool
+        koreanName: ""
+      - name: surface
+        type: string
+        koreanName: "제안을 받아들인 자리"
+      - name: edited
+        type: bool
+        koreanName: ""
+      - name: category_source
+        type: string
+        koreanName: ""
+      - name: category_changed
+        type: bool
+        koreanName: ""
+      - name: reminder_count
+        type: int
+        koreanName: ""
+      - name: target_count
+        type: int
+        koreanName: ""
+  - name: proposal_rejected
+    koreanName: "제안 거절하기"
+    meaning: ""
+    group: "ai"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "제안 종류"
+  - name: app_foregrounded
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: launch
+        type: string
+        koreanName: ""
+      - name: via
+        type: string
+        koreanName: ""
+      - name: theme
+        type: string
+        koreanName: ""
+  - name: app_backgrounded
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: foreground_seconds
+        type: int
+        koreanName: ""
+  - name: tab_viewed
+    koreanName: "탭 보기"
+    meaning: ""
+    group: "tabs"
+    since: ""
+    properties:
+      - name: tab
+        type: string
+        koreanName: "탭"
+      - name: via
+        type: string
+        koreanName: "들어온 방법"
+      - name: layout
+        type: string
+        koreanName: "화면 폭"
+      - name: prev_tab
+        type: string
+        koreanName: ""
+      - name: prev_seconds
+        type: int
+        koreanName: ""
+  - name: notification_opened
+    koreanName: "알림 눌러 열기"
+    meaning: ""
+    group: "notification"
+    since: ""
+    properties:
+      - name: type
+        type: string
+        koreanName: "알림 종류"
+  - name: event_opened
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+  - name: event_edited
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+      - name: is_ai_created
+        type: bool
+        koreanName: ""
+  - name: event_deleted
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""
+      - name: is_ai_created
+        type: bool
+        koreanName: ""
+  - name: undo_used
+    koreanName: "되돌리기"
+    meaning: ""
+    group: "event"
+    since: ""
+    properties:
+      - name: action
+        type: string
+        koreanName: "되돌린 일"
+  - name: calendar_mode_changed
+    koreanName: "달력 보기 바꾸기"
+    meaning: ""
+    group: "tabs"
+    since: ""
+    properties:
+      - name: mode
+        type: string
+        koreanName: "고른 보기"
+  - name: calendar_day_selected
+    koreanName: "달력 날짜 고르기"
+    meaning: ""
+    group: "tabs"
+    since: ""
+    properties:
+      - name: event_count_bucket
+        type: string
+        koreanName: ""
+  - name: event_moved
+    koreanName: "일정 끌어 옮기기"
+    meaning: ""
+    group: "recurring_drag"
+    since: ""
+    properties: []
+  - name: search_used
+    koreanName: "검색하기"
+    meaning: ""
+    group: "search"
+    since: ""
+    properties:
+      - name: result_count_bucket
+        type: string
+        koreanName: ""
+      - name: from_tab
+        type: string
+        koreanName: "연 탭"
+  - name: source_evidence_opened
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties: []
+  - name: settings_item_opened
+    koreanName: "설정 항목 열기"
+    meaning: ""
+    group: "settings"
+    since: ""
+    properties:
+      - name: item
+        type: string
+        koreanName: "설정에서 연 항목"
+  - name: appearance_changed
+    koreanName: "화면 설정 바꾸기"
+    meaning: ""
+    group: "settings"
+    since: ""
+    properties:
+      - name: changed
+        type: string
+        koreanName: ""
+      - name: theme
+        type: string
+        koreanName: "고른 테마"
+      - name: theme_from
+        type: string
+        koreanName: ""
+      - name: week_start
+        type: string
+        koreanName: ""
+      - name: weekend_colors
+        type: string
+        koreanName: ""
+      - name: holidays
+        type: bool
+        koreanName: ""
+      - name: event_text_step
+        type: int
+        koreanName: ""
+  - name: onboarding_scene_viewed
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: scene
+        type: string
+        koreanName: ""
+  - name: onboarding_started
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties: []
+  - name: onboarding_completed
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties: []
+  - name: update_required_shown
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: current
+        type: string
+        koreanName: ""
+  - name: update_prompt_answered
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: choice
+        type: string
+        koreanName: ""
+      - name: current
+        type: string
+        koreanName: ""
+      - name: latest
+        type: string
+        koreanName: ""
+  - name: update_store_opened
+    koreanName: ""
+    meaning: ""
+    group: ""
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: ""

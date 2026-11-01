@@ -171,6 +171,11 @@ import com.jaeychoi.omnime.domain.admin.behavior.TeamFunnelServerCounts;
 import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
+import com.jaeychoi.omnime.domain.admin.catalog.EventCatalog;
+import com.jaeychoi.omnime.domain.admin.catalog.ExploreEvent;
+import com.jaeychoi.omnime.domain.admin.catalog.GetEventCatalog;
+import com.jaeychoi.omnime.domain.admin.catalog.GetUnclassifiedEvents;
+import com.jaeychoi.omnime.domain.admin.catalog.UnclassifiedEventRepository;
 import com.jaeychoi.omnime.domain.admin.cost.AiBudgets;
 import com.jaeychoi.omnime.domain.admin.cost.AiCostRepository;
 import com.jaeychoi.omnime.domain.admin.cost.CostAssumptions;
@@ -5019,6 +5024,27 @@ public class DomainConfig {
     GetBehaviorFeature getBehaviorFeature(
             FunnelRepository funnel, FeatureUsageRepository featureUsage, FeatureTrendRepository featureTrend) {
         return new GetBehaviorFeature(funnel, featureUsage, featureTrend);
+    }
+
+    /** 앱 이벤트 카탈로그(analytics/catalog.yml). 틀린 목록은 여기서 서버 기동을 깬다. */
+    @Bean
+    EventCatalog eventCatalog() {
+        return EventCatalog.bundled();
+    }
+
+    @Bean
+    GetEventCatalog getEventCatalog(EventCatalog catalog) {
+        return new GetEventCatalog(catalog);
+    }
+
+    @Bean
+    ExploreEvent exploreEvent(EventCatalog catalog, FunnelRepository funnel, FeatureTrendRepository featureTrend) {
+        return new ExploreEvent(catalog, funnel, featureTrend);
+    }
+
+    @Bean
+    GetUnclassifiedEvents getUnclassifiedEvents(EventCatalog catalog, UnclassifiedEventRepository unclassified) {
+        return new GetUnclassifiedEvents(catalog, unclassified);
     }
 
     @Bean
