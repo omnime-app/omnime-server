@@ -15,6 +15,7 @@ AI 요청(AI 대화·✦ 분석·메신저 묶음)은 모두 에이전트가 맡
 
 모델을 부를 때마다 `ai_usage_records`에 한 줄(사람·지시문 판·실제 모델·토큰·비용). 에이전트는 반복마다 남는다(`RecordingAgentModel`,
 판은 정의의 지시문 열쇠로 찾는다), Jev는 `RecordingDecisionGateway`. 응답 캐시는 없다.
+문의·신고 에이전트(`SupportUsageRecording`)도 같은 판 목록(`catalog.yml`의 `support-*`)에서 켜진 판 이름을 적는다.
 **한 달 AI 비용 예산**(`plans.*.monthly-ai-budget-krw`)은 **메신저 자동 분석만** 거른다. 사용자가 보낸 요청은 횟수만
 본다(횟수가 남으면 언제나 쓴다). 메신저 잡은 횟수 한도와 같은 잠금 안에서 "이번 달 쓴 비용 + 대기 잡마다 최악 비용
 + 새 잡의 최악 비용 ≤ 예산"일 때만 저장된다. **지금은 꺼져 있다**(`ai.budget.enforced`) — 비용이 과해지면 켠다.

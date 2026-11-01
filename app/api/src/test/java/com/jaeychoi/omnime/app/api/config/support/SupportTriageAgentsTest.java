@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
 import com.jaeychoi.omnime.domain.support.CaseKind;
 import com.jaeychoi.omnime.domain.support.CaseState;
 import com.jaeychoi.omnime.domain.support.CaseTopic;
@@ -117,7 +118,8 @@ class SupportTriageAgentsTest {
                 (principal, kind, entityId) -> false,
                 new LoggedToolCalls(),
                 json);
-        SupportPrompts prompts = new SupportPrompts("zq-canary", Clock.fixed(NOW, ZoneOffset.UTC));
+        SupportPrompts prompts =
+                new SupportPrompts(PromptSource.bundled(), "zq-canary", Clock.fixed(NOW, ZoneOffset.UTC));
         AgentInquiryWriter triager =
                 new AgentInquiryWriter(new AgentRunner(model, gate, prompts, (context, label) -> {}), inbox, details());
 
@@ -154,7 +156,10 @@ class SupportTriageAgentsTest {
                 json);
         AgentInquiryWriter triager = new AgentInquiryWriter(
                 new AgentRunner(
-                        model, gate, new SupportPrompts("", Clock.fixed(NOW, ZoneOffset.UTC)), (context, label) -> {}),
+                        model,
+                        gate,
+                        new SupportPrompts(PromptSource.bundled(), "", Clock.fixed(NOW, ZoneOffset.UTC)),
+                        (context, label) -> {}),
                 inbox,
                 details());
 

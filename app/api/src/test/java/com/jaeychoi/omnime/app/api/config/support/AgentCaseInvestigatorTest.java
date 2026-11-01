@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.assistant.InMemoryConversationRefs;
 import com.jaeychoi.omnime.domain.assistant.ScriptedAgentModel;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
 import com.jaeychoi.omnime.domain.support.CaseKind;
 import com.jaeychoi.omnime.domain.support.CaseState;
 import com.jaeychoi.omnime.domain.support.CaseTopic;
@@ -107,7 +108,10 @@ class AgentCaseInvestigatorTest {
                 json);
         AgentCaseInvestigator investigator = new AgentCaseInvestigator(
                 new AgentRunner(
-                        model, gate, new SupportPrompts("", Clock.fixed(NOW, ZoneOffset.UTC)), (context, label) -> {}),
+                        model,
+                        gate,
+                        new SupportPrompts(PromptSource.bundled(), "", Clock.fixed(NOW, ZoneOffset.UTC)),
+                        (context, label) -> {}),
                 inbox,
                 ledger,
                 new CaseDetails() {

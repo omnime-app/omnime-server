@@ -91,3 +91,18 @@ prompts:
     version: agent-mixed-2026-10-27
     schema: 1
     text: decide/agent-mixed.txt
+  # 문의·신고 에이전트(2026-10-28, 판 관리는 2026-11-02 — 그 전에는 서버 안 상수였다). 답 모양은 제출 도구(submit_*)와 짝이다.
+  # 끝의 오늘 줄과 카나리아(비밀값)는 판 글이 아니라 부를 때 붙는다(SupportPrompts) — 카나리아는 DB에 들어가지 않는다.
+  # 막는 것(읽는 사람·도구·나가는 문 검사)은 모두 코드에 있다. 판을 바꿔도 그대로다.
+  support-inquiry:
+    version: support-inquiry-2026-10-28
+    schema: 1
+    text: support/inquiry.txt
+  support-investigate:
+    version: support-investigate-2026-10-28
+    schema: 1
+    text: support/investigate.txt
+  support-alert:
+    version: support-alert-2026-10-28
+    schema: 1
+    text: support/alert.txt
