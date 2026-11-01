@@ -23,22 +23,26 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcRosterAsks implements RosterAsks {
 
+    private static final String SELECT =
+            "SELECT a.*, " + RosterRows.CELL_KEYS + " FROM roster_asks a" + RosterRows.cellKeysJoin("a");
+
     private final NamedParameterJdbcTemplate jdbc;
 
     @Override
     public void insert(RosterAsk ask) {
+        RosterRuleIds ids = RosterRuleIds.of(jdbc, ask.rosterId());
         jdbc.update(
                 """
                 INSERT INTO roster_asks
-                    (id, roster_id, user_id, work_date, shift_id, position_id, status, asked_by, created_at, responded_at)
+                    (id, roster_id, user_id, work_date, shift_type_id, position_id, status, asked_by, created_at, responded_at)
                 VALUES (:id, :roster, :user, :date, :shift, :position, :status, :by, :created, :responded)
                 """,
                 new MapSqlParameterSource("id", ask.id())
                         .addValue("roster", ask.rosterId())
                         .addValue("user", ask.userId())
                         .addValue("date", ask.date())
-                        .addValue("shift", ask.shiftId())
-                        .addValue("position", ask.positionId())
+                        .addValue("shift", ids.shift(ask.shiftId()))
+                        .addValue("position", ids.position(ask.positionId()))
                         .addValue("status", ask.status().name())
                         .addValue("by", ask.askedBy())
                         .addValue("created", ask.createdAt().atOffset(ZoneOffset.UTC))
@@ -52,10 +56,7 @@ final class JdbcRosterAsks implements RosterAsks {
     @Override
     public Optional<RosterAsk> find(UUID askId) {
         return jdbc
-                .query(
-                        "SELECT * FROM roster_asks WHERE id = :id",
-                        new MapSqlParameterSource("id", askId),
-                        (rs, i) -> ask(rs))
+                .query(SELECT + " WHERE a.id = :id", new MapSqlParameterSource("id", askId), (rs, i) -> ask(rs))
                 .stream()
                 .findFirst();
     }
@@ -64,15 +65,14 @@ final class JdbcRosterAsks implements RosterAsks {
     public Optional<RosterAsk> pending(UUID rosterId, UUID userId, LocalDate date, String shiftId) {
         return jdbc
                 .query(
-                        """
-                        SELECT * FROM roster_asks
-                         WHERE roster_id = :roster AND user_id = :user AND work_date = :date AND shift_id = :shift
-                           AND status = 'PENDING'
-                        """,
+                        SELECT + " WHERE a.roster_id = :roster AND a.user_id = :user AND a.work_date = :date"
+                                + " AND a.shift_type_id = :shift AND a.status = 'PENDING'",
                         new MapSqlParameterSource("roster", rosterId)
                                 .addValue("user", userId)
                                 .addValue("date", date)
-                                .addValue("shift", shiftId),
+                                .addValue(
+                                        "shift",
+                                        RosterRuleIds.of(jdbc, rosterId).shiftOrNull(shiftId)),
                         (rs, i) -> ask(rs))
                 .stream()
                 .findFirst();
@@ -81,7 +81,7 @@ final class JdbcRosterAsks implements RosterAsks {
     @Override
     public List<RosterAsk> listByRoster(UUID rosterId) {
         return jdbc.query(
-                "SELECT * FROM roster_asks WHERE roster_id = :roster ORDER BY created_at DESC, id DESC",
+                SELECT + " WHERE a.roster_id = :roster ORDER BY a.created_at DESC, a.id DESC",
                 new MapSqlParameterSource("roster", rosterId),
                 (rs, i) -> ask(rs));
     }
@@ -105,8 +105,8 @@ final class JdbcRosterAsks implements RosterAsks {
                 rs.getObject("roster_id", UUID.class),
                 rs.getObject("user_id", UUID.class),
                 rs.getObject("work_date", LocalDate.class),
-                rs.getString("shift_id"),
-                rs.getString("position_id"),
+                rs.getString("shift_key"),
+                rs.getString("position_key"),
                 AskStatus.valueOf(rs.getString("status")),
                 rs.getObject("asked_by", UUID.class),
                 RosterRows.instant(rs, "created_at"),

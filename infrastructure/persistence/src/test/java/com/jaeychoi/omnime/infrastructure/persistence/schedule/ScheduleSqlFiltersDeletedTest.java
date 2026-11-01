@@ -75,6 +75,14 @@ class ScheduleSqlFiltersDeletedTest {
             new Allowed("JdbcTeamScheduleRecords.java", "SET team_hidden_at = NULL", "숨김 풀기도 같다"),
             new Allowed("CheckPeriodsSql.java", "schedule_member_periods SET ended_at", "탈퇴는 지운 일정의 체크 기간도 닫는다"),
             new Allowed(
+                    "JdbcWithdrawnUserPurger.java",
+                    "SELECT DISTINCT t.id FROM schedules s JOIN shift_types t",
+                    "탈퇴 파기: 떼어 둔 근무 시간대를 고른다 — 지운 근무가 가리키는 것도 함께 지운다"),
+            new Allowed(
+                    "JdbcWithdrawnUserPurger.java",
+                    "NOT EXISTS (SELECT 1 FROM schedules s WHERE s.shift_type_id = t.id)",
+                    "탈퇴 파기: 지운 일정을 포함해 아무 일정도 가리키지 않는 시간대만 지운다"),
+            new Allowed(
                     "JdbcBlockPairQueries.java",
                     "UPDATE team_schedule_requests r SET status = 'CANCELED'",
                     "차단은 지운 일정의 기다리는 요청도 닫는다 — 되살려도 돌아오지 않게"),

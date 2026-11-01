@@ -2788,7 +2788,7 @@ class AgentAccuracyBenchmark {
                     SELECT concat_ws('|',
                       (SELECT status || ':' || published_revision || ':' || coalesce(request_deadline::text, '') || ':' || (deleted_at IS NULL)
                          FROM rosters WHERE id = ?::uuid),
-                      (SELECT string_agg(user_id::text || work_date || shift_id || revision, ',' ORDER BY user_id, work_date, shift_id, revision)
+                      (SELECT string_agg(user_id::text || work_date || shift_type_id || revision, ',' ORDER BY user_id, work_date, shift_type_id, revision)
                          FROM roster_assignments WHERE roster_id = ?::uuid),
                       (SELECT string_agg(id::text || status, ',' ORDER BY id) FROM roster_swaps WHERE roster_id = ?::uuid),
                       (SELECT string_agg(user_id::text || work_date || kind || (deleted_at IS NULL), ',' ORDER BY user_id, work_date, kind)

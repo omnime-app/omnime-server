@@ -208,8 +208,15 @@ public final class EncryptedColumnScrubber {
                 "calendar_event_links.external_calendar_id");
         plain("calendar-name", "캘린더 %d", "calendar_connection_calendars.name");
         plain("calendar-event", "event-%d", "calendar_event_links.external_event_id");
-        // 근무 시간대 이름 — 개인 근무 일정의 shift_name이 그 복사라 같은 묶음.
-        plain("shift-name", "근무 %d", "category_shift_types.name", "schedules.shift_name");
+        // 근무 시간대 이름 — 개인 근무 일정의 shift_name이 그 복사라 같은 묶음. 재설계 A 뒤의 shift_types는 근무표 시간대도 들고, 그 줄은
+        // 덮은 뒤 규칙 JSON과 같은 차례 이름(근무 N)으로 다시 쓴다(rosterTableNames). 옮기기 전 사본은 category_shift_types다.
+        plain(
+                "shift-name",
+                "근무 %d",
+                "category_shift_types.name",
+                "shift_types.name",
+                "shift_type_history.name",
+                "schedules.shift_name");
         // varchar(10) — 빈칸 없이 짧게(종류99999까지 7자).
         plain("category-name", "종류%d", "schedule_categories.name");
         plain("store-notification", "notification-%d", "store_notifications.notification_id");
@@ -239,6 +246,9 @@ public final class EncryptedColumnScrubber {
         put("assets.metadata", new Plan(Rule.JSON_EMPTY_OBJECT, null, null));
         put("rosters.rules", new Plan(Rule.ROSTER_NAMES, null, null));
         put("roster_templates.body", new Plan(Rule.ROSTER_NAMES, null, null));
+        // 재설계 A: 규칙 JSON의 포지션이 표로 — 이름은 JSON 때와 같은 규칙(차례 번호, 포지션 N · PN)으로.
+        put("roster_positions.name", new Plan(Rule.ROSTER_NAMES, null, null));
+        put("roster_positions.short_name", new Plan(Rule.ROSTER_NAMES, null, null));
         put("roster_solve_runs.conflict", new Plan(Rule.SOLVE_CONFLICT_NAMES, null, null));
 
         // ---------------------------------------------------------------- 구조 값(개인정보 아님)
@@ -278,6 +288,17 @@ public final class EncryptedColumnScrubber {
                 "calendar_connections.status");
         structural("캘린더 이음의 출처·상태 enum", "calendar_event_links.origin", "calendar_event_links.state");
         structural("근무 기호(1~3자, D·E·N)와 색", "category_shift_types.code", "category_shift_types.color");
+        structural(
+                "재설계 A의 근무 시간대·근무표 규칙 표: 근무 기호·색, 규칙 안의 근무·포지션 id(앱이 정한 열쇠), 조건·짝 종류·공휴일 방식 enum",
+                "shift_types.code",
+                "shift_types.color",
+                "shift_types.rule_id",
+                "shift_type_history.code",
+                "shift_type_history.color",
+                "roster_positions.rule_id",
+                "roster_conditions.type",
+                "roster_pairs.kind",
+                "rosters.holiday_mode");
         structural(
                 "앱 색 테마(공개 값)",
                 "color_themes.accent",
@@ -639,6 +660,9 @@ public final class EncryptedColumnScrubber {
             for (Map.Entry<String, List<Column>> table : byTable.entrySet()) {
                 changed.putAll(scrubTable(connection, table.getKey(), table.getValue(), cipher, fakes));
             }
+            if (columns.stream().anyMatch(column -> column.key().equals("shift_types.rule_id"))) {
+                changed.put("shift_types.name (roster rows)", rosterShiftTypeNames(connection));
+            }
             connection.commit();
         } catch (SQLException | RuntimeException e) {
             connection.rollback();
@@ -682,7 +706,9 @@ public final class EncryptedColumnScrubber {
         List<Column> rowWise = new ArrayList<>();
         for (Column column : columns) {
             Rule rule = RULES.get(column.key()).rule();
-            if (rule == Rule.ROSTER_NAMES) {
+            if (rule == Rule.ROSTER_NAMES && table.equals("roster_positions")) {
+                counts.put(column.key(), rosterPositionNames(connection, column.name()));
+            } else if (rule == Rule.ROSTER_NAMES) {
                 counts.put(column.key(), rosterNames(connection, table, column.name()));
             } else if (rule != Rule.SOLVE_CONFLICT_NAMES) {
                 rowWise.add(column);
@@ -794,10 +820,11 @@ public final class EncryptedColumnScrubber {
         try (Statement statement = connection.createStatement();
                 ResultSet rows = statement.executeQuery(
                         """
-                        SELECT s.ctid::text, s.conflict::text, r.rules::text
+                        SELECT s.ctid::text, s.conflict::text, %s
                           FROM roster_solve_runs s LEFT JOIN rosters r ON r.id = s.roster_id
                          WHERE s.conflict IS NOT NULL
-                        """)) {
+                        """
+                                .formatted(rulesShiftNames(connection)))) {
             while (rows.next()) {
                 updates.add(new String[] {rows.getString(1), renameConflict(rows.getString(2), rows.getString(3))});
             }
@@ -855,6 +882,41 @@ public final class EncryptedColumnScrubber {
             return JSON.writeValueAsString(conflict);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("unreadable roster_solve_runs.conflict", e);
+        }
+    }
+
+    /**
+     * 충돌 요약의 이름 차례를 찾을 근무표 근무 이름 목록({@code {"shifts":[{"name":…}]}}). 옮기기 전 사본은 {@code rosters.rules}, 재설계 A 뒤는
+     * {@code shift_types}(근무표 소속, 차례대로)에서.
+     */
+    private static String rulesShiftNames(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery(
+                        """
+                        SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                                        WHERE table_schema = current_schema() AND table_name = 'rosters' AND column_name = 'rules')
+                        """)) {
+            rows.next();
+            return rows.getBoolean(1)
+                    ? "r.rules::text"
+                    : "(SELECT jsonb_build_object('shifts', jsonb_agg(jsonb_build_object('name', t.name) ORDER BY t.sort_order))"
+                            + " FROM shift_types t WHERE t.roster_id = r.id)::text";
+        }
+    }
+
+    /** 근무표 시간대(재설계 A의 shift_types 근무표 줄) 이름 → 규칙 JSON 때와 같은 {@code 근무 N}(차례). */
+    private static long rosterShiftTypeNames(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            return statement.executeUpdate(
+                    "UPDATE shift_types SET name = '근무 ' || (sort_order + 1) WHERE roster_id IS NOT NULL");
+        }
+    }
+
+    /** 근무표 포지션(재설계 A의 roster_positions) 이름·짧은 이름 → 규칙 JSON 때와 같은 {@code 포지션 N}·{@code PN}(차례). */
+    private static long rosterPositionNames(Connection connection, String column) throws SQLException {
+        String value = column.equals("short_name") ? "'P' || (sort_order + 1)" : "'포지션 ' || (sort_order + 1)";
+        try (Statement statement = connection.createStatement()) {
+            return statement.executeUpdate("UPDATE roster_positions SET " + column + " = " + value);
         }
     }
 

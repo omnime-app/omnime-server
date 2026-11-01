@@ -113,8 +113,8 @@ class PersonalShiftPersistenceTest {
     private UUID shiftType(String name, String code, String start, String end, int order) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO category_shift_types (id, category_id, name, code, start_time, end_time, break_minutes,"
-                        + " night, color, sort_order) VALUES (?, ?, ?, ?, ?::time, ?::time, 0, false, '#7C3AED', ?)",
+                "INSERT INTO shift_types (id, category_id, name, code, start_time, end_time, break_minutes, revision,"
+                        + " night, color, sort_order) VALUES (?, ?, ?, ?, ?::time, ?::time, 0, 1, false, '#7C3AED', ?)",
                 id,
                 category,
                 name,
@@ -234,11 +234,12 @@ class PersonalShiftPersistenceTest {
         Schedule saved = schedules
                 .insertAll(List.of(shift(night, "N", "2026-11-03", "23:00", "07:00")))
                 .getFirst();
-        jdbc.update("DELETE FROM category_shift_types WHERE id = ?", night);
+        // 시간대를 지우면 지움 표시만 한다(재설계 4-1) — 지난 근무는 그 시간대를 계속 가리킨다.
+        jdbc.update("UPDATE shift_types SET deleted_at = now() WHERE id = ?", night);
 
         PersonalShift kept =
                 schedules.findByIdAndUserId(saved.id(), owner).orElseThrow().personalShift();
-        assertThat(kept.typeId()).isNull();
+        assertThat(kept.typeId()).isEqualTo(night);
         assertThat(kept.code()).isEqualTo("N");
         assertThat(kept.name()).isEqualTo("나이트");
         assertThat(kept.breakMinutes()).as("휴게도 복사값이라 남는다").isEqualTo(60);

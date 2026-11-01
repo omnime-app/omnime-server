@@ -61,7 +61,6 @@ import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
-import com.jaeychoi.omnime.domain.roster.rules.SwapRules;
 import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.ExpireRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap;
@@ -514,14 +513,6 @@ class JdbcRosterSwapsTest {
         assertThat(swaps.ownerAlertedAt(roster.id(), new CellKey(minji, DEC_12, "close")))
                 .as("다른 근무는 따로다")
                 .isEmpty();
-    }
-
-    @Test
-    void aRuleBookStoredBeforeTheSwapGroupReadsTheDefaults() {
-        Roster roster = published();
-        jdbc.update("UPDATE rosters SET rules = rules - 'swap' WHERE id = ?", roster.id());
-
-        assertThat(rosters.find(roster.id()).orElseThrow().rules().swap()).isEqualTo(SwapRules.DEFAULT);
     }
 
     /** 12월 근무표 — 민지 12일 오픈, 서연 1일 오픈. 서울 시간대로 revision 1을 게시했다(다듬기는 revision 2). */

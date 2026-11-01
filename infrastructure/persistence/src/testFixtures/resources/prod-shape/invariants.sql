@@ -16,11 +16,11 @@ HAVING COUNT(*) > 1;
 
 -- check: roster_published_cell_one_per_day
 -- why: ⑤ 근무표 게시본의 한 칸(사람×날×근무)은 한 줄. 지금은 uq_roster_assignments_cell(차수 포함)이 지킨다 — 재설계는
---      roster_cells의 UNIQUE … WHERE retired_at IS NULL로.
-SELECT a.roster_id, a.user_id, a.work_date, a.shift_id, COUNT(*) AS cells
+--      roster_cells의 UNIQUE … WHERE retired_at IS NULL로. PR-A: 근무는 shift_type_id(shift_types의 UUID)로 센다.
+SELECT a.roster_id, a.user_id, a.work_date, a.shift_type_id, COUNT(*) AS cells
   FROM roster_assignments a
   JOIN rosters r ON r.id = a.roster_id AND a.revision = r.published_revision
- GROUP BY a.roster_id, a.user_id, a.work_date, a.shift_id
+ GROUP BY a.roster_id, a.user_id, a.work_date, a.shift_type_id
 HAVING COUNT(*) > 1;
 
 -- check: shift_row_in_shift_category
@@ -60,42 +60,31 @@ SELECT a.id
  WHERE s.roster_id IS DISTINCT FROM a.roster_id;
 
 -- check: roster_shift_and_position_ids_known
--- why: 설계 12절 대응표 — 근무표에 딸린 표가 쓰는 근무 id·포지션 id는 그 근무표 rules에 있다. 지금 코드는 모르는 id를 조용히 건너뛰지만
---      재설계 마이그레이션은 고아가 있으면 멈춘다. 운영 사본에서 0이 아니면 그 PR 전에 정리할 데이터다. 표 칸만이 아니라 JSON 안의 id
---      (대안 칸 assignments·되돌리기 사진 previous_assignments·rules의 기본 인원 demand)도 본다 — 옮길 때 같은 대응표를 지난다.
-WITH shift_ids AS (
-    SELECT r.id AS roster_id, s ->> 'id' AS shift_id FROM rosters r, jsonb_array_elements(r.rules -> 'shifts') s),
-     position_ids AS (
-    SELECT r.id AS roster_id, p ->> 'id' AS position_id FROM rosters r, jsonb_array_elements(r.rules -> 'positions') p),
-     used AS (
-    SELECT 'assignments' AS source, roster_id, shift_id, position_id FROM roster_assignments
-    UNION ALL SELECT 'day_demands', roster_id, shift_id, position_id FROM roster_day_demands
-    UNION ALL SELECT 'request_days', roster_id, shift_id, NULL FROM roster_request_days WHERE shift_id IS NOT NULL
-    UNION ALL SELECT 'asks', roster_id, shift_id, position_id FROM roster_asks
-    UNION ALL SELECT 'swap_cells', roster_id, shift_id, position_id FROM roster_swap_cells
-    UNION ALL SELECT 'swap_shift_alerts', roster_id, shift_id, NULL FROM roster_swap_shift_alerts
-    UNION ALL SELECT 'members', m.roster_id, NULL, p FROM roster_members m, unnest(m.position_ids) p
-    UNION ALL SELECT 'candidates', d.roster_id, c ->> 'shiftId', c ->> 'positionId'
-                FROM roster_candidates d, jsonb_array_elements(d.assignments) c
-    UNION ALL SELECT 'candidate_snapshots', d.roster_id, c ->> 'shiftId', c ->> 'positionId'
-                FROM roster_candidates d, jsonb_array_elements(COALESCE(d.previous_assignments, '[]'::jsonb)) c
-    UNION ALL SELECT 'rules_demand', r.id, x ->> 'shiftId', x ->> 'positionId'
-                FROM rosters r, jsonb_array_elements(COALESCE(r.rules -> 'demand', '[]'::jsonb)) x)
-SELECT u.source, u.roster_id, u.shift_id, u.position_id
-  FROM used u
- WHERE (u.shift_id IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM shift_ids k WHERE k.roster_id = u.roster_id AND k.shift_id = u.shift_id))
-    OR (u.position_id IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM position_ids k WHERE k.roster_id = u.roster_id AND k.position_id = u.position_id));
+-- why: 설계 12절 대응표 — 근무표에 딸린 줄이 가리키는 근무·포지션은 그 근무표의 것이다. PR-A부터 표(기본 필요 인원 = 옛 rules.demand·특정 날 인원·배정·신청 날·
+--      물어보기·바꾸기 칸·알림·멤버 포지션)는 (roster_id, shift_type_id/position_id) 외래 키가 DB에서 막으므로 여기서 세지 않는다.
+--      남은 것은 외래 키를 걸 수 없는 계산 결과 JSON(대안 칸·되돌리기 사진·부족 칸)의 shiftId·positionId — PR-B가 표로 옮기면 그때 지운다.
+WITH cells AS (
+    SELECT 'candidates' AS source, d.roster_id, c FROM roster_candidates d, jsonb_array_elements(d.assignments) c
+    UNION ALL
+    SELECT 'undo', d.roster_id, c FROM roster_candidates d, jsonb_array_elements(d.previous_assignments) c
+     WHERE jsonb_typeof(d.previous_assignments) = 'array'
+    UNION ALL
+    SELECT 'shortages', r.roster_id, c FROM roster_solve_runs r, jsonb_array_elements(r.shortages) c
+     WHERE jsonb_typeof(r.shortages) = 'array')
+SELECT u.source, u.roster_id, u.c ->> 'shiftId' AS shift_id, u.c ->> 'positionId' AS position_id
+  FROM cells u
+ WHERE NOT EXISTS (SELECT 1 FROM shift_types st WHERE st.roster_id = u.roster_id AND st.id::text = u.c ->> 'shiftId')
+    OR (u.c ->> 'positionId' IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM roster_positions p WHERE p.roster_id = u.roster_id AND p.id::text = u.c ->> 'positionId'));
 
 -- check: roster_open_swap_cell_unique
 -- why: ⑦ 열린 바꾸기 요청(수락·승인 대기)은 칸마다 하나. 지금은 is_open 부분 유니크가 지키고 재설계는 근무표 잠금 + 이 점검으로 지킨다 —
---      그래서 is_open이 아니라 요청 상태로 센다.
-SELECT c.roster_id, c.user_id, c.work_date, c.shift_id, COUNT(*) AS open_requests
+--      그래서 is_open이 아니라 요청 상태로 센다. PR-A: 근무는 shift_type_id로 센다.
+SELECT c.roster_id, c.user_id, c.work_date, c.shift_type_id, COUNT(*) AS open_requests
   FROM roster_swap_cells c
   JOIN roster_swaps w ON w.id = c.swap_id
  WHERE w.status IN ('PENDING_ACCEPT', 'PENDING_APPROVAL')
- GROUP BY c.roster_id, c.user_id, c.work_date, c.shift_id
+ GROUP BY c.roster_id, c.user_id, c.work_date, c.shift_type_id
 HAVING COUNT(*) > 1;
 
 -- check: roster_swap_is_open_matches_status

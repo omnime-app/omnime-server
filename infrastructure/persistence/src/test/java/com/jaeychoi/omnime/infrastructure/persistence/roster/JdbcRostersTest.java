@@ -329,14 +329,18 @@ class JdbcRostersTest {
         rosters.insert(roster, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
         jdbc.update(
                 """
-                INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_id, position_id, origin,
+                INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_type_id, position_id, origin,
                                                 created_at, updated_at)
-                VALUES (?, ?, 2, ?, ?, 'open', 'barista', 'MANUAL', now(), now())
+                SELECT ?, r.id, 2, ?, ?, st.id, p.id, 'MANUAL', now(), now()
+                  FROM rosters r
+                  JOIN shift_types st ON st.roster_id = r.id AND st.rule_id = 'open'
+                  JOIN roster_positions p ON p.roster_id = r.id AND p.rule_id = 'barista'
+                 WHERE r.id = ?
                 """,
                 UUID.randomUUID(),
-                roster.id(),
                 minji,
-                DEC_1);
+                DEC_1,
+                roster.id());
 
         rosters.locked(roster.id(), locked -> {
             locked.replaceDays(

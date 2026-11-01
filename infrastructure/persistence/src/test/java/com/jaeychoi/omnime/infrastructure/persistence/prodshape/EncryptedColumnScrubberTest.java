@@ -59,7 +59,9 @@ class EncryptedColumnScrubberTest {
             "schedules.source_external_message_id",
             "schedules.shift_name",
             "schedule_categories.name",
-            "category_shift_types.name");
+            "shift_types.name",
+            "roster_positions.name",
+            "roster_positions.short_name");
 
     private final DataCipher cipher = ProdShapeWorld.testCipher();
 
@@ -106,7 +108,11 @@ class EncryptedColumnScrubberTest {
 
             // 전역 검사가 헛것이 아니게 — 바꾸기 전에는 원래 글을 여러 표에서 찾는다.
             assertThat(originalsAnywhere(connection))
-                    .contains("users ∋ 지수", "integration_rooms ∋ 카페팀 공지", "rosters ∋ 바리스타", "roster_solve_runs ∋ 오픈");
+                    .contains(
+                            "users ∋ 지수",
+                            "integration_rooms ∋ 카페팀 공지",
+                            "roster_positions ∋ 바리스타",
+                            "roster_solve_runs ∋ 오픈");
             Map<String, Long> changed = EncryptedColumnScrubber.scrub(connection, cipher);
 
             // 잠근 칸: 원래 글이 없고 시험 열쇠로 풀린다.
@@ -136,8 +142,8 @@ class EncryptedColumnScrubberTest {
                     .isEqualTo("0");
             assertThat(single(
                             connection,
-                            "SELECT rules -> 'shifts' -> 0 ->> 'name' || '/' || (rules -> 'shifts' -> 0 ->> 'id')"
-                                    + " FROM rosters WHERE id = '0f000000-0000-4000-8000-000000000001'"))
+                            "SELECT name || '/' || rule_id FROM shift_types"
+                                    + " WHERE roster_id = '0f000000-0000-4000-8000-000000000001' AND sort_order = 0"))
                     .as("근무 이름만 바뀌고 id는 그대로")
                     .isEqualTo("근무 1/open");
             // 같은 원래 값 → 같은 가짜 값: 방 id·방 이름이 방 표·해석·일정에서 같고, 근무 이름은 시간대와 그 복사가 같다.
@@ -349,7 +355,6 @@ class EncryptedColumnScrubberTest {
             "roster_candidates.previous_assignments",
             "roster_candidates.scores",
             "roster_solve_runs.shortages",
-            "roster_members.position_ids",
             "schedules.recurrence_rule",
             "schedules.milestone_days",
             "push_deliveries.notification_key",
@@ -393,7 +398,7 @@ class EncryptedColumnScrubberTest {
 
     /** 개인 근무 가운데 shift_name이 제 시간대 이름과 같은 줄 수 — 같은 가짜 값으로 바뀌면 바꾼 뒤에도 같다. */
     private static final String SHIFT_NAME_MATCHES =
-            "SELECT COUNT(*) FROM schedules s JOIN category_shift_types t ON t.id = s.shift_type_id WHERE s.shift_name = t.name";
+            "SELECT COUNT(*) FROM schedules s JOIN shift_types t ON t.id = s.shift_type_id WHERE s.shift_name = t.name";
 
     private static Map<String, List<String>> plainValues(Connection connection) throws SQLException {
         Map<String, List<String>> values = new HashMap<>();

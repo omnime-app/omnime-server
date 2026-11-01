@@ -41,8 +41,8 @@ domain:*  ──X──>  infrastructure:*     금지
 
 ## 근무표 (`domain:roster`, 뼈대·직접 배정·게시·신청 받기·계산·근무 바꾸기 뼈대까지)
 
-근무 규칙은 jsonb 한 덩어리(`RuleBook`)이고 들어올 때마다 코드가 형을 검사한다 — 모르는 조건 종류는 막는다. 근무표는 고를 때
-규칙을 복사해 든다. 경고·칸 후보·사전 점검은 풀이기가 아니라 `RosterRules`가 한다(조건 하나 = `MemberShifts` 검사 하나). 같은 모임의
+근무 규칙(`RuleBook`)은 틀에서는 jsonb 한 덩어리, 근무표에서는 표다(`shift_types`·`roster_positions`·`roster_*` — 고를 때 펼쳐 든다).
+앱·도메인의 근무·포지션 id는 규칙 안의 열쇠(`rule_id`)이고 표끼리는 UUID로 건다(`RosterRuleIds`). 들어올 때마다 코드가 형을 검사한다. 경고·칸 후보·사전 점검은 풀이기가 아니라 `RosterRules`가 한다(조건 하나 = `MemberShifts` 검사 하나). 같은 모임의
 게시된 앞뒤 근무표(`PublishedNeighbours`)를 이어 센다 — 어김은 이 근무표의 칸으로만 알린다.
 다듬기 칸은 `published_revision + 1`에 쓰고 칠할 때마다 지우고 다시 넣는다 — 지움 표시 원칙의 예외는 이 작업물뿐이다.
 게시(`PublishRoster`)는 칸 하나를 **그 멤버가 주인인 그 사람만의 모임 일정**(`schedules.roster_id`)으로 만들고, 다시 게시하면

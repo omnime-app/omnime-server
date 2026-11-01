@@ -5,6 +5,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
 import com.jaeychoi.omnime.domain.category.BuiltInCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
@@ -16,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 final class JpaScheduleCategoryRepository implements ScheduleCategoryRepository {
 
     private final ScheduleCategoryJpaRepository categories;
+    private final NamedParameterJdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
 
     @Override
     public List<ScheduleCategory> findAllByUserId(UUID userId) {
@@ -57,7 +63,20 @@ final class JpaScheduleCategoryRepository implements ScheduleCategoryRepository 
     }
 
     @Override
+    /**
+     * 종류 행은 진짜로 지운다. 그 종류의 근무 시간대는 먼저 지움 표시를 하고 종류에서 뗀다 — 지난 근무가 계속 가리킨다(재설계 4-1).
+     * 떼지 않으면 외래 키(CASCADE)가 함께 지운다(탈퇴 파기의 길).
+     */
     public void deleteById(UUID id) {
-        categories.deleteById(id);
+        transactions.executeWithoutResult(status -> {
+            jdbc.update(
+                    """
+                    UPDATE shift_types SET deleted_at = COALESCE(deleted_at, now()), category_id = NULL, updated_at = now()
+                     WHERE category_id = :category
+                    """,
+                    new MapSqlParameterSource("category", id));
+            categories.deleteById(id);
+            categories.flush();
+        });
     }
 }
