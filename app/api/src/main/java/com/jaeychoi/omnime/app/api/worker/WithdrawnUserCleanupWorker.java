@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.user.account.AnonymizeWithdrawnUsers;
 import com.jaeychoi.omnime.domain.user.account.PurgeWithdrawnUsers;
 import com.jaeychoi.omnime.domain.user.account.WithdrawnUserCleanupLock;
@@ -47,10 +48,12 @@ public class WithdrawnUserCleanupWorker {
         try {
             token = lock.tryAcquire(LOCK_TTL);
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("withdrawn user cleanup skipped, lock unavailable: {}", failure.toString());
             return;
         }
         if (token.isEmpty()) {
+            WorkerRun.skippedLock();
             return;
         }
 
@@ -65,6 +68,7 @@ public class WithdrawnUserCleanupWorker {
     private void run(String outcome, IntSupplier step) {
         try {
             int count = step.getAsInt();
+            WorkerRun.processed(count);
             if (count > 0) {
                 log.info("{} {} withdrawn users", outcome, count);
             }
@@ -72,6 +76,7 @@ public class WithdrawnUserCleanupWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("withdrawn user cleanup failed before {}: {}", outcome, failure.toString(), failure);
         }
     }

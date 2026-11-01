@@ -109,6 +109,7 @@ final class DiscordGatewayClient implements SmartLifecycle {
     private final DiscordMessageBodies bodies;
     private final DiscordFrameOrigin origin;
     private final ObjectMapper objectMapper;
+    private final DiscordGatewayStatus status;
 
     private final DiscordGatewaySession session = new DiscordGatewaySession();
     private final DiscordReconnectBackoff backoff =
@@ -177,6 +178,7 @@ final class DiscordGatewayClient implements SmartLifecycle {
         shutdown(control);
         shutdown(dispatch);
         httpClient = null;
+        status.stopped();
         log.info("discord gateway stopped");
     }
 
@@ -201,6 +203,7 @@ final class DiscordGatewayClient implements SmartLifecycle {
         resumingNow = resume && session.canResume();
         URI url = resumingNow ? gateway.resumingAt(session.resumeGatewayUrl().orElse(null)) : gateway.url();
         long attempt = generation.incrementAndGet();
+        status.connecting();
         log.info("discord gateway connecting (resume={})", resumingNow);
 
         httpClient
@@ -245,6 +248,7 @@ final class DiscordGatewayClient implements SmartLifecycle {
             return;
         }
         Duration delay = backoff.next();
+        status.reconnecting();
         log.info("discord gateway reconnecting in {} ms (resume={})", delay.toMillis(), resume && session.canResume());
         ScheduledExecutorService scheduler = control;
         if (scheduler == null) {
@@ -308,10 +312,12 @@ final class DiscordGatewayClient implements SmartLifecycle {
             case DiscordGatewayFrame.READY -> {
                 session.ready(frame.text("session_id"), frame.text("resume_gateway_url"));
                 backoff.reset();
+                status.ready();
                 log.info("discord gateway session is ready");
             }
             case DiscordGatewayFrame.RESUMED -> {
                 backoff.reset();
+                status.resumed();
                 log.info("discord gateway resumed the previous session");
             }
             case DiscordGatewayFrame.MESSAGE_CREATE -> onDispatchThread(() -> deliver(text));
@@ -333,7 +339,10 @@ final class DiscordGatewayClient implements SmartLifecycle {
                 session.heartbeatSent();
                 send(heartbeatPayload());
             }
-            case DiscordGatewayFrame.HEARTBEAT_ACK -> session.heartbeatAcknowledged();
+            case DiscordGatewayFrame.HEARTBEAT_ACK -> {
+                session.heartbeatAcknowledged();
+                status.acknowledged();
+            }
             case DiscordGatewayFrame.RECONNECT -> {
                 log.info("discord gateway asked us to reconnect");
                 reconnect(true);
@@ -616,6 +625,7 @@ final class DiscordGatewayClient implements SmartLifecycle {
 
         if (!DiscordCloseCode.reconnectsAfter(statusCode)) {
             abandoned = true;
+            status.abandoned();
             log.error(
                     "discord gateway closed with {} ({}); reconnecting cannot fix this. Check the bot token,"
                             + " and for DISALLOWED_INTENTS turn on the MESSAGE CONTENT intent in the Discord app"

@@ -15,6 +15,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.ResidentLoops;
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
@@ -40,6 +42,9 @@ import lombok.extern.slf4j.Slf4j;
 @EnableScheduling
 @ConditionalOnProperty(prefix = "omnime.worker", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class InterpretationWorker implements SmartLifecycle {
+
+    /** 워커 표의 상주 워커 이름. 루프가 돌 때마다 메모리 한 칸을 고치고, 표에는 30초마다 한 번 쓴다({@link ResidentLoops}). */
+    static final String LOOP_NAME = "InterpretationWorker.loop";
 
     /** 큐나 DB가 잠깐 죽었을 때 루프가 초당 수천 번 도는 것을 막는다. */
     private static final Duration FAILURE_BACKOFF = Duration.ofSeconds(1);
@@ -90,6 +95,7 @@ public class InterpretationWorker implements SmartLifecycle {
     @Override
     public void start() {
         running = true;
+        ResidentLoops.started(LOOP_NAME);
         submitLoop();
         log.info("interpretation worker started");
     }
@@ -142,16 +148,19 @@ public class InterpretationWorker implements SmartLifecycle {
     void recoverLostJobs() {
         try {
             int requeued = sweepInterpretationJobs.sweep();
+            WorkerRun.processed(requeued);
             if (requeued > 0) {
                 log.info("interpretation sweep requeued {} job(s)", requeued);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("interpretation sweep failed: {}", failure.toString());
         }
     }
 
     private void drainQueue() {
         while (running) {
+            ResidentLoops.beat(LOOP_NAME);
             boolean holding = false;
             try {
                 slots.acquire();
@@ -193,6 +202,7 @@ public class InterpretationWorker implements SmartLifecycle {
             log.error("interpretation job {} failed outside the job: {}", jobId, failure.toString(), failure);
         } finally {
             slots.release();
+            ResidentLoops.beat(LOOP_NAME);
         }
     }
 
@@ -216,6 +226,7 @@ public class InterpretationWorker implements SmartLifecycle {
             } finally {
                 if (running) {
                     log.error("interpretation worker loop exited while running, restarting");
+                    ResidentLoops.restarted(LOOP_NAME);
                     backOff();
                     submitLoop();
                 }

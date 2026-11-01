@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.jaeychoi.omnime.app.api.worker.run.ResidentLoops;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 
@@ -41,6 +42,9 @@ public class UserEventStreams {
 
     private static final Duration HEARTBEAT_INTERVAL = Duration.ofSeconds(15);
 
+    /** 워커 표의 상주 워커 이름. 하트비트 스레드가 돌 때마다 메모리 한 칸을 고치고, 표에는 30초마다 한 번 쓴다. */
+    static final String LOOP_NAME = "UserEventStreams.heartbeat";
+
     private final Map<UUID, Set<SseEmitter>> streams = new ConcurrentHashMap<>();
     private final ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor(
             runnable -> Thread.ofPlatform().name("sse-heartbeat").daemon(true).unstarted(runnable));
@@ -57,6 +61,7 @@ public class UserEventStreams {
     @PostConstruct
     void start() {
         subscriber.subscribe(this::deliver);
+        ResidentLoops.started(LOOP_NAME);
         heartbeats.scheduleAtFixedRate(
                 this::beat, HEARTBEAT_INTERVAL.toMillis(), HEARTBEAT_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
     }
@@ -109,6 +114,7 @@ public class UserEventStreams {
     }
 
     private void beat() {
+        ResidentLoops.beat(LOOP_NAME);
         streams.forEach((userId, perUser) -> perUser.forEach(
                 emitter -> send(userId, emitter, SseEmitter.event().comment("heartbeat"))));
     }

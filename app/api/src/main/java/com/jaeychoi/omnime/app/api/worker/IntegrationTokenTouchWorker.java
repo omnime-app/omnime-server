@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.integration.connection.TouchIntegrationConnections;
 
 import lombok.RequiredArgsConstructor;
@@ -45,6 +46,7 @@ public class IntegrationTokenTouchWorker {
     void touchExpiringConnections() {
         try {
             int refreshed = touchIntegrationConnections.touch();
+            WorkerRun.processed(refreshed);
             if (refreshed > 0) {
                 log.info("integration token touch refreshed {} connection(s)", refreshed);
             }
@@ -52,6 +54,7 @@ public class IntegrationTokenTouchWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("integration token touch failed: {}", failure.toString(), failure);
         }
     }

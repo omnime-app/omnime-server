@@ -515,6 +515,15 @@ public final class EncryptedColumnScrubber {
         structural("동의 종류·약관 버전", "user_consents.policy_version", "user_consents.type");
         structural("회원 시간대", "users.timezone");
         structural("운영 상태판 추세 — 개수와 기다린 초만, 회원·글 없음", "ops_snapshots.gauges");
+        structural(
+                "워커 표 — 워커 이름(클래스.메서드)·종류·결과·연결 상태 enum, 실패 요약은 예외 클래스 이름 + 고정 글(메시지 안 실음)",
+                "worker_runs.worker_name",
+                "worker_runs.kind",
+                "worker_runs.outcome",
+                "worker_runs.error_summary",
+                "worker_runs.connection_state",
+                "worker_run_failures.worker_name",
+                "worker_run_failures.error_summary");
     }
 
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");

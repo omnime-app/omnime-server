@@ -273,6 +273,10 @@ import com.jaeychoi.omnime.domain.admin.word.AddBannedWords;
 import com.jaeychoi.omnime.domain.admin.word.BannedWordCatalog;
 import com.jaeychoi.omnime.domain.admin.word.ListBannedWords;
 import com.jaeychoi.omnime.domain.admin.word.RemoveBannedWord;
+import com.jaeychoi.omnime.domain.admin.worker.KnownWorkers;
+import com.jaeychoi.omnime.domain.admin.worker.ListWorkerRuns;
+import com.jaeychoi.omnime.domain.admin.worker.PruneWorkerRunFailures;
+import com.jaeychoi.omnime.domain.admin.worker.WorkerRunRepository;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.analytics.RecordUserActivity;
@@ -5389,6 +5393,18 @@ public class DomainConfig {
                 reporterNotices,
                 recordAdminAction,
                 Clock.systemUTC());
+    }
+
+    /** 운영 상태판의 워커 표 — 이 서버가 아는 워커 전부에 줄을 세우고 기록을 채운다(VIEWER 이상). */
+    @Bean
+    ListWorkerRuns listWorkerRuns(KnownWorkers knownWorkers, WorkerRunRepository workerRunRepository) {
+        return new ListWorkerRuns(knownWorkers, workerRunRepository, Clock.systemUTC());
+    }
+
+    /** 워커 표의 실패 이력은 7일만 둔다. */
+    @Bean
+    PruneWorkerRunFailures pruneWorkerRunFailures(WorkerRunRepository workerRunRepository) {
+        return new PruneWorkerRunFailures(workerRunRepository, Clock.systemUTC());
     }
 
     @Bean

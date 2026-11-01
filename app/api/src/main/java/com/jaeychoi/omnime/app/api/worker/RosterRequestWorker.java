@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.jaeychoi.omnime.app.api.config.RosterProperties;
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.roster.request.AdvanceRosterRequests;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestLock;
 import com.jaeychoi.omnime.domain.roster.swap.ExpireRosterSwaps;
@@ -45,10 +46,12 @@ public class RosterRequestWorker {
         try {
             token = lock.tryAcquire(LOCK_TTL);
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("roster requests skipped, lock unavailable: {}", failure.toString());
             return;
         }
         if (token.isEmpty()) {
+            WorkerRun.skippedLock();
             return;
         }
 
@@ -65,10 +68,12 @@ public class RosterRequestWorker {
     private void run(String outcome, IntUnaryOperator step, int batchSize) {
         try {
             int count = step.applyAsInt(batchSize);
+            WorkerRun.processed(count);
             if (count > 0) {
                 log.info("roster requests {} {} rosters", outcome, count);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("roster requests failed before it {} rosters: {}", outcome, failure.toString(), failure);
         }
     }
@@ -76,10 +81,12 @@ public class RosterRequestWorker {
     private void expireSwaps(int batchSize) {
         try {
             int count = swaps.expireDue(batchSize);
+            WorkerRun.processed(count);
             if (count > 0) {
                 log.info("roster swaps expired {}", count);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("roster swap expiry failed: {}", failure.toString(), failure);
         }
     }

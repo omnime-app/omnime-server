@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,7 @@ public class PushDeliverySweepWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("push delivery sweep failed: {}", failure.toString(), failure);
         }
     }

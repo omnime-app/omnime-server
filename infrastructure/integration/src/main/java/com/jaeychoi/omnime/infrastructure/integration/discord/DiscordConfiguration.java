@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.integration.discord;
 
 import java.security.SecureRandom;
+import java.time.Clock;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -12,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipGateway;
+import com.jaeychoi.omnime.domain.integration.message.stream.InboundStreamStatus;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationHttpClients;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 
@@ -30,6 +32,15 @@ import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 @Configuration
 @EnableConfigurationProperties(DiscordGatewayProperties.class)
 class DiscordConfiguration {
+
+    /** 클라이언트가 적고 운영 상태판이 읽는 연결 상태. 둘이 같은 것을 봐야 해서 설정이 하나를 들고 양쪽에 준다. */
+    private final DiscordGatewayStatus gatewayStatus = new DiscordGatewayStatus(Clock.systemUTC());
+
+    /** 운영 상태판의 워커 표가 30초마다 읽는다. 게이트웨이가 꺼져 있으면 {@code IDLE}로 남는다. */
+    @Bean
+    InboundStreamStatus discordGatewayStatus() {
+        return gatewayStatus;
+    }
 
     /**
      * {@code parse}가 읽은 본문을 {@code materialize}까지 나르는 자리. 어댑터와 클라이언트가 같은 것을
@@ -81,6 +92,7 @@ class DiscordConfiguration {
             DiscordMessageBodies bodies,
             DiscordFrameOrigin origin,
             ObjectMapper objectMapper) {
-        return new DiscordGatewayClient(properties, gateway, receiveIntegrationMessage, bodies, origin, objectMapper);
+        return new DiscordGatewayClient(
+                properties, gateway, receiveIntegrationMessage, bodies, origin, objectMapper, gatewayStatus);
     }
 }

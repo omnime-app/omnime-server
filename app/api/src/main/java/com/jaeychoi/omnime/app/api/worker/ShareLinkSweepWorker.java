@@ -7,6 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.jaeychoi.omnime.app.api.config.SharingProperties;
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
 
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class ShareLinkSweepWorker {
     void forgetEndedLinks() {
         try {
             int deleted = links.deleteEndedBefore(clock.instant().minus(sharing.linkRetention()));
+            WorkerRun.processed(deleted);
             if (deleted > 0) {
                 log.info("share link sweep deleted {} links", deleted);
             }
@@ -42,6 +44,7 @@ public class ShareLinkSweepWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("share link sweep failed: {}", failure.toString(), failure);
         }
     }

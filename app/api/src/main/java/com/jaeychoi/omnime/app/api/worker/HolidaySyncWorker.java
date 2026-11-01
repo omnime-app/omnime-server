@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.holiday.BackfillHolidays;
 import com.jaeychoi.omnime.domain.holiday.HolidayCountry;
 import com.jaeychoi.omnime.domain.holiday.SyncHolidays;
@@ -62,6 +63,7 @@ public class HolidaySyncWorker {
                     throw fatal;
                 }
                 // 한 해가 실패해도 나머지 해는 시도한다. 다음 회차가 이 해를 다시 집는다.
+                WorkerRun.failed(failure);
                 log.warn("holiday sync for {} failed: {}", year, failure.toString(), failure);
             }
         }
@@ -82,6 +84,7 @@ public class HolidaySyncWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("holiday backfill failed: {}", failure.toString(), failure);
         }
     }

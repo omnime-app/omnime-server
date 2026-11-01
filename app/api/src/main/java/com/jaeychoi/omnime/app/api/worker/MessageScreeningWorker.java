@@ -10,6 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.ResidentLoops;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
@@ -48,6 +49,9 @@ import lombok.extern.slf4j.Slf4j;
 @ConditionalOnProperty(prefix = "omnime.worker", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class MessageScreeningWorker implements SmartLifecycle {
 
+    /** 워커 표의 상주 워커 이름. 루프가 돌 때마다 메모리 한 칸을 고치고, 표에는 30초마다 한 번 쓴다({@link ResidentLoops}). */
+    static final String LOOP_NAME = "MessageScreeningWorker.loop";
+
     private static final Duration FAILURE_BACKOFF = Duration.ofSeconds(1);
 
     private final MessageScreeningQueue queue;
@@ -85,6 +89,7 @@ public class MessageScreeningWorker implements SmartLifecycle {
     @Override
     public void start() {
         running = true;
+        ResidentLoops.started(LOOP_NAME);
         submitLoop();
         log.info("message screening worker started");
     }
@@ -163,6 +168,7 @@ public class MessageScreeningWorker implements SmartLifecycle {
 
     private void drainQueue() {
         while (running) {
+            ResidentLoops.beat(LOOP_NAME);
             try {
                 queue.poll(pollTimeout).ifPresent(this::screen);
             } catch (Throwable failure) {
@@ -194,6 +200,7 @@ public class MessageScreeningWorker implements SmartLifecycle {
             } finally {
                 if (running) {
                     log.error("message screening worker loop exited while running, restarting");
+                    ResidentLoops.restarted(LOOP_NAME);
                     backOff();
                     submitLoop();
                 }
