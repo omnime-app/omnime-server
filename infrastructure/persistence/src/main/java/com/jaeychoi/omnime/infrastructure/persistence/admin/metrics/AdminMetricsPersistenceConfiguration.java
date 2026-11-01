@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.domain.admin.home.HomeMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.registration.DeletedSchedulesRepository;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.screentime.ScreenTimeRepository;
 import com.jaeychoi.omnime.domain.admin.settings.SettingsBehaviorRepository;
@@ -51,6 +52,12 @@ class AdminMetricsPersistenceConfiguration {
     @Bean
     RegistrationMetricsRepository registrationMetricsRepository(JdbcTemplate jdbc) {
         return new JdbcRegistrationMetricsRepository(jdbc);
+    }
+
+    /** 지운 일정 지표. 지운 일정만 세는 읽기라 지움 표시가 기간 조건이다. */
+    @Bean
+    DeletedSchedulesRepository deletedSchedulesRepository(JdbcTemplate jdbc) {
+        return new JdbcDeletedSchedulesRepository(jdbc);
     }
 
     @Bean

@@ -25,7 +25,9 @@ import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetrics;
 import com.jaeychoi.omnime.domain.admin.registration.AiRegistrations;
+import com.jaeychoi.omnime.domain.admin.registration.DeletedSchedules;
 import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
+import com.jaeychoi.omnime.domain.admin.registration.GetDeletedSchedules;
 import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.ManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationCounting;
@@ -63,6 +65,7 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
     private final GetInterpretationQuality getInterpretationQuality;
     private final GetScreeningMetrics getScreeningMetrics;
     private final GetFeatureUsage getFeatureUsage;
+    private final GetDeletedSchedules getDeletedSchedules;
     private final Clock clock;
 
     @Override
@@ -103,6 +106,15 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
         return getManualRegistrations.of(window(from, to), filter(appVersion, deviceClass, excludeTestUsers));
+    }
+
+    @Override
+    @GetMapping("/schedules/deleted")
+    public DeletedSchedules deletedSchedules(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
+        return getDeletedSchedules.of(window(from, to), excludeTestUsers);
     }
 
     @Override

@@ -191,7 +191,6 @@ class ScheduleSqlFiltersDeletedTest {
             new Allowed("JdbcFeatureUsageRepository.java", "schedule_members", "관리자 지표: 기능을 쓴 횟수"),
             new Allowed("JdbcFeatureUsageRepository.java", "calendar_event_links", "관리자 지표: 기능을 쓴 횟수"),
             new Allowed("JdbcFeatureUsageRepository.java", "schedule_course_stops", "관리자 지표: 기능을 쓴 횟수"),
-            new Allowed("JdbcFeatureUsageRepository.java", "schedule_checks", "관리자 지표: 기능을 쓴 횟수"),
             new Allowed(
                     "JpaCalendarConnectionAccountRepository.java",
                     "calendar_event_links",

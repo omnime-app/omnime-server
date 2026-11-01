@@ -22,9 +22,12 @@ public class ListAdminUsers {
 
     private final AdminUserDirectoryRepository users;
 
-    /** {@code page}는 0부터 센다. 음수는 {@link PageRequest}가 400으로 막는다. */
-    public PageResult<AdminUserSummary> list(String query, int page, Integer size) {
-        return users.findPage(normalized(query), new PageRequest(page, pageSize(size)));
+    /** {@code page}는 0부터 센다. 음수는 {@link PageRequest}가 400으로 막는다. {@code status}가 비면 전체다. */
+    public PageResult<AdminUserSummary> list(String query, AdminUserStatusFilter status, int page, Integer size) {
+        return users.findPage(
+                normalized(query),
+                status == null ? AdminUserStatusFilter.ALL : status,
+                new PageRequest(page, pageSize(size)));
     }
 
     /** 공백만 있는 검색어는 없는 것으로 본다. 그러지 않으면 아무도 찾지 못하는 조회가 돈다. */

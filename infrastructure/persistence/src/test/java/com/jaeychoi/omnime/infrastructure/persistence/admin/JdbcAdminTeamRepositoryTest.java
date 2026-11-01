@@ -117,6 +117,26 @@ class JdbcAdminTeamRepositoryTest {
     }
 
     @Test
+    void treatsADeletedTeamAsGone() {
+        jdbc.update(
+                """
+                UPDATE teams SET status = 'PENDING_DELETE', delete_requested_at = now() - interval '8 days',
+                                 deleted_at = now(), name_enc = NULL, description_enc = NULL
+                 WHERE id = ?
+                """,
+                team);
+
+        assertThat(repository.exists(team)).isFalse();
+        assertThat(repository.detail(team, NOW)).isEmpty();
+        assertThat(repository.original(team)).isEmpty();
+        assertThat(repository.hide(team, NOW)).isEmpty();
+        assertThat(repository
+                        .find(team, null, false, NOW, new PageRequest(0, 20))
+                        .content())
+                .isEmpty();
+    }
+
+    @Test
     void findsByOwnerAndCountsReportsAgainstTheTeam() {
         jdbc.update(
                 """

@@ -28,6 +28,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 운영 콘솔의 모임. 앱 쪽 저장소와 달리 운영자가 숨긴 모임도 본다. 이름은 풀어서 길이만 남긴 가림("●●●●")으로 내고, 원문은 {@link #original}만
  * 준다. 숨기기·풀기는 숨김 칸이 비어 있을/차 있을 때만 쓰는 조건부 UPDATE 한 문장이다 — 두 운영자가 같이 눌러도 한 번만 일어난다.
+ *
+ * <p>지운 모임(지움 표시, {@code deleted_at})은 모든 조회·숨기기에서 없는 모임이다 — 재설계 전에는 행이 없었고, 이름도 비어 있다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcAdminTeamRepository implements AdminTeamRepository {
@@ -137,7 +139,7 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
     public Optional<AdminTeamOriginal> original(UUID teamId) {
         return jdbc
                 .query(
-                        "SELECT id, name_enc, description_enc FROM teams WHERE id = :teamId",
+                        "SELECT id, name_enc, description_enc FROM teams WHERE id = :teamId AND deleted_at IS NULL",
                         new MapSqlParameterSource("teamId", teamId),
                         (rs, i) -> {
                             byte[] description = rs.getBytes("description_enc");
@@ -153,7 +155,8 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
     @Override
     public Optional<HiddenTeam> hide(UUID teamId, Instant at) {
         return moderated(
-                "UPDATE teams SET moderated_hidden_at = :at WHERE id = :teamId AND moderated_hidden_at IS NULL"
+                "UPDATE teams SET moderated_hidden_at = :at WHERE id = :teamId AND deleted_at IS NULL"
+                        + " AND moderated_hidden_at IS NULL"
                         + " RETURNING id, name_enc, status",
                 teamId,
                 at);
@@ -162,7 +165,8 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
     @Override
     public Optional<HiddenTeam> unhide(UUID teamId, Instant at) {
         return moderated(
-                "UPDATE teams SET moderated_hidden_at = NULL WHERE id = :teamId AND moderated_hidden_at IS NOT NULL"
+                "UPDATE teams SET moderated_hidden_at = NULL WHERE id = :teamId AND deleted_at IS NULL"
+                        + " AND moderated_hidden_at IS NOT NULL"
                         + " RETURNING id, name_enc, status",
                 teamId,
                 at);
@@ -171,7 +175,7 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
     @Override
     public boolean exists(UUID teamId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM teams WHERE id = :teamId)",
+                "SELECT EXISTS (SELECT 1 FROM teams WHERE id = :teamId AND deleted_at IS NULL)",
                 new MapSqlParameterSource("teamId", teamId),
                 Boolean.class));
     }
