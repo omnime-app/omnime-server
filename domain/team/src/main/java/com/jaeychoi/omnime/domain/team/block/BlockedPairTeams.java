@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.team.TeamLeaveReason;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.TeamState;
@@ -57,7 +58,7 @@ public class BlockedPairTeams {
     public void part(UUID me, UUID them, Set<UUID> kickFromTeamIds, Set<UUID> leaveTeamIds) {
         Instant now = clock.instant();
         kickFromTeamIds.stream().sorted().forEach(teamId -> kick(teamId, me, them, now));
-        leaveTeamIds.stream().sorted().forEach(teamId -> leave(teamId, me, them));
+        leaveTeamIds.stream().sorted().forEach(teamId -> leave(teamId, me, them, now));
         cancelPendingRequests(them, me, me, now);
         cancelPendingRequests(me, them, me, now);
     }
@@ -84,7 +85,7 @@ public class BlockedPairTeams {
                 return false;
             }
             schedules.detach(teamId, member, ScheduleManagers.automatic());
-            locked.removeMember(member);
+            locked.removeMember(member, TeamLeaveReason.BLOCKED, now);
             if (found.get().joinedGeneration() != null) {
                 locked.deny(member, found.get().joinedGeneration(), InviteDenialReason.KICKED, now);
             }
@@ -94,14 +95,14 @@ public class BlockedPairTeams {
         });
     }
 
-    private void leave(UUID teamId, UUID me, UUID owner) {
+    private void leave(UUID teamId, UUID me, UUID owner, Instant now) {
         teams.locked(teamId, List.of(), locked -> {
             if (locked.roleOf(me).orElse(null) != TeamRole.MEMBER
                     || locked.roleOf(owner).orElse(null) != TeamRole.OWNER) {
                 return false;
             }
             schedules.detach(teamId, me, ScheduleManagers.automatic());
-            return locked.removeMember(me);
+            return locked.removeMember(me, TeamLeaveReason.BLOCKED, now);
         });
     }
 

@@ -11,7 +11,7 @@ public enum ScheduleDeletedVia {
     /** 모임을 나가며 넘길 사람이 없어 지웠다. */
     TEAM,
     /**
-     * 모임을 완전히 지웠다(삭제 대기가 끝난 정리). 모임 행이 없어져 {@code team_id}가 비고 {@code deleted_team_id}에 모임이 남는다 —
+     * 모임을 완전히 지웠다(삭제 대기가 끝난 정리). 모임은 지움 표시로 남고 일정의 모임 곁 줄({@code team_schedules})이 그 모임을 계속 가리킨다(재설계 PR-D) —
      * 개인 일정처럼 보일 수 있어 어떤 길로도 되살리지 않는다.
      */
     TEAM_DELETED,
@@ -20,7 +20,7 @@ public enum ScheduleDeletedVia {
 
     /**
      * 사람이 지운 것이라 되살릴 수 있나. 동기화가 지운 것은 원본이 다시 가져오고, 모임에서 지운 것은 이미 나간(또는 없어진) 모임의
-     * 일정이다. 앱·제안으로 지웠어도 그 뒤 모임이 완전히 지워졌으면 되살리지 않는다(저장소가 {@code deleted_team_id}로 거른다).
+     * 일정이다. 앱·제안으로 지웠어도 그 뒤 모임이 완전히 지워졌으면 되살리지 않는다(저장소가 지운 모임으로 거른다).
      */
     public boolean restorable() {
         return this == APP || this == PROPOSAL;

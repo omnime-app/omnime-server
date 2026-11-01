@@ -67,6 +67,7 @@ import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
@@ -110,17 +111,17 @@ class JdbcRostersTest {
         NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
         rosters = new JdbcRosters(named, new TransactionTemplate(transactionManager), cipher);
         templates = new JdbcRosterTemplates(named, cipher);
-        owner = user();
         teamId = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
                 teamId,
                 cipher.seal("카페팀"));
+        owner = user();
     }
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
 
@@ -267,6 +268,11 @@ class JdbcRostersTest {
         RosterMember removed = rowOf(first, seoyeon);
         assertThat(removed.left()).isTrue();
         assertThat(removed.leftReason()).isEqualTo(LeftReason.REMOVED);
+        // 모임을 떠나면 모임 멤버 줄이 빠진 줄이 된다 — 근무표 멤버의 까닭은 그 줄에서 읽는다(재설계 PR-D). 근무표 쪽은 적을 것이 없다.
+        jdbc.update(
+                "UPDATE team_members SET left_at = now(), left_reason = 'LEFT' WHERE team_id = ? AND user_id = ?",
+                teamId,
+                seoyeon);
         rosters.locked(first.id(), locked -> {
             locked.markRemovedRowTeamLeft(seoyeon);
             return true;
@@ -275,12 +281,6 @@ class JdbcRostersTest {
             assertThat(member.leftReason()).isEqualTo(LeftReason.TEAM_LEFT);
             assertThat(member.leftAt()).isEqualTo(removed.leftAt());
         });
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE roster_members SET left_reason = NULL WHERE roster_id = ? AND user_id = ?",
-                        first.id(),
-                        seoyeon))
-                .as("빠진 줄에는 까닭이 있다")
-                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(rosters.rostersWithMember(teamId, seoyeon)).isEmpty();
         assertThat(rosters.rostersWithMember(teamId, minji)).containsExactlyInAnyOrder(first.id(), second.id());
         assertThat(rosters.neighbours(teamId, second.id(), DEC_1, DEC_1.plusDays(30))
@@ -485,15 +485,16 @@ class JdbcRostersTest {
         assertThat(rosters.snapshot(roster.id()).orElseThrow().members()).hasSize(3);
     }
 
+    /** 모임은 지우지 않는다(지움 표시, 재설계 PR-D) — 근무표가 가리키는 동안 모임 행은 지워지지 않는다(RESTRICT, 전에는 함께 사라졌다). */
     @Test
-    void goesWithTheTeam() {
+    void staysWhenSomeoneTriesToDeleteItsTeam() {
         Roster roster = roster(RosterMode.DIRECT, null);
         rosters.insert(roster, List.of(new RosterMember(user(), List.of(), null, MemberJoin.START)), List.of());
 
-        jdbc.update("DELETE FROM teams WHERE id = ?", teamId);
-
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM teams WHERE id = ?", teamId))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rosters WHERE id = ?", Integer.class, roster.id()))
-                .isZero();
+                .isEqualTo(1);
     }
 
     private Roster roster(RosterMode mode, Instant deadline) {
@@ -539,9 +540,14 @@ class JdbcRostersTest {
         }
     }
 
+    /** 사람 하나 — 그 모임의 멤버로(근무표 멤버의 빠진 까닭을 모임 멤버 줄에서 읽는다, 재설계 PR-D). */
     private UUID user() {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, "사람-" + id);
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at) VALUES (?, ?, 'MEMBER', '2000-01-01')",
+                teamId,
+                id);
         users.add(id);
         return id;
     }

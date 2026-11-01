@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * <b>금칙어는 남에게 보이는 글에서만, 진짜로 들어 있을 때만 막는다.</b> 띄어 쓴 평범한 제목은 낱말 경계를 넘어 걸리지 않고, 나만 보는 개인 일정
@@ -73,7 +74,7 @@ class BannedWordBoundaryE2ETest extends BlockBoundaryE2ESupport {
         String word = "금칙" + UUID.randomUUID().toString().substring(0, 4);
 
         assertThat(createTeam(owner, word + " 모임").getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        jdbc.update("DELETE FROM teams WHERE id IN (SELECT team_id FROM team_members WHERE user_id = ?)", owner);
+        TeamCleanup.delete(jdbc, "id IN (SELECT team_id FROM team_members WHERE user_id = ?)", owner);
         ResponseEntity<String> added = asAdmin(
                 operator, HttpMethod.POST, "/admin/v1/banned-words", "{\"words\": [{\"word\": \"" + word + "\"}]}");
         assertThat(added.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -94,6 +95,6 @@ class BannedWordBoundaryE2ETest extends BlockBoundaryE2ESupport {
                 .as("빼자마자 풀린다")
                 .isEqualTo(HttpStatus.CREATED);
         jdbc.update("DELETE FROM banned_words WHERE id = ?::uuid", id);
-        jdbc.update("DELETE FROM teams WHERE id IN (SELECT team_id FROM team_members WHERE user_id = ?)", owner);
+        TeamCleanup.delete(jdbc, "id IN (SELECT team_id FROM team_members WHERE user_id = ?)", owner);
     }
 }

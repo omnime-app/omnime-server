@@ -28,7 +28,8 @@ import lombok.extern.slf4j.Slf4j;
  *   <li><b>끝나는 날</b> — 끝나면이 보관이면 끝남, 삭제면 삭제 대기(7일 뒤 완전 삭제)로. 기다리던 가입 신청은 거절로 닫고 신청자에게
  *       알린다. 삭제 대기면 모임 일정을 캘린더에서 뺀다. <b>"삭제됐어요" 알림은 보내지 않는다</b> — 3일 전 알림이 "이후 모임과 일정이
  *       삭제돼요"라고 이미 말했다(10/03 사용자).
- *   <li><b>완전 삭제</b> — 삭제 대기의 7일이 지난 모임의 일정을 지우고 모임 행을 지운다(멤버·초대·신청이 함께 지워진다).
+ *   <li><b>완전 삭제</b> — 삭제 대기의 7일이 지난 모임의 일정을 지움 표시하고 모임을 지움 표시로 남긴다(재설계 PR-D — 행은 지우지 않는다).
+ *       <b>운영자가 숨긴 모임도 정리한다</b>(설계 8절 — 전에는 숨김이 풀릴 때까지 정리되지 않았다).
  * </ol>
  *
  * <p><b>모임마다 따로 잠그고 다시 읽는다.</b> 찾을 때는 잠그지 않으므로 그 사이 모임장이 끝나는 날을 바꾸거나 되살렸을 수 있다 — 잠근
@@ -91,18 +92,16 @@ public class AdvanceTeamLifecycle {
     /** @return 완전히 지운 모임 수 */
     public int purgeDue(int limit) {
         Instant now = clock.instant();
-        return each(
-                "purge",
-                teams.purgeDue(now, limit),
-                teamId -> locked(teamId, locked -> {
+        return each("purge", teams.purgeDue(now, limit), teamId -> teams.lockedEvenIfHidden(teamId, locked -> {
                     if (!locked.team().purgeDueAt(now)) {
                         return false;
                     }
                     schedules.purge(teamId);
                     integrations.purged(teamId);
-                    locked.delete();
+                    locked.purge(now);
                     return true;
-                }));
+                })
+                .orElse(false));
     }
 
     private boolean locked(UUID teamId, Predicate<LockedTeam> work) {

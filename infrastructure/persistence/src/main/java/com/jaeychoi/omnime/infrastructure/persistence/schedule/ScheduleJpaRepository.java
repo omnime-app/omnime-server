@@ -25,14 +25,22 @@ interface ScheduleJpaRepository
     Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
 
     /**
+     * 숨은 모임(삭제 대기 · 지움 · 운영자 숨김)의 일정이 아니다 — {@code VisibleTeams.scheduleShown}의 JPQL 판(별칭 {@code s}). 모임 곁 줄과
+     * 모임의 PK로 짚는 반조인이라 {@code (user_id, start_at)} 계획을 흔들지 않는다(재설계 PR-D, 전에는 일정 칸 {@code team_hidden_at}).
+     */
+    String TEAM_SCHEDULE_SHOWN = " (NOT EXISTS (SELECT 1 FROM TeamScheduleLinkEntity hts, TeamStateEntity ht"
+            + " WHERE hts.scheduleId = s.id AND ht.id = hts.teamId"
+            + " AND (ht.status = 'PENDING_DELETE' OR ht.deletedAt IS NOT NULL OR ht.moderatedHiddenAt IS NOT NULL))) ";
+
+    /**
      * id로 고른 그 사람의 일정. 달력 보기·AI 대상·공유 관리가 쓰는 목록 읽기라 삭제 대기 모임의 일정은 뺀다 — 모두에게 보이지
      * 않는 일정이다.
      */
-    @Query("SELECT s FROM ScheduleEntity s WHERE s.id IN :ids AND s.userId = :userId AND s.teamHiddenAt IS NULL")
+    @Query("SELECT s FROM ScheduleEntity s WHERE s.id IN :ids AND s.userId = :userId AND " + TEAM_SCHEDULE_SHOWN)
     List<ScheduleEntity> findByIdInAndUserId(@Param("ids") Collection<UUID> ids, @Param("userId") UUID userId);
 
     /** id로 고른 함께하는 일정({@code JoinedScheduleQueries#findAllByIdIn}). 삭제 대기 모임의 일정은 뺀다. */
-    @Query("SELECT s FROM ScheduleEntity s WHERE s.id IN :ids AND s.teamHiddenAt IS NULL")
+    @Query("SELECT s FROM ScheduleEntity s WHERE s.id IN :ids AND " + TEAM_SCHEDULE_SHOWN)
     List<ScheduleEntity> findVisibleByIdIn(@Param("ids") Collection<UUID> ids);
 
     @Query(
@@ -47,7 +55,9 @@ interface ScheduleJpaRepository
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
-              AND s.teamHiddenAt IS NULL
+              AND """
+                    + TEAM_SCHEDULE_SHOWN
+                    + """
               AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
             ORDER BY s.startAt ASC, s.id ASC
             """)
@@ -58,7 +68,9 @@ interface ScheduleJpaRepository
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
-              AND s.teamHiddenAt IS NULL
+              AND """
+                    + TEAM_SCHEDULE_SHOWN
+                    + """
               AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
               AND (s.startAt > :cursorStartAt OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
             ORDER BY s.startAt ASC, s.id ASC
@@ -75,7 +87,9 @@ interface ScheduleJpaRepository
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.id IN :ids
-              AND s.teamHiddenAt IS NULL
+              AND """
+                    + TEAM_SCHEDULE_SHOWN
+                    + """
               AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
             ORDER BY s.startAt ASC, s.id ASC
             """)
@@ -87,7 +101,9 @@ interface ScheduleJpaRepository
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.id IN :ids
-              AND s.teamHiddenAt IS NULL
+              AND """
+                    + TEAM_SCHEDULE_SHOWN
+                    + """
               AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
               AND (s.startAt > :cursorStartAt OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
             ORDER BY s.startAt ASC, s.id ASC
@@ -118,7 +134,9 @@ interface ScheduleJpaRepository
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
-              AND s.teamHiddenAt IS NULL
+              AND """
+                    + TEAM_SCHEDULE_SHOWN
+                    + """
               AND ((s.startAt < :to
                     AND (s.startAt >= :from OR COALESCE(s.endAt, s.startAt) > :from))
                    OR (s.recurrenceRule IS NOT NULL
@@ -145,7 +163,9 @@ interface ScheduleJpaRepository
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.id IN :ids
-              AND s.teamHiddenAt IS NULL
+              AND """
+                    + TEAM_SCHEDULE_SHOWN
+                    + """
               AND ((s.startAt < :to
                     AND (s.startAt >= :from OR COALESCE(s.endAt, s.startAt) > :from))
                    OR (s.recurrenceRule IS NOT NULL
@@ -168,7 +188,9 @@ interface ScheduleJpaRepository
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
-              AND s.teamHiddenAt IS NULL
+              AND """
+                    + TEAM_SCHEDULE_SHOWN
+                    + """
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND s.milestoneDays IS NOT NULL
               AND s.startAt < :to
@@ -181,7 +203,9 @@ interface ScheduleJpaRepository
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.id IN :ids
-              AND s.teamHiddenAt IS NULL
+              AND """
+                    + TEAM_SCHEDULE_SHOWN
+                    + """
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND s.milestoneDays IS NOT NULL
               AND s.startAt < :to
@@ -222,7 +246,9 @@ interface ScheduleJpaRepository
             s.userId = :userId
               AND s.status = 'ACTIVE'
               AND s.readOnly = false
-              AND s.teamHiddenAt IS NULL
+              AND """
+                    + TEAM_SCHEDULE_SHOWN
+                    + """
               AND NOT EXISTS (SELECT 1 FROM RosterCellLinkEntity c WHERE c.scheduleId = s.id)
               AND (:fromUnset = TRUE
                    OR s.startAt >= :from
@@ -312,10 +338,11 @@ interface ScheduleJpaRepository
     String IS_JOINED_OVERDUE = "s.id IN :ids AND ";
 
     /** 두 쪽이 함께 쓰는 나머지 조건. */
-    String OVERDUE =
-            """
+    String OVERDUE = """
             s.status = 'ACTIVE'
-              AND s.teamHiddenAt IS NULL
+              AND """
+            + TEAM_SCHEDULE_SHOWN
+            + """
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND COALESCE(s.endAt, s.startAt) < :asOf
               AND COALESCE(s.endAt, s.startAt) >= :since

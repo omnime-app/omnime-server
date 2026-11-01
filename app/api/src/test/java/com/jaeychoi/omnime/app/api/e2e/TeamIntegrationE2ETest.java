@@ -51,6 +51,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 메신저 연동을 모임에 붙인 흐름을 실제 HTTP · Postgres · Redis로 두드린다(2026-10-05 연동 모임 서버 설계 13절 E2E).
@@ -139,7 +140,7 @@ class TeamIntegrationE2ETest {
 
     @AfterEach
     void cleanUp() {
-        teams.forEach(id -> jdbc.update("DELETE FROM teams WHERE id = ?::uuid", id));
+        teams.forEach(id -> TeamCleanup.delete(jdbc, "id = ?::uuid", id));
         jdbc.update("DELETE FROM integration_connections WHERE user_id = ANY (?)", (Object) users.toArray(UUID[]::new));
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
@@ -188,7 +189,8 @@ class TeamIntegrationE2ETest {
 
         assertThat(outcomes).containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.CONFLICT);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM schedules WHERE interpretation_id = ? AND team_id = ?::uuid",
+                        "SELECT count(*) FROM schedules s JOIN team_schedules t ON t.schedule_id = s.id"
+                                + " WHERE s.interpretation_id = ? AND t.team_id = ?::uuid",
                         Integer.class,
                         proposalId,
                         team))
@@ -247,7 +249,8 @@ class TeamIntegrationE2ETest {
 
         assertThat(byMember).containsExactly(HttpStatus.CREATED);
         assertThat(jdbc.queryForMap(
-                        "SELECT user_id FROM schedules WHERE interpretation_id = ? AND team_id = ?::uuid",
+                        "SELECT s.user_id FROM schedules s JOIN team_schedules t ON t.schedule_id = s.id"
+                                + " WHERE s.interpretation_id = ? AND t.team_id = ?::uuid",
                         proposalId,
                         team))
                 .containsEntry("user_id", member);

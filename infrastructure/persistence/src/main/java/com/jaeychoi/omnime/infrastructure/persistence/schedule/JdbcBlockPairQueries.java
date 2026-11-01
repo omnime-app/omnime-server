@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.block.BlockPairQueries;
+import com.jaeychoi.omnime.infrastructure.persistence.team.VisibleTeams;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -22,13 +23,9 @@ final class JdbcBlockPairQueries implements BlockPairQueries {
     @Override
     public List<UUID> sharedSchedules(UUID owner, UUID member) {
         return jdbc.queryForList(
-                """
-                SELECT s.id FROM schedules s
-                  JOIN schedule_members m ON m.schedule_id = s.id AND m.user_id = :member
-                 WHERE s.user_id = :owner AND s.team_hidden_at IS NULL AND s.status <> 'CANCELLED'
-                   AND s.deleted_at IS NULL
-                 ORDER BY s.start_at, s.id
-                """,
+                "SELECT s.id FROM schedules s JOIN schedule_members m ON m.schedule_id = s.id AND m.user_id = :member"
+                        + " WHERE s.user_id = :owner AND " + VisibleTeams.scheduleShown("s")
+                        + " AND s.status <> 'CANCELLED' AND s.deleted_at IS NULL ORDER BY s.start_at, s.id",
                 new MapSqlParameterSource("owner", owner).addValue("member", member),
                 UUID.class);
     }
@@ -51,7 +48,7 @@ final class JdbcBlockPairQueries implements BlockPairQueries {
         return jdbc.queryForList(
                 """
                 SELECT p.id FROM team_time_polls p
-                  JOIN team_time_poll_members m ON m.poll_id = p.id AND m.user_id = :member
+                  JOIN team_time_poll_members m ON m.poll_id = p.id AND m.user_id = :member AND m.left_at IS NULL
                  WHERE p.created_by = :creator AND p.status IN ('OPEN', 'CLOSED')
                  ORDER BY p.id
                 """,

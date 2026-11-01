@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.team.JoinPolicy;
 import com.jaeychoi.omnime.domain.team.LockedTeam;
 import com.jaeychoi.omnime.domain.team.LockedUser;
 import com.jaeychoi.omnime.domain.team.Team;
+import com.jaeychoi.omnime.domain.team.TeamLeaveReason;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamOverview;
 import com.jaeychoi.omnime.domain.team.TeamRole;
@@ -42,8 +43,12 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 저장소. <b>운영자가 숨긴 모임({@code moderated_hidden_at})은 없는 모임이다</b> — 조회·잠금·초대 찾기·내 모임·모임 수·정기 작업 어디에도
- * 걸리지 않는다. 숨기고 푸는 일은 운영 콘솔의 어댑터가 한다.
+ * 모임 저장소. <b>보이지 않는 모임(지움 표시 {@code deleted_at}·운영자 숨김 {@code moderated_hidden_at})은 없는 모임이다</b> — 조회·잠금·초대
+ * 찾기·내 모임·모임 수·정기 작업 어디에도 걸리지 않는다({@link VisibleTeams}). 정리 작업만 숨긴 삭제 대기 모임도 집는다({@link #purgeDue}·
+ * {@link #lockedEvenIfHidden}). 숨기고 푸는 일은 운영 콘솔의 어댑터가 한다.
+ *
+ * <p><b>지우지 않는다</b>(재설계 PR-D). 멤버 줄은 빠진 때·까닭을 적고(다시 들어오면 그 줄을 되살린다), 모임은 정리 작업이 지움 표시로 남긴다.
+ * 멤버를 읽는 곳은 모두 남은 줄({@code left_at IS NULL})만 본다.
  *
  * <p>SQL로 쓴다 — 잠금이 {@code @Version}을 올리지 않는 {@code SELECT … FOR UPDATE}와 사용자 단위 advisory 잠금이어야
  * 하고, 다섯 표를 한 트랜잭션에서 오간다. 일정 초대 링크({@code JdbcShareLinks})와 같은 방식이다.
@@ -58,12 +63,24 @@ final class JdbcTeams implements Teams {
 
     /** 내 모임 수 — 진행·끝난 모임의 멤버 줄 + 진행 중인 모임에 남긴 기다리는 신청. 삭제 대기는 세지 않는다. */
     private static final String TEAM_COUNT =
+            "SELECT (SELECT COUNT(*) FROM team_members m JOIN teams t ON t.id = m.team_id"
+                    + " WHERE m.user_id = :userId AND m.left_at IS NULL AND t.status IN ('ACTIVE', 'ARCHIVED') AND "
+                    + VisibleTeams.visible("t")
+                    + ") + (SELECT COUNT(*) FROM team_join_requests r JOIN teams t ON t.id = r.team_id"
+                    + " WHERE r.user_id = :userId AND r.status = 'PENDING' AND t.status = 'ACTIVE' AND "
+                    + VisibleTeams.visible("t")
+                    + ")";
+
+    private static final String VISIBLE_T = VisibleTeams.visible("t");
+
+    /** 모임과 모임장·멤버 수(남은 줄만). */
+    private static final String OVERVIEW =
             """
-            SELECT (SELECT COUNT(*) FROM team_members m JOIN teams t ON t.id = m.team_id
-                     WHERE m.user_id = :userId AND t.status IN ('ACTIVE', 'ARCHIVED') AND t.moderated_hidden_at IS NULL)
-                 + (SELECT COUNT(*) FROM team_join_requests r JOIN teams t ON t.id = r.team_id
-                     WHERE r.user_id = :userId AND r.status = 'PENDING' AND t.status = 'ACTIVE'
-                       AND t.moderated_hidden_at IS NULL)
+            SELECT t.*,
+                   (SELECT m.user_id FROM team_members m
+                     WHERE m.team_id = t.id AND m.role = 'OWNER' AND m.left_at IS NULL) AS owner_id,
+                   (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id AND m.left_at IS NULL) AS member_count
+              FROM teams t
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -79,10 +96,8 @@ final class JdbcTeams implements Teams {
     public Optional<TeamInvite> findInviteByTokenHash(byte[] tokenHash) {
         return jdbc
                 .query(
-                        """
-                        SELECT i.* FROM team_invites i JOIN teams t ON t.id = i.team_id
-                         WHERE i.token_hash = :hash AND t.moderated_hidden_at IS NULL
-                        """,
+                        "SELECT i.* FROM team_invites i JOIN teams t ON t.id = i.team_id WHERE i.token_hash = :hash AND "
+                                + VISIBLE_T,
                         new MapSqlParameterSource("hash", tokenHash),
                         (rs, rowNum) -> inviteRow(rs))
                 .stream()
@@ -93,10 +108,8 @@ final class JdbcTeams implements Teams {
     public Optional<TeamInvite> findInviteByCodeDigest(byte[] codeDigest) {
         return jdbc
                 .query(
-                        """
-                        SELECT i.* FROM team_invites i JOIN teams t ON t.id = i.team_id
-                         WHERE i.code_hash = :hash AND t.moderated_hidden_at IS NULL
-                        """,
+                        "SELECT i.* FROM team_invites i JOIN teams t ON t.id = i.team_id WHERE i.code_hash = :hash AND "
+                                + VISIBLE_T,
                         new MapSqlParameterSource("hash", codeDigest),
                         (rs, rowNum) -> inviteRow(rs))
                 .stream()
@@ -118,11 +131,9 @@ final class JdbcTeams implements Teams {
     public List<TeamState> teamsOf(UUID userId) {
         return jdbc
                 .query(
-                        """
-                        SELECT t.* FROM teams t JOIN team_members m ON m.team_id = t.id
-                         WHERE m.user_id = :userId AND t.moderated_hidden_at IS NULL
-                         ORDER BY m.joined_at, t.id
-                        """,
+                        "SELECT t.* FROM teams t JOIN team_members m ON m.team_id = t.id"
+                                + " WHERE m.user_id = :userId AND m.left_at IS NULL AND " + VISIBLE_T
+                                + " ORDER BY m.joined_at, t.id",
                         new MapSqlParameterSource("userId", userId),
                         (rs, rowNum) -> teamRow(rs))
                 .stream()
@@ -133,11 +144,9 @@ final class JdbcTeams implements Teams {
     @Override
     public List<TeamJoinRequest> pendingRequestsBy(UUID userId) {
         return jdbc.query(
-                """
-                SELECT r.* FROM team_join_requests r JOIN teams t ON t.id = r.team_id
-                 WHERE r.user_id = :userId AND r.status = 'PENDING' AND t.moderated_hidden_at IS NULL
-                 ORDER BY r.created_at, r.id
-                """,
+                "SELECT r.* FROM team_join_requests r JOIN teams t ON t.id = r.team_id"
+                        + " WHERE r.user_id = :userId AND r.status = 'PENDING' AND " + VISIBLE_T
+                        + " ORDER BY r.created_at, r.id",
                 new MapSqlParameterSource("userId", userId),
                 (rs, rowNum) -> requestRow(rs));
     }
@@ -148,14 +157,20 @@ final class JdbcTeams implements Teams {
             return List.of();
         }
         return jdbc.query(
-                """
-                SELECT t.*,
-                       (SELECT m.user_id FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER') AS owner_id,
-                       (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) AS member_count
-                  FROM teams t
-                 WHERE t.id IN (:ids) AND t.moderated_hidden_at IS NULL
-                """,
+                OVERVIEW + " WHERE t.id IN (:ids) AND " + VISIBLE_T,
                 new MapSqlParameterSource("ids", Set.copyOf(teamIds)),
+                (rs, rowNum) ->
+                        new TeamOverview(teamRow(rs), rs.getObject("owner_id", UUID.class), rs.getInt("member_count")));
+    }
+
+    @Override
+    public List<TeamOverview> hiddenOwnedBy(UUID userId) {
+        return jdbc.query(
+                OVERVIEW
+                        + " JOIN team_members o ON o.team_id = t.id AND o.user_id = :userId AND o.role = 'OWNER'"
+                        + " AND o.left_at IS NULL"
+                        + " WHERE t.deleted_at IS NULL AND t.moderated_hidden_at IS NOT NULL ORDER BY o.joined_at, t.id",
+                new MapSqlParameterSource("userId", userId),
                 (rs, rowNum) ->
                         new TeamOverview(teamRow(rs), rs.getObject("owner_id", UUID.class), rs.getInt("member_count")));
     }
@@ -168,13 +183,9 @@ final class JdbcTeams implements Teams {
     @Override
     public List<UUID> endingNoticeDue(Instant now, Duration lead, int limit) {
         return jdbc.queryForList(
-                """
-                SELECT id FROM teams
-                 WHERE status = 'ACTIVE' AND ends_at > :now AND ends_at <= :until AND moderated_hidden_at IS NULL
-                   AND ending_noticed_for IS DISTINCT FROM ends_at
-                 ORDER BY ends_at, id
-                 LIMIT :limit
-                """,
+                "SELECT t.id FROM teams t WHERE t.status = 'ACTIVE' AND t.ends_at > :now AND t.ends_at <= :until AND "
+                        + VISIBLE_T
+                        + " AND t.ending_noticed_for IS DISTINCT FROM t.ends_at ORDER BY t.ends_at, t.id LIMIT :limit",
                 new MapSqlParameterSource("now", at(now))
                         .addValue("until", at(now.plus(lead)))
                         .addValue("limit", limit),
@@ -184,24 +195,23 @@ final class JdbcTeams implements Teams {
     @Override
     public List<UUID> endDue(Instant now, int limit) {
         return jdbc.queryForList(
-                """
-                SELECT id FROM teams WHERE status = 'ACTIVE' AND ends_at <= :now AND moderated_hidden_at IS NULL
-                 ORDER BY ends_at, id
-                 LIMIT :limit
-                """,
+                "SELECT t.id FROM teams t WHERE t.status = 'ACTIVE' AND t.ends_at <= :now AND " + VISIBLE_T
+                        + " ORDER BY t.ends_at, t.id LIMIT :limit",
                 new MapSqlParameterSource("now", at(now)).addValue("limit", limit),
                 UUID.class);
     }
 
+    /** 보이는 모임 조건을 쓰지 않는다 — 운영자가 숨긴 삭제 대기 모임도 정리한다(설계 8절). 지운 모임만 뺀다. */
     @Override
     public List<UUID> purgeDue(Instant now, int limit) {
         return jdbc.queryForList(
                 """
-                SELECT id FROM teams WHERE status = 'PENDING_DELETE' AND purge_at <= :now AND moderated_hidden_at IS NULL
-                 ORDER BY purge_at, id
+                SELECT id FROM teams
+                 WHERE status = 'PENDING_DELETE' AND deleted_at IS NULL AND delete_requested_at <= :cutoff
+                 ORDER BY delete_requested_at, id
                  LIMIT :limit
                 """,
-                new MapSqlParameterSource("now", at(now)).addValue("limit", limit),
+                new MapSqlParameterSource("cutoff", at(now.minus(Team.RESTORE_WINDOW))).addValue("limit", limit),
                 UUID.class);
     }
 
@@ -231,10 +241,10 @@ final class JdbcTeams implements Teams {
                             """
                             INSERT INTO teams
                                 (id, name_enc, description_enc, image_asset_id, color, visibility, join_policy,
-                                 ends_at, end_policy, status, archived_at, delete_requested_at, purge_at,
+                                 ends_at, end_policy, status, archived_at, delete_requested_at,
                                  created_at, updated_at, version)
                             VALUES (:id, :name, :description, :imageAssetId, :color, :visibility, :joinPolicy,
-                                    :endsAt, :endPolicy, :status, :archivedAt, :deleteRequestedAt, :purgeAt,
+                                    :endsAt, :endPolicy, :status, :archivedAt, :deleteRequestedAt,
                                     :createdAt, :updatedAt, :version)
                             """,
                             teamParameters(team));
@@ -255,6 +265,18 @@ final class JdbcTeams implements Teams {
         });
     }
 
+    @Override
+    public <T> Optional<T> lockedEvenIfHidden(UUID teamId, Function<LockedTeam, T> work) {
+        return transactions.execute(status -> jdbc
+                .query(
+                        "SELECT * FROM teams WHERE id = :id AND deleted_at IS NULL FOR UPDATE",
+                        new MapSqlParameterSource("id", teamId),
+                        (rs, rowNum) -> teamRow(rs))
+                .stream()
+                .findFirst()
+                .map(found -> work.apply(new Locked(found, Set.of()))));
+    }
+
     private void lockUser(UUID userId) {
         jdbc.query(
                 "SELECT pg_advisory_xact_lock(hashtext('team-user:' || CAST(:userId AS text)))",
@@ -265,8 +287,7 @@ final class JdbcTeams implements Teams {
     private Optional<Team> findTeam(UUID teamId, boolean forUpdate) {
         return jdbc
                 .query(
-                        "SELECT * FROM teams WHERE id = :id AND moderated_hidden_at IS NULL"
-                                + (forUpdate ? " FOR UPDATE" : ""),
+                        "SELECT * FROM teams t WHERE t.id = :id AND " + VISIBLE_T + (forUpdate ? " FOR UPDATE" : ""),
                         new MapSqlParameterSource("id", teamId),
                         (rs, rowNum) -> teamRow(rs))
                 .stream()
@@ -284,21 +305,40 @@ final class JdbcTeams implements Teams {
                 Boolean.class));
     }
 
+    /** 떠난 줄이 있으면 그 줄을 되살린다(들어온 때·회차를 새로) — 지난 참여 기간을 읽는 기능이 없어 이력은 두지 않는다(설계 6절). */
     private void insertMember(TeamMember member) {
-        jdbc.update(
+        int written = jdbc.update(
                 """
                 INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation)
                 VALUES (:teamId, :userId, :role, :joinedAt, :generation)
+                ON CONFLICT (team_id, user_id) DO UPDATE SET
+                    role = EXCLUDED.role, joined_at = EXCLUDED.joined_at, joined_generation = EXCLUDED.joined_generation,
+                    left_at = NULL, left_reason = NULL
+                 WHERE team_members.left_at IS NOT NULL
                 """,
                 new MapSqlParameterSource("teamId", member.teamId())
                         .addValue("userId", member.userId())
                         .addValue("role", member.role().name())
                         .addValue("joinedAt", at(member.joinedAt()))
                         .addValue("generation", member.joinedGeneration()));
+        if (written == 0) {
+            throw new IllegalStateException("already a member: " + member.userId());
+        }
     }
 
-    /** 모임마다 한 행 — 있으면 같은 행의 토큰·코드·회차·기간을 바꾼다. */
+    /**
+     * 모임마다 한 행 — 있으면 같은 행의 토큰·코드·회차·기간을 바꾼다. 회차가 바뀌면 바뀌기 직전 회차(발급자·발급 때·거둔 때)를
+     * {@code team_invite_history}에 먼저 쌓는다 — 거절 기록·신청이 회차 번호를 계속 가리킨다(설계 6절).
+     */
     private void upsertInvite(TeamInvite invite, InviteSecrets secrets) {
+        jdbc.update(
+                """
+                INSERT INTO team_invite_history (team_id, generation, issued_by, issued_at, revoked_at)
+                SELECT team_id, generation, issued_by, issued_at, revoked_at FROM team_invites
+                 WHERE team_id = :teamId AND generation <> :generation
+                ON CONFLICT (team_id, generation) DO NOTHING
+                """,
+                new MapSqlParameterSource("teamId", invite.teamId()).addValue("generation", invite.generation()));
         jdbc.update(
                 """
                 INSERT INTO team_invites
@@ -344,7 +384,6 @@ final class JdbcTeams implements Teams {
                 .addValue("status", team.status().name())
                 .addValue("archivedAt", atOrNull(team.archivedAt()))
                 .addValue("deleteRequestedAt", atOrNull(team.deleteRequestedAt()))
-                .addValue("purgeAt", atOrNull(team.purgeAt()))
                 .addValue("createdAt", at(team.createdAt()))
                 .addValue("updatedAt", at(team.updatedAt()))
                 .addValue("version", team.version());
@@ -371,7 +410,7 @@ final class JdbcTeams implements Teams {
         @Override
         public UUID ownerId() {
             return jdbc.queryForObject(
-                    "SELECT user_id FROM team_members WHERE team_id = :teamId AND role = 'OWNER'",
+                    "SELECT user_id FROM team_members WHERE team_id = :teamId AND role = 'OWNER' AND left_at IS NULL",
                     params(),
                     UUID.class);
         }
@@ -380,7 +419,7 @@ final class JdbcTeams implements Teams {
         public Optional<TeamRole> roleOf(UUID userId) {
             return jdbc
                     .queryForList(
-                            "SELECT role FROM team_members WHERE team_id = :teamId AND user_id = :userId",
+                            "SELECT role FROM team_members WHERE team_id = :teamId AND user_id = :userId AND left_at IS NULL",
                             params().addValue("userId", userId),
                             String.class)
                     .stream()
@@ -391,14 +430,16 @@ final class JdbcTeams implements Teams {
         @Override
         public int memberCount() {
             return jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM team_members WHERE team_id = :teamId", params(), Integer.class);
+                    "SELECT COUNT(*) FROM team_members WHERE team_id = :teamId AND left_at IS NULL",
+                    params(),
+                    Integer.class);
         }
 
         @Override
         public List<TeamMember> members() {
             return jdbc.query(
                     """
-                    SELECT * FROM team_members WHERE team_id = :teamId
+                    SELECT * FROM team_members WHERE team_id = :teamId AND left_at IS NULL
                      ORDER BY (role = 'OWNER') DESC, joined_at, user_id
                     """,
                     params(),
@@ -438,7 +479,8 @@ final class JdbcTeams implements Teams {
         @Override
         public int joinedWith(int generation) {
             return jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM team_members WHERE team_id = :teamId AND joined_generation = :generation",
+                    "SELECT COUNT(*) FROM team_members"
+                            + " WHERE team_id = :teamId AND joined_generation = :generation AND left_at IS NULL",
                     params().addValue("generation", generation),
                     Integer.class);
         }
@@ -522,7 +564,7 @@ final class JdbcTeams implements Teams {
                     UPDATE teams SET name_enc = :name, description_enc = :description,
                            image_asset_id = :imageAssetId, color = :color, visibility = :visibility,
                            join_policy = :joinPolicy, ends_at = :endsAt, end_policy = :endPolicy, status = :status,
-                           archived_at = :archivedAt, delete_requested_at = :deleteRequestedAt, purge_at = :purgeAt,
+                           archived_at = :archivedAt, delete_requested_at = :deleteRequestedAt,
                            updated_at = :updatedAt, version = :version
                      WHERE id = :id
                     """,
@@ -536,17 +578,22 @@ final class JdbcTeams implements Teams {
         }
 
         @Override
-        public boolean removeMember(UUID userId) {
+        public boolean removeMember(UUID userId, TeamLeaveReason reason, Instant now) {
             return jdbc.update(
-                            "DELETE FROM team_members WHERE team_id = :teamId AND user_id = :userId",
-                            params().addValue("userId", userId))
+                            """
+                            UPDATE team_members SET left_at = :now, left_reason = :reason
+                             WHERE team_id = :teamId AND user_id = :userId AND left_at IS NULL
+                            """,
+                            params().addValue("userId", userId)
+                                    .addValue("reason", reason.name())
+                                    .addValue("now", at(now)))
                     > 0;
         }
 
         @Override
         public void changeRole(UUID userId, TeamRole role) {
             jdbc.update(
-                    "UPDATE team_members SET role = :role WHERE team_id = :teamId AND user_id = :userId",
+                    "UPDATE team_members SET role = :role WHERE team_id = :teamId AND user_id = :userId AND left_at IS NULL",
                     params().addValue("userId", userId).addValue("role", role.name()));
         }
 
@@ -634,19 +681,40 @@ final class JdbcTeams implements Teams {
                     > 0;
         }
 
-        /** 멤버·초대·가입 신청·못 들어오는 사람은 외래 키 CASCADE로 함께 지워진다. */
+        /**
+         * 지움 표시. 사용자가 쓴 글(이름·설명)과 사진을 비우고, 초대를 거두고 해시를 비운다. 근무표·근무 규칙 틀도 지움 표시한다 — 전에는 모임과
+         * 함께 사라졌다(CASCADE). 근무표를 보는 정기 작업은 근무표의 지움 표시로 거른다.
+         */
         @Override
-        public void delete() {
-            jdbc.update("DELETE FROM teams WHERE id = :teamId", params());
+        public void purge(Instant now) {
+            MapSqlParameterSource params = params().addValue("now", at(now));
+            jdbc.update(
+                    """
+                    UPDATE teams SET deleted_at = :now, name_enc = NULL, description_enc = NULL, image_asset_id = NULL,
+                           updated_at = :now, version = version + 1
+                     WHERE id = :teamId AND deleted_at IS NULL
+                    """,
+                    params);
+            jdbc.update(
+                    """
+                    UPDATE team_invites SET revoked_at = COALESCE(revoked_at, :now), token_hash = NULL, code_hash = NULL
+                     WHERE team_id = :teamId
+                    """,
+                    params);
+            jdbc.update("UPDATE rosters SET deleted_at = :now WHERE team_id = :teamId AND deleted_at IS NULL", params);
+            jdbc.update(
+                    "UPDATE roster_templates SET deleted_at = :now WHERE team_id = :teamId AND deleted_at IS NULL",
+                    params);
         }
     }
 
     private Team teamRow(ResultSet rs) throws SQLException {
+        byte[] name = rs.getBytes("name_enc");
         byte[] description = rs.getBytes("description_enc");
         String endPolicy = rs.getString("end_policy");
         return new Team(
                 rs.getObject("id", UUID.class),
-                cipher.open(rs.getBytes("name_enc")),
+                name == null ? null : cipher.open(name),
                 description == null ? null : cipher.open(description),
                 rs.getObject("image_asset_id", UUID.class),
                 rs.getString("color"),
@@ -657,10 +725,11 @@ final class JdbcTeams implements Teams {
                 TeamStatus.valueOf(rs.getString("status")),
                 instant(rs, "archived_at"),
                 instant(rs, "delete_requested_at"),
-                instant(rs, "purge_at"),
                 instant(rs, "created_at"),
                 instant(rs, "updated_at"),
-                rs.getLong("version"));
+                rs.getLong("version"),
+                instant(rs, "moderated_hidden_at"),
+                instant(rs, "deleted_at"));
     }
 
     private static TeamInvite inviteRow(ResultSet rs) throws SQLException {

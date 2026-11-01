@@ -45,6 +45,20 @@ final class RosterRows {
         return value == null ? null : value.toInstant();
     }
 
+    /**
+     * 근무표 멤버 줄의 빠진 까닭(별칭 {@code m} = roster_members, {@code r} = rosters). 줄에는 빠진 때({@code removed_at})만 있고 까닭은 모임 멤버
+     * 줄에서 읽는다(재설계 PR-D): 빠진 때보다 앞서 들어와 지금 남은 모임 멤버 줄이 있으면 모임장이 뺀 것(REMOVED), 없으면 모임을 떠난 것
+     * (TEAM_LEFT — 떠난 뒤 다시 들어와도 그 근무표에는 "탈퇴한 멤버"로 남는다, 지금과 같다).
+     */
+    static final String MEMBER_LEFT_REASON =
+            """
+            CASE WHEN m.removed_at IS NULL THEN NULL
+                 WHEN EXISTS (SELECT 1 FROM team_members tm
+                               WHERE tm.team_id = r.team_id AND tm.user_id = m.user_id AND tm.left_at IS NULL
+                                 AND tm.joined_at <= m.removed_at) THEN 'REMOVED'
+                 ELSE 'TEAM_LEFT' END AS left_reason
+            """;
+
     static RosterMember member(ResultSet rs) throws SQLException {
         String[] positions = (String[]) rs.getArray("position_keys").getArray();
         return new RosterMember(
@@ -52,7 +66,7 @@ final class RosterRows {
                 List.of(positions),
                 rs.getObject("weekly_max_days", Integer.class),
                 MemberJoin.valueOf(rs.getString("joined")),
-                instant(rs, "left_at"),
+                instant(rs, "removed_at"),
                 rs.getString("left_reason") == null ? null : LeftReason.valueOf(rs.getString("left_reason")));
     }
 

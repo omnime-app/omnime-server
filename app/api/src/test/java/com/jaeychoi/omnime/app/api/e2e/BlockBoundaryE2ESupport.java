@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.admin.Admin;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AdminStatus;
 import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 차단·정지·숨김의 경계 시험이 함께 쓰는 바탕. 실제 HTTP로 사람·모임·일정·조율·공유를 만들고, 만든 것은 끝나면 지운다.
@@ -69,7 +70,7 @@ abstract class BlockBoundaryE2ESupport extends WithdrawE2ESupport {
                 "DELETE FROM schedule_shifts f USING shift_types st JOIN rosters r ON r.id = st.roster_id"
                         + " WHERE st.id = f.shift_type_id AND r.team_id = ?::uuid",
                 team));
-        teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team));
+        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?::uuid", team));
         users.forEach(this::purge);
         admins.forEach(id -> {
             jdbc.update("DELETE FROM admin_audit_logs WHERE admin_id = ?", id);

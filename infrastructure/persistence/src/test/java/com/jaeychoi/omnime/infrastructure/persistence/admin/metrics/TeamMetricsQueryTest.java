@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.report.ModerationStats;
 import com.jaeychoi.omnime.domain.admin.team.TeamStats;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /** 분석 › 모임의 서버 표 집계와 "둘 중 하나라도" 단계 — 실제 스키마에서 센다. */
 @JdbcTest
@@ -61,7 +62,7 @@ class TeamMetricsQueryTest {
         rows.clear();
         jdbc.update("DELETE FROM user_blocks");
         jdbc.update("DELETE FROM reports");
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         metrics = new JdbcTeamMetrics(jdbc);
     }
 

@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentModelRequest;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 보장: 에이전트가 다룬 데이터는 요청한 사람이 볼 수 있는 것뿐이다 — 실제 HTTP·Postgres·조립으로 본다.
@@ -190,7 +191,7 @@ class AgentIsolationE2ETest {
             assertThat(post("/v1/ai-actions/" + card + "/confirm", alice, "").getStatusCode())
                     .isEqualTo(HttpStatus.CONFLICT);
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 
@@ -263,7 +264,7 @@ class AgentIsolationE2ETest {
                             "SELECT COUNT(*) FROM team_time_polls WHERE team_id = ?", Integer.class, team))
                     .isEqualTo(1);
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 
@@ -293,7 +294,7 @@ class AgentIsolationE2ETest {
                     .doesNotContain("@E2E고름[t1]")
                     .contains("NOT_FOUND");
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 
@@ -364,7 +365,11 @@ class AgentIsolationE2ETest {
                     .as(created.getBody())
                     .isTrue();
             UUID meeting = jdbc.queryForObject(
-                    "SELECT id FROM schedules WHERE team_id = ? AND user_id = ?", UUID.class, team, alice);
+                    "SELECT s.id FROM schedules s JOIN team_schedules t ON t.schedule_id = s.id"
+                            + " WHERE t.team_id = ? AND s.user_id = ?",
+                    UUID.class,
+                    team,
+                    alice);
 
             model.then(request -> calls(call(
                             "suggest_new",
@@ -390,13 +395,14 @@ class AgentIsolationE2ETest {
             assertThat(settings.path("participantsCanEdit").asBoolean()).isTrue();
             assertThat(settings.path("categoryType").asText()).isEqualTo("TODO");
             assertThat(jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM schedules WHERE user_id = ? AND team_id IS NULL",
+                            "SELECT COUNT(*) FROM schedules s WHERE s.user_id = ?"
+                                    + " AND NOT EXISTS (SELECT 1 FROM team_schedules t WHERE t.schedule_id = s.id)",
                             Integer.class,
                             alice))
                     .as("개인 일정은 생기지 않았다")
                     .isZero();
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
             jdbc.update("DELETE FROM users WHERE id = ?", carol);
         }
     }
@@ -517,7 +523,7 @@ class AgentIsolationE2ETest {
                     .isEqualTo("NOT_SCHEDULE_TALK");
         } finally {
             jdbc.update("DELETE FROM integration_connections WHERE id = ?", connection);
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 
@@ -706,7 +712,7 @@ class AgentIsolationE2ETest {
                             "SELECT group_id FROM interpretations WHERE team_id = ? LIMIT 1", UUID.class, team));
         } finally {
             jdbc.update("DELETE FROM integration_connections WHERE id = ?", connection);
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 
@@ -766,7 +772,7 @@ class AgentIsolationE2ETest {
                     .doesNotContain(job.toString());
         } finally {
             jdbc.update("DELETE FROM integration_connections WHERE id = ?", connection);
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
             jdbc.update("DELETE FROM users WHERE id = ?", carol);
         }
     }
@@ -941,7 +947,7 @@ class AgentIsolationE2ETest {
             assertThat(run.path("recurrenceWeekdays").toString()).isEqualTo("[4]");
             assertThat(run.path("recurrenceEndAt").asText()).startsWith("2026-12-24");
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 
@@ -1282,7 +1288,7 @@ class AgentIsolationE2ETest {
                             .asText())
                     .isEqualTo("DECIDED");
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 
@@ -1340,7 +1346,7 @@ class AgentIsolationE2ETest {
             ResponseEntity<String> accepted = post("/v1/ai-actions/" + decideCard + "/confirm", alice, "");
             assertThat(accepted.getStatusCode()).as(accepted.getBody()).isEqualTo(HttpStatus.OK);
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
             jdbc.update("DELETE FROM users WHERE id = ?", carol);
         }
     }
@@ -1380,13 +1386,13 @@ class AgentIsolationE2ETest {
             ResponseEntity<String> left = post("/v1/ai-actions/" + leaveCard + "/confirm", alice, "");
             assertThat(left.getStatusCode()).as(left.getBody()).isEqualTo(HttpStatus.OK);
             assertThat(jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM team_members WHERE team_id = ? AND user_id = ?",
+                            "SELECT COUNT(*) FROM team_members WHERE team_id = ? AND user_id = ? AND left_at IS NULL",
                             Integer.class,
                             team,
                             alice))
                     .isZero();
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 

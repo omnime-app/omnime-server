@@ -201,7 +201,10 @@ public class RosterSwapController implements RosterSwapApiSpec {
     private static List<UUID> peopleOf(SwapView view) {
         RosterSwap swap = view.swap();
         List<UUID> people = new ArrayList<>();
-        people.add(swap.requesterId());
+        // 요청한 사람이 파기됐으면 비어 있다(기록은 남는다, SET NULL) — 이름을 찾지 않는다.
+        if (swap.requesterId() != null) {
+            people.add(swap.requesterId());
+        }
         if (swap.targetId() != null) {
             people.add(swap.targetId());
         }
@@ -448,7 +451,11 @@ public class RosterSwapController implements RosterSwapApiSpec {
                     view.viewerIsOwner() || viewerId.equals(swap.requesterId()) ? swap.ownerAlertedAt() : null);
         }
 
+        /** 파기된 사람(요청한 사람 SET NULL)은 칸을 그대로 두고 비운다 — 응답 모양은 같다. */
         private static RosterPersonBody person(UUID userId, RosterPeople people) {
+            if (userId == null) {
+                return new RosterPersonBody(null, null, null, false);
+            }
             return new RosterPersonBody(userId, people.name(userId), people.photo(userId), people.blocked(userId));
         }
     }

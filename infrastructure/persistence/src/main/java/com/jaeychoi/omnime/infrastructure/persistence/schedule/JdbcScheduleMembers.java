@@ -177,11 +177,11 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 SELECT s.id,
                        -- 근무표 근무는 성격을 SHIFT로 저장하지만(재설계 PR-C) 모임 일정의 성격으로는 지금처럼 PLAIN이다 — 응답·Omni의 성격이
                        -- 바뀌지 않게(JdbcTeamScheduleRecords.team과 같다).
-                       CASE WHEN s.team_category_type = 'SHIFT' THEN 'PLAIN' ELSE COALESCE(s.team_category_type, c.type) END
-                           AS type
+                       CASE WHEN ts.kind = 'SHIFT' THEN 'PLAIN' ELSE COALESCE(ts.kind, c.type) END AS type
                   FROM schedules s
+                  LEFT JOIN team_schedules ts ON ts.schedule_id = s.id
                   LEFT JOIN schedule_categories c ON c.id = s.category_id
-                 WHERE s.id IN (:ids) AND COALESCE(s.team_category_type, c.type) IS NOT NULL AND s.deleted_at IS NULL
+                 WHERE s.id IN (:ids) AND COALESCE(ts.kind, c.type) IS NOT NULL AND s.deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("ids", scheduleIds),
                 rs -> {

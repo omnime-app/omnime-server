@@ -406,7 +406,6 @@ public final class EncryptedColumnScrubber {
                 "roster_day_demands.position_id",
                 "roster_day_demands.shift_id",
                 "roster_members.joined",
-                "roster_members.left_reason",
                 "roster_members.position_ids",
                 "roster_request_days.kind",
                 "roster_request_days.shift_id",
@@ -455,7 +454,7 @@ public final class EncryptedColumnScrubber {
                 "team_invites.code_hash",
                 "team_invites.token_hash");
         structural(
-                "일정의 색·출처·상태·반복 규칙·근무 기호·모임 대상 enum과 시간대",
+                "일정의 색·출처·상태·반복 규칙·근무 기호 enum과 시간대",
                 "schedules.color",
                 "schedules.deleted_via",
                 "schedules.milestone_days",
@@ -466,8 +465,6 @@ public final class EncryptedColumnScrubber {
                 "schedules.source",
                 "schedules.source_platform",
                 "schedules.status",
-                "schedules.team_audience",
-                "schedules.team_category_type",
                 "schedules.timezone");
         structural("공유 종류 색", "shared_category_colors.color");
         structural("연장 쪽·종료 질문 답 enum", "shift_overtimes.side", "shift_overtime_asks.answer");
@@ -484,9 +481,12 @@ public final class EncryptedColumnScrubber {
                 "모임·요청·투표의 상태·역할·대상·방식 enum과 시간대",
                 "team_invite_denials.reason",
                 "team_join_requests.status",
+                "team_members.left_reason",
                 "team_members.role",
+                "team_schedule_invites.scope",
                 "team_schedule_requests.kind",
                 "team_schedule_requests.status",
+                "team_schedules.kind",
                 "team_time_poll_members.answer",
                 "team_time_poll_members.joined_via",
                 "team_time_polls.audience",

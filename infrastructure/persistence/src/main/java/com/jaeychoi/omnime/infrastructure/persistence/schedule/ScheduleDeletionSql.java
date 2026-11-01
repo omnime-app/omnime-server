@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import com.jaeychoi.omnime.domain.schedule.deletion.RestoreOutcome;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
+import com.jaeychoi.omnime.infrastructure.persistence.team.VisibleTeams;
 
 /**
  * 일정의 지움 표시와 되살리기 문장. 한 건 삭제({@link ScheduleSoftDeletes})·짝 끄기({@link JdbcExternalCalendarPairs})·되살리기
@@ -36,10 +37,10 @@ final class ScheduleDeletionSql {
     private static final int CHUNK = 1000;
 
     /**
-     * 되살릴 수 있게 지운 것. {@link ScheduleDeletedVia#restorable}과 같고, 그 뒤 모임이 완전히 지워진 행({@code deleted_team_id})은 뺀다 —
-     * {@code team_id}가 비어 개인 일정으로 되살아난다.
+     * 되살릴 수 있게 지운 것. {@link ScheduleDeletedVia#restorable}과 같고, 그 뒤 모임이 완전히 지워진(지움 표시) 모임 일정은 뺀다 — 돌아갈 모임이
+     * 없다.
      */
-    static final String RESTORABLE = "(deleted_via IN ('APP', 'PROPOSAL') AND deleted_team_id IS NULL"
+    static final String RESTORABLE = "(deleted_via IN ('APP', 'PROPOSAL') AND NOT " + inDeletedTeam("schedules")
             + " AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = schedules.id))";
 
     /**
@@ -48,11 +49,13 @@ final class ScheduleDeletionSql {
      */
     static final String TEAM_AVAILABLE =
             """
-            (schedules.team_id IS NULL
-             OR EXISTS (SELECT 1 FROM teams t
-                          JOIN team_members tm ON tm.team_id = t.id AND tm.user_id = schedules.user_id
-                         WHERE t.id = schedules.team_id AND t.status = 'ACTIVE' AND t.moderated_hidden_at IS NULL))
-            """;
+            (NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id)
+             OR EXISTS (SELECT 1 FROM team_schedules ts
+                          JOIN teams t ON t.id = ts.team_id
+                          JOIN team_members tm ON tm.team_id = t.id AND tm.user_id = schedules.user_id AND tm.left_at IS NULL
+                         WHERE ts.schedule_id = schedules.id AND t.status = 'ACTIVE' AND """
+                    + VisibleTeams.visible("t")
+                    + "))";
 
     /**
      * 근무인데 그날 같은 시간대의 그 사람 근무가 이미 다시 살아 있다 — 되살리면 같은 날 같은 시간대 규칙(제약 트리거
@@ -72,6 +75,12 @@ final class ScheduleDeletionSql {
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
+
+    /** 이 별칭의 일정이 지운(지움 표시) 모임의 일정이다. */
+    static String inDeletedTeam(String schedule) {
+        return "(EXISTS (SELECT 1 FROM team_schedules dts JOIN teams dt ON dt.id = dts.team_id"
+                + " WHERE dts.schedule_id = " + schedule + ".id AND dt.deleted_at IS NOT NULL))";
+    }
 
     ScheduleDeletionSql(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -128,7 +137,10 @@ final class ScheduleDeletionSql {
                 UPDATE schedules
                    SET deleted_at = NULL, deleted_by = NULL, deleted_via = NULL,
                        version = version + 1, updated_at = NOW()
-                 WHERE user_id = :ownerId AND deleted_at IS NOT NULL AND deleted_via = 'SYNC' AND deleted_team_id IS NULL
+                 WHERE user_id = :ownerId AND deleted_at IS NOT NULL AND deleted_via = 'SYNC'
+                   AND NOT """
+                        + inDeletedTeam("schedules")
+                        + """
                    AND id IN (SELECT l.schedule_id FROM calendar_event_links l
                                 JOIN calendar_connections c ON c.id = l.connection_id
                                WHERE c.user_id = :ownerId AND c.provider_key = :provider AND c.reader = 'DEVICE'
@@ -142,28 +154,18 @@ final class ScheduleDeletionSql {
     }
 
     /**
-     * 모임을 완전히 지우기 직전 — 그 모임의 살아 있는 일정을 지움 표시({@code TEAM_DELETED}, 서버가 지움)로 바꾸고 이음을 푼 뒤, 이미
-     * 지운 일정까지 모두 {@code deleted_team_id}에 모임을 옮겨 적는다. 이어서 모임 행을 지우면 {@code team_id}가 비워진다(ON DELETE
-     * SET NULL) — 일정 행과 딸린 것은 남고, 분석은 {@code deleted_team_id}로 모임을 잇는다.
+     * 모임을 완전히 지울 때 — 그 모임의 살아 있는 일정을 지움 표시({@code TEAM_DELETED}, 서버가 지움)로 바꾸고 이음을 푼다. 모임도 지움 표시로
+     * 남으므로(재설계 PR-D) 일정의 모임 곁 줄·근무 곁 줄·게시본 칸이 그대로 그 모임을 가리킨다 — 근무표 근무였다는 사실도 남는다.
      *
      * @return 새로 지운 수
      */
     int purgeTeam(UUID teamId) {
         MapSqlParameterSource params = new MapSqlParameterSource("teamId", teamId);
-        // 모임 행을 지우면 근무표와 그 시간대가 함께 사라진다(CASCADE) — 근무 곁 줄은 시간대를 지우지 못하게 막으므로(RESTRICT) 그 모임 근무표의 근무
-        // 줄을 먼저 지운다. 게시본 칸도 함께 사라지므로 지금과 같다(근무표 근무였다는 사실은 남지 않는다). 모임을 지움 표시로 바꾸는 PR-D가 고친다.
-        jdbc.update(
-                """
-                DELETE FROM schedule_shifts f
-                 USING shift_types st JOIN rosters r ON r.id = st.roster_id
-                 WHERE st.id = f.shift_type_id AND r.team_id = :teamId
-                """,
-                params);
         List<UUID> marked = jdbc.queryForList(
                 """
                 UPDATE schedules
                    SET deleted_at = NOW(), deleted_via = 'TEAM_DELETED', version = version + 1, updated_at = NOW()
-                 WHERE team_id = :teamId AND deleted_at IS NULL
+                 WHERE id IN (SELECT ts.schedule_id FROM team_schedules ts WHERE ts.team_id = :teamId) AND deleted_at IS NULL
                 RETURNING id
                 """,
                 params,
@@ -173,9 +175,6 @@ final class ScheduleDeletionSql {
                     "DELETE FROM calendar_event_links WHERE schedule_id IN (:ids)",
                     new MapSqlParameterSource("ids", marked));
         }
-        jdbc.update(
-                "UPDATE schedules SET deleted_team_id = team_id WHERE team_id = :teamId AND deleted_at IS NOT NULL",
-                params);
         return marked.size();
     }
 
@@ -243,7 +242,8 @@ final class ScheduleDeletionSql {
         List<UUID> mismatched = jdbc.queryForList(
                 """
                 UPDATE schedules SET category_id = NULL
-                 WHERE id = :id AND deleted_at IS NULL AND team_id IS NULL AND category_id IS NOT NULL
+                 WHERE id = :id AND deleted_at IS NULL AND category_id IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id)
                    AND (EXISTS (SELECT 1 FROM schedule_categories c WHERE c.id = schedules.category_id AND c.type = 'SHIFT'))
                        <> (EXISTS (SELECT 1 FROM schedule_shifts f JOIN shift_types st ON st.id = f.shift_type_id
                                     WHERE f.schedule_id = schedules.id AND st.roster_id IS NULL))

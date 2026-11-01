@@ -157,7 +157,7 @@ class TeamScheduleHandoverFlowTest {
                     AfterSomeoneLeft.nothing(),
                     pushes,
                     clock),
-            new HideTeamSchedules(records, clock),
+            new HideTeamSchedules(records),
             anniversaries,
             new GlanceMyTeamSchedules(
                     records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, clock),
@@ -278,11 +278,14 @@ class TeamScheduleHandoverFlowTest {
         answer.answer(hyunwoo.id(), past.id(), TeamScheduleAnswer.JOIN);
 
         deleteTeam.delete(leader.id(), team);
+        // 숨김은 모임 상태를 조인해 읽는다(재설계 PR-D) — 메모리 기록은 모임 상태를 모르니 저장소가 읽을 모양을 따라 적는다.
+        records.hideTeam(team, clock.instant());
 
         assertThat(records.teamOf(past.id()).orElseThrow().isHidden()).isTrue();
         assertThat(records.teamOf(daily.id()).orElseThrow().isHidden()).isTrue();
 
         restoreTeam.restore(leader.id(), team);
+        records.unhideTeam(team);
 
         assertThat(records.teamOf(past.id()).orElseThrow().isHidden()).isFalse();
 

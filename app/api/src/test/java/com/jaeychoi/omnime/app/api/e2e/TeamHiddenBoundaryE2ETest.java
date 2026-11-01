@@ -115,8 +115,12 @@ class TeamHiddenBoundaryE2ETest extends BlockBoundaryE2ESupport {
         assertThat(memberThree).isNotNull();
     }
 
+    /**
+     * 숨긴 모임의 모임장은 탈퇴할 수 없다(재설계 PR-D, 설계 6절 — 2026-10-11에는 막지 않아 모임장 없는 숨긴 모임이 생겼다). 멤버는 막지 않는다 —
+     * 모임장이 남는다.
+     */
     @Test
-    void theOwnerOfAHiddenTeamWithMembersCanWithdrawAndSoCanItsMembers() throws Exception {
+    void theOwnerOfAHiddenTeamWithMembersCannotWithdrawButItsMembersCan() throws Exception {
         String operator = operator();
         UUID owner = person("모임장");
         UUID member = person("멤버");
@@ -126,17 +130,17 @@ class TeamHiddenBoundaryE2ETest extends BlockBoundaryE2ESupport {
         hide(operator, team);
 
         assertThat(delete("/v1/me", as(owner)).getStatusCode().is2xxSuccessful())
-                .as("앱에서 숨긴 모임을 넘기거나 지울 수 없으니 막으면 계정을 지울 길이 없다")
-                .isTrue();
+                .as("숨긴 모임의 모임장은 막는다 — 모임장 없는 모임이 남지 않게")
+                .isFalse();
         assertThat(jdbc.queryForObject("SELECT deleted_at FROM users WHERE id = ?", Object.class, owner))
-                .isNotNull();
+                .isNull();
         assertThat(delete("/v1/me", as(member)).getStatusCode().is2xxSuccessful())
                 .as("멤버는 숨긴 모임에서 나갈 길이 없고, 떠나도 남는 모임이 망가지지 않는다")
                 .isTrue();
     }
 
     @Test
-    void theLoneOwnerOfAHiddenTeamCanWithdraw() throws Exception {
+    void theLoneOwnerOfAHiddenTeamCannotWithdraw() throws Exception {
         String operator = operator();
         UUID owner = person("혼자인 모임장");
         JsonNode team = team(owner, "혼자 숨긴 모임");
@@ -144,6 +148,6 @@ class TeamHiddenBoundaryE2ETest extends BlockBoundaryE2ESupport {
         hide(operator, team);
 
         assertThat(delete("/v1/me", as(owner)).getStatusCode().is2xxSuccessful())
-                .isTrue();
+                .isFalse();
     }
 }

@@ -254,7 +254,8 @@ class ScheduleShiftSidesImpl implements ScheduleShiftSides {
         return new HashSet<>(jdbc.queryForList(
                 """
                 SELECT s.id FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
-                 WHERE s.id IN (:ids) AND c.type = 'SHIFT' AND c.user_id = s.user_id AND s.team_id IS NULL
+                 WHERE s.id IN (:ids) AND c.type = 'SHIFT' AND c.user_id = s.user_id
+                   AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = s.id)
                    AND s.deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("ids", scheduleIds),

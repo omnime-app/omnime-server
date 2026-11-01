@@ -53,6 +53,7 @@ import com.jaeychoi.omnime.domain.roster.solve.SolveOptions;
 import com.jaeychoi.omnime.domain.roster.solve.SolveOutcome;
 import com.jaeychoi.omnime.domain.roster.solve.SolveRelax;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.UuidV7;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -130,7 +131,7 @@ class JdbcRosterSolveRunsTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
 

@@ -80,7 +80,7 @@ public final class RecordingTeamSchedules implements TeamSchedules {
         return List.copyOf(joined);
     }
 
-    /** {@code hide:<teamId>}·{@code unhide:<teamId>}·{@code purge:<teamId>}·{@code archived:<teamId>} 차례대로. */
+    /** {@code hide:<teamId>}·{@code purge:<teamId>}·{@code archived:<teamId>} 차례대로. */
     public List<String> calls() {
         return List.copyOf(calls);
     }
@@ -139,11 +139,6 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     @Override
     public void hide(UUID teamId) {
         calls.add("hide:" + teamId);
-    }
-
-    @Override
-    public void unhide(UUID teamId) {
-        calls.add("unhide:" + teamId);
     }
 
     @Override

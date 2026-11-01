@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 모임 일정 정리의 SQL을 실제 Postgres에서 본다 — 주인 넘기기가 멤버 줄·알림·회차 예외·외부 캘린더 짝·체크 기간을 함께 옮기는지, 떠나는
@@ -91,7 +92,7 @@ class TeamScheduleHandoverPersistenceTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        TeamCleanup.delete(jdbc, "id = ?", team);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?)", owner, member, stranger);
     }
 
@@ -168,9 +169,13 @@ class TeamScheduleHandoverPersistenceTest {
     void onlyATeamScheduleCanBeHandedOver() {
         Schedule personal = schedules.save(Schedule.create(owner, single("개인 일정")));
 
-        assertThatThrownBy(() ->
-                        jdbc.update("UPDATE schedules SET team_handed_over_at = now() WHERE id = ?", personal.id()))
-                .hasMessageContaining("ck_schedules_team_handed_over");
+        // 넘김은 모임 곁 줄이 있는 일정만 — 전에는 일정 칸 CHECK(ck_schedules_team_handed_over)가, 이제는 넘기는 문장이 막는다(재설계 PR-D).
+        assertThatThrownBy(() -> owners.handOver(personal.id(), owner, member, NOW))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not a team schedule");
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_edit_history WHERE schedule_id = ?", Long.class, personal.id()))
+                .isZero();
     }
 
     @Test
@@ -200,13 +205,17 @@ class TeamScheduleHandoverPersistenceTest {
         assertThat(records.skipsOf(skipped.id(), owner)).isEmpty();
     }
 
+    /** 숨김은 모임 상태를 조인해 읽는다(재설계 PR-D) — 삭제 대기·운영자 숨김이면 그 모임 일정이 모두 숨고, 풀리면 그대로 돌아온다. */
     @Test
-    void hidesRestoresAndPurgesTheWholeTeam() {
+    void hidesWithTheTeamStateAndPurgesTheWholeTeam() {
         Schedule first = teamSchedule(owner, "첫째", List.of());
         Schedule second = teamSchedule(member, "둘째", List.of());
         Schedule personal = schedules.save(Schedule.create(owner, single("개인 일정")));
 
-        records.hideTeam(team, NOW);
+        jdbc.update(
+                "UPDATE teams SET status = 'PENDING_DELETE', delete_requested_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(NOW),
+                team);
 
         assertThat(records.ofTeam(team))
                 .extracting(ScheduleTeam::scheduleId, ScheduleTeam::hiddenAt)
@@ -214,9 +223,15 @@ class TeamScheduleHandoverPersistenceTest {
                         org.assertj.core.groups.Tuple.tuple(first.id(), NOW),
                         org.assertj.core.groups.Tuple.tuple(second.id(), NOW));
 
-        records.unhideTeam(team);
+        jdbc.update("UPDATE teams SET status = 'ACTIVE', delete_requested_at = NULL WHERE id = ?", team);
 
         assertThat(records.ofTeam(team)).noneMatch(ScheduleTeam::isHidden);
+
+        jdbc.update("UPDATE teams SET moderated_hidden_at = ? WHERE id = ?", java.sql.Timestamp.from(NOW), team);
+
+        assertThat(records.ofTeam(team)).allMatch(ScheduleTeam::isHidden);
+
+        jdbc.update("UPDATE teams SET moderated_hidden_at = NULL WHERE id = ?", team);
 
         assertThat(records.deleteTeam(team)).isEqualTo(2);
         assertThat(records.ofTeam(team)).isEmpty();
@@ -250,11 +265,7 @@ class TeamScheduleHandoverPersistenceTest {
         Schedule saved = schedules.save(Schedule.create(
                 by,
                 new NewSchedule(title, null, MONDAY, MONDAY.plusHours(1), false, "Asia/Seoul", null, null, reminders)));
-        jdbc.update(
-                "UPDATE schedules SET team_id = ?, team_audience = 'SELECTED', team_apply_open = TRUE,"
-                        + " team_category_type = 'PLAIN', team_participants_can_edit = TRUE WHERE id = ?",
-                team,
-                saved.id());
+        TeamScheduleRows.attach(jdbc, saved.id(), team, "SELECTED", true);
         return saved;
     }
 

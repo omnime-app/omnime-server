@@ -33,7 +33,7 @@ final class JdbcDeletedSchedules implements DeletedSchedules {
     private static final String COLUMNS =
             "SELECT id, user_id, title_enc, location_enc, start_at, end_at, all_day, recurrence_rule, deleted_at,"
                     + " deleted_via, NOT " + ScheduleDeletionSql.TEAM_AVAILABLE + " AS team_unavailable,"
-                    + " (team_id IS NOT NULL OR EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = schedules.id))"
+                    + " (EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id) OR EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = schedules.id))"
                     + " AS reaches_others"
                     + " FROM schedules WHERE user_id = :ownerId AND deleted_at IS NOT NULL AND "
                     + ScheduleDeletionSql.RESTORABLE;

@@ -127,15 +127,10 @@ final class ScheduleSideTeamSchedules implements TeamSchedules {
         detaching.detach(teamId, userId, chosen);
     }
 
+    /** 일정은 모임 상태로 숨는다(재설계 PR-D) — 끝나지 않은 일정 조율만 그만둔다. */
     @Override
     public void hide(UUID teamId) {
         timePolls.teamEnded(teamId);
-        hiding.hide(teamId);
-    }
-
-    @Override
-    public void unhide(UUID teamId) {
-        hiding.unhide(teamId);
     }
 
     @Override

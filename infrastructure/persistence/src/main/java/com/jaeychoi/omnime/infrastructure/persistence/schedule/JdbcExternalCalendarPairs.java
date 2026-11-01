@@ -146,7 +146,7 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             Map<UUID, Boolean> mine = new HashMap<>();
             jdbc.query(
                     """
-                    SELECT id, team_id IS NOT NULL AS team FROM schedules
+                    SELECT id, EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id) AS team FROM schedules
                      WHERE user_id = :userId AND id IN (:ids) AND deleted_at IS NULL
                     """,
                     new MapSqlParameterSource()

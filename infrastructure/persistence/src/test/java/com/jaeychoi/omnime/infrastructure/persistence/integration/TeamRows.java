@@ -17,17 +17,15 @@ final class TeamRows {
         boolean archived = "ARCHIVED".equals(status);
         jdbc.update(
                 """
-                INSERT INTO teams (id, name_enc, color, status, archived_at, delete_requested_at, purge_at,
-                                   created_at, updated_at)
+                INSERT INTO teams (id, name_enc, color, status, archived_at, delete_requested_at, created_at, updated_at)
                 VALUES (?, decode('00', 'hex'), '#FF8A00', ?, CASE WHEN ? THEN NOW() END, CASE WHEN ? THEN NOW() END,
-                        CASE WHEN ? THEN NOW() + INTERVAL '7 days' END, NOW(), NOW())
+                        NOW(), NOW())
                 ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, archived_at = EXCLUDED.archived_at,
-                    delete_requested_at = EXCLUDED.delete_requested_at, purge_at = EXCLUDED.purge_at
+                    delete_requested_at = EXCLUDED.delete_requested_at
                 """,
                 teamId,
                 status,
                 archived,
-                pending,
                 pending);
         return teamId;
     }
