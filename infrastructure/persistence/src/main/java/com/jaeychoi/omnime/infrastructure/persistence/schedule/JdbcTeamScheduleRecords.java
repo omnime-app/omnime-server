@@ -39,10 +39,18 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
 
+    /**
+     * 근무표 근무는 게시본 칸(빠진 칸 포함)이 가리키는 일정이다 — 그 근무표를 함께 읽는다(재설계 PR-C, 일정의 roster_id를 지웠다). 성격은 저장을
+     * {@code SHIFT}로 하지만 모임 칸으로는 지금처럼 {@code PLAIN}으로 읽는다({@link #team}) — 응답·알림의 성격이 바뀌지 않게.
+     */
     private static final String TEAM_COLUMNS =
             "SELECT id, user_id, team_id, team_audience, team_apply_open, team_hidden_at, team_category_type,"
-                    + " team_handed_over_at, team_participants_can_edit, roster_id FROM schedules s"
+                    + " team_handed_over_at, team_participants_can_edit,"
+                    + " (SELECT c.roster_id FROM roster_cells c WHERE c.schedule_id = s.id) AS roster_id FROM schedules s"
                     + " WHERE s.deleted_at IS NULL";
+
+    /** 근무표 근무의 저장된 성격. 모임 일정의 성격 목록(앱의 다섯)에는 없다. */
+    static final String SHIFT_KIND = "SHIFT";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -80,23 +88,29 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 """
                 UPDATE schedules
                    SET team_id = :teamId, team_audience = :audience, team_apply_open = :applyOpen,
-                       team_category_type = :categoryType, team_participants_can_edit = :participantsCanEdit,
-                       roster_id = :rosterId
+                       team_category_type = :categoryType, team_participants_can_edit = :participantsCanEdit
                  WHERE id = :id AND deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("id", team.scheduleId())
                         .addValue("teamId", team.teamId())
                         .addValue("audience", team.audience().name())
                         .addValue("applyOpen", team.applyOpen())
-                        .addValue("categoryType", team.categoryType().name())
-                        .addValue("participantsCanEdit", team.participantsCanEdit())
-                        .addValue("rosterId", team.rosterId()));
+                        // 근무표가 만든 근무의 성격은 근무다(① 근무 줄 ⇔ 성격 근무). 근무표 칸은 게시가 잇는다.
+                        .addValue(
+                                "categoryType",
+                                team.isShift()
+                                        ? SHIFT_KIND
+                                        : team.categoryType().name())
+                        .addValue("participantsCanEdit", team.participantsCanEdit()));
     }
 
     @Override
     public List<UUID> ofRoster(UUID rosterId) {
         return jdbc.queryForList(
-                "SELECT s.id FROM schedules s WHERE s.roster_id = :rosterId AND s.deleted_at IS NULL ORDER BY s.id",
+                """
+                SELECT s.id FROM roster_cells c JOIN schedules s ON s.id = c.schedule_id
+                 WHERE c.roster_id = :rosterId AND s.deleted_at IS NULL ORDER BY s.id
+                """,
                 new MapSqlParameterSource("rosterId", rosterId),
                 UUID.class);
     }
@@ -161,7 +175,8 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
         return jdbc.query(
                 TEAM_COLUMNS
                         + """
-                         AND s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL AND s.roster_id IS NULL
+                         AND s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL
+                           AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id)
                            AND (s.user_id = :userId
                                 OR EXISTS (SELECT 1 FROM schedule_members m
                                             WHERE m.schedule_id = s.id AND m.user_id = :userId))
@@ -524,7 +539,9 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 TeamAudience.valueOf(rs.getString("team_audience")),
                 rs.getBoolean("team_apply_open"),
                 hiddenAt == null ? null : hiddenAt.toInstant(),
-                TeamCategoryType.valueOf(rs.getString("team_category_type")),
+                SHIFT_KIND.equals(rs.getString("team_category_type"))
+                        ? TeamCategoryType.PLAIN
+                        : TeamCategoryType.valueOf(rs.getString("team_category_type")),
                 handedOverAt == null ? null : handedOverAt.toInstant(),
                 rs.getBoolean("team_participants_can_edit"),
                 rs.getObject("roster_id", UUID.class));

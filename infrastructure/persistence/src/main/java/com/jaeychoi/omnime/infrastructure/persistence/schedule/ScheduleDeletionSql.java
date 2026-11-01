@@ -39,8 +39,8 @@ final class ScheduleDeletionSql {
      * 되살릴 수 있게 지운 것. {@link ScheduleDeletedVia#restorable}과 같고, 그 뒤 모임이 완전히 지워진 행({@code deleted_team_id})은 뺀다 —
      * {@code team_id}가 비어 개인 일정으로 되살아난다.
      */
-    static final String RESTORABLE =
-            "(deleted_via IN ('APP', 'PROPOSAL') AND deleted_team_id IS NULL AND roster_id IS NULL)";
+    static final String RESTORABLE = "(deleted_via IN ('APP', 'PROPOSAL') AND deleted_team_id IS NULL"
+            + " AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = schedules.id))";
 
     /**
      * 돌아갈 모임이 있다 — 개인 일정이거나, 그 모임이 진행 중(끝남·삭제 대기·운영자 숨김이 아님)이고 주인이 아직 멤버다. 아니면
@@ -55,17 +55,20 @@ final class ScheduleDeletionSql {
             """;
 
     /**
-     * 개인 근무인데 그날 같은 시간대 근무가 이미 다시 살아 있다 — 되살리면 부분 유니크 인덱스({@code ux_schedules_shift_day})에
-     * 걸린다. 미리 보고 {@link RestoreOutcome#SHIFT_TAKEN}으로 알린다. {@code schedules}를 별칭 없이 읽는 문장에 붙인다.
+     * 근무인데 그날 같은 시간대의 그 사람 근무가 이미 다시 살아 있다 — 되살리면 같은 날 같은 시간대 규칙(제약 트리거
+     * {@code schedule_shifts_one_per_day})에 걸린다. 미리 보고 {@link RestoreOutcome#SHIFT_TAKEN}으로 알린다. {@code schedules}를 별칭 없이
+     * 읽는 문장에 붙인다. 되살리기는 먼저 그 시간대 줄을 잠근다({@link #restore}) — 본 결과가 커밋까지 맞다.
      */
     static final String SHIFT_TAKEN =
             """
-            (schedules.shift_type_id IS NOT NULL
-             AND EXISTS (SELECT 1 FROM schedules live
-                          WHERE live.shift_type_id = schedules.shift_type_id
-                            AND live.shift_date = schedules.shift_date
-                            AND live.deleted_at IS NULL
-                            AND live.id <> schedules.id))
+            EXISTS (SELECT 1 FROM schedule_shifts mine
+                      JOIN schedule_shifts other ON other.shift_type_id = mine.shift_type_id
+                                                AND other.shift_date = mine.shift_date
+                                                AND other.schedule_id <> mine.schedule_id
+                      JOIN schedules live ON live.id = other.schedule_id
+                     WHERE mine.schedule_id = schedules.id
+                       AND live.user_id = schedules.user_id
+                       AND live.deleted_at IS NULL)
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -147,6 +150,15 @@ final class ScheduleDeletionSql {
      */
     int purgeTeam(UUID teamId) {
         MapSqlParameterSource params = new MapSqlParameterSource("teamId", teamId);
+        // 모임 행을 지우면 근무표와 그 시간대가 함께 사라진다(CASCADE) — 근무 곁 줄은 시간대를 지우지 못하게 막으므로(RESTRICT) 그 모임 근무표의 근무
+        // 줄을 먼저 지운다. 게시본 칸도 함께 사라지므로 지금과 같다(근무표 근무였다는 사실은 남지 않는다). 모임을 지움 표시로 바꾸는 PR-D가 고친다.
+        jdbc.update(
+                """
+                DELETE FROM schedule_shifts f
+                 USING shift_types st JOIN rosters r ON r.id = st.roster_id
+                 WHERE st.id = f.shift_type_id AND r.team_id = :teamId
+                """,
+                params);
         List<UUID> marked = jdbc.queryForList(
                 """
                 UPDATE schedules
@@ -174,6 +186,14 @@ final class ScheduleDeletionSql {
      */
     RestoreOutcome restore(UUID ownerId, UUID scheduleId) {
         MapSqlParameterSource params = new MapSqlParameterSource("id", scheduleId).addValue("ownerId", ownerId);
+        // 같은 날 같은 시간대를 보기 전에 그 시간대 줄을 잠근다(ShiftDayLock과 같은 빠른 길) — 그 사이 같은 날 근무가 들어오지 못한다.
+        jdbc.queryForList(
+                """
+                SELECT st.id FROM shift_types st JOIN schedule_shifts f ON f.shift_type_id = st.id
+                 WHERE f.schedule_id = :id FOR UPDATE OF st
+                """,
+                params,
+                UUID.class);
         int restored = jdbc.update(
                 """
                 UPDATE schedules
@@ -188,6 +208,7 @@ final class ScheduleDeletionSql {
                         + SHIFT_TAKEN,
                 params);
         if (restored > 0) {
+            settleShape(params);
             return RestoreOutcome.RESTORED;
         }
         String state = jdbc
@@ -211,5 +232,27 @@ final class ScheduleDeletionSql {
             case "SHIFT" -> RestoreOutcome.SHIFT_TAKEN;
             default -> RestoreOutcome.NOT_FOUND;
         };
+    }
+
+    /**
+     * 되살린 개인 일정의 성격과 근무 줄이 어긋나면 종류를 비운다(설계 7절 ScheduleShape) — 지운 동안 종류의 성격이 바뀌었거나(근무 → 다른 것이면 근무
+     * 줄은 그때 지웠다) 빈 종류를 근무로 바꾼 것이다. 근무 종류인데 근무 줄이 없거나, 근무 줄이 있는데 근무 종류가 아니면 종류를 비우고 개인 근무
+     * 줄도 지운다 — 종류 없는 일정은 근무가 아니다.
+     */
+    private void settleShape(MapSqlParameterSource params) {
+        List<UUID> mismatched = jdbc.queryForList(
+                """
+                UPDATE schedules SET category_id = NULL
+                 WHERE id = :id AND deleted_at IS NULL AND team_id IS NULL AND category_id IS NOT NULL
+                   AND (EXISTS (SELECT 1 FROM schedule_categories c WHERE c.id = schedules.category_id AND c.type = 'SHIFT'))
+                       <> (EXISTS (SELECT 1 FROM schedule_shifts f JOIN shift_types st ON st.id = f.shift_type_id
+                                    WHERE f.schedule_id = schedules.id AND st.roster_id IS NULL))
+                RETURNING id
+                """,
+                params,
+                UUID.class);
+        if (!mismatched.isEmpty()) {
+            jdbc.update("DELETE FROM schedule_shifts WHERE schedule_id = :id", params);
+        }
     }
 }

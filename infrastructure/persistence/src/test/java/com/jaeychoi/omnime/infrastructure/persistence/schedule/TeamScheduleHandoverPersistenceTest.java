@@ -227,14 +227,10 @@ class TeamScheduleHandoverPersistenceTest {
     @Test
     void handingOverDropsTheOvertimeAndAskStateLeftByTheFormerOwner() {
         Schedule meeting = teamSchedule(owner, "회의", List.of());
+        jdbc.update("INSERT INTO shift_overtimes (schedule_id, minutes, side) VALUES (?, 100, 'AFTER')", meeting.id());
         jdbc.update(
-                "INSERT INTO shift_overtimes (schedule_id, user_id, minutes, side) VALUES (?, ?, 100, 'AFTER')",
-                meeting.id(),
-                owner);
-        jdbc.update(
-                "INSERT INTO shift_overtime_asks (schedule_id, user_id, answer, answered_at) VALUES (?, ?, 'NONE', now())",
-                meeting.id(),
-                owner);
+                "INSERT INTO shift_overtime_asks (schedule_id, answer, answered_at) VALUES (?, 'NONE', now())",
+                meeting.id());
         jdbc.update(
                 "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', now())",
                 meeting.id(),

@@ -61,7 +61,7 @@ public final class RosterShiftWrites {
             return Optional.empty();
         }
         Schedule schedule = viewed.schedule();
-        if (!schedule.isShift()) {
+        if (!schedule.isRosterShift()) {
             return Optional.empty();
         }
         if (ownReminders && viewed.access().canChangeOwnTeamReminders()) {

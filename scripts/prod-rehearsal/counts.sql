@@ -59,6 +59,8 @@ SELECT 'C', 'personal shifts (alive / deleted)', COUNT(*) FILTER (WHERE deleted_
 SELECT 'C', 'personal shifts whose shift type was deleted', COUNT(*) FROM schedules WHERE shift_code IS NOT NULL AND shift_type_id IS NULL;
 SELECT 'C', 'roster shifts (alive / deleted)', COUNT(*) FILTER (WHERE deleted_at IS NULL) || ' / ' || COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)
   FROM schedules WHERE roster_id IS NOT NULL;
+SELECT 'C', 'roster shifts whose roster is gone (purged team, not shifts after C)', COUNT(*) FROM schedules s
+ WHERE s.roster_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rosters r WHERE r.id = s.roster_id);
 SELECT 'C', 'overtimes / end questions', (SELECT COUNT(*) FROM shift_overtimes) || ' / ' || (SELECT COUNT(*) FROM shift_overtime_asks);
 
 -- ============================================================ D. 모임

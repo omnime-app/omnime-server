@@ -66,8 +66,9 @@
   심은 뒤에는 사용자 것이라 이름·색·성격을 바꾸고 지울 수 있다. 이미 가입한 사람의 것은 바꾸지 않는다(근무만 한 번 더 넣었다).
 - 개수는 요금제 한도(`max-categories`), 자리 번호는 0~255(DB 제약 = `CreateCategory.MAX_SORT_SLOTS`). 성격은 `/type`으로만 바뀐다.
 - **개인 근무**: 근무 종류(SHIFT)만 근무 시간대(`shift_types`, 살아 있는 줄 종류당 6, 고치면 이력·revision, 지우면 지움 표시, 시각 규칙 `ShiftClock`)를 갖고 반복하지 않는다(`ShiftTypes#requireNoRecurrence`).
-  근무 일정은 넣을 때 약칭·이름·색을 값으로 복사하고(`PersonalShift`), 근무 날은 시작 시각으로 서버가 센다. 같은 날 같은 시간대는
-  `ux_schedules_shift_day`가 막고 여러 날 만들기는 그날만 `skipped`로 뺀다. 응답 `shift`는 주인 종류가 지금 근무일 때만 싣는다.
+  **근무인가 = 근무 곁 줄(`schedule_shifts`: 시간대·revision·근무 날)이 있나** — 개인·근무표 근무 모두. 값은 `ShiftTypeValues.at` 한 곳에서
+  읽고, 근무 날은 시작 시각으로 서버가 센다. 같은 날 같은 시간대(사람마다)는 `ShiftDayLock`이 먼저 보고 제약 트리거가 막으며 여러 날 만들기는
+  그날만 `skipped`로 뺀다. 근무 종류 밖으로 옮기거나 종류 성격을 바꾸거나 지우면 근무 줄을 지운다(근무 종료 알림·연장·합계에서 빠진다).
 - **색 우선순위: 일정의 `color`가 있으면 그것, 없으면 카테고리 색, 그것도 없으면 무채색.**
   일정과 카테고리가 각각 색을 가지므로 규칙이 없으면 화면마다 다르게 그린다.
 - 일정의 원본 출처(`source_platform` / `source_channel_name` / `source_external_message_id`)는

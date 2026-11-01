@@ -444,8 +444,8 @@ class RosterCellsMigrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'schedules' AND column_name = 'roster_id'",
                         Long.class))
-                .as("일정의 roster_id는 PR-C가 지운다")
-                .isEqualTo(1L);
+                .as("일정의 roster_id는 PR-C가 지웠다(근무표 일정은 게시본 칸이 가리킨다)")
+                .isZero();
     }
 
     @Test

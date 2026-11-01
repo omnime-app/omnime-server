@@ -282,7 +282,7 @@ class RosterCellsMigratedWorldE2ETest {
                     .isNotBlank();
         }
         assertThat(jdbc.queryForList(
-                        "SELECT s.id::text FROM schedules s WHERE s.roster_id IS NOT NULL AND s.deleted_at IS NULL"
+                        "SELECT s.id::text FROM schedules s WHERE s.team_category_type = 'SHIFT' AND s.deleted_at IS NULL"
                                 + " AND (SELECT COUNT(*) FROM roster_cells c WHERE c.schedule_id = s.id) <> 1",
                         String.class))
                 .as(when + ": 살아 있는 근무표 일정은 칸이 정확히 하나")

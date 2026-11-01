@@ -66,7 +66,15 @@ final class JdbcDeletedSchedules implements DeletedSchedules {
 
     @Override
     public RestoreOutcome restore(UUID ownerId, UUID scheduleId) {
-        return transactions.execute(status -> new ScheduleDeletionSql(jdbc).restore(ownerId, scheduleId));
+        // 잠금을 잊은 길과 겹쳐 커밋에서 제약 트리거가 거절하면(같은 날 같은 시간대) 미리 본 것과 같은 결과로 알린다.
+        try {
+            return transactions.execute(status -> new ScheduleDeletionSql(jdbc).restore(ownerId, scheduleId));
+        } catch (RuntimeException refused) {
+            if (ShiftDayConflict.isShiftDay(refused)) {
+                return RestoreOutcome.SHIFT_TAKEN;
+            }
+            throw refused;
+        }
     }
 
     private DeletedSchedule row(ResultSet rs) throws SQLException {
