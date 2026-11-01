@@ -14,11 +14,11 @@ import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
 /**
- * 하위 작업 한 줄.
+ * 하위 작업 한 줄. 체크(해낸 때)는 하위 작업 체크 표에 있다.
  *
  *
  * <p>이 표를 첫 대상으로 고른 까닭은 <b>제목이 어떤 질의에도 닿지 않기</b> 때문이다 — 조회는
- * {@code scheduleId}로, 수정은 {@code doneAt}으로만 한다. 검색을 다시 짜야 하는 {@code schedules}와
+ * {@code scheduleId}로만 한다. 검색을 다시 짜야 하는 {@code schedules}와
  * 달리 여기서는 옮기는 절차 자체만 확인하면 된다.
  */
 @Entity
@@ -45,24 +45,36 @@ class ScheduleStepEntity {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
-    @Column(name = "done_at")
-    private OffsetDateTime doneAt;
-
     protected ScheduleStepEntity() {}
 
-    private ScheduleStepEntity(UUID id, UUID scheduleId, String title, int sortOrder, OffsetDateTime doneAt) {
+    private ScheduleStepEntity(UUID id, UUID scheduleId, String title, int sortOrder) {
         this.id = id;
         this.scheduleId = scheduleId;
         this.titleEnc = SealedText.of(title);
         this.sortOrder = sortOrder;
-        this.doneAt = doneAt;
     }
 
+    /** 체크는 이 행의 칸이 아니다 — 하위 작업 체크({@code schedule_step_checks}) 한 곳에 있다(재설계 PR-E). */
     static ScheduleStepEntity from(UUID scheduleId, ScheduleStep step) {
-        return new ScheduleStepEntity(step.id(), scheduleId, step.title(), step.sortOrder(), step.doneAt());
+        return new ScheduleStepEntity(step.id(), scheduleId, step.title(), step.sortOrder());
     }
 
-    ScheduleStep toDomain() {
+    /** 같은 줄(id)의 제목·순서를 새 값으로. */
+    void apply(ScheduleStep step) {
+        this.titleEnc = SealedText.of(step.title());
+        this.sortOrder = step.sortOrder();
+    }
+
+    /** @param doneAt 그 일정의 체크(반복 없는 일정은 시작 날의 체크, 반복 일정은 회차마다라 비어 있다) */
+    ScheduleStep toDomain(OffsetDateTime doneAt) {
         return new ScheduleStep(id, SealedText.textOf(titleEnc), sortOrder, doneAt);
+    }
+
+    UUID id() {
+        return id;
+    }
+
+    UUID scheduleId() {
+        return scheduleId;
     }
 }

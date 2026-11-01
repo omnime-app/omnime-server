@@ -16,15 +16,10 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
-import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.SQLRestriction;
 
-import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
@@ -53,25 +48,6 @@ import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter
 @Table(name = "schedules")
 @SQLRestriction("deleted_at IS NULL")
 class ScheduleEntity {
-
-    /** 기기 연결의 이어진 이음 하나에서 칸 하나를 읽는 하위 조회. 연결이 여럿이어도 같은 하나를 고른다. */
-    private static final String DEVICE_PAIR = "(SELECT ";
-
-    private static final String DEVICE_PAIR_FROM =
-            " FROM calendar_event_links l JOIN calendar_connections c ON c.id = l.connection_id"
-                    + " WHERE l.schedule_id = id AND c.reader = 'DEVICE' AND l.state = 'LINKED'"
-                    + " ORDER BY l.created_at, l.id LIMIT 1)";
-
-    /**
-     * 서버가 가져온 일정(출처 CALENDAR)의 이음 하나에서 칸 하나를 읽는 하위 조회. 다른 출처의 행에서는 하위 조회를 돌리지 않는다
-     * — 대부분의 일정은 가져온 것이 아니다.
-     */
-    private static final String SERVER_LINK = "(CASE WHEN source = 'CALENDAR' THEN (SELECT ";
-
-    private static final String SERVER_LINK_FROM =
-            " FROM calendar_event_links l JOIN calendar_connections c ON c.id = l.connection_id"
-                    + " WHERE l.schedule_id = id AND c.reader = 'SERVER' AND l.state = 'LINKED'"
-                    + " ORDER BY l.created_at, l.id LIMIT 1) END)";
 
     @Id
     private UUID id;
@@ -113,77 +89,8 @@ class ScheduleEntity {
 
     private String color;
 
-    @Column(nullable = false)
-    private String source;
-
     @Column(name = "category_id")
     private UUID categoryId;
-
-    @Column(name = "interpretation_id")
-    private UUID interpretationId;
-
-    /**
-     * 메신저 출처(어느 대화의 어느 메시지). <b>메신저 전용이다</b> — 서버가 가져온 일정(출처 CALENDAR)은 이 칸들을 비워 두고, 어느
-     * 캘린더의 어느 이벤트인지는 캘린더 이음에서 읽는다({@link #importedProvider}). 예전에는 네이버 예약이 이 칸을 빌려 썼다.
-     */
-    @Column(name = "source_platform")
-    private String sourcePlatform;
-
-    /** 제공자 안에서 변하지 않는 방 식별자. 판정은 이름이 아니라 이 값으로 맞댄다. */
-    @Column(name = "source_room_id")
-    private String sourceRoomId;
-
-    /** 사용자에게 보여 주는 방 이름. 바뀌고 겹치므로 화면 밖에서는 쓰지 않는다. */
-    @Column(name = "source_channel_name")
-    private String sourceChannelName;
-
-    @Column(name = "source_external_message_id")
-    private String sourceExternalMessageId;
-
-    /**
-     * 기기 캘린더(아이폰)와의 짝. 이 행의 칸이 아니라 {@code calendar_event_links}(기기 연결의 이어진 이음)에서 읽고, 쓰는 일은
-     * 저장소가 이 엔티티를 저장한 뒤 이음 표에 한다({@link ScheduleDevicePairs}) — 읽기 전용이다. 같은 트랜잭션에서 방금 쓴 짝은
-     * {@link #rememberPair}로 이 인스턴스에도 얹는다(하위 조회는 읽을 때 한 번 계산된다).
-     */
-    @Formula(DEVICE_PAIR + "c.provider_key" + DEVICE_PAIR_FROM)
-    private String externalCalendarProvider;
-
-    @Formula(DEVICE_PAIR + "l.external_event_id" + DEVICE_PAIR_FROM)
-    private String externalCalendarEventId;
-
-    /** 짝이 외부 원본을 가져온 사본의 것인가. 짝이 없으면 비어 있고 거짓으로 읽는다({@code ExternalCalendarLink}). */
-    @Formula(DEVICE_PAIR + "l.origin = 'IMPORTED'" + DEVICE_PAIR_FROM)
-    private Boolean externalCalendarImported;
-
-    /**
-     * 서버가 가져온 일정의 원본 — 제공자 키·캘린더 주소·캘린더 이름·이벤트 id. 이음({@code calendar_event_links}, 서버 연결의
-     * 이어진 행)에서 읽는 읽기 전용 칸이고, 쓰는 일은 저장소가 일정을 만들 때 이음 표에 한다({@link ScheduleImportLinks}). 방금 쓴
-     * 이음은 {@link #rememberImport}로 얹는다.
-     */
-    @Formula(SERVER_LINK + "c.provider_key" + SERVER_LINK_FROM)
-    private String importedProvider;
-
-    @Formula(SERVER_LINK + "l.external_calendar_id" + SERVER_LINK_FROM)
-    private String importedCalendarId;
-
-    @Formula(SERVER_LINK
-            + "(SELECT k.name FROM calendar_connection_calendars k WHERE k.connection_id = l.connection_id"
-            + " AND k.external_calendar_id = l.external_calendar_id)"
-            + SERVER_LINK_FROM)
-    private String importedCalendarName;
-
-    @Formula(SERVER_LINK + "l.external_event_id" + SERVER_LINK_FROM)
-    private String importedEventId;
-
-    /**
-     * 고칠 수 없는 일정(서버가 한 방향으로 가져온 네이버 예약 등). 가져올 때 정해지고 바뀌지 않는다. 거르는 질의(AI 대상 찾기)가
-     * 쓴다.
-     */
-    @Column(name = "read_only", nullable = false)
-    private boolean readOnly;
-
-    @Column(nullable = false)
-    private String status;
 
     @Column(name = "recurrence_rule")
     private String recurrenceRule;
@@ -195,13 +102,9 @@ class ScheduleEntity {
     @Column(name = "recurrence_end_at")
     private OffsetDateTime recurrenceEndAt;
 
-    /// "해마다" 기념일의 처음 해. 비어 있으면 몇 번째인지 세지 않고 D-수만 보인다.
-    @Column(name = "anniversary_since_year")
-    private Integer anniversarySinceYear;
-
-    /// "며칠째" 기념일의 회차들(`100,200,1000`). 같은 간격이 아니라 반복 규칙으로 담기지 않는다.
-    @Column(name = "milestone_days")
-    private String milestoneDays;
+    // 출처(만든 길·해석·메신저 방)·기념일·캘린더 이음은 이 행의 칸이 아니라 곁 줄(schedule_origins·schedule_anniversaries·calendar_event_links)에
+    // 있다 — 저장소가 목록 하나에 한 번씩 묶어 읽어 toDomain에 넘기고(ScheduleBaseSides), 쓰기는 일정 행을 저장한 뒤 곁 줄에 한다(재설계 PR-E).
+    // 상태 칸(status)은 없다 — CANCELLED를 적는 코드가 없었다.
 
     // 모임 일정의 숨김은 이 행의 칸이 아니라 모임 상태다(재설계 PR-D) — 목록 JPQL이 모임 곁 줄과 모임을 반조인해 거른다
     // (ScheduleJpaRepository.TEAM_SCHEDULE_SHOWN).
@@ -246,14 +149,6 @@ class ScheduleEntity {
             String location,
             String color,
             UUID categoryId,
-            String source,
-            boolean readOnly,
-            UUID interpretationId,
-            String sourcePlatform,
-            String sourceRoomId,
-            String sourceChannelName,
-            String sourceExternalMessageId,
-            String status,
             String recurrenceRule,
             OffsetDateTime recurrenceEndAt) {
         this.id = id;
@@ -267,21 +162,13 @@ class ScheduleEntity {
         this.locationEnc = SealedText.of(location);
         this.color = color;
         this.categoryId = categoryId;
-        this.source = source;
-        this.readOnly = readOnly;
-        this.interpretationId = interpretationId;
-        this.sourcePlatform = sourcePlatform;
-        this.sourceRoomId = sourceRoomId;
-        this.sourceChannelName = sourceChannelName;
-        this.sourceExternalMessageId = sourceExternalMessageId;
-        this.status = status;
         this.recurrenceRule = recurrenceRule;
         this.recurrenceEndAt = recurrenceEndAt;
     }
 
     /**
-     * 새 행. <b>생성자가 받지 않는 칸도 여기서 옮긴다</b> — {@link #apply}만 채우면 만들 때 적은 매주
-     * 요일·기념일의 처음 해·며칠째 회차가 버려지고, 한 번 고친 뒤에야 살아난다.
+     * 새 행. <b>생성자가 받지 않는 칸도 여기서 옮긴다</b> — {@link #apply}만 채우면 만들 때 적은 매주 요일이 버려지고, 한 번 고친 뒤에야 살아난다.
+     * 출처·기념일은 행의 칸이 아니다 — 저장소가 행을 넣은 뒤 곁 줄에 적는다({@link ScheduleBaseSides}).
      */
     static ScheduleEntity from(Schedule schedule) {
         ScheduleEntity entity = new ScheduleEntity(
@@ -296,19 +183,9 @@ class ScheduleEntity {
                 schedule.location(),
                 schedule.color(),
                 schedule.categoryId(),
-                schedule.source().name(),
-                schedule.isReadOnly(),
-                schedule.interpretationId(),
-                messengerOrigin(schedule).platform(),
-                messengerOrigin(schedule).roomId(),
-                messengerOrigin(schedule).channelName(),
-                messengerOrigin(schedule).externalMessageId(),
-                schedule.status().name(),
                 schedule.recurrence().name(),
                 schedule.recurrenceEndAt());
         entity.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
-        entity.anniversarySinceYear = schedule.anniversarySinceYear();
-        entity.milestoneDays = joinWeekdays(schedule.milestoneDays());
         return entity;
     }
 
@@ -318,7 +195,7 @@ class ScheduleEntity {
      * 버전을 읽고 고친 것인지 모른다.
      *
      * <p>{@code id}·{@code userId}·{@code version}은 얹지 않는다. 앞의 둘은 이 행의 정체성이고,
-     * 버전은 Hibernate가 올린다.
+     * 버전은 Hibernate가 올린다. 출처는 만들 때의 사실이라 곁 줄도 건드리지 않는다.
      */
     void apply(Schedule schedule) {
         this.titleEnc = SealedText.of(schedule.title());
@@ -330,46 +207,17 @@ class ScheduleEntity {
         this.locationEnc = SealedText.of(schedule.location());
         this.color = schedule.color();
         this.categoryId = schedule.categoryId();
-        this.source = schedule.source().name();
-        this.readOnly = schedule.isReadOnly();
-        this.interpretationId = schedule.interpretationId();
-        ScheduleOrigin messenger = messengerOrigin(schedule);
-        this.sourcePlatform = messenger.platform();
-        this.sourceRoomId = messenger.roomId();
-        this.sourceChannelName = messenger.channelName();
-        this.sourceExternalMessageId = messenger.externalMessageId();
-        this.status = schedule.status().name();
         this.recurrenceRule = schedule.recurrence().name();
         this.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
-        this.anniversarySinceYear = schedule.anniversarySinceYear();
-        this.milestoneDays = joinWeekdays(schedule.milestoneDays());
         this.recurrenceEndAt = schedule.recurrenceEndAt();
     }
 
     /**
-     * 출처 칸에 적을 값. 바깥 캘린더에서 온 일정의 원본은 출처 칸이 아니라 이음에 있다 — 출처 칸은 메신저 전용이다.
+     * @param shift 근무 곁 줄에서 읽은 근무 쪽 사실(근무가 아니면 {@link ScheduleShiftSides.Side#NONE})
+     * @param base 출처·기념일·캘린더 이음 곁 줄에서 읽은 사실(없으면 {@link ScheduleBaseSides.Base#NONE})
      */
-    private static ScheduleOrigin messengerOrigin(Schedule schedule) {
-        return schedule.source() == ScheduleSource.CALENDAR ? ScheduleOrigin.none() : schedule.origin();
-    }
-
-    /** 이 트랜잭션에서 이음 표에 방금 쓴 가져온 원본을 얹는다. 하위 조회 칸은 저장되지 않는다. */
-    void rememberImport(ScheduleOrigin origin) {
-        this.importedProvider = origin.platform();
-        this.importedCalendarId = origin.roomId();
-        this.importedCalendarName = origin.channelName();
-        this.importedEventId = origin.externalMessageId();
-    }
-
-    /** 이 트랜잭션에서 이음 표에 방금 쓴 짝을 얹는다. 하위 조회 칸은 저장되지 않는다. */
-    void rememberPair(ExternalCalendarLink pair) {
-        this.externalCalendarProvider = pair.provider();
-        this.externalCalendarEventId = pair.eventId();
-        this.externalCalendarImported = pair.imported();
-    }
-
-    /** @param shift 근무 곁 줄에서 읽은 근무 쪽 사실(근무가 아니면 {@link ScheduleShiftSides.Side#NONE}) */
-    Schedule toDomain(List<Integer> reminderMinutesBeforeList, ScheduleShiftSides.Side shift) {
+    Schedule toDomain(
+            List<Integer> reminderMinutesBeforeList, ScheduleShiftSides.Side shift, ScheduleBaseSides.Base base) {
         return new Schedule(
                 id,
                 userId,
@@ -382,24 +230,17 @@ class ScheduleEntity {
                 readLocation(),
                 color,
                 categoryId,
-                ScheduleSource.valueOf(source),
-                readOnly,
-                interpretationId,
-                ScheduleSource.CALENDAR.name().equals(source)
-                        ? new ScheduleOrigin(
-                                importedProvider, importedCalendarId, importedCalendarName, importedEventId)
-                        : new ScheduleOrigin(sourcePlatform, sourceRoomId, sourceChannelName, sourceExternalMessageId),
-                new ExternalCalendarLink(
-                        externalCalendarProvider,
-                        externalCalendarEventId,
-                        Boolean.TRUE.equals(externalCalendarImported)),
-                ScheduleStatus.valueOf(status),
+                ScheduleBaseSides.OriginKind.sourceOf(base.kind()),
+                base.kind() == ScheduleBaseSides.OriginKind.CALENDAR_SERVER,
+                base.interpretationId(),
+                base.origin(),
+                base.devicePair(),
                 reminderMinutesBeforeList,
                 recurrenceRule == null ? ScheduleRecurrence.NONE : ScheduleRecurrence.valueOf(recurrenceRule),
                 recurrenceEndAt,
                 splitWeekdays(recurrenceWeekdays),
-                anniversarySinceYear,
-                splitWeekdays(milestoneDays),
+                base.sinceYear(),
+                base.milestoneDays(),
                 shift.rosterId(),
                 shift.personal());
     }
@@ -463,14 +304,6 @@ class ScheduleEntity {
         return id;
     }
 
-    String sourcePlatform() {
-        return sourcePlatform;
-    }
-
-    String sourceRoomId() {
-        return sourceRoomId;
-    }
-
     /** 반복 계열인지. 대상 후보의 거리를 0으로 치는 판정에 쓴다 — 계열의 startAt은 첫 회차일 뿐이다. */
     boolean recurring() {
         return recurrenceRule != null && !"NONE".equals(recurrenceRule);
@@ -501,9 +334,14 @@ class ScheduleEntity {
      * {@code [from, to)} 안에 회차가 있는지, {@code zone}에서 센다. 규칙은 {@link ScheduleOccurrences}가 들고 있고,
      * 여기서는 그 판정에 필요한 칸만 채워 부른다 — 알림 목록은 판정과 무관해 읽지 않는다.
      */
-    boolean occursWithin(OffsetDateTime from, OffsetDateTime to, java.time.ZoneId zone, OccurrenceOverrides overrides) {
-        // 회차 판정은 반복 칸만 본다 — 근무 쪽 사실은 읽지 않는다(근무 종류의 일정은 반복하지 않는다).
-        Schedule schedule = toDomain(List.of(), ScheduleShiftSides.Side.NONE);
+    boolean occursWithin(
+            OffsetDateTime from,
+            OffsetDateTime to,
+            java.time.ZoneId zone,
+            OccurrenceOverrides overrides,
+            ScheduleBaseSides.Base base) {
+        // 회차 판정은 반복 칸과 기념일(처음 해·며칠째)만 본다 — 근무 쪽 사실은 읽지 않는다(근무 종류의 일정은 반복하지 않는다).
+        Schedule schedule = toDomain(List.of(), ScheduleShiftSides.Side.NONE, base);
         return ScheduleOccurrences.of(schedule, zone == null ? schedule.timezone() : zone, overrides)
                 .anyWithin(from, to);
     }

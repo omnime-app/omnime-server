@@ -18,7 +18,6 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 /**
@@ -68,7 +67,6 @@ class ScheduleCursorPageResponseTest {
                 null,
                 ScheduleOrigin.none(),
                 ExternalCalendarLink.none(),
-                ScheduleStatus.ACTIVE,
                 List.of(),
                 ScheduleRecurrence.NONE,
                 null,

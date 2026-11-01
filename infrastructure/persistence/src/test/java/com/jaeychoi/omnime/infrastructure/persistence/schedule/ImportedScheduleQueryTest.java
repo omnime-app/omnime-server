@@ -87,7 +87,7 @@ class ImportedScheduleQueryTest {
         assertThat(schedules.findImported(userId, "naver_calendar", "uid-2")).isEmpty();
     }
 
-    /** 원본은 이음에 있고 출처 칸(source_*)은 비어 있다 — 그 칸은 메신저 전용이다. */
+    /** 원본은 이음에 있고 출처 줄의 메신저 칸은 비어 있다 — 그 칸은 메신저 전용이다(재설계 PR-E: 출처 곁 줄). */
     @Test
     void anImportedScheduleKeepsItsOriginInTheLinkNotInTheSourceColumns() {
         Schedule imported = schedules.save(imported("uid-1"));
@@ -95,11 +95,11 @@ class ImportedScheduleQueryTest {
 
         assertThat(entityManager
                         .createNativeQuery(
-                                "SELECT concat_ws('|', source, read_only::text, source_platform, source_room_id,"
-                                        + " source_channel_name, source_external_message_id) FROM schedules WHERE id = :id")
+                                "SELECT concat_ws('|', kind, platform, room_id, channel_name, external_message_id)"
+                                        + " FROM schedule_origins WHERE schedule_id = :id")
                         .setParameter("id", imported.id())
                         .getSingleResult())
-                .isEqualTo("CALENDAR|true");
+                .isEqualTo("CALENDAR_SERVER");
         assertThat(schedules.findByIdAndUserId(imported.id(), userId)).get().satisfies(found -> {
             assertThat(found.isReadOnly()).isTrue();
             assertThat(found.origin())

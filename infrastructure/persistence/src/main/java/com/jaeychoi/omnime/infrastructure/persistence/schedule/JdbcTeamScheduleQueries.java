@@ -156,7 +156,7 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                         + " JOIN team_schedule_invites i ON i.schedule_id = ts.schedule_id AND i.scope = 'ALL'"
                         + " WHERE ts.team_id IN (:teamIds) AND NOT " + VisibleTeams.hidesSchedules("t")
                         + """
-                   AND s.deleted_at IS NULL AND s.status <> 'CANCELLED'
+                   AND s.deleted_at IS NULL
                    AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id)
                 """
                         + UPCOMING
@@ -223,9 +223,10 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
                 """
                 SELECT EXISTS (
                     SELECT 1 FROM team_schedules ts JOIN schedules s ON s.id = ts.schedule_id
+                      JOIN schedule_origins o ON o.schedule_id = s.id
                      WHERE ts.team_id = :teamId AND s.deleted_at IS NULL
-                       AND LOWER(s.source_platform) = LOWER(:platform)
-                       AND LOWER(s.source_room_id) = LOWER(:roomId)
+                       AND LOWER(o.platform) = LOWER(:platform)
+                       AND LOWER(o.room_id) = LOWER(:roomId)
                        AND s.start_at BETWEEN :from AND :to)
                 """,
                 new MapSqlParameterSource()

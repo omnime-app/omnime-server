@@ -14,7 +14,7 @@ package com.jaeychoi.omnime.domain.admin.feature;
  *   <li>{@code course_stops_saved} — 저장된 코스 줄({@code schedule_course_stops}, 만든 때). 사람은 여정의 주인. 앱 이벤트
  *       {@code course_stops_added}(코스를 더한 손짓)와 이름이 겹치지 않게 {@code saved}로 둔다 — 콘솔이 이름으로 항목을 찾는다.
  *   <li>{@code course_edits_registered} — 캘린더에 들어간 코스 고치기 제안({@code EDIT_COURSE}, 정해진 시각 기준).
- *   <li>{@code challenge_checks} — 챌린지 성격 일정의 체크({@code schedule_completions}). 사람은 일정의 주인.
+ *   <li>{@code challenge_checks} — 챌린지 성격 일정의 체크({@code schedule_checks}). 사람은 일정의 주인.
  * </ul>
  */
 public enum ServerFeature {

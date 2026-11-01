@@ -80,7 +80,6 @@ class ScheduleOccurrencesControllerTest {
             null,
             new TogetherChallenges(
                     new InMemoryTogetherLedger(members),
-                    completions,
                     members,
                     schedules,
                     TogetherEvents.none(),

@@ -26,6 +26,9 @@
 - **모임은 지우지 않는다**(재설계 PR-D). 정리 작업은 `teams.deleted_at`을 적고 이름·사진·초대 해시를 비운다(운영자가 숨긴 삭제 대기 모임도).
   지운 모임·운영자가 숨긴 모임은 앱 쪽에서 없는 모임이다 — 모임을 읽는 새 질의는 `VisibleTeams`(보이는 모임 조건 한 곳)를 붙이고, 멤버·투표 멤버는
   남은 줄(`left_at IS NULL`)만 본다. 모임 일정의 소속은 `team_schedules`·`team_schedule_invites`, 숨김은 모임 상태 조인이다. 숨긴 모임의 모임장은 탈퇴할 수 없다.
+- **일정 바탕은 20칸, 나머지는 곁 줄**(재설계 PR-E). 출처는 `schedule_origins.kind`(만들 때의 사실, 줄 없음 = MANUAL), 기념일은
+  `schedule_anniversaries`(성격이 기념일일 때만), 체크는 `schedule_checks`(함께하는 챌린지의 완료는 셈 — `CheckedCompletions`)·
+  `schedule_step_checks`(반복 없는 일정은 시작 날). 상태 칸은 없다(응답은 늘 ACTIVE). "마지막 수정"은 수정 기록의 마지막 `EDITED` 줄이다.
 - **공유·모임 일정의 수정 기록은 고치는 길마다 남긴다**(2026-10-09, `schedule_edit_history`). 앱·AI·성격 바꾸기의 고치는 길이 `RecordScheduleEdit`으로
   감싼다 — 함께 보는 일정의 내용(제목·시각·장소·메모·반복·성격·코스·하위 작업·회차)을 바꾸는 새 길을 더하면 같이 감싼다. 체크·알림은 남기지 않는다.
 - **캘린더 연동은 새 표 셋이다**(2026-10-29, 배포 B로 옮기기 끝). `calendar_connections`(사람 × 연동, reader DEVICE/SERVER)·

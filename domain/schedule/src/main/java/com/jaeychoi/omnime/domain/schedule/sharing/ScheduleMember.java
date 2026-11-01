@@ -64,7 +64,6 @@ public record ScheduleMember(
                 schedule.interpretationId(),
                 schedule.origin(),
                 ExternalCalendarLink.none(),
-                schedule.status(),
                 reminderMinutesBeforeList,
                 schedule.recurrence(),
                 schedule.recurrenceEndAt(),

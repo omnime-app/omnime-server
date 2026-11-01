@@ -18,6 +18,7 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -68,9 +69,6 @@ class ScheduleSeriesSplitPersistenceTest {
     private ScheduleOccurrenceOverrideJpaRepository overrideJpaRepository;
 
     @Autowired
-    private ScheduleCompletionJpaRepository completionJpaRepository;
-
-    @Autowired
     private ScheduleStepJpaRepository stepJpaRepository;
 
     @Autowired
@@ -84,7 +82,7 @@ class ScheduleSeriesSplitPersistenceTest {
 
     private JpaScheduleOccurrenceOverrides overrides;
     private JpaScheduleRepository schedules;
-    private JpaScheduleCompletions completions;
+    private JdbcTogetherLedger checks;
     private JpaScheduleSteps steps;
     private JpaScheduleStepChecks stepChecks;
     private JpaScheduleSeriesSplits splits;
@@ -96,18 +94,19 @@ class ScheduleSeriesSplitPersistenceTest {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         overrides = new JpaScheduleOccurrenceOverrides(
                 overrideJpaRepository, scheduleJpaRepository, reminderJpaRepository, transactions);
-        stepChecks = new JpaScheduleStepChecks(stepCheckJpaRepository, stepJpaRepository, scheduleJpaRepository);
+        stepChecks = new JpaScheduleStepChecks(stepCheckJpaRepository, scheduleJpaRepository);
         schedules = new JpaScheduleRepository(
                 scheduleJpaRepository,
                 reminderJpaRepository,
                 transactions,
                 SchedulePersistenceConfiguration.seriesFollowers(overrides, stepChecks));
-        completions = new JpaScheduleCompletions(completionJpaRepository);
-        steps = new JpaScheduleSteps(stepJpaRepository, stepCheckJpaRepository, transactions);
+        NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+        checks = new JdbcTogetherLedger(named);
+        steps = new JpaScheduleSteps(stepJpaRepository, stepCheckJpaRepository, transactions, named);
         splits = new JpaScheduleSeriesSplits(
                 schedules,
                 overrideJpaRepository,
-                completionJpaRepository,
+                named,
                 stepJpaRepository,
                 stepCheckJpaRepository,
                 overrides,
@@ -123,8 +122,8 @@ class ScheduleSeriesSplitPersistenceTest {
         Schedule weekly = schedules.save(weeklyMeeting());
         cancel(weekly, LocalDate.of(2026, 9, 28));
         cancel(weekly, LocalDate.of(2026, 10, 12));
-        completions.complete(weekly.id(), LocalDate.of(2026, 9, 21), Instant.now());
-        completions.complete(weekly.id(), OCT_5, Instant.now());
+        checks.checkAsOwner(weekly.id(), LocalDate.of(2026, 9, 21), Instant.now());
+        checks.checkAsOwner(weekly.id(), OCT_5, Instant.now());
         UUID stepId = UUID.randomUUID();
         steps.replace(weekly.id(), List.of(new ScheduleStep(stepId, "안건 모으기", 0, null)));
         stepChecks.check(weekly.id(), stepId, LocalDate.of(2026, 9, 28), Instant.now());
@@ -151,9 +150,14 @@ class ScheduleSeriesSplitPersistenceTest {
         assertThat(overrides.of(nextId).all())
                 .extracting(OccurrenceOverride::date)
                 .containsExactly(LocalDate.of(2026, 10, 12));
-        assertThat(completions.datesSince(weekly.id(), LocalDate.of(2026, 1, 1)))
+        assertThat(checks.checksSince(List.of(weekly.id()), LocalDate.of(2026, 1, 1))
+                        .get(weekly.id())
+                        .keySet())
                 .containsExactly(LocalDate.of(2026, 9, 21));
-        assertThat(completions.datesSince(nextId, LocalDate.of(2026, 1, 1))).containsExactly(OCT_5);
+        assertThat(checks.checksSince(List.of(nextId), LocalDate.of(2026, 1, 1))
+                        .get(nextId)
+                        .keySet())
+                .containsExactly(OCT_5);
         assertThat(steps.of(nextId)).extracting(ScheduleStep::title).containsExactly("안건 모으기");
         assertThat(steps.of(weekly.id())).extracting(ScheduleStep::title).containsExactly("안건 모으기");
         UUID nextStepId = steps.of(nextId).getFirst().id();
@@ -198,7 +202,6 @@ class ScheduleSeriesSplitPersistenceTest {
                 null,
                 stale.origin(),
                 stale.externalCalendar(),
-                stale.status(),
                 List.of(),
                 ScheduleRecurrence.WEEKLY,
                 null,

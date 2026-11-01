@@ -194,7 +194,6 @@ class OccurrenceOverrideFixtureTest {
                 created.interpretationId(),
                 created.origin(),
                 created.externalCalendar(),
-                created.status(),
                 created.reminderMinutesBeforeList(),
                 created.recurrence(),
                 created.recurrenceEndAt(),

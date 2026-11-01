@@ -105,10 +105,9 @@ class TeamScheduleHandoverPersistenceTest {
                 meeting.id(),
                 member);
         jdbc.update(
-                "INSERT INTO schedule_occurrence_overrides (schedule_id, occurrence_date, user_id, cancelled)"
-                        + " VALUES (?, DATE '2026-10-06', ?, TRUE)",
-                meeting.id(),
-                owner);
+                "INSERT INTO schedule_occurrence_overrides (schedule_id, occurrence_date, cancelled)"
+                        + " VALUES (?, DATE '2026-10-06', TRUE)",
+                meeting.id());
         UUID deviceConnection = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO calendar_connections (id, user_id, provider_key, reader, direction, connected_at)"
@@ -137,10 +136,11 @@ class TeamScheduleHandoverPersistenceTest {
                         meeting.id()))
                 .isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT user_id FROM schedule_occurrence_overrides WHERE schedule_id = ?",
-                        UUID.class,
+                        "SELECT COUNT(*) FROM schedule_occurrence_overrides WHERE schedule_id = ?",
+                        Integer.class,
                         meeting.id()))
-                .isEqualTo(member);
+                .as("회차 예외는 일정을 따라간다 — 주인 칸이 없다(재설계 PR-E)")
+                .isEqualTo(1);
         assertThat(jdbc.queryForObject(
                         "SELECT COUNT(*) FROM schedule_member_periods WHERE schedule_id = ? AND ended_at IS NULL",
                         Integer.class,

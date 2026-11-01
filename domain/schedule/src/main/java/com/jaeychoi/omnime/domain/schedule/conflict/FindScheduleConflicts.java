@@ -20,7 +20,6 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
@@ -291,7 +290,6 @@ public class FindScheduleConflicts {
         schedules
                 .findCountingDaysStartedBefore(userId, to)
                 .forEach(schedule -> found.putIfAbsent(schedule.id(), schedule));
-        found.values().removeIf(schedule -> schedule.status() == ScheduleStatus.CANCELLED);
         if (found.isEmpty()) {
             return List.of();
         }

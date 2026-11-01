@@ -84,7 +84,6 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
                             .addValue("scheduleId", scheduleId)
                             .addValue("minutes", minutes));
         }
-        jdbc.update("UPDATE schedule_occurrence_overrides SET user_id = :to WHERE schedule_id = :scheduleId", params);
         jdbc.update("DELETE FROM shift_overtimes WHERE schedule_id = :scheduleId", params);
         jdbc.update("DELETE FROM shift_overtime_asks WHERE schedule_id = :scheduleId", params);
     }

@@ -97,12 +97,7 @@ class ScheduleCourseStopsControllerTest {
             new EditSharedSchedule(access, members, CLOCK),
             null,
             new TogetherChallenges(
-                    new InMemoryTogetherLedger(members),
-                    new InMemoryScheduleCompletions(),
-                    members,
-                    schedules,
-                    TogetherEvents.none(),
-                    CLOCK),
+                    new InMemoryTogetherLedger(members), members, schedules, TogetherEvents.none(), CLOCK),
             new ListScheduleCompletions(new InMemoryScheduleCompletions()),
             null,
             null,

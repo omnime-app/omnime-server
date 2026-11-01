@@ -7,7 +7,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.category.CategoryType;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
 import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
@@ -43,7 +42,7 @@ final class MemberSharedTargetSchedules implements SharedTargetSchedules {
         }
         Map<UUID, String> kinds = members.ownerCategoryTypesOf(editing.keySet());
         return joined.findAllByIdIn(editing.keySet()).stream()
-                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE && !schedule.isReadOnly())
+                .filter(schedule -> !schedule.isReadOnly())
                 .map(schedule -> {
                     ScheduleMember member = editing.get(schedule.id());
                     return new SharedTarget(

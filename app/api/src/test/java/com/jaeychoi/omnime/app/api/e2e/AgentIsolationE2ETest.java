@@ -1214,7 +1214,7 @@ class AgentIsolationE2ETest {
 
     private int completions(String schedule) {
         return jdbc.queryForObject(
-                "SELECT COUNT(*) FROM schedule_completions WHERE schedule_id = ?::uuid", Integer.class, schedule);
+                "SELECT COUNT(*) FROM schedule_checks WHERE schedule_id = ?::uuid", Integer.class, schedule);
     }
 
     /** 제목은 잠겨 있어 사람의 살아 있는 일정 수로 센다. 지운 일정은 행이 남는다. */

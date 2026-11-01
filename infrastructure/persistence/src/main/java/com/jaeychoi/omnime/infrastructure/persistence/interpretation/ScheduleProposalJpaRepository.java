@@ -16,6 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEntity, UUID> {
 
+    /** 모임을 고른 개인 제안({@code asked_team_id})이 지운 모임을 가리키지 않는다. 별칭 {@code p}. */
+    String NOT_ASKED_INTO_DELETED_TEAM = "(p.askedTeamId IS NULL OR NOT EXISTS (SELECT 1 FROM TeamStateEntity dt"
+            + " WHERE dt.id = p.askedTeamId AND dt.deletedAt IS NOT NULL))";
+
     /** 개인 제안만. 모임 제안의 user_id는 연동한 모임장이라 개인 경로로 닿으면 안 된다. */
     Optional<ScheduleProposalEntity> findByIdAndUserIdAndTeamIdIsNull(UUID id, UUID userId);
 
@@ -112,13 +116,16 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
     int assignGroupIfAbsent(@Param("id") UUID id, @Param("userId") UUID userId, @Param("groupId") UUID groupId);
 
     /**
-     * <b>{@code createdAt}만으로는 차례가 정해지지 않는다.</b> 값을 DB {@code NOW()}가 채우는데
+     * <b>지운 모임에 넣으려던 개인 제안은 빠진다</b>(재설계 PR-D에서 넘어온 것, PR-E) — 예전에는 모임을 완전히 지우면 CASCADE로 함께 사라졌다. 이제
+     * 모임은 지움 표시로 남아 제안도 남는다 — 받은함·Omni(대기 제안 읽기)가 이 목록을 읽으므로 여기서 거른다. 응답 모양은 그대로다.
+     *
+     * <p><b>{@code createdAt}만으로는 차례가 정해지지 않는다.</b> 값을 DB {@code NOW()}가 채우는데
      * 그것은 트랜잭션 시작 시각이라, 한 입력에서 나온 제안들을 한 트랜잭션에 저장하면 전부 같은 값이
      * 된다. id는 UUIDv7이라 그 자체가 생성 순서다.
      */
-    @Query(
-            "SELECT p FROM ScheduleProposalEntity p WHERE p.userId = :userId AND p.teamId IS NULL AND p.status = :status "
-                    + "ORDER BY p.createdAt DESC, p.id DESC")
+    @Query("SELECT p FROM ScheduleProposalEntity p WHERE p.userId = :userId AND p.teamId IS NULL AND p.status = :status"
+            + " AND " + NOT_ASKED_INTO_DELETED_TEAM
+            + " ORDER BY p.createdAt DESC, p.id DESC")
     List<ScheduleProposalEntity> findByUserIdAndStatusOrderByCreatedAtDesc(
             @Param("userId") UUID userId, @Param("status") String status);
 

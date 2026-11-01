@@ -59,11 +59,8 @@ class ScheduleStepChecksBackfillTest {
 
         migrate(schema, MigrationVersion.LATEST);
 
+        // 재설계 PR-E가 단계 칸(done_at)을 지웠다 — 반복하지 않는 일정의 체크도 단계 체크 표에서 시작 날(서울 9/21) 한 줄이다.
         try (Connection connection = connect(schema)) {
-            assertThat(doneAtOf(connection, recurringStep))
-                    .as("반복 일정의 계열 칸은 비워진다")
-                    .isNull();
-            assertThat(doneAtOf(connection, oneOffStep)).as("반복하지 않는 일정은 그대로").isNotNull();
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT schedule_id, occurrence_date FROM schedule_step_checks WHERE step_id = ?")) {
                 statement.setObject(1, recurringStep);
@@ -79,7 +76,15 @@ class ScheduleStepChecksBackfillTest {
                 statement.setObject(1, oneOffStep);
                 try (ResultSet rows = statement.executeQuery()) {
                     rows.next();
-                    assertThat(rows.getInt(1)).isZero();
+                    assertThat(rows.getInt(1)).isOne();
+                }
+            }
+            try (PreparedStatement statement =
+                    connection.prepareStatement("SELECT occurrence_date FROM schedule_step_checks WHERE step_id = ?")) {
+                statement.setObject(1, oneOffStep);
+                try (ResultSet rows = statement.executeQuery()) {
+                    rows.next();
+                    assertThat(rows.getObject(1, LocalDate.class)).isEqualTo(LocalDate.of(2026, 9, 21));
                 }
             }
         }
@@ -141,17 +146,6 @@ class ScheduleStepChecksBackfillTest {
             statement.setBytes(3, new byte[] {1, 1, 4, 5});
             statement.setObject(4, doneAt);
             statement.executeUpdate();
-        }
-    }
-
-    private static OffsetDateTime doneAtOf(Connection connection, UUID stepId) throws SQLException {
-        try (PreparedStatement statement =
-                connection.prepareStatement("SELECT done_at FROM schedule_steps WHERE id = ?")) {
-            statement.setObject(1, stepId);
-            try (ResultSet rows = statement.executeQuery()) {
-                rows.next();
-                return rows.getObject(1, OffsetDateTime.class);
-            }
         }
     }
 }

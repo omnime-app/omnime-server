@@ -2,6 +2,8 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.util.Optional;
 
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -24,7 +26,9 @@ final class JpaScheduleSeriesSplits implements ScheduleSeriesSplits {
 
     private final ScheduleRepository schedules;
     private final ScheduleOccurrenceOverrideJpaRepository overrides;
-    private final ScheduleCompletionJpaRepository completions;
+    /** 완료·사람마다 체크({@code schedule_checks}) — 그날이거나 뒤인 회차의 것은 새 계열로 옮긴다. */
+    private final NamedParameterJdbcTemplate jdbc;
+
     private final ScheduleStepJpaRepository steps;
     private final ScheduleStepCheckJpaRepository stepChecks;
     private final JpaScheduleOccurrenceOverrides occurrenceOverrides;
@@ -36,7 +40,12 @@ final class JpaScheduleSeriesSplits implements ScheduleSeriesSplits {
         return transactionTemplate.execute(status -> {
             Schedule next = schedules.save(plan.next());
             overrides.moveFrom(before.id(), plan.from(), next.id());
-            completions.moveFrom(before.id(), plan.from(), next.id());
+            // 완료(혼자 하는 일정)와 함께하는 챌린지의 사람마다 체크가 같은 표다 — 둘 다 그 회차들을 따라 새 계열로 간다.
+            jdbc.update(
+                    "UPDATE schedule_checks SET schedule_id = :to WHERE schedule_id = :from AND occurred_on >= :fromDate",
+                    new MapSqlParameterSource("to", next.id())
+                            .addValue("from", before.id())
+                            .addValue("fromDate", plan.from()));
             copySteps(before, next, plan.from());
             // 계획을 세운 뒤 옛 계열의 규칙이 바뀌었으면 그 계획은 틀렸다. 진 쪽이 다시 읽고 다시 시도한다.
             Schedule ended = schedules
@@ -59,9 +68,9 @@ final class JpaScheduleSeriesSplits implements ScheduleSeriesSplits {
      */
     private void copySteps(Schedule before, Schedule next, java.time.LocalDate from) {
         for (ScheduleStep step : steps.findAllByScheduleIdOrderBySortOrderAsc(before.id()).stream()
-                .map(ScheduleStepEntity::toDomain)
+                .map(row -> row.toDomain(null))
                 .toList()) {
-            ScheduleStep copy = new ScheduleStep(UuidV7.generate(), step.title(), step.sortOrder(), step.doneAt());
+            ScheduleStep copy = new ScheduleStep(UuidV7.generate(), step.title(), step.sortOrder(), null);
             steps.saveAndFlush(ScheduleStepEntity.from(next.id(), copy));
             stepChecks.moveFrom(before.id(), step.id(), from, next.id(), copy.id());
         }

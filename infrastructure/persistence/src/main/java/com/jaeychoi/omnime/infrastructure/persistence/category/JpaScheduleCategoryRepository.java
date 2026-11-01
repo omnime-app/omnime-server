@@ -69,8 +69,23 @@ final class JpaScheduleCategoryRepository implements ScheduleCategoryRepository 
                     && category.type() != CategoryType.SHIFT) {
                 dropShiftRowsOf(category.id());
             }
+            // 기념일도 같다 — 성격이 기념일이 아니게 된 종류의 일정(지운 것 포함)에는 기념일 곁 줄을 두지 않는다.
+            if (before.map(ScheduleCategory::type).orElse(null) == CategoryType.ANNIVERSARY
+                    && category.type() != CategoryType.ANNIVERSARY) {
+                dropAnniversaryRowsOf(category.id());
+            }
             return saved.toDomain();
         });
+    }
+
+    /** 그 종류 일정(지운 것 포함)의 기념일 줄. 모임 일정은 종류가 없어 닿지 않는다. */
+    private void dropAnniversaryRowsOf(UUID categoryId) {
+        jdbc.update(
+                """
+                DELETE FROM schedule_anniversaries a USING schedules s
+                 WHERE s.id = a.schedule_id AND s.category_id = :category
+                """,
+                new MapSqlParameterSource("category", categoryId));
     }
 
     /** 그 종류 일정(지운 것 포함)의 개인 근무 줄. 근무표 근무 줄은 종류가 없어 닿지 않는다. */
@@ -85,14 +100,26 @@ final class JpaScheduleCategoryRepository implements ScheduleCategoryRepository 
 
     @Override
     /**
-     * 종류 행은 진짜로 지운다. 그 종류 일정의 근무 줄을 먼저 지우고(종류 없는 일정은 근무가 아니다), 시간대는 지움 표시를 하고 종류에서 뗀다 — 다른
-     * 종류로 옮긴 근무가 아직 가리키면 남고, 아무도 가리키지 않으면 지운다(재설계 4-1·7절). 떼지 않으면 외래 키(CASCADE)가 함께 지운다(탈퇴 파기의 길).
+     * 종류 행은 진짜로 지운다. 그 종류 일정의 곁 줄(근무·기념일)을 먼저 지우고(종류 없는 일정은 근무도 기념일도 아니다), 시간대는 지움 표시를 하고
+     * 종류에서 뗀다 — 다른 종류로 옮긴 근무가 아직 가리키면 남고, 아무도 가리키지 않으면 지운다(재설계 4-1·7절). 떼지 않으면 외래 키(CASCADE)가 함께
+     * 지운다(탈퇴 파기의 길).
+     *
+     * <p><b>일정의 종류는 이 코드가 비운다</b>(재설계 PR-E 7절) — 살아 있는 일정·지운 일정의 종류와 함께하는 사람 줄의 종류를 한 문장에서. 외래 키는
+     * 더는 SET NULL이 아니다: DB가 몰래 비우면 곁 줄이 남는다.
      */
     public void deleteById(UUID id) {
         transactions.executeWithoutResult(status -> {
-            // 종류를 지우면 그 일정들은 종류 없는 일정이 된다(SET NULL) — 근무가 아니므로 근무 줄을 먼저 지운다(설계 7절 ScheduleShape). 지운 일정도.
+            // 종류를 지우면 그 일정들은 종류 없는 일정이 된다 — 근무도 기념일도 아니므로 곁 줄을 먼저 지운다(설계 7절 ScheduleShape). 지운 일정도.
             dropShiftRowsOf(id);
+            dropAnniversaryRowsOf(id);
             MapSqlParameterSource category = new MapSqlParameterSource("category", id);
+            jdbc.update(
+                    """
+                    WITH cleared_schedules AS (
+                        UPDATE schedules SET category_id = NULL WHERE category_id = :category RETURNING id)
+                    UPDATE schedule_members SET category_id = NULL WHERE category_id = :category
+                    """,
+                    category);
             List<UUID> detached = jdbc.queryForList(
                     """
                     UPDATE shift_types SET deleted_at = COALESCE(deleted_at, now()), category_id = NULL, updated_at = now()

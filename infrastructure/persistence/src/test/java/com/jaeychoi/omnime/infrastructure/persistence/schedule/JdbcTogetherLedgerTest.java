@@ -78,8 +78,7 @@ class JdbcTogetherLedgerTest {
     @BeforeEach
     void setUp() {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
-        JpaScheduleStepChecks checks =
-                new JpaScheduleStepChecks(stepCheckJpaRepository, stepJpaRepository, scheduleJpaRepository);
+        JpaScheduleStepChecks checks = new JpaScheduleStepChecks(stepCheckJpaRepository, scheduleJpaRepository);
         schedules = new JpaScheduleRepository(
                 scheduleJpaRepository,
                 reminderJpaRepository,

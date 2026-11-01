@@ -60,7 +60,8 @@ class ScheduleImportLinksImpl implements ScheduleImportLinks {
                           JOIN schedules s ON s.id = l.schedule_id
                          WHERE c.user_id = :userId AND c.provider_key = :provider AND c.reader = 'SERVER'
                            AND l.state = 'LINKED' AND l.external_event_id = :eventId
-                           AND s.user_id = :userId AND s.read_only AND s.deleted_at IS NULL
+                           AND s.user_id = :userId AND s.deleted_at IS NULL
+                           AND EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id AND o.kind = 'CALENDAR_SERVER')
                         """,
                         new MapSqlParameterSource()
                                 .addValue("userId", userId)
@@ -76,7 +77,8 @@ class ScheduleImportLinksImpl implements ScheduleImportLinks {
         return jdbc.queryForList(
                 """
                 SELECT s.id FROM schedules s
-                 WHERE s.user_id = :userId AND s.source = 'CALENDAR' AND s.read_only AND s.deleted_at IS NULL
+                 WHERE s.user_id = :userId AND s.deleted_at IS NULL
+                   AND EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id AND o.kind = 'CALENDAR_SERVER')
                    AND (EXISTS (SELECT 1 FROM calendar_event_links l
                                   JOIN calendar_connections c ON c.id = l.connection_id
                                  WHERE l.schedule_id = s.id AND l.state = 'LINKED' AND c.reader = 'SERVER'

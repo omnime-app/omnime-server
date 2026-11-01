@@ -44,7 +44,8 @@ final class JdbcActivationRepository implements ActivationRepository {
                 + JOB.userRequest()
                 + " AND j.created_at >= c.created_at AND j.created_at" + within + ") AS requested,"
                 + " (EXISTS (SELECT 1 FROM schedules s WHERE s.user_id = c.id"
-                + " AND s.source = 'MANUAL' AND s.created_at >= c.created_at AND s.created_at" + within + ")"
+                + " AND NOT EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id) AND s.created_at >= c.created_at AND s.created_at"
+                + within + ")"
                 + " OR EXISTS (SELECT 1 FROM interpretations p WHERE p.user_id = c.id AND " + PROPOSAL.registered()
                 + " AND " + PROPOSAL.resolvedAt() + " >= c.created_at AND " + PROPOSAL.resolvedAt() + within
                 + ")) AS registered"

@@ -111,6 +111,17 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
         if (written == 0) {
             return;
         }
+        // 모임 일정의 모양(설계 7절 ScheduleShape): 종류·색이 없고(모임 색), 기념일 곁 줄은 모임 성격이 기념일일 때만 둔다 — 갓 만든 모임 일정은
+        // 모임 곁 줄 없이 먼저 저장되어 기념일 값을 그대로 들고 온다(ScheduleBaseSides.syncAnniversary).
+        jdbc.update(
+                """
+                UPDATE schedules SET category_id = NULL, color = NULL
+                 WHERE id = :id AND deleted_at IS NULL AND (category_id IS NOT NULL OR color IS NOT NULL)
+                """,
+                params);
+        if (!"ANNIVERSARY".equals(params.getValue("kind"))) {
+            jdbc.update("DELETE FROM schedule_anniversaries WHERE schedule_id = :id", params);
+        }
         if (team.isShift()) {
             jdbc.update("DELETE FROM team_schedule_invites WHERE schedule_id = :id", params);
             return;

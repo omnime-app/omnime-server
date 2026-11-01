@@ -34,9 +34,6 @@ class ScheduleOccurrenceOverrideEntity {
     @Column(name = "occurrence_date")
     private LocalDate occurrenceDate;
 
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
-
     @Column(nullable = false)
     private boolean cancelled;
 
@@ -62,15 +59,15 @@ class ScheduleOccurrenceOverrideEntity {
 
     protected ScheduleOccurrenceOverrideEntity() {}
 
-    private ScheduleOccurrenceOverrideEntity(UUID scheduleId, UUID userId, OccurrenceOverride override) {
+    private ScheduleOccurrenceOverrideEntity(UUID scheduleId, OccurrenceOverride override) {
         this.scheduleId = scheduleId;
         this.occurrenceDate = override.date();
-        this.userId = userId;
         apply(override);
     }
 
-    static ScheduleOccurrenceOverrideEntity of(UUID scheduleId, UUID userId, OccurrenceOverride override) {
-        return new ScheduleOccurrenceOverrideEntity(scheduleId, userId, override);
+    /** 예외의 주인은 일정의 주인이다 — 따로 적지 않는다(재설계 PR-E, 예전 user_id 칸은 복사였다). */
+    static ScheduleOccurrenceOverrideEntity of(UUID scheduleId, OccurrenceOverride override) {
+        return new ScheduleOccurrenceOverrideEntity(scheduleId, override);
     }
 
     /** 같은 날짜의 예외를 새 값으로 덮는다. 날짜(키)는 바뀌지 않는다. */

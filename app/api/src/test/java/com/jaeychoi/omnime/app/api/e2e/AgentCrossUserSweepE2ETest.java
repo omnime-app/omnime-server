@@ -268,7 +268,7 @@ class AgentCrossUserSweepE2ETest {
                 .isZero();
         assertThat(get("/v1/memos/" + memo, bob).getBody()).isEqualTo(memoBefore);
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM schedule_completions WHERE schedule_id = ?", Integer.class, schedule))
+                        "SELECT COUNT(*) FROM schedule_checks WHERE schedule_id = ?", Integer.class, schedule))
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, proposal))
                 .isEqualTo("PENDING");

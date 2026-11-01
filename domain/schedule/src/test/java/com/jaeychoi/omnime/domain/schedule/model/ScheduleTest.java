@@ -33,7 +33,6 @@ class ScheduleTest {
         assertEquals(START_AT.plusHours(1), schedule.endAt());
         assertEquals(ScheduleSource.MANUAL, schedule.source());
         assertNull(schedule.interpretationId());
-        assertEquals(ScheduleStatus.ACTIVE, schedule.status());
     }
 
     @Test

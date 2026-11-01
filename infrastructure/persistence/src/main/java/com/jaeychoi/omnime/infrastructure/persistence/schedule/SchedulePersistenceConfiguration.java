@@ -20,7 +20,6 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAsks;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
@@ -47,7 +46,6 @@ class SchedulePersistenceConfiguration {
             PlatformTransactionManager transactionManager,
             ScheduleOccurrenceOverrideJpaRepository overrides,
             ScheduleStepCheckJpaRepository stepChecks,
-            ScheduleStepJpaRepository steps,
             CourseStopJpaRepository courseStops) {
         return new JpaScheduleRepository(
                 schedules,
@@ -55,7 +53,7 @@ class SchedulePersistenceConfiguration {
                 new TransactionTemplate(transactionManager),
                 seriesFollowers(
                         occurrenceOverrides(overrides, schedules, reminders, transactionManager),
-                        new JpaScheduleStepChecks(stepChecks, steps, schedules),
+                        new JpaScheduleStepChecks(stepChecks, schedules),
                         new JpaCourseStops(courseStops, new TransactionTemplate(transactionManager))));
     }
 
@@ -103,18 +101,15 @@ class SchedulePersistenceConfiguration {
     }
 
     @Bean
-    ScheduleStepChecks scheduleStepChecks(
-            ScheduleStepCheckJpaRepository stepChecks,
-            ScheduleStepJpaRepository steps,
-            ScheduleJpaRepository schedules) {
-        return new JpaScheduleStepChecks(stepChecks, steps, schedules);
+    ScheduleStepChecks scheduleStepChecks(ScheduleStepCheckJpaRepository stepChecks, ScheduleJpaRepository schedules) {
+        return new JpaScheduleStepChecks(stepChecks, schedules);
     }
 
     @Bean
     ScheduleSeriesSplits scheduleSeriesSplits(
             ScheduleRepository scheduleRepository,
             ScheduleOccurrenceOverrideJpaRepository overrides,
-            ScheduleCompletionJpaRepository completions,
+            NamedParameterJdbcTemplate jdbc,
             ScheduleStepJpaRepository steps,
             ScheduleStepCheckJpaRepository stepChecks,
             ScheduleJpaRepository schedules,
@@ -123,7 +118,7 @@ class SchedulePersistenceConfiguration {
         return new JpaScheduleSeriesSplits(
                 scheduleRepository,
                 overrides,
-                completions,
+                jdbc,
                 steps,
                 stepChecks,
                 occurrenceOverrides(overrides, schedules, reminders, transactionManager),
@@ -236,12 +231,8 @@ class SchedulePersistenceConfiguration {
     ScheduleSteps scheduleSteps(
             ScheduleStepJpaRepository steps,
             ScheduleStepCheckJpaRepository stepChecks,
-            PlatformTransactionManager transactionManager) {
-        return new JpaScheduleSteps(steps, stepChecks, new TransactionTemplate(transactionManager));
-    }
-
-    @Bean
-    ScheduleCompletions scheduleCompletions(ScheduleCompletionJpaRepository completions) {
-        return new JpaScheduleCompletions(completions);
+            PlatformTransactionManager transactionManager,
+            NamedParameterJdbcTemplate jdbc) {
+        return new JpaScheduleSteps(steps, stepChecks, new TransactionTemplate(transactionManager), jdbc);
     }
 }

@@ -31,7 +31,6 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
@@ -192,21 +191,6 @@ class ScheduleFieldFilterBoundaryTest {
     }
 
     /**
-     * 대상 후보는 {@code status = 'ACTIVE'}인 행만이다. 취소된 일정이 후보로 올라오면 "그 회의 미뤄줘"가
-     * 이미 없는 일정을 가리키게 된다.
-     */
-    @Test
-    void excludesSchedulesThatAreNotActiveFromTargetCandidates() {
-        Schedule active = save(timed("살아 있는 회의", ANCHOR.plusHours(1)));
-        Schedule cancelled = save(timed("취소된 회의", ANCHOR.plusHours(2)));
-        markCancelled(cancelled.id());
-
-        assertThat(targetIdsOf(find(new ScheduleTargetQuery(null, null, null, null, ANCHOR, 20))))
-                .as("ACTIVE가 아닌 행은 후보가 아니다")
-                .containsExactly(active.id());
-    }
-
-    /**
      * 앵커 앞뒤에서 각각 상한만큼 읽는 이유는 <b>한쪽이 비었을 때 반대쪽이 채워야</b> 하기 때문이다.
      * 미래가 두 건뿐이면 나머지는 과거에서 온다.
      */
@@ -332,7 +316,6 @@ class ScheduleFieldFilterBoundaryTest {
         assertThat(found.source()).isEqualTo(ScheduleSource.AI);
         assertThat(found.interpretationId()).isEqualTo(interpretationId);
         assertThat(found.origin()).isEqualTo(origin);
-        assertThat(found.status()).isEqualTo(ScheduleStatus.ACTIVE);
         assertThat(found.recurrence()).isEqualTo(ScheduleRecurrence.MONTHLY);
         assertThat(found.recurrenceEndAt()).isEqualTo(input.recurrenceEndAt());
         assertThat(found.reminderMinutesBeforeList()).containsExactlyInAnyOrder(60, 10);
@@ -444,14 +427,6 @@ class ScheduleFieldFilterBoundaryTest {
 
     private Schedule save(NewSchedule input) {
         return schedules.save(Schedule.create(userId, input));
-    }
-
-    /** 취소 상태를 만드는 경로가 프로덕션에 없으므로 행을 직접 바꾼다. 조회가 그 행을 어떻게 다루는지가 관심사다. */
-    private void markCancelled(UUID scheduleId) {
-        entityManager
-                .createNativeQuery("UPDATE schedules SET status = 'CANCELLED' WHERE id = :id")
-                .setParameter("id", scheduleId)
-                .executeUpdate();
     }
 
     private UUID insertUser() {

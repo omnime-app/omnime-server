@@ -362,7 +362,7 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 categoryId,
                 userId);
         jdbc.update(
-                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status, category_id) VALUES (?, ?, '\\x01'::bytea, NOW(), 'Asia/Seoul', 'CONFIRMED', ?)",
+                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, category_id) VALUES (?, ?, '\\x01'::bytea, NOW(), 'Asia/Seoul', ?)",
                 scheduleId,
                 userId,
                 categoryId);

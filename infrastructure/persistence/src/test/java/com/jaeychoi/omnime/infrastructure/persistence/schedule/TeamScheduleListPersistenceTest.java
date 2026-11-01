@@ -138,7 +138,8 @@ class TeamScheduleListPersistenceTest {
     void findsATeamScheduleFromTheSameRoomWithinTheWindow() {
         Schedule fromRoom = teamSchedule(at(0), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
         jdbc.update(
-                "UPDATE schedules SET source_platform = 'slack', source_room_id = 'C123' WHERE id = ?", fromRoom.id());
+                "INSERT INTO schedule_origins (schedule_id, kind, platform, room_id) VALUES (?, 'AI', 'slack', 'C123')",
+                fromRoom.id());
         OffsetDateTime startAt = fromRoom.startAt();
 
         assertThat(queries.hasFromRoom(team, "Slack", "c123", startAt.minusMinutes(10), startAt.plusMinutes(10)))
@@ -288,8 +289,9 @@ class TeamScheduleListPersistenceTest {
         teamSchedule(at(3), TeamAudience.SELECTED, false, TeamCategoryType.PLAIN);
         Schedule hidden = teamSchedule(at(4), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
         TeamScheduleRows.moveTo(jdbc, TeamScheduleRows.hiddenTeam(jdbc), hidden.id());
-        Schedule cancelled = teamSchedule(at(5), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
-        jdbc.update("UPDATE schedules SET status = 'CANCELLED' WHERE id = ?", cancelled.id());
+        // 일정에는 상태 칸이 없다(재설계 PR-E) — 셈에서 빠지는 것은 지운 일정이다.
+        Schedule deleted = teamSchedule(at(5), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
+        jdbc.update("UPDATE schedules SET deleted_at = now(), deleted_via = 'APP' WHERE id = ?", deleted.id());
         UUID other = UUID.randomUUID();
         UUID quiet = UUID.randomUUID();
         for (UUID id : List.of(other, quiet)) {

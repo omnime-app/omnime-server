@@ -428,7 +428,6 @@ class TeamSchedulePushesTest {
                 before.interpretationId(),
                 before.origin(),
                 before.externalCalendar(),
-                before.status(),
                 before.reminderMinutesBeforeList(),
                 before.recurrence(),
                 before.recurrenceEndAt(),

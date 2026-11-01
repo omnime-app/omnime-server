@@ -380,7 +380,9 @@ class TeamsMigrationTest {
         counts.put(
                 "schedule_edit_history (not handed over)",
                 jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM schedule_edit_history WHERE kind IN ('CREATED', 'EDITED')", Long.class));
+                        // 재설계 E가 더하는 마지막 수정 표시(바뀐 칸 없는 EDITED)는 세지 않는다 — 이 시험은 끝까지 올린 뒤를 본다.
+                        "SELECT COUNT(*) FROM schedule_edit_history WHERE kind IN ('CREATED', 'EDITED') AND changes_enc IS NOT NULL",
+                        Long.class));
         return counts;
     }
 

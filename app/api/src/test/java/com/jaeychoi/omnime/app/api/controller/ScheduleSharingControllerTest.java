@@ -133,14 +133,9 @@ class ScheduleSharingControllerTest {
                             CLOCK),
                     new UncompleteScheduleOccurrence(schedules, completions, overrides),
                     new TogetherChallenges(
-                            new InMemoryTogetherLedger(members),
-                            completions,
-                            members,
-                            schedules,
-                            TogetherEvents.none(),
-                            CLOCK)),
+                            new InMemoryTogetherLedger(members), members, schedules, TogetherEvents.none(), CLOCK)),
             new TogetherChallenges(
-                    new InMemoryTogetherLedger(members), completions, members, schedules, TogetherEvents.none(), CLOCK),
+                    new InMemoryTogetherLedger(members), members, schedules, TogetherEvents.none(), CLOCK),
             new ListScheduleCompletions(completions),
             null,
             null,

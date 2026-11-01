@@ -44,6 +44,38 @@ interface ScheduleStepCheckJpaRepository extends JpaRepository<ScheduleStepCheck
             @Param("occurrenceDate") LocalDate occurrenceDate,
             @Param("doneAt") Instant doneAt);
 
+    /**
+     * 반복 없는 일정의 체크를 적는다 — 있으면 해낸 때를 이 값으로 바꾼다(예전 단계 칸 {@code done_at}을 쓰던 길과 같다: 다시 체크하면 그 때가
+     * 된다, 물려받은 체크는 물려받은 때 그대로 온다).
+     */
+    @Transactional
+    @Modifying
+    @Query(
+            value =
+                    """
+                    INSERT INTO schedule_step_checks (schedule_id, step_id, occurrence_date, done_at)
+                    VALUES (:scheduleId, :stepId, :occurrenceDate, :doneAt)
+                    ON CONFLICT (step_id, occurrence_date) DO UPDATE SET done_at = EXCLUDED.done_at
+                    """,
+            nativeQuery = true)
+    void put(
+            @Param("scheduleId") UUID scheduleId,
+            @Param("stepId") UUID stepId,
+            @Param("occurrenceDate") LocalDate occurrenceDate,
+            @Param("doneAt") Instant doneAt);
+
+    /** 그 일정의 체크를 모두 한 날로 옮긴다 — 반복 없는 일정의 시작 날이 바뀌었거나, 반복을 켜 첫 회차로 옮긴다(체크가 하나뿐인 날이다). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE ScheduleStepCheckEntity c SET c.occurrenceDate = :day WHERE c.scheduleId = :scheduleId")
+    int moveAllTo(@Param("scheduleId") UUID scheduleId, @Param("day") LocalDate day);
+
+    /** 그 날이 아닌 체크를 지운다 — 반복을 끌 때 첫날 회차의 체크만 남긴다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM ScheduleStepCheckEntity c WHERE c.scheduleId = :scheduleId AND c.occurrenceDate <> :day")
+    int deleteAllExceptOn(@Param("scheduleId") UUID scheduleId, @Param("day") LocalDate day);
+
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(

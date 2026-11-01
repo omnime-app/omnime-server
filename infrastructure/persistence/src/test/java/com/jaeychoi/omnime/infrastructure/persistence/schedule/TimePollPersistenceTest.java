@@ -585,8 +585,8 @@ class TimePollPersistenceTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status)
-                VALUES (?, ?, ?, now(), 'Asia/Seoul', 'ACTIVE')
+                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone)
+                VALUES (?, ?, ?, now(), 'Asia/Seoul')
                 """,
                 id,
                 owner,
