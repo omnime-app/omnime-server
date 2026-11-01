@@ -46,6 +46,12 @@ SELECT 'B', 'request days (current / re-sent)', COUNT(*) FILTER (WHERE deleted_a
   FROM roster_request_days;
 SELECT 'B', 'asks by status', string_agg(status || '=' || n, ', ' ORDER BY status)
   FROM (SELECT status, COUNT(*) AS n FROM roster_asks GROUP BY status) s;
+SELECT 'B', 'request days kept (current)', COUNT(*) FROM roster_request_days WHERE deleted_at IS NULL;
+SELECT 'B', 'solve shortage cells / unavailable people',
+       COALESCE(SUM(jsonb_array_length(s.shortages)), 0) || ' / '
+       || (SELECT COUNT(*) FROM roster_solve_runs r, jsonb_array_elements(r.shortages) c, jsonb_array_elements(c -> 'unavailableUserIds') u
+            WHERE jsonb_typeof(r.shortages) = 'array')
+  FROM roster_solve_runs s WHERE jsonb_typeof(s.shortages) = 'array';
 
 -- ============================================================ C. 근무 곁 줄
 SELECT 'C', 'personal shifts (alive / deleted)', COUNT(*) FILTER (WHERE deleted_at IS NULL) || ' / ' || COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)

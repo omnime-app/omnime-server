@@ -136,7 +136,7 @@ class JdbcRosterRequestsTest {
     }
 
     @Test
-    void roundTripsARequestLocksTheNoteAndSoftDeletesReplacedDays() {
+    void roundTripsARequestLocksTheNoteAndKeepsOnlyTheLatestDays() {
         MemberRequest first = new MemberRequest(
                 minji,
                 List.of(
@@ -160,14 +160,16 @@ class JdbcRosterRequestsTest {
         assertThat(requests.all(roster.id()).of(minji)).contains(second);
         assertThat(requests.find(roster.id(), owner)).isEmpty();
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM roster_request_days WHERE user_id = ? AND deleted_at IS NOT NULL",
-                        Integer.class,
-                        minji))
-                .as("지움 표시만 한다")
-                .isEqualTo(2);
+                        "SELECT COUNT(*) FROM roster_request_days WHERE user_id = ?", Integer.class, minji))
+                .as("다시 보내면 앞 줄은 지운다 — 최신만(재설계 5-4)")
+                .isEqualTo(1);
 
         requests.withdrawDay(roster.id(), minji, DEC_1, RequestKind.OFF_WISH, NOW.plusSeconds(120));
         assertThat(requests.find(roster.id(), minji).orElseThrow().days()).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM roster_request_days WHERE user_id = ?", Integer.class, minji))
+                .as("물린 날도 줄째 지운다")
+                .isZero();
     }
 
     @Test

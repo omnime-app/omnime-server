@@ -204,7 +204,8 @@ class RosterRequestWorkerTest {
                 NOW,
                 ZoneId.of("Asia/Seoul"),
                 RosterDetails.none(),
-                null);
+                null,
+                0);
         rosters.insert(
                 roster,
                 List.of(

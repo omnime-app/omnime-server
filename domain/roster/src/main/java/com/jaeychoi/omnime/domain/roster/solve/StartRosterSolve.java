@@ -161,7 +161,8 @@ public class StartRosterSolve {
                 roster.updatedAt(),
                 roster.timezone(),
                 roster.details(),
-                roster.appliedReminders());
+                roster.appliedReminders(),
+                roster.draftVersion());
         return new RosterSnapshot(relaxed, snapshot.members(), snapshot.dayDemands(), snapshot.assignments());
     }
 

@@ -5,6 +5,8 @@
 -- 재설계 PR이 새 표를 만들면 해당 점검을 새 표 판으로 바꿔 끼운다(이름은 그대로 두고 why에 무엇이 바뀌었는지 적는다).
 -- 바꿔 끼울 짝: ①②→schedule_shifts·team_schedules, ③→team_schedules, ④→roster_cells, ⑤→schedule_shifts 트리거, ⑥→shift_types 이력,
 --              ⑦→roster_swap_cells(is_open 없음), ⑧→team_members.left_at.
+-- PR-B가 지운 점검: roster_swap_is_open_matches_status(is_open 칸이 없다), roster_parent_copies_match(부모 복사 칸이 없다 — 같은 근무표인지는
+--                   roster_shift_and_position_ids_known이 부모를 거쳐 본다). 옮기기 전 판(invariants-baseline.sql)에는 남는다.
 
 -- check: personal_shift_one_alive_per_day
 -- why: ⑤ 같은 날 같은 근무 시간대의 살아 있는 개인 근무는 하나(지금은 ux_schedules_shift_day가 지킨다 — 재설계는 제약 트리거로).
@@ -15,12 +17,12 @@ SELECT shift_type_id, shift_date, COUNT(*) AS alive
 HAVING COUNT(*) > 1;
 
 -- check: roster_published_cell_one_per_day
--- why: ⑤ 근무표 게시본의 한 칸(사람×날×근무)은 한 줄. 지금은 uq_roster_assignments_cell(차수 포함)이 지킨다 — 재설계는
---      roster_cells의 UNIQUE … WHERE retired_at IS NULL로. PR-A: 근무는 shift_type_id(shift_types의 UUID)로 센다.
-SELECT a.roster_id, a.user_id, a.work_date, a.shift_type_id, COUNT(*) AS cells
-  FROM roster_assignments a
-  JOIN rosters r ON r.id = a.roster_id AND a.revision = r.published_revision
- GROUP BY a.roster_id, a.user_id, a.work_date, a.shift_type_id
+-- why: ⑤ 근무표 게시본의 한 칸(사람×날×근무)은 한 줄. PR-B: roster_cells의 지금 칸(retired_at 없음)끼리 — uq_roster_cells_live가 지킨다.
+--      빠진 칸(retired)은 같은 열쇠가 여럿일 수 있다(지난날의 바뀐 칸이 일정마다 하나).
+SELECT c.roster_id, c.user_id, c.work_date, c.shift_type_id, COUNT(*) AS cells
+  FROM roster_cells c
+ WHERE c.retired_at IS NULL
+ GROUP BY c.roster_id, c.user_id, c.work_date, c.shift_type_id
 HAVING COUNT(*) > 1;
 
 -- check: shift_row_in_shift_category
@@ -46,62 +48,56 @@ SELECT id
    AND (category_id IS NOT NULL OR color IS NOT NULL);
 
 -- check: roster_schedule_is_linked_by_its_roster
--- why: ④ 살아 있는 근무표 일정은 그 근무표의 어느 차수 칸이든 하나가 가리킨다(retired로 옮길 칸이 있어야 한다).
+-- why: ④ 살아 있는 근무표 일정은 그 근무표의 게시본 칸 하나가 가리킨다(빠진 칸 포함 — 일정 → 근무 표시가 이 한 줄을 읽는다). 둘 이상은
+--      uq_roster_cells_schedule이 막는다. PR-B: roster_cells. 일정의 roster_id는 PR-C가 지운다(그때 이 점검은 근무 곁 줄로 바뀐다).
 SELECT s.id
   FROM schedules s
  WHERE s.roster_id IS NOT NULL AND s.deleted_at IS NULL
-   AND NOT EXISTS (SELECT 1 FROM roster_assignments a WHERE a.schedule_id = s.id AND a.roster_id = s.roster_id);
+   AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id AND c.roster_id = s.roster_id);
 
 -- check: roster_cell_points_to_its_roster_schedule
--- why: ④ 칸이 가리키는 일정은 같은 근무표의 일정이다.
-SELECT a.id
-  FROM roster_assignments a
-  JOIN schedules s ON s.id = a.schedule_id
- WHERE s.roster_id IS DISTINCT FROM a.roster_id;
+-- why: ④ 칸이 가리키는 일정은 같은 근무표의 일정이다. PR-B: roster_cells(빠진 칸 포함).
+SELECT c.id
+  FROM roster_cells c
+  JOIN schedules s ON s.id = c.schedule_id
+ WHERE s.roster_id IS DISTINCT FROM c.roster_id;
 
 -- check: roster_shift_and_position_ids_known
--- why: 설계 12절 대응표 — 근무표에 딸린 줄이 가리키는 근무·포지션은 그 근무표의 것이다. PR-A부터 표(기본 필요 인원 = 옛 rules.demand·특정 날 인원·배정·신청 날·
---      물어보기·바꾸기 칸·알림·멤버 포지션)는 (roster_id, shift_type_id/position_id) 외래 키가 DB에서 막으므로 여기서 세지 않는다.
---      남은 것은 외래 키를 걸 수 없는 계산 결과 JSON(대안 칸·되돌리기 사진·부족 칸)의 shiftId·positionId — PR-B가 표로 옮기면 그때 지운다.
+-- why: 설계 12절 대응표 — 근무표에 딸린 줄이 가리키는 근무·포지션은 그 근무표의 것이다. roster_id를 제 줄에 가진 표(게시본·다듬기·필요 인원·
+--      신청 날·물어보기·알림·멤버 포지션)는 (roster_id, shift_type_id/position_id) 외래 키가 DB에서 막는다. PR-B: 부모 줄을 거쳐야 근무표를 아는
+--      표(대안 칸·되돌리기 사진·부족 칸 → 계산, 바꾸기 칸 → 바꾸기)는 외래 키가 id만 건다 — 부모의 근무표와 같은지 여기서 본다(옛
+--      roster_parent_copies_match를 합쳤다).
 WITH cells AS (
-    SELECT 'candidates' AS source, d.roster_id, c FROM roster_candidates d, jsonb_array_elements(d.assignments) c
+    SELECT 'candidate_cells' AS source, s.roster_id, c.shift_type_id, c.position_id
+      FROM roster_candidate_cells c JOIN roster_candidates d ON d.id = c.candidate_id JOIN roster_solve_runs s ON s.id = d.run_id
     UNION ALL
-    SELECT 'undo', d.roster_id, c FROM roster_candidates d, jsonb_array_elements(d.previous_assignments) c
-     WHERE jsonb_typeof(d.previous_assignments) = 'array'
+    SELECT 'undo_cells', s.roster_id, c.shift_type_id, c.position_id
+      FROM roster_draft_undo_cells c JOIN roster_candidates d ON d.id = c.candidate_id JOIN roster_solve_runs s ON s.id = d.run_id
     UNION ALL
-    SELECT 'shortages', r.roster_id, c FROM roster_solve_runs r, jsonb_array_elements(r.shortages) c
-     WHERE jsonb_typeof(r.shortages) = 'array')
-SELECT u.source, u.roster_id, u.c ->> 'shiftId' AS shift_id, u.c ->> 'positionId' AS position_id
+    SELECT 'shortages', s.roster_id, c.shift_type_id, c.position_id
+      FROM roster_solve_shortages c JOIN roster_solve_runs s ON s.id = c.run_id
+    UNION ALL
+    SELECT 'swap_cells', w.roster_id, c.shift_type_id, c.position_id
+      FROM roster_swap_cells c JOIN roster_swaps w ON w.id = c.swap_id)
+SELECT u.source, u.roster_id, u.shift_type_id, u.position_id
   FROM cells u
- WHERE NOT EXISTS (SELECT 1 FROM shift_types st WHERE st.roster_id = u.roster_id AND st.id::text = u.c ->> 'shiftId')
-    OR (u.c ->> 'positionId' IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM roster_positions p WHERE p.roster_id = u.roster_id AND p.id::text = u.c ->> 'positionId'));
+  JOIN shift_types st ON st.id = u.shift_type_id
+  LEFT JOIN roster_positions p ON p.id = u.position_id
+ WHERE st.roster_id IS DISTINCT FROM u.roster_id
+    OR (u.position_id IS NOT NULL AND p.roster_id IS DISTINCT FROM u.roster_id);
 
 -- check: roster_open_swap_cell_unique
--- why: ⑦ 열린 바꾸기 요청(수락·승인 대기)은 칸마다 하나. 지금은 is_open 부분 유니크가 지키고 재설계는 근무표 잠금 + 이 점검으로 지킨다 —
---      그래서 is_open이 아니라 요청 상태로 센다. PR-A: 근무는 shift_type_id로 센다.
-SELECT c.roster_id, c.user_id, c.work_date, c.shift_type_id, COUNT(*) AS open_requests
+-- why: ⑦ 열린 바꾸기 요청(수락·승인 대기)은 칸마다 하나. PR-B: is_open 부분 유니크를 지웠다 — 근무표 잠금 안에서 요청하는 쪽(RequestRosterSwap의
+--      SHIFT_BUSY)이 지키고 이 점검이 확인한다. 근무표는 요청 줄의 것으로 센다(칸의 roster_id 복사도 지웠다).
+SELECT w.roster_id, c.user_id, c.work_date, c.shift_type_id, COUNT(*) AS open_requests
   FROM roster_swap_cells c
   JOIN roster_swaps w ON w.id = c.swap_id
  WHERE w.status IN ('PENDING_ACCEPT', 'PENDING_APPROVAL')
- GROUP BY c.roster_id, c.user_id, c.work_date, c.shift_type_id
+ GROUP BY w.roster_id, c.user_id, c.work_date, c.shift_type_id
 HAVING COUNT(*) > 1;
 
--- check: roster_swap_is_open_matches_status
--- why: ⑦ is_open은 요청 상태의 복사다(설계 5-4에서 지움). 어긋나 있으면 지금의 유니크가 지키는 것과 상태가 말하는 것이 다르다.
-SELECT c.swap_id, c.side
-  FROM roster_swap_cells c
-  JOIN roster_swaps w ON w.id = c.swap_id
- WHERE c.is_open <> (w.status IN ('PENDING_ACCEPT', 'PENDING_APPROVAL'));
-
--- check: roster_parent_copies_match
--- why: 설계 5-3 — 칸·대안의 roster_id는 부모 줄의 복사다(재설계에서 지움). 어긋난 줄이 있으면 지울 때 어느 쪽이 맞는지 정해야 한다.
-SELECT 'swap_cells' AS source, c.swap_id AS id FROM roster_swap_cells c JOIN roster_swaps w ON w.id = c.swap_id WHERE c.roster_id <> w.roster_id
-UNION ALL
-SELECT 'candidates', d.id FROM roster_candidates d JOIN roster_solve_runs r ON r.id = d.run_id WHERE d.roster_id <> r.roster_id;
-
 -- check: roster_published_status
--- why: rosters.status = PUBLISHED ⇔ published_revision > 0(설계 5-4에서 CHECK로 묶는다). 지운 근무표도 같다.
+-- why: rosters.status = PUBLISHED ⇔ published_revision > 0. 지운 근무표도 같다. PR-B: ck_rosters_published가 DB에서 막는다.
 SELECT id, status, published_revision
   FROM rosters
  WHERE (status = 'PUBLISHED') <> (published_revision > 0);

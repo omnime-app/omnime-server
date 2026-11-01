@@ -193,7 +193,8 @@ class EncryptedColumnScrubberTest {
                     broken.add(check.name() + " → " + rows);
                 }
             }
-            assertThat(ProdShapeChecks.all()).hasSizeGreaterThanOrEqualTo(17);
+            // PR-B가 지운 칸의 점검 둘(is_open·부모 복사)을 뺐다 — 15개.
+            assertThat(ProdShapeChecks.all()).hasSizeGreaterThanOrEqualTo(15);
             assertThat(broken).as("가짜 값으로 바꾼 뒤 어긴 점검").isEmpty();
             // 충돌 요약의 근무 이름은 규칙과 같은 가짜 이름(오픈 = 근무 1, 마감 = 근무 2).
             assertThat(single(

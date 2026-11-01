@@ -445,7 +445,7 @@ public class RosterSwapController implements RosterSwapApiSpec {
                                     .map(invitee -> SwapInviteeBody.from(invitee, people))
                                     .toList()
                             : null,
-                    view.viewerIsOwner() || swap.requesterId().equals(viewerId) ? swap.ownerAlertedAt() : null);
+                    view.viewerIsOwner() || viewerId.equals(swap.requesterId()) ? swap.ownerAlertedAt() : null);
         }
 
         private static RosterPersonBody person(UUID userId, RosterPeople people) {

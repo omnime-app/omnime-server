@@ -44,10 +44,11 @@ domain:*  ──X──>  infrastructure:*     금지
 근무 규칙(`RuleBook`)은 틀에서는 jsonb 한 덩어리, 근무표에서는 표다(`shift_types`·`roster_positions`·`roster_*` — 고를 때 펼쳐 든다).
 앱·도메인의 근무·포지션 id는 규칙 안의 열쇠(`rule_id`)이고 표끼리는 UUID로 건다(`RosterRuleIds`). 들어올 때마다 코드가 형을 검사한다. 경고·칸 후보·사전 점검은 풀이기가 아니라 `RosterRules`가 한다(조건 하나 = `MemberShifts` 검사 하나). 같은 모임의
 게시된 앞뒤 근무표(`PublishedNeighbours`)를 이어 센다 — 어김은 이 근무표의 칸으로만 알린다.
-다듬기 칸은 `published_revision + 1`에 쓰고 칠할 때마다 지우고 다시 넣는다 — 지움 표시 원칙의 예외는 이 작업물뿐이다.
-게시(`PublishRoster`)는 칸 하나를 **그 멤버가 주인인 그 사람만의 모임 일정**(`schedules.roster_id`)으로 만들고, 다시 게시하면
-revision 차이만 반영한다(`RosterCalendar`). 사전 점검·게시 확인 수는 앱을 믿지 않고 서버가 다시 센다.
-신청(`request/`)은 근무표 잠금 안에서 상태·마감·상한을 다시 보고 통째로 바꾼다(앞의 날은 지움 표시). "안 돼요"는 반드시
+칸은 다듬기(`roster_draft_cells` — 칠할 때마다 지우고 다시 넣는 작업물, 지움 표시 원칙의 예외는 이것뿐, 바뀔 때마다 `draft_version` +1)와
+게시본(`roster_cells`)이다. 게시(`PublishRoster`)는 칸 하나를 **그 멤버가 주인인 그 사람만의 모임 일정**(`roster_cells.schedule_id`)으로
+만들고, 다시 게시하면 차이만 반영한다(`RosterCalendar`) — 그대로인 칸은 줄을 고치고, 일정을 이은 칸은 빠져도 지우지 않고 retired로 남긴다
+(일정 하나는 칸 하나). 사전 점검·게시 확인 수는 앱을 믿지 않고 서버가 다시 센다.
+신청(`request/`)은 근무표 잠금 안에서 상태·마감·상한을 다시 보고 통째로 바꾼다(날은 최신만). "안 돼요"는 반드시
 (칠하기가 forced여도 막고 칸 후보는 넣을 수 없음 — 채우는 길은 물어보기 수락뿐), 휴무 희망·원해요는 되도록(합계의 신청 반영)이다. 마감·마감 하루 전은 `RosterRequestWorker`(잠금 + SKIP LOCKED)가
 상태로 한 번만 넘기고, 물어보기(`ask/`)는 대기에서 한 번만 답한다.
 계산(`solve/`)은 포트 `RosterSolver` 하나이고 어댑터는 `infrastructure:optimization`의 `CpSatRosterSolver`뿐이다(업체 이름은 거기만).

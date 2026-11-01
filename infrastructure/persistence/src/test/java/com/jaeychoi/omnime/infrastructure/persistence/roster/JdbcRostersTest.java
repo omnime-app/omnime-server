@@ -323,15 +323,18 @@ class JdbcRostersTest {
     }
 
     @Test
-    void replacesDaysInTheDraftRevisionOnly() {
+    void replacesDaysInTheDraftOnlyAndCountsEachDraftChange() {
         UUID minji = user();
         Roster roster = roster(RosterMode.DIRECT, null);
         rosters.insert(roster, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        assertThat(rosters.locked(roster.id(), locked -> locked.linkedCells(0)).orElseThrow())
+                .as("게시 전의 게시본(0)은 빈 판이다 — 게시 전 근무표의 바로 고치기가 409로 끝나기 전에 읽는다")
+                .isEmpty();
         jdbc.update(
                 """
-                INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_type_id, position_id, origin,
-                                                created_at, updated_at)
-                SELECT ?, r.id, 2, ?, ?, st.id, p.id, 'MANUAL', now(), now()
+                INSERT INTO roster_cells (id, roster_id, user_id, work_date, shift_type_id, position_id, origin,
+                                          created_at, updated_at)
+                SELECT ?, r.id, ?, ?, st.id, p.id, 'MANUAL', now(), now()
                   FROM rosters r
                   JOIN shift_types st ON st.roster_id = r.id AND st.rule_id = 'open'
                   JOIN roster_positions p ON p.roster_id = r.id AND p.rule_id = 'barista'
@@ -354,17 +357,26 @@ class JdbcRostersTest {
                     List.of(RosterAssignment.manual(minji, DEC_1, CLOSE, BARISTA)
                             .withWaived(true)),
                     NOW);
+            locked.replaceDays(1, List.of(), List.of(), NOW);
             return true;
         });
 
-        assertThat(rosters.snapshot(roster.id()).orElseThrow().assignments())
+        RosterSnapshot draft = rosters.snapshot(roster.id()).orElseThrow();
+        assertThat(draft.assignments())
                 .containsExactly(new RosterAssignment(minji, DEC_1, CLOSE, BARISTA, AssignmentOrigin.MANUAL, true));
+        assertThat(draft.roster().draftVersion())
+                .as("다듬기를 바꾼 두 번만 센다 — 아무것도 바꾸지 않은 쓰기는 세지 않는다")
+                .isEqualTo(2);
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM roster_assignments WHERE roster_id = ? AND revision = 2",
-                        Integer.class,
-                        roster.id()))
-                .as("다른 revision의 칸은 그대로")
+                        "SELECT COUNT(*) FROM roster_cells WHERE roster_id = ?", Integer.class, roster.id()))
+                .as("게시본의 칸은 그대로")
                 .isEqualTo(1);
+        assertThatThrownBy(() -> rosters.locked(roster.id(), locked -> {
+                    locked.replaceDays(2, List.of(), List.of(), NOW);
+                    return true;
+                }))
+                .as("다듬기가 아닌 차수에는 쓰지 않는다")
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

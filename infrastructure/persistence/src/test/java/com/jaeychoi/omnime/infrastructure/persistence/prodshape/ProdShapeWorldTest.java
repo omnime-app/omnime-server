@@ -58,7 +58,16 @@ class ProdShapeWorldTest {
             "personal_shift_one_alive_per_day",
             "DROP INDEX ux_schedules_shift_day",
             "roster_published_cell_one_per_day",
-            "ALTER TABLE roster_assignments DROP CONSTRAINT uq_roster_assignments_cell");
+            "DROP INDEX uq_roster_cells_live",
+            "roster_published_status",
+            "ALTER TABLE rosters DROP CONSTRAINT ck_rosters_published");
+
+    /** 다른 근무표(0f..02 신청 받는 중)의 근무·포지션 — 부모를 거쳐 근무표를 아는 표를 깨는 데 쓴다. */
+    private static final String OTHER_ROSTER_SHIFT =
+            "(SELECT id FROM shift_types WHERE roster_id = '0f000000-0000-4000-8000-000000000002' AND rule_id = 'open')";
+
+    private static final String OTHER_ROSTER_POSITION = "(SELECT id FROM roster_positions"
+            + " WHERE roster_id = '0f000000-0000-4000-8000-000000000002' AND rule_id = 'cashier')";
 
     static {
         // ---- 사람·종류
@@ -229,30 +238,28 @@ class ProdShapeWorldTest {
                 SELECT LEAST((SELECT COUNT(*) FROM team_time_polls WHERE status = 'OPEN'),
                              (SELECT COUNT(*) FROM team_time_polls WHERE status = 'DECIDED' AND schedule_id IS NOT NULL))""");
         // ---- 근무표
+        // 근무표 칸은 PR-B부터 게시본(roster_cells, 빠진 칸 retired 포함)·다듬기(roster_draft_cells)다 — 옛 차수 모양은 옮긴 뒤 모양으로 센다.
         CASES.put(
                 "roster published three times (revisions 1..3)",
                 """
                 SELECT COUNT(*) FROM rosters r WHERE r.published_revision = 3
-                   AND (SELECT COUNT(DISTINCT a.revision) FROM roster_assignments a
-                         WHERE a.roster_id = r.id AND a.revision <= r.published_revision) = 3""");
+                   AND EXISTS (SELECT 1 FROM roster_cells c WHERE c.roster_id = r.id AND c.retired_at IS NOT NULL)""");
         CASES.put(
                 "draft revision (published + 1)",
                 """
-                SELECT COUNT(*) FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id
-                 WHERE a.revision = r.published_revision + 1 AND r.published_revision > 0""");
+                SELECT COUNT(*) FROM roster_draft_cells d JOIN rosters r ON r.id = d.roster_id WHERE r.published_revision > 0""");
         CASES.put(
                 "past cell kept across republish",
                 """
-                SELECT COUNT(DISTINCT a.schedule_id) FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id
-                 WHERE a.work_date < CURRENT_DATE AND a.revision = r.published_revision AND a.schedule_id IS NOT NULL
-                   AND EXISTS (SELECT 1 FROM roster_assignments b WHERE b.schedule_id = a.schedule_id AND b.revision < a.revision)""");
+                SELECT COUNT(*) FROM roster_cells c JOIN rosters r ON r.id = c.roster_id
+                 WHERE c.retired_at IS NULL AND c.work_date < CURRENT_DATE AND c.schedule_id IS NOT NULL
+                   AND r.published_revision > 1""");
         CASES.put(
                 "past changed cell (old revision keeps the schedule)",
                 """
-                SELECT COUNT(*) FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id JOIN schedules s ON s.id = a.schedule_id
-                 WHERE a.revision < r.published_revision AND a.work_date < CURRENT_DATE AND s.deleted_at IS NULL
-                   AND NOT EXISTS (SELECT 1 FROM roster_assignments p WHERE p.schedule_id = a.schedule_id AND p.revision = r.published_revision)
-                   AND EXISTS (SELECT 1 FROM roster_assignments n WHERE n.roster_id = a.roster_id AND n.revision = r.published_revision
+                SELECT COUNT(*) FROM roster_cells a JOIN schedules s ON s.id = a.schedule_id
+                 WHERE a.retired_at IS NOT NULL AND a.work_date < CURRENT_DATE AND s.deleted_at IS NULL
+                   AND EXISTS (SELECT 1 FROM roster_cells n WHERE n.roster_id = a.roster_id AND n.retired_at IS NULL
                                   AND n.work_date = a.work_date AND n.shift_type_id = a.shift_type_id AND n.schedule_id IS NULL)""");
         CASES.put(
                 "started shift of a member who left the roster",
@@ -277,17 +284,21 @@ class ProdShapeWorldTest {
                 "applied swap marked on published and draft cells",
                 """
                 SELECT COUNT(*) FROM roster_swaps w WHERE w.status = 'APPLIED'
-                   AND EXISTS (SELECT 1 FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id
-                                WHERE a.swap_id = w.id AND a.revision = r.published_revision + 1)""");
+                   AND EXISTS (SELECT 1 FROM roster_cells c WHERE c.swap_id = w.id AND c.retired_at IS NULL)
+                   AND EXISTS (SELECT 1 FROM roster_draft_cells d WHERE d.swap_id = w.id)""");
         CASES.put("ask (pending)", "SELECT COUNT(*) FROM roster_asks WHERE status = 'PENDING'");
         CASES.put(
                 "solve candidates: chosen FULL and applied FILL with undo snapshot",
                 """
                 SELECT LEAST((SELECT COUNT(*) FROM roster_candidates WHERE chosen_at IS NOT NULL AND applied_at IS NULL),
-                             (SELECT COUNT(*) FROM roster_candidates WHERE previous_assignments IS NOT NULL AND undone_at IS NULL))""");
+                             (SELECT COUNT(*) FROM roster_candidates d WHERE d.applied_at IS NOT NULL AND d.undone_at IS NULL
+                                 AND EXISTS (SELECT 1 FROM roster_draft_undo_cells u WHERE u.candidate_id = d.id)))""");
+        // 다시 보낸 앞 줄(지움 표시)은 PR-B가 지운다(최신만) — 그 줄이 있었고 사라졌는지는 RosterCellsMigrationTest가 옮기기 전후로 본다.
         CASES.put(
-                "request days re-sent (old row soft-deleted)",
-                "SELECT COUNT(*) FROM roster_request_days WHERE deleted_at IS NOT NULL");
+                "request with days (re-sent: latest only)",
+                """
+                SELECT COUNT(*) FROM roster_requests q
+                 WHERE EXISTS (SELECT 1 FROM roster_request_days d WHERE d.roster_id = q.roster_id AND d.user_id = q.user_id)""");
         CASES.put("day demands", "SELECT COUNT(*) FROM roster_day_demands");
         CASES.put(
                 "overtime on a personal and a roster shift",
@@ -304,12 +315,13 @@ class ProdShapeWorldTest {
                 "alive unpublished roster with draft cells",
                 """
                 SELECT COUNT(*) FROM rosters r WHERE r.deleted_at IS NULL AND r.published_revision = 0
-                   AND EXISTS (SELECT 1 FROM roster_assignments a WHERE a.roster_id = r.id AND a.revision = 1)""");
+                   AND EXISTS (SELECT 1 FROM roster_draft_cells d WHERE d.roster_id = r.id)""");
         CASES.put(
                 "choosing roster with two unchosen candidates",
                 """
                 SELECT COUNT(*) FROM rosters r WHERE r.status = 'CHOOSING'
-                   AND (SELECT COUNT(*) FROM roster_candidates d WHERE d.roster_id = r.id AND d.chosen_at IS NULL) >= 2""");
+                   AND (SELECT COUNT(*) FROM roster_candidates d JOIN roster_solve_runs s ON s.id = d.run_id
+                         WHERE s.roster_id = r.id AND d.chosen_at IS NULL) >= 2""");
         // ---- 더 담은 것(PR-0b)
         CASES.put(
                 "hidden team without an owner (owner withdrew)",
@@ -331,10 +343,9 @@ class ProdShapeWorldTest {
                         + " WHERE id = '5c000000-0000-4000-8000-000000000204'");
         BREAKERS.put(
                 "roster_published_cell_one_per_day",
-                "INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_type_id, position_id, origin,"
-                        + " created_at, updated_at) SELECT gen_random_uuid(), roster_id, revision, user_id, work_date, shift_type_id,"
-                        + " position_id, origin, now(), now() FROM roster_assignments"
-                        + " WHERE id = '0a000000-0000-4000-8000-000000000304'");
+                "INSERT INTO roster_cells (id, roster_id, user_id, work_date, shift_type_id, position_id, origin, created_at,"
+                        + " updated_at) SELECT gen_random_uuid(), roster_id, user_id, work_date, shift_type_id, position_id, origin,"
+                        + " now(), now() FROM roster_cells WHERE id = '0a000000-0000-4000-8000-000000000304'");
         BREAKERS.put(
                 "shift_row_in_shift_category",
                 "UPDATE schedules SET category_id = 'ca000002-0000-4000-8000-000000000001'"
@@ -348,48 +359,41 @@ class ProdShapeWorldTest {
                 "UPDATE schedules SET color = '#000000' WHERE id = '5c000000-0000-4000-8000-000000000451'");
         BREAKERS.put(
                 "roster_schedule_is_linked_by_its_roster",
-                "UPDATE roster_assignments SET schedule_id = NULL WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
+                "UPDATE roster_cells SET schedule_id = NULL WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
         BREAKERS.put(
                 "roster_cell_points_to_its_roster_schedule",
-                "UPDATE roster_assignments SET schedule_id = '5c000000-0000-4000-8000-000000000101'"
-                        + " WHERE id = '0a000000-0000-4000-8000-000000000402'");
+                "UPDATE roster_cells SET schedule_id = '5c000000-0000-4000-8000-000000000101'"
+                        + " WHERE id = '0a000000-0000-4000-8000-000000000302'");
+        // 부모를 거쳐야 근무표를 아는 표 넷 — 다른 근무표(0f..02)의 근무·포지션을 가리키게 한다.
         BREAKERS.put(
                 "roster_shift_and_position_ids_known",
-                "UPDATE roster_candidates SET assignments = jsonb_set(assignments, '{0,shiftId}',"
-                        + " '\"00000000-0000-4000-8000-0000000000ff\"') WHERE id = 'cd000000-0000-4000-8000-000000000001'");
+                "UPDATE roster_candidate_cells SET position_id = " + OTHER_ROSTER_POSITION
+                        + " WHERE candidate_id = 'cd000000-0000-4000-8000-000000000001' AND sort_order = 0");
         BREAKERS.put(
-                "roster_shift_and_position_ids_known#candidates",
-                "UPDATE roster_candidates SET assignments = assignments || '[{\"userId\":\"a1000000-0000-4000-8000-000000000002\","
-                        + "\"date\":\"2026-01-01\",\"shiftId\":\"gone\",\"positionId\":\"barista\"}]'::jsonb"
-                        + " WHERE id = 'cd000000-0000-4000-8000-000000000003'");
+                "roster_shift_and_position_ids_known#candidate_cells",
+                "UPDATE roster_candidate_cells SET shift_type_id = " + OTHER_ROSTER_SHIFT
+                        + " WHERE candidate_id = 'cd000000-0000-4000-8000-000000000003' AND sort_order = 0");
         BREAKERS.put(
-                "roster_shift_and_position_ids_known#candidate_snapshots",
-                "UPDATE roster_candidates SET previous_assignments = previous_assignments || '[{\"userId\":"
-                        + "\"a1000000-0000-4000-8000-000000000002\",\"date\":\"2026-01-01\",\"shiftId\":\"open\","
-                        + "\"positionId\":\"gone\"}]'::jsonb WHERE id = 'cd000000-0000-4000-8000-000000000002'");
+                "roster_shift_and_position_ids_known#undo_cells",
+                "UPDATE roster_draft_undo_cells SET shift_type_id = " + OTHER_ROSTER_SHIFT
+                        + " WHERE candidate_id = 'cd000000-0000-4000-8000-000000000002' AND sort_order = 0");
         BREAKERS.put(
-                // 옛 rules.demand는 PR-A부터 roster_base_demands(외래 키)라 점검 대신 DB가 막는다 — JSON 쪽 남은 갈래(부족 칸)로 깬다.
                 "roster_shift_and_position_ids_known#shortages",
-                "UPDATE roster_solve_runs SET shortages = '[{\"date\":\"2026-01-01\",\"shiftId\":\"gone\",\"positionId\":null,"
-                        + "\"needed\":1,\"available\":0,\"unavailableUserIds\":[]}]'::jsonb"
-                        + " WHERE id = '50000000-0000-4000-8000-000000000001'");
+                "INSERT INTO roster_solve_shortages (run_id, sort_order, work_date, shift_type_id, position_id, needed, available)"
+                        + " SELECT '50000000-0000-4000-8000-000000000001', 0, DATE '2026-01-01', " + OTHER_ROSTER_SHIFT
+                        + ", NULL, 1, 0");
+        BREAKERS.put(
+                "roster_shift_and_position_ids_known#swap_cells",
+                "UPDATE roster_swap_cells SET shift_type_id = " + OTHER_ROSTER_SHIFT
+                        + " WHERE swap_id = '5e000000-0000-4000-8000-000000000004'");
         BREAKERS.put(
                 "roster_open_swap_cell_unique",
                 "INSERT INTO roster_swaps (id, roster_id, kind, requester_id, status, deadline, owner_approval, created_at, updated_at)"
                         + " VALUES ('5e000000-0000-4000-8000-0000000000ff', '0f000000-0000-4000-8000-000000000001', 'OPEN_CALL',"
                         + " 'a1000000-0000-4000-8000-000000000003', 'PENDING_ACCEPT', now() + interval '1 day', TRUE, now(), now());"
-                        + " INSERT INTO roster_swap_cells (swap_id, roster_id, side, user_id, work_date, shift_type_id, position_id,"
-                        + " is_open) SELECT '5e000000-0000-4000-8000-0000000000ff', roster_id, side, user_id, work_date,"
-                        + " shift_type_id, position_id,"
-                        + " FALSE FROM roster_swap_cells WHERE swap_id = '5e000000-0000-4000-8000-000000000003'");
-        BREAKERS.put(
-                "roster_swap_is_open_matches_status",
-                "UPDATE roster_swap_cells SET is_open = TRUE WHERE swap_id = '5e000000-0000-4000-8000-000000000004'");
-        BREAKERS.put(
-                "roster_parent_copies_match",
-                // 바꾸기 칸의 roster_id는 PR-A부터 (roster_id, shift_type_id) 외래 키가 묶어 다른 근무표로 못 옮긴다 — 대안 쪽 복사로 깬다.
-                "UPDATE roster_candidates SET roster_id = '0f000000-0000-4000-8000-000000000002'"
-                        + " WHERE id = 'cd000000-0000-4000-8000-000000000002'");
+                        + " INSERT INTO roster_swap_cells (swap_id, side, user_id, work_date, shift_type_id, position_id)"
+                        + " SELECT '5e000000-0000-4000-8000-0000000000ff', side, user_id, work_date, shift_type_id, position_id"
+                        + " FROM roster_swap_cells WHERE swap_id = '5e000000-0000-4000-8000-000000000003'");
         BREAKERS.put(
                 "roster_published_status",
                 "UPDATE rosters SET status = 'EDITING' WHERE id = '0f000000-0000-4000-8000-000000000001'");

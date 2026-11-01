@@ -83,7 +83,7 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
         assertThat(shiftsOf(owner)).as("모임장의 캘린더에 모두의 근무가 쌓이지 않는다").isEmpty();
         assertThat(shiftsOf(outsider)).isEmpty();
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM roster_assignments WHERE roster_id = ?::uuid AND revision = 1"
+                        "SELECT COUNT(*) FROM roster_cells WHERE roster_id = ?::uuid AND retired_at IS NULL"
                                 + " AND schedule_id IS NOT NULL",
                         Integer.class,
                         rosterId))
