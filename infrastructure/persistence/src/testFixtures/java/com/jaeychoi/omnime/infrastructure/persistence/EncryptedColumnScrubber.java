@@ -514,6 +514,7 @@ public final class EncryptedColumnScrubber {
                 "teams.visibility");
         structural("동의 종류·약관 버전", "user_consents.policy_version", "user_consents.type");
         structural("회원 시간대", "users.timezone");
+        structural("운영 상태판 추세 — 개수와 기다린 초만, 회원·글 없음", "ops_snapshots.gauges");
     }
 
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");

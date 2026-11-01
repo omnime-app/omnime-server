@@ -1,7 +1,9 @@
 package com.jaeychoi.omnime.app.api.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,6 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
@@ -34,6 +37,7 @@ import com.jaeychoi.omnime.domain.admin.Admin;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AdminStatus;
 import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
+import com.jaeychoi.omnime.domain.admin.snapshot.CollectOpsSnapshot;
 
 /**
  * 관리 API의 등급 검사는 끝점마다가 아니라 {@code AdminRoleInterceptor} 한 자리에서 한다. 이 시험은 등록된 {@code /admin/v1/**}
@@ -100,6 +104,9 @@ class AdminRoleE2ETest {
     @Autowired
     private AdminTokenIssuer adminTokens;
 
+    @Autowired
+    private CollectOpsSnapshot collectOpsSnapshot;
+
     @Test
     @DisplayName("정지된 관리자는 열린 둘을 빼고 모든 관리 API에서 403이다")
     void suspendedAdminIsForbiddenEverywhere() throws Exception {
@@ -128,6 +135,27 @@ class AdminRoleE2ETest {
                 assertThat(status(endpoint, viewer)).as(endpoint.toString()).isEqualTo(403);
             }
         }
+    }
+
+    @Test
+    @DisplayName("VIEWER는 수집기가 만든 운영 상태판과 추세를 본다 — Redis·DB·프로세스 셋이 다 실린다")
+    void viewerSeesTheCollectedOpsSnapshot() throws Exception {
+        collectOpsSnapshot.collect();
+        String viewer = token(AdminRole.VIEWER, AdminStatus.ACTIVE);
+
+        mockMvc.perform(get("/admin/v1/ops/snapshot").header(HttpHeaders.AUTHORIZATION, "Bearer " + viewer))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$.now").isString())
+                .andExpect(jsonPath("$.snapshot.capturedAt").isString())
+                .andExpect(jsonPath("$.snapshot.redis.interpretationJobs").isNumber())
+                .andExpect(jsonPath("$.snapshot.redis.workerLocks.length()").value(9))
+                .andExpect(jsonPath("$.snapshot.database.interpretationJobs.pending")
+                        .isNumber())
+                .andExpect(jsonPath("$.snapshot.process.liveThreads").isNumber());
+        mockMvc.perform(get("/admin/v1/ops/snapshot/trend").header(HttpHeaders.AUTHORIZATION, "Bearer " + viewer))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$.buckets[0].peaks['interpretationJobs.pending']")
+                        .isNumber());
     }
 
     private List<Endpoint> adminEndpoints() {

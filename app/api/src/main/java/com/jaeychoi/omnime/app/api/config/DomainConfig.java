@@ -249,6 +249,14 @@ import com.jaeychoi.omnime.domain.admin.screentime.GetScreenTime;
 import com.jaeychoi.omnime.domain.admin.screentime.ScreenTimeRepository;
 import com.jaeychoi.omnime.domain.admin.settings.GetBehaviorSettings;
 import com.jaeychoi.omnime.domain.admin.settings.SettingsBehaviorRepository;
+import com.jaeychoi.omnime.domain.admin.snapshot.CollectOpsSnapshot;
+import com.jaeychoi.omnime.domain.admin.snapshot.GetOpsSnapshot;
+import com.jaeychoi.omnime.domain.admin.snapshot.GetOpsTrend;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsProcessReadings;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsQueueReadings;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsRedisReadings;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsSnapshotHistory;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsSnapshotStore;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
 import com.jaeychoi.omnime.domain.admin.suspension.SuspendUser;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamRepository;
@@ -4987,6 +4995,50 @@ public class DomainConfig {
             CostAssumptions costAssumptions,
             Clock clock) {
         return new GetHome(homeMetrics, registrationMetrics, aiCosts, costAssumptions, clock);
+    }
+
+    /** 운영 상태판의 프로세스 지표 — 이 프로세스의 Micrometer 레지스트리만 읽는다(관리 콘솔 개편 Q2 ①). */
+    @Bean
+    OpsProcessReadings opsProcessReadings(io.micrometer.core.instrument.MeterRegistry registry) {
+        return new MicrometerOpsProcessReadings(registry);
+    }
+
+    /**
+     * 운영 상태판 수집(관리 콘솔 개편 5-1). 멈춘 해석 잡 기준은 한눈에의 "멈춘 작업"과 같은 10분, 오래 가져간 푸시 기준은 다시 가져가는 기준과 같다.
+     */
+    @Bean
+    CollectOpsSnapshot collectOpsSnapshot(
+            OpsRedisReadings redisReadings,
+            OpsQueueReadings queueReadings,
+            OpsProcessReadings processReadings,
+            OpsSnapshotStore store,
+            OpsSnapshotHistory history,
+            Clock clock,
+            @Value("${admin.ops-snapshot.retention}") Duration retention,
+            @Value("${admin.ops-snapshot.interpretation-stuck-after}") Duration stuckAfter,
+            @Value("${admin.marketing-push.claim-timeout}") Duration claimTimeout) {
+        return new CollectOpsSnapshot(
+                redisReadings,
+                queueReadings,
+                processReadings,
+                store,
+                history,
+                clock,
+                retention,
+                stuckAfter,
+                claimTimeout);
+    }
+
+    @Bean
+    GetOpsSnapshot getOpsSnapshot(
+            OpsSnapshotStore store, Clock clock, @Value("${admin.ops-snapshot.read-reuse}") Duration reuse) {
+        return new GetOpsSnapshot(store, clock, reuse);
+    }
+
+    @Bean
+    GetOpsTrend getOpsTrend(
+            OpsSnapshotHistory history, Clock clock, @Value("${admin.ops-snapshot.trend-reuse}") Duration reuse) {
+        return new GetOpsTrend(history, clock, reuse);
     }
 
     @Bean
