@@ -782,3 +782,15 @@ INSERT INTO integration_rooms (id, connection_id, external_room_id, name, create
 -- 차단 한 쌍(준호 → 바깥). 한쪽이 걸면 양쪽에 안 보인다.
 INSERT INTO user_blocks (blocker_id, blocked_id, created_at) VALUES
     ('a1000000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000007', T«-4 10:00»);
+
+-- 계산 50..04: 지킬 수 없는 조건 묶음(PROVEN_IMPOSSIBLE). 충돌 요약 글에 모임장이 지은 근무 이름이 들어 있다(가짜 값 바꾸기 대상). 50..02보다 이르다.
+INSERT INTO roster_solve_runs (id, roster_id, kind, status, outcome, triggered_by, requested_by, keep_manual, allow_short_cells, relax_type, relax_value,
+                               seed_offset, time_limit_seconds, input_hash, draft_hash, conflict, shortages, feasible, elapsed_ms, failure, attempts,
+                               lease_until, created_at, queued_at, started_at, finished_at) VALUES
+    ('50000000-0000-4000-8000-000000000004', '0f000000-0000-4000-8000-000000000001', 'FULL', 'DONE', 'PROVEN_IMPOSSIBLE', 'OWNER', 'a1000000-0000-4000-8000-000000000001',
+     FALSE, FALSE, NULL, NULL, 0, 30, NULL, NULL,
+     '{"conditions":[{"type":"CAPABLE_MEMBERS","value":1,"label":"오픈 가능한 멤버 1명","relaxable":false,"suggestedValue":null},
+                     {"type":"CAPABLE_MEMBERS","value":2,"label":"마감 가능한 멤버 2명","relaxable":false,"suggestedValue":null},
+                     {"type":"WEEKLY_MAX_DAYS","value":5,"label":"주간 최대 근무 5일","relaxable":true,"suggestedValue":6}],
+       "summary":"아래 조건을 모두 지키면 이 기간 오픈·마감을 모두 채울 수 없어요."}'::jsonb,
+     NULL, FALSE, 2100, NULL, 1, NULL, T«-13 09:00», T«-13 09:00», T«-13 09:00», T«-13 09:01»);

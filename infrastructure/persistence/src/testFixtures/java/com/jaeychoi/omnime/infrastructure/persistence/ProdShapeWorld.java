@@ -131,6 +131,8 @@ public final class ProdShapeWorld {
         Flyway.configure()
                 .dataSource(url, user, password)
                 .locations(MigrationLocations.all())
+                // 서버 설정(spring.flyway.out-of-order: true)과 같게 — 늦게 머지된 앞 버전 마이그레이션도 받는다.
+                .outOfOrder(true)
                 .target(MigrationVersion.fromVersion(target))
                 .load()
                 .migrate();

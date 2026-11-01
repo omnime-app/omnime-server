@@ -18,6 +18,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
@@ -70,6 +74,11 @@ public final class EncryptedColumnScrubber {
         JSON_EMPTY_OBJECT,
         /** 근무표 규칙 JSON → 근무·포지션 이름만 {@code 근무 N}·{@code 포지션 N}으로(id·시각·인원은 그대로 — 재설계 A가 옮기는 대상). */
         ROSTER_NAMES,
+        /**
+         * 계산 충돌 요약 JSON → 서버가 만든 글 속 근무 이름만 {@link #ROSTER_NAMES}와 같은 가짜 이름({@code 근무 N}, 그 근무표 규칙의 차례)으로.
+         * 규칙에 없는 이름도 "가능한 멤버" 줄에서 찾아 {@code 옛 근무 N}으로 바꾼다 — 회원이 지은 이름이 남지 않게. 조건 종류·값은 그대로.
+         */
+        SOLVE_CONFLICT_NAMES,
         /** 개인정보 아님 — {@link #STRUCTURAL}에 까닭과 함께. */
         STRUCTURAL
     }
@@ -107,7 +116,7 @@ public final class EncryptedColumnScrubber {
     static final Map<String, Plan> RULES = new LinkedHashMap<>();
 
     /** 구조 값 칸 → 까닭(개인정보가 아닌 이유). {@link #RULES}에도 {@link Rule#STRUCTURAL}로 들어 있다. */
-    static final Map<String, String> STRUCTURAL = new LinkedHashMap<>();
+    public static final Map<String, String> STRUCTURAL = new LinkedHashMap<>();
 
     static {
         // ---------------------------------------------------------------- 덮기: 잠근 칸
@@ -201,7 +210,9 @@ public final class EncryptedColumnScrubber {
         plain("calendar-event", "event-%d", "calendar_event_links.external_event_id");
         // 근무 시간대 이름 — 개인 근무 일정의 shift_name이 그 복사라 같은 묶음.
         plain("shift-name", "근무 %d", "category_shift_types.name", "schedules.shift_name");
-        plain("category-name", "종류 %d", "schedule_categories.name");
+        // varchar(10) — 빈칸 없이 짧게(종류99999까지 7자).
+        plain("category-name", "종류%d", "schedule_categories.name");
+        plain("store-notification", "notification-%d", "store_notifications.notification_id");
         plain("object-key", "scrubbed/asset-%d", "assets.object_key");
         // 앱스토어 거래 id — 알림·구매·구독 상태가 같은 값으로 잇는다.
         plain(
@@ -219,13 +230,16 @@ public final class EncryptedColumnScrubber {
                 // 실패 메시지에 받은 글이 섞일 수 있다.
                 "interpretation_jobs.last_error",
                 // 아이폰 캘린더 서명 비밀값. 비어 있으면 다음 동기화가 새로 만든다.
-                "calendar_connections.mark_secret")) {
+                "calendar_connections.mark_secret",
+                // 바깥 캘린더의 변경 표시(ETag). 비어 있으면 다음 동기화가 다시 받는다.
+                "calendar_event_links.remote_version")) {
             put(column, new Plan(Rule.PLAIN_NULL, null, null));
         }
         // 어댑터가 쓰지 않는 칸(기본 '{}'). 옛 행에 무엇이 들었을지 몰라 비운다.
         put("assets.metadata", new Plan(Rule.JSON_EMPTY_OBJECT, null, null));
         put("rosters.rules", new Plan(Rule.ROSTER_NAMES, null, null));
         put("roster_templates.body", new Plan(Rule.ROSTER_NAMES, null, null));
+        put("roster_solve_runs.conflict", new Plan(Rule.SOLVE_CONFLICT_NAMES, null, null));
 
         // ---------------------------------------------------------------- 구조 값(개인정보 아님)
         structural("관리자 역할·상태 enum", "admins.role", "admins.status");
@@ -262,11 +276,7 @@ public final class EncryptedColumnScrubber {
                 "calendar_connections.provider_key",
                 "calendar_connections.reader",
                 "calendar_connections.status");
-        structural(
-                "캘린더 이음의 출처·상태 enum과 바깥 변경 표시(ETag·순번)",
-                "calendar_event_links.origin",
-                "calendar_event_links.state",
-                "calendar_event_links.remote_version");
+        structural("캘린더 이음의 출처·상태 enum", "calendar_event_links.origin", "calendar_event_links.state");
         structural("근무 기호(1~3자, D·E·N)와 색", "category_shift_types.code", "category_shift_types.color");
         structural(
                 "앱 색 테마(공개 값)",
@@ -392,8 +402,7 @@ public final class EncryptedColumnScrubber {
                 "roster_candidates.previous_assignments",
                 "roster_candidates.scores");
         structural(
-                "계산의 종류·상태·결과 enum, 입력 지문, 서버가 만든 충돌·모자람 요약과 실패 코드",
-                "roster_solve_runs.conflict",
+                "계산의 종류·상태·결과 enum, 입력 지문, 모자람(날·근무 id·사람 id·수)과 실패 코드",
                 "roster_solve_runs.draft_hash",
                 "roster_solve_runs.failure",
                 "roster_solve_runs.input_hash",
@@ -439,9 +448,8 @@ public final class EncryptedColumnScrubber {
         structural("공유 종류 색", "shared_category_colors.color");
         structural("연장 쪽·종료 질문 답 enum", "shift_overtimes.side", "shift_overtime_asks.answer");
         structural(
-                "앱스토어 알림·구매의 종류·환경·결과 enum, 상품 id, 애플이 매긴 알림 UUID",
+                "앱스토어 알림·구매의 종류·환경·결과 enum과 상품 id",
                 "store_notifications.environment",
-                "store_notifications.notification_id",
                 "store_notifications.outcome",
                 "store_notifications.subtype",
                 "store_notifications.type",
@@ -624,6 +632,10 @@ public final class EncryptedColumnScrubber {
                     }
                 }
             }
+            // 충돌 요약은 근무표 규칙의 원래 이름으로 차례를 찾으므로 규칙(ROSTER_NAMES)보다 먼저.
+            if (RULES.containsKey("roster_solve_runs.conflict") && tables.contains("roster_solve_runs")) {
+                changed.put("roster_solve_runs.conflict", solveConflictNames(connection));
+            }
             for (Map.Entry<String, List<Column>> table : byTable.entrySet()) {
                 changed.putAll(scrubTable(connection, table.getKey(), table.getValue(), cipher, fakes));
             }
@@ -669,9 +681,10 @@ public final class EncryptedColumnScrubber {
         Map<String, Long> counts = new TreeMap<>();
         List<Column> rowWise = new ArrayList<>();
         for (Column column : columns) {
-            if (RULES.get(column.key()).rule() == Rule.ROSTER_NAMES) {
+            Rule rule = RULES.get(column.key()).rule();
+            if (rule == Rule.ROSTER_NAMES) {
                 counts.put(column.key(), rosterNames(connection, table, column.name()));
-            } else {
+            } else if (rule != Rule.SOLVE_CONFLICT_NAMES) {
                 rowWise.add(column);
             }
         }
@@ -694,8 +707,10 @@ public final class EncryptedColumnScrubber {
         long row = 0;
         int pending = 0;
         try (Statement statement = connection.createStatement();
-                ResultSet rows = statement.executeQuery(select);
                 PreparedStatement write = connection.prepareStatement(update)) {
+            // 큰 표를 한 번에 메모리로 읽지 않게(자동 커밋이 꺼진 트랜잭션 안이라 커서로 나눠 받는다).
+            statement.setFetchSize(BATCH_ROWS);
+            ResultSet rows = statement.executeQuery(select);
             while (rows.next()) {
                 row++;
                 for (int i = 0; i < rowWise.size(); i++) {
@@ -769,6 +784,78 @@ public final class EncryptedColumnScrubber {
                     "fake value does not fit " + column.key() + " (" + column.maxLength() + "): " + value);
         }
         return value;
+    }
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    /** 계산 충돌 요약의 근무 이름을 가짜 이름으로. 바꾼 줄 수. */
+    private static long solveConflictNames(Connection connection) throws SQLException {
+        List<String[]> updates = new ArrayList<>();
+        try (Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery(
+                        """
+                        SELECT s.ctid::text, s.conflict::text, r.rules::text
+                          FROM roster_solve_runs s LEFT JOIN rosters r ON r.id = s.roster_id
+                         WHERE s.conflict IS NOT NULL
+                        """)) {
+            while (rows.next()) {
+                updates.add(new String[] {rows.getString(1), renameConflict(rows.getString(2), rows.getString(3))});
+            }
+        }
+        try (PreparedStatement write = connection.prepareStatement(
+                "UPDATE roster_solve_runs SET conflict = CAST(? AS jsonb) WHERE ctid = ?::tid")) {
+            for (String[] update : updates) {
+                write.setString(1, update[1]);
+                write.setString(2, update[0]);
+                write.addBatch();
+            }
+            write.executeBatch();
+        }
+        return updates.size();
+    }
+
+    private static final String CAPABLE_SUFFIX = " 가능한 멤버 ";
+
+    static String renameConflict(String conflictJson, String rulesJson) {
+        try {
+            Map<String, String> names = new LinkedHashMap<>();
+            if (rulesJson != null) {
+                JsonNode shifts = JSON.readTree(rulesJson).path("shifts");
+                for (int i = 0; i < shifts.size(); i++) {
+                    String name = shifts.get(i).path("name").asText(null);
+                    if (name != null) {
+                        names.putIfAbsent(name, "근무 " + (i + 1));
+                    }
+                }
+            }
+            JsonNode conflict = JSON.readTree(conflictJson);
+            // 규칙에 없는 이름(계산 뒤 규칙이 바뀜)도 "<이름> 가능한 멤버 N명" 줄에서 찾는다 — 요약 글의 이름은 이 줄들의 이름이다.
+            int unknown = 0;
+            for (JsonNode condition : conflict.path("conditions")) {
+                String label = condition.path("label").asText("");
+                int at = label.indexOf(CAPABLE_SUFFIX);
+                if ("CAPABLE_MEMBERS".equals(condition.path("type").asText()) && at > 0) {
+                    String name = label.substring(0, at);
+                    if (!names.containsKey(name)) {
+                        names.put(name, "옛 근무 " + (++unknown));
+                    }
+                    ((ObjectNode) condition).put("label", names.get(name) + label.substring(at));
+                }
+            }
+            if (conflict.hasNonNull("summary") && conflict instanceof ObjectNode object) {
+                String summary = conflict.get("summary").asText();
+                // 긴 이름부터 — 한 이름이 다른 이름을 품어도 바르게 바뀌게.
+                List<String> longestFirst = new ArrayList<>(names.keySet());
+                longestFirst.sort((a, b) -> b.length() - a.length());
+                for (String name : longestFirst) {
+                    summary = summary.replace(name, names.get(name));
+                }
+                object.put("summary", summary);
+            }
+            return JSON.writeValueAsString(conflict);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("unreadable roster_solve_runs.conflict", e);
+        }
     }
 
     /** 근무표 규칙 JSON의 근무·포지션 이름(과 짧은 이름)만 바꾼다. 차례 번호라 한 규칙 안에서 겹치지 않는다. id·시각·인원·조건은 그대로. */

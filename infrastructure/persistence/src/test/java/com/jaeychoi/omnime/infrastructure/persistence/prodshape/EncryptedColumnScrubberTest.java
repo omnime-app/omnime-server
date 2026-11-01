@@ -104,6 +104,9 @@ class EncryptedColumnScrubberTest {
                     .allSatisfy(
                             (column, values) -> assertThat(values).as(column).isNotEmpty());
 
+            // 전역 검사가 헛것이 아니게 — 바꾸기 전에는 원래 글을 여러 표에서 찾는다.
+            assertThat(originalsAnywhere(connection))
+                    .contains("users ∋ 지수", "integration_rooms ∋ 카페팀 공지", "rosters ∋ 바리스타", "roster_solve_runs ∋ 오픈");
             Map<String, Long> changed = EncryptedColumnScrubber.scrub(connection, cipher);
 
             // 잠근 칸: 원래 글이 없고 시험 열쇠로 풀린다.
@@ -186,6 +189,34 @@ class EncryptedColumnScrubberTest {
             }
             assertThat(ProdShapeChecks.all()).hasSizeGreaterThanOrEqualTo(17);
             assertThat(broken).as("가짜 값으로 바꾼 뒤 어긴 점검").isEmpty();
+            // 충돌 요약의 근무 이름은 규칙과 같은 가짜 이름(오픈 = 근무 1, 마감 = 근무 2).
+            assertThat(single(
+                            connection,
+                            "SELECT conflict::text FROM roster_solve_runs"
+                                    + " WHERE id = '50000000-0000-4000-8000-000000000004'"))
+                    .contains("근무 1 가능한 멤버 1명", "근무 2 가능한 멤버 2명", "근무 1·근무 2을 모두", "주간 최대 근무 5일");
+
+            // 전역: 고정 데이터의 사람 글이 사본의 어느 표 어느 줄(공개물 표만 빼고)에도 한 번도 나오지 않는다.
+            List<String> leakedAnywhere = originalsAnywhere(connection);
+            assertThat(leakedAnywhere).as("사본 어딘가에 남은 원래 사람 글").isEmpty();
+
+            // 구조 값 칸에 자유 글이 들어오기 시작하면 잡히게 — 길이 상한(긴 구조 값은 까닭과 함께 따로).
+            List<String> tooLong = new ArrayList<>();
+            for (EncryptedColumnScrubber.Column column : EncryptedColumnScrubber.textualColumns(connection)) {
+                if (!EncryptedColumnScrubber.STRUCTURAL.containsKey(column.key())
+                        || LONG_STRUCTURAL.contains(column.key())) {
+                    continue;
+                }
+                String longest = single(
+                        connection,
+                        "SELECT COALESCE(MAX(length(" + column.name() + "::text)), 0) FROM " + column.table());
+                if (Integer.parseInt(longest) > STRUCTURAL_MAX_LENGTH) {
+                    tooLong.add(column.key() + " → " + longest);
+                }
+            }
+            assertThat(tooLong)
+                    .as("구조 값인데 " + STRUCTURAL_MAX_LENGTH + "자를 넘는 칸")
+                    .isEmpty();
         }
     }
 
@@ -244,6 +275,120 @@ class EncryptedColumnScrubberTest {
                         EncryptedColumnScrubber.main(new String[] {"jdbc:postgresql://10.0.0.5:5432/omnime", "x"}))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("non-local");
+    }
+
+    /** 고정 데이터(world.sql)와 이 시험이 넣은 사람 글·바깥 id. 스크럽 뒤 어디에도 없어야 한다. */
+    private static final List<String> WORLD_ORIGINALS = List.of(
+            "지수",
+            "민지",
+            "서연",
+            "준호",
+            "하은",
+            "도윤",
+            "유예",
+            "카페팀 공지",
+            "ROOM-CAFE",
+            "room-cafe",
+            "GUILD-CAFE",
+            "카페팀 서버",
+            "fx-jisoo@example.com",
+            "\"jisoo\"",
+            "네이버 예약",
+            "/calendar/booking/",
+            "ios-evt-1",
+            "ios-cal-1",
+            "msg-1001",
+            "바리스타",
+            "캐셔",
+            "오픈",
+            "마감",
+            "야간",
+            "나이트",
+            "\"데이\"",
+            "알바",
+            "운동",
+            "kakao-123",
+            "fx-apns-token",
+            "치과",
+            "카페팀 회식");
+
+    /** 공개물만 든 표(운영자가 쓴 지시문·공지·약관·공휴일 등 — 칸이 모두 구조 값). 근무 말("마감" 등)이 흔히 들어 있어 전역 검사에서 뺀다. */
+    private static final List<String> PUBLIC_CONTENT_TABLES = List.of(
+            "flyway_schema_history",
+            "ai_prompt_versions",
+            "ai_prompt_activations",
+            "notices",
+            "notice_images",
+            "policies",
+            "integration_providers",
+            "interpretation_relevance_anchors",
+            "marketing_push_campaigns",
+            "holidays",
+            "holiday_rules",
+            "banned_words",
+            "color_themes");
+
+    private static final int STRUCTURAL_MAX_LENGTH = 64;
+
+    /** 길어도 되는 구조 값 — 운영자가 쓴 공개물, id·수만 든 JSON, 반복 규칙, 지시문 버전 이름, 해시. */
+    private static final List<String> LONG_STRUCTURAL = List.of(
+            "ai_prompt_versions.body",
+            "notices.content",
+            "notices.title",
+            "policies.content",
+            "marketing_push_campaigns.body",
+            "marketing_push_campaigns.title",
+            "integration_providers.consent_notice",
+            "integration_providers.requirement_notice",
+            "integration_providers.logo_url",
+            "interpretation_relevance_anchors.text",
+            "interpretation_relevance_anchors.embedding",
+            "notice_images.url",
+            "notice_images.object_key",
+            "roster_candidates.assignments",
+            "roster_candidates.previous_assignments",
+            "roster_candidates.scores",
+            "roster_solve_runs.shortages",
+            "roster_members.position_ids",
+            "schedules.recurrence_rule",
+            "schedules.milestone_days",
+            "push_deliveries.notification_key",
+            "interpretations.prompt_version",
+            "proposal_category_recommendations.prompt_version",
+            "ai_usage_records.prompt",
+            // sha256 bytea(\\x + 64자) — 길이가 정해진 해시.
+            "schedule_share_links.token_hash",
+            "team_invites.code_hash",
+            "team_invites.token_hash");
+
+    /** 공개물 표를 뺀 모든 표의 줄 글(row_to_json)에서 찾은 원래 사람 글 — "표 ∋ 글". */
+    private static List<String> originalsAnywhere(Connection connection) throws SQLException {
+        List<String> found = new ArrayList<>();
+        for (String table : tables(connection)) {
+            if (PUBLIC_CONTENT_TABLES.contains(table)) {
+                continue;
+            }
+            String text = single(
+                    connection, "SELECT COALESCE(string_agg(row_to_json(t)::text, E'\\n'), '') FROM " + table + " t");
+            for (String original : WORLD_ORIGINALS) {
+                if (text.contains(original)) {
+                    found.add(table + " ∋ " + original);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static List<String> tables(Connection connection) throws SQLException {
+        List<String> tables = new ArrayList<>();
+        try (Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery("SELECT table_name FROM information_schema.tables"
+                        + " WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY 1")) {
+            while (rows.next()) {
+                tables.add(rows.getString(1));
+            }
+        }
+        return tables;
     }
 
     /** 개인 근무 가운데 shift_name이 제 시간대 이름과 같은 줄 수 — 같은 가짜 값으로 바뀌면 바꾼 뒤에도 같다. */

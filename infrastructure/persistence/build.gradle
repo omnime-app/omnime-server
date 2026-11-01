@@ -57,6 +57,8 @@ dependencies {
     // 템플릿 데이터베이스에 마이그레이션을 한 번 올리는 자리(PostgresServer)가 픽스처 안에 있다.
     // 고정 데이터(ProdShapeWorld)가 잠근 칸을 시험 열쇠로 잠근다.
     testFixturesImplementation project(':support:common')
+    // 스크러버가 계산 충돌 요약(JSON) 속 근무 이름을 바꾼다.
+    testFixturesImplementation 'com.fasterxml.jackson.core:jackson-databind'
     testFixturesImplementation 'org.flywaydb:flyway-core'
     testFixturesImplementation 'org.flywaydb:flyway-database-postgresql'
     testFixturesRuntimeOnly 'org.postgresql:postgresql'
