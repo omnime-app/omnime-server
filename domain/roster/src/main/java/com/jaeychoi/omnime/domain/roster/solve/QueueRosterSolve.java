@@ -54,8 +54,8 @@ public class QueueRosterSolve {
         if (kind != SolveKind.WHAT_IF) {
             runs.cancelActive(rosterId, now);
         }
-        String draftHash = kind == SolveKind.FILL ? SolveProblems.fingerprint(workingCells(snapshot)) : null;
-        RosterSolveRun run = RosterSolveRun.queued(rosterId, kind, options, trigger, requestedBy, draftHash, now);
+        Integer draftVersion = kind == SolveKind.FILL ? snapshot.roster().draftVersion() : null;
+        RosterSolveRun run = RosterSolveRun.queued(rosterId, kind, options, trigger, requestedBy, draftVersion, now);
         runs.insert(run);
         afterCommit.run(() -> {
             try {

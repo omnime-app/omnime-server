@@ -14,7 +14,7 @@ import com.jaeychoi.omnime.domain.roster.RosterAssignment;
  * @param character 성격. 빈 칸만 채우기·조건에 가장 부합한 근무표는 비어 있다
  * @param cells 지금 근무할 멤버의 칸 전부(빈 칸만 채우기는 고정한 칸까지)
  * @param previous 빈 칸만 채우기를 적용하기 전 다듬기의 칸 — 되돌리기가 쓴다. 적용 전에는 비어 있다
- * @param appliedHash 적용한 직후 다듬기의 지문 — 그 뒤 다듬기가 바뀌었으면 되돌리지 않는다
+ * @param appliedVersion 적용한 직후 다듬기의 번호 — 그 뒤 다듬기가 바뀌었으면 되돌리지 않는다
  */
 public record RosterCandidate(
         UUID id,
@@ -28,7 +28,7 @@ public record RosterCandidate(
         Instant chosenAt,
         Instant appliedAt,
         List<RosterAssignment> previous,
-        String appliedHash,
+        Integer appliedVersion,
         Instant undoneAt) {
 
     public RosterCandidate {

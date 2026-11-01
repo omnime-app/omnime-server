@@ -46,9 +46,9 @@
   정한다 — 칠하기·특정 날 인원·물어보기는 409 `ROSTER_DAY_PASSED`, 계산은 그날 칸을 근무표 경계처럼 고정된 과거로 넘기고, 고르기·게시는
   오늘부터만 바꾼다. 게시된 근무표에서 멤버를 빼면 줄이 left로 남는다(`left_reason` REMOVED — 이름을 보이고 "근무표에서 빠짐", 모임을 떠나면 TEAM_LEFT로 바뀌어 "탈퇴한 멤버"). 칸을 바꾸는 새 길은 이 날을 지난다.
 - **근무 바꾸기**(2026-10-30, 뼈대 PR): 맞교환·넘기기 요청(`roster_swaps`·`roster_swap_cells`)은 근무표 잠금 안에서 게시본으로 사람·칸·마감·조건을
-  다시 보고 조건부로 쓴다. 반영은 게시 길(`PublishRoster#applyChange`) — 게시본 + 바뀐 칸만인 새 revision, 다듬기는 다음 revision으로 옮긴다(초안이
-  그 칸을 이미 고쳤으면 그대로, W1). 바뀐 칸은 `roster_assignments.swap_id`가 기억하고 그대로인 칸은 다음 revision으로 옮긴다 — 칸을 새로 넣는
-  새 길은 표시를 옮길지 정한다. 근무표에서 빠지기·모임 떠나기·지우기는 열린 요청을 STALE로 닫는다(`CloseStaleRosterSwaps`) — 근무할 멤버를 빼는
+  다시 보고 조건부로 쓴다(열린 요청은 칸마다 하나 — 잠금 안의 SHIFT_BUSY, 점검 ⑦). 반영은 게시 길(`PublishRoster#applyChange`) — 게시본에 바뀐 칸만
+  얹고 게시 번호를 올린다, 다듬기는 그 날만 같이 바꾼다(초안이 그 칸을 이미 고쳤으면 그대로, W1). 바뀐 칸은 게시본·다듬기의 `swap_id`가 기억한다 —
+  칸을 새로 넣는 새 길은 표시를 옮길지 정한다. 근무표에서 빠지기·모임 떠나기·지우기는 열린 요청을 STALE로 닫는다(`CloseStaleRosterSwaps`) — 근무할 멤버를 빼는
   새 길은 이것을 부른다. 대신할 사람 찾기(OPEN_CALL)는 그 순간 고를 수 있는 넘기기 후보 모두를 `roster_swap_invitees`에 적고, 먼저 맡은 한 사람이
   조건부 쓰기로 상대가 된다 — 열린 OPEN_CALL을 다루는 새 길은 `targetId`가 비어 있을 수 있음을 본다. 알림은 `RosterSwapPushes`(data.type
   `roster_swap` + event, 열쇠 `team:roster-swap:{swapId}:{event}:{user}`), 마감은 `RosterRequestWorker`의 한 단계(`ExpireRosterSwaps`)다 —

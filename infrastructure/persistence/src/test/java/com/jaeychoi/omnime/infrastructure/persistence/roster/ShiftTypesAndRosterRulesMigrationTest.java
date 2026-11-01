@@ -43,6 +43,10 @@ import com.jaeychoi.omnime.infrastructure.persistence.ProdShapeWorld;
  *   <li>틀(roster_templates.body)은 JSON 그대로
  * </ul>
  *
+ * <p><b>이 마이그레이션까지만 올린다</b>({@link #THIS_MIGRATION}) — 뒤 PR(B~)이 배정 표·계산 JSON을 다시 옮기므로 끝까지 올리면 이 시험이 보는
+ * 모양이 남지 않는다. 끝까지 올린 뒤의 점검 조회문(invariants.sql)과 연습 수 세기는 끝까지 올리는 시험(ProdShapeWorldTest·
+ * RosterCellsMigrationTest)이 본다. 여기서는 연습 수 세기의 A 갈래만 맞댄다.
+ *
  * <p>고정 데이터(world.sql)는 고치지 않는다. 이 시험만 넣기 뒤에 근무표 둘의 rules를 바꿔 짝·바꾸기 값·swap 없는 옛 덩어리를 더 다룬다(아래
  * {@link #EXTRA_SHAPES}).
  */
@@ -51,6 +55,9 @@ class ShiftTypesAndRosterRulesMigrationTest {
 
     @Container
     private static final BlankPostgres POSTGRES = new BlankPostgres();
+
+    /** 이 시험이 보는 마이그레이션(V20261101_1010). */
+    private static final MigrationVersion THIS_MIGRATION = MigrationVersion.fromVersion("20261101.1010");
 
     private static final String CAFE = "0f000000-0000-4000-8000-000000000001";
     private static final String REQUESTS = "0f000000-0000-4000-8000-000000000002";
@@ -183,7 +190,7 @@ class ShiftTypesAndRosterRulesMigrationTest {
         templatesBefore =
                 jdbc.queryForList("SELECT id, body::text AS body, body_version FROM roster_templates ORDER BY id");
 
-        rehearsalBefore = rehearsalCounts("counts.sql");
+        rehearsalBefore = rehearsalCounts("counts.sql", null);
         baselineBroken = new ArrayList<>();
         for (ProdShapeChecks.Check check : ProdShapeChecks.baseline()) {
             Long rows = jdbc.queryForObject(check.countSql(), Long.class);
@@ -192,13 +199,13 @@ class ShiftTypesAndRosterRulesMigrationTest {
             }
         }
 
-        migrate(MigrationVersion.LATEST);
+        migrate(THIS_MIGRATION);
     }
 
     /** 운영 사본 연습의 수 세기(scripts/prod-rehearsal) — 옮기기 전 counts.sql과 뒤 counts-after.sql의 같은 이름 줄이 같은 수다. */
     @Test
     void theRehearsalCountsMatchBeforeAndAfter() {
-        Map<String, String> after = rehearsalCounts("counts-after.sql");
+        Map<String, String> after = rehearsalCounts("counts-after.sql", "'A'");
         Map<String, String> matched = new LinkedHashMap<>();
         after.forEach((name, count) -> {
             if (name.endsWith(" (after)")) {
@@ -211,7 +218,8 @@ class ShiftTypesAndRosterRulesMigrationTest {
         matched.forEach((name, count) -> assertThat(count).as(name).isEqualTo(rehearsalBefore.get(name)));
     }
 
-    private static Map<String, String> rehearsalCounts(String file) {
+    /** @param group 이 갈래({@code 'A'})의 줄만 돌린다 — 비면 전부. 뒤 갈래의 "뒤" 줄은 이 버전에 없는 표를 센다. */
+    private static Map<String, String> rehearsalCounts(String file, String group) {
         String script;
         try {
             script = java.nio.file.Files.readString(
@@ -229,6 +237,10 @@ class ShiftTypesAndRosterRulesMigrationTest {
             statement.append(line).append('\n');
             if (line.strip().endsWith(";")) {
                 String sql = statement.toString().strip();
+                if (group != null && !sql.startsWith("SELECT " + group + ",")) {
+                    statement.setLength(0);
+                    continue;
+                }
                 jdbc.query(sql.substring(0, sql.length() - 1), rs -> {
                     counts.put(rs.getString(2), rs.getString(3));
                 });
@@ -404,18 +416,6 @@ class ShiftTypesAndRosterRulesMigrationTest {
                         UUID.fromString(CAFE)))
                 .as("살아 있는 약칭은 근무표 안에서 하나(지연 검사라 문장 끝이 아니라 트랜잭션 끝에 막힌다)")
                 .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    @Test
-    void theInvariantChecksFindNothingAfterTheMigration() {
-        List<String> broken = new ArrayList<>();
-        for (ProdShapeChecks.Check check : ProdShapeChecks.all()) {
-            Long rows = jdbc.queryForObject("SELECT COUNT(*) FROM (" + check.sql() + ") broken", Long.class);
-            if (rows != null && rows > 0) {
-                broken.add(check.name() + " → " + rows);
-            }
-        }
-        assertThat(broken).isEmpty();
     }
 
     private static void migrate(MigrationVersion target) {

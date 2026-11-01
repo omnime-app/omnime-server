@@ -136,7 +136,7 @@ public class AnswerRosterSwap {
         UUID swapId = seen.swap().id();
         return run(seen, userId, false, (locked, current, team) -> {
             if (current.targetId() != null) {
-                return new Outcome(current, current.targetId().equals(userId) ? notAllowed(current) : taken(current));
+                return new Outcome(current, userId.equals(current.targetId()) ? notAllowed(current) : taken(current));
             }
             if (current.status() != SwapStatus.PENDING_ACCEPT) {
                 return new Outcome(current, notAllowed(current));
@@ -268,7 +268,7 @@ public class AnswerRosterSwap {
                 seen,
                 userId,
                 SwapStatus.CANCELLED,
-                current -> current.requesterId().equals(userId)
+                current -> userId.equals(current.requesterId())
                         ? current.status().open()
                         : current.status() == SwapStatus.PENDING_APPROVAL);
     }

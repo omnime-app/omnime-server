@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +20,6 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jaeychoi.omnime.domain.roster.AssignmentOrigin;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
 import com.jaeychoi.omnime.domain.roster.solve.CandidateCell;
@@ -45,7 +45,9 @@ import lombok.RequiredArgsConstructor;
  * 계산과 대안 저장소. 상태를 바꾸는 쓰기는 모두 조건부 {@code UPDATE … WHERE status = …}다 — 워커가 여러 대여도 하나만 이긴다. 근무표 행 잠금
  * 안에서 부르면 그 트랜잭션에 들고, 밖에서 부르면 문장 하나가 한 트랜잭션이다.
  *
- * <p>jsonb 덩어리(칸·부딪힌 조건·부족 칸·숫자)의 모양은 이 파일의 문서 record가 정한다 — 도메인 이름을 바꿔도 저장된 덩어리가 깨지지 않게.
+ * <p>대안 칸·되돌리기 사진·부족 칸은 표다({@code roster_candidate_cells}·{@code roster_draft_undo_cells}·{@code roster_solve_shortages}, 재설계
+ * 5-3) — 근무·포지션은 UUID로 잇고 도메인에는 근무 규칙 안의 열쇠로 낸다. 배열 차례는 {@code sort_order}가 지킨다. 남은 jsonb 덩어리(부딪힌
+ * 조건·숫자)의 모양은 이 파일의 문서 record가 정한다 — 도메인 이름을 바꿔도 저장된 덩어리가 깨지지 않게.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcRosterSolveRuns implements RosterSolveRuns {
@@ -60,12 +62,12 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                 """
                 INSERT INTO roster_solve_runs
                     (id, roster_id, kind, status, outcome, triggered_by, requested_by, keep_manual, allow_short_cells,
-                     relax_type, relax_value, seed_offset, time_limit_seconds, input_hash, draft_hash, conflict,
-                     shortages, feasible, elapsed_ms, failure, attempts, lease_until, created_at, queued_at, started_at,
+                     relax_type, relax_value, seed_offset, time_limit_seconds, input_hash, draft_version, conflict,
+                     feasible, elapsed_ms, failure, attempts, lease_until, created_at, queued_at, started_at,
                      finished_at)
                 VALUES (:id, :roster, :kind, :status, :outcome, :trigger, :by, :keepManual, :allowShort,
-                        :relaxType, :relaxValue, :seed, :limit, :inputHash, :draftHash, CAST(:conflict AS jsonb),
-                        CAST(:shortages AS jsonb), :feasible, :elapsed, :failure, :attempts, :lease, :created, :queued,
+                        :relaxType, :relaxValue, :seed, :limit, :inputHash, :draftVersion, CAST(:conflict AS jsonb),
+                        :feasible, :elapsed, :failure, :attempts, :lease, :created, :queued,
                         :started, :finished)
                 """,
                 new MapSqlParameterSource("id", run.id())
@@ -92,9 +94,8 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                         .addValue("seed", run.options().seedOffset())
                         .addValue("limit", run.options().timeLimitSeconds())
                         .addValue("inputHash", run.inputHash())
-                        .addValue("draftHash", run.draftHash())
+                        .addValue("draftVersion", run.draftVersion())
                         .addValue("conflict", conflictJson(run.conflict()))
-                        .addValue("shortages", shortagesJson(run.shortages(), keys().apply(run.rosterId())))
                         .addValue("feasible", run.feasible())
                         .addValue("elapsed", run.elapsedMs())
                         .addValue("failure", run.failure())
@@ -104,6 +105,7 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                         .addValue("queued", at(run.queuedAt()))
                         .addValue("started", at(run.startedAt()))
                         .addValue("finished", at(run.finishedAt())));
+        insertShortages(run.id(), run.shortages(), RosterRuleIds.of(jdbc, run.rosterId()));
     }
 
     @Override
@@ -112,9 +114,10 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                 .query(
                         "SELECT * FROM roster_solve_runs WHERE id = :id",
                         new MapSqlParameterSource("id", runId),
-                        (rs, i) -> run(rs, keys()))
+                        (rs, i) -> run(rs))
                 .stream()
-                .findFirst();
+                .findFirst()
+                .map(this::withShortages);
     }
 
     @Override
@@ -131,17 +134,22 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                         new MapSqlParameterSource("roster", rosterId)
                                 .addValue(
                                         "kinds", kinds.stream().map(Enum::name).toList()),
-                        (rs, i) -> run(rs, keys()))
+                        (rs, i) -> run(rs))
                 .stream()
-                .findFirst();
+                .findFirst()
+                .map(this::withShortages);
     }
 
     @Override
     public List<RosterSolveRun> active(UUID rosterId) {
-        return jdbc.query(
-                "SELECT * FROM roster_solve_runs WHERE roster_id = :roster AND status IN ('QUEUED', 'RUNNING')",
-                new MapSqlParameterSource("roster", rosterId),
-                (rs, i) -> run(rs, keys()));
+        return jdbc
+                .query(
+                        "SELECT * FROM roster_solve_runs WHERE roster_id = :roster AND status IN ('QUEUED', 'RUNNING')",
+                        new MapSqlParameterSource("roster", rosterId),
+                        (rs, i) -> run(rs))
+                .stream()
+                .map(this::withShortages)
+                .toList();
     }
 
     @Override
@@ -175,9 +183,10 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                         new MapSqlParameterSource("id", runId)
                                 .addValue("lease", at(leaseUntil))
                                 .addValue("now", at(now)),
-                        (rs, i) -> run(rs, keys()))
+                        (rs, i) -> run(rs))
                 .stream()
-                .findFirst();
+                .findFirst()
+                .map(this::withShortages);
     }
 
     @Override
@@ -190,11 +199,11 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
 
     @Override
     public boolean finish(RosterSolveRun done) {
-        return jdbc.update(
+        boolean finished = jdbc.update(
                         """
                         UPDATE roster_solve_runs
                            SET status = :status, outcome = :outcome, input_hash = :inputHash,
-                               conflict = CAST(:conflict AS jsonb), shortages = CAST(:shortages AS jsonb),
+                               conflict = CAST(:conflict AS jsonb),
                                feasible = :feasible, elapsed_ms = :elapsed, lease_until = NULL, finished_at = :finished
                          WHERE id = :id AND status = 'RUNNING'
                         """,
@@ -207,11 +216,17 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                                                 : done.outcome().name())
                                 .addValue("inputHash", done.inputHash())
                                 .addValue("conflict", conflictJson(done.conflict()))
-                                .addValue("shortages", shortagesJson(done.shortages(), keys().apply(done.rosterId())))
                                 .addValue("feasible", done.feasible())
                                 .addValue("elapsed", done.elapsedMs())
                                 .addValue("finished", at(done.finishedAt())))
                 == 1;
+        if (finished) {
+            jdbc.update(
+                    "DELETE FROM roster_solve_shortages WHERE run_id = :run",
+                    new MapSqlParameterSource("run", done.id()));
+            insertShortages(done.id(), done.shortages(), RosterRuleIds.of(jdbc, done.rosterId()));
+        }
+        return finished;
     }
 
     @Override
@@ -255,9 +270,10 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                                 .addValue("hash", inputHash)
                                 .addValue("seed", seedOffset)
                                 .addValue("except", except),
-                        (rs, i) -> run(rs, keys()))
+                        (rs, i) -> run(rs))
                 .stream()
-                .findFirst();
+                .findFirst()
+                .map(this::withShortages);
     }
 
     @Override
@@ -266,7 +282,6 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
         MapSqlParameterSource[] rows = candidates.stream()
                 .map(candidate -> new MapSqlParameterSource("id", candidate.id())
                         .addValue("run", candidate.runId())
-                        .addValue("roster", candidate.rosterId())
                         .addValue("rank", candidate.rank())
                         .addValue(
                                 "character",
@@ -274,36 +289,87 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                                         ? null
                                         : candidate.character().name())
                         .addValue("scores", write(ScoresDocument.of(candidate.scores())))
-                        .addValue("cells", cellsJson(candidate.cells(), keys.apply(candidate.rosterId())))
                         .addValue("created", at(candidate.createdAt())))
                 .toArray(MapSqlParameterSource[]::new);
         jdbc.batchUpdate(
                 """
-                INSERT INTO roster_candidates
-                    (id, run_id, roster_id, rank, candidate_character, scores, assignments, created_at)
-                VALUES (:id, :run, :roster, :rank, :character, CAST(:scores AS jsonb), CAST(:cells AS jsonb), :created)
+                INSERT INTO roster_candidates (id, run_id, rank, candidate_character, scores, created_at)
+                VALUES (:id, :run, :rank, :character, CAST(:scores AS jsonb), :created)
                 """,
                 rows);
+        List<MapSqlParameterSource> cells = new ArrayList<>();
+        for (RosterCandidate candidate : candidates) {
+            RosterRuleIds ids = keys.apply(candidate.rosterId());
+            List<CandidateCell> own = candidate.cells();
+            for (int order = 0; order < own.size(); order++) {
+                CandidateCell cell = own.get(order);
+                cells.add(new MapSqlParameterSource("candidate", candidate.id())
+                        .addValue("order", order)
+                        .addValue("user", cell.userId())
+                        .addValue("date", cell.date())
+                        .addValue("shift", ids.shift(cell.shiftId()))
+                        .addValue("position", ids.position(cell.positionId())));
+            }
+        }
+        jdbc.batchUpdate(
+                """
+                INSERT INTO roster_candidate_cells (candidate_id, sort_order, user_id, work_date, shift_type_id, position_id)
+                VALUES (:candidate, :order, :user, :date, :shift, :position)
+                """,
+                cells.toArray(MapSqlParameterSource[]::new));
     }
 
     @Override
     public List<RosterCandidate> candidates(UUID runId) {
-        Function<UUID, RosterRuleIds> keys = keys();
-        return jdbc.query(
-                "SELECT * FROM roster_candidates WHERE run_id = :run ORDER BY rank",
-                new MapSqlParameterSource("run", runId),
-                (rs, i) -> candidate(rs, keys));
+        return candidatesWhere("d.run_id = :key ORDER BY d.rank", runId);
     }
 
     @Override
     public Optional<RosterCandidate> candidate(UUID candidateId) {
-        return jdbc
-                .query(
-                        "SELECT * FROM roster_candidates WHERE id = :id",
-                        new MapSqlParameterSource("id", candidateId),
-                        (rs, i) -> candidate(rs, keys()))
-                .stream()
-                .findFirst();
+        return candidatesWhere("d.id = :key", candidateId).stream().findFirst();
+    }
+
+    /** 대안 줄(근무표는 계산을 거쳐)과 칸·되돌리기 사진을 함께 읽는다. */
+    private List<RosterCandidate> candidatesWhere(String condition, UUID key) {
+        List<CandidateRow> rows = jdbc.query(
+                "SELECT d.*, s.roster_id FROM roster_candidates d JOIN roster_solve_runs s ON s.id = d.run_id WHERE "
+                        + condition,
+                new MapSqlParameterSource("key", key),
+                (rs, i) -> CandidateRow.of(rs));
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        MapSqlParameterSource ids = new MapSqlParameterSource(
+                "ids", rows.stream().map(CandidateRow::id).toList());
+        Map<UUID, List<CandidateCell>> cells = new HashMap<>();
+        jdbc.query(
+                "SELECT c.candidate_id, c.user_id, c.work_date, " + RosterRows.CELL_KEYS
+                        + " FROM roster_candidate_cells c" + RosterRows.cellKeysJoin("c")
+                        + " WHERE c.candidate_id IN (:ids) ORDER BY c.candidate_id, c.sort_order",
+                ids,
+                rs -> {
+                    cells.computeIfAbsent(rs.getObject("candidate_id", UUID.class), any -> new ArrayList<>())
+                            .add(new CandidateCell(
+                                    rs.getObject("user_id", UUID.class),
+                                    rs.getObject("work_date", LocalDate.class),
+                                    rs.getString("shift_key"),
+                                    rs.getString("position_key")));
+                });
+        Map<UUID, List<RosterAssignment>> previous = new HashMap<>();
+        jdbc.query(
+                "SELECT c.*, " + RosterRows.CELL_KEYS + " FROM roster_draft_undo_cells c" + RosterRows.cellKeysJoin("c")
+                        + " WHERE c.candidate_id IN (:ids) ORDER BY c.candidate_id, c.sort_order",
+                ids,
+                rs -> {
+                    previous.computeIfAbsent(rs.getObject("candidate_id", UUID.class), any -> new ArrayList<>())
+                            .add(RosterRows.assignment(rs));
+                });
+        return rows.stream()
+                .map(row -> row.toCandidate(
+                        cells.getOrDefault(row.id(), List.of()),
+                        // 적용한 대안만 사진이 있다 — 빈 다듬기에 적용했으면 빈 사진이다.
+                        row.appliedAt() == null ? null : previous.getOrDefault(row.id(), List.of())))
+                .toList();
     }
 
     @Override
@@ -314,10 +380,11 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
     }
 
     @Override
-    public void markApplied(UUID candidateId, List<RosterAssignment> previous, String appliedHash, Instant now) {
+    public void markApplied(UUID candidateId, List<RosterAssignment> previous, int appliedVersion, Instant now) {
         RosterRuleIds ids = jdbc
                 .queryForList(
-                        "SELECT roster_id FROM roster_candidates WHERE id = :id",
+                        "SELECT s.roster_id FROM roster_candidates d JOIN roster_solve_runs s ON s.id = d.run_id"
+                                + " WHERE d.id = :id",
                         new MapSqlParameterSource("id", candidateId),
                         UUID.class)
                 .stream()
@@ -329,19 +396,35 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
         }
         jdbc.update(
                 """
-                UPDATE roster_candidates
-                   SET applied_at = :now, chosen_at = :now, previous_assignments = CAST(:previous AS jsonb),
-                       applied_hash = :hash
+                UPDATE roster_candidates SET applied_at = :now, chosen_at = :now, applied_version = :version
                  WHERE id = :id
                 """,
                 new MapSqlParameterSource("id", candidateId)
                         .addValue("now", at(now))
-                        .addValue(
-                                "previous",
-                                write(previous.stream()
-                                        .map(cell -> AssignmentDocument.of(cell, ids))
-                                        .toList()))
-                        .addValue("hash", appliedHash));
+                        .addValue("version", appliedVersion));
+        jdbc.update(
+                "DELETE FROM roster_draft_undo_cells WHERE candidate_id = :id",
+                new MapSqlParameterSource("id", candidateId));
+        MapSqlParameterSource[] rows = new MapSqlParameterSource[previous.size()];
+        for (int order = 0; order < previous.size(); order++) {
+            RosterAssignment cell = previous.get(order);
+            rows[order] = new MapSqlParameterSource("candidate", candidateId)
+                    .addValue("order", order)
+                    .addValue("user", cell.userId())
+                    .addValue("date", cell.date())
+                    .addValue("shift", ids.shift(cell.shiftId()))
+                    .addValue("position", ids.position(cell.positionId()))
+                    .addValue("origin", cell.origin().name())
+                    .addValue("waived", cell.waived())
+                    .addValue("forced", cell.forced());
+        }
+        jdbc.batchUpdate(
+                """
+                INSERT INTO roster_draft_undo_cells
+                    (candidate_id, sort_order, user_id, work_date, shift_type_id, position_id, origin, waived, forced)
+                VALUES (:candidate, :order, :user, :date, :shift, :position, :origin, :waived, :forced)
+                """,
+                rows);
     }
 
     @Override
@@ -376,13 +459,17 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
 
     @Override
     public List<RosterSolveRun> expiredRunning(Instant now, int limit) {
-        return jdbc.query(
-                """
-                SELECT * FROM roster_solve_runs WHERE status = 'RUNNING' AND lease_until < :now
-                 ORDER BY lease_until LIMIT :limit
-                """,
-                new MapSqlParameterSource("now", at(now)).addValue("limit", limit),
-                (rs, i) -> run(rs, keys()));
+        return jdbc
+                .query(
+                        """
+                        SELECT * FROM roster_solve_runs WHERE status = 'RUNNING' AND lease_until < :now
+                         ORDER BY lease_until LIMIT :limit
+                        """,
+                        new MapSqlParameterSource("now", at(now)).addValue("limit", limit),
+                        (rs, i) -> run(rs))
+                .stream()
+                .map(this::withShortages)
+                .toList();
     }
 
     @Override
@@ -398,13 +485,79 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
 
     // ---- 행 ----
 
-    /** 한 번 부르는 동안 근무표마다 열쇠 대응을 한 번만 읽는다. JSON 안의 칸은 UUID로 담고 도메인에는 열쇠로 낸다. */
+    /** 한 번 부르는 동안 근무표마다 열쇠 대응을 한 번만 읽는다. 도메인에는 열쇠로 낸다. */
     private Function<UUID, RosterRuleIds> keys() {
         Map<UUID, RosterRuleIds> cache = new HashMap<>();
         return rosterId -> cache.computeIfAbsent(rosterId, id -> RosterRuleIds.of(jdbc, id));
     }
 
-    private static RosterSolveRun run(ResultSet rs, Function<UUID, RosterRuleIds> keys) throws SQLException {
+    /** 부족 칸을 차례대로 넣는다 — 칸마다 그날 "안 돼요"를 낸 사람도 차례대로. */
+    private void insertShortages(UUID runId, List<SlotShortage> shortages, RosterRuleIds ids) {
+        if (shortages == null || shortages.isEmpty()) {
+            return;
+        }
+        List<MapSqlParameterSource> slots = new ArrayList<>();
+        List<MapSqlParameterSource> people = new ArrayList<>();
+        for (int order = 0; order < shortages.size(); order++) {
+            SlotShortage shortage = shortages.get(order);
+            slots.add(new MapSqlParameterSource("run", runId)
+                    .addValue("order", order)
+                    .addValue("date", shortage.date())
+                    .addValue("shift", ids.shift(shortage.shiftId()))
+                    .addValue("position", ids.position(shortage.positionId()))
+                    .addValue("needed", shortage.needed())
+                    .addValue("available", shortage.available()));
+            List<UUID> unavailable = shortage.unavailableUserIds();
+            for (int person = 0; person < unavailable.size(); person++) {
+                people.add(new MapSqlParameterSource("run", runId)
+                        .addValue("shortage", order)
+                        .addValue("order", person)
+                        .addValue("user", unavailable.get(person)));
+            }
+        }
+        jdbc.batchUpdate(
+                """
+                INSERT INTO roster_solve_shortages (run_id, sort_order, work_date, shift_type_id, position_id, needed, available)
+                VALUES (:run, :order, :date, :shift, :position, :needed, :available)
+                """,
+                slots.toArray(MapSqlParameterSource[]::new));
+        jdbc.batchUpdate(
+                """
+                INSERT INTO roster_solve_shortage_users (run_id, shortage_order, sort_order, user_id)
+                VALUES (:run, :shortage, :order, :user)
+                """,
+                people.toArray(MapSqlParameterSource[]::new));
+    }
+
+    /** 계산에 부족 칸을 붙인다. 부족 칸이 없는 계산이 대부분이라 한 번 세어 보고 읽는다. */
+    private RosterSolveRun withShortages(RosterSolveRun run) {
+        MapSqlParameterSource byRun = new MapSqlParameterSource("run", run.id());
+        Map<Integer, List<UUID>> people = new HashMap<>();
+        jdbc.query(
+                "SELECT shortage_order, user_id FROM roster_solve_shortage_users WHERE run_id = :run"
+                        + " ORDER BY shortage_order, sort_order",
+                byRun,
+                rs -> {
+                    people.computeIfAbsent(rs.getInt("shortage_order"), any -> new ArrayList<>())
+                            .add(rs.getObject("user_id", UUID.class));
+                });
+        List<SlotShortage> shortages = jdbc.query(
+                "SELECT c.sort_order, c.work_date, c.needed, c.available, " + RosterRows.CELL_KEYS
+                        + " FROM roster_solve_shortages c" + RosterRows.cellKeysJoin("c")
+                        + " WHERE c.run_id = :run ORDER BY c.sort_order",
+                byRun,
+                (rs, i) -> new SlotShortage(
+                        rs.getObject("work_date", LocalDate.class),
+                        rs.getString("shift_key"),
+                        rs.getString("position_key"),
+                        rs.getInt("needed"),
+                        rs.getInt("available"),
+                        people.getOrDefault(rs.getInt("sort_order"), List.of())));
+        return shortages.isEmpty() ? run : run.withShortages(shortages);
+    }
+
+    /** 부족 칸을 붙이기 전의 계산. */
+    private static RosterSolveRun run(ResultSet rs) throws SQLException {
         String relaxType = rs.getString("relax_type");
         SolveRelax relax = relaxType == null
                 ? null
@@ -425,9 +578,9 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                 RunTrigger.valueOf(rs.getString("triggered_by")),
                 rs.getObject("requested_by", UUID.class),
                 rs.getString("input_hash"),
-                rs.getString("draft_hash"),
+                rs.getObject("draft_version", Integer.class),
                 conflictOf(rs.getString("conflict")),
-                shortagesOf(rs.getString("shortages"), keys, rs.getObject("roster_id", UUID.class)),
+                List.of(),
                 rs.getObject("feasible", Boolean.class),
                 rs.getObject("elapsed_ms", Long.class),
                 rs.getString("failure"),
@@ -439,38 +592,56 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                 RosterRows.instant(rs, "finished_at"));
     }
 
-    private static RosterCandidate candidate(ResultSet rs, Function<UUID, RosterRuleIds> keys) throws SQLException {
-        String character = rs.getString("candidate_character");
-        UUID rosterId = rs.getObject("roster_id", UUID.class);
-        String previous = rs.getString("previous_assignments");
-        return new RosterCandidate(
-                rs.getObject("id", UUID.class),
-                rs.getObject("run_id", UUID.class),
-                rs.getObject("roster_id", UUID.class),
-                rs.getInt("rank"),
-                character == null ? null : CandidateCharacter.valueOf(character),
-                read(rs.getString("scores"), new TypeReference<ScoresDocument>() {})
-                        .toScores(),
-                read(rs.getString("assignments"), new TypeReference<List<CellDocument>>() {}).stream()
-                        .map(cell -> cell.toCell(keys.apply(rosterId)))
-                        .toList(),
-                RosterRows.instant(rs, "created_at"),
-                RosterRows.instant(rs, "chosen_at"),
-                RosterRows.instant(rs, "applied_at"),
-                previous == null
-                        ? null
-                        : read(previous, new TypeReference<List<AssignmentDocument>>() {}).stream()
-                                .map(cell -> cell.toAssignment(keys.apply(rosterId)))
-                                .toList(),
-                rs.getString("applied_hash"),
-                RosterRows.instant(rs, "undone_at"));
+    /** 칸·사진을 붙이기 전의 대안 줄. 근무표는 계산의 것이다. */
+    private record CandidateRow(
+            UUID id,
+            UUID runId,
+            UUID rosterId,
+            int rank,
+            CandidateCharacter character,
+            CandidateScores scores,
+            Instant createdAt,
+            Instant chosenAt,
+            Instant appliedAt,
+            Integer appliedVersion,
+            Instant undoneAt) {
+
+        static CandidateRow of(ResultSet rs) throws SQLException {
+            String character = rs.getString("candidate_character");
+            return new CandidateRow(
+                    rs.getObject("id", UUID.class),
+                    rs.getObject("run_id", UUID.class),
+                    rs.getObject("roster_id", UUID.class),
+                    rs.getInt("rank"),
+                    character == null ? null : CandidateCharacter.valueOf(character),
+                    read(rs.getString("scores"), new TypeReference<ScoresDocument>() {})
+                            .toScores(),
+                    RosterRows.instant(rs, "created_at"),
+                    RosterRows.instant(rs, "chosen_at"),
+                    RosterRows.instant(rs, "applied_at"),
+                    rs.getObject("applied_version", Integer.class),
+                    RosterRows.instant(rs, "undone_at"));
+        }
+
+        RosterCandidate toCandidate(List<CandidateCell> cells, List<RosterAssignment> previous) {
+            return new RosterCandidate(
+                    id,
+                    runId,
+                    rosterId,
+                    rank,
+                    character,
+                    scores,
+                    cells,
+                    createdAt,
+                    chosenAt,
+                    appliedAt,
+                    previous,
+                    appliedVersion,
+                    undoneAt);
+        }
     }
 
     // ---- jsonb ----
-
-    private static String cellsJson(List<CandidateCell> cells, RosterRuleIds ids) {
-        return write(cells.stream().map(cell -> CellDocument.of(cell, ids)).toList());
-    }
 
     private static String conflictJson(SolveConflict conflict) {
         return conflict == null
@@ -496,22 +667,6 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                 document.summary());
     }
 
-    private static String shortagesJson(List<SlotShortage> shortages, RosterRuleIds ids) {
-        return shortages == null || shortages.isEmpty()
-                ? null
-                : write(shortages.stream()
-                        .map(shortage -> ShortageDocument.of(shortage, ids))
-                        .toList());
-    }
-
-    private static List<SlotShortage> shortagesOf(String json, Function<UUID, RosterRuleIds> keys, UUID rosterId) {
-        return json == null
-                ? List.of()
-                : read(json, new TypeReference<List<ShortageDocument>>() {}).stream()
-                        .map(shortage -> shortage.toShortage(keys.apply(rosterId)))
-                        .toList();
-    }
-
     private static String write(Object value) {
         try {
             return JSON.writeValueAsString(value);
@@ -530,54 +685,6 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
 
     private static OffsetDateTime at(Instant instant) {
         return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
-    }
-
-    record CellDocument(String userId, String date, String shiftId, String positionId) {
-
-        static CellDocument of(CandidateCell cell, RosterRuleIds ids) {
-            return new CellDocument(
-                    cell.userId().toString(),
-                    cell.date().toString(),
-                    ids.shiftRef(cell.shiftId()),
-                    ids.positionRef(cell.positionId()));
-        }
-
-        CandidateCell toCell(RosterRuleIds ids) {
-            return new CandidateCell(
-                    UUID.fromString(userId), LocalDate.parse(date), ids.shiftKey(shiftId), ids.positionKey(positionId));
-        }
-    }
-
-    record AssignmentDocument(
-            String userId,
-            String date,
-            String shiftId,
-            String positionId,
-            String origin,
-            boolean waived,
-            boolean forced) {
-
-        static AssignmentDocument of(RosterAssignment cell, RosterRuleIds ids) {
-            return new AssignmentDocument(
-                    cell.userId().toString(),
-                    cell.date().toString(),
-                    ids.shiftRef(cell.shiftId()),
-                    ids.positionRef(cell.positionId()),
-                    cell.origin().name(),
-                    cell.waived(),
-                    cell.forced());
-        }
-
-        RosterAssignment toAssignment(RosterRuleIds ids) {
-            return new RosterAssignment(
-                    UUID.fromString(userId),
-                    LocalDate.parse(date),
-                    ids.shiftKey(shiftId),
-                    ids.positionKey(positionId),
-                    AssignmentOrigin.valueOf(origin),
-                    waived,
-                    forced);
-        }
     }
 
     record ScoresDocument(
@@ -600,33 +707,4 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
     record ConditionDocument(String type, Integer value, String label, boolean relaxable, Integer suggestedValue) {}
 
     record ConflictDocument(List<ConditionDocument> conditions, String summary) {}
-
-    record ShortageDocument(
-            String date,
-            String shiftId,
-            String positionId,
-            int needed,
-            int available,
-            List<String> unavailableUserIds) {
-
-        static ShortageDocument of(SlotShortage shortage, RosterRuleIds ids) {
-            return new ShortageDocument(
-                    shortage.date().toString(),
-                    ids.shiftRef(shortage.shiftId()),
-                    ids.positionRef(shortage.positionId()),
-                    shortage.needed(),
-                    shortage.available(),
-                    shortage.unavailableUserIds().stream().map(UUID::toString).toList());
-        }
-
-        SlotShortage toShortage(RosterRuleIds ids) {
-            return new SlotShortage(
-                    LocalDate.parse(date),
-                    ids.shiftKey(shiftId),
-                    ids.positionKey(positionId),
-                    needed,
-                    available,
-                    unavailableUserIds.stream().map(UUID::fromString).toList());
-        }
-    }
 }

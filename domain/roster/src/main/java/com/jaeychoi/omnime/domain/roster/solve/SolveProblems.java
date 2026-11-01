@@ -174,24 +174,6 @@ public final class SolveProblems {
         return a.size() == b.size() && new HashSet<>(a).equals(new HashSet<>(b));
     }
 
-    /** 칸들의 지문 — 빈 칸만 채우기가 계산한 뒤 다듬기가 바뀌었는지 가른다. */
-    public static String fingerprint(List<RosterAssignment> cells) {
-        StringBuilder text = new StringBuilder();
-        cells.stream()
-                .sorted(java.util.Comparator.comparing(RosterAssignment::date)
-                        .thenComparing(RosterAssignment::userId)
-                        .thenComparing(RosterAssignment::shiftId))
-                .forEach(cell -> text.append(cell.userId())
-                        .append(cell.date())
-                        .append(cell.shiftId())
-                        .append(Objects.toString(cell.positionId(), ""))
-                        .append(cell.origin())
-                        .append(cell.waived())
-                        .append(cell.forced())
-                        .append('\n'));
-        return SolveProblem.sha256(text.toString());
-    }
-
     static Set<String> keysOf(List<CandidateCell> cells) {
         Set<String> keys = new HashSet<>();
         cells.forEach(cell -> keys.add(key(cell.date(), cell.shiftId(), cell.positionId()) + "/" + cell.userId()));

@@ -393,13 +393,16 @@ public final class EncryptedColumnScrubber {
                 "reports.status",
                 "reports.target_type");
         structural(
-                "근무표 규칙 안의 근무·포지션 id와 칸·요청·대안의 상태·출처 enum",
+                "근무표 규칙 안의 근무·포지션 id와 칸·요청·대안의 상태·출처 enum(옮기기 전 roster_assignments, 뒤 게시본·다듬기·되돌리기 칸)",
                 "roster_asks.position_id",
                 "roster_asks.shift_id",
                 "roster_asks.status",
                 "roster_assignments.origin",
                 "roster_assignments.position_id",
                 "roster_assignments.shift_id",
+                "roster_cells.origin",
+                "roster_draft_cells.origin",
+                "roster_draft_undo_cells.origin",
                 "roster_day_demands.position_id",
                 "roster_day_demands.shift_id",
                 "roster_members.joined",

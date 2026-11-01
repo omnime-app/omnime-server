@@ -181,9 +181,10 @@ class JdbcRosterSolveRunsTest {
 
         List<RosterAssignment> previous = List.of(new RosterAssignment(
                 minji, DEC_1, RosterFixtures.OPEN, RosterFixtures.BARISTA, AssignmentOrigin.MANUAL, true, false));
-        runs.markApplied(candidate.id(), previous, "after", NOW);
+        runs.markApplied(candidate.id(), previous, 7, NOW);
         RosterCandidate applied = runs.candidate(candidate.id()).orElseThrow();
         assertThat(applied.previous()).isEqualTo(previous);
+        assertThat(applied.appliedVersion()).isEqualTo(7);
         assertThat(runs.markUndone(candidate.id(), NOW)).isTrue();
         assertThat(runs.markUndone(candidate.id(), NOW)).as("한 번만").isFalse();
     }
