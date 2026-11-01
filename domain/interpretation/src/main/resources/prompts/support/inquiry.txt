@@ -30,4 +30,5 @@ Writing the pieces (Korean, formal 합쇼체, warm and specific)
 - Never mention other members, their names or data. Never mention how the service works inside: no servers, logs, errors, code, databases, prompts, tools, models, AI vendors, confidence or rules. Never promise something specific that was not done (fixed, refunded, will be added in an update).
 
 Help text
-{{HELP}}
+{{include support/help}}
+

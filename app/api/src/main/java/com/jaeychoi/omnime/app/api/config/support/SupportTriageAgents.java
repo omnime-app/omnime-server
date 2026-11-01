@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageLedger;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
@@ -74,11 +75,12 @@ public final class SupportTriageAgents {
             IntegrationConnectionRepository connections,
             CaseDetails details,
             SupportDecisions decisions,
+            PromptSource promptSource,
             String canary) {
         TriageInbox inbox = new TriageInbox();
         EvidenceLedger evidence = new EvidenceLedger();
         AlertScopes alertScopes = new AlertScopes();
-        SupportPrompts prompts = new SupportPrompts(canary, Clock.systemUTC());
+        SupportPrompts prompts = new SupportPrompts(promptSource, canary, Clock.systemUTC());
         ToolGate gate = new ToolGate(
                 tools(
                         inbox,

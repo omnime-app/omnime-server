@@ -2116,6 +2116,7 @@ public class DomainConfig {
             IntegrationConnectionRepository integrationConnectionRepository,
             CaseDetails caseDetails,
             SupportDecisions supportDecisions,
+            PromptRegistry promptRegistry,
             SupportProperties support) {
         return SupportTriageAgents.runtime(
                 agentModel,
@@ -2133,6 +2134,7 @@ public class DomainConfig {
                 integrationConnectionRepository,
                 caseDetails,
                 supportDecisions,
+                promptRegistry,
                 support.guard().promptCanary());
     }
 
