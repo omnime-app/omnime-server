@@ -94,6 +94,54 @@ class AdminUserPagingE2ETest {
     }
 
     @Test
+    @DisplayName("기본은 탈퇴한 회원까지 전부이고, 상태로 거르면 이용 중·탈퇴만 남는다 — 익명화된 회원은 id만")
+    void filtersByWithdrawal() throws Exception {
+        String prefix = "status-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant base = Instant.now().minus(40, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        UUID active = newUser(prefix + "-active", base);
+        UUID withdrawn = newUser(prefix + "-withdrawn", base.plus(1, ChronoUnit.MINUTES));
+        UUID anonymized = newUser(prefix + "-anonymized", base.plus(2, ChronoUnit.MINUTES));
+        Instant withdrawnAt = base.plus(1, ChronoUnit.DAYS);
+        jdbc.update(
+                "UPDATE users SET deleted_at = ? WHERE id IN (?, ?)",
+                Timestamp.from(withdrawnAt),
+                withdrawn,
+                anonymized);
+        jdbc.update(
+                "UPDATE users SET anonymized_at = ? WHERE id = ?",
+                Timestamp.from(withdrawnAt.plus(30, ChronoUnit.DAYS)),
+                anonymized);
+
+        JsonNode all = json.readTree(get("/admin/v1/users?q=" + prefix).getBody());
+        JsonNode onlyActive = json.readTree(
+                get("/admin/v1/users?q=" + prefix + "&status=ACTIVE").getBody());
+        JsonNode onlyWithdrawn = json.readTree(
+                get("/admin/v1/users?q=" + prefix + "&status=WITHDRAWN").getBody());
+
+        assertThat(all.get("totalElements").asLong()).isEqualTo(3);
+        assertThat(ids(onlyActive)).containsExactly(active.toString());
+        assertThat(ids(onlyWithdrawn)).containsExactly(anonymized.toString(), withdrawn.toString());
+        JsonNode first = onlyActive.get("content").get(0);
+        assertThat(first.get("status").asText()).isEqualTo("ACTIVE");
+        assertThat(first.get("withdrawnAt").isNull()).isTrue();
+        assertThat(first.get("anonymized").asBoolean()).isFalse();
+        JsonNode gone = onlyWithdrawn.get("content").get(0);
+        assertThat(gone.get("status").asText()).isEqualTo("WITHDRAWN");
+        assertThat(Instant.parse(gone.get("withdrawnAt").asText())).isEqualTo(withdrawnAt);
+        assertThat(gone.get("anonymized").asBoolean()).isTrue();
+        assertThat(gone.get("nickname").isNull()).isTrue();
+        JsonNode inGrace = onlyWithdrawn.get("content").get(1);
+        assertThat(inGrace.get("anonymized").asBoolean()).isFalse();
+        assertThat(inGrace.get("nickname").asText()).isEqualTo(prefix + "-withdrawn");
+    }
+
+    @Test
+    @DisplayName("상태가 셋 밖이면 400이다")
+    void unknownStatusIsRejected() {
+        assertThat(get("/admin/v1/users?status=GONE").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     @DisplayName("음수 쪽은 400이다")
     void negativePageIsRejected() {
         assertThat(get("/admin/v1/users?page=-1").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -117,11 +165,19 @@ class AdminUserPagingE2ETest {
         return names;
     }
 
-    private void newUser(String nickname, Instant createdAt) {
+    private static List<String> ids(JsonNode page) {
+        List<String> ids = new ArrayList<>();
+        page.get("content").forEach(member -> ids.add(member.get("id").asText()));
+        return ids;
+    }
+
+    private UUID newUser(String nickname, Instant createdAt) {
+        UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO users (id, timezone, nickname, created_at) VALUES (?, 'Asia/Seoul', ?, ?)",
-                UUID.randomUUID(),
+                id,
                 nickname,
                 Timestamp.from(createdAt));
+        return id;
     }
 }

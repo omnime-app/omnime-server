@@ -227,7 +227,9 @@ import com.jaeychoi.omnime.domain.admin.ops.UnlinkOpsOperator;
 import com.jaeychoi.omnime.domain.admin.prompt.ActivateAiPrompt;
 import com.jaeychoi.omnime.domain.admin.prompt.AiPromptCatalog;
 import com.jaeychoi.omnime.domain.admin.prompt.ListAiPrompts;
+import com.jaeychoi.omnime.domain.admin.registration.DeletedSchedulesRepository;
 import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
+import com.jaeychoi.omnime.domain.admin.registration.GetDeletedSchedules;
 import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportRepository;
@@ -4992,6 +4994,11 @@ public class DomainConfig {
     GetManualRegistrations getManualRegistrations(
             FunnelRepository funnel, RegistrationMetricsRepository registrationMetrics) {
         return new GetManualRegistrations(funnel, registrationMetrics);
+    }
+
+    @Bean
+    GetDeletedSchedules getDeletedSchedules(DeletedSchedulesRepository deletedSchedules) {
+        return new GetDeletedSchedules(deletedSchedules);
     }
 
     @Bean

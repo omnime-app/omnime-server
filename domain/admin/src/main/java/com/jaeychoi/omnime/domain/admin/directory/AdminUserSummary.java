@@ -14,6 +14,9 @@ import java.util.UUID;
  * <p>{@code lastActiveAt}은 <b>앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각</b>이다. 사람이 앱을
  * 쓴 때만 잡히고, 캘린더 동기화나 자동 모드처럼 사용자 없이 일정이 바뀐 것은 잡히지 않는다. 계측이 없는
  * 옛 빌드만 쓰는 사람은 비어 있다.
+ *
+ * <p>{@code status}·{@code withdrawnAt}·{@code anonymized}는 탈퇴를 말한다. 익명화된 회원(탈퇴 30일 뒤)은 닉네임·이메일이
+ * 비어 있고 id만 남는다 — 익명화가 닉네임을 자리표시 글로 바꾸므로 그것을 이름처럼 내보내지 않는다.
  */
 public record AdminUserSummary(
         UUID id,
@@ -23,4 +26,7 @@ public record AdminUserSummary(
         Instant createdAt,
         Instant lastActiveAt,
         long scheduleCount,
-        long integrationCount) {}
+        long integrationCount,
+        AdminUserStatus status,
+        Instant withdrawnAt,
+        boolean anonymized) {}

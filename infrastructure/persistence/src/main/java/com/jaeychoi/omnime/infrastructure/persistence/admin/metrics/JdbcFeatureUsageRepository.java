@@ -55,10 +55,12 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
                     + " JOIN schedules s ON s.id = cs.schedule_id WHERE TRUE";
             case COURSE_EDITS_REGISTERED -> "SELECT count(*) AS n, count(DISTINCT p.user_id) AS users FROM interpretations p"
                     + " WHERE p.type = 'EDIT_COURSE' AND " + PROPOSAL.registered();
-            case CHALLENGE_CHECKS -> "SELECT count(*) AS n, count(DISTINCT s.user_id) AS users FROM schedule_checks c"
+                // 성격은 모임 일정이면 모임 성격, 아니면 종류(재설계의 ScheduleShape와 같다). 체크는 사람마다 한 줄이다.
+            case CHALLENGE_CHECKS -> "SELECT count(*) AS n, count(DISTINCT c.user_id) AS users FROM schedule_checks c"
                     + " JOIN schedules s ON s.id = c.schedule_id"
-                    + " JOIN schedule_categories cat ON cat.id = s.category_id"
-                    + " WHERE cat.type = 'CHALLENGE'";
+                    + " LEFT JOIN team_schedules ts ON ts.schedule_id = s.id"
+                    + " LEFT JOIN schedule_categories cat ON cat.id = s.category_id"
+                    + " WHERE COALESCE(ts.kind, cat.type) = 'CHALLENGE'";
         };
     }
 
@@ -81,7 +83,8 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
             case SHARE_LINKS_CREATED -> "l.created_by";
             case SHARE_JOINS -> "m.user_id";
             case CALENDAR_ACCOUNTS_CONNECTED, CALENDAR_EVENTS_LINKED -> "c.user_id";
-            case COURSE_STOPS_SAVED, CHALLENGE_CHECKS -> "s.user_id";
+            case COURSE_STOPS_SAVED -> "s.user_id";
+            case CHALLENGE_CHECKS -> "c.user_id";
             case COURSE_EDITS_REGISTERED -> "p.user_id";
         };
     }

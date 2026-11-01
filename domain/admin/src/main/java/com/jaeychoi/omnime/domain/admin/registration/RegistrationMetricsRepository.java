@@ -26,6 +26,6 @@ public interface RegistrationMetricsRepository {
     /** 기간 안에 사용자가 보낸 요청이 남긴 제안의 등록 결과. 메신저 요청은 빠진다. */
     RegistrationOutcomes outcomes(MetricWindow window, boolean excludeTestUsers);
 
-    /** 기간 안에 손으로 만든 일정({@code source = MANUAL})의 사람 수와 일정 수. */
+    /** 기간 안에 손으로 만든 일정(출처 줄 {@code schedule_origins}가 없는 일정, 지운 것 포함)의 사람 수와 일정 수. */
     FunnelStep manualSchedules(String stepName, MetricWindow window, boolean excludeTestUsers);
 }

@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserSumma
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserUsageResponse;
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.SuspendRequest;
 import com.jaeychoi.omnime.domain.admin.activity.UserActivity;
+import com.jaeychoi.omnime.domain.admin.directory.AdminUserStatusFilter;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspension;
 import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.PageResult;
@@ -31,11 +32,14 @@ public interface AdminUserApiSpec {
                     이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.
                     lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.
                     페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.
+                    status로 거른다: ALL(기본, 탈퇴한 회원까지 전부 — 이 인자가 생기기 전과 같다) · ACTIVE(탈퇴 안 함, 정지 포함) ·
+                    WITHDRAWN(탈퇴, 유예 중·익명화됨 모두). 줄마다 status(ACTIVE·WITHDRAWN)·withdrawnAt(탈퇴 시각)·anonymized(유예 30일
+                    뒤 익명화됨)가 붙는다. 익명화된 회원은 nickname·maskedEmail이 비어 있고 id만 남는다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    @ApiResponse(responseCode = "400", description = "page가 음수이거나 size가 1보다 작음")
+    @ApiResponse(responseCode = "400", description = "page가 음수이거나 size가 1보다 작거나 status가 셋 밖")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    PageResult<AdminUserSummaryResponse> list(String q, int page, Integer size);
+    PageResult<AdminUserSummaryResponse> list(String q, AdminUserStatusFilter status, int page, Integer size);
 
     @Operation(
             summary = "회원 상세",
