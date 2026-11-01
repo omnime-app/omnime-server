@@ -185,10 +185,11 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
         UUID later = UUID.fromString(personalSchedule(cast.b(), "곧 근무가 될 일정"));
         List<ScheduleProposal> stale = cancelCardFor(cast.b(), later);
         assertThat(stale).hasSize(1);
-        // 근무가 되었다 — 근무의 모임·근무표 칸을 그대로 옮겨 적는다(모임 일정의 짝 제약을 함께 맞춘다).
+        // 근무가 되었다 — 근무의 모임 칸을 그대로 옮겨 적고(모임 일정의 짝 제약을 함께 맞춘다), 게시본 칸(빠진 칸)과 근무 줄이 이 일정을 가리키게
+        // 한다(재설계 PR-C: 근무표 일정은 게시본 칸이 가리키는 일정이다).
         List<String> columns = jdbc.queryForList(
                 "SELECT column_name FROM information_schema.columns WHERE table_name = 'schedules'"
-                        + " AND (column_name LIKE 'team%' OR column_name = 'roster_id')",
+                        + " AND column_name LIKE 'team%'",
                 String.class);
         String copied = String.join(
                 ", ",
@@ -197,6 +198,24 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
                 "UPDATE schedules s SET " + copied + " FROM schedules shift WHERE s.id = ? AND shift.id = ?",
                 later,
                 shift);
+        jdbc.update(
+                """
+                INSERT INTO roster_cells (id, roster_id, user_id, work_date, shift_type_id, position_id, origin, schedule_id,
+                                          retired_at, created_at, updated_at)
+                SELECT gen_random_uuid(), roster_id, user_id, work_date, shift_type_id, position_id, origin, ?, now(), now(), now()
+                  FROM roster_cells WHERE schedule_id = ?
+                """,
+                later,
+                shift);
+        jdbc.update(
+                """
+                INSERT INTO schedule_shifts (schedule_id, shift_type_id, shift_type_revision, shift_date)
+                SELECT ?, f.shift_type_id, NULL, (s.start_at AT TIME ZONE s.timezone)::date
+                  FROM schedule_shifts f, schedules s WHERE f.schedule_id = ? AND s.id = ?
+                """,
+                later,
+                shift,
+                later);
 
         ResponseEntity<String> accepted =
                 post("/v1/schedule-proposals/" + stale.getFirst().id() + "/accept", as(cast.b()), "{}");
@@ -328,8 +347,8 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
 
     private UUID shiftOf(String roster, UUID user) {
         return jdbc.queryForObject(
-                "SELECT id FROM schedules WHERE roster_id = ?::uuid AND user_id = ? AND deleted_at IS NULL"
-                        + " ORDER BY start_at LIMIT 1",
+                "SELECT s.id FROM roster_cells c JOIN schedules s ON s.id = c.schedule_id"
+                        + " WHERE c.roster_id = ?::uuid AND s.user_id = ? AND s.deleted_at IS NULL ORDER BY s.start_at LIMIT 1",
                 UUID.class,
                 roster,
                 user);

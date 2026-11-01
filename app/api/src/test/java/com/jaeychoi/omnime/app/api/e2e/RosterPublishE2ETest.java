@@ -188,7 +188,8 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
                     .isTrue();
         }
         assertThat(jdbc.queryForObject(
-                        "SELECT note_enc FROM shift_overtimes WHERE schedule_id = ? AND user_id = ?",
+                        "SELECT o.note_enc FROM shift_overtimes o JOIN schedules s ON s.id = o.schedule_id"
+                                + " WHERE o.schedule_id = ? AND s.user_id = ?",
                         byte[].class,
                         shiftId,
                         minji))
@@ -388,7 +389,8 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
                 "{\"answer\": \"AS_PLANNED\", \"plannedMinutes\": 60}");
         assertThat(asPlanned.getStatusCode()).as(asPlanned.getBody()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(jdbc.queryForObject(
-                        "SELECT answer FROM shift_overtime_asks WHERE schedule_id = ?::uuid AND user_id = ?",
+                        "SELECT a.answer FROM shift_overtime_asks a JOIN schedules s ON s.id = a.schedule_id"
+                                + " WHERE a.schedule_id = ?::uuid AND s.user_id = ?",
                         String.class,
                         minjiShift,
                         minji))

@@ -64,6 +64,11 @@ abstract class BlockBoundaryE2ESupport extends WithdrawE2ESupport {
 
     @AfterEach
     void cleanUp() {
+        // 모임 행을 지우면 근무표 시간대가 함께 사라진다 — 근무 곁 줄이 막으므로(RESTRICT) 먼저 지운다(앱의 완전 삭제 purgeTeam과 같다).
+        teams.forEach(team -> jdbc.update(
+                "DELETE FROM schedule_shifts f USING shift_types st JOIN rosters r ON r.id = st.roster_id"
+                        + " WHERE st.id = f.shift_type_id AND r.team_id = ?::uuid",
+                team));
         teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team));
         users.forEach(this::purge);
         admins.forEach(id -> {
