@@ -524,6 +524,17 @@ public final class EncryptedColumnScrubber {
                 "worker_runs.connection_state",
                 "worker_run_failures.worker_name",
                 "worker_run_failures.error_summary");
+        structural(
+                "에이전트 턴 기록 — 에이전트 이름·앞문 까닭 낱말·채널·결과 enum·지시문 판 이름, 대화 글 없음",
+                "agent_turns.channel",
+                "agent_turns.routed_agent",
+                "agent_turns.route_reason",
+                "agent_turns.outcome",
+                "agent_turns.prompt_version",
+                "agent_tool_calls.agent_key",
+                "agent_tool_calls.tool",
+                "agent_tool_calls.outcome",
+                "ai_usage_records.agent_key");
     }
 
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");

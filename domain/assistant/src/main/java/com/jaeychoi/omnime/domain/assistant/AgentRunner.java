@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.assistant;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -93,7 +94,9 @@ public final class AgentRunner {
                     tools,
                     context.principal(),
                     context.images(),
-                    answerOnly));
+                    answerOnly,
+                    context.meter().turnId()));
+            context.meter().modelCalled(reply.usage());
             if (!reply.hasToolCalls()) {
                 if (!checked) {
                     checked = true;
@@ -126,7 +129,14 @@ public final class AgentRunner {
             append(messages, added, AgentMessage.assistant(reply.text(), taken));
             for (ToolCall call : taken) {
                 gate.progressLabelOf(call.name()).ifPresent(label -> progress.toolStarted(context, label));
+                Instant started = clock.instant();
                 ToolResult result = gate.call(definition, context, call);
+                context.meter()
+                        .toolCalled(
+                                definition.key(),
+                                call.name(),
+                                result.outcome(),
+                                Duration.between(started, clock.instant()).toMillis());
                 append(messages, added, AgentMessage.toolResult(call.id(), result.content()));
                 toolCalls++;
             }

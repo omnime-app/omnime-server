@@ -77,6 +77,28 @@ class AiUsageLedgerBoundaryTest {
         assertThat((BigDecimal) row.get("cost_usd")).isEqualByComparingTo("0.000364");
     }
 
+    /** 에이전트가 부른 줄은 에이전트와 턴을 단다 — 비용을 에이전트별·턴별로 가른다. 해석 길 줄은 비어 있다. */
+    @Test
+    void writesTheAgentAndTurnWhenGiven() {
+        UUID userId = newUser();
+        UUID turnId = UUID.randomUUID();
+
+        ledger.record(new AiUsageEntry(
+                new AiCaller(userId, PROMPT, false, "schedule", turnId),
+                "openai/gpt-4.1-mini",
+                AiUsage.unreported(),
+                CALLED_AT));
+        ledger.record(entry(userId, AiUsage.unreported()));
+
+        assertThat(jdbc.queryForList(
+                        "SELECT agent_key, turn_id FROM ai_usage_records WHERE user_id = ? ORDER BY agent_key NULLS LAST",
+                        userId))
+                .extracting(row -> row.get("agent_key"), row -> row.get("turn_id"))
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("schedule", turnId),
+                        org.assertj.core.groups.Tuple.tuple(null, null));
+    }
+
     /** 알려 주지 않은 비용을 0으로 적으면 공짜 호출과 섞인다. */
     @Test
     void leavesAnUnreportedCostEmpty() {
