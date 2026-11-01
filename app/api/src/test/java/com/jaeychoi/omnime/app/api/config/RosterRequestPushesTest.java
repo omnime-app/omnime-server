@@ -56,7 +56,8 @@ class RosterRequestPushesTest {
             Instant.EPOCH,
             ZoneId.of("Asia/Seoul"),
             RosterDetails.none(),
-            null);
+            null,
+            0);
 
     @Test
     void requestNoticesUseTheDeadlineInTheRosterTimezone() {

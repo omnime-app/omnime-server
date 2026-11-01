@@ -254,8 +254,8 @@ class InterpretationJobConcurrencyTest {
         transactions.executeWithoutResult(status -> entityManager
                 .createNativeQuery(
                         """
-                        INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status)
-                        VALUES (:id, :userId, CAST('\\x01' AS bytea), NOW(), 'Asia/Seoul', 'ACTIVE')
+                        INSERT INTO schedules (id, user_id, title_enc, start_at, timezone)
+                        VALUES (:id, :userId, CAST('\\x01' AS bytea), NOW(), 'Asia/Seoul')
                         """)
                 .setParameter("id", id)
                 .setParameter("userId", userId)

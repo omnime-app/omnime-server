@@ -18,7 +18,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
  *
  * <p><b>모임 일정이면 한 단계 더 본다</b>(설계 3절). 소유자·멤버는 지금처럼이고, 그 밖의 사람은 응답 줄·모임 자리·신청 받기로
  * {@link MyPlace}를 정해 보이는 자리면 {@link ScheduleRole#VIEWER}를 준다 — 멤버 줄이 없으니 캘린더 목록에는 들지 않는다.
- * 보이지 않는 자리와 모임 밖 사람은 404다. 삭제 대기 모임의 일정({@code team_hidden_at})은 모두에게 404이고, 끝난 모임의 일정은
+ * 보이지 않는 자리와 모임 밖 사람은 404다. 삭제 대기·운영자 숨김 모임의 일정(모임 상태로 숨는다)은 모두에게 404이고, 끝난 모임의 일정은
  * 자리를 그대로 주되 보기만이다({@link ScheduleAccess#readOnly()}).
  *
  * <p><b>참여자 편집이 꺼진 모임 일정이면 참여자는 체크만 한다</b>(2026-10-09 결정, {@link ScheduleTeam#participantRole}) — 완료·하위

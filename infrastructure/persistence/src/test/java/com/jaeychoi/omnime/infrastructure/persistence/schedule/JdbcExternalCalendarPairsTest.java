@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.PairReques
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.PairWrite;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.Release;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 외부 캘린더 짝을 실제 Postgres에 건다 — 만들 때 적은 방향이 저장을 거쳐 그대로 읽히는지, 짝 목록이 소유한 그 제공자의
@@ -98,7 +99,7 @@ class JdbcExternalCalendarPairsTest {
     void cleanUp() {
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, other);
         if (team != null) {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 
@@ -160,11 +161,7 @@ class JdbcExternalCalendarPairsTest {
         schedules.save(Schedule.create(owner, paired("EK-1")));
         Schedule teamTaken = teamSchedule(owner);
         Schedule teamFree = schedules.save(Schedule.create(owner, unpaired()));
-        jdbc.update(
-                "UPDATE schedules SET team_id = ?, team_audience = 'SELECTED', team_apply_open = TRUE,"
-                        + " team_category_type = 'PLAIN', team_participants_can_edit = TRUE WHERE id = ?",
-                team,
-                teamFree.id());
+        TeamScheduleRows.attach(jdbc, teamFree.id(), team, "SELECTED", true);
         Schedule personal = schedules.save(Schedule.create(owner, unpaired()));
 
         List<PairWrite> written = pairs.pairOwned(
@@ -285,9 +282,10 @@ class JdbcExternalCalendarPairsTest {
                         Integer.class,
                         imported.id()))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT source FROM schedules WHERE id = ?", String.class, imported.id()))
-                .as("짝을 풀어도 출처는 남는다")
-                .isEqualTo("CALENDAR");
+        assertThat(jdbc.queryForObject(
+                        "SELECT kind FROM schedule_origins WHERE schedule_id = ?", String.class, imported.id()))
+                .as("짝을 풀어도 출처는 남는다 — 만들 때의 사실이다(재설계 PR-E)")
+                .isEqualTo("CALENDAR_DEVICE");
     }
 
     @Test
@@ -333,8 +331,9 @@ class JdbcExternalCalendarPairsTest {
         Schedule exported = exported("EK-4");
         long exportedVersion = version(exported.id());
         jdbc.update(
-                "INSERT INTO schedule_completions (schedule_id, occurred_on) VALUES (?, DATE '2026-09-28')",
-                imported.id());
+                "INSERT INTO schedule_checks (schedule_id, occurred_on, user_id) VALUES (?, DATE '2026-09-28', ?)",
+                imported.id(),
+                owner);
 
         Release release = pairs.release(owner, APPLE, List.of(oldCopy.id()));
 
@@ -344,9 +343,7 @@ class JdbcExternalCalendarPairsTest {
         assertThat(count("schedule_members", sharedImported.id()))
                 .as("지움 표시라 멤버 줄은 남는다")
                 .isEqualTo(1);
-        assertThat(count("schedule_completions", imported.id()))
-                .as("체크 기록도 남는다")
-                .isEqualTo(1);
+        assertThat(count("schedule_checks", imported.id())).as("체크 기록도 남는다").isEqualTo(1);
         assertThat(count("calendar_event_links", imported.id()))
                 .as("동기화로 지운 사본은 짝을 남긴다 — 다시 켜면 같은 id로 되살린다")
                 .isEqualTo(1);
@@ -475,11 +472,7 @@ class JdbcExternalCalendarPairsTest {
                 team,
                 new byte[] {1});
         Schedule saved = schedules.save(Schedule.create(by, unpaired()));
-        jdbc.update(
-                "UPDATE schedules SET team_id = ?, team_audience = 'SELECTED', team_apply_open = TRUE,"
-                        + " team_category_type = 'PLAIN', team_participants_can_edit = TRUE WHERE id = ?",
-                team,
-                saved.id());
+        TeamScheduleRows.attach(jdbc, saved.id(), team, "SELECTED", true);
         return saved;
     }
 

@@ -28,9 +28,12 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>{@code recurrence}는 규칙만 담는다. 개별 회차로 펼치는 일은 클라이언트가 하고, 서버는 계열을
  * 한 행으로 유지한다. {@code recurrenceEndAt}이 {@code null}이면 끝나지 않는 계열이다.
  *
- * <p>{@code rosterId}가 있으면 근무표가 만든 근무다({@code schedules.roster_id}, 근무표 서버 설계 4절 A). <b>근무는 근무표에서만
- * 바뀐다</b> — 사람(앱)·AI가 지나는 모든 쓰기는 {@link #requireUserWritable}·{@link #applying}에서 막히고 자기 알림·외부 캘린더 짝만
- * 받는다. 근무표는 {@link #asShiftMovedTo}로만 고친다.
+ * <p><b>근무인가</b>({@link #isShift})는 하나다 — 저장소의 근무 곁 줄({@code schedule_shifts})이 있으면 개인 근무({@code personalShift})나
+ * 근무표 근무({@code rosterId})로 실린다(재설계 PR-C 4-2).
+ *
+ * <p>{@code rosterId}가 있으면 근무표가 만든 근무다(게시본 칸 {@code roster_cells.schedule_id}가 이 일정을 가리킨다, 빠진 칸 포함). <b>근무표
+ * 근무는 근무표에서만 바뀐다</b> — 사람(앱)·AI가 지나는 모든 쓰기는 {@link #requireUserWritable}·{@link #applying}에서 막히고 자기 알림·외부
+ * 캘린더 짝만 받는다. 근무표는 {@link #asShiftMovedTo}로만 고친다.
  */
 public record Schedule(
         UUID id,
@@ -49,7 +52,6 @@ public record Schedule(
         UUID interpretationId,
         ScheduleOrigin origin,
         ExternalCalendarLink externalCalendar,
-        ScheduleStatus status,
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
         OffsetDateTime recurrenceEndAt,
@@ -77,7 +79,6 @@ public record Schedule(
             UUID interpretationId,
             ScheduleOrigin origin,
             ExternalCalendarLink externalCalendar,
-            ScheduleStatus status,
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
@@ -102,7 +103,6 @@ public record Schedule(
                 interpretationId,
                 origin,
                 externalCalendar,
-                status,
                 reminderMinutesBeforeList,
                 recurrence,
                 recurrenceEndAt,
@@ -131,7 +131,6 @@ public record Schedule(
             UUID interpretationId,
             ScheduleOrigin origin,
             ExternalCalendarLink externalCalendar,
-            ScheduleStatus status,
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
@@ -155,7 +154,6 @@ public record Schedule(
                 interpretationId,
                 origin,
                 externalCalendar,
-                status,
                 reminderMinutesBeforeList,
                 recurrence,
                 recurrenceEndAt,
@@ -322,7 +320,7 @@ public record Schedule(
 
     /**
      * 사용자 경로로 고칠 수 없는 일정인가. 한 방향으로만 가져오는 연결(네이버 예약)에서 온 일정이 그렇다 — 가져올 때 정해져
-     * {@code schedules.read_only}에 적히고 바뀌지 않는다. 거르는 곳(AI 대상 찾기 등)은 이 값이나 그 칸만 본다. 출처가
+     * 출처 곁 줄({@code schedule_origins.kind = CALENDAR_SERVER})에 적히고 바뀌지 않는다. 거르는 곳(AI 대상 찾기 등)은 이 값이나 그 칸만 본다. 출처가
      * {@link ScheduleSource#CALENDAR}여도 아이폰에서 가져온 일정은 고칠 수 있다.
      */
     public boolean isReadOnly() {
@@ -353,7 +351,6 @@ public record Schedule(
                 interpretationId,
                 origin,
                 externalCalendar,
-                status,
                 reminderMinutesBeforeList,
                 recurrence,
                 recurrenceEndAt,
@@ -392,7 +389,6 @@ public record Schedule(
                 interpretationId,
                 origin == null ? ScheduleOrigin.none() : origin,
                 externalCalendar,
-                ScheduleStatus.ACTIVE,
                 input.reminderMinutesBeforeList(),
                 input.recurrence(),
                 input.recurrenceEndAt(),
@@ -402,8 +398,8 @@ public record Schedule(
     }
 
     /**
-     * 준 필드만 바꾼 새 일정을 만든다. {@code source}/{@code interpretationId}/{@code origin}/
-     * {@code status}는 이 CRUD 범위 밖이라 바뀌지 않는다.
+     * 준 필드만 바꾼 새 일정을 만든다. {@code source}/{@code interpretationId}/{@code origin}은
+     * 만들 때의 사실이라(출처, 재설계 PR-E) 이 CRUD 범위 밖이고 바뀌지 않는다.
      *
      * <p>사용자의 수정이 지나는 자리라, 읽기 전용 일정이면 {@link ReadOnlyScheduleException}을 던진다.
      *
@@ -453,7 +449,6 @@ public record Schedule(
                 interpretationId,
                 origin,
                 newExternalCalendar,
-                status,
                 newReminders,
                 newRecurrence,
                 newRecurrenceEndAt,
@@ -462,7 +457,7 @@ public record Schedule(
                 update.milestoneDays() != null ? update.milestoneDays() : milestoneDays,
                 rosterId,
                 personalShift);
-        if (isShift() && !after.sameContentAs(this)) {
+        if (isRosterShift() && !after.sameContentAs(this)) {
             throw new ReadOnlyScheduleException(id);
         }
         return after;
@@ -491,7 +486,6 @@ public record Schedule(
                 interpretationId,
                 origin,
                 externalCalendar,
-                status,
                 reminderMinutesBeforeList,
                 recurrence,
                 recurrenceEndAt,
@@ -502,8 +496,82 @@ public record Schedule(
                 shift);
     }
 
-    /** 근무표가 만든 근무인가. */
+    /**
+     * 저장소가 적은 개인 근무로 바꾼다 — 근무 종류 밖으로 옮겨 근무 줄을 지웠으면 비어 있다(설계 7절). 값·근무 날은 저장소가 적은 그대로다.
+     */
+    public Schedule withPersonalShiftAsStored(PersonalShift stored) {
+        if (java.util.Objects.equals(stored, personalShift)) {
+            return this;
+        }
+        return new Schedule(
+                id,
+                userId,
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                rosterId,
+                stored);
+    }
+
+    /**
+     * 저장소가 적은 기념일 값으로 — 성격이 기념일이 아닌 것으로 정해진 일정에는 기념일 곁 줄을 두지 않는다(재설계 PR-E 7절 ScheduleShape). 같으면 그대로다.
+     */
+    public Schedule withAnniversaryAsStored(Integer storedSinceYear, List<Integer> storedMilestoneDays) {
+        List<Integer> days = storedMilestoneDays == null ? List.of() : storedMilestoneDays;
+        if (Objects.equals(storedSinceYear, anniversarySinceYear) && days.equals(milestoneDays)) {
+            return this;
+        }
+        return new Schedule(
+                id,
+                userId,
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                storedSinceYear,
+                days,
+                rosterId,
+                personalShift);
+    }
+
+    /** 근무인가 — 개인 근무든 근무표 근무든(저장소의 근무 곁 줄이 있다). 연장·근무 종료 알림·근무 합계가 이것으로 가른다. */
     public boolean isShift() {
+        return personalShift != null || rosterId != null;
+    }
+
+    /** 근무표가 만든 근무인가(게시본 칸이 가리킨다) — 앱·AI의 길로는 보기와 자기 알림만이다. */
+    public boolean isRosterShift() {
         return rosterId != null;
     }
 
@@ -514,7 +582,7 @@ public record Schedule(
      * @throws ReadOnlyScheduleException 근무다
      */
     public Schedule requireUserWritable() {
-        if (isShift()) {
+        if (isRosterShift()) {
             throw new ReadOnlyScheduleException(id);
         }
         return this;
@@ -539,7 +607,6 @@ public record Schedule(
                 interpretationId,
                 origin,
                 externalCalendar,
-                status,
                 reminderMinutesBeforeList,
                 recurrence,
                 recurrenceEndAt,
@@ -563,7 +630,7 @@ public record Schedule(
             String newLocation,
             String newDescription,
             List<Integer> newReminders) {
-        if (!isShift()) {
+        if (!isRosterShift()) {
             throw new IllegalStateException("only a shift is moved by its roster");
         }
         validateTimeRange(false, newStartAt, newEndAt);
@@ -584,7 +651,6 @@ public record Schedule(
                 interpretationId,
                 origin,
                 externalCalendar,
-                status,
                 newReminders == null ? reminderMinutesBeforeList : newReminders,
                 recurrence,
                 recurrenceEndAt,
@@ -660,7 +726,6 @@ public record Schedule(
                 interpretationId,
                 origin,
                 externalCalendar,
-                status,
                 reminderMinutesBeforeList,
                 ScheduleRecurrence.NONE,
                 null,

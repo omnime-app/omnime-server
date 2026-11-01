@@ -67,12 +67,13 @@ class ScheduleSqlFiltersDeletedTest {
     /** 일부러 지운 일정까지 보는 문장. {@code (파일 이름, 문장에 든 글 — 딸린 표 검사에서는 표 이름, 까닭)}. */
     private static final List<Allowed> ALLOWED = List.of(
             new Allowed(
+                    "ScheduleShiftSidesImpl.java",
+                    "SELECT s.id FROM schedules s JOIN schedule_categories c ON c.id = s.category_id",
+                    "근무 종류 판정: 지운 일정도 종류는 그대로다 — 지운 일정을 근무 아님으로 보고 근무 줄을 지우지 않게"),
+            new Allowed(
                     "JdbcScheduleMembers.java",
                     "SELECT s.id FROM schedules s",
                     "Omni 오염 표시: 지운 일정 목록도 남이 쓴 글이 섞였는지 같은 물음을 한다 — 받은 id만 본다"),
-            new Allowed(
-                    "JdbcTeamScheduleRecords.java", "SET team_hidden_at = :at", "모임 숨김은 지운 일정에도 건다 — 숨은 동안 되살려도 숨은 채로"),
-            new Allowed("JdbcTeamScheduleRecords.java", "SET team_hidden_at = NULL", "숨김 풀기도 같다"),
             new Allowed("CheckPeriodsSql.java", "schedule_member_periods SET ended_at", "탈퇴는 지운 일정의 체크 기간도 닫는다"),
             new Allowed(
                     "JdbcBlockPairQueries.java",
@@ -85,7 +86,7 @@ class ScheduleSqlFiltersDeletedTest {
                     "관리자 지표: 손으로 등록한 적이 있나(만든 일) — 지워도 등록한 것이다"),
             new Allowed(
                     "JdbcActivityTimelineRepository.java",
-                    "FROM schedules s WHERE s.user_id = :userId AND s.source = 'MANUAL'",
+                    "FROM schedules s WHERE s.user_id = :userId AND NOT EXISTS (SELECT 1 FROM schedule_origins",
                     "관리자 지표: 사람의 등록 기록(만든 때)"),
             new Allowed("JdbcFeatureUsageRepository.java", "COURSE_STOPS_SAVED", "관리자 지표: 기능을 쓴 횟수"),
             new Allowed("JdbcFeatureUsageRepository.java", "CHALLENGE_CHECKS", "관리자 지표: 기능을 쓴 횟수"),
@@ -99,6 +100,18 @@ class ScheduleSqlFiltersDeletedTest {
                     "신고 원문(운영자): 신고된 일정을 주인이 지웠어도 증거로 보인다(targetDeleted로 알린다)"),
             new Allowed(
                     "ProposalSql.java", "SELECT s.user_id, s.created_at AS at FROM schedules s", "관리자 지표: 등록 한 건마다"),
+            new Allowed(
+                    "JpaScheduleSteps.java",
+                    "AS start_day FROM schedules",
+                    "하위 작업 체크의 날(반복 없는 일정의 시작 날) — 하위 작업을 일정 id로 짚는 읽기라 지운 일정(지운 목록·되돌리기)도 같다"),
+            new Allowed(
+                    "JpaScheduleSteps.java",
+                    "SELECT (start_at AT TIME ZONE timezone)::date FROM schedules",
+                    "하위 작업 체크의 날(반복 일정의 시작 날) — 하위 작업을 일정 id로 짚는다"),
+            new Allowed(
+                    "JpaScheduleCategoryRepository.java",
+                    "UPDATE schedules SET category_id = NULL WHERE category_id = :category",
+                    "종류 지우기: 지운 일정의 종류도 비운다(외래 키가 SET NULL이 아니다 — 재설계 E 7절)"),
             new Allowed(
                     "InterpretationTargetJpaRepository.java",
                     "SELECT :interpretationId, s.id, :position FROM schedules s",
@@ -135,32 +148,50 @@ class ScheduleSqlFiltersDeletedTest {
 
     /** 일정에 딸린 표(와 그 엔티티). 지우기가 지움 표시라 줄이 남는다 — 일정 없이 읽으면 지운 일정이 새어 나간다. */
     private static final Pattern READS_CHILD_TABLE = Pattern.compile("(?i)(?<!delete )\\b(?:from|join)\\s+("
-            + "schedule_reminders|schedule_members|schedule_member_reminders|schedule_member_checks"
+            + "schedule_reminders|schedule_members|schedule_member_reminders|schedule_checks"
             + "|schedule_member_periods|schedule_member_skips|schedule_share_links|team_schedule_requests"
-            + "|team_schedule_dismissals|team_time_polls|team_time_poll_[a-z_]+|schedule_completions|schedule_steps"
+            + "|team_schedule_dismissals|team_time_polls|team_time_poll_[a-z_]+|schedule_steps"
             + "|schedule_step_checks|schedule_course_stops|schedule_occurrence_overrides|schedule_edit_history"
             + "|interpretation_targets|interpretation_target_candidates|calendar_event_links"
-            + "|schedule_match_embeddings|reports|ai_pending_actions"
-            + "|ScheduleReminderEntity|ScheduleCompletionEntity|CourseStopEntity|ScheduleStepEntity"
+            + "|schedule_match_embeddings|reports|ai_pending_actions|schedule_shifts"
+            // 재설계의 곁 표(PR-C·D·E) — 성격·소속·출처 곁 줄도 지움 표시된 일정의 것이 남는다.
+            + "|schedule_origins|schedule_anniversaries|team_schedules|team_schedule_invites"
+            + "|ScheduleReminderEntity|ScheduleCheckLinkEntity|CourseStopEntity|ScheduleStepEntity"
+            + "|ScheduleOriginLinkEntity|ScheduleAnniversaryLinkEntity|TeamScheduleLinkEntity|RosterCellLinkEntity"
             + "|ScheduleStepCheckEntity|ScheduleOccurrenceOverrideEntity|InterpretationTargetEntity"
             + "|InterpretationTargetCandidateEntity)\\b");
 
-    /** 일정 하나(들)를 가리켜 읽는다 — 부르는 쪽이 지운 일정을 거르는 일정 읽기로 그 id를 얻었거나, 거르는 일정 질의의 하위 조회다. */
-    private static final Pattern KEYED_BY_SCHEDULE =
-            Pattern.compile("(?i)(schedule_?id\\s*(=|in)\\s*\\(?\\s*[:?]|schedule_?id\\s*=\\s*s\\.id)");
+    /**
+     * 일정 하나(들)를 가리켜 읽는다 — 부르는 쪽이 지운 일정을 거르는 일정 읽기로 그 id를 얻었거나, 거르는 일정 질의의 하위 조회다(바깥 일정의
+     * 별칭 {@code s}·{@code schedules}, 별칭을 받는 조각의 {@code " + schedule + ".id}).
+     */
+    private static final Pattern KEYED_BY_SCHEDULE = Pattern.compile("(?i)(schedule_?id\\s*(=|in)\\s*\\(?\\s*[:?]"
+            + "|schedule_?id\\s*=\\s*(s|schedules)\\.id|schedule_?id\\s*=\\s*\"\\s*\\+\\s*\\w+\\s*\\+\\s*\"\\.id)");
 
     /**
      * 딸린 표를 일정 id 없이 읽는 파일과 그 표, 까닭. 새 파일이 딸린 표를 사람·토큰·전체로 읽으면 일정과 이어 지운 일정을 거르거나
      * 여기에 까닭을 적는다.
      */
     private static final List<Allowed> CHILD_ALLOWED = List.of(
+            new Allowed(
+                    "ScheduleDeletionSql.java",
+                    "calendar_event_links",
+                    "기기 동기화 되살리기: 되살릴 지운 일정을 짝으로 고른다 — 쓰는 두 문장이 deleted_at IS NOT NULL을 함께 건다"),
+            new Allowed(
+                    "JpaScheduleCategoryRepository.java",
+                    "schedule_shifts",
+                    "종류를 지울 때 떼어 낸 시간대를 지운 일정을 포함해 아무 근무도 가리키지 않을 때만 지운다"),
+            new Allowed(
+                    "JdbcWithdrawnUserPurger.java",
+                    "schedule_shifts",
+                    "탈퇴 파기: 지운 일정을 포함해 아무 근무도 가리키지 않는 떼어 둔 시간대만 지운다"),
             new Allowed("JdbcAdminReportRepository.java", "team_time_polls", "신고된 투표 원문(관리자)"),
             new Allowed("JdbcAdminUserDirectoryRepository.java", "calendar_event_links", "연결한 캘린더 제공자 이름(관리자)"),
             new Allowed("JdbcFeatureUsageRepository.java", "schedule_share_links", "관리자 지표: 기능을 쓴 횟수"),
             new Allowed("JdbcFeatureUsageRepository.java", "schedule_members", "관리자 지표: 기능을 쓴 횟수"),
             new Allowed("JdbcFeatureUsageRepository.java", "calendar_event_links", "관리자 지표: 기능을 쓴 횟수"),
             new Allowed("JdbcFeatureUsageRepository.java", "schedule_course_stops", "관리자 지표: 기능을 쓴 횟수"),
-            new Allowed("JdbcFeatureUsageRepository.java", "schedule_completions", "관리자 지표: 기능을 쓴 횟수"),
+            new Allowed("JdbcFeatureUsageRepository.java", "schedule_checks", "관리자 지표: 기능을 쓴 횟수"),
             new Allowed(
                     "JpaCalendarConnectionAccountRepository.java",
                     "calendar_event_links",
@@ -180,7 +211,6 @@ class ScheduleSqlFiltersDeletedTest {
                     "JdbcTimePolls.java",
                     "team_time_polls",
                     "정한 투표만 일정을 가리킨다 — id로 읽는 자리는 NOT_DECIDED_INTO_DELETED가, 목록은 정하기 전 투표만 싣는다"),
-            new Allowed("ScheduleEntity.java", "calendar_event_links", "그 일정 행의 기기 짝(엔티티가 지운 일정을 거른다)"),
             new Allowed("JdbcBlockPairQueries.java", "team_time_poll_members", "차단 정리: 정하기 전 투표의 사람"),
             new Allowed(
                     "JdbcTimePolls.java",

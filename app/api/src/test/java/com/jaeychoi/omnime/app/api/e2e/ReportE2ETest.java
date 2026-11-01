@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * <b>볼 수 있는 남의 것만 신고하고, 같은 대상은 하루에 한 번으로 센다.</b> 실제 HTTP · 실제 Postgres로 모임을 만들고 멤버·모르는 사람·초대
@@ -26,7 +27,7 @@ class ReportE2ETest extends WithdrawE2ESupport {
 
     @AfterEach
     void cleanUp() {
-        teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team));
+        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?::uuid", team));
         users.forEach(this::purge);
     }
 

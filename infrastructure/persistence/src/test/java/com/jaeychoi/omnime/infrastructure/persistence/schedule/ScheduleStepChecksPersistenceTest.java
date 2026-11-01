@@ -81,7 +81,7 @@ class ScheduleStepChecksPersistenceTest {
     @BeforeEach
     void setUp() {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
-        checks = new JpaScheduleStepChecks(stepCheckJpaRepository, stepJpaRepository, scheduleJpaRepository);
+        checks = new JpaScheduleStepChecks(stepCheckJpaRepository, scheduleJpaRepository);
         schedules = new JpaScheduleRepository(
                 scheduleJpaRepository,
                 reminderJpaRepository,
@@ -90,7 +90,11 @@ class ScheduleStepChecksPersistenceTest {
                         new JpaScheduleOccurrenceOverrides(
                                 overrideJpaRepository, scheduleJpaRepository, reminderJpaRepository, transactions),
                         checks));
-        steps = new JpaScheduleSteps(stepJpaRepository, stepCheckJpaRepository, transactions);
+        steps = new JpaScheduleSteps(
+                stepJpaRepository,
+                stepCheckJpaRepository,
+                transactions,
+                new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
         userId = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", userId, "재영-" + userId);
     }
@@ -156,9 +160,12 @@ class ScheduleStepChecksPersistenceTest {
         schedules.update(weekly.id(), userId, current -> current.applying(recurrence(ScheduleRecurrence.NONE)));
 
         assertThat(steps.of(weekly.id())).allMatch(ScheduleStep::isDone);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM schedule_step_checks WHERE schedule_id = ?", Integer.class, weekly.id()))
-                .isZero();
+        // 체크는 한 곳이다(재설계 PR-E) — 첫날 회차의 체크만 남아 시작 날 체크가 되고, 다른 회차 체크는 지워진다.
+        assertThat(jdbc.queryForList(
+                        "SELECT occurrence_date FROM schedule_step_checks WHERE schedule_id = ?",
+                        LocalDate.class,
+                        weekly.id()))
+                .containsExactly(LocalDate.of(2026, 9, 21));
     }
 
     private static ScheduleUpdate recurrence(ScheduleRecurrence recurrence) {

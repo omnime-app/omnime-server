@@ -15,8 +15,11 @@ import com.jaeychoi.omnime.domain.category.shift.CategoryShiftTypes;
 class CategoryPersistenceConfiguration {
 
     @Bean
-    ScheduleCategoryRepository scheduleCategoryRepository(ScheduleCategoryJpaRepository categories) {
-        return new JpaScheduleCategoryRepository(categories);
+    ScheduleCategoryRepository scheduleCategoryRepository(
+            ScheduleCategoryJpaRepository categories,
+            NamedParameterJdbcTemplate jdbc,
+            PlatformTransactionManager transactionManager) {
+        return new JpaScheduleCategoryRepository(categories, jdbc, new TransactionTemplate(transactionManager));
     }
 
     @Bean

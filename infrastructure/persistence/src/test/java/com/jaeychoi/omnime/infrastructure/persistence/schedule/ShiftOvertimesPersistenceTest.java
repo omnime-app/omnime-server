@@ -106,6 +106,8 @@ class ShiftOvertimesPersistenceTest {
     }
 
     private Schedule shift(UUID user) {
+        UUID category = PersonalShiftTypes.shiftCategory(jdbc, user);
+        UUID day = PersonalShiftTypes.shiftType(jdbc, category, "데이", "D", "07:00", "15:00", 60, null, 0);
         ShiftSpan span = ShiftSpan.of(LocalDate.parse("2026-11-03"), LocalTime.of(7, 0), LocalTime.of(15, 0), SEOUL);
         Schedule plain = Schedule.create(
                 user,
@@ -118,13 +120,13 @@ class ShiftOvertimesPersistenceTest {
                         "Asia/Seoul",
                         null,
                         null,
-                        null,
+                        category,
                         List.of(),
                         ScheduleRecurrence.NONE,
                         null));
         return schedules
                 .insertAll(List.of(plain.withPersonalShift(
-                        PersonalShift.copyOf(null, "D", "데이", null, 60), span.start(), span.end())))
+                        PersonalShift.copyOf(day, "D", "데이", null, 60), span.start(), span.end())))
                 .getFirst();
     }
 
@@ -153,25 +155,23 @@ class ShiftOvertimesPersistenceTest {
     @Test
     void checksTheLengthTheSideAndTheKey() {
         Schedule shift = shift(owner);
-        String insert = "INSERT INTO shift_overtimes (schedule_id, user_id, minutes, side) VALUES (?, ?, ?, ?)";
+        String insert = "INSERT INTO shift_overtimes (schedule_id, minutes, side) VALUES (?, ?, ?)";
 
-        assertRefused(insert, shift.id(), owner, 0, "AFTER");
-        assertRefused(insert, shift.id(), owner, 721, "AFTER");
-        assertRefused(insert, shift.id(), owner, 60, "DURING");
-        assertRefused(insert, shift.id(), owner, 60, null);
-        assertRefused(insert, UUID.randomUUID(), owner, 60, "AFTER");
-        assertRefused(insert, shift.id(), UUID.randomUUID(), 60, "AFTER");
+        assertRefused(insert, shift.id(), 0, "AFTER");
+        assertRefused(insert, shift.id(), 721, "AFTER");
+        assertRefused(insert, shift.id(), 60, "DURING");
+        assertRefused(insert, shift.id(), 60, null);
+        assertRefused(insert, UUID.randomUUID(), 60, "AFTER");
 
-        assertThat(jdbc.update(insert, shift.id(), owner, 1, "BEFORE")).isEqualTo(1);
-        assertRefused(insert, shift.id(), owner, 720, "AFTER");
-        assertThat(jdbc.update(
-                        "UPDATE shift_overtimes SET minutes = 720 WHERE schedule_id = ? AND user_id = ?",
-                        shift.id(),
-                        owner))
+        assertThat(jdbc.update(insert, shift.id(), 1, "BEFORE")).isEqualTo(1);
+        assertRefused(insert, shift.id(), 720, "AFTER");
+        assertThat(jdbc.update("UPDATE shift_overtimes SET minutes = 720 WHERE schedule_id = ?", shift.id()))
                 .isEqualTo(1);
-        assertThat(jdbc.update(insert, shift.id(), other, 30, "AFTER"))
-                .as("열쇠는 일정 + 사람 — 같은 일정에 다른 사람 줄은 표가 받는다(누가 되나는 코드가 막는다)")
-                .isEqualTo(1);
+        // 열쇠는 일정 하나다(재설계 PR-C) — 남긴 사람은 늘 일정 주인이라 칸이 없다. 남이 남기려 하면 저장소가 받지 않는다.
+        overtimes.put(shift.id(), other, new ShiftOvertime(30, ShiftOvertime.Side.AFTER, null), AT);
+        assertThat(jdbc.queryForObject(
+                        "SELECT minutes FROM shift_overtimes WHERE schedule_id = ?", Integer.class, shift.id()))
+                .isEqualTo(720);
     }
 
     @Test
@@ -180,7 +180,7 @@ class ShiftOvertimesPersistenceTest {
         Schedule theirs = shift(other);
         overtimes.put(mine.id(), owner, new ShiftOvertime(60, ShiftOvertime.Side.AFTER, null), AT);
         overtimes.put(theirs.id(), other, new ShiftOvertime(90, ShiftOvertime.Side.AFTER, null), AT);
-        // 주인이 아닌 사람의 줄(주인이 바뀌기 전에 남긴 것 같은)은 표에 있어도 아무에게도 실리지 않는다.
+        // 주인이 아닌 사람은 남기지 못한다 — 주인의 줄이 그대로다.
         overtimes.put(mine.id(), other, new ShiftOvertime(30, ShiftOvertime.Side.BEFORE, null), AT);
 
         assertThat(overtimes.mineOf(owner, List.of(mine.id(), theirs.id())))
@@ -220,7 +220,8 @@ class ShiftOvertimesPersistenceTest {
                 .isZero();
 
         jdbc.update("DELETE FROM users WHERE id = ?", owner);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shift_overtimes WHERE user_id = ?", Integer.class, owner))
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM shift_overtimes WHERE schedule_id = ?", Integer.class, second.id()))
                 .isZero();
     }
 

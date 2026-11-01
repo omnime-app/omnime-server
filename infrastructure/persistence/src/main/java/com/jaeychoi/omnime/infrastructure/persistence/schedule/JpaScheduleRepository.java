@@ -19,8 +19,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletedVia;
 import com.jaeychoi.omnime.domain.schedule.deletion.ScheduleDeletion;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
+import com.jaeychoi.omnime.domain.schedule.model.PersonalShift;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
@@ -97,9 +99,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
     @Override
     public List<Schedule> findOverdue(
             UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf, int limit) {
-        return schedules.findOverdue(userId, categoryIds, since, asOf, PageRequest.of(0, limit)).stream()
-                .map(entity -> entity.toDomain(List.of()))
-                .toList();
+        return withoutReminders(schedules.findOverdue(userId, categoryIds, since, asOf, PageRequest.of(0, limit)));
     }
 
     @Override
@@ -109,9 +109,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
 
     @Override
     public List<Schedule> findAllByCategoryId(UUID userId, UUID categoryId) {
-        return schedules.findAllByCategoryId(userId, categoryId).stream()
-                .map(entity -> entity.toDomain(List.of()))
-                .toList();
+        return withoutReminders(schedules.findAllByCategoryId(userId, categoryId));
     }
 
     @Override
@@ -129,28 +127,50 @@ final class JpaScheduleRepository implements ScheduleRepository {
         // (언제나 0)이 실제 행의 버전과 부딪혀, 두 번째 저장부터 이유 없이 낙관적 잠금 실패가 난다.
         return ShiftDayConflict.translated(() -> transactionTemplate.execute(status -> {
             ScheduleEntity target = schedules.findById(schedule.id()).orElse(null);
+            ScheduleShiftSides.Side side;
+            ScheduleBaseSides.Base base;
             if (target == null) {
                 target = schedules.saveAndFlush(ScheduleEntity.from(schedule));
                 pairNewRow(target, schedule);
+                schedules.insertOrigins(List.of(schedule));
+                side = ScheduleShiftSides.Side.NONE;
+                base = baseOfNew(schedule);
             } else {
-                Schedule before = target.toDomain(List.of());
+                side = sideOf(target.id());
+                base = baseOf(target.id());
+                Schedule before = target.toDomain(List.of(), side, base);
                 target.apply(schedule);
                 schedules.flush();
-                syncDevicePair(target, schedule);
+                schedules.syncDevicePair(target.id(), schedule.userId(), schedule.externalCalendar());
+                base = base.withPair(schedule.externalCalendar());
                 // 종류 성격을 바꾸며 반복을 켜고 끄는 길(ScheduleCategoryTypeChangePlan)이 여기로 온다.
                 seriesOverrides.follow(schedule.userId(), before, schedule);
             }
+            ScheduleBaseSides.Anniversary anniversary =
+                    schedules.syncAnniversary(target.id(), schedule.anniversarySinceYear(), schedule.milestoneDays());
+            PersonalShift shift = schedules.syncPersonalShift(target.id(), schedule.userId(), schedule.personalShift());
             syncReminders(target.id(), schedule.reminderMinutesBeforeList());
-            return target.toDomain(schedule.reminderMinutesBeforeList());
+            return target.toDomain(
+                    schedule.reminderMinutesBeforeList(),
+                    new ScheduleShiftSides.Side(shift, side.rosterId()),
+                    base.withAnniversary(anniversary.sinceYear(), anniversary.milestoneDays()));
         }));
     }
 
     /**
-     * 기기 캘린더(아이폰) 짝을 이음 표에 맞추고 이 엔티티에도 얹는다. 일정 행이 내보내진 뒤에 부른다 — 이음이 그 행을 가리킨다.
+     * 갓 넣은 일정의 곁 사실 — 넣은 값 그대로다(출처 줄·짝·가져온 원본 이음을 방금 이 값으로 적었다). 하위 조회로 다시 읽지 않는다.
      */
-    private void syncDevicePair(ScheduleEntity target, Schedule schedule) {
-        schedules.syncDevicePair(target.id(), schedule.userId(), schedule.externalCalendar());
-        target.rememberPair(schedule.externalCalendar());
+    private static ScheduleBaseSides.Base baseOfNew(Schedule schedule) {
+        ScheduleBaseSides.OriginKind kind = ScheduleBaseSides.OriginKind.of(schedule);
+        boolean calendar = schedule.source() == ScheduleSource.CALENDAR;
+        return new ScheduleBaseSides.Base(
+                kind,
+                kind == ScheduleBaseSides.OriginKind.AI ? schedule.interpretationId() : null,
+                kind == ScheduleBaseSides.OriginKind.AI ? schedule.origin() : ScheduleOrigin.none(),
+                schedule.anniversarySinceYear(),
+                schedule.milestoneDays(),
+                schedule.externalCalendar(),
+                calendar && schedule.origin().isPresent() ? schedule.origin() : ScheduleOrigin.none());
     }
 
     /**
@@ -159,13 +179,10 @@ final class JpaScheduleRepository implements ScheduleRepository {
      */
     private void pairNewRow(ScheduleEntity target, Schedule schedule) {
         if (schedule.externalCalendar().isPresent()) {
-            syncDevicePair(target, schedule);
-        } else {
-            target.rememberPair(schedule.externalCalendar());
+            schedules.syncDevicePair(target.id(), schedule.userId(), schedule.externalCalendar());
         }
         if (schedule.source() == ScheduleSource.CALENDAR && schedule.origin().isPresent()) {
             schedules.linkImported(target.id(), schedule.userId(), schedule.origin());
-            target.rememberImport(schedule.origin());
         }
     }
 
@@ -185,6 +202,13 @@ final class JpaScheduleRepository implements ScheduleRepository {
             for (int i = 0; i < batch.size(); i++) {
                 pairNewRow(entities.get(i), batch.get(i));
             }
+            schedules.insertOrigins(batch);
+            Set<UUID> withoutAnniversary = schedules.insertAnniversaries(batch);
+            schedules.insertPersonalShifts(batch.stream()
+                    .filter(schedule -> schedule.personalShift() != null)
+                    .map(schedule ->
+                            new ScheduleShiftSides.NewShift(schedule.id(), schedule.userId(), schedule.personalShift()))
+                    .toList());
             schedules.insertReminders(batch.stream()
                     .flatMap(schedule -> Set.copyOf(schedule.reminderMinutesBeforeList()).stream()
                             .map(minutesBefore -> new ScheduleBatchInserts.ReminderRow(
@@ -192,7 +216,15 @@ final class JpaScheduleRepository implements ScheduleRepository {
                     .toList());
             List<Schedule> saved = new ArrayList<>(batch.size());
             for (int i = 0; i < batch.size(); i++) {
-                saved.add(entities.get(i).toDomain(batch.get(i).reminderMinutesBeforeList()));
+                Schedule schedule = batch.get(i);
+                ScheduleBaseSides.Base base = baseOfNew(schedule);
+                saved.add(entities.get(i)
+                        .toDomain(
+                                schedule.reminderMinutesBeforeList(),
+                                new ScheduleShiftSides.Side(schedule.personalShift(), null),
+                                withoutAnniversary.contains(schedule.id())
+                                        ? base.withAnniversary(null, List.of())
+                                        : base));
             }
             return saved;
         }));
@@ -218,12 +250,18 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 return null;
             }
             Schedule current = toDomainWithReminders(entity);
-            Schedule updated = mutation.apply(current);
-            entity.apply(updated);
+            Schedule mutated = mutation.apply(current);
+            entity.apply(mutated);
             // 버전 충돌을 알림 반영보다 **먼저** 드러낸다. 뒤로 미루면 진 요청이 알림을 건드린 뒤에야
             // 되돌려지고, 롤백이 되기는 하지만 유니크 충돌이 먼저 터져 원인이 뒤바뀐다.
             schedules.flush();
-            syncDevicePair(entity, updated);
+            schedules.syncDevicePair(entity.id(), mutated.userId(), mutated.externalCalendar());
+            // 기념일 줄을 맞춘다 — 성격이 기념일이 아닌 것으로 정해진 일정이면 두지 않는다(설계 7절 ScheduleShape).
+            ScheduleBaseSides.Anniversary anniversary =
+                    schedules.syncAnniversary(id, mutated.anniversarySinceYear(), mutated.milestoneDays());
+            // 개인 근무 줄을 맞춘다 — 근무 종류 밖으로 옮겼으면 지운다(설계 7절), 시간대·날이 바뀌면 잠그고 같은 날을 본다.
+            Schedule updated = mutated.withAnniversaryAsStored(anniversary.sinceYear(), anniversary.milestoneDays())
+                    .withPersonalShiftAsStored(schedules.syncPersonalShift(id, userId, mutated.personalShift()));
             // 회차를 정하는 칸이 바뀌었으면 회차 예외를 새 규칙에 맞춘다 — 같은 트랜잭션이다. 버전이 방금 올랐으므로
             // 그 사이 회차 하나를 고친 요청과는 한쪽이 진다.
             seriesOverrides.follow(userId, current, updated);
@@ -277,9 +315,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
         }
         List<ScheduleEntity> found = schedules.findAllById(schedules.findScheduleIdsByDeviceEvents(
                 userId, present.stream().map(ExternalCalendarLink::eventId).collect(Collectors.toSet())));
-        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(found);
-        return found.stream()
-                .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
+        return withReminders(found).stream()
                 .filter(schedule -> present.stream().anyMatch(link -> link.sameEventAs(schedule.externalCalendar())))
                 .toList();
     }
@@ -321,9 +357,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
         if (ids.isEmpty()) {
             return List.of();
         }
-        return schedules.findByIdInAndUserId(ids, userId).stream()
-                .map(this::toDomainWithReminders)
-                .toList();
+        return withReminders(schedules.findByIdInAndUserId(ids, userId));
     }
 
     @Override
@@ -350,20 +384,12 @@ final class JpaScheduleRepository implements ScheduleRepository {
 
     @Override
     public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
-        List<ScheduleEntity> fetched = schedules.findOverlapping(userId, from, to);
-        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(fetched);
-        return fetched.stream()
-                .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
-                .toList();
+        return withReminders(schedules.findOverlapping(userId, from, to));
     }
 
     @Override
     public List<Schedule> findCountingDaysStartedBefore(UUID userId, OffsetDateTime to) {
-        List<ScheduleEntity> fetched = schedules.findCountingDaysStartedBefore(userId, to);
-        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(fetched);
-        return fetched.stream()
-                .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
-                .toList();
+        return withReminders(schedules.findCountingDaysStartedBefore(userId, to));
     }
 
     /**
@@ -446,6 +472,9 @@ final class JpaScheduleRepository implements ScheduleRepository {
                         .distinct()
                         .toList())
                 : Map.of();
+        // 출처 방(메신저)과 기념일(회차 판정)은 곁 줄이다 — 후보 전부를 한 번에 읽는다.
+        Map<UUID, ScheduleBaseSides.Base> bases = schedules.basesOf(
+                rows.stream().map(ScheduleEntity::id).distinct().toList());
         return rows.stream()
                 .filter(entity -> !ranged
                         || !entity.recurring()
@@ -453,7 +482,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
                                 query.from(),
                                 query.to(),
                                 query.zone(),
-                                overrides.getOrDefault(entity.id(), OccurrenceOverrides.none())))
+                                overrides.getOrDefault(entity.id(), OccurrenceOverrides.none()),
+                                bases.getOrDefault(entity.id(), ScheduleBaseSides.Base.NONE)))
                 .sorted(java.util.Comparator.comparingLong(entity -> distanceFrom(query.anchor(), entity)))
                 .limit(query.limit())
                 .map(entity -> new ScheduleTargetView(
@@ -464,8 +494,12 @@ final class JpaScheduleRepository implements ScheduleRepository {
                         entity.endAt(),
                         entity.allDay(),
                         entity.categoryId(),
-                        entity.sourcePlatform(),
-                        entity.sourceRoomId(),
+                        bases.getOrDefault(entity.id(), ScheduleBaseSides.Base.NONE)
+                                .messenger()
+                                .platform(),
+                        bases.getOrDefault(entity.id(), ScheduleBaseSides.Base.NONE)
+                                .messenger()
+                                .roomId(),
                         entity.recurring()))
                 .toList();
     }
@@ -632,9 +666,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
         if (ids.isEmpty()) {
             return List.of();
         }
-        return schedules.findJoinedOverdue(ids, since, asOf, PageRequest.of(0, limit)).stream()
-                .map(entity -> entity.toDomain(List.of()))
-                .toList();
+        return withoutReminders(schedules.findJoinedOverdue(ids, since, asOf, PageRequest.of(0, limit)));
     }
 
     long countOverdue(Collection<UUID> ids, OffsetDateTime since, OffsetDateTime asOf) {
@@ -688,8 +720,49 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     /** 알림은 읽지 않는다 — 소유자의 것이고, 함께하는 사람에게는 멤버 행의 알림이 덮인다. */
-    private static List<Schedule> withoutReminders(List<ScheduleEntity> fetched) {
-        return fetched.stream().map(entity -> entity.toDomain(List.of())).toList();
+    private List<Schedule> withoutReminders(List<ScheduleEntity> fetched) {
+        Map<UUID, ScheduleShiftSides.Side> sides = sidesOf(fetched);
+        Map<UUID, ScheduleBaseSides.Base> bases = basesOf(fetched);
+        return fetched.stream()
+                .map(entity -> entity.toDomain(
+                        List.of(),
+                        sides.getOrDefault(entity.id(), ScheduleShiftSides.Side.NONE),
+                        bases.getOrDefault(entity.id(), ScheduleBaseSides.Base.NONE)))
+                .toList();
+    }
+
+    /** 알림과 근무 쪽 사실을 묶어 읽는다(목록 하나에 한 번씩). */
+    private List<Schedule> withReminders(List<ScheduleEntity> fetched) {
+        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(fetched);
+        Map<UUID, ScheduleShiftSides.Side> sides = sidesOf(fetched);
+        Map<UUID, ScheduleBaseSides.Base> bases = basesOf(fetched);
+        return fetched.stream()
+                .map(entity -> entity.toDomain(
+                        remindersByScheduleId.getOrDefault(entity.id(), List.of()),
+                        sides.getOrDefault(entity.id(), ScheduleShiftSides.Side.NONE),
+                        bases.getOrDefault(entity.id(), ScheduleBaseSides.Base.NONE)))
+                .toList();
+    }
+
+    /** 출처·기념일·캘린더 이음 곁 줄을 묶어 읽는다(목록 하나에 한 번씩, 재설계 PR-E — 예전에는 일정 행마다 하위 조회 일곱). */
+    private Map<UUID, ScheduleBaseSides.Base> basesOf(List<ScheduleEntity> entities) {
+        return entities.isEmpty()
+                ? Map.of()
+                : schedules.basesOf(entities.stream().map(ScheduleEntity::id).toList());
+    }
+
+    private ScheduleBaseSides.Base baseOf(UUID scheduleId) {
+        return schedules.basesOf(List.of(scheduleId)).getOrDefault(scheduleId, ScheduleBaseSides.Base.NONE);
+    }
+
+    private Map<UUID, ScheduleShiftSides.Side> sidesOf(List<ScheduleEntity> entities) {
+        return entities.isEmpty()
+                ? Map.of()
+                : schedules.shiftSides(entities.stream().map(ScheduleEntity::id).toList());
+    }
+
+    private ScheduleShiftSides.Side sideOf(UUID scheduleId) {
+        return schedules.shiftSides(List.of(scheduleId)).getOrDefault(scheduleId, ScheduleShiftSides.Side.NONE);
     }
 
     @Override
@@ -704,11 +777,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
         boolean hasNext = fetched.size() > limit;
         List<ScheduleEntity> pageEntities = hasNext ? fetched.subList(0, limit) : fetched;
 
-        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(pageEntities);
-
-        List<Schedule> content = pageEntities.stream()
-                .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
-                .toList();
+        List<Schedule> content = withReminders(pageEntities);
 
         String nextCursor = hasNext
                 ? new ScheduleCursor(
@@ -734,6 +803,6 @@ final class JpaScheduleRepository implements ScheduleRepository {
         List<Integer> minutesBeforeList = reminders.findByScheduleId(entity.id()).stream()
                 .map(ScheduleReminderEntity::minutesBefore)
                 .toList();
-        return entity.toDomain(minutesBeforeList);
+        return entity.toDomain(minutesBeforeList, sideOf(entity.id()), baseOf(entity.id()));
     }
 }

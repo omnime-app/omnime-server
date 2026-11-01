@@ -92,9 +92,10 @@ class SeveralGroupsTest {
                 TeamStatus.ACTIVE,
                 null,
                 null,
+                now,
+                now,
+                0,
                 null,
-                now,
-                now,
-                0);
+                null);
     }
 }

@@ -64,9 +64,12 @@ public class ViewTimePoll {
                 .findFirst()
                 .orElseThrow(() -> new TimePollNotFoundException(pollId));
         Map<UUID, Set<TimePollCell>> cells = polls.cellsOf(pollId);
-        boolean owner = poll.createdBy().equals(userId);
+        boolean owner = userId.equals(poll.createdBy());
         Map<UUID, String> names = people.nicknamesOf(
-                owner ? members.stream().map(TimePollMember::userId).toList() : List.of(poll.createdBy()));
+                owner
+                        ? members.stream().map(TimePollMember::userId).toList()
+                        // 만든 사람이 파기됐으면 비어 있다(투표는 남는다, 재설계 PR-D).
+                        : poll.createdBy() == null ? List.of() : List.of(poll.createdBy()));
         TeamCard team = teams.cardsOf(List.of(poll.teamId()))
                 .getOrDefault(poll.teamId(), new TeamCard(poll.teamId(), null, null));
         int answered =
@@ -74,7 +77,7 @@ public class ViewTimePoll {
         return new TimePollView(
                 poll,
                 team,
-                names.get(poll.createdBy()),
+                poll.createdBy() == null ? null : names.get(poll.createdBy()),
                 me,
                 cells.getOrDefault(userId, Set.of()).stream().sorted(EARLIEST).toList(),
                 answered,

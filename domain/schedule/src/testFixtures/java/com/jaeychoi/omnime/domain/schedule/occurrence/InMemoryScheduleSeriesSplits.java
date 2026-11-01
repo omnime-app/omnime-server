@@ -65,7 +65,6 @@ public final class InMemoryScheduleSeriesSplits implements ScheduleSeriesSplits 
                 before.interpretationId(),
                 before.origin(),
                 before.externalCalendar(),
-                before.status(),
                 before.reminderMinutesBeforeList(),
                 before.recurrence(),
                 before.recurrenceEndAt(),

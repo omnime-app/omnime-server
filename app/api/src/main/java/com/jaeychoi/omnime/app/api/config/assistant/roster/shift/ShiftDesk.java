@@ -27,7 +27,7 @@ import com.jaeychoi.omnime.domain.schedule.shift.ShiftTypes;
 
 /**
  * 근무 에이전트가 개인 근무·연장을 다루는 도구들의 공용 자리(개인 근무 서버 설계 8절, 연장 기획 5절). 근무 종류와 그 시간대, 그리고 "내 근무" — 내가
- * 주인인 살아 있는 일정 중 개인 근무({@link Schedule#personalShift})와 배정된 모임 근무({@link Schedule#isShift}) — 를 앱과 같은 저장소에서
+ * 주인인 살아 있는 일정 중 근무({@link Schedule#isShift} — 개인 근무와 배정된 모임 근무({@link Schedule#isRosterShift})) — 를 앱과 같은 저장소에서
  * 읽는다. 무엇이 내 근무인지·몇 분인지는 이 코드가 센다 — 모델이 고르거나 빼지 않는다.
  *
  * <p>모임 근무는 근무표가 만든 그 멤버 한 사람의 일정이라 일정 조회({@link ScheduleRepository#findOverlapping})가 그대로 돌려준다 — 숨긴 모임의
@@ -138,7 +138,7 @@ public final class ShiftDesk {
                         OffsetDateTime.ofInstant(from, ZoneOffset.UTC),
                         OffsetDateTime.ofInstant(to, ZoneOffset.UTC))
                 .stream()
-                .filter(schedule -> schedule.personalShift() != null || schedule.isShift())
+                .filter(Schedule::isShift)
                 .filter(schedule -> !schedule.allDay() && schedule.recurrence() == ScheduleRecurrence.NONE)
                 .filter(schedule -> schedule.startAt().toInstant().isBefore(to)
                         && endOf(schedule).isAfter(from))
@@ -147,7 +147,7 @@ public final class ShiftDesk {
             return List.of();
         }
         List<UUID> teamShiftIds =
-                found.stream().filter(Schedule::isShift).map(Schedule::id).toList();
+                found.stream().filter(Schedule::isRosterShift).map(Schedule::id).toList();
         Map<UUID, ScheduledShift> teamShifts =
                 teamShiftIds.isEmpty() ? Map.of() : rosters.shiftsOfSchedules(teamShiftIds);
         Map<UUID, String> teamNames = teamShiftIds.isEmpty()
@@ -157,7 +157,7 @@ public final class ShiftDesk {
         Map<UUID, Optional<ShiftCategory>> categories = new HashMap<>();
         List<MyShift> mine = new ArrayList<>();
         for (Schedule schedule : found) {
-            if (schedule.isShift()) {
+            if (schedule.isRosterShift()) {
                 ScheduledShift team = teamShifts.get(schedule.id());
                 if (team == null || !teamNames.containsKey(team.teamId())) {
                     continue;

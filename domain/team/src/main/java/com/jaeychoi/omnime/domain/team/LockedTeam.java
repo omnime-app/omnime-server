@@ -20,8 +20,8 @@ public interface LockedTeam extends TeamState {
 
     void addMember(TeamMember member);
 
-    /** 이미 없으면 거짓이다. */
-    boolean removeMember(UUID userId);
+    /** 멤버 줄을 빠진 줄로 적는다(지우지 않는다). 이미 없거나 빠졌으면 거짓이다. */
+    boolean removeMember(UUID userId, TeamLeaveReason reason, Instant now);
 
     /** 모임장을 넘길 때 쓴다. 모임장은 늘 한 명이라 <b>먼저 내리고 나중에 올린다</b>. */
     void changeRole(UUID userId, TeamRole role);
@@ -51,6 +51,10 @@ public interface LockedTeam extends TeamState {
      */
     boolean markEndingNoticed(Instant endsAt);
 
-    /** 모임 행을 지운다. 멤버·초대·가입 신청·못 들어오는 사람이 함께 지워진다. 완전 삭제에서만 부른다. */
-    void delete();
+    /**
+     * 완전 삭제 — 모임 행을 지움 표시로 남긴다(설계 6절). 이름·설명·사진을 비우고, 초대를 거두고 토큰·코드 해시를 비운다(죽은 모임이 초대 코드를
+     * 붙잡지 않게). 근무표·근무 규칙 틀도 지움 표시한다. 멤버·신청·거절 기록은 그대로 남고, 모임을 읽는 곳이 보이는 모임 조건으로 거른다.
+     * 정리 작업({@link Teams#lockedEvenIfHidden})에서만 부른다.
+     */
+    void purge(Instant now);
 }

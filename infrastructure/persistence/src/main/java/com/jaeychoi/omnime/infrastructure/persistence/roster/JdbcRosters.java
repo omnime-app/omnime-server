@@ -45,21 +45,28 @@ import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
 import com.jaeychoi.omnime.support.common.UuidV7;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
-
 /**
  * 근무표 저장소. 바꾸는 일은 근무표 행을 {@code SELECT … FOR UPDATE}로 잠근 한 트랜잭션 안에서 한다 — 멤버 상한을 세는 것과 넣는
  * 것이 같은 잠금 아래 있어야 한다. 지운 근무표({@code deleted_at})는 찾기·목록·잠금 어디에서도 보이지 않는다.
  *
- * <p>다듬기 revision의 칸은 바로 지우고 다시 넣는다 — 칠할 때마다 바뀌는 작업물이다. 게시된 revision은 건드리지 않는다.
+ * <p><b>칸은 두 표다</b>(재설계 5-2). 다듬기({@code roster_draft_cells})는 칠할 때마다 바로 지우고 다시 넣는 작업물이고, 바뀔 때마다
+ * {@code rosters.draft_version}을 올린다. 게시본({@code roster_cells})은 게시할 때 다듬기에 맞춘다 — 그대로인 칸은 줄을 고치고(칸 id·일정
+ * 유지), 이을 일정이 바뀐 칸과 빠진 칸은 일정을 이었으면 빠진 칸({@code retired_at})으로 남긴다. 일정 하나는 끝까지 칸 하나가 가리킨다. 도메인이
+ * 넘기는 차수 번호는 판을 고르는 열쇠다 — 지금 게시 번호면 게시본, 그 다음이면 다듬기({@link Locked#draft}).
  */
-@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcRosters implements Rosters {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final DataCipher cipher;
+    private final RosterRuleTables rules;
+
+    JdbcRosters(NamedParameterJdbcTemplate jdbc, TransactionTemplate transactions, DataCipher cipher) {
+        this.jdbc = jdbc;
+        this.transactions = transactions;
+        this.cipher = cipher;
+        this.rules = new RosterRuleTables(jdbc);
+    }
 
     @Override
     public void insert(Roster roster, List<RosterMember> members, List<DayDemand> dayDemands) {
@@ -67,12 +74,12 @@ final class JdbcRosters implements Rosters {
             jdbc.update(
                     """
                     INSERT INTO rosters
-                        (id, team_id, title_enc, start_date, end_date, mode, status, request_deadline, rules,
-                         rules_version, template_id, published_revision, created_by, created_at, updated_at,
-                         location_enc, notes_enc, reminder_minutes, timezone)
-                    VALUES (:id, :team, :title, :start, :end, :mode, :status, :deadline, CAST(:rules AS jsonb),
-                            :rulesVersion, :template, :published, :by, :created, :updated,
-                            :location, :notes, CAST(:reminders AS int[]), :timezone)
+                        (id, team_id, title_enc, start_date, end_date, mode, status, request_deadline, holiday_mode,
+                         swap_enabled, swap_owner_approval, swap_lock_hours, template_id, published_revision, created_by,
+                         created_at, updated_at, location_enc, notes_enc, reminder_minutes, timezone, draft_version)
+                    VALUES (:id, :team, :title, :start, :end, :mode, :status, :deadline, :holidayMode,
+                            :swapEnabled, :swapApproval, :swapLock, :template, :published, :by,
+                            :created, :updated, :location, :notes, CAST(:reminders AS int[]), :timezone, :draftVersion)
                     """,
                     new MapSqlParameterSource("id", roster.id())
                             .addValue("team", roster.teamId())
@@ -86,10 +93,14 @@ final class JdbcRosters implements Rosters {
                                     roster.requestDeadline() == null
                                             ? null
                                             : roster.requestDeadline().atOffset(ZoneOffset.UTC))
-                            .addValue("rules", RuleBookJson.write(roster.rules()))
-                            .addValue("rulesVersion", roster.rules().version())
+                            .addValue(
+                                    "holidayMode", roster.rules().holidayMode().name())
+                            .addValue("swapEnabled", roster.rules().swap().enabled())
+                            .addValue("swapApproval", roster.rules().swap().ownerApproval())
+                            .addValue("swapLock", roster.rules().swap().lockHours())
                             .addValue("template", roster.templateId())
                             .addValue("published", roster.publishedRevision())
+                            .addValue("draftVersion", roster.draftVersion())
                             .addValue("by", roster.createdBy())
                             .addValue("created", roster.createdAt().atOffset(ZoneOffset.UTC))
                             .addValue("updated", roster.updatedAt().atOffset(ZoneOffset.UTC))
@@ -101,35 +112,45 @@ final class JdbcRosters implements Rosters {
                                     roster.timezone() == null
                                             ? null
                                             : roster.timezone().getId()));
+            RosterRuleIds ids = rules.insert(roster.id(), roster.rules(), roster.createdAt());
             for (RosterMember member : members) {
-                upsertMember(roster.id(), member, roster.createdAt());
+                upsertMember(roster.id(), ids, member, roster.createdAt());
             }
-            insertDayDemands(roster.id(), dayDemands);
+            insertDayDemands(roster.id(), ids, dayDemands);
         });
     }
 
     @Override
     public Optional<Roster> find(UUID rosterId) {
-        return jdbc
-                .query(
+        return rostersOf(jdbc.query(
                         "SELECT * FROM rosters WHERE id = :id AND deleted_at IS NULL",
                         new MapSqlParameterSource("id", rosterId),
-                        (rs, i) -> roster(rs))
+                        (rs, i) -> row(rs)))
                 .stream()
                 .findFirst();
     }
 
     @Override
     public List<RosterSummary> listByTeam(UUID teamId) {
-        return jdbc.query(
+        List<Integer> counts = new ArrayList<>();
+        List<Row> rows = jdbc.query(
                 """
-                SELECT r.*, (SELECT COUNT(*) FROM roster_members m WHERE m.roster_id = r.id AND m.left_at IS NULL) AS member_count
+                SELECT r.*, (SELECT COUNT(*) FROM roster_members m WHERE m.roster_id = r.id AND m.removed_at IS NULL) AS member_count
                   FROM rosters r
                  WHERE r.team_id = :team AND r.deleted_at IS NULL
                  ORDER BY r.start_date DESC, r.id DESC
                 """,
                 new MapSqlParameterSource("team", teamId),
-                (rs, i) -> new RosterSummary(roster(rs), rs.getInt("member_count")));
+                (rs, i) -> {
+                    counts.add(rs.getInt("member_count"));
+                    return row(rs);
+                });
+        List<Roster> rosters = rostersOf(rows);
+        List<RosterSummary> summaries = new ArrayList<>(rosters.size());
+        for (int i = 0; i < rosters.size(); i++) {
+            summaries.add(new RosterSummary(rosters.get(i), counts.get(i)));
+        }
+        return summaries;
     }
 
     @Override
@@ -139,62 +160,76 @@ final class JdbcRosters implements Rosters {
 
     @Override
     public Optional<RosterSnapshot> publishedSnapshot(UUID rosterId) {
-        return find(rosterId).map(roster -> snapshotOf(roster, roster.publishedRevision()));
+        return find(rosterId).map(roster -> snapshotOf(roster, true));
     }
 
-    /**
-     * 일정마다 그것을 이은 가장 최근 게시 revision의 칸. 게시된 revision보다 뒤(다듬기)의 줄은 일정을 잇지 않는다 — 다듬기 줄은
-     * {@code schedule_id}가 비어 있다.
-     */
+    /** 일정마다 그것을 가리키는 게시본 칸 하나(빠진 칸 포함 — 일정 하나는 칸 하나다). 다듬기 칸은 일정을 잇지 않는다. */
     @Override
     public Map<UUID, ScheduledShift> shiftsOfSchedules(Collection<UUID> scheduleIds) {
         Map<UUID, ScheduledShift> found = new HashMap<>();
         if (scheduleIds.isEmpty()) {
             return found;
         }
-        Map<UUID, RuleBook> rules = new HashMap<>();
+        record Linked(
+                UUID scheduleId,
+                UUID rosterId,
+                UUID teamId,
+                String title,
+                String shiftKey,
+                String positionKey,
+                UUID userId,
+                LocalDate date) {}
+        List<Linked> linked = new ArrayList<>();
+        Map<UUID, RosterRuleTables.Head> heads = new HashMap<>();
         jdbc.query(
                 """
-                SELECT DISTINCT ON (a.schedule_id) a.schedule_id, a.roster_id, a.shift_id, a.position_id, a.user_id,
-                       a.work_date, r.team_id, r.rules, r.title_enc
-                  FROM roster_assignments a
-                  JOIN rosters r ON r.id = a.roster_id
-                 WHERE a.schedule_id IN (:ids) AND r.deleted_at IS NULL AND a.revision <= r.published_revision
-                 ORDER BY a.schedule_id, a.revision DESC
+                SELECT c.schedule_id, c.roster_id, c.user_id, c.work_date, r.team_id, r.title_enc,
+                       r.holiday_mode, r.swap_enabled, r.swap_owner_approval, r.swap_lock_hours,
+                       sk.rule_id AS shift_key, pk.rule_id AS position_key
+                  FROM roster_cells c
+                  JOIN rosters r ON r.id = c.roster_id
+                  JOIN schedule_shifts f ON f.schedule_id = c.schedule_id
+                  JOIN shift_types sk ON sk.id = f.shift_type_id
+                  LEFT JOIN roster_positions pk ON pk.id = c.position_id
+                 WHERE c.schedule_id IN (:ids) AND r.deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("ids", Set.copyOf(scheduleIds)),
                 rs -> {
                     UUID rosterId = rs.getObject("roster_id", UUID.class);
-                    RuleBook book = rules.get(rosterId);
-                    if (book == null) {
-                        book = RuleBookJson.read(rs.getString("rules"));
-                        rules.put(rosterId, book);
+                    if (!heads.containsKey(rosterId)) {
+                        heads.put(rosterId, RosterRuleTables.Head.of(rs));
                     }
-                    String shiftId = rs.getString("shift_id");
-                    Optional<ShiftType> shift = book.shifts().stream()
-                            .filter(type -> type.id().equals(shiftId))
-                            .findFirst();
-                    if (shift.isEmpty()) {
-                        return;
-                    }
-                    UUID scheduleId = rs.getObject("schedule_id", UUID.class);
-                    found.put(
-                            scheduleId,
-                            new ScheduledShift(
-                                    scheduleId,
-                                    rosterId,
-                                    rs.getObject("team_id", UUID.class),
-                                    cipher.open(rs.getBytes("title_enc")),
-                                    shift.get(),
-                                    book.position(rs.getString("position_id")).orElse(null),
-                                    rs.getObject("user_id", UUID.class),
-                                    rs.getObject("work_date", LocalDate.class)));
+                    linked.add(new Linked(
+                            rs.getObject("schedule_id", UUID.class),
+                            rosterId,
+                            rs.getObject("team_id", UUID.class),
+                            cipher.open(rs.getBytes("title_enc")),
+                            rs.getString("shift_key"),
+                            rs.getString("position_key"),
+                            rs.getObject("user_id", UUID.class),
+                            rs.getObject("work_date", LocalDate.class)));
                 });
+        Map<UUID, RuleBook> books = rules.readAll(heads);
+        for (Linked cell : linked) {
+            RuleBook book = books.get(cell.rosterId());
+            ShiftType shift = book.shift(cell.shiftKey());
+            found.put(
+                    cell.scheduleId(),
+                    new ScheduledShift(
+                            cell.scheduleId(),
+                            cell.rosterId(),
+                            cell.teamId(),
+                            cell.title(),
+                            shift,
+                            book.position(cell.positionKey()).orElse(null),
+                            cell.userId(),
+                            cell.date()));
+        }
         return found;
     }
 
     /**
-     * 같은 모임의 게시된 다른 근무표 — 게시 revision의 칸 중 지금 근무할 멤버(떠나지 않은)의 것과, 사람마다 그 근무표 기간이 덮는 날.
+     * 같은 모임의 게시된 다른 근무표 — 게시본 칸 중 지금 근무할 멤버(떠나지 않은)의 것과, 사람마다 그 근무표 기간이 덮는 날.
      * 근무 시간대는 그 근무표의 규칙으로 읽는다.
      */
     @Override
@@ -203,19 +238,22 @@ final class JdbcRosters implements Rosters {
                 .addValue("self", rosterId)
                 .addValue("from", from)
                 .addValue("to", to);
-        Map<UUID, RuleBook> rules = new HashMap<>();
+        Map<UUID, RosterRuleTables.Head> heads = new HashMap<>();
         Map<UUID, Set<LocalDate>> covered = new HashMap<>();
         jdbc.query(
                 """
-                SELECT r.id, r.rules, r.start_date, r.end_date, m.user_id
-                  FROM rosters r JOIN roster_members m ON m.roster_id = r.id AND m.left_at IS NULL
+                SELECT r.id, r.holiday_mode, r.swap_enabled, r.swap_owner_approval, r.swap_lock_hours, r.start_date,
+                       r.end_date, m.user_id
+                  FROM rosters r JOIN roster_members m ON m.roster_id = r.id AND m.removed_at IS NULL
                  WHERE r.team_id = :team AND r.id <> :self AND r.deleted_at IS NULL AND r.published_revision > 0
                    AND r.start_date <= :to AND r.end_date >= :from
                 """,
                 params,
                 rs -> {
                     UUID id = rs.getObject("id", UUID.class);
-                    rules.computeIfAbsent(id, any -> readRules(rs));
+                    if (!heads.containsKey(id)) {
+                        heads.put(id, RosterRuleTables.Head.of(rs));
+                    }
                     LocalDate start = rs.getObject("start_date", LocalDate.class);
                     LocalDate end = rs.getObject("end_date", LocalDate.class);
                     Set<LocalDate> dates =
@@ -226,23 +264,25 @@ final class JdbcRosters implements Rosters {
                         dates.add(date);
                     }
                 });
-        if (rules.isEmpty()) {
+        if (heads.isEmpty()) {
             return PublishedNeighbours.NONE;
         }
+        Map<UUID, RuleBook> rules = this.rules.readAll(heads);
         List<PublishedNeighbours.Shift> shifts = new ArrayList<>();
         jdbc.query(
                 """
-                SELECT a.roster_id, a.user_id, a.work_date, a.shift_id
-                  FROM roster_assignments a
-                  JOIN rosters r ON r.id = a.roster_id AND a.revision = r.published_revision
-                  JOIN roster_members m ON m.roster_id = r.id AND m.user_id = a.user_id AND m.left_at IS NULL
+                SELECT c.roster_id, c.user_id, c.work_date, sk.rule_id AS shift_key
+                  FROM roster_cells c
+                  JOIN rosters r ON r.id = c.roster_id
+                  JOIN shift_types sk ON sk.id = c.shift_type_id
+                  JOIN roster_members m ON m.roster_id = r.id AND m.user_id = c.user_id AND m.removed_at IS NULL
                  WHERE r.team_id = :team AND r.id <> :self AND r.deleted_at IS NULL AND r.published_revision > 0
-                   AND a.work_date BETWEEN :from AND :to
+                   AND c.retired_at IS NULL AND c.work_date BETWEEN :from AND :to
                 """,
                 params,
                 rs -> {
                     UUID id = rs.getObject("roster_id", UUID.class);
-                    String shiftId = rs.getString("shift_id");
+                    String shiftId = rs.getString("shift_key");
                     UUID userId = rs.getObject("user_id", UUID.class);
                     LocalDate date = rs.getObject("work_date", LocalDate.class);
                     rules.get(id).shifts().stream()
@@ -253,20 +293,12 @@ final class JdbcRosters implements Rosters {
         return new PublishedNeighbours(shifts, covered);
     }
 
-    private static RuleBook readRules(ResultSet rs) {
-        try {
-            return RuleBookJson.read(rs.getString("rules"));
-        } catch (SQLException e) {
-            throw new IllegalStateException("roster rules are not readable", e);
-        }
-    }
-
     @Override
     public Set<UUID> rostersWithMember(UUID teamId, UUID userId) {
         return Set.copyOf(jdbc.queryForList(
                 """
                 SELECT r.id FROM rosters r JOIN roster_members m ON m.roster_id = r.id
-                 WHERE r.team_id = :team AND r.deleted_at IS NULL AND m.user_id = :user AND m.left_at IS NULL
+                 WHERE r.team_id = :team AND r.deleted_at IS NULL AND m.user_id = :user AND m.removed_at IS NULL
                 """,
                 new MapSqlParameterSource("team", teamId).addValue("user", userId),
                 UUID.class));
@@ -324,52 +356,93 @@ final class JdbcRosters implements Rosters {
     }
 
     private RosterSnapshot snapshotOf(Roster roster) {
-        return snapshotOf(roster, roster.draftRevision());
+        return snapshotOf(roster, false);
     }
 
-    /** 그 revision의 칸으로. 0이면(게시 전의 게시 revision) 칸이 없다. */
-    private RosterSnapshot snapshotOf(Roster roster, int revision) {
+    /** 게시본(빠진 칸 빼고) 또는 다듬기의 칸으로. 게시 전 근무표의 게시본은 칸이 없다. */
+    private RosterSnapshot snapshotOf(Roster roster, boolean published) {
         MapSqlParameterSource params = new MapSqlParameterSource("id", roster.id());
         List<RosterMember> members = jdbc.query(
-                "SELECT * FROM roster_members WHERE roster_id = :id ORDER BY added_at, user_id",
+                "SELECT m.*, " + RosterRows.MEMBER_POSITION_KEYS + ", " + RosterRows.MEMBER_LEFT_REASON
+                        + " FROM roster_members m JOIN rosters r ON r.id = m.roster_id"
+                        + " WHERE m.roster_id = :id ORDER BY m.added_at, m.user_id",
                 params,
                 (rs, i) -> RosterRows.member(rs));
         List<DayDemand> dayDemands = jdbc.query(
-                "SELECT * FROM roster_day_demands WHERE roster_id = :id ORDER BY work_date, shift_id, position_id",
+                "SELECT d.*, " + RosterRows.CELL_KEYS + " FROM roster_day_demands d" + RosterRows.cellKeysJoin("d")
+                        + " WHERE d.roster_id = :id ORDER BY d.work_date, shift_key, position_key",
                 params,
                 (rs, i) -> RosterRows.dayDemand(rs));
-        List<RosterAssignment> assignments = jdbc.query(
-                """
-                SELECT * FROM roster_assignments WHERE roster_id = :id AND revision = :revision
-                 ORDER BY work_date, user_id, shift_id
-                """,
-                new MapSqlParameterSource("id", roster.id()).addValue("revision", revision),
-                (rs, i) -> RosterRows.assignment(rs));
+        List<RosterAssignment> assignments = published && !roster.isPublished()
+                ? List.of()
+                : jdbc.query(
+                        "SELECT c.*, " + RosterRows.CELL_KEYS + " FROM " + cellsOf(published)
+                                + RosterRows.cellKeysJoin("c")
+                                + " WHERE c.roster_id = :id ORDER BY c.work_date, c.user_id, shift_key",
+                        params,
+                        (rs, i) -> RosterRows.assignment(rs));
         return new RosterSnapshot(roster, members, dayDemands, assignments);
     }
 
-    private Roster roster(ResultSet rs) throws SQLException {
-        return new Roster(
-                rs.getObject("id", UUID.class),
-                rs.getObject("team_id", UUID.class),
-                cipher.open(rs.getBytes("title_enc")),
-                rs.getObject("start_date", LocalDate.class),
-                rs.getObject("end_date", LocalDate.class),
-                RosterMode.valueOf(rs.getString("mode")),
-                RosterStatus.valueOf(rs.getString("status")),
-                RosterRows.instant(rs, "request_deadline"),
-                RuleBookJson.read(rs.getString("rules")),
-                rs.getObject("template_id", UUID.class),
-                rs.getInt("published_revision"),
-                rs.getObject("created_by", UUID.class),
-                RosterRows.instant(rs, "created_at"),
-                RosterRows.instant(rs, "updated_at"),
-                rs.getString("timezone") == null ? null : ZoneId.of(rs.getString("timezone")),
-                new RosterDetails(
-                        opened(rs.getBytes("location_enc")),
-                        opened(rs.getBytes("notes_enc")),
-                        ints(rs.getArray("reminder_minutes"))),
-                rs.getArray("applied_reminder_minutes") == null ? null : ints(rs.getArray("applied_reminder_minutes")));
+    /** 칸 표(별칭 {@code c}) — 게시본은 지금 칸만(빠진 칸 빼고). 조건이 이어 붙도록 WHERE 앞까지 낸다. */
+    private static String cellsOf(boolean published) {
+        return published ? "(SELECT * FROM roster_cells WHERE retired_at IS NULL) c" : "roster_draft_cells c";
+    }
+
+    /** 규칙을 붙이기 전의 근무표 줄 — 규칙은 근무표 여럿을 묶어 읽는다({@link #rostersOf}). */
+    private record Row(UUID id, RosterRuleTables.Head head, Function<RuleBook, Roster> build) {}
+
+    private List<Roster> rostersOf(List<Row> rows) {
+        Map<UUID, RosterRuleTables.Head> heads = new HashMap<>();
+        rows.forEach(row -> heads.put(row.id(), row.head()));
+        Map<UUID, RuleBook> books = rules.readAll(heads);
+        return rows.stream().map(row -> row.build().apply(books.get(row.id()))).toList();
+    }
+
+    private Row row(ResultSet rs) throws SQLException {
+        UUID id = rs.getObject("id", UUID.class);
+        UUID teamId = rs.getObject("team_id", UUID.class);
+        String title = cipher.open(rs.getBytes("title_enc"));
+        LocalDate start = rs.getObject("start_date", LocalDate.class);
+        LocalDate end = rs.getObject("end_date", LocalDate.class);
+        RosterMode mode = RosterMode.valueOf(rs.getString("mode"));
+        RosterStatus status = RosterStatus.valueOf(rs.getString("status"));
+        Instant deadline = RosterRows.instant(rs, "request_deadline");
+        UUID templateId = rs.getObject("template_id", UUID.class);
+        int published = rs.getInt("published_revision");
+        UUID createdBy = rs.getObject("created_by", UUID.class);
+        Instant createdAt = RosterRows.instant(rs, "created_at");
+        Instant updatedAt = RosterRows.instant(rs, "updated_at");
+        ZoneId timezone = rs.getString("timezone") == null ? null : ZoneId.of(rs.getString("timezone"));
+        RosterDetails details = new RosterDetails(
+                opened(rs.getBytes("location_enc")),
+                opened(rs.getBytes("notes_enc")),
+                ints(rs.getArray("reminder_minutes")));
+        List<Integer> applied =
+                rs.getArray("applied_reminder_minutes") == null ? null : ints(rs.getArray("applied_reminder_minutes"));
+        int draftVersion = rs.getInt("draft_version");
+        return new Row(
+                id,
+                RosterRuleTables.Head.of(rs),
+                book -> new Roster(
+                        id,
+                        teamId,
+                        title,
+                        start,
+                        end,
+                        mode,
+                        status,
+                        deadline,
+                        book,
+                        templateId,
+                        published,
+                        createdBy,
+                        createdAt,
+                        updatedAt,
+                        timezone,
+                        details,
+                        applied,
+                        draftVersion));
     }
 
     private byte[] sealed(String value) {
@@ -392,36 +465,52 @@ final class JdbcRosters implements Rosters {
         return "{" + values.stream().map(String::valueOf).collect(Collectors.joining(",")) + "}";
     }
 
-    private void upsertMember(UUID rosterId, RosterMember member, Instant now) {
+    /** 멤버 줄과 할 수 있는 포지션(차례대로)을 함께 바꾼다. */
+    private void upsertMember(UUID rosterId, RosterRuleIds ids, RosterMember member, Instant now) {
         jdbc.update(
                 """
-                INSERT INTO roster_members (roster_id, user_id, position_ids, weekly_max_days, joined, added_at)
-                VALUES (:roster, :user, CAST(:positions AS text[]), :weeklyMax, :joined, :now)
+                INSERT INTO roster_members (roster_id, user_id, weekly_max_days, joined, added_at)
+                VALUES (:roster, :user, :weeklyMax, :joined, :now)
                 ON CONFLICT (roster_id, user_id) DO UPDATE
-                   SET position_ids = EXCLUDED.position_ids, weekly_max_days = EXCLUDED.weekly_max_days,
-                       first_published_revision = CASE WHEN roster_members.left_at IS NULL
+                   SET weekly_max_days = EXCLUDED.weekly_max_days,
+                       first_published_revision = CASE WHEN roster_members.removed_at IS NULL
                                                        THEN roster_members.first_published_revision END,
-                       left_at = NULL, left_reason = NULL
+                       removed_at = NULL
                 """,
                 new MapSqlParameterSource("roster", rosterId)
                         .addValue("user", member.userId())
-                        .addValue("positions", RosterRows.textArray(member.positionIds()))
                         .addValue("weeklyMax", member.weeklyMaxDays())
                         .addValue("joined", member.joined().name())
                         .addValue("now", now.atOffset(ZoneOffset.UTC)));
+        MapSqlParameterSource who = new MapSqlParameterSource("roster", rosterId).addValue("user", member.userId());
+        jdbc.update("DELETE FROM roster_member_positions WHERE roster_id = :roster AND user_id = :user", who);
+        List<String> positions = member.positionIds();
+        MapSqlParameterSource[] rows = new MapSqlParameterSource[positions.size()];
+        for (int order = 0; order < positions.size(); order++) {
+            rows[order] = new MapSqlParameterSource("roster", rosterId)
+                    .addValue("user", member.userId())
+                    .addValue("position", ids.position(positions.get(order)))
+                    .addValue("sortOrder", order);
+        }
+        jdbc.batchUpdate(
+                """
+                INSERT INTO roster_member_positions (roster_id, user_id, position_id, sort_order)
+                VALUES (:roster, :user, :position, :sortOrder)
+                """,
+                rows);
     }
 
-    private void insertDayDemands(UUID rosterId, List<DayDemand> entries) {
+    private void insertDayDemands(UUID rosterId, RosterRuleIds ids, List<DayDemand> entries) {
         for (DayDemand entry : entries) {
             jdbc.update(
                     """
-                    INSERT INTO roster_day_demands (roster_id, work_date, shift_id, position_id, count)
+                    INSERT INTO roster_day_demands (roster_id, work_date, shift_type_id, position_id, count)
                     VALUES (:roster, :date, :shift, :position, :count)
                     """,
                     new MapSqlParameterSource("roster", rosterId)
                             .addValue("date", entry.date())
-                            .addValue("shift", entry.shiftId())
-                            .addValue("position", entry.positionId())
+                            .addValue("shift", ids.shift(entry.shiftId()))
+                            .addValue("position", ids.position(entry.positionId()))
                             .addValue("count", entry.count()));
         }
     }
@@ -436,28 +525,28 @@ final class JdbcRosters implements Rosters {
 
         @Override
         public RosterSnapshot snapshot() {
-            Roster roster = jdbc.queryForObject(
-                    "SELECT * FROM rosters WHERE id = :id",
-                    new MapSqlParameterSource("id", rosterId),
-                    (rs, i) -> roster(rs));
+            Roster roster = rostersOf(jdbc.query(
+                            "SELECT * FROM rosters WHERE id = :id",
+                            new MapSqlParameterSource("id", rosterId),
+                            (rs, i) -> row(rs)))
+                    .get(0);
             return snapshotOf(roster);
         }
 
         @Override
         public void saveMember(RosterMember member, Instant now) {
-            upsertMember(rosterId, member, now);
+            upsertMember(rosterId, rules.ids(rosterId), member, now);
             touch(now);
         }
 
         @Override
         public void removeMember(UUID userId, int draftRevision, Instant now) {
-            MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId)
-                    .addValue("user", userId)
-                    .addValue("revision", draftRevision);
-            jdbc.update(
-                    "DELETE FROM roster_assignments WHERE roster_id = :roster AND user_id = :user AND revision = :revision",
-                    params);
+            draft(draftRevision);
+            MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId).addValue("user", userId);
+            int emptied =
+                    jdbc.update("DELETE FROM roster_draft_cells WHERE roster_id = :roster AND user_id = :user", params);
             jdbc.update("DELETE FROM roster_members WHERE roster_id = :roster AND user_id = :user", params);
+            draftChanged(emptied);
             touch(now);
         }
 
@@ -466,51 +555,46 @@ final class JdbcRosters implements Rosters {
             jdbc.update(
                     "DELETE FROM roster_day_demands WHERE roster_id = :roster AND work_date = :date",
                     new MapSqlParameterSource("roster", rosterId).addValue("date", date));
-            insertDayDemands(rosterId, entries);
+            insertDayDemands(rosterId, rules.ids(rosterId), entries);
             touch(now);
         }
 
         @Override
         public void replaceDays(int revision, Collection<MemberDay> days, List<RosterAssignment> cells, Instant now) {
-            MapSqlParameterSource[] deletes = days.stream()
-                    .map(day -> new MapSqlParameterSource("roster", rosterId)
-                            .addValue("revision", revision)
-                            .addValue("user", day.userId())
-                            .addValue("date", day.date()))
-                    .toArray(MapSqlParameterSource[]::new);
-            jdbc.batchUpdate(
-                    """
-                    DELETE FROM roster_assignments
-                     WHERE roster_id = :roster AND revision = :revision AND user_id = :user AND work_date = :date
-                    """,
-                    deletes);
-            insertCells(revision, cells, Map.of(), Map.of(), now);
+            draft(revision);
+            int changed = deleteDraftDays(days);
+            changed += insertDraft(cells, Map.of(), now);
+            draftChanged(changed);
             touch(now);
         }
 
         @Override
         public int setWaived(int revision, Collection<CellKey> cells, boolean waived, Instant now) {
+            boolean draft = isDraft(revision);
+            RosterRuleIds ids = rules.ids(rosterId);
             MapSqlParameterSource[] updates = cells.stream()
                     .map(cell -> new MapSqlParameterSource("roster", rosterId)
-                            .addValue("revision", revision)
                             .addValue("user", cell.userId())
                             .addValue("date", cell.date())
-                            .addValue("shift", cell.shiftId())
+                            .addValue("shift", ids.shiftOrNull(cell.shiftId()))
                             .addValue("waived", waived)
                             .addValue("now", now.atOffset(ZoneOffset.UTC)))
                     .toArray(MapSqlParameterSource[]::new);
             int[] counts = jdbc.batchUpdate(
-                    """
-                    UPDATE roster_assignments SET waived = :waived, updated_at = :now
-                     WHERE roster_id = :roster AND revision = :revision AND user_id = :user AND work_date = :date
-                       AND shift_id = :shift
-                    """,
+                    "UPDATE " + (draft ? "roster_draft_cells" : "roster_cells")
+                            + " SET waived = :waived, updated_at = :now"
+                            + " WHERE roster_id = :roster AND user_id = :user AND work_date = :date"
+                            + " AND shift_type_id = :shift"
+                            + (draft ? "" : " AND retired_at IS NULL"),
                     updates);
-            touch(now);
             int changed = 0;
             for (int count : counts) {
                 changed += Math.max(count, 0);
             }
+            if (draft) {
+                draftChanged(changed);
+            }
+            touch(now);
             return changed;
         }
 
@@ -525,16 +609,38 @@ final class JdbcRosters implements Rosters {
 
         @Override
         public List<LinkedCell> linkedCells(int revision) {
+            if (isDraft(revision)) {
+                return jdbc.query(
+                        "SELECT c.*, " + RosterRows.CELL_KEYS + " FROM roster_draft_cells c"
+                                + RosterRows.cellKeysJoin("c")
+                                + " WHERE c.roster_id = :roster ORDER BY c.work_date, c.user_id, shift_key",
+                        new MapSqlParameterSource("roster", rosterId),
+                        (rs, i) ->
+                                new LinkedCell(RosterRows.assignment(rs), null, rs.getObject("swap_id", UUID.class)));
+            }
             return jdbc.query(
-                    """
-                    SELECT * FROM roster_assignments WHERE roster_id = :roster AND revision = :revision
-                     ORDER BY work_date, user_id, shift_id
-                    """,
-                    new MapSqlParameterSource("roster", rosterId).addValue("revision", revision),
+                    "SELECT c.*, " + RosterRows.CELL_KEYS + " FROM roster_cells c" + RosterRows.cellKeysJoin("c")
+                            + " WHERE c.roster_id = :roster AND c.retired_at IS NULL"
+                            + " ORDER BY c.work_date, c.user_id, shift_key",
+                    new MapSqlParameterSource("roster", rosterId),
                     (rs, i) -> new LinkedCell(
                             RosterRows.assignment(rs),
                             rs.getObject("schedule_id", UUID.class),
                             rs.getObject("swap_id", UUID.class)));
+        }
+
+        @Override
+        public Map<CellKey, UUID> retiredSchedules() {
+            Map<CellKey, UUID> found = new HashMap<>();
+            jdbc.query(
+                    "SELECT c.*, " + RosterRows.CELL_KEYS + " FROM roster_cells c" + RosterRows.cellKeysJoin("c")
+                            + " WHERE c.roster_id = :roster AND c.retired_at IS NOT NULL AND c.schedule_id IS NOT NULL"
+                            + " ORDER BY c.retired_at, c.id",
+                    new MapSqlParameterSource("roster", rosterId),
+                    rs -> {
+                        found.put(RosterRows.assignment(rs).key(), rs.getObject("schedule_id", UUID.class));
+                    });
+            return found;
         }
 
         @Override
@@ -546,37 +652,18 @@ final class JdbcRosters implements Rosters {
                 Collection<MemberDay> draftDays,
                 List<RosterAssignment> draftCells,
                 Instant now) {
-            OffsetDateTime at = now.atOffset(ZoneOffset.UTC);
-            MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId)
-                    .addValue("revision", revision)
-                    .addValue("next", revision + 1)
-                    .addValue("now", at);
-            // 다듬기(이 revision)를 다음 revision으로 옮긴다. 혹시 남은 다음 revision의 줄은 비운다 — 다듬기 revision은 작업물이다.
-            jdbc.update("DELETE FROM roster_assignments WHERE roster_id = :roster AND revision = :next", params);
-            jdbc.update(
-                    """
-                    UPDATE roster_assignments SET revision = :next, updated_at = :now
-                     WHERE roster_id = :roster AND revision = :revision
-                    """,
-                    params);
+            draft(revision);
+            syncPublished(cells, scheduleIds, swapIds, now);
             if (!draftDays.isEmpty()) {
-                MapSqlParameterSource[] deletes = draftDays.stream()
-                        .map(day -> new MapSqlParameterSource("roster", rosterId)
-                                .addValue("revision", revision + 1)
-                                .addValue("user", day.userId())
-                                .addValue("date", day.date()))
-                        .toArray(MapSqlParameterSource[]::new);
-                jdbc.batchUpdate(
-                        """
-                        DELETE FROM roster_assignments
-                         WHERE roster_id = :roster AND revision = :revision AND user_id = :user AND work_date = :date
-                        """,
-                        deletes);
-                insertCells(revision + 1, draftCells, Map.of(), swapIds, now);
+                int changed = deleteDraftDays(draftDays);
+                changed += insertDraft(draftCells, swapIds, now);
+                draftChanged(changed);
             }
-            insertCells(revision, cells, scheduleIds, swapIds, now);
             jdbc.update(
-                    "UPDATE rosters SET published_revision = :revision, updated_at = :now WHERE id = :roster", params);
+                    "UPDATE rosters SET published_revision = :revision, updated_at = :now WHERE id = :roster",
+                    new MapSqlParameterSource("roster", rosterId)
+                            .addValue("revision", revision)
+                            .addValue("now", now.atOffset(ZoneOffset.UTC)));
         }
 
         @Override
@@ -586,23 +673,18 @@ final class JdbcRosters implements Rosters {
                 Map<CellKey, UUID> scheduleIds,
                 List<Integer> appliedReminders,
                 Instant now) {
+            draft(revision);
             OffsetDateTime at = now.atOffset(ZoneOffset.UTC);
-            MapSqlParameterSource[] links = scheduleIds.entrySet().stream()
-                    .map(entry -> new MapSqlParameterSource("roster", rosterId)
-                            .addValue("revision", revision)
-                            .addValue("user", entry.getKey().userId())
-                            .addValue("date", entry.getKey().date())
-                            .addValue("shift", entry.getKey().shiftId())
-                            .addValue("schedule", entry.getValue())
-                            .addValue("now", at))
-                    .toArray(MapSqlParameterSource[]::new);
-            jdbc.batchUpdate(
-                    """
-                    UPDATE roster_assignments SET schedule_id = :schedule, updated_at = :now
-                     WHERE roster_id = :roster AND revision = :revision AND user_id = :user AND work_date = :date
-                       AND shift_id = :shift
-                    """,
-                    links);
+            // 게시본을 다듬기와 같게 — 바뀐 칸 표시도 다듬기 것 그대로(근무 바꾸기로 바뀐 칸은 그대로 게시해도 "바뀐 칸"이 남는다).
+            List<RosterAssignment> cells = new ArrayList<>();
+            Map<CellKey, UUID> swapped = new HashMap<>();
+            for (LinkedCell cell : linkedCells(revision)) {
+                cells.add(cell.cell());
+                if (cell.swapId() != null) {
+                    swapped.put(cell.cell().key(), cell.swapId());
+                }
+            }
+            syncPublished(cells, scheduleIds, swapped, now);
             jdbc.update(
                     """
                     UPDATE rosters
@@ -616,35 +698,24 @@ final class JdbcRosters implements Rosters {
                             .addValue("timezone", timezone.getId())
                             .addValue("applied", intArray(appliedReminders))
                             .addValue("now", at));
-            // 다음 다듬기는 게시한 칸에서 시작한다. 혹시 남은 다음 revision의 줄은 비운다 — 다듬기 revision은 작업물이다.
-            MapSqlParameterSource next = new MapSqlParameterSource("roster", rosterId)
-                    .addValue("revision", revision)
-                    .addValue("next", revision + 1)
-                    .addValue("now", at);
-            jdbc.update("DELETE FROM roster_assignments WHERE roster_id = :roster AND revision = :next", next);
-            List<RosterAssignment> cells = new ArrayList<>();
-            Map<CellKey, UUID> swapped = new HashMap<>();
-            jdbc.query(
-                    "SELECT * FROM roster_assignments WHERE roster_id = :roster AND revision = :revision", next, rs -> {
-                        RosterAssignment cell = RosterRows.assignment(rs);
-                        cells.add(cell);
-                        UUID swapId = rs.getObject("swap_id", UUID.class);
-                        if (swapId != null) {
-                            swapped.put(cell.key(), swapId);
-                        }
-                    });
-            // 근무 바꾸기로 바뀐 칸 표시는 다음 다듬기로 옮긴다 — 그대로 게시하면 "바뀐 칸"이 남는다.
-            insertCells(revision + 1, cells, Map.of(), swapped, now);
+            // 다듬기는 그대로 다음 다듬기다(게시본과 같다).
             // 고르지 않은 대안은 계산 중간물이다 — 게시하면 지운다(S6). 고른 대안은 무엇으로 시작했는지의 기록으로 남는다. 대안을 잃은
             // 계산은 지문을 비워 다시 쓰지 않는다 — 같은 입력의 "처음부터 다시 짜기"가 남은 대안 하나(또는 0개)를 옮겨 오지 않고 다시 푼다.
             MapSqlParameterSource byRoster = new MapSqlParameterSource("roster", rosterId);
             jdbc.update(
                     """
                     UPDATE roster_solve_runs SET input_hash = NULL
-                     WHERE id IN (SELECT run_id FROM roster_candidates WHERE roster_id = :roster AND chosen_at IS NULL)
+                     WHERE roster_id = :roster
+                       AND id IN (SELECT d.run_id FROM roster_candidates d WHERE d.chosen_at IS NULL)
                     """,
                     byRoster);
-            jdbc.update("DELETE FROM roster_candidates WHERE roster_id = :roster AND chosen_at IS NULL", byRoster);
+            jdbc.update(
+                    """
+                    DELETE FROM roster_candidates d
+                     USING roster_solve_runs s
+                     WHERE s.id = d.run_id AND s.roster_id = :roster AND d.chosen_at IS NULL
+                    """,
+                    byRoster);
         }
 
         @Override
@@ -666,44 +737,43 @@ final class JdbcRosters implements Rosters {
 
         @Override
         public int markLeft(UUID userId, int draftRevision, LocalDate from, LeftReason reason, Instant now) {
+            draft(draftRevision);
             MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId)
                     .addValue("user", userId)
                     .addValue("reason", reason.name())
-                    .addValue("revision", draftRevision)
                     .addValue("from", from)
                     .addValue("now", now.atOffset(ZoneOffset.UTC));
+            // 빠진 때만 적는다 — 까닭(모임장이 뺐나·모임을 떠났나)은 모임 멤버 줄에서 읽는다(RosterRows.MEMBER_LEFT_REASON, 재설계 PR-D).
             jdbc.update(
                     """
-                    UPDATE roster_members SET left_at = :now, left_reason = :reason
-                     WHERE roster_id = :roster AND user_id = :user
+                    UPDATE roster_members SET removed_at = :now
+                     WHERE roster_id = :roster AND user_id = :user AND removed_at IS NULL
                     """,
                     params);
             int emptied = jdbc.update(
                     """
-                    DELETE FROM roster_assignments
-                     WHERE roster_id = :roster AND revision = :revision AND user_id = :user AND work_date >= :from
+                    DELETE FROM roster_draft_cells
+                     WHERE roster_id = :roster AND user_id = :user AND work_date >= :from
                     """,
                     params);
+            draftChanged(emptied);
             touch(now);
             return emptied;
         }
 
+        /**
+         * 적을 것이 없다 — 까닭은 모임 멤버 줄에서 읽는다(재설계 PR-D). 모임을 떠나면 그 줄이 빠진 줄이 되어, 빠진 때보다 앞서 들어와 남은 멤버
+         * 줄이 없으니 TEAM_LEFT로 읽힌다. 빠진 때는 그대로다(지금과 같다).
+         */
         @Override
-        public void markRemovedRowTeamLeft(UUID userId) {
-            jdbc.update(
-                    """
-                    UPDATE roster_members SET left_reason = 'TEAM_LEFT'
-                     WHERE roster_id = :roster AND user_id = :user AND left_reason = 'REMOVED'
-                    """,
-                    new MapSqlParameterSource("roster", rosterId).addValue("user", userId));
-        }
+        public void markRemovedRowTeamLeft(UUID userId) {}
 
         @Override
         public Set<UUID> markMembersPublished(int revision) {
             return Set.copyOf(jdbc.queryForList(
                     """
                     UPDATE roster_members SET first_published_revision = :revision
-                     WHERE roster_id = :roster AND first_published_revision IS NULL AND left_at IS NULL
+                     WHERE roster_id = :roster AND first_published_revision IS NULL AND removed_at IS NULL
                     RETURNING user_id
                     """,
                     new MapSqlParameterSource("roster", rosterId).addValue("revision", revision),
@@ -740,37 +810,266 @@ final class JdbcRosters implements Rosters {
                     new MapSqlParameterSource("id", rosterId).addValue("now", now.atOffset(ZoneOffset.UTC)));
         }
 
-        /** 칸을 넣는다 — 이어진 일정과 바뀐 칸 표시는 칸의 열쇠로 찾아 함께 적는다(없으면 비운다). */
-        private void insertCells(
-                int revision,
-                List<RosterAssignment> cells,
-                Map<CellKey, UUID> scheduleIds,
-                Map<CellKey, UUID> swapIds,
-                Instant now) {
+        /** 지금 게시 번호 — 잠근 트랜잭션 안에서 다시 읽는다. */
+        private int publishedRevision() {
+            Integer revision = jdbc.queryForObject(
+                    "SELECT published_revision FROM rosters WHERE id = :id",
+                    new MapSqlParameterSource("id", rosterId),
+                    Integer.class);
+            return revision == null ? 0 : revision;
+        }
+
+        /** 차수 번호가 다듬기(게시 번호 + 1)인지 게시본(게시 번호, 게시 전이면 0)인지. 둘 다 아니면 부르는 쪽이 잘못 센 것이다. */
+        private boolean isDraft(int revision) {
+            int published = publishedRevision();
+            if (revision == published + 1) {
+                return true;
+            }
+            if (revision == published) {
+                // 게시 전(0)이면 게시본은 비어 있다 — 읽는 쪽은 빈 판을 받는다(옛 차수 0과 같다).
+                return false;
+            }
+            throw new IllegalArgumentException(
+                    "roster " + rosterId + " has published revision " + published + ", not " + revision);
+        }
+
+        /** 다듬기에만 쓰는 일이다. */
+        private void draft(int revision) {
+            if (!isDraft(revision)) {
+                throw new IllegalArgumentException(
+                        "roster " + rosterId + " writes the draft at revision " + (revision + 1) + ", not " + revision);
+            }
+        }
+
+        /** 다듬기 칸을 하나라도 바꿨으면 다듬기 번호를 올린다 — 빈 칸만 채우기가 "그사이 바뀌었나"를 이것으로 본다. */
+        private void draftChanged(int rows) {
+            if (rows > 0) {
+                jdbc.update(
+                        "UPDATE rosters SET draft_version = draft_version + 1 WHERE id = :id",
+                        new MapSqlParameterSource("id", rosterId));
+            }
+        }
+
+        /** 다듬기에서 그 사람 × 날의 칸을 지운다. @return 지운 줄 수 */
+        private int deleteDraftDays(Collection<MemberDay> days) {
+            if (days.isEmpty()) {
+                return 0;
+            }
+            MapSqlParameterSource[] deletes = days.stream()
+                    .map(day -> new MapSqlParameterSource("roster", rosterId)
+                            .addValue("user", day.userId())
+                            .addValue("date", day.date()))
+                    .toArray(MapSqlParameterSource[]::new);
+            int deleted = 0;
+            for (int count : jdbc.batchUpdate(
+                    "DELETE FROM roster_draft_cells WHERE roster_id = :roster AND user_id = :user AND work_date = :date",
+                    deletes)) {
+                deleted += Math.max(count, 0);
+            }
+            return deleted;
+        }
+
+        /** 다듬기에 칸을 넣는다 — 바뀐 칸 표시는 칸의 열쇠로 찾아 함께 적는다(없으면 비운다). @return 넣은 줄 수 */
+        private int insertDraft(List<RosterAssignment> cells, Map<CellKey, UUID> swapIds, Instant now) {
+            if (cells.isEmpty()) {
+                return 0;
+            }
+            RosterRuleIds ids = rules.ids(rosterId);
             MapSqlParameterSource[] inserts = cells.stream()
-                    .map(cell -> new MapSqlParameterSource("id", UuidV7.generate())
-                            .addValue("roster", rosterId)
-                            .addValue("revision", revision)
-                            .addValue("user", cell.userId())
-                            .addValue("date", cell.date())
-                            .addValue("shift", cell.shiftId())
-                            .addValue("position", cell.positionId())
-                            .addValue("origin", cell.origin().name())
-                            .addValue("waived", cell.waived())
-                            .addValue("forced", cell.forced())
-                            .addValue("schedule", scheduleIds.get(cell.key()))
-                            .addValue("swap", swapIds.get(cell.key()))
-                            .addValue("now", now.atOffset(ZoneOffset.UTC)))
+                    .map(cell ->
+                            cellParams(ids, UuidV7.generate(), cell, now).addValue("swap", swapIds.get(cell.key())))
                     .toArray(MapSqlParameterSource[]::new);
             jdbc.batchUpdate(
                     """
-                    INSERT INTO roster_assignments
-                        (id, roster_id, revision, user_id, work_date, shift_id, position_id, origin, waived, forced,
-                         schedule_id, swap_id, created_at, updated_at)
-                    VALUES (:id, :roster, :revision, :user, :date, :shift, :position, :origin, :waived, :forced,
-                            :schedule, :swap, :now, :now)
+                    INSERT INTO roster_draft_cells
+                        (id, roster_id, user_id, work_date, shift_type_id, position_id, origin, waived, forced, swap_id,
+                         created_at, updated_at)
+                    VALUES (:id, :roster, :user, :date, :shift, :position, :origin, :waived, :forced, :swap, :now, :now)
                     """,
                     inserts);
+            return cells.size();
+        }
+
+        /** 게시본에 지금 있는 칸 한 줄. */
+        private record Live(UUID id, RosterAssignment cell, UUID scheduleId, UUID swapId) {}
+
+        /**
+         * 게시본을 {@code next}로 맞춘다(재설계 5-2). 칸은 사람 × 날 × 근무로 맞댄다.
+         *
+         * <ul>
+         *   <li>있던 칸이고 이을 일정이 같거나(그대로) 있던 칸에 일정이 없었으면 — 줄을 고친다(칸 id 유지).
+         *   <li>있던 칸인데 이을 일정이 다르면 — 옛 줄을 빠진 칸으로 남기고(옛 일정이 계속 가리킨다: 지난날의 바뀐 칸, 다시 만든 일정) 새 줄을 넣는다.
+         *   <li>없던 칸 — 넣는다.
+         *   <li>{@code next}에 없는 칸 — 일정을 이었으면 빠진 칸으로 남기고(떠난 멤버의 이미 시작한 근무·지운 근무 일정), 아니면 지운다.
+         * </ul>
+         *
+         * 빠진 칸을 먼저 적고 새 줄을 넣는다 — 지금 칸 유일 색인(빠진 칸 빼고)이 같은 열쇠의 두 줄을 막는다.
+         */
+        private void syncPublished(
+                List<RosterAssignment> next, Map<CellKey, UUID> scheduleIds, Map<CellKey, UUID> swapIds, Instant now) {
+            OffsetDateTime at = now.atOffset(ZoneOffset.UTC);
+            Map<CellKey, Live> live = new HashMap<>();
+            jdbc.query(
+                    "SELECT c.*, " + RosterRows.CELL_KEYS + " FROM roster_cells c" + RosterRows.cellKeysJoin("c")
+                            + " WHERE c.roster_id = :roster AND c.retired_at IS NULL",
+                    new MapSqlParameterSource("roster", rosterId),
+                    rs -> {
+                        RosterAssignment cell = RosterRows.assignment(rs);
+                        live.put(
+                                cell.key(),
+                                new Live(
+                                        rs.getObject("id", UUID.class),
+                                        cell,
+                                        rs.getObject("schedule_id", UUID.class),
+                                        rs.getObject("swap_id", UUID.class)));
+                    });
+            Map<CellKey, RosterAssignment> wanted = new java.util.LinkedHashMap<>();
+            next.forEach(cell -> wanted.putIfAbsent(cell.key(), cell));
+
+            List<UUID> retire = new ArrayList<>();
+            List<UUID> drop = new ArrayList<>();
+            List<MapSqlParameterSource> updates = new ArrayList<>();
+            List<RosterAssignment> inserts = new ArrayList<>();
+            RosterRuleIds ids = rules.ids(rosterId);
+            live.forEach((key, row) -> {
+                if (!wanted.containsKey(key)) {
+                    (row.scheduleId() != null ? retire : drop).add(row.id());
+                }
+            });
+            wanted.forEach((key, cell) -> {
+                Live row = live.get(key);
+                UUID schedule = scheduleIds.get(key);
+                UUID swap = swapIds.get(key);
+                if (row == null) {
+                    inserts.add(cell);
+                } else if (row.scheduleId() != null && !row.scheduleId().equals(schedule)) {
+                    retire.add(row.id());
+                    inserts.add(cell);
+                } else if (!row.cell().equals(cell)
+                        || !java.util.Objects.equals(row.scheduleId(), schedule)
+                        || !java.util.Objects.equals(row.swapId(), swap)) {
+                    updates.add(cellParams(ids, row.id(), cell, now)
+                            .addValue("schedule", schedule)
+                            .addValue("swap", swap));
+                }
+            });
+            if (!retire.isEmpty()) {
+                jdbc.update(
+                        "UPDATE roster_cells SET retired_at = :now, updated_at = :now WHERE id IN (:ids)",
+                        new MapSqlParameterSource("ids", retire).addValue("now", at));
+            }
+            if (!drop.isEmpty()) {
+                jdbc.update("DELETE FROM roster_cells WHERE id IN (:ids)", new MapSqlParameterSource("ids", drop));
+            }
+            if (!updates.isEmpty()) {
+                jdbc.batchUpdate(
+                        """
+                        UPDATE roster_cells
+                           SET position_id = :position, origin = :origin, waived = :waived, forced = :forced,
+                               schedule_id = :schedule, swap_id = :swap, updated_at = :now
+                         WHERE id = :id
+                        """,
+                        updates.toArray(MapSqlParameterSource[]::new));
+            }
+            reviveRetired(inserts, scheduleIds, swapIds, ids, now);
+            if (!inserts.isEmpty()) {
+                jdbc.batchUpdate(
+                        """
+                        INSERT INTO roster_cells
+                            (id, roster_id, user_id, work_date, shift_type_id, position_id, origin, waived, forced,
+                             schedule_id, swap_id, created_at, updated_at)
+                        VALUES (:id, :roster, :user, :date, :shift, :position, :origin, :waived, :forced,
+                                :schedule, :swap, :now, :now)
+                        """,
+                        inserts.stream()
+                                .map(cell -> cellParams(ids, UuidV7.generate(), cell, now)
+                                        .addValue("schedule", scheduleIds.get(cell.key()))
+                                        .addValue("swap", swapIds.get(cell.key())))
+                                .toArray(MapSqlParameterSource[]::new));
+            }
+            syncShiftRows();
+        }
+
+        /**
+         * 다시 이은 일정(빠진 칸이 가리키던 일정 — {@link #retiredSchedules})의 칸은 넣지 않고 그 빠진 칸 줄을 되살린다. 일정 하나는 칸 하나다
+         * ({@code uq_roster_cells_schedule}). 같은 열쇠의 지금 칸은 위에서 이미 빠진 칸으로 적었다. 되살린 칸은 {@code inserts}에서 뺀다.
+         */
+        private void reviveRetired(
+                List<RosterAssignment> inserts,
+                Map<CellKey, UUID> scheduleIds,
+                Map<CellKey, UUID> swapIds,
+                RosterRuleIds ids,
+                Instant now) {
+            List<UUID> wantedSchedules = inserts.stream()
+                    .map(cell -> scheduleIds.get(cell.key()))
+                    .filter(java.util.Objects::nonNull)
+                    .toList();
+            if (wantedSchedules.isEmpty()) {
+                return;
+            }
+            Map<UUID, UUID> retiredRowOf = new HashMap<>();
+            jdbc.query(
+                    "SELECT id, schedule_id FROM roster_cells"
+                            + " WHERE roster_id = :roster AND retired_at IS NOT NULL AND schedule_id IN (:schedules)",
+                    new MapSqlParameterSource("roster", rosterId).addValue("schedules", wantedSchedules),
+                    rs -> {
+                        retiredRowOf.put(rs.getObject("schedule_id", UUID.class), rs.getObject("id", UUID.class));
+                    });
+            if (retiredRowOf.isEmpty()) {
+                return;
+            }
+            List<MapSqlParameterSource> revived = new ArrayList<>();
+            inserts.removeIf(cell -> {
+                UUID row = retiredRowOf.get(scheduleIds.get(cell.key()));
+                if (row == null) {
+                    return false;
+                }
+                revived.add(cellParams(ids, row, cell, now)
+                        .addValue("schedule", scheduleIds.get(cell.key()))
+                        .addValue("swap", swapIds.get(cell.key())));
+                return true;
+            });
+            jdbc.batchUpdate(
+                    """
+                    UPDATE roster_cells
+                       SET position_id = :position, origin = :origin, waived = :waived, forced = :forced,
+                           schedule_id = :schedule, swap_id = :swap, retired_at = NULL, updated_at = :now
+                     WHERE id = :id
+                    """,
+                    revived.toArray(MapSqlParameterSource[]::new));
+        }
+
+        /**
+         * 게시본 칸(빠진 칸 포함)이 가리키는 일정마다 근무 곁 줄 = 그 칸의 시간대·날(재설계 PR-C). 근무표 시간대는 고정이라 revision을 적지 않는다.
+         * 일정의 성격은 만들 때 근무(SHIFT)로 적었다. 같은 날 같은 시간대 규칙은 제약 트리거가 커밋에서 본다 — 게시는 근무표를 잠근 채다.
+         */
+        private void syncShiftRows() {
+            jdbc.update(
+                    """
+                    INSERT INTO schedule_shifts (schedule_id, shift_type_id, shift_type_revision, shift_date)
+                    SELECT c.schedule_id, c.shift_type_id, NULL, c.work_date
+                      FROM roster_cells c
+                     WHERE c.roster_id = :roster AND c.schedule_id IS NOT NULL
+                    ON CONFLICT (schedule_id) DO UPDATE
+                       SET shift_type_id = EXCLUDED.shift_type_id, shift_type_revision = NULL, shift_date = EXCLUDED.shift_date
+                     WHERE schedule_shifts.shift_type_id IS DISTINCT FROM EXCLUDED.shift_type_id
+                        OR schedule_shifts.shift_date IS DISTINCT FROM EXCLUDED.shift_date
+                        OR schedule_shifts.shift_type_revision IS NOT NULL
+                    """,
+                    new MapSqlParameterSource("roster", rosterId));
+        }
+
+        private MapSqlParameterSource cellParams(RosterRuleIds ids, UUID id, RosterAssignment cell, Instant now) {
+            return new MapSqlParameterSource("id", id)
+                    .addValue("roster", rosterId)
+                    .addValue("user", cell.userId())
+                    .addValue("date", cell.date())
+                    .addValue("shift", ids.shift(cell.shiftId()))
+                    .addValue("position", ids.position(cell.positionId()))
+                    .addValue("origin", cell.origin().name())
+                    .addValue("waived", cell.waived())
+                    .addValue("forced", cell.forced())
+                    .addValue("now", now.atOffset(ZoneOffset.UTC));
         }
 
         private void touch(Instant now) {

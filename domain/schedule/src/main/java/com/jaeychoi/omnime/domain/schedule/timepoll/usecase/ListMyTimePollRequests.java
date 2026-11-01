@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.schedule.timepoll.usecase;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -54,13 +55,16 @@ public class ListMyTimePollRequests {
         Map<UUID, TeamCard> cards = teams.cardsOf(open);
         List<TimePoll> shown =
                 pending.stream().filter(poll -> open.contains(poll.teamId())).toList();
-        Map<UUID, String> names = people.nicknamesOf(
-                shown.stream().map(TimePoll::createdBy).distinct().toList());
+        Map<UUID, String> names = people.nicknamesOf(shown.stream()
+                .map(TimePoll::createdBy)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList());
         return shown.stream()
                 .map(poll -> new MyTimePollRequest(
                         poll,
                         cards.getOrDefault(poll.teamId(), new TeamCard(poll.teamId(), null, null)),
-                        names.get(poll.createdBy())))
+                        poll.createdBy() == null ? null : names.get(poll.createdBy())))
                 .toList();
     }
 }

@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence;
 
+import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.lifecycle.Startable;
 
 /**
@@ -35,5 +36,18 @@ public final class BlankPostgres implements Startable {
 
     public String getPassword() {
         return PostgresServer.password();
+    }
+
+    /**
+     * 이 데이터베이스를 가리키도록 데이터 원본과 마이그레이션 설정을 등록한다({@link MigratedPostgres#describeTo}와 같다). 스프링을 띄우기 전에
+     * 스키마를 끝까지 올려 두어야 한다 — 그러면 Flyway는 이력을 확인만 한다.
+     */
+    public void describeTo(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", this::getJdbcUrl);
+        registry.add("spring.datasource.username", this::getUsername);
+        registry.add("spring.datasource.password", this::getPassword);
+        registry.add("spring.flyway.enabled", () -> true);
+        registry.add("spring.flyway.locations", MigrationLocations::property);
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
     }
 }

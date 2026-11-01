@@ -36,6 +36,7 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollMember;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TimePolls;
+import com.jaeychoi.omnime.infrastructure.persistence.team.VisibleTeams;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 import lombok.AccessLevel;
@@ -51,9 +52,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcTimePolls implements TimePolls {
 
-    /** 운영자가 숨긴 모임의 투표는 앱 쪽에서 없는 투표다 — 모임 저장소가 숨긴 모임을 없는 모임으로 읽는 것과 같다. */
+    /**
+     * 보이지 않는 모임(지움 표시·운영자 숨김)의 투표는 앱 쪽에서 없는 투표다 — 모임 저장소가 그 모임을 없는 모임으로 읽는 것과 같다
+     * ({@link VisibleTeams}). 지운 모임의 투표는 전에는 모임과 함께 사라졌다.
+     */
     private static final String NOT_IN_HIDDEN_TEAM =
-            " AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.id = p.team_id AND t.moderated_hidden_at IS NOT NULL)";
+            " AND EXISTS (SELECT 1 FROM teams t WHERE t.id = p.team_id AND " + VisibleTeams.visible("t") + ")";
 
     /**
      * 정한 일정을 지운 투표는 없는 투표다 — 지우기가 진짜 삭제였을 때 CASCADE로 함께 사라지던 것과 같게. 일정을 되살리면 돌아온다.
@@ -164,7 +168,7 @@ final class JdbcTimePolls implements TimePolls {
         jdbc.query(
                 """
                 SELECT poll_id, user_id, joined_via, answer, answered_at FROM team_time_poll_members
-                 WHERE poll_id IN (:ids)
+                 WHERE poll_id IN (:ids) AND left_at IS NULL
                  ORDER BY poll_id, joined_via <> 'CREATED', user_id
                 """,
                 new MapSqlParameterSource("ids", pollIds),
@@ -184,9 +188,10 @@ final class JdbcTimePolls implements TimePolls {
         Map<UUID, Set<TimePollCell>> found = new HashMap<>();
         jdbc.query(
                 """
-                SELECT user_id, slot_start, day FROM team_time_poll_cells
-                 WHERE poll_id = :pollId
-                 ORDER BY user_id, slot_start, day
+                SELECT c.user_id, c.slot_start, c.day FROM team_time_poll_cells c
+                  JOIN team_time_poll_members m ON m.poll_id = c.poll_id AND m.user_id = c.user_id AND m.left_at IS NULL
+                 WHERE c.poll_id = :pollId
+                 ORDER BY c.user_id, c.slot_start, c.day
                 """,
                 new MapSqlParameterSource("pollId", pollId),
                 rs -> {
@@ -206,7 +211,7 @@ final class JdbcTimePolls implements TimePolls {
             int updated = jdbc.update(
                     """
                     UPDATE team_time_poll_members SET answer = :answer, answered_at = :at
-                     WHERE poll_id = :pollId AND user_id = :userId
+                     WHERE poll_id = :pollId AND user_id = :userId AND left_at IS NULL
                     """,
                     new MapSqlParameterSource("pollId", pollId)
                             .addValue("userId", userId)
@@ -309,7 +314,7 @@ final class JdbcTimePolls implements TimePolls {
         return many(
                 """
                 SELECT p.* FROM team_time_polls p
-                  LEFT JOIN team_time_poll_members m ON m.poll_id = p.id AND m.user_id = :userId
+                  LEFT JOIN team_time_poll_members m ON m.poll_id = p.id AND m.user_id = :userId AND m.left_at IS NULL
                  WHERE p.team_id = :teamId
                    AND CASE WHEN m.user_id IS NOT NULL
                             THEN p.status IN ('OPEN', 'CLOSED')
@@ -324,27 +329,49 @@ final class JdbcTimePolls implements TimePolls {
                         .addValue("since", at(endedSince)));
     }
 
+    /**
+     * 떠난 줄이 있으면 되살린다 — 새로 물어본 사람처럼 답과 칸을 비우고 시작한다(전에는 떠날 때 줄과 칸이 함께 지워졌다). 남은 줄이 있으면
+     * 그대로 두고 거짓이다.
+     */
     @Override
     public boolean addMember(UUID pollId, TimePollMember member) {
-        return jdbc.update(
-                        """
-                        INSERT INTO team_time_poll_members (poll_id, user_id, joined_via, answer, answered_at)
-                        VALUES (:pollId, :userId, :joinedVia, :answer, :answeredAt)
-                        ON CONFLICT (poll_id, user_id) DO NOTHING
-                        """,
-                        new MapSqlParameterSource("pollId", pollId)
-                                .addValue("userId", member.userId())
-                                .addValue("joinedVia", member.joinedVia().name())
-                                .addValue("answer", member.answer().name())
-                                .addValue("answeredAt", atOrNull(member.answeredAt())))
-                > 0;
+        MapSqlParameterSource params = new MapSqlParameterSource("pollId", pollId)
+                .addValue("userId", member.userId())
+                .addValue("joinedVia", member.joinedVia().name())
+                .addValue("answer", member.answer().name())
+                .addValue("answeredAt", atOrNull(member.answeredAt()));
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            boolean revived = jdbc.update(
+                            """
+                            UPDATE team_time_poll_members
+                               SET joined_via = :joinedVia, answer = :answer, answered_at = :answeredAt, left_at = NULL
+                             WHERE poll_id = :pollId AND user_id = :userId AND left_at IS NOT NULL
+                            """,
+                            params)
+                    > 0;
+            if (revived) {
+                jdbc.update("DELETE FROM team_time_poll_cells WHERE poll_id = :pollId AND user_id = :userId", params);
+                return true;
+            }
+            return jdbc.update(
+                            """
+                            INSERT INTO team_time_poll_members (poll_id, user_id, joined_via, answer, answered_at)
+                            VALUES (:pollId, :userId, :joinedVia, :answer, :answeredAt)
+                            ON CONFLICT (poll_id, user_id) DO NOTHING
+                            """,
+                            params)
+                    > 0;
+        }));
     }
 
-    /** 칸은 물어본 사람 줄에 걸려 있어 함께 지워진다({@code ON DELETE CASCADE}). */
+    /** 떠난 줄로 적는다(지우지 않는다, 재설계 PR-D). 칸도 남지만 집계·보기는 남은 줄만 본다. */
     @Override
     public void removeMember(UUID pollId, UUID userId) {
         jdbc.update(
-                "DELETE FROM team_time_poll_members WHERE poll_id = :pollId AND user_id = :userId",
+                """
+                UPDATE team_time_poll_members SET left_at = NOW()
+                 WHERE poll_id = :pollId AND user_id = :userId AND left_at IS NULL
+                """,
                 new MapSqlParameterSource("pollId", pollId).addValue("userId", userId));
     }
 
@@ -420,8 +447,7 @@ final class JdbcTimePolls implements TimePolls {
     private List<UUID> ids(String condition, MapSqlParameterSource params, UUID after, int limit) {
         return jdbc.queryForList(
                 "SELECT p.id FROM team_time_polls p WHERE " + condition
-                        + " AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.id = p.team_id"
-                        + " AND t.moderated_hidden_at IS NOT NULL)"
+                        + NOT_IN_HIDDEN_TEAM
                         + " AND (CAST(:after AS UUID) IS NULL OR p.id > :after) ORDER BY p.id LIMIT :limit",
                 params.addValue("after", after).addValue("limit", limit),
                 UUID.class);
@@ -432,7 +458,7 @@ final class JdbcTimePolls implements TimePolls {
         return many(
                 """
                 SELECT p.* FROM team_time_polls p
-                  JOIN team_time_poll_members m ON m.poll_id = p.id
+                  JOIN team_time_poll_members m ON m.poll_id = p.id AND m.left_at IS NULL
                  WHERE m.user_id = :userId AND m.answer = 'PENDING' AND p.status = 'OPEN'
                  ORDER BY p.deadline_at, p.id
                 """,

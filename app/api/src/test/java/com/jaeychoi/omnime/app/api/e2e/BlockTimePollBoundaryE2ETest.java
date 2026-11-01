@@ -34,7 +34,9 @@ class BlockTimePollBoundaryE2ETest extends BlockBoundaryE2ESupport {
 
     private List<String> members(String pollId) {
         return jdbc.queryForList(
-                "SELECT user_id::text FROM team_time_poll_members WHERE poll_id = ?::uuid", String.class, pollId);
+                "SELECT user_id::text FROM team_time_poll_members WHERE poll_id = ?::uuid AND left_at IS NULL",
+                String.class,
+                pollId);
     }
 
     private String statusOf(String pollId) {

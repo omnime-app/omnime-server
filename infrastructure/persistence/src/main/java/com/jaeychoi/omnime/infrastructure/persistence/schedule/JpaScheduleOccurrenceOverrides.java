@@ -62,14 +62,21 @@ final class JpaScheduleOccurrenceOverrides
                 return null;
             }
             long readVersion = parent.version();
-            Schedule schedule = parent.toDomain(reminderMinutesOf(scheduleId));
+            Schedule schedule = parent.toDomain(
+                    reminderMinutesOf(scheduleId),
+                    schedules
+                            .shiftSides(java.util.List.of(scheduleId))
+                            .getOrDefault(scheduleId, ScheduleShiftSides.Side.NONE),
+                    schedules
+                            .basesOf(java.util.List.of(scheduleId))
+                            .getOrDefault(scheduleId, ScheduleBaseSides.Base.NONE));
             OccurrenceOverrides current = of(scheduleId);
             Optional<OccurrenceOverride> previous = current.on(date);
             Optional<OccurrenceOverride> next = revision.next(schedule, current);
             if (OccurrenceOverride.same(next, previous)) {
                 return new Written(schedule, previous, current);
             }
-            store(scheduleId, userId, date, next);
+            store(scheduleId, date, next);
             if (schedules.bumpVersion(scheduleId, userId, readVersion) == 0) {
                 throw new ObjectOptimisticLockingFailureException(ScheduleEntity.class, scheduleId);
             }
@@ -95,12 +102,12 @@ final class JpaScheduleOccurrenceOverrides
         // 월·수를 수·금으로 옮기면 수요일 키가 지워질 것과 새로 쓸 것 둘 다다.
         for (OccurrenceOverride override : current.all()) {
             if (next.on(override.date()).isEmpty()) {
-                store(after.id(), userId, override.date(), Optional.empty());
+                store(after.id(), override.date(), Optional.empty());
             }
         }
         for (OccurrenceOverride override : next.all()) {
             if (!OccurrenceOverride.same(current.on(override.date()), Optional.of(override))) {
-                store(after.id(), userId, override.date(), Optional.of(override));
+                store(after.id(), override.date(), Optional.of(override));
             }
         }
     }
@@ -121,7 +128,7 @@ final class JpaScheduleOccurrenceOverrides
         }
     }
 
-    private void store(UUID scheduleId, UUID userId, LocalDate date, Optional<OccurrenceOverride> next) {
+    private void store(UUID scheduleId, LocalDate date, Optional<OccurrenceOverride> next) {
         if (next.isEmpty()) {
             overrides.deleteRow(scheduleId, date);
             return;
@@ -132,7 +139,7 @@ final class JpaScheduleOccurrenceOverrides
             existing.get().apply(next.get());
             overrides.saveAndFlush(existing.get());
         } else {
-            overrides.saveAndFlush(ScheduleOccurrenceOverrideEntity.of(scheduleId, userId, next.get()));
+            overrides.saveAndFlush(ScheduleOccurrenceOverrideEntity.of(scheduleId, next.get()));
         }
     }
 

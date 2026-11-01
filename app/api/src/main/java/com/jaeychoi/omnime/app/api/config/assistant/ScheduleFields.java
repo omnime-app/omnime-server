@@ -75,7 +75,7 @@ final class ScheduleFields {
 
     /** 모델에게 자유 글(장소·메모)을 싣지 않는 일정인가 — 근무표가 만든 근무다. 이름(근무·포지션)과 시각은 싣는다. */
     static boolean withoutFreeText(Schedule schedule) {
-        return schedule.isShift();
+        return schedule.isRosterShift();
     }
 
     /**

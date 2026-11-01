@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 보장: 정해진 규칙(한도·상태·권한)은 카드를 만들기 전에 코드가 막는다 — 모델이 무엇을 부르든 누르면 실패할 카드는 남지 않고, 모델에게는
@@ -84,7 +85,7 @@ class AgentCardRulesE2ETest {
 
     @AfterEach
     void tearDown() {
-        teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?", team));
+        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?", team));
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", alice, bob);
     }
 

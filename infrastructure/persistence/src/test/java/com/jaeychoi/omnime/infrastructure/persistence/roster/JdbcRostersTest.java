@@ -47,6 +47,7 @@ import com.jaeychoi.omnime.domain.roster.DayDemand;
 import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.LeftReason;
+import com.jaeychoi.omnime.domain.roster.LockedRoster;
 import com.jaeychoi.omnime.domain.roster.MemberDay;
 import com.jaeychoi.omnime.domain.roster.MemberJoin;
 import com.jaeychoi.omnime.domain.roster.Roster;
@@ -67,6 +68,7 @@ import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
@@ -110,17 +112,17 @@ class JdbcRostersTest {
         NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
         rosters = new JdbcRosters(named, new TransactionTemplate(transactionManager), cipher);
         templates = new JdbcRosterTemplates(named, cipher);
-        owner = user();
         teamId = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
                 teamId,
                 cipher.seal("카페팀"));
+        owner = user();
     }
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
 
@@ -267,6 +269,11 @@ class JdbcRostersTest {
         RosterMember removed = rowOf(first, seoyeon);
         assertThat(removed.left()).isTrue();
         assertThat(removed.leftReason()).isEqualTo(LeftReason.REMOVED);
+        // 모임을 떠나면 모임 멤버 줄이 빠진 줄이 된다 — 근무표 멤버의 까닭은 그 줄에서 읽는다(재설계 PR-D). 근무표 쪽은 적을 것이 없다.
+        jdbc.update(
+                "UPDATE team_members SET left_at = now(), left_reason = 'LEFT' WHERE team_id = ? AND user_id = ?",
+                teamId,
+                seoyeon);
         rosters.locked(first.id(), locked -> {
             locked.markRemovedRowTeamLeft(seoyeon);
             return true;
@@ -275,12 +282,6 @@ class JdbcRostersTest {
             assertThat(member.leftReason()).isEqualTo(LeftReason.TEAM_LEFT);
             assertThat(member.leftAt()).isEqualTo(removed.leftAt());
         });
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE roster_members SET left_reason = NULL WHERE roster_id = ? AND user_id = ?",
-                        first.id(),
-                        seoyeon))
-                .as("빠진 줄에는 까닭이 있다")
-                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(rosters.rostersWithMember(teamId, seoyeon)).isEmpty();
         assertThat(rosters.rostersWithMember(teamId, minji)).containsExactlyInAnyOrder(first.id(), second.id());
         assertThat(rosters.neighbours(teamId, second.id(), DEC_1, DEC_1.plusDays(30))
@@ -305,6 +306,49 @@ class JdbcRostersTest {
                 .containsExactly(seoyeon);
     }
 
+    /** 빠진 칸이 가리키던 일정을 다시 이어 게시하면 새 칸을 넣지 않고 그 빠진 칸을 되살린다 — 일정 하나는 칸 하나다. */
+    @Test
+    void republishingARetiredCellsScheduleRevivesThatCell() {
+        UUID minji = user();
+        Roster roster = roster(RosterMode.DIRECT, null);
+        rosters.insert(roster, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        UUID kept = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone) VALUES (?, ?, ?, now(), 'Asia/Seoul')",
+                kept,
+                minji,
+                new byte[] {1});
+        RosterAssignment cell = RosterAssignment.manual(minji, DEC_1, OPEN, BARISTA);
+        MemberDay day = new MemberDay(minji, DEC_1);
+        java.time.ZoneId seoul = java.time.ZoneId.of("Asia/Seoul");
+        rosters.locked(roster.id(), locked -> {
+            locked.replaceDays(1, List.of(day), List.of(cell), NOW);
+            locked.publish(1, seoul, java.util.Map.of(cell.key(), kept), List.of(), NOW);
+            locked.replaceDays(2, List.of(day), List.of(), NOW);
+            locked.publish(2, seoul, java.util.Map.of(), List.of(), NOW);
+            return true;
+        });
+        assertThat(rosters.locked(roster.id(), LockedRoster::retiredSchedules).orElseThrow())
+                .containsExactly(java.util.Map.entry(cell.key(), kept));
+
+        rosters.locked(roster.id(), locked -> {
+            locked.replaceDays(3, List.of(day), List.of(cell), NOW);
+            locked.publish(3, seoul, java.util.Map.of(cell.key(), kept), List.of(), NOW);
+            return true;
+        });
+
+        assertThat(jdbc.queryForList(
+                        "SELECT schedule_id, retired_at IS NULL AS live FROM roster_cells WHERE roster_id = ?",
+                        roster.id()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.get("schedule_id")).isEqualTo(kept);
+                    assertThat(row.get("live")).isEqualTo(true);
+                });
+        assertThat(rosters.locked(roster.id(), LockedRoster::retiredSchedules).orElseThrow())
+                .isEmpty();
+    }
+
     private RosterMember rowOf(Roster roster, UUID userId) {
         return rosters.snapshot(roster.id()).orElseThrow().members().stream()
                 .filter(member -> member.userId().equals(userId))
@@ -323,20 +367,27 @@ class JdbcRostersTest {
     }
 
     @Test
-    void replacesDaysInTheDraftRevisionOnly() {
+    void replacesDaysInTheDraftOnlyAndCountsEachDraftChange() {
         UUID minji = user();
         Roster roster = roster(RosterMode.DIRECT, null);
         rosters.insert(roster, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        assertThat(rosters.locked(roster.id(), locked -> locked.linkedCells(0)).orElseThrow())
+                .as("게시 전의 게시본(0)은 빈 판이다 — 게시 전 근무표의 바로 고치기가 409로 끝나기 전에 읽는다")
+                .isEmpty();
         jdbc.update(
                 """
-                INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_id, position_id, origin,
-                                                created_at, updated_at)
-                VALUES (?, ?, 2, ?, ?, 'open', 'barista', 'MANUAL', now(), now())
+                INSERT INTO roster_cells (id, roster_id, user_id, work_date, shift_type_id, position_id, origin,
+                                          created_at, updated_at)
+                SELECT ?, r.id, ?, ?, st.id, p.id, 'MANUAL', now(), now()
+                  FROM rosters r
+                  JOIN shift_types st ON st.roster_id = r.id AND st.rule_id = 'open'
+                  JOIN roster_positions p ON p.roster_id = r.id AND p.rule_id = 'barista'
+                 WHERE r.id = ?
                 """,
                 UUID.randomUUID(),
-                roster.id(),
                 minji,
-                DEC_1);
+                DEC_1,
+                roster.id());
 
         rosters.locked(roster.id(), locked -> {
             locked.replaceDays(
@@ -350,17 +401,26 @@ class JdbcRostersTest {
                     List.of(RosterAssignment.manual(minji, DEC_1, CLOSE, BARISTA)
                             .withWaived(true)),
                     NOW);
+            locked.replaceDays(1, List.of(), List.of(), NOW);
             return true;
         });
 
-        assertThat(rosters.snapshot(roster.id()).orElseThrow().assignments())
+        RosterSnapshot draft = rosters.snapshot(roster.id()).orElseThrow();
+        assertThat(draft.assignments())
                 .containsExactly(new RosterAssignment(minji, DEC_1, CLOSE, BARISTA, AssignmentOrigin.MANUAL, true));
+        assertThat(draft.roster().draftVersion())
+                .as("다듬기를 바꾼 두 번만 센다 — 아무것도 바꾸지 않은 쓰기는 세지 않는다")
+                .isEqualTo(2);
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM roster_assignments WHERE roster_id = ? AND revision = 2",
-                        Integer.class,
-                        roster.id()))
-                .as("다른 revision의 칸은 그대로")
+                        "SELECT COUNT(*) FROM roster_cells WHERE roster_id = ?", Integer.class, roster.id()))
+                .as("게시본의 칸은 그대로")
                 .isEqualTo(1);
+        assertThatThrownBy(() -> rosters.locked(roster.id(), locked -> {
+                    locked.replaceDays(2, List.of(), List.of(), NOW);
+                    return true;
+                }))
+                .as("다듬기가 아닌 차수에는 쓰지 않는다")
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -469,15 +529,16 @@ class JdbcRostersTest {
         assertThat(rosters.snapshot(roster.id()).orElseThrow().members()).hasSize(3);
     }
 
+    /** 모임은 지우지 않는다(지움 표시, 재설계 PR-D) — 근무표가 가리키는 동안 모임 행은 지워지지 않는다(RESTRICT, 전에는 함께 사라졌다). */
     @Test
-    void goesWithTheTeam() {
+    void staysWhenSomeoneTriesToDeleteItsTeam() {
         Roster roster = roster(RosterMode.DIRECT, null);
         rosters.insert(roster, List.of(new RosterMember(user(), List.of(), null, MemberJoin.START)), List.of());
 
-        jdbc.update("DELETE FROM teams WHERE id = ?", teamId);
-
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM teams WHERE id = ?", teamId))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rosters WHERE id = ?", Integer.class, roster.id()))
-                .isZero();
+                .isEqualTo(1);
     }
 
     private Roster roster(RosterMode mode, Instant deadline) {
@@ -523,9 +584,14 @@ class JdbcRostersTest {
         }
     }
 
+    /** 사람 하나 — 그 모임의 멤버로(근무표 멤버의 빠진 까닭을 모임 멤버 줄에서 읽는다, 재설계 PR-D). */
     private UUID user() {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, "사람-" + id);
+        jdbc.update(
+                "INSERT INTO team_members (team_id, user_id, role, joined_at) VALUES (?, ?, 'MEMBER', '2000-01-01')",
+                teamId,
+                id);
         users.add(id);
         return id;
     }

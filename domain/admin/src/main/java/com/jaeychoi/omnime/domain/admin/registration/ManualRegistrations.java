@@ -12,7 +12,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
  *
  * <ol>
  *   <li>{@code opened} — 기간 안에 만들기 화면을 연 사람과 연 횟수({@code event_form_opened}, 앱 이벤트).
- *   <li>{@code saved} — 기간 안에 손으로 만든 일정({@code schedules.source = MANUAL}, 서버 기록)의 사람 수와 일정 수. AI 제안을
+ *   <li>{@code saved} — 기간 안에 손으로 만든 일정(출처 곁 줄 없음 = MANUAL, 서버 기록)의 사람 수와 일정 수. AI 제안을
  *       고쳐서 추가한 것은 AI 등록이라 여기 없다.
  * </ol>
  *

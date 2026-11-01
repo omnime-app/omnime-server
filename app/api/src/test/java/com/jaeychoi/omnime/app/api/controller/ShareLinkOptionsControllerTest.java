@@ -126,14 +126,9 @@ class ShareLinkOptionsControllerTest {
                     new CompleteScheduleOccurrence(schedules, completions, steps, checks, overrides, CLOCK),
                     new UncompleteScheduleOccurrence(schedules, completions, overrides),
                     new TogetherChallenges(
-                            new InMemoryTogetherLedger(members),
-                            completions,
-                            members,
-                            schedules,
-                            TogetherEvents.none(),
-                            CLOCK)),
+                            new InMemoryTogetherLedger(members), members, schedules, TogetherEvents.none(), CLOCK)),
             new TogetherChallenges(
-                    new InMemoryTogetherLedger(members), completions, members, schedules, TogetherEvents.none(), CLOCK),
+                    new InMemoryTogetherLedger(members), members, schedules, TogetherEvents.none(), CLOCK),
             new ListScheduleCompletions(completions),
             replace,
             new SetScheduleStepDone(schedules, steps, checks, overrides, CLOCK),

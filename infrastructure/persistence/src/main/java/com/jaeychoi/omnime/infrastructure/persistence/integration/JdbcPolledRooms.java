@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.integration.poll.PollTarget;
 import com.jaeychoi.omnime.domain.integration.poll.PolledMessage;
 import com.jaeychoi.omnime.domain.integration.poll.PolledMessageOutbox;
 import com.jaeychoi.omnime.domain.integration.poll.PolledRoomRepository;
+import com.jaeychoi.omnime.infrastructure.persistence.team.VisibleTeams;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 import lombok.AccessLevel;
@@ -63,7 +64,9 @@ final class JdbcPolledRooms implements PolledRoomRepository, PolledMessageOutbox
                     SELECT r.connection_id, r.external_room_id, :now
                       FROM integration_rooms r
                       JOIN integration_connections c ON c.id = r.connection_id
-                      JOIN teams t ON t.id = c.team_id AND t.status = 'ACTIVE' AND t.moderated_hidden_at IS NULL
+                      JOIN teams t ON t.id = c.team_id AND t.status = 'ACTIVE' AND """
+                            + VisibleTeams.VISIBLE_T
+                            + """
                      WHERE c.provider_key IN (:providers) AND c.status = 'CONNECTED'
                        AND c.disconnect_requested_at IS NULL
                     ON CONFLICT DO NOTHING
@@ -77,7 +80,9 @@ final class JdbcPolledRooms implements PolledRoomRepository, PolledMessageOutbox
                           JOIN integration_rooms r
                             ON r.connection_id = p.connection_id AND r.external_room_id = p.external_room_id
                           JOIN integration_connections c ON c.id = p.connection_id
-                          JOIN teams t ON t.id = c.team_id AND t.status = 'ACTIVE' AND t.moderated_hidden_at IS NULL
+                          JOIN teams t ON t.id = c.team_id AND t.status = 'ACTIVE' AND """
+                            + VisibleTeams.VISIBLE_T
+                            + """
                          WHERE c.provider_key IN (:providers) AND c.status = 'CONNECTED'
                            AND c.disconnect_requested_at IS NULL
                            AND p.next_poll_at <= :now

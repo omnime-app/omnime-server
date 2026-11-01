@@ -95,7 +95,6 @@ public record HiddenFields(Set<HiddenField> fields) {
                 schedule.interpretationId(),
                 schedule.origin(),
                 schedule.externalCalendar(),
-                schedule.status(),
                 schedule.reminderMinutesBeforeList(),
                 schedule.recurrence(),
                 schedule.recurrenceEndAt(),

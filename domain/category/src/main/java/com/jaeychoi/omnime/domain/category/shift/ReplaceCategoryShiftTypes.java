@@ -16,8 +16,8 @@ import com.jaeychoi.omnime.domain.category.shift.InvalidShiftTypeException.Reaso
 import lombok.RequiredArgsConstructor;
 
 /**
- * 근무 종류의 근무 시간대를 목록 통째로 저장한다 — 앱의 근무 시간대 화면이 목록을 고친 뒤 한 번에 저장한다. id가 있으면 고치기, 없으면
- * 새로, 빠진 것은 지우기다.
+ * 근무 종류의 근무 시간대를 목록 통째로 저장한다 — 앱의 근무 시간대 화면이 목록을 고친 뒤 한 번에 저장한다. id가 있으면 고치기(지운 것이면
+ * 되살리기), 없으면 새로, 빠진 것은 지움 표시다.
  *
  * <p><b>고친 시간대는 앞으로 넣는 근무에만 쓰인다.</b> 이미 넣은 근무는 넣을 때 복사한 약칭·이름·색과 시각을 그대로 갖는다(근무표의
  * "틀을 고쳐도 근무표는 그대로"와 같은 원칙).
@@ -48,8 +48,8 @@ public class ReplaceCategoryShiftTypes {
         if (drafts.size() > MAX_SHIFT_TYPES) {
             throw new ShiftTypeLimitExceededException(MAX_SHIFT_TYPES);
         }
-        Set<UUID> existing = new HashSet<>();
-        shiftTypes.findByCategoryId(categoryId).forEach(type -> existing.add(type.id()));
+        // 지운 시간대도 이 종류의 것이다 — 같은 id가 다시 오면 되살린다. 상한은 저장 뒤 살아 있을 줄(= 목록) 수로 이미 쟀다.
+        Set<UUID> existing = new HashSet<>(shiftTypes.knownIds(categoryId));
         Set<UUID> seenIds = new HashSet<>();
         Set<String> seenCodes = new HashSet<>();
         List<CategoryShiftType> validated = new ArrayList<>(drafts.size());

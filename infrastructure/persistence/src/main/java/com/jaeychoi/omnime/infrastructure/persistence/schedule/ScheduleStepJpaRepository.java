@@ -1,6 +1,5 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
-import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -20,28 +19,21 @@ interface ScheduleStepJpaRepository extends JpaRepository<ScheduleStepEntity, UU
     @Query("DELETE FROM ScheduleStepEntity s WHERE s.scheduleId = :scheduleId")
     void deleteAllForSchedule(@Param("scheduleId") UUID scheduleId);
 
-    /**
-     * <b>일정까지 조건에 넣는다.</b> 단계 id만으로 고치면 남의 단계를 번호만 알아내 건드릴 수 있다.
-     * 0을 돌려주면 그 일정에 그런 단계가 없다는 뜻이다.
-     */
-    @Transactional
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE ScheduleStepEntity s SET s.doneAt = :doneAt WHERE s.id = :stepId AND s.scheduleId = :scheduleId")
-    int setDone(
-            @Param("scheduleId") UUID scheduleId, @Param("stepId") UUID stepId, @Param("doneAt") OffsetDateTime doneAt);
-
     /** 그 일정의 하위 작업 칸을 트랜잭션이 끝날 때까지 잠근다. 메모 한도의 잠금({@code MemoJpaRepository})과 같은 꼴이다. */
     @Query(
             value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('schedule-steps:' || :scheduleId))) locked",
             nativeQuery = true)
     Integer lockSchedule(@Param("scheduleId") String scheduleId);
 
-    @Query(
-            """
-            SELECT s.scheduleId, COUNT(s), SUM(CASE WHEN s.doneAt IS NULL THEN 0 ELSE 1 END)
-            FROM ScheduleStepEntity s
-            WHERE s.scheduleId IN :scheduleIds
-            GROUP BY s.scheduleId
-            """)
-    List<Object[]> findProgress(@Param("scheduleIds") Collection<UUID> scheduleIds);
+    /** 순서 칸을 비켜 둔다 — 순서 유니크(일정, 순서)가 줄을 하나씩 고치는 도중에 걸리지 않게 음수로 옮긴다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE ScheduleStepEntity s SET s.sortOrder = -1 - s.sortOrder WHERE s.scheduleId = :scheduleId")
+    int stepAsideSortOrders(@Param("scheduleId") UUID scheduleId);
+
+    /** 목록에서 빠진 줄을 지운다 — 그 줄의 체크는 외래 키(CASCADE)가 함께 지운다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM ScheduleStepEntity s WHERE s.scheduleId = :scheduleId AND s.id NOT IN :kept")
+    int deleteAllExcept(@Param("scheduleId") UUID scheduleId, @Param("kept") Collection<UUID> kept);
 }

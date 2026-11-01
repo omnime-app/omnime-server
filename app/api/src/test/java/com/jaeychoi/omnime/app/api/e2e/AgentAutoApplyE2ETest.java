@@ -34,6 +34,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentModelRequest;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 보장: 자동 모드에서 확신이 하한을 넘으면 Omni가 카드를 기다리지 않고 바로 하고, 그 카드는 대화에 "했어요"로 남는다. 되돌리기는 바로 한
@@ -79,9 +80,8 @@ class AgentAutoApplyE2ETest {
 
     @AfterEach
     void tearDown() {
-        teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?", team));
-        jdbc.update(
-                "DELETE FROM teams WHERE id IN (SELECT team_id FROM team_members WHERE user_id IN (?, ?))", alice, bob);
+        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?", team));
+        TeamCleanup.delete(jdbc, "id IN (SELECT team_id FROM team_members WHERE user_id IN (?, ?))", alice, bob);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", alice, bob);
     }
 

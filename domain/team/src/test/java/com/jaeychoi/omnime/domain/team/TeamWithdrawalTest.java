@@ -73,8 +73,9 @@ class TeamWithdrawalTest {
                 .containsExactly(JoinRequestStatus.ACCEPTED);
     }
 
+    /** 숨긴 모임의 모임장은 막는다(재설계 PR-D, 설계 6절) — 막지 않으면 모임장 없는 모임이 남는다. 숨긴 모임의 멤버는 막지 않는다. */
     @Test
-    void aHiddenTeamBlocksNoOneEvenItsOwner() {
+    void aHiddenTeamBlocksItsOwnerButNotItsMembers() {
         UUID shared = world.team(owner, JoinPolicy.AUTO).team().id();
         UUID alone = world.team(member, JoinPolicy.AUTO).team().id();
         world.joinWithToken(member, shared);
@@ -83,8 +84,11 @@ class TeamWithdrawalTest {
         world.teams.hide(alone);
 
         assertThat(blocking.of(owner))
-                .as("숨긴 모임은 앱에서 넘기거나 지울 수 없으니 멤버가 남은 모임의 모임장도 막지 않는다")
-                .isEmpty();
-        assertThat(blocking.of(member)).as("숨긴 모임의 멤버, 혼자인 모임장").isEmpty();
+                .extracting(found -> found.team().id(), BlockingTeam::role, BlockingTeam::memberCount)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(shared, TeamRole.OWNER, 2));
+        assertThat(blocking.of(member))
+                .as("숨긴 모임의 멤버는 막지 않고, 혼자인 숨긴 모임의 모임장은 막는다")
+                .extracting(found -> found.team().id())
+                .containsExactly(alone);
     }
 }

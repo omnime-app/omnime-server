@@ -265,6 +265,9 @@ public class InMemoryRosters implements Rosters {
             List<RosterAssignment> draft = cells(draftRevision);
             int before = draft.size();
             draft.removeIf(cell -> cell.userId().equals(userId) && !cell.date().isBefore(from));
+            if (before != draft.size()) {
+                draftChanged();
+            }
             return before - draft.size();
         }
 
@@ -289,7 +292,9 @@ public class InMemoryRosters implements Rosters {
         public void removeMember(UUID userId, int draftRevision, Instant now) {
             members.get(rosterId).remove(userId);
             firstPublished.getOrDefault(rosterId, new HashMap<>()).remove(userId);
-            cells(draftRevision).removeIf(cell -> cell.userId().equals(userId));
+            if (cells(draftRevision).removeIf(cell -> cell.userId().equals(userId))) {
+                draftChanged();
+            }
         }
 
         @Override
@@ -305,6 +310,7 @@ public class InMemoryRosters implements Rosters {
             all.removeIf(cell -> days.contains(new MemberDay(cell.userId(), cell.date())));
             all.addAll(cells);
             marks(revision).keySet().removeIf(key -> days.contains(new MemberDay(key.userId(), key.date())));
+            draftChanged();
         }
 
         @Override
@@ -316,6 +322,9 @@ public class InMemoryRosters implements Rosters {
                     all.set(i, all.get(i).withWaived(waived));
                     changed++;
                 }
+            }
+            if (changed > 0) {
+                draftChanged();
             }
             return changed;
         }
@@ -332,6 +341,23 @@ public class InMemoryRosters implements Rosters {
             return cells(revision).stream()
                     .map(cell -> new LinkedCell(cell, linked.get(cell.key()), marks.get(cell.key())))
                     .toList();
+        }
+
+        @Override
+        public Map<CellKey, UUID> retiredSchedules() {
+            Roster roster = rosters.get(rosterId);
+            Map<Integer, Map<CellKey, UUID>> byRevision = links.getOrDefault(rosterId, Map.of());
+            Map<CellKey, UUID> current = byRevision.getOrDefault(roster.publishedRevision(), Map.of());
+            Map<CellKey, UUID> found = new HashMap<>();
+            byRevision.entrySet().stream()
+                    .filter(entry -> entry.getKey() < roster.publishedRevision())
+                    .sorted(Map.Entry.comparingByKey())
+                    .forEach(entry -> entry.getValue().forEach((key, scheduleId) -> {
+                        if (scheduleId != null && !current.containsValue(scheduleId)) {
+                            found.put(key, scheduleId);
+                        }
+                    }));
+            return found;
         }
 
         @Override
@@ -384,7 +410,8 @@ public class InMemoryRosters implements Rosters {
                             now,
                             roster.timezone(),
                             roster.details(),
-                            roster.appliedReminders()));
+                            roster.appliedReminders(),
+                            roster.draftVersion() + (draftDays.isEmpty() ? 0 : 1)));
         }
 
         @Override
@@ -415,7 +442,8 @@ public class InMemoryRosters implements Rosters {
                             now,
                             roster.timezone() != null ? roster.timezone() : timezone,
                             roster.details(),
-                            appliedReminders));
+                            appliedReminders,
+                            roster.draftVersion()));
             List<RosterAssignment> next = cells(revision + 1);
             next.clear();
             next.addAll(cells(revision));
@@ -454,6 +482,32 @@ public class InMemoryRosters implements Rosters {
         @Override
         public void softDelete(Instant now) {
             deleted.add(rosterId);
+        }
+
+        /** 다듬기 칸이 바뀌었다 — 다듬기 번호를 올린다(JdbcRosters와 같다). */
+        private void draftChanged() {
+            Roster roster = rosters.get(rosterId);
+            rosters.put(
+                    rosterId,
+                    new Roster(
+                            roster.id(),
+                            roster.teamId(),
+                            roster.title(),
+                            roster.startDate(),
+                            roster.endDate(),
+                            roster.mode(),
+                            roster.status(),
+                            roster.requestDeadline(),
+                            roster.rules(),
+                            roster.templateId(),
+                            roster.publishedRevision(),
+                            roster.createdBy(),
+                            roster.createdAt(),
+                            roster.updatedAt(),
+                            roster.timezone(),
+                            roster.details(),
+                            roster.appliedReminders(),
+                            roster.draftVersion() + 1));
         }
 
         private List<RosterAssignment> cells(int revision) {

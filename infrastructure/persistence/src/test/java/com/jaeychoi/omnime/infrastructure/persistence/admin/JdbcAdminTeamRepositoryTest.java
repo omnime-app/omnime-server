@@ -23,6 +23,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamDetail;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamSummary;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.PageRequest;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -81,7 +82,7 @@ class JdbcAdminTeamRepositoryTest {
     @AfterEach
     void cleanUp() {
         jdbc.update("DELETE FROM reports WHERE team_id = ?", team);
-        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        TeamCleanup.delete(jdbc, "id = ?", team);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, member);
     }
 

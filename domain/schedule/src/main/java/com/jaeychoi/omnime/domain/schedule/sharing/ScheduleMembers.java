@@ -38,7 +38,7 @@ public interface ScheduleMembers {
      * 결과에 없다. 함께하는 사람에게는 소유자 종류의 이름·색·id가 아니라 이것만 간다 — 일정의 동작(체크·연속·D-day)은 성격이
      * 정하고, 종류 이름은 소유자의 것이다.
      *
-     * <p><b>모임 일정이면 일정에 적힌 성격</b>({@code team_category_type})이다 — 모임 일정에는 개인 종류가 없다. 그래서 이것이 곧
+     * <p><b>모임 일정이면 일정에 적힌 성격</b>({@code team_schedules.kind})이다 — 모임 일정에는 개인 종류가 없다. 그래서 이것이 곧
      * "이 일정의 성격"이고, 주인에게도 같은 값이다. 함께하는 챌린지·밀린 일·코스·AI가 이것으로 성격을 가른다.
      */
     Map<UUID, String> ownerCategoryTypesOf(Collection<UUID> scheduleIds);

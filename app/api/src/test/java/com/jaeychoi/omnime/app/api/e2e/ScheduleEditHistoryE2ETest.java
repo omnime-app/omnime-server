@@ -145,7 +145,10 @@ class ScheduleEditHistoryE2ETest extends BlockBoundaryE2ESupport {
 
     private int rowsOf(String scheduleId) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM schedule_edit_history WHERE schedule_id = ?::uuid", Integer.class, scheduleId);
+                // 바뀐 칸 없는 EDITED(마지막 수정 표시, 재설계 PR-E)는 기록 줄이 아니다 — 목록에 보이지 않는다.
+                "SELECT count(*) FROM schedule_edit_history WHERE schedule_id = ?::uuid AND changes_enc IS NOT NULL",
+                Integer.class,
+                scheduleId);
     }
 
     private static List<String> kinds(JsonNode history) {

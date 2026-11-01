@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -22,14 +21,13 @@ import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 반복 일정의 하위 작업 회차 체크. 계열 저장소가 계열을 저장하는 트랜잭션 안에서 이것을 불러 반복을 켜고 끌 때 체크를 옮겨
- * 담는다({@link #follow}).
+ * 반복 일정의 하위 작업 회차 체크. 계열 저장소가 계열을 저장하는 트랜잭션 안에서 이것을 불러 반복을 켜고 끌 때(반복 없는 일정은 시작 날이
+ * 바뀔 때) 체크의 날을 옮긴다({@link #follow}).
  */
 @RequiredArgsConstructor
 final class JpaScheduleStepChecks implements ScheduleStepChecks {
 
     private final ScheduleStepCheckJpaRepository checks;
-    private final ScheduleStepJpaRepository steps;
     private final ScheduleJpaRepository schedules;
 
     @Override
@@ -73,16 +71,26 @@ final class JpaScheduleStepChecks implements ScheduleStepChecks {
     }
 
     /**
-     * 반복을 켜고 끌 때 체크를 옮겨 담는다(설계 3-7). 날은 사용자 프로필 시간대로 센다.
+     * 계열이 저장될 때 체크의 날을 맞춘다(설계 3-7, 재설계 PR-E 3-2 — 체크는 한 곳). 회차 키는 사용자 프로필 시간대로, 반복 없는 일정의 날은 일정
+     * 시간대의 시작 날로 센다.
      *
      * <ul>
-     *   <li>반복을 켬: 체크된 단계의 해낸 때를 첫 회차의 체크로 옮기고 계열 칸을 비운다.
-     *   <li>반복을 끔: 새 첫날 회차의 체크가 있으면 계열 칸으로 옮기고, 회차 체크는 모두 지운다.
+     *   <li>반복 없음 → 없음: 시작 날이 바뀌었으면 체크를 새 시작 날로 옮긴다.
+     *   <li>반복을 켬: 시작 날의 체크를 첫 회차의 체크로 옮긴다.
+     *   <li>반복을 끔: 새 첫날 회차의 체크만 남겨 시작 날로 옮기고, 나머지 회차 체크는 지운다.
      * </ul>
      */
     void follow(UUID userId, Schedule before, Schedule after) {
         boolean wasRecurring = before.recurrence() != ScheduleRecurrence.NONE;
         boolean isRecurring = after.recurrence() != ScheduleRecurrence.NONE;
+        if (!wasRecurring && !isRecurring) {
+            LocalDate from = startDay(before);
+            LocalDate to = startDay(after);
+            if (!from.equals(to)) {
+                checks.moveAllTo(after.id(), to);
+            }
+            return;
+        }
         if (wasRecurring == isRecurring) {
             return;
         }
@@ -91,20 +99,17 @@ final class JpaScheduleStepChecks implements ScheduleStepChecks {
             LocalDate first = ScheduleOccurrences.of(after, zone)
                     .firstKey()
                     .orElse(after.startAt().atZoneSameInstant(zone).toLocalDate());
-            for (ScheduleStepEntity step : steps.findAllByScheduleIdOrderBySortOrderAsc(after.id())) {
-                OffsetDateTime doneAt = step.toDomain().doneAt();
-                if (doneAt != null) {
-                    checks.upsert(after.id(), step.toDomain().id(), first, doneAt.toInstant());
-                    steps.setDone(after.id(), step.toDomain().id(), null);
-                }
-            }
+            checks.moveAllTo(after.id(), first);
             return;
         }
         LocalDate firstDay = after.startAt().atZoneSameInstant(zone).toLocalDate();
-        Map<UUID, OffsetDateTime> onFirstDay = on(after.id(), firstDay);
-        onFirstDay.forEach(
-                (stepId, doneAt) -> steps.setDone(after.id(), stepId, doneAt.withOffsetSameInstant(ZoneOffset.UTC)));
-        checks.deleteAllOf(after.id());
+        checks.deleteAllExceptOn(after.id(), firstDay);
+        checks.moveAllTo(after.id(), startDay(after));
+    }
+
+    /** 반복 없는 일정의 체크가 사는 날 — 시작 시각을 일정 시간대로 읽은 날(옮기기의 {@code (start_at AT TIME ZONE timezone)::date}와 같다). */
+    static LocalDate startDay(Schedule schedule) {
+        return schedule.startAt().atZoneSameInstant(schedule.timezone()).toLocalDate();
     }
 
     private ZoneId zoneOf(UUID userId, Schedule schedule) {

@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
@@ -39,11 +38,17 @@ class TogetherChallengesTest {
     private final MovingClock clock = new MovingClock(at(MON.minusDays(1), 9));
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
-    private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
     private final RecordedEvents events = new RecordedEvents();
     private final InMemoryTeamScheduleRecords teamRecords = new InMemoryTeamScheduleRecords();
-    private final TogetherChallenges together = new TogetherChallenges(
-            new InMemoryTogetherLedger(members), completions, members, schedules, events, clock, teamRecords);
+    private final InMemoryTogetherLedger ledger = new InMemoryTogetherLedger(members);
+    private final TogetherChallenges together =
+            new TogetherChallenges(ledger, members, schedules, events, clock, teamRecords);
+    /** 완료는 적지 않고 센다(재설계 PR-E) — 연속·달력이 읽는 완료도 같은 장부에서. */
+    private final CheckedCompletions completions = new CheckedCompletions(
+            ledger,
+            members,
+            ids -> ids.stream().flatMap(id -> schedules.findById(id).stream()).toList(),
+            teamRecords);
 
     private final Schedule running = schedules.save(Schedule.create(A, dailyChallenge()));
 

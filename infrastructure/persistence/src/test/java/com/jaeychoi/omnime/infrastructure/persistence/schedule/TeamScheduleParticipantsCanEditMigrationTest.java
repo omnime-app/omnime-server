@@ -130,11 +130,11 @@ class TeamScheduleParticipantsCanEditMigrationTest {
 
     private static Boolean participantsCanEditOf(Connection connection, UUID scheduleId) throws SQLException {
         try (PreparedStatement statement =
-                connection.prepareStatement("SELECT team_participants_can_edit FROM schedules WHERE id = ?")) {
+                // 재설계 PR-D가 칸을 모임 곁 줄(team_schedules)로 옮겼다 — 끝까지 올린 뒤에는 그 줄로 읽는다. 줄이 없으면 개인 일정이다.
+                connection.prepareStatement("SELECT participants_can_edit FROM team_schedules WHERE schedule_id = ?")) {
             statement.setObject(1, scheduleId);
             try (ResultSet rows = statement.executeQuery()) {
-                rows.next();
-                return rows.getObject(1, Boolean.class);
+                return rows.next() ? rows.getObject(1, Boolean.class) : null;
             }
         }
     }

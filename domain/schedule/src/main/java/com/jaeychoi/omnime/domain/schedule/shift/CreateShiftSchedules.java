@@ -36,8 +36,9 @@ import com.jaeychoi.omnime.domain.schedule.usecase.SaveNewSchedules;
  *   <li>다른 시간대면 같은 날 여럿이어도 된다(화면 Q4). 시간이 겹치는 것은 막지 않는다
  * </ul>
  *
- * <p>확인은 트랜잭션 밖에서, 쓰기는 {@link SaveNewSchedules}의 한 트랜잭션에서 한다({@code CreateSchedules}와 같은 꼴). 마지막 지킴은
- * DB의 부분 유니크 인덱스다 — 그 사이 다른 기기가 같은 날을 넣어 저장이 거절되면 이미 있는 날을 다시 읽어 그날만 빼고 한 번 더 넣는다.
+ * <p>확인은 트랜잭션 밖에서, 쓰기는 {@link SaveNewSchedules}의 한 트랜잭션에서 한다({@code CreateSchedules}와 같은 꼴). 저장소가 그 시간대를
+ * 잠그고 다시 보며, 마지막 지킴은 DB의 제약 트리거다 — 그 사이 다른 기기가 같은 날을 넣어 저장이 거절되면 이미 있는 날을 다시 읽어 그날만 빼고
+ * 한 번 더 넣는다.
  */
 public class CreateShiftSchedules {
 

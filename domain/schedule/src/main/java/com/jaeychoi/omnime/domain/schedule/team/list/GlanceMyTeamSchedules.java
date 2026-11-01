@@ -15,7 +15,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
@@ -65,9 +64,7 @@ public class GlanceMyTeamSchedules {
                 .map(ScheduleTeam::scheduleId)
                 .collect(Collectors.toSet());
         Map<UUID, Integer> pending = owned.isEmpty() ? Map.of() : records.pendingApplicationCountsOf(owned);
-        List<Schedule> loaded = schedules.findAllByIdIn(byId.keySet()).stream()
-                .filter(schedule -> schedule.status() != ScheduleStatus.CANCELLED)
-                .toList();
+        List<Schedule> loaded = schedules.findAllByIdIn(byId.keySet()).stream().toList();
         Map<UUID, OccurrenceOverrides> exceptions = occurrences.overridesOf(userId, loaded);
         OffsetDateTime from = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         OffsetDateTime to = from.plusDays(lookaheadDays);

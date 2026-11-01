@@ -94,7 +94,9 @@ class DeleteAndRestoreTeamTest {
         assertThat(restored.team().purgeAt()).isNull();
         assertThat(restored.excludedMemberIds()).isEmpty();
         assertThat(world.teams.teamCountOf(member)).isEqualTo(1);
-        assertThat(world.schedules.calls()).containsExactly("hide:" + team, "unhide:" + team);
+        assertThat(world.schedules.calls())
+                .as("되살리면 모임 일정은 모임 상태로 다시 보인다 — 일정 쪽에 부를 것이 없다(재설계 PR-D)")
+                .containsExactly("hide:" + team);
     }
 
     @Test

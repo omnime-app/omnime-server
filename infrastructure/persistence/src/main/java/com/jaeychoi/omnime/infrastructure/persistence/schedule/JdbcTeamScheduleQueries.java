@@ -22,14 +22,16 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
+import com.jaeychoi.omnime.infrastructure.persistence.team.VisibleTeams;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 모임 일정 목록. <b>근무표가 만든 근무({@code roster_id})는 뺀다</b> — 사람마다 하나씩이라 목록을 덮고, 근무는 근무표 카드로 보인다.
+ * 모임 일정 목록. <b>근무표가 만든 근무(게시본 칸이 가리키는 일정, 빠진 칸 포함)는 뺀다</b> — 사람마다 하나씩이라 목록을 덮고, 근무는 근무표 카드로 보인다.
  * 서버가 빼므로 옛 앱에도 그대로다. id만 고른다 — 제목은 잠가 둔 글이라 일정 저장소가 푼다. 예정·지난 판정은 일정 검색과 같다(반복 계열은 반복 끝).
- * 모임 일정 목록은 {@code (team_id, start_at)} 색인을 탄다.
+ * 모임 일정 목록은 모임 곁 줄의 {@code (team_id)} 색인으로 그 모임 일정을 고르고 일정 PK로 잇는다(재설계 PR-D — 일정의 모임 칸을 곁 표로 옮겼다).
+ * 숨김은 모임 상태로 본다({@link VisibleTeams}).
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
@@ -52,8 +54,8 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
             """
              AND (:teamOwner
                   OR s.user_id = :viewer
-                  OR s.team_category_type = 'ANNIVERSARY'
-                  OR s.team_apply_open
+                  OR ts.kind = 'ANNIVERSARY'
+                  OR i.scope IN ('ALL', 'SELECTED_OPEN')
                   OR EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id AND m.user_id = :viewer)
                   OR EXISTS (SELECT 1 FROM team_schedule_requests r
                               WHERE r.schedule_id = s.id AND r.user_id = :viewer
@@ -75,6 +77,19 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
              AND (s.recurrence_rule IS NULL OR s.recurrence_rule = 'NONE'
                   OR (s.recurrence_end_at IS NOT NULL AND s.recurrence_end_at < :anchor))
             """;
+
+    /** 응답 줄과 그 일정 — 숨지 않은 모임의 모임 일정만. */
+    private static final String REQUEST_IN_SHOWN_TEAM =
+            "SELECT r.* FROM team_schedule_requests r JOIN schedules s ON s.id = r.schedule_id AND s.deleted_at IS NULL"
+                    + " JOIN team_schedules ts ON ts.schedule_id = s.id"
+                    + " JOIN teams t ON t.id = ts.team_id AND NOT " + VisibleTeams.hidesSchedules("t");
+
+    /** 이 모임의, 숨지 않은 모임 일정(모임이 삭제 대기·지움·운영자 숨김이 아니다). */
+    private static final String IN_TEAM =
+            "SELECT s.id FROM team_schedules ts JOIN schedules s ON s.id = ts.schedule_id JOIN teams t ON t.id = ts.team_id"
+                    + " LEFT JOIN team_schedule_invites i ON i.schedule_id = ts.schedule_id"
+                    + " WHERE ts.team_id = :teamId AND s.deleted_at IS NULL AND NOT "
+                    + VisibleTeams.hidesSchedules("t");
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -101,8 +116,9 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
             params.addValue("cursorStartAt", utc(after.startAt())).addValue("cursorId", after.id());
         }
         return jdbc.queryForList(
-                "SELECT s.id FROM schedules s WHERE s.team_id = :teamId AND s.team_hidden_at IS NULL"
-                        + " AND s.deleted_at IS NULL AND s.roster_id IS NULL"
+                IN_TEAM
+                        + " AND s.deleted_at IS NULL"
+                        + " AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id)"
                         + VISIBLE
                         + (upcoming ? UPCOMING : PAST)
                         + cursor
@@ -115,11 +131,10 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
     @Override
     public List<UUID> dismissedUpcomingIn(UUID teamId, UUID viewer, OffsetDateTime anchor) {
         return jdbc.queryForList(
-                """
-                SELECT s.id FROM team_schedule_dismissals d
-                  JOIN schedules s ON s.id = d.schedule_id
-                 WHERE d.user_id = :viewer AND s.team_id = :teamId AND s.team_hidden_at IS NULL
-                   AND s.deleted_at IS NULL AND s.roster_id IS NULL
+                IN_TEAM
+                        + """
+                   AND EXISTS (SELECT 1 FROM team_schedule_dismissals d WHERE d.schedule_id = s.id AND d.user_id = :viewer)
+                   AND s.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id)
                 """
                         + BLOCK_HIDDEN
                         + UPCOMING,
@@ -136,13 +151,16 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
         }
         Map<UUID, Integer> counts = new HashMap<>();
         jdbc.query(
-                """
-                SELECT s.team_id, COUNT(*) AS upcoming FROM schedules s
-                 WHERE s.team_id IN (:teamIds) AND s.team_hidden_at IS NULL AND s.deleted_at IS NULL
-                   AND s.team_audience = 'ALL' AND s.status <> 'CANCELLED' AND s.roster_id IS NULL
+                "SELECT ts.team_id, COUNT(*) AS upcoming FROM team_schedules ts JOIN schedules s ON s.id = ts.schedule_id"
+                        + " JOIN teams t ON t.id = ts.team_id"
+                        + " JOIN team_schedule_invites i ON i.schedule_id = ts.schedule_id AND i.scope = 'ALL'"
+                        + " WHERE ts.team_id IN (:teamIds) AND NOT " + VisibleTeams.hidesSchedules("t")
+                        + """
+                   AND s.deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id)
                 """
                         + UPCOMING
-                        + " GROUP BY s.team_id",
+                        + " GROUP BY ts.team_id",
                 new MapSqlParameterSource("teamIds", Set.copyOf(teamIds)).addValue("anchor", utc(anchor)),
                 rs -> {
                     counts.put(rs.getObject("team_id", UUID.class), rs.getInt("upcoming"));
@@ -153,11 +171,10 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
     @Override
     public List<TeamScheduleRequest> pendingAnswersOf(UUID userId) {
         return jdbc.query(
-                """
-                SELECT r.* FROM team_schedule_requests r
-                  JOIN schedules s ON s.id = r.schedule_id
+                REQUEST_IN_SHOWN_TEAM
+                        + """
                  WHERE r.user_id = :userId AND r.status = 'PENDING' AND r.kind IN ('INVITE', 'RECONFIRM')
-                   AND s.team_id IS NOT NULL AND s.team_hidden_at IS NULL AND s.deleted_at IS NULL
+                   AND s.deleted_at IS NULL
                  ORDER BY r.created_at, r.id
                 """,
                 new MapSqlParameterSource("userId", userId),
@@ -167,12 +184,11 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
     @Override
     public List<TeamScheduleRequest> answerableInvitesOf(UUID userId, OffsetDateTime now) {
         return jdbc.query(
-                """
-                SELECT r.* FROM team_schedule_requests r
-                  JOIN schedules s ON s.id = r.schedule_id
+                REQUEST_IN_SHOWN_TEAM
+                        + """
                  WHERE r.user_id = :userId AND r.kind = 'INVITE'
                    AND r.status IN ('PENDING', 'DECLINED') AND s.start_at > :now
-                   AND s.team_id IS NOT NULL AND s.team_hidden_at IS NULL AND s.deleted_at IS NULL
+                   AND s.deleted_at IS NULL
                  ORDER BY s.start_at, r.id
                 """,
                 new MapSqlParameterSource("userId", userId).addValue("now", utc(now)),
@@ -206,10 +222,11 @@ final class JdbcTeamScheduleQueries implements TeamScheduleQueries {
         Boolean found = jdbc.queryForObject(
                 """
                 SELECT EXISTS (
-                    SELECT 1 FROM schedules s
-                     WHERE s.team_id = :teamId AND s.deleted_at IS NULL
-                       AND LOWER(s.source_platform) = LOWER(:platform)
-                       AND LOWER(s.source_room_id) = LOWER(:roomId)
+                    SELECT 1 FROM team_schedules ts JOIN schedules s ON s.id = ts.schedule_id
+                      JOIN schedule_origins o ON o.schedule_id = s.id
+                     WHERE ts.team_id = :teamId AND s.deleted_at IS NULL
+                       AND LOWER(o.platform) = LOWER(:platform)
+                       AND LOWER(o.room_id) = LOWER(:roomId)
                        AND s.start_at BETWEEN :from AND :to)
                 """,
                 new MapSqlParameterSource()

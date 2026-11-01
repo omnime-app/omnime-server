@@ -40,7 +40,7 @@
   종일)은 시각을 버리고 종일. 애매한 모양은 `CHANGE_UNCLEAR` + `changeUnclearReason`으로 묻는다(자동·일반 확인만 덮는다).
 - **일정은 지우지 않고 지움 표시만 한다**(2026-10-28, `schedules.deleted_at`·`deleted_by`·`deleted_via`). 딸린 표는 그대로
   남고 되살리면 같은 id로 돌아온다. 읽는 곳은 전부 거른다 — 엔티티는 `@SQLRestriction`, 손으로 쓴 SQL은 스스로
-  (`ScheduleSqlFiltersDeletedTest`가 막는다 — 딸린 표를 일정 id 없이 읽는 곳도). 진짜 삭제는 탈퇴 정리뿐이다(모임 완전 삭제도 `TEAM_DELETED`로 남기고 되살리지 않는다).
+  (`ScheduleSqlFiltersDeletedTest`가 막는다 — 딸린 표를 일정 id 없이 읽는 곳도). 진짜 삭제는 탈퇴 정리뿐이다(모임 완전 삭제도 `TEAM_DELETED`로 남기고 되살리지 않는다 — 모임도 지움 표시, 탈퇴 정리는 모임 일정을 넘기거나 지움 표시로 남긴다).
   동기화가 지운 것(`SYNC`)은 캘린더 짝을 남겨 다시 가져오면 같은 id로 되살리고, 사람이 지운 것은 짝을 풀어 되살리지 않는다.
 
 ## 반복 일정의 회차 예외
@@ -65,9 +65,10 @@
 - 가입하면 기본 카테고리를 **성격마다 하나** 심는다(일정·할 일·챌린지·기념일·여행·근무, `BuiltInCategory`).
   심은 뒤에는 사용자 것이라 이름·색·성격을 바꾸고 지울 수 있다. 이미 가입한 사람의 것은 바꾸지 않는다(근무만 한 번 더 넣었다).
 - 개수는 요금제 한도(`max-categories`), 자리 번호는 0~255(DB 제약 = `CreateCategory.MAX_SORT_SLOTS`). 성격은 `/type`으로만 바뀐다.
-- **개인 근무**: 근무 종류(SHIFT)만 근무 시간대(`category_shift_types`, 종류당 6, 시각 규칙 `ShiftClock`)를 갖고 반복하지 않는다(`ShiftTypes#requireNoRecurrence`).
-  근무 일정은 넣을 때 약칭·이름·색을 값으로 복사하고(`PersonalShift`), 근무 날은 시작 시각으로 서버가 센다. 같은 날 같은 시간대는
-  `ux_schedules_shift_day`가 막고 여러 날 만들기는 그날만 `skipped`로 뺀다. 응답 `shift`는 주인 종류가 지금 근무일 때만 싣는다.
+- **개인 근무**: 근무 종류(SHIFT)만 근무 시간대(`shift_types`, 살아 있는 줄 종류당 6, 고치면 이력·revision, 지우면 지움 표시, 시각 규칙 `ShiftClock`)를 갖고 반복하지 않는다(`ShiftTypes#requireNoRecurrence`).
+  **근무인가 = 근무 곁 줄(`schedule_shifts`: 시간대·revision·근무 날)이 있나** — 개인·근무표 근무 모두. 값은 `ShiftTypeValues.at` 한 곳에서
+  읽고, 근무 날은 시작 시각으로 서버가 센다. 같은 날 같은 시간대(사람마다)는 `ShiftDayLock`이 먼저 보고 제약 트리거가 막으며 여러 날 만들기는
+  그날만 `skipped`로 뺀다. 근무 종류 밖으로 옮기거나 종류 성격을 바꾸거나 지우면 근무 줄을 지운다(근무 종료 알림·연장·합계에서 빠진다).
 - **색 우선순위: 일정의 `color`가 있으면 그것, 없으면 카테고리 색, 그것도 없으면 무채색.**
   일정과 카테고리가 각각 색을 가지므로 규칙이 없으면 화면마다 다르게 그린다.
 - 일정의 원본 출처(`source_platform` / `source_channel_name` / `source_external_message_id`)는

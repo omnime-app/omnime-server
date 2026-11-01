@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentModelRequest;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 보장: Omni의 모임 일정 바꾸기(2026-10-29 실측: 모임 에이전트에 바꿀 도구가 없어 "기능이 없어요"로 끝났다). 모임 에이전트가 일정 에이전트와 같은
@@ -98,7 +99,7 @@ class AgentTeamScheduleEditE2ETest {
 
     @AfterEach
     void tearDown() {
-        teams.forEach(id -> jdbc.update("DELETE FROM teams WHERE id = ?", id));
+        teams.forEach(id -> TeamCleanup.delete(jdbc, "id = ?", id));
         jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?)", alice, bob, carol);
     }
 
@@ -374,7 +375,7 @@ class AgentTeamScheduleEditE2ETest {
 
     private boolean participantsCanEdit(String schedule) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT team_participants_can_edit FROM schedules WHERE id = ?",
+                "SELECT participants_can_edit FROM team_schedules WHERE schedule_id = ?",
                 Boolean.class,
                 UUID.fromString(schedule)));
     }

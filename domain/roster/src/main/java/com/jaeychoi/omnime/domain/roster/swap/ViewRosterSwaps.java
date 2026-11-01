@@ -139,7 +139,7 @@ public class ViewRosterSwaps {
                             owner,
                             board.flatMap(found -> checkOf(found, counted)).orElse(null),
                             mineOnly));
-                } else if (swap.requesterId().equals(userId)) {
+                } else if (userId.equals(swap.requesterId())) {
                     sent.add(new SwapView(
                             swap,
                             roster,

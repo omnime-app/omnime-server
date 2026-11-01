@@ -81,7 +81,8 @@ class RosterSwapPushesTest {
             Instant.EPOCH,
             ZoneId.of("Asia/Seoul"),
             RosterDetails.none(),
-            null);
+            null,
+            0);
 
     /** 보낸 것 — "받는 사람|열쇠|본문". */
     private final List<Sent> sent = new ArrayList<>();

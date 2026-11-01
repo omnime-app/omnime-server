@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.team.invite.InviteToken;
 import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
 import com.jaeychoi.omnime.domain.team.manage.CreatedTeam;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /** 운영자가 숨긴 모임은 앱 쪽 저장소에서 없는 모임이다 — 조회·내 모임·모임 수·초대 찾기·정기 작업 어디에도 걸리지 않는다. 풀면 돌아온다. */
@@ -73,7 +74,7 @@ class TeamModerationHiddenTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         jdbc.update("DELETE FROM users WHERE id = ?", owner);
     }
 

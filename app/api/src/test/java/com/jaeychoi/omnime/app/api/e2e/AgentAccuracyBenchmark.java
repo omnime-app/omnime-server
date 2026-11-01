@@ -64,6 +64,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * <b>에이전트 정확도 실측 — 실제 모델을 부른다.</b> 평소 빌드에서는 돌지 않는다({@code -Domnime.bench.agents=true}일 때만).
@@ -2762,13 +2763,14 @@ class AgentAccuracyBenchmark {
                     days,
                     days,
                     roster);
-            // 한 번에 옮기면 겹치는 날끼리 같은 칸 열쇠(uq_roster_assignments_cell)에 걸린다 — 먼 곳에 두었다가 제자리로.
-            jdbc.update(
-                    "UPDATE roster_assignments SET work_date = work_date - ? WHERE roster_id = ?::uuid",
-                    days + 10_000,
-                    roster);
-            jdbc.update(
-                    "UPDATE roster_assignments SET work_date = work_date + 10000 WHERE roster_id = ?::uuid", roster);
+            // 한 번에 옮기면 겹치는 날끼리 같은 칸 열쇠(uq_roster_cells_live·uq_roster_draft_cells_cell)에 걸린다 — 먼 곳에 두었다가 제자리로.
+            for (String cells : List.of("roster_cells", "roster_draft_cells")) {
+                jdbc.update(
+                        "UPDATE " + cells + " SET work_date = work_date - ? WHERE roster_id = ?::uuid",
+                        days + 10_000,
+                        roster);
+                jdbc.update("UPDATE " + cells + " SET work_date = work_date + 10000 WHERE roster_id = ?::uuid", roster);
+            }
             jdbc.update(
                     "UPDATE schedules SET start_at = start_at - make_interval(days => ?), end_at = end_at - make_interval(days => ?)"
                             + " WHERE roster_id = ?::uuid",
@@ -2788,16 +2790,21 @@ class AgentAccuracyBenchmark {
                     SELECT concat_ws('|',
                       (SELECT status || ':' || published_revision || ':' || coalesce(request_deadline::text, '') || ':' || (deleted_at IS NULL)
                          FROM rosters WHERE id = ?::uuid),
-                      (SELECT string_agg(user_id::text || work_date || shift_id || revision, ',' ORDER BY user_id, work_date, shift_id, revision)
-                         FROM roster_assignments WHERE roster_id = ?::uuid),
+                      (SELECT string_agg(c.user_id::text || c.work_date || c.shift_type_id || c.kind, ','
+                                         ORDER BY c.user_id, c.work_date, c.shift_type_id, c.kind)
+                         FROM (SELECT user_id, work_date, shift_type_id, 'P' || (retired_at IS NULL) AS kind FROM roster_cells
+                                WHERE roster_id = ?::uuid
+                               UNION ALL
+                               SELECT user_id, work_date, shift_type_id, 'D' FROM roster_draft_cells WHERE roster_id = ?::uuid) c),
                       (SELECT string_agg(id::text || status, ',' ORDER BY id) FROM roster_swaps WHERE roster_id = ?::uuid),
-                      (SELECT string_agg(user_id::text || work_date || kind || (deleted_at IS NULL), ',' ORDER BY user_id, work_date, kind)
+                      (SELECT string_agg(user_id::text || work_date || kind, ',' ORDER BY user_id, work_date, kind)
                          FROM roster_request_days WHERE roster_id = ?::uuid),
                       (SELECT string_agg(user_id::text || submitted_at, ',' ORDER BY user_id) FROM roster_requests WHERE roster_id = ?::uuid),
                       (SELECT string_agg(id::text || status, ',' ORDER BY id) FROM roster_asks WHERE roster_id = ?::uuid),
                       (SELECT count(*)::text FROM roster_request_reminders WHERE roster_id = ?::uuid))
                     """,
                     String.class,
+                    roster,
                     roster,
                     roster,
                     roster,
@@ -3234,11 +3241,11 @@ class AgentAccuracyBenchmark {
                 jdbc.update("DELETE FROM integration_connections WHERE id = ?", connection);
             }
             if (team != null) {
-                jdbc.update("DELETE FROM teams WHERE id = ?", team);
+                TeamCleanup.delete(jdbc, "id = ?", team);
             }
-            extraTeams.forEach(other -> jdbc.update("DELETE FROM teams WHERE id = ?", other));
+            extraTeams.forEach(other -> TeamCleanup.delete(jdbc, "id = ?", other));
             // Omni가 바로 만든 모임도 함께 지운다.
-            jdbc.update("DELETE FROM teams WHERE id IN (SELECT team_id FROM team_members WHERE user_id = ?)", user);
+            TeamCleanup.delete(jdbc, "id IN (SELECT team_id FROM team_members WHERE user_id = ?)", user);
             members.values().forEach(member -> jdbc.update("DELETE FROM users WHERE id = ?", member));
             jdbc.update("DELETE FROM users WHERE id = ?", user);
         }

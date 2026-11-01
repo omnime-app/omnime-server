@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.team.InvalidTeamException;
 import com.jaeychoi.omnime.domain.team.TeamEndedException;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
+import com.jaeychoi.omnime.domain.team.TeamLeaveReason;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
@@ -51,7 +52,7 @@ public class KickTeamMember {
                         throw new InvalidTeamException(InvalidTeamException.Reason.TARGET_IS_OWNER);
                     }
                     schedules.detach(teamId, memberId, ScheduleManagers.automatic());
-                    locked.removeMember(memberId);
+                    locked.removeMember(memberId, TeamLeaveReason.KICKED, now);
                     if (member.joinedGeneration() != null) {
                         locked.deny(memberId, member.joinedGeneration(), InviteDenialReason.KICKED, now);
                     }

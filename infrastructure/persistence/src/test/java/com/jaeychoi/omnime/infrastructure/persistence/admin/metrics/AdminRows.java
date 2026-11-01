@@ -167,16 +167,23 @@ record AdminRows(JdbcTemplate jdbc) {
     }
 
     void schedule(UUID userId, String source, Instant createdAt) {
+        UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status, source, created_at)
-                VALUES (?, ?, '\\x01'::bytea, ?, 'Asia/Seoul', 'ACTIVE', ?, ?)
+                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, created_at)
+                VALUES (?, ?, '\\x01'::bytea, ?, 'Asia/Seoul', ?)
                 """,
-                UUID.randomUUID(),
+                id,
                 userId,
                 Timestamp.from(createdAt),
-                source,
                 Timestamp.from(createdAt));
+        // 출처는 곁 줄이다(재설계 PR-E) — 손으로 만든 일정은 줄이 없다.
+        if (!"MANUAL".equals(source)) {
+            jdbc.update(
+                    "INSERT INTO schedule_origins (schedule_id, kind) VALUES (?, ?)",
+                    id,
+                    "CALENDAR".equals(source) ? "CALENDAR_DEVICE" : source);
+        }
     }
 
     void usage(UUID userId, String prompt, String model, BigDecimal costUsd, boolean automatic, Instant calledAt) {

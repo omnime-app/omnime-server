@@ -160,6 +160,22 @@ public final class InMemoryTeams implements Teams {
         return Optional.ofNullable(transaction(() -> work.apply(new Locked(teamId, lockedUsers))));
     }
 
+    @Override
+    public synchronized <T> Optional<T> lockedEvenIfHidden(UUID teamId, Function<LockedTeam, T> work) {
+        return locked(teamId, List.of(), work);
+    }
+
+    @Override
+    public synchronized List<TeamOverview> hiddenOwnedBy(UUID userId) {
+        return members.entrySet().stream()
+                .filter(entry -> hidden.contains(entry.getKey()))
+                .filter(entry -> entry.getValue().stream()
+                        .anyMatch(member -> member.userId().equals(userId) && member.role() == TeamRole.OWNER))
+                .map(entry -> new View(entry.getKey()))
+                .map(view -> new TeamOverview(view.team(), view.ownerId(), view.memberCount()))
+                .toList();
+    }
+
     // ---- 시험이 상태를 보고 바꾸는 자리 ----
 
     public synchronized Team team(UUID teamId) {
@@ -404,7 +420,7 @@ public final class InMemoryTeams implements Teams {
         }
 
         @Override
-        public boolean removeMember(UUID userId) {
+        public boolean removeMember(UUID userId, TeamLeaveReason reason, Instant now) {
             return members.getOrDefault(teamId, new ArrayList<>())
                     .removeIf(member -> member.userId().equals(userId));
         }
@@ -507,8 +523,9 @@ public final class InMemoryTeams implements Teams {
             return !endsAt.equals(endingNoticed.put(teamId, endsAt));
         }
 
+        /** 지움 표시는 없는 모임과 같다 — 저장소가 보이는 모임 조건으로 거르는 것처럼 읽히지 않게 지운다. */
         @Override
-        public void delete() {
+        public void purge(Instant now) {
             teams.remove(teamId);
             members.remove(teamId);
             invites.remove(teamId);

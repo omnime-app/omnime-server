@@ -23,8 +23,12 @@
 - **차단은 양쪽에 걸리고 서버가 가린다**(2026-10-08). 상대가 만든 모임 일정·조율은 내가 참석자(멤버 줄)가 아니면 목록·상세에서
   빠진다(`ResolveScheduleAccess`·`JdbcTeamScheduleQueries.BLOCK_HIDDEN`) — 남에게 보이는 일정을 고르는 새 조회를 더하면 같은 조건을
   붙인다. 사람 줄은 수를 두고 이름만 뺀다(`PeopleLens`). 상대의 행동이 일으킨 푸시는 `SendPushNotification.sendFrom`으로 보낸다.
-- **운영자가 숨긴 모임(`teams.moderated_hidden_at`)은 앱 쪽에서 없는 모임이다** — `JdbcTeams`의 모든 읽기와 `JdbcTimePolls`의 찾기·잠금이
-  거른다(탈퇴 막기도 숨긴 모임은 보지 않는다 — 모임장도 탈퇴할 수 있다, 2026-10-11). 모임을 읽는 새 질의(특히 `teams`를 조인하는 정기 작업)는 같은 조건을 붙인다.
+- **모임은 지우지 않는다**(재설계 PR-D). 정리 작업은 `teams.deleted_at`을 적고 이름·사진·초대 해시를 비운다(운영자가 숨긴 삭제 대기 모임도).
+  지운 모임·운영자가 숨긴 모임은 앱 쪽에서 없는 모임이다 — 모임을 읽는 새 질의는 `VisibleTeams`(보이는 모임 조건 한 곳)를 붙이고, 멤버·투표 멤버는
+  남은 줄(`left_at IS NULL`)만 본다. 모임 일정의 소속은 `team_schedules`·`team_schedule_invites`, 숨김은 모임 상태 조인이다. 숨긴 모임의 모임장은 탈퇴할 수 없다.
+- **일정 바탕은 20칸, 나머지는 곁 줄**(재설계 PR-E). 출처는 `schedule_origins.kind`(만들 때의 사실, 줄 없음 = MANUAL), 기념일은
+  `schedule_anniversaries`(성격이 기념일일 때만), 체크는 `schedule_checks`(함께하는 챌린지의 완료는 셈 — `CheckedCompletions`)·
+  `schedule_step_checks`(반복 없는 일정은 시작 날). 상태 칸은 없다(응답은 늘 ACTIVE). "마지막 수정"은 수정 기록의 마지막 `EDITED` 줄이다.
 - **공유·모임 일정의 수정 기록은 고치는 길마다 남긴다**(2026-10-09, `schedule_edit_history`). 앱·AI·성격 바꾸기의 고치는 길이 `RecordScheduleEdit`으로
   감싼다 — 함께 보는 일정의 내용(제목·시각·장소·메모·반복·성격·코스·하위 작업·회차)을 바꾸는 새 길을 더하면 같이 감싼다. 체크·알림은 남기지 않는다.
 - **캘린더 연동은 새 표 셋이다**(2026-10-29, 배포 B로 옮기기 끝). `calendar_connections`(사람 × 연동, reader DEVICE/SERVER)·
@@ -32,7 +36,7 @@
   바깥 캘린더에서 온 일정은 출처 `CALENDAR`이고, 고칠 수 없는지는 `schedules.read_only`(네이버처럼 한 방향 연결만 참)가 말한다 —
   거르는 새 질의는 출처가 아니라 `read_only`를 본다. 서버가 가져온 일정의 원본은 이음에 있고 출처 칸(source_*)은 메신저 전용이다.
   앱 1.12.0이 `source=IMPORTED`를 읽어 응답만 그렇게 싣는다(`ScheduleController.ScheduleResponse.wireSource`).
-- **근무는 근무표에서만 바뀐다**(2026-10-30, `schedules.roster_id` = `Schedule#isShift`). 사람·AI의 쓰기는 `Schedule#applying`(내용이
+- **근무는 근무표에서만 바뀐다**(2026-10-30, 게시본 칸 `roster_cells.schedule_id` = `Schedule#isRosterShift`, 재설계 PR-C). 사람·AI의 쓰기는 `Schedule#applying`(내용이
   바뀌면)·`requireUserWritable`(지우기·체크·하위 작업)이 막고 자기 알림만 받는다 — 일정을 id로 고치는 새 길은 이 문을 지난다. 근무는 모임
   일정 목록·모임 상세·AI 대상·되살리기에서 빠진다. 모임을 떠나면 그 모임 근무표에 "탈퇴한 멤버"(`roster_members.left_at`)로 남고 앞으로
   칸·근무가 빈다(`EditRosterMembers#departTeam`). 근무표 알림은 일의 알림이라 차단을 보지 않는다(`RosterPushes`, 받는 사람 자신의 근무만 말한다).
@@ -44,11 +48,11 @@
   (그 계산은 다시 쓰지 않는다). 대안 고르기에서 물어보기를 수락하면 같은 트랜잭션에 다시 계산한다(`RunTrigger.ASK_ACCEPTED`).
 - **게시된 근무표의 지난날은 잠긴다**(2026-10-30 사용자). 바꿀 수 있는 첫날은 `Roster#firstChangeableDay`(근무표 시간대의 오늘) 하나가
   정한다 — 칠하기·특정 날 인원·물어보기는 409 `ROSTER_DAY_PASSED`, 계산은 그날 칸을 근무표 경계처럼 고정된 과거로 넘기고, 고르기·게시는
-  오늘부터만 바꾼다. 게시된 근무표에서 멤버를 빼면 줄이 left로 남는다(`left_reason` REMOVED — 이름을 보이고 "근무표에서 빠짐", 모임을 떠나면 TEAM_LEFT로 바뀌어 "탈퇴한 멤버"). 칸을 바꾸는 새 길은 이 날을 지난다.
+  오늘부터만 바꾼다. 게시된 근무표에서 멤버를 빼면 줄이 빠진 줄로 남는다(`removed_at` — 이름을 보이고 "근무표에서 빠짐", 모임을 떠나면 "탈퇴한 멤버": 까닭은 `team_members`에서 읽는다). 칸을 바꾸는 새 길은 이 날을 지난다.
 - **근무 바꾸기**(2026-10-30, 뼈대 PR): 맞교환·넘기기 요청(`roster_swaps`·`roster_swap_cells`)은 근무표 잠금 안에서 게시본으로 사람·칸·마감·조건을
-  다시 보고 조건부로 쓴다. 반영은 게시 길(`PublishRoster#applyChange`) — 게시본 + 바뀐 칸만인 새 revision, 다듬기는 다음 revision으로 옮긴다(초안이
-  그 칸을 이미 고쳤으면 그대로, W1). 바뀐 칸은 `roster_assignments.swap_id`가 기억하고 그대로인 칸은 다음 revision으로 옮긴다 — 칸을 새로 넣는
-  새 길은 표시를 옮길지 정한다. 근무표에서 빠지기·모임 떠나기·지우기는 열린 요청을 STALE로 닫는다(`CloseStaleRosterSwaps`) — 근무할 멤버를 빼는
+  다시 보고 조건부로 쓴다(열린 요청은 칸마다 하나 — 잠금 안의 SHIFT_BUSY, 점검 ⑦). 반영은 게시 길(`PublishRoster#applyChange`) — 게시본에 바뀐 칸만
+  얹고 게시 번호를 올린다, 다듬기는 그 날만 같이 바꾼다(초안이 그 칸을 이미 고쳤으면 그대로, W1). 바뀐 칸은 게시본·다듬기의 `swap_id`가 기억한다 —
+  칸을 새로 넣는 새 길은 표시를 옮길지 정한다. 근무표에서 빠지기·모임 떠나기·지우기는 열린 요청을 STALE로 닫는다(`CloseStaleRosterSwaps`) — 근무할 멤버를 빼는
   새 길은 이것을 부른다. 대신할 사람 찾기(OPEN_CALL)는 그 순간 고를 수 있는 넘기기 후보 모두를 `roster_swap_invitees`에 적고, 먼저 맡은 한 사람이
   조건부 쓰기로 상대가 된다 — 열린 OPEN_CALL을 다루는 새 길은 `targetId`가 비어 있을 수 있음을 본다. 알림은 `RosterSwapPushes`(data.type
   `roster_swap` + event, 열쇠 `team:roster-swap:{swapId}:{event}:{user}`), 마감은 `RosterRequestWorker`의 한 단계(`ExpireRosterSwaps`)다 —
@@ -79,3 +83,5 @@
 - **근무 연장 알림**(2026-10-31): 근무 종료 알림은 `ShiftOvertimeAskWorker`(1분) → `AskShiftOvertimes`, 근무마다 한 번 — `shift_overtime_asks` 줄을 먼저 넣은
   쪽만 보내고 열쇠 `shift_overtime_ask:{일정}`이 둘째 겹이다(재시도 없음). 근무 끝 시각 뒤에 만들거나 고친 근무는 묻지 않는다(`schedules.updated_at`).
   근무표가 근무를 지우면(`ScheduleSideRosterCalendar.remove`) 오늘·앞으로 근무의 연장도 지우고 알린다(`DropShiftOvertimes`) — 근무를 지우는 새 길은 이것을 지난다.
+- **모임·근무표·일정 재설계의 검증 틀**(2026-11-01, PR-0): 운영 모양 고정 데이터(L1)·점검 조회문(L2)·응답 대조(L4)·운영 사본 연습(L6)은
+  `docs/redesign-verification.md`. 재설계 PR은 마이그레이션 시험을 그 고정 데이터 위에 짓고, 기준선과 응답을 견준 보고를 PR에 싣는다.

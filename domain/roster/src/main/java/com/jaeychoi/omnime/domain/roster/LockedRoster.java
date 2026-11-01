@@ -32,23 +32,34 @@ public interface LockedRoster {
 
     void updateStatus(RosterStatus status, Instant now);
 
-    /** 그 revision의 칸과 이어진 근무 일정. 게시된 revision을 읽어 다음 게시와 견준다. */
+    /** 게시본({@code revision} = 지금 게시 번호)의 칸과 이어진 근무 일정. 다음 게시와 견준다. 빠진 칸(retired)은 들지 않는다. */
     List<LinkedCell> linkedCells(int revision);
 
     /**
-     * {@code revision}을 게시한다 — 그 revision의 칸에 근무 일정을 잇고({@code scheduleIds}에 없는 칸은 비운다), 게시 revision·상태
-     * (PUBLISHED)·시간대(처음 한 번만)를 적고, 다음 다듬기 revision({@code revision + 1})을 이 revision의 칸으로 채운다. 앞 revision의 칸은
-     * 지우지 않는다 — 게시된 revision은 남긴다. 고르지 않은 대안은 지운다(S6 — 계산 중간물). 대안을 잃은 계산은 다시 쓰지 않는다
-     * ({@link com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns#reusable}에 나오지 않는다).
+     * 게시본에서 빠졌지만 일정이 남은 칸(retired)의 일정, 칸 열쇠마다 가장 늦게 빠진 것. 같은 사람·날·근무가 다시 게시되면 새로 만들지 않고 이 일정을
+     * 다시 잇는다({@link #publish}가 그 칸 줄을 되살린다).
+     */
+    Map<CellKey, UUID> retiredSchedules();
+
+    /**
+     * 다듬기({@code revision} = 지금 게시 번호 + 1)를 게시한다 — 게시본을 다듬기와 같게 맞추고 칸에 근무 일정을 잇는다({@code scheduleIds}에
+     * 없는 칸은 비운다). 게시 번호·상태(PUBLISHED)·시간대(처음 한 번만)를 적는다. 다듬기는 그대로 다음 다듬기가 된다. 고르지 않은 대안은 지운다(S6 —
+     * 계산 중간물). 대안을 잃은 계산은 다시 쓰지 않는다({@link com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns#reusable}에 나오지
+     * 않는다).
+     *
+     * <p><b>게시본 맞추기</b>: 그대로인 칸(사람 × 날 × 근무가 같고 이을 일정이 같다)은 줄을 고친다(칸 id·일정 유지). 이을 일정이 달라진 칸은
+     * 옛 줄을 빠진 칸(retired)으로 남기고 새 줄을 넣는다 — 옛 일정은 계속 옛 칸을 가리킨다(지난날의 바뀐 칸). 게시본에서 빠진 칸은 일정을
+     * 이었으면 빠진 칸으로 남기고(일정은 부르는 쪽이 지우거나 남긴다 — 떠난 멤버의 이미 시작한 근무) 아니면 지운다. 일정은 끝까지 칸 하나가
+     * 가리킨다.
      */
     void publish(
             int revision, ZoneId timezone, Map<CellKey, UUID> scheduleIds, List<Integer> appliedReminders, Instant now);
 
     /**
-     * 게시본에 바꿈만 얹어 새 게시 revision을 만든다(근무 바꾸기의 반영, 근무 바꾸기 서버 설계 4절). {@code revision}(지금 게시 revision +
-     * 1)에 {@code cells}를 일정({@code scheduleIds})·바뀐 칸 표시({@code swapIds})와 함께 넣고 게시 revision을 올린다. 그 revision에 있던
-     * 다듬기는 다음 revision으로 그대로 옮기고 {@code draftDays}의 칸만 {@code draftCells}로 바꾼다 — 비면 다듬기는 그대로다. 상태·시간대·
-     * 미리 알림·처음 든 게시·대안은 건드리지 않는다.
+     * 게시본에 바꿈만 얹어 게시 번호를 올린다(근무 바꾸기의 반영, 근무 바꾸기 서버 설계 4절). {@code revision}(지금 게시 번호 + 1)이 새 게시
+     * 번호다. 게시본을 {@code cells}로 맞춘다 — 일정({@code scheduleIds})·바뀐 칸 표시({@code swapIds})와 함께, 맞추는 규칙은 {@link #publish}와
+     * 같다. 다듬기는 {@code draftDays}의 칸만 {@code draftCells}로 바꾼다 — 비면 다듬기는 그대로다. 상태·시간대·미리 알림·처음 든 게시·대안은
+     * 건드리지 않는다.
      */
     void republish(
             int revision,

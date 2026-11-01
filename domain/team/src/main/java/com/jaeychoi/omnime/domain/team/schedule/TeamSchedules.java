@@ -11,7 +11,7 @@ import java.util.UUID;
  * 모임 일정 쪽에 묻고 시키는 창구. 모임 일정은 {@code domain:schedule}의 것이라 이 모듈이 직접 볼 수 없다 — 일정 쪽 유스케이스로
  * 채운 구현을 {@code app:api}가 꽂는다. 그전까지는 {@link #NONE}을 꽂는다.
  *
- * <p>바꾸는 창구({@link #detach}·{@link #hide}·{@link #unhide}·{@link #purge})는 모임을 잠근 트랜잭션 안에서 부른다 — 멤버 줄을
+ * <p>바꾸는 창구({@link #detach}·{@link #hide}·{@link #purge})는 모임을 잠근 트랜잭션 안에서 부른다 — 멤버 줄을
  * 지우는 일과 일정 정리가 함께 커밋되거나 함께 되돌아가야 한다.
  */
 public interface TeamSchedules {
@@ -56,9 +56,6 @@ public interface TeamSchedules {
 
         @Override
         public void hide(UUID teamId) {}
-
-        @Override
-        public void unhide(UUID teamId) {}
 
         @Override
         public void purge(UUID teamId) {}
@@ -110,13 +107,10 @@ public interface TeamSchedules {
     void detach(UUID teamId, UUID userId, ScheduleManagers managers);
 
     /**
-     * 삭제 대기 동안 모임 일정을 캘린더에서 뺀다(행은 지우지 않는다 — 되살릴 수 있게). 끝나지 않은 일정 조율(시간 투표)은 그만둔다 —
-     * 되살려도 되살리지 않는다.
+     * 모임이 삭제 대기에 들어갔다 — 끝나지 않은 일정 조율(시간 투표)은 그만둔다(되살려도 되살리지 않는다). 모임 일정은 모임 상태로 숨는다(일정을
+     * 고치지 않는다 — 재설계 PR-D, 되살리면 그대로 다시 보인다).
      */
     void hide(UUID teamId);
-
-    /** 되살린 모임의 일정을 캘린더에 다시 보인다. */
-    void unhide(UUID teamId);
 
     /** 완전 삭제 — 모임 일정을 모두 지운다. */
     void purge(UUID teamId);

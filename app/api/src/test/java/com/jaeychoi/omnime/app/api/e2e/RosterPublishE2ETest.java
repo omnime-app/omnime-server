@@ -83,7 +83,7 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
         assertThat(shiftsOf(owner)).as("모임장의 캘린더에 모두의 근무가 쌓이지 않는다").isEmpty();
         assertThat(shiftsOf(outsider)).isEmpty();
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM roster_assignments WHERE roster_id = ?::uuid AND revision = 1"
+                        "SELECT COUNT(*) FROM roster_cells WHERE roster_id = ?::uuid AND retired_at IS NULL"
                                 + " AND schedule_id IS NOT NULL",
                         Integer.class,
                         rosterId))
@@ -188,7 +188,8 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
                     .isTrue();
         }
         assertThat(jdbc.queryForObject(
-                        "SELECT note_enc FROM shift_overtimes WHERE schedule_id = ? AND user_id = ?",
+                        "SELECT o.note_enc FROM shift_overtimes o JOIN schedules s ON s.id = o.schedule_id"
+                                + " WHERE o.schedule_id = ? AND s.user_id = ?",
                         byte[].class,
                         shiftId,
                         minji))
@@ -388,7 +389,8 @@ class RosterPublishE2ETest extends BlockBoundaryE2ESupport {
                 "{\"answer\": \"AS_PLANNED\", \"plannedMinutes\": 60}");
         assertThat(asPlanned.getStatusCode()).as(asPlanned.getBody()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(jdbc.queryForObject(
-                        "SELECT answer FROM shift_overtime_asks WHERE schedule_id = ?::uuid AND user_id = ?",
+                        "SELECT a.answer FROM shift_overtime_asks a JOIN schedules s ON s.id = a.schedule_id"
+                                + " WHERE a.schedule_id = ?::uuid AND s.user_id = ?",
                         String.class,
                         minjiShift,
                         minji))

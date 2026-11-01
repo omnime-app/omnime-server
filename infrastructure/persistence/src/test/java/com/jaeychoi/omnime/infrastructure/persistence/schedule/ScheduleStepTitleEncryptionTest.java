@@ -100,8 +100,8 @@ class ScheduleStepTitleEncryptionTest {
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", userId, "t" + userId);
         jdbc.update(
                 """
-                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status)
-                VALUES (?, ?, '\\x01'::bytea, NOW(), 'Asia/Seoul', 'ACTIVE')
+                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone)
+                VALUES (?, ?, '\\x01'::bytea, NOW(), 'Asia/Seoul')
                 """,
                 scheduleId,
                 userId);
@@ -115,7 +115,7 @@ class ScheduleStepTitleEncryptionTest {
 
     private List<String> titlesOf(UUID scheduleId) {
         return steps.findAllByScheduleIdOrderBySortOrderAsc(scheduleId).stream()
-                .map(entity -> entity.toDomain().title())
+                .map(entity -> entity.toDomain(null).title())
                 .toList();
     }
 }

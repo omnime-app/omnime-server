@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -174,9 +175,14 @@ final class JdbcScheduleMembers implements ScheduleMembers {
         }
         jdbc.query(
                 """
-                SELECT s.id, COALESCE(s.team_category_type, c.type) AS type FROM schedules s
+                SELECT s.id,
+                       -- 근무표 근무는 성격을 SHIFT로 저장하지만(재설계 PR-C) 모임 일정의 성격으로는 지금처럼 PLAIN이다 — 응답·Omni의 성격이
+                       -- 바뀌지 않게(JdbcTeamScheduleRecords.team과 같다).
+                       CASE WHEN ts.kind = 'SHIFT' THEN 'PLAIN' ELSE COALESCE(ts.kind, c.type) END AS type
+                  FROM schedules s
+                  LEFT JOIN team_schedules ts ON ts.schedule_id = s.id
                   LEFT JOIN schedule_categories c ON c.id = s.category_id
-                 WHERE s.id IN (:ids) AND COALESCE(s.team_category_type, c.type) IS NOT NULL AND s.deleted_at IS NULL
+                 WHERE s.id IN (:ids) AND COALESCE(ts.kind, c.type) IS NOT NULL AND s.deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("ids", scheduleIds),
                 rs -> {
@@ -263,18 +269,40 @@ final class JdbcScheduleMembers implements ScheduleMembers {
         });
     }
 
+    /**
+     * 마지막 수정은 수정 기록의 마지막 {@code EDITED} 줄이다(재설계 PR-E — 일정의 {@code updated_by}·{@code content_updated_at}을 지웠다). 여기서는
+     * 바뀐 칸을 적지 않은 {@code EDITED} 한 줄을 남긴다 — 체크·색처럼 수정 기록 목록에 남지 않는 수정도 "마지막 수정"이 되게(결정: 함께 보는 값이
+     * 바뀌면 전부 수정이다). 이 줄은 목록·Omni에 보이지 않는다({@code JdbcScheduleEditHistory}). 지운 일정에는 적지 않는다.
+     *
+     * <p>이 줄은 (일정, 고친 사람)마다 하나다 — 있으면 때만 고친다. 함께하는 챌린지의 매일 체크마다 줄이 늘면 이 표가 가장 빨리 자란다. 마지막
+     * 수정은 때 차례로 읽으므로 그대로 맞다.
+     */
     @Override
     public void markEdited(UUID scheduleId, UUID userId, Instant at) {
+        MapSqlParameterSource params = member(scheduleId, userId).addValue("at", at.atOffset(ZoneOffset.UTC));
+        int touched = jdbc.update(
+                """
+                UPDATE schedule_edit_history h SET created_at = GREATEST(h.created_at, :at)
+                  FROM schedules s
+                 WHERE s.id = h.schedule_id AND s.deleted_at IS NULL
+                   AND h.schedule_id = :scheduleId AND h.editor_id = :userId AND h.kind = 'EDITED' AND h.changes_enc IS NULL
+                """,
+                params);
+        if (touched > 0) {
+            return;
+        }
         jdbc.update(
-                "UPDATE schedules SET updated_by = :userId, content_updated_at = :at"
-                        + " WHERE id = :scheduleId AND deleted_at IS NULL",
-                member(scheduleId, userId).addValue("at", at.atOffset(ZoneOffset.UTC)));
+                """
+                INSERT INTO schedule_edit_history (id, schedule_id, editor_id, kind, changes_enc, created_at)
+                SELECT :id, s.id, :userId, 'EDITED', NULL, :at FROM schedules s WHERE s.id = :scheduleId AND s.deleted_at IS NULL
+                """,
+                params.addValue("id", UuidV7.generate()));
     }
 
     /**
      * 글을 쓴 사람은 소유자({@code user_id})와 수정 기록의 고친 사람이다. 근무표가 만든 근무는 따로 세지 않는다 — 모델에게 이름·시각만 가고 자유 글은
-     * 가지 않는다(앱 쪽 일정 칸). {@code updated_by}는 보지 않는다 — 체크도
-     * 그 칸을 적어 글을 쓰지 않은 사람이 걸린다. 지움 표시는 거르지 않는다(지운 일정 목록도 같은 물음을 한다).
+     * 가지 않는다(앱 쪽 일정 칸). 바뀐 칸 없는 {@code EDITED} 줄(마지막 수정 표시)은 보지 않는다 — 체크도 그 줄을 적어 글을 쓰지 않은 사람이
+     * 걸린다. 지움 표시는 거르지 않는다(지운 일정 목록도 같은 물음을 한다).
      */
     @Override
     public Set<UUID> writtenByOthers(UUID userId, Collection<UUID> scheduleIds) {
@@ -288,7 +316,8 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                  WHERE s.id IN (:ids)
                    AND (s.user_id <> :userId
                         OR EXISTS (SELECT 1 FROM schedule_edit_history h
-                                    WHERE h.schedule_id = s.id AND h.editor_id <> :userId))
+                                    WHERE h.schedule_id = s.id AND h.editor_id <> :userId
+                                      AND NOT (h.kind = 'EDITED' AND h.changes_enc IS NULL)))
                 """,
                 new MapSqlParameterSource("ids", scheduleIds).addValue("userId", userId),
                 rs -> {
@@ -302,15 +331,15 @@ final class JdbcScheduleMembers implements ScheduleMembers {
         return jdbc
                 .query(
                         """
-                        SELECT updated_by, content_updated_at FROM schedules
-                         WHERE id = :scheduleId AND updated_by IS NOT NULL AND content_updated_at IS NOT NULL
-                           AND deleted_at IS NULL
+                        SELECT h.editor_id, h.created_at FROM schedule_edit_history h
+                          JOIN schedules s ON s.id = h.schedule_id
+                         WHERE h.schedule_id = :scheduleId AND h.kind = 'EDITED' AND s.deleted_at IS NULL
+                         ORDER BY h.created_at DESC, h.id DESC LIMIT 1
                         """,
                         new MapSqlParameterSource("scheduleId", scheduleId),
                         (rs, rowNum) -> new LastEdit(
-                                rs.getObject("updated_by", UUID.class),
-                                rs.getObject("content_updated_at", OffsetDateTime.class)
-                                        .toInstant()))
+                                rs.getObject("editor_id", UUID.class),
+                                rs.getObject("created_at", OffsetDateTime.class).toInstant()))
                 .stream()
                 .findFirst();
     }

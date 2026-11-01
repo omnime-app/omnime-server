@@ -67,7 +67,7 @@ final class JdbcActivityTimelineRepository implements ActivityTimelineRepository
                 + " FROM interpretations p WHERE p.user_id = :userId AND " + PROPOSAL.registered()
                 + " UNION ALL"
                 + " SELECT s.created_at, 'REGISTRATION', 's:' || s.id, 'MANUAL', 'manual', 0, 0"
-                + " FROM schedules s WHERE s.user_id = :userId AND s.source = 'MANUAL'"
+                + " FROM schedules s WHERE s.user_id = :userId AND NOT EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id)"
                 + " UNION ALL"
                 + " SELECT " + PROPOSAL.resolvedAt() + ", 'REJECTION', 'p:' || p.id, p.type, NULL, 0, 0"
                 + " FROM interpretations p WHERE p.user_id = :userId AND " + PROPOSAL.rejected()

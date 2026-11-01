@@ -10,6 +10,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.team.Team;
 import com.jaeychoi.omnime.domain.team.TeamEndedException;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
+import com.jaeychoi.omnime.domain.team.TeamLeaveReason;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.Teams;
@@ -73,7 +74,7 @@ public class LeaveTeam {
                     Map<UUID, UUID> chosen = new HashMap<>();
                     needed.forEach(handover -> chosen.put(handover.scheduleId(), managers.get(handover.scheduleId())));
                     schedules.detach(teamId, userId, ScheduleManagers.chosen(chosen));
-                    locked.removeMember(userId);
+                    locked.removeMember(userId, TeamLeaveReason.LEFT, now);
                     return new LeftTeam(locked.team(), false, chosen);
                 })
                 .orElseThrow(() -> new TeamNotFoundException(teamId));

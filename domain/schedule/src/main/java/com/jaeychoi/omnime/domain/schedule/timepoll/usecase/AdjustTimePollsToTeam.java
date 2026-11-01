@@ -70,7 +70,7 @@ public class AdjustTimePollsToTeam {
             if (members.stream().noneMatch(member -> member.userId().equals(userId))) {
                 continue;
             }
-            if (poll.createdBy().equals(userId)) {
+            if (userId.equals(poll.createdBy())) {
                 polls.cancel(poll.id(), now);
                 continue;
             }

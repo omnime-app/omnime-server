@@ -1,0 +1,1 @@
+CREATE TABLE pm_second (id INT PRIMARY KEY);
