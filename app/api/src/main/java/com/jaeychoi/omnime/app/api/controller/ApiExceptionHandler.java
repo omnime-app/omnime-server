@@ -31,6 +31,8 @@ import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
 import com.jaeychoi.omnime.domain.admin.AdminAccessDeniedException;
 import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
 import com.jaeychoi.omnime.domain.admin.billing.AdminEntitlementGrantNotFoundException;
+import com.jaeychoi.omnime.domain.admin.catalog.CatalogEventNotFoundException;
+import com.jaeychoi.omnime.domain.admin.catalog.InvalidBreakdownException;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserNotFoundException;
 import com.jaeychoi.omnime.domain.admin.feature.BehaviorFeatureNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryNotFoundException;
@@ -391,7 +393,11 @@ public class ApiExceptionHandler {
 
     /** 페이지·커서 요청이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
     /** 지표 조회 기간이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
-    @ExceptionHandler({MetricWindow.InvalidMetricWindowException.class, EventFilter.InvalidEventFilterException.class})
+    @ExceptionHandler({
+        MetricWindow.InvalidMetricWindowException.class,
+        EventFilter.InvalidEventFilterException.class,
+        InvalidBreakdownException.class
+    })
     ResponseEntity<ErrorResponse> handleInvalidMetricWindow(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
@@ -427,8 +433,8 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
-    /** 기능 선택에 그런 항목이 없다. 항목은 서버가 정한 목록이다. */
-    @ExceptionHandler(BehaviorFeatureNotFoundException.class)
+    /** 기능 선택에 그런 항목이 없다. 항목은 서버가 정한 목록이다. 이벤트 탐색은 카탈로그에 없는 이벤트를 열지 않는다. */
+    @ExceptionHandler({BehaviorFeatureNotFoundException.class, CatalogEventNotFoundException.class})
     ResponseEntity<ErrorResponse> handleBehaviorFeatureNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
