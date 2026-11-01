@@ -46,3 +46,23 @@ SELECT 'B', 'solve shortage cells / unavailable people (after)',
        (SELECT COUNT(*) FROM roster_solve_shortages) || ' / ' || (SELECT COUNT(*) FROM roster_solve_shortage_users);
 SELECT 'B', 'retired cells without a schedule (new, 0 right after the migration)', COUNT(*) FROM roster_cells
  WHERE retired_at IS NOT NULL AND schedule_id IS NULL;
+
+-- ============================================================ C. 근무 곁 줄(V20261101_2100)
+-- 근무표 근무는 게시본 칸이 가리키는 일정이다 — 옮기기 전 'roster shifts'에서 'roster shifts whose roster is gone'(완전히 지운 모임의 근무)을 뺀 수.
+SELECT 'C', 'personal shifts (alive / deleted) (after)',
+       COUNT(*) FILTER (WHERE s.deleted_at IS NULL) || ' / ' || COUNT(*) FILTER (WHERE s.deleted_at IS NOT NULL)
+  FROM schedule_shifts f JOIN shift_types st ON st.id = f.shift_type_id JOIN schedules s ON s.id = f.schedule_id
+ WHERE st.roster_id IS NULL;
+SELECT 'C', 'personal shifts whose shift type was deleted (after)', COUNT(*)
+  FROM schedule_shifts f JOIN shift_types st ON st.id = f.shift_type_id
+ WHERE st.category_id IS NULL AND st.roster_id IS NULL;
+SELECT 'C', 'roster shifts linked by a roster cell (alive / deleted; before: roster shifts - roster gone)',
+       COUNT(*) FILTER (WHERE s.deleted_at IS NULL) || ' / ' || COUNT(*) FILTER (WHERE s.deleted_at IS NOT NULL)
+  FROM schedule_shifts f JOIN shift_types st ON st.id = f.shift_type_id JOIN schedules s ON s.id = f.schedule_id
+ WHERE st.roster_id IS NOT NULL;
+SELECT 'C', 'overtimes / end questions (after)',
+       (SELECT COUNT(*) FROM shift_overtimes) || ' / ' || (SELECT COUNT(*) FROM shift_overtime_asks);
+SELECT 'C', 'team schedules marked SHIFT (= roster shifts linked by a roster cell)', COUNT(*) FROM schedules WHERE team_category_type = 'SHIFT';
+SELECT 'C', 'shift type history rows made from copied values / tombstone shift types (new)',
+       (SELECT COUNT(*) FROM shift_type_history) || ' / '
+       || (SELECT COUNT(*) FROM shift_types WHERE category_id IS NULL AND roster_id IS NULL AND start_time IS NULL);

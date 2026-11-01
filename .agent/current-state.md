@@ -32,7 +32,7 @@
   바깥 캘린더에서 온 일정은 출처 `CALENDAR`이고, 고칠 수 없는지는 `schedules.read_only`(네이버처럼 한 방향 연결만 참)가 말한다 —
   거르는 새 질의는 출처가 아니라 `read_only`를 본다. 서버가 가져온 일정의 원본은 이음에 있고 출처 칸(source_*)은 메신저 전용이다.
   앱 1.12.0이 `source=IMPORTED`를 읽어 응답만 그렇게 싣는다(`ScheduleController.ScheduleResponse.wireSource`).
-- **근무는 근무표에서만 바뀐다**(2026-10-30, `schedules.roster_id` = `Schedule#isShift`). 사람·AI의 쓰기는 `Schedule#applying`(내용이
+- **근무는 근무표에서만 바뀐다**(2026-10-30, 게시본 칸 `roster_cells.schedule_id` = `Schedule#isRosterShift`, 재설계 PR-C). 사람·AI의 쓰기는 `Schedule#applying`(내용이
   바뀌면)·`requireUserWritable`(지우기·체크·하위 작업)이 막고 자기 알림만 받는다 — 일정을 id로 고치는 새 길은 이 문을 지난다. 근무는 모임
   일정 목록·모임 상세·AI 대상·되살리기에서 빠진다. 모임을 떠나면 그 모임 근무표에 "탈퇴한 멤버"(`roster_members.left_at`)로 남고 앞으로
   칸·근무가 빈다(`EditRosterMembers#departTeam`). 근무표 알림은 일의 알림이라 차단을 보지 않는다(`RosterPushes`, 받는 사람 자신의 근무만 말한다).

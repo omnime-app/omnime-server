@@ -112,8 +112,10 @@ class ShiftOvertimeAsksPersistenceTest {
         return id;
     }
 
-    /** 11월 3일 데이 근무. 마지막으로 만들거나 고친 때는 그 전날이다(미리 넣은 근무). */
+    /** 11월 3일 데이 근무(그 사람의 근무 종류). 마지막으로 만들거나 고친 때는 그 전날이다(미리 넣은 근무). */
     private Schedule dayShift(UUID user) {
+        UUID category = PersonalShiftTypes.shiftCategory(jdbc, user);
+        UUID day = PersonalShiftTypes.shiftType(jdbc, category, "데이", "D", "07:00", "15:00", 60, null, 0);
         ShiftSpan span = ShiftSpan.of(LocalDate.parse("2026-11-03"), LocalTime.of(7, 0), LocalTime.of(15, 0), SEOUL);
         Schedule plain = Schedule.create(
                 user,
@@ -126,13 +128,13 @@ class ShiftOvertimeAsksPersistenceTest {
                         "Asia/Seoul",
                         null,
                         null,
-                        null,
+                        category,
                         List.of(),
                         ScheduleRecurrence.NONE,
                         null));
         Schedule saved = schedules
                 .insertAll(List.of(plain.withPersonalShift(
-                        PersonalShift.copyOf(null, "D", "데이", null, 60), span.start(), span.end())))
+                        PersonalShift.copyOf(day, "D", "데이", null, 60), span.start(), span.end())))
                 .getFirst();
         touchedAt(saved, END.minus(Duration.ofDays(1)));
         return saved;
@@ -242,17 +244,15 @@ class ShiftOvertimeAsksPersistenceTest {
         assertThat(endedAt(END.plusSeconds(120))).isEmpty();
         assertThat(jdbc.queryForObject(
                         "SELECT asked_at IS NOT NULL AND answer = 'AS_PLANNED' FROM shift_overtime_asks"
-                                + " WHERE schedule_id = ? AND user_id = ?",
+                                + " WHERE schedule_id = ?",
                         Boolean.class,
-                        askedFirst.id(),
-                        other))
+                        askedFirst.id()))
                 .isTrue();
         assertThat(jdbc.queryForObject(
                         "SELECT asked_at IS NULL AND answer = 'NONE' FROM shift_overtime_asks"
-                                + " WHERE schedule_id = ? AND user_id = ?",
+                                + " WHERE schedule_id = ?",
                         Boolean.class,
-                        answeredFirst.id(),
-                        owner))
+                        answeredFirst.id()))
                 .isTrue();
     }
 
@@ -261,28 +261,27 @@ class ShiftOvertimeAsksPersistenceTest {
         Schedule shift = dayShift(owner);
 
         assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO shift_overtime_asks (schedule_id, user_id, answer, answered_at) VALUES (?, ?, 'MAYBE', NOW())",
-                        shift.id(),
-                        owner))
+                        "INSERT INTO shift_overtime_asks (schedule_id, answer, answered_at) VALUES (?, 'MAYBE', NOW())",
+                        shift.id()))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO shift_overtime_asks (schedule_id, user_id) VALUES (?, ?)", shift.id(), owner))
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO shift_overtime_asks (schedule_id) VALUES (?)", shift.id()))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    /** 근무표가 근무를 지울 때 — 그 근무의 연장 줄을 남긴 사람과 상관없이 모두 지우고, 누가 얼마였는지 돌려준다. */
+    /** 근무표가 근무를 지울 때 — 그 근무의 연장 줄을 지우고, 누구(일정 주인) 것이 얼마였는지 돌려준다. 열쇠는 일정 하나다(재설계 PR-C). */
     @Test
     void removeAllDropsEveryOvertimeOfTheShiftAndSaysWhoseItWas() {
         Schedule shift = dayShift(owner);
-        Schedule untouched = dayShift(owner);
+        Schedule untouched = dayShift(other);
         overtimeAt(shift, new ShiftOvertime(100, ShiftOvertime.Side.AFTER, null), END);
         overtimes.put(shift.id(), other, new ShiftOvertime(30, ShiftOvertime.Side.BEFORE, null), END);
         overtimeAt(untouched, new ShiftOvertime(60, ShiftOvertime.Side.AFTER, null), END);
         schedules.deleteById(shift.id(), ScheduleDeletion.by(owner, ScheduleDeletedVia.ROSTER));
 
         assertThat(overtimes.removeAll(shift.id()))
-                .containsExactlyInAnyOrder(new RemovedShiftOvertime(owner, 100), new RemovedShiftOvertime(other, 30));
+                .as("주인이 아닌 사람은 남기지 못한다 — 주인의 것 하나")
+                .containsExactly(new RemovedShiftOvertime(owner, 100));
         assertThat(overtimes.removeAll(shift.id())).isEmpty();
-        assertThat(overtimes.find(untouched.id(), owner)).isPresent();
+        assertThat(overtimes.find(untouched.id(), other)).isPresent();
     }
 }

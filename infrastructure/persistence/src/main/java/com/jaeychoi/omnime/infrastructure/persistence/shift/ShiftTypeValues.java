@@ -37,7 +37,10 @@ public final class ShiftTypeValues {
     /** 가리키는 값 하나 — 시간대 id와 그 근무를 넣을 때의 revision. */
     public record Ref(UUID id, int revision) {}
 
-    /** 그 revision의 값. */
+    /**
+     * 그 revision의 값. 시각·휴게는 소속 없는 지운 줄 — 시간대를 지운 개인 근무의 복사값으로 만든 줄(V20261101_2100) — 에서만 비어 있다. 그 근무에는
+     * 시각·휴게가 복사된 적이 없다(휴게가 없으면 응답에서 빠지고 합계는 휴게 없이 센다).
+     */
     public record Value(
             UUID id,
             int revision,
@@ -45,7 +48,7 @@ public final class ShiftTypeValues {
             String code,
             LocalTime start,
             LocalTime end,
-            int breakMinutes,
+            Integer breakMinutes,
             boolean night,
             String color) {}
 
@@ -136,7 +139,7 @@ public final class ShiftTypeValues {
                 rs.getString("code"),
                 rs.getObject("start_time", LocalTime.class),
                 rs.getObject("end_time", LocalTime.class),
-                rs.getInt("break_minutes"),
+                rs.getObject("break_minutes", Integer.class),
                 rs.getBoolean("night"),
                 rs.getString("color"));
     }

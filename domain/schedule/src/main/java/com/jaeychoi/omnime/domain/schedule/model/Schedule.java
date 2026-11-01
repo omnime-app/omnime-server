@@ -28,9 +28,12 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>{@code recurrence}는 규칙만 담는다. 개별 회차로 펼치는 일은 클라이언트가 하고, 서버는 계열을
  * 한 행으로 유지한다. {@code recurrenceEndAt}이 {@code null}이면 끝나지 않는 계열이다.
  *
- * <p>{@code rosterId}가 있으면 근무표가 만든 근무다({@code schedules.roster_id}, 근무표 서버 설계 4절 A). <b>근무는 근무표에서만
- * 바뀐다</b> — 사람(앱)·AI가 지나는 모든 쓰기는 {@link #requireUserWritable}·{@link #applying}에서 막히고 자기 알림·외부 캘린더 짝만
- * 받는다. 근무표는 {@link #asShiftMovedTo}로만 고친다.
+ * <p><b>근무인가</b>({@link #isShift})는 하나다 — 저장소의 근무 곁 줄({@code schedule_shifts})이 있으면 개인 근무({@code personalShift})나
+ * 근무표 근무({@code rosterId})로 실린다(재설계 PR-C 4-2).
+ *
+ * <p>{@code rosterId}가 있으면 근무표가 만든 근무다(게시본 칸 {@code roster_cells.schedule_id}가 이 일정을 가리킨다, 빠진 칸 포함). <b>근무표
+ * 근무는 근무표에서만 바뀐다</b> — 사람(앱)·AI가 지나는 모든 쓰기는 {@link #requireUserWritable}·{@link #applying}에서 막히고 자기 알림·외부
+ * 캘린더 짝만 받는다. 근무표는 {@link #asShiftMovedTo}로만 고친다.
  */
 public record Schedule(
         UUID id,
@@ -462,7 +465,7 @@ public record Schedule(
                 update.milestoneDays() != null ? update.milestoneDays() : milestoneDays,
                 rosterId,
                 personalShift);
-        if (isShift() && !after.sameContentAs(this)) {
+        if (isRosterShift() && !after.sameContentAs(this)) {
             throw new ReadOnlyScheduleException(id);
         }
         return after;
@@ -502,8 +505,48 @@ public record Schedule(
                 shift);
     }
 
-    /** 근무표가 만든 근무인가. */
+    /**
+     * 저장소가 적은 개인 근무로 바꾼다 — 근무 종류 밖으로 옮겨 근무 줄을 지웠으면 비어 있다(설계 7절). 값·근무 날은 저장소가 적은 그대로다.
+     */
+    public Schedule withPersonalShiftAsStored(PersonalShift stored) {
+        if (java.util.Objects.equals(stored, personalShift)) {
+            return this;
+        }
+        return new Schedule(
+                id,
+                userId,
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                status,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                rosterId,
+                stored);
+    }
+
+    /** 근무인가 — 개인 근무든 근무표 근무든(저장소의 근무 곁 줄이 있다). 연장·근무 종료 알림·근무 합계가 이것으로 가른다. */
     public boolean isShift() {
+        return personalShift != null || rosterId != null;
+    }
+
+    /** 근무표가 만든 근무인가(게시본 칸이 가리킨다) — 앱·AI의 길로는 보기와 자기 알림만이다. */
+    public boolean isRosterShift() {
         return rosterId != null;
     }
 
@@ -514,7 +557,7 @@ public record Schedule(
      * @throws ReadOnlyScheduleException 근무다
      */
     public Schedule requireUserWritable() {
-        if (isShift()) {
+        if (isRosterShift()) {
             throw new ReadOnlyScheduleException(id);
         }
         return this;
@@ -563,7 +606,7 @@ public record Schedule(
             String newLocation,
             String newDescription,
             List<Integer> newReminders) {
-        if (!isShift()) {
+        if (!isRosterShift()) {
             throw new IllegalStateException("only a shift is moved by its roster");
         }
         validateTimeRange(false, newStartAt, newEndAt);

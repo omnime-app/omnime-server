@@ -73,7 +73,7 @@ final class ScheduleSideRosterCalendar implements RosterCalendar {
                 .update(
                         scheduleId,
                         entry.userId(),
-                        current -> current.isShift()
+                        current -> current.isRosterShift()
                                 ? current.asShiftMovedTo(
                                         entry.title(),
                                         entry.startAt(),
@@ -83,7 +83,7 @@ final class ScheduleSideRosterCalendar implements RosterCalendar {
                                         entry.notes(),
                                         withReminders ? entry.reminderMinutesBefore() : null)
                                 : current.requireUserWritable())
-                .filter(Schedule::isShift)
+                .filter(Schedule::isRosterShift)
                 .isPresent();
     }
 

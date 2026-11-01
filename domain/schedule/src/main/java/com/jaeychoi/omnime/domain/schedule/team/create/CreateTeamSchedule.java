@@ -143,7 +143,7 @@ public class CreateTeamSchedule {
      * 모르는 앱에도 평범한 모임 일정으로 보인다. 문(멤버인가·진행 중인가·끝나는 날)은 {@link #create}와 같다.
      *
      * @param memberId 근무하는 사람 — 일정의 주인
-     * @param rosterId 이 근무를 만든 근무표({@code schedules.roster_id})
+     * @param rosterId 이 근무를 만든 근무표(게시본 칸이 이 일정을 이어 근무 곁 줄을 적는다 — 재설계 PR-C)
      */
     @Transactional
     public Schedule createShift(UUID memberId, UUID teamId, UUID rosterId, NewSchedule schedule) {

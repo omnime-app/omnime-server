@@ -57,7 +57,6 @@ class EncryptedColumnScrubberTest {
             "schedules.source_room_id",
             "schedules.source_channel_name",
             "schedules.source_external_message_id",
-            "schedules.shift_name",
             "schedule_categories.name",
             "shift_types.name",
             "roster_positions.name",
@@ -99,7 +98,7 @@ class EncryptedColumnScrubberTest {
         try (Connection connection = connect()) {
             Map<String, List<String>> plainBefore = plainValues(connection);
             List<String> titlesBefore = openAll(connection, "schedules", "title_enc");
-            String shiftNamesMatchingTheirType = single(connection, SHIFT_NAME_MATCHES);
+            String tombstoneNames = single(connection, TOMBSTONE_NAMES);
             assertThat(plainBefore.get("users.nickname")).contains("지수", "민지");
             assertThat(plainBefore.get("integration_rooms.name")).contains("카페팀 공지");
             assertThat(plainBefore)
@@ -170,9 +169,9 @@ class EncryptedColumnScrubberTest {
                                     connection,
                                     "SELECT source_room_name FROM interpretations WHERE id = '1a000000-0000-4000-8000-000000000002'"))
                     .isEqualTo(roomName);
-            assertThat(single(connection, SHIFT_NAME_MATCHES))
-                    .isEqualTo(shiftNamesMatchingTheirType)
-                    .isNotEqualTo("0");
+            assertThat(single(connection, TOMBSTONE_NAMES))
+                    .as("시간대를 지운 근무의 복사값으로 만든 시간대 이름도 가짜 값이다")
+                    .isNotEqualTo(tombstoneNames);
             // 줄째 지운 표.
             for (String table :
                     List.of("social_identities", "push_device_tokens", "ai_conversation_messages", "inquiries")) {
@@ -397,9 +396,12 @@ class EncryptedColumnScrubberTest {
         return tables;
     }
 
-    /** 개인 근무 가운데 shift_name이 제 시간대 이름과 같은 줄 수 — 같은 가짜 값으로 바뀌면 바꾼 뒤에도 같다. */
-    private static final String SHIFT_NAME_MATCHES =
-            "SELECT COUNT(*) FROM schedules s JOIN shift_types t ON t.id = s.shift_type_id WHERE s.shift_name = t.name";
+    /**
+     * 재설계 PR-C: 개인 근무의 이름은 일정 칸(shift_name)이 아니라 시간대 줄이다. 시간대를 지운 근무의 복사값으로 만든 소속 없는 시간대의 이름들 —
+     * 바꾼 뒤에는 달라야 한다.
+     */
+    private static final String TOMBSTONE_NAMES =
+            "SELECT string_agg(name, ',' ORDER BY id) FROM shift_types WHERE category_id IS NULL AND roster_id IS NULL";
 
     private static Map<String, List<String>> plainValues(Connection connection) throws SQLException {
         Map<String, List<String>> values = new HashMap<>();

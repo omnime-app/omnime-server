@@ -76,12 +76,8 @@ class ScheduleSqlFiltersDeletedTest {
             new Allowed("CheckPeriodsSql.java", "schedule_member_periods SET ended_at", "탈퇴는 지운 일정의 체크 기간도 닫는다"),
             new Allowed(
                     "JdbcWithdrawnUserPurger.java",
-                    "SELECT DISTINCT t.id FROM schedules s JOIN shift_types t",
+                    "JOIN schedule_shifts f ON f.schedule_id = s.id",
                     "탈퇴 파기: 떼어 둔 근무 시간대를 고른다 — 지운 근무가 가리키는 것도 함께 지운다"),
-            new Allowed(
-                    "JdbcWithdrawnUserPurger.java",
-                    "NOT EXISTS (SELECT 1 FROM schedules s WHERE s.shift_type_id = t.id)",
-                    "탈퇴 파기: 지운 일정을 포함해 아무 일정도 가리키지 않는 시간대만 지운다"),
             new Allowed(
                     "JdbcBlockPairQueries.java",
                     "UPDATE team_schedule_requests r SET status = 'CANCELED'",
@@ -148,7 +144,7 @@ class ScheduleSqlFiltersDeletedTest {
             + "|team_schedule_dismissals|team_time_polls|team_time_poll_[a-z_]+|schedule_completions|schedule_steps"
             + "|schedule_step_checks|schedule_course_stops|schedule_occurrence_overrides|schedule_edit_history"
             + "|interpretation_targets|interpretation_target_candidates|calendar_event_links"
-            + "|schedule_match_embeddings|reports|ai_pending_actions"
+            + "|schedule_match_embeddings|reports|ai_pending_actions|schedule_shifts"
             + "|ScheduleReminderEntity|ScheduleCompletionEntity|CourseStopEntity|ScheduleStepEntity"
             + "|ScheduleStepCheckEntity|ScheduleOccurrenceOverrideEntity|InterpretationTargetEntity"
             + "|InterpretationTargetCandidateEntity)\\b");
@@ -162,6 +158,14 @@ class ScheduleSqlFiltersDeletedTest {
      * 여기에 까닭을 적는다.
      */
     private static final List<Allowed> CHILD_ALLOWED = List.of(
+            new Allowed(
+                    "JpaScheduleCategoryRepository.java",
+                    "schedule_shifts",
+                    "종류를 지울 때 떼어 낸 시간대를 지운 일정을 포함해 아무 근무도 가리키지 않을 때만 지운다"),
+            new Allowed(
+                    "JdbcWithdrawnUserPurger.java",
+                    "schedule_shifts",
+                    "탈퇴 파기: 지운 일정을 포함해 아무 근무도 가리키지 않는 떼어 둔 시간대만 지운다"),
             new Allowed("JdbcAdminReportRepository.java", "team_time_polls", "신고된 투표 원문(관리자)"),
             new Allowed("JdbcAdminUserDirectoryRepository.java", "calendar_event_links", "연결한 캘린더 제공자 이름(관리자)"),
             new Allowed("JdbcFeatureUsageRepository.java", "schedule_share_links", "관리자 지표: 기능을 쓴 횟수"),

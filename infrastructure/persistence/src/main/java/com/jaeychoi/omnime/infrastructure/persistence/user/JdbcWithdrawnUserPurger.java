@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.user;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -20,7 +21,7 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>근무 시간대({@code shift_types})는 종류에 매달린 줄이면 종류와 함께 사라진다. 사용자가 전에 종류를 지워 떼어 둔 시간대(지움 표시,
  * 소속 없음 — 그 사람의 지난 근무만 가리킨다)는 사용자 행에 매달려 있지 않아, 지우기 전에 고르고 지운 뒤에 지운다 — 가리키던 근무가
- * 함께 지워져 아무도 가리키지 않는다.
+ * 함께 지워져 아무도 가리키지 않는다. 시간대를 가리키는 것은 근무 곁 줄({@code schedule_shifts})이다(재설계 PR-C).
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcWithdrawnUserPurger implements WithdrawnUserPurger {
@@ -29,22 +30,30 @@ final class JdbcWithdrawnUserPurger implements WithdrawnUserPurger {
 
     @Override
     public boolean purge(UUID userId, Instant withdrawnBefore) {
+        OffsetDateTime before = withdrawnBefore.atOffset(ZoneOffset.UTC);
         List<UUID> detached = jdbc.queryForList(
                 """
-                SELECT DISTINCT t.id FROM schedules s JOIN shift_types t ON t.id = s.shift_type_id
+                SELECT DISTINCT t.id FROM schedules s
+                  JOIN schedule_shifts f ON f.schedule_id = s.id
+                  JOIN shift_types t ON t.id = f.shift_type_id
                  WHERE s.user_id = ? AND t.category_id IS NULL AND t.roster_id IS NULL
                 """,
                 UUID.class,
                 userId);
-        boolean purged = jdbc.update(
-                        "DELETE FROM users WHERE id = ? AND deleted_at < ?",
-                        userId,
-                        withdrawnBefore.atOffset(ZoneOffset.UTC))
-                > 0;
+        // 그 사람 일정의 근무 줄을 먼저 지운다 — 일정·종류가 함께 지워질 때 근무 줄이 시간대 지우기를 막지 않게(시간대 외래 키는 RESTRICT,
+        // 일정 CASCADE와 종류 → 시간대 CASCADE의 차례는 정해져 있지 않다). 파기할 사람일 때만.
+        jdbc.update(
+                """
+                DELETE FROM schedule_shifts f USING schedules s, users u
+                 WHERE s.id = f.schedule_id AND s.user_id = u.id AND u.id = ? AND u.deleted_at < ?
+                """,
+                userId,
+                before);
+        boolean purged = jdbc.update("DELETE FROM users WHERE id = ? AND deleted_at < ?", userId, before) > 0;
         if (purged && !detached.isEmpty()) {
             jdbc.update(
                     "DELETE FROM shift_types t WHERE t.id = ANY (?) AND t.category_id IS NULL AND t.roster_id IS NULL"
-                            + " AND NOT EXISTS (SELECT 1 FROM schedules s WHERE s.shift_type_id = t.id)",
+                            + " AND NOT EXISTS (SELECT 1 FROM schedule_shifts f WHERE f.shift_type_id = t.id)",
                     (Object) detached.toArray(UUID[]::new));
         }
         return purged;

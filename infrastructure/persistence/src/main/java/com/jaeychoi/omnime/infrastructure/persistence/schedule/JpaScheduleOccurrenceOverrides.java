@@ -62,7 +62,11 @@ final class JpaScheduleOccurrenceOverrides
                 return null;
             }
             long readVersion = parent.version();
-            Schedule schedule = parent.toDomain(reminderMinutesOf(scheduleId));
+            Schedule schedule = parent.toDomain(
+                    reminderMinutesOf(scheduleId),
+                    schedules
+                            .shiftSides(java.util.List.of(scheduleId))
+                            .getOrDefault(scheduleId, ScheduleShiftSides.Side.NONE));
             OccurrenceOverrides current = of(scheduleId);
             Optional<OccurrenceOverride> previous = current.on(date);
             Optional<OccurrenceOverride> next = revision.next(schedule, current);

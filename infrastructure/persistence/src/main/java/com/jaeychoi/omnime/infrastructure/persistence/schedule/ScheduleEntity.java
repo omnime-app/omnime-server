@@ -1,6 +1,5 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Arrays;
@@ -21,7 +20,6 @@ import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.SQLRestriction;
 
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
-import com.jaeychoi.omnime.domain.schedule.model.PersonalShift;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -213,36 +211,8 @@ class ScheduleEntity {
     @Column(name = "team_hidden_at", insertable = false, updatable = false)
     private OffsetDateTime teamHiddenAt;
 
-    /**
-     * 근무표가 만든 근무면 그 근무표. 읽기 전용이다 — 모임 칸처럼 모임 일정 기록({@code JdbcTeamScheduleRecords})이 적고, 엔티티는 AI 대상
-     * 찾기가 근무를 거르는 데만 읽는다(근무는 근무표에서만 바뀐다).
-     */
-    @Column(name = "roster_id", insertable = false, updatable = false)
-    private UUID rosterId;
-
-    /**
-     * 개인 근무(근무 종류의 일정)면 넣을 때 고른 근무 시간대와 그때의 약칭·이름·색, 그리고 근무 날. 시간대를 지우면 DB가 id만
-     * 비운다(SET NULL). 근무 날은 도메인이 시작 시각으로 센 값이다 — 같은 날 같은 시간대 유니크({@code ux_schedules_shift_day})의
-     * 재료다.
-     */
-    @Column(name = "shift_type_id")
-    private UUID shiftTypeId;
-
-    @Column(name = "shift_code")
-    private String shiftCode;
-
-    @Column(name = "shift_name")
-    private String shiftName;
-
-    @Column(name = "shift_color")
-    private String shiftColor;
-
-    @Column(name = "shift_date")
-    private LocalDate shiftDate;
-
-    /** 넣을 때 복사한 휴게(분). 이 칸 전에 넣었고 그때 시간대가 이미 지워진 근무는 비어 있다. */
-    @Column(name = "shift_break_minutes")
-    private Integer shiftBreakMinutes;
+    // 근무(개인 근무의 시간대·근무 날, 근무표 근무)는 이 행의 칸이 아니라 근무 곁 줄(schedule_shifts)과 게시본 칸(roster_cells)에 있다 —
+    // 저장소가 묶어 읽어 toDomain에 넘기고, 쓰기는 일정 행을 저장한 뒤 곁 줄에 한다(ScheduleShiftSides, 재설계 PR-C).
 
     /**
      * 지운 때. <b>읽기만 한다</b> — 쓰는 일은 {@link ScheduleDeletionSql}만 한다. 엔티티 읽기는 {@code @SQLRestriction}이 이미 거르고,
@@ -344,24 +314,7 @@ class ScheduleEntity {
         entity.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
         entity.anniversarySinceYear = schedule.anniversarySinceYear();
         entity.milestoneDays = joinWeekdays(schedule.milestoneDays());
-        entity.writeShift(schedule.personalShift());
         return entity;
-    }
-
-    private void writeShift(PersonalShift shift) {
-        this.shiftTypeId = shift == null ? null : shift.typeId();
-        this.shiftCode = shift == null ? null : shift.code();
-        this.shiftName = shift == null ? null : shift.name();
-        this.shiftColor = shift == null ? null : shift.color();
-        this.shiftDate = shift == null ? null : shift.date();
-        this.shiftBreakMinutes = shift == null ? null : shift.breakMinutes();
-    }
-
-    private PersonalShift readShift() {
-        if (shiftCode == null) {
-            return null;
-        }
-        return new PersonalShift(shiftTypeId, shiftCode, shiftName, shiftColor, shiftBreakMinutes, shiftDate);
     }
 
     /**
@@ -396,7 +349,6 @@ class ScheduleEntity {
         this.anniversarySinceYear = schedule.anniversarySinceYear();
         this.milestoneDays = joinWeekdays(schedule.milestoneDays());
         this.recurrenceEndAt = schedule.recurrenceEndAt();
-        writeShift(schedule.personalShift());
     }
 
     /**
@@ -421,7 +373,8 @@ class ScheduleEntity {
         this.externalCalendarImported = pair.imported();
     }
 
-    Schedule toDomain(List<Integer> reminderMinutesBeforeList) {
+    /** @param shift 근무 곁 줄에서 읽은 근무 쪽 사실(근무가 아니면 {@link ScheduleShiftSides.Side#NONE}) */
+    Schedule toDomain(List<Integer> reminderMinutesBeforeList, ScheduleShiftSides.Side shift) {
         return new Schedule(
                 id,
                 userId,
@@ -452,8 +405,8 @@ class ScheduleEntity {
                 splitWeekdays(recurrenceWeekdays),
                 anniversarySinceYear,
                 splitWeekdays(milestoneDays),
-                rosterId,
-                readShift());
+                shift.rosterId(),
+                shift.personal());
     }
 
     /**
@@ -554,7 +507,8 @@ class ScheduleEntity {
      * 여기서는 그 판정에 필요한 칸만 채워 부른다 — 알림 목록은 판정과 무관해 읽지 않는다.
      */
     boolean occursWithin(OffsetDateTime from, OffsetDateTime to, java.time.ZoneId zone, OccurrenceOverrides overrides) {
-        Schedule schedule = toDomain(List.of());
+        // 회차 판정은 반복 칸만 본다 — 근무 쪽 사실은 읽지 않는다(근무 종류의 일정은 반복하지 않는다).
+        Schedule schedule = toDomain(List.of(), ScheduleShiftSides.Side.NONE);
         return ScheduleOccurrences.of(schedule, zone == null ? schedule.timezone() : zone, overrides)
                 .anyWithin(from, to);
     }

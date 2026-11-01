@@ -225,23 +225,102 @@ class CategoryShiftTypesPersistenceTest {
         assertThat(shiftTypes.replace(category, List.of())).isEmpty();
     }
 
-    /** 앱의 종류 지우기 — 시간대는 지움 표시하고 종류에서 떼어 남긴다(지난 근무가 계속 가리킨다). */
+    /**
+     * 앱의 종류 지우기 — 그 종류 일정의 근무 줄을 먼저 지우고(종류 없는 일정은 근무가 아니다, 재설계 PR-C 7절), 시간대는 지움 표시하고 종류에서 뗀다.
+     * 아무 근무도 가리키지 않게 된 시간대는 지운다 — 소속이 없어 탈퇴 파기가 찾지 못한다. 다른 종류로 옮긴 근무가 아직 가리키면 남는다.
+     */
     @Test
-    void deletingTheCategoryMarksItsShiftTypesDeletedAndKeepsThem() {
-        UUID day = shiftTypes
-                .replace(category, List.of(type(null, "데이", "D", 7, 15)))
-                .get(0)
-                .id();
+    void deletingTheCategoryEndsItsShiftsAndDropsShiftTypesNobodyPointsTo() {
+        List<UUID> ids =
+                shiftTypes
+                        .replace(category, List.of(type(null, "데이", "D", 7, 15), type(null, "나이트", "N", 22, 7)))
+                        .stream()
+                        .map(CategoryShiftType::id)
+                        .toList();
+        UUID day = ids.get(0);
+        UUID night = ids.get(1);
+        UUID other = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO schedule_categories (id, user_id, name, color, sort_order, type)"
+                        + " VALUES (?, ?, '알바', '#8899AA', 1, 'SHIFT')",
+                other,
+                owner);
+        UUID inCategory = shiftSchedule(category, day, "2026-11-02");
+        UUID moved = shiftSchedule(other, night, "2026-11-03");
 
         new JpaScheduleCategoryRepository(
                         categoryJpa, new NamedParameterJdbcTemplate(jdbc), new TransactionTemplate(transactionManager))
                 .deleteById(category);
 
         assertThat(shiftTypes.findByCategoryId(category)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_shifts WHERE schedule_id = ?", Integer.class, inCategory))
+                .as("그 종류 일정의 근무 줄은 지운다")
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shift_types WHERE id = ?", Integer.class, day))
+                .as("아무도 가리키지 않는 시간대는 지운다")
+                .isZero();
         assertThat(jdbc.queryForMap(
-                        "SELECT category_id, deleted_at IS NOT NULL AS deleted FROM shift_types WHERE id = ?", day))
+                        "SELECT category_id, deleted_at IS NOT NULL AS deleted FROM shift_types WHERE id = ?", night))
+                .as("다른 종류로 옮긴 근무가 가리키는 시간대는 지움 표시하고 떼어 남긴다")
                 .containsEntry("category_id", null)
                 .containsEntry("deleted", true);
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_shifts WHERE schedule_id = ?", Integer.class, moved))
+                .isEqualTo(1);
+    }
+
+    /** 성격을 근무에서 다른 것으로 바꾸면 그 종류 일정(지운 것 포함)의 근무 줄을 지운다(재설계 PR-C 7절). */
+    @Test
+    void changingTheTypeAwayFromShiftEndsItsShifts() {
+        UUID day = shiftTypes
+                .replace(category, List.of(type(null, "데이", "D", 7, 15)))
+                .get(0)
+                .id();
+        UUID live = shiftSchedule(category, day, "2026-11-02");
+        UUID deleted = shiftSchedule(category, day, "2026-11-03");
+        jdbc.update("UPDATE schedules SET deleted_at = now(), deleted_via = 'APP' WHERE id = ?", deleted);
+        JpaScheduleCategoryRepository repository = new JpaScheduleCategoryRepository(
+                categoryJpa, new NamedParameterJdbcTemplate(jdbc), new TransactionTemplate(transactionManager));
+        com.jaeychoi.omnime.domain.category.ScheduleCategory current =
+                repository.findByIdAndUserId(category, owner).orElseThrow();
+
+        repository.save(new com.jaeychoi.omnime.domain.category.ScheduleCategory(
+                current.id(),
+                current.userId(),
+                current.name(),
+                current.color(),
+                com.jaeychoi.omnime.domain.category.CategoryType.PLAIN,
+                current.builtInKey(),
+                current.sortOrder()));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_shifts WHERE schedule_id IN (?, ?)",
+                        Integer.class,
+                        live,
+                        deleted))
+                .isZero();
+    }
+
+    /** 근무 종류 일정 하나와 그 근무 줄(시간대 revision 1). */
+    private UUID shiftSchedule(UUID categoryId, UUID shiftType, String date) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO schedules (id, user_id, title_enc, start_at, end_at, timezone, all_day, status, source,"
+                        + " recurrence_rule, category_id) VALUES (?, ?, '\\x00'::bytea, ?::date + time '07:00', ?::date + time '15:00',"
+                        + " 'Asia/Seoul', FALSE, 'ACTIVE', 'MANUAL', 'NONE', ?)",
+                id,
+                owner,
+                date,
+                date,
+                categoryId);
+        jdbc.update(
+                "INSERT INTO schedule_shifts (schedule_id, shift_type_id, shift_type_revision, shift_date)"
+                        + " VALUES (?, ?, 1, ?::date)",
+                id,
+                shiftType,
+                date);
+        return id;
     }
 
     /** 탈퇴 파기처럼 종류 행이 바로 지워지면(사용자 행 → 종류) 매달린 시간대도 함께 사라진다. */

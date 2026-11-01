@@ -14,7 +14,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
  *
  * <ul>
  *   <li>개인 근무(근무 종류의 시간대를 복사한 일정, {@link Schedule#personalShift})는 그 일정 주인만.
- *   <li>모임 근무(근무표가 만든 일정, {@link Schedule#isShift})는 그 근무에 배정된 멤버 본인만. 배정 한 칸 = 그 멤버 한 사람만의 모임 일정
+ *   <li>모임 근무(근무표가 만든 일정, {@link Schedule#isRosterShift})는 그 근무에 배정된 멤버 본인만. 배정 한 칸 = 그 멤버 한 사람만의 모임 일정
  *       하나이고 그 멤버가 일정 주인이다(근무표 서버 설계 4절 A) — 모임장·다른 멤버는 주인이 아니라 막힌다.
  *   <li>그 밖의 일정, 남의 일정, 지운 일정은 막는다. 남의 일정은 없는 일정과 똑같이 404다(id가 있다는 것을 알리지 않는다).
  * </ul>
@@ -99,7 +99,7 @@ public class RecordShiftOvertime {
         Schedule schedule = schedules
                 .findByIdAndUserId(scheduleId, userId)
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
-        if (schedule.personalShift() == null && !schedule.isShift()) {
+        if (!schedule.isShift()) {
             throw new NotAShiftException(scheduleId);
         }
         return schedule;

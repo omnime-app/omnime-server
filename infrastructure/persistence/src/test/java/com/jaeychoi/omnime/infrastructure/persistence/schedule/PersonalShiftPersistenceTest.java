@@ -44,8 +44,10 @@ import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
- * 개인 근무 칸을 실제 Postgres에 건다(V20261031_2049, 휴게 V20261101_0649) — 복사값(휴게 포함)·근무 날·연장이 그대로 돌아오고, 같은 날 같은 시간대는 부분 유니크
- * 인덱스가 막고(지운 일정은 빠진다), 시간대를 지우면 id만 비고 복사값은 남는다. 연장은 따로 된 표다({@code ShiftOvertimesPersistenceTest}).
+ * 개인 근무를 실제 Postgres에 건다 — 재설계 PR-C부터 근무 곁 줄({@code schedule_shifts}: 시간대·revision·근무 날)이고 값(약칭·이름·색·휴게)은 그
+ * revision의 시간대 값이다. 넣은 값·근무 날이 그대로 돌아오고, 시간대를 고쳐도 지난 근무는 넣을 때의 값이다. 같은 날 같은 시간대는 저장소가 시간대를
+ * 잠그고 먼저 보며 제약 트리거가 마지막으로 막는다(지운 일정은 빠진다). 근무 종류 밖으로 옮기면 근무 줄이 지워진다. 연장은 따로 된 표다
+ * ({@code ShiftOvertimesPersistenceTest}).
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -100,29 +102,14 @@ class PersonalShiftPersistenceTest {
                         + " VALUES (?, ?, '근무', '#637387', 0, 'SHIFT')",
                 category,
                 owner);
-        day = shiftType("데이", "D", "07:00", "15:00", 0);
-        night = shiftType("나이트", "N", "23:00", "07:00", 1);
+        day = PersonalShiftTypes.shiftType(jdbc, category, "데이", "D", "07:00", "15:00", 30, "#7C3AED", 0);
+        night = PersonalShiftTypes.shiftType(jdbc, category, "나이트", "N", "23:00", "07:00", 60, "#7C3AED", 1);
     }
 
     @AfterEach
     void cleanUp() {
-        // 사람을 지우면 종류 → 시간대(CASCADE) → 일정의 시간대 id(SET NULL)와 일정(CASCADE)이 한 문장에 함께 돈다.
+        // 사람을 지우면 일정(CASCADE) → 근무 줄(CASCADE)과 종류 → 시간대(CASCADE)가 한 문장에 함께 돈다.
         jdbc.update("DELETE FROM users WHERE id = ?", owner);
-    }
-
-    private UUID shiftType(String name, String code, String start, String end, int order) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO shift_types (id, category_id, name, code, start_time, end_time, break_minutes, revision,"
-                        + " night, color, sort_order) VALUES (?, ?, ?, ?, ?::time, ?::time, 0, 1, false, '#7C3AED', ?)",
-                id,
-                category,
-                name,
-                code,
-                start,
-                end,
-                order);
-        return id;
     }
 
     private Schedule shift(UUID typeId, String code, String date, String start, String end) {
@@ -161,12 +148,15 @@ class PersonalShiftPersistenceTest {
 
         assertThat(read.personalShift())
                 .isEqualTo(new PersonalShift(night, "N", "나이트", "#7C3AED", 60, LocalDate.parse("2026-11-03")));
-        assertThat(jdbc.queryForObject(
-                        "SELECT shift_break_minutes FROM schedules WHERE id = ?", Integer.class, read.id()))
-                .isEqualTo(60);
         assertThat(read.endAt()).isEqualTo(OffsetDateTime.parse("2026-11-04T07:00+09:00"));
-        assertThat(jdbc.queryForObject("SELECT shift_date FROM schedules WHERE id = ?", LocalDate.class, read.id()))
-                .isEqualTo(LocalDate.parse("2026-11-03"));
+        assertThat(jdbc.queryForMap(
+                        "SELECT shift_type_id, shift_type_revision, shift_date FROM schedule_shifts WHERE schedule_id = ?",
+                        read.id()))
+                .containsEntry("shift_type_id", night)
+                .containsEntry("shift_type_revision", 1)
+                .containsEntry("shift_date", java.sql.Date.valueOf("2026-11-03"));
+        assertThat(read.isShift()).isTrue();
+        assertThat(read.isRosterShift()).isFalse();
     }
 
     @Test
@@ -229,6 +219,114 @@ class PersonalShiftPersistenceTest {
         assertThat(deleted.restore(owner, first.id())).isEqualTo(RestoreOutcome.RESTORED);
     }
 
+    /** 시간대를 고치면(revision+1, 직전 값은 이력) 지난 근무는 넣을 때의 revision을 가리켜 그 값으로 읽힌다(설계 4-1). */
+    @Test
+    void keepsTheValuesItWasMadeWithAfterTheShiftTypeChanges() {
+        Schedule saved = schedules
+                .insertAll(List.of(shift(night, "N", "2026-11-03", "23:00", "07:00")))
+                .getFirst();
+        jdbc.update(
+                """
+                INSERT INTO shift_type_history (shift_type_id, revision, name, code, start_time, end_time, break_minutes, night,
+                                                color, valid_from, valid_to)
+                SELECT id, revision, name, code, start_time, end_time, break_minutes, night, color, created_at, now()
+                  FROM shift_types WHERE id = ?
+                """,
+                night);
+        jdbc.update("UPDATE shift_types SET name = '야간', break_minutes = 90, revision = 2 WHERE id = ?", night);
+
+        PersonalShift kept =
+                schedules.findByIdAndUserId(saved.id(), owner).orElseThrow().personalShift();
+        assertThat(kept).isEqualTo(new PersonalShift(night, "N", "나이트", "#7C3AED", 60, LocalDate.parse("2026-11-03")));
+
+        Schedule fresh = schedules
+                .insertAll(List.of(shift(night, "N", "2026-11-04", "23:00", "07:00")
+                        .withPersonalShift(
+                                PersonalShift.copyOf(night, "N", "야간", "#7C3AED", 90),
+                                OffsetDateTime.parse("2026-11-04T23:00+09:00"),
+                                OffsetDateTime.parse("2026-11-05T07:00+09:00"))))
+                .getFirst();
+        assertThat(jdbc.queryForObject(
+                        "SELECT shift_type_revision FROM schedule_shifts WHERE schedule_id = ?",
+                        Integer.class,
+                        fresh.id()))
+                .as("새 근무는 지금 값의 revision")
+                .isEqualTo(2);
+        // 이력에 없는 revision을 가리키면 조용히 빈 값이 아니라 오류다(설계 4-1).
+        jdbc.update("UPDATE schedule_shifts SET shift_type_revision = 7 WHERE schedule_id = ?", saved.id());
+        assertThatThrownBy(() -> schedules.findByIdAndUserId(saved.id(), owner))
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("no revision 7");
+    }
+
+    /** 근무 종류에서 다른 종류로 옮기면 근무 줄을 지운다 — 근무가 아니다(설계 7절 ScheduleShape). */
+    @Test
+    void movingOutOfTheShiftCategoryEndsTheShift() {
+        UUID plain = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO schedule_categories (id, user_id, name, color, sort_order, type)"
+                        + " VALUES (?, ?, '일정', '#6366F2', 1, 'PLAIN')",
+                plain,
+                owner);
+        Schedule saved = schedules
+                .insertAll(List.of(shift(day, "D", "2026-11-09", "07:00", "15:00")))
+                .getFirst();
+
+        Schedule moved = schedules
+                .update(
+                        saved.id(),
+                        owner,
+                        current -> current.applying(new ScheduleUpdate(
+                                null, null, null, null, null, null, null, null, plain, false, null, null, null, false)))
+                .orElseThrow();
+
+        assertThat(moved.personalShift()).isNull();
+        assertThat(moved.isShift()).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_shifts WHERE schedule_id = ?", Integer.class, saved.id()))
+                .isZero();
+    }
+
+    /** 잠금을 지나지 않고 근무 줄을 바로 넣어도 같은 날 같은 시간대 둘은 커밋에서 막힌다(제약 트리거). */
+    @Test
+    void theTriggerRefusesASecondLiveShiftWrittenWithoutTheLock() {
+        schedules.insertAll(List.of(shift(day, "D", "2026-11-09", "07:00", "15:00")));
+        UUID bare = schedules
+                .save(Schedule.create(
+                        owner,
+                        new NewSchedule(
+                                "근무",
+                                null,
+                                OffsetDateTime.parse("2026-11-09T07:00+09:00"),
+                                OffsetDateTime.parse("2026-11-09T15:00+09:00"),
+                                false,
+                                "Asia/Seoul",
+                                null,
+                                null,
+                                category,
+                                List.of(),
+                                ScheduleRecurrence.NONE,
+                                null,
+                                ExternalCalendarLink.none(),
+                                List.of())))
+                .id();
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO schedule_shifts (schedule_id, shift_type_id, shift_type_revision, shift_date)"
+                                + " VALUES (?, ?, 1, DATE '2026-11-09')",
+                        bare,
+                        day))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("schedule_shifts_one_per_day");
+        assertThat(jdbc.update(
+                        "INSERT INTO schedule_shifts (schedule_id, shift_type_id, shift_type_revision, shift_date)"
+                                + " VALUES (?, ?, 1, DATE '2026-11-10')",
+                        bare,
+                        day))
+                .as("다른 날이면 받는다")
+                .isEqualTo(1);
+    }
+
     @Test
     void keepsTheCopiedValuesWhenTheShiftTypeIsDeleted() {
         Schedule saved = schedules
@@ -245,18 +343,16 @@ class PersonalShiftPersistenceTest {
         assertThat(kept.breakMinutes()).as("휴게도 복사값이라 남는다").isEqualTo(60);
     }
 
+    /**
+     * 종류 행을 바로 지우면(앱의 종류 지우기가 아니라) 시간대가 함께 사라지려다 근무 줄에 막힌다(RESTRICT). 앱의 길은 근무 줄을 먼저 지운다
+     * ({@code CategoryShiftTypesPersistenceTest}), 탈퇴 파기는 일정이 함께 지워져 근무 줄도 사라진다({@link #cleanUp}).
+     */
     @Test
-    void deletingTheCategoryKeepsTheShiftSchedules() {
-        Schedule saved = schedules
-                .insertAll(List.of(shift(day, "D", "2026-11-02", "07:00", "15:00")))
-                .getFirst();
+    void aShiftTypeCannotVanishUnderAShift() {
+        schedules.insertAll(List.of(shift(day, "D", "2026-11-02", "07:00", "15:00")));
 
-        jdbc.update("DELETE FROM schedule_categories WHERE id = ?", category);
-
-        Schedule kept = schedules.findByIdAndUserId(saved.id(), owner).orElseThrow();
-        assertThat(kept.categoryId()).isNull();
-        assertThat(kept.personalShift().typeId()).isNull();
-        assertThat(kept.personalShift().code()).isEqualTo("D");
+        assertRefused("DELETE FROM schedule_categories WHERE id = ?", category);
+        assertRefused("DELETE FROM shift_types WHERE id = ?", day);
     }
 
     @Test
@@ -276,17 +372,22 @@ class PersonalShiftPersistenceTest {
                                 List.of())))
                 .id();
 
-        assertRefused("UPDATE schedules SET shift_code = 'D' WHERE id = ?", plain);
-        assertRefused("UPDATE schedules SET shift_break_minutes = 30 WHERE id = ?", plain);
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO schedule_shifts (schedule_id, shift_type_id, shift_type_revision) VALUES (?, ?, 1)",
+                        plain,
+                        day))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO schedule_shifts (schedule_id, shift_type_id, shift_type_revision, shift_date)"
+                                + " VALUES (?, ?, 0, DATE '2026-11-02')",
+                        plain,
+                        day))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void refusesANegativeBreak() {
-        Schedule saved = schedules
-                .insertAll(List.of(shift(day, "D", "2026-11-02", "07:00", "15:00")))
-                .getFirst();
-
-        assertRefused("UPDATE schedules SET shift_break_minutes = -1 WHERE id = ?", saved.id());
+        assertRefused("UPDATE shift_types SET break_minutes = -1 WHERE id = ?", day);
     }
 
     private void assertRefused(String sql, UUID id) {

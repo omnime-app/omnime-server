@@ -56,7 +56,8 @@ class ProdShapeWorldTest {
      */
     private static final Map<String, String> DB_GUARDED = Map.of(
             "personal_shift_one_alive_per_day",
-            "DROP INDEX ux_schedules_shift_day",
+            "DROP TRIGGER schedule_shifts_one_per_day ON schedule_shifts;"
+                    + " DROP TRIGGER schedules_shift_one_per_day ON schedules",
             "roster_published_cell_one_per_day",
             "DROP INDEX uq_roster_cells_live",
             "roster_published_status",
@@ -118,16 +119,22 @@ class ProdShapeWorldTest {
                 SELECT COUNT(*) FROM schedules s WHERE EXISTS (SELECT 1 FROM schedule_course_stops o WHERE o.schedule_id = s.id)""");
         CASES.put(
                 "personal shift with shift type",
-                "SELECT COUNT(*) FROM schedules WHERE shift_type_id IS NOT NULL AND deleted_at IS NULL");
+                """
+                SELECT COUNT(*) FROM schedule_shifts f JOIN shift_types st ON st.id = f.shift_type_id
+                  JOIN schedules s ON s.id = f.schedule_id WHERE st.category_id IS NOT NULL AND s.deleted_at IS NULL""");
+        // PR-C: 시간대를 지운 근무는 복사값으로 만든 소속 없는 지움 표시 시간대를 가리킨다.
         CASES.put(
                 "personal shift whose shift type was deleted",
                 """
-                SELECT COUNT(*) FROM schedules WHERE shift_code IS NOT NULL AND shift_type_id IS NULL""");
+                SELECT COUNT(*) FROM schedule_shifts f JOIN shift_types st ON st.id = f.shift_type_id
+                 WHERE st.category_id IS NULL AND st.roster_id IS NULL AND st.deleted_at IS NOT NULL""");
         CASES.put(
                 "deleted personal shift on the same day and type as an alive one",
                 """
-                SELECT COUNT(*) FROM schedules d JOIN schedules a ON a.shift_type_id = d.shift_type_id AND a.shift_date = d.shift_date
-                 WHERE d.deleted_at IS NOT NULL AND a.deleted_at IS NULL""");
+                SELECT COUNT(*) FROM schedule_shifts d JOIN schedules ds ON ds.id = d.schedule_id
+                  JOIN schedule_shifts a ON a.shift_type_id = d.shift_type_id AND a.shift_date = d.shift_date
+                  JOIN schedules s ON s.id = a.schedule_id
+                 WHERE ds.deleted_at IS NOT NULL AND s.deleted_at IS NULL""");
         CASES.put(
                 "recurring schedule with occurrence overrides",
                 """
@@ -193,10 +200,11 @@ class ProdShapeWorldTest {
                 SELECT COUNT(*) FROM schedules s WHERE s.deleted_team_id IS NOT NULL AND s.team_id IS NULL
                    AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.id = s.deleted_team_id)""");
         CASES.put(
-                "purged team roster shift (dangling roster_id)",
+                "purged team roster shift (no roster cell, no longer a shift)",
                 """
-                SELECT COUNT(*) FROM schedules s WHERE s.deleted_team_id IS NOT NULL AND s.roster_id IS NOT NULL
-                   AND NOT EXISTS (SELECT 1 FROM rosters r WHERE r.id = s.roster_id)""");
+                SELECT COUNT(*) FROM schedules s WHERE s.deleted_team_id IS NOT NULL AND s.team_audience = 'SELECTED'
+                   AND NOT EXISTS (SELECT 1 FROM schedule_shifts f WHERE f.schedule_id = s.id)
+                   AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id)""");
         CASES.put("re-issued invite (generation 2)", "SELECT COUNT(*) FROM team_invites WHERE generation > 1");
         CASES.put(
                 "pending join request and kick denial",
@@ -209,7 +217,8 @@ class ProdShapeWorldTest {
         CASES.put(
                 "team schedule audience SELECTED (not roster)",
                 """
-                SELECT COUNT(*) FROM schedules WHERE team_audience = 'SELECTED' AND team_id IS NOT NULL AND roster_id IS NULL""");
+                SELECT COUNT(*) FROM schedules s WHERE team_audience = 'SELECTED' AND team_id IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id)""");
         CASES.put(
                 "team schedule with participants can edit",
                 "SELECT COUNT(*) FROM schedules WHERE team_participants_can_edit");
@@ -264,7 +273,8 @@ class ProdShapeWorldTest {
         CASES.put(
                 "started shift of a member who left the roster",
                 """
-                SELECT COUNT(*) FROM schedules s JOIN roster_members m ON m.roster_id = s.roster_id AND m.user_id = s.user_id
+                SELECT COUNT(*) FROM schedules s JOIN roster_cells c ON c.schedule_id = s.id
+                  JOIN roster_members m ON m.roster_id = c.roster_id AND m.user_id = s.user_id
                  WHERE s.deleted_at IS NULL AND m.left_at IS NOT NULL AND s.start_at < now()""");
         CASES.put(
                 "roster member left the team (TEAM_LEFT) and removed (REMOVED)",
@@ -273,8 +283,8 @@ class ProdShapeWorldTest {
         CASES.put(
                 "roster schedules deleted via ROSTER and TEAM",
                 """
-                SELECT CASE WHEN COUNT(DISTINCT deleted_via) = 2 THEN 1 ELSE 0 END FROM schedules
-                 WHERE roster_id IS NOT NULL AND deleted_via IN ('ROSTER', 'TEAM')""");
+                SELECT CASE WHEN COUNT(DISTINCT deleted_via) = 2 THEN 1 ELSE 0 END FROM schedules s
+                 WHERE EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id) AND deleted_via IN ('ROSTER', 'TEAM')""");
         CASES.put(
                 "open SWAP and OPEN_CALL",
                 """
@@ -303,8 +313,13 @@ class ProdShapeWorldTest {
         CASES.put(
                 "overtime on a personal and a roster shift",
                 """
-                SELECT LEAST((SELECT COUNT(*) FROM shift_overtimes o JOIN schedules s ON s.id = o.schedule_id WHERE s.shift_code IS NOT NULL),
-                             (SELECT COUNT(*) FROM shift_overtimes o JOIN schedules s ON s.id = o.schedule_id WHERE s.roster_id IS NOT NULL))""");
+                SELECT LEAST((SELECT COUNT(*) FROM shift_overtimes o JOIN schedule_shifts f ON f.schedule_id = o.schedule_id
+                                JOIN shift_types st ON st.id = f.shift_type_id WHERE st.roster_id IS NULL),
+                             (SELECT COUNT(*) FROM shift_overtimes o JOIN schedule_shifts f ON f.schedule_id = o.schedule_id
+                                JOIN shift_types st ON st.id = f.shift_type_id WHERE st.roster_id IS NOT NULL))""");
+        CASES.put(
+                "team roster shift marked SHIFT",
+                "SELECT COUNT(*) FROM schedules WHERE team_category_type = 'SHIFT' AND deleted_at IS NULL");
         CASES.put(
                 "shift end question answered and unanswered",
                 """
@@ -340,7 +355,15 @@ class ProdShapeWorldTest {
         BREAKERS.put(
                 "personal_shift_one_alive_per_day",
                 "UPDATE schedules SET deleted_at = NULL, deleted_by = NULL, deleted_via = NULL"
-                        + " WHERE id = '5c000000-0000-4000-8000-000000000204'");
+                        + " WHERE id = '5c000000-0000-4000-8000-000000000204'; SET CONSTRAINTS ALL IMMEDIATE");
+        // 근무표 근무(서연의 G를 같은 서연의 H와 같은 날·같은 시간대로). 트리거는 커밋 때 보므로 이 문장은 거절되지 않고 점검 SQL이 잡는다.
+        BREAKERS.put(
+                "personal_shift_one_alive_per_day#roster",
+                "UPDATE schedule_shifts SET shift_date = (SELECT shift_date FROM schedule_shifts"
+                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000508'),"
+                        + " shift_type_id = (SELECT shift_type_id FROM schedule_shifts"
+                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000508')"
+                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
         BREAKERS.put(
                 "roster_published_cell_one_per_day",
                 "INSERT INTO roster_cells (id, roster_id, user_id, work_date, shift_type_id, position_id, origin, created_at,"
@@ -351,9 +374,15 @@ class ProdShapeWorldTest {
                 "UPDATE schedules SET category_id = 'ca000002-0000-4000-8000-000000000001'"
                         + " WHERE id = '5c000000-0000-4000-8000-000000000201'");
         BREAKERS.put(
+                "shift_row_in_shift_category#roster",
+                "UPDATE schedules SET team_category_type = 'PLAIN' WHERE id = '5c000000-0000-4000-8000-000000000507'");
+        BREAKERS.put(
                 "shift_category_schedule_has_shift_row",
                 "UPDATE schedules SET category_id = 'ca000001-0000-4000-8000-000000000006'"
                         + " WHERE id = '5c000000-0000-4000-8000-000000000101'");
+        BREAKERS.put(
+                "shift_category_schedule_has_shift_row#roster",
+                "DELETE FROM schedule_shifts WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
         BREAKERS.put(
                 "team_schedule_has_no_category_or_color",
                 "UPDATE schedules SET color = '#000000' WHERE id = '5c000000-0000-4000-8000-000000000451'");
@@ -361,9 +390,22 @@ class ProdShapeWorldTest {
                 "roster_schedule_is_linked_by_its_roster",
                 "UPDATE roster_cells SET schedule_id = NULL WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
         BREAKERS.put(
+                "roster_schedule_is_linked_by_its_roster#type",
+                "UPDATE roster_cells SET shift_type_id = (SELECT id FROM shift_types"
+                        + " WHERE roster_id = '0f000000-0000-4000-8000-000000000001' AND rule_id = 'night')"
+                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
+        BREAKERS.put(
                 "roster_cell_points_to_its_roster_schedule",
                 "UPDATE roster_cells SET schedule_id = '5c000000-0000-4000-8000-000000000101'"
                         + " WHERE id = '0a000000-0000-4000-8000-000000000302'");
+        BREAKERS.put(
+                "roster_cell_points_to_its_roster_schedule#roster",
+                "UPDATE schedule_shifts SET shift_type_id = " + OTHER_ROSTER_SHIFT
+                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
+        BREAKERS.put(
+                "shift_revision_known",
+                "UPDATE schedule_shifts SET shift_type_revision = 9"
+                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000201'");
         // 부모를 거쳐야 근무표를 아는 표 넷 — 다른 근무표(0f..02)의 근무·포지션을 가리키게 한다.
         BREAKERS.put(
                 "roster_shift_and_position_ids_known",
@@ -406,8 +448,8 @@ class ProdShapeWorldTest {
                         + " VALUES ('7e000000-0000-4000-8000-000000000006', '\\x00'::bytea, '#000000', now(), now())");
         BREAKERS.put(
                 "owner_copies_match",
-                "UPDATE shift_overtimes SET user_id = 'a1000000-0000-4000-8000-000000000001'"
-                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000201'");
+                "UPDATE schedule_occurrence_overrides SET user_id = 'a1000000-0000-4000-8000-000000000007'"
+                        + " WHERE schedule_id = (SELECT schedule_id FROM schedule_occurrence_overrides LIMIT 1)");
         BREAKERS.put(
                 "schedule_status_is_active",
                 "UPDATE schedules SET status = 'CANCELLED' WHERE id = '5c000000-0000-4000-8000-000000000101'");

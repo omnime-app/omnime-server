@@ -188,7 +188,8 @@ final class JdbcRosters implements Rosters {
                        sk.rule_id AS shift_key, pk.rule_id AS position_key
                   FROM roster_cells c
                   JOIN rosters r ON r.id = c.roster_id
-                  JOIN shift_types sk ON sk.id = c.shift_type_id
+                  JOIN schedule_shifts f ON f.schedule_id = c.schedule_id
+                  JOIN shift_types sk ON sk.id = f.shift_type_id
                   LEFT JOIN roster_positions pk ON pk.id = c.position_id
                  WHERE c.schedule_id IN (:ids) AND r.deleted_at IS NULL
                 """,
@@ -972,6 +973,27 @@ final class JdbcRosters implements Rosters {
                                         .addValue("swap", swapIds.get(cell.key())))
                                 .toArray(MapSqlParameterSource[]::new));
             }
+            syncShiftRows();
+        }
+
+        /**
+         * 게시본 칸(빠진 칸 포함)이 가리키는 일정마다 근무 곁 줄 = 그 칸의 시간대·날(재설계 PR-C). 근무표 시간대는 고정이라 revision을 적지 않는다.
+         * 일정의 성격은 만들 때 근무(SHIFT)로 적었다. 같은 날 같은 시간대 규칙은 제약 트리거가 커밋에서 본다 — 게시는 근무표를 잠근 채다.
+         */
+        private void syncShiftRows() {
+            jdbc.update(
+                    """
+                    INSERT INTO schedule_shifts (schedule_id, shift_type_id, shift_type_revision, shift_date)
+                    SELECT c.schedule_id, c.shift_type_id, NULL, c.work_date
+                      FROM roster_cells c
+                     WHERE c.roster_id = :roster AND c.schedule_id IS NOT NULL
+                    ON CONFLICT (schedule_id) DO UPDATE
+                       SET shift_type_id = EXCLUDED.shift_type_id, shift_type_revision = NULL, shift_date = EXCLUDED.shift_date
+                     WHERE schedule_shifts.shift_type_id IS DISTINCT FROM EXCLUDED.shift_type_id
+                        OR schedule_shifts.shift_date IS DISTINCT FROM EXCLUDED.shift_date
+                        OR schedule_shifts.shift_type_revision IS NOT NULL
+                    """,
+                    new MapSqlParameterSource("roster", rosterId));
         }
 
         private MapSqlParameterSource cellParams(RosterRuleIds ids, UUID id, RosterAssignment cell, Instant now) {

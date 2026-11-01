@@ -7,13 +7,17 @@
 --              ⑦→roster_swap_cells(is_open 없음), ⑧→team_members.left_at.
 -- PR-B가 지운 점검: roster_swap_is_open_matches_status(is_open 칸이 없다), roster_parent_copies_match(부모 복사 칸이 없다 — 같은 근무표인지는
 --                   roster_shift_and_position_ids_known이 부모를 거쳐 본다). 옮기기 전 판(invariants-baseline.sql)에는 남는다.
+-- PR-C가 바꾼 점검: ①②④⑤를 근무 곁 줄(schedule_shifts) 판으로, ⑥ shift_revision_known을 더했다. owner_copies_match에서 연장·종료 질문을
+--                   뺐다(user_id 칸이 없다 — 열쇠가 schedule_id 하나).
 
 -- check: personal_shift_one_alive_per_day
--- why: ⑤ 같은 날 같은 근무 시간대의 살아 있는 개인 근무는 하나(지금은 ux_schedules_shift_day가 지킨다 — 재설계는 제약 트리거로).
-SELECT shift_type_id, shift_date, COUNT(*) AS alive
-  FROM schedules
- WHERE deleted_at IS NULL AND shift_type_id IS NOT NULL
- GROUP BY shift_type_id, shift_date
+-- why: ⑤ 같은 날 같은 근무 시간대의 살아 있는 근무는 사람마다 하나. PR-C: 근무 곁 줄(schedule_shifts) — 개인·근무표 근무 모두. 제약 트리거
+--      schedule_shifts_one_per_day(지연 검사)가 지킨다. 근무표 시간대는 멤버가 함께 쓰므로 사람(일정 주인)까지 열쇠다.
+SELECT f.shift_type_id, f.shift_date, s.user_id, COUNT(*) AS alive
+  FROM schedule_shifts f
+  JOIN schedules s ON s.id = f.schedule_id
+ WHERE s.deleted_at IS NULL
+ GROUP BY f.shift_type_id, f.shift_date, s.user_id
 HAVING COUNT(*) > 1;
 
 -- check: roster_published_cell_one_per_day
@@ -26,19 +30,21 @@ SELECT c.roster_id, c.user_id, c.work_date, c.shift_type_id, COUNT(*) AS cells
 HAVING COUNT(*) > 1;
 
 -- check: shift_row_in_shift_category
--- why: ① 근무 칸(shift_code)이 있는 일정은 개인 일정이고 그 종류의 성격이 근무(SHIFT)다(#537). 모임 일정에는 근무 칸이 없다.
+-- why: ① 근무 줄이 있는 일정은 성격이 근무(SHIFT)다(#537) — 개인 근무는 그 종류의 성격, 근무표 근무는 모임 일정의 성격(team_category_type,
+--      모임 곁 표는 PR-D). 지운 일정도 본다(되살리면 그대로 돌아온다). PR-C: schedule_shifts.
+SELECT f.schedule_id
+  FROM schedule_shifts f
+  JOIN schedules s ON s.id = f.schedule_id
+  LEFT JOIN schedule_categories c ON c.id = s.category_id
+ WHERE COALESCE(s.team_category_type, c.type) IS DISTINCT FROM 'SHIFT';
+
+-- check: shift_category_schedule_has_shift_row
+-- why: ② 성격이 근무인 살아 있는 일정(개인 근무 종류의 일정·근무표가 만든 모임 일정)은 근무 줄이 있다. PR-C: schedule_shifts.
 SELECT s.id
   FROM schedules s
   LEFT JOIN schedule_categories c ON c.id = s.category_id
- WHERE s.shift_code IS NOT NULL
-   AND (s.team_id IS NOT NULL OR s.deleted_team_id IS NOT NULL OR c.type IS DISTINCT FROM 'SHIFT');
-
--- check: shift_category_schedule_has_shift_row
--- why: ② 성격이 근무인 종류의 살아 있는 일정은 근무 칸이 있다. 어긋나면 재설계가 근무 곁 줄을 만들 값이 없다.
-SELECT s.id
-  FROM schedules s
-  JOIN schedule_categories c ON c.id = s.category_id
- WHERE s.deleted_at IS NULL AND c.type = 'SHIFT' AND s.shift_code IS NULL;
+ WHERE s.deleted_at IS NULL AND COALESCE(s.team_category_type, c.type) = 'SHIFT'
+   AND NOT EXISTS (SELECT 1 FROM schedule_shifts f WHERE f.schedule_id = s.id);
 
 -- check: team_schedule_has_no_category_or_color
 -- why: ③ 모임 일정(지금 모임이든 완전히 지운 모임이든)에는 종류·색이 없다. CHECK는 team_id가 있을 때만 막는다.
@@ -48,19 +54,32 @@ SELECT id
    AND (category_id IS NOT NULL OR color IS NOT NULL);
 
 -- check: roster_schedule_is_linked_by_its_roster
--- why: ④ 살아 있는 근무표 일정은 그 근무표의 게시본 칸 하나가 가리킨다(빠진 칸 포함 — 일정 → 근무 표시가 이 한 줄을 읽는다). 둘 이상은
---      uq_roster_cells_schedule이 막는다. PR-B: roster_cells. 일정의 roster_id는 PR-C가 지운다(그때 이 점검은 근무 곁 줄로 바뀐다).
-SELECT s.id
-  FROM schedules s
- WHERE s.roster_id IS NOT NULL AND s.deleted_at IS NULL
-   AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id AND c.roster_id = s.roster_id);
+-- why: ④ 근무표 시간대를 가리키는 근무 줄은 그 근무표의 게시본 칸(빠진 칸 포함) 하나가 같은 시간대로 가리킨다 — "근무표 일정이라 읽기 전용"을
+--      roster_cells.schedule_id로 읽는다. 둘 이상은 uq_roster_cells_schedule이 막는다. PR-C: schedules.roster_id를 지우고 근무 곁 줄로(지운 일정 포함).
+SELECT f.schedule_id
+  FROM schedule_shifts f
+  JOIN shift_types st ON st.id = f.shift_type_id
+ WHERE st.roster_id IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM roster_cells c
+                    WHERE c.schedule_id = f.schedule_id AND c.roster_id = st.roster_id AND c.shift_type_id = f.shift_type_id);
 
 -- check: roster_cell_points_to_its_roster_schedule
--- why: ④ 칸이 가리키는 일정은 같은 근무표의 일정이다. PR-B: roster_cells(빠진 칸 포함).
+-- why: ④ 칸(빠진 칸 포함)이 가리키는 일정은 근무 줄이 있고 그 시간대가 같은 근무표의 것이다. PR-C: schedule_shifts(설계 7절 ④).
 SELECT c.id
   FROM roster_cells c
-  JOIN schedules s ON s.id = c.schedule_id
- WHERE s.roster_id IS DISTINCT FROM c.roster_id;
+  LEFT JOIN schedule_shifts f ON f.schedule_id = c.schedule_id
+  LEFT JOIN shift_types st ON st.id = f.shift_type_id
+ WHERE c.schedule_id IS NOT NULL AND (f.schedule_id IS NULL OR st.roster_id IS DISTINCT FROM c.roster_id);
+
+-- check: shift_revision_known
+-- why: ⑥ 근무가 가리키는 revision이 지금 시간대에도 이력에도 없다 — ShiftTypeValues.at이 오류로 드러내는 것을 운영 데이터에서 미리 본다.
+--      PR-C에서 더했다. 근무표 시간대는 revision을 적지 않는다(고정).
+SELECT f.schedule_id
+  FROM schedule_shifts f
+  JOIN shift_types st ON st.id = f.shift_type_id
+ WHERE f.shift_type_revision IS NOT NULL AND f.shift_type_revision <> st.revision
+   AND NOT EXISTS (SELECT 1 FROM shift_type_history h
+                    WHERE h.shift_type_id = f.shift_type_id AND h.revision = f.shift_type_revision);
 
 -- check: roster_shift_and_position_ids_known
 -- why: 설계 12절 대응표 — 근무표에 딸린 줄이 가리키는 근무·포지션은 그 근무표의 것이다. roster_id를 제 줄에 가진 표(게시본·다듬기·필요 인원·
@@ -120,12 +139,8 @@ SELECT s.id, s.deleted_team_id
    AND EXISTS (SELECT 1 FROM teams t WHERE t.id = s.deleted_team_id);
 
 -- check: owner_copies_match
--- why: 설계 3-2·4-2 — 연장·종료 질문·회차 예외의 user_id는 일정 주인의 복사다(재설계에서 키를 schedule_id 하나로). 어긋난 줄은 옮길 때 사라진다.
-SELECT 'shift_overtimes' AS source, o.schedule_id FROM shift_overtimes o JOIN schedules s ON s.id = o.schedule_id WHERE o.user_id <> s.user_id
-UNION ALL
-SELECT 'shift_overtime_asks', a.schedule_id FROM shift_overtime_asks a JOIN schedules s ON s.id = a.schedule_id WHERE a.user_id <> s.user_id
-UNION ALL
-SELECT 'occurrence_overrides', v.schedule_id FROM schedule_occurrence_overrides v JOIN schedules s ON s.id = v.schedule_id WHERE v.user_id <> s.user_id;
+-- why: 설계 3-2 — 회차 예외의 user_id는 일정 주인의 복사다(재설계 E에서 지운다). PR-C: 연장·종료 질문은 열쇠가 schedule_id 하나라 칸이 없다.
+SELECT 'occurrence_overrides' AS source, v.schedule_id FROM schedule_occurrence_overrides v JOIN schedules s ON s.id = v.schedule_id WHERE v.user_id <> s.user_id;
 
 -- check: schedule_status_is_active
 -- why: 설계 3-1 — status 칸을 지운다(늘 ACTIVE, CANCELLED를 쓰는 코드가 없다). 다른 값이 있으면 지우기 전에 뜻을 정해야 한다.
