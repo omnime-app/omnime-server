@@ -68,12 +68,21 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate namedJdbc;
+
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     private ScheduleCategoryRepository categories;
     private UUID userId;
 
     @BeforeEach
     void setUp() {
-        categories = new JpaScheduleCategoryRepository(categoryJpaRepository);
+        categories = new JpaScheduleCategoryRepository(
+                categoryJpaRepository,
+                namedJdbc,
+                new org.springframework.transaction.support.TransactionTemplate(transactionManager));
         userId = insertUser();
     }
 

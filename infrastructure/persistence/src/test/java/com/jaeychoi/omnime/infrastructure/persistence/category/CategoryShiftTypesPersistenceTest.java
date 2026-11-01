@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.category;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalTime;
 import java.util.List;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -26,8 +28,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.category.shift.CategoryShiftType;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.shift.ShiftTypeValues;
 
-/** 근무 시간대 표({@code category_shift_types}) — 목록 통째 저장의 고치기·넣기·지우기·차례, 약칭 맞바꾸기, 종류와 함께 지워짐. */
+/**
+ * 근무 시간대 표({@code shift_types}의 개인 근무 줄, 재설계 4-1) — 목록 통째 저장의 고치기·넣기·지움 표시·되살리기·차례, 값이 바뀐 줄만
+ * 이력과 revision, 약칭 맞바꾸기, 종류 지우기(지움 표시하고 떼기)와 탈퇴 파기(함께 지워짐), 값 읽기 함수.
+ */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -47,6 +53,9 @@ class CategoryShiftTypesPersistenceTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private ScheduleCategoryJpaRepository categoryJpa;
 
     private JdbcCategoryShiftTypes shiftTypes;
     private UUID owner;
@@ -90,11 +99,11 @@ class CategoryShiftTypesPersistenceTest {
         assertThat(second.get(0).id()).isEqualTo(first.get(1).id());
         assertThat(second.get(0).start()).isEqualTo(LocalTime.of(22, 0));
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM category_shift_types WHERE id = ?",
-                        Integer.class,
+                        "SELECT deleted_at IS NOT NULL FROM shift_types WHERE id = ?",
+                        Boolean.class,
                         first.get(0).id()))
-                .as("빠진 것은 지운다")
-                .isZero();
+                .as("빠진 것은 지움 표시만 한다")
+                .isTrue();
         assertThat(shiftTypes.findByCategoryIds(List.of(category, UUID.randomUUID())))
                 .isEqualTo(Map.of(category, second));
     }
@@ -111,6 +120,102 @@ class CategoryShiftTypesPersistenceTest {
                         type(first.get(1).id(), "나이트", "D", 23, 7)));
 
         assertThat(swapped).extracting(CategoryShiftType::code).containsExactly("N", "D");
+        assertThat(revision(first.get(0).id())).isEqualTo(2);
+        assertThat(jdbc.queryForList(
+                        "SELECT code FROM shift_type_history WHERE shift_type_id = ? ORDER BY revision",
+                        String.class,
+                        first.get(0).id()))
+                .containsExactly("D");
+    }
+
+    @Test
+    void keepsOnlyTheValueBeforeEachChangeAndBumpsTheRevision() {
+        UUID day = shiftTypes
+                .replace(category, List.of(type(null, "데이", "D", 7, 15)))
+                .get(0)
+                .id();
+
+        shiftTypes.replace(category, List.of(type(day, "데이", "D", 8, 16)));
+        shiftTypes.replace(category, List.of(type(day, "주간", "D", 8, 16)));
+
+        assertThat(revision(day)).isEqualTo(3);
+        List<Map<String, Object>> history = jdbc.queryForList(
+                "SELECT revision, name, start_time, valid_from <= valid_to AS ordered FROM shift_type_history"
+                        + " WHERE shift_type_id = ? ORDER BY revision",
+                day);
+        assertThat(history).extracting(row -> row.get("revision")).containsExactly(1, 2);
+        assertThat(history).extracting(row -> row.get("name")).containsExactly("데이", "데이");
+        assertThat(history).extracting(row -> row.get("start_time").toString()).containsExactly("07:00:00", "08:00:00");
+        assertThat(history).extracting(row -> row.get("ordered")).containsOnly(true);
+        assertThat(jdbc.queryForObject(
+                        "SELECT h2.valid_from = h1.valid_to FROM shift_type_history h1 JOIN shift_type_history h2"
+                                + " ON h2.shift_type_id = h1.shift_type_id AND h2.revision = 2 WHERE h1.shift_type_id = ?"
+                                + " AND h1.revision = 1",
+                        Boolean.class,
+                        day))
+                .as("이력은 끊김 없이 이어진다")
+                .isTrue();
+
+        ShiftTypeValues values = new ShiftTypeValues(new NamedParameterJdbcTemplate(jdbc));
+        assertThat(values.at(day, 3).name()).isEqualTo("주간");
+        assertThat(values.at(day, 2).start()).isEqualTo(LocalTime.of(8, 0));
+        assertThat(values.at(day, 1).start()).isEqualTo(LocalTime.of(7, 0));
+        assertThatThrownBy(() -> values.at(day, 4))
+                .as("지금에도 이력에도 없는 revision은 조용히 비우지 않고 드러낸다")
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void reorderingAloneKeepsTheRevision() {
+        List<CategoryShiftType> first =
+                shiftTypes.replace(category, List.of(type(null, "데이", "D", 7, 15), type(null, "나이트", "N", 23, 7)));
+
+        List<CategoryShiftType> reordered = shiftTypes.replace(category, List.of(first.get(1), first.get(0)));
+
+        assertThat(reordered).extracting(CategoryShiftType::code).containsExactly("N", "D");
+        assertThat(revision(first.get(0).id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shift_type_history", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void aRemovedShiftTypeComesBackWithTheSameIdAndItsCodeIsFreeMeanwhile() {
+        UUID day = shiftTypes
+                .replace(category, List.of(type(null, "데이", "D", 7, 15)))
+                .get(0)
+                .id();
+        shiftTypes.replace(category, List.of());
+
+        UUID other = shiftTypes
+                .replace(category, List.of(type(null, "다른 데이", "D", 9, 17)))
+                .get(0)
+                .id();
+        assertThat(other).as("지운 D가 새 D를 막지 않는다").isNotEqualTo(day);
+        assertThat(shiftTypes.knownIds(category)).containsExactlyInAnyOrder(day, other);
+
+        List<CategoryShiftType> back = shiftTypes.replace(category, List.of(type(day, "데이", "D", 7, 15)));
+
+        assertThat(back).extracting(CategoryShiftType::id).containsExactly(day);
+        assertThat(revision(day)).as("값이 그대로면 revision도 그대로").isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT deleted_at IS NOT NULL FROM shift_types WHERE id = ?", Boolean.class, other))
+                .isTrue();
+    }
+
+    @Test
+    void twoLiveShiftTypesCannotShareACode() {
+        UUID day = shiftTypes
+                .replace(category, List.of(type(null, "데이", "D", 7, 15)))
+                .get(0)
+                .id();
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO shift_types (id, category_id, name, code, start_time, end_time, break_minutes, night,"
+                                + " sort_order, revision) VALUES (gen_random_uuid(), ?, '또 데이', 'D', '07:00', '15:00', 0,"
+                                + " false, 1, 1)",
+                        category))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(day).isNotNull();
     }
 
     @Test
@@ -120,12 +225,40 @@ class CategoryShiftTypesPersistenceTest {
         assertThat(shiftTypes.replace(category, List.of())).isEmpty();
     }
 
+    /** 앱의 종류 지우기 — 시간대는 지움 표시하고 종류에서 떼어 남긴다(지난 근무가 계속 가리킨다). */
     @Test
-    void goesAwayWithItsCategory() {
-        shiftTypes.replace(category, List.of(type(null, "데이", "D", 7, 15)));
+    void deletingTheCategoryMarksItsShiftTypesDeletedAndKeepsThem() {
+        UUID day = shiftTypes
+                .replace(category, List.of(type(null, "데이", "D", 7, 15)))
+                .get(0)
+                .id();
+
+        new JpaScheduleCategoryRepository(
+                        categoryJpa, new NamedParameterJdbcTemplate(jdbc), new TransactionTemplate(transactionManager))
+                .deleteById(category);
+
+        assertThat(shiftTypes.findByCategoryId(category)).isEmpty();
+        assertThat(jdbc.queryForMap(
+                        "SELECT category_id, deleted_at IS NOT NULL AS deleted FROM shift_types WHERE id = ?", day))
+                .containsEntry("category_id", null)
+                .containsEntry("deleted", true);
+    }
+
+    /** 탈퇴 파기처럼 종류 행이 바로 지워지면(사용자 행 → 종류) 매달린 시간대도 함께 사라진다. */
+    @Test
+    void goesAwayWithItsCategoryWhenTheCategoryRowIsPurged() {
+        UUID day = shiftTypes
+                .replace(category, List.of(type(null, "데이", "D", 7, 15)))
+                .get(0)
+                .id();
 
         jdbc.update("DELETE FROM schedule_categories WHERE id = ?", category);
 
-        assertThat(shiftTypes.findByCategoryId(category)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shift_types WHERE id = ?", Integer.class, day))
+                .isZero();
+    }
+
+    private int revision(UUID id) {
+        return jdbc.queryForObject("SELECT revision FROM shift_types WHERE id = ?", Integer.class, id);
     }
 }

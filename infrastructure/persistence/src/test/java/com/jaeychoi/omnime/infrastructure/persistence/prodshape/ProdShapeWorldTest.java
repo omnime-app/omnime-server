@@ -253,7 +253,7 @@ class ProdShapeWorldTest {
                  WHERE a.revision < r.published_revision AND a.work_date < CURRENT_DATE AND s.deleted_at IS NULL
                    AND NOT EXISTS (SELECT 1 FROM roster_assignments p WHERE p.schedule_id = a.schedule_id AND p.revision = r.published_revision)
                    AND EXISTS (SELECT 1 FROM roster_assignments n WHERE n.roster_id = a.roster_id AND n.revision = r.published_revision
-                                  AND n.work_date = a.work_date AND n.shift_id = a.shift_id AND n.schedule_id IS NULL)""");
+                                  AND n.work_date = a.work_date AND n.shift_type_id = a.shift_type_id AND n.schedule_id IS NULL)""");
         CASES.put(
                 "started shift of a member who left the roster",
                 """
@@ -331,8 +331,8 @@ class ProdShapeWorldTest {
                         + " WHERE id = '5c000000-0000-4000-8000-000000000204'");
         BREAKERS.put(
                 "roster_published_cell_one_per_day",
-                "INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_id, position_id, origin,"
-                        + " created_at, updated_at) SELECT gen_random_uuid(), roster_id, revision, user_id, work_date, shift_id,"
+                "INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_type_id, position_id, origin,"
+                        + " created_at, updated_at) SELECT gen_random_uuid(), roster_id, revision, user_id, work_date, shift_type_id,"
                         + " position_id, origin, now(), now() FROM roster_assignments"
                         + " WHERE id = '0a000000-0000-4000-8000-000000000304'");
         BREAKERS.put(
@@ -355,7 +355,8 @@ class ProdShapeWorldTest {
                         + " WHERE id = '0a000000-0000-4000-8000-000000000402'");
         BREAKERS.put(
                 "roster_shift_and_position_ids_known",
-                "UPDATE roster_day_demands SET shift_id = 'gone' WHERE count = 2");
+                "UPDATE roster_candidates SET assignments = jsonb_set(assignments, '{0,shiftId}',"
+                        + " '\"00000000-0000-4000-8000-0000000000ff\"') WHERE id = 'cd000000-0000-4000-8000-000000000001'");
         BREAKERS.put(
                 "roster_shift_and_position_ids_known#candidates",
                 "UPDATE roster_candidates SET assignments = assignments || '[{\"userId\":\"a1000000-0000-4000-8000-000000000002\","
@@ -367,24 +368,28 @@ class ProdShapeWorldTest {
                         + "\"a1000000-0000-4000-8000-000000000002\",\"date\":\"2026-01-01\",\"shiftId\":\"open\","
                         + "\"positionId\":\"gone\"}]'::jsonb WHERE id = 'cd000000-0000-4000-8000-000000000002'");
         BREAKERS.put(
-                "roster_shift_and_position_ids_known#rules_demand",
-                "UPDATE rosters SET rules = jsonb_set(rules, '{demand,0,shiftId}', '\"gone\"')"
-                        + " WHERE id = '0f000000-0000-4000-8000-000000000004'");
+                // 옛 rules.demand는 PR-A부터 roster_base_demands(외래 키)라 점검 대신 DB가 막는다 — JSON 쪽 남은 갈래(부족 칸)로 깬다.
+                "roster_shift_and_position_ids_known#shortages",
+                "UPDATE roster_solve_runs SET shortages = '[{\"date\":\"2026-01-01\",\"shiftId\":\"gone\",\"positionId\":null,"
+                        + "\"needed\":1,\"available\":0,\"unavailableUserIds\":[]}]'::jsonb"
+                        + " WHERE id = '50000000-0000-4000-8000-000000000001'");
         BREAKERS.put(
                 "roster_open_swap_cell_unique",
                 "INSERT INTO roster_swaps (id, roster_id, kind, requester_id, status, deadline, owner_approval, created_at, updated_at)"
                         + " VALUES ('5e000000-0000-4000-8000-0000000000ff', '0f000000-0000-4000-8000-000000000001', 'OPEN_CALL',"
                         + " 'a1000000-0000-4000-8000-000000000003', 'PENDING_ACCEPT', now() + interval '1 day', TRUE, now(), now());"
-                        + " INSERT INTO roster_swap_cells (swap_id, roster_id, side, user_id, work_date, shift_id, position_id, is_open)"
-                        + " SELECT '5e000000-0000-4000-8000-0000000000ff', roster_id, side, user_id, work_date, shift_id, position_id,"
+                        + " INSERT INTO roster_swap_cells (swap_id, roster_id, side, user_id, work_date, shift_type_id, position_id,"
+                        + " is_open) SELECT '5e000000-0000-4000-8000-0000000000ff', roster_id, side, user_id, work_date,"
+                        + " shift_type_id, position_id,"
                         + " FALSE FROM roster_swap_cells WHERE swap_id = '5e000000-0000-4000-8000-000000000003'");
         BREAKERS.put(
                 "roster_swap_is_open_matches_status",
                 "UPDATE roster_swap_cells SET is_open = TRUE WHERE swap_id = '5e000000-0000-4000-8000-000000000004'");
         BREAKERS.put(
                 "roster_parent_copies_match",
-                "UPDATE roster_swap_cells SET roster_id = '0f000000-0000-4000-8000-000000000002'"
-                        + " WHERE swap_id = '5e000000-0000-4000-8000-000000000001'");
+                // 바꾸기 칸의 roster_id는 PR-A부터 (roster_id, shift_type_id) 외래 키가 묶어 다른 근무표로 못 옮긴다 — 대안 쪽 복사로 깬다.
+                "UPDATE roster_candidates SET roster_id = '0f000000-0000-4000-8000-000000000002'"
+                        + " WHERE id = 'cd000000-0000-4000-8000-000000000002'");
         BREAKERS.put(
                 "roster_published_status",
                 "UPDATE rosters SET status = 'EDITING' WHERE id = '0f000000-0000-4000-8000-000000000001'");
