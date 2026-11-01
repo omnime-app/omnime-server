@@ -89,6 +89,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamInviteTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTransferOwnerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
+import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentTurns;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.RosterShiftWrites;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
@@ -298,6 +299,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentRunner;
 import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
+import com.jaeychoi.omnime.domain.assistant.conversation.AgentTurnStore;
 import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationDrafts;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
@@ -6429,7 +6431,9 @@ public class DomainConfig {
             AiUsageLedger aiUsageLedger,
             PromptRegistry promptRegistry,
             ToolGate agentToolGate,
-            RosterTurnContext agentRosterTurnContext) {
+            RosterTurnContext agentRosterTurnContext,
+            AgentTurnStore agentTurnStore,
+            RegistryAgentPrompts agentPrompts) {
         return new AnswerTurn(
                 new OpenConversation(
                         conversationStore,
@@ -6445,6 +6449,7 @@ public class DomainConfig {
                         new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
                         promptRegistry,
                         userId -> agentRosterTurnContext.of(userId).isPresent()),
-                agentToolGate);
+                agentToolGate,
+                new RecordingAgentTurns(agentTurnStore, agentPrompts, agentCatalog));
     }
 }

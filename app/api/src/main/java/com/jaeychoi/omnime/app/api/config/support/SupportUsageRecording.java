@@ -37,7 +37,9 @@ final class SupportUsageRecording implements AgentModel {
                 ? SupportAgents.INVESTIGATE.promptKey()
                 : SupportAgents.INQUIRY.promptKey();
         ledger.record(new AiUsageEntry(
-                new AiCaller(request.principal().userId(), prompts.versionOf(promptKey), true),
+                // 문의·신고 분류는 대화 턴이 아니라 턴 기록(agent_turns)이 없다 — 에이전트만 적는다.
+                new AiCaller(
+                        request.principal().userId(), prompts.versionOf(promptKey), true, request.agentKey(), null),
                 reply.model(),
                 new AiUsage(
                         usage.promptTokens(),

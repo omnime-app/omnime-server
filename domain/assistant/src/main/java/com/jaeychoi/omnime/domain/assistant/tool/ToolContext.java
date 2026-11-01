@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
  * @param images 이번 턴에 사람이 올린 사진(읽기용 주소). 맡긴 에이전트도 같은 사진을 본다. 대화에는 남기지 않는다 — 주소가 곧 만료된다
  * @param device 이번 턴에 앱이 실은 기기 문맥(기기 설정 등). 맡긴 에이전트도 같은 것을 본다. 싣지 않은 턴(메신저·분석·옛 앱)은 비어 있다
  * @param taint 이번 턴이 남의 글을 읽었다는 표시({@link TurnTaint}). 턴마다 새로 만들고 맡긴 에이전트와 함께 쓴다
+ * @param meter 이번 턴이 쓴 모델 부르기·도구 호출({@link TurnMeter}). 턴마다 새로 만들고 맡긴 에이전트와 함께 쓴다
  */
 public record ToolContext(
         AgentPrincipal principal,
@@ -34,7 +35,8 @@ public record ToolContext(
         Optional<Instant> deadline,
         List<URI> images,
         Optional<TurnDevice> device,
-        TurnTaint taint) {
+        TurnTaint taint,
+        TurnMeter meter) {
     public ToolContext {
         Objects.requireNonNull(principal, "principal");
         Objects.requireNonNull(conversationId, "conversationId");
@@ -47,6 +49,7 @@ public record ToolContext(
         images = images == null ? List.of() : List.copyOf(images);
         device = device == null ? Optional.empty() : device;
         taint = taint == null ? new TurnTaint() : taint;
+        meter = meter == null ? new TurnMeter(UUID.randomUUID()) : meter;
     }
 
     /** 이번 턴의 모델이 남의 글을 읽었는가 — 그러면 바로 하기는 모두 카드이고 카드 없는 쓰기는 막는다. */
@@ -72,7 +75,8 @@ public record ToolContext(
                 Optional.empty(),
                 List.of(),
                 Optional.empty(),
-                new TurnTaint());
+                new TurnTaint(),
+                null);
     }
 
     public ToolContext forTurn(String turnText, Optional<String> source, Optional<UUID> requestId) {
@@ -88,7 +92,8 @@ public record ToolContext(
                 deadline,
                 images,
                 device,
-                taint);
+                taint,
+                meter);
     }
 
     /** 이번 턴의 사진. */
@@ -105,7 +110,8 @@ public record ToolContext(
                 deadline,
                 images,
                 device,
-                taint);
+                taint,
+                meter);
     }
 
     /** 이번 턴의 기기 문맥. */
@@ -122,7 +128,26 @@ public record ToolContext(
                 deadline,
                 images,
                 device,
-                taint);
+                taint,
+                meter);
+    }
+
+    /** 이번 턴의 계량기 — 턴을 여는 쪽이 턴 id와 함께 만든다. */
+    public ToolContext withMeter(TurnMeter meter) {
+        return new ToolContext(
+                principal,
+                conversationId,
+                agentKey,
+                depth,
+                turnText,
+                source,
+                trail,
+                requestId,
+                deadline,
+                images,
+                device,
+                taint,
+                meter);
     }
 
     /** 더 이른 때로만 당긴다. */
@@ -140,7 +165,8 @@ public record ToolContext(
                 Optional.of(earlier),
                 images,
                 device,
-                taint);
+                taint,
+                meter);
     }
 
     public ToolContext delegatedTo(String agentKey) {
@@ -156,6 +182,7 @@ public record ToolContext(
                 deadline,
                 images,
                 device,
-                taint);
+                taint,
+                meter);
     }
 }
