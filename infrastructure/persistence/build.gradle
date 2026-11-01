@@ -76,3 +76,19 @@ tasks.named('test') {
     systemProperty 'spring.test.context.cache.maxSize', '2'
 }
 
+// 운영 사본 연습 ③(scripts/prod-rehearsal/03-scrub.sh가 부른다): 로컬에 복원한 사본의 잠근 칸을 시험 열쇠의 가짜 값으로 바꾼다.
+// 로컬 주소만 받는다(EncryptedColumnScrubber.requireLocal). 운영 열쇠는 쓰지 않는다.
+//   ./gradlew :infrastructure:persistence:scrubEncryptedColumns -Pscrub.url=jdbc:postgresql://127.0.0.1:55433/omnime -Pscrub.user=postgres
+tasks.register('scrubEncryptedColumns', JavaExec) {
+    description = 'Replaces every *_enc column of a LOCAL prod copy with fake values sealed by the test key.'
+    group = 'verification'
+    classpath = sourceSets.testFixtures.runtimeClasspath
+    mainClass = 'com.jaeychoi.omnime.infrastructure.persistence.EncryptedColumnScrubber'
+    doFirst {
+        def url = project.findProperty('scrub.url')
+        if (!url) {
+            throw new GradleException('-Pscrub.url=jdbc:postgresql://127.0.0.1:<port>/<db> is required')
+        }
+        args url, project.findProperty('scrub.user') ?: 'postgres'
+    }
+}
