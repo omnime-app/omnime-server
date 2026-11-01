@@ -630,6 +630,20 @@ final class JdbcRosters implements Rosters {
         }
 
         @Override
+        public Map<CellKey, UUID> retiredSchedules() {
+            Map<CellKey, UUID> found = new HashMap<>();
+            jdbc.query(
+                    "SELECT c.*, " + RosterRows.CELL_KEYS + " FROM roster_cells c" + RosterRows.cellKeysJoin("c")
+                            + " WHERE c.roster_id = :roster AND c.retired_at IS NOT NULL AND c.schedule_id IS NOT NULL"
+                            + " ORDER BY c.retired_at, c.id",
+                    new MapSqlParameterSource("roster", rosterId),
+                    rs -> {
+                        found.put(RosterRows.assignment(rs).key(), rs.getObject("schedule_id", UUID.class));
+                    });
+            return found;
+        }
+
+        @Override
         public void republish(
                 int revision,
                 List<RosterAssignment> cells,
@@ -957,6 +971,7 @@ final class JdbcRosters implements Rosters {
                         """,
                         updates.toArray(MapSqlParameterSource[]::new));
             }
+            reviveRetired(inserts, scheduleIds, swapIds, ids, now);
             if (!inserts.isEmpty()) {
                 jdbc.batchUpdate(
                         """
@@ -973,6 +988,55 @@ final class JdbcRosters implements Rosters {
                                 .toArray(MapSqlParameterSource[]::new));
             }
             syncShiftRows();
+        }
+
+        /**
+         * 다시 이은 일정(빠진 칸이 가리키던 일정 — {@link #retiredSchedules})의 칸은 넣지 않고 그 빠진 칸 줄을 되살린다. 일정 하나는 칸 하나다
+         * ({@code uq_roster_cells_schedule}). 같은 열쇠의 지금 칸은 위에서 이미 빠진 칸으로 적었다. 되살린 칸은 {@code inserts}에서 뺀다.
+         */
+        private void reviveRetired(
+                List<RosterAssignment> inserts,
+                Map<CellKey, UUID> scheduleIds,
+                Map<CellKey, UUID> swapIds,
+                RosterRuleIds ids,
+                Instant now) {
+            List<UUID> wantedSchedules = inserts.stream()
+                    .map(cell -> scheduleIds.get(cell.key()))
+                    .filter(java.util.Objects::nonNull)
+                    .toList();
+            if (wantedSchedules.isEmpty()) {
+                return;
+            }
+            Map<UUID, UUID> retiredRowOf = new HashMap<>();
+            jdbc.query(
+                    "SELECT id, schedule_id FROM roster_cells"
+                            + " WHERE roster_id = :roster AND retired_at IS NOT NULL AND schedule_id IN (:schedules)",
+                    new MapSqlParameterSource("roster", rosterId).addValue("schedules", wantedSchedules),
+                    rs -> {
+                        retiredRowOf.put(rs.getObject("schedule_id", UUID.class), rs.getObject("id", UUID.class));
+                    });
+            if (retiredRowOf.isEmpty()) {
+                return;
+            }
+            List<MapSqlParameterSource> revived = new ArrayList<>();
+            inserts.removeIf(cell -> {
+                UUID row = retiredRowOf.get(scheduleIds.get(cell.key()));
+                if (row == null) {
+                    return false;
+                }
+                revived.add(cellParams(ids, row, cell, now)
+                        .addValue("schedule", scheduleIds.get(cell.key()))
+                        .addValue("swap", swapIds.get(cell.key())));
+                return true;
+            });
+            jdbc.batchUpdate(
+                    """
+                    UPDATE roster_cells
+                       SET position_id = :position, origin = :origin, waived = :waived, forced = :forced,
+                           schedule_id = :schedule, swap_id = :swap, retired_at = NULL, updated_at = :now
+                     WHERE id = :id
+                    """,
+                    revived.toArray(MapSqlParameterSource[]::new));
         }
 
         /**

@@ -138,6 +138,29 @@ class JdbcScheduleMembersTest {
                 .containsExactly(editor, viewer);
     }
 
+    /** 바뀐 칸 없는 수정 표시는 (일정, 고친 사람)마다 한 줄 — 매일 체크해도 늘지 않고, 마지막 수정은 가장 늦은 때와 사람이다. */
+    @Test
+    void keepsOneBlankEditMarkPerEditor() {
+        Schedule meeting = meeting();
+        Instant first = Instant.parse("2026-11-01T00:00:00Z");
+        Instant second = Instant.parse("2026-11-02T00:00:00Z");
+
+        members.markEdited(meeting.id(), editor, first);
+        members.markEdited(meeting.id(), editor, second);
+        members.markEdited(meeting.id(), viewer, first);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_edit_history WHERE schedule_id = ? AND changes_enc IS NULL",
+                        Long.class,
+                        meeting.id()))
+                .isEqualTo(2);
+        assertThat(members.lastEditOf(meeting.id())).contains(new LastEdit(editor, second));
+        members.markEdited(meeting.id(), editor, first);
+        assertThat(members.lastEditOf(meeting.id()))
+                .as("an older mark never moves the last edit back")
+                .contains(new LastEdit(editor, second));
+    }
+
     /** 마지막 수정은 일정 엔티티가 모르는 두 칸에 적는다. 버전이 오르면 편집 중인 사람의 저장이 충돌로 떨어진다. */
     @Test
     void recordsTheLastEditWithoutBumpingTheOptimisticLockVersion() {

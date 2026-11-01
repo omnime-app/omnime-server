@@ -273,17 +273,30 @@ final class JdbcScheduleMembers implements ScheduleMembers {
      * 마지막 수정은 수정 기록의 마지막 {@code EDITED} 줄이다(재설계 PR-E — 일정의 {@code updated_by}·{@code content_updated_at}을 지웠다). 여기서는
      * 바뀐 칸을 적지 않은 {@code EDITED} 한 줄을 남긴다 — 체크·색처럼 수정 기록 목록에 남지 않는 수정도 "마지막 수정"이 되게(결정: 함께 보는 값이
      * 바뀌면 전부 수정이다). 이 줄은 목록·Omni에 보이지 않는다({@code JdbcScheduleEditHistory}). 지운 일정에는 적지 않는다.
+     *
+     * <p>이 줄은 (일정, 고친 사람)마다 하나다 — 있으면 때만 고친다. 함께하는 챌린지의 매일 체크마다 줄이 늘면 이 표가 가장 빨리 자란다. 마지막
+     * 수정은 때 차례로 읽으므로 그대로 맞다.
      */
     @Override
     public void markEdited(UUID scheduleId, UUID userId, Instant at) {
+        MapSqlParameterSource params = member(scheduleId, userId).addValue("at", at.atOffset(ZoneOffset.UTC));
+        int touched = jdbc.update(
+                """
+                UPDATE schedule_edit_history h SET created_at = GREATEST(h.created_at, :at)
+                  FROM schedules s
+                 WHERE s.id = h.schedule_id AND s.deleted_at IS NULL
+                   AND h.schedule_id = :scheduleId AND h.editor_id = :userId AND h.kind = 'EDITED' AND h.changes_enc IS NULL
+                """,
+                params);
+        if (touched > 0) {
+            return;
+        }
         jdbc.update(
                 """
                 INSERT INTO schedule_edit_history (id, schedule_id, editor_id, kind, changes_enc, created_at)
                 SELECT :id, s.id, :userId, 'EDITED', NULL, :at FROM schedules s WHERE s.id = :scheduleId AND s.deleted_at IS NULL
                 """,
-                member(scheduleId, userId)
-                        .addValue("id", UuidV7.generate())
-                        .addValue("at", at.atOffset(ZoneOffset.UTC)));
+                params.addValue("id", UuidV7.generate()));
     }
 
     /**

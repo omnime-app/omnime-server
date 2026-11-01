@@ -36,6 +36,12 @@ public interface LockedRoster {
     List<LinkedCell> linkedCells(int revision);
 
     /**
+     * 게시본에서 빠졌지만 일정이 남은 칸(retired)의 일정, 칸 열쇠마다 가장 늦게 빠진 것. 같은 사람·날·근무가 다시 게시되면 새로 만들지 않고 이 일정을
+     * 다시 잇는다({@link #publish}가 그 칸 줄을 되살린다).
+     */
+    Map<CellKey, UUID> retiredSchedules();
+
+    /**
      * 다듬기({@code revision} = 지금 게시 번호 + 1)를 게시한다 — 게시본을 다듬기와 같게 맞추고 칸에 근무 일정을 잇는다({@code scheduleIds}에
      * 없는 칸은 비운다). 게시 번호·상태(PUBLISHED)·시간대(처음 한 번만)를 적는다. 다듬기는 그대로 다음 다듬기가 된다. 고르지 않은 대안은 지운다(S6 —
      * 계산 중간물). 대안을 잃은 계산은 다시 쓰지 않는다({@link com.jaeychoi.omnime.domain.roster.solve.RosterSolveRuns#reusable}에 나오지

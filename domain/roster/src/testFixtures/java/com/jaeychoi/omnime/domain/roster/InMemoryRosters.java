@@ -344,6 +344,23 @@ public class InMemoryRosters implements Rosters {
         }
 
         @Override
+        public Map<CellKey, UUID> retiredSchedules() {
+            Roster roster = rosters.get(rosterId);
+            Map<Integer, Map<CellKey, UUID>> byRevision = links.getOrDefault(rosterId, Map.of());
+            Map<CellKey, UUID> current = byRevision.getOrDefault(roster.publishedRevision(), Map.of());
+            Map<CellKey, UUID> found = new HashMap<>();
+            byRevision.entrySet().stream()
+                    .filter(entry -> entry.getKey() < roster.publishedRevision())
+                    .sorted(Map.Entry.comparingByKey())
+                    .forEach(entry -> entry.getValue().forEach((key, scheduleId) -> {
+                        if (scheduleId != null && !current.containsValue(scheduleId)) {
+                            found.put(key, scheduleId);
+                        }
+                    }));
+            return found;
+        }
+
+        @Override
         public void republish(
                 int revision,
                 List<RosterAssignment> published,

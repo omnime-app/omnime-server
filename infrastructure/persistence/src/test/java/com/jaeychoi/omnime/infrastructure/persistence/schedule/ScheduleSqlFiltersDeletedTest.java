@@ -67,6 +67,10 @@ class ScheduleSqlFiltersDeletedTest {
     /** 일부러 지운 일정까지 보는 문장. {@code (파일 이름, 문장에 든 글 — 딸린 표 검사에서는 표 이름, 까닭)}. */
     private static final List<Allowed> ALLOWED = List.of(
             new Allowed(
+                    "ScheduleShiftSidesImpl.java",
+                    "SELECT s.id FROM schedules s JOIN schedule_categories c ON c.id = s.category_id",
+                    "근무 종류 판정: 지운 일정도 종류는 그대로다 — 지운 일정을 근무 아님으로 보고 근무 줄을 지우지 않게"),
+            new Allowed(
                     "JdbcScheduleMembers.java",
                     "SELECT s.id FROM schedules s",
                     "Omni 오염 표시: 지운 일정 목록도 남이 쓴 글이 섞였는지 같은 물음을 한다 — 받은 id만 본다"),
@@ -169,6 +173,10 @@ class ScheduleSqlFiltersDeletedTest {
      * 여기에 까닭을 적는다.
      */
     private static final List<Allowed> CHILD_ALLOWED = List.of(
+            new Allowed(
+                    "ScheduleDeletionSql.java",
+                    "calendar_event_links",
+                    "기기 동기화 되살리기: 되살릴 지운 일정을 짝으로 고른다 — 쓰는 두 문장이 deleted_at IS NOT NULL을 함께 건다"),
             new Allowed(
                     "JpaScheduleCategoryRepository.java",
                     "schedule_shifts",

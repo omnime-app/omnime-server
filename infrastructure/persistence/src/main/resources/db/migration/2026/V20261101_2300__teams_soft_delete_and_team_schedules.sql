@@ -84,15 +84,24 @@ BEGIN
     END IF;
 END $$;
 
+-- 일정의 숨김 칸이 모임 상태와 어긋난 일정 — 옮긴 뒤엔 모임 상태를 따른다. 방향마다 다르게 다룬다.
+--   숨겨져 있었는데 모임은 보임 → 옮기면 모두에게 보인다. 운영자가 숨긴 흔적일 수 있어 멈추고 운영자가 먼저 본다.
+--   보였는데 모임은 숨김·삭제 대기 → 옮기면 숨는다(설계 의도). id를 남긴다.
 DO $$
 DECLARE
-    n BIGINT;
+    bad TEXT;
 BEGIN
-    SELECT COUNT(*) INTO n
+    SELECT string_agg(s.id::text, ', ') INTO bad
       FROM schedules s JOIN teams t ON t.id = s.team_id
-     WHERE (s.team_hidden_at IS NOT NULL) <> (t.status = 'PENDING_DELETE' OR t.moderated_hidden_at IS NOT NULL);
-    IF n > 0 THEN
-        RAISE NOTICE 'redesign D: % team schedules were hidden differently from their team state — they now follow the team', n;
+     WHERE s.team_hidden_at IS NOT NULL AND NOT (t.status = 'PENDING_DELETE' OR t.moderated_hidden_at IS NOT NULL);
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION 'redesign D: hidden team schedules of a visible team would become visible: %', bad;
+    END IF;
+    SELECT string_agg(s.id::text, ', ') INTO bad
+      FROM schedules s JOIN teams t ON t.id = s.team_id
+     WHERE s.team_hidden_at IS NULL AND (t.status = 'PENDING_DELETE' OR t.moderated_hidden_at IS NOT NULL);
+    IF bad IS NOT NULL THEN
+        RAISE NOTICE 'redesign D: team schedules shown although their team is hidden — they are now hidden: %', bad;
     END IF;
 END $$;
 

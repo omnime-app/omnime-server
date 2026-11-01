@@ -132,6 +132,25 @@ final class ScheduleDeletionSql {
         if (eventIds.isEmpty()) {
             return List.of();
         }
+        MapSqlParameterSource params = new MapSqlParameterSource("ownerId", ownerId)
+                .addValue("provider", provider)
+                .addValue("eventIds", eventIds);
+        String paired =
+                """
+                id IN (SELECT l.schedule_id FROM calendar_event_links l
+                         JOIN calendar_connections c ON c.id = l.connection_id
+                        WHERE c.user_id = :ownerId AND c.provider_key = :provider AND c.reader = 'DEVICE'
+                          AND l.state = 'LINKED' AND l.external_event_id IN (:eventIds))
+                """;
+        // 되살리기(restore)와 같이 — 근무면 그 시간대 줄을 먼저 잠그고, 그날 같은 시간대 근무가 이미 살아 있으면 되살리지 않는다(새 일정
+        // 길로 간다). 안 보면 커밋에서 제약 트리거가 동기화 요청 전체를 거절한다.
+        jdbc.queryForList(
+                "SELECT st.id FROM shift_types st JOIN schedule_shifts f ON f.shift_type_id = st.id JOIN schedules s ON s.id = f.schedule_id"
+                        + " WHERE s.user_id = :ownerId AND s.deleted_at IS NOT NULL AND s."
+                        + paired
+                        + " FOR UPDATE OF st",
+                params,
+                UUID.class);
         return jdbc.queryForList(
                 """
                 UPDATE schedules
@@ -140,16 +159,12 @@ final class ScheduleDeletionSql {
                  WHERE user_id = :ownerId AND deleted_at IS NOT NULL AND deleted_via = 'SYNC'
                    AND NOT """
                         + inDeletedTeam("schedules")
-                        + """
-                   AND id IN (SELECT l.schedule_id FROM calendar_event_links l
-                                JOIN calendar_connections c ON c.id = l.connection_id
-                               WHERE c.user_id = :ownerId AND c.provider_key = :provider AND c.reader = 'DEVICE'
-                                 AND l.state = 'LINKED' AND l.external_event_id IN (:eventIds))
-                RETURNING id
-                """,
-                new MapSqlParameterSource("ownerId", ownerId)
-                        .addValue("provider", provider)
-                        .addValue("eventIds", eventIds),
+                        + " AND NOT "
+                        + SHIFT_TAKEN
+                        + " AND "
+                        + paired
+                        + " RETURNING id",
+                params,
                 UUID.class);
     }
 

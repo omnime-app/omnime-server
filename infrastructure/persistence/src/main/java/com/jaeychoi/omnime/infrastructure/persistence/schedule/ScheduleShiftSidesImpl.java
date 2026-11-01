@@ -249,14 +249,16 @@ class ScheduleShiftSidesImpl implements ScheduleShiftSides {
         return !inShiftCategory(List.of(scheduleId)).isEmpty();
     }
 
-    /** 성격이 근무인 그 주인의 종류에 든 일정. */
+    /**
+     * 성격이 근무인 그 주인의 종류에 든 일정. 지움 표시는 보지 않는다 — 지운 일정도 종류는 그대로라, 지운 일정을 저장하는 길이 생겨도 "근무 아님"으로
+     * 보고 근무 줄을 지우지 않는다(되살리면 근무가 그대로 돌아와야 한다).
+     */
     private Set<UUID> inShiftCategory(Collection<UUID> scheduleIds) {
         return new HashSet<>(jdbc.queryForList(
                 """
                 SELECT s.id FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
                  WHERE s.id IN (:ids) AND c.type = 'SHIFT' AND c.user_id = s.user_id
                    AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = s.id)
-                   AND s.deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("ids", scheduleIds),
                 UUID.class));

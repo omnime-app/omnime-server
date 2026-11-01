@@ -374,6 +374,36 @@ class RosterPublishTest {
         assertThat(world.announced.getLast().revision()).isEqualTo(2);
     }
 
+    /**
+     * 근무표에서 빠진 멤버의 이미 시작한 근무는 남는다(빠진 칸이 일정을 가리킨다). 그 멤버가 돌아와 같은 날 같은 근무로 다시 게시되면 새 일정을 만들지
+     * 않고 남은 일정을 다시 잇는다 — 같은 날 같은 시간대 근무는 사람마다 하나다.
+     */
+    @Test
+    void aMemberBackOnTheirStartedShiftGetsTheKeptShiftBackInsteadOfASecondOne() {
+        Roster roster = lightEditing();
+        paint(roster, seoyeon, DEC_5, OPEN);
+        publish(roster);
+        UUID kept = idOf(seoyeon, DEC_5);
+        // 12월 5일 10시(서울) — 오픈(7시)은 시작했고 그날은 아직 고칠 수 있다.
+        world.clock.set(java.time.Instant.parse("2026-12-05T01:00:00Z"));
+
+        world.members.remove(world.owner, roster.id(), seoyeon);
+        publish(roster);
+        assertThat(world.calendar.live).as("이미 시작한 근무는 남는다").containsKey(kept);
+
+        world.members.put(world.owner, roster.id(), world.barista(seoyeon));
+        paint(roster, seoyeon, DEC_5, OPEN);
+        PublishedRoster again = publish(roster);
+
+        assertThat(again.created()).isZero();
+        assertThat(world.calendar.of(seoyeon)).hasSize(1);
+        assertThat(idOf(seoyeon, DEC_5)).isEqualTo(kept);
+        assertThat(world.published.table(world.owner, roster.id()).snapshot().assignments())
+                .filteredOn(cell -> cell.userId().equals(seoyeon))
+                .extracting(cell -> cell.date())
+                .containsExactly(DEC_5);
+    }
+
     @Test
     void leavingTheTeamLeavesALeftRowWithItsPastAndEmptiesTheFuture() {
         Roster published = lightEditing();

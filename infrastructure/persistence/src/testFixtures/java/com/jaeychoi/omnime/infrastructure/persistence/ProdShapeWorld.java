@@ -126,16 +126,18 @@ public final class ProdShapeWorld {
         migrate(url, user, password, "latest");
     }
 
-    /** 마이그레이션을 {@code target}(버전 글 또는 {@code "latest"})까지 올린다. 위치는 서버와 같다({@link MigrationLocations}). */
+    /**
+     * 마이그레이션을 {@code target}(버전 글 또는 {@code "latest"})까지 올린다. 위치는 서버와 같다({@link MigrationLocations}). 올리는 방식도
+     * 서버와 같다({@link PendingMigrations}) — 기준 버전 뒤의 나머지는 한 트랜잭션이다.
+     */
     public static void migrate(String url, String user, String password, String target) {
-        Flyway.configure()
+        PendingMigrations.migrate(Flyway.configure()
                 .dataSource(url, user, password)
                 .locations(MigrationLocations.all())
                 // 서버 설정(spring.flyway.out-of-order: true)과 같게 — 늦게 머지된 앞 버전 마이그레이션도 받는다.
                 .outOfOrder(true)
                 .target(MigrationVersion.fromVersion(target))
-                .load()
-                .migrate();
+                .load());
     }
 
     /** 기준일로 넣는다. 한 트랜잭션 — 하나라도 어긋나면 아무것도 남지 않는다. */
