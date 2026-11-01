@@ -2,6 +2,8 @@ package com.jaeychoi.omnime.app.api.controller.spec;
 
 import java.time.Instant;
 
+import org.springframework.security.oauth2.jwt.Jwt;
+
 import com.jaeychoi.omnime.domain.admin.cost.AiCost;
 import com.jaeychoi.omnime.domain.admin.feature.FeatureUsage;
 import com.jaeychoi.omnime.domain.admin.growth.Activation;
@@ -39,7 +41,9 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
     Home home(
+            Jwt admin,
             Instant from,
             Instant to,
             Instant monthFrom,
@@ -65,7 +69,9 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간·window·entry·필터가 규칙을 벗어남")
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
     AiRegistrations aiRegistrations(
+            Jwt admin,
             Instant from,
             Instant to,
             String window,
@@ -84,8 +90,9 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
     ManualRegistrations manualRegistrations(
-            Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 
     @Operation(
             summary = "성장 › 활성화",
@@ -102,7 +109,9 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
-    Activation activation(Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
+    Activation activation(
+            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 
     @Operation(
             summary = "사용량",
@@ -115,7 +124,8 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어남")
-    Usage activeUsers(Instant from, Instant to, boolean excludeTestUsers);
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
+    Usage activeUsers(Jwt admin, Instant from, Instant to, boolean excludeTestUsers);
 
     @Operation(
             summary = "가입 주 코호트 리텐션",
@@ -128,7 +138,8 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어남")
-    Retention retention(Instant from, Instant to, boolean excludeTestUsers);
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
+    Retention retention(Jwt admin, Instant from, Instant to, boolean excludeTestUsers);
 
     @Operation(
             summary = "AI › 비용",
@@ -144,7 +155,8 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어남")
-    AiCost aiCost(Instant from, Instant to, boolean excludeTestUsers);
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
+    AiCost aiCost(Jwt admin, Instant from, Instant to, boolean excludeTestUsers);
 
     @Operation(
             summary = "해석 품질",
@@ -159,7 +171,8 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어남")
-    InterpretationQuality interpretationQuality(Instant from, Instant to);
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
+    InterpretationQuality interpretationQuality(Jwt admin, Instant from, Instant to);
 
     @Operation(
             summary = "메시지 선별",
@@ -170,7 +183,8 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어남")
-    ScreeningMetrics screening(Instant from, Instant to);
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
+    ScreeningMetrics screening(Jwt admin, Instant from, Instant to);
 
     @Operation(
             summary = "기능 › 기능 사용",
@@ -184,5 +198,7 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
-    FeatureUsage features(Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+    @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
+    FeatureUsage features(
+            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 }
