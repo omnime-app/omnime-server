@@ -129,7 +129,7 @@ class AdminUserPagingE2ETest {
         assertThat(gone.get("status").asText()).isEqualTo("WITHDRAWN");
         assertThat(Instant.parse(gone.get("withdrawnAt").asText())).isEqualTo(withdrawnAt);
         assertThat(gone.get("anonymized").asBoolean()).isTrue();
-        assertThat(gone.get("nickname").isNull()).isTrue();
+        assertThat(gone.get("nickname").asText()).isEqualTo(prefix + "-anonymized");
         JsonNode inGrace = onlyWithdrawn.get("content").get(1);
         assertThat(inGrace.get("anonymized").asBoolean()).isFalse();
         assertThat(inGrace.get("nickname").asText()).isEqualTo(prefix + "-withdrawn");

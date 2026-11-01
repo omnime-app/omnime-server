@@ -267,7 +267,7 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
         boolean anonymized = rs.getTimestamp("anonymized_at") != null;
         return new AdminUserSummary(
                 rs.getObject("id", UUID.class),
-                anonymized ? null : rs.getString("nickname"),
+                rs.getString("nickname"),
                 MaskedEmail.of(rs.getString("email")),
                 providers(rs.getArray("providers")),
                 instant(rs, "created_at"),

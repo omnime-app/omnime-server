@@ -34,7 +34,7 @@ public interface AdminUserApiSpec {
                     페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.
                     status로 거른다: ALL(기본, 탈퇴한 회원까지 전부 — 이 인자가 생기기 전과 같다) · ACTIVE(탈퇴 안 함, 정지 포함) ·
                     WITHDRAWN(탈퇴, 유예 중·익명화됨 모두). 줄마다 status(ACTIVE·WITHDRAWN)·withdrawnAt(탈퇴 시각)·anonymized(유예 30일
-                    뒤 익명화됨)가 붙는다. 익명화된 회원은 nickname·maskedEmail이 비어 있고 id만 남는다.
+                    뒤 익명화됨)가 붙는다. 익명화된 회원의 nickname은 익명화가 바꿔 둔 자리표시 글이다(이메일은 원래 비어 있다).
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "page가 음수이거나 size가 1보다 작거나 status가 셋 밖")
