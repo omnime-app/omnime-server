@@ -33,4 +33,7 @@ docker exec "$REHEARSAL_CONTAINER" pg_restore -U postgres -d "$REHEARSAL_DB" --n
 docker exec "$REHEARSAL_CONTAINER" rm -f /tmp/prod.dump
 docker exec "$REHEARSAL_CONTAINER" psql -U postgres -d "$REHEARSAL_DB" -Atc \
     "SELECT 'flyway 마지막 버전: ' || version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1"
+# 운영 사본 표식 — ③(EncryptedColumnScrubber)은 이 주석이 있는 DB에만 쓴다. 같은 포트로 운영에 가는 터널이 열려 있어도 그쪽에는 표식이 없다.
+docker exec "$REHEARSAL_CONTAINER" psql -U postgres -d "$REHEARSAL_DB" -v ON_ERROR_STOP=1 -qc \
+    "COMMENT ON DATABASE \"$REHEARSAL_DB\" IS '$REHEARSAL_MARKER'"
 echo "복원 끝(127.0.0.1:$REHEARSAL_PORT/$REHEARSAL_DB). 다음: scripts/prod-rehearsal/03-scrub.sh"

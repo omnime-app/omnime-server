@@ -57,6 +57,8 @@ dependencies {
     // 템플릿 데이터베이스에 마이그레이션을 한 번 올리는 자리(PostgresServer)가 픽스처 안에 있다.
     // 고정 데이터(ProdShapeWorld)가 잠근 칸을 시험 열쇠로 잠근다.
     testFixturesImplementation project(':support:common')
+    // 스크러버가 계산 충돌 요약(JSON) 속 근무 이름을 바꾼다.
+    testFixturesImplementation 'com.fasterxml.jackson.core:jackson-databind'
     testFixturesImplementation 'org.flywaydb:flyway-core'
     testFixturesImplementation 'org.flywaydb:flyway-database-postgresql'
     testFixturesRuntimeOnly 'org.postgresql:postgresql'
@@ -76,11 +78,12 @@ tasks.named('test') {
     systemProperty 'spring.test.context.cache.maxSize', '2'
 }
 
-// 운영 사본 연습 ③(scripts/prod-rehearsal/03-scrub.sh가 부른다): 로컬에 복원한 사본의 잠근 칸을 시험 열쇠의 가짜 값으로 바꾼다.
-// 로컬 주소만 받는다(EncryptedColumnScrubber.requireLocal). 운영 열쇠는 쓰지 않는다.
+// 운영 사본 연습 ③(scripts/prod-rehearsal/03-scrub.sh가 부른다): 로컬에 복원한 사본의 개인정보를 가짜 값으로 바꾼다 — 잠근 칸은 시험 열쇠로,
+// 평문은 뜻이 남는 가짜 값으로, 남이 쓴 글이 든 표는 줄째 지운다. 분류 안 된 글 칸이 있으면 멈춘다. 로컬 주소이고 사본 표식이 있는 DB만 받는다
+// (EncryptedColumnScrubber.requireLocal·requireRehearsalMarker). 운영 열쇠는 쓰지 않는다.
 //   ./gradlew :infrastructure:persistence:scrubEncryptedColumns -Pscrub.url=jdbc:postgresql://127.0.0.1:55433/omnime -Pscrub.user=postgres
 tasks.register('scrubEncryptedColumns', JavaExec) {
-    description = 'Replaces every *_enc column of a LOCAL prod copy with fake values sealed by the test key.'
+    description = 'Replaces personal values of a LOCAL, marked prod copy with fakes (sealed columns with the test key).'
     group = 'verification'
     classpath = sourceSets.testFixtures.runtimeClasspath
     mainClass = 'com.jaeychoi.omnime.infrastructure.persistence.EncryptedColumnScrubber'

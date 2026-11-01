@@ -61,7 +61,8 @@ SELECT a.id
 
 -- check: roster_shift_and_position_ids_known
 -- why: 설계 12절 대응표 — 근무표에 딸린 표가 쓰는 근무 id·포지션 id는 그 근무표 rules에 있다. 지금 코드는 모르는 id를 조용히 건너뛰지만
---      재설계 마이그레이션은 고아가 있으면 멈춘다. 운영 사본에서 0이 아니면 그 PR 전에 정리할 데이터다.
+--      재설계 마이그레이션은 고아가 있으면 멈춘다. 운영 사본에서 0이 아니면 그 PR 전에 정리할 데이터다. 표 칸만이 아니라 JSON 안의 id
+--      (대안 칸 assignments·되돌리기 사진 previous_assignments·rules의 기본 인원 demand)도 본다 — 옮길 때 같은 대응표를 지난다.
 WITH shift_ids AS (
     SELECT r.id AS roster_id, s ->> 'id' AS shift_id FROM rosters r, jsonb_array_elements(r.rules -> 'shifts') s),
      position_ids AS (
@@ -73,7 +74,13 @@ WITH shift_ids AS (
     UNION ALL SELECT 'asks', roster_id, shift_id, position_id FROM roster_asks
     UNION ALL SELECT 'swap_cells', roster_id, shift_id, position_id FROM roster_swap_cells
     UNION ALL SELECT 'swap_shift_alerts', roster_id, shift_id, NULL FROM roster_swap_shift_alerts
-    UNION ALL SELECT 'members', m.roster_id, NULL, p FROM roster_members m, unnest(m.position_ids) p)
+    UNION ALL SELECT 'members', m.roster_id, NULL, p FROM roster_members m, unnest(m.position_ids) p
+    UNION ALL SELECT 'candidates', d.roster_id, c ->> 'shiftId', c ->> 'positionId'
+                FROM roster_candidates d, jsonb_array_elements(d.assignments) c
+    UNION ALL SELECT 'candidate_snapshots', d.roster_id, c ->> 'shiftId', c ->> 'positionId'
+                FROM roster_candidates d, jsonb_array_elements(COALESCE(d.previous_assignments, '[]'::jsonb)) c
+    UNION ALL SELECT 'rules_demand', r.id, x ->> 'shiftId', x ->> 'positionId'
+                FROM rosters r, jsonb_array_elements(COALESCE(r.rules -> 'demand', '[]'::jsonb)) x)
 SELECT u.source, u.roster_id, u.shift_id, u.position_id
   FROM used u
  WHERE (u.shift_id IS NOT NULL
@@ -111,12 +118,14 @@ SELECT id, status, published_revision
  WHERE (status = 'PUBLISHED') <> (published_revision > 0);
 
 -- check: team_one_owner
--- why: ⑧ 행이 있는 모임은 모임장이 정확히 한 명. 둘 이상은 uq_team_members_owner가 막지만 0명(숨긴 모임의 모임장 탈퇴, 설계 6절)은 막지 않는다.
-SELECT t.id, COUNT(m.user_id) AS owners
+-- why: ⑧ 행이 있는 보이는 모임(운영자가 숨기지 않은 것)은 모임장이 정확히 한 명, 숨긴 모임은 많아야 한 명. 둘 이상은 uq_team_members_owner가 막는다.
+--      숨긴 모임의 모임장 탈퇴는 지금 막지 않아 모임장 없는 숨긴 모임이 운영에 있을 수 있다(설계 6절 — 앞으로 막고, 이미 있는 줄은 PR-D가 다룬다).
+SELECT t.id, t.moderated_hidden_at IS NOT NULL AS hidden, COUNT(m.user_id) AS owners
   FROM teams t
   LEFT JOIN team_members m ON m.team_id = t.id AND m.role = 'OWNER'
  GROUP BY t.id
-HAVING COUNT(m.user_id) <> 1;
+HAVING COUNT(m.user_id) > 1
+    OR (COUNT(m.user_id) = 0 AND t.moderated_hidden_at IS NULL);
 
 -- check: deleted_team_id_has_no_team_row
 -- why: 설계 12절 묘비 — deleted_team_id로 지움 표시된 teams 줄을 만든다. 그 id의 teams 행이 이미 있으면 묘비를 만들 수 없다.

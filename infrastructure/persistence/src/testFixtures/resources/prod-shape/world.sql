@@ -8,7 +8,7 @@
 --   ENC«글»        시험 열쇠(application-test.yml)로 잠근 bytea. 운영 열쇠는 쓰지 않는다
 -- id: 사람이 읽을 수 있게 앞 마디로 종류를 가른다 — a1 사람 · ca 종류 · 5f 근무 시간대 · 7e 모임 · 5c 일정 · 0f 근무표 · 0a 배정 칸 ·
 --     5e 바꾸기 · a5 부탁 · 50 계산 · cd 대안 · 4d 신청 날 · 7a 틀 · 9a 투표 · 1a 해석 · cc 캘린더 연결 · 1c 캘린더 이음 · 5a 공유 링크 ·
---     57 하위 작업 · ed 수정 기록 · 0c 코스 · 0b 미리 알림 · 3e 모임 일정 요청·가입 신청.
+--     57 하위 작업 · ed 수정 기록 · 0c 코스 · 0b 미리 알림 · 3e 모임 일정 요청·가입 신청 · e1 메신저 연결 · e2 메신저 방.
 -- 사람(닉네임): 01 지수(카페팀 모임장) 02 민지(근무자·개인 근무) 03 서연(근무자·숨긴 모임장) 04 준호(근무표에서 빠짐)
 --               05 하은(카페팀을 떠남) 06 도윤(끝난·삭제 대기 모임장) 07 바깥(모임 없음, 가입 신청 중) 08 유예(탈퇴 유예)
 
@@ -719,3 +719,78 @@ INSERT INTO team_time_poll_cells (poll_id, user_id, slot_start, day) VALUES
 INSERT INTO notification_settings (user_id, updated_at, push_enabled, requested_analysis_enabled, event_reminder_enabled, held_request_enabled,
                                    marketing_push_enabled, shared_challenge_enabled, team_enabled, shift_overtime_ask_enabled) VALUES
     ('a1000000-0000-4000-8000-000000000001', T«-10 09:00», TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE, FALSE);
+
+-- ============================================================ 더 담은 운영 모양(PR-0b)
+-- 7e..07 모임장 없는 숨긴 모임: 운영자가 숨긴 뒤 모임장이 탈퇴했다(설계 6절 — 지금은 숨긴 모임의 모임장 탈퇴를 막지 않는다. 앞으로 막고, 이미 있는 줄은 PR-D가 다룬다).
+INSERT INTO teams (id, name_enc, description_enc, color, visibility, join_policy, ends_at, end_policy, status, archived_at,
+                   delete_requested_at, purge_at, created_at, updated_at, version, moderated_hidden_at) VALUES
+    ('7e000000-0000-4000-8000-000000000007', ENC«주인 없는 모임», NULL, '#556677', 'PRIVATE', 'AUTO', NULL, NULL, 'ACTIVE', NULL,
+     NULL, NULL, T«-65 10:00», T«-6 10:00», 1, T«-7 10:00»);
+INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES
+    ('7e000000-0000-4000-8000-000000000007', 'a1000000-0000-4000-8000-000000000002', 'MEMBER', T«-60 10:00», 1);
+
+-- 0f..04 직접 배정 근무표, 아직 게시 안 함(살아 있음): 게시 차수 0 + 다듬기 차수 1 칸 둘(일정 없음).
+-- 0f..05 신청을 닫고 대안 고르는 중(CHOOSING): 계산 50..03이 대안 둘(cd..03·cd..04)을 냈고 아직 고르지 않았다.
+INSERT INTO rosters (id, team_id, title_enc, start_date, end_date, mode, status, request_deadline, rules, rules_version, template_id, published_revision,
+                     created_by, created_at, updated_at, deleted_at, timezone, location_enc, notes_enc, reminder_minutes, applied_reminder_minutes,
+                     requests_due_notified_at)
+SELECT r.id::uuid, '7e000000-0000-4000-8000-000000000001', r.title, r.start_date, r.end_date, r.mode, r.status, r.deadline, t.body, 1, t.id,
+       0, 'a1000000-0000-4000-8000-000000000001', r.created_at, r.created_at, NULL, 'Asia/Seoul', NULL, NULL, '{}'::int[], NULL, r.due_notified
+  FROM (VALUES ('0f000000-0000-4000-8000-000000000004', ENC«1월 근무표», D«+50», D«+56», 'DIRECT', 'EDITING', NULL::timestamptz,
+                T«-3 10:00», NULL::timestamptz),
+               ('0f000000-0000-4000-8000-000000000005', ENC«2월 신청», D«+60», D«+66», 'REQUESTS', 'CHOOSING', T«-1 21:00»,
+                T«-6 10:00», T«-1 21:00»))
+       AS r(id, title, start_date, end_date, mode, status, deadline, created_at, due_notified)
+ CROSS JOIN roster_templates t
+ WHERE t.id = '7a000000-0000-4000-8000-000000000001';
+INSERT INTO roster_members (roster_id, user_id, position_ids, weekly_max_days, joined, added_at, first_published_revision, left_at, left_reason) VALUES
+    ('0f000000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000001', '{barista,cashier}', NULL, 'START', T«-3 10:00», NULL, NULL, NULL),
+    ('0f000000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000002', '{barista}', NULL, 'START', T«-3 10:00», NULL, NULL, NULL),
+    ('0f000000-0000-4000-8000-000000000005', 'a1000000-0000-4000-8000-000000000001', '{barista,cashier}', NULL, 'START', T«-6 10:00», NULL, NULL, NULL),
+    ('0f000000-0000-4000-8000-000000000005', 'a1000000-0000-4000-8000-000000000003', '{cashier}', NULL, 'START', T«-6 10:00», NULL, NULL, NULL);
+INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_id, position_id, origin, waived, forced, created_at, updated_at,
+                                schedule_id, swap_id) VALUES
+    ('0a000000-0000-4000-8000-000000000a01', '0f000000-0000-4000-8000-000000000004', 1, 'a1000000-0000-4000-8000-000000000002', D«+50», 'open', 'barista', 'MANUAL', FALSE, FALSE,
+     T«-3 10:10», T«-3 10:10», NULL, NULL),
+    ('0a000000-0000-4000-8000-000000000a02', '0f000000-0000-4000-8000-000000000004', 1, 'a1000000-0000-4000-8000-000000000001', D«+51», 'close', 'cashier', 'MANUAL', FALSE, FALSE,
+     T«-3 10:11», T«-3 10:11», NULL, NULL);
+INSERT INTO roster_solve_runs (id, roster_id, kind, status, outcome, triggered_by, requested_by, keep_manual, allow_short_cells, relax_type, relax_value,
+                               seed_offset, time_limit_seconds, input_hash, draft_hash, conflict, shortages, feasible, elapsed_ms, failure, attempts,
+                               lease_until, created_at, queued_at, started_at, finished_at) VALUES
+    ('50000000-0000-4000-8000-000000000003', '0f000000-0000-4000-8000-000000000005', 'FULL', 'DONE', 'FOUND', 'OWNER', 'a1000000-0000-4000-8000-000000000001',
+     FALSE, FALSE, NULL, NULL, 0, 30, NULL, NULL, NULL, NULL, TRUE, 3100, NULL, 1, NULL, T«-1 21:00», T«-1 21:00», T«-1 21:00», T«-1 21:01»);
+INSERT INTO roster_candidates (id, run_id, roster_id, rank, candidate_character, scores, assignments, created_at, chosen_at, applied_at, previous_assignments,
+                               applied_hash, undone_at) VALUES
+    ('cd000000-0000-4000-8000-000000000003', '50000000-0000-4000-8000-000000000003', '0f000000-0000-4000-8000-000000000005', 1, 'BALANCED',
+     '{"requestsMetPercent":100,"countSpread":0,"weekendSpread":0,"maxConsecutive":1,"violations":0}'::jsonb,
+     ('[{"userId":"a1000000-0000-4000-8000-000000000001","date":"' || D«+60» || '","shiftId":"open","positionId":"barista"},'
+      || '{"userId":"a1000000-0000-4000-8000-000000000003","date":"' || D«+61» || '","shiftId":"close","positionId":"cashier"}]')::jsonb,
+     T«-1 21:01», NULL, NULL, NULL, NULL, NULL),
+    ('cd000000-0000-4000-8000-000000000004', '50000000-0000-4000-8000-000000000003', '0f000000-0000-4000-8000-000000000005', 2, 'EVEN_COUNTS',
+     '{"requestsMetPercent":90,"countSpread":0,"weekendSpread":1,"maxConsecutive":1,"violations":0}'::jsonb,
+     ('[{"userId":"a1000000-0000-4000-8000-000000000003","date":"' || D«+60» || '","shiftId":"close","positionId":"cashier"},'
+      || '{"userId":"a1000000-0000-4000-8000-000000000001","date":"' || D«+61» || '","shiftId":"open","positionId":"barista"}]')::jsonb,
+     T«-1 21:01», NULL, NULL, NULL, NULL, NULL);
+
+-- 카페팀 메신저 연동(모임에 붙은 연결)과 그 방 — 위 해석(1a..02)·모임 일정(5c..0403)의 방 ROOM-CAFE와 같은 방이다(가짜 값 바꾸기가 같은 값으로 묶는지 본다).
+INSERT INTO integration_connections (id, user_id, team_id, provider_key, external_account_id, email, account_label, status, connected_at, created_at, updated_at) VALUES
+    ('e1000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000001', '7e000000-0000-4000-8000-000000000001', 'discord', 'GUILD-CAFE',
+     'fx-jisoo@example.com', '카페팀 서버', 'CONNECTED', T«-30 09:00», T«-30 09:00», T«-30 09:00»);
+INSERT INTO integration_rooms (id, connection_id, external_room_id, name, created_at, updated_at) VALUES
+    ('e2000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000001', 'ROOM-CAFE', '카페팀 공지', T«-30 09:01», T«-30 09:01»);
+
+-- 차단 한 쌍(준호 → 바깥). 한쪽이 걸면 양쪽에 안 보인다.
+INSERT INTO user_blocks (blocker_id, blocked_id, created_at) VALUES
+    ('a1000000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000007', T«-4 10:00»);
+
+-- 계산 50..04: 지킬 수 없는 조건 묶음(PROVEN_IMPOSSIBLE). 충돌 요약 글에 모임장이 지은 근무 이름이 들어 있다(가짜 값 바꾸기 대상). 50..02보다 이르다.
+INSERT INTO roster_solve_runs (id, roster_id, kind, status, outcome, triggered_by, requested_by, keep_manual, allow_short_cells, relax_type, relax_value,
+                               seed_offset, time_limit_seconds, input_hash, draft_hash, conflict, shortages, feasible, elapsed_ms, failure, attempts,
+                               lease_until, created_at, queued_at, started_at, finished_at) VALUES
+    ('50000000-0000-4000-8000-000000000004', '0f000000-0000-4000-8000-000000000001', 'FULL', 'DONE', 'PROVEN_IMPOSSIBLE', 'OWNER', 'a1000000-0000-4000-8000-000000000001',
+     FALSE, FALSE, NULL, NULL, 0, 30, NULL, NULL,
+     '{"conditions":[{"type":"CAPABLE_MEMBERS","value":1,"label":"오픈 가능한 멤버 1명","relaxable":false,"suggestedValue":null},
+                     {"type":"CAPABLE_MEMBERS","value":2,"label":"마감 가능한 멤버 2명","relaxable":false,"suggestedValue":null},
+                     {"type":"WEEKLY_MAX_DAYS","value":5,"label":"주간 최대 근무 5일","relaxable":true,"suggestedValue":6}],
+       "summary":"아래 조건을 모두 지키면 이 기간 오픈·마감을 모두 채울 수 없어요."}'::jsonb,
+     NULL, FALSE, 2100, NULL, 1, NULL, T«-13 09:00», T«-13 09:00», T«-13 09:00», T«-13 09:01»);

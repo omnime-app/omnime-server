@@ -12,6 +12,12 @@
 - **덤프는 실제 회원 데이터다.** 저장소 밖 `~/omnime-rehearsal/`(권한 700, 파일 600)에만 두고 끝나면 지운다.
 - **사본은 이 기계에서만 열린다.** 로컬 Docker Postgres를 `127.0.0.1`에만 묶는다(비밀번호 없는 trust 인증, 밖에서 닿지 않는 일회용).
 - **운영 열쇠를 쓰지 않는다.** ③이 잠근 칸을 시험 열쇠로 잠근 가짜 값으로 덮는다(원래 값을 풀지 않는다). 로컬 주소가 아니면 멈춘다.
+- **사본에만 쓴다.** ②가 사본 DB에 표식(`COMMENT ON DATABASE … IS 'omnime-rehearsal'`)을 남기고, ③은 docker로 그 컨테이너의 포트·표식을 먼저 본 뒤
+  스크러버가 붙은 DB의 표식을 쓰기 전에 다시 본다 — 같은 포트에 운영으로 가는 터널이 열려 있어도 그 DB에는 표식이 없어 멈춘다.
+- **평문 개인정보도 가짜로.** ③은 글을 담을 수 있는 칸(text·varchar·char·json·jsonb·bytea·글 배열·vector) 전부를 분류표와 맞추고, 분류 안 된 칸이
+  하나라도 있으면 아무것도 바꾸지 않고 멈춘다(fail-closed). 덮기(닉네임 → `회원 N`, 연동 계정·방 이름·방 id·캘린더 이름·근무 이름·종류 이름·거래 id 등 —
+  같은 원래 값은 어느 표에서든 같은 가짜 값), 줄 지우기(대화·받은 메시지·문의·신고 글·탈퇴 의견·운영자·운영 기록·분석 이벤트·로그인 계정·푸시 토큰),
+  구조 값(상태·코드·enum·근무 id·시간대·운영자가 쓴 공개물 — 칸마다 까닭)이다.
 - 이 연습이 만든 컨테이너(`omnime-rehearsal-pg`)만 지운다. Docker Desktop과 다른 컨테이너는 건드리지 않는다.
 
 ## 순서
@@ -25,10 +31,10 @@ scripts/prod-rehearsal/01-dump.sh               # → ~/omnime-rehearsal/prod-<�
 # ② 복원(로컬 Docker, 127.0.0.1:55433)
 scripts/prod-rehearsal/02-restore.sh ~/omnime-rehearsal/prod-<시각>.dump
 
-# ③ 잠근 칸을 시험 열쇠의 가짜 값으로(대화 기록·받은 메시지 표는 줄째 지움)
+# ③ 개인정보를 가짜 값으로(잠근 칸은 시험 열쇠, 평문은 뜻이 남는 가짜 값, 남이 쓴 글이 든 표는 줄째 지움)
 scripts/prod-rehearsal/03-scrub.sh
 
-# ④ 옮기기 전: 점검(0이어야 함)·갈래별 수 → ~/omnime-rehearsal/check-before-<시각>.txt
+# ④ 옮기기 전: 점검(0이어야 함 — 아니면 1로 끝난다)·갈래별 수 → ~/omnime-rehearsal/check-before-<시각>.txt
 scripts/prod-rehearsal/04-check.sh before
 
 # ⑤ 마이그레이션 전체(통합 가지의 서버를 이 사본으로 한 번 띄우면 Flyway가 올린다 — 나중 PR이 명령을 채운다)
@@ -46,5 +52,5 @@ scripts/prod-rehearsal/05-teardown.sh
 - ④의 점검은 시험(`ProdShapeWorldTest`)과 같은 파일(`infrastructure/persistence/src/testFixtures/resources/prod-shape/invariants.sql`)을
   돈다. 옮기기 전에 0이 아닌 점검이 있으면(예: `roster_shift_and_position_ids_known`) 그 갈래의 마이그레이션이 멈출 데이터라 먼저 정리한다.
 - 수 세기는 `counts.sql`이다. 지금은 옮기기 "전" 수만 있고, 재설계 PR이 갈래마다 "옮긴 뒤" 줄을 채운다.
-- ③이 덮지 않는 평문(닉네임, 운영자 이메일, 푸시 토큰 등)은 사본에 그대로 있다 — 사본을 밖으로 내보내지 않는 이유다.
+- ③ 뒤에도 사본은 밖으로 내보내지 않는다 — 일정 시각·사람 사이의 관계(누가 어느 모임에 있나)는 그대로 남는다.
 - 응답 대조(L4)를 사본 회원 전체로 하는 것과 실측(설계 10절 EXPLAIN)은 통합 뒤 이 사본 위에서 한다(나중 PR이 명령을 더한다).

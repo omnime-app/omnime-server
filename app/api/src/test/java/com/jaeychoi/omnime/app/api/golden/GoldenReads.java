@@ -13,8 +13,12 @@ import com.jaeychoi.omnime.domain.assistant.AgentDefinition;
 import com.jaeychoi.omnime.domain.assistant.ref.EntityKind;
 
 /**
- * 응답 대조(설계 14절 L4)가 회원마다 부르는 읽기 — 앱 화면이 부르는 GET과 Omni 읽기 도구. <b>목록은 여기 한 곳이다.</b> 재설계가 건드리는 일정·모임·근무표·
- * 근무·수정 기록·알림 설정을 고르고(api/API.md의 GET에서), 쓰기·결제·관리자·외부 연동 콜백은 뺐다.
+ * 응답 대조(설계 14절 L4)가 회원마다 부르는 읽기 — 앱 화면이 부르는 GET, 읽기만 하는 POST, Omni 읽기 도구. <b>목록은 여기 한 곳이다.</b> 재설계가
+ * 건드리는 일정·모임·근무표·근무·수정 기록·알림 설정을 고르고(api/API.md에서), 쓰기·결제·관리자·외부 연동 콜백은 뺐다.
+ *
+ * <p>POST는 API.md가 "아무것도 바꾸지 않는다·저장하지 않는다"고 적은 것만 넣는다(겹침 확인·여러 개 조회·회차 수정 미리 보기·초대/공유 링크 미리 보기).
+ * 이름이 읽기 같아도 상태를 바꾸는 것은 뺐다 — {@code POST /v1/schedules/external-calendar-pairs}는 짝을 적고,
+ * {@code POST /v1/rosters/{id}/open-requests}는 신청을 열고 알림을 보낸다. 초대 미리 보기는 토큰만 보낸다(코드는 틀리면 사용자마다 횟수를 센다 — 상태가 바뀐다).
  *
  * <p>id는 고정 데이터({@code prod-shape/world.sql})의 것이다. 회원 여덟이 모두 같은 목록을 부른다 — 볼 수 없는 것의 404·403도 대조 대상이다(누가 무엇을
  * 보나가 재설계에서 바뀌면 안 된다).
@@ -38,9 +42,20 @@ final class GoldenReads {
     static final String PUBLISHED = roster(1);
     static final String REQUESTING = roster(2);
     static final String DELETED_ROSTER = roster(3);
+    static final String UNPUBLISHED = roster(4);
+    static final String CHOOSING = roster(5);
 
-    /** 앱 GET 하나. {@code name}이 파일 이름이다. */
-    record HttpRead(String name, String path) {}
+    /** 앱 읽기 하나. {@code name}이 파일 이름이다. {@code body}는 POST의 JSON 본문(GET은 null). */
+    record HttpRead(String name, String method, String path, String body) {
+
+        HttpRead(String name, String path) {
+            this(name, "GET", path, null);
+        }
+
+        static HttpRead post(String name, String path, String body) {
+            return new HttpRead(name, "POST", path, body);
+        }
+    }
 
     /**
      * Omni 읽기 도구 하나. {@code refs}의 값은 고정 데이터 id — 부르기 전에 그 회원의 대화에 참조로 올리고 인자의 {@code "@이름"}을 그 참조로 바꾼다.
@@ -120,7 +135,7 @@ final class GoldenReads {
         reads.add(new HttpRead("calendar-account-naver", "/v1/calendar-sync/accounts/naver_calendar"));
         // ---- 모임: 진행·끝남·삭제 대기·숨김·숨김+삭제 대기·완전 삭제(행 없음)
         reads.add(new HttpRead("teams", "/v1/teams"));
-        for (int n = 1; n <= 6; n++) {
+        for (int n = 1; n <= 7; n++) {
             String team = team(n);
             String key = "team-0" + n;
             reads.add(new HttpRead(key, "/v1/teams/" + team));
@@ -147,7 +162,7 @@ final class GoldenReads {
                 "team-01-roster-template-01",
                 "/v1/teams/" + CAFE + "/roster-templates/7a000000-0000-4000-8000-000000000001"));
         // ---- 근무표 하나씩(게시됨·신청 받는 중·지움)
-        for (String roster : List.of(PUBLISHED, REQUESTING, DELETED_ROSTER)) {
+        for (String roster : List.of(PUBLISHED, REQUESTING, DELETED_ROSTER, UNPUBLISHED, CHOOSING)) {
             String key = "roster-" + roster.substring(34);
             String base = "/v1/rosters/" + roster;
             reads.add(new HttpRead(key, base));
@@ -191,6 +206,45 @@ final class GoldenReads {
         for (int n = 1; n <= 2; n++) {
             reads.add(new HttpRead("roster-ask-0" + n, "/v1/roster-asks/a5000000-0000-4000-8000-00000000000" + n));
         }
+        // ---- 제안·보관함·연동·차단(GET)
+        reads.add(new HttpRead("schedule-proposals", "/v1/schedule-proposals"));
+        reads.add(new HttpRead("schedule-proposals-accepted", "/v1/schedule-proposals?status=ACCEPTED"));
+        reads.add(new HttpRead("schedule-interpretations-held", "/v1/schedule-interpretations/held"));
+        reads.add(new HttpRead("team-01-integrations", "/v1/teams/" + CAFE + "/integrations"));
+        reads.add(new HttpRead("me-blocks", "/v1/me/blocks"));
+        reads.add(new HttpRead("me-blocks-preview-outsider", "/v1/me/blocks/preview?userId=" + user(7)));
+        // ---- 읽기만 하는 POST
+        reads.add(HttpRead.post(
+                "me-schedule-conflicts-d+1",
+                "/v1/me/schedule-conflicts",
+                "{\"startAt\":\"" + moment(anchor.plusDays(1), 6) + "\",\"endAt\":\"" + moment(anchor.plusDays(1), 23)
+                        + "\",\"allDay\":false,\"timezone\":\"Asia/Seoul\",\"recurrence\":\"NONE\"}"));
+        reads.add(HttpRead.post(
+                "me-schedule-conflicts-weekly-d+4",
+                "/v1/me/schedule-conflicts",
+                "{\"startAt\":\"" + moment(anchor.plusDays(4), 7) + "\",\"endAt\":\"" + moment(anchor.plusDays(4), 15)
+                        + "\",\"allDay\":false,\"timezone\":\"Asia/Seoul\",\"recurrence\":\"WEEKLY\","
+                        + "\"recurrenceEndAt\":\"" + moment(anchor.plusDays(30), 0) + "\",\"excludeScheduleId\":\""
+                        + schedule(507) + "\"}"));
+        List<String> scheduleIds =
+                fixtureIds.stream().filter(id -> id.startsWith("5c")).toList();
+        reads.add(HttpRead.post(
+                "schedules-lookup-all",
+                "/v1/schedules/lookup",
+                "{\"ids\":["
+                        + String.join(
+                                ",",
+                                scheduleIds.stream().map(id -> "\"" + id + "\"").toList()) + "]}"));
+        reads.add(HttpRead.post(
+                "schedule-109-series-edit-preview-no-repeat",
+                "/v1/schedules/" + schedule(109) + "/series-edit-preview",
+                "{\"recurrence\":\"NONE\"}"));
+        reads.add(HttpRead.post(
+                "team-invite-resolve-cafe-token", "/v1/team-invites/resolve", "{\"token\":\"fx-token-1\"}"));
+        reads.add(
+                HttpRead.post("team-invite-resolve-revoked", "/v1/team-invites/resolve", "{\"token\":\"fx-token-5\"}"));
+        reads.add(HttpRead.post("share-link-resolve-01", "/v1/share-links/resolve", "{\"token\":\"fx-share-1\"}"));
+        reads.add(HttpRead.post("share-link-resolve-revoked", "/v1/share-links/resolve", "{\"token\":\"fx-share-2\"}"));
         return List.copyOf(reads);
     }
 
@@ -354,6 +408,11 @@ final class GoldenReads {
 
     private static String signed(int day) {
         return day < 0 ? "d" + day : "d+" + day;
+    }
+
+    /** 서울 그날 {@code hour}시를 UTC 순간으로. */
+    private static String moment(LocalDate day, int hour) {
+        return day.atTime(hour, 0).atZone(SEOUL).toInstant().toString();
     }
 
     /** 서울 그날 0시를 UTC 순간으로 — 질의 문자열에 {@code +}를 넣지 않으려고. */
