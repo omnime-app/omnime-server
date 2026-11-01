@@ -79,3 +79,5 @@
 - **근무 연장 알림**(2026-10-31): 근무 종료 알림은 `ShiftOvertimeAskWorker`(1분) → `AskShiftOvertimes`, 근무마다 한 번 — `shift_overtime_asks` 줄을 먼저 넣은
   쪽만 보내고 열쇠 `shift_overtime_ask:{일정}`이 둘째 겹이다(재시도 없음). 근무 끝 시각 뒤에 만들거나 고친 근무는 묻지 않는다(`schedules.updated_at`).
   근무표가 근무를 지우면(`ScheduleSideRosterCalendar.remove`) 오늘·앞으로 근무의 연장도 지우고 알린다(`DropShiftOvertimes`) — 근무를 지우는 새 길은 이것을 지난다.
+- **모임·근무표·일정 재설계의 검증 틀**(2026-11-01, PR-0): 운영 모양 고정 데이터(L1)·점검 조회문(L2)·응답 대조(L4)·운영 사본 연습(L6)은
+  `docs/redesign-verification.md`. 재설계 PR은 마이그레이션 시험을 그 고정 데이터 위에 짓고, 기준선과 응답을 견준 보고를 PR에 싣는다.
