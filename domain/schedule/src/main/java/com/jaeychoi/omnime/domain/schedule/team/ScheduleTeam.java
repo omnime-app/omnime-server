@@ -14,7 +14,8 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
  * @param hiddenAt 모임이 삭제 대기에 들어간 때. 있으면 모두에게 보이지 않는다
  * @param categoryType 이 일정의 성격 — 모임 일정에는 개인 종류가 없어 일정에 바로 적는다
  * @param handedOverAt 만든 사람이 모임을 떠나 주인이 넘어간 때(다시 넘어가면 그때). 비어 있으면 만든 사람이 그대로 주인이다
- * @param rosterId 근무표가 만든 근무면 그 근무표({@code schedules.roster_id}). 근무는 그 멤버 한 사람만의 일정이고 근무표에서만 바뀐다 —
+ * @param rosterId 근무표가 만든 근무면 그 근무표(게시본 칸 {@code roster_cells.schedule_id}가 가리킨다, 빠진 칸 포함 — 재설계 PR-C). 저장은
+ *     성격 {@code SHIFT}로 한다(응답의 성격은 지금처럼 {@code PLAIN}). 근무는 그 멤버 한 사람만의 일정이고 근무표에서만 바뀐다 —
  *     모임 일정 목록에 들지 않고 앱의 고치기·지우기·참여 요청이 닿지 않는다({@link #isShift})
  * @param participantsCanEdit 참여자도 내용을 고칠 수 있나(앱의 "참여자도 수정할 수 있어요", 2026-10-09 결정). 거짓이면 참여자는
  *     체크만 하는 자리다({@link #participantRole}) — 새 모임 일정의 기본이다. 그 전에 만든 모임 일정은 참이다(지금처럼 편집)

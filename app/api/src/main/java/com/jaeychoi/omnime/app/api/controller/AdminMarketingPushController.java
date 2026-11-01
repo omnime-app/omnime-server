@@ -50,28 +50,25 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
 
     private static final DateTimeFormatter HOUR_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
 
-    private final AuthorizeAdminAccess authorize;
     private final GetMarketingAudience getMarketingAudience;
     private final RequestMarketingPush requestMarketingPush;
     private final ListMarketingCampaigns listMarketingCampaigns;
 
     @Override
     @GetMapping("/audience")
-    public MarketingAudienceResponse audience(@AuthenticationPrincipal Jwt admin) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
-
+    public MarketingAudienceResponse audience() {
         return MarketingAudienceResponse.from(getMarketingAudience.get());
     }
 
     /** 접수만 하고 곧바로 202로 돌아온다. 실제 발송은 워커가 뒤에서 나눠 한다. */
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping
     public ResponseEntity<MarketingPushAcceptedResponse> send(
             @AuthenticationPrincipal Jwt admin,
             @Valid @RequestBody MarketingPushSendRequest request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         MarketingCampaign campaign = requestMarketingPush.request(
                 adminId,
@@ -88,11 +85,7 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
     @Override
     @GetMapping
     public CursorPage<MarketingPushResponse> list(
-            @AuthenticationPrincipal Jwt admin,
-            @RequestParam(required = false) String cursor,
-            @RequestParam(required = false) Integer size) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
-
+            @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer size) {
         CursorPage<MarketingCampaignSummary> page = listMarketingCampaigns.list(cursor, size);
         return new CursorPage<>(
                 page.content().stream().map(MarketingPushResponse::from).toList(),
@@ -124,7 +117,6 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
     public record MarketingPushAcceptedResponse(UUID id, MarketingCampaignStatus status) {}
 
     public record QuietHoursResponse(String start, String end, String zone) {
-
         static QuietHoursResponse from(QuietHours quietHours) {
             return new QuietHoursResponse(
                     HOUR_MINUTE.format(quietHours.start()),
@@ -140,7 +132,6 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
             boolean sendableNow,
             int titleMaxLength,
             int bodyMaxLength) {
-
         static MarketingAudienceResponse from(MarketingAudience audience) {
             return new MarketingAudienceResponse(
                     audience.recipients(),
@@ -171,7 +162,6 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
             long delivered,
             long failed,
             long skipped) {
-
         static MarketingPushResponse from(MarketingCampaignSummary summary) {
             MarketingCampaign campaign = summary.campaign();
             return new MarketingPushResponse(

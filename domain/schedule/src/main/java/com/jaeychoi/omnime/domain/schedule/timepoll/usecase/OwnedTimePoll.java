@@ -31,7 +31,7 @@ record OwnedTimePoll(TimePoll poll, List<TimePollMember> members) {
         if (members.stream().noneMatch(member -> member.userId().equals(userId))) {
             throw new TimePollNotFoundException(pollId);
         }
-        if (!poll.createdBy().equals(userId)) {
+        if (!userId.equals(poll.createdBy())) {
             throw new TimePollNotOwnerException(pollId);
         }
         return new OwnedTimePoll(poll, members);

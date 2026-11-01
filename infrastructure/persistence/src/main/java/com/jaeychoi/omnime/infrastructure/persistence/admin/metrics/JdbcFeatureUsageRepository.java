@@ -55,7 +55,7 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
                     + " JOIN schedules s ON s.id = cs.schedule_id WHERE TRUE";
             case COURSE_EDITS_REGISTERED -> "SELECT count(*) AS n, count(DISTINCT p.user_id) AS users FROM interpretations p"
                     + " WHERE p.type = 'EDIT_COURSE' AND " + PROPOSAL.registered();
-            case CHALLENGE_CHECKS -> "SELECT count(*) AS n, count(DISTINCT s.user_id) AS users FROM schedule_completions c"
+            case CHALLENGE_CHECKS -> "SELECT count(*) AS n, count(DISTINCT s.user_id) AS users FROM schedule_checks c"
                     + " JOIN schedules s ON s.id = c.schedule_id"
                     + " JOIN schedule_categories cat ON cat.id = s.category_id"
                     + " WHERE cat.type = 'CHALLENGE'";
@@ -71,7 +71,7 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
             case CALENDAR_EVENTS_LINKED -> "l.created_at";
             case COURSE_STOPS_SAVED -> "cs.created_at";
             case COURSE_EDITS_REGISTERED -> PROPOSAL.resolvedAt();
-            case CHALLENGE_CHECKS -> "c.completed_at";
+            case CHALLENGE_CHECKS -> "c.checked_at";
         };
     }
 

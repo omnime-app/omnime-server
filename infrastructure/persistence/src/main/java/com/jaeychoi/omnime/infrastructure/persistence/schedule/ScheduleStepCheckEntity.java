@@ -11,7 +11,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
-/** 반복 일정의 하위 작업 체크 한 행 — (단계, 회차의 원래 날짜). 쓰기는 전부 SQL 한 문장이라 엔티티는 읽기에만 쓴다. */
+/**
+ * 하위 작업 체크 한 행 — (단계, 회차의 원래 날짜). 반복 없는 일정은 시작 날(일정 시간대) 하나다(재설계 PR-E). 쓰기는 전부 SQL 한 문장이라 엔티티는
+ * 읽기에만 쓴다.
+ */
 @Entity
 @Table(name = "schedule_step_checks")
 @IdClass(ScheduleStepCheckEntity.Key.class)

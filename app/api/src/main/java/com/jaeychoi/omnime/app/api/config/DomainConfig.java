@@ -624,6 +624,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.manage.ManageScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.MySharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckOccurrence;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckedCompletions;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherLedger;
 import com.jaeychoi.omnime.domain.schedule.shift.CreateShiftSchedules;
@@ -2744,7 +2745,6 @@ public class DomainConfig {
     @Bean
     TogetherChallenges togetherChallenges(
             TogetherLedger ledger,
-            ScheduleCompletions completions,
             ScheduleMembers members,
             ScheduleRepository schedules,
             SendPushNotification sendPushNotification,
@@ -2752,12 +2752,24 @@ public class DomainConfig {
             Clock clock) {
         return new TogetherChallenges(
                 ledger,
-                completions,
                 members,
                 schedules,
                 new TogetherChallengePushes(sendPushNotification, members),
                 clock,
                 teamScheduleRecords);
+    }
+
+    /**
+     * 완료 — 체크 장부에서 읽는다(재설계 PR-E). 혼자 하는 일정은 체크가 곧 완료이고, 함께하는 챌린지는 모두 해냈는지를 센다. 연속·완료 수·달력·밀린
+     * 일 판정이 모두 이것을 읽는다.
+     */
+    @Bean
+    ScheduleCompletions scheduleCompletions(
+            TogetherLedger ledger,
+            ScheduleMembers members,
+            JoinedScheduleQueries joined,
+            TeamScheduleRecords teamScheduleRecords) {
+        return new CheckedCompletions(ledger, members, joined::findAllByIdIn, teamScheduleRecords);
     }
 
     @Bean
@@ -3041,7 +3053,7 @@ public class DomainConfig {
 
     @Bean
     HideTeamSchedules hideTeamSchedules(TeamScheduleRecords teamScheduleRecords) {
-        return new HideTeamSchedules(teamScheduleRecords, Clock.systemUTC());
+        return new HideTeamSchedules(teamScheduleRecords);
     }
 
     /** 모임에 들어온 사람을 그 모임의 기념일에 넣는다 — 기념일은 멤버 모두의 캘린더에 든다. */
@@ -5235,9 +5247,8 @@ public class DomainConfig {
     }
 
     @Bean
-    TeamModerationEffects teamModerationEffects(
-            HideTeamSchedules hideTeamSchedules, SendPushNotification sendPushNotification, AfterCommit afterCommit) {
-        return new TeamModerationPushes(hideTeamSchedules, sendPushNotification, afterCommit);
+    TeamModerationEffects teamModerationEffects(SendPushNotification sendPushNotification, AfterCommit afterCommit) {
+        return new TeamModerationPushes(sendPushNotification, afterCommit);
     }
 
     @Bean

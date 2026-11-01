@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.controller.spec.AdminReportApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminPageRequest;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.ops.AdminSupportCase;
 import com.jaeychoi.omnime.domain.admin.ops.GetAdminSupportCase;
@@ -49,7 +48,6 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/reports")
 public class AdminReportController implements AdminReportApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ListAdminReports listAdminReports;
     private final GetAdminReport getAdminReport;
     private final ResolveReport resolveReport;
@@ -60,11 +58,9 @@ public class AdminReportController implements AdminReportApiSpec {
     @Override
     @GetMapping
     public AdminReportPage list(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer size) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return listAdminReports.list(status, new AdminPageRequest(page, size));
     }
 
@@ -72,39 +68,36 @@ public class AdminReportController implements AdminReportApiSpec {
     @Override
     @GetMapping("/stats")
     public ModerationStats stats(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         Instant end = to == null ? clock.instant() : to;
         return getModerationStats.of(new MetricWindow(from == null ? end.minus(Duration.ofDays(7)) : from, end));
     }
 
     @Override
     @GetMapping("/{id}")
-    public AdminReportDetail detail(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public AdminReportDetail detail(@PathVariable UUID id) {
         return getAdminReport.detail(id);
     }
 
     /** 이 신고의 운영 건 — 처리 대기면 대상의 열린 건, 처리했으면 그 신고를 닫은 건. 등급은 상세와 같다(VIEWER 이상). */
     @Override
     @GetMapping("/{id}/support-case")
-    public AdminSupportCase supportCase(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public AdminSupportCase supportCase(@PathVariable UUID id) {
         return getAdminSupportCase.ofReport(id);
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @GetMapping("/{id}/original")
     public AdminReportOriginal original(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest request) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         return getAdminReport.original(adminId, id, ClientIp.of(request));
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping("/{id}/resolve")
     public ResolveResponse resolve(
             @AuthenticationPrincipal Jwt admin,
@@ -112,7 +105,6 @@ public class AdminReportController implements AdminReportApiSpec {
             @Valid @RequestBody ResolveRequest request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         int closed = resolveReport.resolve(
                 adminId, id, request.action(), request.suspendUntil(), request.note(), ClientIp.of(httpRequest));
         return new ResolveResponse(closed, getAdminReport.detail(id));

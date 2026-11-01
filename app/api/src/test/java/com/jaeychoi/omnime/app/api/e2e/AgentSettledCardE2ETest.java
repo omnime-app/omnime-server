@@ -279,7 +279,11 @@ class AgentSettledCardE2ETest {
 
     private UUID scheduleMadeBy(UUID card) {
         return jdbc.queryForObject(
-                "SELECT id FROM schedules WHERE user_id = ? AND interpretation_id = ?", UUID.class, alice, card);
+                "SELECT s.id FROM schedules s JOIN schedule_origins o ON o.schedule_id = s.id"
+                        + " WHERE s.user_id = ? AND o.interpretation_id = ?",
+                UUID.class,
+                alice,
+                card);
     }
 
     private int pendingTargeting(String type, UUID schedule) {

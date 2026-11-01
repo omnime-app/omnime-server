@@ -17,8 +17,10 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  *
  * <p><b>규칙은 고를 때 복사한다</b>({@link #rules}). 틀을 고쳐도 이미 만든 근무표는 그대로다. {@link #templateId}는 출처만 적는다.
  *
- * <p><b>배정은 revision에 쓴다.</b> 다듬기는 늘 {@link #draftRevision()}({@code publishedRevision + 1})에 쓰고, 게시하면 그
- * revision이 올라간다. 그래서 "무엇이 바뀌었나"가 두 revision의 차이가 된다.
+ * <p><b>배정은 게시본과 다듬기 둘이다.</b> 다듬기는 모임장이 고치는 작업물이고, 게시하면 게시본이 다듬기와 같아진다. 게시 번호
+ * ({@link #publishedRevision})는 게시할 때마다 오르는 번호일 뿐이다 — 알림 열쇠와 바꾸기의 반영 번호가 쓴다. 저장소 쪽 문은 지금도 차수
+ * 번호로 판을 고른다: {@link #draftRevision()}({@code publishedRevision + 1})이 다듬기, {@code publishedRevision}이 게시본이다.
+ * "무엇이 바뀌었나"는 게시본과 다듬기의 차이다.
  *
  * @param requestDeadline 신청 마감. 신청 받기에서만 있다
  * @param timezone 근무 시각(벽시계)을 일정의 순간으로 바꾸는 시간대. 신청 받기는 만들 때(마감을 첫날 0시와 견주려고), 직접 배정은 만들 때
@@ -26,6 +28,8 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * @param details 장소·메모·미리 알림 — 근무 일정에 그대로 실린다. 언제든 고칠 수 있고 다음 게시에 앞으로 근무로 간다
  * @param appliedReminders 마지막 게시가 근무 일정에 적은 미리 알림. 게시 전에는 비어 있다({@code null}). 미리 알림은 멤버가 자기 근무에서
  *     바꿀 수 있어, 근무표의 미리 알림이 이것과 달라졌을 때만 다음 게시가 앞으로 근무의 미리 알림을 덮는다
+ * @param draftVersion 다듬기 번호 — 다듬기 칸이 바뀔 때마다 저장소가 1씩 올린다. 빈 칸만 채우기가 "그사이 다듬기가 바뀌었나"를 이 번호로
+ *     본다(고쳤다가 똑같이 되돌려도 바뀐 것이다)
  */
 public record Roster(
         UUID id,
@@ -44,7 +48,8 @@ public record Roster(
         Instant updatedAt,
         ZoneId timezone,
         RosterDetails details,
-        List<Integer> appliedReminders) {
+        List<Integer> appliedReminders,
+        int draftVersion) {
 
     public Roster {
         details = details == null ? RosterDetails.none() : details;
@@ -110,7 +115,8 @@ public record Roster(
                 now,
                 timezone,
                 details,
-                null);
+                null,
+                0);
     }
 
     /**
@@ -166,7 +172,8 @@ public record Roster(
                 now,
                 timezone,
                 details,
-                appliedReminders);
+                appliedReminders,
+                draftVersion);
     }
 
     /** @throws InvalidRosterException 비었거나 50자를 넘는다 */
@@ -244,7 +251,8 @@ public record Roster(
                 now,
                 timezone,
                 details,
-                appliedReminders);
+                appliedReminders,
+                draftVersion);
     }
 
     /** 이름·장소·메모·미리 알림을 바꾼 근무표. */
@@ -266,7 +274,8 @@ public record Roster(
                 now,
                 timezone,
                 newDetails,
-                appliedReminders);
+                appliedReminders,
+                draftVersion);
     }
 
     /** 다음 게시가 앞으로 근무의 미리 알림을 근무표 값으로 덮어야 하나 — 처음 게시이거나 근무표의 미리 알림이 바뀌었다. */

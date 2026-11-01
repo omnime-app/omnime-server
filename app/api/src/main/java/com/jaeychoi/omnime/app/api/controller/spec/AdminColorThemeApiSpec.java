@@ -24,7 +24,7 @@ public interface AdminColorThemeApiSpec {
             description = "내린 것까지 모두 보여 줄 순서대로. 줄마다 글자 대비가 모자란 곳(contrastProblems)을 함께 준다. VIEWER 이상.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "관리자 권한 없음")
-    List<AdminColorThemeResponse> list(@Parameter(hidden = true) Jwt admin);
+    List<AdminColorThemeResponse> list();
 
     @Operation(summary = "테마 만들기", description = "OPERATOR 이상. 글자 대비가 모자라면 저장하지 않는다. CREATE_COLOR_THEME이 감사 로그에 남는다.")
     @ApiResponse(responseCode = "201", description = "만듦")

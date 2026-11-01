@@ -90,7 +90,7 @@ final class TeamScheduleWorld {
             AfterSomeoneLeft.nothing(),
             events,
             clock);
-    final HideTeamSchedules hiding = new HideTeamSchedules(records, clock);
+    final HideTeamSchedules hiding = new HideTeamSchedules(records);
 
     final UUID team = teams.team("디자인팀", LEADER);
 

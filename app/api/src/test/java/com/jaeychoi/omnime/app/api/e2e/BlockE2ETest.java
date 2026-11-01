@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * <b>차단은 앞으로의 일정을 서로 보이지 않게 하고, 함께 확정한 일정은 고른 것만 정리한다.</b> 실제 HTTP · 실제 Postgres · 실제 Redis로
@@ -44,7 +45,7 @@ class BlockE2ETest extends WithdrawE2ESupport {
 
     @AfterEach
     void cleanUp() {
-        teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team));
+        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?::uuid", team));
         users.forEach(this::purge);
     }
 

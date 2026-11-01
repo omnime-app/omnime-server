@@ -51,7 +51,6 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/inquiries")
 public class AdminInquiryController implements AdminInquiryApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ListAdminInquiries listAdminInquiries;
     private final GetAdminInquiry getAdminInquiry;
     private final AnswerInquiry answerInquiry;
@@ -64,12 +63,9 @@ public class AdminInquiryController implements AdminInquiryApiSpec {
     @Override
     @GetMapping
     public CursorPage<AdminInquirySummaryResponse> list(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) InquiryStatus status,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
-
         CursorPage<AdminInquirySummary> page =
                 listAdminInquiries.list(status == null ? null : status.name(), cursor, size);
         return new CursorPage<>(
@@ -85,7 +81,6 @@ public class AdminInquiryController implements AdminInquiryApiSpec {
     public AdminInquiryDetailResponse detail(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest request) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.VIEWER);
 
         return AdminInquiryDetailResponse.from(getAdminInquiry.byId(adminId, id, ClientIp.of(request)));
     }
@@ -93,13 +88,13 @@ public class AdminInquiryController implements AdminInquiryApiSpec {
     /** 이 문의의 운영 건. 등급은 상세와 같다(VIEWER 이상). 건이 없으면 404 — 콘솔은 칸을 그리지 않는다. */
     @Override
     @GetMapping("/{id}/support-case")
-    public AdminSupportCase supportCase(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public AdminSupportCase supportCase(@PathVariable UUID id) {
         return getAdminSupportCase.ofInquiry(id);
     }
 
     /** 답변은 한 번뿐이다. 이미 답한 문의는 409로 돌아간다. */
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping("/{id}/answer")
     public AdminInquiryDetailResponse answer(
             @AuthenticationPrincipal Jwt admin,
@@ -107,7 +102,6 @@ public class AdminInquiryController implements AdminInquiryApiSpec {
             @Valid @RequestBody AnswerRequest request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         return AdminInquiryDetailResponse.from(
                 answerInquiry.answer(adminId, id, request.answer(), ClientIp.of(httpRequest)));
@@ -132,7 +126,6 @@ public class AdminInquiryController implements AdminInquiryApiSpec {
             Instant createdAt,
             Instant answeredAt,
             String userNickname) {
-
         static AdminInquirySummaryResponse from(AdminInquirySummary summary) {
             return new AdminInquirySummaryResponse(
                     summary.id(),
@@ -157,7 +150,6 @@ public class AdminInquiryController implements AdminInquiryApiSpec {
             Instant answeredAt,
             String answeredByEmail,
             InquiryUserResponse user) {
-
         static AdminInquiryDetailResponse from(AdminInquiryDetail detail) {
             return new AdminInquiryDetailResponse(
                     detail.id(),

@@ -27,7 +27,7 @@ public interface AdminOpsOperatorApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "VIEWER는 볼 수 없다")
-    List<OpsOperatorLink> list(Jwt admin);
+    List<OpsOperatorLink> list();
 
     @Operation(
             summary = "운영 채널 짝 맺기",

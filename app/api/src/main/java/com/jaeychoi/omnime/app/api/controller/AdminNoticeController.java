@@ -58,7 +58,6 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/notices")
 public class AdminNoticeController implements AdminNoticeApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ListAdminNotices listAdminNotices;
     private final GetAdminNotice getAdminNotice;
     private final WriteNotice writeNotice;
@@ -73,11 +72,7 @@ public class AdminNoticeController implements AdminNoticeApiSpec {
     @Override
     @GetMapping
     public PageResult<AdminNoticeSummaryResponse> list(
-            @AuthenticationPrincipal Jwt admin,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
-
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         PageResult<AdminNoticeSummary> result = listAdminNotices.list(new PageRequest(page, size));
         return new PageResult<>(
                 result.content().stream().map(AdminNoticeSummaryResponse::from).toList(),
@@ -88,21 +83,19 @@ public class AdminNoticeController implements AdminNoticeApiSpec {
 
     @Override
     @GetMapping("/{id}")
-    public AdminNoticeDetailResponse detail(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
-
+    public AdminNoticeDetailResponse detail(@PathVariable UUID id) {
         return AdminNoticeDetailResponse.from(getAdminNotice.byId(id));
     }
 
     /** 발행 시각을 앞으로 두면 그때까지 사용자에게 보이지 않는다. 예약 발행이 시각 하나로 끝나는 이유다. */
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping
     public ResponseEntity<AdminNoticeDetailResponse> write(
             @AuthenticationPrincipal Jwt admin,
             @Valid @RequestBody NoticeWriteRequest request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         AdminNoticeDetail written = writeNotice.write(
                 adminId,
@@ -113,6 +106,7 @@ public class AdminNoticeController implements AdminNoticeApiSpec {
 
     /** 보내지 않은 칸은 그대로 둔다. 바꿀 것이 하나도 없으면 400이다 — 판정은 {@link NoticeEdit}이 한다. */
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PatchMapping("/{id}")
     public AdminNoticeDetailResponse edit(
             @AuthenticationPrincipal Jwt admin,
@@ -120,7 +114,6 @@ public class AdminNoticeController implements AdminNoticeApiSpec {
             @Valid @RequestBody NoticeEditRequest request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         AdminNoticeDetail edited = editNotice.edit(
                 adminId,
@@ -131,11 +124,11 @@ public class AdminNoticeController implements AdminNoticeApiSpec {
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         deleteNotice.delete(adminId, id, ClientIp.of(httpRequest));
         return ResponseEntity.noContent().build();
@@ -181,7 +174,6 @@ public class AdminNoticeController implements AdminNoticeApiSpec {
      */
     public record AdminNoticeSummaryResponse(
             UUID id, String title, boolean pinned, Instant publishedAt, Instant createdAt) {
-
         static AdminNoticeSummaryResponse from(AdminNoticeSummary summary) {
             return new AdminNoticeSummaryResponse(
                     summary.id(), summary.title(), summary.pinned(), summary.publishedAt(), summary.createdAt());
@@ -191,7 +183,6 @@ public class AdminNoticeController implements AdminNoticeApiSpec {
     /** 쓰기와 편집이 돌려주는 것도 이 모양이다. 화면이 저장 직후 값을 다시 읽지 않는다. */
     public record AdminNoticeDetailResponse(
             UUID id, String title, String content, boolean pinned, Instant publishedAt, Instant createdAt) {
-
         static AdminNoticeDetailResponse from(AdminNoticeDetail detail) {
             return new AdminNoticeDetailResponse(
                     detail.id(),

@@ -121,7 +121,7 @@ public class ChooseRosterCandidate {
                                 rosterId, roster.status(), RosterStateException.Reason.CANDIDATE_NOT_CHOOSABLE);
                     }
                     List<RosterAssignment> draft = QueueRosterSolve.workingCells(snapshot);
-                    if (!Objects.equals(run.draftHash(), SolveProblems.fingerprint(draft))) {
+                    if (!Objects.equals(run.draftVersion(), roster.draftVersion())) {
                         throw new RosterStateException(
                                 rosterId, roster.status(), RosterStateException.Reason.DRAFT_CHANGED);
                     }
@@ -135,8 +135,7 @@ public class ChooseRosterCandidate {
                     }
                     locked.replaceDays(roster.draftRevision(), everyDay(snapshot, from), next, now);
                     RosterSnapshot after = locked.snapshot();
-                    runs.markApplied(
-                            candidateId, draft, SolveProblems.fingerprint(QueueRosterSolve.workingCells(after)), now);
+                    runs.markApplied(candidateId, draft, after.roster().draftVersion(), now);
                     return after;
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
@@ -159,9 +158,7 @@ public class ChooseRosterCandidate {
                     boolean undoable = current.appliedAt() != null
                             && current.undoneAt() == null
                             && current.previous() != null
-                            && Objects.equals(
-                                    current.appliedHash(),
-                                    SolveProblems.fingerprint(QueueRosterSolve.workingCells(snapshot)));
+                            && Objects.equals(current.appliedVersion(), roster.draftVersion());
                     if (!undoable || !runs.markUndone(candidateId, now)) {
                         throw new RosterStateException(
                                 rosterId, roster.status(), RosterStateException.Reason.FILL_NOT_UNDOABLE);

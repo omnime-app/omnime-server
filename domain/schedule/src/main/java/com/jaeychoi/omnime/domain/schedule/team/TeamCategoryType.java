@@ -1,7 +1,7 @@
 package com.jaeychoi.omnime.domain.schedule.team;
 
 /**
- * 모임 일정의 성격. 모임 일정은 개인 종류가 없어 성격을 일정에 바로 적는다({@code schedules.team_category_type}). 값은 종류의 성격과
+ * 모임 일정의 성격. 모임 일정은 개인 종류가 없어 성격을 모임 곁 줄에 적는다({@code team_schedules.kind}, 재설계 PR-D). 값은 종류의 성격과
  * 같다 — 개인 일정은 주인 종류의 성격을, 모임 일정은 이것을 그 일정의 성격으로 쓴다({@code ScheduleMembers#ownerCategoryTypesOf}).
  */
 public enum TeamCategoryType {

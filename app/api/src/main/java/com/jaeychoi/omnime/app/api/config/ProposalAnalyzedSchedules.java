@@ -17,7 +17,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
@@ -63,7 +62,7 @@ final class ProposalAnalyzedSchedules implements AnalyzedScheduleLookup {
             return Optional.empty();
         }
         Schedule schedule = viewed.schedule();
-        if (!viewed.access().canEdit() || schedule.status() != ScheduleStatus.ACTIVE || schedule.isReadOnly()) {
+        if (!viewed.access().canEdit() || schedule.isReadOnly()) {
             return Optional.empty();
         }
         UUID ownerId = viewed.access().ownerId();

@@ -56,7 +56,11 @@ class ScheduleStepDoneBoundaryTest {
      * 건너뛰어, 정작 운영에서 나던 실패를 시험이 보지 못한다.
      */
     private ScheduleSteps steps() {
-        return new JpaScheduleSteps(repository, checks, new TransactionTemplate(transactions));
+        return new JpaScheduleSteps(
+                repository,
+                checks,
+                new TransactionTemplate(transactions),
+                new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
     }
 
     @Test
@@ -91,7 +95,7 @@ class ScheduleStepDoneBoundaryTest {
 
         assertThat(repository.findAllByScheduleIdOrderBySortOrderAsc(scheduleId))
                 .singleElement()
-                .satisfies(entity -> assertThat(entity.toDomain().title()).isEqualTo("자료 모으기"));
+                .satisfies(entity -> assertThat(entity.toDomain(null).title()).isEqualTo("자료 모으기"));
     }
 
     /** 남의 일정 단계는 번호를 알아도 건드리지 못한다. 0을 돌려주면 부르는 쪽이 404로 읽는다. */
@@ -110,7 +114,12 @@ class ScheduleStepDoneBoundaryTest {
     }
 
     private Instant doneAtOf(UUID stepId) {
-        return jdbc.queryForObject("SELECT done_at FROM schedule_steps WHERE id = ?", Instant.class, stepId);
+        // 체크는 단계 체크 표 한 곳이다(재설계 PR-E) — 반복 없는 일정은 시작 날 한 줄.
+        return jdbc
+                .queryForList("SELECT done_at FROM schedule_step_checks WHERE step_id = ?", Instant.class, stepId)
+                .stream()
+                .findFirst()
+                .orElse(null);
     }
 
     private UUID aSchedule() {
@@ -119,8 +128,8 @@ class ScheduleStepDoneBoundaryTest {
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", userId, "t" + userId);
         jdbc.update(
                 """
-                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status)
-                VALUES (?, ?, '\\x01'::bytea, NOW(), 'Asia/Seoul', 'ACTIVE')
+                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone)
+                VALUES (?, ?, '\\x01'::bytea, NOW(), 'Asia/Seoul')
                 """,
                 scheduleId,
                 userId);

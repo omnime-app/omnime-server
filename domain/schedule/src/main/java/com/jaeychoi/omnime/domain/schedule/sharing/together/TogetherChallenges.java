@@ -16,7 +16,6 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
@@ -25,8 +24,9 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 함께하는 챌린지 — 공유된 챌린지는 사람마다 체크하고, 그 회차에 셀 사람이 <b>모두</b> 체크하면 완료다(2026-09-26 결정).
- * 완료는 지금처럼 {@link ScheduleCompletions}에 적는다 — 연속·완료 수·위젯이 그대로 그것을 읽는다. 할 일은 여기를 지나지
- * 않는다(한 사람이 체크하면 모두 완료).
+ * <b>완료는 적지 않고 센다</b>(재설계 PR-E 3-2) — 체크·참여 기간·회차별 빠짐에서 {@link #completeOn}이 셈하고, 연속·완료 수·위젯이 읽는 완료
+ * ({@code ScheduleCompletions})도 같은 셈을 지난다({@link CheckedCompletions}). 완료 알림은 체크할 때마다(사람이 빠질 때도) 셈해 보낸다 — 같은
+ * 회차의 완료 알림은 알림 열쇠가 한 번만 보낸다. 할 일은 여기를 지나지 않는다(한 사람이 체크하면 모두 완료).
  *
  * <p><b>누구를 세나.</b> 공유한 사람은 늘. 모임 일정에서 그 회차에 빠진 사람(회차별 빠짐)은 그 회차만 세지 않는다. 함께하는 사람은 체크할 수 있는 자리(체크만 가능·편집 가능)에 있던 기간이 그 회차를
  * 덮을 때만 — 회차가 시작할 때 이미 있었고 끝날 때까지 남아 있었다({@link CheckPeriod#covers}). 그래서 끝난 회차는 나중에
@@ -44,7 +44,6 @@ public class TogetherChallenges {
     private static final int OPEN_DAYS = 2;
 
     private final TogetherLedger ledger;
-    private final ScheduleCompletions completions;
     private final ScheduleMembers members;
     private final ScheduleRepository schedules;
     private final TogetherEvents events;
@@ -55,12 +54,11 @@ public class TogetherChallenges {
     /** 모임 일정을 모르는 조립. */
     public TogetherChallenges(
             TogetherLedger ledger,
-            ScheduleCompletions completions,
             ScheduleMembers members,
             ScheduleRepository schedules,
             TogetherEvents events,
             Clock clock) {
-        this(ledger, completions, members, schedules, events, clock, TeamScheduleRecords.NONE);
+        this(ledger, members, schedules, events, clock, TeamScheduleRecords.NONE);
     }
 
     public boolean isTogether(Schedule schedule) {
@@ -69,21 +67,32 @@ public class TogetherChallenges {
                 && ledger.periodsOf(List.of(schedule.id())).containsKey(schedule.id());
     }
 
-    /** 내 체크를 적고 그 회차를 다시 센다. 모두 해냈으면 완료를 적는다. */
+    /** 내 체크를 적고 그 회차를 다시 센다. 내 체크로 모두 해냈으면 완료 알림을, 아니면 "누가 했어요"를 보낸다. */
     public void check(Schedule schedule, LocalDate key, UUID userId) {
-        ledger.check(schedule.id(), key, userId, clock.instant());
-        settle(schedule, key, userId);
+        UUID id = schedule.id();
+        Set<UUID> counted = counted(schedule, key);
+        boolean wasComplete = checkedOn(id, key, counted).size() == counted.size();
+        ledger.check(id, key, userId, clock.instant());
+        List<UUID> checked = checkedOn(id, key, counted);
+        boolean complete = checked.size() == counted.size();
+        if (complete && !wasComplete) {
+            events.completed(schedule, key, List.copyOf(counted));
+        }
+        if (!complete && checked.contains(userId)) {
+            List<UUID> waiting =
+                    counted.stream().filter(user -> !checked.contains(user)).toList();
+            events.checked(schedule, key, userId, checked, waiting);
+        }
     }
 
-    /** 내 체크를 지우고 그 회차를 다시 센다. 완료였으면 풀린다. */
+    /** 내 체크를 지운다. 완료였으면 셈이 풀린다(적어 둔 완료가 없다). */
     public void uncheck(Schedule schedule, LocalDate key, UUID userId) {
         ledger.uncheck(schedule.id(), key, userId);
-        settle(schedule, key, null);
     }
 
     /**
-     * 사람이 빠진 뒤(나가기·빼기·보기만 가능으로 바꾸기·공유 멈추기). 아직 끝나지 않은 회차 중 남은 사람이 모두 해낸 것을
-     * 완료로 적는다.
+     * 사람이 빠진 뒤(나가기·빼기·보기만 가능으로 바꾸기·공유 멈추기). 아직 끝나지 않은 회차 중 남은 사람이 모두 해낸 것에 완료 알림을 보낸다 —
+     * 완료는 셈이라 따로 적지 않는다. 이미 완료였던 회차면 같은 알림 열쇠라 다시 가지 않는다.
      */
     public void settleOpen(UUID ownerId, UUID scheduleId) {
         Optional<Schedule> found = schedules.findByIdAndUserId(scheduleId, ownerId);
@@ -98,7 +107,10 @@ public class TogetherChallenges {
                 .getOrDefault(scheduleId, Map.of());
         for (LocalDate key : checks.keySet()) {
             if (window(schedule, key).end().isAfter(now)) {
-                settle(schedule, key, null);
+                Set<UUID> counted = counted(schedule, key);
+                if (checkedOn(scheduleId, key, counted).size() == counted.size()) {
+                    events.completed(schedule, key, List.copyOf(counted));
+                }
             }
         }
     }
@@ -210,34 +222,38 @@ public class TogetherChallenges {
         return views;
     }
 
-    private void settle(Schedule schedule, LocalDate key, UUID actor) {
+    /** 그 회차에 셀 사람 — 기간과 회차별 빠짐을 읽는다. */
+    private Set<UUID> counted(Schedule schedule, LocalDate key) {
         UUID id = schedule.id();
-        Set<UUID> counted = participants(
+        return participants(
                 schedule, ledger.periodsOf(List.of(id)).getOrDefault(id, List.of()), key, skippedOn(id, key));
-        List<UUID> checked =
-                ledger.checksIn(List.of(id), key, key).getOrDefault(id, Map.of()).getOrDefault(key, List.of()).stream()
-                        .filter(counted::contains)
-                        .toList();
-        boolean complete = checked.size() == counted.size();
-        boolean wasComplete = completions
-                .datesIn(List.of(id), key, key)
-                .getOrDefault(id, List.of())
-                .contains(key);
-        if (complete && !wasComplete) {
-            completions.complete(id, key, clock.instant());
-            events.completed(schedule, key, List.copyOf(counted));
-        } else if (!complete && wasComplete) {
-            completions.uncomplete(id, key);
-        }
-        if (actor != null && !complete && checked.contains(actor)) {
-            List<UUID> waiting =
-                    counted.stream().filter(user -> !checked.contains(user)).toList();
-            events.checked(schedule, key, actor, checked, waiting);
-        }
+    }
+
+    /** 그 회차에 체크한 사람 중 셀 사람만, 체크한 순으로. */
+    private List<UUID> checkedOn(UUID scheduleId, LocalDate key, Set<UUID> counted) {
+        return ledger
+                .checksIn(List.of(scheduleId), key, key)
+                .getOrDefault(scheduleId, Map.of())
+                .getOrDefault(key, List.of())
+                .stream()
+                .filter(counted::contains)
+                .toList();
+    }
+
+    /**
+     * 그 회차를 모두 해냈나 — 셀 사람({@link #participants})이 모두 체크했다. 완료를 읽는 곳(연속·완료 수·달력)이 같은 셈을 지난다
+     * ({@link CheckedCompletions}).
+     *
+     * @param checkers 그 회차에 체크한 사람(셀 사람이 아닌 사람이 섞여도 된다)
+     */
+    static boolean completeOn(
+            Schedule schedule, List<CheckPeriod> periods, LocalDate key, Set<UUID> skipped, Collection<UUID> checkers) {
+        return checkers.containsAll(participants(schedule, periods, key, skipped));
     }
 
     /** 그 회차에 셀 사람. 공유한 사람이 맨 앞이다. 그 회차에서 빠진 사람(모임 일정의 회차별 빠짐)은 세지 않는다. */
-    private Set<UUID> participants(Schedule schedule, List<CheckPeriod> periods, LocalDate key, Set<UUID> skipped) {
+    private static Set<UUID> participants(
+            Schedule schedule, List<CheckPeriod> periods, LocalDate key, Set<UUID> skipped) {
         Window window = window(schedule, key);
         Set<UUID> counted = new LinkedHashSet<>();
         counted.add(schedule.userId());

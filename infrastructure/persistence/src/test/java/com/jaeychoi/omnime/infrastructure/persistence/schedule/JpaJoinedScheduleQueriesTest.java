@@ -138,9 +138,10 @@ class JpaJoinedScheduleQueriesTest {
         Schedule late = save(single("지난주 제출", MONDAY.minusDays(5), category));
         Schedule done = save(single("끝낸 것", MONDAY.minusDays(4), category));
         jdbc.update(
-                "INSERT INTO schedule_completions (schedule_id, occurred_on) VALUES (?, ?)",
+                "INSERT INTO schedule_checks (schedule_id, occurred_on, user_id) VALUES (?, ?, ?)",
                 done.id(),
-                MONDAY.minusDays(4).toLocalDate());
+                MONDAY.minusDays(4).toLocalDate(),
+                done.userId());
         List<UUID> ids = List.of(late.id(), done.id());
         OffsetDateTime since = MONDAY.minusDays(90);
 

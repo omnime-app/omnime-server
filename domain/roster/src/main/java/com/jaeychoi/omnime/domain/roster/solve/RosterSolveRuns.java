@@ -64,7 +64,7 @@ public interface RosterSolveRuns {
 
     void markChosen(UUID candidateId, Instant now);
 
-    void markApplied(UUID candidateId, List<RosterAssignment> previous, String appliedHash, Instant now);
+    void markApplied(UUID candidateId, List<RosterAssignment> previous, int appliedVersion, Instant now);
 
     /** 적용했고 아직 되돌리지 않았을 때만. @return 되돌렸다고 적었으면 참 */
     boolean markUndone(UUID candidateId, Instant now);

@@ -27,6 +27,7 @@ import com.jaeychoi.omnime.domain.admin.Admin;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AdminStatus;
 import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * <b>신고가 처리되기까지.</b> 실제 HTTP · 실제 Postgres로 앱에서 신고하고 콘솔에서 연다 — 가린 목록, 원문 보기의 기록, 정지(앱 요청이 403
@@ -67,7 +68,7 @@ class ModerationAdminE2ETest extends WithdrawE2ESupport {
 
     @AfterEach
     void cleanUp() {
-        teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team));
+        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?::uuid", team));
         users.forEach(this::purge);
         admins.forEach(id -> {
             jdbc.update("DELETE FROM admin_audit_logs WHERE admin_id = ?", id);

@@ -9,7 +9,7 @@ import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException.Reason;
  */
 public record Demand(String shiftId, String positionId, int weekday, int weekend) {
 
-    /** 화면이 칸마다 0~9를 고른다. */
+    /** 화면이 칸마다 0~9를 고른다(앱 RosterDemand.maxCount). 특정 날 인원(DayDemand, 0~99)과는 다른 값이다. DB 검사도 같다. */
     public static final int MAX_COUNT = 9;
 
     public Demand {

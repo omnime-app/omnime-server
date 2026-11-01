@@ -32,7 +32,7 @@ public interface AdminWithdrawalFeedbackApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "from이 to보다 늦거나 기간이 92일을 넘는다, limit이 1보다 작다")
-    WithdrawalFeedbackPage list(Jwt admin, Instant from, Instant to, String cursor, Integer limit);
+    WithdrawalFeedbackPage list(Instant from, Instant to, String cursor, Integer limit);
 
     @Operation(
             summary = "탈퇴 사유 상세",

@@ -100,7 +100,7 @@ class CourseStopsPersistenceTest {
                 SchedulePersistenceConfiguration.seriesFollowers(
                         new JpaScheduleOccurrenceOverrides(
                                 overrideJpaRepository, scheduleJpaRepository, reminderJpaRepository, transactions),
-                        new JpaScheduleStepChecks(stepCheckJpaRepository, stepJpaRepository, scheduleJpaRepository),
+                        new JpaScheduleStepChecks(stepCheckJpaRepository, scheduleJpaRepository),
                         stops));
         userId = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", userId, "재영-" + userId);

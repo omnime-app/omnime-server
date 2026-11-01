@@ -28,7 +28,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 신청 저장소. 쓰기는 근무표 잠금 트랜잭션 안에서 불린다 — 같은 연결을 탄다. 날은 지우지 않고 지움 표시만 한다. 하고 싶은 말은 잠가 둔다.
+ * 신청 저장소. 쓰기는 근무표 잠금 트랜잭션 안에서 불린다 — 같은 연결을 탄다. 날은 최신만 둔다(다시 보내거나 물리면 지운다). 하고 싶은 말은 잠가 둔다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcRosterRequests implements RosterRequests {
@@ -52,16 +52,18 @@ final class JdbcRosterRequests implements RosterRequests {
         String onlyUser = userId == null ? "" : " AND user_id = :user";
         Map<UUID, List<RequestDay>> days = new LinkedHashMap<>();
         jdbc.query(
-                "SELECT user_id, work_date, kind, shift_id FROM roster_request_days"
-                        + " WHERE roster_id = :roster AND deleted_at IS NULL" + onlyUser
-                        + " ORDER BY work_date",
+                "SELECT d.user_id, d.work_date, d.kind, sk.rule_id AS shift_key FROM roster_request_days d"
+                        + " LEFT JOIN shift_types sk ON sk.id = d.shift_type_id"
+                        + " WHERE d.roster_id = :roster"
+                        + onlyUser.replace("user_id", "d.user_id")
+                        + " ORDER BY d.work_date",
                 params,
                 rs -> {
                     days.computeIfAbsent(rs.getObject("user_id", UUID.class), any -> new ArrayList<>())
                             .add(new RequestDay(
                                     rs.getObject("work_date", LocalDate.class),
                                     RequestKind.valueOf(rs.getString("kind")),
-                                    rs.getString("shift_id")));
+                                    rs.getString("shift_key")));
                 });
         Map<UUID, MemberRequest> found = new LinkedHashMap<>();
         jdbc.query(
@@ -101,24 +103,21 @@ final class JdbcRosterRequests implements RosterRequests {
                        submitted_at = EXCLUDED.submitted_at
                 """,
                 params);
-        jdbc.update(
-                """
-                UPDATE roster_request_days SET deleted_at = :now
-                 WHERE roster_id = :roster AND user_id = :user AND deleted_at IS NULL
-                """,
-                params);
+        // 날은 최신만 둔다 — 다시 보내면 그 사람의 앞 줄을 지우고 새로 쓴다(지난 신청을 읽는 기능이 없다, 재설계 5-4).
+        jdbc.update("DELETE FROM roster_request_days WHERE roster_id = :roster AND user_id = :user", params);
+        RosterRuleIds ids = RosterRuleIds.of(jdbc, rosterId);
         MapSqlParameterSource[] inserts = request.days().stream()
                 .map(day -> new MapSqlParameterSource("id", UuidV7.generate())
                         .addValue("roster", rosterId)
                         .addValue("user", request.userId())
                         .addValue("date", day.date())
                         .addValue("kind", day.kind().name())
-                        .addValue("shift", day.shiftId())
+                        .addValue("shift", day.shiftId() == null ? null : ids.shift(day.shiftId()))
                         .addValue("now", now.atOffset(ZoneOffset.UTC)))
                 .toArray(MapSqlParameterSource[]::new);
         jdbc.batchUpdate(
                 """
-                INSERT INTO roster_request_days (id, roster_id, user_id, work_date, kind, shift_id, created_at)
+                INSERT INTO roster_request_days (id, roster_id, user_id, work_date, kind, shift_type_id, created_at)
                 VALUES (:id, :roster, :user, :date, :kind, :shift, :now)
                 """,
                 inserts);
@@ -128,9 +127,8 @@ final class JdbcRosterRequests implements RosterRequests {
     public void withdrawDay(UUID rosterId, UUID userId, LocalDate date, RequestKind kind, Instant now) {
         jdbc.update(
                 """
-                UPDATE roster_request_days SET deleted_at = :now
+                DELETE FROM roster_request_days
                  WHERE roster_id = :roster AND user_id = :user AND work_date = :date AND kind = :kind
-                   AND deleted_at IS NULL
                 """,
                 new MapSqlParameterSource("roster", rosterId)
                         .addValue("user", userId)

@@ -68,6 +68,7 @@ import com.jaeychoi.omnime.domain.team.manage.RestoredTeam;
 import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -116,7 +117,7 @@ class JdbcTeamsTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
 
@@ -223,7 +224,7 @@ class JdbcTeamsTest {
     }
 
     @Test
-    void deletingATeamTakesItsMembersInviteRequestsAndDenialsWithIt() {
+    void aTeamRowCannotBeDeletedUnderItsMembersInviteRequestsAndDenials() {
         UUID team = create(free())
                 .create(owner, TeamFixtures.draft(JoinPolicy.APPROVAL))
                 .team()
@@ -235,12 +236,13 @@ class JdbcTeamsTest {
                 team,
                 user());
 
-        jdbc.update("DELETE FROM teams WHERE id = ?", team);
-
+        // 모임은 지우지 않는다(지움 표시, 재설계 PR-D) — 딸린 줄이 있으면 모임 행은 지워지지 않는다(전에는 CASCADE로 함께 사라졌다).
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM teams WHERE id = ?", team))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         for (String table : List.of("team_members", "team_invites", "team_join_requests", "team_invite_denials")) {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE team_id = ?", Integer.class, team))
                     .as(table)
-                    .isZero();
+                    .isOne();
         }
     }
 
@@ -434,12 +436,25 @@ class JdbcTeamsTest {
         assertThat(lifecycle(TeamEvents.NONE, purge).purgeDue(10)).isEqualTo(1);
 
         assertThat(teams.read(delete)).isEmpty();
-        for (String table : List.of("team_members", "team_invites", "team_join_requests", "team_invite_denials")) {
+        // 정리는 지움 표시다(재설계 PR-D) — 행과 딸린 줄은 남고, 이름·설명·사진과 초대 해시가 빈다.
+        assertThat(jdbc.queryForMap(
+                        "SELECT deleted_at IS NOT NULL AS deleted, name_enc IS NULL AS nameless FROM teams WHERE id = ?",
+                        delete))
+                .containsEntry("deleted", true)
+                .containsEntry("nameless", true);
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM team_invites WHERE team_id = ? AND token_hash IS NULL AND code_hash IS NULL"
+                                + " AND revoked_at IS NOT NULL",
+                        Integer.class,
+                        delete))
+                .isOne();
+        for (String table : List.of("team_members", "team_join_requests", "team_invite_denials")) {
             assertThat(jdbc.queryForObject(
                             "SELECT COUNT(*) FROM " + table + " WHERE team_id = ?", Integer.class, delete))
                     .as(table)
-                    .isZero();
+                    .isPositive();
         }
+        assertThat(teams.purgeDue(purge.plusSeconds(60), 10)).as("한 번만 정리한다").isEmpty();
         assertThat(teams.read(archive)).as("끝난 모임은 지우지 않는다").isPresent();
     }
 

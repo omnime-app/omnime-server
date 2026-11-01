@@ -31,7 +31,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -55,13 +54,11 @@ import com.jaeychoi.omnime.domain.roster.RosterFixtures;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
-import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.RosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
-import com.jaeychoi.omnime.domain.roster.rules.SwapRules;
 import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.ExpireRosterSwaps;
 import com.jaeychoi.omnime.domain.roster.swap.RequestRosterSwap;
@@ -74,6 +71,8 @@ import com.jaeychoi.omnime.domain.roster.swap.SwapInvitee;
 import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
 import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.ProdShapeChecks;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
@@ -147,7 +146,7 @@ class JdbcRosterSwapsTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
 
@@ -188,26 +187,40 @@ class JdbcRosterSwapsTest {
     }
 
     @Test
-    void theIndexKeepsOneOpenRequestPerShiftUntilItCloses() {
+    void oneOpenRequestPerShiftIsTheRequestsJobAndCheckSevenSeesABreach() {
         Roster roster = published();
         RosterSwap first = give(roster, minji, seoyeon);
         swaps.insert(first);
+        assertThatThrownBy(() -> request.request(
+                        minji,
+                        roster.id(),
+                        new RequestRosterSwap.NewSwap(SwapKind.GIVE, DEC_12, OPEN, junho, null, null, null)))
+                .as("근무표 잠금 안에서 요청하는 쪽이 막는다(칸에 상태 복사·부분 유니크 없음, 재설계 5-4)")
+                .isInstanceOfSatisfying(RosterSwapStateException.class, refused -> assertThat(refused.reason())
+                        .isEqualTo(RosterSwapStateException.Reason.SHIFT_BUSY));
+        assertThat(openSwapBreaches()).isZero();
 
-        assertThatThrownBy(() -> swaps.insert(give(roster, minji, junho))).isInstanceOf(DuplicateKeyException.class);
+        // 잠금을 거치지 않고 저장소에 바로 넣으면 DB는 막지 않는다 — 점검 ⑦이 잡는다.
+        RosterSwap sneaked = give(roster, minji, junho);
+        swaps.insert(sneaked);
+        assertThat(openSwapBreaches()).isEqualTo(1);
 
-        assertThat(swaps.replace(first.closed(SwapStatus.CANCELLED, null, NOW), SwapStatus.PENDING_ACCEPT))
+        assertThat(swaps.replace(sneaked.closed(SwapStatus.CANCELLED, null, NOW), SwapStatus.PENDING_ACCEPT))
                 .isTrue();
-        RosterSwap second = give(roster, minji, junho);
-        swaps.insert(second);
+        assertThat(openSwapBreaches()).as("닫힌 요청은 세지 않는다").isZero();
         assertThat(swaps.listByRoster(roster.id(), Set.of()))
                 .extracting(RosterSwap::status)
                 .as("닫힌 요청도 남는다")
                 .containsExactlyInAnyOrder(SwapStatus.CANCELLED, SwapStatus.PENDING_ACCEPT);
-        assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM roster_swap_cells WHERE swap_id = ? AND is_open",
-                        Integer.class,
-                        first.id()))
-                .isZero();
+    }
+
+    /** 점검 ⑦(invariants.sql roster_open_swap_cell_unique)이 고르는 줄 수. */
+    private long openSwapBreaches() {
+        ProdShapeChecks.Check check = ProdShapeChecks.all().stream()
+                .filter(found -> found.name().equals("roster_open_swap_cell_unique"))
+                .findFirst()
+                .orElseThrow();
+        return jdbc.queryForObject(check.countSql(), Long.class);
     }
 
     @Test
@@ -281,11 +294,11 @@ class JdbcRosterSwapsTest {
                 .as("모임장이 다시 게시해도 그대로인 칸의 표시는 남는다")
                 .containsExactly(Map.entry(new CellKey(junho, DEC_12, OPEN), swapId));
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM roster_assignments WHERE roster_id = ? AND revision = 4 AND swap_id = ?",
+                        "SELECT COUNT(*) FROM roster_draft_cells WHERE roster_id = ? AND swap_id = ?",
                         Integer.class,
                         roster.id(),
                         swapId))
-                .as("다음 다듬기로도 옮긴다")
+                .as("다듬기에도 남는다")
                 .isEqualTo(1);
     }
 
@@ -490,9 +503,7 @@ class JdbcRosterSwapsTest {
         assertThat(again).isZero();
         assertThat(closed).containsExactlyInAnyOrder(swap.id() + ":EXPIRED", other.id() + ":EXPIRED");
         assertThat(swaps.find(swap.id()).orElseThrow().status()).isEqualTo(SwapStatus.EXPIRED);
-        assertThat(jdbc.queryForObject(
-                        "SELECT bool_or(is_open) FROM roster_swap_cells WHERE swap_id = ?", Boolean.class, swap.id()))
-                .isFalse();
+        assertThat(openSwapBreaches()).isZero();
         assertThat(swaps.rostersWithExpiredSwaps(deadline, null, 10)).isEmpty();
     }
 
@@ -514,14 +525,6 @@ class JdbcRosterSwapsTest {
         assertThat(swaps.ownerAlertedAt(roster.id(), new CellKey(minji, DEC_12, "close")))
                 .as("다른 근무는 따로다")
                 .isEmpty();
-    }
-
-    @Test
-    void aRuleBookStoredBeforeTheSwapGroupReadsTheDefaults() {
-        Roster roster = published();
-        jdbc.update("UPDATE rosters SET rules = rules - 'swap' WHERE id = ?", roster.id());
-
-        assertThat(rosters.find(roster.id()).orElseThrow().rules().swap()).isEqualTo(SwapRules.DEFAULT);
     }
 
     /** 12월 근무표 — 민지 12일 오픈, 서연 1일 오픈. 서울 시간대로 revision 1을 게시했다(다듬기는 revision 2). */
@@ -556,7 +559,6 @@ class JdbcRosterSwapsTest {
                             RosterAssignment.manual(minji, DEC_12, OPEN, BARISTA),
                             RosterAssignment.manual(seoyeon, DEC_1, OPEN, BARISTA)),
                     NOW);
-            locked.updateStatus(RosterStatus.PUBLISHED, NOW);
             locked.publish(1, SEOUL, Map.of(), List.of(), NOW);
             return true;
         });

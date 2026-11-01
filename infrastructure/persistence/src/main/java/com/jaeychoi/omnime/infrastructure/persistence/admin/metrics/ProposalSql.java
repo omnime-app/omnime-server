@@ -62,7 +62,8 @@ record ProposalSql(String alias) {
     static String registrationsBetween(String from, String to) {
         ProposalSql p = new ProposalSql("p");
         return "SELECT s.user_id, s.created_at AS at FROM schedules s"
-                + " WHERE s.source = 'MANUAL' AND s.created_at >= :" + from + " AND s.created_at < :" + to
+                + " WHERE NOT EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id) AND s.created_at >= :"
+                + from + " AND s.created_at < :" + to
                 + " UNION ALL"
                 + " SELECT p.user_id, " + p.resolvedAt() + " AS at FROM interpretations p"
                 + " WHERE " + p.registered() + " AND " + p.resolvedAt() + " >= :" + from + " AND "

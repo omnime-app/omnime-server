@@ -348,8 +348,8 @@ class JdbcCalendarEventLinkRepositoryTest {
         entityManager
                 .createNativeQuery(
                         """
-                        INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status)
-                        VALUES (:id, :owner, '\\x01'::bytea, :startAt, 'Asia/Seoul', 'CONFIRMED')
+                        INSERT INTO schedules (id, user_id, title_enc, start_at, timezone)
+                        VALUES (:id, :owner, '\\x01'::bytea, :startAt, 'Asia/Seoul')
                         """)
                 .setParameter("id", id)
                 .setParameter("owner", owner)

@@ -91,7 +91,6 @@ public class SplitScheduleSeries {
                 null,
                 series.origin(),
                 ExternalCalendarLink.none(),
-                series.status(),
                 series.reminderMinutesBeforeList(),
                 series.recurrence(),
                 series.recurrenceEndAt(),

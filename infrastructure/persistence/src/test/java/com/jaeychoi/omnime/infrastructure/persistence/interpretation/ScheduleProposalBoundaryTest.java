@@ -334,8 +334,8 @@ class ScheduleProposalBoundaryTest {
                 .createNativeQuery(
                         """
                         INSERT INTO schedules (
-                            id, user_id, title_enc, start_at, end_at, all_day, timezone, status, source)
-                        VALUES (:id, :userId, '\\x01'::bytea, :startAt, :endAt, FALSE, 'Asia/Seoul', 'ACTIVE', 'AI')""")
+                            id, user_id, title_enc, start_at, end_at, all_day, timezone)
+                        VALUES (:id, :userId, '\\x01'::bytea, :startAt, :endAt, FALSE, 'Asia/Seoul')""")
                 .setParameter("id", id)
                 .setParameter("userId", userId)
                 .setParameter("startAt", START_AT)

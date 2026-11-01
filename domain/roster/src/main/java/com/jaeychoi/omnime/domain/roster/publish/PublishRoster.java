@@ -114,6 +114,7 @@ public class PublishRoster {
                 .toList();
         RosterDiff diff = RosterDiff.between(previous, next);
         boolean reminders = roster.remindersChangedSincePublish();
+        Map<CellKey, UUID> retired = locked.retiredSchedules();
 
         Map<CellKey, UUID> links = new HashMap<>();
         int created = 0;
@@ -136,6 +137,8 @@ public class PublishRoster {
                     && (upcoming ? calendar.update(scheduleId, entry, reminders) : calendar.isAlive(scheduleId));
             if (alive) {
                 links.put(kept.cell().key(), scheduleId);
+            } else if (relink(roster, kept.cell(), zone, retired, reminders, now, links)) {
+                updated++;
             } else if (create(roster, kept.cell(), zone, links)) {
                 created++;
             }
@@ -149,6 +152,8 @@ public class PublishRoster {
             if (scheduleId != null && calendar.update(scheduleId, entry, reminders)) {
                 links.put(change.after().key(), scheduleId);
                 updated++;
+            } else if (relink(roster, change.after(), zone, retired, reminders, now, links)) {
+                updated++;
             } else if (create(roster, change.after(), zone, links)) {
                 created++;
             }
@@ -157,7 +162,9 @@ public class PublishRoster {
             if (cell.date().isBefore(from)) {
                 continue;
             }
-            if (create(roster, cell, zone, links)) {
+            if (relink(roster, cell, zone, retired, reminders, now, links)) {
+                updated++;
+            } else if (create(roster, cell, zone, links)) {
                 created++;
             }
         }
@@ -346,6 +353,31 @@ public class PublishRoster {
 
     private static String slotOf(RosterAssignment cell) {
         return cell.shiftId() + "/" + Objects.toString(cell.positionId(), "");
+    }
+
+    /**
+     * 게시본에서 빠졌지만 일정이 남은 칸(떠난 멤버의 이미 시작한 근무)이 같은 사람·날·근무로 다시 게시되면 새로 만들지 않고 그 일정을 다시 잇는다 —
+     * 같은 날 같은 시간대 근무는 사람마다 하나다(제약 트리거). 일정이 이미 지워졌으면 잇지 않는다(새로 만든다).
+     */
+    private boolean relink(
+            Roster roster,
+            RosterAssignment cell,
+            ZoneId zone,
+            Map<CellKey, UUID> retired,
+            boolean reminders,
+            Instant now,
+            Map<CellKey, UUID> links) {
+        UUID scheduleId = retired.get(cell.key());
+        if (scheduleId == null || links.containsValue(scheduleId)) {
+            return false;
+        }
+        ShiftEntry entry = ShiftEntry.of(roster, cell, zone);
+        boolean upcoming = entry.startAt().toInstant().isAfter(now);
+        boolean alive = upcoming ? calendar.update(scheduleId, entry, reminders) : calendar.isAlive(scheduleId);
+        if (alive) {
+            links.put(cell.key(), scheduleId);
+        }
+        return alive;
     }
 
     private boolean create(Roster roster, RosterAssignment cell, ZoneId zone, Map<CellKey, UUID> links) {

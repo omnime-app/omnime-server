@@ -142,7 +142,7 @@ public class CreateTimePoll {
     private void requireReplaceable(UUID userId, UUID teamId, UUID pollId) {
         TimePoll old = polls.lock(pollId).orElseThrow(() -> new TimePollReplaceInvalidException(pollId));
         boolean live = old.status() == TimePollStatus.OPEN || old.status() == TimePollStatus.CLOSED;
-        if (!old.teamId().equals(teamId) || !old.createdBy().equals(userId) || !live) {
+        if (!old.teamId().equals(teamId) || !userId.equals(old.createdBy()) || !live) {
             throw new TimePollReplaceInvalidException(pollId);
         }
     }

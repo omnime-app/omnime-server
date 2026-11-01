@@ -225,13 +225,14 @@ class TeamProposalPersistenceTest {
 
     /** 모임이 완전 삭제되면 모임 제안도 함께 지운다. */
     @Test
-    void deletesTeamProposalsWithTheirTeam() {
+    void keepsTeamProposalsBecauseTheTeamIsNeverDeleted() {
         ScheduleProposal saved = proposals.save(teamProposal("회의"));
 
-        jdbc.update("DELETE FROM teams WHERE id = ?", teamId);
-
+        // 모임은 지움 표시로 남는다(재설계 PR-D) — 제안이 가리키는 동안 모임 행은 지워지지 않는다(전에는 CASCADE로 제안도 사라졌다).
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM teams WHERE id = ?", teamId))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM interpretations WHERE id = ?", Integer.class, saved.id()))
-                .isZero();
+                .isOne();
     }
 
     /** 모임 연동은 새 일정만 만든다(제안 P1). 스키마가 막는다. */

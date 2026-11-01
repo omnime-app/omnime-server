@@ -82,7 +82,9 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             MapSqlParameterSource params =
                     new MapSqlParameterSource().addValue("userId", userId).addValue("provider", provider);
             List<Paired> paired = jdbc.query(
-                    "SELECT s.id, l.origin = 'IMPORTED' AS imported, s.read_only,"
+                    "SELECT s.id, l.origin = 'IMPORTED' AS imported,"
+                            + " EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id AND o.kind = 'CALENDAR_SERVER')"
+                            + " AS read_only,"
                             + " EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id) AS shared"
                             + PAIRED
                             + " ORDER BY s.id FOR UPDATE OF s, l",
@@ -146,7 +148,7 @@ final class JdbcExternalCalendarPairs implements ExternalCalendarPairs {
             Map<UUID, Boolean> mine = new HashMap<>();
             jdbc.query(
                     """
-                    SELECT id, team_id IS NOT NULL AS team FROM schedules
+                    SELECT id, EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id) AS team FROM schedules
                      WHERE user_id = :userId AND id IN (:ids) AND deleted_at IS NULL
                     """,
                     new MapSqlParameterSource()

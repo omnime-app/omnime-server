@@ -11,7 +11,8 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * 잡이 없다"가 생기지 않는다. 큐에는 id만 실린다.
  *
  * @param inputHash 문제의 지문 — 같은 지문·같은 seed면 다시 풀지 않고 앞 결과를 쓴다. 풀기 전에는 비어 있다
- * @param draftHash 빈 칸만 채우기가 계산한 다듬기의 지문 — 적용할 때 그사이 다듬기가 바뀌었는지 본다. 다른 종류면 비어 있다
+ * @param draftVersion 빈 칸만 채우기가 계산한 다듬기의 번호({@link com.jaeychoi.omnime.domain.roster.Roster#draftVersion}) — 적용할 때
+ *     그사이 다듬기가 바뀌었는지 본다. 다른 종류면 비어 있다
  * @param conflict 답이 없음을 증명했을 때 부딪힌 조건
  * @param shortages 신청 때문에 생긴 부족(SHORTAGE)
  * @param feasible WHAT_IF의 답. 시간 안에 못 가렸으면 비어 있다
@@ -29,7 +30,7 @@ public record RosterSolveRun(
         RunTrigger trigger,
         UUID requestedBy,
         String inputHash,
-        String draftHash,
+        Integer draftVersion,
         SolveConflict conflict,
         List<SlotShortage> shortages,
         Boolean feasible,
@@ -46,13 +47,39 @@ public record RosterSolveRun(
         shortages = shortages == null ? List.of() : List.copyOf(shortages);
     }
 
+    /** 같은 계산에 부족 칸을 붙인 것 — 저장소가 부족 칸을 따로 읽어 붙인다. */
+    public RosterSolveRun withShortages(List<SlotShortage> found) {
+        return new RosterSolveRun(
+                id,
+                rosterId,
+                kind,
+                status,
+                outcome,
+                options,
+                trigger,
+                requestedBy,
+                inputHash,
+                draftVersion,
+                conflict,
+                found,
+                feasible,
+                elapsedMs,
+                failure,
+                attempts,
+                leaseUntil,
+                createdAt,
+                queuedAt,
+                startedAt,
+                finishedAt);
+    }
+
     public static RosterSolveRun queued(
             UUID rosterId,
             SolveKind kind,
             SolveOptions options,
             RunTrigger trigger,
             UUID requestedBy,
-            String draftHash,
+            Integer draftVersion,
             Instant now) {
         return new RosterSolveRun(
                 UuidV7.generate(),
@@ -64,7 +91,7 @@ public record RosterSolveRun(
                 trigger,
                 requestedBy,
                 null,
-                draftHash,
+                draftVersion,
                 null,
                 List.of(),
                 null,
@@ -129,7 +156,7 @@ public record RosterSolveRun(
                 trigger,
                 requestedBy,
                 hash,
-                draftHash,
+                draftVersion,
                 foundConflict,
                 foundShortages,
                 answer,

@@ -229,10 +229,11 @@ class TeamPushesTest {
                 TeamStatus.PENDING_DELETE,
                 null,
                 NOW,
-                NOW.plusSeconds(7 * 86400),
                 NOW,
                 NOW,
-                1);
+                1,
+                null,
+                null);
     }
 
     private record Sent(UUID user, String title, String body, Map<String, String> data) {

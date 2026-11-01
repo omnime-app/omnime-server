@@ -53,6 +53,7 @@ import com.jaeychoi.omnime.domain.roster.solve.SolveOptions;
 import com.jaeychoi.omnime.domain.roster.solve.SolveOutcome;
 import com.jaeychoi.omnime.domain.roster.solve.SolveRelax;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.UuidV7;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -130,7 +131,7 @@ class JdbcRosterSolveRunsTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
 
@@ -181,9 +182,10 @@ class JdbcRosterSolveRunsTest {
 
         List<RosterAssignment> previous = List.of(new RosterAssignment(
                 minji, DEC_1, RosterFixtures.OPEN, RosterFixtures.BARISTA, AssignmentOrigin.MANUAL, true, false));
-        runs.markApplied(candidate.id(), previous, "after", NOW);
+        runs.markApplied(candidate.id(), previous, 7, NOW);
         RosterCandidate applied = runs.candidate(candidate.id()).orElseThrow();
         assertThat(applied.previous()).isEqualTo(previous);
+        assertThat(applied.appliedVersion()).isEqualTo(7);
         assertThat(runs.markUndone(candidate.id(), NOW)).isTrue();
         assertThat(runs.markUndone(candidate.id(), NOW)).as("한 번만").isFalse();
     }

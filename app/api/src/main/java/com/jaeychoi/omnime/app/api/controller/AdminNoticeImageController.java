@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminNoticeImageApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.notice.image.CompleteNoticeImageUpload;
 import com.jaeychoi.omnime.domain.admin.notice.image.NoticeImage;
 import com.jaeychoi.omnime.domain.admin.notice.image.RequestNoticeImageUpload;
@@ -40,16 +39,15 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/notice-images")
 public class AdminNoticeImageController implements AdminNoticeImageApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final RequestNoticeImageUpload requestUpload;
     private final CompleteNoticeImageUpload completeUpload;
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping
     public ResponseEntity<NoticeImageUploadResponse> requestUpload(
             @AuthenticationPrincipal Jwt admin, @Valid @RequestBody NoticeImageUploadRequest request) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         RequestedNoticeImageUpload requested = requestUpload.request(
                 adminId, request.mimeType(), request.sizeBytes(), request.width(), request.height());
@@ -58,10 +56,9 @@ public class AdminNoticeImageController implements AdminNoticeImageApiSpec {
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping("/{id}/complete")
-    public NoticeImageResponse complete(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
-        authorize.require(adminId(admin), AdminRole.OPERATOR);
-
+    public NoticeImageResponse complete(@PathVariable UUID id) {
         NoticeImage image = completeUpload.complete(id);
         return new NoticeImageResponse(image.id(), image.url(), image.width(), image.height());
     }

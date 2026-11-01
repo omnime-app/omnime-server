@@ -124,6 +124,12 @@ public class ScheduleController implements ScheduleApiSpec {
     /** 상세에 싣는 함께하는 챌린지 기록의 날수. 매주 챌린지의 최근 14회차까지 덮는다. */
     private static final int TOGETHER_RECENT_DAYS = 100;
 
+    /**
+     * 응답의 {@code status}. 일정에는 상태 칸이 없다(재설계 PR-E — CANCELLED를 적는 코드가 없었다). 앱이 읽는 모양을 바꾸지 않으려고 늘 이 값을
+     * 싣는다.
+     */
+    static final String ACTIVE_STATUS = "ACTIVE";
+
     private final CreateSchedule createSchedule;
     private final CreateSchedules createSchedules;
     private final PairExternalCalendars pairExternalCalendars;
@@ -1281,7 +1287,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.origin().platform(),
                     schedule.origin().channelName(),
                     schedule.origin().externalMessageId(),
-                    schedule.status().name(),
+                    ACTIVE_STATUS,
                     schedule.reminderMinutesBeforeList(),
                     schedule.recurrence(),
                     schedule.recurrenceEndAt(),
@@ -1757,7 +1763,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.location(),
                     schedule.color(),
                     schedule.categoryId(),
-                    schedule.status().name(),
+                    ACTIVE_STATUS,
                     schedule.reminderMinutesBeforeList(),
                     schedule.recurrence(),
                     schedule.recurrenceEndAt(),

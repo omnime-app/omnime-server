@@ -33,7 +33,7 @@ final class JdbcDeletedSchedules implements DeletedSchedules {
     private static final String COLUMNS =
             "SELECT id, user_id, title_enc, location_enc, start_at, end_at, all_day, recurrence_rule, deleted_at,"
                     + " deleted_via, NOT " + ScheduleDeletionSql.TEAM_AVAILABLE + " AS team_unavailable,"
-                    + " (team_id IS NOT NULL OR EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = schedules.id))"
+                    + " (EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id) OR EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = schedules.id))"
                     + " AS reaches_others"
                     + " FROM schedules WHERE user_id = :ownerId AND deleted_at IS NOT NULL AND "
                     + ScheduleDeletionSql.RESTORABLE;
@@ -66,7 +66,15 @@ final class JdbcDeletedSchedules implements DeletedSchedules {
 
     @Override
     public RestoreOutcome restore(UUID ownerId, UUID scheduleId) {
-        return transactions.execute(status -> new ScheduleDeletionSql(jdbc).restore(ownerId, scheduleId));
+        // 잠금을 잊은 길과 겹쳐 커밋에서 제약 트리거가 거절하면(같은 날 같은 시간대) 미리 본 것과 같은 결과로 알린다.
+        try {
+            return transactions.execute(status -> new ScheduleDeletionSql(jdbc).restore(ownerId, scheduleId));
+        } catch (RuntimeException refused) {
+            if (ShiftDayConflict.isShiftDay(refused)) {
+                return RestoreOutcome.SHIFT_TAKEN;
+            }
+            throw refused;
+        }
     }
 
     private DeletedSchedule row(ResultSet rs) throws SQLException {

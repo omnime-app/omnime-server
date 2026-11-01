@@ -47,6 +47,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolResult;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 두 사람 훑기 — 2026-10-28에 더한 도구 하나하나에 밥의 것을 앨리스가 넣어 본다. 참조가 어떤 버그로 앨리스의 대화에 새어 들어왔다고
@@ -106,7 +107,7 @@ class AgentCrossUserSweepE2ETest {
     @AfterEach
     void tearDown() {
         if (bobsTeam != null) {
-            jdbc.update("DELETE FROM teams WHERE id = ?", bobsTeam);
+            TeamCleanup.delete(jdbc, "id = ?", bobsTeam);
         }
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", alice, bob);
     }
@@ -267,7 +268,7 @@ class AgentCrossUserSweepE2ETest {
                 .isZero();
         assertThat(get("/v1/memos/" + memo, bob).getBody()).isEqualTo(memoBefore);
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM schedule_completions WHERE schedule_id = ?", Integer.class, schedule))
+                        "SELECT COUNT(*) FROM schedule_checks WHERE schedule_id = ?", Integer.class, schedule))
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, proposal))
                 .isEqualTo("PENDING");
@@ -426,7 +427,7 @@ class AgentCrossUserSweepE2ETest {
             assertThat(jdbc.queryForObject("SELECT status FROM teams WHERE id = ?", String.class, alicesTeam))
                     .isEqualTo("ACTIVE");
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", alicesTeam);
+            TeamCleanup.delete(jdbc, "id = ?", alicesTeam);
         }
     }
 

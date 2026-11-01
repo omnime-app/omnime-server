@@ -74,7 +74,7 @@ public class InMemoryRosterSolveRuns implements RosterSolveRuns {
                 run.trigger(),
                 run.requestedBy(),
                 run.inputHash(),
-                run.draftHash(),
+                run.draftVersion(),
                 run.conflict(),
                 run.shortages(),
                 run.feasible(),
@@ -178,13 +178,13 @@ public class InMemoryRosterSolveRuns implements RosterSolveRuns {
                         now,
                         c.appliedAt(),
                         c.previous(),
-                        c.appliedHash(),
+                        c.appliedVersion(),
                         c.undoneAt()));
     }
 
     @Override
     public synchronized void markApplied(
-            UUID candidateId, List<RosterAssignment> previous, String appliedHash, Instant now) {
+            UUID candidateId, List<RosterAssignment> previous, int appliedVersion, Instant now) {
         RosterCandidate c = candidates.get(candidateId);
         candidates.put(
                 candidateId,
@@ -200,7 +200,7 @@ public class InMemoryRosterSolveRuns implements RosterSolveRuns {
                         c.chosenAt(),
                         now,
                         previous,
-                        appliedHash,
+                        appliedVersion,
                         c.undoneAt()));
     }
 
@@ -224,7 +224,7 @@ public class InMemoryRosterSolveRuns implements RosterSolveRuns {
                         c.chosenAt(),
                         c.appliedAt(),
                         c.previous(),
-                        c.appliedHash(),
+                        c.appliedVersion(),
                         now));
         return true;
     }
@@ -257,7 +257,7 @@ public class InMemoryRosterSolveRuns implements RosterSolveRuns {
                         run.trigger(),
                         run.requestedBy(),
                         run.inputHash(),
-                        run.draftHash(),
+                        run.draftVersion(),
                         run.conflict(),
                         run.shortages(),
                         run.feasible(),
@@ -303,7 +303,7 @@ public class InMemoryRosterSolveRuns implements RosterSolveRuns {
                         run.trigger(),
                         run.requestedBy(),
                         run.inputHash(),
-                        run.draftHash(),
+                        run.draftVersion(),
                         run.conflict(),
                         run.shortages(),
                         run.feasible(),
@@ -345,7 +345,7 @@ public class InMemoryRosterSolveRuns implements RosterSolveRuns {
                             run.trigger(),
                             run.requestedBy(),
                             null,
-                            run.draftHash(),
+                            run.draftVersion(),
                             run.conflict(),
                             run.shortages(),
                             run.feasible(),
@@ -382,7 +382,7 @@ public class InMemoryRosterSolveRuns implements RosterSolveRuns {
                 run.trigger(),
                 run.requestedBy(),
                 run.inputHash(),
-                run.draftHash(),
+                run.draftVersion(),
                 run.conflict(),
                 run.shortages(),
                 run.feasible(),

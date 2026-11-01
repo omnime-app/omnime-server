@@ -119,26 +119,25 @@ class ScheduleOccurrenceOverridesPersistenceTest {
         String insert =
                 """
                 INSERT INTO schedule_occurrence_overrides
-                    (schedule_id, occurrence_date, user_id, cancelled, start_at, end_at, all_day)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (schedule_id, occurrence_date, cancelled, start_at, end_at, all_day)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """;
         LocalDate date = LocalDate.of(2026, 9, 28);
         OffsetDateTime start = at("2026-09-30T14:00:00+09:00");
 
-        assertThatThrownBy(() -> jdbc.update(insert, weekly.id(), date, userId, true, start, start, false))
+        assertThatThrownBy(() -> jdbc.update(insert, weekly.id(), date, true, start, start, false))
                 .as("지운 회차는 다른 칸을 갖지 않는다")
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(insert, weekly.id(), date, userId, false, null, null, null))
+        assertThatThrownBy(() -> jdbc.update(insert, weekly.id(), date, false, null, null, null))
                 .as("지우지 않은 예외는 무엇이든 하나는 바꾼다")
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(insert, weekly.id(), date, userId, false, start, start, null))
+        assertThatThrownBy(() -> jdbc.update(insert, weekly.id(), date, false, start, start, null))
                 .as("시작과 종일은 짝이다")
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(insert, weekly.id(), date, userId, false, start, null, false))
+        assertThatThrownBy(() -> jdbc.update(insert, weekly.id(), date, false, start, null, false))
                 .as("종일이 아니면 끝이 있어야 한다")
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(
-                        () -> jdbc.update(insert, weekly.id(), date, userId, false, start, start.minusHours(1), false))
+        assertThatThrownBy(() -> jdbc.update(insert, weekly.id(), date, false, start, start.minusHours(1), false))
                 .as("끝이 시작보다 앞설 수 없다")
                 .isInstanceOf(DataIntegrityViolationException.class);
     }

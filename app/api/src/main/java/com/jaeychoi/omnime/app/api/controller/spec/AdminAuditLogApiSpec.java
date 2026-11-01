@@ -3,8 +3,6 @@ package com.jaeychoi.omnime.app.api.controller.spec;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.springframework.security.oauth2.jwt.Jwt;
-
 import com.jaeychoi.omnime.domain.admin.audit.AdminAuditEntry;
 import com.jaeychoi.omnime.support.common.PageResult;
 
@@ -27,7 +25,6 @@ public interface AdminAuditLogApiSpec {
     @ApiResponse(responseCode = "400", description = "모르는 action이거나 기간이 거꾸로")
     @ApiResponse(responseCode = "403", description = "OWNER가 아니다")
     PageResult<AdminAuditEntry> list(
-            Jwt admin,
             UUID adminId,
             String action,
             String targetType,

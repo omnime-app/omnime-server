@@ -43,6 +43,7 @@ import com.jaeychoi.omnime.domain.schedule.deletion.DeletedSchedules;
 import com.jaeychoi.omnime.domain.schedule.deletion.RestoreOutcome;
 import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 보장: 지운 일정은 어디에도 새지 않고, 되살리면 같은 id로 딸린 것까지 돌아온다 — 실제 HTTP·Postgres·조립으로 본다.
@@ -102,7 +103,7 @@ class ScheduleSoftDeleteE2ETest {
     @AfterEach
     void tearDown() {
         if (team != null) {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", alice, bob);
     }
@@ -255,18 +256,20 @@ class ScheduleSoftDeleteE2ETest {
                 .isEqualTo(HttpStatus.NO_CONTENT);
 
         assertThat(delete("/v1/teams/" + team, alice).getStatusCode()).isEqualTo(HttpStatus.OK);
-        jdbc.update("UPDATE teams SET purge_at = now() - INTERVAL '1 minute' WHERE id = ?", team);
+        jdbc.update("UPDATE teams SET delete_requested_at = now() - INTERVAL '7 days 1 minute' WHERE id = ?", team);
         teamLifecycle.purgeDue(1000);
 
-        assertThat(count("SELECT COUNT(*) FROM teams WHERE id = ?", team)).isZero();
+        assertThat(count("SELECT COUNT(*) FROM teams WHERE id = ? AND deleted_at IS NOT NULL", team))
+                .as("모임은 지움 표시로 남는다(재설계 PR-D)")
+                .isOne();
         assertThat(jdbc.queryForList(
-                        "SELECT deleted_via FROM schedules WHERE id IN (?, ?) AND team_id IS NULL AND deleted_team_id = ?"
-                                + " ORDER BY start_at",
+                        "SELECT s.deleted_via FROM schedules s JOIN team_schedules t ON t.schedule_id = s.id"
+                                + " WHERE s.id IN (?, ?) AND t.team_id = ? ORDER BY s.start_at",
                         String.class,
                         past,
                         removedEarlier,
                         team))
-                .as("행은 남고 모임은 deleted_team_id로 잇는다")
+                .as("행은 남고 모임 곁 줄이 그 모임을 계속 가리킨다")
                 .containsExactly("TEAM_DELETED", "APP");
         for (UUID viewer : new UUID[] {alice, bob}) {
             assertThat(ok(get("/v1/schedules/range?" + window, viewer))).doesNotContain(MARK);

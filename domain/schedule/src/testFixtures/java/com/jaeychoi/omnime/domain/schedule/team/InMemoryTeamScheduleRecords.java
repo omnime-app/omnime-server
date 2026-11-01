@@ -162,12 +162,12 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
                 .toList();
     }
 
-    @Override
+    /** 모임이 삭제 대기·운영자 숨김이 된 것처럼(저장소는 모임 상태를 조인한다) — 그 모임 일정을 숨긴 일정으로 읽게 한다. */
     public void hideTeam(UUID teamId, Instant at) {
         ofTeam(teamId).stream().filter(team -> !team.isHidden()).forEach(team -> hide(team.scheduleId(), at));
     }
 
-    @Override
+    /** 모임이 다시 보이게 된 것처럼. */
     public void unhideTeam(UUID teamId) {
         ofTeam(teamId)
                 .forEach(team -> teams.put(

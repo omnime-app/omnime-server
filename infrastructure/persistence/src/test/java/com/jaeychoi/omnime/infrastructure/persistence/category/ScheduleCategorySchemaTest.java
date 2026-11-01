@@ -50,8 +50,12 @@ class ScheduleCategorySchemaTest {
         }
     }
 
+    /**
+     * 일정이 든 종류는 DB가 몰래 비우지 않는다(재설계 PR-E 7절 — SET NULL이면 근무·기념일 곁 줄이 남는다). 종류 지우기 코드가 지운 일정까지 종류를
+     * 먼저 비우고 곁 줄을 정리한 뒤 지운다({@code JpaScheduleCategoryRepository.deleteById}, 시험 {@code CategoryShiftTypesPersistenceTest}).
+     */
     @Test
-    void deletingACategoryLeavesItsSchedulesUncategorised() throws SQLException {
+    void aCategoryWithSchedulesCannotBeDeletedBehindTheCodesBack() throws SQLException {
         String schema = "category_deletion";
         migrate(schema, MigrationVersion.LATEST);
 
@@ -60,14 +64,17 @@ class ScheduleCategorySchemaTest {
             UUID categoryId = insertCategory(connection, userId, "회의", "#6366F2");
             UUID scheduleId = insertSchedule(connection, userId, categoryId);
 
-            delete(connection, "DELETE FROM schedule_categories WHERE id = ?", categoryId);
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> delete(connection, "DELETE FROM schedule_categories WHERE id = ?", categoryId))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("schedules_category_id_fkey");
 
+            delete(connection, "UPDATE schedules SET category_id = NULL WHERE id = ?", scheduleId);
+            delete(connection, "DELETE FROM schedule_categories WHERE id = ?", categoryId);
             assertThat(count(connection, "SELECT count(*) FROM schedules WHERE id = ?", scheduleId))
-                    .as("카테고리를 지워도 일정은 남는다")
+                    .as("비운 뒤에는 지울 수 있고 일정은 남는다")
                     .isEqualTo(1);
-            assertThat(categoryIdOf(connection, scheduleId))
-                    .as("지운 분류를 서버가 대신 골라주지 않는다 — 무카테고리가 된다")
-                    .isNull();
+            assertThat(categoryIdOf(connection, scheduleId)).isNull();
         }
     }
 
@@ -144,16 +151,15 @@ class ScheduleCategorySchemaTest {
         UUID scheduleId = UUID.randomUUID();
         try (PreparedStatement statement = connection.prepareStatement(
                 """
-                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status, category_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, category_id)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """)) {
             statement.setObject(1, scheduleId);
             statement.setObject(2, userId);
             statement.setBytes(3, new byte[] {1, 1, 2, 3});
             statement.setObject(4, OffsetDateTime.parse("2026-08-29T10:00:00Z"));
             statement.setString(5, "Asia/Seoul");
-            statement.setString(6, "ACTIVE");
-            statement.setObject(7, categoryId);
+            statement.setObject(6, categoryId);
             statement.executeUpdate();
         }
         return scheduleId;

@@ -55,13 +55,22 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
         int moved = jdbc.update(
                 """
                 UPDATE schedules
-                   SET user_id = :to, team_handed_over_at = :at
+                   SET user_id = :to
                  WHERE id = :scheduleId AND user_id = :from AND deleted_at IS NULL
+                   AND EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id)
                 """,
                 params);
         if (moved == 0) {
-            throw new IllegalStateException("schedule " + scheduleId + " is not owned by the one handing it over");
+            throw new IllegalStateException(
+                    "schedule " + scheduleId + " is not a team schedule owned by the one handing it over");
         }
+        // 넘긴 때는 수정 기록의 HANDED_OVER 한 줄이다(재설계 PR-D) — 고친 사람은 넘겨받은 주인, 바뀐 칸은 없다. 앱 목록·Omni 도구에는 보이지 않는다.
+        jdbc.update(
+                """
+                INSERT INTO schedule_edit_history (id, schedule_id, editor_id, kind, changes_enc, created_at)
+                VALUES (:id, :scheduleId, :to, 'HANDED_OVER', NULL, :at)
+                """,
+                params.addValue("id", UuidV7.generate(at)));
         CheckPeriodsSql.close(jdbc, scheduleId, to);
         jdbc.update("DELETE FROM schedule_members WHERE schedule_id = :scheduleId AND user_id = :to", params);
         jdbc.update("DELETE FROM schedule_reminders WHERE schedule_id = :scheduleId", params);
@@ -75,7 +84,6 @@ final class JdbcTeamScheduleOwners implements TeamScheduleOwners {
                             .addValue("scheduleId", scheduleId)
                             .addValue("minutes", minutes));
         }
-        jdbc.update("UPDATE schedule_occurrence_overrides SET user_id = :to WHERE schedule_id = :scheduleId", params);
         jdbc.update("DELETE FROM shift_overtimes WHERE schedule_id = :scheduleId", params);
         jdbc.update("DELETE FROM shift_overtime_asks WHERE schedule_id = :scheduleId", params);
     }

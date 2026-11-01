@@ -102,10 +102,11 @@ final class TeamWorld {
                 TeamStatus.ARCHIVED,
                 clock.instant(),
                 null,
-                null,
                 team.createdAt(),
                 clock.instant(),
-                team.version() + 1));
+                team.version() + 1,
+                team.moderatedHiddenAt(),
+                team.deletedAt()));
     }
 
     static final class MovingClock extends Clock {

@@ -37,7 +37,7 @@ import com.jaeychoi.omnime.domain.admin.usage.Usage;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 운영 지표 조회. 전부 읽기 전용이고 {@code aud=admin} 세션을 요구한다.
+ * 운영 지표 조회. 전부 읽기 전용이고 {@code aud=admin} 세션과 {@code VIEWER} 등급을 요구한다({@link AdminRoleInterceptor}).
  *
  * <p><b>기간은 클라이언트가 정해 보낸다.</b> 서버가 "오늘"을 정하면 운영자의 시간대와 어긋나
  * 자정 근처에서 하루가 밀린다. 값을 주지 않으면 최근 24시간이다.

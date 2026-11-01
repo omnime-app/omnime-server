@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminOpsOperatorApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.ops.LinkOpsOperator;
 import com.jaeychoi.omnime.domain.admin.ops.ListOpsOperators;
 import com.jaeychoi.omnime.domain.admin.ops.OpsOperatorLink;
@@ -37,19 +36,19 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/ops/operators")
 public class AdminOpsOperatorController implements AdminOpsOperatorApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ListOpsOperators listOpsOperators;
     private final LinkOpsOperator linkOpsOperator;
     private final UnlinkOpsOperator unlinkOpsOperator;
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @GetMapping
-    public List<OpsOperatorLink> list(@AuthenticationPrincipal Jwt admin) {
-        authorize.require(adminId(admin), AdminRole.OPERATOR);
+    public List<OpsOperatorLink> list() {
         return listOpsOperators.list();
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PutMapping("/{adminId}")
     public OpsOperatorLink link(
             @AuthenticationPrincipal Jwt admin,
@@ -57,16 +56,15 @@ public class AdminOpsOperatorController implements AdminOpsOperatorApiSpec {
             @Valid @RequestBody LinkRequest request,
             HttpServletRequest httpRequest) {
         UUID actorId = adminId(admin);
-        authorize.require(actorId, AdminRole.OPERATOR);
         return linkOpsOperator.link(actorId, adminId, request.channelUserRef(), ClientIp.of(httpRequest));
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @DeleteMapping("/{adminId}")
     public ResponseEntity<Void> unlink(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID adminId, HttpServletRequest httpRequest) {
         UUID actorId = adminId(admin);
-        authorize.require(actorId, AdminRole.OPERATOR);
         unlinkOpsOperator.unlink(actorId, adminId, ClientIp.of(httpRequest));
         return ResponseEntity.noContent().build();
     }

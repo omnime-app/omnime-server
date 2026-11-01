@@ -25,7 +25,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
@@ -193,7 +192,6 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     private List<ScheduleTargetCandidate> ownedByIds(UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
         String location = loweredLocation(reference);
         Map<UUID, Schedule> byId = schedules.findAllByIdInAndUserId(scheduleIds, userId).stream()
-                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
                 .filter(schedule -> !schedule.isReadOnly())
                 .filter(schedule -> location == null
                         || (schedule.location() != null

@@ -94,7 +94,7 @@ class SupportOpsPersistenceTest {
                 teammate);
         UUID schedule = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status) VALUES (?, ?, ?, now(), 'Asia/Seoul', 'CONFIRMED')",
+                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone) VALUES (?, ?, ?, now(), 'Asia/Seoul')",
                 schedule,
                 sharer,
                 new byte[] {1});
@@ -107,7 +107,7 @@ class SupportOpsPersistenceTest {
         UUID formerSharer = user("지운일정주인");
         UUID gone = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status, deleted_at, deleted_via) VALUES (?, ?, ?, now(), 'Asia/Seoul', 'CONFIRMED', now(), 'APP')",
+                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, deleted_at, deleted_via) VALUES (?, ?, ?, now(), 'Asia/Seoul', now(), 'APP')",
                 gone,
                 formerSharer,
                 new byte[] {1});
