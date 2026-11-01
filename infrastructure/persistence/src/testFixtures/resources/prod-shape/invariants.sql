@@ -13,6 +13,9 @@
 --                   deleted_team_id_has_no_team_row를 지웠다(칸이 없다 — 이미 지운 모임은 묘비 teams 줄로 옮겼다). 더한 점검: 지운 모임의 일정은
 --                   모두 지움 표시(deleted_team_schedules_are_deleted), 지운 모임은 이름·사진·초대 해시가 비어 있음(deleted_team_is_cleared),
 --                   근무표 근무만 누구에게 줄이 없음(team_schedule_invite_matches_kind).
+-- PR-E가 바꾼 점검: read_only_is_server_import를 출처 곁 줄(schedule_origins) 판으로. 지운 점검: owner_copies_match(회차 예외의 user_id 칸이
+--                   없다), schedule_status_is_active(status 칸이 없다). 더한 점검: 기념일 곁 줄은 성격이 기념일인 일정만
+--                   (anniversary_row_in_anniversary_kind), 반복 없는 일정의 단계 체크는 시작 날(one_off_step_check_on_start_day).
 
 -- check: personal_shift_one_alive_per_day
 -- why: ⑤ 같은 날 같은 근무 시간대의 살아 있는 근무는 사람마다 하나. PR-C: 근무 곁 줄(schedule_shifts) — 개인·근무표 근무 모두. 제약 트리거
@@ -167,14 +170,30 @@ SELECT t.schedule_id, t.kind
   LEFT JOIN team_schedule_invites i ON i.schedule_id = t.schedule_id
  WHERE (t.kind = 'SHIFT') <> (i.schedule_id IS NULL);
 
--- check: owner_copies_match
--- why: 설계 3-2 — 회차 예외의 user_id는 일정 주인의 복사다(재설계 E에서 지운다). PR-C: 연장·종료 질문은 열쇠가 schedule_id 하나라 칸이 없다.
-SELECT 'occurrence_overrides' AS source, v.schedule_id FROM schedule_occurrence_overrides v JOIN schedules s ON s.id = v.schedule_id WHERE v.user_id <> s.user_id;
-
--- check: schedule_status_is_active
--- why: 설계 3-1 — status 칸을 지운다(늘 ACTIVE, CANCELLED를 쓰는 코드가 없다). 다른 값이 있으면 지우기 전에 뜻을 정해야 한다.
-SELECT id, status FROM schedules WHERE status <> 'ACTIVE';
-
 -- check: read_only_is_server_import
--- why: 설계 3-1 — read_only는 schedule_origins.kind = CALENDAR_SERVER로 옮긴다. 출처가 CALENDAR가 아닌데 읽기 전용이면 옮길 자리가 없다.
-SELECT id, source FROM schedules WHERE read_only AND source <> 'CALENDAR';
+-- why: 설계 3-1·3-4 — 읽기 전용(서버가 가져온 일정)은 schedule_origins.kind = CALENDAR_SERVER다. PR-E: 출처 곁 줄에서 해석·메신저 칸은 AI만 갖는다
+--      (캘린더 일정의 원본은 캘린더 이음에 있다) — ck_schedule_origins_messenger_is_ai가 DB에서 막는다.
+SELECT o.schedule_id, o.kind
+  FROM schedule_origins o
+ WHERE o.kind <> 'AI'
+   AND (o.interpretation_id IS NOT NULL OR o.platform IS NOT NULL OR o.room_id IS NOT NULL OR o.channel_name IS NOT NULL
+        OR o.external_message_id IS NOT NULL);
+
+-- check: anniversary_row_in_anniversary_kind
+-- why: 설계 7절 ScheduleShape(PR-E) — 기념일 곁 줄(처음 해·며칠째)은 성격이 기념일인 일정에만 있다. 성격이 정해지지 않은 일정(종류 없는 개인
+--      일정)은 값을 그대로 둔다. 지운 일정도 본다(되살리면 그대로 돌아온다). 종류 성격 바꾸기·종류 지우기·모임 곁 줄 붙이기가 지킨다.
+SELECT a.schedule_id, COALESCE(t.kind, c.type) AS kind
+  FROM schedule_anniversaries a
+  JOIN schedules s ON s.id = a.schedule_id
+  LEFT JOIN team_schedules t ON t.schedule_id = s.id
+  LEFT JOIN schedule_categories c ON c.id = s.category_id
+ WHERE COALESCE(t.kind, c.type) <> 'ANNIVERSARY';
+
+-- check: one_off_step_check_on_start_day
+-- why: 설계 3-2(PR-E) — 하위 작업 체크는 한 곳(schedule_step_checks)이고, 반복 없는 일정의 체크는 시작 날(일정 시간대) 하나다. 시각을 옮기면
+--      계열 저장이 체크의 날을 함께 옮긴다(JpaScheduleStepChecks.follow) — 다른 날에 남은 체크는 앱에 보이지 않는다.
+SELECT k.schedule_id, k.step_id, k.occurrence_date
+  FROM schedule_step_checks k
+  JOIN schedules s ON s.id = k.schedule_id
+ WHERE COALESCE(s.recurrence_rule, 'NONE') = 'NONE'
+   AND k.occurrence_date <> (s.start_at AT TIME ZONE s.timezone)::date;

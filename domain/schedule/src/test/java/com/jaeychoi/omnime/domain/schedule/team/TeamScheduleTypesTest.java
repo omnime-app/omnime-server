@@ -25,7 +25,6 @@ import com.jaeychoi.omnime.domain.schedule.course.NotItineraryScheduleException;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
@@ -81,7 +80,6 @@ class TeamScheduleTypesTest {
         world.answer.answer(AMY, plain.id(), TeamScheduleAnswer.JOIN);
         TogetherChallenges together = new TogetherChallenges(
                 new InMemoryTogetherLedger(world.members),
-                new InMemoryScheduleCompletions(),
                 world.members,
                 world.schedules,
                 TogetherEvents.none(),

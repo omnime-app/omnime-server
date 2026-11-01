@@ -190,7 +190,8 @@ class TeamIntegrationE2ETest {
         assertThat(outcomes).containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.CONFLICT);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM schedules s JOIN team_schedules t ON t.schedule_id = s.id"
-                                + " WHERE s.interpretation_id = ? AND t.team_id = ?::uuid",
+                                + " JOIN schedule_origins o ON o.schedule_id = s.id"
+                                + " WHERE o.interpretation_id = ? AND t.team_id = ?::uuid",
                         Integer.class,
                         proposalId,
                         team))
@@ -250,7 +251,8 @@ class TeamIntegrationE2ETest {
         assertThat(byMember).containsExactly(HttpStatus.CREATED);
         assertThat(jdbc.queryForMap(
                         "SELECT s.user_id FROM schedules s JOIN team_schedules t ON t.schedule_id = s.id"
-                                + " WHERE s.interpretation_id = ? AND t.team_id = ?::uuid",
+                                + " JOIN schedule_origins o ON o.schedule_id = s.id"
+                                + " WHERE o.interpretation_id = ? AND t.team_id = ?::uuid",
                         proposalId,
                         team))
                 .containsEntry("user_id", member);
@@ -285,7 +287,7 @@ class TeamIntegrationE2ETest {
                 .containsEntry("status", "PENDING")
                 .containsEntry("review_reason", "AUTOMATION_MODE");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM schedules WHERE interpretation_id = ?", Integer.class, proposalId))
+                        "SELECT count(*) FROM schedule_origins WHERE interpretation_id = ?", Integer.class, proposalId))
                 .as("모임 일정도 개인 일정도 만들지 않는다")
                 .isZero();
         JsonNode teamProposals =

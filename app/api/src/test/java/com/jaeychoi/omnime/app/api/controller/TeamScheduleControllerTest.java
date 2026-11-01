@@ -156,13 +156,7 @@ class TeamScheduleControllerTest {
     private final TeamScheduleChanges changes =
             new TeamScheduleChanges(records, members, TeamScheduleChangeNotices.NONE, CLOCK);
     private final TogetherChallenges together = new TogetherChallenges(
-            new InMemoryTogetherLedger(members),
-            completions,
-            members,
-            schedules,
-            TogetherEvents.none(),
-            CLOCK,
-            records);
+            new InMemoryTogetherLedger(members), members, schedules, TogetherEvents.none(), CLOCK, records);
     private final DeleteOrLeaveSchedule deleteOrLeave = new DeleteOrLeaveSchedule(
             access,
             new DeleteSchedule(schedules),

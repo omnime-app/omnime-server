@@ -193,14 +193,17 @@ public final class EncryptedColumnScrubber {
                 "integration_poll_rooms.external_room_id",
                 "interpretations.source_room_id",
                 "interpretation_jobs.source_room_id",
-                "schedules.source_room_id");
+                "schedules.source_room_id",
+                // 재설계 E: 일정의 메신저 출처가 출처 곁 줄로 옮겼다(옛 칸은 옮기기 전 사본에 있다).
+                "schedule_origins.room_id");
         plain(
                 "room-name",
                 "방 %d",
                 "integration_rooms.name",
                 "interpretations.source_room_name",
-                "schedules.source_channel_name");
-        plain("message", "message-%d", "schedules.source_external_message_id");
+                "schedules.source_channel_name",
+                "schedule_origins.channel_name");
+        plain("message", "message-%d", "schedules.source_external_message_id", "schedule_origins.external_message_id");
         plain(
                 "calendar-id",
                 "calendar-%d",
@@ -466,6 +469,8 @@ public final class EncryptedColumnScrubber {
                 "schedules.source_platform",
                 "schedules.status",
                 "schedules.timezone");
+        structural("일정 출처 곁 줄의 종류 enum·메신저 제공자 키(재설계 E)", "schedule_origins.kind", "schedule_origins.platform");
+        structural("기념일 곁 줄의 며칠째 회차(숫자 목록, 재설계 E)", "schedule_anniversaries.milestone_days");
         structural("공유 종류 색", "shared_category_colors.color");
         structural("연장 쪽·종료 질문 답 enum", "shift_overtimes.side", "shift_overtime_asks.answer");
         structural(

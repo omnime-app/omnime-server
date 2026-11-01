@@ -148,7 +148,7 @@ class PersonalShiftControllerTest {
             null,
             null,
             new TogetherChallenges(
-                    new InMemoryTogetherLedger(members), completions, members, schedules, TogetherEvents.none(), CLOCK),
+                    new InMemoryTogetherLedger(members), members, schedules, TogetherEvents.none(), CLOCK),
             new ListScheduleCompletions(completions),
             null,
             null,

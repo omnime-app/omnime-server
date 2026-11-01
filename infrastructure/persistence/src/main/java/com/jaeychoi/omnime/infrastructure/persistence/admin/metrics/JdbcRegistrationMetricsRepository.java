@@ -222,7 +222,7 @@ final class JdbcRegistrationMetricsRepository implements RegistrationMetricsRepo
     public FunnelStep manualSchedules(String stepName, MetricWindow window, boolean excludeTestUsers) {
         return jdbc.queryForObject(
                 "SELECT count(DISTINCT s.user_id) AS users, count(*) AS events FROM schedules s"
-                        + " WHERE s.source = 'MANUAL' AND s.created_at >= :from AND s.created_at < :to"
+                        + " WHERE NOT EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id) AND s.created_at >= :from AND s.created_at < :to"
                         + EventFilterClause.excludingTestUsers(excludeTestUsers, "s.user_id"),
                 windowParameters(window),
                 (rs, i) -> new FunnelStep(stepName, rs.getLong("users"), rs.getLong("events")));

@@ -282,9 +282,10 @@ class JdbcExternalCalendarPairsTest {
                         Integer.class,
                         imported.id()))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT source FROM schedules WHERE id = ?", String.class, imported.id()))
-                .as("짝을 풀어도 출처는 남는다")
-                .isEqualTo("CALENDAR");
+        assertThat(jdbc.queryForObject(
+                        "SELECT kind FROM schedule_origins WHERE schedule_id = ?", String.class, imported.id()))
+                .as("짝을 풀어도 출처는 남는다 — 만들 때의 사실이다(재설계 PR-E)")
+                .isEqualTo("CALENDAR_DEVICE");
     }
 
     @Test
@@ -330,8 +331,9 @@ class JdbcExternalCalendarPairsTest {
         Schedule exported = exported("EK-4");
         long exportedVersion = version(exported.id());
         jdbc.update(
-                "INSERT INTO schedule_completions (schedule_id, occurred_on) VALUES (?, DATE '2026-09-28')",
-                imported.id());
+                "INSERT INTO schedule_checks (schedule_id, occurred_on, user_id) VALUES (?, DATE '2026-09-28', ?)",
+                imported.id(),
+                owner);
 
         Release release = pairs.release(owner, APPLE, List.of(oldCopy.id()));
 
@@ -341,9 +343,7 @@ class JdbcExternalCalendarPairsTest {
         assertThat(count("schedule_members", sharedImported.id()))
                 .as("지움 표시라 멤버 줄은 남는다")
                 .isEqualTo(1);
-        assertThat(count("schedule_completions", imported.id()))
-                .as("체크 기록도 남는다")
-                .isEqualTo(1);
+        assertThat(count("schedule_checks", imported.id())).as("체크 기록도 남는다").isEqualTo(1);
         assertThat(count("calendar_event_links", imported.id()))
                 .as("동기화로 지운 사본은 짝을 남긴다 — 다시 켜면 같은 id로 되살린다")
                 .isEqualTo(1);

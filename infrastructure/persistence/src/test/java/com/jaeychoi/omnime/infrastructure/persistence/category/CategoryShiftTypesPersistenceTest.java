@@ -306,9 +306,9 @@ class CategoryShiftTypesPersistenceTest {
     private UUID shiftSchedule(UUID categoryId, UUID shiftType, String date) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO schedules (id, user_id, title_enc, start_at, end_at, timezone, all_day, status, source,"
+                "INSERT INTO schedules (id, user_id, title_enc, start_at, end_at, timezone, all_day,"
                         + " recurrence_rule, category_id) VALUES (?, ?, '\\x00'::bytea, ?::date + time '07:00', ?::date + time '15:00',"
-                        + " 'Asia/Seoul', FALSE, 'ACTIVE', 'MANUAL', 'NONE', ?)",
+                        + " 'Asia/Seoul', FALSE, 'NONE', ?)",
                 id,
                 owner,
                 date,

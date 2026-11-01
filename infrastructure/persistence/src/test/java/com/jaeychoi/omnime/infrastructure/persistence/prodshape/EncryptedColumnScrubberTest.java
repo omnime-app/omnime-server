@@ -54,9 +54,9 @@ class EncryptedColumnScrubberTest {
             "integration_rooms.external_room_id",
             "interpretations.source_room_id",
             "interpretations.source_room_name",
-            "schedules.source_room_id",
-            "schedules.source_channel_name",
-            "schedules.source_external_message_id",
+            "schedule_origins.room_id",
+            "schedule_origins.channel_name",
+            "schedule_origins.external_message_id",
             "schedule_categories.name",
             "shift_types.name",
             "roster_positions.name",
@@ -153,16 +153,17 @@ class EncryptedColumnScrubberTest {
                                     connection,
                                     "SELECT source_room_id FROM interpretations WHERE id = '1a000000-0000-4000-8000-000000000002'"))
                     .isEqualTo(room);
-            assertThat(single(
-                            connection,
-                            "SELECT source_room_id FROM schedules WHERE id = '5c000000-0000-4000-8000-000000000403'"))
-                    .isEqualTo(room);
-            String roomName = single(connection, "SELECT name FROM integration_rooms");
-            assertThat(roomName).startsWith("방 ");
             assertThat(
                             single(
                                     connection,
-                                    "SELECT source_channel_name FROM schedules WHERE id = '5c000000-0000-4000-8000-000000000403'"))
+                                    "SELECT room_id FROM schedule_origins WHERE schedule_id = '5c000000-0000-4000-8000-000000000403'"))
+                    .isEqualTo(room);
+            String roomName = single(connection, "SELECT name FROM integration_rooms");
+            assertThat(roomName).startsWith("방 ");
+            assertThat(single(
+                            connection,
+                            "SELECT channel_name FROM schedule_origins"
+                                    + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000403'"))
                     .isEqualTo(roomName);
             assertThat(
                             single(

@@ -25,7 +25,7 @@ final class JdbcBlockPairQueries implements BlockPairQueries {
         return jdbc.queryForList(
                 "SELECT s.id FROM schedules s JOIN schedule_members m ON m.schedule_id = s.id AND m.user_id = :member"
                         + " WHERE s.user_id = :owner AND " + VisibleTeams.scheduleShown("s")
-                        + " AND s.status <> 'CANCELLED' AND s.deleted_at IS NULL ORDER BY s.start_at, s.id",
+                        + " AND s.deleted_at IS NULL ORDER BY s.start_at, s.id",
                 new MapSqlParameterSource("owner", owner).addValue("member", member),
                 UUID.class);
     }

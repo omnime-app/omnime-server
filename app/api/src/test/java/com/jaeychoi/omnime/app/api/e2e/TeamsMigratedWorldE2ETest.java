@@ -311,9 +311,9 @@ class TeamsMigratedWorldE2ETest {
         for (String scheduleId : List.of(shared, alone)) {
             jdbc.update(
                     """
-                    INSERT INTO schedules (id, user_id, title_enc, start_at, end_at, timezone, all_day, status, source,
+                    INSERT INTO schedules (id, user_id, title_enc, start_at, end_at, timezone, all_day,
                                            recurrence_rule, version, created_at, updated_at)
-                    SELECT ?::uuid, ?, title_enc, start_at, end_at, timezone, all_day, status, source, recurrence_rule, 0, now(),
+                    SELECT ?::uuid, ?, title_enc, start_at, end_at, timezone, all_day, recurrence_rule, 0, now(),
                            now()
                       FROM schedules WHERE id = '5c000000-0000-4000-8000-000000000402'
                     """,

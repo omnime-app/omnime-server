@@ -61,7 +61,9 @@ class ProdShapeWorldTest {
             "roster_published_cell_one_per_day",
             "DROP INDEX uq_roster_cells_live",
             "roster_published_status",
-            "ALTER TABLE rosters DROP CONSTRAINT ck_rosters_published");
+            "ALTER TABLE rosters DROP CONSTRAINT ck_rosters_published",
+            "read_only_is_server_import",
+            "ALTER TABLE schedule_origins DROP CONSTRAINT ck_schedule_origins_messenger_is_ai");
 
     /** 다른 근무표(0f..02 신청 받는 중)의 근무·포지션 — 부모를 거쳐 근무표를 아는 표를 깨는 데 쓴다. */
     private static final String OTHER_ROSTER_SHIFT =
@@ -83,36 +85,32 @@ class ProdShapeWorldTest {
                 """
                 SELECT COUNT(*) FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
                  WHERE c.type = 'TODO' AND s.recurrence_rule = 'NONE'
-                   AND EXISTS (SELECT 1 FROM schedule_steps p WHERE p.schedule_id = s.id AND p.done_at IS NOT NULL)""");
+                   AND EXISTS (SELECT 1 FROM schedule_step_checks k WHERE k.schedule_id = s.id)""");
         CASES.put(
                 "todo (recurring) with step checks",
                 """
                 SELECT COUNT(*) FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
                  WHERE c.type = 'TODO' AND s.recurrence_rule <> 'NONE'
                    AND EXISTS (SELECT 1 FROM schedule_step_checks k WHERE k.schedule_id = s.id)""");
-        CASES.put(
-                "orphan step check",
-                """
-                SELECT COUNT(*) FROM schedule_step_checks k
-                 WHERE NOT EXISTS (SELECT 1 FROM schedule_steps p WHERE p.id = k.step_id)""");
+        // 고아 단계 체크(지운 단계를 가리키는 줄)는 재설계 E가 옮기며 정리한다 — 옮기기 전에 있었는지는 ScheduleKindsOriginsMigrationTest가 본다.
         CASES.put(
                 "challenge alone with completions",
                 """
                 SELECT COUNT(*) FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
                  WHERE c.type = 'CHALLENGE' AND NOT EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id)
-                   AND EXISTS (SELECT 1 FROM schedule_completions d WHERE d.schedule_id = s.id)""");
+                   AND EXISTS (SELECT 1 FROM schedule_checks d WHERE d.schedule_id = s.id)""");
         CASES.put(
                 "challenge together with checks, periods (closed+open)",
                 """
                 SELECT COUNT(*) FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
                  WHERE c.type = 'CHALLENGE'
-                   AND EXISTS (SELECT 1 FROM schedule_member_checks k WHERE k.schedule_id = s.id)
+                   AND EXISTS (SELECT 1 FROM schedule_checks k WHERE k.schedule_id = s.id AND k.user_id <> s.user_id)
                    AND EXISTS (SELECT 1 FROM schedule_member_periods p WHERE p.schedule_id = s.id AND p.ended_at IS NOT NULL)
                    AND EXISTS (SELECT 1 FROM schedule_member_periods p WHERE p.schedule_id = s.id AND p.ended_at IS NULL)""");
         CASES.put(
                 "anniversary with since_year and milestones",
                 """
-                SELECT COUNT(*) FROM schedules WHERE anniversary_since_year IS NOT NULL AND milestone_days IS NOT NULL""");
+                SELECT COUNT(*) FROM schedule_anniversaries WHERE since_year IS NOT NULL AND milestone_days IS NOT NULL""");
         CASES.put(
                 "itinerary with course stops",
                 """
@@ -159,32 +157,36 @@ class ProdShapeWorldTest {
         CASES.put(
                 "shared schedule edited before 10-09 (last edit, no history)",
                 """
-                SELECT COUNT(*) FROM schedules s WHERE s.updated_by IS NOT NULL
-                   AND NOT EXISTS (SELECT 1 FROM schedule_edit_history h WHERE h.schedule_id = s.id)""");
+                SELECT COUNT(*) FROM schedules s
+                 WHERE EXISTS (SELECT 1 FROM schedule_edit_history h
+                                WHERE h.schedule_id = s.id AND h.kind = 'EDITED' AND h.changes_enc IS NULL)
+                   AND NOT EXISTS (SELECT 1 FROM schedule_edit_history h WHERE h.schedule_id = s.id AND h.changes_enc IS NOT NULL)""");
         CASES.put(
                 "AI origin (interpretation)",
-                "SELECT COUNT(*) FROM schedules WHERE source = 'AI' AND interpretation_id IS NOT NULL"
-                        + " AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id)");
+                "SELECT COUNT(*) FROM schedule_origins o WHERE o.kind = 'AI' AND o.interpretation_id IS NOT NULL"
+                        + " AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = o.schedule_id)");
         CASES.put(
                 "messenger origin (room)",
-                "SELECT COUNT(*) FROM schedules WHERE source_room_id IS NOT NULL AND source_platform IS NOT NULL");
+                "SELECT COUNT(*) FROM schedule_origins WHERE room_id IS NOT NULL AND platform IS NOT NULL");
         CASES.put(
                 "device pair (CALENDAR, writable)",
                 """
                 SELECT COUNT(*) FROM schedules s JOIN calendar_event_links l ON l.schedule_id = s.id
                   JOIN calendar_connections c ON c.id = l.connection_id
-                 WHERE s.source = 'CALENDAR' AND NOT s.read_only AND c.reader = 'DEVICE'""");
+                 WHERE c.reader = 'DEVICE'
+                   AND EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id AND o.kind = 'CALENDAR_DEVICE')""");
         CASES.put(
                 "server import (CALENDAR, read only)",
                 """
                 SELECT COUNT(*) FROM schedules s JOIN calendar_event_links l ON l.schedule_id = s.id
                   JOIN calendar_connections c ON c.id = l.connection_id
-                 WHERE s.source = 'CALENDAR' AND s.read_only AND c.reader = 'SERVER'""");
+                 WHERE c.reader = 'SERVER'
+                   AND EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id AND o.kind = 'CALENDAR_SERVER')""");
         CASES.put(
                 "manual schedule exported to the device",
                 """
                 SELECT COUNT(*) FROM schedules s JOIN calendar_event_links l ON l.schedule_id = s.id
-                 WHERE s.source = 'MANUAL' AND l.origin = 'EXPORTED'""");
+                 WHERE l.origin = 'EXPORTED' AND NOT EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id)""");
         // ---- 모임
         CASES.put(
                 "team ACTIVE",
@@ -241,7 +243,7 @@ class ProdShapeWorldTest {
                 """
                 SELECT COUNT(*) FROM team_schedules s WHERE s.kind = 'CHALLENGE'
                    AND EXISTS (SELECT 1 FROM schedule_member_skips k WHERE k.schedule_id = s.schedule_id)
-                   AND EXISTS (SELECT 1 FROM schedule_member_checks c WHERE c.schedule_id = s.schedule_id)""");
+                   AND EXISTS (SELECT 1 FROM schedule_checks c WHERE c.schedule_id = s.schedule_id)""");
         CASES.put("team schedule reconfirm", "SELECT COUNT(*) FROM team_schedule_requests WHERE kind = 'RECONFIRM'");
         CASES.put("team schedule of kind TODO", "SELECT COUNT(*) FROM team_schedules WHERE kind = 'TODO'");
         CASES.put(
@@ -364,7 +366,7 @@ class ProdShapeWorldTest {
                 SELECT COUNT(*) FROM integration_connections c JOIN integration_rooms r ON r.connection_id = c.id
                  WHERE c.team_id IS NOT NULL
                    AND EXISTS (SELECT 1 FROM interpretations i WHERE i.source_room_id = r.external_room_id)
-                   AND EXISTS (SELECT 1 FROM schedules s WHERE s.source_room_id = r.external_room_id)""");
+                   AND EXISTS (SELECT 1 FROM schedule_origins o WHERE o.room_id = r.external_room_id)""");
         CASES.put("user block", "SELECT COUNT(*) FROM user_blocks");
 
         BREAKERS.put(
@@ -476,16 +478,25 @@ class ProdShapeWorldTest {
         BREAKERS.put(
                 "team_schedule_invite_matches_kind#shift",
                 "INSERT INTO team_schedule_invites (schedule_id, scope) VALUES ('5c000000-0000-4000-8000-000000000507', 'ALL')");
-        BREAKERS.put(
-                "owner_copies_match",
-                "UPDATE schedule_occurrence_overrides SET user_id = 'a1000000-0000-4000-8000-000000000007'"
-                        + " WHERE schedule_id = (SELECT schedule_id FROM schedule_occurrence_overrides LIMIT 1)");
-        BREAKERS.put(
-                "schedule_status_is_active",
-                "UPDATE schedules SET status = 'CANCELLED' WHERE id = '5c000000-0000-4000-8000-000000000101'");
+        // 서버가 가져온 일정(0116)의 출처 줄에 메신저 방을 — ck_schedule_origins_messenger_is_ai가 먼저 막는다.
         BREAKERS.put(
                 "read_only_is_server_import",
-                "UPDATE schedules SET read_only = TRUE WHERE id = '5c000000-0000-4000-8000-000000000101'");
+                "UPDATE schedule_origins SET platform = 'discord', room_id = 'ROOM-X'"
+                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000116'");
+        // 기념일(0107)을 기본 종류로 옮긴다 — 성격이 기념일이 아닌데 기념일 줄이 남는다.
+        BREAKERS.put(
+                "anniversary_row_in_anniversary_kind",
+                "UPDATE schedules SET category_id = 'ca000001-0000-4000-8000-000000000001'"
+                        + " WHERE id = '5c000000-0000-4000-8000-000000000107'");
+        // 모임 일정(월례회의, 성격 PLAIN)에 기념일 줄.
+        BREAKERS.put(
+                "anniversary_row_in_anniversary_kind#team",
+                "INSERT INTO schedule_anniversaries (schedule_id, since_year) VALUES ('5c000000-0000-4000-8000-000000000401', 2020)");
+        // 반복 없는 할 일(0103)의 체크를 다른 날로.
+        BREAKERS.put(
+                "one_off_step_check_on_start_day",
+                "UPDATE schedule_step_checks SET occurrence_date = occurrence_date + 1"
+                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000103'");
     }
 
     @BeforeAll

@@ -334,7 +334,6 @@ class OccurrenceWritesTest {
                 schedule.interpretationId(),
                 schedule.origin(),
                 schedule.externalCalendar(),
-                schedule.status(),
                 schedule.reminderMinutesBeforeList(),
                 schedule.recurrence(),
                 schedule.recurrenceEndAt(),

@@ -37,7 +37,7 @@ import com.jayway.jsonpath.JsonPath;
  *
  * <p>옛 표를 지운 뒤(배포 B)의 약속도 본다 — 가져온 일정의 출처는 {@code CALENDAR}이고, 앱 1.12.0이 읽는 응답 모양
  * ({@code source=IMPORTED}·{@code sourcePlatform}·{@code sourceChannelName}·{@code readOnly})은 그대로다. 단계마다 운영 점검과
- * 같은 파일({@code calendar-tables/deploy-b-after.sql})의 {@code zero} 줄이 모두 0이다.
+ * 같은 판정({@code calendar-tables/deploy-b-after.sql}의 {@code zero} 줄을 지금 스키마로 옮긴 {@code calendar-invariants-now.sql})이 모두 0이다.
  */
 @Import(CalendarTablesE2EConfig.class)
 class CalendarTablesE2ETest extends WithdrawE2ESupport {
@@ -198,10 +198,10 @@ class CalendarTablesE2ETest extends WithdrawE2ESupport {
             assertThat(JsonPath.<String>read(booking, "$.sourceChannelName")).isEqualTo("네이버 예약");
             assertThat(JsonPath.<Boolean>read(booking, "$.readOnly")).isTrue();
             assertThat(jdbc.queryForObject(
-                            "SELECT source || '/' || COALESCE(source_platform, '-') FROM schedules WHERE id = ?::uuid",
+                            "SELECT kind || '/' || COALESCE(platform, '-') FROM schedule_origins WHERE schedule_id = ?::uuid",
                             String.class,
                             ownerBookings.getFirst()))
-                    .isEqualTo("CALENDAR/-");
+                    .isEqualTo("CALENDAR_SERVER/-");
 
             // 끊으면 내 예약만 사라진다.
             assertThat(delete("/v1/calendar-sync/accounts/naver_calendar", mine)
@@ -355,7 +355,7 @@ class CalendarTablesE2ETest extends WithdrawE2ESupport {
 
     /** 운영 점검 파일의 {@code zero} 줄 중 0이 아닌 것. */
     private List<String> invariantViolations() {
-        try (InputStream in = getClass().getResourceAsStream("/calendar-tables/deploy-b-after.sql")) {
+        try (InputStream in = getClass().getResourceAsStream("/calendar-tables/calendar-invariants-now.sql")) {
             String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             return jdbc
                     .query(

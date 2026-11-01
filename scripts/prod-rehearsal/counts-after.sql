@@ -93,3 +93,28 @@ SELECT 'D', 'invite history / left members / left poll members (new, 0 right aft
 SELECT 'D', 'ownerless hidden teams (owner withdrew before PR-D; kept)', COUNT(*) FROM teams t
  WHERE t.deleted_at IS NULL AND t.moderated_hidden_at IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER' AND m.left_at IS NULL);
+
+-- ============================================================ E. 일정 성격·출처(V20261101_2330)
+-- 출처는 schedule_origins.kind(줄 없음 = MANUAL). 단계 체크는 옮기기 전 '반복 없는 일정의 done_at + 반복 일정의 체크(고아·반복 없는 일정의 다른 날 체크
+-- 뺌)' — 고아 수는 옮기기 전 줄의 셋째 값이다. 체크는 사람마다 체크 + 완료 기록(주인 줄, 사람마다 체크에 이미 있으면 하나).
+SELECT 'E', 'schedules (alive / deleted) (after)', COUNT(*) FILTER (WHERE deleted_at IS NULL) || ' / ' || COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)
+  FROM schedules;
+SELECT 'E', 'origin AI / CALENDAR(device) / CALENDAR(server, read_only) / MANUAL (after)',
+       (SELECT COUNT(*) FROM schedule_origins WHERE kind = 'AI') || ' / '
+       || (SELECT COUNT(*) FROM schedule_origins WHERE kind = 'CALENDAR_DEVICE') || ' / '
+       || (SELECT COUNT(*) FROM schedule_origins WHERE kind = 'CALENDAR_SERVER') || ' / '
+       || (SELECT COUNT(*) FROM schedules s WHERE NOT EXISTS (SELECT 1 FROM schedule_origins o WHERE o.schedule_id = s.id));
+SELECT 'E', 'messenger origin (room) (after)', COUNT(*) FROM schedule_origins WHERE room_id IS NOT NULL;
+SELECT 'E', 'anniversaries (since_year or milestones) (after)', COUNT(*) FROM schedule_anniversaries;
+SELECT 'E', 'step checks: one-off on the start day / recurring (new layout)',
+       COUNT(*) FILTER (WHERE COALESCE(s.recurrence_rule, 'NONE') = 'NONE') || ' / '
+       || COUNT(*) FILTER (WHERE COALESCE(s.recurrence_rule, 'NONE') <> 'NONE')
+  FROM schedule_step_checks k JOIN schedules s ON s.id = k.schedule_id;
+SELECT 'E', 'checks: completions as owner rows + member checks (new table)', COUNT(*) FROM schedule_checks;
+SELECT 'E', 'occurrence overrides (after)', COUNT(*) FROM schedule_occurrence_overrides;
+SELECT 'E', 'last edit markers (EDITED without changes; new)', COUNT(*) FROM schedule_edit_history
+ WHERE kind = 'EDITED' AND changes_enc IS NULL;
+SELECT 'E', 'schedules by kind (team kind or category type; roster shifts are SHIFT since D)', string_agg(t || '=' || n, ', ' ORDER BY t)
+  FROM (SELECT COALESCE(ts.kind, c.type, 'NONE') AS t, COUNT(*) AS n
+          FROM schedules s LEFT JOIN team_schedules ts ON ts.schedule_id = s.id
+          LEFT JOIN schedule_categories c ON c.id = s.category_id GROUP BY 1) x;

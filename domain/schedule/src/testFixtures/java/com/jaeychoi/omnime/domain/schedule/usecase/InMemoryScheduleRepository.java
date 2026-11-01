@@ -29,7 +29,6 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -116,7 +115,6 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
     private Stream<Schedule> overdue(Predicate<Schedule> scope, OffsetDateTime since, OffsetDateTime asOf) {
         return stored.values().stream()
                 .filter(scope)
-                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
                 .filter(schedule -> schedule.recurrence() == ScheduleRecurrence.NONE)
                 .filter(schedule -> deadlineOf(schedule).isBefore(asOf))
                 .filter(schedule -> !deadlineOf(schedule).isBefore(since))
@@ -133,7 +131,6 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
     public List<Schedule> findAllByCategoryId(UUID userId, UUID categoryId) {
         return stored.values().stream()
                 .filter(schedule -> schedule.userId().equals(userId))
-                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
                 .filter(schedule -> categoryId.equals(schedule.categoryId()))
                 .sorted(Comparator.comparing(Schedule::startAt))
                 .toList();
@@ -143,7 +140,6 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
     public Map<UUID, Long> countActiveByCategoryId(UUID userId) {
         return stored.values().stream()
                 .filter(schedule -> schedule.userId().equals(userId))
-                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
                 .filter(schedule -> schedule.categoryId() != null)
                 .collect(Collectors.groupingBy(Schedule::categoryId, Collectors.counting()));
     }

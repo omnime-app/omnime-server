@@ -3,7 +3,6 @@ package com.jaeychoi.omnime.infrastructure.persistence.user;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -26,9 +25,10 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>조건에 탈퇴 시각을 다시 건다. 그사이 복구된 계정은 {@code deleted_at}이 비어 0행이 된다.
  *
- * <p>근무 시간대({@code shift_types})는 종류에 매달린 줄이면 종류와 함께 사라진다. 사용자가 전에 종류를 지워 떼어 둔 시간대(지움 표시,
- * 소속 없음 — 그 사람의 지난 근무만 가리킨다)는 사용자 행에 매달려 있지 않아, 지우기 전에 고르고 지운 뒤에 지운다 — 가리키던 근무가
- * 함께 지워져 아무도 가리키지 않는다. 시간대를 가리키는 것은 근무 곁 줄({@code schedule_shifts})이다(재설계 PR-C).
+ * <p>근무 시간대({@code shift_types})는 종류에 매달린 줄이면 종류와 함께 사라진다. 떼어 둔 시간대(지움 표시, 소속 없음 — 종류를 지웠거나
+ * 시간대를 지운 개인 근무의 복사값을 남긴 줄)는 사용자 행에 매달려 있지 않아, 지운 뒤에 <b>아무 근무도 가리키지 않는 떼어 둔 시간대를 모두</b>
+ * 지운다 — 이 사람의 근무가 함께 지워져 그 시간대들이 남을 까닭이 없어지고, 앞서 다른 길(종류 성격 바꾸기·근무 아닌 종류로 옮기기)로 가리키는
+ * 근무를 잃은 줄도 함께 치운다(재설계 PR-C에서 넘어온 것, PR-E). 시간대를 가리키는 것은 근무 곁 줄({@code schedule_shifts})이다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcWithdrawnUserPurger implements WithdrawnUserPurger {
@@ -52,25 +52,15 @@ final class JdbcWithdrawnUserPurger implements WithdrawnUserPurger {
         }
         // 모임 일정은 남긴다 — 넘기거나 지움 표시하고 주인 칸을 비운다(재설계 PR-D). 아래 근무 줄 지우기보다 먼저 — 남길 일정의 곁 줄은 남는다.
         WithdrawnOwnerTeamSchedules.release(new NamedParameterJdbcTemplate(jdbc), userId, Instant.now());
-        List<UUID> detached = jdbc.queryForList(
-                """
-                SELECT DISTINCT t.id FROM schedules s
-                  JOIN schedule_shifts f ON f.schedule_id = s.id
-                  JOIN shift_types t ON t.id = f.shift_type_id
-                 WHERE s.user_id = ? AND t.category_id IS NULL AND t.roster_id IS NULL
-                """,
-                UUID.class,
-                userId);
         // 그 사람 일정의 근무 줄을 먼저 지운다 — 일정·종류가 함께 지워질 때 근무 줄이 시간대 지우기를 막지 않게(시간대 외래 키는 RESTRICT,
         // 일정 CASCADE와 종류 → 시간대 CASCADE의 차례는 정해져 있지 않다).
         jdbc.update(
                 "DELETE FROM schedule_shifts f USING schedules s WHERE s.id = f.schedule_id AND s.user_id = ?", userId);
         boolean purged = jdbc.update("DELETE FROM users WHERE id = ? AND deleted_at < ?", userId, before) > 0;
-        if (purged && !detached.isEmpty()) {
-            jdbc.update(
-                    "DELETE FROM shift_types t WHERE t.id = ANY (?) AND t.category_id IS NULL AND t.roster_id IS NULL"
-                            + " AND NOT EXISTS (SELECT 1 FROM schedule_shifts f WHERE f.shift_type_id = t.id)",
-                    (Object) detached.toArray(UUID[]::new));
+        if (purged) {
+            // 소속도 근무도 없는 시간대는 누구의 것도 아니다 — 남기면 파기한 사람의 근무 값(이름·시각)이 고아로 남는다.
+            jdbc.update("DELETE FROM shift_types t WHERE t.category_id IS NULL AND t.roster_id IS NULL"
+                    + " AND NOT EXISTS (SELECT 1 FROM schedule_shifts f WHERE f.shift_type_id = t.id)");
         }
         return purged;
     }

@@ -362,8 +362,8 @@ class ScheduleRangeQueryBoundaryTest {
         entityManager
                 .createNativeQuery(
                         """
-                        INSERT INTO schedules (id, user_id, title_enc, start_at, end_at, timezone, status)
-                        VALUES (:id, :userId, :title, :startAt, :endAt, :timezone, 'ACTIVE')
+                        INSERT INTO schedules (id, user_id, title_enc, start_at, end_at, timezone)
+                        VALUES (:id, :userId, :title, :startAt, :endAt, :timezone)
                         """)
                 .setParameter("id", id)
                 .setParameter("title", cipher.seal(title))

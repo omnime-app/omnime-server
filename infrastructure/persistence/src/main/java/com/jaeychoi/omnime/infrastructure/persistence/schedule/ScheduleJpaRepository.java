@@ -20,7 +20,8 @@ interface ScheduleJpaRepository
                 ScheduleDevicePairs,
                 ScheduleImportLinks,
                 ScheduleSoftDeletes,
-                ScheduleShiftSides {
+                ScheduleShiftSides,
+                ScheduleBaseSides {
 
     Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
 
@@ -45,8 +46,8 @@ interface ScheduleJpaRepository
 
     @Query(
             """
-            SELECT s.interpretationId, s.id FROM ScheduleEntity s
-             WHERE s.userId = :userId AND s.interpretationId IN :interpretationIds
+            SELECT o.interpretationId, s.id FROM ScheduleEntity s, ScheduleOriginLinkEntity o
+             WHERE o.scheduleId = s.id AND s.userId = :userId AND o.interpretationId IN :interpretationIds
             """)
     List<Object[]> findIdsByInterpretationIds(
             @Param("userId") UUID userId, @Param("interpretationIds") Collection<UUID> interpretationIds);
@@ -127,8 +128,8 @@ interface ScheduleJpaRepository
      * 있는지는 앱이 처음 해를 보고 가른다.
      *
      * <p><b>옮긴 회차가 기간과 겹치는 계열도 데려온다.</b> 끝난 계열의 마지막 회차를 끝 뒤로 옮겼거나 첫 회차를 계열
-     * 시작보다 앞으로 옮기면, 계열의 칸만으로는 그 기간에 걸리지 않는다. 보조 색인
-     * {@code idx_occurrence_overrides_user_moved}가 이 조건을 받는다.
+     * 시작보다 앞으로 옮기면, 계열의 칸만으로는 그 기간에 걸리지 않는다. 회차 예외는 일정마다 짚는다({@code o.scheduleId = s.id},
+     * 색인 {@code idx_occurrence_overrides_moved}) — 예외의 주인 칸은 지웠다(재설계 PR-E, 일정 주인의 복사였다).
      */
     @Query(
             """
@@ -141,11 +142,11 @@ interface ScheduleJpaRepository
                     AND (s.startAt >= :from OR COALESCE(s.endAt, s.startAt) > :from))
                    OR (s.recurrenceRule IS NOT NULL
                        AND s.recurrenceRule <> 'NONE'
-                       AND (s.startAt < :to OR s.anniversarySinceYear IS NOT NULL)
+                       AND (s.startAt < :to OR EXISTS (SELECT 1 FROM ScheduleAnniversaryLinkEntity a
+                                                       WHERE a.scheduleId = s.id AND a.sinceYear IS NOT NULL))
                        AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from))
                    OR EXISTS (SELECT 1 FROM ScheduleOccurrenceOverrideEntity o
                               WHERE o.scheduleId = s.id
-                                AND o.userId = :userId
                                 AND o.startAt IS NOT NULL
                                 AND o.startAt < :to
                                 AND (o.startAt >= :from OR COALESCE(o.endAt, o.startAt) > :from)))
@@ -155,8 +156,8 @@ interface ScheduleJpaRepository
             @Param("userId") UUID userId, @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
     /**
-     * {@link #findOverlapping}과 같은 조건을 <b>함께하는 일정</b>에. 거르는 자리만 소유자 대신 일정 id다. 회차 예외는 소유자의
-     * 것이라 {@code o.userId = s.userId}로 잇는다. 조건을 바꾸면 둘을 함께 바꾼다 — 시험
+     * {@link #findOverlapping}과 같은 조건을 <b>함께하는 일정</b>에. 거르는 자리만 소유자 대신 일정 id다. 회차 예외는 그 일정의 것이라
+     * 일정 id로 잇는다. 조건을 바꾸면 둘을 함께 바꾼다 — 시험
      * {@code JpaJoinedScheduleQueriesTest}가 같은 일정을 두 길로 읽어 맞춰 본다.
      */
     @Query(
@@ -170,11 +171,11 @@ interface ScheduleJpaRepository
                     AND (s.startAt >= :from OR COALESCE(s.endAt, s.startAt) > :from))
                    OR (s.recurrenceRule IS NOT NULL
                        AND s.recurrenceRule <> 'NONE'
-                       AND (s.startAt < :to OR s.anniversarySinceYear IS NOT NULL)
+                       AND (s.startAt < :to OR EXISTS (SELECT 1 FROM ScheduleAnniversaryLinkEntity a
+                                                       WHERE a.scheduleId = s.id AND a.sinceYear IS NOT NULL))
                        AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from))
                    OR EXISTS (SELECT 1 FROM ScheduleOccurrenceOverrideEntity o
                               WHERE o.scheduleId = s.id
-                                AND o.userId = s.userId
                                 AND o.startAt IS NOT NULL
                                 AND o.startAt < :to
                                 AND (o.startAt >= :from OR COALESCE(o.endAt, o.startAt) > :from)))
@@ -192,7 +193,8 @@ interface ScheduleJpaRepository
                     + TEAM_SCHEDULE_SHOWN
                     + """
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
-              AND s.milestoneDays IS NOT NULL
+              AND EXISTS (SELECT 1 FROM ScheduleAnniversaryLinkEntity a
+                          WHERE a.scheduleId = s.id AND a.milestoneDays IS NOT NULL)
               AND s.startAt < :to
             ORDER BY s.startAt ASC, s.id ASC
             """)
@@ -207,7 +209,8 @@ interface ScheduleJpaRepository
                     + TEAM_SCHEDULE_SHOWN
                     + """
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
-              AND s.milestoneDays IS NOT NULL
+              AND EXISTS (SELECT 1 FROM ScheduleAnniversaryLinkEntity a
+                          WHERE a.scheduleId = s.id AND a.milestoneDays IS NOT NULL)
               AND s.startAt < :to
             ORDER BY s.startAt ASC, s.id ASC
             """)
@@ -244,8 +247,8 @@ interface ScheduleJpaRepository
     String MATCHES_TARGET_REFERENCE =
             """
             s.userId = :userId
-              AND s.status = 'ACTIVE'
-              AND s.readOnly = false
+              AND NOT EXISTS (SELECT 1 FROM ScheduleOriginLinkEntity so
+                              WHERE so.scheduleId = s.id AND so.kind = 'CALENDAR_SERVER')
               AND """
                     + TEAM_SCHEDULE_SHOWN
                     + """
@@ -258,14 +261,12 @@ interface ScheduleJpaRepository
                        AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from))
                    OR EXISTS (SELECT 1 FROM ScheduleOccurrenceOverrideEntity o
                               WHERE o.scheduleId = s.id
-                                AND o.userId = :userId
                                 AND o.startAt IS NOT NULL
                                 AND (o.startAt >= :from OR COALESCE(o.endAt, o.startAt) > :from)))
               AND (:toUnset = TRUE
                    OR s.startAt < :to
                    OR EXISTS (SELECT 1 FROM ScheduleOccurrenceOverrideEntity o
                               WHERE o.scheduleId = s.id
-                                AND o.userId = :userId
                                 AND o.startAt IS NOT NULL
                                 AND o.startAt < :to))
               AND (:allDayUnset = TRUE OR s.allDay = :allDay)
@@ -338,16 +339,13 @@ interface ScheduleJpaRepository
     String IS_JOINED_OVERDUE = "s.id IN :ids AND ";
 
     /** 두 쪽이 함께 쓰는 나머지 조건. */
-    String OVERDUE = """
-            s.status = 'ACTIVE'
-              AND """
-            + TEAM_SCHEDULE_SHOWN
+    String OVERDUE = TEAM_SCHEDULE_SHOWN
             + """
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND COALESCE(s.endAt, s.startAt) < :asOf
               AND COALESCE(s.endAt, s.startAt) >= :since
               AND NOT EXISTS (
-                  SELECT 1 FROM ScheduleCompletionEntity c WHERE c.scheduleId = s.id)
+                  SELECT 1 FROM ScheduleCheckLinkEntity c WHERE c.scheduleId = s.id)
             """;
 
     @Query("SELECT s FROM ScheduleEntity s WHERE " + IS_OVERDUE + OVERDUE
@@ -383,7 +381,7 @@ interface ScheduleJpaRepository
     @Query(
             """
             SELECT s FROM ScheduleEntity s
-            WHERE s.userId = :userId AND s.status = 'ACTIVE' AND s.categoryId = :categoryId
+            WHERE s.userId = :userId AND s.categoryId = :categoryId
             ORDER BY s.startAt
             """)
     List<ScheduleEntity> findAllByCategoryId(@Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
@@ -391,7 +389,7 @@ interface ScheduleJpaRepository
     /**
      * 카테고리마다 살아 있는 일정이 몇 건인지. 카테고리를 지울지 정하는 화면이 쓴다.
      *
-     * <p><b>지운 일정은 세지 않는다</b>({@code status = 'ACTIVE'}) — 휴지통에 있는 것 때문에 0건이 아니면
+     * <p><b>지운 일정은 세지 않는다</b>(엔티티가 지움 표시를 거른다) — 휴지통에 있는 것 때문에 0건이 아니면
      * 지울 후보를 찾을 수 없다. 카테고리가 붙지 않은 일정은 묶을 키가 없어 빠진다.
      *
      * <p>목록 한 번에 한 번만 부른다. 카테고리마다 세면 질의가 스무 번 난다.
@@ -400,7 +398,7 @@ interface ScheduleJpaRepository
             """
             SELECT s.categoryId, COUNT(s)
             FROM ScheduleEntity s
-            WHERE s.userId = :userId AND s.status = 'ACTIVE' AND s.categoryId IS NOT NULL
+            WHERE s.userId = :userId AND s.categoryId IS NOT NULL
             GROUP BY s.categoryId
             """)
     List<Object[]> countActiveByCategoryId(@Param("userId") UUID userId);

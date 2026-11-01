@@ -98,7 +98,8 @@ class CalendarTablesDropLegacyMigrationTest {
             before = checks(db, "deploy-b-before.sql");
         }
 
-        migrate(MigrationVersion.LATEST);
+        // 배포 B까지만 올린다 — 대조 조회문(deploy-b-after.sql)이 그때의 칸(source·read_only)을 읽는다. 그 칸은 재설계 PR-E가 곁 줄로 옮겼다.
+        migrate(MigrationVersion.fromVersion("20261029.1130"));
 
         try (Connection db = connect()) {
             Map<String, Long> after = checks(db, "deploy-b-after.sql");

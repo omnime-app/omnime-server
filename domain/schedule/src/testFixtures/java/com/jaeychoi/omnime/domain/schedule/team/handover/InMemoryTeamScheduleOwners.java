@@ -51,7 +51,6 @@ public final class InMemoryTeamScheduleOwners implements TeamScheduleOwners {
                 schedule.interpretationId(),
                 schedule.origin(),
                 ExternalCalendarLink.none(),
-                schedule.status(),
                 member.reminderMinutesBeforeList(),
                 schedule.recurrence(),
                 schedule.recurrenceEndAt(),
