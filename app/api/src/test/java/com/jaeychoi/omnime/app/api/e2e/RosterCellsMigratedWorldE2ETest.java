@@ -282,7 +282,8 @@ class RosterCellsMigratedWorldE2ETest {
                     .isNotBlank();
         }
         assertThat(jdbc.queryForList(
-                        "SELECT s.id::text FROM schedules s WHERE s.team_category_type = 'SHIFT' AND s.deleted_at IS NULL"
+                        "SELECT s.id::text FROM schedules s JOIN team_schedules t ON t.schedule_id = s.id"
+                                + " WHERE t.kind = 'SHIFT' AND s.deleted_at IS NULL"
                                 + " AND (SELECT COUNT(*) FROM roster_cells c WHERE c.schedule_id = s.id) <> 1",
                         String.class))
                 .as(when + ": 살아 있는 근무표 일정은 칸이 정확히 하나")
@@ -340,7 +341,7 @@ class RosterCellsMigratedWorldE2ETest {
     /** 다듬기 칸 중 지금 근무할 멤버의 것 — 빈 칸 채우기가 되돌리기용으로 적어 두는 칸. */
     private int workingDraftCells(String roster, List<String> draft) {
         List<String> working = jdbc.queryForList(
-                "SELECT user_id::text FROM roster_members WHERE roster_id = ?::uuid AND left_at IS NULL",
+                "SELECT user_id::text FROM roster_members WHERE roster_id = ?::uuid AND removed_at IS NULL",
                 String.class,
                 roster);
         return (int) draft.stream()
@@ -381,7 +382,7 @@ class RosterCellsMigratedWorldE2ETest {
                 SELECT ?, (ROW_NUMBER() OVER (ORDER BY c.work_date, c.user_id, c.shift_type_id))::int - 1, c.user_id,
                        c.work_date, c.shift_type_id, c.position_id
                   FROM roster_draft_cells c
-                  JOIN roster_members m ON m.roster_id = c.roster_id AND m.user_id = c.user_id AND m.left_at IS NULL
+                  JOIN roster_members m ON m.roster_id = c.roster_id AND m.user_id = c.user_id AND m.removed_at IS NULL
                  WHERE c.roster_id = ?::uuid
                 """,
                 candidate,

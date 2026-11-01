@@ -53,6 +53,7 @@ import com.jaeychoi.omnime.domain.schedule.team.list.TeamSchedulePerson;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleRow;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
@@ -127,7 +128,7 @@ class TeamScheduleListPersistenceTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        TeamCleanup.delete(jdbc, "id = ? OR moderated_hidden_at IS NOT NULL", team);
         jdbc.update("DELETE FROM schedules WHERE user_id IN (?, ?, ?, ?)", creator, amy, ben, gone);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?, ?)", creator, amy, ben, gone);
     }
@@ -167,7 +168,7 @@ class TeamScheduleListPersistenceTest {
                 "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', now())",
                 joined.id(),
                 amy);
-        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+        TeamScheduleRows.moveTo(jdbc, TeamScheduleRows.hiddenTeam(jdbc), hidden.id());
 
         assertThat(queries.visibleIn(team, amy, false, TeamScheduleScope.UPCOMING, ANCHOR, null, 20))
                 .containsExactly(open.id(), invited.id(), joined.id(), anniversary.id(), declinedApply.id());
@@ -195,7 +196,7 @@ class TeamScheduleListPersistenceTest {
                 "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', now())",
                 hidden.id(),
                 amy);
-        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+        TeamScheduleRows.moveTo(jdbc, TeamScheduleRows.hiddenTeam(jdbc), hidden.id());
         UUID otherTeam = UUID.randomUUID();
 
         assertThat(records.inCalendarOf(amy, Set.of(team, otherTeam)))
@@ -286,7 +287,7 @@ class TeamScheduleListPersistenceTest {
         teamSchedule(at(2), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
         teamSchedule(at(3), TeamAudience.SELECTED, false, TeamCategoryType.PLAIN);
         Schedule hidden = teamSchedule(at(4), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
-        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+        TeamScheduleRows.moveTo(jdbc, TeamScheduleRows.hiddenTeam(jdbc), hidden.id());
         Schedule cancelled = teamSchedule(at(5), TeamAudience.ALL, true, TeamCategoryType.PLAIN);
         jdbc.update("UPDATE schedules SET status = 'CANCELLED' WHERE id = ?", cancelled.id());
         UUID other = UUID.randomUUID();
@@ -306,7 +307,7 @@ class TeamScheduleListPersistenceTest {
                     .containsOnly(Map.entry(team, 3), Map.entry(other, 1));
             assertThat(queries.openUpcomingCountsIn(List.of(), ANCHOR)).isEmpty();
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id IN (?, ?)", other, quiet);
+            TeamCleanup.delete(jdbc, "id IN (?, ?)", other, quiet);
         }
     }
 
@@ -322,7 +323,7 @@ class TeamScheduleListPersistenceTest {
         records.save(TeamScheduleRequest.pending(hidden.id(), amy, TeamRequestKind.INVITE, null, NOW));
         records.save(TeamScheduleRequest.pending(asked.id(), ben, TeamRequestKind.INVITE, null, NOW)
                 .decided(TeamRequestStatus.DECLINED, ben, NOW));
-        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+        TeamScheduleRows.moveTo(jdbc, TeamScheduleRows.hiddenTeam(jdbc), hidden.id());
 
         assertThat(queries.pendingAnswersOf(amy))
                 .extracting(TeamScheduleRequest::scheduleId)
@@ -351,7 +352,7 @@ class TeamScheduleListPersistenceTest {
                 .decided(TeamRequestStatus.ACCEPTED, amy, NOW));
         records.save(TeamScheduleRequest.pending(asked.id(), amy, TeamRequestKind.RECONFIRM, null, NOW));
         records.save(TeamScheduleRequest.pending(hidden.id(), amy, TeamRequestKind.INVITE, null, NOW));
-        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+        TeamScheduleRows.moveTo(jdbc, TeamScheduleRows.hiddenTeam(jdbc), hidden.id());
 
         assertThat(queries.answerableInvitesOf(amy, now))
                 .extracting(TeamScheduleRequest::scheduleId)
@@ -464,39 +465,36 @@ class TeamScheduleListPersistenceTest {
                 .contains(1);
     }
 
+    /** 모임 곁 줄은 성격이 꼭 있고 정한 값만 — 개인 일정은 곁 줄이 없다(재설계 PR-D, 옛 일정 칸 CHECK를 옮겼다). */
     @Test
     void aTeamScheduleMustHaveATypeAndAPersonalOneMustNot() {
         Schedule saved = schedules.save(Schedule.create(creator, at(0)));
 
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE schedules SET team_id = ?, team_audience = 'ALL', team_apply_open = TRUE WHERE id = ?",
-                        team,
-                        saved.id()))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(
-                        () -> jdbc.update("UPDATE schedules SET team_category_type = 'TODO' WHERE id = ?", saved.id()))
+                        "INSERT INTO team_schedules (schedule_id, team_id, kind, participants_can_edit)"
+                                + " VALUES (?, ?, NULL, TRUE)",
+                        saved.id(),
+                        team))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE schedules SET team_id = ?, team_audience = 'ALL', team_apply_open = TRUE,"
-                                + " team_category_type = 'MEETING' WHERE id = ?",
-                        team,
-                        saved.id()))
+                        "INSERT INTO team_schedules (schedule_id, team_id, kind, participants_can_edit)"
+                                + " VALUES (?, ?, 'MEETING', TRUE)",
+                        saved.id(),
+                        team))
                 .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(records.teamOf(saved.id())).as("곁 줄이 없으면 개인 일정이다").isEmpty();
     }
 
-    /** 참여자 편집은 모임 일정이면 정해져 있고 개인 일정에는 없다. 바꾸면 그대로 다시 읽힌다(성격·누구에게는 그대로). */
+    /** 참여자 편집은 모임 일정이면 정해져 있다. 바꾸면 그대로 다시 읽힌다(성격·누구에게는 그대로). */
     @Test
     void aTeamScheduleMustSayWhetherParticipantsEditAndChangingItKeepsTheOtherTeamFields() {
         Schedule saved = schedules.save(Schedule.create(creator, at(0)));
 
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE schedules SET team_id = ?, team_audience = 'ALL', team_apply_open = TRUE,"
-                                + " team_category_type = 'PLAIN' WHERE id = ?",
-                        team,
-                        saved.id()))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() ->
-                        jdbc.update("UPDATE schedules SET team_participants_can_edit = TRUE WHERE id = ?", saved.id()))
+                        "INSERT INTO team_schedules (schedule_id, team_id, kind, participants_can_edit)"
+                                + " VALUES (?, ?, 'PLAIN', NULL)",
+                        saved.id(),
+                        team))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         Schedule todo = teamSchedule(at(1), TeamAudience.ALL, true, TeamCategoryType.TODO);
@@ -545,7 +543,7 @@ class TeamScheduleListPersistenceTest {
         Schedule past = teamSchedule(at(-3), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
         Schedule hidden = teamSchedule(at(4), TeamAudience.SELECTED, true, TeamCategoryType.PLAIN);
         records.save(TeamScheduleRequest.pending(invited.id(), amy, TeamRequestKind.INVITE, null, NOW));
-        jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", hidden.id());
+        TeamScheduleRows.moveTo(jdbc, TeamScheduleRows.hiddenTeam(jdbc), hidden.id());
         // 신청 가능인 예정 둘만 센다 — 지난 것·숨긴 것·참여 요청을 받은 것은 관심 없음 줄이 있어도 세지 않는다.
         for (Schedule dismissed : List.of(first, second, invited, past, hidden)) {
             records.dismiss(dismissed.id(), amy, NOW);

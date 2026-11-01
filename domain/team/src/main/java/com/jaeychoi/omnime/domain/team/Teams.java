@@ -39,6 +39,12 @@ public interface Teams {
     /** 이 모임들의 모습(모임·모임장·멤버 수). 모임 수와 상관없이 한 번에 읽고, 없는 모임은 빠진다. 잠그지 않는다. */
     List<TeamOverview> overviewsOf(Collection<UUID> teamIds);
 
+    /**
+     * 운영자가 숨긴(지우지 않은) 모임 중 이 사람이 모임장인 것, 들어온 차례. 탈퇴 막기만 쓴다 — 숨긴 모임의 모임장이 탈퇴하면 모임장 없는 모임이
+     * 남는다(설계 6절).
+     */
+    List<TeamOverview> hiddenOwnedBy(UUID userId);
+
     /** 이 사람의 모임 수({@link TeamState#teamCountOf}). 잠그지 않고 센다 — 보여 주기만 하고 막는 데 쓰지 않는다. */
     int teamCountOf(UUID userId);
 
@@ -51,7 +57,10 @@ public interface Teams {
     /** 끝나는 날이 되었거나 지난 진행 중인 모임, 끝나는 날 차례로 {@code limit}개까지. 잠그지 않는다. */
     List<UUID> endDue(Instant now, int limit);
 
-    /** 완전 삭제할 시각이 되었거나 지난 삭제 대기 모임, 그 시각 차례로 {@code limit}개까지. 잠그지 않는다. */
+    /**
+     * 완전 삭제할 시각(삭제 요청 + {@link Team#RESTORE_WINDOW})이 되었거나 지난, 지우지 않은 삭제 대기 모임, 그 시각 차례로 {@code limit}개까지.
+     * <b>운영자가 숨긴 모임도 든다</b> — 숨김과 상관없이 정리한다(설계 8절). 잠그지 않는다.
+     */
     List<UUID> purgeDue(Instant now, int limit);
 
     /** 이 사용자를 잠그고 한 트랜잭션에서 일한다. 모임을 만들 때 쓴다. */
@@ -64,4 +73,9 @@ public interface Teams {
      * <p>{@link LockedTeam#teamCountOf}는 여기서 잠근 사람에게만 부른다.
      */
     <T> Optional<T> locked(UUID teamId, Collection<UUID> userIds, Function<LockedTeam, T> work);
+
+    /**
+     * {@link #locked}과 같되 운영자가 숨긴 모임도 잠근다(지운 모임은 아니다). 정리 작업만 쓴다 — 보이는 모임 조건의 유일한 예외다(설계 7절).
+     */
+    <T> Optional<T> lockedEvenIfHidden(UUID teamId, Function<LockedTeam, T> work);
 }

@@ -3041,7 +3041,7 @@ public class DomainConfig {
 
     @Bean
     HideTeamSchedules hideTeamSchedules(TeamScheduleRecords teamScheduleRecords) {
-        return new HideTeamSchedules(teamScheduleRecords, Clock.systemUTC());
+        return new HideTeamSchedules(teamScheduleRecords);
     }
 
     /** 모임에 들어온 사람을 그 모임의 기념일에 넣는다 — 기념일은 멤버 모두의 캘린더에 든다. */
@@ -5235,9 +5235,8 @@ public class DomainConfig {
     }
 
     @Bean
-    TeamModerationEffects teamModerationEffects(
-            HideTeamSchedules hideTeamSchedules, SendPushNotification sendPushNotification, AfterCommit afterCommit) {
-        return new TeamModerationPushes(hideTeamSchedules, sendPushNotification, afterCommit);
+    TeamModerationEffects teamModerationEffects(SendPushNotification sendPushNotification, AfterCommit afterCommit) {
+        return new TeamModerationPushes(sendPushNotification, afterCommit);
     }
 
     @Bean

@@ -33,8 +33,8 @@ import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
  */
 class ScheduleSearchQueriesImpl implements ScheduleSearchQueries {
 
-    /** 삭제 대기 모임의 일정은 모두의 목록에서 빠진다. 칸 하나의 조건이라 {@code (user_id, start_at)} 계획을 흔들지 않는다. */
-    private static final String NOT_HIDDEN = " AND s.teamHiddenAt IS NULL";
+    /** 숨은 모임(삭제 대기 · 지움 · 운영자 숨김)의 일정은 모두의 목록에서 빠진다({@link ScheduleJpaRepository#TEAM_SCHEDULE_SHOWN}). */
+    private static final String NOT_HIDDEN = " AND " + ScheduleJpaRepository.TEAM_SCHEDULE_SHOWN;
 
     private static final String OWNER = " WHERE s.userId = :userId" + NOT_HIDDEN;
     /** 함께하는 일정. 카테고리는 사람마다 달라 여기서 걸지 않는다 — 부르는 쪽이 멤버 행으로 id를 미리 고른다. */

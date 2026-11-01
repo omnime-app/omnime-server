@@ -241,7 +241,8 @@ class ScheduleShiftsMigrationTest {
             Map<String, Object> row = jdbc.queryForMap(
                     """
                     SELECT f.shift_type_id, f.shift_type_revision, f.shift_date::text AS day, st.roster_id::text AS roster,
-                           st.rule_id, st.revision, s.team_category_type, c.roster_id::text AS cell_roster
+                           st.rule_id, st.revision, (SELECT t.kind FROM team_schedules t WHERE t.schedule_id = s.id) AS team_category_type,
+                           c.roster_id::text AS cell_roster
                       FROM schedule_shifts f JOIN shift_types st ON st.id = f.shift_type_id
                       JOIN schedules s ON s.id = f.schedule_id
                       JOIN roster_cells c ON c.schedule_id = f.schedule_id
@@ -271,7 +272,8 @@ class ScheduleShiftsMigrationTest {
                 .as("근무표 근무는 옛 근무표 근무(근무표가 있는 것)만큼")
                 .isEqualTo(rosterBefore.size());
         assertThat(jdbc.queryForMap(
-                        "SELECT team_category_type, EXISTS (SELECT 1 FROM schedule_shifts f WHERE f.schedule_id = s.id) AS shift"
+                        "SELECT (SELECT t.kind FROM team_schedules t WHERE t.schedule_id = s.id) AS team_category_type,"
+                                + " EXISTS (SELECT 1 FROM schedule_shifts f WHERE f.schedule_id = s.id) AS shift"
                                 + " FROM schedules s WHERE id = ?::uuid",
                         PURGED_TEAM_SHIFT))
                 .as("완전히 지운 모임의 근무는 근무표 칸이 없어 근무가 아니다(지움 표시, 되살리지 않는다)")

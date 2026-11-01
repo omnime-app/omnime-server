@@ -9,6 +9,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.team.Team;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
+import com.jaeychoi.omnime.domain.team.TeamLeaveReason;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
@@ -66,13 +67,12 @@ public class RestoreTeam {
                         int limit = allowances.of(member.userId()).maxTeams();
                         if (locked.teamCountOf(member.userId()) >= limit) {
                             schedules.detach(teamId, member.userId(), ScheduleManagers.automatic());
-                            locked.removeMember(member.userId());
+                            locked.removeMember(member.userId(), TeamLeaveReason.RESTORE_LIMIT, now);
                             excluded.add(member.userId());
                         }
                     }
                     Team restored = team.restored(now);
                     locked.save(restored);
-                    schedules.unhide(teamId);
                     integrations.restored(teamId);
                     events.restored(
                             restored,

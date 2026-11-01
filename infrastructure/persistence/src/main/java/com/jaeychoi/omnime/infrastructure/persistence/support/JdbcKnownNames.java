@@ -28,8 +28,9 @@ final class JdbcKnownNames implements KnownNames {
                 SELECT DISTINCT u.nickname FROM users u
                  WHERE u.id <> :me AND u.nickname IS NOT NULL AND u.id IN (
                        SELECT other.user_id FROM team_members mine
-                         JOIN team_members other ON other.team_id = mine.team_id
-                        WHERE mine.user_id = :me
+                         JOIN team_members other ON other.team_id = mine.team_id AND other.left_at IS NULL
+                         JOIN teams t ON t.id = mine.team_id AND t.deleted_at IS NULL
+                        WHERE mine.user_id = :me AND mine.left_at IS NULL
                        UNION
                        SELECT m.user_id FROM schedules s
                          JOIN schedule_members m ON m.schedule_id = s.id

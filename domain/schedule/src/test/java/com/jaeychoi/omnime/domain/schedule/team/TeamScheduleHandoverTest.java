@@ -73,12 +73,12 @@ class TeamScheduleHandoverTest {
     void hiddenSchedulesAreNotUpcomingUntilTheTeamIsRestored() {
         Schedule future = created(CREATOR, meeting(TOMORROW));
 
-        world.hiding.hide(world.team);
+        world.records.hideTeam(world.team, NOW);
 
         assertThat(world.upcoming.of(world.team)).isEmpty();
         assertThat(world.records.teamOf(future.id()).orElseThrow().hiddenAt()).isEqualTo(NOW);
 
-        world.hiding.unhide(world.team);
+        world.records.unhideTeam(world.team);
 
         assertThat(world.upcoming.of(world.team))
                 .extracting(UpcomingSchedule::scheduleId)

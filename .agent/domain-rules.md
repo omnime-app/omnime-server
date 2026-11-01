@@ -40,7 +40,7 @@
   종일)은 시각을 버리고 종일. 애매한 모양은 `CHANGE_UNCLEAR` + `changeUnclearReason`으로 묻는다(자동·일반 확인만 덮는다).
 - **일정은 지우지 않고 지움 표시만 한다**(2026-10-28, `schedules.deleted_at`·`deleted_by`·`deleted_via`). 딸린 표는 그대로
   남고 되살리면 같은 id로 돌아온다. 읽는 곳은 전부 거른다 — 엔티티는 `@SQLRestriction`, 손으로 쓴 SQL은 스스로
-  (`ScheduleSqlFiltersDeletedTest`가 막는다 — 딸린 표를 일정 id 없이 읽는 곳도). 진짜 삭제는 탈퇴 정리뿐이다(모임 완전 삭제도 `TEAM_DELETED`로 남기고 되살리지 않는다).
+  (`ScheduleSqlFiltersDeletedTest`가 막는다 — 딸린 표를 일정 id 없이 읽는 곳도). 진짜 삭제는 탈퇴 정리뿐이다(모임 완전 삭제도 `TEAM_DELETED`로 남기고 되살리지 않는다 — 모임도 지움 표시, 탈퇴 정리는 모임 일정을 넘기거나 지움 표시로 남긴다).
   동기화가 지운 것(`SYNC`)은 캘린더 짝을 남겨 다시 가져오면 같은 id로 되살리고, 사람이 지운 것은 짝을 풀어 되살리지 않는다.
 
 ## 반복 일정의 회차 예외

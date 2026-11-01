@@ -103,7 +103,7 @@ final class JdbcAdminReportRepository implements AdminReportRepository {
                                 + ") AS reporters,"
                                 + " (SELECT u.created_at FROM users u WHERE u.id = r.subject_user_id"
                                 + "   AND u.deleted_at IS NULL) AS subject_joined_at,"
-                                + " (SELECT count(*) FROM team_members m WHERE m.user_id = r.subject_user_id) AS subject_teams"
+                                + " (SELECT count(*) FROM team_members m JOIN teams mt ON mt.id = m.team_id AND mt.deleted_at IS NULL WHERE m.user_id = r.subject_user_id AND m.left_at IS NULL) AS subject_teams"
                                 + " FROM reports r WHERE r.id = :id",
                         new MapSqlParameterSource("id", reportId),
                         (rs, i) -> {

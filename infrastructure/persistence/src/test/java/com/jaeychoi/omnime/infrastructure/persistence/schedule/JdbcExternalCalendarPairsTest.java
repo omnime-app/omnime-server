@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.PairReques
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.PairWrite;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.Release;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 외부 캘린더 짝을 실제 Postgres에 건다 — 만들 때 적은 방향이 저장을 거쳐 그대로 읽히는지, 짝 목록이 소유한 그 제공자의
@@ -98,7 +99,7 @@ class JdbcExternalCalendarPairsTest {
     void cleanUp() {
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, other);
         if (team != null) {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 
@@ -160,11 +161,7 @@ class JdbcExternalCalendarPairsTest {
         schedules.save(Schedule.create(owner, paired("EK-1")));
         Schedule teamTaken = teamSchedule(owner);
         Schedule teamFree = schedules.save(Schedule.create(owner, unpaired()));
-        jdbc.update(
-                "UPDATE schedules SET team_id = ?, team_audience = 'SELECTED', team_apply_open = TRUE,"
-                        + " team_category_type = 'PLAIN', team_participants_can_edit = TRUE WHERE id = ?",
-                team,
-                teamFree.id());
+        TeamScheduleRows.attach(jdbc, teamFree.id(), team, "SELECTED", true);
         Schedule personal = schedules.save(Schedule.create(owner, unpaired()));
 
         List<PairWrite> written = pairs.pairOwned(
@@ -475,11 +472,7 @@ class JdbcExternalCalendarPairsTest {
                 team,
                 new byte[] {1});
         Schedule saved = schedules.save(Schedule.create(by, unpaired()));
-        jdbc.update(
-                "UPDATE schedules SET team_id = ?, team_audience = 'SELECTED', team_apply_open = TRUE,"
-                        + " team_category_type = 'PLAIN', team_participants_can_edit = TRUE WHERE id = ?",
-                team,
-                saved.id());
+        TeamScheduleRows.attach(jdbc, saved.id(), team, "SELECTED", true);
         return saved;
     }
 

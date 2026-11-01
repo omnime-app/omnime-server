@@ -55,6 +55,7 @@ import com.jaeychoi.omnime.domain.team.manage.CreatedTeam;
 import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
@@ -109,7 +110,7 @@ class TeamBoundaryTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
 
@@ -297,33 +298,40 @@ class TeamBoundaryTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    @Test
-    void requiresAPendingDeleteTeamToCarryBothThePurgeAndTheRequestInstants() {
-        assertThatCode(() -> insertTeam("PENDING_DELETE", null, null, NOW, NOW.plus(Duration.ofDays(7))))
-                .doesNotThrowAnyException();
-
-        assertThatThrownBy(() -> insertTeam("PENDING_DELETE", null, null, NOW, null))
-                .as("삭제 대기인데 완전 삭제할 시각이 없다")
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> insertTeam("PENDING_DELETE", null, null, null, NOW.plus(Duration.ofDays(7))))
-                .as("삭제 대기인데 삭제 요청 시각이 없다")
-                .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> insertTeam("ACTIVE", null, null, NOW, NOW.plus(Duration.ofDays(7))))
-                .as("진행 중인데 둘 다 있다")
-                .isInstanceOf(DataIntegrityViolationException.class);
-    }
-
     /**
-     * 삭제 대기가 아니면 두 시각이 <b>없어야</b> 한다 — 둘 중 하나만 있어도 거절한다. 처음 제약(ck_teams_purge)은 두 시각을 AND로 묶어
-     * 진행·끝남 모임에 하나만 있으면 양쪽이 모두 거짓이 되어 통과했다. {@code V20261004_0218__team_checks}가 둘을 따로 묶었다.
+     * 삭제 대기 ⇔ 삭제 요청 시각. 완전 삭제할 시각은 칸이 아니라 요청 + 7일로 셈한다(재설계 PR-D, purge_at을 지웠다). 묘비(이미 지운 모임을 옮긴 줄)만
+     * 지움 표시와 함께 요청 시각을 모른다.
      */
     @Test
-    void refusesANonPendingDeleteTeamCarryingOnlyOneOfThePurgeAndRequestInstants() {
-        assertThatThrownBy(() -> insertTeam("ACTIVE", null, null, null, NOW.plus(Duration.ofDays(7))))
-                .as("진행 중인데 완전 삭제할 시각만 있다")
+    void requiresAPendingDeleteTeamToCarryItsRequestInstant() {
+        assertThatCode(() -> insertTeam("PENDING_DELETE", null, null, NOW, null))
+                .doesNotThrowAnyException();
+
+        assertThatThrownBy(() -> insertTeam("PENDING_DELETE", null, null, null, null))
+                .as("삭제 대기인데 삭제 요청 시각이 없다")
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertTeam("ACTIVE", null, null, NOW, null))
+                .as("진행 중인데 삭제 요청 시각이 있다")
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> insertTeam("ARCHIVED", NOW, NOW, null))
-                .as("끝났는데 삭제 요청 시각만 있다")
+                .as("끝났는데 삭제 요청 시각이 있다")
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatCode(() -> jdbc.update(
+                        "INSERT INTO teams (id, status, created_at, updated_at, deleted_at)"
+                                + " VALUES (?, 'PENDING_DELETE', now(), now(), now())",
+                        UUID.randomUUID()))
+                .as("묘비 — 이름·색·요청 시각 없이 지움 표시만")
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO teams (id, status, created_at, updated_at) VALUES (?, 'PENDING_DELETE', now(), now())",
+                        UUID.randomUUID()))
+                .as("지우지 않은 모임은 이름·색이 있다")
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO teams (id, name_enc, color, status, created_at, updated_at, deleted_at)"
+                                + " VALUES (?, '\\x01'::bytea, '#FF8A00', 'ACTIVE', now(), now(), now())",
+                        UUID.randomUUID()))
+                .as("지운 모임은 삭제 대기를 거쳤다")
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -430,8 +438,8 @@ class TeamBoundaryTest {
         jdbc.update(
                 """
                 INSERT INTO teams (id, name_enc, color, ends_at, end_policy, status, archived_at, delete_requested_at,
-                                   purge_at, created_at, updated_at)
-                VALUES (?, ?, '#FF8A00', ?, ?, ?, ?, ?, ?, now(), now())
+                                   created_at, updated_at)
+                VALUES (?, ?, '#FF8A00', ?, ?, ?, ?, ?, now(), now())
                 """,
                 id,
                 new byte[] {1},
@@ -439,8 +447,7 @@ class TeamBoundaryTest {
                 endPolicy,
                 status,
                 timestamp(archivedAt),
-                timestamp(deleteRequestedAt),
-                timestamp(purgeAt));
+                timestamp(deleteRequestedAt));
         return id;
     }
 
@@ -463,7 +470,7 @@ class TeamBoundaryTest {
                 VALUES (?, ?, ?, 'KICKED', now())
                 """,
                 team,
-                UUID.randomUUID(),
+                user(),
                 generation);
     }
 
@@ -493,7 +500,7 @@ class TeamBoundaryTest {
                 new byte[] {1},
                 UUID.randomUUID().toString().getBytes(),
                 new byte[] {1},
-                UUID.randomUUID());
+                user());
     }
 
     private static Timestamp timestamp(Instant instant) {

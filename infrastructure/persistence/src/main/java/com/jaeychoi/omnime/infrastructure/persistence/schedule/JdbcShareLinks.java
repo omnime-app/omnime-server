@@ -270,7 +270,8 @@ final class JdbcShareLinks implements ShareLinks {
                         UNION
                         SELECT m.schedule_id FROM schedule_members m
                           JOIN schedules s ON s.id = m.schedule_id
-                         WHERE s.user_id = :ownerId AND s.team_id IS NULL AND s.deleted_at IS NULL
+                         WHERE s.user_id = :ownerId AND s.deleted_at IS NULL
+                           AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = s.id)
                     ) shared
                     """,
                     params,

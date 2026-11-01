@@ -135,7 +135,7 @@ final class JdbcRosters implements Rosters {
         List<Integer> counts = new ArrayList<>();
         List<Row> rows = jdbc.query(
                 """
-                SELECT r.*, (SELECT COUNT(*) FROM roster_members m WHERE m.roster_id = r.id AND m.left_at IS NULL) AS member_count
+                SELECT r.*, (SELECT COUNT(*) FROM roster_members m WHERE m.roster_id = r.id AND m.removed_at IS NULL) AS member_count
                   FROM rosters r
                  WHERE r.team_id = :team AND r.deleted_at IS NULL
                  ORDER BY r.start_date DESC, r.id DESC
@@ -244,7 +244,7 @@ final class JdbcRosters implements Rosters {
                 """
                 SELECT r.id, r.holiday_mode, r.swap_enabled, r.swap_owner_approval, r.swap_lock_hours, r.start_date,
                        r.end_date, m.user_id
-                  FROM rosters r JOIN roster_members m ON m.roster_id = r.id AND m.left_at IS NULL
+                  FROM rosters r JOIN roster_members m ON m.roster_id = r.id AND m.removed_at IS NULL
                  WHERE r.team_id = :team AND r.id <> :self AND r.deleted_at IS NULL AND r.published_revision > 0
                    AND r.start_date <= :to AND r.end_date >= :from
                 """,
@@ -275,7 +275,7 @@ final class JdbcRosters implements Rosters {
                   FROM roster_cells c
                   JOIN rosters r ON r.id = c.roster_id
                   JOIN shift_types sk ON sk.id = c.shift_type_id
-                  JOIN roster_members m ON m.roster_id = r.id AND m.user_id = c.user_id AND m.left_at IS NULL
+                  JOIN roster_members m ON m.roster_id = r.id AND m.user_id = c.user_id AND m.removed_at IS NULL
                  WHERE r.team_id = :team AND r.id <> :self AND r.deleted_at IS NULL AND r.published_revision > 0
                    AND c.retired_at IS NULL AND c.work_date BETWEEN :from AND :to
                 """,
@@ -298,7 +298,7 @@ final class JdbcRosters implements Rosters {
         return Set.copyOf(jdbc.queryForList(
                 """
                 SELECT r.id FROM rosters r JOIN roster_members m ON m.roster_id = r.id
-                 WHERE r.team_id = :team AND r.deleted_at IS NULL AND m.user_id = :user AND m.left_at IS NULL
+                 WHERE r.team_id = :team AND r.deleted_at IS NULL AND m.user_id = :user AND m.removed_at IS NULL
                 """,
                 new MapSqlParameterSource("team", teamId).addValue("user", userId),
                 UUID.class));
@@ -363,8 +363,9 @@ final class JdbcRosters implements Rosters {
     private RosterSnapshot snapshotOf(Roster roster, boolean published) {
         MapSqlParameterSource params = new MapSqlParameterSource("id", roster.id());
         List<RosterMember> members = jdbc.query(
-                "SELECT m.*, " + RosterRows.MEMBER_POSITION_KEYS
-                        + " FROM roster_members m WHERE m.roster_id = :id ORDER BY m.added_at, m.user_id",
+                "SELECT m.*, " + RosterRows.MEMBER_POSITION_KEYS + ", " + RosterRows.MEMBER_LEFT_REASON
+                        + " FROM roster_members m JOIN rosters r ON r.id = m.roster_id"
+                        + " WHERE m.roster_id = :id ORDER BY m.added_at, m.user_id",
                 params,
                 (rs, i) -> RosterRows.member(rs));
         List<DayDemand> dayDemands = jdbc.query(
@@ -472,9 +473,9 @@ final class JdbcRosters implements Rosters {
                 VALUES (:roster, :user, :weeklyMax, :joined, :now)
                 ON CONFLICT (roster_id, user_id) DO UPDATE
                    SET weekly_max_days = EXCLUDED.weekly_max_days,
-                       first_published_revision = CASE WHEN roster_members.left_at IS NULL
+                       first_published_revision = CASE WHEN roster_members.removed_at IS NULL
                                                        THEN roster_members.first_published_revision END,
-                       left_at = NULL, left_reason = NULL
+                       removed_at = NULL
                 """,
                 new MapSqlParameterSource("roster", rosterId)
                         .addValue("user", member.userId())
@@ -728,10 +729,11 @@ final class JdbcRosters implements Rosters {
                     .addValue("reason", reason.name())
                     .addValue("from", from)
                     .addValue("now", now.atOffset(ZoneOffset.UTC));
+            // 빠진 때만 적는다 — 까닭(모임장이 뺐나·모임을 떠났나)은 모임 멤버 줄에서 읽는다(RosterRows.MEMBER_LEFT_REASON, 재설계 PR-D).
             jdbc.update(
                     """
-                    UPDATE roster_members SET left_at = :now, left_reason = :reason
-                     WHERE roster_id = :roster AND user_id = :user
+                    UPDATE roster_members SET removed_at = :now
+                     WHERE roster_id = :roster AND user_id = :user AND removed_at IS NULL
                     """,
                     params);
             int emptied = jdbc.update(
@@ -745,22 +747,19 @@ final class JdbcRosters implements Rosters {
             return emptied;
         }
 
+        /**
+         * 적을 것이 없다 — 까닭은 모임 멤버 줄에서 읽는다(재설계 PR-D). 모임을 떠나면 그 줄이 빠진 줄이 되어, 빠진 때보다 앞서 들어와 남은 멤버
+         * 줄이 없으니 TEAM_LEFT로 읽힌다. 빠진 때는 그대로다(지금과 같다).
+         */
         @Override
-        public void markRemovedRowTeamLeft(UUID userId) {
-            jdbc.update(
-                    """
-                    UPDATE roster_members SET left_reason = 'TEAM_LEFT'
-                     WHERE roster_id = :roster AND user_id = :user AND left_reason = 'REMOVED'
-                    """,
-                    new MapSqlParameterSource("roster", rosterId).addValue("user", userId));
-        }
+        public void markRemovedRowTeamLeft(UUID userId) {}
 
         @Override
         public Set<UUID> markMembersPublished(int revision) {
             return Set.copyOf(jdbc.queryForList(
                     """
                     UPDATE roster_members SET first_published_revision = :revision
-                     WHERE roster_id = :roster AND first_published_revision IS NULL AND left_at IS NULL
+                     WHERE roster_id = :roster AND first_published_revision IS NULL AND removed_at IS NULL
                     RETURNING user_id
                     """,
                     new MapSqlParameterSource("roster", rosterId).addValue("revision", revision),

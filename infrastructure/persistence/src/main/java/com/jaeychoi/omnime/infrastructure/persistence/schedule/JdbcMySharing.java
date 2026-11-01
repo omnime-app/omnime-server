@@ -26,7 +26,7 @@ import lombok.RequiredArgsConstructor;
  * 쪽은 소유자의 일정과 이어 찾는다. 공유 한도가 세는 것({@code JdbcShareLinks})과 같은 집합이다.
  *
  * <p><b>모임 일정은 공유가 아니다</b> — 함께하는 사람은 모임의 참여자라 목록·수·공유 한도 어디에도 세지 않는다
- * ({@code s.team_id IS NULL}).
+ * (모임 곁 줄 {@code team_schedules}가 없는 일정).
  *
  * <p>커서는 행 비교({@code (s.start_at, s.id) > (:startAt, :id)})다. 끝 시각이 빈 링크는 끄기 전까지 켜져 있다.
  */
@@ -41,7 +41,8 @@ final class JdbcMySharing implements MySharing {
             UNION
             SELECT m.schedule_id FROM schedule_members m
               JOIN schedules s ON s.id = m.schedule_id
-             WHERE s.user_id = :userId AND s.team_id IS NULL AND s.deleted_at IS NULL
+             WHERE s.user_id = :userId AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = s.id)
+               AND s.deleted_at IS NULL
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -75,7 +76,8 @@ final class JdbcMySharing implements MySharing {
                        0 AS links
                   FROM schedule_members me
                   JOIN schedules s ON s.id = me.schedule_id
-                 WHERE me.user_id = :userId AND s.team_id IS NULL AND s.deleted_at IS NULL
+                 WHERE me.user_id = :userId AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = s.id)
+                   AND s.deleted_at IS NULL
                 """
                         + after(after)
                         + " ORDER BY s.start_at, s.id LIMIT :limit",
@@ -90,12 +92,14 @@ final class JdbcMySharing implements MySharing {
                 """
                 SELECT (SELECT COUNT(*) FROM (%s) owned) AS owned,
                        (SELECT COUNT(*) FROM schedule_members rm JOIN schedules rs ON rs.id = rm.schedule_id
-                         WHERE rm.user_id = :userId AND rs.team_id IS NULL AND rs.deleted_at IS NULL) AS received,
+                         WHERE rm.user_id = :userId AND rs.deleted_at IS NULL
+                           AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = rs.id)) AS received,
                        (SELECT COUNT(*) FROM schedule_share_links l JOIN schedules ls ON ls.id = l.schedule_id
                          WHERE l.created_by = :userId AND l.revoked_at IS NULL
                            AND (l.expires_at IS NULL OR l.expires_at > :now) AND ls.deleted_at IS NULL) AS links,
                        (SELECT COUNT(*) FROM schedule_members m JOIN schedules s ON s.id = m.schedule_id
-                         WHERE s.user_id = :userId AND s.team_id IS NULL AND s.deleted_at IS NULL) AS members
+                         WHERE s.user_id = :userId AND s.deleted_at IS NULL
+                           AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = s.id)) AS members
                 """
                         .formatted(OWNED_IDS),
                 params,

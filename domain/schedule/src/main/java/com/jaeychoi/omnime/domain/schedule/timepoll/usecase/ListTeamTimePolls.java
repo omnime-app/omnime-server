@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -75,8 +76,11 @@ public class ListTeamTimePolls {
                         || members.getOrDefault(poll.id(), List.of()).stream()
                                 .anyMatch(member -> member.userId().equals(userId)))
                 .toList();
-        Map<UUID, String> names = people.nicknamesOf(
-                found.stream().map(TimePoll::createdBy).distinct().toList());
+        Map<UUID, String> names = people.nicknamesOf(found.stream()
+                .map(TimePoll::createdBy)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList());
         return found.stream()
                 .map(poll -> {
                     List<TimePollMember> asked = members.getOrDefault(poll.id(), List.of());
@@ -88,7 +92,12 @@ public class ListTeamTimePolls {
                     int answered = (int)
                             asked.stream().filter(member -> !member.pending()).count();
                     return new TimePollRow(
-                            poll, names.get(poll.createdBy()), mine, mine == null, answered, asked.size());
+                            poll,
+                            poll.createdBy() == null ? null : names.get(poll.createdBy()),
+                            mine,
+                            mine == null,
+                            answered,
+                            asked.size());
                 })
                 .toList();
     }

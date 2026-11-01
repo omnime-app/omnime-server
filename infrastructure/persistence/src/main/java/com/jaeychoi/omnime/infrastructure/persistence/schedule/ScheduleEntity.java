@@ -203,13 +203,8 @@ class ScheduleEntity {
     @Column(name = "milestone_days")
     private String milestoneDays;
 
-    /**
-     * 모임이 삭제 대기에 들어간 때(모임 일정만). 목록 쿼리가 이것으로 거른다 — 채워져 있으면 모두의 캘린더·목록에서 빠진다.
-     * <b>읽기만 한다</b>: 일정 모델은 모임 칸을 싣지 않아, 쓰게 두면 고치기마다 이 칸이 비워진다. 적는 일은 모임 일정 기록이 SQL로
-     * 한다.
-     */
-    @Column(name = "team_hidden_at", insertable = false, updatable = false)
-    private OffsetDateTime teamHiddenAt;
+    // 모임 일정의 숨김은 이 행의 칸이 아니라 모임 상태다(재설계 PR-D) — 목록 JPQL이 모임 곁 줄과 모임을 반조인해 거른다
+    // (ScheduleJpaRepository.TEAM_SCHEDULE_SHOWN).
 
     // 근무(개인 근무의 시간대·근무 날, 근무표 근무)는 이 행의 칸이 아니라 근무 곁 줄(schedule_shifts)과 게시본 칸(roster_cells)에 있다 —
     // 저장소가 묶어 읽어 toDomain에 넘기고, 쓰기는 일정 행을 저장한 뒤 곁 줄에 한다(ScheduleShiftSides, 재설계 PR-C).

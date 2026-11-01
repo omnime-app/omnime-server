@@ -49,6 +49,7 @@ import com.jaeychoi.omnime.domain.roster.request.MemberRequest;
 import com.jaeychoi.omnime.domain.roster.request.RequestDay;
 import com.jaeychoi.omnime.domain.roster.request.RequestKind;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
@@ -126,7 +127,7 @@ class JdbcRosterRequestsTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams");
+        TeamCleanup.delete(jdbc, "TRUE");
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
 

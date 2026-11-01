@@ -34,6 +34,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 차단과 일정 질의 — 모임 일정 칸은 차단 관계인 사람이 만든 일정을 참석자가 아니면 빼고(제3자 일정은 그대로), 차단하는 두 사람 사이의 함께하는
@@ -98,7 +99,7 @@ class BlockPairPersistenceTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        TeamCleanup.delete(jdbc, "id = ?", team);
         jdbc.update("DELETE FROM schedules WHERE user_id IN (?, ?, ?)", me, them, other);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?)", me, them, other);
     }

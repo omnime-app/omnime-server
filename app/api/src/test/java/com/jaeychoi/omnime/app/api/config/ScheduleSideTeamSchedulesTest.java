@@ -103,7 +103,7 @@ class ScheduleSideTeamSchedulesTest {
                     AfterSomeoneLeft.nothing(),
                     TeamScheduleEvents.NONE,
                     CLOCK),
-            new HideTeamSchedules(records, CLOCK),
+            new HideTeamSchedules(records),
             anniversaries,
             new GlanceMyTeamSchedules(
                     records, schedules, new ListScheduleOccurrences(schedules, overrides, 92, records), 92, CLOCK),

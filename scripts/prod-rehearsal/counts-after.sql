@@ -38,7 +38,7 @@ SELECT 'B', 'swap cells (open / closed) (after)',
        || COUNT(*) FILTER (WHERE w.status NOT IN ('PENDING_ACCEPT', 'PENDING_APPROVAL'))
   FROM roster_swap_cells c JOIN roster_swaps w ON w.id = c.swap_id;
 SELECT 'B', 'roster members (active / left) (after)',
-       COUNT(*) FILTER (WHERE left_at IS NULL) || ' / ' || COUNT(*) FILTER (WHERE left_at IS NOT NULL) FROM roster_members;
+       COUNT(*) FILTER (WHERE removed_at IS NULL) || ' / ' || COUNT(*) FILTER (WHERE removed_at IS NOT NULL) FROM roster_members;
 SELECT 'B', 'request days kept (current) (after)', COUNT(*) FROM roster_request_days;
 SELECT 'B', 'asks by status (after)', string_agg(status || '=' || n, ', ' ORDER BY status)
   FROM (SELECT status, COUNT(*) AS n FROM roster_asks GROUP BY status) s;
@@ -62,7 +62,34 @@ SELECT 'C', 'roster shifts linked by a roster cell (alive / deleted; before: ros
  WHERE st.roster_id IS NOT NULL;
 SELECT 'C', 'overtimes / end questions (after)',
        (SELECT COUNT(*) FROM shift_overtimes) || ' / ' || (SELECT COUNT(*) FROM shift_overtime_asks);
-SELECT 'C', 'team schedules marked SHIFT (= roster shifts linked by a roster cell)', COUNT(*) FROM schedules WHERE team_category_type = 'SHIFT';
+SELECT 'C', 'team schedules marked SHIFT (= roster shifts linked by a roster cell)', COUNT(*) FROM team_schedules WHERE kind = 'SHIFT';
 SELECT 'C', 'shift type history rows made from copied values / tombstone shift types (new)',
        (SELECT COUNT(*) FROM shift_type_history) || ' / '
        || (SELECT COUNT(*) FROM shift_types WHERE category_id IS NULL AND roster_id IS NULL AND start_time IS NULL);
+
+-- ============================================================ D. 모임(V20261101_2300)
+-- 모임 수는 옮기기 전 수 + 묘비('purged team ids')다. 멤버·투표 멤버는 옮긴 직후 모두 남은 줄(left_at 없음)이다 — 그 전에 떠난 줄은 진짜로
+-- 지워져 되살릴 수 없다.
+SELECT 'D', 'teams by status (hidden) (after; + tombstones as PENDING_DELETE)', string_agg(status || '=' || n || '(' || h || ')', ', ' ORDER BY status)
+  FROM (SELECT status, COUNT(*) AS n, COUNT(*) FILTER (WHERE moderated_hidden_at IS NOT NULL) AS h FROM teams GROUP BY status) s;
+SELECT 'D', 'purged team ids (deleted_team_id without teams row → tombstones) (after)', COUNT(*) FROM teams WHERE deleted_at IS NOT NULL;
+SELECT 'D', 'team schedules (alive / deleted, incl. purged teams) (after)',
+       COUNT(*) FILTER (WHERE s.deleted_at IS NULL) || ' / ' || COUNT(*) FILTER (WHERE s.deleted_at IS NOT NULL)
+  FROM team_schedules t JOIN schedules s ON s.id = t.schedule_id;
+SELECT 'D', 'team schedules handed over (after)', COUNT(DISTINCT schedule_id) FROM schedule_edit_history WHERE kind = 'HANDED_OVER';
+SELECT 'D', 'team schedules hidden with their team (after; by team state)', COUNT(*)
+  FROM team_schedules t JOIN teams m ON m.id = t.team_id
+ WHERE m.status = 'PENDING_DELETE' OR m.deleted_at IS NOT NULL OR m.moderated_hidden_at IS NOT NULL;
+SELECT 'D', 'team members / owners (after)', COUNT(*) || ' / ' || COUNT(*) FILTER (WHERE role = 'OWNER') FROM team_members WHERE left_at IS NULL;
+SELECT 'D', 'invites / join requests / denials (after)',
+       (SELECT COUNT(*) FROM team_invites) || ' / ' || (SELECT COUNT(*) FROM team_join_requests) || ' / ' || (SELECT COUNT(*) FROM team_invite_denials);
+SELECT 'D', 'team schedule invites by scope (new)', string_agg(scope || '=' || n, ', ' ORDER BY scope)
+  FROM (SELECT scope, COUNT(*) AS n FROM team_schedule_invites GROUP BY scope) s;
+SELECT 'D', 'time polls / poll members (after)',
+       (SELECT COUNT(*) FROM team_time_polls) || ' / ' || (SELECT COUNT(*) FROM team_time_poll_members WHERE left_at IS NULL);
+SELECT 'D', 'invite history / left members / left poll members (new, 0 right after the migration)',
+       (SELECT COUNT(*) FROM team_invite_history) || ' / ' || (SELECT COUNT(*) FROM team_members WHERE left_at IS NOT NULL) || ' / '
+       || (SELECT COUNT(*) FROM team_time_poll_members WHERE left_at IS NOT NULL);
+SELECT 'D', 'ownerless hidden teams (owner withdrew before PR-D; kept)', COUNT(*) FROM teams t
+ WHERE t.deleted_at IS NULL AND t.moderated_hidden_at IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER' AND m.left_at IS NULL);

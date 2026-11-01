@@ -64,6 +64,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * <b>에이전트 정확도 실측 — 실제 모델을 부른다.</b> 평소 빌드에서는 돌지 않는다({@code -Domnime.bench.agents=true}일 때만).
@@ -3240,11 +3241,11 @@ class AgentAccuracyBenchmark {
                 jdbc.update("DELETE FROM integration_connections WHERE id = ?", connection);
             }
             if (team != null) {
-                jdbc.update("DELETE FROM teams WHERE id = ?", team);
+                TeamCleanup.delete(jdbc, "id = ?", team);
             }
-            extraTeams.forEach(other -> jdbc.update("DELETE FROM teams WHERE id = ?", other));
+            extraTeams.forEach(other -> TeamCleanup.delete(jdbc, "id = ?", other));
             // Omni가 바로 만든 모임도 함께 지운다.
-            jdbc.update("DELETE FROM teams WHERE id IN (SELECT team_id FROM team_members WHERE user_id = ?)", user);
+            TeamCleanup.delete(jdbc, "id IN (SELECT team_id FROM team_members WHERE user_id = ?)", user);
             members.values().forEach(member -> jdbc.update("DELETE FROM users WHERE id = ?", member));
             jdbc.update("DELETE FROM users WHERE id = ?", user);
         }

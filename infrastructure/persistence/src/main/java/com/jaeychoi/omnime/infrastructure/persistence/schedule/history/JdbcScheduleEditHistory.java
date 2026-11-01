@@ -20,7 +20,12 @@ import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
-/** 수정 기록. 한 줄을 더하고 새것부터 읽기만 하는 표라 SQL로 쓴다. 일정을 지우면 외래 키가 함께 지운다. 바뀐 칸은 잠가 둔다. */
+/**
+ * 수정 기록. 한 줄을 더하고 새것부터 읽기만 하는 표라 SQL로 쓴다. 일정을 지우면 외래 키가 함께 지운다. 바뀐 칸은 잠가 둔다.
+ *
+ * <p><b>{@code HANDED_OVER} 줄은 읽지 않는다</b>(재설계 PR-D) — 모임 일정의 주인이 넘어간 때를 남기는 줄이라 앱의 수정 기록 목록·Omni 도구에는
+ * 보이지 않는다(모임 일정 저장소가 "만든 사람이 모임을 나가서 … 님이 관리해요"에 읽는다). 바뀐 칸이 없다.
+ */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcScheduleEditHistory implements ScheduleEditHistory {
 
@@ -69,23 +74,31 @@ final class JdbcScheduleEditHistory implements ScheduleEditHistory {
         }
         return jdbc.query(
                 "SELECT id, schedule_id, editor_id, kind, changes_enc, created_at"
-                        + " FROM schedule_edit_history WHERE schedule_id = :scheduleId"
+                        + " FROM schedule_edit_history WHERE schedule_id = :scheduleId AND kind <> 'HANDED_OVER'"
                         + after
                         + " ORDER BY created_at DESC, id DESC LIMIT :limit",
                 params,
                 (rs, rowNum) -> row(rs));
     }
 
+    /** 줄을 그대로(잠근 바뀐 칸째, {@code HANDED_OVER} 포함) 새 id로 옮겨 적는다. */
     @Override
     public void copy(UUID fromScheduleId, UUID toScheduleId) {
-        List<ScheduleEditEntry> all = jdbc.query(
-                "SELECT id, schedule_id, editor_id, kind, changes_enc, created_at"
-                        + " FROM schedule_edit_history WHERE schedule_id = :scheduleId ORDER BY created_at, id",
+        List<UUID> all = jdbc.queryForList(
+                "SELECT id FROM schedule_edit_history WHERE schedule_id = :scheduleId ORDER BY created_at, id",
                 new MapSqlParameterSource("scheduleId", fromScheduleId),
-                (rs, rowNum) -> row(rs));
-        for (ScheduleEditEntry entry : all) {
-            append(new ScheduleEditEntry(
-                    UuidV7.generate(), toScheduleId, entry.editorId(), entry.kind(), entry.at(), entry.changes()));
+                UUID.class);
+        for (UUID id : all) {
+            jdbc.update(
+                    """
+                    INSERT INTO schedule_edit_history (id, schedule_id, editor_id, kind, changes_enc, created_at)
+                    SELECT :newId, :to, editor_id, kind, changes_enc, created_at FROM schedule_edit_history
+                     WHERE schedule_id = :from AND id = :id
+                    """,
+                    new MapSqlParameterSource("newId", UuidV7.generate())
+                            .addValue("to", toScheduleId)
+                            .addValue("from", fromScheduleId)
+                            .addValue("id", id));
         }
     }
 

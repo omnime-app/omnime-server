@@ -42,6 +42,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 보장: Omni의 일정 지우기. 자동 모드에서 바로 지운 내 일정의 제안은 지운 일정을 대상으로 들고 수락됨으로 남는다(앱이 "지웠어요"와 되돌리기를
@@ -106,7 +107,7 @@ class AgentCancelE2ETest {
 
     @AfterEach
     void tearDown() {
-        teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?", team));
+        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?", team));
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", alice, bob);
     }
 

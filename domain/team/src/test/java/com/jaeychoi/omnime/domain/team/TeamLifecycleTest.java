@@ -220,10 +220,11 @@ class TeamLifecycleTest {
                 team.status(),
                 team.archivedAt(),
                 team.deleteRequestedAt(),
-                team.purgeAt(),
                 team.createdAt(),
                 team.updatedAt(),
-                team.version() + 1);
+                team.version() + 1,
+                team.moderatedHiddenAt(),
+                team.deletedAt());
     }
 
     /** 부를 때 모임 행이 아직 있었는지 함께 적는다. 고른 모임에서는 숨기기가 실패한다. */
@@ -276,11 +277,6 @@ class TeamLifecycleTest {
                 throw new IllegalStateException("schedules are unavailable");
             }
             record("hide", teamId);
-        }
-
-        @Override
-        public void unhide(UUID teamId) {
-            record("unhide", teamId);
         }
 
         @Override

@@ -47,6 +47,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 /**
@@ -104,7 +105,7 @@ class TeamSchedulePersistenceTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        TeamCleanup.delete(jdbc, "id = ? OR moderated_hidden_at IS NOT NULL", team);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, member);
     }
 
@@ -138,7 +139,7 @@ class TeamSchedulePersistenceTest {
         assertThat(schedules.findCountingDaysStartedBefore(owner, MONDAY.plusDays(7)))
                 .isEmpty();
 
-        jdbc.update("UPDATE schedules SET team_hidden_at = NULL WHERE team_id = ?", team);
+        unhide();
 
         assertThat(schedules.findOverlapping(owner, MONDAY, MONDAY.plusDays(1)))
                 .extracting(Schedule::id)
@@ -201,7 +202,7 @@ class TeamSchedulePersistenceTest {
     @Test
     void keepsTheTeamColumnsWhenTheOwnerEditsTheSchedule() {
         Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
-        hide(meeting.id());
+        jdbc.update("UPDATE teams SET moderated_hidden_at = now() WHERE id = ?", team);
 
         schedules.update(meeting.id(), owner, schedule -> schedule.applying(titled("모임 회의 4시")));
 
@@ -251,26 +252,26 @@ class TeamSchedulePersistenceTest {
     }
 
     /**
-     * 모임 행을 지워도(정리 작업 없이 바로 지워도) 모임 일정은 지움 표시로 남는다 — 모임 칸은 비고 모임은 deleted_team_id로 잇는다.
-     * 일정에 걸린 참여 요청·빠짐은 남는다. 정리 작업({@code deleteTeam})을 거치면 먼저 표시하고 새로 지운 수를 돌려준다.
+     * 정리 작업({@code deleteTeam})은 모임 일정을 지움 표시로 남긴다 — 모임은 지움 표시로 남고(재설계 PR-D) 모임 곁 줄이 그 모임을 계속 가리킨다.
+     * 일정에 걸린 참여 요청·빠짐은 남는다. 새로 지운 수를 돌려주고 두 번째는 0이다.
      */
     @Test
-    void deletingTheTeamKeepsItsSchedulesAsDeletedRows() {
+    void purgingTheTeamKeepsItsSchedulesAsDeletedRowsPointingAtTheTeam() {
         Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
         records.save(TeamScheduleRequest.pending(meeting.id(), member, TeamRequestKind.INVITE, null, NOW));
         records.skip(meeting.id(), member, LocalDate.parse("2026-10-12"));
 
         assertThat(records.deleteTeam(team)).isEqualTo(1);
         assertThat(records.deleteTeam(team)).as("이미 표시했다").isZero();
-        jdbc.update("DELETE FROM teams WHERE id = ?", team);
 
         assertThat(schedules.findByIdAndUserId(meeting.id(), owner)).isEmpty();
         assertThat(jdbc.queryForObject(
-                        "SELECT deleted_via || ':' || (team_id IS NULL) || ':' || (deleted_team_id = ?) FROM schedules WHERE id = ?",
+                        "SELECT s.deleted_via || ':' || (t.team_id = ?) FROM schedules s"
+                                + " JOIN team_schedules t ON t.schedule_id = s.id WHERE s.id = ?",
                         String.class,
                         team,
                         meeting.id()))
-                .isEqualTo("TEAM_DELETED:true:true");
+                .isEqualTo("TEAM_DELETED:true");
         assertThat(jdbc.queryForObject(
                         "SELECT COUNT(*) FROM team_schedule_requests WHERE schedule_id = ?", Long.class, meeting.id()))
                 .isEqualTo(1L);
@@ -279,59 +280,65 @@ class TeamSchedulePersistenceTest {
                 .isEqualTo(1L);
     }
 
-    /** 정리 작업을 거치지 않고 모임 행을 바로 지워도 트리거가 같은 표시를 한다. */
+    /** 모임 행은 모임 일정이 가리키는 동안 지워지지 않는다(RESTRICT) — 전에는 지우면 트리거가 일정을 지움 표시했다. */
     @Test
-    void deletingTheTeamRowDirectlyStillMarksItsSchedules() {
-        Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
+    void theTeamRowCannotBeDeletedUnderItsSchedules() {
+        teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
 
-        jdbc.update("DELETE FROM teams WHERE id = ?", team);
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT deleted_via || ':' || (deleted_team_id = ?) FROM schedules WHERE id = ?",
-                        String.class,
-                        team,
-                        meeting.id()))
-                .isEqualTo("TEAM_DELETED:true");
+        assertRejected(() -> jdbc.update("DELETE FROM teams WHERE id = ?", team));
     }
 
     // ---- 일정의 모임 칸 CHECK ----
 
+    /** 모임 곁 줄의 모양 — 모임은 꼭 있고 성격·누구에게는 정한 값만(재설계 PR-D, 옛 일정 칸 CHECK를 옮겼다). */
     @Test
-    void acceptsTheTeamColumnsOnlyInTheirValidShapes() {
+    void acceptsTheTeamRowsOnlyInTheirValidShapes() {
         UUID id = save(single("일정", MONDAY)).id();
 
-        assertRejected(() -> setTeam(id, null, "SELECTED", true, null));
-        assertRejected(() -> setTeam(id, null, null, null, NOW));
-        assertRejected(() -> setTeam(id, team, null, true, null));
-        assertRejected(() -> setTeam(id, team, "SELECTED", null, null));
-        assertRejected(() -> setTeam(id, team, "ALL", false, null));
-        assertRejected(() -> setTeam(id, team, "SOME", true, null));
+        assertRejected(() -> jdbc.update(
+                "INSERT INTO team_schedules (schedule_id, team_id, kind, participants_can_edit) VALUES (?, NULL, 'PLAIN', TRUE)",
+                id));
+        assertRejected(() -> jdbc.update(
+                "INSERT INTO team_schedules (schedule_id, team_id, kind, participants_can_edit) VALUES (?, ?, 'MEETING', TRUE)",
+                id,
+                team));
+        assertRejected(() -> jdbc.update(
+                "INSERT INTO team_schedules (schedule_id, team_id, kind, participants_can_edit) VALUES (?, ?, 'PLAIN', NULL)",
+                id,
+                team));
+        assertRejected(() -> jdbc.update(
+                "INSERT INTO team_schedules (schedule_id, team_id, kind, participants_can_edit)"
+                        + " VALUES (?, ?, 'PLAIN', TRUE)",
+                id,
+                UUID.randomUUID()));
+        assertRejected(
+                () -> jdbc.update("INSERT INTO team_schedule_invites (schedule_id, scope) VALUES (?, 'ALL')", id));
         assertThatCode(() -> setTeam(id, team, "SELECTED", false, null)).doesNotThrowAnyException();
-        assertThatCode(() -> setTeam(id, team, "ALL", true, NOW)).doesNotThrowAnyException();
+        assertRejected(() -> jdbc.update("UPDATE team_schedule_invites SET scope = 'SOME' WHERE schedule_id = ?", id));
+        assertThatCode(() -> setTeam(id, team, "ALL", true, null)).doesNotThrowAnyException();
         assertThatCode(() -> setTeam(id, null, null, null, null)).doesNotThrowAnyException();
     }
 
+    /** 모임 일정의 색·종류는 표를 건너는 규칙이라 CHECK가 없다 — 점검 ③(team_schedule_has_no_category_or_color)이 잡는다. */
     @Test
-    void refusesAColorOnATeamSchedule() {
-        UUID id = teamSchedule(single("모임 회의", MONDAY)).id();
-        UUID ordinary = save(single("내 일정", MONDAY)).id();
-
-        assertRejected(() -> jdbc.update("UPDATE schedules SET color = '#FF8A00' WHERE id = ?", id));
-        assertThatCode(() -> jdbc.update("UPDATE schedules SET color = '#FF8A00' WHERE id = ?", ordinary))
-                .doesNotThrowAnyException();
-    }
-
-    @Test
-    void refusesACategoryOnATeamSchedule() {
+    void aColorOrCategoryOnATeamScheduleIsCaughtByCheckThree() {
         UUID category = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO schedule_categories (id, user_id, name, color, sort_order, type)"
                         + " VALUES (?, ?, '일정', '#6366F2', 0, 'PLAIN')",
                 category,
                 owner);
-        UUID id = teamSchedule(single("모임 회의", MONDAY)).id();
+        UUID colored = teamSchedule(single("모임 회의", MONDAY)).id();
+        UUID categorized = teamSchedule(single("모임 회식", MONDAY)).id();
+        String check = com.jaeychoi.omnime.infrastructure.persistence.ProdShapeChecks.all().stream()
+                .filter(found -> found.name().equals("team_schedule_has_no_category_or_color"))
+                .findFirst()
+                .orElseThrow()
+                .sql();
+        jdbc.update("UPDATE schedules SET color = '#FF8A00' WHERE id = ?", colored);
+        jdbc.update("UPDATE schedules SET category_id = ? WHERE id = ?", category, categorized);
 
-        assertRejected(() -> jdbc.update("UPDATE schedules SET category_id = ? WHERE id = ?", category, id));
+        assertThat(jdbc.queryForList(check, UUID.class)).contains(colored, categorized);
     }
 
     // ---- 응답 줄 CHECK와 고유 색인 ----
@@ -419,9 +426,8 @@ class TeamSchedulePersistenceTest {
         records.skip(series.id(), member, before);
         records.skip(series.id(), member, after);
         records.dismiss(series.id(), owner, NOW);
-        jdbc.update(
-                "UPDATE schedules SET team_handed_over_at = ? WHERE id = ?", java.sql.Timestamp.from(NOW), series.id());
-        jdbc.update("UPDATE schedules SET team_participants_can_edit = FALSE WHERE id = ?", series.id());
+        TeamScheduleRows.handedOver(jdbc, series.id(), NOW);
+        jdbc.update("UPDATE team_schedules SET participants_can_edit = FALSE WHERE schedule_id = ?", series.id());
 
         records.splitOff(series.id(), tail.id(), LocalDate.parse("2026-10-12"));
 
@@ -499,7 +505,7 @@ class TeamSchedulePersistenceTest {
                             meeting.id()))
                     .isEqualTo(1L);
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", otherTeam);
+            TeamCleanup.delete(jdbc, "id = ?", otherTeam);
         }
     }
 
@@ -549,25 +555,29 @@ class TeamSchedulePersistenceTest {
         return saved;
     }
 
+    /** 숨김은 모임 상태다 — 운영자가 숨긴 모임으로 옮긴다(재설계 PR-D). */
+    private UUID hiddenTeam;
+
     private void hide(UUID... scheduleIds) {
-        for (UUID id : scheduleIds) {
-            jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", id);
+        if (hiddenTeam == null) {
+            hiddenTeam = TeamScheduleRows.hiddenTeam(jdbc);
         }
+        TeamScheduleRows.moveTo(jdbc, hiddenTeam, scheduleIds);
+    }
+
+    private void unhide() {
+        TeamScheduleRows.unhide(jdbc, hiddenTeam);
     }
 
     private void setTeam(UUID scheduleId, UUID teamId, String audience, Boolean applyOpen, Instant hiddenAt) {
-        jdbc.update(
-                "UPDATE schedules SET team_id = ?, team_audience = ?, team_apply_open = ?, team_hidden_at = ?,"
-                        + " team_category_type = CASE WHEN CAST(? AS uuid) IS NULL THEN NULL ELSE 'PLAIN' END,"
-                        + " team_participants_can_edit = CASE WHEN CAST(? AS uuid) IS NULL THEN NULL ELSE TRUE END"
-                        + " WHERE id = ?",
-                teamId,
-                audience,
-                applyOpen,
-                hiddenAt == null ? null : java.sql.Timestamp.from(hiddenAt),
-                teamId,
-                teamId,
-                scheduleId);
+        if (teamId == null) {
+            TeamScheduleRows.detach(jdbc, scheduleId);
+            return;
+        }
+        TeamScheduleRows.attach(jdbc, scheduleId, teamId, audience, Boolean.TRUE.equals(applyOpen));
+        if (hiddenAt != null) {
+            hide(scheduleId);
+        }
     }
 
     private void insertRequest(

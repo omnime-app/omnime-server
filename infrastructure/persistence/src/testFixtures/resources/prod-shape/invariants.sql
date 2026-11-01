@@ -9,6 +9,10 @@
 --                   roster_shift_and_position_ids_known이 부모를 거쳐 본다). 옮기기 전 판(invariants-baseline.sql)에는 남는다.
 -- PR-C가 바꾼 점검: ①②④⑤를 근무 곁 줄(schedule_shifts) 판으로, ⑥ shift_revision_known을 더했다. owner_copies_match에서 연장·종료 질문을
 --                   뺐다(user_id 칸이 없다 — 열쇠가 schedule_id 하나).
+-- PR-D가 바꾼 점검: ①②③을 모임 곁 줄(team_schedules) 판으로, ⑧ team_one_owner를 남은 멤버 줄(left_at)·지우지 않은 모임 판으로.
+--                   deleted_team_id_has_no_team_row를 지웠다(칸이 없다 — 이미 지운 모임은 묘비 teams 줄로 옮겼다). 더한 점검: 지운 모임의 일정은
+--                   모두 지움 표시(deleted_team_schedules_are_deleted), 지운 모임은 이름·사진·초대 해시가 비어 있음(deleted_team_is_cleared),
+--                   근무표 근무만 누구에게 줄이 없음(team_schedule_invite_matches_kind).
 
 -- check: personal_shift_one_alive_per_day
 -- why: ⑤ 같은 날 같은 근무 시간대의 살아 있는 근무는 사람마다 하나. PR-C: 근무 곁 줄(schedule_shifts) — 개인·근무표 근무 모두. 제약 트리거
@@ -30,28 +34,32 @@ SELECT c.roster_id, c.user_id, c.work_date, c.shift_type_id, COUNT(*) AS cells
 HAVING COUNT(*) > 1;
 
 -- check: shift_row_in_shift_category
--- why: ① 근무 줄이 있는 일정은 성격이 근무(SHIFT)다(#537) — 개인 근무는 그 종류의 성격, 근무표 근무는 모임 일정의 성격(team_category_type,
---      모임 곁 표는 PR-D). 지운 일정도 본다(되살리면 그대로 돌아온다). PR-C: schedule_shifts.
+-- why: ① 근무 줄이 있는 일정은 성격이 근무(SHIFT)다(#537) — 개인 근무는 그 종류의 성격, 근무표 근무는 모임 일정의 성격. 지운 일정도 본다
+--      (되살리면 그대로 돌아온다). PR-C: schedule_shifts. PR-D: 모임 일정의 성격은 모임 곁 줄(team_schedules.kind).
 SELECT f.schedule_id
   FROM schedule_shifts f
   JOIN schedules s ON s.id = f.schedule_id
+  LEFT JOIN team_schedules t ON t.schedule_id = s.id
   LEFT JOIN schedule_categories c ON c.id = s.category_id
- WHERE COALESCE(s.team_category_type, c.type) IS DISTINCT FROM 'SHIFT';
+ WHERE COALESCE(t.kind, c.type) IS DISTINCT FROM 'SHIFT';
 
 -- check: shift_category_schedule_has_shift_row
 -- why: ② 성격이 근무인 살아 있는 일정(개인 근무 종류의 일정·근무표가 만든 모임 일정)은 근무 줄이 있다. PR-C: schedule_shifts.
+--      PR-D: team_schedules.kind.
 SELECT s.id
   FROM schedules s
+  LEFT JOIN team_schedules t ON t.schedule_id = s.id
   LEFT JOIN schedule_categories c ON c.id = s.category_id
- WHERE s.deleted_at IS NULL AND COALESCE(s.team_category_type, c.type) = 'SHIFT'
+ WHERE s.deleted_at IS NULL AND COALESCE(t.kind, c.type) = 'SHIFT'
    AND NOT EXISTS (SELECT 1 FROM schedule_shifts f WHERE f.schedule_id = s.id);
 
 -- check: team_schedule_has_no_category_or_color
--- why: ③ 모임 일정(지금 모임이든 완전히 지운 모임이든)에는 종류·색이 없다. CHECK는 team_id가 있을 때만 막는다.
-SELECT id
-  FROM schedules
- WHERE (team_id IS NOT NULL OR deleted_team_id IS NOT NULL)
-   AND (category_id IS NOT NULL OR color IS NOT NULL);
+-- why: ③ 모임 일정(지금 모임이든 지운 모임이든, 지운 일정 포함)에는 종류·색이 없다. PR-D: 모임 곁 줄(team_schedules)로 — 표를 건너는 규칙이라
+--      CHECK가 없다(ScheduleShape·모임 일정 만들기가 지키고 이 점검이 본다).
+SELECT t.schedule_id
+  FROM team_schedules t
+  JOIN schedules s ON s.id = t.schedule_id
+ WHERE s.category_id IS NOT NULL OR s.color IS NOT NULL;
 
 -- check: roster_schedule_is_linked_by_its_roster
 -- why: ④ 근무표 시간대를 가리키는 근무 줄은 그 근무표의 게시본 칸(빠진 칸 포함) 하나가 같은 시간대로 가리킨다 — "근무표 일정이라 읽기 전용"을
@@ -122,21 +130,42 @@ SELECT id, status, published_revision
  WHERE (status = 'PUBLISHED') <> (published_revision > 0);
 
 -- check: team_one_owner
--- why: ⑧ 행이 있는 보이는 모임(운영자가 숨기지 않은 것)은 모임장이 정확히 한 명, 숨긴 모임은 많아야 한 명. 둘 이상은 uq_team_members_owner가 막는다.
---      숨긴 모임의 모임장 탈퇴는 지금 막지 않아 모임장 없는 숨긴 모임이 운영에 있을 수 있다(설계 6절 — 앞으로 막고, 이미 있는 줄은 PR-D가 다룬다).
+-- why: ⑧ 지우지 않은 모임의 남은 멤버 줄(left_at 없음) 중 모임장은 많아야 한 명, 보이는 모임(운영자가 숨기지 않은 것)은 정확히 한 명. 둘 이상은
+--      uq_team_members_owner(WHERE left_at IS NULL)가 막는다. PR-D: 지운 모임·묘비(deleted_at)는 뺀다. 숨긴 모임의 모임장 탈퇴는 이제 막는다 —
+--      그 전에 운영에 생긴 모임장 없는 숨긴 모임은 그대로 둔다(누구를 모임장으로 세울지는 운영자가 숨김을 풀 때 정한다).
 SELECT t.id, t.moderated_hidden_at IS NOT NULL AS hidden, COUNT(m.user_id) AS owners
   FROM teams t
-  LEFT JOIN team_members m ON m.team_id = t.id AND m.role = 'OWNER'
+  LEFT JOIN team_members m ON m.team_id = t.id AND m.role = 'OWNER' AND m.left_at IS NULL
+ WHERE t.deleted_at IS NULL
  GROUP BY t.id
 HAVING COUNT(m.user_id) > 1
     OR (COUNT(m.user_id) = 0 AND t.moderated_hidden_at IS NULL);
 
--- check: deleted_team_id_has_no_team_row
--- why: 설계 12절 묘비 — deleted_team_id로 지움 표시된 teams 줄을 만든다. 그 id의 teams 행이 이미 있으면 묘비를 만들 수 없다.
-SELECT s.id, s.deleted_team_id
-  FROM schedules s
- WHERE s.deleted_team_id IS NOT NULL
-   AND EXISTS (SELECT 1 FROM teams t WHERE t.id = s.deleted_team_id);
+-- check: deleted_team_schedules_are_deleted
+-- why: 설계 6절 — 모임을 지우면(정리 작업·묘비) 그 모임 일정은 모두 지움 표시(TEAM_DELETED 등)다. 살아 있는 일정이 지운 모임을 가리키면 달력에는
+--      숨지만 되살리기·검색·정기 작업 어딘가에 샌다.
+SELECT s.id, t.team_id
+  FROM team_schedules t
+  JOIN teams m ON m.id = t.team_id
+  JOIN schedules s ON s.id = t.schedule_id
+ WHERE m.deleted_at IS NOT NULL AND s.deleted_at IS NULL;
+
+-- check: deleted_team_is_cleared
+-- why: 설계 6절 — 지운 모임은 이름·설명·사진을 비우고(사용자가 쓴 글·올린 것), 초대는 거두고 토큰·코드 해시를 비운다(죽은 모임이 코드를 붙잡지
+--      않게, JdbcTeams.inviteCodeTaken).
+SELECT t.id
+  FROM teams t
+ WHERE t.deleted_at IS NOT NULL
+   AND (t.name_enc IS NOT NULL OR t.description_enc IS NOT NULL OR t.image_asset_id IS NOT NULL
+        OR EXISTS (SELECT 1 FROM team_invites i
+                    WHERE i.team_id = t.id AND (i.code_hash IS NOT NULL OR i.token_hash IS NOT NULL OR i.revoked_at IS NULL)));
+
+-- check: team_schedule_invite_matches_kind
+-- why: 설계 3-3 — 누구에게 줄(team_schedule_invites)은 근무표 근무(kind SHIFT)에만 없다. 없으면 모임 일정 목록·참여 신청이 대상을 모른다.
+SELECT t.schedule_id, t.kind
+  FROM team_schedules t
+  LEFT JOIN team_schedule_invites i ON i.schedule_id = t.schedule_id
+ WHERE (t.kind = 'SHIFT') <> (i.schedule_id IS NULL);
 
 -- check: owner_copies_match
 -- why: 설계 3-2 — 회차 예외의 user_id는 일정 주인의 복사다(재설계 E에서 지운다). PR-C: 연장·종료 질문은 열쇠가 schedule_id 하나라 칸이 없다.

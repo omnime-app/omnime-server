@@ -27,6 +27,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * <b>HTTP로 넣은 글이 DB에서는 암호문이고, HTTP로 꺼내면 다시 읽히는가.</b>
@@ -150,7 +151,7 @@ class ScheduleEncryptionE2ETest {
             assertThat(rawColumn(userId, "title_enc")).doesNotContain("산부인과");
         } finally {
             if (team != null) {
-                jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team);
+                TeamCleanup.delete(jdbc, "id = ?::uuid", team);
             }
             purge(userId);
         }
@@ -213,7 +214,7 @@ class ScheduleEncryptionE2ETest {
             assertThat(twice.getBody()).contains("TIME_POLL_REPLACE_INVALID");
         } finally {
             if (team != null) {
-                jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team);
+                TeamCleanup.delete(jdbc, "id = ?::uuid", team);
             }
             purge(userId);
         }

@@ -187,15 +187,13 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
         assertThat(stale).hasSize(1);
         // 근무가 되었다 — 근무의 모임 칸을 그대로 옮겨 적고(모임 일정의 짝 제약을 함께 맞춘다), 게시본 칸(빠진 칸)과 근무 줄이 이 일정을 가리키게
         // 한다(재설계 PR-C: 근무표 일정은 게시본 칸이 가리키는 일정이다).
-        List<String> columns = jdbc.queryForList(
-                "SELECT column_name FROM information_schema.columns WHERE table_name = 'schedules'"
-                        + " AND column_name LIKE 'team%'",
-                String.class);
-        String copied = String.join(
-                ", ",
-                columns.stream().map(column -> column + " = shift." + column).toList());
+        // 재설계 PR-D: 모임 칸은 모임 곁 줄(team_schedules)이다 — 근무의 줄을 그대로 옮겨 적는다(근무표 근무는 누구에게 줄이 없다).
+        jdbc.update("UPDATE schedules SET category_id = NULL, color = NULL WHERE id = ?", later);
         jdbc.update(
-                "UPDATE schedules s SET " + copied + " FROM schedules shift WHERE s.id = ? AND shift.id = ?",
+                """
+                INSERT INTO team_schedules (schedule_id, team_id, kind, participants_can_edit)
+                SELECT ?, team_id, kind, participants_can_edit FROM team_schedules WHERE schedule_id = ?
+                """,
                 later,
                 shift);
         jdbc.update(

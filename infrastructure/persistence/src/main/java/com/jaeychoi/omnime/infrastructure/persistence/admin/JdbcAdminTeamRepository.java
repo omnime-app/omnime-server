@@ -45,11 +45,12 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
     @Override
     public PageResult<AdminTeamSummary> find(
             UUID teamId, UUID ownerId, boolean hiddenOnly, Instant now, PageRequest page) {
-        String where = " WHERE TRUE"
+        // 지운 모임(지움 표시)은 전에는 행이 없었다 — 그대로 보이지 않게 뺀다(재설계 PR-D).
+        String where = " WHERE t.deleted_at IS NULL"
                 + (teamId == null ? "" : " AND t.id = :teamId")
                 + (ownerId == null
                         ? ""
-                        : " AND EXISTS (SELECT 1 FROM team_members o WHERE o.team_id = t.id AND o.user_id = :ownerId"
+                        : " AND EXISTS (SELECT 1 FROM team_members o WHERE o.team_id = t.id AND o.user_id = :ownerId AND o.left_at IS NULL"
                                 + " AND o.role = 'OWNER')")
                 + (hiddenOnly ? " AND t.moderated_hidden_at IS NOT NULL" : "");
         MapSqlParameterSource params = new MapSqlParameterSource("teamId", teamId)
@@ -61,9 +62,9 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
         List<AdminTeamSummary> rows = jdbc.query(
                 """
                 SELECT t.id, t.name_enc, t.status, t.created_at, t.moderated_hidden_at,
-                       (SELECT m.user_id FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER') AS owner_id,
-                       (SELECT count(*) FROM team_members m WHERE m.team_id = t.id) AS member_count,
-                       (SELECT count(*) FROM schedules s WHERE s.team_id = t.id AND s.created_at >= :recent AND s.deleted_at IS NULL) AS recent,
+                       (SELECT m.user_id FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER' AND m.left_at IS NULL) AS owner_id,
+                       (SELECT count(*) FROM team_members m WHERE m.team_id = t.id AND m.left_at IS NULL) AS member_count,
+                       (SELECT count(*) FROM team_schedules ts JOIN schedules s ON s.id = ts.schedule_id WHERE ts.team_id = t.id AND s.created_at >= :recent AND s.deleted_at IS NULL) AS recent,
                 """
                         + REPORTS
                         + " AS report_count FROM teams t"
@@ -89,11 +90,11 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
                 .query(
                         """
                         SELECT t.*,
-                               (SELECT m.user_id FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER') AS owner_id,
-                               (SELECT count(*) FROM team_members m WHERE m.team_id = t.id) AS member_count,
+                               (SELECT m.user_id FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER' AND m.left_at IS NULL) AS owner_id,
+                               (SELECT count(*) FROM team_members m WHERE m.team_id = t.id AND m.left_at IS NULL) AS member_count,
                                (SELECT count(*) FROM team_join_requests j WHERE j.team_id = t.id AND j.status = 'PENDING')
                                    AS pending_requests,
-                               (SELECT count(*) FROM schedules s WHERE s.team_id = t.id AND s.created_at >= :recent AND s.deleted_at IS NULL)
+                               (SELECT count(*) FROM team_schedules ts JOIN schedules s ON s.id = ts.schedule_id WHERE ts.team_id = t.id AND s.created_at >= :recent AND s.deleted_at IS NULL)
                                    AS recent,
                                (SELECT count(*) FROM team_time_polls p WHERE p.team_id = t.id AND p.status = 'DECIDED')
                                    AS polls_decided,
@@ -106,7 +107,7 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
                                (SELECT count(*) FROM reports r WHERE r.status = 'PENDING'
                                    AND (r.team_id = t.id OR (r.target_type = 'TEAM' AND r.target_id = t.id)))
                                    AS pending_report_count
-                          FROM teams t WHERE t.id = :teamId
+                          FROM teams t WHERE t.id = :teamId AND t.deleted_at IS NULL
                         """,
                         new MapSqlParameterSource("teamId", teamId)
                                 .addValue("recent", now.minus(RECENT).atOffset(ZoneOffset.UTC)),
@@ -190,7 +191,7 @@ final class JdbcAdminTeamRepository implements AdminTeamRepository {
     private UUID ownerOf(UUID teamId) {
         return jdbc
                 .queryForList(
-                        "SELECT user_id FROM team_members WHERE team_id = :teamId AND role = 'OWNER'",
+                        "SELECT user_id FROM team_members WHERE team_id = :teamId AND role = 'OWNER' AND left_at IS NULL",
                         new MapSqlParameterSource("teamId", teamId),
                         UUID.class)
                 .stream()

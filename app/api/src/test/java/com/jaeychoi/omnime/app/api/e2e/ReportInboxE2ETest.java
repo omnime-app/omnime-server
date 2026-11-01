@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.admin.Admin;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AdminStatus;
 import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * <b>내 신고(문의·신고함).</b> 실제 HTTP · 실제 Postgres로 앱에서 신고하고 콘솔에서 처리한 뒤 신고한 사람이 그것을 읽는다.
@@ -63,7 +64,7 @@ class ReportInboxE2ETest extends WithdrawE2ESupport {
 
     @AfterEach
     void cleanUp() {
-        teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team));
+        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?::uuid", team));
         users.forEach(this::purge);
         admins.forEach(id -> {
             jdbc.update("DELETE FROM admin_audit_logs WHERE admin_id = ?", id);

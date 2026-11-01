@@ -44,6 +44,7 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollReply;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollStatus;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
@@ -98,7 +99,7 @@ class TimePollPersistenceTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        TeamCleanup.delete(jdbc, "id = ?", team);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", creator, member);
     }
 
@@ -493,7 +494,7 @@ class TimePollPersistenceTest {
                     .extracting(TimePoll::id)
                     .containsExactly(poll.id());
         } finally {
-            jdbc.update("DELETE FROM teams WHERE id = ?", team);
+            TeamCleanup.delete(jdbc, "id = ?", team);
             jdbc.update("DELETE FROM users WHERE id = ?", newcomer);
         }
     }

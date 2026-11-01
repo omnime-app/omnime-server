@@ -142,18 +142,19 @@ class ProdShapeWorldTest {
         CASES.put(
                 "schedule without category",
                 """
-                SELECT COUNT(*) FROM schedules WHERE category_id IS NULL AND team_id IS NULL AND deleted_team_id IS NULL""");
+                SELECT COUNT(*) FROM schedules WHERE category_id IS NULL AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id)""");
         CASES.put(
                 "deleted personal schedule (APP and PROPOSAL)",
                 """
                 SELECT CASE WHEN COUNT(DISTINCT deleted_via) = 2 THEN 1 ELSE 0 END FROM schedules
-                 WHERE team_id IS NULL AND deleted_via IN ('APP', 'PROPOSAL')""");
+                 WHERE NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id) AND deleted_via IN ('APP', 'PROPOSAL')""");
         // ---- 공유·출처
         CASES.put(
                 "shared schedule with link, members and edit history",
                 """
                 SELECT COUNT(*) FROM schedules s
-                 WHERE s.team_id IS NULL AND EXISTS (SELECT 1 FROM schedule_share_links l WHERE l.schedule_id = s.id)
+                 WHERE NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = s.id)
+                   AND EXISTS (SELECT 1 FROM schedule_share_links l WHERE l.schedule_id = s.id)
                    AND EXISTS (SELECT 1 FROM schedule_edit_history h WHERE h.schedule_id = s.id AND h.kind = 'EDITED')""");
         CASES.put(
                 "shared schedule edited before 10-09 (last edit, no history)",
@@ -162,7 +163,8 @@ class ProdShapeWorldTest {
                    AND NOT EXISTS (SELECT 1 FROM schedule_edit_history h WHERE h.schedule_id = s.id)""");
         CASES.put(
                 "AI origin (interpretation)",
-                "SELECT COUNT(*) FROM schedules WHERE source = 'AI' AND team_id IS NULL AND interpretation_id IS NOT NULL");
+                "SELECT COUNT(*) FROM schedules WHERE source = 'AI' AND interpretation_id IS NOT NULL"
+                        + " AND NOT EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.schedule_id = schedules.id)");
         CASES.put(
                 "messenger origin (room)",
                 "SELECT COUNT(*) FROM schedules WHERE source_room_id IS NOT NULL AND source_platform IS NOT NULL");
@@ -184,25 +186,30 @@ class ProdShapeWorldTest {
                 SELECT COUNT(*) FROM schedules s JOIN calendar_event_links l ON l.schedule_id = s.id
                  WHERE s.source = 'MANUAL' AND l.origin = 'EXPORTED'""");
         // ---- 모임
-        CASES.put("team ACTIVE", "SELECT COUNT(*) FROM teams WHERE status = 'ACTIVE' AND moderated_hidden_at IS NULL");
+        CASES.put(
+                "team ACTIVE",
+                "SELECT COUNT(*) FROM teams WHERE status = 'ACTIVE' AND moderated_hidden_at IS NULL AND deleted_at IS NULL");
         CASES.put("team ARCHIVED", "SELECT COUNT(*) FROM teams WHERE status = 'ARCHIVED'");
         CASES.put(
                 "team PENDING_DELETE",
-                "SELECT COUNT(*) FROM teams WHERE status = 'PENDING_DELETE' AND moderated_hidden_at IS NULL");
+                "SELECT COUNT(*) FROM teams WHERE status = 'PENDING_DELETE' AND moderated_hidden_at IS NULL AND deleted_at IS NULL");
         CASES.put("team hidden by an operator", "SELECT COUNT(*) FROM teams WHERE moderated_hidden_at IS NOT NULL");
         CASES.put(
                 "team hidden and pending delete past its purge time",
                 """
-                SELECT COUNT(*) FROM teams WHERE moderated_hidden_at IS NOT NULL AND status = 'PENDING_DELETE' AND purge_at < now()""");
+                SELECT COUNT(*) FROM teams WHERE moderated_hidden_at IS NOT NULL AND status = 'PENDING_DELETE' AND deleted_at IS NULL
+                   AND delete_requested_at + interval '7 days' < now()""");
         CASES.put(
-                "purged team (deleted_team_id only, no teams row)",
+                "purged team (tombstone teams row made from deleted_team_id, PR-D)",
                 """
-                SELECT COUNT(*) FROM schedules s WHERE s.deleted_team_id IS NOT NULL AND s.team_id IS NULL
-                   AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.id = s.deleted_team_id)""");
+                SELECT COUNT(*) FROM teams t WHERE t.deleted_at IS NOT NULL AND t.name_enc IS NULL AND t.delete_requested_at IS NULL
+                   AND EXISTS (SELECT 1 FROM team_schedules ts WHERE ts.team_id = t.id)""");
         CASES.put(
                 "purged team roster shift (no roster cell, no longer a shift)",
                 """
-                SELECT COUNT(*) FROM schedules s WHERE s.deleted_team_id IS NOT NULL AND s.team_audience = 'SELECTED'
+                SELECT COUNT(*) FROM schedules s JOIN team_schedules ts ON ts.schedule_id = s.id JOIN teams t ON t.id = ts.team_id
+                  JOIN team_schedule_invites i ON i.schedule_id = s.id
+                 WHERE t.deleted_at IS NOT NULL AND i.scope = 'SELECTED_CLOSED'
                    AND NOT EXISTS (SELECT 1 FROM schedule_shifts f WHERE f.schedule_id = s.id)
                    AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id)""");
         CASES.put("re-issued invite (generation 2)", "SELECT COUNT(*) FROM team_invites WHERE generation > 1");
@@ -211,18 +218,18 @@ class ProdShapeWorldTest {
                 """
                 SELECT LEAST((SELECT COUNT(*) FROM team_join_requests WHERE status = 'PENDING'), (SELECT COUNT(*) FROM team_invite_denials))""");
         // ---- 모임 일정
-        CASES.put(
-                "team schedule audience ALL",
-                "SELECT COUNT(*) FROM schedules WHERE team_audience = 'ALL' AND team_id IS NOT NULL");
+        CASES.put("team schedule audience ALL", "SELECT COUNT(*) FROM team_schedule_invites WHERE scope = 'ALL'");
         CASES.put(
                 "team schedule audience SELECTED (not roster)",
                 """
-                SELECT COUNT(*) FROM schedules s WHERE team_audience = 'SELECTED' AND team_id IS NOT NULL
-                   AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = s.id)""");
+                SELECT COUNT(*) FROM team_schedule_invites i WHERE i.scope IN ('SELECTED_OPEN', 'SELECTED_CLOSED')
+                   AND NOT EXISTS (SELECT 1 FROM roster_cells c WHERE c.schedule_id = i.schedule_id)""");
         CASES.put(
                 "team schedule with participants can edit",
-                "SELECT COUNT(*) FROM schedules WHERE team_participants_can_edit");
-        CASES.put("team schedule handed over", "SELECT COUNT(*) FROM schedules WHERE team_handed_over_at IS NOT NULL");
+                "SELECT COUNT(*) FROM team_schedules WHERE participants_can_edit");
+        CASES.put(
+                "team schedule handed over",
+                "SELECT COUNT(*) FROM schedule_edit_history WHERE kind = 'HANDED_OVER' AND changes_enc IS NULL");
         CASES.put("team schedule occurrence skip", "SELECT COUNT(*) FROM schedule_member_skips");
         CASES.put(
                 "team schedule invite (pending/accepted/declined) and apply",
@@ -232,14 +239,17 @@ class ProdShapeWorldTest {
         CASES.put(
                 "team challenge with a member skipping an occurrence",
                 """
-                SELECT COUNT(*) FROM schedules s WHERE s.team_category_type = 'CHALLENGE'
-                   AND EXISTS (SELECT 1 FROM schedule_member_skips k WHERE k.schedule_id = s.id)
-                   AND EXISTS (SELECT 1 FROM schedule_member_checks c WHERE c.schedule_id = s.id)""");
+                SELECT COUNT(*) FROM team_schedules s WHERE s.kind = 'CHALLENGE'
+                   AND EXISTS (SELECT 1 FROM schedule_member_skips k WHERE k.schedule_id = s.schedule_id)
+                   AND EXISTS (SELECT 1 FROM schedule_member_checks c WHERE c.schedule_id = s.schedule_id)""");
         CASES.put("team schedule reconfirm", "SELECT COUNT(*) FROM team_schedule_requests WHERE kind = 'RECONFIRM'");
-        CASES.put("team schedule of kind TODO", "SELECT COUNT(*) FROM schedules WHERE team_category_type = 'TODO'");
+        CASES.put("team schedule of kind TODO", "SELECT COUNT(*) FROM team_schedules WHERE kind = 'TODO'");
         CASES.put(
-                "team schedule hidden with its team",
-                "SELECT COUNT(*) FROM schedules WHERE team_hidden_at IS NOT NULL");
+                "team schedule hidden with its team (by team state, PR-D)",
+                """
+                SELECT COUNT(*) FROM team_schedules ts JOIN teams t ON t.id = ts.team_id JOIN schedules s ON s.id = ts.schedule_id
+                 WHERE s.deleted_at IS NULL AND t.deleted_at IS NULL
+                   AND (t.status = 'PENDING_DELETE' OR t.moderated_hidden_at IS NOT NULL)""");
         // ---- 투표
         CASES.put(
                 "time poll open and decided",
@@ -275,11 +285,15 @@ class ProdShapeWorldTest {
                 """
                 SELECT COUNT(*) FROM schedules s JOIN roster_cells c ON c.schedule_id = s.id
                   JOIN roster_members m ON m.roster_id = c.roster_id AND m.user_id = s.user_id
-                 WHERE s.deleted_at IS NULL AND m.left_at IS NOT NULL AND s.start_at < now()""");
+                 WHERE s.deleted_at IS NULL AND m.removed_at IS NOT NULL AND s.start_at < now()""");
         CASES.put(
                 "roster member left the team (TEAM_LEFT) and removed (REMOVED)",
                 """
-                SELECT CASE WHEN COUNT(DISTINCT left_reason) = 2 THEN 1 ELSE 0 END FROM roster_members""");
+                SELECT CASE WHEN COUNT(DISTINCT reason) = 2 THEN 1 ELSE 0 END
+                  FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM team_members tm
+                                                  WHERE tm.team_id = r.team_id AND tm.user_id = m.user_id AND tm.left_at IS NULL
+                                                    AND tm.joined_at <= m.removed_at) THEN 'REMOVED' ELSE 'TEAM_LEFT' END AS reason
+                          FROM roster_members m JOIN rosters r ON r.id = m.roster_id WHERE m.removed_at IS NOT NULL) x""");
         CASES.put(
                 "roster schedules deleted via ROSTER and TEAM",
                 """
@@ -319,7 +333,8 @@ class ProdShapeWorldTest {
                                 JOIN shift_types st ON st.id = f.shift_type_id WHERE st.roster_id IS NOT NULL))""");
         CASES.put(
                 "team roster shift marked SHIFT",
-                "SELECT COUNT(*) FROM schedules WHERE team_category_type = 'SHIFT' AND deleted_at IS NULL");
+                "SELECT COUNT(*) FROM team_schedules t JOIN schedules s ON s.id = t.schedule_id"
+                        + " WHERE t.kind = 'SHIFT' AND s.deleted_at IS NULL");
         CASES.put(
                 "shift end question answered and unanswered",
                 """
@@ -342,7 +357,7 @@ class ProdShapeWorldTest {
                 "hidden team without an owner (owner withdrew)",
                 """
                 SELECT COUNT(*) FROM teams t WHERE t.moderated_hidden_at IS NOT NULL
-                   AND NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER')""");
+                   AND NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER' AND m.left_at IS NULL)""");
         CASES.put(
                 "team messenger connection with a room shared by an interpretation and a schedule",
                 """
@@ -375,7 +390,7 @@ class ProdShapeWorldTest {
                         + " WHERE id = '5c000000-0000-4000-8000-000000000201'");
         BREAKERS.put(
                 "shift_row_in_shift_category#roster",
-                "UPDATE schedules SET team_category_type = 'PLAIN' WHERE id = '5c000000-0000-4000-8000-000000000507'");
+                "UPDATE team_schedules SET kind = 'PLAIN' WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
         BREAKERS.put(
                 "shift_category_schedule_has_shift_row",
                 "UPDATE schedules SET category_id = 'ca000001-0000-4000-8000-000000000006'"
@@ -441,11 +456,26 @@ class ProdShapeWorldTest {
                 "UPDATE rosters SET status = 'EDITING' WHERE id = '0f000000-0000-4000-8000-000000000001'");
         BREAKERS.put(
                 "team_one_owner",
-                "DELETE FROM team_members WHERE team_id = '7e000000-0000-4000-8000-000000000001' AND role = 'OWNER'");
+                "UPDATE team_members SET left_at = now(), left_reason = 'LEFT'"
+                        + " WHERE team_id = '7e000000-0000-4000-8000-000000000001' AND role = 'OWNER'");
         BREAKERS.put(
-                "deleted_team_id_has_no_team_row",
-                "INSERT INTO teams (id, name_enc, color, created_at, updated_at)"
-                        + " VALUES ('7e000000-0000-4000-8000-000000000006', '\\x00'::bytea, '#000000', now(), now())");
+                "deleted_team_schedules_are_deleted",
+                "UPDATE schedules SET deleted_at = NULL, deleted_by = NULL, deleted_via = NULL"
+                        + " WHERE id = '5c000000-0000-4000-8000-000000000451'");
+        BREAKERS.put(
+                "deleted_team_is_cleared",
+                "UPDATE teams SET name_enc = '\\x00'::bytea WHERE id = '7e000000-0000-4000-8000-000000000006'");
+        BREAKERS.put(
+                "deleted_team_is_cleared#invite",
+                "INSERT INTO team_invites (team_id, generation, token_hash, token_enc, code_hash, code_enc, issued_by, issued_at,"
+                        + " expires_at) VALUES ('7e000000-0000-4000-8000-000000000006', 1, '\\x01'::bytea, '\\x01'::bytea,"
+                        + " '\\x02'::bytea, '\\x02'::bytea, NULL, now(), now() + interval '1 day')");
+        BREAKERS.put(
+                "team_schedule_invite_matches_kind",
+                "DELETE FROM team_schedule_invites WHERE schedule_id = '5c000000-0000-4000-8000-000000000401'");
+        BREAKERS.put(
+                "team_schedule_invite_matches_kind#shift",
+                "INSERT INTO team_schedule_invites (schedule_id, scope) VALUES ('5c000000-0000-4000-8000-000000000507', 'ALL')");
         BREAKERS.put(
                 "owner_copies_match",
                 "UPDATE schedule_occurrence_overrides SET user_id = 'a1000000-0000-4000-8000-000000000007'"

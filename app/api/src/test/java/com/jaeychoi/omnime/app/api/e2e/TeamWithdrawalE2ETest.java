@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * <b>모임에 남아 있으면 탈퇴할 수 없다.</b> 실제 HTTP · 실제 Postgres · 실제 Redis로 모임을 만들고 들어간 뒤 탈퇴를 두드린다 —
@@ -27,7 +28,7 @@ class TeamWithdrawalE2ETest extends WithdrawE2ESupport {
 
     @AfterEach
     void cleanUp() {
-        teams.forEach(team -> jdbc.update("DELETE FROM teams WHERE id = ?::uuid", team));
+        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?::uuid", team));
         users.forEach(this::purge);
     }
 

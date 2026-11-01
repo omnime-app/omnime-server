@@ -15,7 +15,7 @@ import java.util.UUID;
 public interface TeamScheduleOwners {
 
     /**
-     * @param at 넘어간 때 — {@code schedules.team_handed_over_at}
+     * @param at 넘어간 때 — 수정 기록의 {@code HANDED_OVER} 줄(앱 목록에는 보이지 않는다, 재설계 PR-D)
      * @throws IllegalStateException 일정 주인이 {@code from}이 아니다 — 잠근 뒤 확인했으니 일어나지 않아야 한다
      */
     void handOver(UUID scheduleId, UUID from, UUID to, Instant at);

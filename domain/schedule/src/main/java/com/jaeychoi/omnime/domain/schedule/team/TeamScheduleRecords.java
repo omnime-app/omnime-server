@@ -68,12 +68,6 @@ public interface TeamScheduleRecords {
         }
 
         @Override
-        public void hideTeam(UUID teamId, Instant at) {}
-
-        @Override
-        public void unhideTeam(UUID teamId) {}
-
-        @Override
         public int deleteTeam(UUID teamId) {
             return 0;
         }
@@ -225,15 +219,9 @@ public interface TeamScheduleRecords {
      */
     List<ScheduleTeam> inCalendarOf(UUID userId, Collection<UUID> teamIds);
 
-    /** 모임이 삭제 대기에 들어갔다 — 그 모임 일정을 모두에게서 숨긴다(이미 숨긴 것은 그대로). 일정 행의 {@code @Version}은 건드리지 않는다. */
-    void hideTeam(UUID teamId, Instant at);
-
-    /** 되살린 모임 — 그 모임 일정의 숨김을 푼다. */
-    void unhideTeam(UUID teamId);
-
     /**
-     * 완전 삭제 — 모임 행을 지우기 전에 그 모임 일정을 모두 지움 표시로 남긴다({@code TEAM_DELETED}, 되살리지 않는다). 멤버·응답·빠짐은
-     * 일정 행에 걸려 남고 외부 캘린더 연결은 푼다. 새로 지운 수.
+     * 완전 삭제 — 모임을 지움 표시하는 같은 트랜잭션에서 그 모임 일정을 모두 지움 표시로 남긴다({@code TEAM_DELETED}, 되살리지 않는다). 모임 곁
+     * 줄·멤버·응답·빠짐은 그대로 남고 외부 캘린더 연결은 푼다. 새로 지운 수.
      */
     int deleteTeam(UUID teamId);
 

@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.schedule.overtime.ShiftEnded;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAnswer;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAsks;
 import com.jaeychoi.omnime.infrastructure.persistence.shift.ShiftTypeValues;
+import com.jaeychoi.omnime.infrastructure.persistence.team.VisibleTeams;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
@@ -40,9 +41,9 @@ final class JdbcShiftOvertimeAsks implements ShiftOvertimeAsks {
                AND s.end_at > CAST(:since AS TIMESTAMPTZ) - INTERVAL '12 hours'
                AND s.end_at <= :now
                AND s.all_day = FALSE
-               AND s.team_hidden_at IS NULL
-               AND (s.team_id IS NULL OR NOT EXISTS (
-                        SELECT 1 FROM teams t WHERE t.id = s.team_id AND t.moderated_hidden_at IS NOT NULL))
+               AND """
+                    + VisibleTeams.scheduleShown("s")
+                    + """
                AND s.updated_at < s.end_at
                AND (o.schedule_id IS NULL OR o.updated_at < s.end_at)
                AND s.end_at + CASE WHEN o.side = 'AFTER' THEN make_interval(mins => o.minutes) ELSE INTERVAL '0' END
