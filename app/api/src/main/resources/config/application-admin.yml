@@ -22,3 +22,16 @@ admin:
   notice-images:
     retention: ${ADMIN_NOTICE_IMAGE_RETENTION:1d}
     cleanup-interval: ${ADMIN_NOTICE_IMAGE_CLEANUP_INTERVAL:1h}
+  # 운영 상태판(관리 콘솔 개편 5-1). 수집기 하나가 이 주기로 Redis 싼 명령·색인 타는 DB 개수·프로세스 지표를 한 장으로 만들고, 콘솔은
+  # 그것만 읽는다 — 관리자 수·새로 고침 빈도와 무관하게 Redis·DB 부하가 같다. 주기는 이 값 하나다(2026-11-01 15초 → 30초, 부하를 낮추려고).
+  ops-snapshot:
+    interval: ${ADMIN_OPS_SNAPSHOT_INTERVAL:30s}
+    # 마지막 한 장의 Redis 수명. 주기의 두 배 남짓 — 한 회차를 걸러도 비지 않고, 수집기가 멈추면 곧 비어 콘솔이 "오래된 값"을 안다.
+    latest-ttl: ${ADMIN_OPS_SNAPSHOT_LATEST_TTL:75s}
+    # 추세 표(ops_snapshots) 보관. 지난 줄은 수집기가 같은 회차에 지운다.
+    retention: ${ADMIN_OPS_SNAPSHOT_RETENTION:7d}
+    # 인스턴스마다 마지막 한 장·추세를 이만큼 들고 같은 답을 낸다. 주기보다 짧게, 추세는 칸(15분)보다 훨씬 짧게.
+    read-reuse: ${ADMIN_OPS_SNAPSHOT_READ_REUSE:10s}
+    trend-reuse: ${ADMIN_OPS_SNAPSHOT_TREND_REUSE:1m}
+    # RUNNING인 채 이만큼 지난 해석 잡은 멈춘 것으로 센다. 한눈에의 "멈춘 작업"과 같은 값.
+    interpretation-stuck-after: ${ADMIN_OPS_SNAPSHOT_INTERPRETATION_STUCK_AFTER:10m}

@@ -30,7 +30,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLo
  */
 final class RedisIntegrationTokenTouchLock implements IntegrationTokenTouchLock {
 
-    private static final String KEY = "integration-token-touch";
+    static final String KEY = "integration-token-touch";
 
     /** 내 표식일 때만 지운다. 맞대 보는 것과 지우는 것이 나뉘면 그 사이에 남이 잡을 수 있다. */
     private static final RedisScript<Long> RELEASE_IF_MINE = RedisScript.of(

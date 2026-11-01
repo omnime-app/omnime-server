@@ -60,8 +60,8 @@ final class RedisRoomBundleBin implements RoomBundleBin {
     private static final String RECENT_PREFIX = PREFIX + "recent:";
     private static final String CLAIMED_PREFIX = PREFIX + "claimed:";
     private static final String CONTEXT_PREFIX = PREFIX + "context:";
-    private static final String DUE = PREFIX + "due";
-    private static final String CLAIMS = PREFIX + "claims";
+    static final String DUE = PREFIX + "due";
+    static final String CLAIMS = PREFIX + "claims";
     private static final String MESSAGE_FIELD = "m:";
 
     private static final TypeReference<List<String>> SEALED_LIST = new TypeReference<>() {};

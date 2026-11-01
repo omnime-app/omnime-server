@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 final class RedisMessageScreeningQueue implements MessageScreeningQueue {
 
-    private static final String KEY = "omnime:interpretation:screening";
+    static final String KEY = "omnime:interpretation:screening";
 
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;

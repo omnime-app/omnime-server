@@ -11,6 +11,9 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsRedisReadings;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsSnapshotLock;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsSnapshotStore;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationDrafts;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
@@ -192,6 +195,33 @@ public class RedisConfiguration {
             ObjectMapper objectMapper,
             @Value("${interpretation.events.channel}") String channel) {
         return new RedisInterpretationEventSubscriber(listeners, objectMapper, channel);
+    }
+
+    /**
+     * 운영 상태판의 Redis 값(관리 콘솔 개편 5-1). 싼 명령만 쓴다 — 무엇을 부르는지는 {@link RedisOpsReadings}. 오래 집힌 묶음의 기준은 묶음을 이어받는
+     * 기준({@code integration.bundle.claim-lease})과 같다.
+     */
+    @Bean
+    OpsRedisReadings opsRedisReadings(
+            StringRedisTemplate redisTemplate,
+            @Value("${interpretation.events.channel}") String channel,
+            @Value("${integration.bundle.claim-lease}") Duration claimLease) {
+        return new RedisOpsReadings(redisTemplate, channel, claimLease);
+    }
+
+    /** 마지막 스냅샷 한 장. 수명이 곧 "수집기가 살아 있나"의 답이라 여기 둔다. */
+    @Bean
+    OpsSnapshotStore opsSnapshotStore(
+            StringRedisTemplate redisTemplate,
+            ObjectMapper objectMapper,
+            @Value("${admin.ops-snapshot.latest-ttl}") Duration ttl) {
+        return new RedisOpsSnapshotStore(redisTemplate, objectMapper, ttl);
+    }
+
+    /** 수집 한 회차를 한 대만 돌게 한다. 다른 정기 작업 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    OpsSnapshotLock opsSnapshotLock(StringRedisTemplate redisTemplate) {
+        return new RedisOpsSnapshotLock(redisTemplate);
     }
 
     @Bean(destroyMethod = "destroy")
