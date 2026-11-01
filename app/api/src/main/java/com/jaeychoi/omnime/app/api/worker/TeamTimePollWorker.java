@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.jaeychoi.omnime.app.api.config.TeamProperties;
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollLock;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdvanceTimePolls;
 
@@ -43,10 +44,12 @@ public class TeamTimePollWorker {
         try {
             token = lock.tryAcquire(LOCK_TTL);
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("team time polls skipped, lock unavailable: {}", failure.toString());
             return;
         }
         if (token.isEmpty()) {
+            WorkerRun.skippedLock();
             return;
         }
 
@@ -63,10 +66,12 @@ public class TeamTimePollWorker {
     private void run(String outcome, IntUnaryOperator step, int batchSize) {
         try {
             int count = step.applyAsInt(batchSize);
+            WorkerRun.processed(count);
             if (count > 0) {
                 log.info("team time polls {} {} polls", outcome, count);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("team time polls failed before it {} polls: {}", outcome, failure.toString(), failure);
         }
     }

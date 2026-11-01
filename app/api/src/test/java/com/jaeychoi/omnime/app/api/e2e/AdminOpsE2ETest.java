@@ -197,6 +197,43 @@ class AdminOpsE2ETest {
     }
 
     @Test
+    @DisplayName("워커 표 — VIEWER도 보고, 아는 워커는 기록 전에도 줄이 서며, 지금 없는 워커의 옛 줄은 running=false")
+    void theWorkerTableListsKnownWorkersAndPastRows() throws Exception {
+        jdbc.update("DELETE FROM worker_runs WHERE worker_name = 'RetiredWorker.run'");
+        jdbc.update(
+                """
+                INSERT INTO worker_runs (worker_name, kind, started_at, finished_at, outcome, processed, updated_at)
+                VALUES ('RetiredWorker.run', 'SCHEDULED', now(), now(), 'OK', 3, now())
+                """);
+
+        ResponseEntity<String> response = get("/admin/v1/ops/workers", viewer);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode board = json.readTree(response.getBody());
+        assertThat(board.hasNonNull("readAt")).isTrue();
+        JsonNode stream = null;
+        JsonNode retired = null;
+        for (JsonNode row : board.get("workers")) {
+            if (row.get("name").asText().equals("InboundStream.discord")) {
+                stream = row;
+            }
+            if (row.get("name").asText().equals("RetiredWorker.run")) {
+                retired = row;
+            }
+        }
+        // 워커를 끈 프로필이라 정기 작업은 없고, 상시 연결(꺼져 있어 IDLE)은 안다.
+        assertThat(stream).isNotNull();
+        assertThat(stream.get("kind").asText()).isEqualTo("RESIDENT");
+        assertThat(stream.get("running").asBoolean()).isTrue();
+        assertThat(retired).isNotNull();
+        assertThat(retired.get("recorded").asBoolean()).isTrue();
+        assertThat(retired.get("running").asBoolean()).isFalse();
+        assertThat(retired.get("outcome").asText()).isEqualTo("OK");
+        assertThat(retired.get("processed").asInt()).isEqualTo(3);
+        assertThat(retired.get("recentFailures").isArray()).isTrue();
+    }
+
+    @Test
     @DisplayName("문의의 운영 건 — 판단·제안·중간 안내·조사가 실리고 VIEWER도 본다(문의 상세와 같은 등급)")
     void theInquiryCaseCarriesWhatIsStored() throws Exception {
         UUID userId = newUser();

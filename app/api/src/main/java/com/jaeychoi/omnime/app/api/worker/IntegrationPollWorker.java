@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.integration.poll.DispatchPolledMessages;
 import com.jaeychoi.omnime.domain.integration.poll.PollDueRooms;
 import com.jaeychoi.omnime.domain.integration.poll.PrunePolledRooms;
@@ -36,6 +37,7 @@ public class IntegrationPollWorker {
     void pollAndDispatch() {
         try {
             int polled = pollDueRooms.pollDue();
+            WorkerRun.processed(polled);
             int dispatched = dispatchPolledMessages.dispatch();
             if (polled > 0 || dispatched > 0) {
                 log.info("integration poll read {} room(s), queued {} post(s)", polled, dispatched);
@@ -44,6 +46,7 @@ public class IntegrationPollWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("integration poll round failed: {}", failure.toString(), failure);
         }
     }
@@ -53,10 +56,12 @@ public class IntegrationPollWorker {
     void pruneSeenPosts() {
         try {
             int pruned = prunePolledRooms.prune();
+            WorkerRun.processed(pruned);
             if (pruned > 0) {
                 log.info("integration poll forgot {} old post fingerprint(s)", pruned);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("integration poll prune failed: {}", failure.toString());
         }
     }

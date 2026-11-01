@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.support.ops.PostSupportCase;
 
 import lombok.RequiredArgsConstructor;
@@ -27,10 +28,12 @@ public class SupportOpsPostWorker {
     void post() {
         try {
             int posted = post.postWaiting(BATCH);
+            WorkerRun.processed(posted);
             if (posted > 0) {
                 log.info("support ops posted {} cases", posted);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("support ops posting failed: {}", failure.toString(), failure);
         }
     }

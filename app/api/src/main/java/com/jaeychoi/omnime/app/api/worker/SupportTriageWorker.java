@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.support.triage.TriageSupportCase;
 
 import lombok.RequiredArgsConstructor;
@@ -26,8 +27,9 @@ public class SupportTriageWorker {
     @Scheduled(fixedDelayString = "${support.triage-interval:5s}")
     void triage() {
         try {
-            triage.runBatch(BATCH);
+            WorkerRun.processed(triage.runBatch(BATCH));
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("support triage batch failed: {}", failure.toString(), failure);
         }
     }

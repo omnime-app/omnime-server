@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.jaeychoi.omnime.app.api.config.TeamProperties;
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.ExpireTeamScheduleRequests;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.TeamScheduleRequestLock;
 
@@ -40,18 +41,22 @@ public class TeamScheduleRequestWorker {
         try {
             token = lock.tryAcquire(LOCK_TTL);
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("team schedule request expiry skipped, lock unavailable: {}", failure.toString());
             return;
         }
         if (token.isEmpty()) {
+            WorkerRun.skippedLock();
             return;
         }
         try {
             int count = expire.expireDue(team.scheduleRequests().batchSize());
+            WorkerRun.processed(count);
             if (count > 0) {
                 log.info("team schedule request expiry closed {} requests", count);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("team schedule request expiry failed: {}", failure.toString(), failure);
         } finally {
             release(token.get());

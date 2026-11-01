@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.admin.notice.image.CleanUpNoticeImages;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class NoticeImageCleanUpWorker {
     void removeUnlinkedImages() {
         try {
             int deleted = cleanUp.run();
+            WorkerRun.processed(deleted);
             if (deleted > 0) {
                 log.info("notice image clean-up deleted {} images", deleted);
             }
@@ -33,6 +35,7 @@ public class NoticeImageCleanUpWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("notice image clean-up failed: {}", failure.toString(), failure);
         }
     }

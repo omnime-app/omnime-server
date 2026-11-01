@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
 
 import lombok.extern.slf4j.Slf4j;
@@ -37,10 +38,12 @@ public class AgentConversationRetentionWorker {
     void sweep() {
         try {
             int removed = conversations.deleteInactiveSince(clock.instant().minus(retention));
+            WorkerRun.processed(removed);
             if (removed > 0) {
                 log.info("removed {} agent conversation(s) older than {}", removed, retention);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("agent conversation retention sweep failed: {}", failure.toString());
         }
     }

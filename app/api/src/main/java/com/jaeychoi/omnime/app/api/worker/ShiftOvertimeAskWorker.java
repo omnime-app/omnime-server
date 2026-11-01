@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.jaeychoi.omnime.app.api.config.ShiftOvertimeProperties;
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.schedule.overtime.AskShiftOvertimes;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAskLock;
 
@@ -39,18 +40,22 @@ public class ShiftOvertimeAskWorker {
         try {
             token = lock.tryAcquire(LOCK_TTL);
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("shift overtime asks skipped, lock unavailable: {}", failure.toString());
             return;
         }
         if (token.isEmpty()) {
+            WorkerRun.skippedLock();
             return;
         }
         try {
             int asked = asks.askDue(properties.batchSize());
+            WorkerRun.processed(asked);
             if (asked > 0) {
                 log.info("shift overtime asked {} shifts", asked);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("shift overtime asks failed: {}", failure.toString(), failure);
         } finally {
             release(token.get());
