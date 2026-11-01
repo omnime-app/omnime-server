@@ -471,6 +471,12 @@ public final class EncryptedColumnScrubber {
                 "schedules.timezone");
         structural("일정 출처 곁 줄의 종류 enum·메신저 제공자 키(재설계 E)", "schedule_origins.kind", "schedule_origins.platform");
         structural("기념일 곁 줄의 며칠째 회차(숫자 목록, 재설계 E)", "schedule_anniversaries.milestone_days");
+        // 옮기기 전 모양(재설계 PR-D가 지운 칸) — 운영 사본 연습 ③은 옮기기 전 사본에서 돈다. 옮긴 뒤엔 칸이 없어 건너뛴다.
+        structural(
+                "옮기기 전 모임 일정 대상·성격과 근무표 멤버 빠진 까닭 enum",
+                "roster_members.left_reason",
+                "schedules.team_audience",
+                "schedules.team_category_type");
         structural("공유 종류 색", "shared_category_colors.color");
         structural("연장 쪽·종료 질문 답 enum", "shift_overtimes.side", "shift_overtime_asks.answer");
         structural(
