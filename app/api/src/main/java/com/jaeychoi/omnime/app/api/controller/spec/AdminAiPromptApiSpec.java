@@ -29,7 +29,7 @@ public interface AdminAiPromptApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    List<AdminAiPrompt> list(Jwt admin);
+    List<AdminAiPrompt> list();
 
     @Operation(
             summary = "AI 지시문 판의 글",
@@ -40,7 +40,7 @@ public interface AdminAiPromptApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
     @ApiResponse(responseCode = "404", description = "그런 열쇠나 판이 없다")
-    AdminAiPromptText text(Jwt admin, String key, String version);
+    AdminAiPromptText text(String key, String version);
 
     @Operation(
             summary = "AI 지시문 판 켜기",

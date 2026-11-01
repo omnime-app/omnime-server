@@ -17,8 +17,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminWithdrawalFeedbackApiSpec;
-import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.withdrawal.AdminWithdrawalFeedback;
 import com.jaeychoi.omnime.domain.admin.withdrawal.GetWithdrawalFeedback;
@@ -42,7 +40,6 @@ public class AdminWithdrawalFeedbackController implements AdminWithdrawalFeedbac
     /** 탈퇴는 하루에 몇 건이라 24시간으로는 비어 보인다. 기간을 주지 않으면 최근 30일. */
     private static final Duration DEFAULT_SPAN = Duration.ofDays(30);
 
-    private final AuthorizeAdminAccess authorize;
     private final ListWithdrawalFeedback listWithdrawalFeedback;
     private final GetWithdrawalFeedback getWithdrawalFeedback;
     private final Clock clock;
@@ -50,12 +47,10 @@ public class AdminWithdrawalFeedbackController implements AdminWithdrawalFeedbac
     @Override
     @GetMapping
     public WithdrawalFeedbackPage list(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer limit) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         Instant end = to == null ? clock.instant() : to;
         MetricWindow window = new MetricWindow(from == null ? end.minus(DEFAULT_SPAN) : from, end);
         return listWithdrawalFeedback.list(window, cursor, limit);
@@ -67,7 +62,6 @@ public class AdminWithdrawalFeedbackController implements AdminWithdrawalFeedbac
     public AdminWithdrawalFeedback detail(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest request) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.VIEWER);
         return getWithdrawalFeedback.byId(adminId, id, ClientIp.of(request));
     }
 

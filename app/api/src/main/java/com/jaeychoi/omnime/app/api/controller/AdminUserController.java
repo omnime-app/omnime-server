@@ -67,7 +67,6 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/users")
 public class AdminUserController implements AdminUserApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ListAdminUsers listAdminUsers;
     private final GetAdminUser getAdminUser;
     private final ResetUserUsage resetUserUsage;
@@ -80,12 +79,9 @@ public class AdminUserController implements AdminUserApiSpec {
     @Override
     @GetMapping
     public PageResult<AdminUserSummaryResponse> list(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer size) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
-
         PageResult<AdminUserSummary> result = listAdminUsers.list(q, page, size);
         return new PageResult<>(
                 result.content().stream().map(AdminUserSummaryResponse::from).toList(),
@@ -100,7 +96,6 @@ public class AdminUserController implements AdminUserApiSpec {
     public AdminUserDetailResponse detail(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest request) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.VIEWER);
 
         AdminUserDetail detail = getAdminUser.byId(adminId, id, ClientIp.of(request));
         return AdminUserDetailResponse.from(
@@ -121,12 +116,9 @@ public class AdminUserController implements AdminUserApiSpec {
     @Override
     @GetMapping("/{id}/activity")
     public CursorPage<UserActivity> activity(
-            @AuthenticationPrincipal Jwt admin,
             @PathVariable UUID id,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
-
         return getUserActivity.of(id, cursor, size);
     }
 
@@ -135,11 +127,11 @@ public class AdminUserController implements AdminUserApiSpec {
      * 구간의 시작만 지금으로 당긴다. 감사 로그는 유스케이스 안에서 남는다.
      */
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping("/{id}/usage/reset")
     public AdminUserUsageResponse resetUsage(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest request) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
 
         resetUserUsage.reset(adminId, id, ClientIp.of(request));
         return AdminUserUsageResponse.from(getInterpretationUsage.of(id));
@@ -162,6 +154,7 @@ public class AdminUserController implements AdminUserApiSpec {
      * 지우지 않는다. OPERATOR 이상, 감사 로그(SUSPEND_USER)는 유스케이스 안에서 남는다.
      */
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PutMapping("/{id}/suspension")
     public AdminUserSuspension suspend(
             @AuthenticationPrincipal Jwt admin,
@@ -169,17 +162,16 @@ public class AdminUserController implements AdminUserApiSpec {
             @Valid @RequestBody SuspendRequest request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         return suspendUser.suspend(adminId, id, request.until(), request.reason(), ClientIp.of(httpRequest));
     }
 
     /** 정지를 푼다. 걸려 있지 않아도 204다. OPERATOR 이상, 실제로 풀었을 때만 감사 로그(UNSUSPEND_USER). */
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @DeleteMapping("/{id}/suspension")
     public ResponseEntity<Void> unsuspend(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         suspendUser.lift(adminId, id, ClientIp.of(httpRequest));
         return ResponseEntity.noContent().build();
     }
@@ -203,7 +195,6 @@ public class AdminUserController implements AdminUserApiSpec {
             Instant lastActiveAt,
             long scheduleCount,
             long integrationCount) {
-
         static AdminUserSummaryResponse from(AdminUserSummary summary) {
             return new AdminUserSummaryResponse(
                     summary.id(),
@@ -235,7 +226,6 @@ public class AdminUserController implements AdminUserApiSpec {
             AdminUserSuspension suspension,
             AdminUserModeration moderation,
             AdminUserWithdrawalFeedbackResponse withdrawalFeedback) {
-
         static AdminUserDetailResponse from(
                 AdminUserDetail detail,
                 AdminUserUsageResponse usage,
@@ -271,7 +261,6 @@ public class AdminUserController implements AdminUserApiSpec {
      */
     public record AdminUserWithdrawalFeedbackResponse(
             UUID id, String reason, boolean hasDetail, Instant withdrawnAt, Instant restoredAt) {
-
         static AdminUserWithdrawalFeedbackResponse from(WithdrawalFeedbackSummary feedback) {
             return new AdminUserWithdrawalFeedbackResponse(
                     feedback.id(),
@@ -283,14 +272,12 @@ public class AdminUserController implements AdminUserApiSpec {
     }
 
     public record IdentityResponse(String provider, String maskedEmail, Instant connectedAt) {
-
         static IdentityResponse from(AdminUserIdentity identity) {
             return new IdentityResponse(identity.provider(), identity.maskedEmail(), identity.connectedAt());
         }
     }
 
     public record IntegrationResponse(String providerKey, Instant connectedAt, long roomCount, boolean needsReconsent) {
-
         static IntegrationResponse from(AdminUserIntegration integration) {
             return new IntegrationResponse(
                     integration.providerKey(),
@@ -309,7 +296,6 @@ public class AdminUserController implements AdminUserApiSpec {
      */
     public record AdminUserUsageResponse(
             long used, int limit, Instant periodStartsAt, Instant resetsAt, Instant lastResetAt) {
-
         static AdminUserUsageResponse from(InterpretationUsage usage) {
             return new AdminUserUsageResponse(
                     usage.used(), usage.limit(), usage.periodStartsAt(), usage.resetsAt(), usage.lastResetAt());

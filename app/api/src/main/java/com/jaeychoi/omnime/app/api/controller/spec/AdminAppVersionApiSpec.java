@@ -20,7 +20,7 @@ public interface AdminAppVersionApiSpec {
     @Operation(summary = "버전 정책 전체", description = "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "관리자 권한 없음")
-    List<AdminAppVersionResponse> list(@Parameter(hidden = true) Jwt admin);
+    List<AdminAppVersionResponse> list();
 
     @Operation(
             summary = "버전 정책 고치기",

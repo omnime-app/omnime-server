@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.controller.spec.AdminBannedWordApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminPageRequest;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.word.AddBannedWords;
 import com.jaeychoi.omnime.domain.admin.word.AddedBannedWords;
 import com.jaeychoi.omnime.domain.admin.word.AdminBannedWord;
@@ -45,7 +44,6 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/banned-words")
 public class AdminBannedWordController implements AdminBannedWordApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ListBannedWords listBannedWords;
     private final AddBannedWords addBannedWords;
     private final RemoveBannedWord removeBannedWord;
@@ -53,23 +51,21 @@ public class AdminBannedWordController implements AdminBannedWordApiSpec {
     @Override
     @GetMapping
     public PageResult<AdminBannedWord> list(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String category,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer size) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return listBannedWords.list(q, category, new AdminPageRequest(page, size));
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PostMapping
     public ResponseEntity<AddedBannedWords> add(
             @AuthenticationPrincipal Jwt admin,
             @Valid @RequestBody AddBannedWordsRequest request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         AddedBannedWords result = addBannedWords.add(
                 adminId,
                 request.words().stream()
@@ -80,11 +76,11 @@ public class AdminBannedWordController implements AdminBannedWordApiSpec {
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> remove(
             @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         removeBannedWord.remove(adminId, id, ClientIp.of(httpRequest));
         return ResponseEntity.noContent().build();
     }

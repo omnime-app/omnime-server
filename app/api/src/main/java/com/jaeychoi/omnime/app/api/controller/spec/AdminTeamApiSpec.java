@@ -29,7 +29,7 @@ public interface AdminTeamApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    PageResult<AdminTeamSummary> list(Jwt admin, UUID teamId, UUID ownerId, boolean hiddenOnly, int page, Integer size);
+    PageResult<AdminTeamSummary> list(UUID teamId, UUID ownerId, boolean hiddenOnly, int page, Integer size);
 
     @Operation(
             summary = "모임 상세",
@@ -40,7 +40,7 @@ public interface AdminTeamApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "그런 모임이 없다(TEAM_NOT_FOUND)")
-    AdminTeamDetail detail(Jwt admin, UUID id);
+    AdminTeamDetail detail(UUID id);
 
     @Operation(summary = "모임 원문 보기", description = "이름·설명 원문. OPERATOR 이상, 감사 로그(VIEW_TEAM_ORIGINAL)를 남긴다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -81,5 +81,5 @@ public interface AdminTeamApiSpec {
                     중 포함). excludeTestUsers(기본 참)는 시험 계정이 모임장인 모임·시험 계정을 뺀다. VIEWER 이상.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    TeamStats stats(Jwt admin, boolean excludeTestUsers);
+    TeamStats stats(boolean excludeTestUsers);
 }

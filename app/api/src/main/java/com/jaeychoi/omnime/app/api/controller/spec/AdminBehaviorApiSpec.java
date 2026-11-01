@@ -2,8 +2,6 @@ package com.jaeychoi.omnime.app.api.controller.spec;
 
 import java.time.Instant;
 
-import org.springframework.security.oauth2.jwt.Jwt;
-
 import com.jaeychoi.omnime.domain.admin.behavior.AiSendFunnel;
 import com.jaeychoi.omnime.domain.admin.behavior.OnboardingFunnel;
 import com.jaeychoi.omnime.domain.admin.behavior.TeamFunnels;
@@ -40,8 +38,7 @@ public interface AdminBehaviorApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
     @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
-    ScreenTime screenTime(
-            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+    ScreenTime screenTime(Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 
     @Operation(
             summary = "사용 행동 › 기능 선택",
@@ -56,7 +53,7 @@ public interface AdminBehaviorApiSpec {
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
     @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
     BehaviorFeatures features(
-            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+            Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 
     @Operation(
             summary = "사용 행동 › 기능 선택 › 항목 하나",
@@ -70,13 +67,7 @@ public interface AdminBehaviorApiSpec {
     @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
     @ApiResponse(responseCode = "404", description = "기능 선택 목록에 없는 key")
     BehaviorFeatureDetail feature(
-            Jwt admin,
-            String key,
-            Instant from,
-            Instant to,
-            String appVersion,
-            String deviceClass,
-            boolean excludeTestUsers);
+            String key, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 
     @Operation(
             summary = "사용 행동 › 설정 선택",
@@ -91,7 +82,7 @@ public interface AdminBehaviorApiSpec {
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
     @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
     BehaviorSettings settings(
-            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+            Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 
     @Operation(
             summary = "사용 행동 › 이탈 지점 › 온보딩",
@@ -105,7 +96,7 @@ public interface AdminBehaviorApiSpec {
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
     @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
     OnboardingFunnel onboardingFunnel(
-            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+            Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 
     @Operation(
             summary = "사용 행동 › 이탈 지점 › AI 열고 보내기",
@@ -118,7 +109,7 @@ public interface AdminBehaviorApiSpec {
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
     @ApiResponse(responseCode = "403", description = "VIEWER 등급이 아니거나 정지된 계정")
     AiSendFunnel aiSendFunnel(
-            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+            Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 
     @Operation(
             summary = "분석 › 모임",
@@ -133,6 +124,5 @@ public interface AdminBehaviorApiSpec {
                     VIEWER 이상.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    TeamFunnels teamFunnels(
-            Jwt admin, Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
+    TeamFunnels teamFunnels(Instant from, Instant to, String appVersion, String deviceClass, boolean excludeTestUsers);
 }

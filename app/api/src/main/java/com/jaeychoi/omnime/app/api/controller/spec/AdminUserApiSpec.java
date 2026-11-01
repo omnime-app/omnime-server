@@ -35,7 +35,7 @@ public interface AdminUserApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "page가 음수이거나 size가 1보다 작음")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    PageResult<AdminUserSummaryResponse> list(Jwt admin, String q, int page, Integer size);
+    PageResult<AdminUserSummaryResponse> list(String q, int page, Integer size);
 
     @Operation(
             summary = "회원 상세",
@@ -69,7 +69,7 @@ public interface AdminUserApiSpec {
     @ApiResponse(responseCode = "400", description = "size가 1보다 작음")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
     @ApiResponse(responseCode = "404", description = "그런 회원이 없다. 탈퇴한 회원도 여기로 온다")
-    CursorPage<UserActivity> activity(Jwt admin, UUID id, String cursor, Integer size);
+    CursorPage<UserActivity> activity(UUID id, String cursor, Integer size);
 
     @Operation(
             summary = "회원 이번 달 사용량 초기화",

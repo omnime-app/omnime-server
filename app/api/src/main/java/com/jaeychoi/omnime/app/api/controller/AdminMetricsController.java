@@ -2,19 +2,14 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.UUID;
 
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminMetricsApiSpec;
-import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.cost.AiCost;
 import com.jaeychoi.omnime.domain.admin.cost.GetAiCost;
 import com.jaeychoi.omnime.domain.admin.feature.FeatureUsage;
@@ -42,10 +37,7 @@ import com.jaeychoi.omnime.domain.admin.usage.Usage;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 운영 지표 조회. 전부 읽기 전용이고 {@code aud=admin} 세션과 {@code VIEWER} 등급을 요구한다.
- *
- * <p><b>세션만으로는 열리지 않는다</b>(2026-11-01). 등급을 보지 않던 동안 정지된 관리자도 남은 세션으로 지표를 봤다.
- * 사용 행동({@link AdminBehaviorController})과 같은 자리에서 막는다.
+ * 운영 지표 조회. 전부 읽기 전용이고 {@code aud=admin} 세션과 {@code VIEWER} 등급을 요구한다({@link AdminRoleInterceptor}).
  *
  * <p><b>기간은 클라이언트가 정해 보낸다.</b> 서버가 "오늘"을 정하면 운영자의 시간대와 어긋나
  * 자정 근처에서 하루가 밀린다. 값을 주지 않으면 최근 24시간이다.
@@ -61,7 +53,6 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1")
 public class AdminMetricsController implements AdminMetricsApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final GetHome getHome;
     private final GetAiRegistrations getAiRegistrations;
     private final GetManualRegistrations getManualRegistrations;
@@ -77,21 +68,18 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
     @Override
     @GetMapping("/home")
     public Home home(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant monthFrom,
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getHome.of(window(from, to), monthFrom, filter(appVersion, deviceClass, excludeTestUsers));
     }
 
     @Override
     @GetMapping("/registrations/ai")
     public AiRegistrations aiRegistrations(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String window,
@@ -99,7 +87,6 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getAiRegistrations.of(
                 window(from, to),
                 RegistrationCounting.parse(window),
@@ -110,97 +97,77 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
     @Override
     @GetMapping("/registrations/manual")
     public ManualRegistrations manualRegistrations(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getManualRegistrations.of(window(from, to), filter(appVersion, deviceClass, excludeTestUsers));
     }
 
     @Override
     @GetMapping("/growth/activation")
     public Activation activation(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getActivation.of(window(from, to), filter(appVersion, deviceClass, excludeTestUsers));
     }
 
     @Override
     @GetMapping("/usage/active-users")
     public Usage activeUsers(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getUsage.of(window(from, to), excludeTestUsers);
     }
 
     @Override
     @GetMapping("/usage/retention")
     public Retention retention(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getRetention.of(window(from, to), excludeTestUsers);
     }
 
     @Override
     @GetMapping("/ai/cost")
     public AiCost aiCost(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getAiCost.of(window(from, to), excludeTestUsers);
     }
 
     @Override
     @GetMapping("/interpretation/quality")
     public InterpretationQuality interpretationQuality(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getInterpretationQuality.of(window(from, to));
     }
 
     @Override
     @GetMapping("/screening")
     public ScreeningMetrics screening(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getScreeningMetrics.of(window(from, to));
     }
 
     @Override
     @GetMapping("/features")
     public FeatureUsage features(
-            @AuthenticationPrincipal Jwt admin,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
         return getFeatureUsage.of(window(from, to), filter(appVersion, deviceClass, excludeTestUsers));
-    }
-
-    private static UUID adminId(Jwt admin) {
-        return UUID.fromString(admin.getSubject());
     }
 
     /** 1.10.0부터 이벤트를 새로 쌓았으므로(2026-09-29) 최소 버전 필터는 두지 않는다. */

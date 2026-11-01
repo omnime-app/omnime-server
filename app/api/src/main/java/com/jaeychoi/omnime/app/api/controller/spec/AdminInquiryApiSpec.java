@@ -33,7 +33,7 @@ public interface AdminInquiryApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
-    CursorPage<AdminInquirySummaryResponse> list(Jwt admin, InquiryStatus status, String cursor, Integer size);
+    CursorPage<AdminInquirySummaryResponse> list(InquiryStatus status, String cursor, Integer size);
 
     @Operation(
             summary = "문의 상세",
@@ -64,7 +64,7 @@ public interface AdminInquiryApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정")
     @ApiResponse(responseCode = "404", description = "운영 건이 없다(SUPPORT_CASE_NOT_FOUND)")
-    AdminSupportCase supportCase(Jwt admin, UUID id);
+    AdminSupportCase supportCase(UUID id);
 
     @Operation(
             summary = "문의 답변",

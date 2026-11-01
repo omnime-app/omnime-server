@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminAppVersionApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
-import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.appversion.AppVersionPolicy;
 import com.jaeychoi.omnime.domain.appversion.ManageAppVersionPolicies;
 
@@ -36,19 +35,18 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/admin/v1/app-versions")
 public class AdminAppVersionController implements AdminAppVersionApiSpec {
 
-    private final AuthorizeAdminAccess authorize;
     private final ManageAppVersionPolicies manageAppVersionPolicies;
 
     @Override
     @GetMapping
-    public List<AdminAppVersionResponse> list(@AuthenticationPrincipal Jwt admin) {
-        authorize.require(adminId(admin), AdminRole.VIEWER);
+    public List<AdminAppVersionResponse> list() {
         return manageAppVersionPolicies.list().stream()
                 .map(AdminAppVersionResponse::from)
                 .toList();
     }
 
     @Override
+    @RequiresAdminRole(AdminRole.OPERATOR)
     @PutMapping("/{platform}")
     public AdminAppVersionResponse edit(
             @AuthenticationPrincipal Jwt admin,
@@ -56,7 +54,6 @@ public class AdminAppVersionController implements AdminAppVersionApiSpec {
             @Valid @RequestBody AppVersionPolicyBody request,
             HttpServletRequest httpRequest) {
         UUID adminId = adminId(admin);
-        authorize.require(adminId, AdminRole.OPERATOR);
         return AdminAppVersionResponse.from(manageAppVersionPolicies.edit(
                 adminId, platform, request.minimumVersion(), request.latestVersion(), ClientIp.of(httpRequest)));
     }
@@ -70,7 +67,6 @@ public class AdminAppVersionController implements AdminAppVersionApiSpec {
 
     public record AdminAppVersionResponse(
             String platform, String minimumVersion, String latestVersion, Instant updatedAt) {
-
         static AdminAppVersionResponse from(AppVersionPolicy policy) {
             return new AdminAppVersionResponse(
                     policy.platform(), policy.minimumVersion(), policy.latestVersion(), policy.updatedAt());
