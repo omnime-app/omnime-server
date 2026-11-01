@@ -20,8 +20,14 @@ public final class ProdShapeChecks {
     private static final String CHECK = "-- check:";
     private static final String WHY = "-- why:";
 
-    /** 점검 하나. {@code sql}은 끝의 쌍반점을 뺀 SELECT 한 문장이다. */
-    public record Check(String name, String why, String sql) {}
+    /** 점검 하나. {@code sql}은 끝의 쌍반점을 뺀 SELECT 한 문장이다(줄 전체 주석은 빠져 있다). */
+    public record Check(String name, String why, String sql) {
+
+        /** 어긴 줄 수를 세는 조회문. 닫는 괄호를 새 줄에 둔다 — 마지막 줄 끝 주석이 괄호를 먹지 않게(04-check.sh와 같은 모양). */
+        public String countSql() {
+            return "SELECT COUNT(*) FROM (\n" + sql + "\n) broken";
+        }
+    }
 
     private ProdShapeChecks() {}
 
@@ -51,8 +57,11 @@ public final class ProdShapeChecks {
                 continue;
             } else if (trimmed.startsWith(WHY)) {
                 why.append(trimmed.substring(WHY.length()).strip());
-            } else if (trimmed.startsWith("--") && sql.isEmpty()) {
-                why.append(' ').append(trimmed.substring(2).strip());
+            } else if (trimmed.startsWith("--")) {
+                // 줄 전체 주석: SELECT 앞이면 까닭에 잇고, 조회문 안이면 버린다 — 04-check.sh(awk)도 줄 전체 주석을 모두 버린다.
+                if (sql.isEmpty()) {
+                    why.append(' ').append(trimmed.substring(2).strip());
+                }
             } else if (!trimmed.isEmpty()) {
                 sql.append(line).append('\n');
             }

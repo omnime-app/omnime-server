@@ -13,8 +13,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 
-import javax.sql.DataSource;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +25,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -51,11 +50,11 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolResult;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
-import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.BlankPostgres;
 import com.jaeychoi.omnime.infrastructure.persistence.ProdShapeWorld;
 
 /**
- * 응답 대조(설계 14절 L4)의 뽑기. 일회용 데이터베이스에 운영 모양 고정 데이터를 넣고 서버를 띄운 채, 회원 여덟마다 {@link GoldenReads}의 앱 GET과 Omni 읽기
+ * 응답 대조(설계 14절 L4)의 뽑기. 일회용 데이터베이스에 운영 모양 고정 데이터를 넣고 서버를 띄운 채, 회원 여덟마다 {@link GoldenReads}의 앱 읽기(GET·읽기만 하는 POST)와 Omni 읽기
  * 도구를 불러 JSON 파일로 남긴다. 비교는 {@link GoldenCompare}가 한다.
  *
  * <p><b>평소 시험에서는 돌지 않는다</b> — {@code -Domnime.golden.out=<폴더>}일 때만({@code ./gradlew :app:api:goldenCapture}). 바깥 AI는 부르지
@@ -75,13 +74,26 @@ class GoldenCapture {
     static final String ANCHOR = "omnime.golden.anchor";
     static final String LABEL = "omnime.golden.label";
 
-    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+    /**
+     * 빈 데이터베이스에서 시작한다 — 고정 데이터는 {@link ProdShapeWorld#SCHEMA_VERSION} 스키마의 것이라, 재설계 PR 가지에서 끝까지 올린 DB에 넣으면
+     * 지운 칸에서 INSERT가 터진다. 기준 버전까지 → 고정 데이터 → 끝까지(L1과 같은 {@link ProdShapeWorld#loadAtBaselineThenMigrate}) 뒤에 스프링이 뜬다.
+     */
+    private static final BlankPostgres POSTGRES = new BlankPostgres();
+
     private static final GenericContainer<?> REDIS =
             new GenericContainer<>(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
+    private static final LocalDate ANCHOR_DAY = System.getProperty(ANCHOR, "").isBlank()
+            ? ProdShapeWorld.today()
+            : LocalDate.parse(System.getProperty(ANCHOR));
 
     static {
-        POSTGRES.start();
-        REDIS.start();
+        // 평소 시험(뽑기 꺼짐)에서는 컨테이너도 세계도 만들지 않는다.
+        if (!System.getProperty(OUT, "").isBlank()) {
+            POSTGRES.start();
+            REDIS.start();
+            ProdShapeWorld.loadAtBaselineThenMigrate(
+                    POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), ANCHOR_DAY);
+        }
     }
 
     @DynamicPropertySource
@@ -133,9 +145,6 @@ class GoldenCapture {
     private TestRestTemplate http;
 
     @Autowired
-    private DataSource dataSource;
-
-    @Autowired
     private TokenIssuer tokenIssuer;
 
     @Autowired
@@ -152,16 +161,13 @@ class GoldenCapture {
     @Test
     void capture() throws IOException {
         Path out = Path.of(System.getProperty(OUT));
-        LocalDate anchor = System.getProperty(ANCHOR, "").isBlank()
-                ? ProdShapeWorld.today()
-                : LocalDate.parse(System.getProperty(ANCHOR));
+        LocalDate anchor = ANCHOR_DAY;
         Files.createDirectories(out);
         try (var existing = Files.list(out)) {
             assertThat(existing.findAny())
                     .as("빈 폴더에 뽑는다 — 지난 결과와 섞이지 않게: " + out)
                     .isEmpty();
         }
-        ProdShapeWorld.load(dataSource, anchor);
 
         Instant started = Instant.now();
         List<GoldenReads.HttpRead> httpReads = GoldenReads.http(anchor, ProdShapeWorld.fixtureIds());
@@ -173,15 +179,23 @@ class GoldenCapture {
             HttpHeaders headers = new HttpHeaders();
             headers.setBearerAuth(tokenIssuer.issueAccessToken(userId).value());
             for (GoldenReads.HttpRead read : httpReads) {
-                ResponseEntity<String> response =
-                        http.exchange(read.path(), HttpMethod.GET, new HttpEntity<>(headers), String.class);
+                ResponseEntity<String> response = http.exchange(
+                        read.path(),
+                        HttpMethod.valueOf(read.method()),
+                        new HttpEntity<>(read.body(), jsonHeaders(headers, read)),
+                        String.class);
                 int status = response.getStatusCode().value();
                 statuses.merge(String.valueOf(status), 1, Integer::sum);
                 if (status >= 500) {
-                    serverErrors.add(viewer.getKey() + " " + read.path() + " → " + response.getBody());
+                    serverErrors.add(
+                            viewer.getKey() + " " + read.method() + " " + read.path() + " → " + response.getBody());
                 }
                 ObjectNode file = json.createObjectNode();
+                file.put("method", read.method());
                 file.put("path", read.path());
+                if (read.body() != null) {
+                    file.set("requestBody", body(read.body()));
+                }
                 file.put("status", status);
                 file.set("body", body(response.getBody()));
                 write(out.resolve("http").resolve(viewer.getKey()).resolve(read.name() + ".json"), file);
@@ -232,6 +246,15 @@ class GoldenCapture {
         write(out.resolve(GoldenCompare.META), meta);
 
         assertThat(serverErrors).as("고정 데이터로 500이 나면 데이터 모양이나 서버가 틀린 것이다").isEmpty();
+    }
+
+    private static HttpHeaders jsonHeaders(HttpHeaders auth, GoldenReads.HttpRead read) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.putAll(auth);
+        if (read.body() != null) {
+            headers.setContentType(MediaType.APPLICATION_JSON);
+        }
+        return headers;
     }
 
     private ToolResult callTool(UUID userId, UUID conversation, GoldenReads.ToolRead read, String arguments) {

@@ -14,21 +14,31 @@ checks="$rehearsal_root/infrastructure/persistence/src/testFixtures/resources/pr
 counts="$rehearsal_root/scripts/prod-rehearsal/counts.sql"
 out="$REHEARSAL_DIR/check-$label-$(date +%Y%m%d-%H%M%S).txt"
 
-# 점검 덩어리마다 "이름 · 어긴 줄 수" 한 줄로 바꾼다. 조회문은 파일 그대로 — 시험과 같은 문장을 돈다.
+# 점검 덩어리마다 "이름 · 어긴 줄 수" 한 줄로 바꾼다. 조회문은 파일 그대로 — 시험과 같은 문장을 돈다. 줄 전체 주석(앞에 빈칸이 있어도)은
+# 덩어리 어디서든 버린다(ProdShapeChecks.parse와 같다). 닫는 괄호는 새 줄에 둔다 — 마지막 줄 끝 주석이 괄호를 먹지 않게.
 wrapped=$(awk '
     /^-- check:/ { if (name != "") emit(); name = $3; sql = ""; next }
     name == "" { next }
-    /^--/ { next }
+    /^[[:space:]]*--/ { next }
     { sql = sql "\n" $0 }
     END { if (name != "") emit() }
-    function emit() { sub(/;[[:space:]]*$/, "", sql); printf "SELECT rpad(%c%s%c, 44) || COUNT(*) FROM (%s\n) broken;\n", 39, name, 39, sql }
+    function emit() { sub(/;[[:space:]]*$/, "", sql); printf "SELECT rpad(%c%s%c, 44) || %c %c || COUNT(*) FROM (%s\n) broken;\n", 39, name, 39, 39, 39, sql }
 ' "$checks")
 
+results=$(printf '%s\n' "$wrapped" | docker exec -i "$REHEARSAL_CONTAINER" psql -U postgres -d "$REHEARSAL_DB" -At -v ON_ERROR_STOP=1)
 {
     echo "# 점검(0이어야 함) — $label"
-    printf '%s\n' "$wrapped" | docker exec -i "$REHEARSAL_CONTAINER" psql -U postgres -d "$REHEARSAL_DB" -At -v ON_ERROR_STOP=1
+    printf '%s\n' "$results"
     echo
     echo "# 갈래별 수 — $label"
     docker exec -i "$REHEARSAL_CONTAINER" psql -U postgres -d "$REHEARSAL_DB" -At -F ' | ' -v ON_ERROR_STOP=1 < "$counts"
 } | tee "$out"
 echo "저장: $out"
+
+# 점검이 하나라도 0이 아니면 실패로 끝난다 — 넘어가지 않게.
+failing=$(printf '%s\n' "$results" | awk '$NF != "0"' )
+if [ -n "$failing" ]; then
+    echo "0이 아닌 점검:" >&2
+    printf '%s\n' "$failing" >&2
+    exit 1
+fi

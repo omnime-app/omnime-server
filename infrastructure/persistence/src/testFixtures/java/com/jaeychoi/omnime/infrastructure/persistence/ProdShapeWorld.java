@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
@@ -19,6 +20,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
 
 import com.jaeychoi.omnime.support.common.crypto.AesGcmDataCipher;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
@@ -37,7 +41,9 @@ import com.jaeychoi.omnime.support.common.crypto.DataKey;
  * 세계가 된다. 응답 대조는 날짜를 기준일에서 센 값으로 바꿔 비교한다({@code GoldenNormalizer}).
  *
  * <p><b>이 파일이 맞는 스키마는 {@link #SCHEMA_VERSION}까지다.</b> 재설계 PR의 마이그레이션 시험(L1)은 빈 데이터베이스를 그 버전까지 올리고 이것을
- * 넣은 뒤 나머지를 올린다 — 재설계가 진행되어도 이 파일은 고치지 않는다(운영의 지금 모양이 바뀌지 않으므로).
+ * 넣은 뒤 나머지를 올린다 — 재설계가 진행되어도 이 파일은 고치지 않는다(운영의 지금 모양이 바뀌지 않으므로). 그 순서는
+ * {@link #loadAtBaselineThenMigrate} 한 곳이다 — 마이그레이션 시험(L1)과 응답 대조 뽑기(L4)가 같은 길로 세계를 만든다. 끝까지 올린 DB에
+ * {@link #load}만 하면 재설계 PR이 칸을 지운 뒤 INSERT가 터진다.
  */
 public final class ProdShapeWorld {
 
@@ -98,6 +104,36 @@ public final class ProdShapeWorld {
         }
         matcher.appendTail(out);
         return out.toString();
+    }
+
+    /**
+     * 빈 데이터베이스({@code BlankPostgres})를 {@link #SCHEMA_VERSION}까지 올리고 → 고정 데이터를 넣고 → 나머지 마이그레이션을 끝까지 올린다.
+     * L1(ProdShapeWorldTest)과 L4(GoldenCapture)가 함께 쓴다. 서버(스프링)는 이 뒤에 띄운다 — 먼저 띄우면 Flyway가 끝까지 올려 버린다.
+     */
+    public static void loadAtBaselineThenMigrate(String url, String user, String password, LocalDate anchor) {
+        try (Connection connection = DriverManager.getConnection(url, user, password);
+                Statement statement = connection.createStatement()) {
+            statement.execute("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public");
+        } catch (SQLException e) {
+            throw new IllegalStateException("could not prepare the blank database", e);
+        }
+        migrate(url, user, password, SCHEMA_VERSION);
+        try (Connection connection = DriverManager.getConnection(url, user, password)) {
+            load(connection, anchor);
+        } catch (SQLException e) {
+            throw new IllegalStateException("prod-shape world did not load", e);
+        }
+        migrate(url, user, password, "latest");
+    }
+
+    /** 마이그레이션을 {@code target}(버전 글 또는 {@code "latest"})까지 올린다. 위치는 서버와 같다({@link MigrationLocations}). */
+    public static void migrate(String url, String user, String password, String target) {
+        Flyway.configure()
+                .dataSource(url, user, password)
+                .locations(MigrationLocations.all())
+                .target(MigrationVersion.fromVersion(target))
+                .load()
+                .migrate();
     }
 
     /** 기준일로 넣는다. 한 트랜잭션 — 하나라도 어긋나면 아무것도 남지 않는다. */

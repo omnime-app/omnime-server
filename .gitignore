@@ -71,3 +71,12 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
+
+# 운영 사본 연습·응답 대조의 결과물 — 실제 회원 데이터이거나 그것에서 뽑은 것이라 저장소에 들어오면 안 된다(scripts/prod-rehearsal는
+# 저장소 밖 ~/omnime-rehearsal에 두지만, 실수로 저장소 안에 떨어뜨렸을 때의 안전망).
+*.dump
+compare-report.txt
+golden-out/
+golden/base/
+golden/pr*/
+**/golden-capture*/

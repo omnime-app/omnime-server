@@ -19,7 +19,9 @@ SELECT 'A', 'roster day demands', COUNT(*) FROM roster_day_demands;
 SELECT 'B', 'rosters (all / deleted)', COUNT(*) || ' / ' || COUNT(*) FILTER (WHERE deleted_at IS NOT NULL) FROM rosters;
 SELECT 'B', 'published cells (revision = published_revision)', COUNT(*)
   FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id WHERE a.revision = r.published_revision;
-SELECT 'B', 'draft cells (revision = published_revision + 1)', COUNT(*)
+-- 다듬기 칸은 지운 근무표 것과 살아 있는 근무표 것을 갈라 센다 — 재설계는 지운 근무표의 다듬기를 옮기지 않을 수 있어 뜻이 다르다.
+SELECT 'B', 'draft cells (revision = published_revision + 1) alive roster / deleted roster',
+       COUNT(*) FILTER (WHERE r.deleted_at IS NULL) || ' / ' || COUNT(*) FILTER (WHERE r.deleted_at IS NOT NULL)
   FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id WHERE a.revision = r.published_revision + 1;
 SELECT 'B', 'older revision cells', COUNT(*)
   FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id WHERE a.revision < r.published_revision;

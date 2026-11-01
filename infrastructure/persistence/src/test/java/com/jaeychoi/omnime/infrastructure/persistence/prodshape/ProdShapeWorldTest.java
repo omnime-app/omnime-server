@@ -13,23 +13,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.infrastructure.persistence.BlankPostgres;
-import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
 import com.jaeychoi.omnime.infrastructure.persistence.ProdShapeChecks;
 import com.jaeychoi.omnime.infrastructure.persistence.ProdShapeWorld;
 
 /**
  * 운영 모양 고정 데이터와 점검 조회문 틀(재설계 PR-0, 설계 14절 L1·L2).
  *
- * <p>빈 데이터베이스를 {@link ProdShapeWorld#SCHEMA_VERSION}까지 올리고 고정 데이터를 넣은 뒤 나머지 마이그레이션을 올린다 — 재설계 PR의
- * 마이그레이션 시험(L1)이 이 순서를 그대로 쓴다(지금은 나머지가 없다). 그 위에서 세 가지를 본다.
+ * <p>빈 데이터베이스를 {@link ProdShapeWorld#SCHEMA_VERSION}까지 올리고 고정 데이터를 넣은 뒤 나머지 마이그레이션을 올린다
+ * ({@link ProdShapeWorld#loadAtBaselineThenMigrate} — 응답 대조 뽑기 L4도 같은 길이다). 재설계 PR의 마이그레이션 시험(L1)이 이 순서를 그대로
+ * 쓴다. 그 위에서 세 가지를 본다.
  *
  * <ul>
  *   <li>고정 데이터가 약속한 운영 모양을 정말 담았나(경우마다 한 줄 이상)
@@ -46,12 +44,21 @@ class ProdShapeWorldTest {
     /** 고정 데이터가 담아야 하는 운영 모양 — 이름은 보고에 그대로 쓰인다. 값은 그 모양의 줄 수를 세는 조회문. */
     private static final Map<String, String> CASES = new LinkedHashMap<>();
 
-    /** 점검 이름 → 그 규칙을 깨는 문장. 되돌리는 트랜잭션 안에서 돈다. */
+    /**
+     * 점검 이름 → 그 규칙을 깨는 문장. 되돌리는 트랜잭션 안에서 돈다. 한 점검이 여러 자리를 보면 {@code 이름#자리}로 자리마다 하나씩 더 둔다 —
+     * 자리 하나를 빠뜨린 점검도 잡힌다.
+     */
     private static final Map<String, String> BREAKERS = new LinkedHashMap<>();
 
-    /** 지금 스키마에서는 DB 제약이 먼저 막는 점검. 재설계가 그 제약을 옮기면(예: ux_schedules_shift_day → 제약 트리거) 이 목록도 바뀐다. */
-    private static final List<String> DB_GUARDED =
-            List.of("personal_shift_one_alive_per_day", "roster_published_cell_one_per_day");
+    /**
+     * 지금 스키마에서는 DB 제약이 먼저 막는 점검 → 그 제약을 지우는 문장. 깨는 문장은 먼저 그대로 돌려 DB가 거절하는지 보고, 다음에 같은 savepoint
+     * 안에서 제약을 지운 뒤 다시 돌려 점검 SQL 자체가 잡는지 본다. 재설계가 그 제약을 옮기면(예: ux_schedules_shift_day → 제약 트리거) 여기도 바뀐다.
+     */
+    private static final Map<String, String> DB_GUARDED = Map.of(
+            "personal_shift_one_alive_per_day",
+            "DROP INDEX ux_schedules_shift_day",
+            "roster_published_cell_one_per_day",
+            "ALTER TABLE roster_assignments DROP CONSTRAINT uq_roster_assignments_cell");
 
     static {
         // ---- 사람·종류
@@ -293,6 +300,30 @@ class ProdShapeWorldTest {
                 SELECT LEAST((SELECT COUNT(*) FROM shift_overtime_asks WHERE answer IS NULL),
                              (SELECT COUNT(*) FROM shift_overtime_asks WHERE answer IS NOT NULL))""");
         CASES.put("deleted roster", "SELECT COUNT(*) FROM rosters WHERE deleted_at IS NOT NULL");
+        CASES.put(
+                "alive unpublished roster with draft cells",
+                """
+                SELECT COUNT(*) FROM rosters r WHERE r.deleted_at IS NULL AND r.published_revision = 0
+                   AND EXISTS (SELECT 1 FROM roster_assignments a WHERE a.roster_id = r.id AND a.revision = 1)""");
+        CASES.put(
+                "choosing roster with two unchosen candidates",
+                """
+                SELECT COUNT(*) FROM rosters r WHERE r.status = 'CHOOSING'
+                   AND (SELECT COUNT(*) FROM roster_candidates d WHERE d.roster_id = r.id AND d.chosen_at IS NULL) >= 2""");
+        // ---- 더 담은 것(PR-0b)
+        CASES.put(
+                "hidden team without an owner (owner withdrew)",
+                """
+                SELECT COUNT(*) FROM teams t WHERE t.moderated_hidden_at IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.role = 'OWNER')""");
+        CASES.put(
+                "team messenger connection with a room shared by an interpretation and a schedule",
+                """
+                SELECT COUNT(*) FROM integration_connections c JOIN integration_rooms r ON r.connection_id = c.id
+                 WHERE c.team_id IS NOT NULL
+                   AND EXISTS (SELECT 1 FROM interpretations i WHERE i.source_room_id = r.external_room_id)
+                   AND EXISTS (SELECT 1 FROM schedules s WHERE s.source_room_id = r.external_room_id)""");
+        CASES.put("user block", "SELECT COUNT(*) FROM user_blocks");
 
         BREAKERS.put(
                 "personal_shift_one_alive_per_day",
@@ -326,6 +357,20 @@ class ProdShapeWorldTest {
                 "roster_shift_and_position_ids_known",
                 "UPDATE roster_day_demands SET shift_id = 'gone' WHERE count = 2");
         BREAKERS.put(
+                "roster_shift_and_position_ids_known#candidates",
+                "UPDATE roster_candidates SET assignments = assignments || '[{\"userId\":\"a1000000-0000-4000-8000-000000000002\","
+                        + "\"date\":\"2026-01-01\",\"shiftId\":\"gone\",\"positionId\":\"barista\"}]'::jsonb"
+                        + " WHERE id = 'cd000000-0000-4000-8000-000000000003'");
+        BREAKERS.put(
+                "roster_shift_and_position_ids_known#candidate_snapshots",
+                "UPDATE roster_candidates SET previous_assignments = previous_assignments || '[{\"userId\":"
+                        + "\"a1000000-0000-4000-8000-000000000002\",\"date\":\"2026-01-01\",\"shiftId\":\"open\","
+                        + "\"positionId\":\"gone\"}]'::jsonb WHERE id = 'cd000000-0000-4000-8000-000000000002'");
+        BREAKERS.put(
+                "roster_shift_and_position_ids_known#rules_demand",
+                "UPDATE rosters SET rules = jsonb_set(rules, '{demand,0,shiftId}', '\"gone\"')"
+                        + " WHERE id = '0f000000-0000-4000-8000-000000000004'");
+        BREAKERS.put(
                 "roster_open_swap_cell_unique",
                 "INSERT INTO roster_swaps (id, roster_id, kind, requester_id, status, deadline, owner_approval, created_at, updated_at)"
                         + " VALUES ('5e000000-0000-4000-8000-0000000000ff', '0f000000-0000-4000-8000-000000000001', 'OPEN_CALL',"
@@ -345,7 +390,7 @@ class ProdShapeWorldTest {
                 "UPDATE rosters SET status = 'EDITING' WHERE id = '0f000000-0000-4000-8000-000000000001'");
         BREAKERS.put(
                 "team_one_owner",
-                "DELETE FROM team_members WHERE team_id = '7e000000-0000-4000-8000-000000000004' AND role = 'OWNER'");
+                "DELETE FROM team_members WHERE team_id = '7e000000-0000-4000-8000-000000000001' AND role = 'OWNER'");
         BREAKERS.put(
                 "deleted_team_id_has_no_team_row",
                 "INSERT INTO teams (id, name_enc, color, created_at, updated_at)"
@@ -363,16 +408,9 @@ class ProdShapeWorldTest {
     }
 
     @BeforeAll
-    static void loadTheWorldAtTheBaselineThenMigrateTheRest() throws SQLException {
-        try (Connection connection = connect();
-                Statement statement = connection.createStatement()) {
-            statement.execute("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public");
-        }
-        migrate(MigrationVersion.fromVersion(ProdShapeWorld.SCHEMA_VERSION));
-        try (Connection connection = connect()) {
-            ProdShapeWorld.load(connection, ProdShapeWorld.today());
-        }
-        migrate(MigrationVersion.LATEST);
+    static void loadTheWorldAtTheBaselineThenMigrateTheRest() {
+        ProdShapeWorld.loadAtBaselineThenMigrate(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), ProdShapeWorld.today());
     }
 
     @Test
@@ -394,7 +432,7 @@ class ProdShapeWorldTest {
         List<String> broken = new ArrayList<>();
         try (Connection connection = connect()) {
             for (ProdShapeChecks.Check check : ProdShapeChecks.all()) {
-                long rows = count(connection, "SELECT COUNT(*) FROM (" + check.sql() + ") broken");
+                long rows = count(connection, check.countSql());
                 if (rows > 0) {
                     broken.add(check.name() + " → " + rows);
                 }
@@ -405,33 +443,51 @@ class ProdShapeWorldTest {
         assertThat(broken).as("고정 데이터가 어긴 점검").isEmpty();
     }
 
-    /** 깨 보면 점검이 잡거나(줄이 생김) DB가 거절한다(제약이 이미 지킴). 어느 쪽인지는 실패 메시지에 남는다. */
+    /**
+     * 깨 보면 점검이 잡는다. DB 제약이 먼저 막는 점검({@link #DB_GUARDED})은 DB가 거절하는지 보고, 같은 savepoint 안에서 제약을 지운 뒤 다시 깨
+     * 점검 SQL 자체도 잡는지 본다 — 재설계가 제약을 옮긴 날 그 점검이 헛것이 아니게.
+     */
     @Test
     void everyCheckCatchesItsOwnBreakage() throws SQLException {
         List<ProdShapeChecks.Check> checks = ProdShapeChecks.all();
-        assertThat(BREAKERS.keySet())
+        assertThat(BREAKERS.keySet().stream().map(ProdShapeWorldTest::checkOf).distinct())
                 .as("점검마다 깨는 문장이 있어야 한다")
                 .containsExactlyInAnyOrderElementsOf(
                         checks.stream().map(ProdShapeChecks.Check::name).toList());
+        Map<String, ProdShapeChecks.Check> byName = new LinkedHashMap<>();
+        checks.forEach(check -> byName.put(check.name(), check));
 
         List<String> vacuous = new ArrayList<>();
         List<String> refused = new ArrayList<>();
         try (Connection connection = connect()) {
             connection.setAutoCommit(false);
-            for (ProdShapeChecks.Check check : checks) {
+            for (Map.Entry<String, String> breaker : BREAKERS.entrySet()) {
+                ProdShapeChecks.Check check = byName.get(checkOf(breaker.getKey()));
                 Savepoint before = connection.setSavepoint();
                 try (Statement statement = connection.createStatement()) {
-                    statement.execute(BREAKERS.get(check.name()));
-                    if (count(connection, "SELECT COUNT(*) FROM (" + check.sql() + ") broken") == 0) {
-                        vacuous.add(check.name());
+                    statement.execute(breaker.getValue());
+                    if (count(connection, check.countSql()) == 0) {
+                        vacuous.add(breaker.getKey());
                     }
                 } catch (SQLException refusedByTheDatabase) {
-                    // 제약이 이미 막는다 — 지금 스키마에서는 그것으로 충분하다. 재설계가 제약을 옮기면 점검이 잡아야 한다.
                     // 제약 위반(23xxx)만 거절로 센다. 문법·이름 오류면 깨는 문장이 틀린 것이다.
                     refused.add(
                             refusedByTheDatabase.getSQLState().startsWith("23")
-                                    ? check.name()
-                                    : check.name() + " (not a constraint: " + refusedByTheDatabase.getMessage() + ")");
+                                    ? breaker.getKey()
+                                    : breaker.getKey() + " (not a constraint: " + refusedByTheDatabase.getMessage()
+                                            + ")");
+                } finally {
+                    connection.rollback(before);
+                }
+            }
+            for (Map.Entry<String, String> guarded : DB_GUARDED.entrySet()) {
+                Savepoint before = connection.setSavepoint();
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute(guarded.getValue());
+                    statement.execute(BREAKERS.get(guarded.getKey()));
+                    if (count(connection, byName.get(guarded.getKey()).countSql()) == 0) {
+                        vacuous.add(guarded.getKey() + " (constraint dropped)");
+                    }
                 } finally {
                     connection.rollback(before);
                 }
@@ -442,7 +498,12 @@ class ProdShapeWorldTest {
         assertThat(vacuous).as("깨도 0줄인 점검").isEmpty();
         assertThat(refused)
                 .as("DB가 거절해 점검까지 가지 못한 것 — 문장이 틀려서가 아니라 제약 때문이어야 한다")
-                .containsExactlyInAnyOrderElementsOf(DB_GUARDED);
+                .containsExactlyInAnyOrderElementsOf(DB_GUARDED.keySet());
+    }
+
+    private static String checkOf(String breaker) {
+        int variant = breaker.indexOf('#');
+        return variant < 0 ? breaker : breaker.substring(0, variant);
     }
 
     private static String byType(String type) {
@@ -456,15 +517,6 @@ class ProdShapeWorldTest {
             rows.next();
             return rows.getLong(1);
         }
-    }
-
-    private static void migrate(MigrationVersion target) {
-        Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations(MigrationLocations.all())
-                .target(target)
-                .load()
-                .migrate();
     }
 
     private static Connection connect() throws SQLException {
