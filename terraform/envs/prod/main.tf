@@ -22,7 +22,7 @@ locals {
   #
   # **e2-micro는 1GB에 기본 0.25 vCPU다.** nginx·redis·db에는 이 사용자 수에서 넉넉하다.
   #
-  # **app만 e2-small(2GB, 0.5 vCPU)이다.** 임베딩 모델을 켜는 데 드는 상주 메모리를 실측했더니
+  # **app만 e2-medium(4GB, 1 vCPU)이다**(2026-11-01 e2-small에서 올림 — 아래 app 칸). 임베딩 모델을 켜는 데 드는 상주 메모리를 실측했더니
   # 베이스라인 대비 +813MB였고 그중 ~627MB가 힙 밖이다. 1GB로는 스프링 본체와 함께 설 자리가
   # 없어서, 상주 사용량이 램을 넘고 스왑이 완충이 아니라 상시 통로가 된다 — JVM은 GC가 힙 전체를
   # 훑어서 그 통로를 가장 나쁘게 쓴다.
@@ -59,8 +59,11 @@ locals {
     # 인스턴스를 갈아끼울 때 남는 것은 부수적인 이득이다. **사양 변경은 여기 해당하지 않는다** —
     # allow_stopping_for_update가 제자리에서 처리하므로 부트 디스크는 그대로 살아 있다. OS
     # 이미지를 바꾸거나 VM을 다시 만들 때가 그렇다.
+    # **2026-11-01 e2-small → e2-medium.** 2GB에서는 스왑이 상시 통로가 되어 GC가 앱을 통째로 멈췄다 —
+    # gc.log에 Pause Remark 26.96초(User 0.77s·Sys 1.15s·Real 26.96s, 나머지는 스왑 읽기 대기), Young 7.3초·1.4초.
+    # 힙은 330MB 중 105MB만 썼고 swappiness는 이미 10이었다 — 설정이 아니라 램이 모자랐다. 월 약 +$15.7.
     app = {
-      machine_type = "e2-small"
+      machine_type = "e2-medium"
       data_disk_gb = 10
       address      = "none"
       protected    = false
