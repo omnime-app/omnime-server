@@ -83,6 +83,14 @@ class ShiftTypesAndRosterRulesMigrationTest {
     private static List<Map<String, Object>> templatesBefore;
     private static JdbcTemplate jdbc;
     private static Map<String, String> rehearsalBefore;
+    private static List<String> baselineBroken;
+
+    /** 옮기기 전 판 점검(invariants-baseline.sql, 연습 ④ before)이 기준 버전의 고정 데이터에서 0줄이다 — before 실행이 실제로 돈다. */
+    @Test
+    void theBaselineChecksRunOnTheOldSchemaAndFindNothing() {
+        assertThat(ProdShapeChecks.baseline()).isNotEmpty();
+        assertThat(baselineBroken).isEmpty();
+    }
 
     /** 표마다 "줄의 열쇠 → 가리키는 근무 열쇠·포지션 열쇠". 옮기기 전은 글 칸 그대로, 뒤는 새 표를 이어 열쇠로. */
     private static final Map<String, String[]> REFERENCES = new LinkedHashMap<>();
@@ -176,6 +184,13 @@ class ShiftTypesAndRosterRulesMigrationTest {
                 jdbc.queryForList("SELECT id, body::text AS body, body_version FROM roster_templates ORDER BY id");
 
         rehearsalBefore = rehearsalCounts("counts.sql");
+        baselineBroken = new ArrayList<>();
+        for (ProdShapeChecks.Check check : ProdShapeChecks.baseline()) {
+            Long rows = jdbc.queryForObject(check.countSql(), Long.class);
+            if (rows != null && rows > 0) {
+                baselineBroken.add(check.name() + " → " + rows);
+            }
+        }
 
         migrate(MigrationVersion.LATEST);
     }

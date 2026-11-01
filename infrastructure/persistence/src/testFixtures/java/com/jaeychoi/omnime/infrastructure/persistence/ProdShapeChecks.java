@@ -17,6 +17,9 @@ import java.util.Set;
 public final class ProdShapeChecks {
 
     private static final String RESOURCE = "/prod-shape/invariants.sql";
+    /** 옮기기 전 스키마판(운영 사본 연습 ④ before가 돈다). 고정 데이터를 기준 버전에 넣은 직후 0줄이어야 한다. */
+    private static final String BASELINE = "/prod-shape/invariants-baseline.sql";
+
     private static final String CHECK = "-- check:";
     private static final String WHY = "-- why:";
 
@@ -32,7 +35,12 @@ public final class ProdShapeChecks {
     private ProdShapeChecks() {}
 
     public static List<Check> all() {
-        return parse(read());
+        return parse(read(RESOURCE));
+    }
+
+    /** 옮기기 전 스키마({@link ProdShapeWorld#SCHEMA_VERSION})판 점검. */
+    public static List<Check> baseline() {
+        return parse(read(BASELINE));
     }
 
     static List<Check> parse(String text) {
@@ -83,14 +91,14 @@ public final class ProdShapeChecks {
         return new Check(name, why.toString().strip(), statement);
     }
 
-    private static String read() {
-        try (InputStream in = ProdShapeChecks.class.getResourceAsStream(RESOURCE)) {
+    private static String read(String resource) {
+        try (InputStream in = ProdShapeChecks.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IllegalStateException("missing " + RESOURCE);
+                throw new IllegalStateException("missing " + resource);
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new IllegalStateException("could not read " + RESOURCE, e);
+            throw new IllegalStateException("could not read " + resource, e);
         }
     }
 }

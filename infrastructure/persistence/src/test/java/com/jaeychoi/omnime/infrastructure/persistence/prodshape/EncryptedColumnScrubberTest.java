@@ -108,7 +108,11 @@ class EncryptedColumnScrubberTest {
 
             // 전역 검사가 헛것이 아니게 — 바꾸기 전에는 원래 글을 여러 표에서 찾는다.
             assertThat(originalsAnywhere(connection))
-                    .contains("users ∋ 지수", "integration_rooms ∋ 카페팀 공지", "roster_positions ∋ 바리스타", "roster_solve_runs ∋ 오픈");
+                    .contains(
+                            "users ∋ 지수",
+                            "integration_rooms ∋ 카페팀 공지",
+                            "roster_positions ∋ 바리스타",
+                            "roster_solve_runs ∋ 오픈");
             Map<String, Long> changed = EncryptedColumnScrubber.scrub(connection, cipher);
 
             // 잠근 칸: 원래 글이 없고 시험 열쇠로 풀린다.

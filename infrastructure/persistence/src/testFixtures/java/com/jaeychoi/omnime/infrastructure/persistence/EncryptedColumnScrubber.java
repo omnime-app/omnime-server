@@ -210,7 +210,10 @@ public final class EncryptedColumnScrubber {
         plain("calendar-event", "event-%d", "calendar_event_links.external_event_id");
         // 근무 시간대 이름 — 개인 근무 일정의 shift_name이 그 복사라 같은 묶음. 재설계 A 뒤의 shift_types는 근무표 시간대도 들고, 그 줄은
         // 덮은 뒤 규칙 JSON과 같은 차례 이름(근무 N)으로 다시 쓴다(rosterTableNames). 옮기기 전 사본은 category_shift_types다.
-        plain("shift-name", "근무 %d", "category_shift_types.name",
+        plain(
+                "shift-name",
+                "근무 %d",
+                "category_shift_types.name",
                 "shift_types.name",
                 "shift_type_history.name",
                 "schedules.shift_name");
@@ -657,7 +660,7 @@ public final class EncryptedColumnScrubber {
             for (Map.Entry<String, List<Column>> table : byTable.entrySet()) {
                 changed.putAll(scrubTable(connection, table.getKey(), table.getValue(), cipher, fakes));
             }
-            if (columns.stream().anyMatch(column -> column.key().equals("shift_types.roster_id"))) {
+            if (columns.stream().anyMatch(column -> column.key().equals("shift_types.rule_id"))) {
                 changed.put("shift_types.name (roster rows)", rosterShiftTypeNames(connection));
             }
             connection.commit();

@@ -3,7 +3,7 @@
 #
 # 사용법: scripts/prod-rehearsal/04-check.sh <이름표>     # 예: before, after → $REHEARSAL_DIR/check-<이름표>-<시각>.txt
 #
-# 점검: infrastructure/persistence/src/testFixtures/resources/prod-shape/invariants.sql(시험 ProdShapeWorldTest와 같은 파일)
+# 점검: 이름표가 before면 prod-shape/invariants-baseline.sql(옮기기 전 스키마판), 아니면 prod-shape/invariants.sql(옮긴 뒤 — 시험 ProdShapeWorldTest와 같은 파일)
 # 수 세기: 이름표가 before면 scripts/prod-rehearsal/counts.sql(옮기기 전 표·칸으로), 아니면 counts-after.sql(옮긴 뒤 새 표로).
 #         옛 칸은 옮긴 뒤 없고 새 표는 옮기기 전에 없어서 한 파일로 두 번 돌 수 없다 — 줄 이름이 같아 두 결과 파일을 줄끼리 견준다.
 
@@ -11,10 +11,12 @@ set -eu
 . "$(dirname -- "$0")/env.sh"
 
 label=${1:?usage: 04-check.sh <label>}
-checks="$rehearsal_root/infrastructure/persistence/src/testFixtures/resources/prod-shape/invariants.sql"
+shapes="$rehearsal_root/infrastructure/persistence/src/testFixtures/resources/prod-shape"
 if [ "$label" = before ]; then
+    checks="$shapes/invariants-baseline.sql"
     counts="$rehearsal_root/scripts/prod-rehearsal/counts.sql"
 else
+    checks="$shapes/invariants.sql"
     counts="$rehearsal_root/scripts/prod-rehearsal/counts-after.sql"
 fi
 out="$REHEARSAL_DIR/check-$label-$(date +%Y%m%d-%H%M%S).txt"

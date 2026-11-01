@@ -19,7 +19,7 @@
 --                       shift_id → shift_type_id(UUID), position_id(글) → position_id(UUID). 같은 근무표의 줄만 가리키게 (roster_id, id)로
 --                       건다. 계산 결과 JSON(roster_candidates.assignments·previous_assignments, roster_solve_runs.shortages)의 shiftId·
 --                       positionId도 새 UUID 글로 바꾼다(PR-B가 표로 옮긴다).
--- 특정 날 인원 상한      필요 인원과 특정 날 인원 모두 0..99 하나로(앱 화면·RosterInputs와 같은 값).
+-- 인원 상한            기본 필요 인원 0..9, 특정 날 인원 0..99 — 앱 화면과 같은 서로 다른 두 값(지금 코드와 같다).
 -- 지우는 것             rosters.rules·rules_version, roster_members.position_ids. 근무 규칙 틀(roster_templates.body)은 JSON 그대로다.
 --
 -- 멈춤: rules에 없는 근무·포지션 id를 가리키는 줄(고아)이 하나라도 있거나, 덩어리 모양이 읽던 모양과 다르거나, 옮기기 전후 수가 어긋나면
@@ -212,8 +212,9 @@ CREATE TABLE roster_base_demands (
     shift_type_id UUID     NOT NULL,
     -- 포지션 없는 근무 규칙이면 비어 있다.
     position_id   UUID,
-    weekday       SMALLINT NOT NULL CHECK (weekday BETWEEN 0 AND 99),
-    weekend       SMALLINT NOT NULL CHECK (weekend BETWEEN 0 AND 99),
+    -- 기본 필요 인원은 0..9(앱 화면·Demand.MAX_COUNT). 특정 날 인원(roster_day_demands)은 0..99로 다른 값이다.
+    weekday       SMALLINT NOT NULL CHECK (weekday BETWEEN 0 AND 9),
+    weekend       SMALLINT NOT NULL CHECK (weekend BETWEEN 0 AND 9),
     sort_order    INT      NOT NULL CHECK (sort_order >= 0),
     CONSTRAINT uq_roster_base_demands_cell UNIQUE NULLS NOT DISTINCT (roster_id, shift_type_id, position_id),
     CONSTRAINT fk_roster_base_demands_shift FOREIGN KEY (roster_id, shift_type_id) REFERENCES shift_types (roster_id, id),
