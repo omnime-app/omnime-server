@@ -55,6 +55,8 @@ dependencies {
     testFixturesApi project(':support:test')
     testFixturesApi 'org.springframework:spring-test'
     // 템플릿 데이터베이스에 마이그레이션을 한 번 올리는 자리(PostgresServer)가 픽스처 안에 있다.
+    // 고정 데이터(ProdShapeWorld)가 잠근 칸을 시험 열쇠로 잠근다.
+    testFixturesImplementation project(':support:common')
     testFixturesImplementation 'org.flywaydb:flyway-core'
     testFixturesImplementation 'org.flywaydb:flyway-database-postgresql'
     testFixturesRuntimeOnly 'org.postgresql:postgresql'
@@ -73,3 +75,4 @@ tasks.named('test') {
     // 끝난 클래스의 컨텍스트는 다시 쓰일 일이 없다. 캐시에 오래 두면 커넥션 풀이 한 서버에 쌓인다.
     systemProperty 'spring.test.context.cache.maxSize', '2'
 }
+

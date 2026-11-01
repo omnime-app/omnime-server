@@ -1,0 +1,473 @@
+package com.jaeychoi.omnime.infrastructure.persistence.prodshape;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Savepoint;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.infrastructure.persistence.BlankPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.ProdShapeChecks;
+import com.jaeychoi.omnime.infrastructure.persistence.ProdShapeWorld;
+
+/**
+ * 운영 모양 고정 데이터와 점검 조회문 틀(재설계 PR-0, 설계 14절 L1·L2).
+ *
+ * <p>빈 데이터베이스를 {@link ProdShapeWorld#SCHEMA_VERSION}까지 올리고 고정 데이터를 넣은 뒤 나머지 마이그레이션을 올린다 — 재설계 PR의
+ * 마이그레이션 시험(L1)이 이 순서를 그대로 쓴다(지금은 나머지가 없다). 그 위에서 세 가지를 본다.
+ *
+ * <ul>
+ *   <li>고정 데이터가 약속한 운영 모양을 정말 담았나(경우마다 한 줄 이상)
+ *   <li>점검 조회문이 모두 0줄인가
+ *   <li>점검마다 그 규칙을 깨 보면 점검이 잡거나 DB가 거절하나 — 늘 0줄인 헛된 점검을 막는다. 새 점검은 깨는 문장을 함께 들여야 한다
+ * </ul>
+ */
+@Testcontainers
+class ProdShapeWorldTest {
+
+    @Container
+    private static final BlankPostgres POSTGRES = new BlankPostgres();
+
+    /** 고정 데이터가 담아야 하는 운영 모양 — 이름은 보고에 그대로 쓰인다. 값은 그 모양의 줄 수를 세는 조회문. */
+    private static final Map<String, String> CASES = new LinkedHashMap<>();
+
+    /** 점검 이름 → 그 규칙을 깨는 문장. 되돌리는 트랜잭션 안에서 돈다. */
+    private static final Map<String, String> BREAKERS = new LinkedHashMap<>();
+
+    /** 지금 스키마에서는 DB 제약이 먼저 막는 점검. 재설계가 그 제약을 옮기면(예: ux_schedules_shift_day → 제약 트리거) 이 목록도 바뀐다. */
+    private static final List<String> DB_GUARDED =
+            List.of("personal_shift_one_alive_per_day", "roster_published_cell_one_per_day");
+
+    static {
+        // ---- 사람·종류
+        CASES.put("members (8+)", "SELECT CASE WHEN COUNT(*) >= 8 THEN 1 ELSE 0 END FROM users");
+        CASES.put(
+                "withdrawal-pending user",
+                "SELECT COUNT(*) FROM users WHERE deleted_at IS NOT NULL AND anonymized_at IS NULL");
+        // ---- 개인 일정 성격 여섯
+        CASES.put("plain schedule", byType("PLAIN"));
+        CASES.put(
+                "todo (one-off) with done step",
+                """
+                SELECT COUNT(*) FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
+                 WHERE c.type = 'TODO' AND s.recurrence_rule = 'NONE'
+                   AND EXISTS (SELECT 1 FROM schedule_steps p WHERE p.schedule_id = s.id AND p.done_at IS NOT NULL)""");
+        CASES.put(
+                "todo (recurring) with step checks",
+                """
+                SELECT COUNT(*) FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
+                 WHERE c.type = 'TODO' AND s.recurrence_rule <> 'NONE'
+                   AND EXISTS (SELECT 1 FROM schedule_step_checks k WHERE k.schedule_id = s.id)""");
+        CASES.put(
+                "orphan step check",
+                """
+                SELECT COUNT(*) FROM schedule_step_checks k
+                 WHERE NOT EXISTS (SELECT 1 FROM schedule_steps p WHERE p.id = k.step_id)""");
+        CASES.put(
+                "challenge alone with completions",
+                """
+                SELECT COUNT(*) FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
+                 WHERE c.type = 'CHALLENGE' AND NOT EXISTS (SELECT 1 FROM schedule_members m WHERE m.schedule_id = s.id)
+                   AND EXISTS (SELECT 1 FROM schedule_completions d WHERE d.schedule_id = s.id)""");
+        CASES.put(
+                "challenge together with checks, periods (closed+open)",
+                """
+                SELECT COUNT(*) FROM schedules s JOIN schedule_categories c ON c.id = s.category_id
+                 WHERE c.type = 'CHALLENGE'
+                   AND EXISTS (SELECT 1 FROM schedule_member_checks k WHERE k.schedule_id = s.id)
+                   AND EXISTS (SELECT 1 FROM schedule_member_periods p WHERE p.schedule_id = s.id AND p.ended_at IS NOT NULL)
+                   AND EXISTS (SELECT 1 FROM schedule_member_periods p WHERE p.schedule_id = s.id AND p.ended_at IS NULL)""");
+        CASES.put(
+                "anniversary with since_year and milestones",
+                """
+                SELECT COUNT(*) FROM schedules WHERE anniversary_since_year IS NOT NULL AND milestone_days IS NOT NULL""");
+        CASES.put(
+                "itinerary with course stops",
+                """
+                SELECT COUNT(*) FROM schedules s WHERE EXISTS (SELECT 1 FROM schedule_course_stops o WHERE o.schedule_id = s.id)""");
+        CASES.put(
+                "personal shift with shift type",
+                "SELECT COUNT(*) FROM schedules WHERE shift_type_id IS NOT NULL AND deleted_at IS NULL");
+        CASES.put(
+                "personal shift whose shift type was deleted",
+                """
+                SELECT COUNT(*) FROM schedules WHERE shift_code IS NOT NULL AND shift_type_id IS NULL""");
+        CASES.put(
+                "deleted personal shift on the same day and type as an alive one",
+                """
+                SELECT COUNT(*) FROM schedules d JOIN schedules a ON a.shift_type_id = d.shift_type_id AND a.shift_date = d.shift_date
+                 WHERE d.deleted_at IS NOT NULL AND a.deleted_at IS NULL""");
+        CASES.put(
+                "recurring schedule with occurrence overrides",
+                """
+                SELECT COUNT(DISTINCT schedule_id) FROM schedule_occurrence_overrides""");
+        CASES.put(
+                "schedule without category",
+                """
+                SELECT COUNT(*) FROM schedules WHERE category_id IS NULL AND team_id IS NULL AND deleted_team_id IS NULL""");
+        CASES.put(
+                "deleted personal schedule (APP and PROPOSAL)",
+                """
+                SELECT CASE WHEN COUNT(DISTINCT deleted_via) = 2 THEN 1 ELSE 0 END FROM schedules
+                 WHERE team_id IS NULL AND deleted_via IN ('APP', 'PROPOSAL')""");
+        // ---- 공유·출처
+        CASES.put(
+                "shared schedule with link, members and edit history",
+                """
+                SELECT COUNT(*) FROM schedules s
+                 WHERE s.team_id IS NULL AND EXISTS (SELECT 1 FROM schedule_share_links l WHERE l.schedule_id = s.id)
+                   AND EXISTS (SELECT 1 FROM schedule_edit_history h WHERE h.schedule_id = s.id AND h.kind = 'EDITED')""");
+        CASES.put(
+                "shared schedule edited before 10-09 (last edit, no history)",
+                """
+                SELECT COUNT(*) FROM schedules s WHERE s.updated_by IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM schedule_edit_history h WHERE h.schedule_id = s.id)""");
+        CASES.put(
+                "AI origin (interpretation)",
+                "SELECT COUNT(*) FROM schedules WHERE source = 'AI' AND team_id IS NULL AND interpretation_id IS NOT NULL");
+        CASES.put(
+                "messenger origin (room)",
+                "SELECT COUNT(*) FROM schedules WHERE source_room_id IS NOT NULL AND source_platform IS NOT NULL");
+        CASES.put(
+                "device pair (CALENDAR, writable)",
+                """
+                SELECT COUNT(*) FROM schedules s JOIN calendar_event_links l ON l.schedule_id = s.id
+                  JOIN calendar_connections c ON c.id = l.connection_id
+                 WHERE s.source = 'CALENDAR' AND NOT s.read_only AND c.reader = 'DEVICE'""");
+        CASES.put(
+                "server import (CALENDAR, read only)",
+                """
+                SELECT COUNT(*) FROM schedules s JOIN calendar_event_links l ON l.schedule_id = s.id
+                  JOIN calendar_connections c ON c.id = l.connection_id
+                 WHERE s.source = 'CALENDAR' AND s.read_only AND c.reader = 'SERVER'""");
+        CASES.put(
+                "manual schedule exported to the device",
+                """
+                SELECT COUNT(*) FROM schedules s JOIN calendar_event_links l ON l.schedule_id = s.id
+                 WHERE s.source = 'MANUAL' AND l.origin = 'EXPORTED'""");
+        // ---- 모임
+        CASES.put("team ACTIVE", "SELECT COUNT(*) FROM teams WHERE status = 'ACTIVE' AND moderated_hidden_at IS NULL");
+        CASES.put("team ARCHIVED", "SELECT COUNT(*) FROM teams WHERE status = 'ARCHIVED'");
+        CASES.put(
+                "team PENDING_DELETE",
+                "SELECT COUNT(*) FROM teams WHERE status = 'PENDING_DELETE' AND moderated_hidden_at IS NULL");
+        CASES.put("team hidden by an operator", "SELECT COUNT(*) FROM teams WHERE moderated_hidden_at IS NOT NULL");
+        CASES.put(
+                "team hidden and pending delete past its purge time",
+                """
+                SELECT COUNT(*) FROM teams WHERE moderated_hidden_at IS NOT NULL AND status = 'PENDING_DELETE' AND purge_at < now()""");
+        CASES.put(
+                "purged team (deleted_team_id only, no teams row)",
+                """
+                SELECT COUNT(*) FROM schedules s WHERE s.deleted_team_id IS NOT NULL AND s.team_id IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.id = s.deleted_team_id)""");
+        CASES.put(
+                "purged team roster shift (dangling roster_id)",
+                """
+                SELECT COUNT(*) FROM schedules s WHERE s.deleted_team_id IS NOT NULL AND s.roster_id IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM rosters r WHERE r.id = s.roster_id)""");
+        CASES.put("re-issued invite (generation 2)", "SELECT COUNT(*) FROM team_invites WHERE generation > 1");
+        CASES.put(
+                "pending join request and kick denial",
+                """
+                SELECT LEAST((SELECT COUNT(*) FROM team_join_requests WHERE status = 'PENDING'), (SELECT COUNT(*) FROM team_invite_denials))""");
+        // ---- 모임 일정
+        CASES.put(
+                "team schedule audience ALL",
+                "SELECT COUNT(*) FROM schedules WHERE team_audience = 'ALL' AND team_id IS NOT NULL");
+        CASES.put(
+                "team schedule audience SELECTED (not roster)",
+                """
+                SELECT COUNT(*) FROM schedules WHERE team_audience = 'SELECTED' AND team_id IS NOT NULL AND roster_id IS NULL""");
+        CASES.put(
+                "team schedule with participants can edit",
+                "SELECT COUNT(*) FROM schedules WHERE team_participants_can_edit");
+        CASES.put("team schedule handed over", "SELECT COUNT(*) FROM schedules WHERE team_handed_over_at IS NOT NULL");
+        CASES.put("team schedule occurrence skip", "SELECT COUNT(*) FROM schedule_member_skips");
+        CASES.put(
+                "team schedule invite (pending/accepted/declined) and apply",
+                """
+                SELECT CASE WHEN COUNT(DISTINCT kind || status) >= 4 THEN 1 ELSE 0 END FROM team_schedule_requests
+                 WHERE kind IN ('INVITE', 'APPLY')""");
+        CASES.put(
+                "team challenge with a member skipping an occurrence",
+                """
+                SELECT COUNT(*) FROM schedules s WHERE s.team_category_type = 'CHALLENGE'
+                   AND EXISTS (SELECT 1 FROM schedule_member_skips k WHERE k.schedule_id = s.id)
+                   AND EXISTS (SELECT 1 FROM schedule_member_checks c WHERE c.schedule_id = s.id)""");
+        CASES.put("team schedule reconfirm", "SELECT COUNT(*) FROM team_schedule_requests WHERE kind = 'RECONFIRM'");
+        CASES.put("team schedule of kind TODO", "SELECT COUNT(*) FROM schedules WHERE team_category_type = 'TODO'");
+        CASES.put(
+                "team schedule hidden with its team",
+                "SELECT COUNT(*) FROM schedules WHERE team_hidden_at IS NOT NULL");
+        // ---- 투표
+        CASES.put(
+                "time poll open and decided",
+                """
+                SELECT LEAST((SELECT COUNT(*) FROM team_time_polls WHERE status = 'OPEN'),
+                             (SELECT COUNT(*) FROM team_time_polls WHERE status = 'DECIDED' AND schedule_id IS NOT NULL))""");
+        // ---- 근무표
+        CASES.put(
+                "roster published three times (revisions 1..3)",
+                """
+                SELECT COUNT(*) FROM rosters r WHERE r.published_revision = 3
+                   AND (SELECT COUNT(DISTINCT a.revision) FROM roster_assignments a
+                         WHERE a.roster_id = r.id AND a.revision <= r.published_revision) = 3""");
+        CASES.put(
+                "draft revision (published + 1)",
+                """
+                SELECT COUNT(*) FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id
+                 WHERE a.revision = r.published_revision + 1 AND r.published_revision > 0""");
+        CASES.put(
+                "past cell kept across republish",
+                """
+                SELECT COUNT(DISTINCT a.schedule_id) FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id
+                 WHERE a.work_date < CURRENT_DATE AND a.revision = r.published_revision AND a.schedule_id IS NOT NULL
+                   AND EXISTS (SELECT 1 FROM roster_assignments b WHERE b.schedule_id = a.schedule_id AND b.revision < a.revision)""");
+        CASES.put(
+                "past changed cell (old revision keeps the schedule)",
+                """
+                SELECT COUNT(*) FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id JOIN schedules s ON s.id = a.schedule_id
+                 WHERE a.revision < r.published_revision AND a.work_date < CURRENT_DATE AND s.deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM roster_assignments p WHERE p.schedule_id = a.schedule_id AND p.revision = r.published_revision)
+                   AND EXISTS (SELECT 1 FROM roster_assignments n WHERE n.roster_id = a.roster_id AND n.revision = r.published_revision
+                                  AND n.work_date = a.work_date AND n.shift_id = a.shift_id AND n.schedule_id IS NULL)""");
+        CASES.put(
+                "started shift of a member who left the roster",
+                """
+                SELECT COUNT(*) FROM schedules s JOIN roster_members m ON m.roster_id = s.roster_id AND m.user_id = s.user_id
+                 WHERE s.deleted_at IS NULL AND m.left_at IS NOT NULL AND s.start_at < now()""");
+        CASES.put(
+                "roster member left the team (TEAM_LEFT) and removed (REMOVED)",
+                """
+                SELECT CASE WHEN COUNT(DISTINCT left_reason) = 2 THEN 1 ELSE 0 END FROM roster_members""");
+        CASES.put(
+                "roster schedules deleted via ROSTER and TEAM",
+                """
+                SELECT CASE WHEN COUNT(DISTINCT deleted_via) = 2 THEN 1 ELSE 0 END FROM schedules
+                 WHERE roster_id IS NOT NULL AND deleted_via IN ('ROSTER', 'TEAM')""");
+        CASES.put(
+                "open SWAP and OPEN_CALL",
+                """
+                SELECT CASE WHEN COUNT(DISTINCT kind) = 2 THEN 1 ELSE 0 END FROM roster_swaps
+                 WHERE status IN ('PENDING_ACCEPT', 'PENDING_APPROVAL')""");
+        CASES.put(
+                "applied swap marked on published and draft cells",
+                """
+                SELECT COUNT(*) FROM roster_swaps w WHERE w.status = 'APPLIED'
+                   AND EXISTS (SELECT 1 FROM roster_assignments a JOIN rosters r ON r.id = a.roster_id
+                                WHERE a.swap_id = w.id AND a.revision = r.published_revision + 1)""");
+        CASES.put("ask (pending)", "SELECT COUNT(*) FROM roster_asks WHERE status = 'PENDING'");
+        CASES.put(
+                "solve candidates: chosen FULL and applied FILL with undo snapshot",
+                """
+                SELECT LEAST((SELECT COUNT(*) FROM roster_candidates WHERE chosen_at IS NOT NULL AND applied_at IS NULL),
+                             (SELECT COUNT(*) FROM roster_candidates WHERE previous_assignments IS NOT NULL AND undone_at IS NULL))""");
+        CASES.put(
+                "request days re-sent (old row soft-deleted)",
+                "SELECT COUNT(*) FROM roster_request_days WHERE deleted_at IS NOT NULL");
+        CASES.put("day demands", "SELECT COUNT(*) FROM roster_day_demands");
+        CASES.put(
+                "overtime on a personal and a roster shift",
+                """
+                SELECT LEAST((SELECT COUNT(*) FROM shift_overtimes o JOIN schedules s ON s.id = o.schedule_id WHERE s.shift_code IS NOT NULL),
+                             (SELECT COUNT(*) FROM shift_overtimes o JOIN schedules s ON s.id = o.schedule_id WHERE s.roster_id IS NOT NULL))""");
+        CASES.put(
+                "shift end question answered and unanswered",
+                """
+                SELECT LEAST((SELECT COUNT(*) FROM shift_overtime_asks WHERE answer IS NULL),
+                             (SELECT COUNT(*) FROM shift_overtime_asks WHERE answer IS NOT NULL))""");
+        CASES.put("deleted roster", "SELECT COUNT(*) FROM rosters WHERE deleted_at IS NOT NULL");
+
+        BREAKERS.put(
+                "personal_shift_one_alive_per_day",
+                "UPDATE schedules SET deleted_at = NULL, deleted_by = NULL, deleted_via = NULL"
+                        + " WHERE id = '5c000000-0000-4000-8000-000000000204'");
+        BREAKERS.put(
+                "roster_published_cell_one_per_day",
+                "INSERT INTO roster_assignments (id, roster_id, revision, user_id, work_date, shift_id, position_id, origin,"
+                        + " created_at, updated_at) SELECT gen_random_uuid(), roster_id, revision, user_id, work_date, shift_id,"
+                        + " position_id, origin, now(), now() FROM roster_assignments"
+                        + " WHERE id = '0a000000-0000-4000-8000-000000000304'");
+        BREAKERS.put(
+                "shift_row_in_shift_category",
+                "UPDATE schedules SET category_id = 'ca000002-0000-4000-8000-000000000001'"
+                        + " WHERE id = '5c000000-0000-4000-8000-000000000201'");
+        BREAKERS.put(
+                "shift_category_schedule_has_shift_row",
+                "UPDATE schedules SET category_id = 'ca000001-0000-4000-8000-000000000006'"
+                        + " WHERE id = '5c000000-0000-4000-8000-000000000101'");
+        BREAKERS.put(
+                "team_schedule_has_no_category_or_color",
+                "UPDATE schedules SET color = '#000000' WHERE id = '5c000000-0000-4000-8000-000000000451'");
+        BREAKERS.put(
+                "roster_schedule_is_linked_by_its_roster",
+                "UPDATE roster_assignments SET schedule_id = NULL WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
+        BREAKERS.put(
+                "roster_cell_points_to_its_roster_schedule",
+                "UPDATE roster_assignments SET schedule_id = '5c000000-0000-4000-8000-000000000101'"
+                        + " WHERE id = '0a000000-0000-4000-8000-000000000402'");
+        BREAKERS.put(
+                "roster_shift_and_position_ids_known",
+                "UPDATE roster_day_demands SET shift_id = 'gone' WHERE count = 2");
+        BREAKERS.put(
+                "roster_open_swap_cell_unique",
+                "INSERT INTO roster_swaps (id, roster_id, kind, requester_id, status, deadline, owner_approval, created_at, updated_at)"
+                        + " VALUES ('5e000000-0000-4000-8000-0000000000ff', '0f000000-0000-4000-8000-000000000001', 'OPEN_CALL',"
+                        + " 'a1000000-0000-4000-8000-000000000003', 'PENDING_ACCEPT', now() + interval '1 day', TRUE, now(), now());"
+                        + " INSERT INTO roster_swap_cells (swap_id, roster_id, side, user_id, work_date, shift_id, position_id, is_open)"
+                        + " SELECT '5e000000-0000-4000-8000-0000000000ff', roster_id, side, user_id, work_date, shift_id, position_id,"
+                        + " FALSE FROM roster_swap_cells WHERE swap_id = '5e000000-0000-4000-8000-000000000003'");
+        BREAKERS.put(
+                "roster_swap_is_open_matches_status",
+                "UPDATE roster_swap_cells SET is_open = TRUE WHERE swap_id = '5e000000-0000-4000-8000-000000000004'");
+        BREAKERS.put(
+                "roster_parent_copies_match",
+                "UPDATE roster_swap_cells SET roster_id = '0f000000-0000-4000-8000-000000000002'"
+                        + " WHERE swap_id = '5e000000-0000-4000-8000-000000000001'");
+        BREAKERS.put(
+                "roster_published_status",
+                "UPDATE rosters SET status = 'EDITING' WHERE id = '0f000000-0000-4000-8000-000000000001'");
+        BREAKERS.put(
+                "team_one_owner",
+                "DELETE FROM team_members WHERE team_id = '7e000000-0000-4000-8000-000000000004' AND role = 'OWNER'");
+        BREAKERS.put(
+                "deleted_team_id_has_no_team_row",
+                "INSERT INTO teams (id, name_enc, color, created_at, updated_at)"
+                        + " VALUES ('7e000000-0000-4000-8000-000000000006', '\\x00'::bytea, '#000000', now(), now())");
+        BREAKERS.put(
+                "owner_copies_match",
+                "UPDATE shift_overtimes SET user_id = 'a1000000-0000-4000-8000-000000000001'"
+                        + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000201'");
+        BREAKERS.put(
+                "schedule_status_is_active",
+                "UPDATE schedules SET status = 'CANCELLED' WHERE id = '5c000000-0000-4000-8000-000000000101'");
+        BREAKERS.put(
+                "read_only_is_server_import",
+                "UPDATE schedules SET read_only = TRUE WHERE id = '5c000000-0000-4000-8000-000000000101'");
+    }
+
+    @BeforeAll
+    static void loadTheWorldAtTheBaselineThenMigrateTheRest() throws SQLException {
+        try (Connection connection = connect();
+                Statement statement = connection.createStatement()) {
+            statement.execute("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public");
+        }
+        migrate(MigrationVersion.fromVersion(ProdShapeWorld.SCHEMA_VERSION));
+        try (Connection connection = connect()) {
+            ProdShapeWorld.load(connection, ProdShapeWorld.today());
+        }
+        migrate(MigrationVersion.LATEST);
+    }
+
+    @Test
+    void theWorldHoldsEveryProductionShapeItPromises() throws SQLException {
+        List<String> missing = new ArrayList<>();
+        try (Connection connection = connect()) {
+            for (Map.Entry<String, String> shape : CASES.entrySet()) {
+                if (count(connection, shape.getValue()) < 1) {
+                    missing.add(shape.getKey());
+                }
+            }
+        }
+
+        assertThat(missing).as("고정 데이터에 빠진 운영 모양").isEmpty();
+    }
+
+    @Test
+    void everyCheckFindsNothingInTheWorld() throws SQLException {
+        List<String> broken = new ArrayList<>();
+        try (Connection connection = connect()) {
+            for (ProdShapeChecks.Check check : ProdShapeChecks.all()) {
+                long rows = count(connection, "SELECT COUNT(*) FROM (" + check.sql() + ") broken");
+                if (rows > 0) {
+                    broken.add(check.name() + " → " + rows);
+                }
+            }
+        }
+
+        assertThat(ProdShapeChecks.all()).isNotEmpty();
+        assertThat(broken).as("고정 데이터가 어긴 점검").isEmpty();
+    }
+
+    /** 깨 보면 점검이 잡거나(줄이 생김) DB가 거절한다(제약이 이미 지킴). 어느 쪽인지는 실패 메시지에 남는다. */
+    @Test
+    void everyCheckCatchesItsOwnBreakage() throws SQLException {
+        List<ProdShapeChecks.Check> checks = ProdShapeChecks.all();
+        assertThat(BREAKERS.keySet())
+                .as("점검마다 깨는 문장이 있어야 한다")
+                .containsExactlyInAnyOrderElementsOf(
+                        checks.stream().map(ProdShapeChecks.Check::name).toList());
+
+        List<String> vacuous = new ArrayList<>();
+        List<String> refused = new ArrayList<>();
+        try (Connection connection = connect()) {
+            connection.setAutoCommit(false);
+            for (ProdShapeChecks.Check check : checks) {
+                Savepoint before = connection.setSavepoint();
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute(BREAKERS.get(check.name()));
+                    if (count(connection, "SELECT COUNT(*) FROM (" + check.sql() + ") broken") == 0) {
+                        vacuous.add(check.name());
+                    }
+                } catch (SQLException refusedByTheDatabase) {
+                    // 제약이 이미 막는다 — 지금 스키마에서는 그것으로 충분하다. 재설계가 제약을 옮기면 점검이 잡아야 한다.
+                    // 제약 위반(23xxx)만 거절로 센다. 문법·이름 오류면 깨는 문장이 틀린 것이다.
+                    refused.add(
+                            refusedByTheDatabase.getSQLState().startsWith("23")
+                                    ? check.name()
+                                    : check.name() + " (not a constraint: " + refusedByTheDatabase.getMessage() + ")");
+                } finally {
+                    connection.rollback(before);
+                }
+            }
+            connection.rollback();
+        }
+
+        assertThat(vacuous).as("깨도 0줄인 점검").isEmpty();
+        assertThat(refused)
+                .as("DB가 거절해 점검까지 가지 못한 것 — 문장이 틀려서가 아니라 제약 때문이어야 한다")
+                .containsExactlyInAnyOrderElementsOf(DB_GUARDED);
+    }
+
+    private static String byType(String type) {
+        return "SELECT COUNT(*) FROM schedules s JOIN schedule_categories c ON c.id = s.category_id WHERE c.type = '"
+                + type + "' AND s.deleted_at IS NULL";
+    }
+
+    private static long count(Connection connection, String sql) throws SQLException {
+        try (Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery(sql)) {
+            rows.next();
+            return rows.getLong(1);
+        }
+    }
+
+    private static void migrate(MigrationVersion target) {
+        Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .locations(MigrationLocations.all())
+                .target(target)
+                .load()
+                .migrate();
+    }
+
+    private static Connection connect() throws SQLException {
+        return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+}
