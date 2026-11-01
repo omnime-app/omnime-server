@@ -97,3 +97,42 @@ tasks.named('test') {
     // 실측(omnime.bench.*)은 -D로 켠다. 평소에는 넘길 값이 없어 실측 시험이 돌지 않는다(@EnabledIfSystemProperty).
     System.properties.findAll { it.key.toString().startsWith('omnime.bench.') }.each { systemProperty it.key, it.value }
 }
+
+// ---- 응답 대조(모임·근무표·일정 재설계 검증 L4, docs/redesign-verification.md) ----
+// 평소 test에서는 GoldenCapture가 건너뛰어진다(@EnabledIfSystemProperty). 이 태스크만 시스템 속성을 넘겨 켠다.
+//   ./gradlew :app:api:goldenCapture -Pgolden.out=<빈 폴더> [-Pgolden.label=develop] [-Pgolden.anchor=YYYY-MM-DD]
+//   ./gradlew :app:api:goldenCompare -Pgolden.baseline=<폴더> -Pgolden.result=<폴더>
+tasks.register('goldenCapture', Test) {
+    description = 'Captures app GET responses and Omni read-tool results over the prod-shape fixture.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    maxHeapSize = '1g'
+    filter { includeTestsMatching 'com.jaeychoi.omnime.app.api.golden.GoldenCapture' }
+    outputs.upToDateWhen { false }
+    doFirst {
+        def out = project.findProperty('golden.out')
+        if (!out) {
+            throw new GradleException('-Pgolden.out=<empty directory> is required')
+        }
+        systemProperty 'omnime.golden.out', file(out).absolutePath
+        systemProperty 'omnime.golden.label', project.findProperty('golden.label') ?: ''
+        systemProperty 'omnime.golden.anchor', project.findProperty('golden.anchor') ?: ''
+    }
+}
+
+tasks.register('goldenCompare', JavaExec) {
+    description = 'Compares two golden capture directories and writes a readable report.'
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.jaeychoi.omnime.app.api.golden.GoldenCompare'
+    doFirst {
+        def baseline = project.findProperty('golden.baseline')
+        def result = project.findProperty('golden.result')
+        if (!baseline || !result) {
+            throw new GradleException('-Pgolden.baseline=<dir> -Pgolden.result=<dir> are required')
+        }
+        args file(baseline).absolutePath, file(result).absolutePath
+    }
+}
