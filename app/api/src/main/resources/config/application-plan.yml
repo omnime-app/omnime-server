@@ -43,8 +43,9 @@ plans:
     # 메모장 메모 한 장의 글자 수(402 MEMO_LENGTH_LIMIT). 일정 메모와 같이 UTF-16 단위로 센다.
     max-memo-length: ${PLAN_FREE_MAX_MEMO_LENGTH:500}
     # AI 요청 한 번에 보내는 글의 총 글자 수 — 고른 메모와 직접 적은 글을 합친 것. 앱이 이 값을 받아 고르는 화면에서
-    # 미리 막는다. 서버의 검사는 메모를 AI에 보내는 요청과 함께 뒤따르는 변경에서 건다.
-    max-interpretation-text-length: ${PLAN_FREE_MAX_INTERPRETATION_TEXT_LENGTH:1000}
+    # 미리 막는다. 서버의 검사는 메모를 AI에 보내는 요청과 함께 뒤따르는 변경에서 건다. 안내문 글을 통째로 붙여 넣으면
+    # 1000자에 막혀(실측 11-02) 2000으로 올렸다.
+    max-interpretation-text-length: ${PLAN_FREE_MAX_INTERPRETATION_TEXT_LENGTH:2000}
     ad-free: false
     # 붙여 둔 네이버 예약을 다시 가져오기까지의 간격. 예약은 대개 하루 이상 앞서 잡히고 한 번 잡은 예약이
     # 몇 분 안에 달라지는 일은 드물어, 무료는 한 시간에 한 번이면 놓치는 것이 없다. 여러 사람의 CalDAV를
