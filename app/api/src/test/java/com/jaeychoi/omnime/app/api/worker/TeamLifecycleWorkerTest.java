@@ -16,6 +16,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.app.api.config.TeamProperties;
+import com.jaeychoi.omnime.app.api.worker.run.ObservedWorkerRuns;
+import com.jaeychoi.omnime.domain.admin.worker.WorkerOutcome;
 import com.jaeychoi.omnime.domain.team.EndPolicy;
 import com.jaeychoi.omnime.domain.team.InMemoryTeams;
 import com.jaeychoi.omnime.domain.team.JoinPolicy;
@@ -89,6 +91,44 @@ class TeamLifecycleWorkerTest {
 
         assertThat(teams.team(team).status()).isEqualTo(TeamStatus.ARCHIVED);
         assertThat(lock.released).containsExactly("token-1");
+    }
+
+    @Test
+    void recordsAHeldLockAsASkippedRun() {
+        lock.held = true;
+        ObservedWorkerRuns runs = new ObservedWorkerRuns();
+
+        runs.run(worker(teams), "advance");
+
+        assertThat(runs.last().workerName()).isEqualTo("TeamLifecycleWorker.advance");
+        assertThat(runs.last().outcome()).isEqualTo(WorkerOutcome.SKIPPED_LOCK);
+        assertThat(teams.team(team).status()).isEqualTo(TeamStatus.ACTIVE);
+    }
+
+    @Test
+    void recordsWhatTheRunDidWhileDoingTheSameWork() {
+        ObservedWorkerRuns runs = new ObservedWorkerRuns();
+
+        runs.run(worker(teams), "advance");
+
+        assertThat(teams.team(team).status()).isEqualTo(TeamStatus.ARCHIVED);
+        assertThat(lock.released).containsExactly("token-1");
+        assertThat(runs.last().outcome()).isEqualTo(WorkerOutcome.OK);
+        assertThat(runs.last().processed()).contains(1);
+    }
+
+    @Test
+    void recordsAnUnreachableLockAsAFailedRun() {
+        lock.unreachable = true;
+        ObservedWorkerRuns runs = new ObservedWorkerRuns();
+
+        runs.run(worker(teams), "advance");
+
+        assertThat(runs.last().outcome()).isEqualTo(WorkerOutcome.FAILED);
+        assertThat(runs.last().errorSummary())
+                .get()
+                .extracting(summary -> summary.text())
+                .isEqualTo("IllegalStateException: failed inside the run");
     }
 
     private TeamLifecycleWorker worker(Teams source) {

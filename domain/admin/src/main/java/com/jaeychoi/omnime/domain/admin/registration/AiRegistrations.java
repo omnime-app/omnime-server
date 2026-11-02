@@ -14,7 +14,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
  * 사람 수에 대한 비율({@code rate}, 첫 단계와 앞 단계가 0명이면 {@code null})을 든다.
  *
  * <ol>
- *   <li>{@code visited} — 기간 안에 AI 화면을 연 사람({@code ai_opened}, 앱 이벤트). 건수는 연 횟수다. 앱 버전·기기 필터와
+ *   <li>{@code visited} — 기간 안에 AI 화면을 연 사람({@code conversation_opened}, 앱 이벤트). 건수는 연 횟수다. 앱 버전·기기 필터와
  *       {@code entry}는 이 단계에 걸리고 뒤 단계는 이 사람들에서 이어진다.
  *   <li>{@code requested} — 그중 {@code counting}대로 그 방문에 이어 <b>사용자가 보낸 요청</b>이 있는 사람. 건수는 그 요청 수다.
  *       사용자가 보낸 요청은 해석 요청 중 메신저에서 흘러들어온 것이 아닌 것이고(글·사진·음성·공유·메모·AI 분석), 다시 보내기는

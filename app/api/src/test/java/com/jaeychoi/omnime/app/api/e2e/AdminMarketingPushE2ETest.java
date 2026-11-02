@@ -2,12 +2,15 @@ package com.jaeychoi.omnime.app.api.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,6 +40,7 @@ import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AdminStatus;
 import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
 import com.jaeychoi.omnime.domain.admin.marketing.DeliverMarketingPushes;
+import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 
 /**
  * 광고성 푸시 API를 실제 서버·실제 Postgres로 본다. 어드민 화면이 이 칸 이름에 맞춰 만들어지므로 이름이 바뀌면 여기서
@@ -76,6 +80,9 @@ class AdminMarketingPushE2ETest {
 
     @Autowired
     private DeliverMarketingPushes deliverMarketingPushes;
+
+    @Autowired
+    private TokenIssuer userTokens;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -171,7 +178,13 @@ class AdminMarketingPushE2ETest {
                         "targeted",
                         "delivered",
                         "failed",
-                        "skipped");
+                        "skipped",
+                        "opened",
+                        "filter");
+        assertThat(fields(row.get("filter")))
+                .containsExactlyInAnyOrder("appVersionMin", "appVersionMax", "activeWithinDays", "inactiveForDays");
+        assertThat(row.get("filter").get("appVersionMin").isNull()).isTrue();
+        assertThat(row.get("opened").asLong()).isZero();
         assertThat(row.get("title").asText()).isEqualTo("새 테마");
         assertThat(row.get("finalTitle").asText()).isEqualTo("(광고) 새 테마");
         assertThat(row.get("requestedByEmail").asText()).contains("****@omnime.test");
@@ -252,6 +265,117 @@ class AdminMarketingPushE2ETest {
         assertThat(json.readTree(nightTest.getBody()).get("code").asText()).isEqualTo("QUIET_HOURS");
     }
 
+    @Test
+    @DisplayName("앱 버전·마지막 사용일로 좁힌 수를 보여 주고, 같은 조건으로 그 사람에게만 보내고 조건을 기록에 남긴다")
+    void narrowsTheAudienceByAppVersionAndLastUse() throws Exception {
+        String operator = token(AdminRole.OPERATOR, AdminStatus.ACTIVE);
+        String query = "?appVersionMin=1.12&activeWithinDays=7";
+        long before = recipients(operator, query);
+        UUID matching = consentingUser(false);
+        usedApp(matching, "1.12.0", 0);
+        UUID oldApp = consentingUser(false);
+        usedApp(oldApp, "1.11.9", 0);
+        UUID longGone = consentingUser(false);
+        usedApp(longGone, "1.12.0", 30);
+        UUID unknown = consentingUser(false);
+        long now = recipients(operator, query);
+        assertThat(now - before).isEqualTo(1);
+
+        Map<String, Object> request = new HashMap<>(request("새 기능", "확인해 보세요", false, now));
+        request.put("appVersionMin", "1.12");
+        request.put("activeWithinDays", 7);
+        ResponseEntity<String> accepted = post(operator, request);
+        assertThat(accepted.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        String campaignId = json.readTree(accepted.getBody()).get("id").asText();
+        drain();
+
+        assertThat(pushes.deliveriesTo(matching)).hasSize(1);
+        assertThat(pushes.deliveriesTo(oldApp)).isEmpty();
+        assertThat(pushes.deliveriesTo(longGone)).isEmpty();
+        assertThat(pushes.deliveriesTo(unknown)).isEmpty();
+        JsonNode filter = rowOf(operator, campaignId).get("filter");
+        assertThat(filter.get("appVersionMin").asText()).isEqualTo("1.12");
+        assertThat(filter.get("activeWithinDays").asInt()).isEqualTo(7);
+        assertThat(filter.get("appVersionMax").isNull()).isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT detail FROM admin_audit_logs WHERE action = 'SEND_MARKETING_PUSH' AND target_id = ?",
+                        String.class,
+                        UUID.fromString(campaignId)))
+                .isEqualTo("test=false targeted=" + now + " appVersionMin=1.12 activeWithinDays=7");
+    }
+
+    @Test
+    @DisplayName("말이 안 되는 좁히기 조건은 수 보기와 보내기 모두 400 코드다")
+    void rejectsMeaninglessNarrowingWithCodes() throws Exception {
+        String operator = token(AdminRole.OPERATOR, AdminStatus.ACTIVE);
+        consentingUser(false);
+
+        ResponseEntity<String> reversed =
+                get("/admin/v1/marketing-pushes/audience?appVersionMin=1.12&appVersionMax=1.9", operator);
+        assertThat(reversed.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(json.readTree(reversed.getBody()).get("code").asText()).isEqualTo("APP_VERSION_RANGE_EMPTY");
+
+        Map<String, Object> request = new HashMap<>(request("제목", "본문", false, 1));
+        request.put("activeWithinDays", 7);
+        request.put("inactiveForDays", 30);
+        ResponseEntity<String> empty = post(operator, request);
+        assertThat(empty.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(json.readTree(empty.getBody()).get("code").asText()).isEqualTo("ACTIVITY_RANGE_EMPTY");
+
+        ResponseEntity<String> badVersion = get("/admin/v1/marketing-pushes/audience?appVersionMin=latest", operator);
+        assertThat(json.readTree(badVersion.getBody()).get("code").asText()).isEqualTo("APP_VERSION_INVALID");
+    }
+
+    @Test
+    @DisplayName("받은 사람이 푸시를 눌러 열면 한 번만 세고, 받지 않은 사람이 불러도 204이고 세지 않는다")
+    void countsOpensOncePerRecipient() throws Exception {
+        String operator = token(AdminRole.OPERATOR, AdminStatus.ACTIVE);
+        UUID recipient = consentingUser(false);
+        UUID outsider = nonConsentingUser(false);
+        String campaignId = json.readTree(post(operator, request("열람", "본문", false, recipients(operator)))
+                        .getBody())
+                .get("id")
+                .asText();
+        drain();
+
+        assertThat(open(recipient, campaignId).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(open(recipient, campaignId).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(open(outsider, campaignId).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(open(recipient, UUID.randomUUID().toString()).getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(open(recipient, "not-a-uuid").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        assertThat(rowOf(operator, campaignId).get("opened").asLong()).isEqualTo(1);
+    }
+
+    /** 그 사람이 이 앱 버전으로 이벤트를 보냈고, 시험 시계의 오늘(UTC)에서 {@code daysAgo}일 전에 썼다. */
+    private void usedApp(UUID userId, String appVersion, int daysAgo) {
+        jdbc.update(
+                """
+                INSERT INTO analytics_events (id, client_event_id, user_id, name, occurred_at, app_version)
+                VALUES (?, ?, ?, 'app_opened', NOW(), ?)
+                """,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                userId,
+                appVersion);
+        jdbc.update(
+                "INSERT INTO user_daily_activity (user_id, day) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                userId,
+                Date.valueOf(
+                        LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC).minusDays(daysAgo)));
+    }
+
+    private ResponseEntity<String> open(UUID userId, String campaignId) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(userTokens.issueAccessToken(userId).value());
+        return http.exchange(
+                "/v1/marketing-pushes/" + campaignId + "/opens",
+                HttpMethod.POST,
+                new HttpEntity<>(headers),
+                String.class);
+    }
+
     private void drain() {
         while (deliverMarketingPushes.deliverNextBatch() > 0) {
             // 남은 사람이 없을 때까지 워커가 하는 일을 대신 돌린다.
@@ -259,7 +383,11 @@ class AdminMarketingPushE2ETest {
     }
 
     private long recipients(String token) throws Exception {
-        return body(get("/admin/v1/marketing-pushes/audience", token))
+        return recipients(token, "");
+    }
+
+    private long recipients(String token, String query) throws Exception {
+        return body(get("/admin/v1/marketing-pushes/audience" + query, token))
                 .get("recipients")
                 .asLong();
     }

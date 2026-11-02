@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.ResumableHeldRequests;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
@@ -65,6 +66,7 @@ public class HeldRequestAvailableNotifier {
         try {
             List<ResumableHeldRequests> resumable = heldInterpretations.resumable(BATCH_SIZE);
             resumable.forEach(this::notifyOne);
+            WorkerRun.processed(resumable.size());
             if (!resumable.isEmpty()) {
                 log.info("held request notice considered {} user(s)", resumable.size());
             }
@@ -72,6 +74,7 @@ public class HeldRequestAvailableNotifier {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("held request notice failed: {}", failure.toString(), failure);
         }
     }

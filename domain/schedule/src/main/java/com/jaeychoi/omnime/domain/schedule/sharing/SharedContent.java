@@ -27,7 +27,8 @@ final class SharedContent {
                 && sameInstant(a.recurrenceEndAt(), b.recurrenceEndAt())
                 && Objects.equals(a.recurrenceWeekdays(), b.recurrenceWeekdays())
                 && Objects.equals(a.anniversarySinceYear(), b.anniversarySinceYear())
-                && Objects.equals(a.milestoneDays(), b.milestoneDays());
+                && Objects.equals(a.milestoneDays(), b.milestoneDays())
+                && Objects.equals(a.lunar(), b.lunar());
     }
 
     private static boolean sameInstant(java.time.OffsetDateTime a, java.time.OffsetDateTime b) {
@@ -55,6 +56,8 @@ final class SharedContent {
                 update.recurrenceEndAt(),
                 update.clearRecurrenceEndAt(),
                 null,
-                false);
+                false,
+                null,
+                update.lunar());
     }
 }

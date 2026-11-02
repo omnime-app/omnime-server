@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 final class RedisInterpretationJobQueue implements InterpretationJobQueue {
 
-    private static final String KEY = "omnime:interpretation:jobs";
+    static final String KEY = "omnime:interpretation:jobs";
 
     private final StringRedisTemplate redis;
 

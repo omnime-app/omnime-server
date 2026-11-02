@@ -232,7 +232,7 @@ final class JdbcRegistrationMetricsRepository implements RegistrationMetricsRepo
     private static String visits(boolean entryFiltered, EventFilterClause clause) {
         return "visits AS (SELECT e.user_id, e.occurred_at, COALESCE(e.props->>'entry', '" + UNKNOWN_ENTRY
                 + "') AS entry FROM analytics_events e"
-                + " WHERE e.name = 'ai_opened' AND e.occurred_at >= :from AND e.occurred_at < :to"
+                + " WHERE e.name = 'conversation_opened' AND e.occurred_at >= :from AND e.occurred_at < :to"
                 + (entryFiltered ? " AND e.props->>'entry' = :entry" : "")
                 + clause.sql()
                 + ")";

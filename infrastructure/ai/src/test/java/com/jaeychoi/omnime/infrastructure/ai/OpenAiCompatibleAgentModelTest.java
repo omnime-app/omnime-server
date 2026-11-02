@@ -117,24 +117,33 @@ class OpenAiCompatibleAgentModelTest {
         server.verify();
     }
 
-    /** 사진은 이번 턴의 사람 말에만 붙는다 — 앞 턴의 말은 글 그대로다(앞 턴 사진의 주소는 이미 만료됐다). */
+    /**
+     * 사진은 이번 턴의 사람 말에만 붙는다 — 앞 턴의 말은 글 그대로다(앞 턴 사진의 주소는 이미 만료됐다). 사진마다 앞에 "photo N"이 붙는다(올린
+     * 차례) — 사람이 "2번 사진"으로 가리킬 수 있게.
+     */
     @Test
-    void attachesThisTurnsPhotosToTheLastUserMessageOnly() throws Exception {
+    void attachesThisTurnsPhotosNumberedToTheLastUserMessageOnly() throws Exception {
         AgentModelRequest withPhoto = new AgentModelRequest(
                 "guide",
                 "you are Omnime",
                 List.of(
                         AgentMessage.user("어제 말한 거"),
                         AgentMessage.assistant("네.", List.of()),
-                        AgentMessage.user("이 사진 일정 넣어 줘 (사진 1장)")),
+                        AgentMessage.user("이 사진 일정 넣어 줘\n(photos attached: 2)")),
                 List.of(),
                 AgentPrincipal.of(UUID.randomUUID(), AgentChannel.APP),
-                List.of(java.net.URI.create("https://assets.example/p1.jpg")));
+                List.of(
+                        java.net.URI.create("https://assets.example/p1.jpg"),
+                        java.net.URI.create("https://assets.example/p2.jpg")));
         server.expect(requestTo(BASE_URL + "/chat/completions"))
                 .andExpect(jsonPath("$.messages[1].content").value("어제 말한 거"))
-                .andExpect(jsonPath("$.messages[3].content[0].text").value("이 사진 일정 넣어 줘 (사진 1장)"))
-                .andExpect(jsonPath("$.messages[3].content[1].type").value("image_url"))
-                .andExpect(jsonPath("$.messages[3].content[1].image_url.url").value("https://assets.example/p1.jpg"))
+                .andExpect(jsonPath("$.messages[3].content[0].text").value("이 사진 일정 넣어 줘\n(photos attached: 2)"))
+                .andExpect(jsonPath("$.messages[3].content[1].text").value("photo 1"))
+                .andExpect(jsonPath("$.messages[3].content[2].type").value("image_url"))
+                .andExpect(jsonPath("$.messages[3].content[2].image_url.url").value("https://assets.example/p1.jpg"))
+                .andExpect(jsonPath("$.messages[3].content[3].text").value("photo 2"))
+                .andExpect(jsonPath("$.messages[3].content[4].image_url.url").value("https://assets.example/p2.jpg"))
+                .andExpect(jsonPath("$.messages[3].content.length()").value(5))
                 .andRespond(withSuccess(
                         "{\"model\":\"model-a\",\"choices\":[{\"message\":{\"content\":\"네\"}}]}",
                         MediaType.APPLICATION_JSON));

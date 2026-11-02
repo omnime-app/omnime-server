@@ -39,6 +39,32 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             """)
     int claim(@Param("id") UUID id, @Param("startedAt") OffsetDateTime startedAt);
 
+    /**
+     * 사진에서 다 만들지 못한 데의 기준을 적는다 — 실행 중인 잡만. 엔티티가 이 칸을 쓰지 않으므로(저장이 덮지 않게) 바로 고친다.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            value =
+                    "UPDATE interpretation_jobs SET continue_after = :continueAfter WHERE id = :id AND status = 'RUNNING'",
+            nativeQuery = true)
+    int recordContinueAfter(@Param("id") UUID id, @Param("continueAfter") OffsetDateTime continueAfter);
+
+    /** 이 요청을 이은 요청 — 실패로 끝난 것은 자리를 비운다(유일 색인의 조건과 같다). */
+    @Query(
+            """
+            SELECT COUNT(j) > 0 FROM InterpretationJobEntity j
+             WHERE j.continuesRequestId = :requestId AND j.status <> 'FAILED'
+            """)
+    boolean existsContinuation(@Param("requestId") UUID requestId);
+
+    @Query(
+            """
+            SELECT j.continuesRequestId FROM InterpretationJobEntity j
+             WHERE j.userId = :userId AND j.continuesRequestId IN :jobIds AND j.status <> 'FAILED'
+            """)
+    List<UUID> findContinued(@Param("userId") UUID userId, @Param("jobIds") Collection<UUID> jobIds);
+
     /** 실패한 잡을 다시 대기로 되돌린다. 이미 끝난 잡은 건드리지 않는다. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

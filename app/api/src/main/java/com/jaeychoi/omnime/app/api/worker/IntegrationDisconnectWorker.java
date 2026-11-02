@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectLock;
 
@@ -41,14 +42,17 @@ public class IntegrationDisconnectWorker {
         try {
             token = lock.tryAcquire(LOCK_TTL);
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("integration disconnect skipped, lock unavailable: {}", failure.toString());
             return;
         }
         if (token.isEmpty()) {
+            WorkerRun.skippedLock();
             return;
         }
         try {
             int done = disconnectIntegration.completeRequested(batchSize);
+            WorkerRun.processed(done);
             if (done > 0) {
                 log.info("integration disconnect completed {} connection(s)", done);
             }
@@ -56,6 +60,7 @@ public class IntegrationDisconnectWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("integration disconnect failed: {}", failure.toString(), failure);
         } finally {
             try {

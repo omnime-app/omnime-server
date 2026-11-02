@@ -370,7 +370,9 @@ public final class EncryptedColumnScrubber {
                 "interpretations.type");
         structural("참여 답 카드가 읽은 답 — JOIN·DECLINE 둘뿐", "interpretations.proposed_answer");
         structural(
-                "운영자가 보낸 광고 푸시 문구·상태(회원 글 아님)",
+                "운영자가 보낸 광고 푸시 문구·상태·대상 앱 버전 범위(회원 글 아님)",
+                "marketing_push_campaigns.app_version_max",
+                "marketing_push_campaigns.app_version_min",
                 "marketing_push_campaigns.body",
                 "marketing_push_campaigns.idempotency_key",
                 "marketing_push_campaigns.status",
@@ -471,6 +473,8 @@ public final class EncryptedColumnScrubber {
                 "schedules.timezone");
         structural("일정 출처 곁 줄의 종류 enum·메신저 제공자 키(재설계 E)", "schedule_origins.kind", "schedule_origins.platform");
         structural("기념일 곁 줄의 며칠째 회차(숫자 목록, 재설계 E)", "schedule_anniversaries.milestone_days");
+        structural("음력 곁 줄의 달력 이름 enum(KOREAN)", "schedule_lunar_dates.calendar");
+        structural("음력 제안의 달력 이름 enum(KOREAN)", "interpretations.proposed_lunar_calendar");
         // 옮기기 전 모양(재설계 PR-D가 지운 칸) — 운영 사본 연습 ③은 옮기기 전 사본에서 돈다. 옮긴 뒤엔 칸이 없어 건너뛴다.
         structural(
                 "옮기기 전 모임 일정 대상·성격과 근무표 멤버 빠진 까닭 enum",
@@ -514,6 +518,27 @@ public final class EncryptedColumnScrubber {
                 "teams.visibility");
         structural("동의 종류·약관 버전", "user_consents.policy_version", "user_consents.type");
         structural("회원 시간대", "users.timezone");
+        structural("운영 상태판 추세 — 개수와 기다린 초만, 회원·글 없음", "ops_snapshots.gauges");
+        structural(
+                "워커 표 — 워커 이름(클래스.메서드)·종류·결과·연결 상태 enum, 실패 요약은 예외 클래스 이름 + 고정 글(메시지 안 실음)",
+                "worker_runs.worker_name",
+                "worker_runs.kind",
+                "worker_runs.outcome",
+                "worker_runs.error_summary",
+                "worker_runs.connection_state",
+                "worker_run_failures.worker_name",
+                "worker_run_failures.error_summary");
+        structural(
+                "에이전트 턴 기록 — 에이전트 이름·앞문 까닭 낱말·채널·결과 enum·지시문 판 이름, 대화 글 없음",
+                "agent_turns.channel",
+                "agent_turns.routed_agent",
+                "agent_turns.route_reason",
+                "agent_turns.outcome",
+                "agent_turns.prompt_version",
+                "agent_tool_calls.agent_key",
+                "agent_tool_calls.tool",
+                "agent_tool_calls.outcome",
+                "ai_usage_records.agent_key");
     }
 
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");

@@ -93,6 +93,7 @@ class DeliverMarketingPushesTest {
         MarketingCampaign campaign = MarketingCampaign.start(
                 new MarketingPushDraft("제목", "본문"),
                 false,
+                MarketingAudienceFilter.NONE,
                 UUID.randomUUID(),
                 UUID.randomUUID().toString(),
                 recipients.size(),

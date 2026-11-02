@@ -18,6 +18,8 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 
@@ -31,12 +33,16 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor
 public final class ProposeCreateTool implements AgentTool {
+    /** 시작 칸 — 음력은 말한 그대로 적고 서버가 양력 날을 찾는다(LunarDay). 모임 일정 제안도 같다. */
+    static final String START =
+            "2026-11-04T19:00, or 2026-11-04 for an all-day schedule; a lunar date as said, 음력 9월 20일 (19:00 after it if timed)";
+
     static final ToolSpec SPEC = new ToolSpec(
             "propose_create",
             "Propose a new schedule. It may be added at once or wait for the user's confirmation, by the user's settings.",
             List.of(
                     ToolParam.text("title", "short title"),
-                    ToolParam.text("start", "2026-11-04T19:00, or 2026-11-04 for an all-day schedule"),
+                    ToolParam.text("start", START),
                     ToolParam.optionalText("end", "same format as start"),
                     ToolParam.optionalText("location", "place"),
                     ToolParam.optionalText("notes", "a short note on the schedule, e.g. which round falls when"),
@@ -82,39 +88,27 @@ public final class ProposeCreateTool implements AgentTool {
      */
     NewSchedule draftOf(ToolInput input, ToolContext context) {
         ZoneId zone = desk.zoneOf(context);
+        LocalDate today = LocalDate.now(clock.withZone(zone));
         String said = input.requireText("start");
-        // 음력 날의 규칙은 그 날을 두고 만든 카드에만 — 종일이고 기념일·해마다·메모의 "음력" 중 하나가 있다. 한 말에 같이 든 다른 일정은 건드리지 않는다.
-        Optional<LunarDay> lunar = LunarDay.in(context.turnText())
-                .filter(day -> said.length() <= 10
-                        && (input.text("kind")
-                                        .filter("ANNIVERSARY"::equalsIgnoreCase)
-                                        .isPresent()
-                                || input.text("repeat")
-                                        .filter("YEARLY"::equalsIgnoreCase)
-                                        .isPresent()
-                                || input.text("notes")
-                                        .filter(notes -> notes.contains("음력"))
-                                        .isPresent()));
-        String start = lunar.map(
-                        day -> day.nextFrom(LocalDate.now(clock.withZone(zone))).toString())
-                .orElse(said);
-        // 날을 되돌렸으면 모델이 바꾼 날에 맞춘 끝은 버린다 — 하루짜리 종일이 된다.
-        boolean moved = !start.equals(said);
+        Optional<LunarDay.Written> written =
+                LunarDay.written(said, "start").or(() -> lunarFromTurn(said, input, context));
+        Optional<LunarDay.Start> lunar = written.map(day -> day.startFrom(today, "start"));
         ObjectNode event =
                 json.createObjectNode().put("action", "CREATE").put("confidence", ProposalDesk.confidenceOf(input));
         ObjectNode schedule = event.putObject("schedule");
         schedule.put("title", input.requireText("title"));
-        OffsetDateTime startAt = ProposalDesk.timeOf(start, zone, "start");
+        OffsetDateTime startAt = lunar.isPresent()
+                ? written.get().at(lunar.get().date(), zone)
+                : ProposalDesk.timeOf(said, zone, "start");
         schedule.put("startAt", startAt.toString());
         input.text("end")
-                .filter(end -> !moved)
-                .ifPresent(end -> schedule.put(
-                        "endAt", ProposalDesk.timeOf(end, zone, "end").toString()));
-        schedule.put("allDay", start.length() <= 10);
+                .flatMap(end -> endOf(end, startAt.atZoneSameInstant(zone).toLocalDate(), lunar.isPresent(), zone))
+                .ifPresent(endAt -> schedule.put("endAt", endAt.toString()));
+        schedule.put("allDay", lunar.isPresent() ? written.get().allDay() : said.length() <= 10);
         input.text("location").ifPresent(location -> schedule.put("location", location));
         input.text("notes").ifPresent(notes -> schedule.put("description", notes));
         input.text("kind").ifPresent(kind -> schedule.put("kind", kind));
-        lunar.ifPresent(day -> lunarRules(day, context.turnText(), input, schedule));
+        lunar.ifPresent(start -> lunarRules(start, input, context.turnText(), schedule));
         // 여정은 날 단위다 — 시각은 코스의 줄이 갖는다(해석 길과 같다).
         if (input.text("kind").filter("ITINERARY"::equalsIgnoreCase).isPresent()) {
             schedule.put("allDay", true);
@@ -158,20 +152,85 @@ public final class ProposeCreateTool implements AgentTool {
      * @param startAt 그 사람의 시간대로 읽은 시작. 종일이면 그날 0시다
      * @param zone 그 사람의 시간대
      */
-    record NewSchedule(ObjectNode event, String title, OffsetDateTime startAt, boolean allDay, ZoneId zone) {}
+    record NewSchedule(ObjectNode event, String title, OffsetDateTime startAt, boolean allDay, ZoneId zone) {
 
-    /** 음력 생일·기념일은 해마다 도는 종일 기념일이고, 메모에 "음력 M월 D일"이 있다. */
-    private static void lunarRules(LunarDay day, String said, ToolInput input, ObjectNode schedule) {
-        String notes = schedule.path("description").asText("");
-        if (!notes.contains(day.note())) {
-            schedule.put("description", notes.isBlank() ? day.note() : day.note() + " · " + notes);
+        /** 줄 세우는 기준. 종일은 그날 0시로 센다 — 여정처럼 시각을 들고 와도 날 단위다. */
+        OffsetDateTime sortKey() {
+            if (!allDay) {
+                return startAt;
+            }
+            return startAt.atZoneSameInstant(zone)
+                    .toLocalDate()
+                    .atStartOfDay(zone)
+                    .toOffsetDateTime();
         }
+    }
+
+    /**
+     * 모델이 날 칸에 음력을 적지 않고 양력으로 적었는데 그 항목이 이 턴의 하나뿐인 음력 날을 가리키면 그 음력 날이다 — 규칙은 {@link
+     * LunarDay#meantInTurn}. 성격(기념일)·반복(매년)만으로는 옮기지 않는다: "엄마 생신 음력 9월 20일, 아빠 생신 3월 5일"의 아빠 생신도 기념일이다.
+     */
+    private static Optional<LunarDay.Written> lunarFromTurn(String said, ToolInput input, ToolContext context) {
+        return LunarDay.meantInTurn(context.turnText(), said, input.text("notes"));
+    }
+
+    /**
+     * 끝 칸. 음력으로 적었으면 시작 날부터 처음 오는 그 음력 날이다. 시작이 음력인데 끝을 양력으로 적었으면 버린다 — 모델이 스스로 셈한 날이라
+     * 믿지 않는다(종일은 하루짜리, 시각 일정은 길이 없이 들어간다).
+     */
+    static Optional<OffsetDateTime> endOf(String end, LocalDate startDay, boolean lunarStart, ZoneId zone) {
+        Optional<LunarDay.Written> written = LunarDay.written(end, "end");
+        if (written.isPresent()) {
+            LunarDay.Start day = written.get().startFrom(startDay, "end");
+            return Optional.of(written.get().at(day.date(), zone));
+        }
+        return lunarStart ? Optional.empty() : Optional.of(ProposalDesk.timeOf(end, zone, "end"));
+    }
+
+    /**
+     * 음력 날로 만드는 일정 — 음력 날을 초안에 단다(수락하면 일정의 음력 곁 줄, 메모에는 적지 않는다). 해마다 도는 날(생일·생신·기일·제사·기념일,
+     * 그날의 모임은 아님)은 기념일·매년이고, "매달 음력 …"은 매월이다. 정해진 규칙이라 코드가 맞춘다. 음력 날은 첫 회차와 반복에 맞춘다(한 번뿐이면
+     * 그 날 정확히 — 올해 윤달이 없으면 평달, 30일이 없으면 29일).
+     */
+    static void lunarRules(LunarDay.Start start, ToolInput input, String turn, ObjectNode schedule) {
+        // 이 일정의 말 — 이름과, 음력 날이 하나뿐인 턴이면 그 턴의 말. 다른 음력 일정과 함께 말한 턴의 "생신"을 이 일정에 붙이지 않는다.
+        String words = input.requireText("title") + " " + (LunarDay.count(turn) == 1 ? turn : "");
         boolean plain = input.text("kind")
                 .filter(kind -> !kind.equalsIgnoreCase("PLAIN"))
                 .isEmpty();
-        if (plain && LunarDay.yearly(said)) {
+        if (plain && LunarDay.yearly(words)) {
             schedule.put("kind", "ANNIVERSARY");
             schedule.put("recurrence", "YEARLY");
+        } else if (input.text("repeat").isEmpty() && LunarDay.monthly(words)) {
+            schedule.put("recurrence", "MONTHLY");
+        }
+        ScheduleRecurrence recurrence = schedule.path("kind").asText("").equalsIgnoreCase("ANNIVERSARY")
+                ? ScheduleRecurrence.YEARLY
+                : recurrenceOf(
+                        schedule.path("recurrence").asText(input.text("repeat").orElse("NONE")));
+        ScheduleLunar fitted = start.lunar().fittedTo(start.date(), recurrence);
+        schedule.putObject("lunar")
+                .put("calendar", fitted.calendar().name())
+                .put("month", fitted.month())
+                .put("day", fitted.day())
+                .put("leap", fitted.leap());
+        // 옛 지시문은 메모에 "음력 M월 D일"을 적게 했다 — 음력은 이제 일정의 것이라 메모에서 뺀다.
+        if (schedule.has("description")) {
+            Optional<String> notes =
+                    LunarDay.withoutLunarWords(schedule.path("description").asText());
+            if (notes.isPresent()) {
+                schedule.put("description", notes.get());
+            } else {
+                schedule.remove("description");
+            }
+        }
+    }
+
+    private static ScheduleRecurrence recurrenceOf(String said) {
+        try {
+            return ScheduleRecurrence.valueOf(said.strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            return ScheduleRecurrence.NONE;
         }
     }
 

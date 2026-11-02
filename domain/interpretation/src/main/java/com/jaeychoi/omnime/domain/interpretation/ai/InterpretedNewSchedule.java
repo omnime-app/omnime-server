@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftLunar;
 
 /**
  * 생성이 만들려는 <b>새 일정</b>. 변경·취소에는 없다.
@@ -39,7 +40,9 @@ public record InterpretedNewSchedule(
         /** 모델이 상한보다 많은 곳을 말해 읽는 쪽이 잘랐는지. */
         Boolean courseTruncated,
         /** 모임 조각의 답. AI 대화에서 {@code @}으로 모임을 고른 새 일정에만 있고, 그 밖에는 비어 있다. */
-        InterpretedTeamAsk team) {
+        InterpretedTeamAsk team,
+        /** 사람이 음력으로 말한 날. 시작은 이미 그 날의 양력이다. 음력이 아니면 비어 있다. */
+        DraftLunar lunar) {
 
     public List<String> stepsOrEmpty() {
         return steps == null ? List.of() : steps;

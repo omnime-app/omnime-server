@@ -51,6 +51,15 @@ import lombok.extern.slf4j.Slf4j;
  * <p><b>앞 카드를 고쳐 말하면 그 카드를 만든 에이전트가 받는다</b>({@link #cardMaker}, 판정 전에 코드가 본다) — "아니 러닝클럽으로"가 판정으로
  * 일정 에이전트에 가서 모임 카드를 고치지 못하고 되물었다(실측 10-31). 고쳐 말하는 말({@link #CORRECTION})이고 최근 몇 턴에 기다리는 카드가
  * 있을 때만이다. 받은 에이전트는 앞 대화에서 그 카드의 참조를 본다.
+ *
+ * <p><b>열린 근무표 만들기 세션은 카드보다 앞선다</b>({@link RosterSession}, 2026-11-02) — 세션 뒤에 딴 일("내일 3시 미용실")로 카드가 서고
+ * "아까 근무표 이어서 할게, A 규칙으로"라고 하면 "아까"가 고쳐 말하기로 읽혀 미용실 카드를 만든 일정 에이전트가 받았다(실측 11-02, 2/2). 세션은
+ * 카드가 아니라 대화 초안이라 {@link #cardMaker}에 보이지 않는다. 고쳐 말하거나 이어 가는 말({@link #CONTINUATION})에 근무 말이 들었고 이
+ * 대화에 세션이 열려 있으면 근무 에이전트가 받는다. 세션이 없어도 근무 말이면 근무 아닌 카드의 주인에게 보내지 않고 판정에 맡긴다.
+ *
+ * <p><b>내 모임 이름 + 모임 관리 말이면 모임 일이다</b>({@link #GROUP_MATTERS}, 2026-11-02) — "러닝크루 이름 러닝으로 바꿔 줘"를 판정이 일정
+ * 바꾸기(이름 바꾸기)로 확신해 일정 에이전트가 일정을 찾다 끝났다(실측 11-02, 2/2). 판정은 "러닝크루"가 모임인 줄 모른다 — 코드는 안다
+ * ({@link GroupNames}). 판정이 만들기·바꾸기일 때만 모임 에이전트로 돌린다. 모임 관리 말이 없으면("러닝크루 회식 7시로") 판정대로다.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -78,6 +87,14 @@ public final class JevTurnRouter implements TurnRouter {
 
     /** 앞에서 한 것을 고쳐 말하는 말 — "아니 러닝클럽으로", "말고 4시", "아까 미용실 5시로". */
     private static final Pattern CORRECTION = Pattern.compile("^\\s*(아니|아냐|아뇨|말고|그거\\s*말고|그게\\s*아니라|정정)|아까|방금");
+    /** 앞에서 하던 일을 이어 가는 말 — "근무표 이어서 할게", "계속하자". */
+    private static final Pattern CONTINUATION = Pattern.compile("이어서|이어\\s*(가|하|할)|계속\\s*(하|할|해|진행)|다시\\s*(하|할|해)");
+    /** 근무표 만들기 세션에 쓰는 말 — 근무 말에 세션의 근무 규칙을 더한다. */
+    private static final Pattern ROSTER_SESSION_WORDS = Pattern.compile("근무|교대|규칙");
+    /** 모임 자체를 고치는 말 — 내 모임 이름과 함께 오면 모임 일이다. */
+    private static final Pattern GROUP_MATTERS = Pattern.compile("이름|소개|설명|색깔|색상|멤버|초대|모임장|정원|인원|가입|내보내|탈퇴|나가");
+    /** 이보다 짧은 모임 이름은 말 속에서 찾지 않는다 — 한 글자 이름은 아무 말에나 든다. */
+    private static final int MIN_GROUP_NAME = 2;
     /** 기다리는 카드를 찾아 거슬러 보는 사람 말의 수. */
     private static final int CARD_TURNS_BACK = 3;
     /** 카드를 만드는 에이전트 — 고쳐 말하면 만든 쪽이 받는다. */
@@ -94,6 +111,22 @@ public final class JevTurnRouter implements TurnRouter {
 
         RosterWork NONE = userId -> false;
     }
+    /** 이 대화에 이 사람의 근무표 만들기 세션이 열려 있는가 — 코드가 본다({@code RosterSessions}). */
+    @FunctionalInterface
+    public interface RosterSession {
+        boolean open(UUID conversationId, UUID userId);
+
+        RosterSession NONE = (conversationId, userId) -> false;
+    }
+
+    /** 이 사람이 든 모임의 이름 — 코드가 센다. 모델에게 가지 않고 말과 견주기만 한다. */
+    @FunctionalInterface
+    public interface GroupNames {
+        List<String> of(UUID userId);
+
+        GroupNames NONE = userId -> List.of();
+    }
+
     /**
      * 일정과 무관한 말에 모델 없이 하는 답. 할 수 있는 일만 말한다(화면 문구 규칙). "이거 어떻게 써?" 같은 앱 질문도 여기로 오므로
      * 하는 일을 짧고 넓게 말한다 — 기능을 늘어놓지 않는다.
@@ -103,19 +136,39 @@ public final class JevTurnRouter implements TurnRouter {
     private final DecisionGateway decisions;
     private final PromptSource prompts;
     private final RosterWork rosterWork;
+    private final RosterSession rosterSession;
+    private final GroupNames groupNames;
 
     public JevTurnRouter(DecisionGateway decisions, PromptSource prompts) {
         this(decisions, prompts, RosterWork.NONE);
     }
 
+    public JevTurnRouter(DecisionGateway decisions, PromptSource prompts, RosterWork rosterWork) {
+        this(decisions, prompts, rosterWork, RosterSession.NONE, GroupNames.NONE);
+    }
+
     @Override
-    public Route route(AgentPrincipal principal, String defaultAgentKey, List<AgentMessage> history, String text) {
+    public Route route(
+            AgentPrincipal principal,
+            UUID conversationId,
+            String defaultAgentKey,
+            List<AgentMessage> history,
+            String text) {
         if (principal.channel() != AgentChannel.APP
                 || !AssistantAgents.GUIDE.key().equals(defaultAgentKey)) {
             return Route.to(defaultAgentKey, "not-routed");
         }
-        if (CORRECTION.matcher(text).find()) {
-            Optional<String> maker = cardMaker(history);
+        boolean correction = CORRECTION.matcher(text).find();
+        boolean rosterTalk = ROSTER_SESSION_WORDS.matcher(text).find()
+                && !AFTER_WORK.matcher(text).find();
+        if ((correction || CONTINUATION.matcher(text).find())
+                && rosterTalk
+                && rosterSession.open(conversationId, principal.userId())) {
+            return Route.to(AssistantAgents.ROSTER.key(), "roster-session");
+        }
+        if (correction) {
+            Optional<String> maker =
+                    cardMaker(history).filter(agent -> !rosterTalk || agent.equals(AssistantAgents.ROSTER.key()));
             if (maker.isPresent()) {
                 return Route.to(maker.get(), "card-correction");
             }
@@ -153,6 +206,12 @@ public final class JevTurnRouter implements TurnRouter {
             if ((lowForRoster || rosterWords) && rosterWork.active(principal.userId())) {
                 return Route.to(defaultAgentKey, "guide-roster-context");
             }
+        }
+        if (isScheduleWork(action.choice())
+                && !PICKED_ITEM.matcher(text).find()
+                && GROUP_MATTERS.matcher(text).find()
+                && namesMyGroup(principal, text)) {
+            return Route.to(AssistantAgents.TEAM.key(), "team-named");
         }
         return switch (action.choice()) {
             case "CREATE", "MODIFY" -> Route.to(AssistantAgents.SCHEDULE.key(), "schedule-direct");
@@ -206,6 +265,22 @@ public final class JevTurnRouter implements TurnRouter {
                 .map(AgentDefinition::key)
                 .toList();
         return having.size() == 1 ? Optional.of(having.getFirst()) : Optional.empty();
+    }
+
+    /** 말에 이 사람의 모임 이름이 낱말로 들었는가 — 앞이 말의 처음·빈칸·기호다("@러닝크루", "러닝크루 이름"). 뒤의 조사는 그대로 둔다. */
+    private boolean namesMyGroup(AgentPrincipal principal, String text) {
+        for (String name : groupNames.of(principal.userId())) {
+            String trimmed = name == null ? "" : name.strip();
+            if (trimmed.length() < MIN_GROUP_NAME) {
+                continue;
+            }
+            for (int at = text.indexOf(trimmed); at >= 0; at = text.indexOf(trimmed, at + 1)) {
+                if (at == 0 || !Character.isLetterOrDigit(text.charAt(at - 1))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean isScheduleWork(String choice) {

@@ -30,7 +30,7 @@ public interface AdminBehaviorApiSpec {
                     한 번 사용은 app_backgrounded 하나(foreground_seconds). summary는 activeUsers(앱 이벤트를 보낸 사람)·
                     avgDailyForegroundSeconds(앞에 있던 초 합 ÷ 사람·하루)·medianSessionSeconds·avgSessionsPerUserDay·
                     avgTabMovesPerSession(app_start를 뺀 tab_viewed ÷ 한 번 사용)이다. tabs는 upcoming·calendar·settings·ai 순서로
-                    늘 넷이다. 탭은 tab_viewed의 prev_tab·prev_seconds, ai는 같은 세션의 ai_opened → 다음 ai_closed(30분 넘으면
+                    늘 넷이다. 탭은 tab_viewed의 prev_tab·prev_seconds, ai는 같은 세션의 conversation_opened → 다음 conversation_closed(30분 넘으면
                     버림)로 잰다. share는 네 자리 totalSeconds 합에 대한 몫이고, AI 화면은 탭을 덮으므로 AI 시간이 아래 탭에도 들어
                     있다. sessionLengthHistogram은 0·10·30·60·180·300·600초 칸 전부, daily는 기간의 모든 날 × 네 자리,
                     transitions의 share는 from에서 나간 이동 가운데 몫이다.
@@ -59,8 +59,8 @@ public interface AdminBehaviorApiSpec {
             summary = "사용 행동 › 기능 선택 › 항목 하나",
             description =
                     """
-                    합계(users·count), daily(기간의 모든 날, 빈 날은 0), breakdowns(서버가 정한 속성만, 예: ai_opened.entry·
-                    import_submitted.source·settings_item_opened.item). 서버 기록 항목은 breakdowns가 비어 있다.
+                    합계(users·count), daily(기간의 모든 날, 빈 날은 0), breakdowns(서버가 정한 속성만, 예: conversation_opened.entry·
+                    omni_message_sent.input·screen_viewed.screen). 서버 기록 항목은 breakdowns가 비어 있다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
@@ -74,7 +74,7 @@ public interface AdminBehaviorApiSpec {
             description =
                     """
                     settingsVisitors는 설정 탭을 봤거나 설정 항목에 들어간 사람, changers는 changed에 든 사람이다. opened는
-                    settings_item_opened.item별, changed는 appearance_changed.changed를 쉼표로 나눈 키와 timezone·calendar_sync(연결
+                    screen_viewed의 settings_ 화면별, changed는 appearance_changed.changed를 쉼표로 나눈 키와 timezone·calendar_sync(연결
                     성공·끊기)다. current.themes는 사람마다 기간 안 마지막 app_foregrounded.theme, automationModes와 notifications는
                     기간과 무관한 지금 값이다(자동화는 화면만 열어도 기본값이 저장된다). inquiries는 기간 안에 들어온 문의의 종류별 수다.
                     """)
@@ -102,7 +102,7 @@ public interface AdminBehaviorApiSpec {
             summary = "사용 행동 › 이탈 지점 › AI 열고 보내기",
             description =
                     """
-                    steps는 opened(ai_opened) → sent(같은 세션에서 연 뒤의 import_submitted). abandonedEntries는 ai_closed.sent=false를
+                    steps는 opened(conversation_opened) → sent(같은 세션에서 연 뒤의 omni_message_sent). abandonedEntries는 conversation_closed.sent=false를
                     들어온 곳(entry)별로 센 것이다(많은 순).
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")

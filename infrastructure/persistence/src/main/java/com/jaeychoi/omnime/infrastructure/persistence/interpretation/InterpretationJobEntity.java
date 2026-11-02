@@ -107,6 +107,17 @@ class InterpretationJobEntity {
     @Column(name = "finished_at")
     private OffsetDateTime finishedAt;
 
+    /** 이 요청이 이어 찾은 앞 요청(사진 이어 찾기). 한 요청은 한 번만 이어진다 — 부분 유일 색인. 만들 때 정해지고 바뀌지 않는다. */
+    @Column(name = "continues_request_id", updatable = false)
+    private UUID continuesRequestId;
+
+    /**
+     * 사진에서 다 만들지 못한 데의 기준. 실행이 끝날 때 따로 적으므로({@code recordContinueAfter}) 잡을 다시 저장해도 덮지 않는다 — 보관함에서
+     * 풀 때처럼 옛 모습으로 저장하는 길이 적어 둔 기준을 지우지 않게.
+     */
+    @Column(name = "continue_after", insertable = false, updatable = false)
+    private OffsetDateTime continueAfter;
+
     protected InterpretationJobEntity() {}
 
     private InterpretationJobEntity(InterpretationJob job) {
@@ -135,6 +146,7 @@ class InterpretationJobEntity {
         this.queuedAt = atUtc(job.queuedAt());
         this.startedAt = atUtc(job.startedAt());
         this.finishedAt = atUtc(job.finishedAt());
+        this.continuesRequestId = job.continuesRequestId();
     }
 
     static InterpretationJobEntity from(InterpretationJob job) {
@@ -170,7 +182,9 @@ class InterpretationJobEntity {
                 InterpretationPurpose.of(purpose),
                 targetScheduleId,
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                continuesRequestId,
+                toInstant(continueAfter));
     }
 
     private static OffsetDateTime atUtc(Instant instant) {

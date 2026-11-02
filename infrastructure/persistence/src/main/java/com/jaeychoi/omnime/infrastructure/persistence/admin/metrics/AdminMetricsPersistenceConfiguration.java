@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
 import com.jaeychoi.omnime.domain.admin.behavior.BehaviorEventRepository;
+import com.jaeychoi.omnime.domain.admin.catalog.UnclassifiedEventRepository;
 import com.jaeychoi.omnime.domain.admin.cost.AiCostRepository;
 import com.jaeychoi.omnime.domain.admin.feature.FeatureTrendRepository;
 import com.jaeychoi.omnime.domain.admin.feature.FeatureUsageRepository;
@@ -14,6 +15,7 @@ import com.jaeychoi.omnime.domain.admin.home.HomeMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.registration.DeletedSchedulesRepository;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.screentime.ScreenTimeRepository;
 import com.jaeychoi.omnime.domain.admin.settings.SettingsBehaviorRepository;
@@ -52,6 +54,12 @@ class AdminMetricsPersistenceConfiguration {
         return new JdbcRegistrationMetricsRepository(jdbc);
     }
 
+    /** 지운 일정 지표. 지운 일정만 세는 읽기라 지움 표시가 기간 조건이다. */
+    @Bean
+    DeletedSchedulesRepository deletedSchedulesRepository(JdbcTemplate jdbc) {
+        return new JdbcDeletedSchedulesRepository(jdbc);
+    }
+
     @Bean
     HomeMetricsRepository homeMetricsRepository(JdbcTemplate jdbc) {
         return new JdbcHomeMetricsRepository(jdbc);
@@ -76,6 +84,12 @@ class AdminMetricsPersistenceConfiguration {
     @Bean
     FeatureTrendRepository featureTrendRepository(JdbcTemplate jdbc) {
         return new JdbcFeatureTrendRepository(jdbc);
+    }
+
+    /** 카탈로그에 없는데 들어온 이벤트의 이름과 수. */
+    @Bean
+    UnclassifiedEventRepository unclassifiedEventRepository(JdbcTemplate jdbc) {
+        return new JdbcUnclassifiedEventRepository(jdbc);
     }
 
     @Bean

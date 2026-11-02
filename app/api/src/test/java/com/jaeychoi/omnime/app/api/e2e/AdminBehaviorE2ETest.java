@@ -99,7 +99,7 @@ class AdminBehaviorE2ETest {
         assertThat(fields(features.get("items").get(0)))
                 .containsExactlyInAnyOrder("key", "group", "source", "users", "count", "userShare");
 
-        JsonNode feature = body(get("/admin/v1/behavior/features/ai_opened?" + WINDOW, viewer));
+        JsonNode feature = body(get("/admin/v1/behavior/features/conversation_opened?" + WINDOW, viewer));
         assertThat(fields(feature)).containsExactlyInAnyOrder("key", "users", "count", "daily", "breakdowns");
         assertThat(fields(feature.get("daily").get(0))).containsExactlyInAnyOrder("day", "users", "count");
         assertThat(fields(feature.get("breakdowns").get(0))).containsExactlyInAnyOrder("prop", "values");

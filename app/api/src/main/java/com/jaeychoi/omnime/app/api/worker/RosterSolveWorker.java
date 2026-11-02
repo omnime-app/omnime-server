@@ -15,6 +15,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.jaeychoi.omnime.app.api.config.RosterProperties;
+import com.jaeychoi.omnime.app.api.worker.run.ResidentLoops;
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
 import com.jaeychoi.omnime.domain.roster.solve.RunRosterSolve;
 import com.jaeychoi.omnime.domain.roster.solve.SweepRosterSolveRuns;
@@ -35,6 +37,9 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @ConditionalOnProperty(prefix = "omnime.worker", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class RosterSolveWorker implements SmartLifecycle {
+
+    /** 워커 표의 상주 워커 이름. 루프가 돌 때마다 메모리 한 칸을 고치고, 표에는 30초마다 한 번 쓴다({@link ResidentLoops}). */
+    static final String LOOP_NAME = "RosterSolveWorker.loop";
 
     private static final Duration FAILURE_BACKOFF = Duration.ofSeconds(1);
 
@@ -76,6 +81,7 @@ public class RosterSolveWorker implements SmartLifecycle {
     @Override
     public void start() {
         running = true;
+        ResidentLoops.started(LOOP_NAME);
         submitLoop();
         log.info("roster solve worker started with {} slot(s)", concurrency);
     }
@@ -117,16 +123,19 @@ public class RosterSolveWorker implements SmartLifecycle {
     void recoverLostRuns() {
         try {
             int requeued = sweepRosterSolveRuns.sweep();
+            WorkerRun.processed(requeued);
             if (requeued > 0) {
                 log.info("roster solve sweep requeued {} run(s)", requeued);
             }
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("roster solve sweep failed: {}", failure.toString());
         }
     }
 
     private void drainQueue() {
         while (running) {
+            ResidentLoops.beat(LOOP_NAME);
             boolean holding = false;
             try {
                 slots.acquire();
@@ -164,6 +173,7 @@ public class RosterSolveWorker implements SmartLifecycle {
             log.error("roster solve run {} failed outside the run: {}", runId, failure.toString(), failure);
         } finally {
             slots.release();
+            ResidentLoops.beat(LOOP_NAME);
         }
     }
 
@@ -179,6 +189,7 @@ public class RosterSolveWorker implements SmartLifecycle {
             } finally {
                 if (running) {
                     log.error("roster solve worker loop exited while running, restarting");
+                    ResidentLoops.restarted(LOOP_NAME);
                     backOff();
                     submitLoop();
                 }

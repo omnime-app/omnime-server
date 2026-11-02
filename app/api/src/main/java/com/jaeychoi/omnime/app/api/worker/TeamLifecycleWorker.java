@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.jaeychoi.omnime.app.api.config.TeamProperties;
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
 import com.jaeychoi.omnime.domain.team.lifecycle.TeamLifecycleLock;
 
@@ -43,10 +44,12 @@ public class TeamLifecycleWorker {
         try {
             token = lock.tryAcquire(LOCK_TTL);
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("team lifecycle skipped, lock unavailable: {}", failure.toString());
             return;
         }
         if (token.isEmpty()) {
+            WorkerRun.skippedLock();
             return;
         }
 
@@ -63,6 +66,7 @@ public class TeamLifecycleWorker {
     private void run(String outcome, IntUnaryOperator step, int batchSize) {
         try {
             int count = step.applyAsInt(batchSize);
+            WorkerRun.processed(count);
             if (count > 0) {
                 log.info("team lifecycle {} {} teams", outcome, count);
             }
@@ -70,6 +74,7 @@ public class TeamLifecycleWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("team lifecycle failed before it {} teams: {}", outcome, failure.toString(), failure);
         }
     }

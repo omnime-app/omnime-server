@@ -9,6 +9,7 @@ import com.jaeychoi.omnime.domain.admin.home.Home;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetrics;
 import com.jaeychoi.omnime.domain.admin.registration.AiRegistrations;
+import com.jaeychoi.omnime.domain.admin.registration.DeletedSchedules;
 import com.jaeychoi.omnime.domain.admin.registration.ManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.usage.Retention;
 import com.jaeychoi.omnime.domain.admin.usage.Usage;
@@ -51,7 +52,7 @@ public interface AdminMetricsApiSpec {
             summary = "일정 등록 › AI로 등록",
             description =
                     """
-                    steps는 visited(ai_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.
+                    steps는 visited(conversation_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.
                     단계마다 users(사람 수)·events(건수)·rate(앞 단계 사람 수 대비 이 단계 사람 수, 첫 단계와 앞 단계가 0명이면 null)를
                     준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·
                     AI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,
@@ -75,10 +76,26 @@ public interface AdminMetricsApiSpec {
             boolean excludeTestUsers);
 
     @Operation(
+            summary = "지운 일정",
+            description =
+                    """
+                    기간 안에 지운(지움 표시가 기간 안인) 일정의 묶음 숫자. 일정 줄·제목·사람은 싣지 않는다. 되살린 일정은 세지 않는다.
+                    total·omni(Omni가 만든 것, 출처 AI)·omniShare. byVia는 지운 길(deleted_via: APP 앱에서 · PROPOSAL 제안 반영 ·
+                    SYNC 캘린더 동기화 · TEAM 모임을 나가며 넘길 사람이 없음 · TEAM_DELETED 모임 삭제 · ROSTER 근무표)별 [via, total, omni].
+                    byActor는 OWNER(주인)·OTHER(주인 아닌 사람)·SERVER(사람 없이 서버가), byOrigin은 만든 길
+                    MANUAL·AI·CALENDAR_DEVICE·CALENDAR_SERVER. ages는 만든 지 얼마 만에 지웠나
+                    (under_1h·1h_1d·1d_7d·7d_30d·over_30d)별 [bucket, total, omni]. medianAgeMinutes·omniMedianAgeMinutes는 가운데 값(분),
+                    없으면 비어 있다. 시험 계정은 일정 주인으로 거른다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어남")
+    DeletedSchedules deletedSchedules(Instant from, Instant to, boolean excludeTestUsers);
+
+    @Operation(
             summary = "일정 등록 › 직접 등록",
             description =
                     """
-                    steps는 opened(event_form_opened, 앱 이벤트) → saved(손으로 만든 일정 schedules.source=MANUAL, 서버 기록)다.
+                    steps는 opened(event_form_opened, 앱 이벤트) → saved(손으로 만든 일정 — 출처 줄 schedule_origins가 없는 일정, 서버 기록)다.
                     서버 기록에는 들어온 곳이 없어 두 단계는 따로 센다. saved의 rate는 연 사람 대비 저장한 사람이라 1을 넘을 수 있다. entries는 들어온 곳(entry)별 [opens, openers, saves, savers,
                     saveRate]이고 저장 쪽은 manual_event_created 이벤트의 entry다.
                     """)

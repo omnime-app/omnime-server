@@ -35,4 +35,13 @@ public interface AgentTool {
     default boolean cardWhenTainted() {
         return false;
     }
+
+    /**
+     * 상한에 닿아 남은 것을 나중에 이어 찾을 수 있는 도구인가 — 날짜·시각 순으로 만드는 묶음 제안({@code propose_creates})만 참이다. 관문이 상한에서
+     * 이 도구를 막으면 이번 턴에 "더 있음"을 단다({@link TurnContinuation#more}). 차례 없이 하나씩 만드는 도구는 어디까지 만들었는지 말할 수 없어
+     * 거짓이다.
+     */
+    default boolean continuable() {
+        return false;
+    }
 }

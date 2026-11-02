@@ -242,7 +242,8 @@ class ScheduleEntity {
                 base.sinceYear(),
                 base.milestoneDays(),
                 shift.rosterId(),
-                shift.personal());
+                shift.personal(),
+                base.lunar());
     }
 
     /**

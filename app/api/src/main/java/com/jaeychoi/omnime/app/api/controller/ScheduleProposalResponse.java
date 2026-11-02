@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftLunar;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -639,7 +640,15 @@ public record ScheduleProposalResponse(
              * 편집, 그리고 종류를 바꿔 사라지는 것. 그런 것이 없는 제안에는 비어 있다. 요청의 {@code acceptsRenames}와 상관없이 온다 — 더한 칸이라
              * 옛 앱은 모르는 칸으로 건너뛴다. 카드의 "전 → 후"는 대상 일정의 지금 값과 이 값으로 그린다.
              */
-            ProposedSettingsResponse settings) {
+            ProposedSettingsResponse settings,
+            /**
+             * 사람이 음력으로 말한 날 — 일정 응답의 {@code lunar}와 같은 모양({@code calendar}·{@code month}·{@code day}·{@code leap}, 해는
+             * 없다). 음력이 아니면 비어 있다. 생성({@code CREATE})이면 만들 일정의 음력 날이고 {@code startAt}이 그 날의 양력이다 — 첫 회차와 반복에
+             * 맞춘 값이라(한 번뿐이면 그 날 정확히, 매년은 말한 그대로, 매월은 그 달) 앱은 상세의 "(음력 9월 20일)"과 폼 채우기에 그대로 쓴다. 수락하면
+             * 일정이 이 음력 날을 갖는다. 변경({@code UPDATE})이면 "{@code date}로 옮겨 이 음력 날의 음력 일정으로"다(반영할 때 대상의 반복에
+             * 맞춘다). 모임 일정 카드의 [수정하기]·보내기는 이 값을 {@code POST /v1/teams/{teamId}/schedules}의 {@code lunar}로 그대로 싣는다.
+             */
+            ScheduleController.LunarBody lunar) {
 
         /**
          * {@code newFields}가 거짓이면(옛 앱이 보낸 요청) 변경 제안의 새 칸(분 이동·새 제목·종류)을 싣지 않는다. 설정({@code settings})은
@@ -672,7 +681,14 @@ public record ScheduleProposalResponse(
                             .map(ProposedCourseStopResponse::of)
                             .toList(),
                     draft.course().truncated(),
-                    change ? ProposedSettingsResponse.of(draft.settings()) : null);
+                    change ? ProposedSettingsResponse.of(draft.settings()) : null,
+                    lunarOf(draft.lunar()));
+        }
+
+        private static ScheduleController.LunarBody lunarOf(DraftLunar lunar) {
+            return lunar == null
+                    ? null
+                    : new ScheduleController.LunarBody(lunar.calendar(), lunar.month(), lunar.day(), lunar.leap());
         }
     }
 

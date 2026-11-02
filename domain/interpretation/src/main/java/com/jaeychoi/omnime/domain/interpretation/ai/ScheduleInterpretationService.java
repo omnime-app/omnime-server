@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,6 +24,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftLunar;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
@@ -500,10 +502,17 @@ public class ScheduleInterpretationService {
      *
      * @param pendingId 고칠 카드. 부르는 쪽이 이 대화의 참조로 푼 이 사람의 제안이다
      * @param change 바꿀 것({@code UPDATE}의 {@code changes} 또는 {@code COURSE}의 {@code courseChanges})
+     * @param lunarFit 음력 카드의 날이 옮겨지면 음력 날을 새 날에 맞춘다(음력 달 자료를 든 쪽이 채운다). 새 음력 날을 말했으면 그것을 맞춘다
      * @throws NoScheduleFoundException 기다리는 새 일정 카드가 아니거나, 고친 초안이 일정이 되지 못하거나, 달라진 것이 없다
      */
     public ScheduleProposal reviseForAgent(
-            UUID userId, UUID pendingId, JsonNode change, String originalMessage, String promptVersion, String model) {
+            UUID userId,
+            UUID pendingId,
+            JsonNode change,
+            String originalMessage,
+            String promptVersion,
+            String model,
+            DraftLunar.Fit lunarFit) {
         ScheduleProposal old = proposals
                 .findByIdAndUserId(pendingId, userId)
                 .filter(found -> found.type() == ProposalType.CREATE && found.status() == ProposalStatus.PENDING)
@@ -535,6 +544,12 @@ public class ScheduleInterpretationService {
                     .correctedBy(edit.toDraft(), now.getZone())
                     .startingNoEarlierThan(now.toOffsetDateTime())
                     .endingAfterStartWhenAllDay();
+            // 음력 카드는 날이 옮겨져도 음력으로 남는다 — 새 날에 맞춘 음력 날을 다시 단다(확정 일정의 그대로 두는 수정과 같다).
+            if (draft.lunar() != null && draft.startAt() != null) {
+                LocalDate day = draft.startAt().atZoneSameInstant(now.getZone()).toLocalDate();
+                draft = draft.withLunar(
+                        lunarFit.fit(draft.lunar(), day, draft.recurrence()).orElse(null));
+            }
         }
         if (!draft.describesSchedule(ProposalType.CREATE)) {
             throw new NoScheduleFoundException(InterpretationFailureReason.TIME_UNRESOLVED);

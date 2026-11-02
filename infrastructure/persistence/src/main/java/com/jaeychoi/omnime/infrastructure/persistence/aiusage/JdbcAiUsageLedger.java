@@ -27,8 +27,9 @@ final class JdbcAiUsageLedger implements AiUsageLedger {
         jdbc.update(
                 """
                 INSERT INTO ai_usage_records (id, user_id, prompt, automatic, model, input_tokens, output_tokens,
-                                              cached_input_tokens, reasoning_tokens, cost_usd, called_at)
-                SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE id = ? AND deleted_at IS NULL
+                                              cached_input_tokens, reasoning_tokens, cost_usd, called_at,
+                                              agent_key, turn_id)
+                SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE id = ? AND deleted_at IS NULL
                 """,
                 UuidV7.generate(entry.calledAt()),
                 entry.caller().prompt(),
@@ -40,6 +41,8 @@ final class JdbcAiUsageLedger implements AiUsageLedger {
                 usage.reasoningTokens(),
                 usage.costReported() ? usage.costUsd() : null,
                 entry.calledAt().atOffset(ZoneOffset.UTC),
+                entry.caller().agentKey(),
+                entry.caller().turnId(),
                 entry.caller().userId());
     }
 }

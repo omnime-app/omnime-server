@@ -20,9 +20,11 @@ public interface AdminUserDirectoryRepository {
      * {@code query}가 비면 전체를, 있으면 닉네임으로 좁힌다. 이메일로는 찾지 않는다 — 원문을 들고
      * 있지 않은 화면에서 이메일 검색을 열면 <b>검색어 자체가 원문 유출 경로</b>가 된다.
      *
+     * <p>{@code status}로 탈퇴 여부를 거른다({@link AdminUserStatusFilter#ALL}이면 거르지 않는다).
+     *
      * <p>{@code pageRequest}의 크기는 호출자가 이미 상한을 씌운 값이다. 여기서 다시 자르지 않는다.
      */
-    PageResult<AdminUserSummary> findPage(String query, PageRequest pageRequest);
+    PageResult<AdminUserSummary> findPage(String query, AdminUserStatusFilter status, PageRequest pageRequest);
 
     Optional<AdminUserDetail> findDetail(UUID userId);
 }

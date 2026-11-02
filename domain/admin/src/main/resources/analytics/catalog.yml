@@ -1,0 +1,1602 @@
+# 앱 이벤트 카탈로그 — 이벤트 이름·한국어 이름·뜻·속성·묶음·처음 보낸 앱 버전의 원천 하나다.
+#
+# 관리 콘솔의 이름표(GET /admin/v1/events/catalog)와 이벤트 탐색(GET /admin/v1/events/explore)이 여기서 읽는다. 새 이벤트는
+# 여기에 한 줄을 더하면 콘솔에 바로 보인다. 여기 없는 이벤트도 수집(POST /v1/events)은 그대로 받는다 — 보기 위한 목록이지
+# 막기 위한 목록이 아니다. 그런 이벤트(옛 앱이 보낸 옛 이름 포함)는 "분류 안 된 이벤트"로 이름과 수만 보인다.
+#
+# 2026-11-02 앱 이벤트 전면 수정에 맞춰 다시 썼다(앱 omnime-ios #588·#590·#591·#592·#593). 이름·속성·형은 앱의
+# Shared/Analytics/AnalyticsEvent*.swift와 같아야 하고, EventCatalogIosParityTest가 이름을 대조한다. since는 이 판을 처음
+# 싣는 앱 버전을 정한 뒤 채운다 — 모르는 것은 비워 둔다.
+#
+# 결과 이벤트(만들었다·기록했다)는 앱 화면에서 냈든 Omni 카드로 냈든 이름 하나다. via(form·omni·omni_auto)로 길만 가르고,
+# Omni 카드로 냈으면 card(카드 종류)가 붙는다.
+#
+# 속성 형(type)은 string·int·bool이다. 속성 나눠 보기는 여기 적힌 속성 가운데 string·bool만 된다.
+
+groups:
+  - key: usage
+    name: "앱 사용"
+  - key: conversation
+    name: "대화 · Omni"
+  - key: omni_card
+    name: "Omni 카드"
+  - key: proposal
+    name: "제안"
+  - key: input
+    name: "입력 · 음성 · 사진"
+  - key: manual
+    name: "직접 등록"
+  - key: event
+    name: "일정 다루기"
+  - key: calendar
+    name: "달력 · 검색"
+  - key: category
+    name: "일정 종류"
+  - key: shift
+    name: "근무"
+  - key: roster
+    name: "교대 근무표"
+  - key: team
+    name: "모임"
+  - key: time_poll
+    name: "일정 조율"
+  - key: share
+    name: "공유"
+  - key: memo
+    name: "메모장"
+  - key: sync
+    name: "캘린더 동기화 · 가져오기"
+  - key: messenger
+    name: "메신저 연동"
+  - key: settings
+    name: "설정"
+  - key: plan
+    name: "요금제 한도"
+  - key: safety
+    name: "신고 · 차단"
+  - key: course
+    name: "여행 코스"
+  - key: challenge
+    name: "챌린지"
+  - key: onboarding
+    name: "온보딩"
+  - key: update
+    name: "업데이트"
+
+events:
+  - name: app_backgrounded
+    koreanName: "앱 닫기"
+    meaning: "앱이 배경으로 갔다. 앞에 있던 초를 싣는다."
+    group: "usage"
+    since: ""
+    properties:
+      - name: foreground_seconds
+        type: int
+        koreanName: "앞에 있던 초"
+  - name: app_foregrounded
+    koreanName: "앱 열기"
+    meaning: "앱이 앞으로 나왔다(비활성에서 돌아온 것은 빼고). 무엇으로 열었는지와 그때 테마를 싣는다."
+    group: "usage"
+    since: ""
+    properties:
+      - name: launch
+        type: string
+        koreanName: "시작 방식"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: theme
+        type: string
+        koreanName: "테마"
+  - name: notification_answered
+    koreanName: "알림 단추로 답하기"
+    meaning: "앱을 열지 않고 알림 단추로 답했다(근무 종료 알림의 안 했어요·예정대로 기록)."
+    group: "usage"
+    since: ""
+    properties:
+      - name: type
+        type: string
+        koreanName: "종류"
+      - name: action
+        type: string
+        koreanName: "한 일"
+  - name: notification_opened
+    koreanName: "알림 눌러 열기"
+    meaning: "알림을 눌러 앱에 들어왔다. 무엇에 대한 알림인지 종류만."
+    group: "usage"
+    since: ""
+    properties:
+      - name: type
+        type: string
+        koreanName: "종류"
+  - name: screen_viewed
+    koreanName: "화면 보기"
+    meaning: "화면·시트를 봤다. screen 값으로 화면을 가른다(설정 항목·일정 상세·모임·근무표 등)."
+    group: "usage"
+    since: ""
+    properties:
+      - name: screen
+        type: string
+        koreanName: "화면"
+      - name: from
+        type: string
+        koreanName: "어디서"
+  - name: tab_viewed
+    koreanName: "탭 보기"
+    meaning: "탭을 봤다. 떠난 탭에 1초 넘게 머물렀으면 그 탭과 머문 초를 싣는다."
+    group: "usage"
+    since: ""
+    properties:
+      - name: tab
+        type: string
+        koreanName: "탭"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: layout
+        type: string
+        koreanName: "화면 모양"
+      - name: prev_tab
+        type: string
+        koreanName: "앞 탭"
+      - name: prev_seconds
+        type: int
+        koreanName: "앞 탭 머문 초"
+  - name: undo_used
+    koreanName: "되돌리기"
+    meaning: "되돌리기 띠를 눌렀다. 무엇을 물렀는지 종류만."
+    group: "usage"
+    since: ""
+    properties:
+      - name: action
+        type: string
+        koreanName: "한 일"
+  - name: widget_opened
+    koreanName: "위젯으로 열기"
+    meaning: "위젯을 눌러 앱을 열었다. 어디로 가려 했는지만."
+    group: "usage"
+    since: ""
+    properties:
+      - name: target
+        type: string
+        koreanName: "가려던 곳"
+  - name: conversation_closed
+    koreanName: "대화 탭 나가기"
+    meaning: "대화 탭을 떠났다. 이번 방문에 Omni에게 보냈는지."
+    group: "conversation"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: "들어온 곳"
+      - name: sent
+        type: bool
+        koreanName: "보냈나"
+  - name: conversation_opened
+    koreanName: "대화 탭 들어오기"
+    meaning: "대화 탭(Omni·채팅방)에 들어왔다. 어디를 눌러 왔는지와 쌓인 제안 수 구간. AI로 등록 ①."
+    group: "conversation"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: "들어온 곳"
+      - name: pending_bucket
+        type: string
+        koreanName: "쌓인 제안 수 구간"
+  - name: omni_continue_tapped
+    koreanName: "남은 일정 찾기"
+    meaning: "사진 이어 찾기 [남은 일정 찾기]를 눌렀다."
+    group: "conversation"
+    since: ""
+    properties: []
+  - name: omni_earlier_loaded
+    koreanName: "이전 대화 불러오기"
+    meaning: "대화 위로 이전 대화를 더 불러왔다."
+    group: "conversation"
+    since: ""
+    properties: []
+  - name: omni_message_discarded
+    koreanName: "보내지 못한 말 버리기"
+    meaning: "보내지 못한 말을 버렸다."
+    group: "conversation"
+    since: ""
+    properties: []
+  - name: omni_message_failed
+    koreanName: "Omni에게 못 보냄"
+    meaning: "Omni에게 보내지 못했다. 까닭의 갈래만."
+    group: "conversation"
+    since: ""
+    properties:
+      - name: input
+        type: string
+        koreanName: "보낸 갈래"
+      - name: reason
+        type: string
+        koreanName: "까닭"
+  - name: omni_message_retried
+    koreanName: "다시 보내기"
+    meaning: "보내지 못한 말을 다시 보냈다."
+    group: "conversation"
+    since: ""
+    properties: []
+  - name: omni_message_sent
+    koreanName: "Omni에게 보내기"
+    meaning: "Omni에게 보낸 말을 서버가 받았다. 갈래(글·음성·사진·메모·이어 찾기·분석·카드 답)·길이 구간·수만."
+    group: "conversation"
+    since: ""
+    properties:
+      - name: input
+        type: string
+        koreanName: "보낸 갈래"
+      - name: text_length_bucket
+        type: string
+        koreanName: "글 길이 구간"
+      - name: photo_count
+        type: int
+        koreanName: "사진 수"
+      - name: memo_count
+        type: int
+        koreanName: "메모 수"
+      - name: mention_count
+        type: int
+        koreanName: "고른 모임·일정 수"
+  - name: room_message_sent
+    koreanName: "채팅방에 보내기"
+    meaning: "채팅방에 말을 보냈다. 길이 구간만."
+    group: "conversation"
+    since: ""
+    properties:
+      - name: text_length_bucket
+        type: string
+        koreanName: "글 길이 구간"
+  - name: omni_card_answered
+    koreanName: "Omni 카드 누르기"
+    meaning: "Omni 카드에서 눌렀다 — 확인·거절·되돌리기·수정하기·화면 열기·결과 열기·링크 복사."
+    group: "omni_card"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "종류"
+      - name: action
+        type: string
+        koreanName: "한 일"
+  - name: omni_card_shown
+    koreanName: "Omni 카드 보임"
+    meaning: "Omni 카드가 화면에 보였다(카드 하나에 한 번). 기다림·자동 반영."
+    group: "omni_card"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "종류"
+      - name: state
+        type: string
+        koreanName: "모습"
+  - name: import_retried
+    koreanName: "요청 다시 보내기"
+    meaning: "실패했거나 비어 끝난 요청을 다시 보냈다. 자리와 결과."
+    group: "proposal"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: "어디서"
+      - name: outcome
+        type: string
+        koreanName: ""
+  - name: proposal_accepted
+    koreanName: "제안 받기"
+    meaning: "일정 제안을 받아들였다. 어디서·여러 건인지·종류 출처·알림 수."
+    group: "proposal"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "종류"
+      - name: bulk
+        type: bool
+        koreanName: ""
+      - name: surface
+        type: string
+        koreanName: "누른 자리"
+      - name: category_source
+        type: string
+        koreanName: ""
+      - name: category_changed
+        type: bool
+        koreanName: ""
+      - name: reminder_count
+        type: int
+        koreanName: ""
+  - name: proposal_card_shown
+    koreanName: "제안 카드 보임"
+    meaning: "일정 제안 카드가 대화·제안 모음에 보였다."
+    group: "proposal"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "종류"
+      - name: surface
+        type: string
+        koreanName: "누른 자리"
+      - name: review_reason
+        type: string
+        koreanName: ""
+  - name: proposal_rejected
+    koreanName: "제안 무시"
+    meaning: "일정 제안을 무시했다(되돌릴 틈이 지나 서버가 받은 뒤)."
+    group: "proposal"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "종류"
+  - name: proposal_resolved_elsewhere
+    koreanName: "다른 기기에서 처리됨"
+    meaning: "다른 기기가 먼저 결정해 카드가 빠졌다."
+    group: "proposal"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "종류"
+      - name: action
+        type: string
+        koreanName: "한 일"
+  - name: proposal_target_changed_answered
+    koreanName: "바뀐 대상 확인 답"
+    meaning: "바뀐 대상 확인 창에 답했다. 그래도 반영했는지."
+    group: "proposal"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "종류"
+      - name: applied
+        type: bool
+        koreanName: ""
+  - name: proposal_target_changed_shown
+    koreanName: "바뀐 대상 확인 창"
+    meaning: "받아들이려는데 대상이 그사이 바뀌어 확인 창을 띄웠다."
+    group: "proposal"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "종류"
+      - name: count
+        type: int
+        koreanName: "수"
+  - name: proposal_undone
+    koreanName: "제안 되돌리기"
+    meaning: "반영한 삭제 제안을 되돌렸다. 결과와 되살린 수."
+    group: "proposal"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: "어디서"
+      - name: outcome
+        type: string
+        koreanName: ""
+      - name: restored_count
+        type: int
+        koreanName: ""
+  - name: camera_no_text_shown
+    koreanName: "카메라 글씨 없음 안내"
+    meaning: "카메라에서 글씨를 찾지 못했다는 안내가 처음 떴다."
+    group: "input"
+    since: ""
+    properties: []
+  - name: import_blocked_no_text
+    koreanName: "글씨 없는 사진 거름"
+    meaning: "글씨가 없는 사진을 보내기 전에 기기에서 뺐다. 몇 장 중 몇 장인지."
+    group: "input"
+    since: ""
+    properties:
+      - name: source
+        type: string
+        koreanName: "출처"
+      - name: blocked_count
+        type: int
+        koreanName: ""
+      - name: total_count
+        type: int
+        koreanName: ""
+  - name: import_submit_failed
+    koreanName: "입력 보내기 실패(Omni 밖)"
+    meaning: "Omni 대화 밖 입력이 접수되지 못했다. 까닭의 갈래만."
+    group: "input"
+    since: ""
+    properties:
+      - name: source
+        type: string
+        koreanName: "출처"
+      - name: reason
+        type: string
+        koreanName: "까닭"
+  - name: import_submitted
+    koreanName: "입력 보내기(Omni 밖)"
+    meaning: "위젯 빠른 입력 등 Omni 대화 밖에서 해석할 입력을 보냈다. Omni 대화는 omni_message_sent."
+    group: "input"
+    since: ""
+    properties:
+      - name: source
+        type: string
+        koreanName: "출처"
+      - name: text_length
+        type: int
+        koreanName: ""
+      - name: image_count
+        type: int
+        koreanName: ""
+  - name: voice_capture_ended
+    koreanName: "음성 듣기 끝"
+    meaning: "음성 듣기가 끝났다. 까닭·고른 언어·초·글 길이."
+    group: "input"
+    since: ""
+    properties:
+      - name: reason
+        type: string
+        koreanName: "까닭"
+      - name: language
+        type: string
+        koreanName: ""
+      - name: seconds
+        type: int
+        koreanName: ""
+      - name: text_length
+        type: int
+        koreanName: ""
+  - name: voice_capture_failed
+    koreanName: "음성 듣기 실패"
+    meaning: "음성 듣기를 시작하지 못했다. 까닭만."
+    group: "input"
+    since: ""
+    properties:
+      - name: reason
+        type: string
+        koreanName: "까닭"
+  - name: voice_capture_started
+    koreanName: "음성 듣기 시작"
+    meaning: "음성 듣기를 시작했다. 켠 인식기의 언어."
+    group: "input"
+    since: ""
+    properties:
+      - name: languages
+        type: string
+        koreanName: ""
+  - name: voice_support_checked
+    koreanName: "음성 입력 지원 확인"
+    meaning: "이 기기에서 기기 안 받아쓰기가 되는 언어. 앱을 켠 뒤 한 번."
+    group: "input"
+    since: ""
+    properties:
+      - name: languages
+        type: string
+        koreanName: ""
+      - name: available
+        type: bool
+        koreanName: ""
+  - name: event_form_opened
+    koreanName: "새 일정 폼 열기"
+    meaning: "새 일정 만들기 화면이 열렸다. 어디서 열었는지와 그때 탭. 직접 등록 ①."
+    group: "manual"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: "들어온 곳"
+      - name: tab
+        type: string
+        koreanName: "탭"
+  - name: manual_event_created
+    koreanName: "직접 일정 만들기"
+    meaning: "직접 입력 폼에서 새 일정을 저장했다(서버가 받은 뒤). 성격·반복(음력 포함)·양력/음력·알림 수."
+    group: "manual"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: "들어온 곳"
+      - name: is_all_day
+        type: bool
+        koreanName: ""
+      - name: has_category
+        type: bool
+        koreanName: ""
+      - name: category_type
+        type: string
+        koreanName: "일정 성격"
+      - name: has_steps
+        type: bool
+        koreanName: ""
+      - name: recurrence
+        type: string
+        koreanName: "반복"
+      - name: calendar
+        type: string
+        koreanName: "양력·음력"
+      - name: reminder_count
+        type: int
+        koreanName: ""
+  - name: event_check_toggled
+    koreanName: "일정 완료 체크"
+    meaning: "해냈다고 체크했거나 되돌렸다(서버 반영 뒤)."
+    group: "event"
+    since: ""
+    properties:
+      - name: category_type
+        type: string
+        koreanName: "일정 성격"
+      - name: done
+        type: bool
+        koreanName: ""
+      - name: from
+        type: string
+        koreanName: "어디서"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: event_deleted
+    koreanName: "일정 삭제"
+    meaning: "일정이 실제로 지워졌다(되돌릴 틈이 지난 뒤)."
+    group: "event"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: "어디서"
+      - name: is_ai_created
+        type: bool
+        koreanName: ""
+  - name: event_edited
+    koreanName: "일정 수정"
+    meaning: "일정을 고쳐 저장했다. 어디서 열었는지와 AI가 만든 일정인지."
+    group: "event"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: "어디서"
+      - name: is_ai_created
+        type: bool
+        koreanName: ""
+  - name: event_moved
+    koreanName: "일정 끌어 옮기기"
+    meaning: "달력에서 일정을 끌어 옮겼다."
+    group: "event"
+    since: ""
+    properties: []
+  - name: event_step_toggled
+    koreanName: "하위 작업 체크"
+    meaning: "하위 작업 하나를 체크했거나 되돌렸다."
+    group: "event"
+    since: ""
+    properties:
+      - name: done
+        type: bool
+        koreanName: ""
+  - name: event_steps_edited
+    koreanName: "하위 작업 편집"
+    meaning: "하위 작업 목록을 고쳐 저장했다. 더하고 뺀 수만."
+    group: "event"
+    since: ""
+    properties:
+      - name: count_bucket
+        type: string
+        koreanName: "수 구간"
+      - name: added
+        type: int
+        koreanName: "더한 수"
+      - name: removed
+        type: int
+        koreanName: "뺀 수"
+  - name: location_opened
+    koreanName: "장소 열기"
+    meaning: "일정 상세의 장소를 눌러 지도·링크로 나갔다."
+    group: "event"
+    since: ""
+    properties:
+      - name: target
+        type: string
+        koreanName: "가려던 곳"
+  - name: overdue_section_toggled
+    koreanName: "밀린 일 접기·펴기"
+    meaning: "예정 탭의 밀린 일 묶음을 접거나 폈다."
+    group: "event"
+    since: ""
+    properties:
+      - name: collapsed
+        type: bool
+        koreanName: ""
+  - name: source_evidence_opened
+    koreanName: "원본 펼치기"
+    meaning: "일정을 무엇을 보고 만들었는지 펼쳐 봤다."
+    group: "event"
+    since: ""
+    properties: []
+  - name: calendar_day_selected
+    koreanName: "달력 날짜 고르기"
+    meaning: "월 달력에서 날짜를 눌러 그날 목록을 펼쳤다. 일정 수 구간."
+    group: "calendar"
+    since: ""
+    properties:
+      - name: event_count_bucket
+        type: string
+        koreanName: ""
+  - name: calendar_mode_changed
+    koreanName: "달력 보기 바꾸기"
+    meaning: "달력의 월·주·일 보기를 바꿨다."
+    group: "calendar"
+    since: ""
+    properties:
+      - name: mode
+        type: string
+        koreanName: "모드"
+  - name: search_used
+    koreanName: "검색"
+    meaning: "검색 결과를 받았다. 결과 수 구간과 연 탭. 검색어는 싣지 않는다."
+    group: "calendar"
+    since: ""
+    properties:
+      - name: result_count_bucket
+        type: string
+        koreanName: ""
+      - name: from_tab
+        type: string
+        koreanName: ""
+  - name: category_created
+    koreanName: "종류 만들기"
+    meaning: "일정 종류를 만들었다."
+    group: "category"
+    since: ""
+    properties:
+      - name: category_type
+        type: string
+        koreanName: "일정 성격"
+  - name: category_deleted
+    koreanName: "종류 삭제"
+    meaning: "일정 종류를 지웠다."
+    group: "category"
+    since: ""
+    properties:
+      - name: category_type
+        type: string
+        koreanName: "일정 성격"
+  - name: category_edited
+    koreanName: "종류 편집"
+    meaning: "일정 종류의 이름·색·성격을 바꿔 저장했다."
+    group: "category"
+    since: ""
+    properties:
+      - name: category_type
+        type: string
+        koreanName: "일정 성격"
+  - name: category_type_change_cancelled
+    koreanName: "성격 바꾸기 그만둠"
+    meaning: "성격을 바꾸면 일정이 바뀐다는 확인에서 물러섰다."
+    group: "category"
+    since: ""
+    properties:
+      - name: from_type
+        type: string
+        koreanName: ""
+      - name: to_type
+        type: string
+        koreanName: ""
+  - name: category_type_changed
+    koreanName: "종류 성격 바꾸기"
+    meaning: "종류의 성격을 바꿨다. 함께 정리된 일정 수 구간."
+    group: "category"
+    since: ""
+    properties:
+      - name: from_type
+        type: string
+        koreanName: ""
+      - name: to_type
+        type: string
+        koreanName: ""
+      - name: affected_bucket
+        type: string
+        koreanName: ""
+  - name: category_type_guide_chosen
+    koreanName: "성격 설명에서 고르기"
+    meaning: "성격 설명 판에서 이 유형으로 선택을 눌렀다."
+    group: "category"
+    since: ""
+    properties:
+      - name: from_type
+        type: string
+        koreanName: ""
+      - name: to_type
+        type: string
+        koreanName: ""
+  - name: shift_overtime_deleted
+    koreanName: "연장 지우기"
+    meaning: "기록한 연장 근무를 지웠다."
+    group: "shift"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+  - name: shift_overtime_recorded
+    koreanName: "연장 기록"
+    meaning: "연장 근무를 기록했거나 바꿨다. 분 구간."
+    group: "shift"
+    since: ""
+    properties:
+      - name: minutes_bucket
+        type: string
+        koreanName: "분 구간"
+      - name: change
+        type: bool
+        koreanName: "바꿈"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: shift_plan_saved
+    koreanName: "근무 넣기"
+    meaning: "근무를 한 번에 넣었다(서버 받은 뒤). 날 수 구간·시간대 수·단위."
+    group: "shift"
+    since: ""
+    properties:
+      - name: days_bucket
+        type: string
+        koreanName: "날 수 구간"
+      - name: type_count
+        type: int
+        koreanName: "시간대 수"
+      - name: unit
+        type: string
+        koreanName: "단위"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: shift_types_changed
+    koreanName: "근무 시간대 저장"
+    meaning: "근무 시간대 목록을 저장했다. 수와 더하고 뺀 수."
+    group: "shift"
+    since: ""
+    properties:
+      - name: count
+        type: int
+        koreanName: "수"
+      - name: added
+        type: int
+        koreanName: "더한 수"
+      - name: removed
+        type: int
+        koreanName: "뺀 수"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: roster_cells_edited
+    koreanName: "근무표 다듬기"
+    meaning: "다듬기에서 칸을 바꿔 보냈다. 한 번에 보낸 칸 수 구간."
+    group: "roster"
+    since: ""
+    properties:
+      - name: count_bucket
+        type: string
+        koreanName: "수 구간"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: roster_created
+    koreanName: "근무표 만들기"
+    meaning: "모임장이 근무표 만들기를 마쳤다 — 다듬기 시작 또는 신청 열기."
+    group: "roster"
+    since: ""
+    properties:
+      - name: mode
+        type: string
+        koreanName: "모드"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+  - name: roster_option_chosen
+    koreanName: "대안 고르기"
+    meaning: "대안 하나를 근무표로 골랐다. 목록에서 몇째였는지."
+    group: "roster"
+    since: ""
+    properties:
+      - name: rank
+        type: int
+        koreanName: "몇째"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+  - name: roster_published
+    koreanName: "근무표 게시"
+    meaning: "근무표를 게시했다. 남은 경고를 확인하고 게시했는지."
+    group: "roster"
+    since: ""
+    properties:
+      - name: with_warnings
+        type: bool
+        koreanName: "경고 남김"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+  - name: roster_request_submitted
+    koreanName: "근무 신청 내기"
+    meaning: "멤버가 근무 신청을 냈다(고쳐 다시 냈는지)."
+    group: "roster"
+    since: ""
+    properties:
+      - name: again
+        type: bool
+        koreanName: "다시 냄"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: roster_solve_started
+    koreanName: "대안 계산 시작"
+    meaning: "근무표 대안 계산을 시작했다(다시 계산·다섯 더·더 오래 찾기 포함)."
+    group: "roster"
+    since: ""
+    properties: []
+  - name: roster_swap_answered
+    koreanName: "교대 요청 답"
+    meaning: "교대 요청에 답했다 — 수락·거절·취소·승인·강제 승인·반려·모임장 알림."
+    group: "roster"
+    since: ""
+    properties:
+      - name: action
+        type: string
+        koreanName: "한 일"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: roster_swap_requested
+    koreanName: "교대 요청"
+    meaning: "교대·넘기기·대신할 사람 찾기를 요청했다."
+    group: "roster"
+    since: ""
+    properties:
+      - name: kind
+        type: string
+        koreanName: "종류"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_create_cancelled
+    koreanName: "모임 만들기 그만둠"
+    meaning: "만들지 않고 닫았다. 채운 칸 수 구간."
+    group: "team"
+    since: ""
+    properties:
+      - name: filled_bucket
+        type: string
+        koreanName: ""
+  - name: team_create_started
+    koreanName: "모임 만들기 시작"
+    meaning: "모임 만들기 시트가 열렸다."
+    group: "team"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: "들어온 곳"
+  - name: team_created
+    koreanName: "모임 만들기"
+    meaning: "모임을 만들었다(서버 받은 뒤)."
+    group: "team"
+    since: ""
+    properties:
+      - name: join_policy
+        type: string
+        koreanName: ""
+      - name: has_photo
+        type: bool
+        koreanName: ""
+      - name: has_description
+        type: bool
+        koreanName: ""
+      - name: has_end_date
+        type: bool
+        koreanName: ""
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_deleted
+    koreanName: "모임 삭제"
+    meaning: "모임을 지웠다. 멤버 수·모임 나이 구간."
+    group: "team"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: member_bucket
+        type: string
+        koreanName: "멤버 수 구간"
+      - name: age_bucket
+        type: string
+        koreanName: "모임 나이 구간"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_found_schedule_decided
+    koreanName: "찾은 일정 결정"
+    meaning: "모임 메신저에서 찾은 일정을 넣거나 넘겼다."
+    group: "team"
+    since: ""
+    properties:
+      - name: decision
+        type: string
+        koreanName: "결정"
+  - name: team_invite_renewed
+    koreanName: "초대 링크 새로"
+    meaning: "초대 링크를 새로 만들었다."
+    group: "team"
+    since: ""
+    properties: []
+  - name: team_invite_resolved
+    koreanName: "초대 확인 결과"
+    meaning: "초대 링크·코드를 열어 미리보기를 받았다. 결과 갈래."
+    group: "team"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: result
+        type: string
+        koreanName: "결과"
+  - name: team_invite_revoked
+    koreanName: "초대 링크 끄기"
+    meaning: "초대 링크를 껐다."
+    group: "team"
+    since: ""
+    properties: []
+  - name: team_invite_shared
+    koreanName: "초대 링크 공유"
+    meaning: "초대 링크 공유 시트를 열었거나 코드를 복사했다."
+    group: "team"
+    since: ""
+    properties:
+      - name: method
+        type: string
+        koreanName: ""
+  - name: team_join_request_cancelled
+    koreanName: "가입 신청 취소"
+    meaning: "가입 신청을 거뒀다."
+    group: "team"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: "어디서"
+  - name: team_join_request_decided
+    koreanName: "가입 신청 결정"
+    meaning: "모임장이 가입 신청을 받거나 거절했다."
+    group: "team"
+    since: ""
+    properties:
+      - name: decision
+        type: string
+        koreanName: "결정"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_join_requested
+    koreanName: "가입 신청"
+    meaning: "가입 승인이 필요한 모임에 신청했다."
+    group: "team"
+    since: ""
+    properties:
+      - name: policy
+        type: string
+        koreanName: "가입 방식"
+  - name: team_join_tapped
+    koreanName: "모임 들어가기 누름"
+    meaning: "초대 미리보기에서 들어가기를 눌렀다."
+    group: "team"
+    since: ""
+    properties:
+      - name: policy
+        type: string
+        koreanName: "가입 방식"
+  - name: team_joined
+    koreanName: "모임 들어감"
+    meaning: "모임에 들어갔다."
+    group: "team"
+    since: ""
+    properties:
+      - name: policy
+        type: string
+        koreanName: "가입 방식"
+  - name: team_left
+    koreanName: "모임 나가기"
+    meaning: "모임을 나갔다. 멤버 수·모임 나이 구간."
+    group: "team"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: member_bucket
+        type: string
+        koreanName: "멤버 수 구간"
+      - name: age_bucket
+        type: string
+        koreanName: "모임 나이 구간"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_member_removed
+    koreanName: "멤버 내보내기"
+    meaning: "모임장이 멤버를 내보냈다."
+    group: "team"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_owner_transferred
+    koreanName: "모임장 넘기기"
+    meaning: "모임장을 넘겼다."
+    group: "team"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_restored
+    koreanName: "모임 되살리기"
+    meaning: "삭제 대기 모임을 되살렸다."
+    group: "team"
+    since: ""
+    properties:
+      - name: member_bucket
+        type: string
+        koreanName: "멤버 수 구간"
+      - name: age_bucket
+        type: string
+        koreanName: "모임 나이 구간"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_schedule_application_decided
+    koreanName: "참여 신청 결정"
+    meaning: "모임장이 모임 일정 참여 신청을 받거나 거절했다."
+    group: "team"
+    since: ""
+    properties:
+      - name: decision
+        type: string
+        koreanName: "결정"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_schedule_create_started
+    koreanName: "모임 일정 만들기 시작"
+    meaning: "모임 일정 만들기를 열었다."
+    group: "team"
+    since: ""
+    properties:
+      - name: entry
+        type: string
+        koreanName: "들어온 곳"
+  - name: team_schedule_created
+    koreanName: "모임 일정 만들기"
+    meaning: "모임 일정을 만들었다. 성격·대상·멤버 수 구간."
+    group: "team"
+    since: ""
+    properties:
+      - name: category_type
+        type: string
+        koreanName: "일정 성격"
+      - name: audience
+        type: string
+        koreanName: ""
+      - name: member_bucket
+        type: string
+        koreanName: "멤버 수 구간"
+  - name: team_schedule_dismissed
+    koreanName: "관심 없음"
+    meaning: "모임 일정을 관심 없음으로 뺐다."
+    group: "team"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: team_schedule_responded
+    koreanName: "모임 일정 답"
+    meaning: "모임 일정에 참여·거절·신청 등으로 답했다."
+    group: "team"
+    since: ""
+    properties:
+      - name: action
+        type: string
+        koreanName: "한 일"
+      - name: surface
+        type: string
+        koreanName: "누른 자리"
+      - name: reconfirm
+        type: bool
+        koreanName: ""
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: time_poll_answered
+    koreanName: "일정 조율 답"
+    meaning: "일정 조율에 내 시간을 냈다."
+    group: "time_poll"
+    since: ""
+    properties:
+      - name: answer
+        type: string
+        koreanName: ""
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: time_poll_created
+    koreanName: "일정 조율 만들기"
+    meaning: "일정 조율을 만들었다. 날짜 수·멤버 수 구간."
+    group: "time_poll"
+    since: ""
+    properties:
+      - name: date_bucket
+        type: string
+        koreanName: ""
+      - name: member_bucket
+        type: string
+        koreanName: "멤버 수 구간"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: time_poll_decided
+    koreanName: "일정 조율 확정"
+    meaning: "일정 조율을 확정했다. 추천으로·직접."
+    group: "time_poll"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+  - name: time_poll_managed
+    koreanName: "일정 조율 관리"
+    meaning: "일정 조율을 다시 알림·마감·취소·기한 바꾸기·다시 묻기 했다."
+    group: "time_poll"
+    since: ""
+    properties:
+      - name: action
+        type: string
+        koreanName: "한 일"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: share_link_changed
+    koreanName: "공유 링크 바꾸기"
+    meaning: "공유 링크의 권한·자리·기간을 바꿨다."
+    group: "share"
+    since: ""
+    properties:
+      - name: field
+        type: string
+        koreanName: ""
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: share_link_created
+    koreanName: "공유 링크 만들기"
+    meaning: "일정 공유 링크를 만들었다. 권한·자리 제한·기간."
+    group: "share"
+    since: ""
+    properties:
+      - name: role
+        type: string
+        koreanName: ""
+      - name: seats_limited
+        type: bool
+        koreanName: ""
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: duration
+        type: int
+        koreanName: ""
+      - name: card
+        type: string
+        koreanName: "Omni 카드 종류"
+  - name: memo_saved
+    koreanName: "메모 저장"
+    meaning: "메모장에 적었다. 글 길이 구간."
+    group: "memo"
+    since: ""
+    properties:
+      - name: length_bucket
+        type: string
+        koreanName: "글 길이 구간"
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+  - name: calendar_import_connected
+    koreanName: "외부 캘린더 연결"
+    meaning: "외부 캘린더(네이버 예약) 연결을 시도했다. 결과."
+    group: "sync"
+    since: ""
+    properties:
+      - name: provider
+        type: string
+        koreanName: "제공자"
+      - name: result
+        type: string
+        koreanName: "결과"
+  - name: calendar_import_disconnected
+    koreanName: "외부 캘린더 끊기"
+    meaning: "외부 캘린더 연결을 끊었다."
+    group: "sync"
+    since: ""
+    properties:
+      - name: provider
+        type: string
+        koreanName: "제공자"
+  - name: calendar_import_synced
+    koreanName: "외부 캘린더 지금 가져오기"
+    meaning: "지금 가져오기를 눌렀다. 결과."
+    group: "sync"
+    since: ""
+    properties:
+      - name: provider
+        type: string
+        koreanName: "제공자"
+      - name: result
+        type: string
+        koreanName: "결과"
+  - name: calendar_sync_changed
+    koreanName: "캘린더 동기화 켜기·끄기"
+    meaning: "아이폰·구글 캘린더 동기화를 켰거나 껐다. 결과(권한 거절 포함)."
+    group: "sync"
+    since: ""
+    properties:
+      - name: provider
+        type: string
+        koreanName: "제공자"
+      - name: on
+        type: bool
+        koreanName: "켬"
+      - name: result
+        type: string
+        koreanName: "결과"
+  - name: calendar_sync_failed
+    koreanName: "캘린더 동기화 실패"
+    meaning: "맞추기가 실패로 바뀌었다(실패가 이어지는 동안 다시 세지 않음)."
+    group: "sync"
+    since: ""
+    properties:
+      - name: provider
+        type: string
+        koreanName: "제공자"
+  - name: messenger_connected
+    koreanName: "메신저 연동"
+    meaning: "메신저 연동을 시도했다. 결과(이미 됨·취소·한도·실패)."
+    group: "messenger"
+    since: ""
+    properties:
+      - name: platform
+        type: string
+        koreanName: "메신저"
+      - name: result
+        type: string
+        koreanName: "결과"
+  - name: messenger_disconnected
+    koreanName: "메신저 연동 해제"
+    meaning: "메신저 연동을 해제했다."
+    group: "messenger"
+    since: ""
+    properties:
+      - name: platform
+        type: string
+        koreanName: "메신저"
+  - name: messenger_rooms_changed
+    koreanName: "따라갈 방 바꾸기"
+    meaning: "따라갈 방을 바꿔 저장했다. 따라가는 방 수 구간."
+    group: "messenger"
+    since: ""
+    properties:
+      - name: platform
+        type: string
+        koreanName: "메신저"
+      - name: tracked_bucket
+        type: string
+        koreanName: "따라가는 방 수 구간"
+  - name: appearance_changed
+    koreanName: "외관 바꾸기"
+    meaning: "외관 화면을 나갈 때 바뀐 항목과 그때 값."
+    group: "settings"
+    since: ""
+    properties:
+      - name: changed
+        type: string
+        koreanName: ""
+      - name: theme
+        type: string
+        koreanName: "테마"
+      - name: theme_from
+        type: string
+        koreanName: ""
+      - name: week_start
+        type: string
+        koreanName: ""
+      - name: weekend_colors
+        type: string
+        koreanName: ""
+      - name: holidays
+        type: bool
+        koreanName: ""
+      - name: event_text_step
+        type: int
+        koreanName: ""
+  - name: automation_mode_changed
+    koreanName: "자동화 모드 바꾸기"
+    meaning: "자동화 모드를 바꿨다(서버 받은 뒤). 범위·입력 종류·모드."
+    group: "settings"
+    since: ""
+    properties:
+      - name: scope
+        type: string
+        koreanName: "범위"
+      - name: mode
+        type: string
+        koreanName: "모드"
+      - name: source
+        type: string
+        koreanName: "출처"
+  - name: timezone_changed
+    koreanName: "시간대 바꾸기"
+    meaning: "시간대를 저장했다. 기기를 따르는지 고정했는지."
+    group: "settings"
+    since: ""
+    properties:
+      - name: mode
+        type: string
+        koreanName: "모드"
+  - name: plan_limit_shown
+    koreanName: "한도 시트"
+    meaning: "요금제 한도 시트가 떴다. 무엇의 한도인지(AI 요청·모임·메신저 연동)와 하려던 일."
+    group: "plan"
+    since: ""
+    properties:
+      - name: limit
+        type: string
+        koreanName: "한도"
+      - name: entry
+        type: string
+        koreanName: "들어온 곳"
+  - name: report_submitted
+    koreanName: "신고"
+    meaning: "신고를 냈다. 대상 갈래·까닭·함께 차단했는지."
+    group: "safety"
+    since: ""
+    properties:
+      - name: target
+        type: string
+        koreanName: "가려던 곳"
+      - name: reason
+        type: string
+        koreanName: "까닭"
+      - name: also_blocked
+        type: bool
+        koreanName: ""
+  - name: user_blocked
+    koreanName: "차단"
+    meaning: "사람을 차단했다. 함께 정리된 것의 수 구간."
+    group: "safety"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: "어디서"
+      - name: kicked_bucket
+        type: string
+        koreanName: ""
+      - name: left_bucket
+        type: string
+        koreanName: ""
+      - name: cancelled_bucket
+        type: string
+        koreanName: ""
+      - name: removed_bucket
+        type: string
+        koreanName: ""
+  - name: user_unblocked
+    koreanName: "차단 풀기"
+    meaning: "차단을 풀었다."
+    group: "safety"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: "어디서"
+  - name: course_map_opened
+    koreanName: "코스 지도 열기"
+    meaning: "코스의 지도를 밖(네이버 지도)으로 열었다."
+    group: "course"
+    since: ""
+    properties:
+      - name: by
+        type: string
+        koreanName: ""
+  - name: course_stop_deleted
+    koreanName: "코스 지우기"
+    meaning: "코스 한 줄을 지웠다. 되돌렸는지."
+    group: "course"
+    since: ""
+    properties:
+      - name: undone
+        type: bool
+        koreanName: ""
+  - name: course_stop_edited
+    koreanName: "코스 고치기"
+    meaning: "코스 한 줄을 고쳤다. 바뀐 칸."
+    group: "course"
+    since: ""
+    properties:
+      - name: by
+        type: string
+        koreanName: ""
+      - name: changed
+        type: string
+        koreanName: ""
+  - name: course_stops_added
+    koreanName: "코스 더하기"
+    meaning: "여행 코스를 더했다. 입력 방식·수 구간."
+    group: "course"
+    since: ""
+    properties:
+      - name: via
+        type: string
+        koreanName: "낸 길(form·omni·omni_auto)"
+      - name: count_bucket
+        type: string
+        koreanName: "수 구간"
+      - name: default_time_kept
+        type: int
+        koreanName: ""
+  - name: course_view_changed
+    koreanName: "코스 보기 바꾸기"
+    meaning: "코스 보기 모양을 바꿨다."
+    group: "course"
+    since: ""
+    properties:
+      - name: mode
+        type: string
+        koreanName: "모드"
+      - name: traveling
+        type: bool
+        koreanName: ""
+  - name: challenge_stopped
+    koreanName: "챌린지 그만두기"
+    meaning: "챌린지를 그만뒀다. 해낸 수·이어 온 수 구간."
+    group: "challenge"
+    since: ""
+    properties:
+      - name: total_bucket
+        type: string
+        koreanName: ""
+      - name: streak_bucket
+        type: string
+        koreanName: ""
+  - name: onboarding_completed
+    koreanName: "온보딩 끝"
+    meaning: "온보딩을 끝냈다."
+    group: "onboarding"
+    since: ""
+    properties: []
+  - name: onboarding_scene_viewed
+    koreanName: "온보딩 장면"
+    meaning: "온보딩 장면을 봤다."
+    group: "onboarding"
+    since: ""
+    properties:
+      - name: scene
+        type: string
+        koreanName: ""
+  - name: onboarding_started
+    koreanName: "온보딩 시작"
+    meaning: "온보딩을 시작했다."
+    group: "onboarding"
+    since: ""
+    properties: []
+  - name: update_prompt_answered
+    koreanName: "새 버전 안내 답"
+    meaning: "새 버전 안내에 지금·나중으로 답했다."
+    group: "update"
+    since: ""
+    properties:
+      - name: choice
+        type: string
+        koreanName: ""
+      - name: current
+        type: string
+        koreanName: ""
+      - name: latest
+        type: string
+        koreanName: ""
+  - name: update_required_shown
+    koreanName: "업데이트 필요 화면"
+    meaning: "이 버전으로는 쓸 수 없어 업데이트 화면으로 막았다."
+    group: "update"
+    since: ""
+    properties:
+      - name: current
+        type: string
+        koreanName: ""
+  - name: update_store_opened
+    koreanName: "업데이트하러 앱스토어"
+    meaning: "업데이트하러 App Store를 열었다."
+    group: "update"
+    since: ""
+    properties:
+      - name: from
+        type: string
+        koreanName: "어디서"

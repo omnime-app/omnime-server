@@ -551,9 +551,27 @@ class AgentAccuracyBenchmark {
                     "CREATE",
                     p -> p.path("proposedSchedule").path("kind").asText().equals("ANNIVERSARY")
                             && p.path("proposedSchedule")
+                                    .path("recurrence")
+                                    .asText()
+                                    .equals("YEARLY")
+                            && p.path("proposedSchedule")
+                                            .path("lunar")
+                                            .path("month")
+                                            .asInt()
+                                    == 3
+                            && p.path("proposedSchedule")
+                                            .path("lunar")
+                                            .path("day")
+                                            .asInt()
+                                    == 3
+                            && !p.path("proposedSchedule")
+                                    .path("lunar")
+                                    .path("leap")
+                                    .asBoolean()
+                            && !p.path("proposedSchedule")
                                     .path("description")
                                     .asText()
-                                    .contains("음력 3월 3일"));
+                                    .contains("음력"));
         }));
         cases.add(new Case("kind-100-days", "schedule", w -> {
             LocalDate day = today.plusDays(20);
@@ -730,6 +748,76 @@ class AgentAccuracyBenchmark {
                 }
             }
             return null;
+        }));
+        // 사진만(글 없이) 보낸 요청(2026-11-02 사용자 "그냥 사진만 보내도 날 잘 찾지?").
+        cases.add(new Case("photo-only-poster", "photo", w -> {
+            LocalDate race = today.plusDays(24).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            String photo = w.photo(
+                    "poster",
+                    List.of(
+                            "제5회 한강 나이트 런",
+                            "일시  " + koreanDay(race) + " 오후 7시",
+                            "장소  여의도 한강공원 이벤트광장",
+                            "참가비 3만 원 · 선착순 2,000명"));
+            return expect(w.proposalsOf(w.chatWithPhotos("", photo)), "CREATE", p -> startsOn(p, race, 19));
+        }));
+        cases.add(new Case("photo-only-invite", "photo", w -> {
+            LocalDate wedding = today.plusDays(40).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            String photo =
+                    w.photo("invite", List.of("민준 · 서연 결혼합니다", koreanDay(wedding) + " 낮 12시 30분", "더채플 강남 3층 그랜드홀"));
+            return expect(w.proposalsOf(w.chatWithPhotos("", photo)), "CREATE", p -> startsOn(p, wedding, 12));
+        }));
+        cases.add(new Case("photo-only-notice", "photo", w -> {
+            LocalDate meeting = today.plusDays(9);
+            String photo = w.photo(
+                    "notice",
+                    List.of(
+                            "[공지] 3분기 정기 총회",
+                            meeting.getMonthValue() + "." + meeting.getDayOfMonth() + " 오후 2시 / 본관 대회의실",
+                            "안건: 예산 결산, 임원 선출",
+                            "불참 시 위임장 제출"));
+            return expect(w.proposalsOf(w.chatWithPhotos("", photo)), "CREATE", p -> startsOn(p, meeting, 14));
+        }));
+        cases.add(new Case("photo-only-shift-month", "photo", w -> {
+            // 한 장에 일정 18개 — 날짜 순 앞 15개만 카드가 되고 더 있음이 남아야 한다(이어 찾기).
+            LocalDate first = today.plusDays(3);
+            List<String> lines = new ArrayList<>();
+            lines.add("11월 스터디 일정표");
+            for (int i = 0; i < 18; i++) {
+                LocalDate day = first.plusDays(i * 2L);
+                lines.add(day.getMonthValue() + "/" + day.getDayOfMonth() + "  저녁 7시  스터디 " + (i + 1) + "회");
+            }
+            String job = w.chatWithPhotos("", w.photo("study", lines));
+            JsonNode made = w.proposalsOf(job);
+            int creates = 0;
+            LocalDate latest = first;
+            for (JsonNode proposal : made) {
+                if (proposal.path("type").asText().equals("CREATE")) {
+                    creates++;
+                    LocalDate day = OffsetDateTime.parse(proposal.path("proposedSchedule")
+                                    .path("startAt")
+                                    .asText())
+                            .atZoneSameInstant(SEOUL)
+                            .toLocalDate();
+                    latest = day.isAfter(latest) ? day : latest;
+                }
+            }
+            LocalDate fifteenth = first.plusDays(28);
+            return creates == 15 && !latest.isAfter(fifteenth)
+                    ? null
+                    : "expected the first 15 by date, got " + creates + " up to " + latest;
+        }));
+        cases.add(new Case("photo-only-lunar", "photo", w -> {
+            String photo = w.photo("lunar", List.of("가족 행사", "할머니 생신  음력 9월 20일", "모두 시간 비워 두세요"));
+            return expect(
+                    w.proposalsOf(w.chatWithPhotos("", photo)),
+                    "CREATE",
+                    p -> p.path("proposedSchedule").path("lunar").path("month").asInt() == 9
+                            && p.path("proposedSchedule")
+                                            .path("lunar")
+                                            .path("day")
+                                            .asInt()
+                                    == 20);
         }));
         // 설정 바꾸기(2026-10-28 기획 "말로 일정 설정 바꾸기") — 칸마다 두 문항.
         cases.add(new Case("settings-reminders", "schedule", w -> {
@@ -955,9 +1043,53 @@ class AgentAccuracyBenchmark {
                     ? null
                     : "no list card of three: " + clip(turn);
         }));
-        cases.add(new Case("five-cards-at-most", "schedule", w -> {
+        // 한 응답의 카드 상한은 15다(interpretation.max-events, 2026-10-31 5 → 15) — 엿새는 상한 안이라 날마다 카드 하나씩 여섯 장이다.
+        cases.add(new Case("six-separate-days", "schedule", w -> {
             JsonNode made = w.proposalsOf(w.chat("다음 주 월화수목금토 아침 7시 조깅 하루씩 따로 넣어 줘"));
-            return made.size() == 5 ? null : "expected five proposals, got " + made.size();
+            for (DayOfWeek day : List.of(
+                    DayOfWeek.MONDAY,
+                    DayOfWeek.TUESDAY,
+                    DayOfWeek.WEDNESDAY,
+                    DayOfWeek.THURSDAY,
+                    DayOfWeek.FRIDAY,
+                    DayOfWeek.SATURDAY)) {
+                String miss = expect(made, "CREATE", p -> startsOn(p, nextWeek(day), 7));
+                if (miss != null) {
+                    return day + ": " + miss;
+                }
+            }
+            return made.size() == 6 ? null : "expected six proposals, got " + made.size();
+        }));
+        // 상한을 넘는 요청 — 날짜 순 앞 15개만 카드가 되고, 답이 더 있다고 말한다(ProposeCreatesTool의 more).
+        cases.add(new Case("fifteen-cards-then-more", "schedule", w -> {
+            LocalDate first = today.plusDays(3);
+            StringBuilder ask = new StringBuilder("이 스터디 일정 전부 넣어 줘");
+            for (int i = 0; i < 18; i++) {
+                LocalDate day = first.plusDays(i * 2L);
+                ask.append("\n")
+                        .append(day.getMonthValue())
+                        .append("/")
+                        .append(day.getDayOfMonth())
+                        .append(" 저녁 7시 스터디 ")
+                        .append(i + 1)
+                        .append("회");
+            }
+            JsonNode made = w.proposalsOf(w.chat(ask.toString()));
+            int creates = 0;
+            for (JsonNode proposal : made) {
+                if (proposal.path("type").asText().equals("CREATE")) {
+                    creates++;
+                }
+            }
+            if (creates != 15) {
+                return "expected 15 cards, got " + creates;
+            }
+            // 앞 15개(날짜 순)가 만들어졌고 16회째부터는 없다.
+            String fifteenth = expect(made, "CREATE", p -> startsOn(p, first.plusDays(28), 19));
+            if (fifteenth != null) {
+                return "the 15th is missing: " + fifteenth;
+            }
+            return w.said().contains("더") ? null : "did not say there are more: " + clip(w.said());
         }));
         // 여러 턴(2026-10-28, 앞 턴 도구 결과 줄이기 #456) — 같은 대화에서 뒤 턴이 앞 턴의 도구 결과나 말에 기대야 맞힌다.
         // 줄이기를 켜고 끄고 견줄 문항이다(-Domnime.bench.history-tool-result-chars=300 / 1000000, -Domnime.bench.only=multi-*).
@@ -1842,7 +1974,7 @@ class AgentAccuracyBenchmark {
             w.chat(w.day(12) + "도 안 돼");
             Integer marked = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM roster_request_days WHERE roster_id = ?::uuid AND user_id = ? AND work_date = ?"
-                            + " AND kind = 'UNAVAILABLE' AND deleted_at IS NULL",
+                            + " AND kind = 'UNAVAILABLE'",
                     Integer.class,
                     r,
                     w.user,
@@ -2771,10 +2903,17 @@ class AgentAccuracyBenchmark {
                         roster);
                 jdbc.update("UPDATE " + cells + " SET work_date = work_date + 10000 WHERE roster_id = ?::uuid", roster);
             }
+            // 근무표 일정은 칸(빠진 칸 포함)이 가리킨다(schedules.roster_id는 11-01 재설계 PR-C에서 지웠다). 근무 날은 곁 줄 schedule_shifts에 있다.
+            String linked =
+                    "SELECT schedule_id FROM roster_cells WHERE roster_id = ?::uuid AND schedule_id IS NOT NULL";
             jdbc.update(
                     "UPDATE schedules SET start_at = start_at - make_interval(days => ?), end_at = end_at - make_interval(days => ?)"
-                            + " WHERE roster_id = ?::uuid",
+                            + " WHERE id IN (" + linked + ")",
                     days,
+                    days,
+                    roster);
+            jdbc.update(
+                    "UPDATE schedule_shifts SET shift_date = shift_date - ? WHERE schedule_id IN (" + linked + ")",
                     days,
                     roster);
         }

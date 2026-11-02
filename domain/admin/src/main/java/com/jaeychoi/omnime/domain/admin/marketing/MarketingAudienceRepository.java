@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.admin.marketing;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,6 +18,10 @@ public interface MarketingAudienceRepository {
 
     List<Candidate> candidates(boolean testAccounts);
 
-    /** 후보 한 사람과 그 사람의 시간대. 시간대로 그 사람의 야간을 가린다. */
-    record Candidate(UUID userId, String timezone) {}
+    /**
+     * 후보 한 사람과 그 사람의 시간대·앱 버전·마지막 사용일. 시간대로 그 사람의 야간을 가리고, 나머지 둘로 대상 좁히기
+     * ({@link MarketingAudienceFilter})를 한다. 앱 버전은 그 사람이 마지막으로 보낸 앱 이벤트의 버전이고 이벤트가 없으면
+     * {@code null}, 마지막 사용일은 서버가 인증된 요청을 받은 마지막 UTC 날짜이고 기록이 없으면 {@code null}이다.
+     */
+    record Candidate(UUID userId, String timezone, String appVersion, LocalDate lastActiveDay) {}
 }

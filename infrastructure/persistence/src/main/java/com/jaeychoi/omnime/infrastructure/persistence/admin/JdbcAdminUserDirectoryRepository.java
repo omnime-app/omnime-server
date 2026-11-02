@@ -17,6 +17,8 @@ import com.jaeychoi.omnime.domain.admin.directory.AdminUserDetail;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserIdentity;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserIntegration;
+import com.jaeychoi.omnime.domain.admin.directory.AdminUserStatus;
+import com.jaeychoi.omnime.domain.admin.directory.AdminUserStatusFilter;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserSummary;
 import com.jaeychoi.omnime.domain.admin.directory.MaskedEmail;
 import com.jaeychoi.omnime.support.common.PageRequest;
@@ -96,9 +98,15 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
      * 센다 — 세는 쪽은 곁줄 집계 없이 사람 표만 읽는다.
      */
     @Override
-    public PageResult<AdminUserSummary> findPage(String query, PageRequest pageRequest) {
+    public PageResult<AdminUserSummary> findPage(String query, AdminUserStatusFilter status, PageRequest pageRequest) {
         List<Object> arguments = new ArrayList<>();
         StringBuilder where = new StringBuilder(" WHERE TRUE");
+
+        switch (status) {
+            case ALL -> {}
+            case ACTIVE -> where.append(" AND u.deleted_at IS NULL");
+            case WITHDRAWN -> where.append(" AND u.deleted_at IS NOT NULL");
+        }
 
         if (query != null) {
             where.append(" AND u.nickname ILIKE ?");
@@ -108,7 +116,7 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
         arguments.add(pageRequest.size());
         arguments.add((long) pageRequest.page() * pageRequest.size());
 
-        String sql = "SELECT u.id, u.nickname, u.created_at, first_identity.email,"
+        String sql = "SELECT u.id, u.nickname, u.created_at, u.deleted_at, u.anonymized_at, first_identity.email,"
                 + " identities.providers, seen.last_active_at,"
                 + " COALESCE(activity.schedule_count, 0) AS schedule_count,"
                 + " COALESCE(integrations.integration_count, 0) AS integration_count "
@@ -124,7 +132,7 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
     @Override
     public Optional<AdminUserDetail> findDetail(UUID userId) {
         List<AdminUserSummary> found = jdbc.query(
-                "SELECT u.id, u.nickname, u.created_at, first_identity.email,"
+                "SELECT u.id, u.nickname, u.created_at, u.deleted_at, u.anonymized_at, first_identity.email,"
                         + " identities.providers, seen.last_active_at,"
                         + " COALESCE(activity.schedule_count, 0) AS schedule_count,"
                         + " COALESCE(integrations.integration_count, 0) AS integration_count "
@@ -253,7 +261,10 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
         return found.isEmpty() ? null : found.getFirst();
     }
 
+    /** 익명화된 회원의 닉네임은 익명화가 넣은 자리표시 글이라 내보내지 않는다(이메일은 신원과 함께 이미 지워졌다). */
     private static AdminUserSummary summary(ResultSet rs) throws SQLException {
+        Instant withdrawnAt = instant(rs, "deleted_at");
+        boolean anonymized = rs.getTimestamp("anonymized_at") != null;
         return new AdminUserSummary(
                 rs.getObject("id", UUID.class),
                 rs.getString("nickname"),
@@ -262,7 +273,10 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
                 instant(rs, "created_at"),
                 instant(rs, "last_active_at"),
                 rs.getLong("schedule_count"),
-                rs.getLong("integration_count"));
+                rs.getLong("integration_count"),
+                withdrawnAt == null ? AdminUserStatus.ACTIVE : AdminUserStatus.WITHDRAWN,
+                withdrawnAt,
+                anonymized);
     }
 
     private static List<String> providers(Array array) throws SQLException {

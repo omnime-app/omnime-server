@@ -69,7 +69,10 @@ public interface InterpretationJobApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "다시 접수됨")
     @ApiResponse(responseCode = "404", description = "없는 잡이거나 다른 사용자의 잡")
-    @ApiResponse(responseCode = "409", description = "아직 끝나지 않은 요청")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "아직 끝나지 않은 요청. [남은 일정 찾기]로 만든 요청은 다시 보내도 같은 앞 요청을 잇는다 — 그 앞 요청을 이은 것이 살아 있으면(이 요청이 실패가 아니거나 실패 뒤 다시 이었으면) ALREADY_CONTINUED")
     InterpretationJobResponse retry(Jwt accessToken, UUID id, RetryInterpretationRequest request);
 
     @Operation(

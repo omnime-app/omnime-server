@@ -39,7 +39,8 @@ public interface AiConversationApiSpec {
                     턴(말 없이 끝난 턴·옛 턴)의 문장은 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.
 
                     - `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD
-                    - `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null
+                    - `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null. 이어 찾은 턴에서 사진을 다시 볼 수
+                      없었으면 PHOTO_UNAVAILABLE
                     - `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다
                     - `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는
                       사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다
@@ -64,6 +65,12 @@ public interface AiConversationApiSpec {
                       `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`·`DISMISSED`·`DONE_IN_APP`)·`closedMessage`가 붙는다
                     - `closedActions`: 이 턴이 같은 대상의 새 카드를 내거나 말로("그거 하지 마") 닫은 **앞 턴의 확인 카드** `[{actionId, kind, summary}]` —
                       "앞 카드를 닫았어요"를 그린다. 없으면 빈 배열이다
+                    - `canContinue`(2026-11-02): [남은 일정 찾기]를 그릴지 — 사진이 붙은 이 요청에서 한 응답의 상한(15)을 넘어 남은 일정이
+                      있고, 정상으로 끝났고(DONE), 아직 아무 요청도 이 턴을 이어 찾지 않았다(실패로 끝난 이어 찾기는 세지 않는다). 지난
+                      턴이어도 참일 수 있다. 누르면 `POST /v1/schedule-interpretations`에 `continueFrom`(이 `requestId`)만 싣는다. 방 턴은 늘 false
+                    - `continuesRequestId`: 이 턴이 [남은 일정 찾기]로 이어 찾은 앞 요청. 그 밖에는 null — 보낸 말풍선은 사진 수 + "남은 일정
+                      찾기"로, 제안 없이 끝났으면 "사진에서 더 찾지 못했어요."로 그린다. 받은 뒤 사진이 지워졌으면 NO_SCHEDULE에
+                      `failureReason` PHOTO_UNAVAILABLE이다
 
                     **달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.
                     문장("10월 6일(월) 일정은 3개예요", "비어 있어요")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도

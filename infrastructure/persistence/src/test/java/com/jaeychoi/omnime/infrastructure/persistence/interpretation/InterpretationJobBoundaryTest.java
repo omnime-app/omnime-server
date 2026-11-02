@@ -356,7 +356,9 @@ class InterpretationJobBoundaryTest {
                 InterpretationPurpose.INTERPRET,
                 null,
                 false,
-                false));
+                false,
+                null,
+                null));
     }
 
     /**
@@ -409,7 +411,9 @@ class InterpretationJobBoundaryTest {
                 InterpretationPurpose.INTERPRET,
                 null,
                 false,
-                false));
+                false,
+                null,
+                null));
     }
 
     private void insertJob(UUID id, UUID ownerId, Instant createdAt) {

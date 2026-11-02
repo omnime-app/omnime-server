@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.integration.calendarimport.SyncDueCalendarAccounts;
 
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class CalendarImportWorker {
     void syncDueAccounts() {
         try {
             int synced = syncDueCalendarAccounts.syncDue();
+            WorkerRun.processed(synced);
             if (synced > 0) {
                 log.info("calendar import synced {} account(s)", synced);
             }
@@ -39,6 +41,7 @@ public class CalendarImportWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("calendar import round failed: {}", failure.toString(), failure);
         }
     }

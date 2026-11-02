@@ -5,6 +5,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.admin.marketing.DeliverMarketingPushes;
 
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class MarketingPushWorker {
                     break;
                 }
             }
+            WorkerRun.processed(sent);
             if (sent > 0) {
                 log.info("marketing push worker handled {} recipient(s)", sent);
             }
@@ -54,6 +56,7 @@ public class MarketingPushWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("marketing push delivery failed: {}", failure.toString(), failure);
         }
     }

@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
@@ -69,7 +71,9 @@ public final class ProposeChangeTool implements AgentTool {
                     ToolParam.optionalText("new_title", "new title"),
                     ToolParam.optionalText("new_start", "new start, 2026-11-04T19:00"),
                     ToolParam.optionalText("new_end", "new end, 2026-11-04T20:00"),
-                    ToolParam.optionalText("new_date", "move to this day, keeping the time (YYYY-MM-DD)"),
+                    ToolParam.optionalText(
+                            "new_date",
+                            "move to this day, keeping the time (YYYY-MM-DD, or a lunar date as said: 음력 9월 21일)"),
                     ToolParam.optionalText("new_time", "move to this time on the same day (HH:mm)"),
                     ToolParam.optionalText("new_location", "new place"),
                     ToolParam.optionalText("new_category", "move to the user's category with this name"),
@@ -104,6 +108,7 @@ public final class ProposeChangeTool implements AgentTool {
     private final ScheduleMembers members;
     private final ScheduleKindChanges kinds;
     private final ResolveScheduleAccess access;
+    private final Clock clock;
 
     @Override
     public ToolSpec spec() {
@@ -134,13 +139,19 @@ public final class ProposeChangeTool implements AgentTool {
                 json.createObjectNode().put("action", "UPDATE").put("confidence", ProposalDesk.confidenceOf(input));
         ObjectNode changes = event.putObject("changes");
         input.text("new_title").ifPresent(title -> changes.put("newTitle", title));
+        LocalDate today = LocalDate.now(clock.withZone(zone));
+        boolean lunarStart = ProposalDesk.putLunarDate(input.text("new_start"), "new_start", today, changes);
         input.text("new_start")
+                .filter(start -> !lunarStart)
                 .ifPresent(start -> changes.put(
                         "startAt", ProposalDesk.timeOf(start, zone, "new_start").toString()));
         input.text("new_end")
                 .ifPresent(end -> changes.put(
                         "endAt", ProposalDesk.timeOf(end, zone, "new_end").toString()));
-        ProposalDesk.dayOf(input.text("new_date"), "new_date").ifPresent(day -> changes.put("date", day.toString()));
+        if (!ProposalDesk.putLunarDate(input.text("new_date"), "new_date", today, changes)) {
+            ProposalDesk.dayOf(input.text("new_date"), "new_date")
+                    .ifPresent(day -> changes.put("date", day.toString()));
+        }
         input.text("new_time")
                 .ifPresent(time -> changes.put("timeOfDay", timeOf(time).toString()));
         input.text("new_location").ifPresent(location -> changes.put("location", location));

@@ -154,6 +154,37 @@ public class EnqueueInterpretation {
     }
 
     /** 곧바로 싣는 요청. 한도가 없으면 붙잡아 둔다. */
+    /**
+     * 앞 요청을 <b>이어 찾는</b> 요청을 남긴다(사진 이어 찾기, 2026-11-02). 보통 요청과 같이 한도 한 칸이고, 다 썼으면 붙잡힌다(402).
+     *
+     * <p><b>한 요청은 한 번만 이어 찾는다.</b> 이어 찾은 요청이 있는지는 한도 잠금 안에서 본다 — 같은 사람의 보내기는 이 잠금이 줄 세우므로 두 번
+     * 누름·두 기기가 함께 지나가지 않는다. 마지막은 유일 색인이 지킨다. 걸리면 409 {@code ALREADY_CONTINUED}이고 아무것도 남지 않는다.
+     *
+     * <p>AI가 앞의 말을 읽는 중이면 줄을 서되 <b>제 묶음</b>이다 — 기다리는 묶음에 붙지 않는다. 붙으면 이어 찾기가 다른 말의 글과 섞인다.
+     *
+     * @param original 이어 찾을 요청. 이 사람의 것이고 기준이 있으며 사진을 볼 수 있는지는 부르는 쪽이 이미 봤다
+     */
+    public InterpretationJob enqueueContinuation(
+            InterpretationJob original,
+            UUID clientMessageId,
+            Optional<DeviceContext> device,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
+        UUID userId = original.userId();
+        InterpretationJob submitted = InterpretationJob.continuing(
+                original, clientMessageId, device, clock.instant(), acceptsStepEdits, acceptsRenames);
+        return jobs.withQuotaLock(userId, () -> {
+            if (jobs.hasContinuation(original.id())) {
+                throw new InterpretationContinuationException(
+                        original.id(), InterpretationContinuationException.Reason.ALREADY_CONTINUED);
+            }
+            if (jobs.findWaiting(userId).isEmpty() && !jobs.hasConversationInFlight(userId)) {
+                return startNow(userId, submitted);
+            }
+            return quota.saveIfRemaining(userId, submitted.waiting()).orElseGet(() -> jobs.save(submitted.held()));
+        });
+    }
+
     private InterpretationJob startNow(UUID userId, InterpretationJob submitted) {
         // **자리가 있는지 보고 저장하는 것이 아니라, 자리가 있을 때만 저장한다.** 둘을 갈라 놓으면
         // 그 사이에 끼어든 요청 수만큼 상한을 넘고, 통과한 잡은 전부 모델을 부른다.

@@ -161,7 +161,10 @@ public record OccurrenceOverrides(List<OccurrenceOverride> all) {
      * 않는다</b> — 시작을 옮겨도 같은 날들이 그대로 회차라 예외가 제자리에서 맞다. 매주를 7일의 배수로 옮긴 것도 같다.
      */
     public static long seriesDayShift(Schedule before, Schedule after, ZoneId zone) {
+        // 음력 계열은 양력 날 수로 옮겨지지 않는다 — 회차 사이가 29~30일·354~384일로 달라 N일 옮긴 키가 새 회차와 맞지 않는다.
         if (before.recurrence() != after.recurrence()
+                || before.isLunar()
+                || after.isLunar()
                 || after.recurrence() == ScheduleRecurrence.NONE
                 || after.recurrence() == ScheduleRecurrence.DAILY
                 || before.startAt() == null
@@ -193,7 +196,8 @@ public record OccurrenceOverrides(List<OccurrenceOverride> all) {
                 && before.recurrence() == after.recurrence()
                 && Objects.equals(before.recurrenceWeekdays(), after.recurrenceWeekdays())
                 && sameInstant(before.recurrenceEndAt(), after.recurrenceEndAt())
-                && Objects.equals(before.anniversarySinceYear(), after.anniversarySinceYear());
+                && Objects.equals(before.anniversarySinceYear(), after.anniversarySinceYear())
+                && Objects.equals(before.lunar(), after.lunar());
     }
 
     private static boolean sameInstant(OffsetDateTime left, OffsetDateTime right) {

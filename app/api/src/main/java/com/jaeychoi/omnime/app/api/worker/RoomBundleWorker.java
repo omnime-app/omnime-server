@@ -7,6 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
 import com.jaeychoi.omnime.domain.integration.message.bundle.ClaimRoomBundles;
@@ -64,6 +65,7 @@ public class RoomBundleWorker {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;
             }
+            WorkerRun.failed(failure);
             log.warn("room bundle sweep failed: {}", failure.toString(), failure);
         }
     }

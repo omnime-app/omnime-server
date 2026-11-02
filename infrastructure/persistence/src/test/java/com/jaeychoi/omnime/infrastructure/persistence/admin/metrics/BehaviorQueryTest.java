@@ -163,9 +163,9 @@ class BehaviorQueryTest {
     @DisplayName("보내지 않고 닫은 것만 들어온 곳별로 센다")
     void abandonedEntriesCountOnlyUnsentCloses() {
         UUID user = rows.user(FROM);
-        rows.event(user, "ai_closed", DAY1, "{\"entry\":\"tab\",\"sent\":false}");
-        rows.event(user, "ai_closed", DAY1, "{\"entry\":\"tab\",\"sent\":false}");
-        rows.event(user, "ai_closed", DAY1, "{\"entry\":\"widget\",\"sent\":true}");
+        rows.event(user, "conversation_closed", DAY1, "{\"entry\":\"tab\",\"sent\":false}");
+        rows.event(user, "conversation_closed", DAY1, "{\"entry\":\"tab\",\"sent\":false}");
+        rows.event(user, "conversation_closed", DAY1, "{\"entry\":\"widget\",\"sent\":true}");
 
         assertThat(events.abandonedEntries(window, EventFilter.none()))
                 .containsExactly(new AbandonedEntry("tab", 1, 2));
@@ -207,17 +207,30 @@ class BehaviorQueryTest {
                 "{\"tab\":\"upcoming\",\"via\":\"tap\",\"prev_tab\":\"calendar\",\"prev_seconds\":10}",
                 session,
                 null);
-        rows.event(user, "ai_opened", DAY1.plusSeconds(100), "{\"entry\":\"tab\"}", session, null);
-        rows.event(user, "ai_closed", DAY1.plusSeconds(160), "{\"entry\":\"tab\",\"sent\":true}", session, null);
+        rows.event(user, "conversation_opened", DAY1.plusSeconds(100), "{\"entry\":\"tab\"}", session, null);
+        rows.event(
+                user, "conversation_closed", DAY1.plusSeconds(160), "{\"entry\":\"tab\",\"sent\":true}", session, null);
         // 닫기를 40분 뒤에야 받은 방문은 버린다.
-        rows.event(user, "ai_opened", DAY1.plusSeconds(1000), "{\"entry\":\"tab\"}", session, null);
-        rows.event(user, "ai_closed", DAY1.plusSeconds(3400), "{\"entry\":\"tab\",\"sent\":false}", session, null);
+        rows.event(user, "conversation_opened", DAY1.plusSeconds(1000), "{\"entry\":\"tab\"}", session, null);
+        rows.event(
+                user,
+                "conversation_closed",
+                DAY1.plusSeconds(3400),
+                "{\"entry\":\"tab\",\"sent\":false}",
+                session,
+                null);
         // 기간 끝 직전에 열고 끝 뒤에 닫은 방문은 센다.
-        rows.event(user, "ai_opened", TO.minusSeconds(20), "{\"entry\":\"widget\"}", session, null);
-        rows.event(user, "ai_closed", TO.plusSeconds(20), "{\"entry\":\"widget\",\"sent\":false}", session, null);
+        rows.event(user, "conversation_opened", TO.minusSeconds(20), "{\"entry\":\"widget\"}", session, null);
+        rows.event(
+                user,
+                "conversation_closed",
+                TO.plusSeconds(20),
+                "{\"entry\":\"widget\",\"sent\":false}",
+                session,
+                null);
         // 세션이 없는 열기는 잇지 않는다.
-        rows.event(user, "ai_opened", DAY2.plusSeconds(10), "{\"entry\":\"tab\"}", null, null);
-        rows.event(user, "ai_closed", DAY2.plusSeconds(15), "{\"entry\":\"tab\",\"sent\":false}", null, null);
+        rows.event(user, "conversation_opened", DAY2.plusSeconds(10), "{\"entry\":\"tab\"}", null, null);
+        rows.event(user, "conversation_closed", DAY2.plusSeconds(15), "{\"entry\":\"tab\",\"sent\":false}", null, null);
 
         List<TabTime> tabs = screenTime.tabs(window, EventFilter.none(), AI_LIMIT);
 
@@ -267,8 +280,8 @@ class BehaviorQueryTest {
         rows.event(first, "calendar_import_connected", DAY1, "{\"provider\":\"naver\",\"result\":\"failed\"}");
         rows.event(first, "calendar_import_disconnected", DAY1, "{\"provider\":\"naver\"}");
         rows.event(first, "calendar_import_synced", DAY1, "{\"provider\":\"naver\",\"result\":\"ok\"}");
-        rows.event(first, "settings_item_opened", DAY1, "{\"item\":\"appearance\"}");
-        rows.event(first, "settings_item_opened", DAY1, "{\"item\":\"appearance\"}");
+        rows.event(first, "screen_viewed", DAY1, "{\"screen\":\"settings_appearance\"}");
+        rows.event(first, "screen_viewed", DAY1, "{\"screen\":\"settings_appearance\"}");
         rows.event(second, "tab_viewed", DAY1, "{\"tab\":\"settings\",\"via\":\"tap\"}");
 
         assertThat(settings.changed(window, EventFilter.none()))
@@ -322,11 +335,11 @@ class BehaviorQueryTest {
     @DisplayName("기능 항목의 하루별 수는 UTC 날짜로 묶는다")
     void featureTrendGroupsByUtcDay() {
         UUID user = rows.user(FROM);
-        rows.event(user, "ai_opened", DAY1, "{}");
-        rows.event(user, "ai_opened", DAY1.plusSeconds(60), "{}");
-        rows.event(user, "ai_opened", DAY2, "{}");
+        rows.event(user, "conversation_opened", DAY1, "{}");
+        rows.event(user, "conversation_opened", DAY1.plusSeconds(60), "{}");
+        rows.event(user, "conversation_opened", DAY2, "{}");
 
-        assertThat(new JdbcFeatureTrendRepository(jdbc).eventByDay("ai_opened", window, EventFilter.none()))
+        assertThat(new JdbcFeatureTrendRepository(jdbc).eventByDay("conversation_opened", window, EventFilter.none()))
                 .containsExactly(
                         new FeatureDay(LocalDate.parse("2026-10-01"), 1, 2),
                         new FeatureDay(LocalDate.parse("2026-10-02"), 1, 1));

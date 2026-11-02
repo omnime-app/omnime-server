@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -32,8 +33,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews;
+import com.jaeychoi.omnime.app.api.config.ContinueInterpretation;
 import com.jaeychoi.omnime.app.api.config.SubmitInterpretation;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationApiSpec;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
@@ -61,6 +64,7 @@ import lombok.RequiredArgsConstructor;
 public class InterpretationController implements InterpretationApiSpec {
 
     private final SubmitInterpretation submitInterpretation;
+    private final ContinueInterpretation continueInterpretation;
     private final HeldInterpretations heldInterpretations;
     private final InterpretationQuota quota;
     private final AnalyzedScheduleViews analyzedScheduleViews;
@@ -70,17 +74,25 @@ public class InterpretationController implements InterpretationApiSpec {
     public ResponseEntity<InterpretationJobResponse> interpret(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody InterpretationRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        InterpretationJob job = submitInterpretation.submit(
-                userId,
-                InterpretationEntryPoint.claimed(request.source()),
-                request.clientMessageId(),
-                request.text(),
-                request.objectKeys(),
-                request.memoIds(),
-                MentionRequest.toDomain(request.mentions()),
-                DeviceRequest.toDomain(request.device()),
-                Boolean.TRUE.equals(request.acceptsStepEdits()),
-                Boolean.TRUE.equals(request.acceptsRenames()));
+        InterpretationJob job = request.continueFrom() != null
+                ? continueInterpretation.submit(
+                        userId,
+                        request.clientMessageId(),
+                        request.continueFrom(),
+                        DeviceRequest.toDomain(request.device()),
+                        Boolean.TRUE.equals(request.acceptsStepEdits()),
+                        Boolean.TRUE.equals(request.acceptsRenames()))
+                : submitInterpretation.submit(
+                        userId,
+                        InterpretationEntryPoint.claimed(request.source()),
+                        request.clientMessageId(),
+                        request.text(),
+                        request.objectKeys(),
+                        request.memoIds(),
+                        MentionRequest.toDomain(request.mentions()),
+                        DeviceRequest.toDomain(request.device()),
+                        Boolean.TRUE.equals(request.acceptsStepEdits()),
+                        Boolean.TRUE.equals(request.acceptsRenames()));
         if (job.status() == InterpretationJobStatus.HELD) {
             // **거절이 아니라 보류다.** 사용자가 들인 것(올린 사진, 쓴 문장)은 이 잡에 그대로 남아
             // 있고, 화면은 그것을 보관함에서 다시 만난다. 402를 쓰는 이유는 막힌 것이 속도가 아니라
@@ -249,6 +261,12 @@ public class InterpretationController implements InterpretationApiSpec {
      *
      * <p>{@code device}는 기기 문맥이다({@link DeviceContext}) — Omni가 기기에만 있는 설정을 읽고 바꾸는 카드를 낼 수 있게 앱이 지금
      * 값을 싣는다. 말과 함께 남는다. 고를 수 없는 값(글자 크기 7, 주 시작 화요일)은 400이고, 모르는 칸은 버린다.
+     *
+     * <p>{@code continueFrom}은 [남은 일정 찾기]로 이어 찾을 앞 요청 id다(사진 이어 찾기, 2026-11-02). 있으면 {@code text}·{@code objectKeys}·
+     * {@code memoIds}·{@code mentions}는 비어야 하고(아니면 400), 서버가 앞 요청의 글·사진을 다시 읽어 앞 턴이 만든 데 이후만 찾는다. 대화 턴의
+     * {@code canContinue}가 참인 요청만 받는다 — 내 요청이 아니면 404, 기준이 없으면 409 {@code CONTINUATION_NOT_AVAILABLE}, 이미 이어 찾았으면 409
+     * {@code ALREADY_CONTINUED}, 사진을 다시 볼 수 없으면 409 {@code PHOTO_UNAVAILABLE}(셋 다 요청을 만들지 않고 한도도 깎지 않는다). 받으면 보통
+     * 요청과 같이 한도 한 칸이고 다 썼으면 402로 붙잡힌다. {@code clientMessageId}로 다시 보낸 것을 가리는 것도 같다.
      */
     public record InterpretationRequest(
             UUID clientMessageId,
@@ -259,7 +277,20 @@ public class InterpretationController implements InterpretationApiSpec {
             Boolean acceptsRenames,
             List<UUID> memoIds,
             @Valid @Size(max = 2 * MessageMention.MAX_PER_KIND) List<@NotNull MentionRequest> mentions,
-            @Valid DeviceRequest device) {}
+            @Valid DeviceRequest device,
+            UUID continueFrom) {
+
+        /** 이어 찾기는 요청 id만 싣는다 — 글·사진·메모·고른 것과 함께 오면 400이다(무엇을 읽을지는 앞 요청이 정한다). */
+        @JsonIgnore
+        @AssertTrue
+        public boolean isContinuationAlone() {
+            return continueFrom == null
+                    || ((text == null || text.isEmpty())
+                            && (objectKeys == null || objectKeys.isEmpty())
+                            && (memoIds == null || memoIds.isEmpty())
+                            && (mentions == null || mentions.isEmpty()));
+        }
+    }
 
     /**
      * 기기 문맥. 지금은 화면 설정 한 몫이고, 보고 있는 화면 몫이 같은 자리에 더해진다. 모르는 칸은 버린다 — 새 몫을 먼저 싣는 앱이 400을

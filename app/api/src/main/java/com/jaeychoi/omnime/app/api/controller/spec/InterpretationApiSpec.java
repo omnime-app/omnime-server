@@ -62,16 +62,28 @@ public interface InterpretationApiSpec {
                     coloredWeekends(SATURDAY·SUNDAY 중, 없으면 [])·holidaysVisible·timezoneFollowsDevice. settings를 보내면 여섯 칸이
                     모두 있어야 하고, 고를 수 없는 값은 400이다. 모르는 칸은 버린다. 말과 함께 남아 늦게 도는 턴·재시도도 그때의 값을
                     읽는다. 싣지 않으면 Omni는 기기 설정을 모른다고 답하고 기기 설정을 바꾸는 카드를 내지 않는다.
+
+                    **continueFrom**(선택, 2026-11-02): [남은 일정 찾기] — 대화 턴의 `canContinue`가 참인 요청의 id(`requestId`). 사진에 일정이 한
+                    응답의 상한(15)보다 많아 남은 것을 **앞 턴이 만든 데 이후만** 다시 찾는다. 있으면 text·objectKeys·memoIds·mentions는 비어야
+                    한다(아니면 400). 서버가 앞 요청의 글·메모·고른 것과 사진을 다시 읽는다. 새 요청의 messages는 글 없이 사진 수만 있고, 대화 턴의
+                    `continuesRequestId`가 앞 요청을 가리킨다. 보통 요청과 같이 한도 한 칸이고 다 썼으면 402로 붙잡힌다. clientMessageId 규칙도 같다.
+                    받을 수 없으면 요청을 만들지 않고 한도도 깎지 않는다 — 내 요청이 아니거나 없음 404, 이어 찾을 기준이 없음(다 만들었거나 사진이
+                    없었거나 정상으로 끝나지 않음) 409 CONTINUATION_NOT_AVAILABLE, 이미 이어 찾음(두 번 누름·두 기기, 붙잡힌 것도 한 번이다. 실패로
+                    끝난 이어 찾기만 자리를 비운다) 409 ALREADY_CONTINUED, 앞 요청의 사진을 다시 볼 수 없음 409 PHOTO_UNAVAILABLE.
                     """)
     @ApiResponse(responseCode = "202", description = "해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)")
     @ApiResponse(
             responseCode = "400",
             description =
-                    "텍스트·이미지·메모가 모두 비어 있거나, 메모를 요금제의 메모 수보다 많이 골랐거나, 이름표가 글 밖을 가리키거나 겹치거나 같은 것을 두 번·한 종류를 5개 넘게 골랐음")
+                    "텍스트·이미지·메모가 모두 비어 있거나, 메모를 요금제의 메모 수보다 많이 골랐거나, 이름표가 글 밖을 가리키거나 겹치거나 같은 것을 두 번·한 종류를 5개 넘게 골랐음, continueFrom을 글·사진·메모·이름표와 함께 보냄")
     @ApiResponse(
             responseCode = "402",
             description = "글자 수 초과(INTERPRETATION_TEXT_LIMIT) 또는 이번 달 한도를 다 써서 보관함에 붙잡음(MONTHLY_INTERPRETATION_LIMIT)")
-    @ApiResponse(responseCode = "409", description = "고른 메모 중 하나라도 메모장에 없음(MEMO_ALREADY_SENT). 아무것도 빼지 않았다")
+    @ApiResponse(responseCode = "404", description = "continueFrom이 내 요청이 아니거나 없음")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "고른 메모 중 하나라도 메모장에 없음(MEMO_ALREADY_SENT). 아무것도 빼지 않았다. continueFrom을 이어 찾을 수 없음(CONTINUATION_NOT_AVAILABLE·ALREADY_CONTINUED·PHOTO_UNAVAILABLE) — 요청을 만들지 않았고 한도도 그대로다")
     ResponseEntity<InterpretationJobResponse> interpret(Jwt accessToken, InterpretationRequest request);
 
     @Operation(

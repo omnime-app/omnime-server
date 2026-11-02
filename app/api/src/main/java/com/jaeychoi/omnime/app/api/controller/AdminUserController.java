@@ -30,6 +30,8 @@ import com.jaeychoi.omnime.domain.admin.directory.AdminUserCounts;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDetail;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserIdentity;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserIntegration;
+import com.jaeychoi.omnime.domain.admin.directory.AdminUserStatus;
+import com.jaeychoi.omnime.domain.admin.directory.AdminUserStatusFilter;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserSummary;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
@@ -80,9 +82,10 @@ public class AdminUserController implements AdminUserApiSpec {
     @GetMapping
     public PageResult<AdminUserSummaryResponse> list(
             @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "ALL") AdminUserStatusFilter status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer size) {
-        PageResult<AdminUserSummary> result = listAdminUsers.list(q, page, size);
+        PageResult<AdminUserSummary> result = listAdminUsers.list(q, status, page, size);
         return new PageResult<>(
                 result.content().stream().map(AdminUserSummaryResponse::from).toList(),
                 result.page(),
@@ -194,7 +197,10 @@ public class AdminUserController implements AdminUserApiSpec {
             Instant createdAt,
             Instant lastActiveAt,
             long scheduleCount,
-            long integrationCount) {
+            long integrationCount,
+            AdminUserStatus status,
+            Instant withdrawnAt,
+            boolean anonymized) {
         static AdminUserSummaryResponse from(AdminUserSummary summary) {
             return new AdminUserSummaryResponse(
                     summary.id(),
@@ -204,7 +210,10 @@ public class AdminUserController implements AdminUserApiSpec {
                     summary.createdAt(),
                     summary.lastActiveAt(),
                     summary.scheduleCount(),
-                    summary.integrationCount());
+                    summary.integrationCount(),
+                    summary.status(),
+                    summary.withdrawnAt(),
+                    summary.anonymized());
         }
     }
 

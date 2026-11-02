@@ -35,13 +35,15 @@ public interface TeamScheduleApiSpec {
                     + " 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접고, courseStops(POST"
                     + " /v1/schedules와 같은 모양·규칙)를 실으면 일정과 한 트랜잭션으로 코스를 저장한다. 모임이 끝나는"
                     + " 때보다 뒤에 시작하면 409. participantsCanEdit(참여자도 수정할 수 있어요)은 비우면 false다 — 만든 사람만 내용을"
-                    + " 고치고 참여자는 완료·하위 작업 체크와 자기 알림만 한다(role CHECKER). 만든 일정의 모임 칸 한 줄을 돌려준다.")
+                    + " 고치고 참여자는 완료·하위 작업 체크와 자기 알림만 한다(role CHECKER). lunar(음력 날)는 POST /v1/schedules와"
+                    + " 같은 모양·규칙이다. 만든 일정의 모임 칸 한 줄을 돌려준다.")
     @ApiResponse(responseCode = "201", description = "만들었다")
     @ApiResponse(
             responseCode = "400",
             description = "칸이 틀림 · 성격 없음 (code TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED) · 고른 멤버 없음"
                     + " (TEAM_SCHEDULE_TARGETS_EMPTY) · 멤버이 아닌 사람 (TEAM_SCHEDULE_TARGET_NOT_MEMBER) · 나 자신"
-                    + " (TEAM_SCHEDULE_TARGET_IS_CREATOR)")
+                    + " (TEAM_SCHEDULE_TARGET_IS_CREATOR) · 음력 (LUNAR_CALENDAR_UNSUPPORTED · LUNAR_OUT_OF_RANGE ·"
+                    + " LUNAR_DATE_MISMATCH)")
     @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     @ApiResponse(responseCode = "404", description = "멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
     @ApiResponse(

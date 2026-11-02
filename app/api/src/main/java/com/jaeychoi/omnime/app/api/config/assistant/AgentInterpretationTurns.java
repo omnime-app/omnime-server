@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
 import java.net.URI;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -15,11 +16,13 @@ import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.assistant.AgentChannel;
 import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
 import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
 import com.jaeychoi.omnime.domain.assistant.conversation.Picked;
 import com.jaeychoi.omnime.domain.assistant.tool.RunTrail;
+import com.jaeychoi.omnime.domain.assistant.tool.TurnContinuation;
 import com.jaeychoi.omnime.domain.assistant.tool.TurnDevice;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
@@ -31,6 +34,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.AssistantTurns;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.interpretation.job.MessageMention;
@@ -53,11 +57,19 @@ import lombok.RequiredArgsConstructor;
  * <p>에이전트가 아직 다루지 못하는 요청은 맡지 않는다(해석 길이 답한다). 도구가 생기는 차례로 옮긴다(설계 문서 옮기는 순서):
  * 메신저 묶음에 사진이 든 것(방 글에는 사진이 오지 않는다 — 오면 해석 길이다). 상세 분석은 분석 에이전트가, 메신저 묶음은 메신저 에이전트가
  * 맡는다. AI 대화의 사진·메모도 맡는다 — 사진은 이번 실행의 모델 부르기에만 붙고, 메모는 적은 때와 함께 말 뒤에 싣는다.
+ *
+ * <p><b>사진 이어 찾기</b>(2026-11-02): 사진 요청의 묶음 제안이 상한에서 남겼으면 어디까지 만들었는지를 요청에 남긴다({@code continue_after}).
+ * [남은 일정 찾기]로 온 요청은 사슬 맨 앞 요청의 말·메모·고른 것을 다시 싣고, 기준 이후만 찾으라는 한 줄을 붙이며, 기준을 도구 문맥으로도 넘겨
+ * 도구가 이른 항목을 코드로 버린다.
  */
 @RequiredArgsConstructor
 public final class AgentInterpretationTurns implements AssistantTurns {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm EEE", Locale.ENGLISH);
     private static final ObjectMapper QUOTE = new ObjectMapper();
+    /** 이어 찾기의 기준 — 도구 입력과 같은 모양(사용자 시간대의 날짜·시각, 분까지). 종일 기준은 그날 00:00이다. */
+    private static final DateTimeFormatter CURSOR = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+    /** 이어 찾기 사슬을 거슬러 올라가는 상한. */
+    private static final int MAX_CHAIN = 50;
 
     private final AnswerTurn answerTurn;
     private final ScheduleProposalRepository proposals;
@@ -66,6 +78,8 @@ public final class AgentInterpretationTurns implements AssistantTurns {
     private final RoomRelevance roomRelevance;
     private final RoomContextLookup roomContext;
     private final InterpretationImageResolver images;
+    /** 이어 찾기의 앞 요청을 읽고, 사진에서 다 만들지 못한 데의 기준을 적는다. */
+    private final InterpretationJobRepository jobs;
 
     @Override
     public Optional<InterpretationAnswer> answer(InterpretationJob job) {
@@ -79,9 +93,20 @@ public final class AgentInterpretationTurns implements AssistantTurns {
             return Optional.empty();
         }
         ZoneId zone = timezones.timezoneOf(job.userId());
+        // 이어 찾기면 모델이 읽는 글은 사슬 맨 앞 요청의 말이다 — 이어 찾은 요청 자신은 글 없이 사진 열쇠만 들었다. 기준은 바로 앞 요청의 것이다.
+        Optional<InterpretationJob> continued = job.continuation() ? Optional.of(previousOf(job)) : Optional.empty();
+        Optional<Instant> after = continued.map(InterpretationJob::continueAfter);
+        InterpretationJob said = continued.isPresent() ? firstOf(continued.get()) : job;
         StringBuilder text = new StringBuilder();
         List<Picked> picked = new ArrayList<>();
-        for (InterpretationMessage message : job.messages()) {
+        // 이어 찾는 요청 자신의 말 중 글이 있는 것(다시 보내며 적은 보충 설명)은 앞 요청의 말 뒤에 붙인다.
+        List<InterpretationMessage> messages = new ArrayList<>(said.messages());
+        if (said != job) {
+            job.messages().stream()
+                    .filter(message -> message.text() != null && !message.text().isBlank())
+                    .forEach(messages::add);
+        }
+        for (InterpretationMessage message : messages) {
             if (!text.isEmpty()) {
                 text.append('\n');
             }
@@ -102,18 +127,24 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                             mention.length(),
                             Optional.ofNullable(mention.occurrenceDate()).map(day -> "occurrence " + day))));
         }
-        // 사진은 이번 실행에만 붙는다(읽기용 주소가 곧 만료된다). 대화 줄에는 몇 장이었는지만 남는다.
-        List<URI> photos = job.objectKeys().isEmpty()
-                ? List.of()
-                : images.resolve(job.userId(), job.objectKeys()).stream()
-                        .map(InterpretationImage::url)
-                        .toList();
+        // 사진은 이번 실행에만 붙는다(읽기용 주소가 곧 만료된다). 대화 줄에는 몇 장이었는지만 남는다. 모델에게는 사진마다 "photo N"이 앞에
+        // 붙는다(올린 차례) — 앱 칩의 "사진 1·2"와 같은 차례다.
+        List<URI> photos = photosOf(job);
         if (!photos.isEmpty()) {
             text.append(text.isEmpty() ? "" : "\n")
                     .append("(photos attached: ")
                     .append(photos.size())
                     .append(')');
         }
+        // 앞 요청이 만든 데 이후만 — 이른 것은 도구가 코드로 버린다(BEFORE_CURSOR). 사람은 이 줄을 보지 않는다.
+        after.ifPresent(cursor -> text.append("\n(continue: only schedules starting at or after ")
+                .append(CURSOR.format(cursor.atZone(zone)))
+                .append("; earlier ones were already made)"));
+        TurnContinuation continuation = new TurnContinuation(
+                after,
+                continued
+                        .flatMap(earlier -> after.map(cursor -> madeAt(earlier, cursor, zone)))
+                        .orElse(List.of()));
         AnswerTurn.Turn turn = answerTurn.answer(
                 AgentPrincipal.of(job.userId(), AgentChannel.APP),
                 zone,
@@ -123,7 +154,12 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                 photos,
                 deviceOf(job),
                 Optional.ofNullable(job.inputSource()),
-                Optional.of(job.id()));
+                Optional.of(job.id()),
+                continuation);
+        // 사진에서 다 만들지 못했으면 어디까지 만들었는지를 이 요청에 남긴다 — 대화 턴의 [남은 일정 찾기]가 이 값으로 뜬다. 끝을 적기 전이다.
+        if (!job.objectKeys().isEmpty()) {
+            continuation.cursor().ifPresent(cursor -> jobs.recordContinueAfter(job.id(), cursor));
+        }
         List<ScheduleProposal> made = proposalsOf(turn, job);
         if (made.isEmpty() && turn.answer().isEmpty()) {
             // 상한에서 멈췄거나 말 없이 끝났다. 앱이 빈손의 문구를 값으로 만든다 — 서버가 문장을 지어 보내지 않는다.
@@ -149,6 +185,75 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                                 settings.coloredWeekends(),
                                 settings.holidaysVisible(),
                                 settings.timezoneFollowsDevice()))));
+    }
+
+    /**
+     * 이 요청의 사진 읽기 주소. 이어 찾기는 앞 요청의 사진 열쇠를 옮겨 들고 있다 — 받을 때 사진을 봤지만 그사이 지워졌으면 모델을 부르지 않고
+     * 빈손({@code PHOTO_UNAVAILABLE})으로 끝낸다. 보통 요청은 지금처럼 실패로 올라간다.
+     */
+    private List<URI> photosOf(InterpretationJob job) {
+        if (job.objectKeys().isEmpty()) {
+            return List.of();
+        }
+        try {
+            return images.resolve(job.userId(), job.objectKeys()).stream()
+                    .map(InterpretationImage::url)
+                    .toList();
+        } catch (AssetNotFoundException gone) {
+            if (job.continuation()) {
+                throw new NoScheduleFoundException(InterpretationFailureReason.PHOTO_UNAVAILABLE);
+            }
+            throw gone;
+        }
+    }
+
+    /**
+     * 앞 요청이 기준 시각 바로 그때 만든 카드의 이름 — 이어 찾는 턴은 기준과 같은 시각의 항목을 남기되 이 이름이면 버린다. 확인을 기다리는 카드는
+     * 달력에 없어 "같은 날 같은 일정" 검사가 보지 못한다. 종일은 그날 0시로 센다(도구의 정렬과 같다).
+     */
+    private List<String> madeAt(InterpretationJob earlier, Instant cursor, ZoneId zone) {
+        if (earlier.interpretationId() == null) {
+            return List.of();
+        }
+        return proposals.findGroupMembers(earlier.userId(), List.of(earlier.interpretationId())).stream()
+                .map(ScheduleProposal::proposedSchedule)
+                .filter(draft -> draft != null && draft.startAt() != null && draft.title() != null)
+                .filter(draft -> {
+                    Instant start = Boolean.TRUE.equals(draft.allDay())
+                            ? draft.startAt()
+                                    .atZoneSameInstant(zone)
+                                    .toLocalDate()
+                                    .atStartOfDay(zone)
+                                    .toInstant()
+                            : draft.startAt().toInstant();
+                    return start.equals(cursor);
+                })
+                .map(draft -> draft.title())
+                .toList();
+    }
+
+    /**
+     * 이어 찾는 요청의 바로 앞 요청 — 기준({@code continue_after})을 든 것이다. 받은 뒤 그사이 앞 요청이 지워졌거나 기준이 없으면 모델을 부르지
+     * 않고 빈손({@code PHOTO_UNAVAILABLE})으로 끝낸다 — 기준 없이 사진을 읽으면 앞 턴이 만든 카드를 처음부터 또 만든다(2026-11-02 점검).
+     */
+    private InterpretationJob previousOf(InterpretationJob job) {
+        return jobs.findByIdAndUserId(job.continuesRequestId(), job.userId())
+                .filter(previous -> previous.continueAfter() != null)
+                .orElseThrow(() -> new NoScheduleFoundException(InterpretationFailureReason.PHOTO_UNAVAILABLE));
+    }
+
+    /**
+     * 이어 찾기 사슬의 맨 앞 요청 — 사람이 글·메모·고른 것을 적어 보낸 요청이다. 사슬 가운데 요청이 지워졌으면 맨 앞의 말을 잃으므로 모델을
+     * 부르지 않고 빈손({@code PHOTO_UNAVAILABLE})으로 끝낸다 — 글 없는 가운데 요청의 사진만 읽으면 사람이 시킨 말이 빠진다. 사슬은 이어 찾을
+     * 때마다 한 칸이라 길지 않지만, 끝없이 돌지 않게 상한을 둔다.
+     */
+    private InterpretationJob firstOf(InterpretationJob job) {
+        InterpretationJob first = job;
+        for (int hop = 0; hop < MAX_CHAIN && first.continuation(); hop++) {
+            first = jobs.findByIdAndUserId(first.continuesRequestId(), first.userId())
+                    .orElseThrow(() -> new NoScheduleFoundException(InterpretationFailureReason.PHOTO_UNAVAILABLE));
+        }
+        return first;
     }
 
     /**

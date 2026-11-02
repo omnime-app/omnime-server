@@ -45,7 +45,7 @@ final class JdbcSettingsBehaviorRepository implements SettingsBehaviorRepository
                 "SELECT count(DISTINCT e.user_id) FROM analytics_events e"
                         + IN_WINDOW
                         + " AND ((e.name = 'tab_viewed' AND e.props->>'tab' = 'settings')"
-                        + " OR e.name = 'settings_item_opened')"
+                        + " OR (e.name = 'screen_viewed' AND e.props->>'screen' LIKE 'settings\\_%'))"
                         + clause.sql(),
                 parameters(window, clause),
                 Long.class);
@@ -66,10 +66,10 @@ final class JdbcSettingsBehaviorRepository implements SettingsBehaviorRepository
     public List<OpenedSettingsItem> opened(MetricWindow window, EventFilter filter) {
         EventFilterClause clause = EventFilterClause.of(filter, "e");
         return jdbc.query(
-                "SELECT e.props->>'item' AS item, count(DISTINCT e.user_id) AS users, count(*) AS n"
+                "SELECT substr(e.props->>'screen', 10) AS item, count(DISTINCT e.user_id) AS users, count(*) AS n"
                         + " FROM analytics_events e"
                         + IN_WINDOW
-                        + " AND e.name = 'settings_item_opened' AND e.props->>'item' IS NOT NULL"
+                        + " AND e.name = 'screen_viewed' AND e.props->>'screen' LIKE 'settings\\_%'"
                         + clause.sql()
                         + " GROUP BY item ORDER BY n DESC, item",
                 parameters(window, clause),

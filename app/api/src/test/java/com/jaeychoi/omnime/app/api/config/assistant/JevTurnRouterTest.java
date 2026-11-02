@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsage;
 /** 확신이 높을 때만 안내를 건너뛴다 — 섞인 말·낮은 확신·판정 실패·앱 밖의 길은 언제나 안내다. */
 class JevTurnRouterTest {
     private final AgentPrincipal app = AgentPrincipal.of(UUID.randomUUID(), AgentChannel.APP);
+    private final UUID conversation = UUID.randomUUID();
     private final AtomicReference<DecisionRequest> asked = new AtomicReference<>();
 
     private JevTurnRouter router(String choice, double confidence, double mixed) {
@@ -30,6 +31,17 @@ class JevTurnRouterTest {
     }
 
     private JevTurnRouter router(String choice, double confidence, double mixed, JevTurnRouter.RosterWork rosterWork) {
+        return router(
+                choice, confidence, mixed, rosterWork, JevTurnRouter.RosterSession.NONE, JevTurnRouter.GroupNames.NONE);
+    }
+
+    private JevTurnRouter router(
+            String choice,
+            double confidence,
+            double mixed,
+            JevTurnRouter.RosterWork rosterWork,
+            JevTurnRouter.RosterSession rosterSession,
+            JevTurnRouter.GroupNames groupNames) {
         return new JevTurnRouter(
                 request -> {
                     asked.set(request);
@@ -43,7 +55,9 @@ class JevTurnRouterTest {
                             AiUsage.unreported());
                 },
                 registry(),
-                rosterWork);
+                rosterWork,
+                rosterSession,
+                groupNames);
     }
 
     private static PromptSource registry() {
@@ -52,7 +66,7 @@ class JevTurnRouterTest {
     }
 
     private TurnRouter.Route route(JevTurnRouter router, String text) {
-        return router.route(app, "guide", List.of(AgentMessage.user("목요일에 뭐 있어?")), text);
+        return router.route(app, conversation, "guide", List.of(AgentMessage.user("목요일에 뭐 있어?")), text);
     }
 
     @Test
@@ -128,7 +142,8 @@ class JevTurnRouterTest {
     void onlyTheAppConversationIsRouted() {
         AgentPrincipal messenger = AgentPrincipal.messenger(UUID.randomUUID(), UUID.randomUUID());
 
-        TurnRouter.Route route = router("CREATE", 0.99, 0.0).route(messenger, "guide", List.of(), "금요일 회식");
+        TurnRouter.Route route =
+                router("CREATE", 0.99, 0.0).route(messenger, conversation, "guide", List.of(), "금요일 회식");
 
         assertThat(route.agentKey()).isEqualTo("guide");
         assertThat(asked.get()).isNull();
@@ -292,17 +307,18 @@ class JevTurnRouterTest {
     /** 앞 카드를 고쳐 말하면 판정과 상관없이 그 카드를 만든 에이전트가 받는다 — "아니 러닝클럽으로"가 일정 에이전트로 갔다(실측 10-31). */
     @Test
     void aCorrectionOfAWaitingCardGoesToTheAgentThatMadeIt() {
-        TurnRouter.Route route = router("MODIFY", 0.95, 0.0).route(app, "guide", askedTeamForACard(), "아니 러닝클럽으로");
+        TurnRouter.Route route =
+                router("MODIFY", 0.95, 0.0).route(app, conversation, "guide", askedTeamForACard(), "아니 러닝클럽으로");
 
         assertThat(route.agentKey()).isEqualTo("team");
         assertThat(route.reason()).isEqualTo("card-correction");
         assertThat(router("MODIFY", 0.95, 0.0)
-                        .route(app, "guide", askedTeamForACard(), "내일 3시 치과 넣어 줘")
+                        .route(app, conversation, "guide", askedTeamForACard(), "내일 3시 치과 넣어 줘")
                         .reason())
                 .as("고쳐 말하는 말이 아니면 판정대로")
                 .isEqualTo("schedule-direct");
         assertThat(router("MODIFY", 0.95, 0.0)
-                        .route(app, "guide", List.of(AgentMessage.user("목요일에 뭐 있어?")), "아니 금요일")
+                        .route(app, conversation, "guide", List.of(AgentMessage.user("목요일에 뭐 있어?")), "아니 금요일")
                         .reason())
                 .as("기다리는 카드가 없으면 판정대로")
                 .isEqualTo("schedule-direct");
@@ -326,5 +342,127 @@ class JevTurnRouterTest {
                         AgentMessage.assistant("", List.of(new ToolCall("c1", "propose_update", nodes.objectNode()))),
                         AgentMessage.toolResult("c1", waiting))))
                 .isEmpty();
+    }
+
+    /** 세션을 연 뒤 딴 일로 일정 카드가 섰다 — 근무표 만들기를 하다가 미용실을 넣었다(실측 11-02 roster-session-switch-resume). */
+    private static List<AgentMessage> rosterSessionThenAScheduleCard() {
+        com.fasterxml.jackson.databind.node.JsonNodeFactory nodes =
+                com.fasterxml.jackson.databind.node.JsonNodeFactory.instance;
+        return List.of(
+                AgentMessage.user("12월 근무표 짜 줘"),
+                AgentMessage.assistant("", List.of(new ToolCall("r1", "roster_session_set", nodes.objectNode()))),
+                AgentMessage.toolResult("r1", "{\"session\":\"started\",\"ask\":\"어느 근무 규칙으로 만들까요?\",\"items\":[]}"),
+                AgentMessage.assistant("어느 근무 규칙으로 만들까요?", List.of()),
+                AgentMessage.user("내일 오후 3시 미용실 넣어 줘"),
+                AgentMessage.assistant("", List.of(new ToolCall("c1", "ask_schedule", nodes.objectNode()))),
+                AgentMessage.toolResult(
+                        "c1",
+                        "{\"summary\":\"제안했어요.\",\"finished\":true,\"items\":[{\"kind\":\"proposal\",\"ref\":\"p1\","
+                                + "\"title\":\"미용실\",\"type\":\"CREATE\",\"applied\":false,"
+                                + "\"waiting_because\":\"AUTOMATION_MODE\"}]}"),
+                AgentMessage.assistant("아래 카드에서 확인해 주세요.", List.of()));
+    }
+
+    /**
+     * 열린 근무표 만들기 세션은 딴 일의 카드보다 앞선다 — "아까 근무표 이어서 할게"의 "아까"가 고쳐 말하기로 읽혀 미용실 카드를 만든 일정 에이전트가
+     * 받았다(실측 11-02, 2/2). 세션은 이 대화의 것만 본다.
+     */
+    @Test
+    void resumingAnOpenRosterSessionGoesToTheRosterAgentEvenAfterACardFromADetour() {
+        java.util.concurrent.atomic.AtomicReference<UUID> looked = new java.util.concurrent.atomic.AtomicReference<>();
+        JevTurnRouter.RosterSession open = (conversationId, userId) -> {
+            looked.set(conversationId);
+            return userId.equals(app.userId());
+        };
+        JevTurnRouter router =
+                router("MODIFY", 0.95, 0.0, JevTurnRouter.RosterWork.NONE, open, JevTurnRouter.GroupNames.NONE);
+
+        TurnRouter.Route route =
+                router.route(app, conversation, "guide", rosterSessionThenAScheduleCard(), "아까 근무표 이어서 할게, A 규칙으로");
+
+        assertThat(route.agentKey()).isEqualTo("roster");
+        assertThat(route.reason()).isEqualTo("roster-session");
+        assertThat(looked).hasValue(conversation);
+        assertThat(router.route(app, conversation, "guide", List.of(), "근무표 계속 하자")
+                        .reason())
+                .as("이어 가는 말이면 카드가 없어도")
+                .isEqualTo("roster-session");
+        assertThat(router.route(app, conversation, "guide", List.of(), "B 규칙으로 다시 할래")
+                        .agentKey())
+                .isEqualTo("roster");
+    }
+
+    /** 세션이 열려 있어도 근무 말이 아니면 원래 길이다 — 미용실 카드를 고치면 일정 에이전트, 새 일정은 판정대로. 세션이 없으면 근무 말도 판정대로. */
+    @Test
+    void anOpenRosterSessionDoesNotTakeOtherTalk() {
+        JevTurnRouter withSession = router(
+                "CREATE",
+                0.95,
+                0.0,
+                JevTurnRouter.RosterWork.NONE,
+                (conversationId, userId) -> true,
+                JevTurnRouter.GroupNames.NONE);
+        List<AgentMessage> history = rosterSessionThenAScheduleCard();
+
+        assertThat(withSession
+                        .route(app, conversation, "guide", history, "아니 4시로")
+                        .reason())
+                .as("미용실 카드를 고쳐 말한다")
+                .isEqualTo("card-correction");
+        assertThat(withSession
+                        .route(app, conversation, "guide", history, "아니 4시로")
+                        .agentKey())
+                .isEqualTo("schedule");
+        assertThat(withSession
+                        .route(app, conversation, "guide", history, "금요일 7시 회식")
+                        .reason())
+                .isEqualTo("schedule-direct");
+        assertThat(withSession
+                        .route(app, conversation, "guide", history, "아까 그 토요일 근무 끝나고 7시 영화로")
+                        .agentKey())
+                .as("근무를 때로만 쓴 말은 근무 일이 아니다")
+                .isEqualTo("schedule");
+        assertThat(router("ROSTER", 0.95, 0.0)
+                        .route(app, conversation, "guide", history, "아까 근무표 이어서 할게, A 규칙으로")
+                        .reason())
+                .as("세션이 없으면 근무 말은 일정 카드의 주인에게 가지 않고 판정대로")
+                .isEqualTo("roster-direct");
+    }
+
+    /**
+     * 내 모임 이름 + 모임 관리 말이면 판정이 일정 바꾸기여도 모임 에이전트다 — "러닝크루 이름 러닝으로 바꿔 줘"가 일정 에이전트로 가서 일정을 찾다
+     * 끝났다(실측 11-02 card-edit-team-corrected, 2/2).
+     */
+    @Test
+    void renamingOneOfMyGroupsGoesToTheTeamAgentEvenWhenReadAsAScheduleChange() {
+        JevTurnRouter.GroupNames mine = userId -> List.of("러닝크루", "A");
+        JevTurnRouter modify =
+                router("MODIFY", 0.95, 0.0, JevTurnRouter.RosterWork.NONE, JevTurnRouter.RosterSession.NONE, mine);
+        JevTurnRouter create =
+                router("CREATE", 0.95, 0.0, JevTurnRouter.RosterWork.NONE, JevTurnRouter.RosterSession.NONE, mine);
+
+        TurnRouter.Route route = modify.route(app, conversation, "guide", List.of(), "러닝크루 이름 러닝으로 바꿔 줘");
+
+        assertThat(route.agentKey()).isEqualTo("team");
+        assertThat(route.reason()).isEqualTo("team-named");
+        assertThat(create.route(app, conversation, "guide", List.of(), "러닝크루에 지수 초대해 줘")
+                        .reason())
+                .isEqualTo("team-named");
+        assertThat(modify.route(app, conversation, "guide", List.of(), "러닝크루 회식 7시로 옮겨 줘")
+                        .reason())
+                .as("모임 관리 말이 없으면 판정대로")
+                .isEqualTo("schedule-direct");
+        assertThat(modify.route(app, conversation, "guide", List.of(), "치과 이름 스케일링으로 바꿔 줘")
+                        .reason())
+                .as("내 모임 이름이 없으면 판정대로 — 한 글자 이름(A)은 찾지 않는다")
+                .isEqualTo("schedule-direct");
+        assertThat(modify.route(app, conversation, "guide", List.of(), "#러닝크루 정모[s2] 이름 바꿔 줘")
+                        .reason())
+                .as("일정을 집어 온 말은 그 일정이다")
+                .isEqualTo("schedule-direct");
+        assertThat(modify.route(app, conversation, "guide", List.of(), "새러닝크루 이름 바꿔 줘")
+                        .reason())
+                .as("다른 낱말 속의 이름은 아니다")
+                .isEqualTo("schedule-direct");
     }
 }

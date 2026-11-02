@@ -17,7 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 final class RedisRosterSolveQueue implements RosterSolveQueue {
 
-    private static final String KEY = "omnime:roster:solve-runs";
+    static final String KEY = "omnime:roster:solve-runs";
 
     private final StringRedisTemplate redis;
 

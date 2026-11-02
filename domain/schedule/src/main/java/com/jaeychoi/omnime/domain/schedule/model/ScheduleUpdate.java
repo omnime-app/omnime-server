@@ -3,6 +3,8 @@ package com.jaeychoi.omnime.domain.schedule.model;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarEdit;
+
 /**
  * 일정 부분 수정 요청. {@code null} 필드는 값을 그대로 둔다는 뜻이다.
  *
@@ -47,10 +49,58 @@ public record ScheduleUpdate(
         boolean clearRecurrenceEndAt,
         ExternalCalendarLink externalCalendar,
         boolean clearExternalCalendar,
-        java.util.UUID shiftTypeId) {
+        java.util.UUID shiftTypeId,
+        LunarEdit lunar) {
 
     public ScheduleUpdate {
         color = ScheduleColor.validated(color);
+        lunar = lunar == null ? LunarEdit.KEEP : lunar;
+    }
+
+    /** 음력을 말하지 않는 수정 — 음력은 그대로 두고, 시작 날을 옮기면 새 날의 음력 날을 따른다({@code Schedule#applying}). */
+    public ScheduleUpdate(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            java.util.UUID categoryId,
+            boolean clearCategory,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
+            OffsetDateTime recurrenceEndAt,
+            boolean clearRecurrenceEndAt,
+            ExternalCalendarLink externalCalendar,
+            boolean clearExternalCalendar,
+            java.util.UUID shiftTypeId) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                clearCategory,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                recurrenceEndAt,
+                clearRecurrenceEndAt,
+                externalCalendar,
+                clearExternalCalendar,
+                shiftTypeId,
+                LunarEdit.KEEP);
     }
 
     /** 근무 시간대를 건드리지 않는 수정 — 개인 근무가 생기기 전의 모든 길. */
@@ -229,7 +279,9 @@ public record ScheduleUpdate(
                 recurrenceEndAt,
                 clearRecurrenceEndAt,
                 externalCalendar,
-                clearExternalCalendar);
+                clearExternalCalendar,
+                null,
+                lunar);
     }
 
     /** 외부 캘린더와의 짝만 적는 수정. 동기화가 내보낸 일정에 짝을 묶음으로 적을 때 쓴다. */
@@ -276,6 +328,7 @@ public record ScheduleUpdate(
                 && recurrence == null
                 && recurrenceEndAt == null
                 && !clearRecurrenceEndAt
-                && shiftTypeId == null;
+                && shiftTypeId == null
+                && lunar.keeps();
     }
 }

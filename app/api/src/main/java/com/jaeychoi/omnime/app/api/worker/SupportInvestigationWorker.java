@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.worker.run.WorkerRun;
 import com.jaeychoi.omnime.domain.support.investigate.InvestigateSupportCase;
 
 import lombok.extern.slf4j.Slf4j;
@@ -31,8 +32,9 @@ public class SupportInvestigationWorker {
     @Scheduled(fixedDelayString = "${support.investigation-interval:5s}")
     void investigate() {
         try {
-            investigate.runBatch(BATCH, staleAfter);
+            WorkerRun.processed(investigate.runBatch(BATCH, staleAfter));
         } catch (RuntimeException failure) {
+            WorkerRun.failed(failure);
             log.warn("support investigation batch failed: {}", failure.toString(), failure);
         }
     }

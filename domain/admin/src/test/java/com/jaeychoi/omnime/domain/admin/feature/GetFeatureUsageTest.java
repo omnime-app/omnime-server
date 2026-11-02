@@ -44,20 +44,10 @@ class GetFeatureUsageTest {
 
         assertThat(usage.groups())
                 .extracting(FeatureGroup::group)
-                .containsExactly(
-                        "memo",
-                        "share",
-                        "calendar_sync",
-                        "course",
-                        "challenge",
-                        "recurring_drag",
-                        "search",
-                        "widget",
-                        "tabs");
+                .containsExactly("memo", "share", "sync", "course", "challenge", "event", "calendar", "usage");
         assertThat(usage.groups().getFirst().items())
                 .containsExactly(
                         new FeatureItem("memo_saved", FeatureItem.EVENT, 4, 2),
-                        new FeatureItem("memo_sent", FeatureItem.EVENT, 4, 2),
                         new FeatureItem("memo_requests", FeatureItem.SERVER, 7, 3));
         assertThat(usage.groups().stream()
                         .flatMap(group -> group.items().stream())

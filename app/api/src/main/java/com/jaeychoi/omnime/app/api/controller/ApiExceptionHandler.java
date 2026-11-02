@@ -30,7 +30,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
 import com.jaeychoi.omnime.domain.admin.AdminAccessDeniedException;
 import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
+import com.jaeychoi.omnime.domain.admin.account.AdminAccountNotFoundException;
+import com.jaeychoi.omnime.domain.admin.account.AdminAccountRefusedException;
+import com.jaeychoi.omnime.domain.admin.account.AdminEmailTakenException;
 import com.jaeychoi.omnime.domain.admin.billing.AdminEntitlementGrantNotFoundException;
+import com.jaeychoi.omnime.domain.admin.catalog.CatalogEventNotFoundException;
+import com.jaeychoi.omnime.domain.admin.catalog.InvalidBreakdownException;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserNotFoundException;
 import com.jaeychoi.omnime.domain.admin.feature.BehaviorFeatureNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryNotFoundException;
@@ -106,6 +111,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.NoEarlierPromptVersio
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotReadableException;
 import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationContinuationException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidDeviceContextException;
@@ -190,6 +196,9 @@ import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredExcept
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
 import com.jaeychoi.omnime.domain.schedule.exception.TeamScheduleNotRestorableException;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarCalendarUnsupportedException;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarDateMismatchException;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarOutOfRangeException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceMoveTooFarException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringException;
@@ -391,7 +400,11 @@ public class ApiExceptionHandler {
 
     /** 페이지·커서 요청이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
     /** 지표 조회 기간이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
-    @ExceptionHandler({MetricWindow.InvalidMetricWindowException.class, EventFilter.InvalidEventFilterException.class})
+    @ExceptionHandler({
+        MetricWindow.InvalidMetricWindowException.class,
+        EventFilter.InvalidEventFilterException.class,
+        InvalidBreakdownException.class
+    })
     ResponseEntity<ErrorResponse> handleInvalidMetricWindow(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
@@ -427,8 +440,8 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
-    /** 기능 선택에 그런 항목이 없다. 항목은 서버가 정한 목록이다. */
-    @ExceptionHandler(BehaviorFeatureNotFoundException.class)
+    /** 기능 선택에 그런 항목이 없다. 항목은 서버가 정한 목록이다. 이벤트 탐색은 카탈로그에 없는 이벤트를 열지 않는다. */
+    @ExceptionHandler({BehaviorFeatureNotFoundException.class, CatalogEventNotFoundException.class})
     ResponseEntity<ErrorResponse> handleBehaviorFeatureNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
@@ -677,6 +690,17 @@ public class ApiExceptionHandler {
     @ExceptionHandler(AnalysisInProgressException.class)
     ResponseEntity<ErrorResponse> handleAnalysisInProgress(AnalysisInProgressException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, "이 일정을 이미 분석하고 있어요.", request, "ANALYSIS_IN_PROGRESS");
+    }
+
+    /**
+     * [남은 일정 찾기]를 받을 수 없다 — 기준 없음({@code CONTINUATION_NOT_AVAILABLE}), 이미 이어 찾음({@code ALREADY_CONTINUED}), 사진을 다시 볼
+     * 수 없음({@code PHOTO_UNAVAILABLE}). 요청을 만들지 않았고 한도도 깎지 않았다. 앱은 코드로 문구를 가르고 대화를 다시 읽는다.
+     */
+    @ExceptionHandler(InterpretationContinuationException.class)
+    ResponseEntity<ErrorResponse> handleInterpretationContinuation(
+            InterpretationContinuationException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.CONFLICT, e, e.getMessage(), request, e.reason().name());
     }
 
     @ExceptionHandler(InterpretationJobNotRetryableException.class)
@@ -1794,6 +1818,30 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
+    /** 음력 달력 이름이 지원하는 것({@code KOREAN})이 아니다. */
+    @ExceptionHandler(LunarCalendarUnsupportedException.class)
+    ResponseEntity<ErrorResponse> handleLunarCalendarUnsupported(
+            LunarCalendarUnsupportedException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "지원하지 않는 음력이에요.", request, "LUNAR_CALENDAR_UNSUPPORTED");
+    }
+
+    /** 시작 날이 음력 달 자료의 범위 밖이다 — 범위는 자료 파일이 덮는 음력 해다. */
+    @ExceptionHandler(LunarOutOfRangeException.class)
+    ResponseEntity<ErrorResponse> handleLunarOutOfRange(LunarOutOfRangeException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                "음력은 " + e.firstYear() + "년부터 " + e.lastYear() + "년까지 선택할 수 있어요.",
+                request,
+                "LUNAR_OUT_OF_RANGE");
+    }
+
+    /** 시작 날(일정 시간대)이 보낸 음력 날이 아니다 — 서버가 음력 달 자료로 다시 셈해 맞지 않았다. */
+    @ExceptionHandler(LunarDateMismatchException.class)
+    ResponseEntity<ErrorResponse> handleLunarDateMismatch(LunarDateMismatchException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "날짜와 음력 날짜가 맞지 않아요. 날짜를 다시 선택해 주세요.", request, "LUNAR_DATE_MISMATCH");
+    }
+
     /** 비었거나 한도보다 긴 하위 작업 제목이다. 앱이 같은 한도로 미리 막으므로 여기 오는 것은 안전망이다. */
     @ExceptionHandler({InvalidScheduleStepTitleException.class, ScheduleStepTitleTooLongException.class})
     ResponseEntity<ErrorResponse> handleInvalidScheduleStepTitle(RuntimeException e, HttpServletRequest request) {
@@ -2230,6 +2278,28 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleOpsOperatorNotLinked(
             OpsOperatorNotLinkedException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "OPS_OPERATOR_NOT_LINKED");
+    }
+
+    @ExceptionHandler(AdminAccountNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminAccountNotFound(
+            AdminAccountNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "ADMIN_NOT_FOUND");
+    }
+
+    @ExceptionHandler(AdminEmailTakenException.class)
+    ResponseEntity<ErrorResponse> handleAdminEmailTaken(AdminEmailTakenException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "ADMIN_EMAIL_TAKEN");
+    }
+
+    /** 서버가 막는 관리자 계정 바꾸기 — 자기 자신·비밀번호 길이는 400, 마지막 OWNER는 409. */
+    @ExceptionHandler(AdminAccountRefusedException.class)
+    ResponseEntity<ErrorResponse> handleAdminAccountRefused(
+            AdminAccountRefusedException e, HttpServletRequest request) {
+        return switch (e.reason()) {
+            case SELF -> respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "ADMIN_SELF_CHANGE");
+            case PASSWORD -> respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "ADMIN_PASSWORD_INVALID");
+            case LAST_OWNER -> respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "ADMIN_LAST_OWNER");
+        };
     }
 
     @ExceptionHandler(AdminSupportCaseNotFoundException.class)

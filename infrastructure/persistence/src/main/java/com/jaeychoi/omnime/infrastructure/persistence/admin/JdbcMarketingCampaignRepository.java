@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.admin.directory.MaskedEmail;
+import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceFilter;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaign;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignStatus;
@@ -40,7 +41,8 @@ final class JdbcMarketingCampaignRepository implements MarketingCampaignReposito
     private static final String CURSOR_SEPARATOR = "|";
 
     private static final String CAMPAIGN_COLUMNS = "c.id, c.title, c.body, c.test, c.requested_by, c.idempotency_key,"
-            + " c.status, c.targeted, c.delivered, c.failed, c.skipped, c.created_at";
+            + " c.status, c.targeted, c.delivered, c.failed, c.skipped, c.opened, c.created_at,"
+            + " c.app_version_min, c.app_version_max, c.active_within_days, c.inactive_for_days";
 
     private static final RowMapper<MarketingCampaign> CAMPAIGN = (rs, index) -> campaign(rs);
 
@@ -68,8 +70,9 @@ final class JdbcMarketingCampaignRepository implements MarketingCampaignReposito
             int inserted = jdbc.update(
                     """
                     INSERT INTO marketing_push_campaigns
-                        (id, title, body, test, requested_by, idempotency_key, status, targeted, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (id, title, body, test, requested_by, idempotency_key, status, targeted, created_at,
+                         app_version_min, app_version_max, active_within_days, inactive_for_days)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (idempotency_key) DO NOTHING
                     """,
                     campaign.id(),
@@ -80,7 +83,11 @@ final class JdbcMarketingCampaignRepository implements MarketingCampaignReposito
                     campaign.idempotencyKey(),
                     campaign.status().name(),
                     campaign.targeted(),
-                    Timestamp.from(campaign.createdAt()));
+                    Timestamp.from(campaign.createdAt()),
+                    campaign.filter().appVersionMin(),
+                    campaign.filter().appVersionMax(),
+                    campaign.filter().activeWithinDays(),
+                    campaign.filter().inactiveForDays());
             if (inserted == 0) {
                 return findByIdempotencyKey(campaign.idempotencyKey())
                         .orElseThrow(() -> new IllegalStateException("conflicting marketing campaign vanished"));
@@ -202,6 +209,35 @@ final class JdbcMarketingCampaignRepository implements MarketingCampaignReposito
         });
     }
 
+    /**
+     * 한 문장이다. 받는 사람 행의 {@code opened_at}이 비어 있고 실제로 닿은(DELIVERED) 행만 바뀌고, 바뀐 행이 있을 때만
+     * 캠페인 수가 는다. 같은 사람의 두 번째 요청은 행 잠금을 기다린 뒤 조건을 다시 보고 0행이 된다 — 두 번 세지 않는다.
+     */
+    @Override
+    public boolean recordOpen(UUID campaignId, UUID userId, Instant now) {
+        Integer counted = jdbc.queryForObject(
+                """
+                WITH opened AS (
+                    UPDATE marketing_push_recipients
+                       SET opened_at = ?
+                     WHERE campaign_id = ? AND user_id = ? AND status = 'DELIVERED' AND opened_at IS NULL
+                    RETURNING campaign_id
+                ), bumped AS (
+                    UPDATE marketing_push_campaigns c
+                       SET opened = c.opened + 1
+                      FROM opened
+                     WHERE c.id = opened.campaign_id
+                    RETURNING c.id
+                )
+                SELECT count(*)::int FROM bumped
+                """,
+                Integer.class,
+                Timestamp.from(now),
+                campaignId,
+                userId);
+        return counted != null && counted > 0;
+    }
+
     /** 칸 이름을 열거에서만 고른다. 바깥 값이 SQL에 들어가지 않는다. */
     private static String counterOf(MarketingDeliveryOutcome outcome) {
         return switch (outcome) {
@@ -217,6 +253,11 @@ final class JdbcMarketingCampaignRepository implements MarketingCampaignReposito
                 rs.getString("title"),
                 rs.getString("body"),
                 rs.getBoolean("test"),
+                new MarketingAudienceFilter(
+                        rs.getString("app_version_min"),
+                        rs.getString("app_version_max"),
+                        rs.getObject("active_within_days", Integer.class),
+                        rs.getObject("inactive_for_days", Integer.class)),
                 rs.getObject("requested_by", UUID.class),
                 rs.getString("idempotency_key"),
                 MarketingCampaignStatus.valueOf(rs.getString("status")),
@@ -224,6 +265,7 @@ final class JdbcMarketingCampaignRepository implements MarketingCampaignReposito
                 rs.getLong("delivered"),
                 rs.getLong("failed"),
                 rs.getLong("skipped"),
+                rs.getLong("opened"),
                 rs.getTimestamp("created_at").toInstant());
     }
 

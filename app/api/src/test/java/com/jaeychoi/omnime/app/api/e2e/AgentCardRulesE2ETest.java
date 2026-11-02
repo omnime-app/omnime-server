@@ -3,7 +3,6 @@ package com.jaeychoi.omnime.app.api.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
-import java.time.MonthDay;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -36,6 +35,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarCalendarKind;
+import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
@@ -187,7 +188,7 @@ class AgentCardRulesE2ETest {
     }
 
     @Test
-    @DisplayName("음력 생일은 적힌 달·날의 해마다 도는 기념일이 된다 — 모델이 양력으로 바꾼 보통 일정을 코드가 되돌린다")
+    @DisplayName("음력 생일은 음력 달 자료로 찾은 날의 매년 음력 기념일이 된다 — 모델이 스스로 양력으로 바꾼 보통 일정을 코드가 되돌린다")
     void aLunarBirthdayKeepsTheWrittenDayAsAYearlyAnniversary() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"음력 3월 3일 엄마 생신\"}")))
                 .then(request -> calls(call(
@@ -200,12 +201,14 @@ class AgentCardRulesE2ETest {
         runInterpretationJob.run(UUID.fromString(job));
 
         JsonNode proposed = proposalsOf(alice, job).get(0).path("proposedSchedule");
-        LocalDate today = LocalDate.now(SEOUL);
-        LocalDate expected = MonthDay.of(3, 3).atYear(today.getYear()).isBefore(today)
-                ? LocalDate.of(today.getYear() + 1, 3, 3)
-                : LocalDate.of(today.getYear(), 3, 3);
+        LocalDate expected = new ScheduleLunar(LunarCalendarKind.KOREAN, 3, 3, false)
+                .nextOnOrAfter(LocalDate.now(SEOUL))
+                .orElseThrow();
         assertThat(proposed.path("kind").asText()).isEqualTo("ANNIVERSARY");
-        assertThat(proposed.path("description").asText()).contains("음력 3월 3일");
+        assertThat(proposed.path("recurrence").asText()).isEqualTo("YEARLY");
+        assertThat(proposed.path("lunar").path("month").asInt()).isEqualTo(3);
+        assertThat(proposed.path("lunar").path("day").asInt()).isEqualTo(3);
+        assertThat(proposed.path("description").asText("")).doesNotContain("음력");
         assertThat(OffsetDateTime.parse(proposed.path("startAt").asText())
                         .atZoneSameInstant(SEOUL)
                         .toLocalDate())

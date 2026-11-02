@@ -7,6 +7,8 @@ dependencies {
     implementation project(':support:common')
     testFixturesApi project(':support:common')
     compileOnly 'org.springframework:spring-context'
+    // 음력 달 자료 파일(resources/lunar/*.json)을 읽는다. 바뀌지 않는 참조 자료라 처음 쓸 때 한 번 읽는다(LunarCalendar).
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
     // 모임 일정 만들기가 @Transactional을 단다. 일정 저장·모임 칸·참여 요청(또는 기념일의 참여자)이 한 몸이어야 하는데 그 경계는
     // 어느 포트 하나가 아니라 유스케이스만 안다(domain:integration과 같은 까닭). 어노테이션만 참조한다.
     compileOnly 'org.springframework:spring-tx'

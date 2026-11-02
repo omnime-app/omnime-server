@@ -89,6 +89,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamInviteTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTransferOwnerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
+import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentTurns;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.RosterShiftWrites;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
@@ -159,6 +160,11 @@ import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.BootstrapAdmin;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
+import com.jaeychoi.omnime.domain.admin.account.AdminAccounts;
+import com.jaeychoi.omnime.domain.admin.account.ChangeAdminRole;
+import com.jaeychoi.omnime.domain.admin.account.ChangeAdminStatus;
+import com.jaeychoi.omnime.domain.admin.account.CreateAdminAccount;
+import com.jaeychoi.omnime.domain.admin.account.ListAdminAccounts;
 import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
 import com.jaeychoi.omnime.domain.admin.activity.GetUserActivity;
 import com.jaeychoi.omnime.domain.admin.audit.AdminAuditLogQueries;
@@ -171,6 +177,11 @@ import com.jaeychoi.omnime.domain.admin.behavior.TeamFunnelServerCounts;
 import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
+import com.jaeychoi.omnime.domain.admin.catalog.EventCatalog;
+import com.jaeychoi.omnime.domain.admin.catalog.ExploreEvent;
+import com.jaeychoi.omnime.domain.admin.catalog.GetEventCatalog;
+import com.jaeychoi.omnime.domain.admin.catalog.GetUnclassifiedEvents;
+import com.jaeychoi.omnime.domain.admin.catalog.UnclassifiedEventRepository;
 import com.jaeychoi.omnime.domain.admin.cost.AiBudgets;
 import com.jaeychoi.omnime.domain.admin.cost.AiCostRepository;
 import com.jaeychoi.omnime.domain.admin.cost.CostAssumptions;
@@ -187,6 +198,8 @@ import com.jaeychoi.omnime.domain.admin.growth.ActivationRepository;
 import com.jaeychoi.omnime.domain.admin.growth.GetActivation;
 import com.jaeychoi.omnime.domain.admin.home.GetHome;
 import com.jaeychoi.omnime.domain.admin.home.HomeMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.inbox.InboxRepository;
+import com.jaeychoi.omnime.domain.admin.inbox.ListInbox;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
@@ -199,6 +212,7 @@ import com.jaeychoi.omnime.domain.admin.marketing.ListMarketingCampaigns;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.QuietHours;
+import com.jaeychoi.omnime.domain.admin.marketing.RecordMarketingPushOpen;
 import com.jaeychoi.omnime.domain.admin.marketing.RequestMarketingPush;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
@@ -227,7 +241,11 @@ import com.jaeychoi.omnime.domain.admin.ops.UnlinkOpsOperator;
 import com.jaeychoi.omnime.domain.admin.prompt.ActivateAiPrompt;
 import com.jaeychoi.omnime.domain.admin.prompt.AiPromptCatalog;
 import com.jaeychoi.omnime.domain.admin.prompt.ListAiPrompts;
+import com.jaeychoi.omnime.domain.admin.queue.ListOpsQueues;
+import com.jaeychoi.omnime.domain.admin.queue.OpsQueueRepository;
+import com.jaeychoi.omnime.domain.admin.registration.DeletedSchedulesRepository;
 import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
+import com.jaeychoi.omnime.domain.admin.registration.GetDeletedSchedules;
 import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.report.AdminReportRepository;
@@ -242,6 +260,14 @@ import com.jaeychoi.omnime.domain.admin.screentime.GetScreenTime;
 import com.jaeychoi.omnime.domain.admin.screentime.ScreenTimeRepository;
 import com.jaeychoi.omnime.domain.admin.settings.GetBehaviorSettings;
 import com.jaeychoi.omnime.domain.admin.settings.SettingsBehaviorRepository;
+import com.jaeychoi.omnime.domain.admin.snapshot.CollectOpsSnapshot;
+import com.jaeychoi.omnime.domain.admin.snapshot.GetOpsSnapshot;
+import com.jaeychoi.omnime.domain.admin.snapshot.GetOpsTrend;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsProcessReadings;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsQueueReadings;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsRedisReadings;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsSnapshotHistory;
+import com.jaeychoi.omnime.domain.admin.snapshot.OpsSnapshotStore;
 import com.jaeychoi.omnime.domain.admin.suspension.AdminUserSuspensions;
 import com.jaeychoi.omnime.domain.admin.suspension.SuspendUser;
 import com.jaeychoi.omnime.domain.admin.team.AdminTeamRepository;
@@ -258,6 +284,10 @@ import com.jaeychoi.omnime.domain.admin.word.AddBannedWords;
 import com.jaeychoi.omnime.domain.admin.word.BannedWordCatalog;
 import com.jaeychoi.omnime.domain.admin.word.ListBannedWords;
 import com.jaeychoi.omnime.domain.admin.word.RemoveBannedWord;
+import com.jaeychoi.omnime.domain.admin.worker.KnownWorkers;
+import com.jaeychoi.omnime.domain.admin.worker.ListWorkerRuns;
+import com.jaeychoi.omnime.domain.admin.worker.PruneWorkerRunFailures;
+import com.jaeychoi.omnime.domain.admin.worker.WorkerRunRepository;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.analytics.RecordUserActivity;
@@ -279,6 +309,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentRunner;
 import com.jaeychoi.omnime.domain.assistant.action.ActionHandler;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
+import com.jaeychoi.omnime.domain.assistant.conversation.AgentTurnStore;
 import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationDrafts;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
@@ -1135,6 +1166,17 @@ public class DomainConfig {
      * 메모장과 해석을 엮는 자리. 메모를 빼는 것과 요청을 남기는 것을 한 트랜잭션에 묶는다 — 요청 저장이 실패하면 메모가
      * 메모장에 그대로 남는다.
      */
+    /** [남은 일정 찾기] — 사진 확인은 실행할 때와 같은 풀이(내 것이고 올리기를 마친 것)다. */
+    @Bean
+    ContinueInterpretation continueInterpretation(
+            InterpretationJobRepository jobs,
+            EnqueueInterpretation enqueueInterpretation,
+            InterpretationImageResolver images,
+            PlatformTransactionManager transactionManager) {
+        return new ContinueInterpretation(
+                jobs, enqueueInterpretation, images, new TransactionTemplate(transactionManager));
+    }
+
     @Bean
     SubmitInterpretation submitInterpretation(
             TakeMemos takeMemos,
@@ -1266,7 +1308,8 @@ public class DomainConfig {
             AgentAnalysis agentAnalysis,
             RoomRelevance roomRelevance,
             ClaimRoomBundles claimRoomBundles,
-            InterpretationImageResolver images) {
+            InterpretationImageResolver images,
+            InterpretationJobRepository jobs) {
         return new AgentInterpretationTurns(
                 answerTurn,
                 scheduleProposalRepository,
@@ -1274,7 +1317,8 @@ public class DomainConfig {
                 agentAnalysis,
                 roomRelevance,
                 new RoomBundleContextLookup(claimRoomBundles),
-                images);
+                images,
+                jobs);
     }
 
     /** AI 대화에서 고른 모임은 내가 멤버인 진행 중인 모임일 때만 모임 일정이 된다 — AI 탭의 모임 제안 목록과 같은 기준이다. 에이전트의 모임 일정 도구도 같다. */
@@ -2097,6 +2141,7 @@ public class DomainConfig {
             IntegrationConnectionRepository integrationConnectionRepository,
             CaseDetails caseDetails,
             SupportDecisions supportDecisions,
+            PromptRegistry promptRegistry,
             SupportProperties support) {
         return SupportTriageAgents.runtime(
                 agentModel,
@@ -2114,6 +2159,7 @@ public class DomainConfig {
                 integrationConnectionRepository,
                 caseDetails,
                 supportDecisions,
+                promptRegistry,
                 support.guard().promptCanary());
     }
 
@@ -4886,6 +4932,12 @@ public class DomainConfig {
                 marketingCampaigns, findMarketingRecipients, QuietHours.STANDARD, recordAdminAction, clock);
     }
 
+    /** 앱이 알린 열람. 받는 사람이고 닿았을 때 한 번만 센다 — 판정은 저장소의 조건부 UPDATE다. */
+    @Bean
+    RecordMarketingPushOpen recordMarketingPushOpen(MarketingCampaignRepository marketingCampaigns, Clock clock) {
+        return new RecordMarketingPushOpen(marketingCampaigns, clock);
+    }
+
     @Bean
     ListMarketingCampaigns listMarketingCampaigns(MarketingCampaignRepository marketingCampaigns) {
         return new ListMarketingCampaigns(marketingCampaigns);
@@ -4914,6 +4966,28 @@ public class DomainConfig {
     @Bean
     BootstrapAdmin bootstrapAdmin(AdminRepository admins, AdminPasswordHasher adminPasswords) {
         return new BootstrapAdmin(admins, adminPasswords, Clock.systemUTC());
+    }
+
+    // 관리자 계정 화면(OWNER만) — 만들기·역할·정지는 잠금 하나로 줄 서고, 바꾼 것과 감사 로그 MANAGE_ADMIN이 한 트랜잭션이다.
+    @Bean
+    ListAdminAccounts listAdminAccounts(AdminAccounts adminAccounts) {
+        return new ListAdminAccounts(adminAccounts);
+    }
+
+    @Bean
+    CreateAdminAccount createAdminAccount(
+            AdminAccounts adminAccounts, AdminPasswordHasher adminPasswords, RecordAdminAction recordAdminAction) {
+        return new CreateAdminAccount(adminAccounts, adminPasswords, recordAdminAction, Clock.systemUTC());
+    }
+
+    @Bean
+    ChangeAdminRole changeAdminRole(AdminAccounts adminAccounts, RecordAdminAction recordAdminAction) {
+        return new ChangeAdminRole(adminAccounts, recordAdminAction, Clock.systemUTC());
+    }
+
+    @Bean
+    ChangeAdminStatus changeAdminStatus(AdminAccounts adminAccounts, RecordAdminAction recordAdminAction) {
+        return new ChangeAdminStatus(adminAccounts, recordAdminAction, Clock.systemUTC());
     }
 
     /**
@@ -4982,6 +5056,66 @@ public class DomainConfig {
         return new GetHome(homeMetrics, registrationMetrics, aiCosts, costAssumptions, clock);
     }
 
+    /** 운영 상태판의 프로세스 지표 — 이 프로세스의 Micrometer 레지스트리만 읽는다(관리 콘솔 개편 Q2 ①). */
+    @Bean
+    OpsProcessReadings opsProcessReadings(io.micrometer.core.instrument.MeterRegistry registry) {
+        return new MicrometerOpsProcessReadings(registry);
+    }
+
+    /**
+     * 운영 상태판 수집(관리 콘솔 개편 5-1). 멈춘 해석 잡 기준은 한눈에의 "멈춘 작업"과 같은 10분, 오래 가져간 푸시 기준은 다시 가져가는 기준과 같다.
+     */
+    @Bean
+    CollectOpsSnapshot collectOpsSnapshot(
+            OpsRedisReadings redisReadings,
+            OpsQueueReadings queueReadings,
+            OpsProcessReadings processReadings,
+            OpsSnapshotStore store,
+            OpsSnapshotHistory history,
+            Clock clock,
+            @Value("${admin.ops-snapshot.retention}") Duration retention,
+            @Value("${admin.ops-snapshot.interpretation-stuck-after}") Duration stuckAfter,
+            @Value("${admin.marketing-push.claim-timeout}") Duration claimTimeout) {
+        return new CollectOpsSnapshot(
+                redisReadings,
+                queueReadings,
+                processReadings,
+                store,
+                history,
+                clock,
+                retention,
+                stuckAfter,
+                claimTimeout);
+    }
+
+    @Bean
+    GetOpsSnapshot getOpsSnapshot(
+            OpsSnapshotStore store, Clock clock, @Value("${admin.ops-snapshot.read-reuse}") Duration reuse) {
+        return new GetOpsSnapshot(store, clock, reuse);
+    }
+
+    @Bean
+    GetOpsTrend getOpsTrend(
+            OpsSnapshotHistory history, Clock clock, @Value("${admin.ops-snapshot.trend-reuse}") Duration reuse) {
+        return new GetOpsTrend(history, clock, reuse);
+    }
+
+    /** 운영 상태판에서 줄을 누르면 보는 큐 목록(VIEWER 이상). "멈춘 것"·"오래 쥔 것"의 기준은 수집기와 같은 설정이다. */
+    @Bean
+    ListOpsQueues listOpsQueues(
+            OpsQueueRepository opsQueueRepository,
+            Clock clock,
+            @Value("${admin.ops-snapshot.interpretation-stuck-after}") Duration stuckAfter,
+            @Value("${admin.marketing-push.claim-timeout}") Duration claimTimeout) {
+        return new ListOpsQueues(opsQueueRepository, clock, stuckAfter, claimTimeout);
+    }
+
+    /** 처리함 — 문의·신고 운영 건 목록, 커서 넘김(VIEWER 이상). */
+    @Bean
+    ListInbox listInbox(InboxRepository inboxRepository, Clock clock) {
+        return new ListInbox(inboxRepository, clock);
+    }
+
     @Bean
     GetAiRegistrations getAiRegistrations(RegistrationMetricsRepository registrationMetrics) {
         return new GetAiRegistrations(registrationMetrics);
@@ -4992,6 +5126,11 @@ public class DomainConfig {
     GetManualRegistrations getManualRegistrations(
             FunnelRepository funnel, RegistrationMetricsRepository registrationMetrics) {
         return new GetManualRegistrations(funnel, registrationMetrics);
+    }
+
+    @Bean
+    GetDeletedSchedules getDeletedSchedules(DeletedSchedulesRepository deletedSchedules) {
+        return new GetDeletedSchedules(deletedSchedules);
     }
 
     @Bean
@@ -5019,6 +5158,27 @@ public class DomainConfig {
     GetBehaviorFeature getBehaviorFeature(
             FunnelRepository funnel, FeatureUsageRepository featureUsage, FeatureTrendRepository featureTrend) {
         return new GetBehaviorFeature(funnel, featureUsage, featureTrend);
+    }
+
+    /** 앱 이벤트 카탈로그(analytics/catalog.yml). 틀린 목록은 여기서 서버 기동을 깬다. */
+    @Bean
+    EventCatalog eventCatalog() {
+        return EventCatalog.bundled();
+    }
+
+    @Bean
+    GetEventCatalog getEventCatalog(EventCatalog catalog) {
+        return new GetEventCatalog(catalog);
+    }
+
+    @Bean
+    ExploreEvent exploreEvent(EventCatalog catalog, FunnelRepository funnel, FeatureTrendRepository featureTrend) {
+        return new ExploreEvent(catalog, funnel, featureTrend);
+    }
+
+    @Bean
+    GetUnclassifiedEvents getUnclassifiedEvents(EventCatalog catalog, UnclassifiedEventRepository unclassified) {
+        return new GetUnclassifiedEvents(catalog, unclassified);
     }
 
     @Bean
@@ -5304,6 +5464,18 @@ public class DomainConfig {
                 reporterNotices,
                 recordAdminAction,
                 Clock.systemUTC());
+    }
+
+    /** 운영 상태판의 워커 표 — 이 서버가 아는 워커 전부에 줄을 세우고 기록을 채운다(VIEWER 이상). */
+    @Bean
+    ListWorkerRuns listWorkerRuns(KnownWorkers knownWorkers, WorkerRunRepository workerRunRepository) {
+        return new ListWorkerRuns(knownWorkers, workerRunRepository, Clock.systemUTC());
+    }
+
+    /** 워커 표의 실패 이력은 7일만 둔다. */
+    @Bean
+    PruneWorkerRunFailures pruneWorkerRunFailures(WorkerRunRepository workerRunRepository) {
+        return new PruneWorkerRunFailures(workerRunRepository, Clock.systemUTC());
     }
 
     @Bean
@@ -6205,11 +6377,13 @@ public class DomainConfig {
                         viewSchedule,
                         scheduleMembers,
                         scheduleKindChanges,
-                        resolveScheduleAccess),
+                        resolveScheduleAccess,
+                        clock),
                 new ProposeCancelTool(agentProposalDesk, objectMapper, resolveScheduleAccess),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
-                new ProposeRevisionTool(scheduleInterpretationService, agentProposalDesk, objectMapper, settledCards),
-                new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops),
+                new ProposeRevisionTool(
+                        scheduleInterpretationService, agentProposalDesk, objectMapper, settledCards, clock),
+                new ProposeTeamEventTool(agentProposalDesk, availableTeams, objectMapper, maxCourseStops, clock),
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
                 new DismissCardTool(rejectScheduleProposal, settledCards, pendingActions::getObject),
                 new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones, scheduleMembers),
@@ -6326,7 +6500,11 @@ public class DomainConfig {
             AiUsageLedger aiUsageLedger,
             PromptRegistry promptRegistry,
             ToolGate agentToolGate,
-            RosterTurnContext agentRosterTurnContext) {
+            RosterTurnContext agentRosterTurnContext,
+            RosterSessions agentRosterSessions,
+            RosterDesk agentRosterDesk,
+            AgentTurnStore agentTurnStore,
+            RegistryAgentPrompts agentPrompts) {
         return new AnswerTurn(
                 new OpenConversation(
                         conversationStore,
@@ -6341,7 +6519,12 @@ public class DomainConfig {
                 new JevTurnRouter(
                         new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
                         promptRegistry,
-                        userId -> agentRosterTurnContext.of(userId).isPresent()),
-                agentToolGate);
+                        userId -> agentRosterTurnContext.of(userId).isPresent(),
+                        agentRosterSessions::openIn,
+                        userId -> agentRosterDesk.teamsOf(userId).stream()
+                                .map(RosterDesk.TeamLabel::name)
+                                .toList()),
+                agentToolGate,
+                new RecordingAgentTurns(agentTurnStore, agentPrompts, agentCatalog));
     }
 }
