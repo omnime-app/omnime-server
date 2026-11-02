@@ -167,22 +167,11 @@ public final class ProposeCreateTool implements AgentTool {
     }
 
     /**
-     * 모델이 날 칸에 음력을 적지 않고 양력으로 적었는데(옛 지시문: "바꾸지 말고 적힌 달·날 그대로, 메모에 음력") 이 턴의 말에 음력 날이 하나뿐이면
-     * 그 음력 날이다 — 그 날을 두고 만든 카드에만: 종일이고 기념일·해마다·메모의 "음력" 중 하나가 있다. 한 말에 같이 든 다른 일정은 건드리지
-     * 않는다(실측 10-31: 모델이 스스로 양력으로 바꿔 4월 9일 보통 일정으로 냈다 — 음력은 모델이 셈하지 않는다).
+     * 모델이 날 칸에 음력을 적지 않고 양력으로 적었는데 그 항목이 이 턴의 하나뿐인 음력 날을 가리키면 그 음력 날이다 — 규칙은 {@link
+     * LunarDay#meantInTurn}. 성격(기념일)·반복(매년)만으로는 옮기지 않는다: "엄마 생신 음력 9월 20일, 아빠 생신 3월 5일"의 아빠 생신도 기념일이다.
      */
     private static Optional<LunarDay.Written> lunarFromTurn(String said, ToolInput input, ToolContext context) {
-        if (said.length() > 10 || LunarDay.count(context.turnText()) != 1) {
-            return Optional.empty();
-        }
-        boolean aboutIt = input.text("kind")
-                        .filter("ANNIVERSARY"::equalsIgnoreCase)
-                        .isPresent()
-                || input.text("repeat").filter("YEARLY"::equalsIgnoreCase).isPresent()
-                || input.text("notes").filter(notes -> notes.contains("음력")).isPresent();
-        return aboutIt
-                ? LunarDay.in(context.turnText()).map(day -> new LunarDay.Written(day, Optional.empty()))
-                : Optional.empty();
+        return LunarDay.meantInTurn(context.turnText(), said, input.text("notes"));
     }
 
     /**
