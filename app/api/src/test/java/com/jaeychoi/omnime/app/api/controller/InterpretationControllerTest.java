@@ -314,7 +314,11 @@ class InterpretationControllerTest {
     void continuesARequestThatLeftSchedulesInItsPhotos() throws Exception {
         InterpretationJob original = continuable(USER_ID, List.of("photos/a.jpg", "photos/b.jpg"));
         UUID messageId = UUID.randomUUID();
-        String body = "{\"clientMessageId\":\"" + messageId + "\",\"continueFrom\":\"" + original.id() + "\"}";
+        // 앱(1.12.0)이 보내는 모양 그대로 — 글·사진·메모·이름표 키는 없고 앱 안 입력의 source·기기 문맥·받는 제안 표시를 싣는다.
+        String body = "{\"clientMessageId\":\"" + messageId + "\",\"source\":\"IMAGE\",\"acceptsStepEdits\":true,"
+                + "\"acceptsRenames\":true,\"device\":{\"settings\":{\"themeId\":\"standard\",\"textStep\":3,"
+                + "\"weekStart\":\"MONDAY\",\"coloredWeekends\":[],\"holidaysVisible\":true,"
+                + "\"timezoneFollowsDevice\":true}},\"continueFrom\":\"" + original.id() + "\"}";
 
         for (int attempt = 0; attempt < 2; attempt++) {
             as(60).perform(post("/v1/schedule-interpretations")
@@ -329,7 +333,21 @@ class InterpretationControllerTest {
         assertThat(continued.objectKeys()).containsExactly("photos/a.jpg", "photos/b.jpg");
         assertThat(continued.messages().getFirst().text()).isNull();
         assertThat(continued.chargedAt()).isNotNull();
+        assertThat(continued.acceptsStepEdits()).isTrue();
+        assertThat(continued.messages().getFirst().device()).isPresent();
         assertThat(queue.enqueued()).containsExactly(continued.id());
+    }
+
+    /** 빈 값(빈 글·빈 배열·null)은 없는 것과 같다. */
+    @Test
+    void acceptsEmptyValuesBesideAContinuation() throws Exception {
+        InterpretationJob original = continuable(USER_ID, List.of("photos/a.jpg"));
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"continueFrom\":\"" + original.id() + "\",\"text\":\"\",\"objectKeys\":[],"
+                                + "\"memoIds\":[],\"mentions\":null}"))
+                .andExpect(status().isAccepted());
     }
 
     @Test

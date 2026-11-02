@@ -1532,6 +1532,207 @@ settings_item_opened.item별, changed는 appearance_changed.changed를 쉼표로
 }
 ```
 
+## GET /admin/v1/events/catalog
+이벤트 카탈로그
+인증: 필요 (Bearer)
+
+서버의 analytics/catalog.yml 그대로 — groups(key·name)와 events(name·koreanName·meaning·group·since·
+properties[name·type·koreanName]), 카탈로그 차례로. 모르는 값은 빈 글이다(group이 비면 묶음 없음). type은
+string·int·bool. 콘솔의 이벤트·속성 이름표가 여기서 온다.
+
+응답 200 (조회 성공):
+```json
+{
+  "events": [
+    {
+      "group": "...",
+      "koreanName": "...",
+      "meaning": "...",
+      "name": "...",
+      "properties": "...",
+      "since": "..."
+    }
+  ],
+  "groups": [
+    {
+      "key": "...",
+      "name": "..."
+    }
+  ]
+}
+```
+응답 403 (VIEWER 등급이 아니거나 정지된 계정):
+```json
+{
+  "events": [
+    {
+      "group": "...",
+      "koreanName": "...",
+      "meaning": "...",
+      "name": "...",
+      "properties": "...",
+      "since": "..."
+    }
+  ],
+  "groups": [
+    {
+      "key": "...",
+      "name": "..."
+    }
+  ]
+}
+```
+
+## GET /admin/v1/events/explore
+이벤트 탐색 › 이벤트 하나
+인증: 필요 (Bearer)
+
+카탈로그의 이벤트 name 하나의 users(보낸 사람)·count(건수)·daily(기간의 모든 날, 빈 날은 0). breakdown에
+속성 이름을 주면 그 속성 값별 users·events(건수 많은 순, 그 속성이 없는 이벤트는 빠짐)를 함께 준다 — 카탈로그에
+적힌 string·bool 속성만 된다. 주지 않으면 breakdown은 null이다.
+
+파라미터:
+- `name` (query, 필수): string
+- `breakdown` (query, 선택): string
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "breakdown": {
+    "prop": "string",
+    "values": [
+      "..."
+    ]
+  },
+  "count": "integer(int64)",
+  "daily": [
+    {
+      "count": "...",
+      "day": "...",
+      "users": "..."
+    }
+  ],
+  "name": "string",
+  "users": "integer(int64)"
+}
+```
+응답 400 (기간·필터가 규칙을 벗어났거나 나눌 수 없는 속성(카탈로그에 없음·int)):
+```json
+{
+  "breakdown": {
+    "prop": "string",
+    "values": [
+      "..."
+    ]
+  },
+  "count": "integer(int64)",
+  "daily": [
+    {
+      "count": "...",
+      "day": "...",
+      "users": "..."
+    }
+  ],
+  "name": "string",
+  "users": "integer(int64)"
+}
+```
+응답 403 (VIEWER 등급이 아니거나 정지된 계정):
+```json
+{
+  "breakdown": {
+    "prop": "string",
+    "values": [
+      "..."
+    ]
+  },
+  "count": "integer(int64)",
+  "daily": [
+    {
+      "count": "...",
+      "day": "...",
+      "users": "..."
+    }
+  ],
+  "name": "string",
+  "users": "integer(int64)"
+}
+```
+응답 404 (카탈로그에 없는 이벤트):
+```json
+{
+  "breakdown": {
+    "prop": "string",
+    "values": [
+      "..."
+    ]
+  },
+  "count": "integer(int64)",
+  "daily": [
+    {
+      "count": "...",
+      "day": "...",
+      "users": "..."
+    }
+  ],
+  "name": "string",
+  "users": "integer(int64)"
+}
+```
+
+## GET /admin/v1/events/unclassified
+이벤트 탐색 › 분류 안 된 이벤트
+인증: 필요 (Bearer)
+
+기간 안에 들어왔지만 카탈로그에 없는 이벤트의 name·count, 건수 많은 순 최대 200개. 수집은 이것들도 받는다 —
+카탈로그에 한 줄을 더하면 이벤트 탐색으로 옮겨 간다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "events": [
+    {
+      "count": "...",
+      "name": "..."
+    }
+  ]
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "events": [
+    {
+      "count": "...",
+      "name": "..."
+    }
+  ]
+}
+```
+응답 403 (VIEWER 등급이 아니거나 정지된 계정):
+```json
+{
+  "events": [
+    {
+      "count": "...",
+      "name": "..."
+    }
+  ]
+}
+```
+
 ## GET /admin/v1/features
 기능 › 기능 사용
 인증: 필요 (Bearer)
@@ -1799,6 +2000,90 @@ maturedFirstRequest7d. 7일 단계는 7일이 지난 사람만 분모로 삼는�
     "from": "string(date-time)",
     "to": "string(date-time)"
   }
+}
+```
+
+## GET /admin/v1/inbox
+처리함 목록
+인증: 필요 (Bearer)
+
+문의·신고의 운영 건(support_cases)을 한곳에. view=OPEN(기본 — TRIAGING·AWAITING·DECIDING·INVESTIGATING)은 오래 기다린
+차례(createdAt 오름), view=CLOSED(AUTO_REPLIED·CONFIRMED·DISMISSED)는 최근 차례(createdAt 내림)다. state를 주면 그 상태만
+보고 차례는 그 상태가 든 칸을 따른다(view는 무시). kind로 INQUIRY·REPORT 하나만. 커서로 넘긴다(nextCursor를 cursor로) —
+한 장은 기본 30, 최대 50.
+줄마다 caseId·kind·state·topic·ownerId, 문의면 inquiryId·inquiryCategory·answeredVia(답한 길 CONSOLE·OPS·AUTO, 답한
+문의만), 신고면 targetType·targetId·pendingReports(그 대상의 처리 대기 신고 수), decision(누른 마무리 버튼), opsPost(운영
+채널 게시 — NOT_ATTEMPTED·POSTING·POSTED·FAILED, FAILED는 올리려 했는데 메시지가 남지 않아 운영 채널에서 안 보이는 건),
+autoReplyNeedsReview("자동 답 검토 필요" — 자동으로 답한 뒤 24시간 안에 같은 회원이 또 문의함. 문의는 답 한 번으로 닫혀
+고쳐 보낼 길은 없고 표시만), createdAt·updatedAt·closedAt·waitedSeconds(열린 건은 지금까지, 닫힌 건은 닫힐 때까지).
+신고의 답한 길은 저장하지 않아 answeredVia가 null이다. 글(문의 제목·본문·판단 까닭·초안)은 싣지 않는다 — 내용은 문의·신고
+상세와 그 운영 건에서 본다. 이 조회는 감사 로그를 남기지 않는다. VIEWER 이상.
+
+파라미터:
+- `view` (query, 선택): OPEN | CLOSED
+- `state` (query, 선택): TRIAGING | AUTO_REPLIED | AWAITING | DECIDING | INVESTIGATING | CONFIRMED | DISMISSED
+- `kind` (query, 선택): INQUIRY | REPORT
+- `cursor` (query, 선택): string
+- `size` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "answeredVia": "...",
+      "autoReplyNeedsReview": "...",
+      "caseId": "...",
+      "closedAt": "...",
+      "createdAt": "...",
+      "decision": "...",
+      "inquiryCategory": "...",
+      "inquiryId": "...",
+      "kind": "...",
+      "opsPost": "...",
+      "ownerId": "...",
+      "pendingReports": "...",
+      "state": "...",
+      "targetId": "...",
+      "targetType": "...",
+      "topic": "...",
+      "updatedAt": "...",
+      "waitedSeconds": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (모르는 view·state·kind, 또는 size가 1보다 작음):
+```json
+{
+  "content": [
+    {
+      "answeredVia": "...",
+      "autoReplyNeedsReview": "...",
+      "caseId": "...",
+      "closedAt": "...",
+      "createdAt": "...",
+      "decision": "...",
+      "inquiryCategory": "...",
+      "inquiryId": "...",
+      "kind": "...",
+      "opsPost": "...",
+      "ownerId": "...",
+      "pendingReports": "...",
+      "state": "...",
+      "targetId": "...",
+      "targetType": "...",
+      "topic": "...",
+      "updatedAt": "...",
+      "waitedSeconds": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
 }
 ```
 
@@ -2315,6 +2600,8 @@ title·body는 입력한 그대로, finalTitle·finalBody는 실제로 나간 �
 status는 SENDING(아직 보내는 중) · DONE · FAILED(모두 시도했는데 한 사람에게도 닿지 않음).
 delivered는 APNs가 받은 사람 수(사용자가 봤는지는 아님), failed는 어느 기기도 받지 않은 사람,
 skipped는 접수 뒤 동의를 끄거나 자기 시간대가 야간이 되어 보내지 않은 사람이다.
+opened는 받은 사람이 푸시를 눌러 앱을 연 수다(한 사람 한 번, 앱이 POST /v1/marketing-pushes/{id}/opens로
+알린 것 가운데 실제로 닿은 사람만). filter는 보낼 때 건 대상 좁히기 조건(좁히지 않았으면 네 칸 모두 null).
 requestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는다.
 
 파라미터:
@@ -2330,9 +2617,11 @@ requestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는�
       "createdAt": "...",
       "delivered": "...",
       "failed": "...",
+      "filter": "...",
       "finalBody": "...",
       "finalTitle": "...",
       "id": "...",
+      "opened": "...",
       "requestedByEmail": "...",
       "skipped": "...",
       "status": "...",
@@ -2355,9 +2644,11 @@ requestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는�
       "createdAt": "...",
       "delivered": "...",
       "failed": "...",
+      "filter": "...",
       "finalBody": "...",
       "finalTitle": "...",
       "id": "...",
+      "opened": "...",
       "requestedByEmail": "...",
       "skipped": "...",
       "status": "...",
@@ -2380,9 +2671,11 @@ requestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는�
       "createdAt": "...",
       "delivered": "...",
       "failed": "...",
+      "filter": "...",
       "finalBody": "...",
       "finalTitle": "...",
       "id": "...",
+      "opened": "...",
       "requestedByEmail": "...",
       "skipped": "...",
       "status": "...",
@@ -2405,19 +2698,26 @@ requestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는�
 제목 앞에 "(광고) ", 본문 끝에 "\n수신거부: 설정 › 알림"을 서버가 붙인다 — 지울 수 없다.
 test=true면 동의한 시험 계정에게만, false면 시험 계정을 뺀 동의한 사람에게 보낸다.
 confirmCount는 운영자가 확인한 받는 사람 수로, 지금 센 수(시험이면 testRecipients)와 같아야 한다.
+appVersionMin·appVersionMax·activeWithinDays·inactiveForDays는 받는 사람 수 조회와 같은 대상 좁히기이고
+시험 발송에도 걸린다 — 수를 볼 때 건 조건을 그대로 보낸다.
 **같은 idempotencyKey로 다시 보내면 처음 접수한 캠페인을 돌려주고 다시 보내지 않는다** — 그때는 야간·
 수 확인을 다시 하지 않는다. 누르면 앱이 열리기만 한다(payload type=marketing, campaignId).
-OPERATOR 이상. 감사 로그(SEND_MARKETING_PUSH, detail에 test·targeted)를 남긴다.
+OPERATOR 이상. 감사 로그(SEND_MARKETING_PUSH, detail에 test·targeted와 건 조건)를 남긴다.
 400 code: TITLE_BLANK · TITLE_TOO_LONG · BODY_BLANK · BODY_TOO_LONG · IDEMPOTENCY_KEY_BLANK ·
-IDEMPOTENCY_KEY_TOO_LONG. 409 code: QUIET_HOURS(Asia/Seoul 21:00~08:00) · NO_RECIPIENTS ·
+IDEMPOTENCY_KEY_TOO_LONG · APP_VERSION_INVALID · APP_VERSION_RANGE_EMPTY · ACTIVITY_DAYS_INVALID ·
+ACTIVITY_RANGE_EMPTY. 409 code: QUIET_HOURS(Asia/Seoul 21:00~08:00) · NO_RECIPIENTS ·
 AUDIENCE_CHANGED(details[0].recipients에 지금 수).
 
 요청 본문:
 ```json
 {
+  "activeWithinDays": "integer(int32)",
+  "appVersionMax": "string",
+  "appVersionMin": "string",
   "body": "string",
   "confirmCount": "integer(int64)",
   "idempotencyKey": "string",
+  "inactiveForDays": "integer(int32)",
   "test": "boolean",
   "title": "string"
 }
@@ -2430,7 +2730,7 @@ AUDIENCE_CHANGED(details[0].recipients에 지금 수).
   "status": "SENDING | DONE | FAILED"
 }
 ```
-응답 400 (제목·본문·열쇠가 비었거나 김. code로 가른다):
+응답 400 (제목·본문·열쇠가 비었거나 김, 또는 대상 조건이 틀림. code로 가른다):
 ```json
 {
   "id": "string(uuid)",
@@ -2461,8 +2761,36 @@ recipients는 수신 동의 + 마케팅 푸시 켬 + APNs 기기 있음 + 시험
 (21:00~08:00) 아님. testRecipients는 같은 조건의 시험 계정(users.is_test)이다 — 동의하지 않은 시험
 계정은 세지 않는다. sendableNow는 Asia/Seoul 기준 야간이면 false다. 입력 상한(제목 40자·본문 120자,
 코드 포인트 기준)도 함께 준다. VIEWER 이상.
+**대상 좁히기**(모두 고를 수 있음, 두 수 모두 같은 조건으로 센다): appVersionMin·appVersionMax는 앱 버전
+범위(둘 다 포함, 1·1.12·1.12.0 꼴, 숫자로 비교). 사람의 앱 버전은 그 사람이 마지막으로 보낸 앱 이벤트의
+버전이라, 이벤트가 없는 사람(1.10.0 전 빌드만 쓰는 사람 등)은 버전 조건이 있으면 빠진다.
+activeWithinDays=N은 마지막 사용일(서버가 인증된 요청을 받은 마지막 UTC 날짜)이 오늘(UTC) 포함 N일 안인
+사람, inactiveForDays=N은 마지막 사용일에서 오늘까지 N일 이상 지난 사람(기록 없는 사람 포함)이다. 둘을
+함께 주면 그 사이다. 400 code: APP_VERSION_INVALID · APP_VERSION_RANGE_EMPTY(최소 > 최대) ·
+ACTIVITY_DAYS_INVALID(1~3650 밖) · ACTIVITY_RANGE_EMPTY(inactiveForDays ≥ activeWithinDays).
+
+파라미터:
+- `appVersionMin` (query, 선택): string
+- `appVersionMax` (query, 선택): string
+- `activeWithinDays` (query, 선택): integer(int32)
+- `inactiveForDays` (query, 선택): integer(int32)
 
 응답 200 (조회 성공):
+```json
+{
+  "bodyMaxLength": "integer(int32)",
+  "quietHours": {
+    "end": "string",
+    "start": "string",
+    "zone": "string"
+  },
+  "recipients": "integer(int64)",
+  "sendableNow": "boolean",
+  "testRecipients": "integer(int64)",
+  "titleMaxLength": "integer(int32)"
+}
+```
+응답 400 (대상 좁히기 조건이 말이 안 됨. code로 가른다):
 ```json
 {
   "bodyMaxLength": "integer(int32)",
@@ -2941,6 +3269,302 @@ null이다. 버튼 권한은 짝 + 그때의 등급·상태로 판단하므로 V
 응답 403: VIEWER는 풀 수 없다
 응답 404: 짝이 없다(OPS_OPERATOR_NOT_LINKED)
 
+## GET /admin/v1/ops/queues/interpretation-jobs
+큐 목록 — 해석 잡
+인증: 필요 (Bearer)
+
+기다리는(PENDING)·도는(RUNNING) 해석 잡, 기다리기 시작한 차례(queuedAt 오름)로 50줄까지. status로 하나만 볼 수 있다.
+줄마다 id·userId·status·inputSource·purpose·queuedAt·startedAt·attempts·retryDepth와 stuck(상태판과 같은 기준보다 오래
+도는 중). 메시지·사진·오류 글은 싣지 않는다. more=true면 50줄 밖에 더 있다. readAt과 시각으로 기다린 시간을 센다. VIEWER 이상.
+
+파라미터:
+- `status` (query, 선택): PENDING | RUNNING
+
+응답 200 (조회 성공):
+```json
+{
+  "limit": "integer(int32)",
+  "more": "boolean",
+  "readAt": "string(date-time)",
+  "rows": [
+    {
+      "attempts": "...",
+      "id": "...",
+      "inputSource": "...",
+      "purpose": "...",
+      "queuedAt": "...",
+      "retryDepth": "...",
+      "startedAt": "...",
+      "status": "...",
+      "stuck": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+응답 400 (모르는 status):
+```json
+{
+  "limit": "integer(int32)",
+  "more": "boolean",
+  "readAt": "string(date-time)",
+  "rows": [
+    {
+      "attempts": "...",
+      "id": "...",
+      "inputSource": "...",
+      "purpose": "...",
+      "queuedAt": "...",
+      "retryDepth": "...",
+      "startedAt": "...",
+      "status": "...",
+      "stuck": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+
+## GET /admin/v1/ops/queues/interpretation-jobs/failures
+큐 목록 — 해석 잡 실패 사유
+인증: 필요 (Bearer)
+
+지난 24시간(since부터) 빈손으로 끝난 해석 잡. reasons는 status(NO_SCHEDULE·FAILED)·failureReason(InterpretationFailureReason,
+옛 잡은 null)별 수로 많은 차례, recent는 최근에 끝난 차례로 50줄까지(id·userId·status·failureReason·inputSource·purpose·
+queuedAt·finishedAt·attempts). 오류 글(last_error)은 싣지 않는다. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+{
+  "limit": "integer(int32)",
+  "more": "boolean",
+  "readAt": "string(date-time)",
+  "reasons": [
+    {
+      "count": "...",
+      "failureReason": "...",
+      "status": "..."
+    }
+  ],
+  "recent": [
+    {
+      "attempts": "...",
+      "failureReason": "...",
+      "finishedAt": "...",
+      "id": "...",
+      "inputSource": "...",
+      "purpose": "...",
+      "queuedAt": "...",
+      "status": "...",
+      "userId": "..."
+    }
+  ],
+  "since": "string(date-time)"
+}
+```
+
+## GET /admin/v1/ops/queues/marketing-push
+큐 목록 — 마케팅 푸시
+인증: 필요 (Bearer)
+
+받는 사람이 남은 마케팅 푸시, 보내기(캠페인)마다 한 줄로 만든 차례(campaignCreatedAt 오름) 50줄까지. 줄마다 campaignId·
+campaignStatus·test·pending(아직 안 집음)·claimed(집고 안 끝남)·claimStale(상태판과 같은 기준보다 오래 쥠)·oldestClaimedAt.
+받는 사람 한 명씩은 싣지 않는다. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+{
+  "limit": "integer(int32)",
+  "more": "boolean",
+  "readAt": "string(date-time)",
+  "rows": [
+    {
+      "campaignCreatedAt": "...",
+      "campaignId": "...",
+      "campaignStatus": "...",
+      "claimStale": "...",
+      "claimed": "...",
+      "oldestClaimedAt": "...",
+      "pending": "...",
+      "test": "..."
+    }
+  ]
+}
+```
+
+## GET /admin/v1/ops/queues/roster-solve-runs
+큐 목록 — 근무표 계산
+인증: 필요 (Bearer)
+
+기다리는(QUEUED)·도는(RUNNING) 근무표 계산, queuedAt 오름으로 50줄까지. status로 하나만 볼 수 있다. 줄마다 id·rosterId·
+kind(FULL·FILL·WHAT_IF)·status·triggeredBy·queuedAt·startedAt·leaseUntil·attempts·timeLimitSeconds와 leaseExpired(도는
+중인데 기한이 지남). 실패 글은 싣지 않는다. VIEWER 이상.
+
+파라미터:
+- `status` (query, 선택): QUEUED | RUNNING
+
+응답 200 (조회 성공):
+```json
+{
+  "limit": "integer(int32)",
+  "more": "boolean",
+  "readAt": "string(date-time)",
+  "rows": [
+    {
+      "attempts": "...",
+      "id": "...",
+      "kind": "...",
+      "leaseExpired": "...",
+      "leaseUntil": "...",
+      "queuedAt": "...",
+      "rosterId": "...",
+      "startedAt": "...",
+      "status": "...",
+      "timeLimitSeconds": "...",
+      "triggeredBy": "..."
+    }
+  ]
+}
+```
+응답 400 (모르는 status):
+```json
+{
+  "limit": "integer(int32)",
+  "more": "boolean",
+  "readAt": "string(date-time)",
+  "rows": [
+    {
+      "attempts": "...",
+      "id": "...",
+      "kind": "...",
+      "leaseExpired": "...",
+      "leaseUntil": "...",
+      "queuedAt": "...",
+      "rosterId": "...",
+      "startedAt": "...",
+      "status": "...",
+      "timeLimitSeconds": "...",
+      "triggeredBy": "..."
+    }
+  ]
+}
+```
+
+## GET /admin/v1/ops/queues/support-cases
+큐 목록 — 문의·신고 처리
+인증: 필요 (Bearer)
+
+에이전트가 분류 중(lane TRIAGING)·조사 중(INVESTIGATING)이거나 운영 채널에 아직 올리지 않은(UNPOSTED — AWAITING인데 게시를
+시도하지 않음) 운영 건, 만든 차례로 50줄까지. 줄마다 id·lane·kind·state·topic·ownerId·createdAt·triageStartedAt·
+triageAttempts·investigationStartedAt. 판단 까닭·초안은 싣지 않는다 — 내용은 처리함 상세에서. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+{
+  "limit": "integer(int32)",
+  "more": "boolean",
+  "readAt": "string(date-time)",
+  "rows": [
+    {
+      "createdAt": "...",
+      "id": "...",
+      "investigationStartedAt": "...",
+      "kind": "...",
+      "lane": "...",
+      "ownerId": "...",
+      "state": "...",
+      "topic": "...",
+      "triageAttempts": "...",
+      "triageStartedAt": "..."
+    }
+  ]
+}
+```
+
+## GET /admin/v1/ops/snapshot
+운영 상태판 스냅샷
+인증: 필요 (Bearer)
+
+서버 수집기가 주기(기본 30초)마다 만든 마지막 한 장. 이 요청은 Redis·DB 큐를 직접 세지 않는다 — 관리자 수·새로 고침 빈도와
+무관하게 부하가 같다. redis(대기열 길이·방 묶음·구독 수·정기 작업 잠금), database(큐 표의 상태별 수와 가장 오래 기다린 시각),
+process(수집한 인스턴스의 힙·GC 멈춤·CPU·스레드·커넥션 풀) 셋이고, 못 읽은 쪽·없는 지표는 null이다. 수집기가 75초 넘게
+쓰지 않았으면 snapshot이 null이다. 개수와 시각만 있고 회원 정보는 없다. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+{
+  "now": "string(date-time)",
+  "snapshot": {
+    "capturedAt": "string(date-time)",
+    "database": "...",
+    "process": "...",
+    "redis": "..."
+  }
+}
+```
+
+## GET /admin/v1/ops/snapshot/trend
+운영 상태판 추세
+인증: 필요 (Bearer)
+
+지난 24시간을 15분 칸으로 — 칸마다 값 이름별 최댓값(스냅샷의 납작한 값: 개수, *AgeSeconds, process.*). 쌓아 둔
+ops_snapshots만 읽고, 인스턴스마다 1분 동안 같은 답을 낸다. 기록이 없는 칸은 빠진다. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+{
+  "bucket": "string",
+  "buckets": [
+    {
+      "label": "...",
+      "teams": "..."
+    }
+  ],
+  "from": "string(date-time)",
+  "to": "string(date-time)"
+}
+```
+
+## GET /admin/v1/ops/workers
+워커 표
+인증: 필요 (Bearer)
+
+이 서버가 아는 워커 전부(정기 작업 → 상주 워커, 이름 차례)와 그 마지막 기록. 이름은 <클래스>.<메서드>(정기 작업),
+<클래스>.loop·UserEventStreams.heartbeat(루프), InboundStream.<제공자 키>(상시 연결)다. 기록이 아직 없으면
+recorded=false이고 기록 칸이 전부 null이다 — 콘솔은 "기록 시작 전"으로 둔다. 지금은 없는 워커의 옛 줄은 running=false로 뒤에 붙는다.
+정기 작업은 startedAt·finishedAt·outcome(OK·FAILED·SKIPPED_LOCK)·processed(워커가 알릴 때만)·errorSummary(예외 클래스 +
+고정 글, 메시지는 싣지 않음), 상주 워커는 heartbeatAt(루프가 마지막으로 돈 때, 30초마다 덮어씀)·restartCount(이 프로세스에서),
+상시 연결은 connectionState·lastReadyAt·lastResumedAt도 있다. recentFailures는 최근 7일 실패 3개까지. readAt과 비교해 묵은
+정도를 본다. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+{
+  "readAt": "string(date-time)",
+  "workers": [
+    {
+      "connectionState": "...",
+      "errorSummary": "...",
+      "finishedAt": "...",
+      "heartbeatAt": "...",
+      "intervalSeconds": "...",
+      "kind": "...",
+      "lastReadyAt": "...",
+      "lastResumedAt": "...",
+      "name": "...",
+      "outcome": "...",
+      "processed": "...",
+      "recentFailures": "...",
+      "recorded": "...",
+      "restartCount": "...",
+      "running": "...",
+      "startedAt": "...",
+      "updatedAt": "..."
+    }
+  ]
+}
+```
+
 ## GET /admin/v1/registrations/ai
 일정 등록 › AI로 등록
 인증: 필요 (Bearer)
@@ -3099,7 +3723,7 @@ entries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sour
 일정 등록 › 직접 등록
 인증: 필요 (Bearer)
 
-steps는 opened(event_form_opened, 앱 이벤트) → saved(손으로 만든 일정 schedules.source=MANUAL, 서버 기록)다.
+steps는 opened(event_form_opened, 앱 이벤트) → saved(손으로 만든 일정 — 출처 줄 schedule_origins가 없는 일정, 서버 기록)다.
 서버 기록에는 들어온 곳이 없어 두 단계는 따로 센다. saved의 rate는 연 사람 대비 저장한 사람이라 1을 넘을 수 있다. entries는 들어온 곳(entry)별 [opens, openers, saves, savers,
 saveRate]이고 저장 쪽은 manual_event_created 이벤트의 entry다.
 
@@ -3709,6 +4333,104 @@ investigations(조사마다 outcome CONFIRMED·INCONCLUSIVE, guidance 코드, fi
   "targetType": "string",
   "topic": "string",
   "updatedAt": "string(date-time)"
+}
+```
+
+## GET /admin/v1/schedules/deleted
+지운 일정
+인증: 필요 (Bearer)
+
+기간 안에 지운(지움 표시가 기간 안인) 일정의 묶음 숫자. 일정 줄·제목·사람은 싣지 않는다. 되살린 일정은 세지 않는다.
+total·omni(Omni가 만든 것, 출처 AI)·omniShare. byVia는 지운 길(deleted_via: APP 앱에서 · PROPOSAL 제안 반영 ·
+SYNC 캘린더 동기화 · TEAM 모임을 나가며 넘길 사람이 없음 · TEAM_DELETED 모임 삭제 · ROSTER 근무표)별 [via, total, omni].
+byActor는 OWNER(주인)·OTHER(주인 아닌 사람)·SERVER(사람 없이 서버가), byOrigin은 만든 길
+MANUAL·AI·CALENDAR_DEVICE·CALENDAR_SERVER. ages는 만든 지 얼마 만에 지웠나
+(under_1h·1h_1d·1d_7d·7d_30d·over_30d)별 [bucket, total, omni]. medianAgeMinutes·omniMedianAgeMinutes는 가운데 값(분),
+없으면 비어 있다. 시험 계정은 일정 주인으로 거른다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "ages": [
+    {
+      "bucket": "...",
+      "omni": "...",
+      "total": "..."
+    }
+  ],
+  "byActor": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "byOrigin": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "byVia": [
+    {
+      "omni": "...",
+      "total": "...",
+      "via": "..."
+    }
+  ],
+  "medianAgeMinutes": "number(double)",
+  "omni": "integer(int64)",
+  "omniMedianAgeMinutes": "number(double)",
+  "omniShare": "number(double)",
+  "total": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간이 규칙을 벗어남):
+```json
+{
+  "ages": [
+    {
+      "bucket": "...",
+      "omni": "...",
+      "total": "..."
+    }
+  ],
+  "byActor": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "byOrigin": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "byVia": [
+    {
+      "omni": "...",
+      "total": "...",
+      "via": "..."
+    }
+  ],
+  "medianAgeMinutes": "number(double)",
+  "omni": "integer(int64)",
+  "omniMedianAgeMinutes": "number(double)",
+  "omniShare": "number(double)",
+  "total": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
 }
 ```
 
@@ -4604,9 +5326,13 @@ rate = retained / eligible이다. 아직 그 날이 끝나지 않은 사람은 �
 이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.
 lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.
 페이지 번호(page, 0부터)로 넘긴다. 한 페이지는 기본 20건, 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.
+status로 거른다: ALL(기본, 탈퇴한 회원까지 전부 — 이 인자가 생기기 전과 같다) · ACTIVE(탈퇴 안 함, 정지 포함) ·
+WITHDRAWN(탈퇴, 유예 중·익명화됨 모두). 줄마다 status(ACTIVE·WITHDRAWN)·withdrawnAt(탈퇴 시각)·anonymized(유예 30일
+뒤 익명화됨)가 붙는다. 익명화된 회원의 nickname은 익명화가 바꿔 둔 자리표시 글이다(이메일은 원래 비어 있다).
 
 파라미터:
 - `q` (query, 선택): string
+- `status` (query, 선택): ALL | ACTIVE | WITHDRAWN
 - `page` (query, 선택): integer(int32)
 - `size` (query, 선택): integer(int32)
 
@@ -4615,6 +5341,7 @@ lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받�
 {
   "content": [
     {
+      "anonymized": "...",
       "createdAt": "...",
       "id": "...",
       "integrationCount": "...",
@@ -4622,7 +5349,9 @@ lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받�
       "maskedEmail": "...",
       "nickname": "...",
       "providers": "...",
-      "scheduleCount": "..."
+      "scheduleCount": "...",
+      "status": "...",
+      "withdrawnAt": "..."
     }
   ],
   "page": "integer(int32)",
@@ -4630,11 +5359,12 @@ lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받�
   "totalElements": "integer(int64)"
 }
 ```
-응답 400 (page가 음수이거나 size가 1보다 작음):
+응답 400 (page가 음수이거나 size가 1보다 작거나 status가 셋 밖):
 ```json
 {
   "content": [
     {
+      "anonymized": "...",
       "createdAt": "...",
       "id": "...",
       "integrationCount": "...",
@@ -4642,7 +5372,9 @@ lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받�
       "maskedEmail": "...",
       "nickname": "...",
       "providers": "...",
-      "scheduleCount": "..."
+      "scheduleCount": "...",
+      "status": "...",
+      "withdrawnAt": "..."
     }
   ],
   "page": "integer(int32)",
@@ -4655,6 +5387,7 @@ lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받�
 {
   "content": [
     {
+      "anonymized": "...",
       "createdAt": "...",
       "id": "...",
       "integrationCount": "...",
@@ -4662,7 +5395,9 @@ lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받�
       "maskedEmail": "...",
       "nickname": "...",
       "providers": "...",
-      "scheduleCount": "..."
+      "scheduleCount": "...",
+      "status": "...",
+      "withdrawnAt": "..."
     }
   ],
   "page": "integer(int32)",
@@ -5924,7 +6659,8 @@ AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표�
 턴(말 없이 끝난 턴·옛 턴)의 문장은 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.
 
 - `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD
-- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null
+- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null. 이어 찾은 턴에서 사진을 다시 볼 수
+  없었으면 PHOTO_UNAVAILABLE
 - `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다
 - `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는
   사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다
@@ -5949,6 +6685,12 @@ AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표�
   `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`·`DISMISSED`·`DONE_IN_APP`)·`closedMessage`가 붙는다
 - `closedActions`: 이 턴이 같은 대상의 새 카드를 내거나 말로("그거 하지 마") 닫은 **앞 턴의 확인 카드** `[{actionId, kind, summary}]` —
   "앞 카드를 닫았어요"를 그린다. 없으면 빈 배열이다
+- `canContinue`(2026-11-02): [남은 일정 찾기]를 그릴지 — 사진이 붙은 이 요청에서 한 응답의 상한(15)을 넘어 남은 일정이
+  있고, 정상으로 끝났고(DONE), 아직 아무 요청도 이 턴을 이어 찾지 않았다(실패로 끝난 이어 찾기는 세지 않는다). 지난
+  턴이어도 참일 수 있다. 누르면 `POST /v1/schedule-interpretations`에 `continueFrom`(이 `requestId`)만 싣는다. 방 턴은 늘 false
+- `continuesRequestId`: 이 턴이 [남은 일정 찾기]로 이어 찾은 앞 요청. 그 밖에는 null — 보낸 말풍선은 사진 수 + "남은 일정
+  찾기"로, 제안 없이 끝났으면 "사진에서 더 찾지 못했어요."로 그린다. 받은 뒤 사진이 지워졌으면 NO_SCHEDULE에
+  `failureReason` PHOTO_UNAVAILABLE이다
 
 **달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.
 문장("10월 6일(월) 일정은 3개예요", "비어 있어요")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도
@@ -5984,7 +6726,9 @@ NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴�
       "actions": "...",
       "analysis": "...",
       "answer": "...",
+      "canContinue": "...",
       "closedActions": "...",
+      "continuesRequestId": "...",
       "dismissed": "...",
       "failureReason": "...",
       "messages": "...",
@@ -6011,7 +6755,9 @@ NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴�
       "actions": "...",
       "analysis": "...",
       "answer": "...",
+      "canContinue": "...",
       "closedActions": "...",
+      "continuesRequestId": "...",
       "dismissed": "...",
       "failureReason": "...",
       "messages": "...",
@@ -8046,7 +8792,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8055,7 +8801,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8076,7 +8822,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -8110,7 +8856,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -8368,7 +9114,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 200 (다시 접수됨):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8377,7 +9123,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -8386,12 +9132,27 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 409 (아직 끝나지 않은 요청):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
+
+## POST /v1/marketing-pushes/{campaignId}/opens
+광고성 푸시 열람 알리기
+인증: 필요 (Bearer)
+
+광고성 푸시(payload type=marketing)를 눌러 앱을 열었을 때 payload의 campaignId로 한 번 부른다.
+서버는 이 사람이 그 캠페인의 받는 사람이고 실제로 닿았을 때만, 한 사람에 한 번 센다 — 여러 번 불러도
+한 번이다. 세지 않은 경우(받는 사람이 아님·닿지 않음·이미 셈)도 204다. 본문은 없다.
+
+파라미터:
+- `campaignId` (path, 필수): string(uuid)
+
+응답 204: 받음
+응답 400: campaignId가 UUID가 아님
+응답 401: 로그인하지 않음
 
 ## GET /v1/me
 내 프로필 조회
@@ -9009,20 +9770,6 @@ POST /v1/assets/upload-url(type PROFILE_PHOTO)로 올린 사진의 objectKey를 
 내 프로필 사진을 빼고 그 사진을 서버에서 지운다. 사진이 없어도 204다.
 
 응답 204: 지움
-
-## POST /v1/me/push-test
-인증: 필요 (Bearer)
-
-응답 200:
-```json
-{
-  "deviceCount": "integer(int32)",
-  "environments": [
-    "string"
-  ],
-  "gateway": "string"
-}
-```
 
 ## POST /v1/me/schedule-conflicts
 겹치는 내 일정
@@ -15428,12 +16175,21 @@ coloredWeekends(SATURDAY·SUNDAY 중, 없으면 [])·holidaysVisible·timezoneFo
 모두 있어야 하고, 고를 수 없는 값은 400이다. 모르는 칸은 버린다. 말과 함께 남아 늦게 도는 턴·재시도도 그때의 값을
 읽는다. 싣지 않으면 Omni는 기기 설정을 모른다고 답하고 기기 설정을 바꾸는 카드를 내지 않는다.
 
+**continueFrom**(선택, 2026-11-02): [남은 일정 찾기] — 대화 턴의 `canContinue`가 참인 요청의 id(`requestId`). 사진에 일정이 한
+응답의 상한(15)보다 많아 남은 것을 **앞 턴이 만든 데 이후만** 다시 찾는다. 있으면 text·objectKeys·memoIds·mentions는 비어야
+한다(아니면 400). 서버가 앞 요청의 글·메모·고른 것과 사진을 다시 읽는다. 새 요청의 messages는 글 없이 사진 수만 있고, 대화 턴의
+`continuesRequestId`가 앞 요청을 가리킨다. 보통 요청과 같이 한도 한 칸이고 다 썼으면 402로 붙잡힌다. clientMessageId 규칙도 같다.
+받을 수 없으면 요청을 만들지 않고 한도도 깎지 않는다 — 내 요청이 아니거나 없음 404, 이어 찾을 기준이 없음(다 만들었거나 사진이
+없었거나 정상으로 끝나지 않음) 409 CONTINUATION_NOT_AVAILABLE, 이미 이어 찾음(두 번 누름·두 기기, 붙잡힌 것도 한 번이다. 실패로
+끝난 이어 찾기만 자리를 비운다) 409 ALREADY_CONTINUED, 앞 요청의 사진을 다시 볼 수 없음 409 PHOTO_UNAVAILABLE.
+
 요청 본문:
 ```json
 {
   "acceptsRenames": "boolean",
   "acceptsStepEdits": "boolean",
   "clientMessageId": "string(uuid)",
+  "continueFrom": "string(uuid)",
   "device": {
     "settings": "..."
   },
@@ -15460,16 +16216,16 @@ coloredWeekends(SATURDAY·SUNDAY 중, 없으면 [])·holidaysVisible·timezoneFo
 응답 202 (해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
-응답 400 (텍스트·이미지·메모가 모두 비어 있거나, 메모를 요금제의 메모 수보다 많이 골랐거나, 이름표가 글 밖을 가리키거나 겹치거나 같은 것을 두 번·한 종류를 5개 넘게 골랐음):
+응답 400 (텍스트·이미지·메모가 모두 비어 있거나, 메모를 요금제의 메모 수보다 많이 골랐거나, 이름표가 글 밖을 가리키거나 겹치거나 같은 것을 두 번·한 종류를 5개 넘게 골랐음, continueFrom을 글·사진·메모·이름표와 함께 보냄):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -15478,16 +16234,25 @@ coloredWeekends(SATURDAY·SUNDAY 중, 없으면 [])·holidaysVisible·timezoneFo
 응답 402 (글자 수 초과(INTERPRETATION_TEXT_LIMIT) 또는 이번 달 한도를 다 써서 보관함에 붙잡음(MONTHLY_INTERPRETATION_LIMIT)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
-응답 409 (고른 메모 중 하나라도 메모장에 없음(MEMO_ALREADY_SENT). 아무것도 빼지 않았다):
+응답 404 (continueFrom이 내 요청이 아니거나 없음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
+}
+```
+응답 409 (고른 메모 중 하나라도 메모장에 없음(MEMO_ALREADY_SENT). 아무것도 빼지 않았다. continueFrom을 이어 찾을 수 없음(CONTINUATION_NOT_AVAILABLE·ALREADY_CONTINUED·PHOTO_UNAVAILABLE) — 요청을 만들지 않았고 한도도 그대로다):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -15552,7 +16317,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 202 (다시 큐에 실렸다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -15561,7 +16326,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 402 (이번 달 한도가 남아 있지 않다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -15570,7 +16335,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 404 (그런 보류 요청이 없다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -19475,7 +20240,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 202 (맡겼다. notesReadLength가 있으면 메모 앞부분만 읽었다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -19485,7 +20250,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 402 (이번 달 AI 일정 변환을 다 썼다 — 요청은 보관함에 붙잡아 두었다 (code MONTHLY_INTERPRETATION_LIMIT)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -19495,7 +20260,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 403 (고칠 수 없는 자리 — 보기만(`SCHEDULE_VIEW_ONLY`)·체크만(`SCHEDULE_CHECK_ONLY`) 가능하거나, 외부 캘린더에서 가져온 일정(`SCHEDULE_READ_ONLY`)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -19505,7 +20270,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 404 (볼 수 없는 일정이거나 존재하지 않음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -19515,7 +20280,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 409 (이 일정을 이미 분석하고 있다 (code ANALYSIS_IN_PROGRESS). 한도를 쓰지 않았다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
