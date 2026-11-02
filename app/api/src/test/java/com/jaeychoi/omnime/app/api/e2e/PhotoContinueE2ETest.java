@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.app.api.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +26,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.ConnectionCallback;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -271,6 +273,48 @@ class PhotoContinueE2ETest extends RosterE2ESupport {
         assertThat(sent.getStatusCode()).as(sent.getBody()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(code(sent)).isEqualTo("ALREADY_CONTINUED");
         assertThat(charged(alice)).isEqualTo(charged);
+    }
+
+    @Test
+    @DisplayName("받은 뒤 돌기 전에 앞 요청이 지워졌으면 모델을 부르지 않고 빈손(PHOTO_UNAVAILABLE)이다 — 앞 턴의 15개를 처음부터 또 만들지 않는다")
+    void aContinuationWhosePreviousRequestWasDeletedBeforeItRanMakesNothing() throws Exception {
+        UUID alice = person("앨리스");
+        String first = photoTurn(alice, List.of(photo(alice), photo(alice)));
+        String continuation = submittedContinuation(alice, first);
+        deleteKeepingTheLink(first);
+        script(IN_PHOTO);
+
+        runInterpretationJob.run(UUID.fromString(continuation));
+
+        assertThat(model.requests()).isEmpty();
+        assertThat(made(alice, continuation)).isZero();
+        JsonNode turn = turn(alice, continuation);
+        assertThat(turn.path("status").asText()).isEqualTo("NO_SCHEDULE");
+        assertThat(turn.path("failureReason").asText()).isEqualTo("PHOTO_UNAVAILABLE");
+        assertThat(turn.path("canContinue").asBoolean()).isFalse();
+    }
+
+    /**
+     * 앞 요청 줄을 지우되 이어 찾은 요청의 링크는 그대로 둔다 — 실행이 잡을 읽은 뒤 앞 요청이 지워진 때(링크가 아직 비지 않았다)를 만든다. 외래 키의
+     * {@code ON DELETE SET NULL}은 이 연결에서만 잠깐 끈다. 앞 요청에 딸린 줄은 따로 지운다.
+     */
+    private void deleteKeepingTheLink(String job) {
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("SET session_replication_role = replica");
+                try {
+                    statement.executeUpdate(
+                            "DELETE FROM interpretation_jobs WHERE id = '" + UUID.fromString(job) + "'");
+                } finally {
+                    statement.execute("SET session_replication_role = DEFAULT");
+                }
+            }
+            return null;
+        });
+        for (String child :
+                List.of("interpretation_job_messages", "interpretation_job_views", "interpretation_job_answers")) {
+            jdbc.update("DELETE FROM " + child + " WHERE job_id = ?::uuid", job);
+        }
     }
 
     /** 이어 찾기를 받기만 하고 돌리지 않는다. */

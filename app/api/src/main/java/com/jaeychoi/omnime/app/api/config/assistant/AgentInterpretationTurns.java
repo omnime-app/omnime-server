@@ -94,8 +94,7 @@ public final class AgentInterpretationTurns implements AssistantTurns {
         }
         ZoneId zone = timezones.timezoneOf(job.userId());
         // 이어 찾기면 모델이 읽는 글은 사슬 맨 앞 요청의 말이다 — 이어 찾은 요청 자신은 글 없이 사진 열쇠만 들었다. 기준은 바로 앞 요청의 것이다.
-        Optional<InterpretationJob> continued =
-                job.continuation() ? jobs.findByIdAndUserId(job.continuesRequestId(), job.userId()) : Optional.empty();
+        Optional<InterpretationJob> continued = job.continuation() ? Optional.of(previousOf(job)) : Optional.empty();
         Optional<Instant> after = continued.map(InterpretationJob::continueAfter);
         InterpretationJob said = continued.isPresent() ? firstOf(continued.get()) : job;
         StringBuilder text = new StringBuilder();
@@ -234,17 +233,25 @@ public final class AgentInterpretationTurns implements AssistantTurns {
     }
 
     /**
-     * 이어 찾기 사슬의 맨 앞 요청 — 사람이 글·메모·고른 것을 적어 보낸 요청이다. 앞 요청이 지워졌으면 거기서 멈춘다(그 요청의 말로 읽는다).
-     * 사슬은 이어 찾을 때마다 한 칸이라 길지 않지만, 끝없이 돌지 않게 상한을 둔다.
+     * 이어 찾는 요청의 바로 앞 요청 — 기준({@code continue_after})을 든 것이다. 받은 뒤 그사이 앞 요청이 지워졌거나 기준이 없으면 모델을 부르지
+     * 않고 빈손({@code PHOTO_UNAVAILABLE})으로 끝낸다 — 기준 없이 사진을 읽으면 앞 턴이 만든 카드를 처음부터 또 만든다(2026-11-02 점검).
+     */
+    private InterpretationJob previousOf(InterpretationJob job) {
+        return jobs.findByIdAndUserId(job.continuesRequestId(), job.userId())
+                .filter(previous -> previous.continueAfter() != null)
+                .orElseThrow(() -> new NoScheduleFoundException(InterpretationFailureReason.PHOTO_UNAVAILABLE));
+    }
+
+    /**
+     * 이어 찾기 사슬의 맨 앞 요청 — 사람이 글·메모·고른 것을 적어 보낸 요청이다. 사슬 가운데 요청이 지워졌으면 맨 앞의 말을 잃으므로 모델을
+     * 부르지 않고 빈손({@code PHOTO_UNAVAILABLE})으로 끝낸다 — 글 없는 가운데 요청의 사진만 읽으면 사람이 시킨 말이 빠진다. 사슬은 이어 찾을
+     * 때마다 한 칸이라 길지 않지만, 끝없이 돌지 않게 상한을 둔다.
      */
     private InterpretationJob firstOf(InterpretationJob job) {
         InterpretationJob first = job;
         for (int hop = 0; hop < MAX_CHAIN && first.continuation(); hop++) {
-            Optional<InterpretationJob> earlier = jobs.findByIdAndUserId(first.continuesRequestId(), first.userId());
-            if (earlier.isEmpty()) {
-                break;
-            }
-            first = earlier.get();
+            first = jobs.findByIdAndUserId(first.continuesRequestId(), first.userId())
+                    .orElseThrow(() -> new NoScheduleFoundException(InterpretationFailureReason.PHOTO_UNAVAILABLE));
         }
         return first;
     }
