@@ -127,6 +127,31 @@ class LunarAgentE2ETest {
     }
 
     @Test
+    @DisplayName("한 말에 음력 생신과 양력 생신이 같이 들면 음력 것만 음력이다 — 양력 기념일을 음력 날로 덮지 않는다")
+    void aSolarBirthdaySaidBesideALunarOneStaysSolar() throws Exception {
+        scheduleTurn(
+                "엄마 생신 음력 9월 20일, 아빠 생신 3월 5일 넣어 줘",
+                call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"엄마 생신\",\"start\":\"음력 9월 20일\",\"kind\":\"ANNIVERSARY\","
+                                + "\"confidence\":70},{\"title\":\"아빠 생신\",\"start\":\"2027-03-05\","
+                                + "\"kind\":\"ANNIVERSARY\",\"confidence\":70}]}"));
+
+        JsonNode pending = pending(alice);
+        assertThat(pending).hasSize(2);
+        JsonNode mom = proposedTitled(pending, "엄마 생신");
+        JsonNode dad = proposedTitled(pending, "아빠 생신");
+        assertThat(dayOf(mom.path("startAt")))
+                .isEqualTo(korean(9, 20, false).nextOnOrAfter(today()).orElseThrow());
+        assertThat(mom.path("lunar").path("month").asInt()).isEqualTo(9);
+        assertThat(mom.path("lunar").path("day").asInt()).isEqualTo(20);
+        assertThat(dayOf(dad.path("startAt"))).isEqualTo(LocalDate.of(2027, 3, 5));
+        assertThat(dad.path("lunar").isNull() || dad.path("lunar").isMissingNode())
+                .as(dad.toString())
+                .isTrue();
+    }
+
+    @Test
     @DisplayName("자동 모드에서 바로 넣어도 일정이 음력 날을 갖는다")
     void anAutoAppliedLunarAnniversaryKeepsItsLunarDate() throws Exception {
         automatic(alice);
@@ -375,6 +400,21 @@ class LunarAgentE2ETest {
             }
         }
         return dates;
+    }
+
+    private JsonNode pending(UUID user) throws Exception {
+        ResponseEntity<String> found = get("/v1/schedule-proposals", user);
+        assertThat(found.getStatusCode().is2xxSuccessful()).as(found.getBody()).isTrue();
+        return json.readTree(found.getBody());
+    }
+
+    private static JsonNode proposedTitled(JsonNode proposals, String title) {
+        for (JsonNode proposal : proposals) {
+            if (proposal.path("proposedSchedule").path("title").asText().equals(title)) {
+                return proposal.path("proposedSchedule");
+            }
+        }
+        throw new AssertionError("no proposal titled " + title + " in " + proposals);
     }
 
     private JsonNode onlyPending(UUID user) throws Exception {

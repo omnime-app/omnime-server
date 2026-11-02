@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
@@ -146,6 +147,42 @@ class LunarDayTest {
         assertThat(LunarDay.yearly("음력 3월 3일 엄마 생신 식사")).isFalse();
         assertThat(LunarDay.yearly("음력 1월 1일 설날 여행")).isFalse();
         assertThat(LunarDay.monthly("매달 음력 1일 절에 가기")).isTrue();
+    }
+
+    /** 한 말에 음력 생신과 양력 생신이 같이 들면, 양력으로 적힌 기념일은 음력 날로 덮지 않는다(2026-11-02 점검). */
+    @Test
+    void aSolarAnniversarySaidBesideALunarOneStaysSolar() {
+        String turn = "엄마 생신 음력 9월 20일, 아빠 생신 3월 5일 넣어 줘";
+
+        assertThat(LunarDay.meantInTurn(turn, "2027-03-05", Optional.empty())).isEmpty();
+        assertThat(LunarDay.meantInTurn(turn, "2027-03-05", Optional.of("아빠 생신")))
+                .isEmpty();
+    }
+
+    /** 옛 지시문의 꼴 — 양력 칸에 적힌 달·날 그대로, 메모에 "음력". */
+    @Test
+    void theOldPromptsSolarFieldWithLunarNotesIsTheLunarDay() {
+        assertThat(LunarDay.meantInTurn("엄마 생신 음력 9월 20일", "2026-09-20", Optional.of("음력 9월 20일")))
+                .map(LunarDay.Written::day)
+                .contains(new LunarDay(9, 20, false));
+    }
+
+    /** 모델이 스스로 셈한 날 — 그 양력 날이 바로 그 음력 날이면(2027년 음력 9월 20일은 10월 19일) 메모가 없어도 그 음력 날이다. */
+    @Test
+    void aDayTheModelConvertedItselfIsTheLunarDay() {
+        assertThat(LunarDay.meantInTurn("엄마 생신 음력 9월 20일", "2027-10-19", Optional.empty()))
+                .map(LunarDay.Written::day)
+                .contains(new LunarDay(9, 20, false));
+        assertThat(LunarDay.meantInTurn("엄마 생신 음력 9월 20일", "2027-10-20", Optional.empty()))
+                .isEmpty();
+    }
+
+    @Test
+    void aTimedFieldOrATurnWithTwoLunarDaysIsLeftAlone() {
+        assertThat(LunarDay.meantInTurn("엄마 생신 음력 9월 20일", "2027-10-19T19:00", Optional.of("음력")))
+                .isEmpty();
+        assertThat(LunarDay.meantInTurn("엄마 음력 9월 20일, 아빠 음력 3월 3일", "2027-10-19", Optional.of("음력")))
+                .isEmpty();
     }
 
     @Test

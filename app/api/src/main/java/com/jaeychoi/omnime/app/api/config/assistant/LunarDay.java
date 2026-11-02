@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -53,6 +54,35 @@ record LunarDay(Integer month, int day, boolean leap) {
     /** 말 안에 음력 날이 몇 번 나오는가. */
     static int count(String said) {
         return said == null ? 0 : (int) SAID.matcher(said).results().count();
+    }
+
+    /**
+     * 날 칸에 양력 날({@code said}, 종일)을 적은 항목이 이 턴({@code turn})의 하나뿐인 음력 날을 가리키는가 — 그렇다면 그 음력 날이다. 가리킨다고
+     * 보는 것은 둘뿐이다: 옛 지시문의 꼴(양력 칸에 적힌 달·날 그대로 + 메모에 "음력")과, 모델이 스스로 셈한 날(그 양력 날이 바로 그 음력 날,
+     * 실측 10-31). 성격·반복만으로는 아니다 — 한 말에 같이 든 양력 기념일("아빠 생신 3월 5일")을 음력 날로 덮었다(2026-11-02 점검).
+     */
+    static Optional<Written> meantInTurn(String turn, String said, Optional<String> notes) {
+        if (said == null || said.length() > 10 || count(turn) != 1) {
+            return Optional.empty();
+        }
+        Optional<LunarDay> day = in(turn);
+        boolean pointed = notes.filter(text -> text.contains("음력")).isPresent()
+                || day.filter(lunar -> lunar.isOn(said)).isPresent();
+        return pointed ? day.map(lunar -> new Written(lunar, Optional.empty())) : Optional.empty();
+    }
+
+    /** 양력 날 칸("2027-04-09")의 그 날이 이 음력 날인가. 읽히지 않거나 자료 밖이면 아니다. */
+    private boolean isOn(String solar) {
+        LocalDate date;
+        try {
+            date = LocalDate.parse(solar);
+        } catch (DateTimeParseException notADate) {
+            return false;
+        }
+        return CALENDAR.table()
+                .lunarOf(date)
+                .filter(found -> (month == null || found.month() == month) && found.day() == day)
+                .isPresent();
     }
 
     /** 음력 날을 뺀 메모. 남는 것이 없으면 비어 있다(옛 지시문이 메모에 적던 "음력 9월 20일"). */
