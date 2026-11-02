@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.interpretation.job;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
@@ -93,7 +94,17 @@ public record InterpretationJob(
          * 카드를 그리므로, 거짓이면 해석이 그 칸을 뺀다. 앱이 직접 보낸 입력에서만 참이 될 수 있다. 이름은 제목·종류만
          * 가리던 때의 것이다.
          */
-        boolean acceptsRenames) {
+        boolean acceptsRenames,
+        /**
+         * 이 요청이 이어 찾은 앞 요청(사진 이어 찾기, 2026-11-02). 앞 요청의 사진·글을 다시 읽고 {@link #continueAfter} 이후만 찾는다. 한 요청은
+         * 한 번만 이어 찾을 수 있다 — 유일 색인이 지킨다. 이어 찾기가 아니면 비어 있다.
+         */
+        UUID continuesRequestId,
+        /**
+         * 이 요청이 사진에서 다 만들지 못하고 남긴 데의 기준 — 마지막으로 만든 카드의 시작(종일은 그날 0시). 이어 찾는 요청은 이 시각 이후만
+         * 찾는다. 사진이 붙은 요청의 묶음 제안이 "더 있음"으로 끝났을 때만 있다.
+         */
+        Instant continueAfter) {
 
     public InterpretationJob {
         if (messages == null || messages.isEmpty()) {
@@ -147,7 +158,9 @@ public record InterpretationJob(
                 newPurpose,
                 scheduleId,
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                continuesRequestId,
+                continueAfter);
     }
 
     /**
@@ -182,6 +195,60 @@ public record InterpretationJob(
                 .accepting(acceptsStepEdits, acceptsRenames);
     }
 
+    /**
+     * 앞 요청을 <b>이어 찾는</b> 요청(사진 이어 찾기, 2026-11-02). 말 하나에 글은 없고 앞 요청의 사진 열쇠만 옮겨 담는다 — 대화 턴에 "사진 N장"이
+     * 보이고, 제안의 근거 사진도 같은 사진이다. 모델이 읽는 글은 실행할 때 앞 요청(사슬의 맨 앞)의 말에서 다시 만든다. 앱 안에서 누른 버튼이라
+     * 직접 입력이다.
+     *
+     * @param original 이어 찾을 요청. 이 사람의 것이고 기준({@link #continueAfter})이 있는지는 부르는 쪽이 이미 봤다
+     */
+    public static InterpretationJob continuing(
+            InterpretationJob original,
+            UUID clientMessageId,
+            Optional<DeviceContext> device,
+            Instant now,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
+        InterpretationMessage message = new InterpretationMessage(
+                clientMessageId, null, original.objectKeys(), List.of(), now, null, List.of(), device);
+        return userSubmitted(
+                        original.userId(), InterpretationEntryPoint.DIRECT, message, acceptsStepEdits, acceptsRenames)
+                .continuingFrom(original.id());
+    }
+
+    /** 앞 요청을 이어 찾는다고 적는다. 기준은 실행할 때 그 요청의 {@link #continueAfter}에서 읽는다. */
+    private InterpretationJob continuingFrom(UUID requestId) {
+        return new InterpretationJob(
+                id,
+                userId,
+                inputSource,
+                messages,
+                roomOrigin,
+                retriedFromJobId,
+                retryDepth,
+                status,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                queuedAt,
+                startedAt,
+                finishedAt,
+                purpose,
+                targetScheduleId,
+                acceptsStepEdits,
+                acceptsRenames,
+                requestId,
+                null);
+    }
+
+    /** 앞 요청을 이어 찾는 요청인가. 이어 찾기는 제 묶음이다 — 기다리는 묶음에 붙지도, 다른 말을 받지도 않는다. */
+    public boolean continuation() {
+        return continuesRequestId != null;
+    }
+
     /** 사진이 한 장이라도 있으면 이미지 입력이다. 모달리티를 따로 들지 않는 까닭은 이 타입의 머리에 적어 뒀다. */
     private static InterpretationInputKind inputKindOf(List<String> objectKeys) {
         return objectKeys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
@@ -210,7 +277,9 @@ public record InterpretationJob(
                 purpose,
                 targetScheduleId,
                 stepEdits,
-                renames);
+                renames,
+                continuesRequestId,
+                continueAfter);
     }
 
     /**
@@ -236,7 +305,7 @@ public record InterpretationJob(
         if (messages.stream().allMatch(InterpretationMessage::isEmpty)) {
             throw new InterpretationInputRequiredException();
         }
-        return pending(
+        InterpretationJob retry = pending(
                         original.userId(),
                         InterpretationSource.direct(inputKindOf(original.objectKeys())),
                         messages,
@@ -247,6 +316,10 @@ public record InterpretationJob(
                         now)
                 // 다시 보내는 것은 같은 앱이다. 원본이 받던 제안은 다시 해도 받는다.
                 .accepting(original.acceptsStepEdits(), original.acceptsRenames());
+        // 이어 찾기를 다시 보내면 같은 앞 요청을 잇는다 — 끊으면 기준 없이 사진 전체를 다시 읽어 앞 턴이 만든 카드를 또 만든다. 한 요청은 한 번만
+        // 이어 찾으므로 원본이 실패로 끝나 자리를 비웠을 때만 저장된다(부르는 쪽이 먼저 보고, 마지막은 유일 색인). 앞 요청이 지워져 비었으면 보통
+        // 사진 요청이다.
+        return original.continuation() ? retry.continuingFrom(original.continuesRequestId()) : retry;
     }
 
     /**
@@ -295,7 +368,9 @@ public record InterpretationJob(
                 purpose,
                 targetScheduleId,
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                continuesRequestId,
+                continueAfter);
     }
 
     /**
@@ -382,7 +457,9 @@ public record InterpretationJob(
                 purpose,
                 targetScheduleId,
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                continuesRequestId,
+                continueAfter);
     }
 
     /**
@@ -390,10 +467,11 @@ public record InterpretationJob(
      *
      * <p>문(앱에서 적은 것·말로 한 것)이 다르면 붙이지 않고 새 묶음을 연다. 요청 하나는 출처 하나를 들고, 자동화 모드와 글자 수
      * 셈이 그 출처로 갈린다 — 음성에만 다른 모드를 걸 수 있고, 받아쓴 글은 글자 수에 세지 않는다. 섞으면 말 하나가 남의 모드로
-     * 처리되거나 셈이 어긋난다. 앱에서 적은 글과 사진은 같은 문이라 함께 모인다.
+     * 처리되거나 셈이 어긋난다. 앱에서 적은 글과 사진은 같은 문이라 함께 모인다. 이어 찾는 요청은 제 묶음이라 받지 않는다.
      */
     public boolean gathers(InterpretationEntryPoint entryPoint) {
         return status == InterpretationJobStatus.WAITING
+                && !continuation()
                 && (entryPoint == InterpretationEntryPoint.VOICE) == source().isVoice();
     }
 
@@ -435,7 +513,9 @@ public record InterpretationJob(
                 purpose,
                 targetScheduleId,
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                continuesRequestId,
+                continueAfter);
     }
 
     /**
@@ -471,7 +551,9 @@ public record InterpretationJob(
                 targetScheduleId,
                 // 보관함에서 풀어도 보낸 앱은 같다.
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                continuesRequestId,
+                continueAfter);
     }
 
     private static InterpretationJob pending(
@@ -504,7 +586,9 @@ public record InterpretationJob(
                 InterpretationPurpose.INTERPRET,
                 null,
                 false,
-                false);
+                false,
+                null,
+                null);
     }
 
     /** 해석에 넘길 출처. 직접 입력이면 모달리티 이름이고 메신저에서 왔으면 제공자 키다. */

@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentRunner;
 import com.jaeychoi.omnime.domain.assistant.tool.RunTrail;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolGate;
+import com.jaeychoi.omnime.domain.assistant.tool.TurnContinuation;
 import com.jaeychoi.omnime.domain.assistant.tool.TurnDevice;
 import com.jaeychoi.omnime.domain.assistant.tool.TurnMeter;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -125,11 +126,42 @@ public final class AnswerTurn {
             Optional<TurnDevice> device,
             Optional<String> source,
             Optional<UUID> requestId) {
+        return answer(
+                principal, zone, agentKey, said, picked, images, device, source, requestId, new TurnContinuation());
+    }
+
+    /**
+     * @param continuation 사진 이어 찾기의 기준 — 들어올 때 찾을 첫 시각을 들고, 끝나면 이번 턴이 어디까지 만들었고 더 있는지를 든다. 부르는 쪽이
+     *     만들어 넘기고 턴이 끝난 뒤 읽는다
+     */
+    public Turn answer(
+            AgentPrincipal principal,
+            ZoneId zone,
+            String agentKey,
+            String said,
+            List<Picked> picked,
+            List<URI> images,
+            Optional<TurnDevice> device,
+            Optional<String> source,
+            Optional<UUID> requestId,
+            TurnContinuation continuation) {
         Instant started = clock.instant();
         TurnMeter meter = new TurnMeter(UuidV7.generate(started));
         Metered metered = new Metered(agentKey, "");
         try {
-            Turn turn = run(principal, zone, agentKey, said, picked, images, device, source, requestId, meter, metered);
+            Turn turn = run(
+                    principal,
+                    zone,
+                    agentKey,
+                    said,
+                    picked,
+                    images,
+                    device,
+                    source,
+                    requestId,
+                    continuation,
+                    meter,
+                    metered);
             recorded(principal, requestId, started, meter, metered, outcomeOf(turn));
             return turn;
         } catch (RuntimeException failure) {
@@ -159,6 +191,7 @@ public final class AnswerTurn {
             Optional<TurnDevice> device,
             Optional<String> source,
             Optional<UUID> requestId,
+            TurnContinuation continuation,
             TurnMeter meter,
             Metered metered) {
         OpenConversation.Opened opened = conversations.open(principal.userId(), principal.channel(), zone);
@@ -187,6 +220,7 @@ public final class AnswerTurn {
                 .forTurn(text, source, requestId)
                 .withImages(images)
                 .withDevice(device)
+                .withContinuation(continuation)
                 .withMeter(meter);
         AgentOutcome outcome = runner.run(agent, context, opened.history(), text);
         store.append(conversationId, principal.userId(), agent.key(), outcome.added(), clock.instant());

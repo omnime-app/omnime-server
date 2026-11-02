@@ -338,6 +338,60 @@ class ToolGateTest {
     }
 
     /**
+     * 이어 찾을 수 있는 도구(묶음 제안)가 상한에 막히면 이번 턴에 "더 있음"을 단다 — 사진 이어 찾기의 기준이 된다. 하나씩 만드는 도구가 막힌 것은
+     * 어디까지 만들었는지 말할 수 없어 달지 않는다.
+     */
+    @Test
+    void aContinuableToolBlockedAtTheLimitMarksThatMoreWasLeft() {
+        AgentTool batch = cardTool("propose_batch", true);
+        AgentTool single = cardTool("propose_card", false);
+        java.util.List<AgentTool> tools = new java.util.ArrayList<>(world.tools());
+        tools.add(batch);
+        tools.add(single);
+        ToolGate gate = new ToolGate(tools, world.refs, (principal, kind, id) -> true, entry -> {}, world.json, 1);
+        AgentDefinition carding = NotesWorld.agent("propose_batch", "propose_card");
+        var singles = world.contextOf(world.alice);
+        var batches = world.contextOf(world.alice);
+
+        gate.call(carding, singles, world.call("propose_card", "{}"));
+        gate.call(carding, singles, world.call("propose_card", "{}"));
+        gate.call(carding, batches, world.call("propose_batch", "{}"));
+        ToolResult blocked = gate.call(carding, batches, world.call("propose_batch", "{}"));
+
+        assertThat(blocked.content()).contains(ToolGate.PROPOSAL_LIMIT_REACHED);
+        assertThat(singles.continuation().cursor()).isEmpty();
+        assertThat(batches.continuation().cursor()).contains(java.time.Instant.parse("2026-11-18T05:00:00Z"));
+    }
+
+    private static AgentTool cardTool(String name, boolean continuable) {
+        return new AgentTool() {
+            @Override
+            public ToolSpec spec() {
+                return new ToolSpec(name, "make cards", List.of(), "카드 만드는 중");
+            }
+
+            @Override
+            public ToolOutput execute(
+                    com.jaeychoi.omnime.domain.assistant.tool.ToolInput input,
+                    com.jaeychoi.omnime.domain.assistant.tool.ToolContext context) {
+                context.trail().produced(NotesWorld.NOTE, java.util.UUID.randomUUID());
+                context.continuation().made(java.time.Instant.parse("2026-11-18T05:00:00Z"));
+                return ToolOutput.note("proposed", 1);
+            }
+
+            @Override
+            public boolean proposes() {
+                return true;
+            }
+
+            @Override
+            public boolean continuable() {
+                return continuable;
+            }
+        };
+    }
+
+    /**
      * 항목 목록 칸은 항목마다 따로 본다 — 모르는 칸·빠진 칸·모양이 다른 값·id 모양 글자는 그 항목만 까닭과 함께 빠지고 나머지는 도구에 간다.
      * 호출 전체를 막지 않는다(2026-10-31 여러 일정 한 번에).
      */

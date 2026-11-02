@@ -158,7 +158,19 @@ public final class ProposeCreateTool implements AgentTool {
      * @param startAt 그 사람의 시간대로 읽은 시작. 종일이면 그날 0시다
      * @param zone 그 사람의 시간대
      */
-    record NewSchedule(ObjectNode event, String title, OffsetDateTime startAt, boolean allDay, ZoneId zone) {}
+    record NewSchedule(ObjectNode event, String title, OffsetDateTime startAt, boolean allDay, ZoneId zone) {
+
+        /** 줄 세우는 기준. 종일은 그날 0시로 센다 — 여정처럼 시각을 들고 와도 날 단위다. */
+        OffsetDateTime sortKey() {
+            if (!allDay) {
+                return startAt;
+            }
+            return startAt.atZoneSameInstant(zone)
+                    .toLocalDate()
+                    .atStartOfDay(zone)
+                    .toOffsetDateTime();
+        }
+    }
 
     /** 음력 생일·기념일은 해마다 도는 종일 기념일이고, 메모에 "음력 M월 D일"이 있다. */
     private static void lunarRules(LunarDay day, String said, ToolInput input, ObjectNode schedule) {

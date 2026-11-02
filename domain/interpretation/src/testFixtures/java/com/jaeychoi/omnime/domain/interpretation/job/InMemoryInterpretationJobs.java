@@ -76,8 +76,69 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
 
     @Override
     public synchronized InterpretationJob save(InterpretationJob job) {
+        // 실제 어댑터의 유일 색인(한 요청은 한 번만 이어 찾는다)과 같다.
+        if (job.continuation()
+                && stored.values().stream()
+                        .anyMatch(other -> !other.id().equals(job.id())
+                                && other.status() != InterpretationJobStatus.FAILED
+                                && job.continuesRequestId().equals(other.continuesRequestId()))) {
+            throw new InterpretationContinuationException(
+                    job.continuesRequestId(), InterpretationContinuationException.Reason.ALREADY_CONTINUED);
+        }
         stored.put(job.id(), job);
         return job;
+    }
+
+    @Override
+    public synchronized boolean recordContinueAfter(UUID id, Instant continueAfter) {
+        InterpretationJob job = stored.get(id);
+        if (job == null || job.status() != InterpretationJobStatus.RUNNING) {
+            return false;
+        }
+        stored.put(
+                id,
+                new InterpretationJob(
+                        job.id(),
+                        job.userId(),
+                        job.inputSource(),
+                        job.messages(),
+                        job.roomOrigin(),
+                        job.retriedFromJobId(),
+                        job.retryDepth(),
+                        job.status(),
+                        job.attempts(),
+                        job.lastError(),
+                        job.failureReason(),
+                        job.interpretationId(),
+                        job.createdAt(),
+                        job.chargedAt(),
+                        job.queuedAt(),
+                        job.startedAt(),
+                        job.finishedAt(),
+                        job.purpose(),
+                        job.targetScheduleId(),
+                        job.acceptsStepEdits(),
+                        job.acceptsRenames(),
+                        job.continuesRequestId(),
+                        continueAfter));
+        return true;
+    }
+
+    @Override
+    public synchronized boolean hasContinuation(UUID requestId) {
+        return stored.values().stream()
+                .anyMatch(job ->
+                        requestId.equals(job.continuesRequestId()) && job.status() != InterpretationJobStatus.FAILED);
+    }
+
+    @Override
+    public synchronized Set<UUID> findContinued(UUID userId, Collection<UUID> jobIds) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId) && job.continuesRequestId() != null)
+                .filter(job -> job.status() != InterpretationJobStatus.FAILED)
+                .map(InterpretationJob::continuesRequestId)
+                .filter(jobIds::contains)
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     /** 비용은 이 대역이 모른다(사용량 장부가 없다). 예산 판정은 Postgres 경계 시험이 맡는다. */
@@ -226,7 +287,9 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.purpose(),
                         job.targetScheduleId(),
                         job.acceptsStepEdits(),
-                        job.acceptsRenames()));
+                        job.acceptsRenames(),
+                        job.continuesRequestId(),
+                        job.continueAfter()));
         return true;
     }
 
@@ -312,7 +375,9 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.purpose(),
                         job.targetScheduleId(),
                         job.acceptsStepEdits(),
-                        job.acceptsRenames()));
+                        job.acceptsRenames(),
+                        job.continuesRequestId(),
+                        job.continueAfter()));
         return true;
     }
 
@@ -545,6 +610,8 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.purpose(),
                 job.targetScheduleId(),
                 job.acceptsStepEdits(),
-                job.acceptsRenames());
+                job.acceptsRenames(),
+                job.continuesRequestId(),
+                job.continueAfter());
     }
 }

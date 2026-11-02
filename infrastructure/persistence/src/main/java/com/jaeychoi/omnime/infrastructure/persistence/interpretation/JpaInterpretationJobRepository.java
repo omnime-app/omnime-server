@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.DuplicateInterpretationMessageException;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationContinuationException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
@@ -49,6 +50,14 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
      */
     private static final int QUOTA_LOCK_NAMESPACE = 20260904;
 
+    /** 한 요청은 한 번만 이어 찾는다 — 마이그레이션 photo_continuation의 부분 유일 색인. */
+    private static final String CONTINUES_ONCE = "ux_interpretation_jobs_continues_once";
+
+    private static boolean violates(DataIntegrityViolationException conflict, String constraint) {
+        String message = conflict.getMostSpecificCause().getMessage();
+        return message != null && message.contains(constraint);
+    }
+
     private final InterpretationJobJpaRepository jobs;
 
     /** 잡에 담긴 말. 잡과 따로 두는 이유는 {@link InterpretationJobMessageEntity}에 적어 뒀다. */
@@ -66,7 +75,19 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     @Override
     public InterpretationJob save(InterpretationJob job) {
         return transactions.execute(status -> {
-            InterpretationJobEntity saved = jobs.saveAndFlush(InterpretationJobEntity.from(job));
+            InterpretationJobEntity saved;
+            try {
+                saved = jobs.saveAndFlush(InterpretationJobEntity.from(job));
+            } catch (DataIntegrityViolationException conflict) {
+                if (job.continuation() && violates(conflict, CONTINUES_ONCE)) {
+                    // 한도 잠금 안에서 먼저 보고 오므로 정상 경로에서는 일어나지 않는다. 그래도 걸리면 판정은 DB가 한다.
+                    throw new InterpretationContinuationException(
+                            job.continuesRequestId(),
+                            InterpretationContinuationException.Reason.ALREADY_CONTINUED,
+                            conflict);
+                }
+                throw conflict;
+            }
             List<InterpretationMessage> said = job.messages();
             int stored = Math.toIntExact(messages.countByJobId(job.id()));
             if (stored < said.size()) {
@@ -410,6 +431,24 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
             return Set.of();
         }
         return Set.copyOf(jobs.findAlreadyRetried(userId, jobIds));
+    }
+
+    @Override
+    public boolean recordContinueAfter(UUID id, Instant continueAfter) {
+        return jobs.recordContinueAfter(id, atUtc(continueAfter)) == 1;
+    }
+
+    @Override
+    public boolean hasContinuation(UUID requestId) {
+        return jobs.existsContinuation(requestId);
+    }
+
+    @Override
+    public Set<UUID> findContinued(UUID userId, Collection<UUID> jobIds) {
+        if (jobIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(jobs.findContinued(userId, jobIds));
     }
 
     @Override

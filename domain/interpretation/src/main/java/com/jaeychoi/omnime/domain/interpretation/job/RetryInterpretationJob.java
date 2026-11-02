@@ -73,6 +73,12 @@ public class RetryInterpretationJob {
                 || !jobs.findAlreadyRetried(userId, List.of(jobId)).isEmpty()) {
             throw new InterpretationJobNotRetryableException(jobId, original.status());
         }
+        // 이어 찾기를 다시 보내면 같은 앞 요청을 잇는다. 그 앞 요청을 이은 것이 이미 살아 있으면(원본이 실패가 아니거나, 실패 뒤 다시 눌렀으면) 이을
+        // 수 없다 — 한도를 깎기 전에 막는다. 동시에 온 둘은 유일 색인이 막는다.
+        if (original.continuation() && jobs.hasContinuation(original.continuesRequestId())) {
+            throw new InterpretationContinuationException(
+                    original.continuesRequestId(), InterpretationContinuationException.Reason.ALREADY_CONTINUED);
+        }
         // 한도 검사와 저장을 한 번에 한다. 갈라 놓으면 그 사이에 끼어든 재시도가 상한을 지나간다.
         //
         // **원본당 재시도가 하나뿐이라는 것도 여기서 지켜진다.** 위의 findAlreadyRetried는 방금 읽은

@@ -290,6 +290,45 @@ class RetryInterpretationJobTest {
                 InterpretationTrace.unknown());
     }
 
+    /** 실패로 끝난 이어 찾기를 다시 보내면 같은 앞 요청을 잇는다 — 기준 없이 사진 전체를 다시 읽지 않게. */
+    @Test
+    void retryingAFailedContinuationKeepsContinuingTheSameRequest() {
+        InterpretationJob photos = finished(InterpretationJobStatus.DONE, "사진 속 일정", List.of("photos/a.jpg"));
+        InterpretationJob continued = continuation(photos, InterpretationJobStatus.FAILED);
+
+        InterpretationJob retried = retry.retry(USER_ID, continued.id(), null);
+
+        assertThat(retried.continuesRequestId()).isEqualTo(photos.id());
+        assertThat(retried.objectKeys()).containsExactly("photos/a.jpg");
+    }
+
+    /** 실패가 아닌 이어 찾기는 이미 앞 요청을 이었다 — 다시 보내면 409이고 한도를 깎지 않는다. */
+    @Test
+    void retryingAContinuationThatFoundNothingIsAlreadyContinued() {
+        InterpretationJob photos = finished(InterpretationJobStatus.DONE, "사진 속 일정", List.of("photos/a.jpg"));
+        InterpretationJob continued = continuation(photos, InterpretationJobStatus.NO_SCHEDULE);
+        long charged = jobs.countChargedWithin(USER_ID, Instant.EPOCH, NOW.plusSeconds(1));
+
+        assertThatThrownBy(() -> retry.retry(USER_ID, continued.id(), null))
+                .isInstanceOf(InterpretationContinuationException.class)
+                .extracting(thrown -> ((InterpretationContinuationException) thrown).reason())
+                .isEqualTo(InterpretationContinuationException.Reason.ALREADY_CONTINUED);
+        assertThat(jobs.countChargedWithin(USER_ID, Instant.EPOCH, NOW.plusSeconds(1)))
+                .isEqualTo(charged);
+    }
+
+    private InterpretationJob continuation(InterpretationJob original, InterpretationJobStatus status) {
+        InterpretationJob job =
+                jobs.save(InterpretationJob.continuing(original, null, java.util.Optional.empty(), NOW, false, false));
+        jobs.claim(job.id(), NOW);
+        if (status == InterpretationJobStatus.NO_SCHEDULE) {
+            jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOTHING_TO_CHANGE, NOW);
+        } else {
+            jobs.finishFailed(job.id(), InterpretationFailureReason.PROVIDER_FAILED, "AiGatewayException: 502", NOW);
+        }
+        return jobs.findById(job.id()).orElseThrow();
+    }
+
     private InterpretationJob finished(InterpretationJobStatus status, String text, List<String> objectKeys) {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,

@@ -176,6 +176,10 @@ public class AiConversationController implements AiConversationApiSpec {
      * @param actions AI가 이 턴에 남긴 확인 카드(모임 만들기 등). 상태를 가리지 않는다. 없으면 빈 배열이다
      * @param closedActions 이 턴이 같은 대상의 새 카드를 내며 닫은 앞 턴의 확인 카드 — 앱이 "앞 카드를 닫았어요"를 그린다. 닫힌 카드는 제
      *     턴의 {@code actions}에 {@code DECLINED}·{@code closedReason SUPERSEDED}로 남는다. 없으면 빈 배열이다
+     * @param canContinue [남은 일정 찾기]를 그릴지 — 사진이 붙은 이 요청에서 다 만들지 못한 일정이 있고, 정상으로 끝났고, 아직 아무 요청도 이
+     *     턴을 이어 찾지 않았다. 지난 턴이어도 참일 수 있다. 누르면 {@code POST /v1/schedule-interpretations}에 {@code continueFrom}만 싣는다
+     * @param continuesRequestId 이 턴이 [남은 일정 찾기]로 이어 찾은 앞 요청. 이어 찾은 턴이 아니면 없다 — 앱은 보낸 말풍선을 "사진 N장 · 남은 일정
+     *     찾기"로 그리고, 제안 없이 끝났으면 "사진에서 더 찾지 못했어요."를 쓴다
      */
     public record AiConversationTurnResponse(
             UUID requestId,
@@ -192,7 +196,9 @@ public class AiConversationController implements AiConversationApiSpec {
             List<AiActionResponse> actions,
             AiConversationSourceResponse source,
             List<ResolvedByResponse> resolvedBy,
-            List<AiConversationClosedActionResponse> closedActions) {
+            List<AiConversationClosedActionResponse> closedActions,
+            boolean canContinue,
+            UUID continuesRequestId) {
 
         /**
          * 모임 방 턴 — 방의 글은 싣지 않는다(남이 쓴 글이다). 출처 줄(모임·방)과 모임 제안만이고, 처리는 모임 제안의 길
@@ -229,7 +235,9 @@ public class AiConversationController implements AiConversationApiSpec {
                             .filter(proposal -> resolvers.containsKey(proposal.id()))
                             .map(proposal -> new ResolvedByResponse(proposal.id(), resolvers.get(proposal.id())))
                             .toList(),
-                    List.of());
+                    List.of(),
+                    false,
+                    null);
         }
 
         static AiConversationTurnResponse from(
@@ -263,7 +271,9 @@ public class AiConversationController implements AiConversationApiSpec {
                     actions,
                     AiConversationSourceResponse.of(request),
                     List.of(),
-                    closedActions);
+                    closedActions,
+                    turn.canContinue(),
+                    request.continuesRequestId());
         }
     }
 

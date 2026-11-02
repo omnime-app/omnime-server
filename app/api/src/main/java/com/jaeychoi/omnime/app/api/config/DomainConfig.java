@@ -1166,6 +1166,17 @@ public class DomainConfig {
      * 메모장과 해석을 엮는 자리. 메모를 빼는 것과 요청을 남기는 것을 한 트랜잭션에 묶는다 — 요청 저장이 실패하면 메모가
      * 메모장에 그대로 남는다.
      */
+    /** [남은 일정 찾기] — 사진 확인은 실행할 때와 같은 풀이(내 것이고 올리기를 마친 것)다. */
+    @Bean
+    ContinueInterpretation continueInterpretation(
+            InterpretationJobRepository jobs,
+            EnqueueInterpretation enqueueInterpretation,
+            InterpretationImageResolver images,
+            PlatformTransactionManager transactionManager) {
+        return new ContinueInterpretation(
+                jobs, enqueueInterpretation, images, new TransactionTemplate(transactionManager));
+    }
+
     @Bean
     SubmitInterpretation submitInterpretation(
             TakeMemos takeMemos,
@@ -1297,7 +1308,8 @@ public class DomainConfig {
             AgentAnalysis agentAnalysis,
             RoomRelevance roomRelevance,
             ClaimRoomBundles claimRoomBundles,
-            InterpretationImageResolver images) {
+            InterpretationImageResolver images,
+            InterpretationJobRepository jobs) {
         return new AgentInterpretationTurns(
                 answerTurn,
                 scheduleProposalRepository,
@@ -1305,7 +1317,8 @@ public class DomainConfig {
                 agentAnalysis,
                 roomRelevance,
                 new RoomBundleContextLookup(claimRoomBundles),
-                images);
+                images,
+                jobs);
     }
 
     /** AI 대화에서 고른 모임은 내가 멤버인 진행 중인 모임일 때만 모임 일정이 된다 — AI 탭의 모임 제안 목록과 같은 기준이다. 에이전트의 모임 일정 도구도 같다. */

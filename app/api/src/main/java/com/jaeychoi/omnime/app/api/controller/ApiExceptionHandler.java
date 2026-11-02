@@ -111,6 +111,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.NoEarlierPromptVersio
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotReadableException;
 import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationContinuationException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidDeviceContextException;
@@ -686,6 +687,17 @@ public class ApiExceptionHandler {
     @ExceptionHandler(AnalysisInProgressException.class)
     ResponseEntity<ErrorResponse> handleAnalysisInProgress(AnalysisInProgressException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, "이 일정을 이미 분석하고 있어요.", request, "ANALYSIS_IN_PROGRESS");
+    }
+
+    /**
+     * [남은 일정 찾기]를 받을 수 없다 — 기준 없음({@code CONTINUATION_NOT_AVAILABLE}), 이미 이어 찾음({@code ALREADY_CONTINUED}), 사진을 다시 볼
+     * 수 없음({@code PHOTO_UNAVAILABLE}). 요청을 만들지 않았고 한도도 깎지 않았다. 앱은 코드로 문구를 가르고 대화를 다시 읽는다.
+     */
+    @ExceptionHandler(InterpretationContinuationException.class)
+    ResponseEntity<ErrorResponse> handleInterpretationContinuation(
+            InterpretationContinuationException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.CONFLICT, e, e.getMessage(), request, e.reason().name());
     }
 
     @ExceptionHandler(InterpretationJobNotRetryableException.class)

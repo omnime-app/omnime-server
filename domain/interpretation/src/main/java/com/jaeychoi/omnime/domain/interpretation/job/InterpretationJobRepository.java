@@ -241,6 +241,21 @@ public interface InterpretationJobRepository {
     Set<UUID> findAlreadyRetried(UUID userId, Collection<UUID> jobIds);
 
     /**
+     * 사진에서 다 만들지 못한 데의 기준을 적는다(사진 이어 찾기, 2026-11-02) — 실행 중인 잡만 고친다. 끝을 적기({@link #finishDone}) 전에 부른다.
+     * 적었는지를 돌려준다.
+     */
+    boolean recordContinueAfter(UUID id, Instant continueAfter);
+
+    /**
+     * 이 요청을 이어 찾은 요청이 있는지 — 붙잡힌 것·기다리는 것·더 찾지 못하고 끝난 것도 한 번 이은 것이다. <b>실패({@code FAILED})로 끝난
+     * 것만 자리를 비운다</b> — 아무것도 읽지 못한 이어 찾기가 버튼까지 없애지 않게. 한 요청은 한 번만 이어 찾는다. 판정의 마지막은 유일 색인이다.
+     */
+    boolean hasContinuation(UUID requestId);
+
+    /** 주어진 잡들 중 이미 이어 찾은 것의 id({@link #hasContinuation}과 같은 범위). 대화 한 페이지분을 한 번에 묻는다 — 턴마다 물으면 N+1이다. */
+    Set<UUID> findContinued(UUID userId, Collection<UUID> jobIds);
+
+    /**
      * 큐에서 유실된 것으로 보이는 {@code PENDING} 잡.
      *
      * <p><b>기준은 만든 때가 아니라 큐에 들어간 때다.</b> 보관함에서 방금 푼 요청은 만든 때가 지난달

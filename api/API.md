@@ -6951,7 +6951,8 @@ AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표�
 턴(말 없이 끝난 턴·옛 턴)의 문장은 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.
 
 - `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD
-- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null
+- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null. 이어 찾은 턴에서 사진을 다시 볼 수
+  없었으면 PHOTO_UNAVAILABLE
 - `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다
 - `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는
   사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다
@@ -6976,6 +6977,12 @@ AI 대화를 **새 턴부터** 한 페이지 10턴씩 돌려준다. 대화 표�
   `closedReason`(`SUPERSEDED`·`SIBLING_DONE`·`CANNOT_SUCCEED`·`DISMISSED`·`DONE_IN_APP`)·`closedMessage`가 붙는다
 - `closedActions`: 이 턴이 같은 대상의 새 카드를 내거나 말로("그거 하지 마") 닫은 **앞 턴의 확인 카드** `[{actionId, kind, summary}]` —
   "앞 카드를 닫았어요"를 그린다. 없으면 빈 배열이다
+- `canContinue`(2026-11-02): [남은 일정 찾기]를 그릴지 — 사진이 붙은 이 요청에서 한 응답의 상한(15)을 넘어 남은 일정이
+  있고, 정상으로 끝났고(DONE), 아직 아무 요청도 이 턴을 이어 찾지 않았다(실패로 끝난 이어 찾기는 세지 않는다). 지난
+  턴이어도 참일 수 있다. 누르면 `POST /v1/schedule-interpretations`에 `continueFrom`(이 `requestId`)만 싣는다. 방 턴은 늘 false
+- `continuesRequestId`: 이 턴이 [남은 일정 찾기]로 이어 찾은 앞 요청. 그 밖에는 null — 보낸 말풍선은 사진 수 + "남은 일정
+  찾기"로, 제안 없이 끝났으면 "사진에서 더 찾지 못했어요."로 그린다. 받은 뒤 사진이 지워졌으면 NO_SCHEDULE에
+  `failureReason` PHOTO_UNAVAILABLE이다
 
 **달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.
 문장("10월 6일(월) 일정은 3개예요", "비어 있어요")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도
@@ -7011,7 +7018,9 @@ NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴�
       "actions": "...",
       "analysis": "...",
       "answer": "...",
+      "canContinue": "...",
       "closedActions": "...",
+      "continuesRequestId": "...",
       "dismissed": "...",
       "failureReason": "...",
       "messages": "...",
@@ -7038,7 +7047,9 @@ NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴�
       "actions": "...",
       "analysis": "...",
       "answer": "...",
+      "canContinue": "...",
       "closedActions": "...",
+      "continuesRequestId": "...",
       "dismissed": "...",
       "failureReason": "...",
       "messages": "...",
@@ -9073,7 +9084,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -9082,7 +9093,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -9103,7 +9114,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -9137,7 +9148,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -9395,7 +9406,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 200 (다시 접수됨):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -9404,16 +9415,16 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
-응답 409 (아직 끝나지 않은 요청):
+응답 409 (아직 끝나지 않은 요청. [남은 일정 찾기]로 만든 요청은 다시 보내도 같은 앞 요청을 잇는다 — 그 앞 요청을 이은 것이 살아 있으면(이 요청이 실패가 아니거나 실패 뒤 다시 이었으면) ALREADY_CONTINUED):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -16470,12 +16481,21 @@ coloredWeekends(SATURDAY·SUNDAY 중, 없으면 [])·holidaysVisible·timezoneFo
 모두 있어야 하고, 고를 수 없는 값은 400이다. 모르는 칸은 버린다. 말과 함께 남아 늦게 도는 턴·재시도도 그때의 값을
 읽는다. 싣지 않으면 Omni는 기기 설정을 모른다고 답하고 기기 설정을 바꾸는 카드를 내지 않는다.
 
+**continueFrom**(선택, 2026-11-02): [남은 일정 찾기] — 대화 턴의 `canContinue`가 참인 요청의 id(`requestId`). 사진에 일정이 한
+응답의 상한(15)보다 많아 남은 것을 **앞 턴이 만든 데 이후만** 다시 찾는다. 있으면 text·objectKeys·memoIds·mentions는 비어야
+한다(아니면 400). 서버가 앞 요청의 글·메모·고른 것과 사진을 다시 읽는다. 새 요청의 messages는 글 없이 사진 수만 있고, 대화 턴의
+`continuesRequestId`가 앞 요청을 가리킨다. 보통 요청과 같이 한도 한 칸이고 다 썼으면 402로 붙잡힌다. clientMessageId 규칙도 같다.
+받을 수 없으면 요청을 만들지 않고 한도도 깎지 않는다 — 내 요청이 아니거나 없음 404, 이어 찾을 기준이 없음(다 만들었거나 사진이
+없었거나 정상으로 끝나지 않음) 409 CONTINUATION_NOT_AVAILABLE, 이미 이어 찾음(두 번 누름·두 기기, 붙잡힌 것도 한 번이다. 실패로
+끝난 이어 찾기만 자리를 비운다) 409 ALREADY_CONTINUED, 앞 요청의 사진을 다시 볼 수 없음 409 PHOTO_UNAVAILABLE.
+
 요청 본문:
 ```json
 {
   "acceptsRenames": "boolean",
   "acceptsStepEdits": "boolean",
   "clientMessageId": "string(uuid)",
+  "continueFrom": "string(uuid)",
   "device": {
     "settings": "..."
   },
@@ -16502,16 +16522,16 @@ coloredWeekends(SATURDAY·SUNDAY 중, 없으면 [])·holidaysVisible·timezoneFo
 응답 202 (해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
-응답 400 (텍스트·이미지·메모가 모두 비어 있거나, 메모를 요금제의 메모 수보다 많이 골랐거나, 이름표가 글 밖을 가리키거나 겹치거나 같은 것을 두 번·한 종류를 5개 넘게 골랐음):
+응답 400 (텍스트·이미지·메모가 모두 비어 있거나, 메모를 요금제의 메모 수보다 많이 골랐거나, 이름표가 글 밖을 가리키거나 겹치거나 같은 것을 두 번·한 종류를 5개 넘게 골랐음, continueFrom을 글·사진·메모·이름표와 함께 보냄):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -16520,16 +16540,25 @@ coloredWeekends(SATURDAY·SUNDAY 중, 없으면 [])·holidaysVisible·timezoneFo
 응답 402 (글자 수 초과(INTERPRETATION_TEXT_LIMIT) 또는 이번 달 한도를 다 써서 보관함에 붙잡음(MONTHLY_INTERPRETATION_LIMIT)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
-응답 409 (고른 메모 중 하나라도 메모장에 없음(MEMO_ALREADY_SENT). 아무것도 빼지 않았다):
+응답 404 (continueFrom이 내 요청이 아니거나 없음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
+}
+```
+응답 409 (고른 메모 중 하나라도 메모장에 없음(MEMO_ALREADY_SENT). 아무것도 빼지 않았다. continueFrom을 이어 찾을 수 없음(CONTINUATION_NOT_AVAILABLE·ALREADY_CONTINUED·PHOTO_UNAVAILABLE) — 요청을 만들지 않았고 한도도 그대로다):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -16594,7 +16623,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 202 (다시 큐에 실렸다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -16603,7 +16632,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 402 (이번 달 한도가 남아 있지 않다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -16612,7 +16641,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 404 (그런 보류 요청이 없다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
@@ -20517,7 +20546,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 202 (맡겼다. notesReadLength가 있으면 메모 앞부분만 읽었다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -20527,7 +20556,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 402 (이번 달 AI 일정 변환을 다 썼다 — 요청은 보관함에 붙잡아 두었다 (code MONTHLY_INTERPRETATION_LIMIT)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -20537,7 +20566,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 403 (고칠 수 없는 자리 — 보기만(`SCHEDULE_VIEW_ONLY`)·체크만(`SCHEDULE_CHECK_ONLY`) 가능하거나, 외부 캘린더에서 가져온 일정(`SCHEDULE_READ_ONLY`)):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -20547,7 +20576,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 404 (볼 수 없는 일정이거나 존재하지 않음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
@@ -20557,7 +20586,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 409 (이 일정을 이미 분석하고 있다 (code ANALYSIS_IN_PROGRESS). 한도를 쓰지 않았다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",

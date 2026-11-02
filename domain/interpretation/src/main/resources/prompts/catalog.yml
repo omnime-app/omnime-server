@@ -27,8 +27,9 @@ prompts:
   # 10-31c: 일정에 대한 사실("2019년부터 센 거야")은 ask_schedule — "기억할게요" 금지, 근무를 때로만 쓰는 새 일정("근무 끝나고 영화")도 ask_schedule.
   # 10-31d: 한 응답의 카드 상한 5 → 15(interpretation.max-events, 2026-10-31 사용자) — 숫자만 맞췄다.
   # 11-01: 근무 줄에 개인 근무 넣기·연장("2시간 연장했어", "근무 끝", "퇴근")·근무 시간 합계도 ask_roster로(개인 근무는 근무 에이전트가 맡는다, 10-31 정정).
+  # 11-02: 사진 이어 찾기 — 사진에 photo 1·2… 번호가 붙는다(사람이 번호로 가리킨다), "(continue: …)" 줄은 ask_schedule에 그대로 넘긴다.
   agent-guide:
-    version: agent-guide-2026-11-01
+    version: agent-guide-2026-11-02
     schema: 1
     text: agent/guide.txt
     values: [today, zone]
@@ -36,8 +37,9 @@ prompts:
   # 10-31c: 새 일정은 하나든 여럿이든 propose_creates 한 번(propose_create를 갈음) — 더 있음(more)이면 만든 수와 "더 있어요", 같은 날 보기는 범위 한 번.
   # 10-31d: 공유 카드 도구 넷(propose_share_link·role·remove·stop)을 propose_share 하나로(LINK·ROLE·REMOVE·STOP) — 공유 줄의 도구 이름만.
   # 10-31e: 카드 닫기 도구 둘(dismiss_proposal·dismiss_card)을 dismiss_card 하나로(proposal p1 또는 card a1) — 닫기 줄의 도구 이름만.
+  # 11-02: 사진 이어 찾기 — 사진에 photo 1·2… 번호, "(continue: …)" 줄이면 그 시각 이후만 propose_creates 한 번(이른 것은 서버도 버린다).
   agent-schedule:
-    version: agent-schedule-2026-10-31e
+    version: agent-schedule-2026-11-02
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
@@ -57,8 +59,9 @@ prompts:
   # 10-31b: 흐릿한 조율 답("토요일"인데 후보에 토요일이 둘)도 말로 되묻지 않고 propose_poll_answer로 — 서버가 카드로 남긴다(PollAnswerClarity).
   # 10-31c: 카드 상한 5 → 15(PROPOSAL_LIMIT_REACHED 설명의 숫자만).
   # 10-31d: 카드 닫기 도구 둘을 dismiss_card 하나로(proposal p1 또는 card a1) — 닫기 줄의 도구 이름만.
+  # 11-02: 사진에 photo 1·2… 번호가 붙는다(사람이 번호로 가리킨다) — 사진 줄만.
   agent-team:
-    version: agent-team-2026-10-31d
+    version: agent-team-2026-11-02
     schema: 1
     text: agent/team.txt
     values: [today, zone]
