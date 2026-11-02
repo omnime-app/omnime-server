@@ -30,6 +30,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
 import com.jaeychoi.omnime.domain.admin.AdminAccessDeniedException;
 import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
+import com.jaeychoi.omnime.domain.admin.account.AdminAccountNotFoundException;
+import com.jaeychoi.omnime.domain.admin.account.AdminAccountRefusedException;
+import com.jaeychoi.omnime.domain.admin.account.AdminEmailTakenException;
 import com.jaeychoi.omnime.domain.admin.billing.AdminEntitlementGrantNotFoundException;
 import com.jaeychoi.omnime.domain.admin.catalog.CatalogEventNotFoundException;
 import com.jaeychoi.omnime.domain.admin.catalog.InvalidBreakdownException;
@@ -2248,6 +2251,28 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleOpsOperatorNotLinked(
             OpsOperatorNotLinkedException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "OPS_OPERATOR_NOT_LINKED");
+    }
+
+    @ExceptionHandler(AdminAccountNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminAccountNotFound(
+            AdminAccountNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "ADMIN_NOT_FOUND");
+    }
+
+    @ExceptionHandler(AdminEmailTakenException.class)
+    ResponseEntity<ErrorResponse> handleAdminEmailTaken(AdminEmailTakenException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "ADMIN_EMAIL_TAKEN");
+    }
+
+    /** 서버가 막는 관리자 계정 바꾸기 — 자기 자신·비밀번호 길이는 400, 마지막 OWNER는 409. */
+    @ExceptionHandler(AdminAccountRefusedException.class)
+    ResponseEntity<ErrorResponse> handleAdminAccountRefused(
+            AdminAccountRefusedException e, HttpServletRequest request) {
+        return switch (e.reason()) {
+            case SELF -> respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "ADMIN_SELF_CHANGE");
+            case PASSWORD -> respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "ADMIN_PASSWORD_INVALID");
+            case LAST_OWNER -> respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "ADMIN_LAST_OWNER");
+        };
     }
 
     @ExceptionHandler(AdminSupportCaseNotFoundException.class)

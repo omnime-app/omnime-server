@@ -160,6 +160,11 @@ import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.BootstrapAdmin;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
+import com.jaeychoi.omnime.domain.admin.account.AdminAccounts;
+import com.jaeychoi.omnime.domain.admin.account.ChangeAdminRole;
+import com.jaeychoi.omnime.domain.admin.account.ChangeAdminStatus;
+import com.jaeychoi.omnime.domain.admin.account.CreateAdminAccount;
+import com.jaeychoi.omnime.domain.admin.account.ListAdminAccounts;
 import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
 import com.jaeychoi.omnime.domain.admin.activity.GetUserActivity;
 import com.jaeychoi.omnime.domain.admin.audit.AdminAuditLogQueries;
@@ -4961,6 +4966,28 @@ public class DomainConfig {
     @Bean
     BootstrapAdmin bootstrapAdmin(AdminRepository admins, AdminPasswordHasher adminPasswords) {
         return new BootstrapAdmin(admins, adminPasswords, Clock.systemUTC());
+    }
+
+    // 관리자 계정 화면(OWNER만) — 만들기·역할·정지는 잠금 하나로 줄 서고, 바꾼 것과 감사 로그 MANAGE_ADMIN이 한 트랜잭션이다.
+    @Bean
+    ListAdminAccounts listAdminAccounts(AdminAccounts adminAccounts) {
+        return new ListAdminAccounts(adminAccounts);
+    }
+
+    @Bean
+    CreateAdminAccount createAdminAccount(
+            AdminAccounts adminAccounts, AdminPasswordHasher adminPasswords, RecordAdminAction recordAdminAction) {
+        return new CreateAdminAccount(adminAccounts, adminPasswords, recordAdminAction, Clock.systemUTC());
+    }
+
+    @Bean
+    ChangeAdminRole changeAdminRole(AdminAccounts adminAccounts, RecordAdminAction recordAdminAction) {
+        return new ChangeAdminRole(adminAccounts, recordAdminAction, Clock.systemUTC());
+    }
+
+    @Bean
+    ChangeAdminStatus changeAdminStatus(AdminAccounts adminAccounts, RecordAdminAction recordAdminAction) {
+        return new ChangeAdminStatus(adminAccounts, recordAdminAction, Clock.systemUTC());
     }
 
     /**

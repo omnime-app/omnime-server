@@ -7,6 +7,298 @@ OpenAPI 3.1.0 · 버전 v1
 
 인증이 필요한 엔드포인트는 `Authorization: Bearer <accessToken>` 를 요구한다.
 
+## GET /admin/v1/admins
+관리자 계정 목록
+인증: 필요 (Bearer)
+
+관리자 계정 전부(정지 포함, 이메일 차례). 비밀번호 해시는 싣지 않는다. lastSignedInAt은 한 번도 로그인하지 않았으면 null.
+OWNER만.
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "createdAt": "string(date-time)",
+    "email": "string",
+    "id": "string(uuid)",
+    "lastSignedInAt": "string(date-time)",
+    "role": "VIEWER | OPERATOR | OWNER",
+    "status": "ACTIVE | SUSPENDED"
+  }
+]
+```
+응답 403 (OWNER가 아니다):
+```json
+[
+  {
+    "createdAt": "string(date-time)",
+    "email": "string",
+    "id": "string(uuid)",
+    "lastSignedInAt": "string(date-time)",
+    "role": "VIEWER | OPERATOR | OWNER",
+    "status": "ACTIVE | SUSPENDED"
+  }
+]
+```
+
+## POST /admin/v1/admins
+관리자 계정 만들기
+인증: 필요 (Bearer)
+
+이메일·초기 비밀번호·역할(VIEWER|OPERATOR|OWNER)로 계정을 만든다. 상태는 ACTIVE. 비밀번호는 12자 이상 72바이트 이하이고
+bcrypt 해시로만 저장된다 — 응답·로그·감사 기록에 실리지 않으니 만든 사람이 따로 전한다. 이메일은 소문자로 접고, 대소문자만
+다른 같은 이메일이 있으면 409 ADMIN_EMAIL_TAKEN. OWNER만, 감사 로그 MANAGE_ADMIN(detail: create role=…).
+
+요청 본문:
+```json
+{
+  "email": "string(email)",
+  "password": "string",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+
+응답 201 (만듦 — 그 계정의 줄):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 400 (본문 모양이 틀렸다, 비밀번호가 12자보다 짧거나 72바이트보다 길다(ADMIN_PASSWORD_INVALID)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 403 (OWNER가 아니다):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 409 (같은 이메일의 계정이 있다(ADMIN_EMAIL_TAKEN)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+
+## PUT /admin/v1/admins/{adminId}/role
+관리자 역할 바꾸기
+인증: 필요 (Bearer)
+
+다른 관리자의 역할을 바꾼다. 그 사람의 다음 요청부터 먹는다(이미 받은 세션 그대로). 같은 역할이면 아무것도 하지 않는다.
+자기 자신은 바꿀 수 없다(400 ADMIN_SELF_CHANGE). 정지되지 않은 OWNER가 하나도 남지 않게 되면 409 ADMIN_LAST_OWNER.
+두 OWNER가 동시에 서로를 강등하면 먼저 처리된 쪽만 되고 다른 쪽은 403이다(이미 OWNER가 아니므로). OWNER만, 감사 로그
+MANAGE_ADMIN(detail: role=이전->이후).
+
+파라미터:
+- `adminId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+
+응답 200 (바꿈 — 그 계정의 줄):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 400 (자기 자신이다(ADMIN_SELF_CHANGE), 역할 값이 틀렸다):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 403 (OWNER가 아니다(처리 직전에 강등된 경우 포함)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 404 (그런 관리자가 없다(ADMIN_NOT_FOUND)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 409 (마지막 활성 OWNER다(ADMIN_LAST_OWNER)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+
+## PUT /admin/v1/admins/{adminId}/suspension
+관리자 정지
+인증: 필요 (Bearer)
+
+다른 관리자를 정지한다. 그 사람이 이미 받은 세션도 다음 요청부터 모든 관리 API에서 403이고 로그인도 막힌다. 운영 채널 버튼도
+먹지 않는다. 이미 정지돼 있으면 그대로. 자기 자신은 400 ADMIN_SELF_CHANGE, 마지막 활성 OWNER면 409 ADMIN_LAST_OWNER.
+OWNER만, 감사 로그 MANAGE_ADMIN(detail: status=ACTIVE->SUSPENDED).
+
+파라미터:
+- `adminId` (path, 필수): string(uuid)
+
+응답 200 (정지함 — 그 계정의 줄):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 400 (자기 자신이다(ADMIN_SELF_CHANGE)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 403 (OWNER가 아니다):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 404 (그런 관리자가 없다(ADMIN_NOT_FOUND)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 409 (마지막 활성 OWNER다(ADMIN_LAST_OWNER)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+
+## DELETE /admin/v1/admins/{adminId}/suspension
+관리자 정지 풀기
+인증: 필요 (Bearer)
+
+정지를 푼다. 역할은 정지 전 그대로다. 이미 활성이면 그대로. OWNER만, 감사 로그 MANAGE_ADMIN(detail: status=SUSPENDED->ACTIVE).
+
+파라미터:
+- `adminId` (path, 필수): string(uuid)
+
+응답 200 (풀었음 — 그 계정의 줄):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 400 (자기 자신이다(ADMIN_SELF_CHANGE)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 403 (OWNER가 아니다):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+응답 404 (그런 관리자가 없다(ADMIN_NOT_FOUND)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "email": "string",
+  "id": "string(uuid)",
+  "lastSignedInAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER",
+  "status": "ACTIVE | SUSPENDED"
+}
+```
+
 ## GET /admin/v1/ai/cost
 AI › 비용
 인증: 필요 (Bearer)
