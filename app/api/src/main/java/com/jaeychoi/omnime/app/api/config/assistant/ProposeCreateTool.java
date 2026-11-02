@@ -18,6 +18,10 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
@@ -30,6 +34,11 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>같은 날 같은 이름·같은 시작(종일이면 같은 날)의 일정이 이미 내 달력에 있으면 제안하지 않고 그 일정을 돌려준다
  * ({@code ALREADY_ON_THE_CALENDAR}) — 지시문의 "같은 날 먼저 보기"를 코드로(2026-10-28 점검 D). 이름은 공백·대소문자를 가리지 않는다.
+ *
+ * <p><b>확인을 기다리는 내 카드 중 같은 날 같은 일정이 있어도 만들지 않고 그 카드를 돌려준다</b>({@code ALREADY_A_WAITING_CARD}) — 사진에서
+ * 8장을 만든 뒤 "달님반만"에 해님반 카드를 닫지 않고 달님반 카드를 다시 만들어 같은 날 카드가 두 장이 됐다(여러 턴 실측 11-03, 22번).
+ * 맡은 에이전트는 앞 대화를 받지 않아 앞 카드를 모른다 — 모델이 아니라 서버가 막는다. 같은 날이고 이름이 같거나 한쪽이 다른 쪽을 품으면
+ * 같은 일정으로 본다("이동 동물원 체험" · "이동동물원 체험활동"). 직접 친 목록은 시각이 없어 종일이므로 시각은 보지 않는다.
  */
 @RequiredArgsConstructor
 public final class ProposeCreateTool implements AgentTool {
@@ -61,6 +70,7 @@ public final class ProposeCreateTool implements AgentTool {
 
     private final ProposalDesk desk;
     private final ListScheduleOccurrences occurrences;
+    private final ScheduleProposalRepository proposals;
     private final ObjectMapper json;
     /** 새 여정 하나의 코스 수. 넘으면 앞의 것만 두고 잘렸다고 적는다 — 해석 길과 같은 상한이다. */
     private final int maxCourseStops;
@@ -141,6 +151,13 @@ public final class ProposeCreateTool implements AgentTool {
                 return new ToolOutput(
                         List.of(ScheduleFields.of(same.get(), draft.zone())),
                         Map.of("not_proposed", "ALREADY_ON_THE_CALENDAR"));
+            }
+            Optional<ScheduleProposal> waiting =
+                    waitingOnTheDay(context.principal().userId(), draft.zone(), draft.title(), draft.startAt());
+            if (waiting.isPresent()) {
+                return new ToolOutput(
+                        List.of(ProposalDesk.entityOf(waiting.get(), draft.zone())),
+                        Map.of("not_proposed", "ALREADY_A_WAITING_CARD"));
             }
         }
         return desk.propose(context, draft.event(), Optional.empty(), Optional.empty(), false);
@@ -250,6 +267,29 @@ public final class ProposeCreateTool implements AgentTool {
                         ? occurrence.allDay() && occurrence.date().equals(day)
                         : !occurrence.allDay()
                                 && occurrence.startAt().toInstant().equals(start.toInstant()))
+                .findFirst();
+    }
+
+    /** 확인을 기다리는 내 개인 새 일정 카드 중 같은 날, 같거나 서로 품는 이름. */
+    private Optional<ScheduleProposal> waitingOnTheDay(UUID userId, ZoneId zone, String title, OffsetDateTime start) {
+        LocalDate day = start.atZoneSameInstant(zone).toLocalDate();
+        String wanted = normalized(title);
+        if (wanted.isEmpty()) {
+            return Optional.empty();
+        }
+        return proposals.findByUserIdAndStatus(userId, ProposalStatus.PENDING).stream()
+                .filter(proposal -> proposal.type() == ProposalType.CREATE && !proposal.ofTeam())
+                .filter(proposal -> proposal.proposedSchedule() != null
+                        && proposal.proposedSchedule().startAt() != null)
+                .filter(proposal -> proposal.proposedSchedule()
+                        .startAt()
+                        .atZoneSameInstant(zone)
+                        .toLocalDate()
+                        .equals(day))
+                .filter(proposal -> {
+                    String other = normalized(proposal.proposedSchedule().title());
+                    return !other.isEmpty() && (other.contains(wanted) || wanted.contains(other));
+                })
                 .findFirst();
     }
 

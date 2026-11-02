@@ -659,6 +659,38 @@ class AgentIsolationE2ETest {
     }
 
     @Test
+    @DisplayName("기다리는 카드와 같은 날 같은 일정을 다시 제안하면 새 카드를 만들지 않고 기다리는 카드를 돌려준다")
+    void aScheduleAlreadyWaitingOnACardIsNotProposedTwice() throws Exception {
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"사진 일정 넣어 줘\"}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"이동 동물원 체험\",\"start\":\"2026-11-08T10:00\",\"confidence\":90},"
+                                + "{\"title\":\"숲 체험\",\"start\":\"2026-11-12T10:00\",\"confidence\":90}]}")))
+                .then(request -> AgentModelReply.answer("두 개 제안함"))
+                .then(request -> AgentModelReply.answer("일정 두 개를 아래 카드에서 확인해 주세요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "사진 일정 넣어 줘")));
+
+        model.reset();
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"11/8 이동동물원 체험활동, 11/20 붕어빵 데이\"}")))
+                .then(request -> calls(call(
+                        "propose_creates",
+                        "{\"items\":[{\"title\":\"이동동물원 체험활동\",\"start\":\"2026-11-08\",\"confidence\":90},"
+                                + "{\"title\":\"붕어빵 데이\",\"start\":\"2026-11-20\",\"confidence\":90}]}")))
+                .then(request -> AgentModelReply.answer("하나 새로 제안함"))
+                .then(request -> AgentModelReply.answer("붕어빵 데이를 아래 카드에서 확인해 주세요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "11/8 이동동물원 체험활동, 11/20 붕어빵 데이")));
+
+        assertThat(jdbc.queryForList(
+                        "SELECT status FROM interpretations WHERE user_id = ? AND type = 'CREATE'",
+                        String.class,
+                        alice))
+                .as("동물원은 기다리는 카드 하나뿐, 붕어빵 데이만 새로")
+                .hasSize(3)
+                .containsOnly("PENDING");
+        assertThat(model.everythingSent()).contains("ALREADY_A_WAITING_CARD");
+    }
+
+    @Test
     @DisplayName("기다리는 카드를 고쳐 말하면(\"아니 4시로\") 고친 새 카드가 나오고 옛 카드는 고쳐진 것으로 접힌다")
     void aWaitingCardIsRevisedNotDuplicated() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"금요일 3시 미용실\"}")))

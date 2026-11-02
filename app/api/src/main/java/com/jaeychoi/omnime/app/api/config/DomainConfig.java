@@ -6359,8 +6359,13 @@ public class DomainConfig {
         SettledCards settledCards =
                 new SettledCards(scheduleProposalRepository, scheduleRepository, viewSchedule, interpretationTimezones);
         // 새 일정 하나(메신저)와 여럿(일정 에이전트)이 같은 길이다 — 여럿은 항목마다 하나짜리를 부른다.
-        ProposeCreateTool proposeCreateTool =
-                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops, clock);
+        ProposeCreateTool proposeCreateTool = new ProposeCreateTool(
+                agentProposalDesk,
+                listScheduleOccurrences,
+                scheduleProposalRepository,
+                objectMapper,
+                maxCourseStops,
+                clock);
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
