@@ -1383,6 +1383,7 @@ class AgentAccuracyBenchmark {
             return card != null ? null : "a plain answer was not sent right away";
         }));
         conversationCases(cases);
+        longCases(cases);
         rosterCases(cases);
         return cases;
     }
@@ -1679,6 +1680,153 @@ class AgentAccuracyBenchmark {
     /** 앞 대화를 어제 밤 9시로 — 날이 바뀌고 1시간도 넘어 지금 규칙으로는 새 대화다. */
     private Instant yesterdayEvening() {
         return today.minusDays(1).atTime(21, 0).atZone(SEOUL).toInstant();
+    }
+
+    // ── 긴 대화 10개(2026-11-03 사용자: "갯수를 줄이고 대화를 길게") ──────────────────────────────────────
+    // 한 대화에 5~7턴 — 사진·카드 고치기·앞 카드 좁히기·주제 바꾸기·잡담·시간 간격을 섞는다. 판정은 대화 끝에 살아 있는 새 일정 카드
+    // (기다림·넣음)의 날짜 집합과 시각. 고쳐진 카드(CORRECTED)·닫은 카드(REJECTED)는 세지 않는다.
+
+    private Set<LocalDate> without(Set<LocalDate> days, LocalDate... removed) {
+        Set<LocalDate> left = new java.util.TreeSet<>(days);
+        left.removeAll(List.of(removed));
+        return left;
+    }
+
+    private Set<LocalDate> plus(Set<LocalDate> days, LocalDate... added) {
+        Set<LocalDate> all = new java.util.TreeSet<>(days);
+        all.addAll(List.of(added));
+        return all;
+    }
+
+    private void longCases(List<Case> cases) {
+        Set<LocalDate> moon = daysFor(KIDS, "달님반");
+        LocalDate forest = dayOf(KIDS.get(2));
+        LocalDate music = dayOf(KIDS.get(5));
+        LocalDate manners = dayOf(KIDS.get(6));
+        LocalDate bungeo = dayOf(KIDS.get(7));
+
+        // 1) 사진만 → 반 좁히기 → 하나 시각 고치기 → 하나 빼기 → 잡담
+        cases.add(new Case("long-kinder-edits", "long", w -> {
+            List<String> jobs = new ArrayList<>();
+            jobs.add(w.chatWithPhotos("", w.photo("kids", kidList())));
+            jobs.add(w.chat("달님반 활동만 남겨 줘"));
+            jobs.add(w.chat("숲 체험은 11시야"));
+            jobs.add(w.chat("붕어빵 데이는 빼 줘"));
+            jobs.add(w.chat("고마워"));
+            return sameDays(w, jobs, without(moon, bungeo), Map.of(forest, 11));
+        }));
+        // 2) 미용실 → 보기 질문 → 새 포스터 사진 → 앞 미용실 고치기
+        cases.add(new Case("long-mixed-topics", "long", w -> {
+            LocalDate tomorrow = today.plusDays(1);
+            LocalDate race = today.plusDays(24).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            List<String> jobs = new ArrayList<>();
+            jobs.add(w.chat("내일 오후 3시 미용실 넣어 줘"));
+            jobs.add(w.chat("이번 주 토요일에 일정 있어?"));
+            jobs.add(w.chatWithPhotos(
+                    "",
+                    w.photo(
+                            "poster",
+                            List.of("제5회 한강 나이트 런", "일시  " + koreanDay(race) + " 오후 7시", "장소  여의도 한강공원 이벤트광장"))));
+            jobs.add(w.chat("아까 미용실은 4시로 바꿔 줘"));
+            return sameDays(w, jobs, Set.of(tomorrow, race), Map.of(tomorrow, 16, race, 19));
+        }));
+        // 3) 사진 반 지정 → 시각 고치기 → 10시간 뒤 상관없는 목록 → 그중 하나 고치기
+        cases.add(new Case("long-gap-unrelated", "long", w -> {
+            LocalDate dinner = today.plusDays(4);
+            LocalDate reunion = today.plusDays(6);
+            List<String> jobs = new ArrayList<>();
+            jobs.add(w.chatWithPhotos("달님반 일정만 넣어 줘", w.photo("kids", kidList())));
+            jobs.add(w.chat("숲 체험은 11시로 해 줘"));
+            w.lastTalkAt(sameDayLongAgo());
+            jobs.add(w.chat(md(dinner) + " 저녁 7시 팀 회식\n" + md(reunion) + " 낮 12시 동창회"));
+            jobs.add(w.chat("회식은 8시로 미뤄졌어"));
+            return sameDays(w, jobs, plus(moon, dinner, reunion), Map.of(forest, 11, dinner, 20, reunion, 12));
+        }));
+        // 4) 사진만 → 잡담 → 10시간 뒤 앞 사진 가리켜 좁히기 → 하나 더 빼기
+        cases.add(new Case("long-gap-related-photo", "long", w -> {
+            List<String> jobs = new ArrayList<>();
+            jobs.add(w.chatWithPhotos("", w.photo("kids", kidList())));
+            jobs.add(w.chat("알겠어 나중에 볼게"));
+            w.lastTalkAt(sameDayLongAgo());
+            jobs.add(w.chat("아까 보낸 사진에서 달님반 것만 남겨 줘"));
+            jobs.add(w.chat("붕어빵 데이도 빼"));
+            return sameDays(w, jobs, without(moon, bungeo));
+        }));
+        // 5) 직접 친 목록 → 하나 시각 → 하나 취소 → 새 일정(시각 없이) → 시각 답
+        cases.add(new Case("long-typed-then-edit", "long", w -> {
+            LocalDate friday = nextWeek(DayOfWeek.FRIDAY);
+            List<String> jobs = new ArrayList<>();
+            jobs.add(w.chat(typedList(moon, KIDS)));
+            jobs.add(w.chat("그중 뮤직비디오 촬영은 오후 2시야"));
+            jobs.add(w.chat("예절 체험관 견학은 취소됐대"));
+            jobs.add(w.chat("다음 주 금요일 치과도 넣어 줘"));
+            jobs.add(w.chat("오후 3시"));
+            return sameDays(w, jobs, plus(without(moon, manners), friday), Map.of(music, 14, friday, 15));
+        }));
+        // 6) 보기 질문 여럿 → 넣기 → 하나 더 → 앞의 것 고치기
+        cases.add(new Case("long-question-heavy", "long", w -> {
+            LocalDate saturday = upcoming(DayOfWeek.SATURDAY);
+            LocalDate sunday = saturday.plusDays(1);
+            w.schedule("헬스", saturday, 10, null);
+            w.schedule("장보기", sunday, 17, null);
+            List<String> jobs = new ArrayList<>();
+            jobs.add(w.chat("이번 주말 일정 뭐 있어?"));
+            jobs.add(w.chat("토요일 오후는 비어?"));
+            jobs.add(w.chat("그럼 토요일 2시에 영화 넣어 줘"));
+            jobs.add(w.chat("그리고 일요일 점심 12시에 가족 모임"));
+            jobs.add(w.chat("영화는 3시로 바꿔 줘"));
+            return sameDays(w, jobs, Set.of(saturday, sunday), Map.of(saturday, 15, sunday, 12));
+        }));
+        // 7) 고쳐 말하기를 잇달아 — 끝에 카드 하나만
+        cases.add(new Case("long-correction-chain", "long", w -> {
+            LocalDate thursday = nextWeek(DayOfWeek.THURSDAY);
+            List<String> jobs = new ArrayList<>();
+            jobs.add(w.chat("다음 주 수요일 저녁 7시 강남에서 회식"));
+            jobs.add(w.chat("아니 목요일이래"));
+            jobs.add(w.chat("장소는 홍대야"));
+            jobs.add(w.chat("시간도 8시로"));
+            return sameDays(w, jobs, Set.of(thursday), Map.of(thursday, 20));
+        }));
+        // 8) 사진 반 지정 → 새 포스터(상관없음) → 포스터에 대한 질문 → 앞 사진 카드 하나 빼기
+        cases.add(new Case("long-two-photos", "long", w -> {
+            LocalDate race = today.plusDays(24).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            List<String> jobs = new ArrayList<>();
+            jobs.add(w.chatWithPhotos("달님반 것만 넣어 줘", w.photo("kids", kidList())));
+            jobs.add(w.chatWithPhotos(
+                    "",
+                    w.photo(
+                            "poster",
+                            List.of("제5회 한강 나이트 런", "일시  " + koreanDay(race) + " 오후 7시", "장소  여의도 한강공원 이벤트광장"))));
+            jobs.add(w.chat("이거 몇 시 시작이야?"));
+            jobs.add(w.chat("어린이집 거에서 예절 체험관은 빼 줘"));
+            return sameDays(w, jobs, plus(without(moon, manners), race), Map.of(race, 19));
+        }));
+        // 9) 어제: 치과·사진 → 오늘: 어제 치과 고치기 → 새 일정
+        cases.add(new Case("long-next-day", "long", w -> {
+            LocalDate friday = nextWeek(DayOfWeek.FRIDAY);
+            LocalDate tomorrow = today.plusDays(1);
+            List<String> jobs = new ArrayList<>();
+            jobs.add(w.chat("다음 주 금요일 오후 3시 치과"));
+            jobs.add(w.chatWithPhotos("달님반 것만 넣어 줘", w.photo("kids", kidList())));
+            w.lastTalkAt(yesterdayEvening());
+            jobs.add(w.chat("어제 말한 치과 4시로 바꿔 줘"));
+            jobs.add(w.chat("그리고 내일 저녁 8시 운동"));
+            return sameDays(w, jobs, plus(moon, friday, tomorrow), Map.of(friday, 16, tomorrow, 20));
+        }));
+        // 10) 긴 앞 대화(질문·넣기·고치기 6턴) → 10시간 뒤 상관없는 새 일정 하나 — 마지막 턴 카드만 본다
+        cases.add(new Case("long-long-history-new", "long", w -> {
+            LocalDate saturday = upcoming(DayOfWeek.SATURDAY);
+            LocalDate counsel = today.plusDays(9);
+            w.chat("이번 주 일정 뭐 있어?");
+            w.chat("토요일 오후 2시 영화 넣어 줘");
+            w.chatWithPhotos("달님반 것만 넣어 줘", w.photo("kids", kidList()));
+            w.chat("숲 체험은 11시야");
+            w.chat("다음 주 일정도 보여 줘");
+            w.chat("영화는 3시로");
+            w.lastTalkAt(sameDayLongAgo());
+            String last = w.chat(md(counsel) + " 오전 10시 보험 상담");
+            return sameDays(w, List.of(last), Set.of(counsel), Map.of(counsel, 10));
+        }));
     }
 
     private void conversationCases(List<Case> cases) {
