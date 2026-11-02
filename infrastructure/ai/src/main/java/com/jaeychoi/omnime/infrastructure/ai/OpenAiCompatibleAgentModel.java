@@ -207,7 +207,7 @@ final class OpenAiCompatibleAgentModel implements AgentModel {
 
     /**
      * @param images 이 말에 붙일 사진 — 이번 턴의 사람 말에만 온다. 해석 길과 같은 모양·같은 {@code detail}이다(휴대폰 사진 한 장이
-     *     auto로 765토큰, low로 85토큰)
+     *     auto로 765토큰, low로 85토큰). 사진마다 앞에 글 조각 {@code photo N}을 둔다(2026-11-02)
      */
     private Map<String, Object> messageOf(AgentMessage message, List<URI> images) {
         Map<String, Object> line = new LinkedHashMap<>();
@@ -221,11 +221,15 @@ final class OpenAiCompatibleAgentModel implements AgentModel {
                     if (!message.text().isBlank()) {
                         content.add(Map.of("type", "text", "text", message.text()));
                     }
-                    images.forEach(uri -> content.add(Map.of(
-                            "type",
-                            "image_url",
-                            "image_url",
-                            Map.of("url", uri.toString(), "detail", provider.imageDetailOrDefault()))));
+                    // 사진마다 앞에 "photo N"(올린 차례, 1부터) — 사람이 "2번 사진"으로 가리킬 수 있고, 앱 칩의 "사진 1·2"와 같은 차례다.
+                    for (int i = 0; i < images.size(); i++) {
+                        content.add(Map.of("type", "text", "text", "photo " + (i + 1)));
+                        content.add(Map.of(
+                                "type",
+                                "image_url",
+                                "image_url",
+                                Map.of("url", images.get(i).toString(), "detail", provider.imageDetailOrDefault())));
+                    }
                     line.put("content", content);
                 }
             }

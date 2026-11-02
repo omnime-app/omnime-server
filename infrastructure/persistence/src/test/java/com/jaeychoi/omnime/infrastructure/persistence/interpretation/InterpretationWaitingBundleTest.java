@@ -343,7 +343,9 @@ class InterpretationWaitingBundleTest {
                 kind.purpose(),
                 kind.targetScheduleId(),
                 kind.acceptsStepEdits(),
-                kind.acceptsRenames());
+                kind.acceptsRenames(),
+                kind.continuesRequestId(),
+                kind.continueAfter());
     }
 
     private static void allAtOnce(List<Callable<Object>> work) throws Exception {

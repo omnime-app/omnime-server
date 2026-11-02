@@ -22,6 +22,8 @@ import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
  * @param device 이번 턴에 앱이 실은 기기 문맥(기기 설정 등). 맡긴 에이전트도 같은 것을 본다. 싣지 않은 턴(메신저·분석·옛 앱)은 비어 있다
  * @param taint 이번 턴이 남의 글을 읽었다는 표시({@link TurnTaint}). 턴마다 새로 만들고 맡긴 에이전트와 함께 쓴다
  * @param meter 이번 턴이 쓴 모델 부르기·도구 호출({@link TurnMeter}). 턴마다 새로 만들고 맡긴 에이전트와 함께 쓴다
+ * @param continuation 사진 이어 찾기의 기준({@link TurnContinuation}) — 찾을 첫 시각과 이번 턴이 만든 데까지. 턴마다 새로 만들고 맡긴 에이전트와
+ *     함께 쓴다
  */
 public record ToolContext(
         AgentPrincipal principal,
@@ -36,7 +38,8 @@ public record ToolContext(
         List<URI> images,
         Optional<TurnDevice> device,
         TurnTaint taint,
-        TurnMeter meter) {
+        TurnMeter meter,
+        TurnContinuation continuation) {
     public ToolContext {
         Objects.requireNonNull(principal, "principal");
         Objects.requireNonNull(conversationId, "conversationId");
@@ -50,6 +53,7 @@ public record ToolContext(
         device = device == null ? Optional.empty() : device;
         taint = taint == null ? new TurnTaint() : taint;
         meter = meter == null ? new TurnMeter(UUID.randomUUID()) : meter;
+        continuation = continuation == null ? new TurnContinuation() : continuation;
     }
 
     /** 이번 턴의 모델이 남의 글을 읽었는가 — 그러면 바로 하기는 모두 카드이고 카드 없는 쓰기는 막는다. */
@@ -76,6 +80,7 @@ public record ToolContext(
                 List.of(),
                 Optional.empty(),
                 new TurnTaint(),
+                null,
                 null);
     }
 
@@ -93,7 +98,8 @@ public record ToolContext(
                 images,
                 device,
                 taint,
-                meter);
+                meter,
+                continuation);
     }
 
     /** 이번 턴의 사진. */
@@ -111,7 +117,8 @@ public record ToolContext(
                 images,
                 device,
                 taint,
-                meter);
+                meter,
+                continuation);
     }
 
     /** 이번 턴의 기기 문맥. */
@@ -129,7 +136,27 @@ public record ToolContext(
                 images,
                 device,
                 taint,
-                meter);
+                meter,
+                continuation);
+    }
+
+    /** 이번 턴의 이어 찾기 기준. */
+    public ToolContext withContinuation(TurnContinuation continuation) {
+        return new ToolContext(
+                principal,
+                conversationId,
+                agentKey,
+                depth,
+                turnText,
+                source,
+                trail,
+                requestId,
+                deadline,
+                images,
+                device,
+                taint,
+                meter,
+                continuation);
     }
 
     /** 이번 턴의 계량기 — 턴을 여는 쪽이 턴 id와 함께 만든다. */
@@ -147,7 +174,8 @@ public record ToolContext(
                 images,
                 device,
                 taint,
-                meter);
+                meter,
+                continuation);
     }
 
     /** 더 이른 때로만 당긴다. */
@@ -166,7 +194,8 @@ public record ToolContext(
                 images,
                 device,
                 taint,
-                meter);
+                meter,
+                continuation);
     }
 
     public ToolContext delegatedTo(String agentKey) {
@@ -183,6 +212,7 @@ public record ToolContext(
                 images,
                 device,
                 taint,
-                meter);
+                meter,
+                continuation);
     }
 }

@@ -146,6 +146,10 @@ public final class ToolGate {
         }
         boolean proposes = tool.proposes() || (tool.cardWhenTainted() && context.tainted());
         if (proposes && context.trail().all().size() >= maxProposals) {
+            if (tool.continuable()) {
+                // 이어 찾을 수 있는 도구가 상한에 막혔다 — 남은 일정이 있다(사진 이어 찾기의 "더 있음").
+                context.continuation().more();
+            }
             return delivered(definition, context, call, ToolOutput.note("not_proposed", PROPOSAL_LIMIT_REACHED));
         }
         try {

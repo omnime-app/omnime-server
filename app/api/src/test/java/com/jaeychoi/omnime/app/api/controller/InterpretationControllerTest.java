@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -24,12 +25,19 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.app.api.config.ContinueInterpretation;
 import com.jaeychoi.omnime.app.api.config.SubmitInterpretation;
+import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.DeviceContext;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.InMemoryInterpretationJobs;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
 import com.jaeychoi.omnime.domain.interpretation.job.RecordingInterpretationJobQueue;
@@ -51,6 +59,17 @@ class InterpretationControllerTest {
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private SubmitInterpretation.MentionAccess mentionAccess = SubmitInterpretation.MentionAccess.ANY;
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
+    /** 지운 사진 열쇠. 내 것이고 올리기를 마친 사진만 풀리는 실제 풀이를 흉내 낸다. */
+    private final Set<String> deletedPhotos = new java.util.HashSet<>();
+
+    private final InterpretationImageResolver photos = (userId, keys) -> keys.stream()
+            .map(key -> {
+                if (deletedPhotos.contains(key)) {
+                    throw AssetNotFoundException.byObjectKey();
+                }
+                return new InterpretationImage(UUID.randomUUID(), URI.create("https://photos.test/" + key));
+            })
+            .toList();
 
     @Test
     void acceptsARequestMadeOfMemosAndTakesThemOutOfThePad() throws Exception {
@@ -288,10 +307,156 @@ class InterpretationControllerTest {
         assertThat(jobs.countHeld(USER_ID)).isEqualTo(1);
     }
 
+    // ── [남은 일정 찾기] — continueFrom (사진 이어 찾기, 2026-11-02) ─────────────────────────────────────────────
+
+    /** 이어 찾기는 앞 요청의 사진을 옮겨 담은 보통 요청이다 — 한도 한 칸, 글 없음, 이어 찾은 요청을 가리킨다. 같은 말 id로 다시 보내면 같은 요청이다. */
+    @Test
+    void continuesARequestThatLeftSchedulesInItsPhotos() throws Exception {
+        InterpretationJob original = continuable(USER_ID, List.of("photos/a.jpg", "photos/b.jpg"));
+        UUID messageId = UUID.randomUUID();
+        String body = "{\"clientMessageId\":\"" + messageId + "\",\"continueFrom\":\"" + original.id() + "\"}";
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            as(60).perform(post("/v1/schedule-interpretations")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isAccepted());
+        }
+
+        InterpretationJob continued =
+                jobs.findByClientMessageId(USER_ID, messageId).orElseThrow();
+        assertThat(continued.continuesRequestId()).isEqualTo(original.id());
+        assertThat(continued.objectKeys()).containsExactly("photos/a.jpg", "photos/b.jpg");
+        assertThat(continued.messages().getFirst().text()).isNull();
+        assertThat(continued.chargedAt()).isNotNull();
+        assertThat(queue.enqueued()).containsExactly(continued.id());
+    }
+
+    @Test
+    void refusesAContinuationThatAlsoCarriesTextOrPhotosWith400() throws Exception {
+        InterpretationJob original = continuable(USER_ID, List.of("photos/a.jpg"));
+        for (String extra : List.of(
+                "\"text\":\"나머지도\"",
+                "\"objectKeys\":[\"photos/c.jpg\"]",
+                "\"memoIds\":[\"" + UUID.randomUUID() + "\"]")) {
+            as(60).perform(post("/v1/schedule-interpretations")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"continueFrom\":\"" + original.id() + "\"," + extra + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
+    /** 남의 요청은 없는 요청과 같다 — 있는지 떠보지 못하게. */
+    @Test
+    void refusesAnotherUsersRequestWith404() throws Exception {
+        InterpretationJob theirs = continuable(UUID.randomUUID(), List.of("photos/a.jpg"));
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"continueFrom\":\"" + theirs.id() + "\"}"))
+                .andExpect(status().isNotFound());
+
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
+    /** 다 만든 요청(기준 없음)은 이어 찾을 것이 없다. */
+    @Test
+    void refusesARequestWithNothingLeftWith409() throws Exception {
+        InterpretationJob done = finished(USER_ID, List.of("photos/a.jpg"), null);
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"continueFrom\":\"" + done.id() + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONTINUATION_NOT_AVAILABLE"));
+    }
+
+    /** 한 요청은 한 번만 이어 찾는다 — 두 번째는 409이고 요청을 만들지 않는다. */
+    @Test
+    void refusesASecondContinuationOfTheSameRequestWith409() throws Exception {
+        InterpretationJob original = continuable(USER_ID, List.of("photos/a.jpg"));
+        String body = "{\"continueFrom\":\"" + original.id() + "\"}";
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isAccepted());
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_CONTINUED"));
+
+        assertThat(queue.enqueued()).hasSize(1);
+    }
+
+    /** 사진이 지워졌으면 요청을 만들지 않고 한도도 깎지 않는다. */
+    @Test
+    void refusesWhenThePhotosAreGoneWithoutUsingTheQuota() throws Exception {
+        InterpretationJob original = continuable(USER_ID, List.of("photos/a.jpg", "photos/gone.jpg"));
+        deletedPhotos.add("photos/gone.jpg");
+        long charged = jobs.countChargedWithin(USER_ID, Instant.EPOCH, NOW.plusSeconds(1));
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"continueFrom\":\"" + original.id() + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PHOTO_UNAVAILABLE"));
+
+        assertThat(jobs.countChargedWithin(USER_ID, Instant.EPOCH, NOW.plusSeconds(1)))
+                .isEqualTo(charged);
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
+    /** 한도를 다 썼으면 보통 요청과 같이 붙잡힌다(402) — 그래도 한 번 이은 것이라 다시 누르면 409다. */
+    @Test
+    void holdsAContinuationWhenTheMonthIsSpent() throws Exception {
+        InterpretationJob original = continuable(USER_ID, List.of("photos/a.jpg"));
+        String body = "{\"continueFrom\":\"" + original.id() + "\"}";
+
+        as(0).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isPaymentRequired())
+                .andExpect(jsonPath("$.code").value("MONTHLY_INTERPRETATION_LIMIT"));
+
+        assertThat(jobs.countHeld(USER_ID)).isEqualTo(1);
+        assertThat(queue.enqueued()).isEmpty();
+        as(0).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_CONTINUED"));
+    }
+
+    /** 사진 요청이 "더 있음"으로 끝났다 — 기준이 11월 18일 14:00(UTC 05:00)이다. */
+    private InterpretationJob continuable(UUID owner, List<String> photoKeys) {
+        return finished(owner, photoKeys, Instant.parse("2026-11-18T05:00:00Z"));
+    }
+
+    private InterpretationJob finished(UUID owner, List<String> photoKeys, Instant continueAfter) {
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                owner,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "11월 근무 넣어 줘", photoKeys, List.of(), NOW, null, List.of(), null),
+                false,
+                false));
+        jobs.claim(job.id(), NOW);
+        if (continueAfter != null) {
+            jobs.recordContinueAfter(job.id(), continueAfter);
+        }
+        jobs.finishDone(job.id(), null, NOW);
+        return jobs.findById(job.id()).orElseThrow();
+    }
+
     private MockMvc as(int monthlyLimit) {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         InterpretationQuota quota = new InterpretationQuota(
                 jobs, new CalendarMonthQuotaPeriods(userId -> ZoneId.of("Asia/Seoul"), clock), monthlyLimit);
+        EnqueueInterpretation enqueue = new EnqueueInterpretation(
+                jobs, queue, Runnable::run, quota, new InterpretationTextLimit(anyone -> 100_000), clock);
         InterpretationController controller = new InterpretationController(
                 new SubmitInterpretation(
                         new TakeMemos(memos, userId -> 30),
@@ -305,6 +470,7 @@ class InterpretationControllerTest {
                         new InterpretationTextLimit(userId -> 20),
                         TransactionOperations.withoutTransaction(),
                         mentionAccess),
+                new ContinueInterpretation(jobs, enqueue, photos, TransactionOperations.withoutTransaction()),
                 new HeldInterpretations(jobs, quota, queue, Runnable::run, clock),
                 quota,
                 new com.jaeychoi.omnime.app.api.config.AnalyzedScheduleViews(null, null, null));

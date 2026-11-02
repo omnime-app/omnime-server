@@ -270,7 +270,9 @@ class InterpretationJobPersistenceTest {
                 com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose.INTERPRET,
                 null,
                 false,
-                false);
+                false,
+                null,
+                null);
     }
 
     /** 다른 사용자의 잡은 존재하지 않는 것과 같다. */

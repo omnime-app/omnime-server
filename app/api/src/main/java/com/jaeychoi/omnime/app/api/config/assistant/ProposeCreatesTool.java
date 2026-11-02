@@ -34,11 +34,17 @@ import lombok.RequiredArgsConstructor;
  * <p><b>정렬하고 자르는 것은 코드다</b>(정해진 규칙은 모델이 아니라 코드로). 모델이 섞어 내거나 더 많이 내도 날짜·시각 순(종일은 그날 맨 앞)으로
  * 줄 세워 앞에서부터 이 응답에 남은 카드 수({@link ToolInput#proposalsLeft} — 관문이 상한 {@code interpretation.max-events}에서 이 응답이 이미
  * 만든 수를 뺀 것)만큼만 만든다. 남은 것이 있으면 {@code more}·{@code left_out}·{@code made_until}(마지막으로 만든 카드의 시작)을 돌려준다 —
- * 모델이 "15개를 먼저 만들었어요. 일정이 더 있어요."라고 말하고, 나중에 "기준 시각 이후만" 이어 찾기가 이 값을 쓴다.
+ * 모델이 "15개를 먼저 만들었어요. 일정이 더 있어요."라고 말한다.
+ *
+ * <p><b>사진 이어 찾기</b>(2026-11-02): 만든 카드의 정렬 기준과 "더 있음"을 이번 턴의 {@link
+ * com.jaeychoi.omnime.domain.assistant.tool.TurnContinuation}에 적는다 — 요청이 끝나면 그 요청에 기준으로 남는다. 이어 찾는 턴이면 기준보다
+ * 이른 항목을 {@code skipped}({@value #BEFORE_CURSOR})로 뺀다.
  */
 @RequiredArgsConstructor
 public final class ProposeCreatesTool implements AgentTool {
     static final String NAME = "propose_creates";
+    /** 이어 찾는 턴에서 기준 시각보다 이르거나 기준 시각에 이미 만든 항목 — 앞 턴이 만들었다. */
+    static final String BEFORE_CURSOR = "BEFORE_CURSOR";
 
     private static final ToolSpec SPEC = new ToolSpec(
             NAME,
@@ -65,6 +71,12 @@ public final class ProposeCreatesTool implements AgentTool {
         return true;
     }
 
+    /** 날짜·시각 순으로 만드므로 어디까지 만들었는지가 곧 다음에 이어 찾을 기준이다. */
+    @Override
+    public boolean continuable() {
+        return true;
+    }
+
     @Override
     public ToolOutput execute(ToolInput input, ToolContext context) {
         List<Map<String, Object>> skipped = new ArrayList<>();
@@ -86,6 +98,20 @@ public final class ProposeCreatesTool implements AgentTool {
             }
         }
         ready.sort(ORDER);
+        // 이어 찾는 턴이면 기준보다 이른 항목과 기준 시각에 이미 만든 항목은 앞 턴이 만들었다 — 모델이 다시 내도 코드가 버린다. 같은 시각의 다른
+        // 일정은 남는다.
+        if (context.continuation().after().isPresent()) {
+            List<Ready> kept = new ArrayList<>();
+            for (Ready next : ready) {
+                if (context.continuation()
+                        .alreadyMade(next.sortKey().toInstant(), next.draft().title())) {
+                    skipped.add(skip(next.position(), next.draft().title(), BEFORE_CURSOR, ""));
+                } else {
+                    kept.add(next);
+                }
+            }
+            ready = kept;
+        }
 
         int left = input.proposalsLeft();
         int made = 0;
@@ -104,6 +130,7 @@ public final class ProposeCreatesTool implements AgentTool {
             if (produced > 0) {
                 made += produced;
                 last = next;
+                context.continuation().made(next.sortKey().toInstant());
                 offered.entities().forEach(entity -> entities.add(labelled(entity, next)));
                 continue;
             }
@@ -122,6 +149,7 @@ public final class ProposeCreatesTool implements AgentTool {
             notes.put("skipped", skipped);
         }
         if (leftOut > 0) {
+            context.continuation().more();
             notes.put("more", true);
             notes.put("left_out", leftOut);
             notes.put("made_until", startOf(last.draft()));
@@ -160,17 +188,10 @@ public final class ProposeCreatesTool implements AgentTool {
         return skip;
     }
 
-    /** 제안할 차례를 기다리는 항목. 종일은 그날 0시로 센다 — 여정처럼 시각을 들고 와도 날 단위다. */
+    /** 제안할 차례를 기다리는 항목. */
     private record Ready(int position, NewSchedule draft) {
         OffsetDateTime sortKey() {
-            if (!draft.allDay()) {
-                return draft.startAt();
-            }
-            return draft.startAt()
-                    .atZoneSameInstant(draft.zone())
-                    .toLocalDate()
-                    .atStartOfDay(draft.zone())
-                    .toOffsetDateTime();
+            return draft.sortKey();
         }
     }
 }

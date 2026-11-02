@@ -20,13 +20,15 @@ import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewReply;
  * @param view 달력에 물은 말의 답을 지금 모습으로 그린 것. 묻지 않은 턴에는 없다
  * @param dismissed 이 요청이 "그거 넣지 마"로 닫은 앞 턴의 대기 카드. 닫은 카드는 제 턴에 거절된 모습으로 그대로 남는다. 없으면 비어
  *     있다
+ * @param continued 이 요청을 이어 찾은 요청이 있다(사진 이어 찾기 — 실패로 끝난 이어 찾기는 세지 않는다)
  */
 public record AiConversationTurn(
         InterpretationJob request,
         List<ScheduleProposal> proposals,
         Instant resetsAt,
         CalendarViewReply view,
-        List<DismissedProposal> dismissed) {
+        List<DismissedProposal> dismissed,
+        boolean continued) {
 
     public AiConversationTurn {
         proposals = List.copyOf(proposals);
@@ -42,5 +44,16 @@ public record AiConversationTurn(
      */
     public boolean truncated() {
         return proposals.stream().anyMatch(ScheduleProposal::truncated);
+    }
+
+    /**
+     * [남은 일정 찾기]를 그릴지 — 사진에서 다 만들지 못한 기준이 있고, 정상으로 끝났고({@code DONE}), 아직 아무 요청도 이 턴을 이어 찾지 않았다.
+     * 지난 턴이어도 남는다(기획 Q2 ①). 서버가 받을 때 같은 것을 다시 본다.
+     */
+    public boolean canContinue() {
+        return request.continueAfter() != null
+                && request.status() == InterpretationJobStatus.DONE
+                && !request.objectKeys().isEmpty()
+                && !continued;
     }
 }

@@ -208,7 +208,9 @@ class InterpretationResultPushNotifierTest {
                 InterpretationPurpose.INTERPRET,
                 null,
                 false,
-                false);
+                false,
+                null,
+                null);
         subscriber.emit(new InterpretationEvent(
                 InterpretationEventType.INTERPRETATION_COMPLETED,
                 USER_ID,
@@ -751,7 +753,9 @@ class InterpretationResultPushNotifierTest {
                 purpose,
                 null,
                 false,
-                false);
+                false,
+                null,
+                null);
     }
 
     /** 일정 분석도 한 일을 그대로 말한다 — 부탁한 것은 "이 일정을 봐 달라"다. */
@@ -968,6 +972,21 @@ class InterpretationResultPushNotifierTest {
 
         @Override
         public Set<UUID> findAlreadyRetried(UUID userId, Collection<UUID> jobIds) {
+            throw unexpected();
+        }
+
+        @Override
+        public boolean recordContinueAfter(UUID id, Instant continueAfter) {
+            throw unexpected();
+        }
+
+        @Override
+        public boolean hasContinuation(UUID requestId) {
+            throw unexpected();
+        }
+
+        @Override
+        public Set<UUID> findContinued(UUID userId, Collection<UUID> jobIds) {
             throw unexpected();
         }
 

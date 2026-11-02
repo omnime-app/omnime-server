@@ -47,6 +47,12 @@ public enum InterpretationFailureReason {
      */
     TEAM_UNAVAILABLE,
 
+    /**
+     * 사진 이어 찾기(2026-11-02)에서 <b>앞 요청의 사진을 다시 볼 수 없다</b> — 받은 뒤 실행 전에 사진이 지워졌다. 받을 때 이미 지워졌으면 요청을
+     * 만들지 않고 409 {@code PHOTO_UNAVAILABLE}이다. 사용자가 할 일은 사진을 다시 보내는 것이다.
+     */
+    PHOTO_UNAVAILABLE,
+
     /** 제공자 오류나 응답 파싱 실패. 사용자가 고칠 것이 없고 잠시 뒤 다시 보내는 것이 유일한 길이다. */
     PROVIDER_FAILED,
 

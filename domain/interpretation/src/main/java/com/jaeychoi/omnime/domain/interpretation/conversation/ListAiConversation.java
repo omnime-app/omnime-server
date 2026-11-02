@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
@@ -98,6 +99,12 @@ public class ListAiConversation {
         Map<UUID, CalendarViewReply> views = requestViews.byRequest(userId, requestIds);
         Map<UUID, List<DismissedProposal>> dismissed =
                 requestIds.isEmpty() ? Map.of() : proposals.findDismissedBy(userId, requestIds);
+        // 이어 찾은 턴은 페이지의 잡 id 묶음 하나로 한 번에 묻는다 — 기준이 있는 턴이 없으면 묻지 않는다.
+        List<UUID> continuable = page.stream()
+                .filter(job -> job.continueAfter() != null)
+                .map(InterpretationJob::id)
+                .toList();
+        Set<UUID> continued = continuable.isEmpty() ? Set.of() : jobs.findContinued(userId, continuable);
         Instant resetsAt = page.stream().anyMatch(job -> job.status() == InterpretationJobStatus.HELD)
                 ? quota.resetsAt(userId)
                 : null;
@@ -107,7 +114,8 @@ public class ListAiConversation {
                         proposed.get(job.id()),
                         job.status() == InterpretationJobStatus.HELD ? resetsAt : null,
                         views.get(job.id()),
-                        dismissed.getOrDefault(job.id(), List.of())))
+                        dismissed.getOrDefault(job.id(), List.of()),
+                        continued.contains(job.id())))
                 .toList();
         String nextCursor =
                 hasNext ? new InterpretationHistoryCursor(page.getLast().id()).encode() : null;
