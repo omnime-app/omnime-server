@@ -24,6 +24,19 @@ public interface ConversationStore {
     /** 끝에서부터 {@code limit}줄을 시간 순서로. 주인이 아니면 빈 목록. */
     List<AgentMessage> lastMessages(UUID conversationId, UUID ownerId, int limit);
 
+    /** 줄 하나와 그 줄을 남긴 때. 때를 모르는 저장소는 비워 둔다. */
+    record Line(AgentMessage message, Optional<Instant> at) {}
+
+    /**
+     * {@link #lastMessages}와 같은 줄을 남긴 때와 함께 — 앞 말이 얼마나 오래됐는지 모델과 앞문이 알게(기획 omni-multiturn-context
+     * 2026-11-02). 기본은 때를 모른다.
+     */
+    default List<Line> lastLines(UUID conversationId, UUID ownerId, int limit) {
+        return lastMessages(conversationId, ownerId, limit).stream()
+                .map(message -> new Line(message, Optional.<Instant>empty()))
+                .toList();
+    }
+
     /** 보관 기간이 지난 대화를 지운다. 참조와 줄도 함께 지워진다. */
     int deleteInactiveSince(Instant before);
 }

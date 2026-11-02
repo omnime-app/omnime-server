@@ -97,6 +97,18 @@ final class JpaConversationStore implements ConversationStore {
     }
 
     @Override
+    public List<Line> lastLines(UUID conversationId, UUID ownerId, int limit) {
+        if (conversations.findByIdAndUserId(conversationId, ownerId).isEmpty()) {
+            return List.of();
+        }
+        List<Line> lines = new ArrayList<>(messages.newestFirst(conversationId, PageRequest.of(0, limit)).stream()
+                .map(row -> new Line(toDomain(row), Optional.ofNullable(row.createdAt())))
+                .toList());
+        Collections.reverse(lines);
+        return List.copyOf(lines);
+    }
+
+    @Override
     public int deleteInactiveSince(Instant before) {
         Integer removed = transactions.execute(status -> conversations.deleteInactiveSince(before));
         return removed == null ? 0 : removed;

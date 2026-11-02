@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
+import com.jaeychoi.omnime.domain.assistant.conversation.OpenConversation;
 import com.jaeychoi.omnime.domain.assistant.tool.AgentTool;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolEntity;
@@ -120,20 +121,10 @@ public final class ViewPhotosTool implements AgentTool {
     private static ToolEntity entityOf(InterpretationJob job, Instant now, String attachedAs) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("count", job.objectKeys().size());
-        fields.put("sent", agoOf(Duration.between(job.createdAt(), now)));
+        fields.put("sent", OpenConversation.agoOf(Duration.between(job.createdAt(), now)));
         if (attachedAs != null) {
             fields.put("attached_as", attachedAs);
         }
         return new ToolEntity(AssistantKinds.PHOTOS, job.id(), fields);
-    }
-
-    /** "3시간 전"처럼 — 모델이 어느 사진인지 고를 때 쓴다. */
-    static String agoOf(Duration ago) {
-        long minutes = Math.max(0, ago.toMinutes());
-        if (minutes < 60) {
-            return minutes + " minutes ago";
-        }
-        long hours = minutes / 60;
-        return hours < 24 ? hours + " hours ago" : hours / 24 + " days ago";
     }
 }

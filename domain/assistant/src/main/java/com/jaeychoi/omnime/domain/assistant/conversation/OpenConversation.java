@@ -32,6 +32,9 @@ public final class OpenConversation {
     /** 한 번에 읽는 줄 수. 글자 수 상한에 닿기 전에 바닥나지 않을 만큼. */
     private static final int READ_LIMIT = 80;
 
+    /** 이보다 최근의 말에는 시각을 붙이지 않는다 — 방금 주고받는 말이다. */
+    private static final Duration FRESH = Duration.ofMinutes(1);
+
     private final ConversationStore store;
     private final Clock clock;
     private final Duration continuationGap;
@@ -48,8 +51,40 @@ public final class OpenConversation {
         AgentConversation conversation = store.latest(userId, channel)
                 .filter(latest -> continues(latest, now, zone))
                 .orElseGet(() -> store.start(userId, channel, now));
-        return new Opened(
-                conversation, clip(compaction.compact(store.lastMessages(conversation.id(), userId, READ_LIMIT))));
+        List<AgentMessage> lines = store.lastLines(conversation.id(), userId, READ_LIMIT).stream()
+                .map(line -> aged(line, now))
+                .toList();
+        return new Opened(conversation, clip(compaction.compact(lines)));
+    }
+
+    /**
+     * 사람 말 앞에 얼마나 전에 한 말인지 — {@code (10 hours ago)}. 시각 없이 보내면 10시간 전 말도 방금 한 말처럼 읽혀, 앞 조건("달님반만")이
+     * 상관없는 새 요청에 섞였다(기획 omni-multiturn-context 2026-11-02). 1분 안의 말에는 붙이지 않는다. 저장된 줄은 고치지 않는다.
+     */
+    static AgentMessage aged(ConversationStore.Line line, Instant now) {
+        AgentMessage message = line.message();
+        if (message.role() != AgentMessage.Role.USER || line.at().isEmpty()) {
+            return message;
+        }
+        Duration ago = Duration.between(line.at().get(), now);
+        if (ago.compareTo(FRESH) < 0) {
+            return message;
+        }
+        return new AgentMessage(
+                message.role(), "(" + agoOf(ago) + ") " + message.text(), message.toolCalls(), message.toolCallId());
+    }
+
+    /** "5 minutes ago" · "10 hours ago" · "2 days ago". */
+    public static String agoOf(Duration ago) {
+        long minutes = Math.max(0, ago.toMinutes());
+        if (minutes < 60) {
+            return minutes + (minutes == 1 ? " minute ago" : " minutes ago");
+        }
+        long hours = minutes / 60;
+        if (hours < 48) {
+            return hours + (hours == 1 ? " hour ago" : " hours ago");
+        }
+        return hours / 24 + " days ago";
     }
 
     private boolean continues(AgentConversation latest, Instant now, ZoneId zone) {

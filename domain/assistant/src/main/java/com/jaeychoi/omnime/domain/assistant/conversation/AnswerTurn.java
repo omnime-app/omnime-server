@@ -201,7 +201,9 @@ public final class AnswerTurn {
         // 사진은 언제나 맡긴 에이전트가 직접 본다.
         TurnRouter.Route route = images.isEmpty()
                 ? router.route(principal, conversationId, agentKey, opened.history(), text)
-                : TurnRouter.Route.to(agentKey, "photos");
+                : router.photos(principal, conversationId, agentKey, opened.history(), text);
+        // 앞 대화를 잇지 않는 말이면 앞 줄을 싣지 않는다 — 대화와 참조는 그대로라 나중에 "아까 카드"를 가리키면 풀린다.
+        List<AgentMessage> history = route.continues() ? opened.history() : List.of();
         metered.agentKey = route.agentKey();
         metered.reason = route.reason();
         if (route.fixedAnswer().isPresent()) {
@@ -222,7 +224,7 @@ public final class AnswerTurn {
                 .withDevice(device)
                 .withContinuation(continuation)
                 .withMeter(meter);
-        AgentOutcome outcome = runner.run(agent, context, opened.history(), text);
+        AgentOutcome outcome = runner.run(agent, context, history, text);
         store.append(conversationId, principal.userId(), agent.key(), outcome.added(), clock.instant());
         return new Turn(conversationId, outcome.answer(), context.trail().all(), outcome.ending(), route.reason());
     }

@@ -6498,6 +6498,7 @@ public class DomainConfig {
             AgentCatalog agentCatalog,
             @Value("${ai.conversation.continuation-gap}") Duration continuationGap,
             @Value("${ai.conversation.history-chars}") int historyChars,
+            @Value("${ai.conversation.cut-below}") double cutBelow,
             @Value("${ai.conversation.history-tool-result-chars}") int historyToolResultChars,
             DecisionGateway decisionGateway,
             AiUsageLedger aiUsageLedger,
@@ -6520,13 +6521,14 @@ public class DomainConfig {
                 agentCatalog,
                 Clock.systemUTC(),
                 new JevTurnRouter(
-                        new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
-                        promptRegistry,
-                        userId -> agentRosterTurnContext.of(userId).isPresent(),
-                        agentRosterSessions::openIn,
-                        userId -> agentRosterDesk.teamsOf(userId).stream()
-                                .map(RosterDesk.TeamLabel::name)
-                                .toList()),
+                                new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                                promptRegistry,
+                                userId -> agentRosterTurnContext.of(userId).isPresent(),
+                                agentRosterSessions::openIn,
+                                userId -> agentRosterDesk.teamsOf(userId).stream()
+                                        .map(RosterDesk.TeamLabel::name)
+                                        .toList())
+                        .cutBelow(cutBelow),
                 agentToolGate,
                 new RecordingAgentTurns(agentTurnStore, agentPrompts, agentCatalog));
     }

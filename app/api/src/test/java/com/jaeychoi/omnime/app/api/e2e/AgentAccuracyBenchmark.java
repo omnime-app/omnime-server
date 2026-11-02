@@ -102,6 +102,11 @@ class AgentAccuracyBenchmark {
         }
         // 앞 턴 도구 결과 줄이기를 켜고 끈 채로 견줄 때(300 = 운영, 1000000 = 줄이지 않음). 비면 설정 파일의 값이다.
         // 사진 해상도(low/high)를 견줄 때. 비면 설정 파일의 값(low)이다.
+        // 앞 대화를 끊는 문턱을 견줄 때(Q5). 비면 설정 파일의 값이다.
+        String cutBelow = System.getProperty("omnime.bench.cut-below", "");
+        if (!cutBelow.isBlank()) {
+            registry.add("ai.conversation.cut-below", cutBelow::strip);
+        }
         String imageDetail = System.getProperty("omnime.bench.image-detail", "");
         if (!imageDetail.isBlank()) {
             registry.add("ai.openrouter.image-detail", imageDetail::strip);
