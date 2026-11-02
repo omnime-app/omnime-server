@@ -10,6 +10,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.DraftSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarEdit;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
@@ -82,7 +83,27 @@ record ProposalScheduleChange(Schedule current, ScheduleDraft draft) {
                 newRecurrence() != null ? draft.recurrenceEndAt() : null,
                 (newRecurrence() != null && draft.recurrenceEndAt() == null) || settings.clearRepeatUntil(),
                 null,
-                false);
+                false,
+                null,
+                lunarEdit(after, settings));
+    }
+
+    /**
+     * 음력 날로 옮기자는 변경이면 그 음력 날을 새 시작 날(일정 시간대)과 반복에 맞춰 적는다 — 양력 일정이면 음력 일정이 된다. 음력을 말하지 않은
+     * 변경은 그대로 두기({@link LunarEdit#KEEP})다: 음력 일정의 날을 양력으로 옮기면 일정이 새 날의 음력 날을 따른다({@code Schedule#applying},
+     * 묵은 음력 줄이 남지 않는다).
+     */
+    private LunarEdit lunarEdit(ScheduleDraft.Times after, DraftSettings settings) {
+        if (draft.lunar() == null) {
+            return LunarEdit.KEEP;
+        }
+        ZoneId zone = current.timezone();
+        if (settings.timezone() != null && ZoneId.getAvailableZoneIds().contains(settings.timezone())) {
+            zone = ZoneId.of(settings.timezone());
+        }
+        ScheduleRecurrence recurrence = newRecurrence() != null ? newRecurrence() : current.recurrence();
+        return LunarEdit.set(LunarTableFit.scheduleOf(draft.lunar())
+                .fittedTo(after.startAt().atZoneSameInstant(zone).toLocalDate(), recurrence));
     }
 
     /**

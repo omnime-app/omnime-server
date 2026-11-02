@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftLunar;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -304,6 +305,22 @@ class ScheduleProposalEntity {
     private boolean proposedCourseTruncated;
 
     /**
+     * 사람이 음력으로 말한 날({@link DraftLunar}) — 넷이 함께 차거나 함께 빈다(비면 양력 제안). 수락하면 일정의 음력 곁 줄이 된다. 해는 싣지
+     * 않는다(시작 시각의 날이 그 해다).
+     */
+    @Column(name = "proposed_lunar_calendar")
+    private String proposedLunarCalendar;
+
+    @Column(name = "proposed_lunar_month")
+    private Short proposedLunarMonth;
+
+    @Column(name = "proposed_lunar_day")
+    private Short proposedLunarDay;
+
+    @Column(name = "proposed_lunar_leap")
+    private Boolean proposedLunarLeap;
+
+    /**
      * 있는 여정의 코스를 어떻게 고칠지 — 고칠 줄과 찾지 못해 건너뛴 줄({@link StoredCourseEdits}). 사용자가 말한 곳이라 봉인한다.
      * 코스 고치기 제안과, 대기 중인 새 여정을 대화에서 고친 제안에만 있다.
      */
@@ -424,6 +441,11 @@ class ScheduleProposalEntity {
                 ? null
                 : SealedText.of(toJson(StoredCourseStop.of(draft.course().stops())));
         this.proposedCourseTruncated = draft.course().truncated();
+        DraftLunar lunar = draft.lunar();
+        this.proposedLunarCalendar = lunar == null ? null : lunar.calendar();
+        this.proposedLunarMonth = lunar == null ? null : (short) lunar.month();
+        this.proposedLunarDay = lunar == null ? null : (short) lunar.day();
+        this.proposedLunarLeap = lunar == null ? null : lunar.leap();
         String settings = StoredDraftSettings.write(draft.settings());
         this.proposedSettings = settings == null ? null : SealedText.of(settings);
         String edits = StoredCourseEdits.edits(proposal.courseEdits());
@@ -521,7 +543,8 @@ class ScheduleProposalEntity {
                         SealedText.textOf(proposedCategoryMissEnc),
                         new DraftCourse(
                                 StoredCourseStop.read(SealedText.textOf(proposedCourse)), proposedCourseTruncated),
-                        StoredDraftSettings.read(SealedText.textOf(proposedSettings))),
+                        StoredDraftSettings.read(SealedText.textOf(proposedSettings)),
+                        readLunar()),
                 splitSteps(SealedText.textOf(proposedSteps)),
                 new InterpretationTrace(promptVersion, model, SealedText.textOf(resultEnc)),
                 readStepEdits(SealedText.textOf(stepEdits)),
@@ -539,6 +562,14 @@ class ScheduleProposalEntity {
                         : new ProposalTeam(teamId, sourceProviderKey, sourceRoomId, sourceRoomName, resolvedBy),
                 proposedAnswer,
                 acceptedEdited);
+    }
+
+    private DraftLunar readLunar() {
+        if (proposedLunarCalendar == null || proposedLunarMonth == null || proposedLunarDay == null) {
+            return null;
+        }
+        return new DraftLunar(
+                proposedLunarCalendar, proposedLunarMonth, proposedLunarDay, Boolean.TRUE.equals(proposedLunarLeap));
     }
 
     /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */

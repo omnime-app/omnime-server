@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftLunar;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftSettings;
 
@@ -64,7 +65,46 @@ public record InterpretedChanges(
         List<Integer> recurrenceWeekdays,
         OffsetDateTime recurrenceEndAt,
         /** 함께 바꾸는 설정(알림·메모·색·모임 칸 …). 에이전트의 바꾸기 도구만 채운다. 비어 있으면 설정은 그대로다. */
-        DraftSettings settings) {
+        DraftSettings settings,
+        /**
+         * 음력으로 말한 새 날("음력 9월 21일로") — 그 음력 날로 옮겨 음력 일정으로 둔다. {@code date}가 함께 와 그 날의 양력이다. 에이전트의
+         * 바꾸기 도구만 채운다.
+         */
+        DraftLunar lunar) {
+
+    /** 음력 칸이 생기기 전의 모양. */
+    public InterpretedChanges(
+            OffsetDateTime startAt,
+            LocalDate date,
+            Integer dateShiftDays,
+            LocalTime timeOfDay,
+            OffsetDateTime endAt,
+            String location,
+            Boolean allDay,
+            Integer timeShiftMinutes,
+            String newTitle,
+            String category,
+            String recurrence,
+            List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            DraftSettings settings) {
+        this(
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                location,
+                allDay,
+                timeShiftMinutes,
+                newTitle,
+                category,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                settings,
+                null);
+    }
 
     /** 설정 칸이 생기기 전의 모양. */
     public InterpretedChanges(
@@ -95,6 +135,7 @@ public record InterpretedChanges(
                 recurrence,
                 recurrenceWeekdays,
                 recurrenceEndAt,
+                null,
                 null);
     }
 
@@ -173,6 +214,7 @@ public record InterpretedChanges(
                 endAt,
                 location,
                 allDay,
+                null,
                 null,
                 null,
                 null,

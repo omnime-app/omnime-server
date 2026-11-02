@@ -65,7 +65,58 @@ public record ScheduleDraft(
          * 변경이 함께 바꾸는 설정(알림·메모·색·시간대·기념일·모임 칸 …, {@link DraftSettings}). 변경에만 차고 나머지는
          * {@link DraftSettings#none()}이다.
          */
-        DraftSettings settings) {
+        DraftSettings settings,
+        /**
+         * 사람이 음력으로 말한 날({@link DraftLunar}). 음력이 아니면 비어 있다. 생성이면 만들 일정의 음력 날(시작은 그 날의 양력), 변경이면 그
+         * 음력 날로 옮겨 음력 일정으로 두라는 말이다(함께 오는 {@code date}가 그 양력 날).
+         */
+        DraftLunar lunar) {
+
+    /** 음력 칸이 생기기 전의 모양. */
+    public ScheduleDraft(
+            String title,
+            OffsetDateTime startAt,
+            LocalDate date,
+            Integer dateShiftDays,
+            LocalTime timeOfDay,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String location,
+            String description,
+            UUID categoryId,
+            DraftCategoryKind kind,
+            DraftRecurrence recurrence,
+            List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            Integer anniversarySinceYear,
+            Integer timeShiftMinutes,
+            String newTitle,
+            String unmatchedCategory,
+            DraftCourse course,
+            DraftSettings settings) {
+        this(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                course,
+                settings,
+                null);
+    }
 
     /** 설정 칸이 생기기 전의 모양. */
     public ScheduleDraft(
@@ -209,6 +260,7 @@ public record ScheduleDraft(
         }
         course = course == null || kind != DraftCategoryKind.ITINERARY ? DraftCourse.none() : course;
         settings = settings == null ? DraftSettings.none() : settings;
+        lunar = lunar != null && lunar.valid() ? lunar : null;
         // 반복하면서 하루를 넘겨 이어지는 일정은 둘 중 하나를 잘못 읽은 것이다. 지시문이 가르는 두
         // 모양 — 반복("매주 화요일")과 기간("9/5~9/6 워크샵") — 을 한 건이 동시에 가질 수 없다.
         // WEEKLY인데 종료가 사흘 뒤면 회차가 서로 겹쳐 달력에 계속 켜져 있는 막대로 그려진다.
@@ -295,7 +347,8 @@ public record ScheduleDraft(
                 newTitle,
                 unmatchedCategory,
                 course,
-                settings);
+                settings,
+                lunar);
     }
 
     /**
@@ -323,7 +376,8 @@ public record ScheduleDraft(
                 newTitle,
                 matched == null ? unmatchedName : null,
                 course,
-                settings);
+                settings,
+                lunar);
     }
 
     /**
@@ -351,7 +405,8 @@ public record ScheduleDraft(
                 newTitle,
                 unmatchedCategory,
                 course,
-                settings);
+                settings,
+                lunar);
     }
 
     /**
@@ -564,7 +619,8 @@ public record ScheduleDraft(
                 newTitle,
                 unmatchedCategory,
                 course,
-                settings);
+                settings,
+                lunar);
     }
 
     /** 종일 일정의 새 시작으로 옮길 때 몇 날인가 — 하루(24시간)를 넘는 일정은 걸친 날 수, 그 밖에는 하루. */
@@ -640,7 +696,8 @@ public record ScheduleDraft(
                 newTitle,
                 unmatchedCategory,
                 course,
-                settings);
+                settings,
+                lunar);
     }
 
     /** 반복 계열의 회차 하나에 둘 수 있는 변경(시각·이름·장소)이 있는가. 종류는 회차마다 둘 수 없다. */
@@ -713,16 +770,18 @@ public record ScheduleDraft(
                 null,
                 null,
                 course,
-                settings);
+                settings,
+                applied.lunar() != null ? applied.lunar() : lunar);
     }
 
-    /** 3단계에 더한 칸(분 이동·새 제목·종류)이나 반복·설정을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */
+    /** 3단계에 더한 칸(분 이동·새 제목·종류)이나 반복·설정·음력을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */
     public boolean usesNewChangeFields() {
         return timeShiftMinutes != null
                 || newTitle != null
                 || categoryId != null
                 || recurrence != DraftRecurrence.NONE
-                || !settings.isEmpty();
+                || !settings.isEmpty()
+                || lunar != null;
     }
 
     /**
@@ -799,7 +858,8 @@ public record ScheduleDraft(
                 newTitle,
                 unmatchedCategory,
                 course,
-                settings);
+                settings,
+                lunar);
     }
 
     /**
@@ -854,7 +914,8 @@ public record ScheduleDraft(
                 newTitle,
                 unmatchedCategory,
                 placed,
-                settings);
+                settings,
+                lunar);
     }
 
     /**
@@ -882,7 +943,40 @@ public record ScheduleDraft(
                 newTitle,
                 unmatchedCategory,
                 next,
-                settings);
+                settings,
+                lunar);
+    }
+
+    /**
+     * 음력 날만 바꾼 사본({@code null}이면 양력). 대기 카드를 고쳐 날이 옮겨졌을 때 음력 날을 새 날에 맞춘 값으로 갈아 끼운다({@link
+     * DraftLunar.Fit}).
+     */
+    public ScheduleDraft withLunar(DraftLunar next) {
+        if (java.util.Objects.equals(next, lunar)) {
+            return this;
+        }
+        return new ScheduleDraft(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                course,
+                settings,
+                next);
     }
 
     /** 여정의 첫 날 — 시작 시각을 {@code zone}에서 읽은 날. 시작이 없으면 비어 있다. */

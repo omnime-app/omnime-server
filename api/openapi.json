@@ -26157,6 +26157,9 @@
           "location" : {
             "type" : "string"
           },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
+          },
           "newCategoryId" : {
             "type" : "string",
             "format" : "uuid"

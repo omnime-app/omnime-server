@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.schedule.lunar;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -60,6 +61,75 @@ public record ScheduleLunar(LunarCalendarKind calendar, int month, int day, bool
             throw new LunarDateMismatchException(solar, this, actual);
         }
         return this;
+    }
+
+    /**
+     * 시작 날(일정 시간대)이 이 음력 날의 회차 자리인지 본다 — 앱·AI가 셈한 양력 날을 서버가 같은 자료로 다시 셈한다. 반복의 규칙으로 본다
+     * ({@link #landsOn}): 매년은 윤달이 없는 해의 평달·없는 30일의 마지막 날에서 시작해도 되고(윤6월로 고른 기일이 올해는 6월에 온다), 매월은 그
+     * 달의 없는 30일이면 마지막 날, 그 밖은 정확히 그 음력 날이다.
+     *
+     * @throws LunarOutOfRangeException 자료 범위 밖이다
+     * @throws LunarDateMismatchException 그 날은 이 음력 날의 회차 자리가 아니다
+     */
+    public ScheduleLunar requireStartOn(LocalDate solar, ScheduleRecurrence recurrence) {
+        LunarCalendar table = calendar.table();
+        LunarDate actual = table.lunarOf(solar)
+                .orElseThrow(() -> new LunarOutOfRangeException(solar, table.firstYear(), table.lastYear()));
+        if (!landsOn(solar, recurrence)) {
+            throw new LunarDateMismatchException(solar, this, actual);
+        }
+        return this;
+    }
+
+    /**
+     * 그 양력 날에서 시작하는 그 반복의 음력 날 — 이 음력 날이 그 날의 회차 자리면 이것(매월은 그 날의 음력 달로 옮긴 것), 아니면 그 날의 음력 날
+     * 그대로다. 사람이 말한 음력 날("음력 윤6월 30일")을 실제 첫 회차에 맞출 때 쓴다: 매년은 말한 그대로(윤달·30일은 엔진이 옮긴다), 한 번뿐인
+     * 일정은 그 날 정확히(올해 윤달이 없으면 평달, 30일이 없으면 29일), 매월은 그 날의 달. 날을 옮긴 뒤면 새 날을 따른다({@code LunarEdit}의
+     * 그대로 두기와 같다).
+     *
+     * @throws LunarOutOfRangeException 자료 범위 밖이다
+     */
+    public ScheduleLunar fittedTo(LocalDate solar, ScheduleRecurrence recurrence) {
+        ScheduleLunar candidate = continuingFrom(solar, recurrence);
+        return candidate.landsOn(solar, recurrence) ? candidate : on(calendar, solar);
+    }
+
+    /**
+     * 그 날({@code today})부터 처음 오는 이 음력 날(양력) — 해마다 도는 규칙 그대로다: 윤달로 말했으면 그해에 그 윤달이 있을 때 윤달, 없으면 같은
+     * 달 평달이고, 그 달에 없는 30일은 마지막 날이다. 자료 범위 밖으로 넘어가면 비어 있다.
+     */
+    public Optional<LocalDate> nextOnOrAfter(LocalDate today) {
+        Optional<Integer> year = lunarYearOf(today);
+        if (year.isEmpty()) {
+            return Optional.empty();
+        }
+        for (int lunarYear = year.get(); lunarYear <= year.get() + 1; lunarYear++) {
+            Optional<LocalDate> date = yearlyIn(lunarYear);
+            if (date.isPresent() && !date.get().isBefore(today)) {
+                return date;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * 그 날({@code today})부터 처음 오는 음력 {@code day}일의 음력 날 — 달을 말하지 않은 "매달 음력 1일"의 첫 회차다. 그 달에 없는 30일은 마지막
+     * 날이다. 자료 범위 밖으로 넘어가면 비어 있다. 양력 날은 {@link #nextOnOrAfter}로 읽는다(같은 날이다).
+     */
+    public static Optional<ScheduleLunar> nextDayOnOrAfter(LunarCalendarKind calendar, int day, LocalDate today) {
+        LunarCalendar table = calendar.table();
+        Optional<LunarMonth> containing = table.monthContaining(today);
+        if (containing.isEmpty()) {
+            return Optional.empty();
+        }
+        List<LunarMonth> months = table.months();
+        for (int i = months.indexOf(containing.get()); i < months.size() && i >= 0; i++) {
+            LunarMonth month = months.get(i);
+            if (!month.dayOf(day).isBefore(today)) {
+                return Optional.of(new ScheduleLunar(calendar, month.month(), day, month.leap()));
+            }
+        }
+        return Optional.empty();
     }
 
     /**

@@ -176,6 +176,29 @@ public final class ProposalDesk {
         }
     }
 
+    /**
+     * 바꾸기 도구의 새 날 칸({@code new_date}, 음력이면 {@code new_start}도) — 양력 날, 또는 말한 그대로의 음력 날("음력 9월 21일"). 음력이면
+     * 오늘부터 처음 오는 그 날을 {@code date}로, 함께 적은 시각을 {@code timeOfDay}로, 음력 날을 {@code lunar}로 싣는다 — 반영할 때 대상의
+     * 반복에 맞춰 음력 일정으로 둔다. 음력을 셈하는 일은 모델이 아니라 서버가 한다.
+     *
+     * @return 음력 날을 실었는가
+     */
+    static boolean putLunarDate(Optional<String> value, String field, LocalDate today, ObjectNode changes) {
+        Optional<LunarDay.Written> written = value.flatMap(said -> LunarDay.written(said, field));
+        if (written.isEmpty()) {
+            return false;
+        }
+        LunarDay.Start start = written.get().startFrom(today, field);
+        changes.put("date", start.date().toString());
+        written.get().time().ifPresent(time -> changes.put("timeOfDay", time.toString()));
+        changes.putObject("lunar")
+                .put("calendar", start.lunar().calendar().name())
+                .put("month", start.lunar().month())
+                .put("day", start.lunar().day())
+                .put("leap", start.lunar().leap());
+        return true;
+    }
+
     static Optional<LocalDate> dayOf(Optional<String> value, String field) {
         try {
             return value.map(LocalDate::parse);

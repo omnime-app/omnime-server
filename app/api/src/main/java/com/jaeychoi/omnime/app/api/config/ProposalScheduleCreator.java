@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopDraft;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
+import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -99,7 +100,8 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
                 // "2019년부터"를 수락 화면에서 다시 고르게 하면 사용자가 이미 말한 것을 또 말하게 된다.
                 draft.recurrenceWeekdays(),
                 draft.anniversarySinceYear(),
-                null);
+                null,
+                lunarOf(draft, timezone));
         // 어느 메시지에서 나왔는지는 제안이 아니라 해석 잡이 안다. 여기서 되짚어 확정 일정에 남겨야
         // 사용자가 나중에 "이거 어디서 온 일정이지"에 답할 수 있다.
         ScheduleOrigin origin = origins.of(proposal);
@@ -115,6 +117,20 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
             replaceScheduleSteps.replace(proposal.userId(), created, steps);
         }
         return created;
+    }
+
+    /**
+     * 초안의 음력 날을 일정의 음력 곁 줄로 — 시작 날(사용자 시간대)과 반복에 맞춘다({@link LunarTableFit}). 제안이 이미 맞춰 두었으니 대개 그대로이고,
+     * 맞지 않으면(고쳐 말해 날이 옮겨졌다) 새 날을 따른다. 자료 범위 밖이면 저장이 거절한다(제안은 대기로 돌아간다).
+     */
+    private static ScheduleLunar lunarOf(ScheduleDraft draft, ZoneId timezone) {
+        if (draft.lunar() == null || draft.startAt() == null) {
+            return null;
+        }
+        return LunarTableFit.scheduleOf(draft.lunar())
+                .fittedTo(
+                        draft.startAt().atZoneSameInstant(timezone).toLocalDate(),
+                        toScheduleRecurrence(draft.recurrence()));
     }
 
     private boolean isCategoryOf(UUID userId, UUID categoryId, CategoryType type) {

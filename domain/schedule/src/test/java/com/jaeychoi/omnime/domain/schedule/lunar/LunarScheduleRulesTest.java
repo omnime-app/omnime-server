@@ -47,6 +47,59 @@ class LunarScheduleRulesTest {
                 .isInstanceOf(LunarDateMismatchException.class);
     }
 
+    /**
+     * 시작 날은 그 반복의 회차 자리면 된다 — 윤6월로 고른 매년 기일이 윤6월이 없는 해(2026)의 6월 20일에서 시작하고, 30일로 고른 매년 일정이 9월이
+     * 29일까지인 해(2026)의 29일에서 시작한다. 한 번뿐인 일정은 정확히 그 음력 날이어야 한다. AI가 "오늘부터 처음 오는 그 날"로 고른 시작이 이렇다.
+     */
+    @Test
+    void createAcceptsAStartWhereTheYearlyRuleMovedTheDay() {
+        LocalDate sixTwenty2026 = LocalDate.of(2026, 8, 2);
+        LocalDate nineTwentyNine2026 = LocalDate.of(2026, 11, 8);
+
+        assertThat(lunar(sixTwenty2026, korean(6, 20, true), ScheduleRecurrence.YEARLY)
+                        .lunar())
+                .isEqualTo(korean(6, 20, true));
+        assertThat(lunar(nineTwentyNine2026, korean(9, 30, false), ScheduleRecurrence.YEARLY)
+                        .lunar())
+                .isEqualTo(korean(9, 30, false));
+        assertThatThrownBy(() -> lunar(sixTwenty2026, korean(6, 20, true), ScheduleRecurrence.NONE))
+                .isInstanceOf(LunarDateMismatchException.class);
+        assertThatThrownBy(() -> lunar(nineTwentyNine2026, korean(9, 30, false), ScheduleRecurrence.NONE))
+                .isInstanceOf(LunarDateMismatchException.class);
+        // 윤달이 있는 해(2025)에 윤달로 고른 매년 일정은 평달에서 시작하지 못한다.
+        assertThatThrownBy(() -> lunar(LocalDate.of(2025, 7, 14), korean(6, 20, true), ScheduleRecurrence.YEARLY))
+                .isInstanceOf(LunarDateMismatchException.class);
+    }
+
+    @Test
+    void theNextDateFollowsTheYearlyRule() {
+        LocalDate today = LocalDate.of(2026, 11, 2);
+
+        assertThat(korean(9, 20, false).nextOnOrAfter(today)).contains(LocalDate.of(2027, 10, 19));
+        assertThat(korean(9, 30, false).nextOnOrAfter(today)).contains(LocalDate.of(2026, 11, 8));
+        assertThat(korean(6, 20, true).nextOnOrAfter(today)).contains(LocalDate.of(2027, 7, 23));
+        assertThat(korean(6, 20, true).nextOnOrAfter(LocalDate.of(2025, 1, 1))).contains(LocalDate.of(2025, 8, 13));
+        assertThat(korean(12, 1, false).nextOnOrAfter(LocalDate.of(2049, 12, 30)))
+                .isEmpty();
+        assertThat(ScheduleLunar.nextDayOnOrAfter(LunarCalendarKind.KOREAN, 1, today))
+                .contains(korean(10, 1, false));
+    }
+
+    @Test
+    void fittingKeepsTheSaidDateForYearlyAndTheExactDateOtherwise() {
+        LocalDate sixTwenty2027 = LocalDate.of(2027, 7, 23);
+
+        assertThat(korean(6, 20, true).fittedTo(sixTwenty2027, ScheduleRecurrence.YEARLY))
+                .isEqualTo(korean(6, 20, true));
+        assertThat(korean(6, 20, true).fittedTo(sixTwenty2027, ScheduleRecurrence.NONE))
+                .isEqualTo(korean(6, 20, false));
+        assertThat(korean(6, 20, true).fittedTo(sixTwenty2027, ScheduleRecurrence.MONTHLY))
+                .isEqualTo(korean(6, 20, false));
+        // 날이 옮겨졌으면 새 날을 따른다.
+        assertThat(korean(9, 20, false).fittedTo(LocalDate.of(2027, 10, 20), ScheduleRecurrence.YEARLY))
+                .isEqualTo(korean(9, 21, false));
+    }
+
     @Test
     void createRejectsAStartOutsideTheData() {
         assertThatThrownBy(() -> lunar(LocalDate.of(2050, 3, 1), korean(1, 1, false), ScheduleRecurrence.NONE))
