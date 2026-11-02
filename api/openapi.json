@@ -6,7 +6,7 @@
     "version" : "v1"
   },
   "servers" : [ {
-    "url" : "http://localhost:18093",
+    "url" : "http://localhost:18470",
     "description" : "Generated server url"
   } ],
   "security" : [ {
@@ -22891,6 +22891,10 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "reportId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "state" : {
             "type" : "string"
           },
@@ -25369,7 +25373,7 @@
           "buckets" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Bucket"
+              "$ref" : "#/components/schemas/TrendBucket"
             }
           },
           "from" : {
@@ -31462,6 +31466,22 @@
           }
         },
         "required" : [ "userId" ]
+      },
+      "TrendBucket" : {
+        "type" : "object",
+        "properties" : {
+          "peaks" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "start" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
       },
       "TypeChangePreviewResponse" : {
         "type" : "object",

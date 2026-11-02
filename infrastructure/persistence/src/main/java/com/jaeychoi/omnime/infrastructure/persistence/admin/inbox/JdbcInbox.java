@@ -77,6 +77,12 @@ final class JdbcInbox implements InboxRepository {
                             (SELECT count(*) FROM reports r
                               WHERE r.target_type = c.target_type AND r.target_id = c.target_id AND r.status = 'PENDING')
                        END AS pending_reports,
+                       CASE WHEN c.kind = 'REPORT' THEN
+                            (SELECT r.id FROM reports r
+                              WHERE r.target_type = c.target_type AND r.target_id = c.target_id AND r.status = 'PENDING'
+                              ORDER BY r.created_at, r.id
+                              LIMIT 1)
+                       END AS report_id,
                        CASE WHEN c.ops_message_ref IS NOT NULL THEN 'POSTED'
                             WHEN c.ops_post_attempted_at IS NULL THEN 'NOT_ATTEMPTED'
                             WHEN c.ops_post_attempted_at >= :postingBefore THEN 'POSTING'
@@ -115,6 +121,7 @@ final class JdbcInbox implements InboxRepository {
                 rs.getString("target_type"),
                 rs.getObject("target_id", UUID.class),
                 pendingReports == null ? null : ((Number) pendingReports).intValue(),
+                rs.getObject("report_id", UUID.class),
                 rs.getString("answered_via"),
                 rs.getString("decision"),
                 InboxItem.OpsPost.valueOf(rs.getString("ops_post")),

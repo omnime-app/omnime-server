@@ -19,6 +19,7 @@ import java.util.UUID;
  * @param targetType 신고 건이면 대상의 종류
  * @param targetId 신고 건이면 대상
  * @param pendingReports 신고 건이면 그 대상에 지금 처리 대기인 신고 수
+ * @param reportId 신고 건이고 처리 대기 신고가 있으면 그중 가장 오래된 것 — 콘솔이 신고 상세로 바로 간다. 없으면 비어 있다
  * @param answeredVia 답한 길 — {@code CONSOLE}·{@code OPS}·{@code AUTO}. 답한 문의에만 있다. 신고는 콘솔·운영 채널 어디서 처리했는지 남기지
  *     않아 비어 있다
  * @param decision 운영자가 누른 마무리 버튼({@code CONFIRM}·{@code DISMISS}·{@code REPLY}). 자동 답이나 열린 건이면 비어 있다
@@ -39,6 +40,7 @@ public record InboxItem(
         String targetType,
         UUID targetId,
         Integer pendingReports,
+        UUID reportId,
         String answeredVia,
         String decision,
         OpsPost opsPost,
@@ -75,6 +77,7 @@ public record InboxItem(
                 targetType,
                 targetId,
                 pendingReports,
+                reportId,
                 answeredVia,
                 decision,
                 opsPost,

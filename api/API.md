@@ -2335,6 +2335,7 @@ autoReplyNeedsReview("자동 답 검토 필요" — 자동으로 답한 뒤 24�
       "opsPost": "...",
       "ownerId": "...",
       "pendingReports": "...",
+      "reportId": "...",
       "state": "...",
       "targetId": "...",
       "targetType": "...",
@@ -2365,6 +2366,7 @@ autoReplyNeedsReview("자동 답 검토 필요" — 자동으로 답한 뒤 24�
       "opsPost": "...",
       "ownerId": "...",
       "pendingReports": "...",
+      "reportId": "...",
       "state": "...",
       "targetId": "...",
       "targetType": "...",
@@ -3808,8 +3810,8 @@ ops_snapshots만 읽고, 인스턴스마다 1분 동안 같은 답을 낸다. �
   "bucket": "string",
   "buckets": [
     {
-      "label": "...",
-      "teams": "..."
+      "peaks": "...",
+      "start": "..."
     }
   ],
   "from": "string(date-time)",
