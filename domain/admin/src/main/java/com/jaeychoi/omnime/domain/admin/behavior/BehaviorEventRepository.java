@@ -27,6 +27,6 @@ public interface BehaviorEventRepository {
      */
     List<FunnelStep> countCumulative(List<BehaviorStep> steps, MetricWindow window, EventFilter filter);
 
-    /** {@code ai_closed} 가운데 {@code sent=false}인 것을 들어온 곳({@code entry})별로. 많은 순. */
+    /** {@code conversation_closed} 가운데 {@code sent=false}인 것을 들어온 곳({@code entry})별로. 많은 순. */
     List<AbandonedEntry> abandonedEntries(MetricWindow window, EventFilter filter);
 }

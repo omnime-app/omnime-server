@@ -1276,7 +1276,7 @@
     },
     "/admin/v1/behavior/features/{key}" : {
       "get" : {
-        "description" : "합계(users·count), daily(기간의 모든 날, 빈 날은 0), breakdowns(서버가 정한 속성만, 예: ai_opened.entry·\nimport_submitted.source·settings_item_opened.item). 서버 기록 항목은 breakdowns가 비어 있다.\n",
+        "description" : "합계(users·count), daily(기간의 모든 날, 빈 날은 0), breakdowns(서버가 정한 속성만, 예: conversation_opened.entry·\nomni_message_sent.input·screen_viewed.screen). 서버 기록 항목은 breakdowns가 비어 있다.\n",
         "operationId" : "feature",
         "parameters" : [ {
           "in" : "path",
@@ -1372,7 +1372,7 @@
     },
     "/admin/v1/behavior/funnels/ai-send" : {
       "get" : {
-        "description" : "steps는 opened(ai_opened) → sent(같은 세션에서 연 뒤의 import_submitted). abandonedEntries는 ai_closed.sent=false를\n들어온 곳(entry)별로 센 것이다(많은 순).\n",
+        "description" : "steps는 opened(conversation_opened) → sent(같은 세션에서 연 뒤의 omni_message_sent). abandonedEntries는 conversation_closed.sent=false를\n들어온 곳(entry)별로 센 것이다(많은 순).\n",
         "operationId" : "aiSendFunnel",
         "parameters" : [ {
           "in" : "query",
@@ -1589,7 +1589,7 @@
     },
     "/admin/v1/behavior/screen-time" : {
       "get" : {
-        "description" : "한 번 사용은 app_backgrounded 하나(foreground_seconds). summary는 activeUsers(앱 이벤트를 보낸 사람)·\navgDailyForegroundSeconds(앞에 있던 초 합 ÷ 사람·하루)·medianSessionSeconds·avgSessionsPerUserDay·\navgTabMovesPerSession(app_start를 뺀 tab_viewed ÷ 한 번 사용)이다. tabs는 upcoming·calendar·settings·ai 순서로\n늘 넷이다. 탭은 tab_viewed의 prev_tab·prev_seconds, ai는 같은 세션의 ai_opened → 다음 ai_closed(30분 넘으면\n버림)로 잰다. share는 네 자리 totalSeconds 합에 대한 몫이고, AI 화면은 탭을 덮으므로 AI 시간이 아래 탭에도 들어\n있다. sessionLengthHistogram은 0·10·30·60·180·300·600초 칸 전부, daily는 기간의 모든 날 × 네 자리,\ntransitions의 share는 from에서 나간 이동 가운데 몫이다.\n",
+        "description" : "한 번 사용은 app_backgrounded 하나(foreground_seconds). summary는 activeUsers(앱 이벤트를 보낸 사람)·\navgDailyForegroundSeconds(앞에 있던 초 합 ÷ 사람·하루)·medianSessionSeconds·avgSessionsPerUserDay·\navgTabMovesPerSession(app_start를 뺀 tab_viewed ÷ 한 번 사용)이다. tabs는 upcoming·calendar·settings·ai 순서로\n늘 넷이다. 탭은 tab_viewed의 prev_tab·prev_seconds, ai는 같은 세션의 conversation_opened → 다음 conversation_closed(30분 넘으면\n버림)로 잰다. share는 네 자리 totalSeconds 합에 대한 몫이고, AI 화면은 탭을 덮으므로 AI 시간이 아래 탭에도 들어\n있다. sessionLengthHistogram은 0·10·30·60·180·300·600초 칸 전부, daily는 기간의 모든 날 × 네 자리,\ntransitions의 share는 from에서 나간 이동 가운데 몫이다.\n",
         "operationId" : "screenTime",
         "parameters" : [ {
           "in" : "query",
@@ -1668,7 +1668,7 @@
     },
     "/admin/v1/behavior/settings" : {
       "get" : {
-        "description" : "settingsVisitors는 설정 탭을 봤거나 설정 항목에 들어간 사람, changers는 changed에 든 사람이다. opened는\nsettings_item_opened.item별, changed는 appearance_changed.changed를 쉼표로 나눈 키와 timezone·calendar_sync(연결\n성공·끊기)다. current.themes는 사람마다 기간 안 마지막 app_foregrounded.theme, automationModes와 notifications는\n기간과 무관한 지금 값이다(자동화는 화면만 열어도 기본값이 저장된다). inquiries는 기간 안에 들어온 문의의 종류별 수다.\n",
+        "description" : "settingsVisitors는 설정 탭을 봤거나 설정 항목에 들어간 사람, changers는 changed에 든 사람이다. opened는\nscreen_viewed의 settings_ 화면별, changed는 appearance_changed.changed를 쉼표로 나눈 키와 timezone·calendar_sync(연결\n성공·끊기)다. current.themes는 사람마다 기간 안 마지막 app_foregrounded.theme, automationModes와 notifications는\n기간과 무관한 지금 값이다(자동화는 화면만 열어도 기본값이 저장된다). inquiries는 기간 안에 들어온 문의의 종류별 수다.\n",
         "operationId" : "settings",
         "parameters" : [ {
           "in" : "query",
@@ -3384,7 +3384,7 @@
     },
     "/admin/v1/registrations/ai" : {
       "get" : {
-        "description" : "steps는 visited(ai_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.\n단계마다 users(사람 수)·events(건수)·rate(앞 단계 사람 수 대비 이 단계 사람 수, 첫 단계와 앞 단계가 0명이면 null)를\n준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·\nAI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,\nwindow=7d는 기간 안 첫 방문 뒤 7일 안의 요청을 그 방문의 요청으로 센다. found는 그 요청 가운데 제안을 하나 이상\n남긴 것(다시 보내기가 남긴 것 포함), registered는 그 제안 가운데 캘린더에 들어간 것(수락·자동 반영·고쳐서 추가),\nreturned는 첫 요청 뒤 7일 안에 다른 요청을 또 보낸 사람이다. entry를 주면 그 들어온 곳의 방문만 센다.\nentries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sources는 기간 안의 모든 요청을 보낸 방식\n(text·image·voice·share·memo·analysis·messenger)별로 결과(found·noSchedule·failed·held·answered·inProgress)와\n등록률(registered/proposals)로 나눈 것이고 messenger는 사용자 퍼널에 들어가지 않는다. outcomes는 사용자가 보낸\n요청이 남긴 제안의 등록 결과 [tapped, automatic, edited, rejected, pending]다.\n",
+        "description" : "steps는 visited(conversation_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.\n단계마다 users(사람 수)·events(건수)·rate(앞 단계 사람 수 대비 이 단계 사람 수, 첫 단계와 앞 단계가 0명이면 null)를\n준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·\nAI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,\nwindow=7d는 기간 안 첫 방문 뒤 7일 안의 요청을 그 방문의 요청으로 센다. found는 그 요청 가운데 제안을 하나 이상\n남긴 것(다시 보내기가 남긴 것 포함), registered는 그 제안 가운데 캘린더에 들어간 것(수락·자동 반영·고쳐서 추가),\nreturned는 첫 요청 뒤 7일 안에 다른 요청을 또 보낸 사람이다. entry를 주면 그 들어온 곳의 방문만 센다.\nentries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sources는 기간 안의 모든 요청을 보낸 방식\n(text·image·voice·share·memo·analysis·messenger)별로 결과(found·noSchedule·failed·held·answered·inProgress)와\n등록률(registered/proposals)로 나눈 것이고 messenger는 사용자 퍼널에 들어가지 않는다. outcomes는 사용자가 보낸\n요청이 남긴 제안의 등록 결과 [tapped, automatic, edited, rejected, pending]다.\n",
         "operationId" : "aiRegistrations",
         "parameters" : [ {
           "in" : "query",

@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
  * <ul>
  *   <li>{@code activeUsers} — 기간 안에 앱 이벤트를 보낸 사람.
  *   <li>{@code settingsVisitors} — 설정 탭을 봤거나({@code tab_viewed.tab=settings}) 설정 항목에 들어간 사람.
- *   <li>{@code opened} — {@code settings_item_opened.item}별.
+ *   <li>{@code opened} — {@code screen_viewed.screen}의 {@code settings_} 뒤별.
  *   <li>{@code changed} — 외관({@code appearance_changed.changed}를 쉼표로 나눈 {@code theme}·{@code week_start}·
  *       {@code holidays}·{@code weekend_colors}·{@code event_text_step}·{@code scheme}), {@code timezone}
  *       ({@code timezone_changed}), {@code calendar_sync}(바깥 캘린더 연결에 성공한 {@code calendar_import_connected.result=ok}와

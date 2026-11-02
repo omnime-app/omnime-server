@@ -52,7 +52,7 @@ public interface AdminMetricsApiSpec {
             summary = "일정 등록 › AI로 등록",
             description =
                     """
-                    steps는 visited(ai_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.
+                    steps는 visited(conversation_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.
                     단계마다 users(사람 수)·events(건수)·rate(앞 단계 사람 수 대비 이 단계 사람 수, 첫 단계와 앞 단계가 0명이면 null)를
                     준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·
                     AI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,

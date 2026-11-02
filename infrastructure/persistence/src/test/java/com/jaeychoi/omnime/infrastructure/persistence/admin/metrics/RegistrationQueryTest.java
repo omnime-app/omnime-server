@@ -83,7 +83,7 @@ class RegistrationQueryTest {
         UUID e = rows.user(before);
         rows.markTest(e);
 
-        rows.event(a, "ai_opened", T, "{\"entry\":\"tab\"}");
+        rows.event(a, "conversation_opened", T, "{\"entry\":\"tab\"}");
         UUID group = UUID.randomUUID();
         UUID tapped = rows.proposal(a, "CREATE", "ACCEPTED", "AUTOMATION_MODE", group, T.plusSeconds(360));
         rows.proposal(a, "CREATE", "REJECTED", "AUTOMATION_MODE", group, T.plusSeconds(360));
@@ -92,12 +92,12 @@ class RegistrationQueryTest {
         UUID messengerProposal = rows.proposal(a, "CREATE", "ACCEPTED", null, null, T);
         rows.job(a, "slack", "DONE", T, messengerProposal);
 
-        rows.event(b, "ai_opened", T, "{\"entry\":\"widget\"}");
+        rows.event(b, "conversation_opened", T, "{\"entry\":\"widget\"}");
         UUID failed = rows.job(b, "image", "FAILED", T.plus(Duration.ofMinutes(40)), null);
         UUID automatic = rows.proposal(b, "CREATE", "ACCEPTED", null, null, T.plus(Duration.ofMinutes(45)));
         rows.job(b, "image", "DONE", T.plus(Duration.ofMinutes(44)), automatic, failed, null);
 
-        rows.event(c, "ai_opened", T, "{\"entry\":\"widget\"}");
+        rows.event(c, "conversation_opened", T, "{\"entry\":\"widget\"}");
         rows.schedule(c, "MANUAL", T);
 
         UUID waiting = rows.proposal(d, "CREATE", "PENDING", "BELOW_CONFIDENCE", null, T);
@@ -107,7 +107,7 @@ class RegistrationQueryTest {
         UUID memoJob = rows.job(d, "text", "DONE", T.plusSeconds(3590), edited);
         rows.memoMessage(memoJob, d, T.plusSeconds(3590));
 
-        rows.event(e, "ai_opened", T, "{\"entry\":\"tab\"}");
+        rows.event(e, "conversation_opened", T, "{\"entry\":\"tab\"}");
         rows.job(e, "text", "NO_SCHEDULE", T.plusSeconds(60), null);
     }
 

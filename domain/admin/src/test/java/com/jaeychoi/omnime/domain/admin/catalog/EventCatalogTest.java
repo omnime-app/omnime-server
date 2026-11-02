@@ -17,9 +17,14 @@ class EventCatalogTest {
         EventCatalog catalog = EventCatalog.bundled();
 
         assertThat(catalog.events()).hasSizeGreaterThanOrEqualTo(100);
-        assertThat(catalog.groups()).extracting(CatalogGroup::key).contains("ai", "team", "safety");
+        assertThat(catalog.groups()).extracting(CatalogGroup::key).contains("conversation", "shift", "team", "safety");
+        assertThat(catalog.events()).allSatisfy(event -> {
+            assertThat(event.koreanName()).as(event.name()).isNotBlank();
+            assertThat(event.meaning()).as(event.name()).isNotBlank();
+            assertThat(event.group()).as(event.name()).isNotBlank();
+        });
         assertThat(catalog.find("proposal_accepted")).get().satisfies(event -> {
-            assertThat(event.group()).isEqualTo("ai");
+            assertThat(event.group()).isEqualTo("proposal");
             assertThat(event.property("kind"))
                     .get()
                     .extracting(CatalogProperty::type)
