@@ -144,9 +144,9 @@ class JdbcInboxTest {
         jdbc.update(
                 "UPDATE support_cases SET ops_post_attempted_at = ? WHERE id = ?", ts(NOW.minusSeconds(5)), posting);
         UUID target = jdbc.queryForObject("SELECT target_id FROM support_cases WHERE id = ?", UUID.class, posted);
-        report(owner, target, "PENDING");
-        report(user(), target, "PENDING");
-        report(user(), target, "DISMISSED");
+        report(user(), target, "DISMISSED", NOW.minusSeconds(900));
+        UUID oldestPending = report(owner, target, "PENDING", NOW.minusSeconds(600));
+        report(user(), target, "PENDING", NOW.minusSeconds(60));
 
         List<InboxItem> items =
                 inbox.findPage(query(InboxView.OPEN, null, null, 10)).content();
@@ -160,6 +160,8 @@ class JdbcInboxTest {
                         InboxItem.OpsPost.POSTING,
                         InboxItem.OpsPost.NOT_ATTEMPTED);
         assertThat(items).extracting(InboxItem::pendingReports).containsExactly(2, 0, 0, 0);
+        // 신고 상세로 바로 가는 열쇠 — 처리 대기 신고 중 가장 오래된 것. 처리한 신고는 고르지 않는다.
+        assertThat(items).extracting(InboxItem::reportId).containsExactly(oldestPending, null, null, null);
         assertThat(items.getFirst().targetType()).isEqualTo("USER");
         assertThat(items.getFirst().answeredVia()).isNull();
         assertThat(items.getFirst().ownerId()).isEqualTo(owner);
@@ -258,22 +260,29 @@ class JdbcInboxTest {
         return id;
     }
 
-    private void report(UUID reporter, UUID target, String status) {
+    private UUID report(UUID reporter, UUID target, String status) {
+        return report(reporter, target, status, NOW);
+    }
+
+    private UUID report(UUID reporter, UUID target, String status, Instant createdAt) {
         boolean resolved = !status.equals("PENDING");
+        UUID id = UUID.randomUUID();
         jdbc.update(
                 """
                 INSERT INTO reports (id, reporter_id, target_type, target_id, subject_user_id, reason, status, resolution,
                                      resolved_by, resolved_at, created_at)
-                VALUES (?, ?, 'USER', ?, ?, 'SPAM', ?, ?, ?, ?, now())
+                VALUES (?, ?, 'USER', ?, ?, 'SPAM', ?, ?, ?, ?, ?)
                 """,
-                UUID.randomUUID(),
+                id,
                 reporter,
                 target,
                 target,
                 status,
                 resolved ? "NONE" : null,
                 resolved ? adminId : null,
-                resolved ? ts(NOW) : null);
+                resolved ? ts(NOW) : null,
+                ts(createdAt));
+        return id;
     }
 
     private static Timestamp ts(Instant at) {

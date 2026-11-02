@@ -59,7 +59,7 @@ final class JdbcOpsSnapshotHistory implements OpsSnapshotHistory {
     }
 
     @Override
-    public List<OpsTrend.Bucket> peaks(Instant from, Instant to, Duration bucket) {
+    public List<OpsTrend.TrendBucket> peaks(Instant from, Instant to, Duration bucket) {
         Map<Instant, Map<String, Long>> byStart = new LinkedHashMap<>();
         jdbc.query(
                 """
@@ -80,8 +80,8 @@ final class JdbcOpsSnapshotHistory implements OpsSnapshotHistory {
                     byStart.computeIfAbsent(rs.getTimestamp("start").toInstant(), start -> new LinkedHashMap<>())
                             .put(rs.getString("name"), rs.getLong("peak"));
                 });
-        List<OpsTrend.Bucket> buckets = new ArrayList<>(byStart.size());
-        byStart.forEach((start, peaks) -> buckets.add(new OpsTrend.Bucket(start, peaks)));
+        List<OpsTrend.TrendBucket> buckets = new ArrayList<>(byStart.size());
+        byStart.forEach((start, peaks) -> buckets.add(new OpsTrend.TrendBucket(start, peaks)));
         return buckets;
     }
 }

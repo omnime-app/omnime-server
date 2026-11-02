@@ -97,6 +97,7 @@ class ListInboxTest {
                 null,
                 null,
                 null,
+                null,
                 InboxItem.OpsPost.POSTED,
                 false,
                 createdAt,

@@ -14,5 +14,5 @@ public interface OpsSnapshotHistory {
     int purgeBefore(Instant before);
 
     /** {@code [from, to)}를 {@code bucket} 간격으로 나눠 칸마다 값 이름별 최댓값. 기록이 없는 칸은 빠진다. 시작 차례. */
-    List<OpsTrend.Bucket> peaks(Instant from, Instant to, Duration bucket);
+    List<OpsTrend.TrendBucket> peaks(Instant from, Instant to, Duration bucket);
 }

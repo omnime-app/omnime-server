@@ -48,7 +48,7 @@ class CollectOpsSnapshotTest {
         }
 
         @Override
-        public List<OpsTrend.Bucket> peaks(Instant from, Instant to, Duration bucket) {
+        public List<OpsTrend.TrendBucket> peaks(Instant from, Instant to, Duration bucket) {
             return List.of();
         }
     };

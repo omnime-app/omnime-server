@@ -103,7 +103,7 @@ class OpsSnapshotQueriesTest {
         history.append(bucket.plus(Duration.ofMinutes(15)), Map.of("interpretationJobs.pending", 2L));
         history.append(NOW.minus(Duration.ofDays(8)), Map.of("interpretationJobs.pending", 99L));
 
-        List<OpsTrend.Bucket> peaks = history.peaks(NOW.minus(Duration.ofDays(1)), NOW, Duration.ofMinutes(15));
+        List<OpsTrend.TrendBucket> peaks = history.peaks(NOW.minus(Duration.ofDays(1)), NOW, Duration.ofMinutes(15));
 
         assertThat(peaks).hasSize(2);
         assertThat(peaks.get(0).start()).isEqualTo(bucket);
