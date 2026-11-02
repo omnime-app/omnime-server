@@ -1,13 +1,14 @@
 package com.jaeychoi.omnime.domain.admin.feature;
 
-import com.jaeychoi.omnime.domain.admin.catalog.CatalogEvent;
-import com.jaeychoi.omnime.domain.admin.catalog.CatalogProperty;
-import com.jaeychoi.omnime.domain.admin.catalog.EventCatalog;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+
+import com.jaeychoi.omnime.domain.admin.catalog.CatalogEvent;
+import com.jaeychoi.omnime.domain.admin.catalog.CatalogProperty;
+import com.jaeychoi.omnime.domain.admin.catalog.EventCatalog;
 
 /**
  * 사용 행동 › 기능 선택의 항목 하나. {@code key}는 앱 이벤트 이름이거나({@code source = event}) 서버 기록 항목의 이름이다
