@@ -117,7 +117,7 @@ final class JdbcBehaviorEventRepository implements BehaviorEventRepository {
                 "SELECT e.props->>'entry' AS entry, count(DISTINCT e.user_id) AS users, count(*) AS n"
                         + " FROM analytics_events e"
                         + " WHERE e.occurred_at >= :from AND e.occurred_at < :to"
-                        + " AND e.name = 'ai_closed' AND e.props->>'sent' = 'false'"
+                        + " AND e.name = 'conversation_closed' AND e.props->>'sent' = 'false'"
                         + " AND e.props->>'entry' IS NOT NULL"
                         + clause.sql()
                         + " GROUP BY entry ORDER BY n DESC, entry",

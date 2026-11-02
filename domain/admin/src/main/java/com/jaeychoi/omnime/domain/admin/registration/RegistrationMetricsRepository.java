@@ -8,7 +8,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.FunnelStep;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 
 /**
- * 일정 등록 집계. 방문은 앱 이벤트({@code analytics_events.ai_opened}), 나머지는 서버 기록({@code interpretation_jobs}·
+ * 일정 등록 집계. 방문은 앱 이벤트({@code analytics_events.conversation_opened}), 나머지는 서버 기록({@code interpretation_jobs}·
  * {@code interpretations}·{@code schedules})이다. 각 숫자의 뜻은 응답 record에 적었다.
  */
 public interface RegistrationMetricsRepository {
@@ -17,7 +17,7 @@ public interface RegistrationMetricsRepository {
     List<FunnelStep> aiFunnel(
             MetricWindow window, RegistrationCounting counting, Optional<String> entry, EventFilter filter);
 
-    /** 들어온 곳별 방문과 요청. 방문이 많은 곳부터. {@code ai_opened}에 {@code entry}가 없으면 {@code (unknown)}이다. */
+    /** 들어온 곳별 방문과 요청. 방문이 많은 곳부터. {@code conversation_opened}에 {@code entry}가 없으면 {@code (unknown)}이다. */
     List<EntryConversion> entries(MetricWindow window, RegistrationCounting counting, EventFilter filter);
 
     /** 보낸 방식별 요청 결과와 등록. 요청이 많은 방식부터. */

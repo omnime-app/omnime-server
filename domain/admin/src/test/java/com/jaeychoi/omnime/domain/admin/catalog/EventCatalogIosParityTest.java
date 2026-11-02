@@ -21,9 +21,8 @@ import org.junit.jupiter.api.Test;
 /**
  * 카탈로그와 앱의 이벤트 목록({@code Shared/Analytics/AnalyticsEvent*.swift})을 대조한다 — 한쪽에만 있는 이벤트 이름을 찾는다.
  *
- * <p><b>지금은 보고만 한다.</b> 앱의 이벤트 코드는 옛 모양이라 이번 출시 기능이 끝난 뒤 한꺼번에 다시 쓴다(2026-11-01 결정). 그 사이 앱이
- * 이름을 바꿔도 서버 CI가 깨지지 않게, 어긋남은 출력만 하고 실패시키지 않는다. 앱 이벤트 일괄 갱신 뒤 켠다 — 그때는
- * {@code OMNIME_CATALOG_PARITY=strict}로 돌리거나 기본값을 strict로 바꾼다.
+ * <p><b>어긋나면 실패한다.</b> 앱 이벤트를 2026-11-02에 전면 수정하며 켰다. 앱에 이벤트를 더하고 카탈로그를 고치지 않으면 여기서
+ * 걸린다. 앱 저장소가 다른 가지에 있어 잠깐 보고만 보려면 {@code OMNIME_CATALOG_PARITY=report}로 돌린다.
  *
  * <p>앱 저장소 자리는 {@code OMNIME_IOS_DIR}(없으면 서버 저장소 옆의 {@code omnime-ios})다. 없으면(CI 등) 건너뛴다.
  */
@@ -32,7 +31,7 @@ class EventCatalogIosParityTest {
     private static final Pattern EVENT = Pattern.compile("AnalyticsEvent\\(\"([a-z0-9_]+)\"");
 
     @Test
-    @DisplayName("카탈로그와 앱 이벤트 목록이 어긋나면 알린다(지금은 보고만, strict면 실패)")
+    @DisplayName("카탈로그와 앱 이벤트 목록이 어긋나면 실패한다(report면 보고만)")
     void catalogMatchesIosEvents() {
         Path ios = iosDir();
         Path analytics = ios.resolve("Shared/Analytics");
@@ -50,7 +49,7 @@ class EventCatalogIosParityTest {
 
         System.out.println("[event catalog parity] app=" + app.size() + " catalog=" + catalog.size() + " appOnly="
                 + appOnly + " catalogOnly=" + catalogOnly);
-        if ("strict".equalsIgnoreCase(System.getenv("OMNIME_CATALOG_PARITY"))) {
+        if (!"report".equalsIgnoreCase(System.getenv("OMNIME_CATALOG_PARITY"))) {
             assertThat(appOnly)
                     .as("app events missing from analytics/catalog.yml")
                     .isEmpty();

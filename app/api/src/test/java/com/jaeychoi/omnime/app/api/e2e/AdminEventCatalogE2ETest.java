@@ -82,11 +82,11 @@ class AdminEventCatalogE2ETest {
     @DisplayName("탐색은 사람·건수·하루별과 카탈로그 속성으로 나눈 것을 준다")
     void exploresCatalogEvent() throws Exception {
         UUID person = user();
-        event(person, "ai_opened", "{\"entry\":\"tab\"}");
-        event(person, "ai_opened", "{\"entry\":\"widget\"}");
+        event(person, "conversation_opened", "{\"entry\":\"tab\"}");
+        event(person, "conversation_opened", "{\"entry\":\"widget\"}");
 
         JsonNode explored = body(get(
-                "/admin/v1/events/explore?name=ai_opened&breakdown=entry&excludeTestUsers=false&" + WINDOW,
+                "/admin/v1/events/explore?name=conversation_opened&breakdown=entry&excludeTestUsers=false&" + WINDOW,
                 token(AdminStatus.ACTIVE)));
 
         assertThat(fields(explored)).containsExactlyInAnyOrder("name", "users", "count", "daily", "breakdown");
@@ -102,7 +102,7 @@ class AdminEventCatalogE2ETest {
     void refusesWhatTheCatalogDoesNotList() {
         String viewer = token(AdminStatus.ACTIVE);
 
-        assertThat(get("/admin/v1/events/explore?name=ai_opened&breakdown=email&" + WINDOW, viewer)
+        assertThat(get("/admin/v1/events/explore?name=conversation_opened&breakdown=email&" + WINDOW, viewer)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(get("/admin/v1/events/explore?name=import_submitted&breakdown=text_length&" + WINDOW, viewer)
@@ -112,7 +112,7 @@ class AdminEventCatalogE2ETest {
                         .getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(get(
-                                "/admin/v1/events/explore?name=ai_opened&from=2019-01-01T00:00:00Z&to=2019-06-01T00:00:00Z",
+                                "/admin/v1/events/explore?name=conversation_opened&from=2019-01-01T00:00:00Z&to=2019-06-01T00:00:00Z",
                                 viewer)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
@@ -122,7 +122,7 @@ class AdminEventCatalogE2ETest {
     @DisplayName("카탈로그에 없는데 들어온 이벤트는 이름과 수만 보인다")
     void listsUnclassifiedEvents() throws Exception {
         UUID person = user();
-        event(person, "ai_opened", "{}");
+        event(person, "conversation_opened", "{}");
         event(person, "e2e_unlisted_event", "{\"secret\":\"x\"}");
 
         JsonNode unclassified =

@@ -29,7 +29,7 @@ class BehaviorFeatureUseCasesTest {
             new MetricWindow(Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-03T00:00:00Z"));
 
     @Test
-    @DisplayName("기능 선택은 기능 사용의 항목을 전부 잇고, 더한 항목과 함께 사람 수가 많은 순이다")
+    @DisplayName("기능 선택은 기능 사용의 항목을 전부 잇고, 카탈로그의 나머지 이벤트와 함께 사람 수가 많은 순이다")
     void listsEveryFeatureUsageItemPlusAddedOnesByUsers() {
         BehaviorFeatures features = new GetBehaviorFeatures(
                         events(),
@@ -46,13 +46,16 @@ class BehaviorFeatureUseCasesTest {
                                 : item.feature().label())
                         .toList())
                 .contains(
-                        "ai_opened",
-                        "import_submitted",
+                        "conversation_opened",
+                        "omni_message_sent",
                         "event_form_opened",
                         "manual_event_created",
                         "proposal_accepted",
                         "proposal_rejected",
-                        "settings_item_opened",
+                        "screen_viewed",
+                        "shift_plan_saved",
+                        "roster_created",
+                        "omni_card_answered",
                         "voice_capture_started",
                         "category_created")
                 .doesNotHaveDuplicates();
@@ -62,26 +65,26 @@ class BehaviorFeatureUseCasesTest {
                         BehaviorFeatureItem::source,
                         BehaviorFeatureItem::users,
                         BehaviorFeatureItem::userShare)
-                .containsExactly("ai_opened", FeatureItem.EVENT, 5L, 0.5);
+                .containsExactly("conversation_opened", FeatureItem.EVENT, 5L, 0.5);
         assertThat(features.items()).isSortedAccordingTo((left, right) -> Long.compare(right.users(), left.users()));
         assertThat(features.activeUsers()).isEqualTo(10);
     }
 
     @Test
-    @DisplayName("이벤트 항목을 펼치면 서버가 정한 속성으로 나누고 빈 날은 0으로 채운다")
+    @DisplayName("이벤트 항목을 펼치면 카탈로그의 나눌 수 있는 속성으로 나누고 빈 날은 0으로 채운다")
     void eventDetailBreaksDownByServerChosenProps() {
         BehaviorFeatureDetail detail = new GetBehaviorFeature(
                         events(),
                         (feature, window, excludeTestUsers) ->
                                 new FeatureItem(feature.label(), FeatureItem.SERVER, 0, 0),
                         trend())
-                .of("ai_opened", WINDOW, EventFilter.none());
+                .of("conversation_opened", WINDOW, EventFilter.none());
 
         assertThat(detail.users()).isEqualTo(5);
         assertThat(detail.daily())
                 .extracting(FeatureDay::day, FeatureDay::count)
                 .containsExactly(tuple(LocalDate.parse("2026-10-01"), 0L), tuple(LocalDate.parse("2026-10-02"), 4L));
-        assertThat(detail.breakdowns()).extracting(PropBreakdown::prop).containsExactly("entry");
+        assertThat(detail.breakdowns()).extracting(PropBreakdown::prop).containsExactly("entry", "pending_bucket");
         assertThat(detail.breakdowns().getFirst().values()).containsExactly(new PropValueCount("tab", 2, 3));
     }
 
@@ -102,14 +105,14 @@ class BehaviorFeatureUseCasesTest {
                 .isInstanceOf(BehaviorFeatureNotFoundException.class);
     }
 
-    /** {@code ai_opened}만 5명, 나머지 이벤트는 1명이다. */
+    /** {@code conversation_opened}만 5명, 나머지 이벤트는 1명이다. */
     private static FunnelRepository events() {
         return new FunnelRepository() {
             @Override
             public List<FunnelStep> countSteps(
                     List<FunnelStepDefinition> steps, MetricWindow window, FunnelMode mode, EventFilter filter) {
                 return steps.stream()
-                        .map(step -> step.name().equals("ai_opened")
+                        .map(step -> step.name().equals("conversation_opened")
                                 ? new FunnelStep(step.name(), 5, 9)
                                 : new FunnelStep(step.name(), 1, 1))
                         .toList();

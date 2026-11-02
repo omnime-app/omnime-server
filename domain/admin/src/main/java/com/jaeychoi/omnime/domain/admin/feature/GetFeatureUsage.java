@@ -21,23 +21,24 @@ import lombok.RequiredArgsConstructor;
  * <p><b>항목과 순서를 서버가 든다.</b> 콘솔은 받은 순서대로 그린다. 이벤트는 퍼널과 같은 포트로 센다 — 같은 이벤트를 두 질의가
  * 다르게 세면 두 화면의 숫자가 어긋난다. 이벤트 항목의 {@code count}는 이벤트 수, {@code users}는 보낸 사람 수다.
  *
- * <p>여기 이름이 있는 이벤트는 1.10.0 앱이 보내는 것이다(2026-09-29 계약). 탭 오가기(옛 탭 사용)는 {@code tabs}로 옮겨 왔다.
+ * <p>묶음 열쇠는 카탈로그({@code analytics/catalog.yml})의 묶음과 같다 — 콘솔은 묶음 이름을 카탈로그에서 읽는다. 이벤트 이름은 2026-11-02 앱
+ * 이벤트 전면 수정 뒤의 것이다(옛 {@code search_opened}는 {@code screen_viewed}로 바뀌어 이 목록에서 빠졌다).
  */
 @RequiredArgsConstructor
 public class GetFeatureUsage {
 
     private static final List<Item> ITEMS = List.of(
             Item.event("memo", "memo_saved"),
-            Item.event("memo", "memo_sent"),
             Item.server("memo", ServerFeature.MEMO_REQUESTS),
             Item.event("share", "share_link_created"),
             Item.event("share", "share_link_changed"),
             Item.server("share", ServerFeature.SHARE_LINKS_CREATED),
             Item.server("share", ServerFeature.SHARE_JOINS),
-            Item.event("calendar_sync", "calendar_import_connected"),
-            Item.event("calendar_sync", "calendar_import_synced"),
-            Item.server("calendar_sync", ServerFeature.CALENDAR_ACCOUNTS_CONNECTED),
-            Item.server("calendar_sync", ServerFeature.CALENDAR_EVENTS_LINKED),
+            Item.event("sync", "calendar_sync_changed"),
+            Item.event("sync", "calendar_import_connected"),
+            Item.event("sync", "calendar_import_synced"),
+            Item.server("sync", ServerFeature.CALENDAR_ACCOUNTS_CONNECTED),
+            Item.server("sync", ServerFeature.CALENDAR_EVENTS_LINKED),
             Item.event("course", "course_stops_added"),
             Item.event("course", "course_stop_edited"),
             Item.event("course", "course_stop_deleted"),
@@ -47,13 +48,11 @@ public class GetFeatureUsage {
             Item.server("course", ServerFeature.COURSE_EDITS_REGISTERED),
             Item.event("challenge", "challenge_stopped"),
             Item.server("challenge", ServerFeature.CHALLENGE_CHECKS),
-            // 캘린더에서 일정을 끌어 옮긴 것. 반복 끌기만의 이벤트는 앱에 없어(2026-09-29 확인) 끌기 전체를 센다.
-            Item.event("recurring_drag", "event_moved"),
-            Item.event("search", "search_opened"),
-            Item.event("search", "search_used"),
-            Item.event("widget", "widget_opened"),
-            Item.event("tabs", "tab_viewed"),
-            Item.event("tabs", "calendar_mode_changed"));
+            Item.event("event", "event_moved"),
+            Item.event("calendar", "search_used"),
+            Item.event("calendar", "calendar_mode_changed"),
+            Item.event("usage", "widget_opened"),
+            Item.event("usage", "tab_viewed"));
 
     private final FunnelRepository events;
     private final FeatureUsageRepository server;

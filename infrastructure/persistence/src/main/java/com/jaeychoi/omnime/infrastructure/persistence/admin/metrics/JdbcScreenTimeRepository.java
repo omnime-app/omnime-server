@@ -39,7 +39,7 @@ final class JdbcScreenTimeRepository implements ScreenTimeRepository {
             """;
 
     /**
-     * AI 체류 하나 — 같은 사용자·세션에서 {@code ai_opened} 바로 다음 이벤트가 {@code ai_closed}이고 그 사이가 상한 안인 것. 연 것과
+     * AI 체류 하나 — 같은 사용자·세션에서 {@code conversation_opened} 바로 다음 이벤트가 {@code conversation_closed}이고 그 사이가 상한 안인 것. 연 것과
      * 닫은 것이 같은 시각이면 연 것을 앞에 둔다. 기간 끝 직전에 연 방문의 닫기를 놓치지 않게 닫기는 끝 + 상한까지 읽는다.
      */
     private static final String AI_DWELL =
@@ -49,15 +49,15 @@ final class JdbcScreenTimeRepository implements ScreenTimeRepository {
                            lead(e.name) OVER w AS next_name, lead(e.occurred_at) OVER w AS next_at
                       FROM analytics_events e
                      WHERE e.occurred_at >= :from AND e.occurred_at < :aiUntil
-                       AND e.name IN ('ai_opened', 'ai_closed')
+                       AND e.name IN ('conversation_opened', 'conversation_closed')
                        AND e.session_id IS NOT NULL
             """;
 
     private static final String AI_DWELL_TAIL =
             """
-                    WINDOW w AS (PARTITION BY e.user_id, e.session_id ORDER BY e.occurred_at, e.name = 'ai_closed')) a
-             WHERE a.name = 'ai_opened' AND a.occurred_at < :to
-               AND a.next_name = 'ai_closed' AND a.next_at - a.occurred_at <= make_interval(secs => :aiLimitSeconds)
+                    WINDOW w AS (PARTITION BY e.user_id, e.session_id ORDER BY e.occurred_at, e.name = 'conversation_closed')) a
+             WHERE a.name = 'conversation_opened' AND a.occurred_at < :to
+               AND a.next_name = 'conversation_closed' AND a.next_at - a.occurred_at <= make_interval(secs => :aiLimitSeconds)
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -121,7 +121,7 @@ final class JdbcScreenTimeRepository implements ScreenTimeRepository {
                 UNION ALL
                 SELECT 'ai', count(*), count(DISTINCT e.user_id)
                   FROM analytics_events e
-                 WHERE e.occurred_at >= :from AND e.occurred_at < :to AND e.name = 'ai_opened'
+                 WHERE e.occurred_at >= :from AND e.occurred_at < :to AND e.name = 'conversation_opened'
                 """
                         + clause.sql(),
                 parameters,
