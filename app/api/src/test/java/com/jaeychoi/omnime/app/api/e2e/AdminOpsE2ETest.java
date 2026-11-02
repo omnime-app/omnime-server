@@ -234,6 +234,105 @@ class AdminOpsE2ETest {
     }
 
     @Test
+    @DisplayName("큐 목록 — VIEWER도 보고, 모르는 상태는 400, 글 칸은 없다")
+    void theQueueListsAreOpenToViewers() throws Exception {
+        UUID userId = newUser();
+        UUID jobId = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO interpretation_jobs (id, user_id, input_source, status, queued_at, last_error)
+                VALUES (?, ?, 'TEXT', 'PENDING', now() - interval '100 days', 'secret detail')
+                """,
+                jobId,
+                userId);
+
+        ResponseEntity<String> jobs = get("/admin/v1/ops/queues/interpretation-jobs?status=PENDING", viewer);
+
+        assertThat(jobs.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode page = json.readTree(jobs.getBody());
+        assertThat(page.get("limit").asInt()).isEqualTo(50);
+        JsonNode first = page.get("rows").get(0);
+        assertThat(first.get("id").asText()).isEqualTo(jobId.toString());
+        assertThat(first.has("lastError")).isFalse();
+        assertThat(jobs.getBody()).doesNotContain("secret detail");
+        for (String path : List.of(
+                "/admin/v1/ops/queues/interpretation-jobs/failures",
+                "/admin/v1/ops/queues/roster-solve-runs",
+                "/admin/v1/ops/queues/support-cases",
+                "/admin/v1/ops/queues/marketing-push")) {
+            assertThat(get(path, viewer).getStatusCode()).as(path).isEqualTo(HttpStatus.OK);
+        }
+        assertThat(get("/admin/v1/ops/queues/interpretation-jobs?status=DONE", viewer)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        jdbc.update("DELETE FROM interpretation_jobs WHERE id = ?", jobId);
+    }
+
+    @Test
+    @DisplayName("처리함 — 문의·신고 운영 건이 한 목록에, 커서로 넘기고, 글은 싣지 않는다")
+    void theInboxListsCasesWithoutTheirText() throws Exception {
+        UUID userId = newUser();
+        UUID inquiryId = newInquiry(userId);
+        UUID caseId = UUID.randomUUID();
+        supportCases.open(new SupportCase(
+                caseId,
+                CaseKind.INQUIRY,
+                Optional.of(inquiryId),
+                Optional.empty(),
+                userId,
+                CaseState.TRIAGING,
+                0,
+                CaseTopic.UNKNOWN,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                0,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                NOW));
+        supportCases.completeTriage(
+                caseId,
+                CaseState.AWAITING,
+                CaseTopic.BUG,
+                Optional.of("판단 까닭"),
+                Optional.of(new CaseProposal.SendReply()),
+                Optional.of("확인 글"),
+                Optional.of("무시 글"),
+                NOW.plusSeconds(10));
+
+        JsonNode found = null;
+        String cursor = "";
+        for (int pages = 0; pages < 50 && found == null; pages++) {
+            ResponseEntity<String> response =
+                    get("/admin/v1/inbox?state=AWAITING&kind=INQUIRY&size=50&cursor=" + cursor, viewer);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody()).doesNotContain("판단 까닭", "확인 글", "제목");
+            JsonNode page = json.readTree(response.getBody());
+            for (JsonNode item : page.get("content")) {
+                if (item.get("caseId").asText().equals(caseId.toString())) {
+                    found = item;
+                }
+            }
+            if (!page.get("hasNext").asBoolean()) {
+                break;
+            }
+            cursor = page.get("nextCursor").asText();
+        }
+
+        assertThat(found).isNotNull();
+        assertThat(found.get("inquiryId").asText()).isEqualTo(inquiryId.toString());
+        assertThat(found.get("inquiryCategory").asText()).isEqualTo("BUG");
+        assertThat(found.get("topic").asText()).isEqualTo("BUG");
+        assertThat(found.get("opsPost").asText()).isEqualTo("NOT_ATTEMPTED");
+        assertThat(found.get("autoReplyNeedsReview").asBoolean()).isFalse();
+        assertThat(found.has("waitedSeconds")).isTrue();
+        assertThat(get("/admin/v1/inbox?view=CLOSED", viewer).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(get("/admin/v1/inbox?state=LOST", viewer).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     @DisplayName("문의의 운영 건 — 판단·제안·중간 안내·조사가 실리고 VIEWER도 본다(문의 상세와 같은 등급)")
     void theInquiryCaseCarriesWhatIsStored() throws Exception {
         UUID userId = newUser();

@@ -193,6 +193,8 @@ import com.jaeychoi.omnime.domain.admin.growth.ActivationRepository;
 import com.jaeychoi.omnime.domain.admin.growth.GetActivation;
 import com.jaeychoi.omnime.domain.admin.home.GetHome;
 import com.jaeychoi.omnime.domain.admin.home.HomeMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.inbox.InboxRepository;
+import com.jaeychoi.omnime.domain.admin.inbox.ListInbox;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
@@ -234,6 +236,8 @@ import com.jaeychoi.omnime.domain.admin.ops.UnlinkOpsOperator;
 import com.jaeychoi.omnime.domain.admin.prompt.ActivateAiPrompt;
 import com.jaeychoi.omnime.domain.admin.prompt.AiPromptCatalog;
 import com.jaeychoi.omnime.domain.admin.prompt.ListAiPrompts;
+import com.jaeychoi.omnime.domain.admin.queue.ListOpsQueues;
+import com.jaeychoi.omnime.domain.admin.queue.OpsQueueRepository;
 import com.jaeychoi.omnime.domain.admin.registration.DeletedSchedulesRepository;
 import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.GetDeletedSchedules;
@@ -5054,6 +5058,22 @@ public class DomainConfig {
     GetOpsTrend getOpsTrend(
             OpsSnapshotHistory history, Clock clock, @Value("${admin.ops-snapshot.trend-reuse}") Duration reuse) {
         return new GetOpsTrend(history, clock, reuse);
+    }
+
+    /** 운영 상태판에서 줄을 누르면 보는 큐 목록(VIEWER 이상). "멈춘 것"·"오래 쥔 것"의 기준은 수집기와 같은 설정이다. */
+    @Bean
+    ListOpsQueues listOpsQueues(
+            OpsQueueRepository opsQueueRepository,
+            Clock clock,
+            @Value("${admin.ops-snapshot.interpretation-stuck-after}") Duration stuckAfter,
+            @Value("${admin.marketing-push.claim-timeout}") Duration claimTimeout) {
+        return new ListOpsQueues(opsQueueRepository, clock, stuckAfter, claimTimeout);
+    }
+
+    /** 처리함 — 문의·신고 운영 건 목록, 커서 넘김(VIEWER 이상). */
+    @Bean
+    ListInbox listInbox(InboxRepository inboxRepository, Clock clock) {
+        return new ListInbox(inboxRepository, clock);
     }
 
     @Bean
