@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
  * @param meter 이번 턴이 쓴 모델 부르기·도구 호출({@link TurnMeter}). 턴마다 새로 만들고 맡긴 에이전트와 함께 쓴다
  * @param continuation 사진 이어 찾기의 기준({@link TurnContinuation}) — 찾을 첫 시각과 이번 턴이 만든 데까지. 턴마다 새로 만들고 맡긴 에이전트와
  *     함께 쓴다
+ * @param photos 이번 턴에 앞 사진 보기로 꺼낸 사진({@link TurnPhotos}). 턴마다 새로 만들고 맡긴 에이전트와 함께 쓴다
  */
 public record ToolContext(
         AgentPrincipal principal,
@@ -39,7 +40,8 @@ public record ToolContext(
         Optional<TurnDevice> device,
         TurnTaint taint,
         TurnMeter meter,
-        TurnContinuation continuation) {
+        TurnContinuation continuation,
+        TurnPhotos photos) {
     public ToolContext {
         Objects.requireNonNull(principal, "principal");
         Objects.requireNonNull(conversationId, "conversationId");
@@ -54,6 +56,18 @@ public record ToolContext(
         taint = taint == null ? new TurnTaint() : taint;
         meter = meter == null ? new TurnMeter(UUID.randomUUID()) : meter;
         continuation = continuation == null ? new TurnContinuation() : continuation;
+        photos = photos == null ? new TurnPhotos() : photos;
+    }
+
+    /** 모델에게 실을 사진 — 이번 말에 올린 것 뒤에 이번 턴에 꺼낸 앞 사진. */
+    public List<URI> allImages() {
+        List<URI> added = photos.added();
+        if (added.isEmpty()) {
+            return images;
+        }
+        List<URI> all = new java.util.ArrayList<>(images);
+        all.addAll(added);
+        return List.copyOf(all);
     }
 
     /** 이번 턴의 모델이 남의 글을 읽었는가 — 그러면 바로 하기는 모두 카드이고 카드 없는 쓰기는 막는다. */
@@ -81,6 +95,7 @@ public record ToolContext(
                 Optional.empty(),
                 new TurnTaint(),
                 null,
+                null,
                 null);
     }
 
@@ -99,7 +114,8 @@ public record ToolContext(
                 device,
                 taint,
                 meter,
-                continuation);
+                continuation,
+                photos);
     }
 
     /** 이번 턴의 사진. */
@@ -118,7 +134,8 @@ public record ToolContext(
                 device,
                 taint,
                 meter,
-                continuation);
+                continuation,
+                photos);
     }
 
     /** 이번 턴의 기기 문맥. */
@@ -137,7 +154,8 @@ public record ToolContext(
                 device,
                 taint,
                 meter,
-                continuation);
+                continuation,
+                photos);
     }
 
     /** 이번 턴의 이어 찾기 기준. */
@@ -156,7 +174,8 @@ public record ToolContext(
                 device,
                 taint,
                 meter,
-                continuation);
+                continuation,
+                photos);
     }
 
     /** 이번 턴의 계량기 — 턴을 여는 쪽이 턴 id와 함께 만든다. */
@@ -175,7 +194,8 @@ public record ToolContext(
                 device,
                 taint,
                 meter,
-                continuation);
+                continuation,
+                photos);
     }
 
     /** 더 이른 때로만 당긴다. */
@@ -195,7 +215,8 @@ public record ToolContext(
                 device,
                 taint,
                 meter,
-                continuation);
+                continuation,
+                photos);
     }
 
     public ToolContext delegatedTo(String agentKey) {
@@ -213,6 +234,7 @@ public record ToolContext(
                 device,
                 taint,
                 meter,
-                continuation);
+                continuation,
+                photos);
     }
 }

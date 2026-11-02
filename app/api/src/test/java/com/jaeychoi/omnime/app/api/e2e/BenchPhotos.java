@@ -54,6 +54,44 @@ final class BenchPhotos {
         return objectKey;
     }
 
+    /**
+     * 실제 가정통신문처럼 빽빽한 한 쪽 — 앱이 올리는 크기(긴 변 1024px)의 724×1024에 14px 글씨, 줄 간격 19px. 넘치는 줄은 잘린다(그리는
+     * 쪽이 줄 수를 맞춘다).
+     */
+    static String drawPage(String name, List<String> lines) {
+        BufferedImage image = new BufferedImage(724, 1024, BufferedImage.TYPE_INT_RGB);
+        Graphics2D pen = image.createGraphics();
+        pen.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        pen.setColor(Color.WHITE);
+        pen.fillRect(0, 0, image.getWidth(), image.getHeight());
+        pen.setColor(new Color(0x111111));
+        int y = 36;
+        for (int index = 0; index < lines.size(); index++) {
+            pen.setFont(new Font("Apple SD Gothic Neo", index == 0 ? Font.BOLD : Font.PLAIN, index == 0 ? 18 : 14));
+            pen.drawString(lines.get(index), 24, y);
+            y += index == 0 ? 28 : 19;
+        }
+        pen.dispose();
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        try {
+            ImageIO.write(image, "png", png);
+        } catch (IOException broke) {
+            throw new UncheckedIOException(broke);
+        }
+        String objectKey = "bench/photos/" + name + "-" + System.nanoTime() + ".png";
+        DRAWN.put(objectKey, png.toByteArray());
+        String dump = System.getProperty("omnime.bench.dump-photos", "");
+        if (!dump.isBlank()) {
+            try {
+                java.nio.file.Files.createDirectories(java.nio.file.Path.of(dump));
+                java.nio.file.Files.write(java.nio.file.Path.of(dump, name + ".png"), png.toByteArray());
+            } catch (IOException broke) {
+                throw new UncheckedIOException(broke);
+            }
+        }
+        return objectKey;
+    }
+
     static int size(String objectKey) {
         return DRAWN.get(objectKey).length;
     }

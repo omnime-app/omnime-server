@@ -28,8 +28,14 @@ prompts:
   # 10-31d: 한 응답의 카드 상한 5 → 15(interpretation.max-events, 2026-10-31 사용자) — 숫자만 맞췄다.
   # 11-01: 근무 줄에 개인 근무 넣기·연장("2시간 연장했어", "근무 끝", "퇴근")·근무 시간 합계도 ask_roster로(개인 근무는 근무 에이전트가 맡는다, 10-31 정정).
   # 11-02: 사진 이어 찾기 — 사진에 photo 1·2… 번호가 붙는다(사람이 번호로 가리킨다), "(continue: …)" 줄은 ask_schedule에 그대로 넘긴다.
+  # 11-02b: 여러 턴(기획 omni-multiturn-context) — 맡길 때 사람 말 그대로 + 덧붙임은 "Earlier:" 줄, 사진만 오면 묻지 않고 맡기기(Q1),
+  #         앞 사진은 view_photos로 꺼내기, 앞 말의 (10 hours ago) 시각과 오래된 조건.
+  # 11-03: 앞 카드를 좁히면("달님반만", "그건 빼") Earlier: 줄에 앞 카드 참조·이름을 싣는다. 사진은 직접 읽어 거르지 않고 맡긴다
+  #        (맡은 쪽이 같은 사진을 본다 — 안내가 거르며 전체 행사를 뺐다, 실측 11-03).
+  # 11-03b: 좁힐 때 Earlier: 줄에는 같은 사진·목록에서 나온 카드만, 넣기만 하는 말은 카드를 닫지 않는다, 반 지정 규칙을 안내에도
+  #         (안내가 사진을 거르며 전체 행사를 계속 뺐다, 긴 대화 실측 11-03).
   agent-guide:
-    version: agent-guide-2026-11-02
+    version: agent-guide-2026-11-03b
     schema: 1
     text: agent/guide.txt
     values: [today, zone]
@@ -39,8 +45,13 @@ prompts:
   # 10-31e: 카드 닫기 도구 둘(dismiss_proposal·dismiss_card)을 dismiss_card 하나로(proposal p1 또는 card a1) — 닫기 줄의 도구 이름만.
   # 11-02: 사진 이어 찾기 — 사진에 photo 1·2… 번호, "(continue: …)" 줄이면 그 시각 이후만 propose_creates 한 번(이른 것은 서버도 버린다).
   # 11-02b: 음력 날은 말한 그대로("음력 9월 20일", "음력 윤6월 20일") 날 칸에 — 서버가 양력 날을 찾는다(LunarDay), 바꾸지 말고 메모에도 적지 않는다(shared/schedule-kinds).
+  # 11-02c: 여러 턴 — 앞 사진은 view_photos, "Earlier:" 줄은 맥락(사람 말이 이긴다), 날짜 목록·안내문은 그대로 다 제안하고 시각 없으면
+  #         종일(Q2), 안내문 발행일은 일정 아님, "OO반만"은 그 반 + 전체·공동 행사(어느 반인지 모르면 묻기).
+  # 11-03: 앞 카드 일부만 남기라는 일이면 나머지를 dismiss_card, ALREADY_A_WAITING_CARD(같은 날 같은 카드가 이미 기다림 — 서버가 막는다).
+  # 11-03b: 닫기는 회원이 좁히거나 뺄 때 Earlier: 줄의 카드만 — 넣기만 하는 일에 상관없는 카드(앞의 치과·영화)를 닫았고, 이름으로 반을
+  #         모르면 8장을 다 닫았다(긴 대화 실측 11-03). 모르면 view_photos로 보고, 그래도 모르면 남긴다.
   agent-schedule:
-    version: agent-schedule-2026-11-02b
+    version: agent-schedule-2026-11-03b
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
@@ -97,6 +108,12 @@ prompts:
     version: agent-mixed-2026-10-27
     schema: 1
     text: decide/agent-mixed.txt
+  # 앞 대화를 잇는가(2026-11-02, 기획 omni-multiturn-context) — 앞문 판정에 질문 하나로 얹는다. 확률이 문턱(ai.conversation.cut-below)
+  # 보다 낮을 때만 앞 줄을 싣지 않는다. 앞을 가리키는 말·짧은 대답은 코드가 먼저 잇는다(JevTurnRouter).
+  agent-continues:
+    version: agent-continues-2026-11-02
+    schema: 1
+    text: decide/agent-continues.txt
   # 문의·신고 에이전트(2026-10-28, 판 관리는 2026-11-02 — 그 전에는 서버 안 상수였다). 답 모양은 제출 도구(submit_*)와 짝이다.
   # 끝의 오늘 줄과 카나리아(비밀값)는 판 글이 아니라 부를 때 붙는다(SupportPrompts) — 카나리아는 DB에 들어가지 않는다.
   # 막는 것(읽는 사람·도구·나가는 문 검사)은 모두 코드에 있다. 판을 바꿔도 그대로다.

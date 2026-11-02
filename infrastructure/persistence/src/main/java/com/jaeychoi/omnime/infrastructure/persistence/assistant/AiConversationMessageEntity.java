@@ -74,6 +74,10 @@ class AiConversationMessageEntity {
         this.createdAt = createdAt;
     }
 
+    Instant createdAt() {
+        return createdAt;
+    }
+
     AgentMessage.Role role() {
         return role;
     }

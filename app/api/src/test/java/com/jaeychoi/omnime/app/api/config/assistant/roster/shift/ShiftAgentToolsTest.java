@@ -40,7 +40,7 @@ class ShiftAgentToolsTest {
                         "propose_shifts",
                         "propose_shift_types",
                         "propose_shift_overtime")
-                .hasSize(34);
+                .hasSize(35);
         assertThat(AssistantAgents.SCHEDULE.toolNames()).doesNotContain("propose_shifts", "propose_shift_overtime");
     }
 

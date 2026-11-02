@@ -66,6 +66,28 @@ class OpenConversationTest {
         latest = new AgentConversation(UUID.randomUUID(), user, AgentChannel.APP, at, at);
     }
 
+    /** 앞 사람 말에는 얼마나 전 말인지가 붙는다 — 10시간 전 조건이 방금 말처럼 읽히지 않게. Omni 답·방금 말에는 붙이지 않는다. */
+    @Test
+    void earlierWordsSayHowLongAgoTheyWereSaid() {
+        Instant now = Instant.parse("2026-11-02T22:00:00Z");
+        AgentMessage morning = OpenConversation.aged(
+                new ConversationStore.Line(
+                        AgentMessage.user("달님반만 넣어 줘"), Optional.of(now.minus(Duration.ofHours(10)))),
+                now);
+        AgentMessage justNow = OpenConversation.aged(
+                new ConversationStore.Line(AgentMessage.user("응"), Optional.of(now.minusSeconds(20))), now);
+        AgentMessage reply = OpenConversation.aged(
+                new ConversationStore.Line(
+                        AgentMessage.assistant("네", List.of()), Optional.of(now.minus(Duration.ofHours(10)))),
+                now);
+
+        assertThat(morning.text()).isEqualTo("(10 hours ago) 달님반만 넣어 줘");
+        assertThat(justNow.text()).isEqualTo("응");
+        assertThat(reply.text()).isEqualTo("네");
+        assertThat(OpenConversation.agoOf(Duration.ofHours(30))).isEqualTo("30 hours ago");
+        assertThat(OpenConversation.agoOf(Duration.ofHours(49))).isEqualTo("2 days ago");
+    }
+
     @Test
     void continuesTheSameDaysConversation() {
         lastSpokeAt("2026-10-27T00:30:00Z");

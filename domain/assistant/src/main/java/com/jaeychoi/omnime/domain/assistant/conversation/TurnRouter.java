@@ -20,8 +20,10 @@ public interface TurnRouter {
      * @param agentKey 맡을 에이전트. {@code fixedAnswer}가 있으면 쓰지 않는다
      * @param fixedAnswer 모델 없이 끝낼 때의 답
      * @param reason 기록에 남길 까닭(어느 길로 갔나)
+     * @param continues 이 말이 앞 대화를 잇는가 — 아니면 앞 줄을 싣지 않는다(기획 omni-multiturn-context 2026-11-02, "무작정 다
+     *     보내면 오히려 잘못 해석한다"). 모르면 잇는다 — 잘못 끊으면 "그거"를 못 찾아 바로 틀린다
      */
-    record Route(String agentKey, Optional<String> fixedAnswer, String reason) {
+    record Route(String agentKey, Optional<String> fixedAnswer, String reason, boolean continues) {
         public Route {
             Objects.requireNonNull(agentKey, "agentKey");
             fixedAnswer = fixedAnswer == null ? Optional.empty() : fixedAnswer;
@@ -29,11 +31,16 @@ public interface TurnRouter {
         }
 
         public static Route to(String agentKey, String reason) {
-            return new Route(agentKey, Optional.empty(), reason);
+            return new Route(agentKey, Optional.empty(), reason, true);
         }
 
         public static Route answered(String agentKey, String answer, String reason) {
-            return new Route(agentKey, Optional.of(answer), reason);
+            return new Route(agentKey, Optional.of(answer), reason, true);
+        }
+
+        /** 앞 대화를 잇지 않는다 — 까닭 끝에 {@code /new-topic}을 붙여 기록에서 보이게. */
+        public Route newTopic() {
+            return new Route(agentKey, fixedAnswer, reason + "/new-topic", false);
         }
     }
 
@@ -46,6 +53,18 @@ public interface TurnRouter {
             String defaultAgentKey,
             List<AgentMessage> history,
             String text);
+
+    /**
+     * 사진이 붙은 턴 — 길은 고르지 않고(사진은 맡긴 에이전트가 직접 본다) 앞 대화를 잇는지만 본다. 기본은 잇는다.
+     */
+    default Route photos(
+            AgentPrincipal principal,
+            UUID conversationId,
+            String defaultAgentKey,
+            List<AgentMessage> history,
+            String text) {
+        return Route.to(defaultAgentKey, "photos");
+    }
 
     /** 고르지 않는다 — 언제나 부른 쪽이 정한 에이전트. */
     TurnRouter DEFAULT =

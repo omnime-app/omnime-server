@@ -105,6 +105,9 @@ public final class AssistantVisibility {
                 Map.entry(AssistantKinds.MEMO, (principal, kind, id) -> memoVisible(memos, principal, id)),
                 Map.entry(AssistantKinds.HELD, (principal, kind, id) -> jobs.findByIdAndUserId(id, principal.userId())
                         .isPresent()),
+                Map.entry(AssistantKinds.PHOTOS, (principal, kind, id) -> jobs.findByIdAndUserId(id, principal.userId())
+                        .filter(job -> !job.objectKeys().isEmpty() && job.roomOrigin() == null)
+                        .isPresent()),
                 Map.entry(AssistantKinds.POLL, (principal, kind, id) -> polls.visibleTo(principal.userId(), id)),
                 Map.entry(
                         AssistantKinds.ROSTER,

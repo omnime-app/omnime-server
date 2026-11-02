@@ -118,7 +118,7 @@ public final class ProposeRevisionTool implements AgentTool {
             return ToolOutput.note("not_proposed", nothing.reason().name());
         }
         context.trail().produced(AssistantKinds.PROPOSAL, revised.id());
-        return ToolOutput.of(List.of(ProposalDesk.entityOf(revised)));
+        return ToolOutput.of(List.of(ProposalDesk.entityOf(revised, zone)));
     }
 
     private static LocalTime timeOf(String value) {

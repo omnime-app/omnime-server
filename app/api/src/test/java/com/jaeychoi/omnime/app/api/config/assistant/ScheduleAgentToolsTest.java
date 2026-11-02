@@ -31,6 +31,7 @@ class ScheduleAgentToolsTest {
                         "get_schedule",
                         "find_free_time",
                         "list_holidays",
+                        "view_photos",
                         "propose_creates",
                         "propose_update",
                         "propose_cancel",
