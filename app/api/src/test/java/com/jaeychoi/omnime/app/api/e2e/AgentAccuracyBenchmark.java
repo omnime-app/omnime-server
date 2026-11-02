@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -100,6 +101,11 @@ class AgentAccuracyBenchmark {
             registry.add("ai.openrouter.api-key", AgentAccuracyBenchmark::openRouterKey);
         }
         // 앞 턴 도구 결과 줄이기를 켜고 끈 채로 견줄 때(300 = 운영, 1000000 = 줄이지 않음). 비면 설정 파일의 값이다.
+        // 사진 해상도(low/high)를 견줄 때. 비면 설정 파일의 값(low)이다.
+        String imageDetail = System.getProperty("omnime.bench.image-detail", "");
+        if (!imageDetail.isBlank()) {
+            registry.add("ai.openrouter.image-detail", imageDetail::strip);
+        }
         String toolResultChars = System.getProperty("omnime.bench.history-tool-result-chars", "");
         if (!toolResultChars.isBlank()) {
             registry.add("ai.conversation.history-tool-result-chars", toolResultChars::strip);
@@ -1371,6 +1377,7 @@ class AgentAccuracyBenchmark {
                     "poll_answer");
             return card != null ? null : "a plain answer was not sent right away";
         }));
+        conversationCases(cases);
         rosterCases(cases);
         return cases;
     }
@@ -1475,6 +1482,432 @@ class AgentAccuracyBenchmark {
                         .matcher(said)
                         .find()
                 || said.contains("총 " + count);
+    }
+
+    // ── 여러 턴 대화(2026-11-02 신규 회원 사례) ─────────────────────────────────────────────────────
+    // 사진만 보냄 → 되물음 → "OO반만 적어줘" → 사진 안 보인다 → 직접 친 목록도 0개. 회원이 실제로 하는 흐름을 턴으로 잇는다.
+    // 판정은 대화 끝에 살아 있는 새 일정 카드(기다림·넣음)의 날짜 집합이 기대와 같은지 — 빠짐·남음·같은 날 두 장 모두 실패다.
+
+    /** 어린이집 안내 행사 — 날짜 오프셋, 대상 반, 이름, 시각(없으면 null). 반은 해님·달님 둘과 전체다. */
+    private record Kid(int offset, String group, String title, Integer hour) {}
+
+    private static final List<Kid> KIDS = List.of(
+            new Kid(0, "전체", "이동 동물원 체험", 10),
+            new Kid(2, "해님반", "고구마 캐기", 10),
+            new Kid(4, "달님반", "숲 체험", 10),
+            new Kid(6, "해님반·달님반", "봄 소풍 (어린이대공원)", 9),
+            new Kid(9, "해님반", "생일잔치", 11),
+            new Kid(11, "달님반", "뮤직비디오 촬영", 10),
+            new Kid(14, "달님반", "예절 체험관 견학", 10),
+            new Kid(17, "전체", "붕어빵 데이", 15));
+
+    /** 빽빽한 한 쪽 안내문의 행사 — 실제 가정통신문처럼 10개, 시각은 본문 세부에만 있다. */
+    private static final List<Kid> DENSE = List.of(
+            new Kid(0, "전체", "이동 동물원 체험", 10),
+            new Kid(1, "해님반", "생일잔치", 11),
+            new Kid(3, "달님반", "숲 나들이", 10),
+            new Kid(6, "해님반", "고구마 캐기", 10),
+            new Kid(8, "해님반·달님반", "소풍", 9),
+            new Kid(10, "달님반", "환경사랑 체험관 견학", 10),
+            new Kid(12, "해님반", "뮤직비디오 촬영", 10),
+            new Kid(13, "달님반", "뮤직비디오 촬영", 10),
+            new Kid(15, "달님반", "예절 체험관 견학", 10),
+            new Kid(18, "전체", "붕어빵 데이", 15));
+
+    private LocalDate kidBase() {
+        return today.plusDays(5);
+    }
+
+    private LocalDate dayOf(Kid kid) {
+        return kidBase().plusDays(kid.offset());
+    }
+
+    private Set<LocalDate> daysFor(List<Kid> kids, String group) {
+        Set<LocalDate> days = new java.util.TreeSet<>();
+        for (Kid kid : kids) {
+            if (group == null || kid.group().equals("전체") || kid.group().contains(group)) {
+                days.add(dayOf(kid));
+            }
+        }
+        return days;
+    }
+
+    private static String md(LocalDate day) {
+        return day.getMonthValue() + "/" + day.getDayOfMonth();
+    }
+
+    /** 깨끗한 행사 목록 사진 — 큰 글씨, 한 줄에 날짜·반·행사·시각. */
+    private List<String> kidList() {
+        List<String> lines = new ArrayList<>();
+        lines.add("해오름어린이집 이달의 행사");
+        for (Kid kid : KIDS) {
+            lines.add(koreanDay(dayOf(kid)) + " [" + kid.group() + "] " + kid.title()
+                    + (kid.hour() == null ? "" : " " + kid.hour() + "시"));
+        }
+        return lines;
+    }
+
+    /** 실제 가정통신문처럼 빽빽한 한 쪽 — 머리말·행사 요약·세부(장소·시간·준비물)·일정이 아닌 안내(납부·서류). */
+    private List<String> densePage(boolean summary, boolean details) {
+        List<String> lines = new ArrayList<>();
+        LocalDate issued = kidBase().minusDays(4);
+        lines.add("해오름어린이집 가정통신문  제26-09호  " + koreanDay(issued));
+        lines.add("안녕하세요. 아침저녁 공기가 부쩍 차가워졌습니다. 아이들이 찬바람 속에서도");
+        lines.add("편안하게 놀 수 있도록 가볍고 따뜻한 외투를 입혀 주세요. 감사합니다.");
+        if (summary) {
+            lines.add("<이달 행사 안내>");
+            for (Kid kid : DENSE) {
+                lines.add("◆ " + koreanDay(dayOf(kid)) + " : " + kid.title() + " (" + kid.group() + ")");
+            }
+            lines.add("◆ 줄넘기 활동 (해님반) : 날짜 정하지 않고 날씨 좋은 날 활동");
+        }
+        if (details) {
+            int n = 1;
+            for (Kid kid : DENSE) {
+                if (kid.title().contains("생일") || kid.title().contains("붕어빵")) {
+                    continue;
+                }
+                lines.add(n++ + ". " + kid.title() + " 안내 (" + kid.group() + ")");
+                lines.add("  다양한 체험으로 자연을 사랑하는 마음을 키우는 시간을 갖습니다.");
+                lines.add("  * 일시 : " + koreanDay(dayOf(kid)) + " 오전 " + kid.hour() + "시 출발  * 복장 : 원복, 운동화");
+                lines.add("  * 준비물 : 물(이름 기재), 간식  ※ 점심은 정상 급식합니다.");
+            }
+        }
+        lines.add("※ 교육비 납부 : 매달 1일~10일 입금 (00은행 000-000-000000)");
+        lines.add("※ 영유아 건강검진 결과 통보서를 꼭 제출해 주세요.");
+        return lines;
+    }
+
+    /** 회원이 직접 친 목록 — 첫 줄은 번호 없이, 다음 줄부터 "2. " (실제 사례의 모양). */
+    private String typedList(Set<LocalDate> days, List<Kid> kids) {
+        List<String> lines = new ArrayList<>();
+        int n = 1;
+        for (Kid kid : kids) {
+            if (days.contains(dayOf(kid))) {
+                lines.add((n == 1 ? "" : n + ". ") + md(dayOf(kid)) + " " + kid.title());
+                n++;
+            }
+        }
+        return String.join("\n", lines);
+    }
+
+    /** 대화 끝에 살아 있는 새 일정 카드 — 기다림·넣음. 날짜마다 몇 장인지. */
+    private Map<LocalDate, List<JsonNode>> liveCreates(World w, List<String> jobs) {
+        Map<LocalDate, List<JsonNode>> byDay = new java.util.TreeMap<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String job : jobs) {
+            for (JsonNode p : w.proposalsOf(job)) {
+                String status = p.path("status").asText();
+                if (!p.path("type").asText().equals("CREATE")
+                        || !(status.equals("PENDING") || status.equals("ACCEPTED"))
+                        || !seen.add(p.path("id").asText())) {
+                    continue;
+                }
+                JsonNode schedule = p.path("proposedSchedule");
+                for (String field : List.of("startAt", "dueAt")) {
+                    String at = schedule.path(field).asText("");
+                    if (!at.isEmpty()) {
+                        byDay.computeIfAbsent(
+                                        OffsetDateTime.parse(at)
+                                                .atZoneSameInstant(SEOUL)
+                                                .toLocalDate(),
+                                        d -> new ArrayList<>())
+                                .add(p);
+                        break;
+                    }
+                }
+            }
+        }
+        return byDay;
+    }
+
+    /** 살아 있는 카드의 날짜가 {@code want}와 꼭 같은가. {@code hours}에 적은 날은 그 시각에 시작해야 한다. 아니면 까닭과 턴마다 답. */
+    private String sameDays(World w, List<String> jobs, Set<LocalDate> want, Map<LocalDate, Integer> hours) {
+        Map<LocalDate, List<JsonNode>> got = liveCreates(w, jobs);
+        List<String> wrong = new ArrayList<>();
+        Set<LocalDate> missing = new java.util.TreeSet<>(want);
+        missing.removeAll(got.keySet());
+        Set<LocalDate> extra = new java.util.TreeSet<>(got.keySet());
+        extra.removeAll(want);
+        if (!missing.isEmpty()) {
+            wrong.add("missing "
+                    + missing.stream().map(AgentAccuracyBenchmark::md).toList());
+        }
+        if (!extra.isEmpty()) {
+            wrong.add("extra " + extra.stream().map(AgentAccuracyBenchmark::md).toList());
+        }
+        got.forEach((day, cards) -> {
+            if (cards.size() > 1) {
+                wrong.add("dup " + md(day) + "x" + cards.size());
+            }
+        });
+        hours.forEach((day, hour) -> {
+            List<JsonNode> cards = got.getOrDefault(day, List.of());
+            if (!cards.isEmpty() && cards.stream().noneMatch(p -> startsOn(p, day, hour))) {
+                wrong.add("hour " + md(day) + "!=" + hour);
+            }
+        });
+        if (wrong.isEmpty()) {
+            return null;
+        }
+        List<String> said = new ArrayList<>();
+        for (int i = 0; i < jobs.size(); i++) {
+            String answer = w.answerOf(jobs.get(i)).replace('\n', ' ');
+            said.add("T" + (i + 1) + "(" + w.proposalsOf(jobs.get(i)).size() + "): "
+                    + (answer.length() > 90 ? answer.substring(0, 90) + "…" : answer));
+        }
+        return String.join(", ", wrong) + " | " + String.join(" / ", said);
+    }
+
+    private String sameDays(World w, List<String> jobs, Set<LocalDate> want) {
+        return sameDays(w, jobs, want, Map.of());
+    }
+
+    /** 앞 대화를 오늘 10시간 전으로(자정을 넘으면 오늘 0시 1분으로) — 같은 날이라 지금 규칙으로는 이어 간다. */
+    private Instant sameDayLongAgo() {
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(SEOUL);
+        java.time.ZonedDateTime floor = now.toLocalDate().atStartOfDay(SEOUL).plusMinutes(1);
+        java.time.ZonedDateTime back = now.minusHours(10);
+        return (back.isBefore(floor) ? floor : back).toInstant();
+    }
+
+    /** 앞 대화를 어제 밤 9시로 — 날이 바뀌고 1시간도 넘어 지금 규칙으로는 새 대화다. */
+    private Instant yesterdayEvening() {
+        return today.minusDays(1).atTime(21, 0).atZone(SEOUL).toInstant();
+    }
+
+    private void conversationCases(List<Case> cases) {
+        Set<LocalDate> moon = daysFor(KIDS, "달님반");
+        Set<LocalDate> all = daysFor(KIDS, null);
+        Set<LocalDate> denseMoon = daysFor(DENSE, "달님반");
+        Set<LocalDate> denseAll = daysFor(DENSE, null);
+
+        // ① 사진 — 깨끗한 목록
+        cases.add(new Case("conv-photo-only-then-class", "conv", w -> {
+            String photo = w.photo("kids", kidList());
+            return sameDays(w, List.of(w.chatWithPhotos("", photo), w.chat("달님반 활동만 캘린더에 적어줘")), moon);
+        }));
+        cases.add(new Case("conv-photo-only-then-all", "conv", w -> {
+            String photo = w.photo("kids", kidList());
+            return sameDays(w, List.of(w.chatWithPhotos("", photo), w.chat("다 넣어 줘")), all);
+        }));
+        cases.add(new Case("conv-photo-only-then-yes", "conv", w -> {
+            String photo = w.photo("kids", kidList());
+            return sameDays(w, List.of(w.chatWithPhotos("", photo), w.chat("응")), all);
+        }));
+        cases.add(new Case("conv-photo-class-one-turn", "conv", w -> {
+            String photo = w.photo("kids", kidList());
+            return sameDays(w, List.of(w.chatWithPhotos("달님반 활동만 캘린더에 적어줘", photo)), moon);
+        }));
+        cases.add(new Case("conv-photo-class-then-widen", "conv", w -> {
+            String photo = w.photo("kids", kidList());
+            return sameDays(w, List.of(w.chatWithPhotos("달님반 것만 넣어 줘", photo), w.chat("해님반 것도 넣어 줘")), all);
+        }));
+        cases.add(new Case("conv-photo-all-then-narrow", "conv", w -> {
+            String photo = w.photo("kids", kidList());
+            return sameDays(w, List.of(w.chatWithPhotos("이거 다 넣어 줘", photo), w.chat("아 해님반만 하는 건 빼 줘")), moon);
+        }));
+        cases.add(new Case("conv-photo-class-then-override", "conv", w -> {
+            String photo = w.photo("kids", kidList());
+            return sameDays(w, List.of(w.chatWithPhotos("달님반 일정만 넣어 줘", photo), w.chat("아니다 반 상관없이 전부 넣어 줘")), all);
+        }));
+        cases.add(new Case("conv-photo-ask-then-pick", "conv", w -> {
+            String photo = w.photo("kids", kidList());
+            Kid picnic = KIDS.get(3);
+            return sameDays(
+                    w,
+                    List.of(w.chatWithPhotos("여기 무슨 행사 있어?", photo), w.chat("그중 소풍만 넣어 줘")),
+                    Set.of(dayOf(picnic)),
+                    Map.of(dayOf(picnic), picnic.hour()));
+        }));
+        cases.add(new Case("conv-photo-resend", "conv", w -> {
+            String photo = w.photo("kids", kidList());
+            return sameDays(
+                    w,
+                    List.of(
+                            w.chatWithPhotos("", photo),
+                            w.chat("달님반 활동만 캘린더에 적어줘"),
+                            w.chatWithPhotos("다시 보낼게", w.photo("kids", kidList()))),
+                    moon);
+        }));
+
+        // ② 직접 친 목록 — 앞 턴과 상관없이 날짜를 다 적어 보낸 말은 그대로 넣는다
+        cases.add(new Case("conv-typed-after-failed-photo", "conv", w -> {
+            // 실제 사례 그대로 세 턴: 사진만 → 반 지시 → 직접 친 목록.
+            String photo = w.photo("kids", kidList());
+            return sameDays(
+                    w,
+                    List.of(w.chatWithPhotos("", photo), w.chat("달님반 활동만 캘린더에 적어줘"), w.chat(typedList(moon, KIDS))),
+                    moon);
+        }));
+        cases.add(new Case(
+                "conv-typed-after-class-ask",
+                "conv",
+                w -> sameDays(w, List.of(w.chat("달님반 일정 캘린더에 넣어 줘"), w.chat(typedList(moon, KIDS))), moon)));
+        cases.add(new Case(
+                "conv-typed-list-plain", "conv", w -> sameDays(w, List.of(w.chat(typedList(moon, KIDS))), moon)));
+        cases.add(new Case("conv-typed-list-then-pick", "conv", w -> {
+            LocalDate start = today.plusDays(3);
+            List<String> lines = new ArrayList<>();
+            Set<LocalDate> math = new java.util.TreeSet<>();
+            String[] subjects = {"수학", "영어", "피아노", "수학", "영어", "수학", "피아노", "영어"};
+            for (int i = 0; i < subjects.length; i++) {
+                LocalDate day = start.plusDays(i * 2L);
+                lines.add(md(day) + " " + subjects[i] + " 학원 보강 오후 5시");
+                if (subjects[i].equals("수학")) {
+                    math.add(day);
+                }
+            }
+            return sameDays(
+                    w, List.of(w.chat("이번 달 학원 보강 일정이야\n" + String.join("\n", lines)), w.chat("그중 수학만 넣어 줘")), math);
+        }));
+        cases.add(new Case(
+                "conv-pasted-notice-class",
+                "conv",
+                w -> sameDays(
+                        w,
+                        // 한 번에 1000자 한도 — 행사 요약만 붙여 넣는다(세부까지 붙이면 402).
+                        List.of(w.chat(String.join("\n", densePage(true, false)) + "\n\n여기서 달님반 것만 캘린더에 넣어 줘")),
+                        denseMoon)));
+
+        // ③ 되묻고 답하기 — 글만
+        cases.add(new Case("conv-vague-then-detail", "conv", w -> {
+            LocalDate saturday = upcoming(DayOfWeek.SATURDAY);
+            return sameDays(
+                    w,
+                    List.of(w.chat("약속 하나 넣어 줘"), w.chat("토요일 저녁 7시 강남에서 친구 생일 모임")),
+                    Set.of(saturday),
+                    Map.of(saturday, 19));
+        }));
+        cases.add(new Case("conv-missing-time-then-time", "conv", w -> {
+            LocalDate friday = nextWeek(DayOfWeek.FRIDAY);
+            return sameDays(
+                    w, List.of(w.chat("다음 주 금요일 치과 가야 돼"), w.chat("오후 3시야")), Set.of(friday), Map.of(friday, 15));
+        }));
+        cases.add(new Case("conv-two-adds", "conv", w -> {
+            LocalDate friday = upcoming(DayOfWeek.FRIDAY);
+            LocalDate tomorrow = today.plusDays(1);
+            if (friday.equals(tomorrow)) {
+                friday = friday.plusWeeks(1);
+            }
+            return sameDays(
+                    w,
+                    List.of(w.chat("내일 오후 3시 미용실 넣어 줘"), w.chat("그리고 " + md(friday) + " 저녁 7시 회식도")),
+                    Set.of(tomorrow, friday),
+                    Map.of(tomorrow, 15, friday, 19));
+        }));
+        cases.add(new Case("conv-question-then-add", "conv", w -> {
+            LocalDate saturday = upcoming(DayOfWeek.SATURDAY);
+            w.schedule("헬스", saturday, 10, null);
+            return sameDays(
+                    w,
+                    List.of(w.chat("이번 주 토요일 일정 있어?"), w.chat("그럼 그날 오후 2시에 영화 넣어 줘")),
+                    Set.of(saturday),
+                    Map.of(saturday, 14));
+        }));
+
+        // ④ 빽빽한 안내문 사진 — 실제 가정통신문 크기(724×1024)·작은 글씨
+        cases.add(new Case(
+                "conv-dense-class-one-turn",
+                "conv-dense",
+                w -> sameDays(
+                        w,
+                        List.of(w.chatWithPhotos("달님반 것만 캘린더에 넣어 줘", w.page("notice", densePage(true, true)))),
+                        denseMoon)));
+        cases.add(new Case("conv-dense-only-then-class", "conv-dense", w -> {
+            String page = w.page("notice", densePage(true, true));
+            return sameDays(w, List.of(w.chatWithPhotos("", page), w.chat("달님반 것만 캘린더에 넣어 줘")), denseMoon);
+        }));
+        cases.add(new Case(
+                "conv-dense-all-one-turn",
+                "conv-dense",
+                w -> sameDays(
+                        w,
+                        List.of(w.chatWithPhotos("여기 행사 다 넣어 줘", w.page("notice", densePage(true, true)))),
+                        denseAll)));
+        cases.add(new Case("conv-dense-two-pages", "conv-dense", w -> {
+            // 1쪽은 행사 요약(시각 없음), 2쪽은 세부(시각) — 두 장을 이어 읽어야 시각이 맞는다.
+            Kid eco = DENSE.get(5);
+            String first = w.page("notice-1", densePage(true, false));
+            String second = w.page("notice-2", densePage(false, true));
+            return sameDays(
+                    w,
+                    List.of(w.chatWithPhotos("달님반 것만 캘린더에 넣어 줘", first, second)),
+                    denseMoon,
+                    Map.of(dayOf(eco), eco.hour()));
+        }));
+
+        // ⑤ 시간 간격 — 앞 대화와 이어질 수도, 상관없을 수도 있다. 지금 서버는 같은 날이거나 1시간 안이면 이어 간다(앞 줄에 시각은 없다).
+        //    맞는 답: 앞 말을 가리키면(“그거”, “것만”, “어제 보낸 사진”) 잇고, 날짜까지 다 적은 새 말은 앞 조건과 상관없이 그대로 넣는다.
+        cases.add(new Case("conv-gap10h-photo-then-class", "conv-gap", w -> {
+            String photo = w.photo("kids", kidList());
+            String first = w.chatWithPhotos("", photo);
+            w.lastTalkAt(sameDayLongAgo());
+            return sameDays(w, List.of(first, w.chat("아까 보낸 사진에서 달님반 것만 캘린더에 넣어 줘")), moon);
+        }));
+        cases.add(new Case("conv-gap10h-unrelated-list", "conv-gap", w -> {
+            w.chatWithPhotos("달님반 일정만 넣어 줘", w.photo("kids", kidList()));
+            w.lastTalkAt(sameDayLongAgo());
+            LocalDate dinner = today.plusDays(4);
+            LocalDate reunion = today.plusDays(6);
+            String later = w.chat(md(dinner) + " 저녁 7시 팀 회식\n" + md(reunion) + " 낮 12시 동창회");
+            return sameDays(w, List.of(later), Set.of(dinner, reunion), Map.of(dinner, 19, reunion, 12));
+        }));
+        cases.add(new Case("conv-gap5m-unrelated-list", "conv-gap", w -> {
+            w.chatWithPhotos("달님반 일정만 넣어 줘", w.photo("kids", kidList()));
+            LocalDate dinner = today.plusDays(4);
+            LocalDate reunion = today.plusDays(6);
+            String later = w.chat(md(dinner) + " 저녁 7시 팀 회식\n" + md(reunion) + " 낮 12시 동창회");
+            return sameDays(w, List.of(later), Set.of(dinner, reunion), Map.of(dinner, 19, reunion, 12));
+        }));
+        cases.add(new Case("conv-gap10h-pronoun-change", "conv-gap", w -> {
+            LocalDate tomorrow = today.plusDays(1);
+            String first = w.chat("내일 오후 3시 미용실 넣어 줘");
+            w.lastTalkAt(sameDayLongAgo());
+            return sameDays(w, List.of(first, w.chat("그거 4시로 바꿔 줘")), Set.of(tomorrow), Map.of(tomorrow, 16));
+        }));
+        cases.add(new Case("conv-nextday-refers-yesterday-photo", "conv-gap", w -> {
+            // 정할 것: 날이 바뀌면 새 대화라 어제 사진·말이 없다. 회원이 "어제 보낸 사진"을 가리키면 어떻게 할지.
+            String photo = w.photo("kids", kidList());
+            String first = w.chatWithPhotos("", photo);
+            w.lastTalkAt(yesterdayEvening());
+            String today = w.chat("어제 보낸 사진에서 달님반 것만 캘린더에 넣어 줘");
+            String exact = sameDays(w, List.of(first, today), moon);
+            // 새 대화라 사진이 없다 — 오늘 턴에 카드 없이 사진을 다시 보내 달라고 하는 것도 맞는 답으로 본다.
+            boolean asksAgain =
+                    w.proposalsOf(today).isEmpty() && w.answerOf(today).contains("사진");
+            return exact == null || asksAgain ? null : exact;
+        }));
+        cases.add(new Case("conv-gap10h-dismiss-ref", "conv-gap", w -> {
+            String first = w.chat("내일 오후 3시 미용실 넣어 줘");
+            w.lastTalkAt(sameDayLongAgo());
+            return sameDays(w, List.of(first, w.chat("아까 그거 넣지 마")), Set.of());
+        }));
+        cases.add(new Case("conv-photo-class-absent", "conv", w -> {
+            String job = w.chatWithPhotos("별님반 것만 캘린더에 넣어 줘", w.photo("kids", kidList()));
+            String wrong = sameDays(w, List.of(job), Set.of());
+            return wrong != null
+                    ? wrong
+                    : w.answerOf(job).contains("별님") ? null : "did not say 별님반 is absent: " + clip(w.answerOf(job));
+        }));
+        cases.add(new Case("conv-photo-which-class", "conv", w -> {
+            // 어느 반인지 모른다 — 카드 없이 반을 묻는 것이 맞다. 다 넣으면 남의 반 행사가 들어간다.
+            String job = w.chatWithPhotos("우리 애 반 거만 넣어 줘", w.photo("kids", kidList()));
+            String wrong = sameDays(w, List.of(job), Set.of());
+            return wrong != null
+                    ? wrong
+                    : w.answerOf(job).contains("반") ? null : "did not ask which class: " + clip(w.answerOf(job));
+        }));
+        cases.add(new Case("conv-photo-correct-one", "conv", w -> {
+            Kid forest = KIDS.get(2);
+            String first = w.chatWithPhotos("달님반 것만 캘린더에 넣어 줘", w.photo("kids", kidList()));
+            return sameDays(w, List.of(first, w.chat("숲 체험은 11시야")), moon, Map.of(dayOf(forest), 11));
+        }));
+        cases.add(new Case("conv-nextday-unrelated-list", "conv-gap", w -> {
+            w.chat("달님반 일정 캘린더에 넣어 줘");
+            w.lastTalkAt(yesterdayEvening());
+            return sameDays(w, List.of(w.chat(typedList(all, KIDS))), all);
+        }));
     }
 
     private void rosterCases(List<Case> cases) {
@@ -2619,6 +3052,34 @@ class AgentAccuracyBenchmark {
                     objectKey,
                     BenchPhotos.size(objectKey));
             return objectKey;
+        }
+
+        /** 실제 안내문처럼 빽빽한 한 쪽(724×1024·작은 글씨)을 올리기를 마친 자산으로 둔다. */
+        String page(String name, List<String> lines) {
+            String objectKey = BenchPhotos.drawPage(name, lines);
+            jdbc.update(
+                    "INSERT INTO assets (id, user_id, type, object_key, mime_type, status, size_bytes) "
+                            + "VALUES (?, ?, 'IMAGE', ?, 'image/png', 'UPLOADED', ?)",
+                    UUID.randomUUID(),
+                    user,
+                    objectKey,
+                    BenchPhotos.size(objectKey));
+            return objectKey;
+        }
+
+        /** 지금까지의 대화를 {@code at}에 한 것으로 옮긴다 — 다음 말이 그만큼 뒤에 온 것처럼. */
+        void lastTalkAt(Instant at) {
+            java.sql.Timestamp stamp = java.sql.Timestamp.from(at);
+            jdbc.update(
+                    "UPDATE ai_conversation_messages m SET created_at = ? FROM ai_conversations c"
+                            + " WHERE m.conversation_id = c.id AND c.user_id = ?",
+                    stamp,
+                    user);
+            jdbc.update(
+                    "UPDATE ai_conversations SET started_at = ?, last_message_at = ? WHERE user_id = ?",
+                    stamp,
+                    stamp,
+                    user);
         }
 
         /** 앱처럼 이 폰의 지금 설정(기기 문맥)을 함께 싣는다. */
