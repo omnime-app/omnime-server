@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 
@@ -143,11 +144,23 @@ public final class ProposalDesk {
             // 보이면 모델이 실패로 읽는다(실측 10-28).
             return ToolOutput.note("proposed", made.size());
         }
-        return ToolOutput.of(made.stream().map(ProposalDesk::entityOf).toList());
+        return ToolOutput.of(
+                made.stream().map(proposal -> entityOf(proposal, zone)).toList());
     }
 
-    static ToolEntity entityOf(ScheduleProposal proposal) {
+    /**
+     * 카드 하나 — 제목과 언제를 함께 싣는다. 회원은 다음 말에서 카드를 이름으로 가리킨다("숲 체험은 11시야", "해님반 것은 빼 줘") — 종류와
+     * 상태만 있으면 어느 참조가 어느 행사인지 모델이 모른다(실측 11-02: "p1은 뺐는데 나머지 7개는 확인할 수 없어요").
+     */
+    static ToolEntity entityOf(ScheduleProposal proposal, ZoneId zone) {
         Map<String, Object> fields = new LinkedHashMap<>();
+        ScheduleDraft draft = proposal.proposedSchedule();
+        if (draft != null) {
+            if (draft.title() != null && !draft.title().isBlank()) {
+                fields.put("title", draft.title());
+            }
+            ScheduleFields.when(fields, draft.startAt(), null, Boolean.TRUE.equals(draft.allDay()), zone);
+        }
         fields.put("type", proposal.type().name());
         fields.put("applied", proposal.status() == ProposalStatus.ACCEPTED);
         if (proposal.reviewReason() != null) {

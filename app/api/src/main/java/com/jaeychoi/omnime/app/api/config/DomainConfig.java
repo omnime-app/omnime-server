@@ -6427,8 +6427,8 @@ public class DomainConfig {
                         conversationRefs)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
         tools.addAll(agentRosterReadTools.tools());
-        AnalysisDesk analysisDesk =
-                new AnalysisDesk(interpretationJobRepository, agentAnalysis, agentRosterShiftWrites);
+        AnalysisDesk analysisDesk = new AnalysisDesk(
+                interpretationJobRepository, agentAnalysis, agentRosterShiftWrites, interpretationTimezones);
         tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
         tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
         tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));
