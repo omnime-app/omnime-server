@@ -241,7 +241,7 @@ public final class ProposeShiftsTool implements AgentTool, ActionHandler {
         String head = RosterDesk.quoted(category.name()) + "에 근무 " + kept.size() + "개를 추가";
 
         boolean alwaysCard = !unknown.isEmpty()
-                || !context.images().isEmpty()
+                || !context.allImages().isEmpty()
                 || (categories.size() > 1 && !ShiftDesk.named(context.turnText(), category.name()));
         ToolOutput card = alwaysCard
                 ? ActionCards.offer(roster.actions(), context, KIND, payload, head + "해요")

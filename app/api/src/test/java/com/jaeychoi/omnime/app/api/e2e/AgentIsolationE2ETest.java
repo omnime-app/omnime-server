@@ -131,6 +131,31 @@ class AgentIsolationE2ETest {
     }
 
     @Test
+    @DisplayName("앞 사진 보기는 내 사진만 꺼낸다 — 남의 요청 id를 넣어도, 참조 없이 불러도 밥의 사진은 실리지 않는다")
+    void earlierPhotosAreOnlyMine() throws Exception {
+        String alicesPhoto = uploadedPhoto(alice, "alice-notice");
+        String bobsPhoto = uploadedPhoto(bob, "bob-secret");
+        String bobsJob = submitPhotos(bob, bobsPhoto);
+        model.then(request -> AgentModelReply.answer("사진을 받았어요."));
+        runInterpretationJob.run(UUID.fromString(submitPhotos(alice, alicesPhoto)));
+        model.reset();
+        model.then(request -> calls(call("view_photos", "{\"photos\":\"" + bobsJob + "\"}")))
+                .then(request -> calls(call("view_photos", "{}")))
+                .then(request -> AgentModelReply.answer("앞 사진을 봤어요."));
+
+        runInterpretationJob.run(UUID.fromString(submit(alice, "아까 보낸 사진에서 일정 찾아줘")));
+
+        assertThat(model.requests()).hasSize(3);
+        assertThat(model.requests().get(0).images()).isEmpty();
+        assertThat(model.requests().get(2).images()).singleElement().satisfies(url -> assertThat(url.toString())
+                .contains("alice-notice"));
+        assertThat(model.requests())
+                .flatExtracting(request -> request.images())
+                .noneSatisfy(url -> assertThat(url.toString()).contains("bob-secret"));
+        assertThat(model.everythingSent()).doesNotContain(bobsJob);
+    }
+
+    @Test
     @DisplayName("보기 질문은 말 답만으로 끝나고 대화 화면에 실린다")
     void aQuestionIsAnsweredInWords() {
         createSchedule(alice, "주간 회의");
@@ -1497,6 +1522,27 @@ class AgentIsolationE2ETest {
                 .as(created.getBody())
                 .isTrue();
         Matcher matcher = ID.matcher(created.getBody());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    /** 올리기를 마친 사진 하나 — 앱이 올리고 완료를 알린 뒤와 같은 상태. */
+    private String uploadedPhoto(UUID user, String name) {
+        String objectKey = "users/" + user + "/" + name + ".jpg";
+        jdbc.update(
+                "INSERT INTO assets (id, user_id, type, object_key, mime_type, status, size_bytes)"
+                        + " VALUES (?, ?, 'IMAGE', ?, 'image/jpeg', 'UPLOADED', 1000)",
+                UUID.randomUUID(),
+                user,
+                objectKey);
+        return objectKey;
+    }
+
+    private String submitPhotos(UUID user, String objectKey) {
+        ResponseEntity<String> sent =
+                post("/v1/schedule-interpretations", user, "{\"text\":\"\",\"objectKeys\":[\"" + objectKey + "\"]}");
+        assertThat(sent.getStatusCode()).as(sent.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        Matcher matcher = JOB_ID.matcher(sent.getBody());
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
     }
