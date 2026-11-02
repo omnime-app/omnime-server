@@ -148,12 +148,14 @@ final class JpaScheduleRepository implements ScheduleRepository {
             }
             ScheduleBaseSides.Anniversary anniversary =
                     schedules.syncAnniversary(target.id(), schedule.anniversarySinceYear(), schedule.milestoneDays());
+            schedules.syncLunar(target.id(), schedule.lunar());
             PersonalShift shift = schedules.syncPersonalShift(target.id(), schedule.userId(), schedule.personalShift());
             syncReminders(target.id(), schedule.reminderMinutesBeforeList());
             return target.toDomain(
                     schedule.reminderMinutesBeforeList(),
                     new ScheduleShiftSides.Side(shift, side.rosterId()),
-                    base.withAnniversary(anniversary.sinceYear(), anniversary.milestoneDays()));
+                    base.withAnniversary(anniversary.sinceYear(), anniversary.milestoneDays())
+                            .withLunar(schedule.lunar()));
         }));
     }
 
@@ -170,7 +172,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 schedule.anniversarySinceYear(),
                 schedule.milestoneDays(),
                 schedule.externalCalendar(),
-                calendar && schedule.origin().isPresent() ? schedule.origin() : ScheduleOrigin.none());
+                calendar && schedule.origin().isPresent() ? schedule.origin() : ScheduleOrigin.none(),
+                schedule.lunar());
     }
 
     /**
@@ -204,6 +207,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
             }
             schedules.insertOrigins(batch);
             Set<UUID> withoutAnniversary = schedules.insertAnniversaries(batch);
+            schedules.insertLunars(batch);
             schedules.insertPersonalShifts(batch.stream()
                     .filter(schedule -> schedule.personalShift() != null)
                     .map(schedule ->
@@ -259,6 +263,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
             // 기념일 줄을 맞춘다 — 성격이 기념일이 아닌 것으로 정해진 일정이면 두지 않는다(설계 7절 ScheduleShape).
             ScheduleBaseSides.Anniversary anniversary =
                     schedules.syncAnniversary(id, mutated.anniversarySinceYear(), mutated.milestoneDays());
+            schedules.syncLunar(id, mutated.lunar());
             // 개인 근무 줄을 맞춘다 — 근무 종류 밖으로 옮겼으면 지운다(설계 7절), 시간대·날이 바뀌면 잠그고 같은 날을 본다.
             Schedule updated = mutated.withAnniversaryAsStored(anniversary.sinceYear(), anniversary.milestoneDays())
                     .withPersonalShiftAsStored(schedules.syncPersonalShift(id, userId, mutated.personalShift()));

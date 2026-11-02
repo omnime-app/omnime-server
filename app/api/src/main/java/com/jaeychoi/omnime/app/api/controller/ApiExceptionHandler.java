@@ -196,6 +196,9 @@ import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredExcept
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
 import com.jaeychoi.omnime.domain.schedule.exception.TeamScheduleNotRestorableException;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarCalendarUnsupportedException;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarDateMismatchException;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarOutOfRangeException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceMoveTooFarException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringException;
@@ -1813,6 +1816,30 @@ public class ApiExceptionHandler {
     })
     ResponseEntity<ErrorResponse> handleInvalidSchedule(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /** 음력 달력 이름이 지원하는 것({@code KOREAN})이 아니다. */
+    @ExceptionHandler(LunarCalendarUnsupportedException.class)
+    ResponseEntity<ErrorResponse> handleLunarCalendarUnsupported(
+            LunarCalendarUnsupportedException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "지원하지 않는 음력이에요.", request, "LUNAR_CALENDAR_UNSUPPORTED");
+    }
+
+    /** 시작 날이 음력 달 자료의 범위 밖이다 — 범위는 자료 파일이 덮는 음력 해다. */
+    @ExceptionHandler(LunarOutOfRangeException.class)
+    ResponseEntity<ErrorResponse> handleLunarOutOfRange(LunarOutOfRangeException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.BAD_REQUEST,
+                e,
+                "음력은 " + e.firstYear() + "년부터 " + e.lastYear() + "년까지 선택할 수 있어요.",
+                request,
+                "LUNAR_OUT_OF_RANGE");
+    }
+
+    /** 시작 날(일정 시간대)이 보낸 음력 날이 아니다 — 서버가 음력 달 자료로 다시 셈해 맞지 않았다. */
+    @ExceptionHandler(LunarDateMismatchException.class)
+    ResponseEntity<ErrorResponse> handleLunarDateMismatch(LunarDateMismatchException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "날짜와 음력 날짜가 맞지 않아요. 날짜를 다시 선택해 주세요.", request, "LUNAR_DATE_MISMATCH");
     }
 
     /** 비었거나 한도보다 긴 하위 작업 제목이다. 앱이 같은 한도로 미리 막으므로 여기 오는 것은 안전망이다. */

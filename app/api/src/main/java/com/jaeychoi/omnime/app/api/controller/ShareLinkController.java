@@ -362,6 +362,8 @@ public class ShareLinkController implements ShareLinkApiSpec {
             String timezone,
             String location,
             ScheduleRecurrence recurrence,
+            /// 음력으로 고른 일정이면 그 음력 날. 양력 일정이면 없다.
+            ScheduleController.LunarBody lunar,
             boolean hasNotes,
             SharedByResponse sharedBy,
             String role,
@@ -381,6 +383,7 @@ public class ShareLinkController implements ShareLinkApiSpec {
                     schedule.timezone().getId(),
                     schedule.location(),
                     schedule.recurrence(),
+                    ScheduleController.LunarBody.of(schedule.lunar()),
                     schedule.description() != null && !schedule.description().isBlank(),
                     new SharedByResponse(preview.ownerName(), ownerPhotoUrl),
                     preview.link().role().name(),

@@ -75,28 +75,37 @@ public class SplitScheduleSeries {
     /** 옛 계열의 칸을 복사한 새 계열. 첫 회차는 그날의 원래 회차 시각이고 길이는 같다. */
     private static Schedule continuing(Schedule series, ScheduleOccurrence first) {
         return new Schedule(
-                UuidV7.generate(),
-                series.userId(),
-                series.title(),
-                series.description(),
-                first.startAt(),
-                series.endAt() == null ? null : first.endAt(),
-                series.allDay(),
-                series.timezone(),
-                series.location(),
-                series.color(),
-                series.categoryId(),
-                series.source(),
-                series.readOnly(),
-                null,
-                series.origin(),
-                ExternalCalendarLink.none(),
-                series.reminderMinutesBeforeList(),
-                series.recurrence(),
-                series.recurrenceEndAt(),
-                series.recurrenceWeekdays(),
-                series.anniversarySinceYear(),
-                series.milestoneDays());
+                        UuidV7.generate(),
+                        series.userId(),
+                        series.title(),
+                        series.description(),
+                        first.startAt(),
+                        series.endAt() == null ? null : first.endAt(),
+                        series.allDay(),
+                        series.timezone(),
+                        series.location(),
+                        series.color(),
+                        series.categoryId(),
+                        series.source(),
+                        series.readOnly(),
+                        null,
+                        series.origin(),
+                        ExternalCalendarLink.none(),
+                        series.reminderMinutesBeforeList(),
+                        series.recurrence(),
+                        series.recurrenceEndAt(),
+                        series.recurrenceWeekdays(),
+                        series.anniversarySinceYear(),
+                        series.milestoneDays())
+                .withLunar(
+                        series.lunar() == null
+                                ? null
+                                : series.lunar()
+                                        .continuingFrom(
+                                                first.startAt()
+                                                        .atZoneSameInstant(series.timezone())
+                                                        .toLocalDate(),
+                                                series.recurrence()));
     }
 
     /** 끝을 그날 0시(사용자 시간대) 1초 전으로. 끝 판정이 날 단위라 전날까지 돈다. */

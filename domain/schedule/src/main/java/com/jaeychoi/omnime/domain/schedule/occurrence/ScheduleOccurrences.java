@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeExc
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
+import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 
@@ -45,11 +46,23 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
  * <p><b>회차 예외</b>({@link OccurrenceOverrides})는 반복 계열에만 뜻이 있다. 지운 회차는 없고, 옮긴 회차는 원래 자리에
  * 없고 새 시각에 있다(원래 날짜가 기간 밖이어도, 계열이 끝난 뒤여도). 이름·장소만 바꾼 회차는 제자리에 그 이름으로 있다.
  * 키 날짜가 지금 규칙의 회차가 아닌 예외(고아)는 없는 것으로 읽는다 — 계열 저장이 지우지만 한 번 더 막는다.
+ *
+ * <p><b>음력 계열</b>({@link Schedule#lunar()}이 있는 매월·매년)은 음력 달 자료로 돈다({@link ScheduleLunar}, 사례표
+ * {@code api/fixtures/lunar-occurrence-cases.json}). 음력 날은 <b>일정 시간대</b>에서 센다 — 고른 음력 날이 일정 시간대의 날이라서다(보는
+ * 사람 시간대로 세면 첫 회차부터 다른 음력 날이 된다). 회차의 시작은 그 양력 날에 첫 회차의 벽시계 시각(일정 시간대)이고 길이는 첫 회차와
+ * 같다. 그 시작이 보는 사람 시간대의 어느 날인지가 회차의 키다. 자료 범위 밖의 해에는 회차가 없다. 매일·매주·반복 없음은 음력 곁 줄이
+ * 있어도 양력 그대로다.
  */
 public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOverrides overrides) {
 
     /** 날을 짚어 볼 폭의 상한. 해마다 도는 계열도 이 안에 한 번은 온다. */
     private static final int MAX_SCANNED_DAYS = 400;
+
+    /**
+     * 음력 매년 계열의 폭. 윤달로 고른 계열은 윤달 없는 해(평달)에서 윤달 있는 해(13달, 윤달은 평달 한 달 뒤)로 넘어갈 때 회차 사이가
+     * 384 + 30일까지 벌어진다.
+     */
+    private static final int MAX_SCANNED_DAYS_LUNAR = 430;
 
     /** 이 회차만의 이름이 담기는 칸의 폭. 일정 제목과 같다. */
     private static final int MAX_TITLE_LENGTH = 255;
@@ -118,7 +131,7 @@ public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOver
             return found;
         }
         LocalDate scanFrom = dayOf(from).minusDays(daySpan() + 1L);
-        LocalDate scanTo = scanFrom.plusDays(MAX_SCANNED_DAYS + daySpan() + 1L);
+        LocalDate scanTo = scanFrom.plusDays(scannedDays() + daySpan() + 1L);
         if (to != null && dayOf(to).isBefore(scanTo)) {
             scanTo = dayOf(to);
         }
@@ -174,7 +187,7 @@ public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOver
             return upcoming;
         }
         List<ScheduleOccurrence> past =
-                within(today.minusDays(MAX_SCANNED_DAYS).atStartOfDay(zone).toOffsetDateTime(), dayStart);
+                within(today.minusDays(scannedDays()).atStartOfDay(zone).toOffsetDateTime(), dayStart);
         return past.isEmpty() ? Optional.empty() : Optional.of(past.get(past.size() - 1));
     }
 
@@ -201,7 +214,7 @@ public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOver
             return Optional.empty();
         }
         LocalDate day = earliestDay();
-        for (int offset = 0; offset <= MAX_SCANNED_DAYS; offset++, day = day.plusDays(1)) {
+        for (int offset = 0; offset <= scannedDays(); offset++, day = day.plusDays(1)) {
             if (startsCountedOccurrence(day)) {
                 return Optional.of(day);
             }
@@ -480,6 +493,10 @@ public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOver
      * 응답의 다른 시각 칸과 같은 모양으로 나간다.
      */
     private ScheduleOccurrence occurrenceStartingOn(LocalDate day) {
+        if (lunarRule()) {
+            OffsetDateTime start = lunarStartOn(day).orElse(schedule.startAt());
+            return new ScheduleOccurrence(schedule, start, start.plus(length()), day);
+        }
         ZonedDateTime first = schedule.startAt().atZoneSameInstant(zone);
         OffsetDateTime start = day.equals(first.toLocalDate())
                 ? schedule.startAt()
@@ -504,6 +521,9 @@ public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOver
         LocalDate firstDay = firstDay();
         if (day.isBefore(earliestDay())) {
             return false;
+        }
+        if (lunarRule()) {
+            return lunarStartOn(day).isPresent();
         }
         return switch (schedule.recurrence()) {
             case NONE -> day.equals(firstDay);
@@ -555,12 +575,84 @@ public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOver
     private LocalDate earliestDay() {
         LocalDate firstDay = firstDay();
         Integer sinceYear = schedule.anniversarySinceYear();
+        if (lunarRule()) {
+            return sinceYear == null ? firstDay : lunarEarliestDay(firstDay, sinceYear);
+        }
         if (schedule.recurrence() != ScheduleRecurrence.YEARLY
                 || sinceYear == null
                 || sinceYear >= firstDay.getYear()) {
             return firstDay;
         }
         return LocalDate.of(sinceYear, firstDay.getMonth(), 1).plusDays(firstDay.getDayOfMonth() - 1L);
+    }
+
+    /** 음력으로 도는 계열인가 — 음력 곁 줄이 있는 매월·매년. */
+    private boolean lunarRule() {
+        return schedule.lunar() != null
+                && (schedule.recurrence() == ScheduleRecurrence.MONTHLY
+                        || schedule.recurrence() == ScheduleRecurrence.YEARLY);
+    }
+
+    private int scannedDays() {
+        return lunarRule() ? MAX_SCANNED_DAYS_LUNAR : MAX_SCANNED_DAYS;
+    }
+
+    /**
+     * 그 날(보는 사람 시간대)에 시작하는 음력 회차의 시작. 음력 날은 일정 시간대의 양력 날로 짚고, 시작은 그 날에 첫 회차의 벽시계 시각(일정
+     * 시간대)이다. 두 시간대가 다르면 일정 시간대의 앞뒤 이틀까지 본다(시차는 하루를 조금 넘는다).
+     */
+    private Optional<OffsetDateTime> lunarStartOn(LocalDate day) {
+        ZoneId home = schedule.timezone();
+        LocalTime clock = schedule.startAt().atZoneSameInstant(home).toLocalTime();
+        int reach = home.equals(zone) ? 0 : 2;
+        for (int shift = -reach; shift <= reach; shift++) {
+            LocalDate local = day.plusDays(shift);
+            if (!lunarLandsOn(local)) {
+                continue;
+            }
+            OffsetDateTime start =
+                    local.equals(schedule.startAt().atZoneSameInstant(home).toLocalDate())
+                            ? schedule.startAt()
+                            : local.atTime(clock)
+                                    .atZone(home)
+                                    .toOffsetDateTime()
+                                    .withOffsetSameInstant(schedule.startAt().getOffset());
+            if (dayOf(start).equals(day)) {
+                return Optional.of(start);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** 그 양력 날(일정 시간대)에 음력 회차가 있는가. */
+    private boolean lunarLandsOn(LocalDate local) {
+        ScheduleLunar lunar = schedule.lunar();
+        return schedule.recurrence() == ScheduleRecurrence.YEARLY ? lunar.yearlyOn(local) : lunar.monthlyOn(local);
+    }
+
+    /**
+     * 처음 해를 적은 음력 매년 기념일의 가장 이른 날 — 처음 해(음력 해)의 회차. 그 해가 자료보다 앞이면 자료의 첫 해부터 찾는다. 등록한 해보다
+     * 앞설 때만이다.
+     */
+    private LocalDate lunarEarliestDay(LocalDate firstDay, int sinceYear) {
+        if (schedule.recurrence() != ScheduleRecurrence.YEARLY) {
+            return firstDay;
+        }
+        ScheduleLunar lunar = schedule.lunar();
+        ZoneId home = schedule.timezone();
+        Optional<Integer> startYear =
+                lunar.lunarYearOf(schedule.startAt().atZoneSameInstant(home).toLocalDate());
+        if (startYear.isEmpty() || sinceYear >= startYear.get()) {
+            return firstDay;
+        }
+        LocalTime clock = schedule.startAt().atZoneSameInstant(home).toLocalTime();
+        for (int year = Math.max(sinceYear, lunar.firstYear()); year < startYear.get(); year++) {
+            Optional<LocalDate> local = lunar.yearlyIn(year);
+            if (local.isPresent()) {
+                return dayOf(local.get().atTime(clock).atZone(home).toOffsetDateTime());
+            }
+        }
+        return firstDay;
     }
 
     private LocalDate dayOf(OffsetDateTime moment) {
