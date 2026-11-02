@@ -28,6 +28,11 @@ public final class RosterSessions {
                 .filter(session -> session.userId.equals(userId));
     }
 
+    /** 이 대화에 이 사람의 근무표 만들기 세션이 열려 있는가 — 앞문이 "아까 근무표 이어서"를 세션의 주인(근무 에이전트)에게 보낼 근거. */
+    public boolean openIn(UUID conversationId, UUID userId) {
+        return of(conversationId, userId).isPresent();
+    }
+
     void save(UUID conversationId, RosterSession session) {
         drafts.save(conversationId, KIND, session.toJson(), ttl);
     }

@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.assistant.conversation;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.assistant.AgentMessage;
 import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
@@ -36,8 +37,17 @@ public interface TurnRouter {
         }
     }
 
-    Route route(AgentPrincipal principal, String defaultAgentKey, List<AgentMessage> history, String text);
+    /**
+     * @param conversationId 이 턴이 이어 가는 대화 — 그 대화에 열린 일(근무표 만들기 세션 등)을 앞문이 본다
+     */
+    Route route(
+            AgentPrincipal principal,
+            UUID conversationId,
+            String defaultAgentKey,
+            List<AgentMessage> history,
+            String text);
 
     /** 고르지 않는다 — 언제나 부른 쪽이 정한 에이전트. */
-    TurnRouter DEFAULT = (principal, defaultAgentKey, history, text) -> Route.to(defaultAgentKey, "default");
+    TurnRouter DEFAULT =
+            (principal, conversationId, defaultAgentKey, history, text) -> Route.to(defaultAgentKey, "default");
 }
