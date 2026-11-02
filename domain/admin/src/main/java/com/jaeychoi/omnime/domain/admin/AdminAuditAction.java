@@ -23,7 +23,10 @@ public enum AdminAuditAction {
     /** 공지를 지웠다. 지워진 뒤에는 그 글이 있었다는 사실을 이 로그 말고는 말할 자리가 없다. */
     DELETE_NOTICE,
     PUBLISH_POLICY,
-    /** 다른 관리자 계정을 추가하거나 정지했다. */
+    /**
+     * 다른 관리자 계정을 만들었거나 역할·정지를 바꿨다. 대상은 그 관리자, detail은 {@code create role=…}·{@code role=이전->이후}·
+     * {@code status=이전->이후} 중 하나다. 이메일과 비밀번호는 싣지 않는다.
+     */
     MANAGE_ADMIN,
     /** 회원의 이번 달 AI 일정 변환 사용량을 초기화했다. 콘솔이 회원을 고치는 경로라 누가 풀어 줬는지가 남아야 한다. */
     RESET_USER_USAGE,
