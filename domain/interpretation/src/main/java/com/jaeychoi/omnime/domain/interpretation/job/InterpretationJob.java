@@ -211,31 +211,36 @@ public record InterpretationJob(
             boolean acceptsRenames) {
         InterpretationMessage message = new InterpretationMessage(
                 clientMessageId, null, original.objectKeys(), List.of(), now, null, List.of(), device);
-        InterpretationJob job = userSubmitted(
-                original.userId(), InterpretationEntryPoint.DIRECT, message, acceptsStepEdits, acceptsRenames);
+        return userSubmitted(
+                        original.userId(), InterpretationEntryPoint.DIRECT, message, acceptsStepEdits, acceptsRenames)
+                .continuingFrom(original.id());
+    }
+
+    /** 앞 요청을 이어 찾는다고 적는다. 기준은 실행할 때 그 요청의 {@link #continueAfter}에서 읽는다. */
+    private InterpretationJob continuingFrom(UUID requestId) {
         return new InterpretationJob(
-                job.id,
-                job.userId,
-                job.inputSource,
-                job.messages,
-                job.roomOrigin,
-                job.retriedFromJobId,
-                job.retryDepth,
-                job.status,
-                job.attempts,
-                job.lastError,
-                job.failureReason,
-                job.interpretationId,
-                job.createdAt,
-                job.chargedAt,
-                job.queuedAt,
-                job.startedAt,
-                job.finishedAt,
-                job.purpose,
-                job.targetScheduleId,
-                job.acceptsStepEdits,
-                job.acceptsRenames,
-                original.id(),
+                id,
+                userId,
+                inputSource,
+                messages,
+                roomOrigin,
+                retriedFromJobId,
+                retryDepth,
+                status,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                queuedAt,
+                startedAt,
+                finishedAt,
+                purpose,
+                targetScheduleId,
+                acceptsStepEdits,
+                acceptsRenames,
+                requestId,
                 null);
     }
 
@@ -300,7 +305,7 @@ public record InterpretationJob(
         if (messages.stream().allMatch(InterpretationMessage::isEmpty)) {
             throw new InterpretationInputRequiredException();
         }
-        return pending(
+        InterpretationJob retry = pending(
                         original.userId(),
                         InterpretationSource.direct(inputKindOf(original.objectKeys())),
                         messages,
@@ -311,6 +316,10 @@ public record InterpretationJob(
                         now)
                 // 다시 보내는 것은 같은 앱이다. 원본이 받던 제안은 다시 해도 받는다.
                 .accepting(original.acceptsStepEdits(), original.acceptsRenames());
+        // 이어 찾기를 다시 보내면 같은 앞 요청을 잇는다 — 끊으면 기준 없이 사진 전체를 다시 읽어 앞 턴이 만든 카드를 또 만든다. 한 요청은 한 번만
+        // 이어 찾으므로 원본이 실패로 끝나 자리를 비웠을 때만 저장된다(부르는 쪽이 먼저 보고, 마지막은 유일 색인). 앞 요청이 지워져 비었으면 보통
+        // 사진 요청이다.
+        return original.continuation() ? retry.continuingFrom(original.continuesRequestId()) : retry;
     }
 
     /**

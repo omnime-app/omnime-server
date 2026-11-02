@@ -100,7 +100,14 @@ public final class AgentInterpretationTurns implements AssistantTurns {
         InterpretationJob said = continued.isPresent() ? firstOf(continued.get()) : job;
         StringBuilder text = new StringBuilder();
         List<Picked> picked = new ArrayList<>();
-        for (InterpretationMessage message : said.messages()) {
+        // 이어 찾는 요청 자신의 말 중 글이 있는 것(다시 보내며 적은 보충 설명)은 앞 요청의 말 뒤에 붙인다.
+        List<InterpretationMessage> messages = new ArrayList<>(said.messages());
+        if (said != job) {
+            job.messages().stream()
+                    .filter(message -> message.text() != null && !message.text().isBlank())
+                    .forEach(messages::add);
+        }
+        for (InterpretationMessage message : messages) {
             if (!text.isEmpty()) {
                 text.append('\n');
             }

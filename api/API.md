@@ -9421,7 +9421,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
-응답 409 (아직 끝나지 않은 요청):
+응답 409 (아직 끝나지 않은 요청. [남은 일정 찾기]로 만든 요청은 다시 보내도 같은 앞 요청을 잇는다 — 그 앞 요청을 이은 것이 살아 있으면(이 요청이 실패가 아니거나 실패 뒤 다시 이었으면) ALREADY_CONTINUED):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | TEAM_UNAVAILABLE | PHOTO_UNAVAILABLE | PROVIDER_FAILED | TIMED_OUT",
@@ -10062,6 +10062,20 @@ POST /v1/assets/upload-url(type PROFILE_PHOTO)로 올린 사진의 objectKey를 
 내 프로필 사진을 빼고 그 사진을 서버에서 지운다. 사진이 없어도 204다.
 
 응답 204: 지움
+
+## POST /v1/me/push-test
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+{
+  "deviceCount": "integer(int32)",
+  "environments": [
+    "string"
+  ],
+  "gateway": "string"
+}
+```
 
 ## POST /v1/me/schedule-conflicts
 겹치는 내 일정

@@ -223,6 +223,65 @@ class PhotoContinueE2ETest extends RosterE2ESupport {
         assertThat(code(continueFrom(alice, first))).isEqualTo("ALREADY_CONTINUED");
     }
 
+    @Test
+    @DisplayName("실패한 이어 찾기를 다시 보내면 같은 앞 요청을 이어 기준 이후만 만든다 — 앞 턴의 15개를 또 만들지 않는다")
+    void retryingAFailedContinuationMakesOnlyTheRest() throws Exception {
+        UUID alice = person("앨리스");
+        String first = photoTurn(alice, List.of(photo(alice), photo(alice)));
+        String failed = submittedContinuation(alice, first);
+        jdbc.update(
+                "UPDATE interpretation_jobs SET status = 'FAILED', failure_reason = 'PROVIDER_FAILED', finished_at = now()"
+                        + " WHERE id = ?::uuid",
+                failed);
+        assertThat(turn(alice, first).path("canContinue").asBoolean()).isTrue();
+
+        script(IN_PHOTO);
+        ResponseEntity<String> sent = post("/v1/interpretation-jobs/" + failed + "/retry", as(alice), "{}");
+        assertThat(sent.getStatusCode().is2xxSuccessful()).as(sent.getBody()).isTrue();
+        String retried = json.readTree(sent.getBody()).path("jobId").asText();
+        runInterpretationJob.run(UUID.fromString(retried));
+
+        JsonNode result = toolResultOf(2);
+        assertThat(result.path("skipped").findValuesAsText("reason"))
+                .hasSize(15)
+                .containsOnly("BEFORE_CURSOR");
+        assertThat(startDays(alice, retried)).containsExactlyElementsOf(days(16, 30));
+        assertThat(jdbc.queryForObject(
+                        "SELECT continues_request_id::text FROM interpretation_jobs WHERE id = ?::uuid",
+                        String.class,
+                        retried))
+                .isEqualTo(first);
+        assertThat(turn(alice, first).path("canContinue").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("더 찾지 못하고 끝난 이어 찾기를 다시 보내면 409 ALREADY_CONTINUED — 이미 이은 것이다")
+    void retryingAContinuationThatFoundNothingIsRefused() throws Exception {
+        UUID alice = person("앨리스");
+        String first = photoTurn(alice, List.of(photo(alice)));
+        String nothing = submittedContinuation(alice, first);
+        jdbc.update(
+                "UPDATE interpretation_jobs SET status = 'NO_SCHEDULE', failure_reason = 'NOTHING_TO_CHANGE',"
+                        + " finished_at = now() WHERE id = ?::uuid",
+                nothing);
+        int charged = charged(alice);
+
+        ResponseEntity<String> sent = post("/v1/interpretation-jobs/" + nothing + "/retry", as(alice), "{}");
+
+        assertThat(sent.getStatusCode()).as(sent.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(code(sent)).isEqualTo("ALREADY_CONTINUED");
+        assertThat(charged(alice)).isEqualTo(charged);
+    }
+
+    /** 이어 찾기를 받기만 하고 돌리지 않는다. */
+    private String submittedContinuation(UUID user, String original) {
+        ResponseEntity<String> sent = continueFrom(user, original);
+        assertThat(sent.getStatusCode()).as(sent.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        Matcher matcher = JOB_ID.matcher(sent.getBody());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
 
     /** 사진 한 장 — 내 것이고 올리기를 마쳤다. */
