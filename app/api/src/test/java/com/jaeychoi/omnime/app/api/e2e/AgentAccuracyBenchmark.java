@@ -1883,6 +1883,27 @@ class AgentAccuracyBenchmark {
                     w.proposalsOf(today).isEmpty() && w.answerOf(today).contains("사진");
             return exact == null || asksAgain ? null : exact;
         }));
+        // 잘못 끊으면 틀리는 문항(2026-11-02 앞 대화 판단을 넣으며) — 가리키는 말 없이 앞을 잇는 말.
+        cases.add(new Case("conv-gap10h-answer-time", "conv-gap", w -> {
+            LocalDate friday = nextWeek(DayOfWeek.FRIDAY);
+            String first = w.chat("다음 주 금요일 치과 가야 돼");
+            w.lastTalkAt(sameDayLongAgo());
+            return sameDays(w, List.of(first, w.chat("오후 3시야")), Set.of(friday), Map.of(friday, 15));
+        }));
+        cases.add(new Case("conv-gap10h-photo-then-plain-class", "conv-gap", w -> {
+            String first = w.chatWithPhotos("", w.photo("kids", kidList()));
+            w.lastTalkAt(sameDayLongAgo());
+            return sameDays(w, List.of(first, w.chat("달님반 것만 캘린더에 넣어 줘")), moon);
+        }));
+        // 잘못 이으면 틀리는 문항 — 10시간 뒤 새 사진 한 장은 앞의 반 조건과 상관없다.
+        cases.add(new Case("conv-gap10h-new-photo", "conv-gap", w -> {
+            w.chatWithPhotos("달님반 일정만 넣어 줘", w.photo("kids", kidList()));
+            w.lastTalkAt(sameDayLongAgo());
+            LocalDate race = today.plusDays(24).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            String poster = w.photo(
+                    "poster", List.of("제5회 한강 나이트 런", "일시  " + koreanDay(race) + " 오후 7시", "장소  여의도 한강공원 이벤트광장"));
+            return sameDays(w, List.of(w.chatWithPhotos("", poster)), Set.of(race), Map.of(race, 19));
+        }));
         cases.add(new Case("conv-gap10h-dismiss-ref", "conv-gap", w -> {
             String first = w.chat("내일 오후 3시 미용실 넣어 줘");
             w.lastTalkAt(sameDayLongAgo());
