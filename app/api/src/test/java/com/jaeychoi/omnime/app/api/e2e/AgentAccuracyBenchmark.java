@@ -3022,6 +3022,13 @@ class AgentAccuracyBenchmark {
                 row.put("calls", world.calls());
                 row.put("usage", world.usage());
                 row.put("trace", AgentTraces.take(world.user));
+                // 턴마다 앞문이 고른 길과 까닭 — 끝에 /new-topic이면 앞 대화를 끊은 턴이다(끊는 문턱 Q5를 볼 때).
+                row.put(
+                        "routes",
+                        jdbc.queryForList(
+                                "SELECT route_reason FROM agent_turns WHERE user_id = ? ORDER BY started_at",
+                                String.class,
+                                world.user));
                 rows.add(row);
                 System.out.printf(
                         "BENCH %-20s #%d %s %s $%s %dms%n",
