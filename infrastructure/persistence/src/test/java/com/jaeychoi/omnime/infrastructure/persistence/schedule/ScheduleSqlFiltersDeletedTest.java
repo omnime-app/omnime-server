@@ -240,6 +240,7 @@ class ScheduleSqlFiltersDeletedTest {
             new Allowed("JdbcSupportCases.java", "reports", "신고 운영 — 콘솔에서 처리한 신고의 건을 닫는다(일정 내용을 읽지 않는다)"),
             new Allowed("JdbcCaseDetails.java", "reports", "신고 운영 — 운영 채널에 사유별 수만 보인다(일정 내용을 읽지 않는다)"),
             new Allowed("JdbcAdminSupportCases.java", "reports", "신고 운영(콘솔) — 신고의 대상으로 운영 건을 찾는다(일정 내용을 읽지 않는다)"),
+            new Allowed("JdbcInbox.java", "reports", "처리함(콘솔) — 신고 건의 대상에 처리 대기인 신고 수만 센다(일정 내용을 읽지 않는다)"),
             new Allowed(
                     "JdbcReportInbox.java",
                     "reports",
