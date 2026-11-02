@@ -53,10 +53,15 @@ class AdminRoleE2ETest {
     private static final List<String> OPEN = List.of("/admin/v1/auth/sign-in", "/admin/v1/auth/sign-out");
 
     /**
-     * {@code VIEWER}보다 높은 등급을 요구하는 끝점. 끝점마다 부르던 검사를 표시로 옮긴 그대로다(28개). 바꾸려면 여기도 고친다 —
+     * {@code VIEWER}보다 높은 등급을 요구하는 끝점. 끝점마다 부르던 검사를 표시로 옮긴 28개(#547)에서 시작했다. 바꾸려면 여기도 고친다 —
      * 표시 하나를 빠뜨리면 그 끝점이 {@code VIEWER}에게 열리는데, 그 실수를 이 목록이 잡는다.
      */
     private static final Map<String, AdminRole> ELEVATED = new TreeMap<>(Map.ofEntries(
+            Map.entry("AdminAccountController#list", AdminRole.OWNER),
+            Map.entry("AdminAccountController#create", AdminRole.OWNER),
+            Map.entry("AdminAccountController#changeRole", AdminRole.OWNER),
+            Map.entry("AdminAccountController#suspend", AdminRole.OWNER),
+            Map.entry("AdminAccountController#unsuspend", AdminRole.OWNER),
             Map.entry("AdminAiPromptController#activate", AdminRole.OWNER),
             Map.entry("AdminAiPromptController#rollBack", AdminRole.OWNER),
             Map.entry("AdminAppVersionController#edit", AdminRole.OPERATOR),
