@@ -205,6 +205,7 @@ import com.jaeychoi.omnime.domain.admin.marketing.ListMarketingCampaigns;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.QuietHours;
+import com.jaeychoi.omnime.domain.admin.marketing.RecordMarketingPushOpen;
 import com.jaeychoi.omnime.domain.admin.marketing.RequestMarketingPush;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
@@ -4907,6 +4908,12 @@ public class DomainConfig {
             Clock clock) {
         return new RequestMarketingPush(
                 marketingCampaigns, findMarketingRecipients, QuietHours.STANDARD, recordAdminAction, clock);
+    }
+
+    /** 앱이 알린 열람. 받는 사람이고 닿았을 때 한 번만 센다 — 판정은 저장소의 조건부 UPDATE다. */
+    @Bean
+    RecordMarketingPushOpen recordMarketingPushOpen(MarketingCampaignRepository marketingCampaigns, Clock clock) {
+        return new RecordMarketingPushOpen(marketingCampaigns, clock);
     }
 
     @Bean

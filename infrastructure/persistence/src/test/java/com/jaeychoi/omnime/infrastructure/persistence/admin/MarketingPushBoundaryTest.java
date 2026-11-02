@@ -2,8 +2,10 @@ package com.jaeychoi.omnime.infrastructure.persistence.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceFilter;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaign;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
@@ -113,9 +116,84 @@ class MarketingPushBoundaryTest {
         apns(nonConsentingTest);
 
         assertThat(audience.candidates(false))
-                .containsExactly(new MarketingAudienceRepository.Candidate(consenting, "Asia/Seoul"));
+                .containsExactly(new MarketingAudienceRepository.Candidate(consenting, "Asia/Seoul", null, null));
         assertThat(audience.candidates(true))
-                .containsExactly(new MarketingAudienceRepository.Candidate(consentingTest, "America/New_York"));
+                .containsExactly(
+                        new MarketingAudienceRepository.Candidate(consentingTest, "America/New_York", null, null));
+    }
+
+    @Test
+    @DisplayName("후보의 앱 버전은 마지막으로 받은 이벤트의 버전, 마지막 사용일은 가장 늦은 활성 날짜다")
+    void readsTheLatestAppVersionAndTheLastActiveDay() {
+        UUID person = user("Asia/Seoul", false);
+        consent(person, true, true, AGREED_AT);
+        apns(person);
+        event(person, "1.11.0", NOW.minusSeconds(7200));
+        event(person, "1.12.0", NOW.minusSeconds(3600));
+        event(person, null, NOW);
+        activity(person, "2026-09-20");
+        activity(person, "2026-10-01");
+
+        assertThat(audience.candidates(false))
+                .containsExactly(new MarketingAudienceRepository.Candidate(
+                        person, "Asia/Seoul", "1.12.0", LocalDate.parse("2026-10-01")));
+    }
+
+    @Test
+    @DisplayName("대상 조건과 열람 수가 캠페인 기록에 남는다")
+    void storesTheConditionAndStartsTheOpenCountAtZero() {
+        UUID user = user("Asia/Seoul", false);
+        MarketingAudienceFilter filter = new MarketingAudienceFilter("1.10", "1.12.0", 30, 7);
+        campaigns.createIfAbsent(
+                MarketingCampaign.start(
+                        new MarketingPushDraft("새 테마", "골라 보세요"), false, filter, adminId, "key-1", 1, NOW),
+                List.of(user));
+
+        assertThat(only().filter()).isEqualTo(filter);
+        assertThat(only().opened()).isZero();
+    }
+
+    @Test
+    @DisplayName("열람은 실제로 닿은 받는 사람만, 한 사람 한 번만 센다")
+    void countsAnOpenOncePerDeliveredRecipient() {
+        UUID delivered = user("Asia/Seoul", false);
+        UUID failed = user("Asia/Seoul", false);
+        UUID pending = user("Asia/Seoul", false);
+        UUID stranger = user("Asia/Seoul", false);
+        MarketingCampaign created = campaigns.createIfAbsent(campaign("key-1", 3), List.of(delivered, failed, pending));
+        campaigns.claimPending(2, NOW, NOW.minusSeconds(600));
+        campaigns.recordOutcome(created.id(), delivered, MarketingDeliveryOutcome.DELIVERED, NOW);
+        campaigns.recordOutcome(created.id(), failed, MarketingDeliveryOutcome.FAILED, NOW);
+
+        assertThat(campaigns.recordOpen(created.id(), delivered, NOW)).isTrue();
+        assertThat(campaigns.recordOpen(created.id(), delivered, NOW.plusSeconds(5)))
+                .isFalse();
+        assertThat(campaigns.recordOpen(created.id(), failed, NOW)).isFalse();
+        assertThat(campaigns.recordOpen(created.id(), pending, NOW)).isFalse();
+        assertThat(campaigns.recordOpen(created.id(), stranger, NOW)).isFalse();
+        assertThat(campaigns.recordOpen(UUID.randomUUID(), delivered, NOW)).isFalse();
+
+        assertThat(only().opened()).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT opened_at FROM marketing_push_recipients WHERE campaign_id = ? AND user_id = ?",
+                        Timestamp.class,
+                        created.id(),
+                        delivered))
+                .isEqualTo(Timestamp.from(NOW));
+    }
+
+    @Test
+    @DisplayName("연 사람이 지워져도 열람 수는 남는다")
+    void keepsTheOpenCountWhenTheOpenerIsDeleted() {
+        UUID user = user("Asia/Seoul", false);
+        MarketingCampaign created = campaigns.createIfAbsent(campaign("key-1", 1), List.of(user));
+        campaigns.claimPending(10, NOW, NOW.minusSeconds(600));
+        campaigns.recordOutcome(created.id(), user, MarketingDeliveryOutcome.DELIVERED, NOW);
+        campaigns.recordOpen(created.id(), user, NOW);
+
+        jdbc.update("DELETE FROM users WHERE id = ?", user);
+
+        assertThat(only().opened()).isEqualTo(1);
     }
 
     @Test
@@ -226,11 +304,25 @@ class MarketingPushBoundaryTest {
     }
 
     private MarketingCampaign campaign(String key, long targeted) {
-        return MarketingCampaign.start(new MarketingPushDraft("새 테마", "골라 보세요"), false, adminId, key, targeted, NOW);
+        return MarketingCampaign.start(
+                new MarketingPushDraft("새 테마", "골라 보세요"),
+                false,
+                MarketingAudienceFilter.NONE,
+                adminId,
+                key,
+                targeted,
+                NOW);
     }
 
     private MarketingCampaign campaignAt(String key, Instant createdAt) {
-        return MarketingCampaign.start(new MarketingPushDraft("새 테마", "골라 보세요"), false, adminId, key, 1, createdAt);
+        return MarketingCampaign.start(
+                new MarketingPushDraft("새 테마", "골라 보세요"),
+                false,
+                MarketingAudienceFilter.NONE,
+                adminId,
+                key,
+                1,
+                createdAt);
     }
 
     private UUID user(String timezone, boolean test) {
@@ -254,6 +346,24 @@ class MarketingPushBoundaryTest {
                 pushEnabled,
                 marketingPushEnabled,
                 agreedAt == null ? null : Timestamp.from(agreedAt));
+    }
+
+    private void event(UUID userId, String appVersion, Instant receivedAt) {
+        jdbc.update(
+                """
+                INSERT INTO analytics_events (id, client_event_id, user_id, name, occurred_at, received_at, app_version)
+                VALUES (?, ?, ?, 'app_opened', ?, ?, ?)
+                """,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                userId,
+                Timestamp.from(receivedAt),
+                Timestamp.from(receivedAt),
+                appVersion);
+    }
+
+    private void activity(UUID userId, String day) {
+        jdbc.update("INSERT INTO user_daily_activity (user_id, day) VALUES (?, ?)", userId, Date.valueOf(day));
     }
 
     private void apns(UUID userId) {
