@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
+
 /**
  * 일정 생성 입력. 이 CRUD 범위에서 생성되는 일정은 항상 {@link ScheduleSource#MANUAL}이다.
  *
@@ -26,7 +28,46 @@ public record NewSchedule(
         ExternalCalendarLink externalCalendar,
         List<Integer> recurrenceWeekdays,
         Integer anniversarySinceYear,
-        List<Integer> milestoneDays) {
+        List<Integer> milestoneDays,
+        ScheduleLunar lunar) {
+
+    /** 양력 일정 — 음력 칸이 생기기 전의 모든 길이 이 모양으로 만든다. */
+    public NewSchedule(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            java.util.UUID categoryId,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            ExternalCalendarLink externalCalendar,
+            List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                externalCalendar,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                null);
+    }
 
     /** 기념일의 두 칸 없이 만드는 길. */
     public NewSchedule(
@@ -167,5 +208,27 @@ public record NewSchedule(
                 reminderMinutesBeforeList,
                 ScheduleRecurrence.NONE,
                 null);
+    }
+
+    /** 음력으로 고른 같은 입력. {@code null}이면 양력이다. 시작 날과 맞는지는 일정을 만들 때 본다({@code Schedule#create}). */
+    public NewSchedule withLunar(ScheduleLunar newLunar) {
+        return new NewSchedule(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                externalCalendar,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                newLunar);
     }
 }

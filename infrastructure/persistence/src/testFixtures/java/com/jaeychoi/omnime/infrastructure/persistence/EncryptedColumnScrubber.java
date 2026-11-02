@@ -473,6 +473,7 @@ public final class EncryptedColumnScrubber {
                 "schedules.timezone");
         structural("일정 출처 곁 줄의 종류 enum·메신저 제공자 키(재설계 E)", "schedule_origins.kind", "schedule_origins.platform");
         structural("기념일 곁 줄의 며칠째 회차(숫자 목록, 재설계 E)", "schedule_anniversaries.milestone_days");
+        structural("음력 곁 줄의 달력 이름 enum(KOREAN)", "schedule_lunar_dates.calendar");
         // 옮기기 전 모양(재설계 PR-D가 지운 칸) — 운영 사본 연습 ③은 옮기기 전 사본에서 돈다. 옮긴 뒤엔 칸이 없어 건너뛴다.
         structural(
                 "옮기기 전 모임 일정 대상·성격과 근무표 멤버 빠진 까닭 enum",

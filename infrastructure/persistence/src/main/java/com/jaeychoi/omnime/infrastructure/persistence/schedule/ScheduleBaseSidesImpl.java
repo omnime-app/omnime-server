@@ -16,6 +16,8 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarCalendarKind;
+import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -70,7 +72,8 @@ class ScheduleBaseSidesImpl implements ScheduleBaseSides {
                                     null,
                                     List.of(),
                                     ExternalCalendarLink.none(),
-                                    ScheduleOrigin.none()));
+                                    ScheduleOrigin.none(),
+                                    null));
                 });
         jdbc.query(
                 "SELECT schedule_id, since_year, milestone_days FROM schedule_anniversaries WHERE schedule_id IN (:ids)",
@@ -83,6 +86,20 @@ class ScheduleBaseSidesImpl implements ScheduleBaseSides {
                             id,
                             Base.NONE.withAnniversary(year, days),
                             (base, none) -> base.withAnniversary(year, days));
+                });
+        jdbc.query(
+                "SELECT schedule_id, calendar, lunar_month, lunar_day, leap FROM schedule_lunar_dates WHERE schedule_id IN (:ids)",
+                ids,
+                rs -> {
+                    ScheduleLunar lunar = new ScheduleLunar(
+                            LunarCalendarKind.require(rs.getString("calendar")),
+                            rs.getInt("lunar_month"),
+                            rs.getInt("lunar_day"),
+                            rs.getBoolean("leap"));
+                    bases.merge(
+                            rs.getObject("schedule_id", UUID.class),
+                            Base.NONE.withLunar(lunar),
+                            (base, none) -> base.withLunar(lunar));
                 });
         // 기기 연결의 이어진 이음 하나 — 연결이 여럿이어도 같은 하나(가장 먼저 만든 것)를 고른다.
         jdbc.query(
@@ -213,6 +230,51 @@ class ScheduleBaseSidesImpl implements ScheduleBaseSides {
                     rows.toArray(MapSqlParameterSource[]::new));
         }
         return dropped;
+    }
+
+    @Override
+    public void syncLunar(UUID scheduleId, ScheduleLunar lunar) {
+        entityManager.flush();
+        if (lunar == null) {
+            jdbc.update(
+                    "DELETE FROM schedule_lunar_dates WHERE schedule_id = :id",
+                    new MapSqlParameterSource("id", scheduleId));
+            return;
+        }
+        jdbc.update(
+                """
+                INSERT INTO schedule_lunar_dates (schedule_id, calendar, lunar_month, lunar_day, leap)
+                VALUES (:id, :calendar, :month, :day, :leap)
+                ON CONFLICT (schedule_id) DO UPDATE SET calendar = EXCLUDED.calendar, lunar_month = EXCLUDED.lunar_month,
+                    lunar_day = EXCLUDED.lunar_day, leap = EXCLUDED.leap
+                """,
+                lunarRow(scheduleId, lunar));
+    }
+
+    @Override
+    public void insertLunars(Collection<Schedule> schedules) {
+        List<MapSqlParameterSource> rows = schedules.stream()
+                .filter(Schedule::isLunar)
+                .map(schedule -> lunarRow(schedule.id(), schedule.lunar()))
+                .toList();
+        if (rows.isEmpty()) {
+            return;
+        }
+        entityManager.flush();
+        jdbc.batchUpdate(
+                """
+                INSERT INTO schedule_lunar_dates (schedule_id, calendar, lunar_month, lunar_day, leap)
+                VALUES (:id, :calendar, :month, :day, :leap)
+                """,
+                rows.toArray(MapSqlParameterSource[]::new));
+    }
+
+    private static MapSqlParameterSource lunarRow(UUID scheduleId, ScheduleLunar lunar) {
+        return new MapSqlParameterSource("id", scheduleId)
+                .addValue("calendar", lunar.calendar().name())
+                .addValue("month", lunar.month())
+                .addValue("day", lunar.day())
+                .addValue("leap", lunar.leap());
     }
 
     /** 기념일 곁 줄을 둘 수 있는 일정 — 성격이 기념일이거나 아직 정해지지 않았다(모임 곁 줄도 종류도 없다). */

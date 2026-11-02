@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.schedule.model;
 
 import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -17,6 +18,8 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleExcepti
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidTimezoneException;
 import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarEdit;
+import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
@@ -59,7 +62,62 @@ public record Schedule(
         Integer anniversarySinceYear,
         List<Integer> milestoneDays,
         UUID rosterId,
-        PersonalShift personalShift) {
+        PersonalShift personalShift,
+        ScheduleLunar lunar) {
+
+    /** 음력이 아닌 일정 — 음력 곁 줄이 생기기 전의 모든 길이 이 모양으로 만든다. */
+    public Schedule(
+            UUID id,
+            UUID userId,
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            ZoneId timezone,
+            String location,
+            String color,
+            UUID categoryId,
+            ScheduleSource source,
+            boolean readOnly,
+            UUID interpretationId,
+            ScheduleOrigin origin,
+            ExternalCalendarLink externalCalendar,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
+            UUID rosterId,
+            PersonalShift personalShift) {
+        this(
+                id,
+                userId,
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                rosterId,
+                personalShift,
+                null);
+    }
 
     /** 개인 근무가 아닌 일정 — 개인 근무 칸이 생기기 전의 모든 길이 이 모양으로 만든다. */
     public Schedule(
@@ -110,7 +168,7 @@ public record Schedule(
                 anniversarySinceYear,
                 milestoneDays,
                 rosterId,
-                null);
+                (PersonalShift) null);
     }
 
     /** 근무가 아닌 일정 — 근무표 칸이 생기기 전의 모든 길이 이 모양으로 만든다. */
@@ -358,7 +416,8 @@ public record Schedule(
                 anniversarySinceYear,
                 milestoneDays,
                 rosterId,
-                personalShift);
+                personalShift,
+                lunar);
     }
 
     private static Schedule create(
@@ -394,7 +453,10 @@ public record Schedule(
                 input.recurrenceEndAt(),
                 input.recurrenceWeekdays(),
                 input.anniversarySinceYear(),
-                input.milestoneDays());
+                input.milestoneDays(),
+                null,
+                null,
+                input.lunar() == null ? null : input.lunar().requireOn(localDate(input.startAt(), zoneId)));
     }
 
     /**
@@ -456,7 +518,8 @@ public record Schedule(
                 update.anniversarySinceYear() != null ? update.anniversarySinceYear() : anniversarySinceYear,
                 update.milestoneDays() != null ? update.milestoneDays() : milestoneDays,
                 rosterId,
-                personalShift);
+                personalShift,
+                resolveLunar(update.lunar(), newStartAt, newTimezone, newRecurrence));
         if (isRosterShift() && !after.sameContentAs(this)) {
             throw new ReadOnlyScheduleException(id);
         }
@@ -493,7 +556,8 @@ public record Schedule(
                 anniversarySinceYear,
                 milestoneDays,
                 rosterId,
-                shift);
+                shift,
+                lunar);
     }
 
     /**
@@ -527,7 +591,8 @@ public record Schedule(
                 anniversarySinceYear,
                 milestoneDays,
                 rosterId,
-                stored);
+                stored,
+                lunar);
     }
 
     /**
@@ -562,7 +627,8 @@ public record Schedule(
                 storedSinceYear,
                 days,
                 rosterId,
-                personalShift);
+                personalShift,
+                lunar);
     }
 
     /** 근무인가 — 개인 근무든 근무표 근무든(저장소의 근무 곁 줄이 있다). 연장·근무 종료 알림·근무 합계가 이것으로 가른다. */
@@ -614,7 +680,8 @@ public record Schedule(
                 anniversarySinceYear,
                 milestoneDays,
                 roster,
-                personalShift);
+                personalShift,
+                lunar);
     }
 
     /**
@@ -658,7 +725,8 @@ public record Schedule(
                 anniversarySinceYear,
                 milestoneDays,
                 rosterId,
-                personalShift);
+                personalShift,
+                lunar);
     }
 
     /** 사람이 보는 내용이 같은가 — 자기 알림과 외부 캘린더 짝은 내용이 아니다. */
@@ -679,7 +747,73 @@ public record Schedule(
                 && Objects.equals(recurrenceEndAt, other.recurrenceEndAt)
                 && Objects.equals(recurrenceWeekdays, other.recurrenceWeekdays)
                 && Objects.equals(anniversarySinceYear, other.anniversarySinceYear)
-                && Objects.equals(milestoneDays, other.milestoneDays);
+                && Objects.equals(milestoneDays, other.milestoneDays)
+                && Objects.equals(lunar, other.lunar);
+    }
+
+    /** 사용자가 음력으로 고른 일정인가 — 음력 곁 줄이 있다. */
+    public boolean isLunar() {
+        return lunar != null;
+    }
+
+    /** 음력 날만 바꾼 같은 일정 — 계열을 쪼갠 새 계열이 옛 계열의 음력을 물려받을 때. 시작 날과 맞는지는 부르는 쪽이 정한다. */
+    public Schedule withLunar(ScheduleLunar newLunar) {
+        if (Objects.equals(newLunar, lunar)) {
+            return this;
+        }
+        return new Schedule(
+                id,
+                userId,
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                readOnly,
+                interpretationId,
+                origin,
+                externalCalendar,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays,
+                rosterId,
+                personalShift,
+                newLunar);
+    }
+
+    /**
+     * 수정 뒤의 음력 날. 새 값은 새 시작 날(새 시간대)과 정확히 맞아야 하고(서버는 앱을 믿지 않는다), 지우면 양력이다. <b>그대로 두는 수정이
+     * 시작 날을 옮기면 새 날의 음력 날을 따른다</b> — AI 변경·종류 바꾸기처럼 음력을 모르는 길이 음력 일정을 옮겨도 음력으로 남고 엔진이 새 날로
+     * 돈다. 새 날이 지금 음력 날의 회차 자리면(옮겨 맞춘 해·30일 없는 달) 그대로 둔다.
+     */
+    private ScheduleLunar resolveLunar(
+            LunarEdit edit, OffsetDateTime newStartAt, ZoneId newTimezone, ScheduleRecurrence newRecurrence) {
+        LocalDate day = localDate(newStartAt, newTimezone);
+        if (edit == null || edit.keeps()) {
+            if (lunar == null || lunar.landsOn(day, newRecurrence)) {
+                return lunar;
+            }
+            return ScheduleLunar.on(lunar.calendar(), day);
+        }
+        return edit.clear() ? null : edit.value().requireOn(day);
+    }
+
+    /** 새 시작 날에도 맞으면 그 음력 날, 아니면 음력을 뗀다(일정 모양을 맞추는 길이라 거절하지 않는다). */
+    private ScheduleLunar lunarStillOn(LocalDate day, ScheduleRecurrence newRecurrence) {
+        return lunar != null && lunar.landsOn(day, newRecurrence) ? lunar : null;
+    }
+
+    /** 시작 시각의 일정 시간대 날짜 — 음력 날은 일정 시간대에서 센다. */
+    private static LocalDate localDate(OffsetDateTime moment, ZoneId zone) {
+        return moment.atZoneSameInstant(zone).toLocalDate();
     }
 
     /**
@@ -733,7 +867,8 @@ public record Schedule(
                 null,
                 List.of(),
                 rosterId,
-                personalShift);
+                personalShift,
+                lunarStillOn(days.first(), ScheduleRecurrence.NONE));
     }
 
     /**

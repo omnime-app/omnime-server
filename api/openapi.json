@@ -11823,7 +11823,7 @@
         "tags" : [ "Schedule" ]
       },
       "post" : {
-        "description" : "확정 일정을 만든다.\nrecurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).\n**비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.\n외부 캘린더 짝(externalCalendarProvider·externalCalendarEventId 둘 다)을 실어 **새로 만들어지면**\n그 일정은 외부 캘린더에서 가져온 사본으로 적히고 출처(source)는 CALENDAR다(GET /v1/calendar-sync/{providerKey}/pairs의\nimported=true). 아이폰 캘린더는 양쪽으로 맞추므로 readOnly는 거짓이다. 짝을 풀어도 출처는 CALENDAR로 남는다.\n같은 짝으로 이미 있는 일정이 있으면 새로 만들지 않고 그것을 돌려주며, 그때는 가져온 사본인지를 바꾸지 않는다.\n수정(PATCH)으로 붙는 짝은 가져온 사본으로 적히지 않고, clearExternalCalendar=true로 짝을 비우면 함께 풀린다.\n\n**메모(description) 글자 수는 소유자의 요금제로 막는다**(`/me/plan`의 `limits.maxNotesLength` — 무료 500·Plus 1,500,\nJava 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`다. 기기 캘린더 동기화가 보내는 요청은\n`fromCalendarSync: true`를 싣는다 — 그때는 한도와 상관없이 받고, 20,000자를 넘는 부분만 잘라 저장한다.\n",
+        "description" : "확정 일정을 만든다.\nrecurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).\n**비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.\n외부 캘린더 짝(externalCalendarProvider·externalCalendarEventId 둘 다)을 실어 **새로 만들어지면**\n그 일정은 외부 캘린더에서 가져온 사본으로 적히고 출처(source)는 CALENDAR다(GET /v1/calendar-sync/{providerKey}/pairs의\nimported=true). 아이폰 캘린더는 양쪽으로 맞추므로 readOnly는 거짓이다. 짝을 풀어도 출처는 CALENDAR로 남는다.\n같은 짝으로 이미 있는 일정이 있으면 새로 만들지 않고 그것을 돌려주며, 그때는 가져온 사본인지를 바꾸지 않는다.\n수정(PATCH)으로 붙는 짝은 가져온 사본으로 적히지 않고, clearExternalCalendar=true로 짝을 비우면 함께 풀린다.\n\n**메모(description) 글자 수는 소유자의 요금제로 막는다**(`/me/plan`의 `limits.maxNotesLength` — 무료 500·Plus 1,500,\nJava 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`다. 기기 캘린더 동기화가 보내는 요청은\n`fromCalendarSync: true`를 싣는다 — 그때는 한도와 상관없이 받고, 20,000자를 넘는 부분만 잘라 저장한다.\n\n**음력 일정**: `lunar`(`{\"calendar\":\"KOREAN\",\"month\":9,\"day\":20,\"leap\":false}`)를 실으면 음력으로 고른 일정이다.\n`startAt`은 첫 회차의 실제 양력 시각이고, 서버가 음력 달 자료(한국천문연구원, 앱과 같은 파일)로 `startAt`의 날(일정\n시간대)이 정확히 그 음력 날인지 다시 셈한다. 매월·매년 반복이면 회차가 음력을 따라 돈다 — 매년은 해마다 같은 음력 달·날\n(윤달로 골랐으면 그해에 윤달이 없을 때 평달), 매월은 윤달을 포함한 음력 달마다 같은 날, 그 달에 없는 30일은 그 달의\n마지막 날, 자료 범위(음력 1900~2049년) 밖의 해에는 회차가 없다. 매일·매주·반복 없음은 양력 그대로다. 비우면 양력이다.\n",
         "operationId" : "create_3",
         "requestBody" : {
           "content" : {
@@ -11854,7 +11854,7 @@
                 }
               }
             },
-            "description" : "SHIFT_TYPE_REQUIRED — categoryId가 근무 종류임. 근무 일정은 POST /v1/categories/{id}/shift-schedules로 만든다"
+            "description" : "SHIFT_TYPE_REQUIRED — categoryId가 근무 종류임. 근무 일정은 POST /v1/categories/{id}/shift-schedules로 만든다 · LUNAR_CALENDAR_UNSUPPORTED(lunar.calendar가 KOREAN이 아님) · LUNAR_OUT_OF_RANGE(시작 날이 음력 자료 범위 밖) · LUNAR_DATE_MISMATCH(시작 날이 그 음력 날이 아님)"
           },
           "402" : {
             "content" : {
@@ -12247,7 +12247,7 @@
         "tags" : [ "Schedule" ]
       },
       "patch" : {
-        "description" : "준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다. 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다), 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다). 메모 길이 규칙은 생성과 같다 — 공유 일정도 소유자의 요금제로 재고, fromCalendarSync=true면 한도 없이 받는다. description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다. 개인 근무: 시각만 바꾸면 시간대·약칭·이름·색은 그대로이고 근무 날만 새 시작으로 다시 센다. shiftTypeId를 실으면 시간대를 바꾸고 약칭·이름·색을 다시 복사하며, 함께 보낸 시각이 지금과 같으면 새 시간대의 시각으로 채운다. 근무 종류의 일정에는 반복을 붙일 수 없다. fromCalendarSync=true인 제목 끝의 \" · {약칭}\"은 떼고 적는다.",
+        "description" : "준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다. 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다), 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다). 메모 길이 규칙은 생성과 같다 — 공유 일정도 소유자의 요금제로 재고, fromCalendarSync=true면 한도 없이 받는다. description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다. 개인 근무: 시각만 바꾸면 시간대·약칭·이름·색은 그대로이고 근무 날만 새 시작으로 다시 센다. shiftTypeId를 실으면 시간대를 바꾸고 약칭·이름·색을 다시 복사하며, 함께 보낸 시각이 지금과 같으면 새 시간대의 시각으로 채운다. 근무 종류의 일정에는 반복을 붙일 수 없다. fromCalendarSync=true인 제목 끝의 \" · {약칭}\"은 떼고 적는다. 음력(lunar): 실으면 새 시작 날(일정 시간대)과 정확히 맞아야 한다(규칙·코드는 생성과 같다). startAt을 함께 보내며 lunar를 비우면(null) 양력으로 바꾼다(음력 줄을 지운다). startAt 없이 비운 수정과 fromCalendarSync=true인 수정은 음력을 그대로 둔다 — 그때 시작 날이 옮겨지면 새 날의 음력 날을 따른다.",
         "operationId" : "update",
         "parameters" : [ {
           "in" : "path",
@@ -12287,7 +12287,7 @@
                 }
               }
             },
-            "description" : "SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님) · SHIFT_TYPE_REQUIRED(고친 결과가 근무 종류인데 개인 근무(shift)가 없음 — 다른 종류에서 근무 종류로 옮기려면 shiftTypeId를 함께 보낸다)"
+            "description" : "SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님) · SHIFT_TYPE_REQUIRED(고친 결과가 근무 종류인데 개인 근무(shift)가 없음 — 다른 종류에서 근무 종류로 옮기려면 shiftTypeId를 함께 보낸다) · LUNAR_CALENDAR_UNSUPPORTED · LUNAR_OUT_OF_RANGE · LUNAR_DATE_MISMATCH(생성과 같다)"
           },
           "402" : {
             "content" : {
@@ -16778,7 +16778,7 @@
         "tags" : [ "Team schedules" ]
       },
       "post" : {
-        "description" : "멤버만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝 없음 — 색은 모임 색) categoryType(성격)이 필수다. audience=ALL(기본)이면 지금 멤버 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면 targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 멤버 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접고, courseStops(POST /v1/schedules와 같은 모양·규칙)를 실으면 일정과 한 트랜잭션으로 코스를 저장한다. 모임이 끝나는 때보다 뒤에 시작하면 409. participantsCanEdit(참여자도 수정할 수 있어요)은 비우면 false다 — 만든 사람만 내용을 고치고 참여자는 완료·하위 작업 체크와 자기 알림만 한다(role CHECKER). 만든 일정의 모임 칸 한 줄을 돌려준다.",
+        "description" : "멤버만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝 없음 — 색은 모임 색) categoryType(성격)이 필수다. audience=ALL(기본)이면 지금 멤버 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면 targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 멤버 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접고, courseStops(POST /v1/schedules와 같은 모양·규칙)를 실으면 일정과 한 트랜잭션으로 코스를 저장한다. 모임이 끝나는 때보다 뒤에 시작하면 409. participantsCanEdit(참여자도 수정할 수 있어요)은 비우면 false다 — 만든 사람만 내용을 고치고 참여자는 완료·하위 작업 체크와 자기 알림만 한다(role CHECKER). lunar(음력 날)는 POST /v1/schedules와 같은 모양·규칙이다. 만든 일정의 모임 칸 한 줄을 돌려준다.",
         "operationId" : "create_2",
         "parameters" : [ {
           "in" : "path",
@@ -16818,7 +16818,7 @@
                 }
               }
             },
-            "description" : "칸이 틀림 · 성격 없음 (code TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED) · 고른 멤버 없음 (TEAM_SCHEDULE_TARGETS_EMPTY) · 멤버이 아닌 사람 (TEAM_SCHEDULE_TARGET_NOT_MEMBER) · 나 자신 (TEAM_SCHEDULE_TARGET_IS_CREATOR)"
+            "description" : "칸이 틀림 · 성격 없음 (code TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED) · 고른 멤버 없음 (TEAM_SCHEDULE_TARGETS_EMPTY) · 멤버이 아닌 사람 (TEAM_SCHEDULE_TARGET_NOT_MEMBER) · 나 자신 (TEAM_SCHEDULE_TARGET_IS_CREATOR) · 음력 (LUNAR_CALENDAR_UNSUPPORTED · LUNAR_OUT_OF_RANGE · LUNAR_DATE_MISMATCH)"
           },
           "402" : {
             "content" : {
@@ -21056,6 +21056,9 @@
             "maxLength" : 255,
             "minLength" : 0
           },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
+          },
           "milestoneDays" : {
             "type" : "array",
             "items" : {
@@ -21305,6 +21308,9 @@
             "type" : "string",
             "maxLength" : 255,
             "minLength" : 0
+          },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
           },
           "milestoneDays" : {
             "type" : "array",
@@ -23800,6 +23806,30 @@
           }
         }
       },
+      "LunarBody" : {
+        "type" : "object",
+        "properties" : {
+          "calendar" : {
+            "type" : "string"
+          },
+          "day" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 30,
+            "minimum" : 1
+          },
+          "leap" : {
+            "type" : "boolean"
+          },
+          "month" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 12,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "day", "month" ]
+      },
       "ManagerChoice" : {
         "type" : "object",
         "properties" : {
@@ -24585,6 +24615,9 @@
           },
           "kind" : {
             "type" : "string"
+          },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
           },
           "occurrenceDate" : {
             "type" : "string",
@@ -28240,6 +28273,9 @@
           "location" : {
             "type" : "string"
           },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
+          },
           "milestoneDays" : {
             "type" : "array",
             "items" : {
@@ -28601,6 +28637,9 @@
           "location" : {
             "type" : "string"
           },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
+          },
           "milestoneDays" : {
             "type" : "array",
             "items" : {
@@ -28816,6 +28855,9 @@
           },
           "location" : {
             "type" : "string"
+          },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
           },
           "milestoneDays" : {
             "type" : "array",
@@ -29116,6 +29158,9 @@
           },
           "location" : {
             "type" : "string"
+          },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
           },
           "recurrence" : {
             "type" : "string",
@@ -30763,6 +30808,9 @@
           "location" : {
             "type" : "string"
           },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
+          },
           "milestoneDays" : {
             "type" : "array",
             "items" : {
@@ -31663,6 +31711,9 @@
             "type" : "string",
             "maxLength" : 255,
             "minLength" : 0
+          },
+          "lunar" : {
+            "$ref" : "#/components/schemas/LunarBody"
           },
           "milestoneDays" : {
             "type" : "array",

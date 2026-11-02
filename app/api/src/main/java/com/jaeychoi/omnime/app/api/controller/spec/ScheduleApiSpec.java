@@ -52,12 +52,20 @@ public interface ScheduleApiSpec {
                     **메모(description) 글자 수는 소유자의 요금제로 막는다**(`/me/plan`의 `limits.maxNotesLength` — 무료 500·Plus 1,500,
                     Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`다. 기기 캘린더 동기화가 보내는 요청은
                     `fromCalendarSync: true`를 싣는다 — 그때는 한도와 상관없이 받고, 20,000자를 넘는 부분만 잘라 저장한다.
+
+                    **음력 일정**: `lunar`(`{"calendar":"KOREAN","month":9,"day":20,"leap":false}`)를 실으면 음력으로 고른 일정이다.
+                    `startAt`은 첫 회차의 실제 양력 시각이고, 서버가 음력 달 자료(한국천문연구원, 앱과 같은 파일)로 `startAt`의 날(일정
+                    시간대)이 정확히 그 음력 날인지 다시 셈한다. 매월·매년 반복이면 회차가 음력을 따라 돈다 — 매년은 해마다 같은 음력 달·날
+                    (윤달로 골랐으면 그해에 윤달이 없을 때 평달), 매월은 윤달을 포함한 음력 달마다 같은 날, 그 달에 없는 30일은 그 달의
+                    마지막 날, 자료 범위(음력 1900~2049년) 밖의 해에는 회차가 없다. 매일·매주·반복 없음은 양력 그대로다. 비우면 양력이다.
                     """)
     @ApiResponse(responseCode = "201", description = "생성 성공")
     @ApiResponse(
             responseCode = "400",
             description =
-                    "SHIFT_TYPE_REQUIRED — categoryId가 근무 종류임. 근무 일정은 POST /v1/categories/{id}/shift-schedules로 만든다")
+                    "SHIFT_TYPE_REQUIRED — categoryId가 근무 종류임. 근무 일정은 POST /v1/categories/{id}/shift-schedules로 만든다"
+                            + " · LUNAR_CALENDAR_UNSUPPORTED(lunar.calendar가 KOREAN이 아님) · LUNAR_OUT_OF_RANGE(시작 날이 음력 자료"
+                            + " 범위 밖) · LUNAR_DATE_MISMATCH(시작 날이 그 음력 날이 아님)")
     @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     ResponseEntity<ScheduleResponse> create(Jwt accessToken, CreateScheduleRequest request);
 
@@ -152,12 +160,16 @@ public interface ScheduleApiSpec {
                     + " description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다."
                     + " 개인 근무: 시각만 바꾸면 시간대·약칭·이름·색은 그대로이고 근무 날만 새 시작으로 다시 센다. shiftTypeId를 실으면"
                     + " 시간대를 바꾸고 약칭·이름·색을 다시 복사하며, 함께 보낸 시각이 지금과 같으면 새 시간대의 시각으로 채운다."
-                    + " 근무 종류의 일정에는 반복을 붙일 수 없다. fromCalendarSync=true인 제목 끝의 \" · {약칭}\"은 떼고 적는다.")
+                    + " 근무 종류의 일정에는 반복을 붙일 수 없다. fromCalendarSync=true인 제목 끝의 \" · {약칭}\"은 떼고 적는다."
+                    + " 음력(lunar): 실으면 새 시작 날(일정 시간대)과 정확히 맞아야 한다(규칙·코드는 생성과 같다). startAt을 함께 보내며"
+                    + " lunar를 비우면(null) 양력으로 바꾼다(음력 줄을 지운다). startAt 없이 비운 수정과 fromCalendarSync=true인 수정은"
+                    + " 음력을 그대로 둔다 — 그때 시작 날이 옮겨지면 새 날의 음력 날을 따른다.")
     @ApiResponse(
             responseCode = "400",
             description =
                     "SHIFT_NO_RECURRENCE(근무 종류에 반복) · SHIFT_TYPE_NOT_FOUND(그 종류의 시간대가 아님) · SHIFT_TYPE_REQUIRED(고친 결과가"
-                            + " 근무 종류인데 개인 근무(shift)가 없음 — 다른 종류에서 근무 종류로 옮기려면 shiftTypeId를 함께 보낸다)")
+                            + " 근무 종류인데 개인 근무(shift)가 없음 — 다른 종류에서 근무 종류로 옮기려면 shiftTypeId를 함께 보낸다)"
+                            + " · LUNAR_CALENDAR_UNSUPPORTED · LUNAR_OUT_OF_RANGE · LUNAR_DATE_MISMATCH(생성과 같다)")
     @ApiResponse(responseCode = "409", description = "SHIFT_ALREADY_EXISTS — 그날 같은 시간대 근무가 이미 있음")
     @ApiResponse(responseCode = "200", description = "수정 성공")
     @ApiResponse(responseCode = "402", description = "메모가 소유자의 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")

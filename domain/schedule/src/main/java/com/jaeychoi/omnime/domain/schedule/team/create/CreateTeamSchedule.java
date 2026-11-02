@@ -315,6 +315,7 @@ public class CreateTeamSchedule {
                 null,
                 input.recurrenceWeekdays(),
                 input.anniversarySinceYear(),
-                input.milestoneDays());
+                input.milestoneDays(),
+                input.lunar());
     }
 }

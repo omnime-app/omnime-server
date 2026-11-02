@@ -102,7 +102,8 @@ public record HiddenFields(Set<HiddenField> fields) {
                 schedule.anniversarySinceYear(),
                 schedule.milestoneDays(),
                 schedule.rosterId(),
-                schedule.personalShift());
+                schedule.personalShift(),
+                schedule.lunar());
     }
 
     /**
@@ -132,7 +133,9 @@ public record HiddenFields(Set<HiddenField> fields) {
                 update.recurrenceEndAt(),
                 update.clearRecurrenceEndAt(),
                 update.externalCalendar(),
-                update.clearExternalCalendar());
+                update.clearExternalCalendar(),
+                null,
+                update.lunar());
     }
 
     /** 회차마다 바꾼 장소를 뺀 예외들. 장소만 바꾼 예외는 통째로 빠진다 — 남기면 "이 회차는 뭔가 다르다"가 드러난다. */

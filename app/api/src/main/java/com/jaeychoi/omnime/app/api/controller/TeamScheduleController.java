@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.app.api.config.ChangeTeamScheduleType;
 import com.jaeychoi.omnime.app.api.config.CreateTeamItinerary;
 import com.jaeychoi.omnime.app.api.controller.ScheduleConflictController.ConflictSummaryResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CourseStopRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.LunarBody;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReconfirmResponse;
 import com.jaeychoi.omnime.app.api.controller.TeamTimePollController.MyTimePollRequestResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.TeamScheduleApiSpec;
@@ -320,6 +321,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             List<Integer> recurrenceWeekdays,
             Integer anniversarySinceYear,
             List<Integer> milestoneDays,
+            /// 음력으로 고른 일정이면 그 음력 날. `POST /v1/schedules`의 `lunar`와 같은 모양·규칙이다(비우면 양력).
+            @Valid LunarBody lunar,
             @NotNull TeamCategoryType categoryType,
             TeamAudience audience,
             @Size(max = 100) List<@NotNull UUID> targetUserIds,
@@ -353,7 +356,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                             null,
                             recurrenceWeekdays == null ? List.of() : recurrenceWeekdays,
                             anniversarySinceYear,
-                            milestoneDays == null ? List.of() : milestoneDays),
+                            milestoneDays == null ? List.of() : milestoneDays,
+                            LunarBody.toLunar(lunar)),
                     categoryType,
                     audience,
                     targetUserIds,
@@ -393,6 +397,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             List<Integer> recurrenceWeekdays,
             Integer anniversarySinceYear,
             List<Integer> milestoneDays,
+            /// 음력으로 고른 일정이면 그 음력 날. 양력 일정이면 없다.
+            LunarBody lunar,
             String categoryType,
             UUID creatorId,
             String creatorName,
@@ -423,6 +429,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     schedule.recurrenceWeekdays(),
                     schedule.anniversarySinceYear(),
                     schedule.milestoneDays(),
+                    LunarBody.of(schedule.lunar()),
                     row.categoryType().name(),
                     schedule.userId(),
                     lens.name(schedule.userId(), row.creatorName()),
@@ -509,6 +516,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             boolean allDay,
             String timezone,
             ScheduleRecurrence recurrence,
+            /// 음력으로 고른 일정이면 그 음력 날. 양력 일정이면 없다.
+            LunarBody lunar,
             String categoryType,
             TeamRefResponse team,
             UUID creatorId,
@@ -529,6 +538,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     schedule.allDay(),
                     schedule.timezone().getId(),
                     schedule.recurrence(),
+                    LunarBody.of(schedule.lunar()),
                     item.categoryType().name(),
                     new TeamRefResponse(
                             item.team().teamId(),

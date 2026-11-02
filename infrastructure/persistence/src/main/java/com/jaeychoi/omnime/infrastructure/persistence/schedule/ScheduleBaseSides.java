@@ -5,13 +5,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 
 /**
- * 일정 바탕 밖의 곁 줄 — 출처({@code schedule_origins})·기념일({@code schedule_anniversaries})·캘린더 이음({@code calendar_event_links})을
+ * 일정 바탕 밖의 곁 줄 — 출처({@code schedule_origins})·기념일({@code schedule_anniversaries})·음력({@code schedule_lunar_dates})·캘린더
+ * 이음({@code calendar_event_links})을
  * 일정 목록 하나에 한 번씩 묶어 읽고, 일정 행을 쓴 뒤 같은 트랜잭션에서 곁 줄을 쓴다(재설계 PR-E 3-1·3-2·3-4·10절). 저장소 조각이라 부르는 쪽의
  * 트랜잭션에서 돈다.
  *
@@ -53,6 +55,7 @@ interface ScheduleBaseSides {
      * @param milestoneDays 며칠째 회차(없으면 빈 목록)
      * @param devicePair 기기 연결의 이어진 이음(연결이 여럿이면 가장 먼저 만든 것)
      * @param imported 서버 연결의 이어진 이음에서 읽은 가져온 원본(제공자 키·캘린더 주소·캘린더 이름·이벤트 id) — 캘린더 출처만
+     * @param lunar 음력으로 고른 일정의 음력 날(양력이면 비어 있다)
      */
     record Base(
             OriginKind kind,
@@ -61,10 +64,18 @@ interface ScheduleBaseSides {
             Integer sinceYear,
             List<Integer> milestoneDays,
             ExternalCalendarLink devicePair,
-            ScheduleOrigin imported) {
+            ScheduleOrigin imported,
+            ScheduleLunar lunar) {
 
         static final Base NONE = new Base(
-                null, null, ScheduleOrigin.none(), null, List.of(), ExternalCalendarLink.none(), ScheduleOrigin.none());
+                null,
+                null,
+                ScheduleOrigin.none(),
+                null,
+                List.of(),
+                ExternalCalendarLink.none(),
+                ScheduleOrigin.none(),
+                null);
 
         /** 도메인 출처 — 캘린더 일정은 가져온 원본, 그 밖은 메신저 출처. */
         ScheduleOrigin origin() {
@@ -72,19 +83,23 @@ interface ScheduleBaseSides {
         }
 
         Base withPair(ExternalCalendarLink pair) {
-            return new Base(kind, interpretationId, messenger, sinceYear, milestoneDays, pair, imported);
+            return new Base(kind, interpretationId, messenger, sinceYear, milestoneDays, pair, imported, lunar);
         }
 
         Base withImported(ScheduleOrigin origin) {
-            return new Base(kind, interpretationId, messenger, sinceYear, milestoneDays, devicePair, origin);
+            return new Base(kind, interpretationId, messenger, sinceYear, milestoneDays, devicePair, origin, lunar);
         }
 
         Base withAnniversary(Integer year, List<Integer> days) {
-            return new Base(kind, interpretationId, messenger, year, days, devicePair, imported);
+            return new Base(kind, interpretationId, messenger, year, days, devicePair, imported, lunar);
+        }
+
+        Base withLunar(ScheduleLunar date) {
+            return new Base(kind, interpretationId, messenger, sinceYear, milestoneDays, devicePair, imported, date);
         }
     }
 
-    /** 일정마다 곁 사실. 곁 줄이 하나도 없는 일정은 빠진다(부르는 쪽이 {@link Base#NONE}으로 읽는다). 조회는 넷이다. */
+    /** 일정마다 곁 사실. 곁 줄이 하나도 없는 일정은 빠진다(부르는 쪽이 {@link Base#NONE}으로 읽는다). 조회는 다섯이다. */
     Map<UUID, Base> basesOf(Collection<UUID> scheduleIds);
 
     /** 새 일정들의 출처 줄을 한 번에 넣는다. 손으로 만든 일정은 줄이 없다. 일정 행을 내보낸 뒤 부른다. */
@@ -107,6 +122,15 @@ interface ScheduleBaseSides {
      * @return 성격이 기념일이 아닌 것으로 정해져 값을 두지 않은 일정
      */
     java.util.Set<UUID> insertAnniversaries(Collection<Schedule> schedules);
+
+    /**
+     * 음력 줄을 일정의 값에 맞춘다(일정 행을 쓴 뒤, 같은 트랜잭션). 값이 없으면(양력) 줄을 지운다. 기념일과 달리 성격을 가리지 않는다 — 다섯
+     * 종류 모두 음력으로 고를 수 있다.
+     */
+    void syncLunar(UUID scheduleId, ScheduleLunar lunar);
+
+    /** {@link #syncLunar}를 새 일정 여럿에 — 음력 일정의 줄을 넣기만 한다. */
+    void insertLunars(Collection<Schedule> schedules);
 
     /** 적힌 기념일 값. */
     record Anniversary(Integer sinceYear, List<Integer> milestoneDays) {

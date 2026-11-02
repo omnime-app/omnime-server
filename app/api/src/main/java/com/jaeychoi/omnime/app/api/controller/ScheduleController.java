@@ -23,6 +23,8 @@ import java.util.stream.Collectors;
 import jakarta.validation.Valid;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -58,6 +60,9 @@ import com.jaeychoi.omnime.domain.schedule.course.CourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopDraft;
 import com.jaeychoi.omnime.domain.schedule.course.DeleteCourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarCalendarKind;
+import com.jaeychoi.omnime.domain.schedule.lunar.LunarEdit;
+import com.jaeychoi.omnime.domain.schedule.lunar.ScheduleLunar;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.OverdueSchedules;
@@ -1024,6 +1029,10 @@ public class ScheduleController implements ScheduleApiSpec {
             Integer anniversarySinceYear,
             /// "며칠째" 기념일의 회차들(100·200·1000). 반복이 아니라 목록이다.
             List<Integer> milestoneDays,
+            /// 음력으로 고른 일정이면 그 음력 날(`calendar`는 지금 `KOREAN`만). `startAt`의 날(일정 시간대)이 정확히 이 음력 날이어야 한다 —
+            /// 아니면 400 LUNAR_DATE_MISMATCH, 자료 범위(음력 1900~2049년) 밖이면 400 LUNAR_OUT_OF_RANGE, 다른 달력이면 400
+            /// LUNAR_CALENDAR_UNSUPPORTED. 비우면 양력이다.
+            @Valid LunarBody lunar,
             @Size(max = 32) String externalCalendarProvider,
             @Size(max = 255) String externalCalendarEventId,
             /// 여정 일정의 코스. 일정과 한 트랜잭션으로 저장한다. 여정이 아닌 종류에 실으면 422 NOT_ITINERARY다.
@@ -1056,7 +1065,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId),
                     recurrenceWeekdays == null ? List.of() : recurrenceWeekdays,
                     anniversarySinceYear,
-                    milestoneDays == null ? List.of() : milestoneDays);
+                    milestoneDays == null ? List.of() : milestoneDays,
+                    LunarBody.toLunar(lunar));
         }
     }
 
@@ -1126,6 +1136,11 @@ public class ScheduleController implements ScheduleApiSpec {
             List<Integer> recurrenceWeekdays,
             Integer anniversarySinceYear,
             List<Integer> milestoneDays,
+            /// 음력으로 고른 일정이면 그 음력 날(`calendar`는 지금 `KOREAN`만). `startAt`의 날(일정 시간대)이 정확히 이 음력 날이어야 한다 —
+            /// 아니면 400 LUNAR_DATE_MISMATCH, 자료 범위(음력 1900~2049년) 밖이면 400 LUNAR_OUT_OF_RANGE, 다른 달력이면 400
+            /// LUNAR_CALENDAR_UNSUPPORTED. 비우면 양력이다. 수정에서는 `startAt`을 함께 보내면 비운 것이 양력으로 바꾸기(음력 지우기)이고,
+            /// `startAt` 없이 비우면 그대로 둔다. 매월·매년 반복이면 음력을 따라 돈다(윤달은 그해에 없으면 평달, 없는 30일은 그 달 마지막 날).
+            @Valid LunarBody lunar,
             OffsetDateTime recurrenceEndAt,
             boolean clearRecurrenceEndAt,
             @Size(max = 32) String externalCalendarProvider,
@@ -1159,6 +1174,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     recurrenceEndAt,
                     clearRecurrenceEndAt,
                     externalCalendarProvider,
@@ -1191,7 +1207,20 @@ public class ScheduleController implements ScheduleApiSpec {
                     clearRecurrenceEndAt,
                     new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId),
                     clearExternalCalendar,
-                    shiftTypeId);
+                    shiftTypeId,
+                    lunarEdit());
+        }
+
+        /**
+         * 음력을 어떻게 하나. 실었으면 그 값이다. 비웠으면 {@code startAt}을 함께 보낸 수정(앱의 편집 폼은 모든 칸을 싣는다)에서 양력으로 바꾸기다 —
+         * 날을 다시 고른 폼이 음력을 싣지 않았으면 양력으로 고른 것이다. {@code startAt}도 없는 수정(알림·짝만 바꾸기)과 캘린더 동기화가 보낸
+         * 수정은 음력을 그대로 둔다 — 동기화는 기기 캘린더에서 읽은 칸만 실어 음력을 모른다.
+         */
+        LunarEdit lunarEdit() {
+            if (lunar != null) {
+                return LunarEdit.set(lunar.toLunar());
+            }
+            return startAt != null && !fromCalendarSync ? LunarEdit.CLEAR : LunarEdit.KEEP;
         }
     }
 
@@ -1218,6 +1247,8 @@ public class ScheduleController implements ScheduleApiSpec {
             List<Integer> recurrenceWeekdays,
             Integer anniversarySinceYear,
             List<Integer> milestoneDays,
+            /// 음력으로 고른 일정이면 그 음력 날(달력·달·날·윤달). 양력 일정이면 없다. 매월·매년 반복이면 회차가 음력을 따른다.
+            LunarBody lunar,
             String externalCalendarProvider,
             String externalCalendarEventId,
             String sourceMessage,
@@ -1294,6 +1325,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.recurrenceWeekdays(),
                     schedule.anniversarySinceYear(),
                     schedule.milestoneDays(),
+                    LunarBody.of(schedule.lunar()),
                     schedule.externalCalendar().provider(),
                     schedule.externalCalendar().eventId(),
                     provenance == null ? null : provenance.originalMessage(),
@@ -1349,6 +1381,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     externalCalendarProvider,
                     externalCalendarEventId,
                     sourceMessage,
@@ -1390,6 +1423,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     externalCalendarProvider,
                     externalCalendarEventId,
                     sourceMessage,
@@ -1431,6 +1465,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     externalCalendarProvider,
                     externalCalendarEventId,
                     sourceMessage,
@@ -1472,6 +1507,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     externalCalendarProvider,
                     externalCalendarEventId,
                     sourceMessage,
@@ -1513,6 +1549,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     externalCalendarProvider,
                     externalCalendarEventId,
                     sourceMessage,
@@ -1656,6 +1693,35 @@ public class ScheduleController implements ScheduleApiSpec {
     public record StepDoneRequest(@NotNull Boolean done, LocalDate occurrenceDate) {}
 
     /**
+     * 음력 날 — 일정 만들기·고치기 요청과 일정 응답이 같은 모양으로 싣는다. 해는 싣지 않는다(시작 시각의 날이 그 해다).
+     *
+     * @param calendar 어느 나라 음력인가. 지금은 {@code KOREAN}만 받는다(아니면 400 LUNAR_CALENDAR_UNSUPPORTED)
+     * @param month 음력 달(1~12)
+     * @param day 음력 일(1~30)
+     * @param leap 윤달인가
+     */
+    public record LunarBody(
+            String calendar,
+            @NotNull @Min(1) @Max(12) Integer month,
+            @NotNull @Min(1) @Max(30) Integer day,
+            boolean leap) {
+
+        static LunarBody of(ScheduleLunar lunar) {
+            return lunar == null
+                    ? null
+                    : new LunarBody(lunar.calendar().name(), lunar.month(), lunar.day(), lunar.leap());
+        }
+
+        static ScheduleLunar toLunar(LunarBody body) {
+            return body == null ? null : body.toLunar();
+        }
+
+        ScheduleLunar toLunar() {
+            return new ScheduleLunar(LunarCalendarKind.require(calendar), month, day, leap);
+        }
+    }
+
+    /**
      * 여정의 코스 한 줄.
      *
      * @param day 여정의 날 중 하루
@@ -1727,6 +1793,8 @@ public class ScheduleController implements ScheduleApiSpec {
             List<Integer> recurrenceWeekdays,
             Integer anniversarySinceYear,
             List<Integer> milestoneDays,
+            /// 음력으로 고른 일정이면 그 음력 날(달력·달·날·윤달). 양력 일정이면 없다. 매월·매년 반복이면 회차가 음력을 따른다.
+            LunarBody lunar,
             String externalCalendarProvider,
             String externalCalendarEventId,
             boolean readOnly,
@@ -1770,6 +1838,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.recurrenceWeekdays(),
                     schedule.anniversarySinceYear(),
                     schedule.milestoneDays(),
+                    LunarBody.of(schedule.lunar()),
                     schedule.externalCalendar().provider(),
                     schedule.externalCalendar().eventId(),
                     schedule.isReadOnly(),
@@ -1800,6 +1869,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     externalCalendarProvider,
                     externalCalendarEventId,
                     readOnly,
@@ -1830,6 +1900,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     externalCalendarProvider,
                     externalCalendarEventId,
                     readOnly,
@@ -1860,6 +1931,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     externalCalendarProvider,
                     externalCalendarEventId,
                     readOnly,
@@ -1890,6 +1962,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrenceWeekdays,
                     anniversarySinceYear,
                     milestoneDays,
+                    lunar,
                     externalCalendarProvider,
                     externalCalendarEventId,
                     readOnly,
