@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolContext;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AgentAnalysis;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
@@ -28,6 +29,7 @@ public final class AnalysisDesk {
     private final InterpretationJobRepository jobs;
     private final AgentAnalysis analysis;
     private final RosterShiftWrites shifts;
+    private final UserTimezoneResolver timezones;
 
     /** 모델이 낸 제안 하나({@code type}·{@code confidence}과 그 칸). 규칙에 걸려 남는 것이 없으면 까닭을 덧말로 돌려준다. */
     ToolOutput suggest(ToolContext context, ObjectNode suggestion) {
@@ -62,6 +64,9 @@ public final class AnalysisDesk {
             return ToolOutput.note("not_proposed", nothing.reason().name());
         }
         made.forEach(proposal -> context.trail().produced(AssistantKinds.PROPOSAL, proposal.id()));
-        return ToolOutput.of(made.stream().map(ProposalDesk::entityOf).toList());
+        java.time.ZoneId zone = timezones.timezoneOf(context.principal().userId());
+        return ToolOutput.of(made.stream()
+                .map(proposal -> ProposalDesk.entityOf(proposal, zone))
+                .toList());
     }
 }

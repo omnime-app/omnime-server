@@ -70,7 +70,8 @@ public final class SettledCards {
         }
         ScheduleProposal card = found.get();
         if (card.status() == ProposalStatus.PENDING) {
-            return Optional.of(new ToolOutput(List.of(ProposalDesk.entityOf(card)), Map.of(noteKey, REVISED)));
+            return Optional.of(new ToolOutput(
+                    List.of(ProposalDesk.entityOf(card, timezones.timezoneOf(userId))), Map.of(noteKey, REVISED)));
         }
         if (card.status() == ProposalStatus.REJECTED) {
             return Optional.of(ToolOutput.note(noteKey, DISMISSED));

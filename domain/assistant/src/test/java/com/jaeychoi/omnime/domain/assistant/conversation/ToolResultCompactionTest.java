@@ -104,12 +104,37 @@ class ToolResultCompactionTest {
         String proposals = compaction.compact("propose_create", body.toString());
         String rejected = compaction.compact("get_schedule", error);
 
+        // 카드 결과는 300자를 넘어도 다 남는다 — 다음 말이 카드를 가리킨다.
         assertThat(proposals)
-                .hasSizeLessThanOrEqualTo(300)
-                .contains("not_proposed=ALREADY_ON_THE_CALENDAR")
-                .contains("p1 CREATE applied LOW_CONFIDENCE")
-                .contains("p2 CREATE LOW_CONFIDENCE");
+                .contains("ALREADY_ON_THE_CALENDAR")
+                .contains("\"p1\"")
+                .contains("\"p10\"");
         assertThat(rejected).hasSizeLessThanOrEqualTo(300).startsWith("(shortened) get_schedule error=INVALID_INPUT");
+    }
+
+    @Test
+    void everyCardOfAFullAnswerKeepsItsRefTitleAndDay() {
+        ObjectNode body = json.createObjectNode();
+        ArrayNode items = body.putArray("items");
+        for (int i = 1; i <= 15; i++) {
+            items.addObject()
+                    .put("kind", "proposal")
+                    .put("ref", "p" + i)
+                    .put("title", "어린이집 행사 이름이 꽤 긴 일정 " + i)
+                    .put("start", "2026-11-" + (10 + i) + "T10:00 (Wed)")
+                    .put("all_day", false)
+                    .put("type", "CREATE")
+                    .put("applied", false)
+                    .put("waiting_because", "LOW_CONFIDENCE")
+                    .put("location", "어린이대공원 정문 앞 광장 집결");
+        }
+
+        String compacted = compaction.compact("propose_creates", body.toString());
+
+        assertThat(compacted).hasSizeLessThanOrEqualTo(1400).doesNotContain("more");
+        for (int i = 1; i <= 15; i++) {
+            assertThat(compacted).contains("p" + i + " \"어린이집").contains("2026-11-" + (10 + i));
+        }
     }
 
     @Test

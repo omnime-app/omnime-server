@@ -93,7 +93,7 @@ public final class AgentRunner {
                     messages,
                     tools,
                     context.principal(),
-                    context.images(),
+                    context.allImages(),
                     answerOnly,
                     context.meter().turnId()));
             context.meter().modelCalled(reply.usage());

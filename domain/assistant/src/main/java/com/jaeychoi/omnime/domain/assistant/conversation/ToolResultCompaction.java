@@ -44,6 +44,12 @@ public final class ToolResultCompaction {
     private static final List<String> LABELS = List.of(
             "title", "name", "text", "start", "date", "type", "status", "applied", "waiting_because", "waiting_for");
 
+    /**
+     * 카드(제안)를 낸 결과의 글자 수 — 한 응답의 카드 상한 15장이 다 들어갈 만큼. 카드는 회원이 다음 말에서 가장 자주 가리키는 것이라("숲 체험은
+     * 11시야", "해님반 것은 빼 줘") 몇 장에서 끊으면 나머지 참조를 모델이 모른다(실측 11-02: 8장 중 2~3장만 남아 "나머지는 확인할 수 없어요").
+     */
+    private static final int CARD_CHARS = 1400;
+
     private static final String SHORTENED = "(shortened) ";
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -99,6 +105,10 @@ public final class ToolResultCompaction {
         if (!items.isArray() || items.isEmpty()) {
             return clip(head + (truncated ? " (… more)" : ""), maxChars);
         }
+        int limit = holdsCards(items) ? Math.max(maxChars, CARD_CHARS) : maxChars;
+        if (content.length() <= limit && limit > maxChars) {
+            return content;
+        }
         StringBuilder text = new StringBuilder(head).append(':');
         int total = items.size();
         int shown = 0;
@@ -107,7 +117,7 @@ public final class ToolResultCompaction {
             // 뒤에 더 남으면 끝 표시가 들어갈 자리를 비워 둔다 — 남은 수가 가장 클 때의 길이로.
             boolean more = shown + 1 < total || truncated;
             int marker = more ? moreOf(total, truncated).length() : 0;
-            if (text.length() + part.length() + marker > maxChars) {
+            if (text.length() + part.length() + marker > limit) {
                 break;
             }
             text.append(part);
@@ -117,7 +127,16 @@ public final class ToolResultCompaction {
         if (left > 0 || truncated) {
             text.append(moreOf(left, truncated));
         }
-        return clip(text.toString(), maxChars);
+        return clip(text.toString(), limit);
+    }
+
+    private static boolean holdsCards(JsonNode items) {
+        for (JsonNode item : items) {
+            if ("proposal".equals(item.path("kind").asText())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String itemOf(JsonNode item) {

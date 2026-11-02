@@ -109,6 +109,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.SuggestNewTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
+import com.jaeychoi.omnime.app.api.config.assistant.ViewPhotosTool;
 import com.jaeychoi.omnime.app.api.config.assistant.WriteMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterDayTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterRequestsTool;
@@ -6352,13 +6353,19 @@ public class DomainConfig {
             ShiftTypes shiftTypes,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops,
+            InterpretationImageResolver agentPhotoResolver,
             Clock clock) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
         SettledCards settledCards =
                 new SettledCards(scheduleProposalRepository, scheduleRepository, viewSchedule, interpretationTimezones);
         // 새 일정 하나(메신저)와 여럿(일정 에이전트)이 같은 길이다 — 여럿은 항목마다 하나짜리를 부른다.
-        ProposeCreateTool proposeCreateTool =
-                new ProposeCreateTool(agentProposalDesk, listScheduleOccurrences, objectMapper, maxCourseStops, clock);
+        ProposeCreateTool proposeCreateTool = new ProposeCreateTool(
+                agentProposalDesk,
+                listScheduleOccurrences,
+                scheduleProposalRepository,
+                objectMapper,
+                maxCourseStops,
+                clock);
         List<AgentTool> tools = new ArrayList<>(List.of(
                 new ListSchedulesTool(listScheduleOccurrences, viewSchedule, interpretationTimezones, scheduleMembers),
                 new SearchSchedulesTool(searchSchedules, viewSchedule, interpretationTimezones, scheduleMembers),
@@ -6397,6 +6404,7 @@ public class DomainConfig {
                 new GetEditHistoryTool(
                         listScheduleEditHistory, scheduleMembers, blockedPeople, interpretationTimezones),
                 new ListHeldRequestsTool(heldInterpretations, interpretationTimezones),
+                new ViewPhotosTool(interpretationJobRepository, agentPhotoResolver, clock),
                 new ListTimePollsTool(listTeamTimePolls, agentPollDesk),
                 new GetTimePollTool(agentPollDesk, blockedPeople),
                 new ListTeamSchedulesTool(listTeamSchedules, interpretationTimezones),
@@ -6427,8 +6435,8 @@ public class DomainConfig {
                         conversationRefs)));
         tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
         tools.addAll(agentRosterReadTools.tools());
-        AnalysisDesk analysisDesk =
-                new AnalysisDesk(interpretationJobRepository, agentAnalysis, agentRosterShiftWrites);
+        AnalysisDesk analysisDesk = new AnalysisDesk(
+                interpretationJobRepository, agentAnalysis, agentRosterShiftWrites, interpretationTimezones);
         tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
         tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
         tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));
@@ -6495,6 +6503,7 @@ public class DomainConfig {
             AgentCatalog agentCatalog,
             @Value("${ai.conversation.continuation-gap}") Duration continuationGap,
             @Value("${ai.conversation.history-chars}") int historyChars,
+            @Value("${ai.conversation.cut-below}") double cutBelow,
             @Value("${ai.conversation.history-tool-result-chars}") int historyToolResultChars,
             DecisionGateway decisionGateway,
             AiUsageLedger aiUsageLedger,
@@ -6517,13 +6526,14 @@ public class DomainConfig {
                 agentCatalog,
                 Clock.systemUTC(),
                 new JevTurnRouter(
-                        new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
-                        promptRegistry,
-                        userId -> agentRosterTurnContext.of(userId).isPresent(),
-                        agentRosterSessions::openIn,
-                        userId -> agentRosterDesk.teamsOf(userId).stream()
-                                .map(RosterDesk.TeamLabel::name)
-                                .toList()),
+                                new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
+                                promptRegistry,
+                                userId -> agentRosterTurnContext.of(userId).isPresent(),
+                                agentRosterSessions::openIn,
+                                userId -> agentRosterDesk.teamsOf(userId).stream()
+                                        .map(RosterDesk.TeamLabel::name)
+                                        .toList())
+                        .cutBelow(cutBelow),
                 agentToolGate,
                 new RecordingAgentTurns(agentTurnStore, agentPrompts, agentCatalog));
     }

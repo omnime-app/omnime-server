@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.assistant.AgentChannel;
 import com.jaeychoi.omnime.domain.assistant.AgentDefinition;
@@ -101,6 +100,27 @@ public final class JevTurnRouter implements TurnRouter {
     private static final List<AgentDefinition> CARD_AGENTS =
             List.of(AssistantAgents.SCHEDULE, AssistantAgents.TEAM, AssistantAgents.ROSTER);
 
+    /**
+     * 앞 대화를 가리키는 말 — 이러면 판정 없이 잇는다(정해진 규칙은 코드로). "그거 4시로", "아까 사진에서", "그중 소풍만", "해님반 것도",
+     * "그건 빼 줘". 기획 omni-multiturn-context(2026-11-02) 4-1.
+     */
+    private static final Pattern REFERS_BACK =
+            Pattern.compile("그거|그건|그걸|그것|그게|이거|이건|이걸|아까|방금|위에|위의|그중|그\\s*중|그\\s*사진|사진에서|사진\\s*속|앞에서|앞\\s*사진"
+                    + "|마저|나머지|그\\s*일정|그\\s*카드|것도|거도|것만|거만|빼\\s*줘|빼줘|빼고|다시\\s*보낼");
+    /** 짧은 대답 — Omni가 물은 것에 답하는 말("응", "3시야", "오후 4시로"). 판정 없이 잇는다. */
+    private static final Pattern SHORT_ANSWER = Pattern.compile(
+            "^\\s*(응|어|네|넵|넹|예|ㅇㅇ|ㅇㅋ|좋아|좋아요|그래|그래요|아니|아니요|아뇨|맞아|맞아요|오케이|ok|OK)[\\s.!~요]*$"
+                    + "|^\\s*(오전|오후|저녁|아침|낮|밤)?\\s*\\d{1,2}\\s*시(\\s*\\d{1,2}\\s*분|\\s*반)?\\s*(이야|야|요|이요|예요|로|으로|에|부터)?[\\s.!]*$");
+    /**
+     * 앞 대화를 끊는 문턱 — 판정의 "잇는다" 확률이 이보다 낮을 때만 앞 줄을 싣지 않는다. 잘못 끊으면 "그거"를 못 찾아 바로 틀리고, 잘못 이으면
+     * 시각 표시가 있어 맡은 에이전트가 한 번 더 거를 수 있어서 끊는 쪽을 보수적으로 둔다. 값은 실측으로 정한다(Q5, 2026-11-02 사용자).
+     */
+    public static final double CUT_BELOW = 0.3;
+    /** 앞문에 싣는 앞 턴 사람 말 수. */
+    private static final int EARLIER_TURNS = 3;
+    /** 앞문에 싣는 마지막 Omni 답의 글자 수 — "3시야"가 Omni의 "몇 시예요?"에 대한 답인지 알게. */
+    private static final int LAST_REPLY_CHARS = 120;
+
     /** 사람이 앱에서 일정·제안·메모를 집어 온 자리(#치과[s2]) — 바꾸기·만들기의 대상이 분명하다. */
     private static final Pattern PICKED_ITEM = Pattern.compile("\\[[spmd]\\d+[\\],]");
 
@@ -138,6 +158,16 @@ public final class JevTurnRouter implements TurnRouter {
     private final RosterWork rosterWork;
     private final RosterSession rosterSession;
     private final GroupNames groupNames;
+    private volatile double cutBelow = CUT_BELOW;
+
+    /** 앞 대화를 끊는 문턱을 바꾼다(설정 {@code ai.conversation.cut-below}). */
+    public JevTurnRouter cutBelow(double value) {
+        if (value < 0 || value > 1) {
+            throw new IllegalArgumentException("cut-below must be 0..1");
+        }
+        this.cutBelow = value;
+        return this;
+    }
 
     public JevTurnRouter(DecisionGateway decisions, PromptSource prompts) {
         this(decisions, prompts, RosterWork.NONE);
@@ -154,6 +184,79 @@ public final class JevTurnRouter implements TurnRouter {
             String defaultAgentKey,
             List<AgentMessage> history,
             String text) {
+        Continuity continuity = new Continuity(history, text);
+        Route chosen = choose(principal, conversationId, defaultAgentKey, history, text, continuity);
+        return continuity.cut(cutBelow) ? chosen.newTopic() : chosen;
+    }
+
+    /** 사진 턴 — 길은 안내 그대로, 잇는지만 판정한다(앞문 한 번, 질문 하나). */
+    @Override
+    public Route photos(
+            AgentPrincipal principal,
+            UUID conversationId,
+            String defaultAgentKey,
+            List<AgentMessage> history,
+            String text) {
+        Route route = Route.to(defaultAgentKey, "photos");
+        Continuity continuity = new Continuity(history, text);
+        if (principal.channel() != AgentChannel.APP || !continuity.ask()) {
+            return route;
+        }
+        try {
+            Decision decision = decisions.decide(new DecisionRequest(
+                    stateOf(history, text),
+                    Map.of("continues", continuesQuestion()),
+                    java.util.Optional.of(
+                            new AiCaller(principal.userId(), prompts.current().version("agent-continues"), false))));
+            continuity.read(decision);
+        } catch (RuntimeException failed) {
+            log.warn("continuity check skipped, the earlier talk goes along: {}", failed.toString());
+        }
+        return continuity.cut(cutBelow) ? route.newTopic() : route;
+    }
+
+    private DecisionQuestion.YesNo continuesQuestion() {
+        return new DecisionQuestion.YesNo(
+                prompts.current().text("agent-continues").strip());
+    }
+
+    /**
+     * 이 말이 앞 대화를 잇는가. 앞 줄이 없거나, 앞을 가리키는 말·짧은 대답이면 판정 없이 잇는다. 아니면 판정의 "잇는다" 확률을 보고, 판정이
+     * 없거나 실패하면 잇는다(지금 동작).
+     */
+    private static final class Continuity {
+        private final boolean ask;
+        private Double yes;
+
+        Continuity(List<AgentMessage> history, String text) {
+            boolean earlierWords = history.stream().anyMatch(message -> message.role() == AgentMessage.Role.USER);
+            this.ask = earlierWords
+                    && !REFERS_BACK.matcher(text).find()
+                    && !SHORT_ANSWER.matcher(text).find()
+                    && !CORRECTION.matcher(text).find()
+                    && !CONTINUATION.matcher(text).find();
+        }
+
+        boolean ask() {
+            return ask;
+        }
+
+        void read(Decision decision) {
+            decision.answer("continues").map(Decision.Answer::yes).ifPresent(value -> yes = value);
+        }
+
+        boolean cut(double below) {
+            return ask && yes != null && yes < below;
+        }
+    }
+
+    private Route choose(
+            AgentPrincipal principal,
+            UUID conversationId,
+            String defaultAgentKey,
+            List<AgentMessage> history,
+            String text,
+            Continuity continuity) {
         if (principal.channel() != AgentChannel.APP
                 || !AssistantAgents.GUIDE.key().equals(defaultAgentKey)) {
             return Route.to(defaultAgentKey, "not-routed");
@@ -175,16 +278,23 @@ public final class JevTurnRouter implements TurnRouter {
         }
         Decision decision;
         try {
+            Map<String, DecisionQuestion> questions = new java.util.LinkedHashMap<>();
+            questions.put(
+                    "action", DecisionQuestion.Choice.parse(prompts.current().text("agent-route")));
+            questions.put(
+                    "mixed",
+                    new DecisionQuestion.YesNo(
+                            prompts.current().text("agent-mixed").strip()));
+            if (continuity.ask()) {
+                // 잇는지도 같은 판정 한 번에 묻는다 — 모델을 한 번 더 부르지 않는다.
+                questions.put("continues", continuesQuestion());
+            }
             decision = decisions.decide(new DecisionRequest(
                     stateOf(history, text),
-                    Map.of(
-                            "action",
-                            DecisionQuestion.Choice.parse(prompts.current().text("agent-route")),
-                            "mixed",
-                            new DecisionQuestion.YesNo(
-                                    prompts.current().text("agent-mixed").strip())),
+                    questions,
                     java.util.Optional.of(
                             new AiCaller(principal.userId(), prompts.current().version("agent-route"), false))));
+            continuity.read(decision);
         } catch (RuntimeException failed) {
             log.warn("agent front door skipped, the guide takes the turn: {}", failed.toString());
             return Route.to(defaultAgentKey, "front-door-failed");
@@ -287,12 +397,27 @@ public final class JevTurnRouter implements TurnRouter {
         return choice.equals("MODIFY") || choice.equals("CREATE");
     }
 
-    /** 앞 턴의 사람 말만 짧게 — "그거 30분 미루자"가 바꾸기인지 알려면 앞 말이 필요하다. 도구 결과는 싣지 않는다(일정 내용). */
-    private static String stateOf(List<AgentMessage> history, String text) {
-        String earlier = history.stream()
+    /**
+     * 앞 턴의 사람 말 최근 {@value #EARLIER_TURNS}개와 마지막 Omni 답 앞머리 — "그거 30분 미루자"가 바꾸기인지, "3시야"가 Omni의 물음에
+     * 대한 답인지 알려면 필요하다. 사람 말 앞에는 얼마나 전 말인지가 붙어 온다({@code OpenConversation}). 도구 결과는 싣지 않는다(일정 내용).
+     */
+    static String stateOf(List<AgentMessage> history, String text) {
+        List<String> said = history.stream()
                 .filter(message -> message.role() == AgentMessage.Role.USER)
                 .map(AgentMessage::text)
-                .collect(Collectors.joining(" / "));
-        return (earlier.isBlank() ? "" : "EARLIER: " + earlier + "\n") + "INPUT: " + text;
+                .toList();
+        String earlier = String.join(" / ", said.subList(Math.max(0, said.size() - EARLIER_TURNS), said.size()));
+        String reply = "";
+        for (int i = history.size() - 1; i >= 0; i--) {
+            AgentMessage message = history.get(i);
+            if (message.role() == AgentMessage.Role.ASSISTANT && !message.text().isBlank()) {
+                String line = message.text().replace('\n', ' ').strip();
+                reply = line.length() > LAST_REPLY_CHARS ? line.substring(0, LAST_REPLY_CHARS) + "…" : line;
+                break;
+            }
+        }
+        return (earlier.isBlank() ? "" : "EARLIER: " + earlier + "\n")
+                + (reply.isBlank() ? "" : "LAST REPLY: " + reply + "\n")
+                + "INPUT: " + text;
     }
 }

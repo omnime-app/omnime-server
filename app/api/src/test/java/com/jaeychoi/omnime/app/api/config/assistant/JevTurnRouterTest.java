@@ -69,6 +69,99 @@ class JevTurnRouterTest {
         return router.route(app, conversation, "guide", List.of(AgentMessage.user("목요일에 뭐 있어?")), text);
     }
 
+    // ── 앞 대화를 잇는가(2026-11-02, 기획 omni-multiturn-context) ──────────────────────────────────
+
+    private final List<AgentMessage> morning = List.of(
+            AgentMessage.user("(10 hours ago) 달님반 일정만 넣어 줘"),
+            AgentMessage.assistant("달님반 일정 4개를 제안했어요. 아래 카드에서 확인해 주세요.", List.of()));
+
+    /** 판정이 "잇는다" 확률 {@code yes}를 내는 앞문. */
+    private JevTurnRouter continuing(double yes) {
+        return new JevTurnRouter(
+                request -> {
+                    asked.set(request);
+                    return new Decision(
+                            Map.of(
+                                    "action", new Decision.Answer("CREATE", 0.95, null),
+                                    "mixed", new Decision.Answer(null, 0, 0.0),
+                                    "continues", new Decision.Answer(null, 0, yes)),
+                            "jev",
+                            AiUsage.unreported());
+                },
+                registry());
+    }
+
+    @Test
+    void aCompleteNewRequestHoursLaterLeavesTheEarlierTalkOut() {
+        TurnRouter.Route route = continuing(0.1).route(app, conversation, "guide", morning, "11/6 저녁 7시 팀 회식");
+
+        assertThat(route.continues()).isFalse();
+        assertThat(route.agentKey()).isEqualTo("schedule");
+        assertThat(route.reason()).isEqualTo("schedule-direct/new-topic");
+        assertThat(asked.get().questions()).containsKeys("action", "mixed", "continues");
+        assertThat(asked.get().state())
+                .contains("EARLIER: (10 hours ago) 달님반 일정만 넣어 줘")
+                .contains("LAST REPLY: 달님반 일정 4개를 제안했어요.")
+                .contains("INPUT: 11/6 저녁 7시 팀 회식");
+    }
+
+    @Test
+    void anUnsureOrFailedJudgementKeepsTheEarlierTalk() {
+        assertThat(continuing(0.5)
+                        .route(app, conversation, "guide", morning, "11/6 저녁 7시 팀 회식")
+                        .continues())
+                .isTrue();
+        assertThat(continuing(0.29)
+                        .cutBelow(0.2)
+                        .route(app, conversation, "guide", morning, "11/6 회식")
+                        .continues())
+                .isTrue();
+        JevTurnRouter failing = new JevTurnRouter(
+                request -> {
+                    throw new IllegalStateException("decision timed out");
+                },
+                registry());
+        assertThat(failing.route(app, conversation, "guide", morning, "11/6 회식").continues())
+                .isTrue();
+    }
+
+    /** 앞을 가리키는 말·짧은 대답은 묻지 않고 잇는다 — 판정이 끊자고 해도. */
+    @Test
+    void wordsThatPointBackAlwaysKeepTheEarlierTalk() {
+        for (String text : List.of(
+                "아까 보낸 사진에서 달님반 것만 넣어 줘", "그거 4시로 바꿔 줘", "응", "오후 3시야", "해님반 것도 넣어 줘", "그중 소풍만", "아니 반 상관없이 전부")) {
+            asked.set(null);
+            TurnRouter.Route route = continuing(0.0).route(app, conversation, "guide", morning, text);
+
+            assertThat(route.continues()).as(text).isTrue();
+            assertThat(asked.get() == null || !asked.get().questions().containsKey("continues"))
+                    .as(text)
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void theFirstMessageOfAConversationIsNotAskedAboutEarlierTalk() {
+        TurnRouter.Route route = continuing(0.0).route(app, conversation, "guide", List.of(), "11/6 저녁 7시 팀 회식");
+
+        assertThat(route.continues()).isTrue();
+        assertThat(asked.get().questions()).doesNotContainKey("continues");
+    }
+
+    /** 사진 턴은 길을 고르지 않고 잇는지만 묻는다. */
+    @Test
+    void aPhotoTurnOnlyAsksWhetherItContinues() {
+        TurnRouter.Route route = continuing(0.1).photos(app, conversation, "guide", morning, "");
+
+        assertThat(route.agentKey()).isEqualTo("guide");
+        assertThat(route.reason()).isEqualTo("photos/new-topic");
+        assertThat(asked.get().questions()).containsOnlyKeys("continues");
+        assertThat(continuing(0.9)
+                        .photos(app, conversation, "guide", morning, "")
+                        .continues())
+                .isTrue();
+    }
+
     @Test
     void aSinglePlainChangeGoesStraightToTheScheduleAgent() {
         assertThat(route(router("MODIFY", 0.93, 0.1), "그거 30분 미루자").agentKey()).isEqualTo("schedule");
