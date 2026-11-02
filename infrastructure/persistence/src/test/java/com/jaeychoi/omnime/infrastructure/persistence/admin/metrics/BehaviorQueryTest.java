@@ -208,13 +208,26 @@ class BehaviorQueryTest {
                 session,
                 null);
         rows.event(user, "conversation_opened", DAY1.plusSeconds(100), "{\"entry\":\"tab\"}", session, null);
-        rows.event(user, "conversation_closed", DAY1.plusSeconds(160), "{\"entry\":\"tab\",\"sent\":true}", session, null);
+        rows.event(
+                user, "conversation_closed", DAY1.plusSeconds(160), "{\"entry\":\"tab\",\"sent\":true}", session, null);
         // 닫기를 40분 뒤에야 받은 방문은 버린다.
         rows.event(user, "conversation_opened", DAY1.plusSeconds(1000), "{\"entry\":\"tab\"}", session, null);
-        rows.event(user, "conversation_closed", DAY1.plusSeconds(3400), "{\"entry\":\"tab\",\"sent\":false}", session, null);
+        rows.event(
+                user,
+                "conversation_closed",
+                DAY1.plusSeconds(3400),
+                "{\"entry\":\"tab\",\"sent\":false}",
+                session,
+                null);
         // 기간 끝 직전에 열고 끝 뒤에 닫은 방문은 센다.
         rows.event(user, "conversation_opened", TO.minusSeconds(20), "{\"entry\":\"widget\"}", session, null);
-        rows.event(user, "conversation_closed", TO.plusSeconds(20), "{\"entry\":\"widget\",\"sent\":false}", session, null);
+        rows.event(
+                user,
+                "conversation_closed",
+                TO.plusSeconds(20),
+                "{\"entry\":\"widget\",\"sent\":false}",
+                session,
+                null);
         // 세션이 없는 열기는 잇지 않는다.
         rows.event(user, "conversation_opened", DAY2.plusSeconds(10), "{\"entry\":\"tab\"}", null, null);
         rows.event(user, "conversation_closed", DAY2.plusSeconds(15), "{\"entry\":\"tab\",\"sent\":false}", null, null);

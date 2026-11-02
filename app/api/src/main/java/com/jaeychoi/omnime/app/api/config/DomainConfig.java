@@ -6501,6 +6501,8 @@ public class DomainConfig {
             PromptRegistry promptRegistry,
             ToolGate agentToolGate,
             RosterTurnContext agentRosterTurnContext,
+            RosterSessions agentRosterSessions,
+            RosterDesk agentRosterDesk,
             AgentTurnStore agentTurnStore,
             RegistryAgentPrompts agentPrompts) {
         return new AnswerTurn(
@@ -6517,7 +6519,11 @@ public class DomainConfig {
                 new JevTurnRouter(
                         new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
                         promptRegistry,
-                        userId -> agentRosterTurnContext.of(userId).isPresent()),
+                        userId -> agentRosterTurnContext.of(userId).isPresent(),
+                        agentRosterSessions::openIn,
+                        userId -> agentRosterDesk.teamsOf(userId).stream()
+                                .map(RosterDesk.TeamLabel::name)
+                                .toList()),
                 agentToolGate,
                 new RecordingAgentTurns(agentTurnStore, agentPrompts, agentCatalog));
     }

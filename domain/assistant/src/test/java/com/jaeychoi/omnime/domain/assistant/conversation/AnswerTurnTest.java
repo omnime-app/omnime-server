@@ -114,7 +114,7 @@ class AnswerTurnTest {
                 new java.util.concurrent.atomic.AtomicReference<>();
         String said = "@러닝크루 @남의모임 토요일 러닝";
 
-        turn((principal, key, history, text) -> {
+        turn((principal, conversationId, key, history, text) -> {
                     routed.set(text);
                     return TurnRouter.Route.answered(key, "아래 카드에서 확인해 주세요.", "fixed");
                 })
@@ -136,7 +136,7 @@ class AnswerTurnTest {
 
     @Test
     void aFixedAnswerNeedsNoModelAndIsStillRemembered() {
-        AnswerTurn.Turn answered = turn((principal, key, history, text) ->
+        AnswerTurn.Turn answered = turn((principal, conversationId, key, history, text) ->
                         TurnRouter.Route.answered(key, "일정에 관한 일을 도와드릴 수 있어요.", "fixed"))
                 .answer(
                         AgentPrincipal.of(user, AgentChannel.APP),
@@ -157,7 +157,7 @@ class AnswerTurnTest {
     void aTurnWithPhotosSkipsTheFrontDoor() {
         model.then(AgentModelReply.answer("포스터의 마라톤을 제안했어요."));
 
-        AnswerTurn.Turn answered = turn((principal, key, history, text) -> {
+        AnswerTurn.Turn answered = turn((principal, conversationId, key, history, text) -> {
                     throw new AssertionError("the front door cannot see photos");
                 })
                 .answer(
@@ -179,7 +179,7 @@ class AnswerTurnTest {
     void aSpecialistThatTakesTheTurnDirectlyGetsTheConversationSoFar() {
         model.then(AgentModelReply.answer("목요일 치과를 10시 30분으로 바꾸는 제안을 만들었어요."));
 
-        AnswerTurn.Turn answered = turn((principal, key, history, text) ->
+        AnswerTurn.Turn answered = turn((principal, conversationId, key, history, text) ->
                         TurnRouter.Route.to("schedule", "schedule-direct"))
                 .answer(
                         AgentPrincipal.of(user, AgentChannel.APP),
@@ -205,7 +205,7 @@ class AnswerTurnTest {
     void runsOutsideTheAppConversationCarryNoEarlierLines(AgentChannel channel) {
         model.then(AgentModelReply.answer("제안할 만한 게 없어요."));
 
-        turn((principal, key, history, text) -> TurnRouter.Route.to(key, "not-routed"))
+        turn((principal, conversationId, key, history, text) -> TurnRouter.Route.to(key, "not-routed"))
                 .answer(
                         channel == AgentChannel.MESSENGER
                                 ? AgentPrincipal.messenger(user, UUID.randomUUID())
@@ -248,7 +248,9 @@ class AnswerTurnTest {
                         "0.001"))
                 .then(costing(AgentModelReply.answer("바꾸는 제안을 만들었어요."), "0.002"));
 
-        say((principal, key, history, text) -> TurnRouter.Route.to("schedule", "schedule-direct"), "그거 30분 미루자");
+        say(
+                (principal, conversationId, key, history, text) -> TurnRouter.Route.to("schedule", "schedule-direct"),
+                "그거 30분 미루자");
 
         assertThat(recorded).singleElement().satisfies(turn -> {
             assertThat(turn.agentKey()).isEqualTo("schedule");
@@ -283,7 +285,7 @@ class AnswerTurnTest {
                         "0.001"))
                 .then(AgentModelReply.answer("치과가 있어요."));
 
-        say((principal, key, history, text) -> TurnRouter.Route.to("guide", "guide"), "목요일 뭐 있어?");
+        say((principal, conversationId, key, history, text) -> TurnRouter.Route.to("guide", "guide"), "목요일 뭐 있어?");
 
         assertThat(recorded).singleElement().satisfies(turn -> {
             assertThat(turn.modelCalls()).isEqualTo(2);
@@ -295,7 +297,8 @@ class AnswerTurnTest {
     @Test
     void aFixedAnswerIsRecordedWithoutModelCalls() {
         say(
-                (principal, key, history, text) -> TurnRouter.Route.answered(key, "일정에 관한 일을 도와드릴 수 있어요.", "fixed"),
+                (principal, conversationId, key, history, text) ->
+                        TurnRouter.Route.answered(key, "일정에 관한 일을 도와드릴 수 있어요.", "fixed"),
                 "점심 뭐 먹지");
 
         assertThat(recorded).singleElement().satisfies(turn -> {
@@ -314,7 +317,8 @@ class AnswerTurnTest {
         });
 
         assertThatThrownBy(() -> say(
-                        (principal, key, history, text) -> TurnRouter.Route.to("schedule", "schedule-direct"),
+                        (principal, conversationId, key, history, text) ->
+                                TurnRouter.Route.to("schedule", "schedule-direct"),
                         "그거 미루자"))
                 .isInstanceOf(IllegalStateException.class);
 
@@ -330,7 +334,8 @@ class AnswerTurnTest {
         model.then(AgentModelReply.answer("치과가 있어요."));
 
         AnswerTurn.Turn answered = turn(
-                        (principal, key, history, text) -> TurnRouter.Route.to("guide", "guide"), turn -> {
+                        (principal, conversationId, key, history, text) -> TurnRouter.Route.to("guide", "guide"),
+                        turn -> {
                             throw new IllegalStateException("db down");
                         })
                 .answer(

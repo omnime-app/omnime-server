@@ -200,7 +200,7 @@ public final class AnswerTurn {
         // 앞문은 글만 본다. 사진이 붙은 턴을 글로 가르면 "이거 봐"와 함께 온 포스터를 열어 보지도 않고 "무관한 말"로 닫는다(실측 10-28) —
         // 사진은 언제나 맡긴 에이전트가 직접 본다.
         TurnRouter.Route route = images.isEmpty()
-                ? router.route(principal, agentKey, opened.history(), text)
+                ? router.route(principal, conversationId, agentKey, opened.history(), text)
                 : TurnRouter.Route.to(agentKey, "photos");
         metered.agentKey = route.agentKey();
         metered.reason = route.reason();
