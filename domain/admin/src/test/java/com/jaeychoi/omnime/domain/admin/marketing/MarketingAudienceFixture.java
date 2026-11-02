@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.admin.marketing;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -38,6 +39,14 @@ final class MarketingAudienceFixture implements MarketingAudienceRepository, Mar
         return add(test, "Asia/Seoul");
     }
 
+    /** 동의한 사람인데 앱 버전과 마지막 사용일이 정해진 사람. 둘 다 {@code null}이면 모르는 것이다. */
+    UUID consentingUser(String appVersion, LocalDate lastActiveDay) {
+        UUID id = UUID.randomUUID();
+        real.add(new Candidate(id, "Asia/Seoul", appVersion, lastActiveDay));
+        consenting.add(id);
+        return id;
+    }
+
     void withdrawConsent(UUID userId) {
         consenting.remove(userId);
     }
@@ -54,7 +63,7 @@ final class MarketingAudienceFixture implements MarketingAudienceRepository, Mar
 
     private static UUID add(List<Candidate> into, String timezone) {
         UUID id = UUID.randomUUID();
-        into.add(new Candidate(id, timezone));
+        into.add(new Candidate(id, timezone, null, null));
         return id;
     }
 }

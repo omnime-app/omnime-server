@@ -370,7 +370,9 @@ public final class EncryptedColumnScrubber {
                 "interpretations.type");
         structural("참여 답 카드가 읽은 답 — JOIN·DECLINE 둘뿐", "interpretations.proposed_answer");
         structural(
-                "운영자가 보낸 광고 푸시 문구·상태(회원 글 아님)",
+                "운영자가 보낸 광고 푸시 문구·상태·대상 앱 버전 범위(회원 글 아님)",
+                "marketing_push_campaigns.app_version_max",
+                "marketing_push_campaigns.app_version_min",
                 "marketing_push_campaigns.body",
                 "marketing_push_campaigns.idempotency_key",
                 "marketing_push_campaigns.status",

@@ -2,10 +2,12 @@ package com.jaeychoi.omnime.domain.admin.marketing;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.support.common.CursorPage;
@@ -17,6 +19,7 @@ final class InMemoryMarketingCampaigns implements MarketingCampaignRepository {
     private final Map<String, MarketingDeliveryOutcome> outcomes = new LinkedHashMap<>();
     private final Map<String, Boolean> claimed = new LinkedHashMap<>();
     private final Map<UUID, List<UUID>> recipients = new LinkedHashMap<>();
+    private final Set<String> opened = new HashSet<>();
     private final List<String> timezones = new ArrayList<>();
     private String timezone = "Asia/Seoul";
 
@@ -71,6 +74,12 @@ final class InMemoryMarketingCampaigns implements MarketingCampaignRepository {
     @Override
     public void recordOutcome(UUID campaignId, UUID userId, MarketingDeliveryOutcome outcome, Instant now) {
         outcomes.putIfAbsent(key(campaignId, userId), outcome);
+    }
+
+    @Override
+    public boolean recordOpen(UUID campaignId, UUID userId, Instant now) {
+        return outcomes.get(key(campaignId, userId)) == MarketingDeliveryOutcome.DELIVERED
+                && opened.add(key(campaignId, userId));
     }
 
     MarketingDeliveryOutcome outcomeOf(UUID campaignId, UUID userId) {

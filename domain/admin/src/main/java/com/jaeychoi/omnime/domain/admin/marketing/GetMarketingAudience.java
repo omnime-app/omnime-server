@@ -16,11 +16,12 @@ public class GetMarketingAudience {
     private final QuietHours quietHours;
     private final Clock clock;
 
-    public MarketingAudience get() {
+    /** 대상 좁히기 조건을 함께 받는다. 보내기와 같은 조건으로 세야 확인 창의 숫자가 보내기와 맞는다. */
+    public MarketingAudience get(MarketingAudienceFilter filter) {
         Instant now = clock.instant();
         return new MarketingAudience(
-                recipients.at(now, false).size(),
-                recipients.at(now, true).size(),
+                recipients.at(now, false, filter).size(),
+                recipients.at(now, true, filter).size(),
                 quietHours,
                 quietHours.sendableAt(now),
                 MarketingPushDraft.TITLE_MAX_LENGTH,

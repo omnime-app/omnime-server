@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +25,7 @@ class GetMarketingAudienceTest {
         people.consentingTestAccount();
         people.nonConsentingTestAccount();
 
-        MarketingAudience audience = at("2026-10-02T12:00:00+09:00").get();
+        MarketingAudience audience = at("2026-10-02T12:00:00+09:00").get(MarketingAudienceFilter.NONE);
 
         assertThat(audience.recipients()).isEqualTo(2);
         assertThat(audience.testRecipients()).isEqualTo(1);
@@ -37,7 +38,10 @@ class GetMarketingAudienceTest {
     @Test
     @DisplayName("서울이 야간이면 보낼 수 없다고 답한다")
     void saysItCannotSendDuringQuietHours() {
-        assertThat(at("2026-10-02T22:00:00+09:00").get().sendableNow()).isFalse();
+        assertThat(at("2026-10-02T22:00:00+09:00")
+                        .get(MarketingAudienceFilter.NONE)
+                        .sendableNow())
+                .isFalse();
     }
 
     @Test
@@ -46,7 +50,23 @@ class GetMarketingAudienceTest {
         var user = people.consentingUser("Asia/Seoul");
         people.withdrawConsent(user);
 
-        assertThat(at("2026-10-02T12:00:00+09:00").get().recipients()).isZero();
+        assertThat(at("2026-10-02T12:00:00+09:00")
+                        .get(MarketingAudienceFilter.NONE)
+                        .recipients())
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("좁히기 조건을 걸면 보내기와 같은 조건으로 센다")
+    void countsWithTheSameNarrowingAsTheSend() {
+        people.consentingUser("1.12.0", LocalDate.parse("2026-10-01"));
+        people.consentingUser("1.12.0", LocalDate.parse("2026-08-01"));
+        people.consentingUser(null, LocalDate.parse("2026-10-01"));
+
+        MarketingAudience audience =
+                at("2026-10-02T12:00:00+09:00").get(new MarketingAudienceFilter("1.12", null, 7, null));
+
+        assertThat(audience.recipients()).isEqualTo(1);
     }
 
     private GetMarketingAudience at(String instant) {

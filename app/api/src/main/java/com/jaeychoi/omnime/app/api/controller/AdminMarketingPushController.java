@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.marketing.GetMarketingAudience;
 import com.jaeychoi.omnime.domain.admin.marketing.ListMarketingCampaigns;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudience;
+import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceFilter;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaign;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignStatus;
 import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignSummary;
@@ -56,8 +57,13 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
 
     @Override
     @GetMapping("/audience")
-    public MarketingAudienceResponse audience() {
-        return MarketingAudienceResponse.from(getMarketingAudience.get());
+    public MarketingAudienceResponse audience(
+            @RequestParam(required = false) String appVersionMin,
+            @RequestParam(required = false) String appVersionMax,
+            @RequestParam(required = false) Integer activeWithinDays,
+            @RequestParam(required = false) Integer inactiveForDays) {
+        return MarketingAudienceResponse.from(getMarketingAudience.get(
+                new MarketingAudienceFilter(appVersionMin, appVersionMax, activeWithinDays, inactiveForDays)));
     }
 
     /** 접수만 하고 곧바로 202로 돌아온다. 실제 발송은 워커가 뒤에서 나눠 한다. */
@@ -75,6 +81,11 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
                 request.title(),
                 request.body(),
                 request.test(),
+                new MarketingAudienceFilter(
+                        request.appVersionMin(),
+                        request.appVersionMax(),
+                        request.activeWithinDays(),
+                        request.inactiveForDays()),
                 request.confirmCount(),
                 request.idempotencyKey(),
                 ClientIp.of(httpRequest));
@@ -105,6 +116,8 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
      *
      * <p>{@code confirmCount}는 운영자가 확인 창에 입력한 받는 사람 수, {@code idempotencyKey}는 화면이 보내기 한 번마다
      * 만드는 열쇠다(UUID 권장, 100자 이하).
+     *
+     * <p>대상 좁히기 네 칸은 모두 고를 수 있다. 받는 사람 수를 볼 때 건 조건과 같아야 {@code confirmCount}가 맞는다.
      */
     public record MarketingPushSendRequest(
             String title,
@@ -112,7 +125,11 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
             // 빠뜨리면 기본값 false가 "실제 발송"이 된다. 시험인지 아닌지는 화면이 반드시 말해야 한다.
             @NotNull Boolean test,
             @NotNull Long confirmCount,
-            String idempotencyKey) {}
+            String idempotencyKey,
+            String appVersionMin,
+            String appVersionMax,
+            Integer activeWithinDays,
+            Integer inactiveForDays) {}
 
     public record MarketingPushAcceptedResponse(UUID id, MarketingCampaignStatus status) {}
 
@@ -122,6 +139,18 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
                     HOUR_MINUTE.format(quietHours.start()),
                     HOUR_MINUTE.format(quietHours.end()),
                     quietHours.operatorZone().getId());
+        }
+    }
+
+    /** 보낼 때 건 대상 좁히기 조건. 좁히지 않은 캠페인은 네 칸이 모두 {@code null}이다. */
+    public record MarketingAudienceFilterResponse(
+            String appVersionMin, String appVersionMax, Integer activeWithinDays, Integer inactiveForDays) {
+        static MarketingAudienceFilterResponse from(MarketingAudienceFilter filter) {
+            return new MarketingAudienceFilterResponse(
+                    filter.appVersionMin(),
+                    filter.appVersionMax(),
+                    filter.activeWithinDays(),
+                    filter.inactiveForDays());
         }
     }
 
@@ -146,7 +175,8 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
     /**
      * 보낸 기록 한 줄. {@code title}·{@code body}는 입력한 그대로, {@code finalTitle}·{@code finalBody}는 실제로 나간
      * 문구다. {@code skipped}는 접수 뒤 동의를 끄거나 자기 시간대가 야간이 되어 보내지 않은 수다 — {@code targeted}에서
-     * 셋을 빼면 아직 보내지 않은 수가 남는다.
+     * 셋을 빼면 아직 보내지 않은 수가 남는다. {@code opened}는 받은 사람이 푸시를 눌러 앱을 연 수(한 사람 한 번)이고,
+     * {@code filter}는 보낼 때 건 대상 좁히기 조건이다.
      */
     public record MarketingPushResponse(
             UUID id,
@@ -155,13 +185,15 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
             String finalTitle,
             String finalBody,
             boolean test,
+            MarketingAudienceFilterResponse filter,
             String requestedByEmail,
             Instant createdAt,
             MarketingCampaignStatus status,
             long targeted,
             long delivered,
             long failed,
-            long skipped) {
+            long skipped,
+            long opened) {
         static MarketingPushResponse from(MarketingCampaignSummary summary) {
             MarketingCampaign campaign = summary.campaign();
             return new MarketingPushResponse(
@@ -171,13 +203,15 @@ public class AdminMarketingPushController implements AdminMarketingPushApiSpec {
                     campaign.finalTitle(),
                     campaign.finalBody(),
                     campaign.test(),
+                    MarketingAudienceFilterResponse.from(campaign.filter()),
                     summary.requestedByEmail(),
                     campaign.createdAt(),
                     campaign.status(),
                     campaign.targeted(),
                     campaign.delivered(),
                     campaign.failed(),
-                    campaign.skipped());
+                    campaign.skipped(),
+                    campaign.opened());
         }
     }
 }
