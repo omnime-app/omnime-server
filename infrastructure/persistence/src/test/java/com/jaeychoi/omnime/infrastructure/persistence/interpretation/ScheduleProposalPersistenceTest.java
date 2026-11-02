@@ -33,6 +33,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftLunar;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -244,6 +246,55 @@ class ScheduleProposalPersistenceTest {
                         .proposedSchedule()
                         .course())
                 .isEqualTo(DraftCourse.none());
+    }
+
+    /** 음력으로 말한 일정의 음력 날(달력·달·날·윤달)이 그대로 돌아오고, 양력 제안에는 없다. */
+    @Test
+    void roundTripsTheLunarDateOfAProposal() {
+        OffsetDateTime start = OffsetDateTime.parse("2027-07-23T00:00:00+09:00");
+        DraftLunar lunar = new DraftLunar("KOREAN", 6, 20, true);
+        ScheduleDraft draft = new ScheduleDraft(
+                        "할머니 기일",
+                        start,
+                        null,
+                        null,
+                        null,
+                        null,
+                        true,
+                        null,
+                        null,
+                        null,
+                        DraftCategoryKind.ANNIVERSARY,
+                        DraftRecurrence.YEARLY,
+                        null,
+                        null,
+                        null)
+                .withLunar(lunar);
+        ScheduleProposal saved = proposals.save(ScheduleProposal.pending(
+                userId,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                "할머니 기일 음력 윤6월 20일",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown()));
+        ScheduleProposal plain = proposals.save(pending(InterpretationTrace.unknown()));
+
+        ScheduleDraft found =
+                proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().proposedSchedule();
+        assertThat(found.lunar()).isEqualTo(lunar);
+        assertThat(found.recurrence()).isEqualTo(DraftRecurrence.YEARLY);
+        assertThat(proposals
+                        .findByIdAndUserId(plain.id(), userId)
+                        .orElseThrow()
+                        .proposedSchedule()
+                        .lunar())
+                .isNull();
     }
 
     /**

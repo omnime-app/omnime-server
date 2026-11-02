@@ -415,6 +415,36 @@ class ScheduleDraftTest {
         assertThat(corrected.endAt()).isEqualTo(OffsetDateTime.parse("2026-10-03T00:00+09:00"));
     }
 
+    /**
+     * 음력 카드를 고쳐 말해도 음력 날은 따라온다 — 새 음력 날을 말했으면 그것이고, 아니면 그대로다(날이 옮겨졌으면 음력 달 자료를 든 쪽이 새 날에
+     * 맞춘다, {@link DraftLunar.Fit}). 음력 날로 옮기는 변경은 자동으로 반영하지 않는다.
+     */
+    @Test
+    void aCorrectionCarriesTheLunarDate() {
+        DraftLunar nineTwenty = new DraftLunar("KOREAN", 9, 20, false);
+        DraftLunar nineTwentyOne = new DraftLunar("KOREAN", 9, 21, false);
+        ScheduleDraft birthday = created(
+                        "엄마 생신",
+                        OffsetDateTime.parse("2027-10-19T00:00+09:00"),
+                        OffsetDateTime.parse("2027-10-20T00:00+09:00"),
+                        true)
+                .withLunar(nineTwenty);
+
+        ScheduleDraft renamed = birthday.correctedBy(change(null, null, null, null, "어머니 생신"), SEOUL);
+        ScheduleDraft lunarDay = birthday.correctedBy(
+                change(LocalDate.of(2027, 10, 20), null, null, null, null).withLunar(nineTwentyOne), SEOUL);
+
+        assertThat(renamed.lunar()).isEqualTo(nineTwenty);
+        assertThat(lunarDay.lunar()).isEqualTo(nineTwentyOne);
+        assertThat(lunarDay.startAt().toLocalDate()).isEqualTo(LocalDate.of(2027, 10, 20));
+        assertThat(change(LocalDate.of(2027, 10, 20), null, null, null, null)
+                        .withLunar(nineTwentyOne)
+                        .usesNewChangeFields())
+                .isTrue();
+        assertThat(birthday.withLunar(new DraftLunar("KOREAN", 13, 1, false)).lunar())
+                .isNull();
+    }
+
     private static ScheduleDraft created(String title, OffsetDateTime start, OffsetDateTime end, boolean allDay) {
         return new ScheduleDraft(
                 title,

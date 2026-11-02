@@ -38,8 +38,9 @@ prompts:
   # 10-31d: 공유 카드 도구 넷(propose_share_link·role·remove·stop)을 propose_share 하나로(LINK·ROLE·REMOVE·STOP) — 공유 줄의 도구 이름만.
   # 10-31e: 카드 닫기 도구 둘(dismiss_proposal·dismiss_card)을 dismiss_card 하나로(proposal p1 또는 card a1) — 닫기 줄의 도구 이름만.
   # 11-02: 사진 이어 찾기 — 사진에 photo 1·2… 번호, "(continue: …)" 줄이면 그 시각 이후만 propose_creates 한 번(이른 것은 서버도 버린다).
+  # 11-02b: 음력 날은 말한 그대로("음력 9월 20일", "음력 윤6월 20일") 날 칸에 — 서버가 양력 날을 찾는다(LunarDay), 바꾸지 말고 메모에도 적지 않는다(shared/schedule-kinds).
   agent-schedule:
-    version: agent-schedule-2026-11-02
+    version: agent-schedule-2026-11-02b
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
@@ -51,8 +52,9 @@ prompts:
     values: [today, zone]
   # 메신저 에이전트(2026-10-27). 앞의 거르기(임베딩 관문·방 묶음·Jev "일정 얘기인가")를 지난 묶음만 온다. 단톡 규칙은 옛 해석 길의 방 지시문(room/router)에서
   # 에이전트 말로 옮겼다.
+  # 11-02: 음력 날은 말한 그대로("음력 9월 20일", "음력 윤6월 20일") 날 칸에 — 서버가 양력 날을 찾는다(LunarDay), 바꾸지 말고 메모에도 적지 않는다(shared/schedule-kinds).
   agent-messenger:
-    version: agent-messenger-2026-10-28c
+    version: agent-messenger-2026-11-02
     schema: 1
     text: agent/messenger.txt
     values: [today, zone]
@@ -60,8 +62,9 @@ prompts:
   # 10-31c: 카드 상한 5 → 15(PROPOSAL_LIMIT_REACHED 설명의 숫자만).
   # 10-31d: 카드 닫기 도구 둘을 dismiss_card 하나로(proposal p1 또는 card a1) — 닫기 줄의 도구 이름만.
   # 11-02: 사진에 photo 1·2… 번호가 붙는다(사람이 번호로 가리킨다) — 사진 줄만.
+  # 11-02b: 음력 날은 말한 그대로("음력 9월 20일", "음력 윤6월 20일") 날 칸에 — 서버가 양력 날을 찾는다(LunarDay), 바꾸지 말고 메모에도 적지 않는다(shared/schedule-kinds).
   agent-team:
-    version: agent-team-2026-11-02
+    version: agent-team-2026-11-02b
     schema: 1
     text: agent/team.txt
     values: [today, zone]

@@ -551,9 +551,27 @@ class AgentAccuracyBenchmark {
                     "CREATE",
                     p -> p.path("proposedSchedule").path("kind").asText().equals("ANNIVERSARY")
                             && p.path("proposedSchedule")
+                                    .path("recurrence")
+                                    .asText()
+                                    .equals("YEARLY")
+                            && p.path("proposedSchedule")
+                                            .path("lunar")
+                                            .path("month")
+                                            .asInt()
+                                    == 3
+                            && p.path("proposedSchedule")
+                                            .path("lunar")
+                                            .path("day")
+                                            .asInt()
+                                    == 3
+                            && !p.path("proposedSchedule")
+                                    .path("lunar")
+                                    .path("leap")
+                                    .asBoolean()
+                            && !p.path("proposedSchedule")
                                     .path("description")
                                     .asText()
-                                    .contains("음력 3월 3일"));
+                                    .contains("음력"));
         }));
         cases.add(new Case("kind-100-days", "schedule", w -> {
             LocalDate day = today.plusDays(20);

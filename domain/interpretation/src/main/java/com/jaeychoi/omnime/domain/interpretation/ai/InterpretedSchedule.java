@@ -6,6 +6,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftSettings;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 
@@ -169,7 +170,9 @@ record InterpretedSchedule(
                     null,
                     null,
                     null,
-                    body.course());
+                    body.course(),
+                    DraftSettings.none(),
+                    body.lunar());
         }
         InterpretedChanges edit = changes == null ? EMPTY_CHANGES : changes;
         return new ScheduleDraft(
@@ -197,11 +200,12 @@ record InterpretedSchedule(
                 // 들고 있다가, 맞추면 id로 옮긴다(ScheduleDraft#withCategory).
                 edit.category(),
                 DraftCourse.none(),
-                edit.settings());
+                edit.settings(),
+                edit.lunar());
     }
 
     private static final InterpretedNewSchedule EMPTY_SCHEDULE = new InterpretedNewSchedule(
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     /** 생성이 함께 말한 하위 작업. 생성이 아니면 비어 있다. */
     List<String> newScheduleSteps() {

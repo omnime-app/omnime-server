@@ -456,7 +456,9 @@ public record Schedule(
                 input.milestoneDays(),
                 null,
                 null,
-                input.lunar() == null ? null : input.lunar().requireOn(localDate(input.startAt(), zoneId)));
+                input.lunar() == null
+                        ? null
+                        : input.lunar().requireStartOn(localDate(input.startAt(), zoneId), input.recurrence()));
     }
 
     /**
@@ -790,7 +792,8 @@ public record Schedule(
     }
 
     /**
-     * 수정 뒤의 음력 날. 새 값은 새 시작 날(새 시간대)과 정확히 맞아야 하고(서버는 앱을 믿지 않는다), 지우면 양력이다. <b>그대로 두는 수정이
+     * 수정 뒤의 음력 날. 새 값은 새 시작 날(새 시간대)이 그 반복의 회차 자리여야 하고({@link ScheduleLunar#requireStartOn}, 서버는 앱을 믿지
+     * 않는다), 지우면 양력이다. <b>그대로 두는 수정이
      * 시작 날을 옮기면 새 날의 음력 날을 따른다</b> — AI 변경·종류 바꾸기처럼 음력을 모르는 길이 음력 일정을 옮겨도 음력으로 남고 엔진이 새 날로
      * 돈다. 새 날이 지금 음력 날의 회차 자리면(옮겨 맞춘 해·30일 없는 달) 그대로 둔다.
      */
@@ -803,7 +806,7 @@ public record Schedule(
             }
             return ScheduleLunar.on(lunar.calendar(), day);
         }
-        return edit.clear() ? null : edit.value().requireOn(day);
+        return edit.clear() ? null : edit.value().requireStartOn(day, newRecurrence);
     }
 
     /** 새 시작 날에도 맞으면 그 음력 날, 아니면 음력을 뗀다(일정 모양을 맞추는 길이라 거절하지 않는다). */

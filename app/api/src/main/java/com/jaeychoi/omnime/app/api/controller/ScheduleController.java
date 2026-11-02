@@ -1029,7 +1029,8 @@ public class ScheduleController implements ScheduleApiSpec {
             Integer anniversarySinceYear,
             /// "며칠째" 기념일의 회차들(100·200·1000). 반복이 아니라 목록이다.
             List<Integer> milestoneDays,
-            /// 음력으로 고른 일정이면 그 음력 날(`calendar`는 지금 `KOREAN`만). `startAt`의 날(일정 시간대)이 정확히 이 음력 날이어야 한다 —
+            /// 음력으로 고른 일정이면 그 음력 날(`calendar`는 지금 `KOREAN`만). `startAt`의 날(일정 시간대)이 이 음력 날이어야 한다(매년은 그해에
+            /// 윤달이 없으면 평달·없는 30일이면 마지막 날, 매월은 없는 30일이면 마지막 날도 된다) —
             /// 아니면 400 LUNAR_DATE_MISMATCH, 자료 범위(음력 1900~2049년) 밖이면 400 LUNAR_OUT_OF_RANGE, 다른 달력이면 400
             /// LUNAR_CALENDAR_UNSUPPORTED. 비우면 양력이다.
             @Valid LunarBody lunar,
@@ -1136,7 +1137,8 @@ public class ScheduleController implements ScheduleApiSpec {
             List<Integer> recurrenceWeekdays,
             Integer anniversarySinceYear,
             List<Integer> milestoneDays,
-            /// 음력으로 고른 일정이면 그 음력 날(`calendar`는 지금 `KOREAN`만). `startAt`의 날(일정 시간대)이 정확히 이 음력 날이어야 한다 —
+            /// 음력으로 고른 일정이면 그 음력 날(`calendar`는 지금 `KOREAN`만). `startAt`의 날(일정 시간대)이 이 음력 날이어야 한다(매년은 그해에
+            /// 윤달이 없으면 평달·없는 30일이면 마지막 날, 매월은 없는 30일이면 마지막 날도 된다) —
             /// 아니면 400 LUNAR_DATE_MISMATCH, 자료 범위(음력 1900~2049년) 밖이면 400 LUNAR_OUT_OF_RANGE, 다른 달력이면 400
             /// LUNAR_CALENDAR_UNSUPPORTED. 비우면 양력이다. 수정에서는 `startAt`을 함께 보내면 비운 것이 양력으로 바꾸기(음력 지우기)이고,
             /// `startAt` 없이 비우면 그대로 둔다. 매월·매년 반복이면 음력을 따라 돈다(윤달은 그해에 없으면 평달, 없는 30일은 그 달 마지막 날).

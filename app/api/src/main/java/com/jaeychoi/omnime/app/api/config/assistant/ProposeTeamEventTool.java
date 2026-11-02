@@ -1,7 +1,11 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -30,7 +34,7 @@ public final class ProposeTeamEventTool implements AgentTool {
             List.of(
                     ToolParam.ref("team", AssistantKinds.TEAM, "the group"),
                     ToolParam.text("title", "short title"),
-                    ToolParam.text("start", "2026-11-04T19:00, or 2026-11-04 for an all-day schedule"),
+                    ToolParam.text("start", ProposeCreateTool.START),
                     ToolParam.optionalText("end", "same format as start"),
                     ToolParam.optionalText("location", "place"),
                     ToolParam.optionalText("notes", "a short note on the schedule, e.g. what to bring"),
@@ -57,6 +61,8 @@ public final class ProposeTeamEventTool implements AgentTool {
     /** 새 여정 하나의 코스 수 — 개인 일정 제안({@link ProposeCreateTool})과 같은 상한이다. */
     private final int maxCourseStops;
 
+    private final Clock clock;
+
     @Override
     public ToolSpec spec() {
         return SPEC;
@@ -76,23 +82,34 @@ public final class ProposeTeamEventTool implements AgentTool {
         }
         ZoneId zone = desk.zoneOf(context);
         String start = input.requireText("start");
+        // 음력 날은 모델이 말한 그대로 적고 양력 날은 서버가 찾는다 — 개인 일정 제안과 같다(ProposeCreateTool).
+        Optional<LunarDay.Written> written = LunarDay.written(start, "start");
+        Optional<LunarDay.Start> lunar =
+                written.map(day -> day.startFrom(LocalDate.now(clock.withZone(zone)), "start"));
         ObjectNode event =
                 json.createObjectNode().put("action", "CREATE").put("confidence", ProposalDesk.confidenceOf(input));
         ObjectNode schedule = event.putObject("schedule");
         schedule.put("title", input.requireText("title"));
-        schedule.put("startAt", ProposalDesk.timeOf(start, zone, "start").toString());
+        OffsetDateTime startAt = lunar.isPresent()
+                ? written.get().at(lunar.get().date(), zone)
+                : ProposalDesk.timeOf(start, zone, "start");
+        schedule.put("startAt", startAt.toString());
         input.text("end")
-                .ifPresent(end -> schedule.put(
-                        "endAt", ProposalDesk.timeOf(end, zone, "end").toString()));
-        schedule.put("allDay", start.length() <= 10);
+                .flatMap(end -> ProposeCreateTool.endOf(
+                        end, startAt.atZoneSameInstant(zone).toLocalDate(), lunar.isPresent(), zone))
+                .ifPresent(endAt -> schedule.put("endAt", endAt.toString()));
+        schedule.put("allDay", lunar.isPresent() ? written.get().allDay() : start.length() <= 10);
         input.text("location").ifPresent(location -> schedule.put("location", location));
         input.text("notes").ifPresent(notes -> schedule.put("description", notes));
         input.text("kind").ifPresent(kind -> schedule.put("kind", kind));
+        lunar.ifPresent(day -> ProposeCreateTool.lunarRules(day, input, context.turnText(), schedule));
         // 여정은 날 단위다 — 시각은 코스의 줄이 갖는다(개인 일정 제안과 같다).
         if (input.text("kind").filter("ITINERARY"::equalsIgnoreCase).isPresent()) {
             schedule.put("allDay", true);
         }
-        input.text("repeat").ifPresent(repeat -> schedule.put("recurrence", repeat));
+        input.text("repeat")
+                .filter(repeat -> !schedule.has("recurrence"))
+                .ifPresent(repeat -> schedule.put("recurrence", repeat));
         ProposalDesk.putWeekdays(input.texts("repeat_weekdays"), schedule);
         ProposalDesk.putRepeatUntil(input.text("repeat_until"), zone, schedule);
         input.integer("since_year").ifPresent(year -> schedule.put("anniversarySinceYear", year));

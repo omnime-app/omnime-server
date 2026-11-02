@@ -53,7 +53,8 @@ class TeamToolsTest {
                                         .filter(activeTeams::contains)
                                         .toList(),
                                 json,
-                                30),
+                                30,
+                                java.time.Clock.systemUTC()),
                         new ProposeInviteAnswerTool(
                                 userId -> List.copyOf(open), null, userId -> ZoneId.of("Asia/Seoul"))),
                 refs,
