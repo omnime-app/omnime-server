@@ -30,8 +30,10 @@ prompts:
   # 11-02: 사진 이어 찾기 — 사진에 photo 1·2… 번호가 붙는다(사람이 번호로 가리킨다), "(continue: …)" 줄은 ask_schedule에 그대로 넘긴다.
   # 11-02b: 여러 턴(기획 omni-multiturn-context) — 맡길 때 사람 말 그대로 + 덧붙임은 "Earlier:" 줄, 사진만 오면 묻지 않고 맡기기(Q1),
   #         앞 사진은 view_photos로 꺼내기, 앞 말의 (10 hours ago) 시각과 오래된 조건.
+  # 11-03: 앞 카드를 좁히면("달님반만", "그건 빼") Earlier: 줄에 앞 카드 참조·이름을 싣는다. 사진은 직접 읽어 거르지 않고 맡긴다
+  #        (맡은 쪽이 같은 사진을 본다 — 안내가 거르며 전체 행사를 뺐다, 실측 11-03).
   agent-guide:
-    version: agent-guide-2026-11-02b
+    version: agent-guide-2026-11-03
     schema: 1
     text: agent/guide.txt
     values: [today, zone]
@@ -43,8 +45,9 @@ prompts:
   # 11-02b: 음력 날은 말한 그대로("음력 9월 20일", "음력 윤6월 20일") 날 칸에 — 서버가 양력 날을 찾는다(LunarDay), 바꾸지 말고 메모에도 적지 않는다(shared/schedule-kinds).
   # 11-02c: 여러 턴 — 앞 사진은 view_photos, "Earlier:" 줄은 맥락(사람 말이 이긴다), 날짜 목록·안내문은 그대로 다 제안하고 시각 없으면
   #         종일(Q2), 안내문 발행일은 일정 아님, "OO반만"은 그 반 + 전체·공동 행사(어느 반인지 모르면 묻기).
+  # 11-03: 앞 카드 일부만 남기라는 일이면 나머지를 dismiss_card, ALREADY_A_WAITING_CARD(같은 날 같은 카드가 이미 기다림 — 서버가 막는다).
   agent-schedule:
-    version: agent-schedule-2026-11-02c
+    version: agent-schedule-2026-11-03
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
