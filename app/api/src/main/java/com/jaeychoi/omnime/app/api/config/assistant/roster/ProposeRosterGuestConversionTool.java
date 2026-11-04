@@ -160,7 +160,7 @@ public final class ProposeRosterGuestConversionTool implements AgentTool, Action
                 lines.add("이전 근무표와 이어서 세면 " + kindsOf(preview.violations()) + " 위반 "
                         + preview.violations().size() + "건이 생겨요.");
             }
-            shown.put("confirmLabel", preview.violations().isEmpty() ? "회원으로 전환" : "조건을 어기고 전환");
+            shown.put("confirmLabel", preview.violations().isEmpty() ? "회원으로 전환" : "조건 무시하고 전환");
             shown.set("open", desk.screen("roster_editor", roster));
             shown.set(
                     "edit",
