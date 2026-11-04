@@ -7,6 +7,7 @@ import java.time.YearMonth;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -56,6 +57,8 @@ import com.jaeychoi.omnime.domain.roster.manage.DayChange;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
+import com.jaeychoi.omnime.domain.roster.manage.GuestInput;
+import com.jaeychoi.omnime.domain.roster.manage.GuestPairInput;
 import com.jaeychoi.omnime.domain.roster.manage.MemberInput;
 import com.jaeychoi.omnime.domain.roster.manage.NewRoster;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate.PublishedView;
@@ -66,6 +69,7 @@ import com.jaeychoi.omnime.domain.roster.manage.ViewRosters;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.PublishedRoster;
 import com.jaeychoi.omnime.domain.roster.request.RequestKind;
+import com.jaeychoi.omnime.domain.roster.rules.PairKind;
 import com.jaeychoi.omnime.domain.roster.rules.Position;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.solve.SolveOutcome;
@@ -217,6 +221,51 @@ public class RosterController implements RosterApiSpec {
     }
 
     @Override
+    @PostMapping("/v1/rosters/{rosterId}/guests")
+    public ResponseEntity<RosterMemberBody> addRosterGuest(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID rosterId, @RequestBody GuestEntry request) {
+        RosterMember guest =
+                editRosterMembers.addGuest(AuthenticatedUserId.of(accessToken), rosterId, request.toInput());
+        return ResponseEntity.status(HttpStatus.CREATED).body(RosterMemberBody.from(guest, guestPeople()));
+    }
+
+    @Override
+    @PutMapping("/v1/rosters/{rosterId}/guests/{memberId}")
+    public RosterMemberBody editRosterGuest(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID rosterId,
+            @PathVariable UUID memberId,
+            @RequestBody GuestEntry request) {
+        RosterMember guest =
+                editRosterMembers.editGuest(AuthenticatedUserId.of(accessToken), rosterId, memberId, request.toInput());
+        return RosterMemberBody.from(guest, guestPeople());
+    }
+
+    @Override
+    @DeleteMapping("/v1/rosters/{rosterId}/guests/{memberId}")
+    public ResponseEntity<Void> removeRosterGuest(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID rosterId, @PathVariable UUID memberId) {
+        editRosterMembers.removeGuest(AuthenticatedUserId.of(accessToken), rosterId, memberId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    @PutMapping("/v1/rosters/{rosterId}/guest-pairs")
+    public RosterResponse replaceRosterGuestPairs(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID rosterId,
+            @RequestBody GuestPairsRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        editRosterMembers.replaceGuestPairs(
+                userId,
+                rosterId,
+                request.pairs() == null
+                        ? List.of()
+                        : request.pairs().stream().map(GuestPairEntry::toInput).toList());
+        return ownerView(viewRosters.get(userId, rosterId));
+    }
+
+    @Override
     @PutMapping("/v1/rosters/{rosterId}/day-demands/{date}")
     public List<DayDemandBody> replaceRosterDayDemand(
             @AuthenticationPrincipal Jwt accessToken,
@@ -358,16 +407,21 @@ public class RosterController implements RosterApiSpec {
     public RosterCardsResponse listRosterCards(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID teamId) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         RosterCards cards = listRosterCards.of(userId, teamId);
-        Map<UUID, UUID> shown = new java.util.HashMap<>();
-        cards.cards()
-                .forEach(card -> shown.putAll(
-                        TodayShiftsResponse.accountsOf(card.today()).accountOf()));
-        return RosterCardsResponse.from(cards, people(new MemberAccounts(shown), lensOf(userId, cards.owner())));
+        MemberAccounts shown = MemberAccounts.NONE;
+        for (RosterCard card : cards.cards()) {
+            shown = shown.and(TodayShiftsResponse.accountsOf(card.today()));
+        }
+        return RosterCardsResponse.from(cards, people(shown, lensOf(userId, cards.owner())));
     }
 
     /** 게시 전 근무표 전부는 모임장만 본다 — 이름을 가리지 않는다. */
     private RosterResponse ownerView(RosterSnapshot snapshot) {
         return RosterResponse.from(snapshot, people(snapshot.accounts(), PeopleLens.NONE));
+    }
+
+    /** 임시 멤버 한 사람의 응답 — 이름은 근무표에 있어 따로 묻지 않는다(모임장만 본다). */
+    private static RosterPeople guestPeople() {
+        return new RosterPeople(Map.of(), Map.of(), PeopleLens.NONE, MemberAccounts.NONE);
     }
 
     /** 모임장은 차단 관계여도 이름을 본다. 근무할 멤버에게는 차단 관계인 사람의 이름·사진이 빠진다. */
@@ -379,11 +433,9 @@ public class RosterController implements RosterApiSpec {
         return new RosterPeople(lookups.namesOf(userIds), lookups.photosOf(userIds), lens, MemberAccounts.NONE);
     }
 
-    /** 근무표 칸의 사람들 — 근무 멤버 번호를 회원 번호로 옮겨 이름·사진을 묻는다. */
+    /** 근무표 칸의 사람들 — 근무 멤버 번호를 회원 번호로 옮겨 이름·사진을 묻는다. 임시 멤버는 이름만 근무표에 있다. */
     private RosterPeople people(MemberAccounts accounts, PeopleLens lens) {
-        List<UUID> userIds =
-                List.copyOf(new java.util.LinkedHashSet<>(accounts.accountOf().values()));
-        return new RosterPeople(lookups.namesOf(userIds), lookups.photosOf(userIds), lens, accounts);
+        return RosterPeople.of(lookups, accounts, lens);
     }
 
     /**
@@ -393,21 +445,36 @@ public class RosterController implements RosterApiSpec {
      */
     record RosterPeople(Map<UUID, String> names, Map<UUID, String> photos, PeopleLens lens, MemberAccounts accounts) {
 
-        /** 칸 주인(근무 멤버 번호)의 응답 번호. */
+        /** 근무표의 사람들 — 회원 멤버의 이름·사진은 회원 번호로 묻고, 임시 멤버는 근무표의 이름을 쓴다. */
+        static RosterPeople of(TeamLookups lookups, MemberAccounts accounts, PeopleLens lens) {
+            List<UUID> userIds = List.copyOf(
+                    new java.util.LinkedHashSet<>(accounts.accountOf().values()));
+            return new RosterPeople(lookups.namesOf(userIds), lookups.photosOf(userIds), lens, accounts);
+        }
+
+        /** 칸 주인(근무 멤버 번호)의 응답 번호 — 회원이면 회원 번호, 임시 멤버면 근무 멤버 번호. */
         UUID userOf(UUID memberId) {
             return accounts.userIdOf(memberId);
         }
 
-        String name(UUID userId) {
-            return lens.name(userId, names.get(userId));
+        /** 응답 번호가 임시 멤버인가. */
+        boolean guest(UUID userId) {
+            return accounts.isGuest(userId);
         }
 
+        /** 이름 — 임시 멤버는 근무표의 이름이 그대로 보인다(차단할 계정이 없다, 설계 5절). */
+        String name(UUID userId) {
+            Optional<String> guest = accounts.guestName(userId);
+            return guest.isPresent() ? guest.get() : lens.name(userId, names.get(userId));
+        }
+
+        /** 사진 — 임시 멤버는 없다. */
         String photo(UUID userId) {
-            return lens.photo(userId, PeoplePhotos.urlOf(photos, userId));
+            return guest(userId) ? null : lens.photo(userId, PeoplePhotos.urlOf(photos, userId));
         }
 
         boolean blocked(UUID userId) {
-            return lens.blocked(userId);
+            return !guest(userId) && lens.blocked(userId);
         }
     }
 
@@ -425,6 +492,8 @@ public class RosterController implements RosterApiSpec {
      * @param templateId 고른 근무 규칙. 규칙은 복사해 들고 간다
      * @param requestDeadline 신청 마감. 신청 받기에서만, 반드시 — 지금보다 뒤, 근무표 첫날 0시(근무표 시간대)보다 앞
      * @param timezone 근무표의 시간대(IANA, 예: Asia/Seoul). 신청 받기에서는 반드시. 정하면 바꾸지 않는다 — 게시도 이것을 쓴다
+     * @param guests 임시 멤버 — 근무표 상한(근무할 멤버 수)에 함께 들고 모임 멤버 한도에는 들지 않는다
+     * @param guestPairs 임시 멤버가 든 근무 짝 — 사람은 {@code userId}(회원) 또는 {@code guestName}(같은 요청의 임시 멤버)
      */
     public record RosterCreateRequest(
             String title,
@@ -438,7 +507,9 @@ public class RosterController implements RosterApiSpec {
             String location,
             String notes,
             List<Integer> reminderMinutesBefore,
-            String timezone) {
+            String timezone,
+            List<GuestEntry> guests,
+            List<GuestPairEntry> guestPairs) {
 
         NewRoster toInput() {
             return new NewRoster(
@@ -463,9 +534,65 @@ public class RosterController implements RosterApiSpec {
                     location,
                     notes,
                     reminderMinutesBefore,
-                    timezone);
+                    timezone,
+                    guests == null
+                            ? List.of()
+                            : guests.stream().map(GuestEntry::toInput).toList(),
+                    guestPairs == null
+                            ? List.of()
+                            : guestPairs.stream().map(GuestPairEntry::toInput).toList());
         }
     }
+
+    /**
+     * 임시 멤버 한 사람 — 가입하지 않은 사람을 이 근무표에만 이름으로 넣는다(임시 멤버 서버 2).
+     *
+     * @param name 근무표에 보일 이름(앞뒤 빈칸을 뗀 1~20자, 이 근무표의 임시 멤버끼리 겹치지 않는다)
+     * @param weeklyMaxDays 이 사람만의 한 주 최대 근무 일수(0~7). 비면 근무 조건대로
+     */
+    public record GuestEntry(String name, List<String> positionIds, Integer weeklyMaxDays) {
+
+        GuestInput toInput() {
+            return new GuestInput(name, positionIds, weeklyMaxDays);
+        }
+    }
+
+    /**
+     * 임시 멤버가 든 근무 짝 — 이 근무표에만 저장된다. 두 사람 중 하나 이상이 임시 멤버여야 한다(회원끼리 짝은 근무 규칙에서 정한다).
+     *
+     * @param first 함께 근무면 이 사람이 근무하는 날 {@code second}도 같은 근무에 넣는다
+     * @param hard 비면 반드시
+     */
+    public record GuestPairEntry(
+            PairKind kind, PairPersonEntry first, PairPersonEntry second, LocalDate from, LocalDate to, Boolean hard) {
+
+        GuestPairInput toInput() {
+            return new GuestPairInput(
+                    kind,
+                    first == null ? null : first.toInput(),
+                    second == null ? null : second.toInput(),
+                    from,
+                    to,
+                    hard);
+        }
+    }
+
+    /**
+     * 짝의 한 사람 — 셋 중 정확히 하나.
+     *
+     * @param userId 회원 멤버의 회원 번호
+     * @param memberId 이 근무표의 근무 멤버 번호(만든 뒤 {@code PUT /guest-pairs}에서)
+     * @param guestName 같은 요청으로 만드는 임시 멤버의 이름(근무표를 만들 때만)
+     */
+    public record PairPersonEntry(UUID userId, UUID memberId, String guestName) {
+
+        GuestPairInput.Person toInput() {
+            return new GuestPairInput.Person(userId, memberId, guestName);
+        }
+    }
+
+    /** 임시 멤버가 든 짝 전부 — 보낸 것으로 통째로 바뀐다. 비면 임시 멤버가 든 짝이 모두 사라진다. */
+    public record GuestPairsRequest(List<GuestPairEntry> pairs) {}
 
     /**
      * 근무표 고치기 — 비운 칸은 그대로 둔다. 장소·메모를 지우려면 빈 글을, 미리 알림을 모두 끄려면 빈 목록을 보낸다. 이미 만든 근무 일정에는 다음
@@ -563,6 +690,9 @@ public class RosterController implements RosterApiSpec {
      *     규칙(보는 사람의 차단 가림)으로 싣는다. 앱은 "근무표에서 빠짐"을 단다
      * @param positionIds 할 수 있는 포지션. 게시된 표에서 모임장이 아닌 사람에게는 자기 줄에만 있고 남의 줄은 없다({@code null})
      * @param weeklyMaxDays 이 사람만의 한 주 최대 근무 일수. 게시된 표에서 모임장이 아닌 사람에게는 자기 줄에만 있고 남의 줄은 없다({@code null})
+     * @param userId 회원 멤버면 회원 번호, 임시 멤버면 근무 멤버 번호({@code memberId}와 같다)
+     * @param memberId 근무 멤버 번호 — 이 근무표 안에서만 뜻이 있다. 임시 멤버 고치기·빼기·대신 입력이 이 번호를 쓴다
+     * @param guest 임시 멤버다 — 이름은 모임장이 정한 이름이고 사진·차단이 없다. 캘린더 일정·알림·근무 바꾸기가 없다
      */
     public record RosterMemberBody(
             UUID userId,
@@ -573,7 +703,9 @@ public class RosterController implements RosterApiSpec {
             Integer weeklyMaxDays,
             MemberJoin joined,
             boolean left,
-            boolean removed) {
+            boolean removed,
+            UUID memberId,
+            boolean guest) {
 
         /** 모임장이 보는 줄 — 모두 싣는다. */
         static RosterMemberBody from(RosterMember member, RosterPeople people) {
@@ -585,18 +717,21 @@ public class RosterController implements RosterApiSpec {
          *     조건은 근무를 짜는 모임장의 일이라 다른 멤버에게 보이지 않는다(칸의 근무·포지션은 그대로 보인다)
          */
         static RosterMemberBody from(RosterMember member, RosterPeople people, boolean showsLimits) {
-            UUID userId = member.accountId();
+            UUID userId = member.personId();
             boolean nameless = member.left() && !member.removed();
+            String name = member.guest() ? member.guestName() : nameless ? null : people.name(userId);
             return new RosterMemberBody(
                     userId,
-                    nameless ? null : people.name(userId),
-                    nameless ? null : people.photo(userId),
-                    !nameless && people.blocked(userId),
+                    name,
+                    member.guest() || nameless ? null : people.photo(userId),
+                    !member.guest() && !nameless && people.blocked(userId),
                     showsLimits ? member.positionIds() : null,
                     showsLimits ? member.weeklyMaxDays() : null,
                     member.joined(),
                     member.left(),
-                    member.removed());
+                    member.removed(),
+                    member.memberId(),
+                    member.guest());
         }
     }
 
@@ -617,6 +752,9 @@ public class RosterController implements RosterApiSpec {
     /**
      * @param waived 이번만 허용 — 이 칸이 든 어김은 허용됨이고 게시 확인 수에서 빠진다
      * @param forced 조건 무시하고 추가 — "조건 어김" 표시. 어김은 그대로 경고에 든다
+     * @param userId 칸 주인 — 회원 멤버면 회원 번호, 임시 멤버면 근무 멤버 번호
+     * @param memberId 칸 주인의 근무 멤버 번호
+     * @param guest 임시 멤버의 칸이다 — 캘린더 일정이 없다
      */
     public record AssignmentBody(
             UUID userId,
@@ -625,18 +763,23 @@ public class RosterController implements RosterApiSpec {
             String positionId,
             AssignmentOrigin origin,
             boolean waived,
-            boolean forced) {
+            boolean forced,
+            UUID memberId,
+            boolean guest) {
 
         /** @param accounts 칸 주인(근무 멤버 번호)을 회원 번호로 옮기는 짝 */
         static AssignmentBody from(RosterAssignment cell, MemberAccounts accounts) {
+            UUID userId = accounts.userIdOf(cell.memberId());
             return new AssignmentBody(
-                    accounts.userIdOf(cell.memberId()),
+                    userId,
                     cell.date(),
                     cell.shiftId(),
                     cell.positionId(),
                     cell.origin(),
                     cell.waived(),
-                    cell.forced());
+                    cell.forced(),
+                    cell.memberId(),
+                    accounts.isGuest(userId));
         }
     }
 
@@ -819,6 +962,9 @@ public class RosterController implements RosterApiSpec {
      *
      * @param swap 이 칸에 진행 중인 근무 바꾸기 — 그 요청의 요청한 사람·상대·모임장에게만 있다
      * @param swappedBy 근무 바꾸기로 바뀐 칸이면 그 요청("바뀐 칸" 테두리와 "12월 10일 민지 ↔ 서연 맞교환") — 표를 보는 사람 모두에게
+     * @param userId 칸 주인 — 회원 멤버면 회원 번호, 임시 멤버면 근무 멤버 번호
+     * @param memberId 칸 주인의 근무 멤버 번호
+     * @param guest 임시 멤버의 칸이다 — 근무 바꾸기 대상이 아니다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PublishedCellBody(
@@ -830,7 +976,9 @@ public class RosterController implements RosterApiSpec {
             boolean waived,
             boolean forced,
             OpenSwapBody swap,
-            SwappedByBody swappedBy) {
+            SwappedByBody swappedBy,
+            UUID memberId,
+            boolean guest) {
 
         static PublishedCellBody from(RosterAssignment cell, PublishedSwaps swaps, RosterPeople people) {
             RosterSwap open = swaps.open().get(cell.key());
@@ -845,7 +993,9 @@ public class RosterController implements RosterApiSpec {
                     cell.waived(),
                     cell.forced(),
                     open == null ? null : OpenSwapBody.of(open, owner, people),
-                    applied == null ? null : SwappedByBody.from(applied));
+                    applied == null ? null : SwappedByBody.from(applied),
+                    cell.memberId(),
+                    people.guest(owner));
         }
     }
 
@@ -901,12 +1051,17 @@ public class RosterController implements RosterApiSpec {
                 return MemberAccounts.NONE;
             }
             Map<UUID, UUID> working = new java.util.LinkedHashMap<>();
+            Map<UUID, String> guests = new java.util.LinkedHashMap<>();
             today.shifts().stream()
                     .flatMap(shift -> shift.people().stream())
                     .map(RosterAssignment::memberId)
                     .distinct()
-                    .forEach(memberId -> working.put(memberId, today.accounts().userIdOf(memberId)));
-            return new MemberAccounts(working);
+                    .forEach(memberId -> today.accounts()
+                            .guestName(memberId)
+                            .ifPresentOrElse(
+                                    name -> guests.put(memberId, name),
+                                    () -> working.put(memberId, today.accounts().userIdOf(memberId))));
+            return new MemberAccounts(working, guests);
         }
     }
 
@@ -929,7 +1084,9 @@ public class RosterController implements RosterApiSpec {
                                         cell.positionId(),
                                         people.name(userId),
                                         people.photo(userId),
-                                        people.blocked(userId));
+                                        people.blocked(userId),
+                                        cell.memberId(),
+                                        accounts.isGuest(userId));
                             })
                             .toList());
         }
@@ -941,8 +1098,17 @@ public class RosterController implements RosterApiSpec {
      * @param name 닉네임 — {@link RosterMemberBody#name}과 같은 규칙
      * @param photoUrl 프로필 사진의 공개 주소 — {@link RosterMemberBody#photoUrl}과 같은 규칙
      * @param blocked 내가 차단한 사람이다 — {@link RosterMemberBody#blocked}와 같은 뜻
+     * @param memberId 근무 멤버 번호
+     * @param guest 임시 멤버다({@link RosterMemberBody#guest})
      */
-    public record ShiftPersonBody(UUID userId, String positionId, String name, String photoUrl, boolean blocked) {}
+    public record ShiftPersonBody(
+            UUID userId,
+            String positionId,
+            String name,
+            String photoUrl,
+            boolean blocked,
+            UUID memberId,
+            boolean guest) {}
 
     /**
      * 내 근무 요약.
@@ -1181,10 +1347,13 @@ public class RosterController implements RosterApiSpec {
      * @param limit 조건의 값(일·시간)
      * @param actual 실제 값
      * @param waived 이번만 허용됨
+     * @param userIds 어긴 사람 — 회원 멤버면 회원 번호, 임시 멤버면 근무 멤버 번호
+     * @param memberIds 어긴 사람의 근무 멤버 번호({@code userIds}와 같은 차례)
      */
     public record ViolationBody(
             ViolationKind kind,
             List<UUID> userIds,
+            List<UUID> memberIds,
             List<LocalDate> dates,
             Integer limit,
             Integer actual,
@@ -1196,6 +1365,7 @@ public class RosterController implements RosterApiSpec {
             return new ViolationBody(
                     violation.kind(),
                     accounts.userIdsOf(violation.memberIds()),
+                    violation.memberIds(),
                     violation.dates(),
                     violation.limit(),
                     violation.actual(),
@@ -1211,9 +1381,14 @@ public class RosterController implements RosterApiSpec {
      * @param requestsMet 들어준 휴무 희망·원해요 수
      * @param requestsTotal 낸 휴무 희망·원해요 수(신청 반영의 분모). 신청하지 않았으면 0
      * @param unmet 들어주지 못한 신청
+     * @param userId 회원 멤버면 회원 번호, 임시 멤버면 근무 멤버 번호
+     * @param memberId 근무 멤버 번호
+     * @param guest 임시 멤버다
      */
     public record TallyBody(
             UUID userId,
+            UUID memberId,
+            boolean guest,
             int shifts,
             int days,
             int workedMinutes,
@@ -1225,8 +1400,11 @@ public class RosterController implements RosterApiSpec {
             List<UnmetBody> unmet) {
 
         static TallyBody from(MemberTally tally, MemberAccounts accounts) {
+            UUID userId = accounts.userIdOf(tally.memberId());
             return new TallyBody(
-                    accounts.userIdOf(tally.memberId()),
+                    userId,
+                    tally.memberId(),
+                    accounts.isGuest(userId),
                     tally.shifts(),
                     tally.days(),
                     tally.workedMinutes(),
@@ -1269,10 +1447,15 @@ public class RosterController implements RosterApiSpec {
      * @param breaks 넣으면 어기는 조건(조건 무시하고 추가). 그날 휴무 희망을 냈으면 {@code OFF_WISH}가 든다
      * @param swap 맞바꾸기면 옮겨 오는 근무와 빈 칸을 채울 사람
      * @param reason 추가할 수 없음(CANNOT)의 까닭 — {@code UNAVAILABLE}(그날 "안 돼요") 또는 {@code POSITION_NOT_ALLOWED}. 그 밖에는 없다
-     * @param askable 물어볼 수 있다 — "안 돼요"를 냈지만 그 포지션은 할 수 있는 사람({@code POST /v1/rosters/{id}/asks})
+     * @param askable 물어볼 수 있다 — "안 돼요"를 냈지만 그 포지션은 할 수 있는 사람({@code POST /v1/rosters/{id}/asks}). 임시 멤버는 늘
+     *     거짓이다(물어볼 사람이 없다)
+     * @param memberId 근무 멤버 번호
+     * @param guest 임시 멤버다
      */
     public record CandidateBody(
             UUID userId,
+            UUID memberId,
+            boolean guest,
             CandidateKind kind,
             int shifts,
             List<ViolationKind> breaks,
@@ -1281,8 +1464,11 @@ public class RosterController implements RosterApiSpec {
             boolean askable) {
 
         static CandidateBody from(Candidate candidate, MemberAccounts accounts) {
+            UUID userId = accounts.userIdOf(candidate.memberId());
             return new CandidateBody(
-                    accounts.userIdOf(candidate.memberId()),
+                    userId,
+                    candidate.memberId(),
+                    accounts.isGuest(userId),
                     candidate.kind(),
                     candidate.shifts(),
                     candidate.breaks(),

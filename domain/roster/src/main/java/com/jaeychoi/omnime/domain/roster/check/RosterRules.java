@@ -411,8 +411,15 @@ public final class RosterRules {
         }
         if (requests.has(member.memberId(), target.date(), RequestKind.UNAVAILABLE)) {
             // 정말 못 나오는 날이라 넣지 않는다 — 대신 그 사람에게 물어볼 수 있다(화면 5절).
+            // 임시 멤버는 물어볼 사람이 없다 — 모임장이 대신 입력한 "안 돼요"다.
             return new Candidate(
-                    member.memberId(), CandidateKind.CANNOT, count, List.of(), null, ViolationKind.UNAVAILABLE, true);
+                    member.memberId(),
+                    CandidateKind.CANNOT,
+                    count,
+                    List.of(),
+                    null,
+                    ViolationKind.UNAVAILABLE,
+                    !member.guest());
         }
         Set<ConditionViolation.Key> before = keys(violationsOf(member.memberId(), cells));
         List<ViolationKind> breaks = new ArrayList<>(newKinds(member.memberId(), with(cells, target), before));

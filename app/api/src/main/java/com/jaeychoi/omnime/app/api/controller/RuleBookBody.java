@@ -5,6 +5,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.rules.Condition;
 import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
@@ -67,10 +68,32 @@ public record RuleBookBody(
     public record ConditionBody(String type, Integer value, Boolean hard) {}
 
     /**
+     * 짝 하나. 근무 규칙(틀)이면 사람은 회원 번호이고 아래 근무표 칸은 비어 있다. 근무표가 든 짝이면 사람은 응답의 {@code userId}(회원 멤버면 회원
+     * 번호, 임시 멤버면 근무 멤버 번호)이고 근무 멤버 번호·임시 멤버 여부가 함께 실린다.
+     *
      * @param first 함께 근무면 이 사람이 근무하는 날 {@code second}도 같은 근무에 넣는다
      * @param hard 비면 반드시
+     * @param firstMemberId 근무표의 짝일 때 {@code first}의 근무 멤버 번호. 요청에서는 보지 않는다
+     * @param firstGuest 근무표의 짝일 때 {@code first}가 임시 멤버인가 — 임시 멤버가 든 짝은 이 근무표에만 있다("이 근무표에만")
      */
-    public record PairBody(PairKind kind, UUID first, UUID second, LocalDate from, LocalDate to, Boolean hard) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PairBody(
+            PairKind kind,
+            UUID first,
+            UUID second,
+            LocalDate from,
+            LocalDate to,
+            Boolean hard,
+            UUID firstMemberId,
+            UUID secondMemberId,
+            Boolean firstGuest,
+            Boolean secondGuest) {
+
+        /** 근무 규칙(틀)의 짝 — 근무표 칸 없이. */
+        public PairBody(PairKind kind, UUID first, UUID second, LocalDate from, LocalDate to, Boolean hard) {
+            this(kind, first, second, from, to, hard, null, null, null, null);
+        }
+    }
 
     /**
      * 근무 바꾸기 묶음(화면 6절). 비운 칸은 기본값이다.
@@ -154,7 +177,7 @@ public record RuleBookBody(
 
     /** 근무 규칙(틀)의 덩어리 — 짝의 사람은 회원 번호 그대로다. */
     static RuleBookBody from(RuleBook book) {
-        return from(book, MemberAccounts.NONE);
+        return from(book, MemberAccounts.NONE, false);
     }
 
     /**
@@ -163,6 +186,29 @@ public record RuleBookBody(
      * @param accounts 근무표의 근무 멤버 번호 → 회원 번호. 근무 규칙(틀)이면 {@link MemberAccounts#NONE}(그대로)
      */
     static RuleBookBody from(RuleBook book, MemberAccounts accounts) {
+        return from(book, accounts, true);
+    }
+
+    private static PairBody pairOf(Pair pair, MemberAccounts accounts, boolean roster) {
+        if (!roster) {
+            return new PairBody(pair.kind(), pair.first(), pair.second(), pair.from(), pair.to(), pair.hard());
+        }
+        UUID first = accounts.userIdOf(pair.first());
+        UUID second = accounts.userIdOf(pair.second());
+        return new PairBody(
+                pair.kind(),
+                first,
+                second,
+                pair.from(),
+                pair.to(),
+                pair.hard(),
+                pair.first(),
+                pair.second(),
+                accounts.isGuest(first),
+                accounts.isGuest(second));
+    }
+
+    private static RuleBookBody from(RuleBook book, MemberAccounts accounts, boolean roster) {
         return new RuleBookBody(
                 book.version(),
                 book.positions().stream()
@@ -188,13 +234,7 @@ public record RuleBookBody(
                                 new ConditionBody(condition.type().name(), condition.value(), condition.hard()))
                         .toList(),
                 book.pairs().stream()
-                        .map(pair -> new PairBody(
-                                pair.kind(),
-                                accounts.userIdOf(pair.first()),
-                                accounts.userIdOf(pair.second()),
-                                pair.from(),
-                                pair.to(),
-                                pair.hard()))
+                        .map(pair -> pairOf(pair, accounts, roster))
                         .toList(),
                 SwapBody.from(book.swap()));
     }

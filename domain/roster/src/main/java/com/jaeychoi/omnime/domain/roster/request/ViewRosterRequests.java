@@ -44,12 +44,12 @@ public class ViewRosterRequests {
     }
 
     /**
-     * @param targetUserId 볼 사람의 회원 번호
+     * @param targetUserId 볼 사람의 회원 번호. 임시 멤버면 근무 멤버 번호(대신 입력 화면이 지금 신청을 읽는다)
      * @throws InvalidRosterException 그 사람이 이 근무표의 근무할 멤버가 아니다
      */
     public MemberRequest of(UUID userId, UUID rosterId, UUID targetUserId) {
         RosterSnapshot snapshot = ownerSnapshot(userId, rosterId);
-        UUID memberId = snapshot.memberOf(targetUserId)
+        UUID memberId = snapshot.personOf(targetUserId)
                 .map(RosterMember::memberId)
                 .orElseThrow(() -> new InvalidRosterException(Reason.NOT_ROSTER_MEMBER, "not a member of this roster"));
         return requests.find(rosterId, memberId).orElse(MemberRequest.empty(memberId));

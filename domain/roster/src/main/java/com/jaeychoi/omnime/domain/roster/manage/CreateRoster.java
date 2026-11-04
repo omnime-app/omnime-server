@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.roster.manage;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,7 +28,8 @@ import lombok.RequiredArgsConstructor;
  * 근무표를 만든다(모임장만, Q1). 고른 근무 규칙을 <b>복사해</b> 들고, 만드는 중(DRAFT)에서 시작한다. 직접 배정은 {@link
  * StartRosterEditing}으로 다듬기에 들어간다.
  *
- * <p>근무할 멤버는 상한(S7)을 여기서 막는다 — 근무표당 사람 수와 사람 × 날 수.
+ * <p>근무할 멤버는 상한(S7)을 여기서 막는다 — 근무표당 사람 수와 사람 × 날 수. 임시 멤버(임시 멤버 서버 2)도 함께 센다. 짝은 근무 규칙의
+ * 짝 중 둘 다 근무할 멤버인 것과 요청의 임시 멤버가 든 짝이다(합쳐 짝 상한 안).
  */
 @RequiredArgsConstructor
 public class CreateRoster {
@@ -81,14 +83,15 @@ public class CreateRoster {
         RosterInputs inputs = new RosterInputs(roster, limits);
         RosterInputs.requireDistinct(
                 input.members().stream().map(MemberInput::userId).toList());
-        inputs.requireWithinLimits(input.members().size());
-        List<RosterMember> members = input.members().stream()
-                .map(member -> inputs.member(team, member, MemberJoin.START, null))
-                .toList();
+        inputs.requireWithinLimits(input.members().size() + input.guests().size());
+        List<RosterMember> members = new ArrayList<>();
+        input.members().forEach(member -> members.add(inputs.member(team, member, MemberJoin.START, null)));
+        input.guests().forEach(guest -> members.add(inputs.guest(guest, MemberJoin.START, null, members)));
         List<DayDemand> dayDemands = inputs.dayDemands(input.dayDemands());
-        // 근무 규칙의 짝(회원 번호)을 이 근무표의 근무 멤버 번호로 — 둘 다 근무할 멤버인 짝만 담는다.
-        Roster paired = roster.withRules(
-                roster.rules().withPairs(Pair.toMembers(template.body().pairs(), members)));
+        // 근무 규칙의 짝(회원 번호)을 이 근무표의 근무 멤버 번호로 — 둘 다 근무할 멤버인 짝만 담는다. 임시 멤버가 든 짝은 그 뒤에 붙는다.
+        List<Pair> pairs = new ArrayList<>(Pair.toMembers(template.body().pairs(), members));
+        input.guestPairs().forEach(pair -> pairs.add(RosterInputs.guestPair(pair, members)));
+        Roster paired = roster.withRules(roster.rules().withPairs(pairs));
         return new RosterSnapshot(paired, members, dayDemands, List.of());
     }
 }

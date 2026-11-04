@@ -242,6 +242,63 @@ class JdbcRostersTest {
                 .isZero();
     }
 
+    /**
+     * 임시 멤버(임시 멤버 서버 2)는 회원 줄 대신 임시 멤버 줄(이름)을 든다 — 이름을 고치고, 게시된 근무표에서 빼면 모임장이 뺀 줄(REMOVED)로 읽히고,
+     * 게시 전에 빼면 이름 줄과 짝이 함께 사라진다. 같은 근무표의 같은 이름은 DB가 막는다.
+     */
+    @Test
+    void roundTripsGuestsWithTheirNamePairsAndLeftRows() {
+        UUID minji = user();
+        RosterMember member = RosterMember.newAccount(minji, List.of(BARISTA), null, MemberJoin.START);
+        RosterMember yujin = RosterMember.newGuest("유진", List.of(BARISTA, CASHIER), 3, MemberJoin.START);
+        RosterMember daeun = RosterMember.newGuest("다은", List.of(), null, MemberJoin.START);
+        Pair together = new Pair(PairKind.TOGETHER, yujin.memberId(), member.memberId(), null, null, true);
+        Pair apart = new Pair(PairKind.APART, daeun.memberId(), yujin.memberId(), null, null, false);
+        Roster blank = roster(RosterMode.DIRECT, null);
+        Roster roster = blank.withRules(blank.rules().withPairs(List.of(together, apart)));
+
+        rosters.insert(roster, List.of(member, yujin, daeun), List.of());
+
+        RosterSnapshot snapshot = rosters.snapshot(roster.id()).orElseThrow();
+        assertThat(snapshot.members()).containsExactlyInAnyOrder(member, yujin, daeun);
+        assertThat(snapshot.roster().rules().pairs()).containsExactly(together, apart);
+        assertThat(rosters.listByTeam(teamId)).singleElement().satisfies(summary -> assertThat(summary.memberCount())
+                .as("임시 멤버도 근무할 멤버 수에 든다")
+                .isEqualTo(3));
+        assertThat(rosters.rostersWithMember(teamId, minji)).containsExactly(roster.id());
+
+        rosters.locked(roster.id(), locked -> {
+            locked.saveMember(yujin.renamed("김유진"), NOW);
+            locked.removeMember(daeun.memberId(), 1, NOW);
+            return true;
+        });
+        assertThat(rosters.snapshot(roster.id()).orElseThrow().guests())
+                .singleElement()
+                .satisfies(guest -> assertThat(guest.guestName()).isEqualTo("김유진"));
+        assertThat(rosters.snapshot(roster.id()).orElseThrow().roster().rules().pairs())
+                .containsExactly(together);
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM roster_member_guests WHERE roster_id = ?", Long.class, roster.id()))
+                .isEqualTo(1);
+        assertThatThrownBy(() -> rosters.locked(roster.id(), locked -> {
+                    locked.saveMember(RosterMember.newGuest("김유진", List.of(), null, MemberJoin.START), NOW);
+                    return true;
+                }))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+        rosters.locked(roster.id(), locked -> {
+            locked.markLeft(yujin.memberId(), 1, DEC_1, com.jaeychoi.omnime.domain.roster.LeftReason.REMOVED, NOW);
+            return true;
+        });
+        RosterMember left = rosters.snapshot(roster.id())
+                .orElseThrow()
+                .member(yujin.memberId())
+                .orElseThrow();
+        assertThat(left.left()).isTrue();
+        assertThat(left.removed()).as("임시 멤버는 모임을 떠날 일이 없다 — 빠진 줄이면 모임장이 뺀 것").isTrue();
+        assertThat(left.guestName()).isEqualTo("김유진");
+    }
+
     @Test
     void roundTripsDetailsLeftMembersForcedCellsAndPublishedNeighbours() {
         UUID minji = user();

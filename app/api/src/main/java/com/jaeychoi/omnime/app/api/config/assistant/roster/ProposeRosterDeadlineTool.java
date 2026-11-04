@@ -114,7 +114,7 @@ public final class ProposeRosterDeadlineTool implements AgentTool, ActionHandler
             try {
                 RequestStatus status = requests.status(context.principal().userId(), roster.id());
                 long notSent = status.members().stream()
-                        .filter(request -> !request.submitted())
+                        .filter(request -> !request.submitted() && !status.guest(request))
                         .map(status::accountOf)
                         .filter(userId -> !userId.equals(context.principal().userId()))
                         .count();

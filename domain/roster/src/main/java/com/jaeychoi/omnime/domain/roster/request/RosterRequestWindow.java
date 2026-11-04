@@ -231,9 +231,10 @@ public class RosterRequestWindow {
                 .toList();
     }
 
+    /** 알림을 받을 근무할 멤버 — 떠나지 않은 회원 멤버, 모임장 빼고. 임시 멤버는 알림·다시 알리기를 받지 않는다(모임장이 대신 입력한다). */
     private static Stream<RosterMember> working(RosterSnapshot snapshot, UUID ownerId) {
         return snapshot.members().stream()
-                .filter(member -> !member.left())
+                .filter(member -> !member.left() && !member.guest())
                 .filter(member -> !member.isAccount(ownerId));
     }
 }

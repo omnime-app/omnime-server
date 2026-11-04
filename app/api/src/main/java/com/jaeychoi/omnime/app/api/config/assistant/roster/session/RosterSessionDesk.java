@@ -1047,13 +1047,13 @@ public final class RosterSessionDesk {
                         (RosterSummary summary) -> summary.roster().startDate()));
     }
 
-    /** 지난 근무표의 근무할 멤버와 포지션(떠나지 않은 사람). */
+    /** 지난 근무표의 근무할 회원 멤버와 포지션(떠나지 않은 사람). 임시 멤버는 그 근무표에만 있어 다음 근무표로 이어지지 않는다. */
     private Map<UUID, List<String>> lastPositions(RosterSession session) {
         Map<UUID, List<String>> found = new LinkedHashMap<>();
         lastRoster(session)
                 .flatMap(summary -> rosters.snapshot(summary.roster().id()))
                 .ifPresent(snapshot -> snapshot.members().stream()
-                        .filter(member -> !member.left())
+                        .filter(member -> !member.left() && !member.guest())
                         .forEach(member -> found.put(member.accountId(), member.positionIds())));
         return found;
     }

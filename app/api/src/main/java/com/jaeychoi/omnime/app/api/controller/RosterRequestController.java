@@ -3,7 +3,6 @@ package com.jaeychoi.omnime.app.api.controller;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterPeople;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.RosterRequestApiSpec;
-import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
@@ -102,7 +100,10 @@ public class RosterRequestController implements RosterRequestApiSpec {
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID rosterId) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         RequestStatus status = viewRosterRequests.status(userId, rosterId);
-        List<UUID> ids = status.members().stream().map(status::accountOf).toList();
+        List<UUID> ids = status.members().stream()
+                .filter(request -> !status.guest(request))
+                .map(status::accountOf)
+                .toList();
         PeopleLens mine = lenses.of(userId);
         Map<UUID, String> names = lookups.namesOf(ids);
         Map<UUID, String> photos = lookups.photosOf(ids);
@@ -110,16 +111,19 @@ public class RosterRequestController implements RosterRequestApiSpec {
                 status.roster().requestDeadline(),
                 status.open(),
                 status.submittedCount(),
-                status.members().size(),
+                status.accountCount(),
                 status.members().stream()
                         .map(request -> {
-                            UUID member = status.accountOf(request);
-                            return RequestMemberBody.of(
-                                    request,
-                                    member,
-                                    names.get(member),
-                                    PeoplePhotos.urlOf(photos, member),
-                                    mine.blocked(member));
+                            RosterMember row = status.memberOf(request);
+                            UUID member = row.personId();
+                            return row.guest()
+                                    ? RequestMemberBody.of(request, row, row.guestName(), null, false)
+                                    : RequestMemberBody.of(
+                                            request,
+                                            row,
+                                            names.get(member),
+                                            PeoplePhotos.urlOf(photos, member),
+                                            mine.blocked(member));
                         })
                         .toList());
     }
@@ -129,6 +133,18 @@ public class RosterRequestController implements RosterRequestApiSpec {
     public MemberRequestBody getMemberRequest(
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID rosterId, @PathVariable UUID userId) {
         return MemberRequestBody.from(viewRosterRequests.of(AuthenticatedUserId.of(accessToken), rosterId, userId));
+    }
+
+    @Override
+    @PutMapping("/v1/rosters/{rosterId}/requests/{memberId}")
+    public MemberRequestBody submitGuestRequest(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID rosterId,
+            @PathVariable UUID memberId,
+            @RequestBody RequestSubmission request) {
+        return MemberRequestBody.from(submitRosterRequest
+                .submitForGuest(AuthenticatedUserId.of(accessToken), rosterId, memberId, request.toInput())
+                .request());
     }
 
     @Override
@@ -191,13 +207,7 @@ public class RosterRequestController implements RosterRequestApiSpec {
     }
 
     private RosterResponse ownerView(RosterSnapshot snapshot) {
-        List<UUID> ids =
-                snapshot.members().stream().map(RosterMember::accountId).toList();
-        return RosterResponse.from(snapshot, people(ids, snapshot.accounts()));
-    }
-
-    private RosterPeople people(Collection<UUID> userIds, MemberAccounts accounts) {
-        return new RosterPeople(lookups.namesOf(userIds), lookups.photosOf(userIds), PeopleLens.NONE, accounts);
+        return RosterResponse.from(snapshot, RosterPeople.of(lookups, snapshot.accounts(), PeopleLens.NONE));
     }
 
     private MyRequestResponse mine(RequestSheet sheet) {
@@ -324,7 +334,9 @@ public class RosterRequestController implements RosterRequestApiSpec {
     /**
      * 모임장의 신청 현황.
      *
-     * @param memberCount 지금 근무할 멤버 수(모임장도 근무하면 포함)
+     * @param submittedCount 신청을 보낸 회원 멤버 수 — 임시 멤버(모임장이 대신 입력)는 세지 않는다
+     * @param memberCount 지금 근무할 회원 멤버 수(모임장도 근무하면 포함) — 임시 멤버는 세지 않는다. "아직" 수는 이 둘의 차이다
+     * @param members 지금 근무할 멤버마다 — 임시 멤버도 든다(guest, "대신 입력")
      */
     public record RequestStatusResponse(
             Instant deadline, boolean open, int submittedCount, int memberCount, List<RequestMemberBody> members) {}
@@ -333,7 +345,10 @@ public class RosterRequestController implements RosterRequestApiSpec {
      * 근무할 멤버 한 사람의 신청 요약. 모임장은 차단 관계여도 이름·사진을 본다.
      *
      * @param blocked 모임장이 차단한 사람이다
-     * @param submittedAt 보낸 때. 아직이면 비어 있다
+     * @param submittedAt 보낸 때(임시 멤버면 모임장이 대신 입력한 때). 아직이면 비어 있다
+     * @param userId 회원 멤버면 회원 번호, 임시 멤버면 근무 멤버 번호
+     * @param memberId 근무 멤버 번호 — 임시 멤버의 대신 입력({@code PUT /requests/{memberId}})이 쓴다
+     * @param guest 임시 멤버다 — 모임장이 대신 입력하고, 다시 알리기·"아직" 수에 들지 않는다
      */
     public record RequestMemberBody(
             UUID userId,
@@ -345,12 +360,15 @@ public class RosterRequestController implements RosterRequestApiSpec {
             int offWishCount,
             int shiftWishCount,
             Integer desiredShiftCount,
-            String note) {
+            String note,
+            UUID memberId,
+            boolean guest) {
 
-        /** @param userId 신청한 사람의 회원 번호(신청은 근무 멤버 번호로 든다) */
-        static RequestMemberBody of(MemberRequest request, UUID userId, String name, String photoUrl, boolean blocked) {
+        /** @param member 신청한 사람의 줄(신청은 근무 멤버 번호로 든다) */
+        static RequestMemberBody of(
+                MemberRequest request, RosterMember member, String name, String photoUrl, boolean blocked) {
             return new RequestMemberBody(
-                    userId,
+                    member.personId(),
                     name,
                     photoUrl,
                     blocked,
@@ -359,7 +377,9 @@ public class RosterRequestController implements RosterRequestApiSpec {
                     request.count(RequestKind.OFF_WISH),
                     request.count(RequestKind.SHIFT_WISH),
                     request.desiredShiftCount(),
-                    request.note());
+                    request.note(),
+                    member.memberId(),
+                    member.guest());
         }
     }
 

@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.swap.InvalidRosterSwapException;
 import com.jaeychoi.omnime.domain.roster.swap.RosterSwap;
@@ -54,6 +55,10 @@ public final class RosterErrorSentences {
             case INVALID_RELAX -> "반드시 지킬 조건만 풀어 볼 수 있어요.";
             case INVALID_SOLVE_REQUEST -> "계산 요청을 다시 확인해 주세요.";
             case INVALID_CHOICE -> "보기 중에서 골라 주세요.";
+            case GUEST_NAME_BLANK -> "임시 멤버 이름을 적어 주세요.";
+            case GUEST_NAME_TOO_LONG -> "임시 멤버 이름은 최대 " + RosterMember.MAX_GUEST_NAME_LENGTH + "자까지 적을 수 있어요.";
+            case DUPLICATE_GUEST_NAME -> "같은 이름의 임시 멤버가 이미 있어요.";
+            case NOT_GUEST -> "임시 멤버가 아니에요.";
         };
     }
 

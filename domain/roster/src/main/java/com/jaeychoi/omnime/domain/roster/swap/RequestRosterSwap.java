@@ -182,6 +182,7 @@ public class RequestRosterSwap {
         List<SwapCandidate> found = new ArrayList<>();
         for (RosterMember other : board.published().members()) {
             if (other.left()
+                    || other.guest()
                     || other.isAccount(userId)
                     || !team.memberIds().contains(other.accountId())
                     || blocked.contains(other.accountId())) {
