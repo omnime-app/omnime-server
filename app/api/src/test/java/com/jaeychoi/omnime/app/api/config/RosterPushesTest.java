@@ -111,7 +111,7 @@ class RosterPushesTest {
                 "카페팀");
 
         assertThat(notice.title()).isEqualTo("카페팀");
-        assertThat(notice.body()).isEqualTo("‘카페팀’ 12월 근무표에 내 근무 9개가 추가됐어요.");
+        assertThat(notice.body()).isEqualTo("카페팀 12월 근무표에 내 근무 9개가 추가됐어요.");
         assertThat(notice.data())
                 .as("여는 곳은 올라왔어요와 같다")
                 .isEqualTo(noticeOf(new RosterNotice(MINJI, RosterNotice.Kind.PUBLISHED, 9, List.of()))

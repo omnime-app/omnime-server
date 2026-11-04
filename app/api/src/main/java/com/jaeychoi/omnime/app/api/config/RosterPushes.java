@@ -37,7 +37,7 @@ import lombok.extern.slf4j.Slf4j;
  *       "쉬는 날"이다.
  *   <li>빠졌어요 — "카페팀 12월 근무표에서 빠졌어요. 배정된 근무가 캘린더에서 사라져요."
  *   <li>모임장에게, 멤버가 모임을 떠나 빈 근무가 생겼어요 — "카페팀 12월 근무표: 민지님이 모임을 나가 빈 근무 3개가 생겼어요."
- *   <li>임시 멤버를 회원으로 전환해 근무가 추가됐어요 — "‘카페팀’ 12월 근무표에 내 근무 9개가 추가됐어요." 여는 곳은 올라왔어요와 같다(같은
+ *   <li>임시 멤버를 회원으로 전환해 근무가 추가됐어요 — "카페팀 12월 근무표에 내 근무 9개가 추가됐어요." 여는 곳은 올라왔어요와 같다(같은
  *       {@code type}) — 앱이 이미 아는 갈래로 근무표를 연다. 열쇠는 {@link NotificationKey#rosterConverted}(근무표 × 근무 멤버).
  * </ul>
  *
@@ -100,10 +100,10 @@ final class RosterPushes implements RosterEvents {
         afterCommit.run(() -> deliver(converted.userId(), key, notice, converted.rosterId()));
     }
 
-    /** 모임 이름은 ‘…’로 감싼다 — 화면 기획의 문구 검토(2026-11-04)대로. 다른 근무표 알림은 아직 따옴표 없이 쓴다. */
+    /** 다른 근무표 알림과 같은 모양 — "카페팀 12월 근무표에 내 근무 9개가 추가됐어요." */
     static PushNotification convertedNotice(RosterGuestConverted converted, String teamName) {
         QuotedTitle team = new QuotedTitle(teamName);
-        String lead = team.isBlank() ? "" : team.quoted() + " ";
+        String lead = team.isBlank() ? "" : team.title() + " ";
         return new PushNotification(
                 team.isBlank() ? TeamPushes.FALLBACK_TITLE : team.title(),
                 PushBodies.sentence(lead + converted.title() + "에 내 근무 " + converted.addedShifts() + "개가 추가됐어요"),
