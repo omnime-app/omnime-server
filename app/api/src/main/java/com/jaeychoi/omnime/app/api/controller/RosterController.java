@@ -707,7 +707,7 @@ public class RosterController implements RosterApiSpec {
                     roster.templateId(),
                     roster.publishedRevision(),
                     roster.draftRevision(),
-                    RuleBookBody.from(roster.rules()),
+                    RuleBookBody.from(roster.rules(), people.accounts()),
                     snapshot.members().stream()
                             .map(member -> RosterMemberBody.from(member, people))
                             .toList(),
@@ -791,7 +791,7 @@ public class RosterController implements RosterApiSpec {
         static PublishedRosterResponse from(
                 RosterSnapshot published, RosterPeople people, UUID viewerId, boolean owner, PublishedSwaps swaps) {
             Roster roster = published.roster();
-            RuleBookBody rules = RuleBookBody.from(roster.rules());
+            RuleBookBody rules = RuleBookBody.from(roster.rules(), people.accounts());
             return new PublishedRosterResponse(
                     roster.id(),
                     roster.teamId(),

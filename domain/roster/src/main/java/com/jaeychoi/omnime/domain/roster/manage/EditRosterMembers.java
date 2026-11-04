@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
@@ -29,7 +31,11 @@ import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
 import com.jaeychoi.omnime.domain.roster.publish.RosterMemberLeft;
 import com.jaeychoi.omnime.domain.roster.publish.RosterNotice;
 import com.jaeychoi.omnime.domain.roster.publish.ShiftEntry;
+import com.jaeychoi.omnime.domain.roster.rules.Pair;
+import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.swap.CloseStaleRosterSwaps;
+import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
+import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
 
 import lombok.RequiredArgsConstructor;
 
@@ -46,6 +52,7 @@ public class EditRosterMembers {
 
     private final Rosters rosters;
     private final RosterGate gate;
+    private final RosterTemplates templates;
     private final RosterLimits limits;
     private final RosterCalendar calendar;
     private final RosterEvents events;
@@ -55,6 +62,9 @@ public class EditRosterMembers {
     /**
      * 넣거나 바꾼다. 이미 있는 멤버면 포지션·한 주 최대만 바꾸고 들어온 때는 그대로 둔다. 모임을 떠나 "탈퇴한 멤버"로 남은 줄이면 되살린다 — 다시
      * 들어온 사람이라 다음 게시에 "근무표가 올라왔어요"를 받는다. 상한은 지금 근무하는 멤버로 센다.
+     *
+     * <p>새로 든 사람(처음이거나 빠진 줄을 되살림)이면 근무표의 근무 규칙(지금 판)에서 그 사람이 든 짝을 다시 담는다 — 상대도 이 근무표의 지금
+     * 근무할 회원 멤버인 짝만, 이미 같은 짝이 있으면 하나로, 짝 상한까지({@link #copyTemplatePairs}). 근무 규칙을 지웠으면 담지 않는다.
      */
     public RosterMember put(UUID userId, UUID rosterId, MemberInput input) {
         gate.writable(userId, rosterId);
@@ -76,6 +86,9 @@ public class EditRosterMembers {
                         inputs.requireWithinLimits((int) active + 1);
                     }
                     locked.saveMember(member, now);
+                    if (existing == null || existing.left()) {
+                        copyTemplatePairs(locked, roster, member, now);
+                    }
                     return member;
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
@@ -206,6 +219,40 @@ public class EditRosterMembers {
                         .isAfter(now))
                 .forEach(linked -> calendar.remove(linked.scheduleId(), by));
         return mine.size();
+    }
+
+    /**
+     * 근무표를 만들 때 근무 규칙의 짝은 둘 다 근무할 멤버인 것만 담긴다 — 나중에 든 사람의 짝은 그때 빠졌다. 근무 규칙의 지금 판에서 그 사람이 든 짝 중
+     * 상대도 지금 근무할 회원 멤버인 것을 근무 멤버 번호로 옮겨 뒤에 붙인다. 같은 두 사람·같은 종류의 짝이 이미 있으면 건너뛰고, 짝 상한
+     * ({@link RuleBook#MAX_PAIRS})에서 멈춘다.
+     */
+    private void copyTemplatePairs(LockedRoster locked, Roster roster, RosterMember added, Instant now) {
+        if (added.accountId() == null || roster.templateId() == null) {
+            return;
+        }
+        Optional<RosterTemplate> template = templates.find(roster.teamId(), roster.templateId());
+        if (template.isEmpty()) {
+            return;
+        }
+        List<RosterMember> working = locked.snapshot().members().stream()
+                .filter(member -> !member.left())
+                .toList();
+        List<Pair> pairs = new ArrayList<>(roster.rules().pairs());
+        int before = pairs.size();
+        for (Pair pair : template.get().body().pairs()) {
+            if (pairs.size() >= RuleBook.MAX_PAIRS) {
+                break;
+            }
+            if (!pair.involves(added.accountId())) {
+                continue;
+            }
+            pair.toMembers(working)
+                    .filter(copied -> pairs.stream().noneMatch(kept -> kept.samePeopleAs(copied)))
+                    .ifPresent(pairs::add);
+        }
+        if (pairs.size() > before) {
+            locked.replacePairs(roster.rules().withPairs(pairs).pairs(), now);
+        }
     }
 
     /**

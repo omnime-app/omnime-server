@@ -12,8 +12,6 @@ SELECT 'A', 'roster pairs in rules JSON (after)', COUNT(*) FROM roster_pairs;
 SELECT 'A', 'roster member position ids (after)', COUNT(*) FROM roster_member_positions;
 SELECT 'A', 'roster day demands (after)', COUNT(*) FROM roster_day_demands;
 SELECT 'A', 'shift type history (new, 0 right after the migration)', COUNT(*) FROM shift_type_history;
-SELECT 'A', 'roster pairs whose member was already purged (SET NULL)', COUNT(*) FROM roster_pairs
- WHERE first_user_id IS NULL OR second_user_id IS NULL;
 
 -- ============================================================ B. 근무표 배정(V20261101_1500)
 SELECT 'B', 'rosters (all / deleted) (after)', COUNT(*) || ' / ' || COUNT(*) FILTER (WHERE deleted_at IS NOT NULL) FROM rosters;
@@ -118,3 +116,10 @@ SELECT 'E', 'schedules by kind (team kind or category type; roster shifts are SH
   FROM (SELECT COALESCE(ts.kind, c.type, 'NONE') AS t, COUNT(*) AS n
           FROM schedules s LEFT JOIN team_schedules ts ON ts.schedule_id = s.id
           LEFT JOIN schedule_categories c ON c.id = s.category_id GROUP BY 1) x;
+
+-- ============================================================ F. 근무표 짝(V20261104_2247, 임시 멤버 서버 2)
+-- 임시 멤버 서버 2(V20261104_2247): 짝은 근무 멤버 번호이고 근무 멤버가 아닌 사람이 든 짝은 지웠다 — A의 짝 수가 before보다 그만큼 적을 수 있다
+-- (지운 수는 마이그레이션 NOTICE). 지금은 외래 키가 근무 멤버만 받는다.
+SELECT 'F', 'roster pairs whose person is not a roster member (always 0)', COUNT(*) FROM roster_pairs p
+ WHERE NOT EXISTS (SELECT 1 FROM roster_members m WHERE m.roster_id = p.roster_id AND m.member_id = p.first_member_id)
+    OR NOT EXISTS (SELECT 1 FROM roster_members m WHERE m.roster_id = p.roster_id AND m.member_id = p.second_member_id);

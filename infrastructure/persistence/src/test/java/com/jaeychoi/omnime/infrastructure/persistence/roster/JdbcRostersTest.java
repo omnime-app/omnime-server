@@ -201,6 +201,47 @@ class JdbcRostersTest {
                 .isEqualTo(2));
     }
 
+    /** 근무표의 짝은 근무 멤버 번호로 든다 — 짝을 바꾸고, 게시 전에 멤버를 빼면 외래 키가 그 사람이 든 짝을 함께 지운다. */
+    @Test
+    void roundTripsMemberPairsAndDropsThoseOfARemovedMember() {
+        UUID minji = user();
+        UUID seoyeon = user();
+        UUID doyun = user();
+        List<RosterMember> members = List.of(
+                RosterMember.newAccount(minji, List.of(BARISTA), null, MemberJoin.START),
+                RosterMember.newAccount(seoyeon, List.of(BARISTA), null, MemberJoin.START),
+                RosterMember.newAccount(doyun, List.of(BARISTA), null, MemberJoin.START));
+        UUID m = members.get(0).memberId();
+        UUID s = members.get(1).memberId();
+        UUID d = members.get(2).memberId();
+        List<Pair> pairs = List.of(
+                new Pair(PairKind.TOGETHER, m, s, DEC_1, DEC_1.plusDays(6), true),
+                new Pair(PairKind.APART, s, d, null, null, false));
+        Roster roster = roster(RosterMode.DIRECT, null);
+        roster = roster.withRules(roster.rules().withPairs(pairs));
+
+        rosters.insert(roster, members, List.of());
+
+        assertThat(rosters.snapshot(roster.id()).orElseThrow().roster().rules().pairs())
+                .containsExactlyElementsOf(pairs);
+
+        rosters.locked(roster.id(), locked -> {
+            locked.replacePairs(List.of(pairs.get(1), new Pair(PairKind.APART, d, m, null, null, true)), NOW);
+            return true;
+        });
+        rosters.locked(roster.id(), locked -> {
+            locked.removeMember(m, 1, NOW);
+            return true;
+        });
+
+        assertThat(rosters.snapshot(roster.id()).orElseThrow().roster().rules().pairs())
+                .containsExactly(pairs.get(1));
+        assertThat(jdbc.queryForObject(
+                        "SELECT sort_order FROM roster_pairs WHERE roster_id = ?", Integer.class, roster.id()))
+                .as("남은 짝의 차례는 바꾼 목록의 차례 그대로")
+                .isZero();
+    }
+
     @Test
     void roundTripsDetailsLeftMembersForcedCellsAndPublishedNeighbours() {
         UUID minji = user();
@@ -513,6 +554,7 @@ class JdbcRostersTest {
         EditRosterMembers edit = new EditRosterMembers(
                 rosters,
                 new RosterGate(rosters, teams),
+                new com.jaeychoi.omnime.domain.roster.InMemoryRosterTemplates(),
                 new RosterLimits(3, 1240, 62),
                 com.jaeychoi.omnime.domain.roster.publish.RosterCalendar.NONE,
                 com.jaeychoi.omnime.domain.roster.publish.RosterEvents.NONE,

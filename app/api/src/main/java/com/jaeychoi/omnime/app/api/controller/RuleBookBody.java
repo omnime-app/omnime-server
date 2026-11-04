@@ -5,6 +5,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.rules.Condition;
 import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
 import com.jaeychoi.omnime.domain.roster.rules.Demand;
@@ -151,7 +152,17 @@ public record RuleBookBody(
         return new RuleBookBody(version, positions, shifts, demand, holidayMode, List.of(), List.of(), swap);
     }
 
+    /** 근무 규칙(틀)의 덩어리 — 짝의 사람은 회원 번호 그대로다. */
     static RuleBookBody from(RuleBook book) {
+        return from(book, MemberAccounts.NONE);
+    }
+
+    /**
+     * 근무표가 든 덩어리 — 근무표의 짝은 근무 멤버 번호로 들므로 다른 사람 칸처럼 응답의 {@code userId}(회원 멤버면 회원 번호)로 옮긴다.
+     *
+     * @param accounts 근무표의 근무 멤버 번호 → 회원 번호. 근무 규칙(틀)이면 {@link MemberAccounts#NONE}(그대로)
+     */
+    static RuleBookBody from(RuleBook book, MemberAccounts accounts) {
         return new RuleBookBody(
                 book.version(),
                 book.positions().stream()
@@ -178,7 +189,12 @@ public record RuleBookBody(
                         .toList(),
                 book.pairs().stream()
                         .map(pair -> new PairBody(
-                                pair.kind(), pair.first(), pair.second(), pair.from(), pair.to(), pair.hard()))
+                                pair.kind(),
+                                accounts.userIdOf(pair.first()),
+                                accounts.userIdOf(pair.second()),
+                                pair.from(),
+                                pair.to(),
+                                pair.hard()))
                         .toList(),
                 SwapBody.from(book.swap()));
     }

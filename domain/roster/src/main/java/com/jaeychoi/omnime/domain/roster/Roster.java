@@ -15,7 +15,8 @@ import com.jaeychoi.omnime.support.common.UuidV7;
 /**
  * 근무표 하나. 날짜는 시간대 없는 날짜다 — 근무 시간대의 시각도 그 날짜에 붙는 벽시계 시각이다.
  *
- * <p><b>규칙은 고를 때 복사한다</b>({@link #rules}). 틀을 고쳐도 이미 만든 근무표는 그대로다. {@link #templateId}는 출처만 적는다.
+ * <p><b>규칙은 고를 때 복사한다</b>({@link #rules}). 틀을 고쳐도 이미 만든 근무표는 그대로다. {@link #templateId}는 출처만 적는다. 짝은
+ * 근무 멤버 번호로 옮겨 담는다 — 근무표의 짝은 그 근무표의 근무 멤버끼리다({@link com.jaeychoi.omnime.domain.roster.rules.Pair}).
  *
  * <p><b>배정은 게시본과 다듬기 둘이다.</b> 다듬기는 모임장이 고치는 작업물이고, 게시하면 게시본이 다듬기와 같아진다. 게시 번호
  * ({@link #publishedRevision})는 게시할 때마다 오르는 번호일 뿐이다 — 알림 열쇠와 바꾸기의 반영 번호가 쓴다. 저장소 쪽 문은 지금도 차수
@@ -249,6 +250,29 @@ public record Roster(
                 createdBy,
                 createdAt,
                 now,
+                timezone,
+                details,
+                appliedReminders,
+                draftVersion);
+    }
+
+    /** 규칙을 바꾼 근무표 — 근무표의 짝을 근무 멤버 번호로 옮겨 담을 때(만들기·짝 바꾸기). */
+    public Roster withRules(RuleBook newRules) {
+        return new Roster(
+                id,
+                teamId,
+                title,
+                startDate,
+                endDate,
+                mode,
+                status,
+                requestDeadline,
+                newRules,
+                templateId,
+                publishedRevision,
+                createdBy,
+                createdAt,
+                updatedAt,
                 timezone,
                 details,
                 appliedReminders,

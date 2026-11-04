@@ -250,17 +250,39 @@ class ShiftTypesAndRosterRulesMigrationTest {
         return counts;
     }
 
+    /**
+     * 이 마이그레이션 판의 표를 지금 코드({@link RosterRuleTables})로 읽는다. 지금 코드는 근무 짝을 근무 멤버 번호 칸으로 읽어(임시 멤버 서버 2,
+     * {@code V20261104_2247}) 이 판에서는 칸 이름만 그 모양으로 바꿔 읽고 되돌린다 — 그 마이그레이션처럼 빈 칸(탈퇴 파기)이 든 짝은 뺀다. 지금
+     * 줄의 근무 멤버 번호는 회원 번호와 같은 값이라(서버 1) 값은 그대로다.
+     */
+    private static Map<UUID, RuleBook> readWithTodaysCode() {
+        try (Connection connection = connect()) {
+            connection.setAutoCommit(false);
+            try {
+                JdbcTemplate one = new JdbcTemplate(
+                        new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true));
+                one.execute("DELETE FROM roster_pairs WHERE first_user_id IS NULL OR second_user_id IS NULL");
+                one.execute("ALTER TABLE roster_pairs RENAME COLUMN first_user_id TO first_member_id");
+                one.execute("ALTER TABLE roster_pairs RENAME COLUMN second_user_id TO second_member_id");
+                RosterRuleTables tables = new RosterRuleTables(new NamedParameterJdbcTemplate(one));
+                Map<UUID, RosterRuleTables.Head> heads = new LinkedHashMap<>();
+                one.query("SELECT * FROM rosters", rs -> {
+                    heads.put(rs.getObject("id", UUID.class), RosterRuleTables.Head.of(rs));
+                });
+                return tables.readAll(heads);
+            } finally {
+                connection.rollback();
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("could not read the rules", e);
+        }
+    }
+
     @Test
     void everyRosterReadsTheSameRulesFromTheTablesIncludingTheDeletedOne() {
         assertThat(RULES_BEFORE)
                 .containsKeys(UUID.fromString(CAFE), UUID.fromString(REQUESTS), UUID.fromString(DELETED));
-        RosterRuleTables tables = new RosterRuleTables(new NamedParameterJdbcTemplate(jdbc));
-        Map<UUID, RosterRuleTables.Head> heads = new LinkedHashMap<>();
-        jdbc.query("SELECT * FROM rosters", rs -> {
-            heads.put(rs.getObject("id", UUID.class), RosterRuleTables.Head.of(rs));
-        });
-
-        Map<UUID, RuleBook> after = tables.readAll(heads);
+        Map<UUID, RuleBook> after = readWithTodaysCode();
 
         assertThat(after.keySet()).containsExactlyInAnyOrderElementsOf(RULES_BEFORE.keySet());
         for (Map.Entry<UUID, RuleBook> before : RULES_BEFORE.entrySet()) {

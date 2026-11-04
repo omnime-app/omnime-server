@@ -450,8 +450,8 @@ final class RosterModel {
     // ---- 짝 ----
 
     /**
-     * 함께 근무는 첫째가 그날 그 근무면 둘째도, 따로 근무는 둘이 같은 날 같은 근무에 함께 있지 않다. 둘 다 근무할 멤버일 때만. 짝은 회원 번호로
-     * 적혀 있어 근무 멤버 번호로 옮겨 센다({@link Pair#onMembers(java.util.Collection)}). 부딪힌 묶음의 번호는 근무 규칙의 짝 차례 그대로다.
+     * 함께 근무는 첫째가 그날 그 근무면 둘째도, 따로 근무는 둘이 같은 날 같은 근무에 함께 있지 않다. 둘 다 근무할 멤버일 때만({@link
+     * Pair#among(java.util.Collection)} — 근무표의 짝은 근무 멤버 번호다). 부딪힌 묶음의 번호는 근무표의 짝 차례 그대로다.
      */
     private void pairs() {
         List<Pair> pairs = rules.pairs();
@@ -459,11 +459,10 @@ final class RosterModel {
             if (!active(pairs.get(index).hard())) {
                 continue;
             }
-            Optional<Pair> onMembers = pairs.get(index).onMembers(problem.members());
-            if (onMembers.isEmpty()) {
+            Pair pair = pairs.get(index);
+            if (!pair.among(problem.members())) {
                 continue;
             }
-            Pair pair = onMembers.get();
             ConflictGroup group = ConflictGroup.pair(index);
             for (LocalDate date : problem.dates()) {
                 if (!pair.covers(date)) {

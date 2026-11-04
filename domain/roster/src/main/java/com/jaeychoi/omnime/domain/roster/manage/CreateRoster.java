@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.rules.Pair;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplate;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplateNotFoundException;
 import com.jaeychoi.omnime.domain.roster.template.RosterTemplates;
@@ -85,6 +86,9 @@ public class CreateRoster {
                 .map(member -> inputs.member(team, member, MemberJoin.START, null))
                 .toList();
         List<DayDemand> dayDemands = inputs.dayDemands(input.dayDemands());
-        return new RosterSnapshot(roster, members, dayDemands, List.of());
+        // 근무 규칙의 짝(회원 번호)을 이 근무표의 근무 멤버 번호로 — 둘 다 근무할 멤버인 짝만 담는다.
+        Roster paired = roster.withRules(
+                roster.rules().withPairs(Pair.toMembers(template.body().pairs(), members)));
+        return new RosterSnapshot(paired, members, dayDemands, List.of());
     }
 }

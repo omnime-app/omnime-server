@@ -205,6 +205,7 @@ class RosterControllerTest {
     private final EditRosterMembers members = new EditRosterMembers(
             rosters,
             gate,
+            templates,
             limits,
             calendar,
             announced::add,

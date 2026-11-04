@@ -4375,6 +4375,7 @@ public class DomainConfig {
     EditRosterMembers editRosterMembers(
             Rosters rosters,
             RosterGate rosterGate,
+            RosterTemplates rosterTemplates,
             RosterLimits rosterLimits,
             RosterCalendar rosterCalendar,
             RosterEvents rosterEvents,
@@ -4382,6 +4383,7 @@ public class DomainConfig {
         return new EditRosterMembers(
                 rosters,
                 rosterGate,
+                rosterTemplates,
                 rosterLimits,
                 rosterCalendar,
                 rosterEvents,

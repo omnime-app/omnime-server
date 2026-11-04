@@ -40,6 +40,7 @@ import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.ScheduledShift;
+import com.jaeychoi.omnime.domain.roster.rules.Pair;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -116,6 +117,7 @@ final class JdbcRosters implements Rosters {
             for (RosterMember member : members) {
                 upsertMember(roster.id(), ids, member, roster.createdAt());
             }
+            rules.insertPairs(roster.id(), roster.rules().pairs());
             insertDayDemands(roster.id(), ids, dayDemands);
         });
     }
@@ -568,6 +570,12 @@ final class JdbcRosters implements Rosters {
             // 회원 줄·포지션·신청은 근무 멤버 외래 키(CASCADE)로 함께 사라진다.
             jdbc.update("DELETE FROM roster_members WHERE roster_id = :roster AND member_id = :member", params);
             draftChanged(emptied);
+            touch(now);
+        }
+
+        @Override
+        public void replacePairs(List<Pair> pairs, Instant now) {
+            rules.insertPairs(rosterId, pairs);
             touch(now);
         }
 

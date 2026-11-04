@@ -311,8 +311,22 @@ public class InMemoryRosters implements Rosters {
         }
 
         @Override
+        public void replacePairs(List<com.jaeychoi.omnime.domain.roster.rules.Pair> pairs, Instant now) {
+            Roster roster = rosters.get(rosterId);
+            rosters.put(rosterId, roster.withRules(roster.rules().withPairs(pairs)));
+        }
+
+        @Override
         public void removeMember(UUID memberId, int draftRevision, Instant now) {
             members.get(rosterId).remove(memberId);
+            // 외래 키(CASCADE)처럼 그 사람이 든 짝도 사라진다.
+            Roster roster = rosters.get(rosterId);
+            rosters.put(
+                    rosterId,
+                    roster.withRules(roster.rules()
+                            .withPairs(roster.rules().pairs().stream()
+                                    .filter(pair -> !pair.involves(memberId))
+                                    .toList())));
             firstPublished.getOrDefault(rosterId, new HashMap<>()).remove(memberId);
             if (cells(draftRevision).removeIf(cell -> cell.memberId().equals(memberId))) {
                 draftChanged();
